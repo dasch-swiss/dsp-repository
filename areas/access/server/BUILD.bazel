@@ -121,30 +121,71 @@ files_layer(
     target_compatible_with = MUSL,
 )
 
+_IMAGE_ENV = {
+    "RUST_LOG": "info",
+    # The panic hook's backtrace, with the line tables `--config=release` keeps.
+    "RUST_BACKTRACE": "1",
+    "DPE_SITE_ADDR": "0.0.0.0:8080",
+    "DPE_ENV": "PROD",
+    "DPE_PUBLIC_DIR": "/app/public",
+    "DPE_DATA_DIR": "/app/server/data",
+    "CPE_PROJECTS_DIR": "/app/cpe/projects",
+    # CPE is mounted only where a base is set. CPE_PUBLIC_ORIGIN, SYNC_DATA_DIR and
+    # MEDIA_DATA_DIR are the deployment's to set.
+    "CPE_BASE": "/cpe",
+}
+
+_IMAGE_TARS = [
+    ":image_binary",
+    ":image_public",
+    ":image_data",
+]
+
 app_image(
     name = "image",
     repository = "index.docker.io/daschswiss/dpe",
     scan_tag = "local-scan/dpe:latest",
     cmd = ["serve"],
     entrypoint = ["./access-server"],
-    env = {
-        "RUST_LOG": "info",
-        # The panic hook's backtrace, with the line tables `--config=release` keeps.
-        "RUST_BACKTRACE": "1",
-        "DPE_SITE_ADDR": "0.0.0.0:8080",
-        "DPE_ENV": "PROD",
-        "DPE_PUBLIC_DIR": "/app/public",
-        "DPE_DATA_DIR": "/app/server/data",
-        "CPE_PROJECTS_DIR": "/app/cpe/projects",
-        # CPE is mounted only where a base is set. CPE_PUBLIC_ORIGIN, SYNC_DATA_DIR and
-        # MEDIA_DATA_DIR are the deployment's to set.
-        "CPE_BASE": "/cpe",
-    },
+    env = _IMAGE_ENV,
     exposed_ports = ["8080/tcp"],
-    tars = [
-        ":image_binary",
-        ":image_public",
-        ":image_data",
+    tars = _IMAGE_TARS,
+    workdir = "/app",
+)
+
+# ── The PR preview's image ─────────────────────────────────────────────────
+#
+# `:image` plus the committed `sync` and `media` fixtures (0803) and the two variables that name
+# them, so a Cloud Run preview, which has no location of the VRE bridge's to mount, serves a CPE
+# project. `testonly` like the fixtures, so no release image can depend on it. Pushed only by
+# `cloud-run-dpe-pull-request.yml`, to the registry it names; `repository` is never used.
+files_layer(
+    name = "image_preview_data",
+    testonly = True,
+    srcs = [
+        "//areas/access/media:data",
+        "//areas/access/sync:data",
     ],
+    prefixes = {
+        "areas/access/media/data": "app/preview/media",
+        "areas/access/sync/data": "app/preview/sync",
+    },
+    target_compatible_with = MUSL,
+)
+
+app_image(
+    name = "image_preview",
+    testonly = True,
+    repository = "index.docker.io/daschswiss/dpe",
+    scan_tag = "local-scan/dpe-preview:latest",
+    cmd = ["serve"],
+    entrypoint = ["./access-server"],
+    env = dict(
+        _IMAGE_ENV,
+        MEDIA_DATA_DIR = "/app/preview/media",
+        SYNC_DATA_DIR = "/app/preview/sync",
+    ),
+    exposed_ports = ["8080/tcp"],
+    tars = _IMAGE_TARS + [":image_preview_data"],
     workdir = "/app",
 )

@@ -27,9 +27,11 @@ def app_image(name, repository, scan_tag, **kwargs):
         name: the image's name.
         repository: where `name_push` pushes.
         scan_tag: the tag `name_load` gives the image.
-        **kwargs: passed to `oci_image`; `base` defaults to distroless `static`.
+        **kwargs: passed to `oci_image`; `base` defaults to distroless `static`. `testonly` is
+            passed to the other three targets as well.
     """
     kwargs.setdefault("base", "@distroless_static")
+    testonly = kwargs.get("testonly", False)
     oci_image(
         name = name + "_musl",
         target_compatible_with = MUSL,
@@ -38,18 +40,21 @@ def app_image(name, repository, scan_tag, **kwargs):
     )
     platform_transition_filegroup(
         name = name,
+        testonly = testonly,
         srcs = [":" + name + "_musl"],
         tags = ["manual"],
         target_platform = Label("//platforms:linux_x86_64_musl"),
     )
     oci_load(
         name = name + "_load",
+        testonly = testonly,
         image = ":" + name,
         repo_tags = [scan_tag],
         tags = ["manual"],
     )
     oci_push(
         name = name + "_push",
+        testonly = testonly,
         image = ":" + name,
         repository = repository,
         tags = ["manual"],
@@ -90,11 +95,14 @@ def files_layer(name, srcs, prefixes, **kwargs):
         srcs: the files, and directories such as a stylesheet's output.
         prefixes: maps a repository path prefix to the path in the image it moves to, without the
             leading `/`. A file under no prefix is not in the layer.
-        **kwargs: passed to `tar`.
+        **kwargs: passed to `tar`; `testonly` also to the tree and to the mtree's mutation, which
+            `tar` does not pass it to.
     """
+    testonly = kwargs.get("testonly", False)
     tree = name + "_tree"
     copy_to_directory(
         name = tree,
+        testonly = testonly,
         srcs = srcs,
         include_srcs_patterns = [p + "/**" for p in prefixes],
         replace_prefixes = prefixes,
@@ -108,6 +116,7 @@ def files_layer(name, srcs, prefixes, **kwargs):
             includes = [Label("//tools/image:file_mode.awk")],
             mtime = "0",
             strip_prefix = native.package_name() + "/" + tree,
+            testonly = testonly,
         ),
         **kwargs
     )

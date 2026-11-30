@@ -66,7 +66,7 @@ check (one job):
 
 test / ubuntu / stable (one job):
   bazel test //... (just test)
-  build, load and start the three images (just image-smoke)
+  build, load and start the three images and the DPE preview's (just image-smoke)
 
 a11y / dpe, a11y / editor (on path changes):
   release server and stylesheet built with Bazel, then Playwright with axe-core

@@ -296,6 +296,11 @@ IMAGE_FLAGS := "--config=release --stamp"
 build-docker-dpe *FLAGS:
     bazel run {{ FLAGS }} {{ IMAGE_FLAGS }} //areas/access/server:image_load
 
+# Build the PR preview's DPE image (the DPE image plus the committed 0803 fixture of `sync` and `media`) and load it as `local-scan/dpe-preview:latest`. FLAGS: extra Bazel flags, such as CI's.
+[group('dpe')]
+build-docker-dpe-preview *FLAGS:
+    bazel run {{ FLAGS }} {{ IMAGE_FLAGS }} //areas/access/server:image_preview_load
+
 # Build the editor image and load it into Docker as `local-scan/editor:latest`. FLAGS: extra Bazel flags, such as CI's.
 [group('editor')]
 build-docker-editor *FLAGS:
@@ -316,11 +321,12 @@ bazel-docker-push TARGET *ARGS:
 bazel-docker-push-build TARGET *FLAGS:
     bazel build {{ IMAGE_FLAGS }} {{ TARGET }} {{ FLAGS }}
 
-# Build and load the three images, start each, and expect 200 from `/healthz` (the playground: `/`) and exit 0 from the server's `healthcheck` subcommand. FLAGS: extra Bazel flags, such as CI's.
+# Build and load the three images and the DPE preview's, start each, and expect 200 from `/healthz` (the playground: `/`; the preview: `/cpe/incunabula`) and exit 0 from the server's `healthcheck` subcommand. FLAGS: extra Bazel flags, such as CI's.
 image-smoke *FLAGS:
     #!/usr/bin/env bash
     set -euo pipefail
     just build-docker-dpe {{ FLAGS }}
+    just build-docker-dpe-preview {{ FLAGS }}
     just build-docker-editor {{ FLAGS }}
     just build-docker-mosaic-playground {{ FLAGS }}
     containers=()
@@ -353,6 +359,9 @@ image-smoke *FLAGS:
         echo "ok: $image"
     }
     smoke local-scan/dpe:latest /healthz access-server
+    # The release image carries no CPE data, so only the preview's can show CPE serving a project:
+    # 200 needs the fixture where the image's SYNC_DATA_DIR and MEDIA_DATA_DIR name it.
+    smoke local-scan/dpe-preview:latest /cpe/incunabula access-server
     # DEV: PROD refuses to start without an SMTP relay (`run-docker-editor`).
     smoke local-scan/editor:latest /healthz deposit-server -e EDITOR_ENV=DEV
     smoke local-scan/mosaic-playground:latest / ""

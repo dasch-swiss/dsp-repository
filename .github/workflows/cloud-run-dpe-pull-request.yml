@@ -71,11 +71,12 @@ jobs:
         run: gcloud auth configure-docker ${{ secrets.GCP_REGION }}-docker.pkg.dev --quiet
 
       # Bazel builds the image and pushes it. The pull request's own build, so it may take
-      # results from the remote cache.
+      # results from the remote cache. The preview's image: the release image plus the committed
+      # 0803 fixture of `sync` and `media`, since Cloud Run has no VRE bridge location to mount.
       - name: Build and push image
         uses: ./.github/actions/docker-publish
         with:
-          target: //areas/access/server:image_push
+          target: //areas/access/server:image_preview_push
           repository: ${{ secrets.GCP_ARTIFACT_REGISTRY }}/dpe
           tag: ${{ env.IMAGE_TAG }}
           trust-remote-cache: "true"

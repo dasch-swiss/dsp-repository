@@ -104,7 +104,7 @@ to `MEDIA_DATA_DIR`):
 - **The host**: the release binary run on macOS on the same machine, from a directory laid out as the image.
 
 Note (2026-11-20): these measurements were taken with an image that carried the 0803 data. The current image
-carries none, so they cannot be reproduced with it without mounting the data.
+carries none; the PR preview's image (`just build-docker-dpe-preview`) carries the committed 0803 fixture, so they can be repeated with it.
 
 | | The image, 1 CPU, 512 MiB | The image, 2 CPUs, 1 GiB | The host |
 |---|---:|---:|---:|

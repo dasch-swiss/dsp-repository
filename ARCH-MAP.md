@@ -194,6 +194,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - The image carries no data of `sync`'s or `media`'s and sets neither `SYNC_DATA_DIR` nor `MEDIA_DATA_DIR`;
     the deployment mounts the VRE bridge's locations (**structure**: both `data` filegroups are `testonly`, so
     the non-`testonly` `image_data` fails analysis if it lists one; the `env`, **review**, as no test reads it).
+    The PR preview's `image_preview` adds both fixtures and the two variables; it is `testonly` (**structure**),
+    and `just image-smoke` expects 200 from its `/cpe/incunabula`.
   - Depends on each capability's `server` crate only, never a capability's `core`, `web` or
     `api-*` crate (**structure**: none of those targets lists this package in its `visibility`).
   - Depends on no crate of another area (ADR-0002; **structure**: no target of `areas/deposit` grants it).

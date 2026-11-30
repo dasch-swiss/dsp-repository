@@ -74,6 +74,13 @@ a deployment mounts the VRE bridge's locations (`areas/deposit/ADR-0005`). Their
 are `testonly`, so `image_data`, which is not, fails analysis if it lists one; keep them `testonly` and do
 not add a non-`testonly` copy. With neither variable set, the image serves DPE and no CPE project.
 
+The PR preview deploys `:image_preview` instead: `:image`'s env and tars (`_IMAGE_ENV`, `_IMAGE_TARS`) plus the
+`testonly` layer `image_preview_data`, which places both fixtures under `/app/preview/`, and the two variables
+naming them. It is `testonly`, so the fixtures stay out of every release image; `app_image` and `files_layer`
+pass `testonly` to each target they create. `just image-smoke` expects 200 from its `/cpe/incunabula`, which
+fails if the layer and the variables disagree. A change to `:image`'s env or tars goes into the two lists, so
+the preview stays the release image plus the fixture.
+
 A new capability's paths also go into each path filter that should see it (`a11y-dpe.yml`,
 `cloud-run-dpe-pull-request.yml`, `scout-dpe.yml`); `docs/src/deployment.md` says what each runs on. All three
 have `areas/access/cpe/**`, `areas/access/sync/**` and `areas/access/media/**` beside DPE's and this crate's

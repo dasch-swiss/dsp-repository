@@ -42,6 +42,8 @@ rust_binary(
     name = "mosaic_playground",
     srcs = _SRCS,
     crate_name = "mosaic_playground",
+    # Reads no stamp value; stamped, it would miss the remote cache (docs/src/bazel.md).
+    stamp = 0,
     deps = _DEPS,
 )
 

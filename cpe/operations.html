@@ -336,7 +336,7 @@ Desktop on an Apple M5 Max.</li>
 <li><strong>The host</strong>: the release binary run on macOS on the same machine, from a directory laid out as the image.</li>
 </ul>
 <p>Note (2026-11-20): these measurements were taken with an image that carried the 0803 data. The current image
-carries none, so they cannot be reproduced with it without mounting the data.</p>
+carries none; the PR preview's image (<code>just build-docker-dpe-preview</code>) carries the committed 0803 fixture, so they can be repeated with it.</p>
 <div class="table-wrapper"><table><thead><tr><th></th><th style="text-align: right">The image, 1 CPU, 512 MiB</th><th style="text-align: right">The image, 2 CPUs, 1 GiB</th><th style="text-align: right">The host</th></tr></thead><tbody>
 <tr><td>Port bound, after process start</td><td style="text-align: right">0.06 to 0.07 s</td><td style="text-align: right">0.08 s</td><td style="text-align: right">0.21 s</td></tr>
 <tr><td>Incunabula loaded, after process start</td><td style="text-align: right">1.12 to 1.14 s</td><td style="text-align: right">0.86 s</td><td style="text-align: right">0.63 to 0.64 s</td></tr>

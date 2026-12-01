@@ -155,7 +155,8 @@ jobs:
 
             | | |
             |---|---|
-            | **Preview URL** | ${{ steps.deploy.outputs.url }} |
+            | **DPE** | ${{ steps.deploy.outputs.url }}/dpe/projects |
+            | **CPE** | ${{ steps.deploy.outputs.url }}/cpe |
             | **Cloud Run Service** | `${{ env.SERVICE_NAME }}` |
             | **Commit** | ${{ github.event.pull_request.head.sha }} |
 

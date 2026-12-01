@@ -684,24 +684,19 @@ async fn test_missing_inputs_directory_is_failed_before_any_request() {
     assert!(dsp.received_requests().await.unwrap().is_empty());
 }
 
+/// A project that ships nothing needs no directory: the allowlist alone decides what is refreshed.
 #[tokio::test]
-async fn test_project_without_its_inputs_directory_is_refused_before_any_request() {
+async fn test_project_without_its_inputs_directory_is_refreshed_with_no_inputs() {
     let dsp = MockServer::start().await;
-    let env = Env::one("0A04", &dsp);
-    let dir = env.inputs.path().join("0A04");
-    std::fs::remove_dir(&dir).unwrap();
+    forced(&dsp, "0803", public_dump()).await;
+    let env = Env::one("0803", &dsp);
+    std::fs::remove_dir(env.inputs.path().join("0803")).unwrap();
+    let empty = temp();
 
-    env.assert_ends_untouched("0A04", Outcome::Refused(RefusalReason::InputsMissing))
-        .await;
+    assert_eq!(env.refresh("0803", true).await, Ok(Outcome::Refreshed));
 
-    assert!(dsp.received_requests().await.unwrap().is_empty());
-    let lines = lines_of("0A04");
-    assert!(
-        lines
-            .iter()
-            .any(|l| l.contains("no shipped-inputs directory") && l.contains(&dir.display().to_string())),
-        "{lines:#?}"
-    );
+    let token = env.token(env.sync.path(), "0803");
+    assert_eq!(token.provenance.inputs_digest, inputs_digest(empty.path()).unwrap());
 }
 
 #[tokio::test]

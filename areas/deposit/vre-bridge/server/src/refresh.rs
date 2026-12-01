@@ -210,8 +210,8 @@ impl Refresher {
     }
 
     /// Recovers the project, reads its tokens and digests its shipped inputs. A project without
-    /// its inputs directory is refused here, before anything is asked of the server; it is looked
-    /// for on every refresh, so a directory a later release ships is found without a restart.
+    /// its inputs directory ships none; it is looked for on every refresh, and a directory a later
+    /// release ships changes the digest, so the project is refreshed with it without a restart.
     async fn start(&self, entry: &AllowlistEntry, operator: bool) -> Result<Start, Stop> {
         let (sync, media) = self
             .blocking("recovering the project", FailureReason::Store, {
@@ -224,26 +224,17 @@ impl Refresher {
         let inputs = self.settings.inputs_dir.clone();
         let dir = inputs.join(&entry.shortcode);
         let digest = self
-            .blocking("digesting the shipped inputs", FailureReason::Inputs, {
-                let dir = dir.clone();
-                move || {
-                    // A wrong inputs directory fails the bridge; it refuses no project.
-                    if !inputs.is_dir() {
-                        return Err(format!("the inputs directory {} is not a directory", inputs.display()));
-                    }
-                    // A symlink, or anything but a directory, fails in the digest.
-                    match std::fs::symlink_metadata(&dir) {
-                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-                        _ => {}
-                    }
-                    inputs_digest(&dir).map(Some).map_err(|e| e.to_string())
+            .blocking("digesting the shipped inputs", FailureReason::Inputs, move || {
+                // A wrong inputs directory fails the project rather than refreshing it without
+                // inputs.
+                if !inputs.is_dir() {
+                    return Err(format!("the inputs directory {} is not a directory", inputs.display()));
                 }
+                // A missing `dir` is the empty sequence; a symlink, or anything but a directory,
+                // fails in the digest.
+                inputs_digest(&dir).map_err(|e| e.to_string())
             })
             .await?;
-        let Some(digest) = digest else {
-            warn!(path = %dir.display(), "the project has no shipped-inputs directory");
-            return Err(Outcome::Refused(RefusalReason::InputsMissing).into());
-        };
 
         let (sync, media) = (valid(sync), valid(media));
         let running = Running::new(digest);

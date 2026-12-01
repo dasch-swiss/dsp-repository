@@ -45,7 +45,7 @@ bridge inactive with the variable named, and never stops `deposit-server`. A bla
 | `EDITOR_VRE_BRIDGE_KEY_IDS` | empty | `id=kid,…`: the key id dsp-api knows the deployment's public key by. |
 | `EDITOR_VRE_BRIDGE_SIGNING_KEY_FILES` | empty | `id=<absolute path>,…`: per server, a file holding one Ed25519 private key as PEM PKCS#8 ([Keys](#keys)), read at start and never inside a location; a symlink is followed. The value is not logged: a malformed entry is named by its position, a file that cannot be used by its server and path, never by its content. |
 | `EDITOR_VRE_BRIDGE_SERVICE_NAME` | `dsp-repository` | The token's `iss` and `sub`, and the `name` of the key in dsp-api's trusted keys. One per deployment. |
-| `EDITOR_VRE_BRIDGE_INPUTS_DIR` | `areas/deposit/vre-bridge/inputs` (image: `/app/vre-bridge/inputs`) | Shipped inputs, one directory per shortcode. An allowlisted project without its directory is refused (exit `2`, reason `inputs-missing`) before anything is asked of its server, and logs `the project has no shipped-inputs directory` with the `path`; an empty directory is accepted. Looked for on every refresh, so no restart is needed once a release ships it. |
+| `EDITOR_VRE_BRIDGE_INPUTS_DIR` | `areas/deposit/vre-bridge/inputs` (image: `/app/vre-bridge/inputs`) | Shipped inputs, one directory per shortcode. A project that ships nothing has none: the allowlist alone decides which projects are refreshed. Looked for on every refresh; a directory a later release ships changes the inputs digest, so the next nightly run refreshes the project with it. |
 | `EDITOR_VRE_BRIDGE_WORK_DIR` | the OS temporary directory | Parent of the private dump directories (`vre-bridge-dump-*`, mode `0700`); never inside a location, never a symlink. |
 | `EDITOR_VRE_BRIDGE_NIGHTLY_AT` | `02:00` | `HH:MM`, local time of the nightly run. |
 | `EDITOR_VRE_BRIDGE_TIME_ZONE` | `Europe/Zurich` | IANA time zone of `NIGHTLY_AT`. |
@@ -121,7 +121,7 @@ not lose its output (`tmux`, or `docker exec … > file`).
 | Exit status | Meaning |
 |---|---|
 | `0` | Refreshed, or unchanged. |
-| `2` | Refused: the project's data does not pass the public guard or the format's closed world, its file mapping does not resolve, or it has no shipped-inputs directory. Its tokens are unchanged. |
+| `2` | Refused: the project's data does not pass the public guard or the format's closed world, or its file mapping does not resolve. Its tokens are unchanged. |
 | `1` | Failed, with the reason in the outcome line; a busy dump slot fails at once. Its tokens are unchanged. |
 | `75` | The lock is held by the nightly run or another refresh. Try again once it has ended. |
 | `64` | The bridge is inactive, the project is not on the allowlist, or the configuration does not load. |

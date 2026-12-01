@@ -6,9 +6,9 @@ pages, or a DaTEI project's `datei.toml`, `file-layout.xml` and `file-mapping.js
 bridge also reads, and which needs an `EDITOR_VRE_BRIDGE_IIIF_BASES` entry for the project's server). Their digest is part of the Ready token, so a change
 here refreshes the project on the next nightly run after the release that ships it.
 
-Every allowlisted project needs its directory: without one the bridge refuses the project (reason
-`inputs-missing`). An empty directory is accepted, but Git keeps none, so a project that ships nothing still
-needs one file here.
+A project that ships nothing has no directory here: the allowlist alone decides which projects the bridge
+refreshes. A directory added for an allowlisted project changes its digest, so the first nightly run after the
+release that ships it refreshes the project with its inputs.
 
 These files are the one authoritative copy and are edited here. `PROVENANCE` says where each came from, and which
 committed fixture follows them.

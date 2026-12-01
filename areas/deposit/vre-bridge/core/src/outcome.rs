@@ -1,6 +1,6 @@
-//! How a refresh ended. A refusal is what the project causes, its data or its missing shipped
-//! inputs; a failure is everything else (the transport, any other answer, the bridge itself).
-//! Either leaves the project's tokens, and so what readers see, as they were.
+//! How a refresh ended. A refusal is what the project's data causes; a failure is everything else
+//! (the transport, any other answer, the bridge itself). Either leaves the project's tokens, and so
+//! what readers see, as they were.
 
 /// How a refresh, or a removal, ended for one project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,8 +19,6 @@ pub enum Outcome {
 /// Why the project was not taken.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefusalReason {
-    /// The project has no shipped-inputs directory, `<INPUTS_DIR>/<SHORTCODE>`.
-    InputsMissing,
     /// The public guard found something the anonymous user may not view.
     PublicGuard,
     /// The dump breaks the interim format's closed world.
@@ -94,7 +92,6 @@ impl RefusalReason {
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::InputsMissing => "inputs-missing",
             Self::PublicGuard => "public-guard",
             Self::ClosedWorld => "closed-world",
             Self::Unauthorized => "unauthorized",
@@ -145,11 +142,6 @@ mod tests {
             (Outcome::Unchanged, "unchanged", None),
             (Outcome::Refreshed, "refreshed", None),
             (Outcome::Removed, "removed", None),
-            (
-                Outcome::Refused(RefusalReason::InputsMissing),
-                "refused",
-                Some("inputs-missing"),
-            ),
             (Outcome::Refused(RefusalReason::PublicGuard), "refused", Some("public-guard")),
             (Outcome::Refused(RefusalReason::ClosedWorld), "refused", Some("closed-world")),
             (Outcome::Refused(RefusalReason::Unauthorized), "refused", Some("unauthorized")),

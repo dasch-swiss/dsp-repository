@@ -6413,8 +6413,7 @@ already the property list). When the list is capped (fewer rows render than
 the true total match count), a <code>p.incoming__count</code> line follows the <code>&lt;ul&gt;</code>:
 "Showing N of M" (localized in all four languages, both counts
 thousands-grouped). There is deliberately <strong>no pager and no "show all"</strong>
-affordance yet — see <code>docs/BACKLOG.md</code>'s "<code>incoming-links</code> capped list has no
-way to reach the rest" entry.</p>
+affordance yet (DEV-8084).</p>
 <p><strong>Grouped mode and row anatomy (HdM Slice 3 / G3).</strong> Six further optional
 attributes, all generic (no project literal in Rust), all absent ⇒ today's
 flat list, byte-identical:</p>
@@ -6491,7 +6490,7 @@ page's own <code>lang=</code>/<code>img=</code>/etc. never leak into it), built 
 <code>links::member_href_for</code>, the same builder the reader's own
 rail/pager and page picker use. This rung's
 assumption — that the parent's detail page actually hosts a reader — is
-not itself validated (<code>docs/BACKLOG.md</code>).</li>
+not itself validated (DEV-8085).</li>
 <li>Else a plain <code>span.incoming__name</code> — no link at all.</li>
 </ol>
 <p><strong>Validation:</strong> see the validation table below.</p>
@@ -7787,7 +7786,7 @@ uses the custom-component escape hatch.</li>
 <li><strong>Per-page CSS</strong> — all CSS comes from the token-CSS system at
 <code>&lt;base&gt;/&lt;project-id&gt;/_static/cpe/*.css</code>. No <code>style="..."</code> inline declarations in config.
 Per-project theming uses the <code>theme {}</code> knob; a <code>style.css</code> override
-is possible but deferred (see BACKLOG).</li>
+is possible but deferred (DEV-8086).</li>
 <li><strong>Per-component layout primitives</strong> — CSS handles layout; the
 config language doesn't have a grid or flex vocabulary.</li>
 </ul>

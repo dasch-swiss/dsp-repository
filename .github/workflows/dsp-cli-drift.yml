@@ -48,7 +48,8 @@ jobs:
         run: |
           changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
           echo "$changed"
-          if printf '%s\n' "$changed" | grep -qE '^dsp-cli/|^\.github/workflows/dsp-cli-drift\.yml$|^\.github/actions/dsp-cli-stack-test/'; then
+          # A here-string, not a pipe: under pipefail, `grep -q` exiting early SIGPIPEs printf and reads as no match.
+          if grep -qE '^dsp-cli/|^\.github/workflows/dsp-cli-drift\.yml$|^\.github/actions/dsp-cli-stack-test/' <<< "$changed"; then
             echo "dsp_cli=true" >> "$GITHUB_OUTPUT"
           else
             echo "dsp_cli=false" >> "$GITHUB_OUTPUT"

@@ -113,10 +113,12 @@ jobs:
         uses: peaceiris/actions-mdbook@v2
         with:
           mdbook-version: "0.4.52"
-      - name: Install mdBook-alerts
-        run: cargo install mdbook-alerts
-      - name: Install mdBook-mermaid
-        run: cargo install mdbook-mermaid --version 0.16.2
+      # Prebuilt, checksum-verified binaries; fallback: none fails instead of compiling.
+      - name: Install mdBook-alerts and mdBook-mermaid
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mdbook-alerts@0.8.0,mdbook-mermaid@0.16.2
+          fallback: none
       - name: Generate mermaid assets
         run: mdbook-mermaid install docs
       - run: mdbook build docs

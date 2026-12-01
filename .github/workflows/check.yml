@@ -4,7 +4,8 @@
 #   docs/src/security.md), the justfile, maudfmt and pinned nightly rustfmt formatting, and
 #   clippy over every Bazel target
 # - publish-dry-run: verifies dsp-cli's crates.io packaging with `cargo publish --dry-run` and runs
-#   its tests against its own manifest, the one crate Cargo still builds
+#   its tests against its own manifest, the one crate Cargo still builds; only when
+#   `publish-dry-run-changes` finds a change to its inputs
 # - biome: lints the E2E suites' TypeScript
 # - docs: builds the mdBook
 
@@ -70,9 +71,40 @@ jobs:
           path: ~/.cache/bazel-repo
           key: ${{ steps.bazel.outputs.repo-cache-key }}
 
+  publish-dry-run-changes:
+    runs-on: ubuntu-latest
+    name: check / publish-dry-run / changes
+    timeout-minutes: 5
+    outputs:
+      dsp_cli: ${{ steps.filter.outputs.dsp_cli }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Detect changes to publish-dry-run's inputs
+        id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # Fails open: a diff that cannot be computed (e.g. a zero `before` SHA) runs the job.
+          if ! changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"; then
+            echo "dsp_cli=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$changed"
+          if grep -qE '^dsp-cli/|^rust-toolchain\.toml$|^\.github/workflows/check\.yml$' <<< "$changed"; then
+            echo "dsp_cli=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "dsp_cli=false" >> "$GITHUB_OUTPUT"
+          fi
+
   publish-dry-run:
     runs-on: ubuntu-latest
     name: check / publish-dry-run / stable
+    needs: [publish-dry-run-changes]
+    if: needs.publish-dry-run-changes.outputs.dsp_cli == 'true'
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

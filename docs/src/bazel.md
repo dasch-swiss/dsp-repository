@@ -12,6 +12,7 @@ The pins are those of Sipi: Bazel in `.bazelversion`, the rulesets and the Rust 
 - A Dependabot security update bumps `dsp-cli/Cargo.lock` alone. Add the matching `just repin <crate>` to its branch, or close it and make the bump by hand.
 
 CI's `check / publish-dry-run / stable` runs `cargo publish --dry-run --locked` and `cargo test --locked` against that manifest: a feature missing from it, such as `serde_json`'s `preserve_order`, still compiles, and only the tests notice. Version drift between the two locks within semver ranges is not checked.
+The job runs only when a push or PR changes `dsp-cli/`, `rust-toolchain.toml` or `check.yml`; a change to `MODULE.bazel` alone does not run it.
 
 ## Commands
 

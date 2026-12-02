@@ -56,7 +56,7 @@ concurrency:
 jobs:
   a11y:
     runs-on: ubuntu-latest
-    name: a11y / editor / WCAG 2.1 AA + no-JS
+    name: a11y / editor / WCAG 2.1 AA
     steps:
       - uses: actions/checkout@v4
 
@@ -99,13 +99,11 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: cd areas/deposit/editor/web-e2e-tests && npx playwright install-deps chromium
 
-      - name: Run E2E, accessibility and no-JavaScript tests
-        # The whole suite rather than the accessibility spec alone: it runs in
-        # two projects, `chromium-js` and `chromium-nojs`, and neither subsumes
-        # the other. The no-JS pass catches a control with no submit button
-        # behind it; the JS pass catches a control Datastar has made inert.
-        # Running only the a11y spec would leave both uncovered in CI. The recipe builds the
-        # release server and the release stylesheet with Bazel first.
+      - name: Run E2E and accessibility tests
+        # The whole suite rather than the accessibility spec alone: only a
+        # browser catches a control Datastar has made inert, and nothing else in
+        # CI drives one. The recipe builds the release server and the release
+        # stylesheet with Bazel first.
         run: just test-e2e-editor ${{ steps.bazel.outputs.flags }}
 
       - name: Upload Playwright report

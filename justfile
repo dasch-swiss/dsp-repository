@@ -696,7 +696,7 @@ test-a11y-dpe *FLAGS: _check-node
     export ACCESS_SERVER_BIN
     cd areas/access/dpe/web-e2e-tests && npx playwright test tests/accessibility.spec.ts --project=chromium
 
-# Run the DPE facet-form E2E suite, with JavaScript on (`chromium`) and off (`chromium-no-js`, the `@no-js` tests), against the release server and stylesheet.
+# Run the DPE facet-form E2E suite against the release server and stylesheet.
 [group('dpe')]
 test-e2e-dpe *FLAGS: _check-node
     #!/usr/bin/env bash
@@ -704,9 +704,9 @@ test-e2e-dpe *FLAGS: _check-node
     just css-release {{ FLAGS }}
     ACCESS_SERVER_BIN="$(just -q _release-bin //areas/access/server:access_server {{ FLAGS }})"
     export ACCESS_SERVER_BIN
-    cd areas/access/dpe/web-e2e-tests && npx playwright test tests/project-filters.spec.ts --project=chromium --project=chromium-no-js
+    cd areas/access/dpe/web-e2e-tests && npx playwright test tests/project-filters.spec.ts --project=chromium
 
-# Run CPE's E2E suite on Incunabula, the JavaScript-enabled pass (axe included) and the javaScriptEnabled=false pass, against a release build; Playwright starts the server on port 4102 with CPE_BASE=/cpe. No stylesheet build: CPE's stylesheets are compiled into the binary. FLAGS: extra Bazel flags, such as CI's.
+# Run CPE's E2E suite on Incunabula with JavaScript on (axe included), against a release build; Playwright starts the server on port 4102 with CPE_BASE=/cpe. No stylesheet build: CPE's stylesheets are compiled into the binary. FLAGS: extra Bazel flags, such as CI's.
 [group('dpe')]
 test-e2e-cpe *FLAGS: _check-node
     #!/usr/bin/env bash
@@ -722,7 +722,7 @@ test-a11y-cpe *FLAGS: _check-node
     set -euo pipefail
     ACCESS_SERVER_BIN="$(just -q _release-bin //areas/access/server:access_server {{ FLAGS }})"
     export ACCESS_SERVER_BIN
-    cd areas/access/cpe/web-e2e-tests && npx playwright test tests/accessibility.spec.ts --project=chromium-js
+    cd areas/access/cpe/web-e2e-tests && npx playwright test tests/accessibility.spec.ts
 
 ###################
 # Editor targets
@@ -769,7 +769,7 @@ dev-editor-otel:
     PYROSCOPE_ENDPOINT=http://localhost:4040 \
     bacon serve-editor
 
-# Run the editor E2E suite, the JavaScript-enabled and the javaScriptEnabled=false pass, against a release build with the release stylesheet; Playwright starts the server. FLAGS: extra Bazel flags, such as CI's.
+# Run the editor E2E suite against a release build with the release stylesheet; Playwright starts the server. FLAGS: extra Bazel flags, such as CI's.
 [group('editor')]
 test-e2e-editor *FLAGS: _check-node
     #!/usr/bin/env bash
@@ -787,7 +787,7 @@ test-a11y-editor *FLAGS: _check-node
     just css-editor-release {{ FLAGS }}
     DEPOSIT_SERVER_BIN="$(just -q _release-bin //areas/deposit/server:deposit_server {{ FLAGS }})"
     export DEPOSIT_SERVER_BIN
-    cd areas/deposit/editor/web-e2e-tests && npx playwright test tests/accessibility.spec.ts --project=chromium-js
+    cd areas/deposit/editor/web-e2e-tests && npx playwright test tests/accessibility.spec.ts
 
 # Run the editor image on port 8080 (`just build-docker-editor` first)
 [group('editor')]

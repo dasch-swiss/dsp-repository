@@ -49,7 +49,7 @@ jobs:
     # Pinned as a11y-dpe.yml is: an older Playwright cannot install Chromium on ubuntu 26.04, which
     # ubuntu-latest became.
     runs-on: ubuntu-24.04
-    name: a11y / cpe / WCAG 2.1 AA + no-JS
+    name: a11y / cpe / WCAG 2.1 AA
     steps:
       - uses: actions/checkout@v4
 
@@ -73,10 +73,10 @@ jobs:
       - name: Install Playwright browsers
         run: cd areas/access/cpe/web-e2e-tests && npx playwright install chromium --with-deps
 
-      - name: Run E2E, accessibility and no-JavaScript tests
-        # The whole suite, not the accessibility spec alone: its two projects, `chromium-js` and
-        # `chromium-nojs`, each cover what the other cannot. The recipe builds the release server
-        # with Bazel first; Playwright starts it from the path the recipe passes.
+      - name: Run E2E and accessibility tests
+        # The whole suite, not the accessibility spec alone: only a browser catches a control
+        # DataStar has made inert. The recipe builds the release server with Bazel first;
+        # Playwright starts it from the path the recipe passes.
         run: just test-e2e-cpe ${{ steps.bazel.outputs.flags }}
 
       - name: Upload Playwright report

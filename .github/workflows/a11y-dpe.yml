@@ -30,6 +30,7 @@ on:
       - "tools/**"
       - ".github/actions/bazel-setup/**"
       - ".github/actions/bazel-rbe/**"
+      - ".github/workflows/a11y-dpe.yml"
   pull_request:
     paths:
       - "areas/access/dpe/**"
@@ -50,6 +51,7 @@ on:
       - "tools/**"
       - ".github/actions/bazel-setup/**"
       - ".github/actions/bazel-rbe/**"
+      - ".github/workflows/a11y-dpe.yml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
@@ -80,8 +82,27 @@ jobs:
       - name: Install web-e2e-tests dependencies
         run: cd areas/access/dpe/web-e2e-tests && npm install
 
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(cd areas/access/dpe/web-e2e-tests && npx playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      # Chromium is tied to the Playwright version; the OS image is in the key because
+      # the browser build differs between Ubuntu releases.
+      - name: Restore Playwright browsers
+        id: playwright-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ env.ImageOS }}-${{ steps.playwright.outputs.version }}
+
       - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: cd areas/access/dpe/web-e2e-tests && npx playwright install chromium --with-deps
+
+      # The cache holds the browser only; its system libraries still come from apt.
+      - name: Install Playwright system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: cd areas/access/dpe/web-e2e-tests && npx playwright install-deps chromium
 
       - name: Run accessibility tests
         # Builds the release server and the release stylesheet with Bazel, then runs the suite;
@@ -99,6 +120,14 @@ jobs:
           name: playwright-report-a11y-dpe
           path: areas/access/dpe/web-e2e-tests/playwright-report/
           retention-days: 7
+
+      # Saved even when the tests fail, so a flaky test does not keep the cache empty.
+      - name: Save Playwright browsers
+        if: ${{ !cancelled() && steps.playwright-cache.outputs.cache-hit != 'true' && steps.playwright.outputs.version != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
       - name: Save Bazel repository cache
         if: ${{ !cancelled() && steps.bazel.outputs.repo-cache-key != '' && steps.bazel.outputs.repo-cache-hit != 'true' }}

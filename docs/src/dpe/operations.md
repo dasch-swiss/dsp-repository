@@ -154,12 +154,12 @@ The project list's facets are a GET form, not links, so a crawler that follows l
 facet combination. Two hints cover the filtered URLs that people share and bookmark:
 
 - **`/robots.txt`** (`areas/access/dpe/public/robots.txt`, served by the static-file fallback) disallows
-  `/dpe/projects` with any facet parameter, `search` or `dialog`, and the two fragment routes
+  `/dpe/projects` with any facet parameter or `search`, and the two fragment routes
   `/dpe/projects/results` and `/dpe/projects/search`. It does not disallow `page`: the paginated list stays
   crawlable. The `*` in its paths is a Google and Bing extension, not RFC 9309; a crawler without it
   ignores those lines. It names no `/cpe` path, so it never advertises a Hidden project
   (`ACCESS_HIDDEN_PROJECTS` above).
-- **A canonical link.** A projects page with a facet, `search` or `dialog` carries
+- **A canonical link.** A projects page with a facet or `search` carries
   `<link rel="canonical" href="<DPE_PUBLIC_BASE_URL>/dpe/projects">`; the list and its pages carry none. A
   crawler that obeys `robots.txt` never fetches those URLs, so the link serves crawlers that ignore
   `robots.txt` and link previews. No page carries a robots `noindex`: it would be read only on a page that

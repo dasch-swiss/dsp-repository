@@ -19,7 +19,8 @@ pub fn project_card(project: &Project, keywords: &[String], ctx: &RenderContext)
 ///
 /// `cover` is `None` for a project with no cover image on disk, and then no
 /// `<img>` is emitted at all and the placeholder is rendered directly. Deciding
-/// this server-side is what makes the fallback work without JavaScript.
+/// this server-side is what keeps the cover in the first response, which
+/// crawlers read.
 fn render_project_card(project: &Project, keywords: &[String], cover: Option<&str>) -> Markup {
     let btn_target = format!("/dpe/projects/{}", project.shortcode);
     // The two fields are independent in the data, so a credit can outlive its image.

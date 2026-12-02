@@ -11,7 +11,6 @@ pub struct ProjectQuery {
     pub type_of_data: Option<String>,
     pub data_language: Option<String>,
     pub access_rights: Option<String>,
-    pub dialog: Option<bool>,
 }
 
 impl ProjectQuery {
@@ -28,7 +27,6 @@ impl ProjectQuery {
             match key.as_ref() {
                 "ongoing" => query.ongoing = (value == "true").then_some(true),
                 "finished" => query.finished = (value == "true").then_some(true),
-                "dialog" => query.dialog = (value == "true").then_some(true),
                 "search" => query.search = Some(value.into_owned()),
                 "page" => query.page = value.parse::<i32>().ok().filter(|p| *p > 0),
                 "type_of_data" => push_values(&mut type_of_data, &value),
@@ -43,8 +41,8 @@ impl ProjectQuery {
         query
     }
 
-    /// Whether a facet, `search` or `dialog` is set: the URL is a filtered view, not the list
-    /// or one of its pages.
+    /// Whether a facet or `search` is set: the URL is a filtered view, not the list or one
+    /// of its pages.
     pub fn has_filter_params(&self) -> bool {
         self.type_of_data.is_some()
             || self.data_language.is_some()
@@ -52,7 +50,6 @@ impl ProjectQuery {
             || self.ongoing()
             || self.finished()
             || self.search.as_deref().is_some_and(|s| !s.is_empty())
-            || self.dialog == Some(true)
     }
 
     pub fn ongoing(&self) -> bool {
@@ -98,8 +95,7 @@ impl ProjectQuery {
         Self { page: Some(page), ..self }
     }
 
-    /// The canonical query string, `?` included, or empty. It never carries `dialog`: the
-    /// open mobile panel is not part of a filtered view. Every value is percent-encoded and
+    /// The canonical query string, `?` included, or empty. Every value is percent-encoded and
     /// multi-select values are joined with a literal `,`, so the output holds only
     /// `A-Z a-z 0-9 - _ . ~ % , & = ?` and is safe in an `href` and a single-quoted JS string.
     pub fn to_query_string(&self) -> String {
@@ -205,7 +201,7 @@ mod tests {
 
     #[test]
     fn malformed_and_unknown_values_are_ignored() {
-        let q = parse("page=abc&ongoing=yes&finished=1&dialog=maybe&datastar=%7B%7D&foo=bar");
+        let q = parse("page=abc&ongoing=yes&finished=1&datastar=%7B%7D&foo=bar");
         assert_eq!(q, ProjectQuery::default());
         assert_eq!(parse("page=-2").page, None);
         assert_eq!(parse("page=0").page, None);
@@ -217,13 +213,10 @@ mod tests {
         assert_eq!(q.page, Some(3));
         assert_eq!(q.search(), "b");
         assert_eq!(q.ongoing, None);
-        let q = parse("finished=true&dialog=true");
-        assert!(q.finished());
-        assert_eq!(q.dialog, Some(true));
     }
 
     #[test]
-    fn has_filter_params_is_true_for_each_facet_status_search_and_dialog() {
+    fn has_filter_params_is_true_for_each_facet_status_and_search() {
         for raw in [
             "type_of_data=Text",
             "data_language=en",
@@ -231,7 +224,6 @@ mod tests {
             "ongoing=true",
             "finished=true",
             "search=x",
-            "dialog=true",
         ] {
             assert!(parse(raw).has_filter_params(), "{raw}");
         }
@@ -255,12 +247,6 @@ mod tests {
             q.to_query_string(),
             "?search=a%20b&access_rights=Full%20Open%20Access,x%27%3Cy%26z"
         );
-    }
-
-    #[test]
-    fn to_query_string_never_emits_dialog() {
-        assert_eq!(parse("dialog=true").to_query_string(), "");
-        assert_eq!(parse("dialog=true&ongoing=true").to_query_string(), "?ongoing=true");
     }
 
     #[test]

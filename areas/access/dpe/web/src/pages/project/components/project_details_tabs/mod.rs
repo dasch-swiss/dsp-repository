@@ -37,9 +37,7 @@ pub fn project_tabs(
 ) -> Markup {
     let shortcode = &proj.shortcode;
     html! {
-        div id="project-tabs"
-            data-on:datastar-fetch="(evt.detail.type === 'error' || evt.detail.type === 'retries-failed') && evt.detail.el.closest('#project-tabs') && (window.location.href = evt.detail.el.getAttribute('href'))"
-        {
+        div id="project-tabs" {
             div class="tabs"
                 role="tablist"
                 aria-label="Project details"
@@ -85,8 +83,9 @@ pub fn project_tabs(
     }
 }
 
-/// A single tab: an `<a role="tab">` that both links to the full-page tab URL
-/// (no-JS fallback) and, via Datastar, fetches the tab fragment over SSE.
+/// A single tab: an `<a role="tab">` whose `href` is the full-page tab URL (what a crawler
+/// follows, and what a new tab or a copied link opens); a click fetches the tab fragment
+/// over SSE instead.
 fn tab_link(value: &str, active_tab: &str, icon: IconData, label: &str, shortcode: &str) -> Markup {
     let is_active = active_tab == value;
     let class = if is_active {
@@ -102,10 +101,7 @@ fn tab_link(value: &str, active_tab: &str, icon: IconData, label: &str, shortcod
             aria-selected=(is_active.to_string())
             aria-controls="tab-panel"
             tabindex=(if is_active { "0" } else { "-1" })
-            data-on:click__prevent=({
-                datastar::get(format!("/dpe/projects/{shortcode}/tab/{value}"))
-                    .retry_never()
-            })
+            data-on:click__prevent=(datastar::get(format!("/dpe/projects/{shortcode}/tab/{value}")))
             data-indicator:_tab_loading
             class=(class)
         {
@@ -178,7 +174,7 @@ mod tests {
     }
 
     #[test]
-    fn tab_link_carries_both_no_js_href_and_datastar_get() {
+    fn tab_link_carries_both_the_page_href_and_datastar_get() {
         let out = project_tabs(
             &sample_project(),
             &[],
@@ -189,10 +185,10 @@ mod tests {
         .into_string();
         assert!(
             out.contains(r#"href="/dpe/projects/0ABC?tab=contributors""#),
-            "no-JS href: {out}"
+            "page href: {out}"
         );
         assert!(
-            out.contains("@get('/dpe/projects/0ABC/tab/contributors', {retry: 'never', retryMaxCount: 0})"),
+            out.contains(r#"data-on:click__prevent="@get('/dpe/projects/0ABC/tab/contributors')""#),
             "datastar get: {out}"
         );
         assert!(out.contains("data-indicator:_tab_loading"), "{out}");

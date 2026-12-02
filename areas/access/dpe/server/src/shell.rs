@@ -216,7 +216,6 @@ mod tests {
             "Disallow: /dpe/projects?*type_of_data=",
             "Disallow: /dpe/projects?*data_language=",
             "Disallow: /dpe/projects?*access_rights=",
-            "Disallow: /dpe/projects?*dialog=",
             "Disallow: /dpe/projects/results",
             "Disallow: /dpe/projects/search",
         ] {
@@ -245,7 +244,6 @@ mod tests {
             "data_language=en",
             "access_rights=x",
             "search=a",
-            "dialog=true",
             "ongoing=true&page=2",
         ] {
             let (status, _, body) = get(&format!("/dpe/projects?{query}")).await;

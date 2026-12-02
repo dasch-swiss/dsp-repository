@@ -6,26 +6,20 @@ use super::filter_checkbox_group::{filter_checkbox_group, FilterOption};
 use crate::domain::{list_data_languages, list_type_of_data, ProjectQuery};
 use crate::RenderContext;
 
-/// The `id` of the facet form; the mobile trigger and Close submit it through `form=`.
+/// The `id` of the facet form.
 pub const FILTER_FORM_ID: &str = "project-filters";
 
-/// On a failed results request, submit the form natively (`submit()` skips the `submit`
-/// listener), so the visitor gets the full page instead of a dead control. Datastar fires
-/// `datastar-fetch` on `document` for every fetch on the page, hence the `el` guard.
-const FETCH_FALLBACK: &str =
-    "evt.detail.el === el && (evt.detail.type === 'error' || evt.detail.type === 'retries-failed') && el.submit()";
-
 /// The facet form: a "Filters" heading with the "Clear all" slot, the access-rights,
-/// status, type-of-data and data-language groups, the applied search as a hidden field and
-/// an Apply button. It is a GET form on `/dpe/projects`, so it works without JavaScript
-/// and gives a crawler no link per option. It has no `page` field, so a change starts at
-/// page 1. `autocomplete="off"` keeps a Back navigation from restoring stale boxes.
+/// status, type-of-data and data-language groups and the applied search as a hidden field.
+/// Its options are form fields, not links, so a crawler finds no URL per option. It has no
+/// `page` field, so a change starts at page 1. `autocomplete="off"` keeps a Back navigation
+/// from restoring stale boxes.
 ///
-/// With JavaScript, every change (and a submit) fetches `/dpe/projects/results` with the
-/// form's fields; the server patches the results and writes the address bar. The Apply
-/// button is hidden then.
+/// Every change (and a submit) fetches `/dpe/projects/results` with the form's fields; the
+/// server patches the results and writes the address bar. `method="get"` and `action` name
+/// the page the fields describe, the URL the server writes.
 pub fn project_filters_content(query: &ProjectQuery, ctx: &RenderContext) -> Markup {
-    let results = datastar::get("/dpe/projects/results").form().retry_never();
+    let results = datastar::get("/dpe/projects/results").form();
     let access_rights = query.access_rights();
     let access_rights_options: Vec<FilterOption> = ACCESS_RIGHTS_VALUES
         .iter()
@@ -74,7 +68,6 @@ pub fn project_filters_content(query: &ProjectQuery, ctx: &RenderContext) -> Mar
             class="space-y-4"
             data-on:change=(results)
             data-on:submit__prevent=(results)
-            data-on:datastar-fetch=(FETCH_FALLBACK)
         {
             div class="flex items-center justify-between pr-10 lg:pr-0" {
                 h4 id="project-filters-heading" class="dpe-title" { "Filters" }
@@ -119,9 +112,6 @@ pub fn project_filters_content(query: &ProjectQuery, ctx: &RenderContext) -> Mar
             })
             @if !search.is_empty() {
                 input type="hidden" name="search" value=(search);
-            }
-            button type="submit" class="btn btn-primary w-full" data-show="false" {
-                "Apply filters"
             }
         }
     }
@@ -181,29 +171,15 @@ mod tests {
         );
         assert_eq!(out.matches("<fieldset").count(), 4, "{out}");
         assert_eq!(out.matches("<legend").count(), 4, "{out}");
-        assert!(
-            out.contains(
-                r#"<button type="submit" class="btn btn-primary w-full" data-show="false">Apply filters</button>"#
-            ),
-            "{out}"
-        );
+        assert!(!out.contains("<button"), "no Apply button: {out}");
     }
 
     #[test]
     fn fetches_the_results_fragment_on_change_and_submit() {
         let out = render("");
-        let action = "@get('/dpe/projects/results', {contentType: 'form', retry: 'never', retryMaxCount: 0})";
+        let action = "@get('/dpe/projects/results', {contentType: 'form'})";
         assert!(out.contains(&format!(r#"data-on:change="{action}""#)), "{out}");
         assert!(out.contains(&format!(r#"data-on:submit__prevent="{action}""#)), "{out}");
-    }
-
-    #[test]
-    fn falls_back_to_a_native_submit_only_for_its_own_failed_fetch() {
-        let out = render("");
-        assert!(
-            out.contains(r#"data-on:datastar-fetch="evt.detail.el === el &amp;&amp; (evt.detail.type === 'error' || evt.detail.type === 'retries-failed') &amp;&amp; el.submit()""#),
-            "{out}"
-        );
     }
 
     #[test]

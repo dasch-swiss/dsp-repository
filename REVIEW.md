@@ -7,7 +7,7 @@ Agent reference card for the **review phase**. Pair with `CONVENTIONS.md`, the w
 ### Hypermedia and UI
 
 - [ ] Fragment endpoints follow resource-action nesting (`docs/src/dpe/architecture.md`)
-- [ ] Datastar interactions have `<a href>` fallback for graceful degradation
+- [ ] A control Datastar drives needs no script-free path; a link to another page keeps a working `href`, and page content is in the first response (ADR-0004)
 - [ ] ARIA semantics on interactive components (`role`, `aria-selected`, `aria-controls`)
 
 ### Tests

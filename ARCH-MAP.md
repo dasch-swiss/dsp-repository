@@ -1880,11 +1880,13 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   handed to them through `RenderContext` rather than taking every value as an argument — a
   recorded exception).
 - **Hypermedia, server-authoritative (ADR-0004):** server-rendered HTML with Datastar SSE
-  fragments; no SPA, no WASM, no client-side state store, no BFF; every enhanced link keeps a
-  working `href`; every state-changing route is `POST`; a page is never rendered differently
-  by header. *Enforcement:* **review** + **static-analysis** (`check-datastar-attributes.sh`: Datastar
-  attribute names against a whitelist grammar, no raw actions, which come from `shared-datastar`;
-  the editor's no-JavaScript E2E pass).
+  fragments; no SPA, no WASM, no client-side state store, no BFF; a page's content and its
+  links to other pages are in the first response; interaction may require JavaScript, and a
+  write has no second, script-free rendering; every state-changing route is `POST`; a page is
+  never rendered differently by header. *Enforcement:* **review** + **static-analysis**
+  (`check-datastar-attributes.sh`: Datastar attribute names against a whitelist grammar, no raw
+  actions, which come from `shared-datastar`; the E2E suites' outcome assertions; DPE's
+  plain-HTTP tests of the first response).
 - **FAIR landing pages (ADR-0005):** every Access-Area page a persistent identifier resolves to
   embeds standards-shaped metadata in the served HTML, carries FAIR Signposting `Link` headers,
   and offers each machine-readable representation at its own URL, written from one resolved
@@ -1935,7 +1937,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 | Reading `dpe_core::Project` in the editor | The view model is lossy on `url` and `clusters`; the editor must preserve both | `ProjectRaw` → draft → `ProjectRaw` | review |
 | Hardcoding a Mosaic class string (`card card-bordered`, `tooltip`) in a service's markup | Freezes the design system's CSS contract at every such call site; a tile rename breaks silently | Call the tile; add the missing tile (`tooltip`) rather than the string | review |
 | A `css_class()` that assembles its string at runtime | Tailwind's `source(none)` scan never sees the class; the failure is unstyled markup with no error | Complete literal strings, one per variant | docs-only (promote) |
-| A `GET` route that writes, or a Datastar-enhanced control without a no-JS path | Defeats the `Sec-Fetch-Site` CSRF control; strands the no-JavaScript user | `POST` for every write; `formaction` on row controls; the E2E suite's no-JS pass (ADR-0004) | static-analysis (editor E2E) |
+| A `GET` route that writes | Defeats the `Sec-Fetch-Site` CSRF control, which must exempt `GET` | `POST` for every write (ADR-0004) | review |
+| Page content or a page-to-page link that only exists once script runs | Crawlers, FAIR assessors and harvesters run no script and read the first response only | Render it in the page's Maud view; test it with a plain HTTP request (ADR-0004) | static-analysis (DPE's plain-HTTP tests) |
 | A client-side framework, WASM bundle, client router or BFF for a new screen | Splits UI state between two runtimes; the page stops being citable by URL and readable by a machine without a client | A Maud view in the `web` crate plus a Datastar-enhanced fragment (ADR-0004) | review |
 | Rendering a landing page differently by `Accept` | Leaves machine representations without a URL to cite or link; types every error path per media type | A dedicated URL per representation, `describedby` links, a `303` from the page as the only negotiation (ADR-0005) | static-analysis (the four `dpe-server` handler tests that bear on *this* clause — `a_browser_gets_the_page`, `a_harvester_asking_for_a_representation_is_redirected_to_it`, `every_landing_page_answer_varies_on_accept`, `an_unknown_shortcode_never_redirects_whatever_it_was_asked_for`; ADR-0005's full list is in `## Conventions`) |
 | A second writer for a corpus file (`records/` from the server at startup) | "Who wrote this?" has no single answer; a tracked directory changes under git | One recipe (`just fetch-records`) as the writer; the server reads only | review |

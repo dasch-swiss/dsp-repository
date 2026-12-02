@@ -67,7 +67,6 @@ pub fn list_projects(
         type_of_data,
         data_language,
         access_rights,
-        dialog: None,
     };
 
     filter_and_paginate(corpus.all_projects(), &query, page_size)

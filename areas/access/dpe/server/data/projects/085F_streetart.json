@@ -11,6 +11,9 @@
     },
     "startDate": "2020-10-01",
     "endDate": "2025-08-25",
+    "url": [
+        "https://app.dasch.swiss/project/fctdkdM_SrG7wqRG5wuvhg"
+    ],
     "secondaryUrl": {
         "type": "URL",
         "url": "https://dgw.philhist.unibas.ch/de/doktorat/mitglieder/doktorierende/migeon-marie/"

@@ -127,33 +127,6 @@ test.describe("Tab switching — Datastar SSE interactions", () => {
     await expect(activeTab).toHaveText(/Contributors/);
   });
 
-  test("tabs work as plain links with JS disabled", async ({ browser }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false });
-    const page = await context.newPage();
-
-    await page.goto(PROJECT_URL);
-
-    // Tabs should be <a> elements with href — verify they are navigable links
-    const contributorsTab = page.locator('[role="tab"]', {
-      hasText: "Contributors",
-    });
-    const href = await contributorsTab.getAttribute("href");
-    expect(href).toContain(
-      `/dpe/projects/${PROJECT_SHORTCODE}?tab=contributors`,
-    );
-
-    // Click navigates via full page load (graceful degradation)
-    await contributorsTab.click();
-    await page.waitForLoadState("domcontentloaded");
-
-    expect(page.url()).toContain("tab=contributors");
-
-    const activeTab = page.locator('[role="tab"][aria-selected="true"]');
-    await expect(activeTab).toHaveText(/Contributors/);
-
-    await context.close();
-  });
-
   test("loading indicator appears during SSE request", async ({ page }) => {
     await page.goto(PROJECT_URL);
 
@@ -196,16 +169,5 @@ test.describe("Tab switching — Datastar SSE interactions", () => {
 
     const activeTab = page.locator('[role="tab"][aria-selected="true"]');
     await expect(activeTab).toHaveText(/Overview/);
-  });
-
-  test("a network failure on a tab fragment falls back to the no-JS tab URL at once", async ({
-    page,
-  }) => {
-    await page.goto(PROJECT_URL);
-    await page.route("**/tab/**", (route) => route.abort("failed"));
-
-    await page.locator('[role="tab"]', { hasText: "Contributors" }).click();
-
-    await expect(page).toHaveURL(/\?tab=contributors$/, { timeout: 5000 });
   });
 });

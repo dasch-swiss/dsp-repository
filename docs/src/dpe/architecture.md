@@ -46,7 +46,8 @@ The DPE uses a **hypermedia-driven architecture** where the server is the single
 - No WASM compilation step (faster builds, no `wasm32` toolchain)
 - Small client-side footprint (~14KB Datastar, no hydration bundle)
 - Server controls all state (HATEOAS)
-- Graceful degradation — works as plain HTML links without JavaScript
+- Content and links in the first response — a crawler or harvester reads every page without running script
+  (ADR-0004); interaction requires JavaScript
 - Simpler mental model — HTML attributes, not reactive signals
 
 ## Rendering Model
@@ -57,21 +58,18 @@ Pages are rendered server-side with **Maud** (`maud::html!` → `Markup`). Dynam
 Initial page load:
   Browser → GET /dpe/projects/ABC1 → Maud SSR → Full HTML page
 
-Tab switch (with JS):
+Tab switch:
   Browser → GET /dpe/projects/ABC1/tab/publications (SSE)
          ← PatchElements (#project-tabs replacement)
          ← ExecuteScript (history.replaceState for URL)
 
-Tab switch (without JS):
-  Browser → GET /dpe/projects/ABC1?tab=publications → Full page reload
+Tab URL opened directly (bookmark, new tab, crawler):
+  Browser → GET /dpe/projects/ABC1?tab=publications → Full page
 
-Facet change (with JS):
+Facet change:
   Browser → GET /dpe/projects/results?<form fields> (SSE)
          ← PatchElements (#project-results, #project-filters-clear, #project-results-count text)
          ← ExecuteScript (history.replaceState to /dpe/projects + the canonical query string)
-
-Facet change (without JS):
-  Browser → Apply → GET /dpe/projects?<form fields> → Full page reload
 ```
 
 ## Fragment Route Convention
@@ -113,46 +111,36 @@ URLs that people share (see [Operations](./operations.md#crawlers)).
 
 - **Two query forms, one meaning.** The form submits repeated keys (`type_of_data=a&type_of_data=b`);
   bookmarks carry comma-joined values (`type_of_data=a,b`). `ProjectQuery::from_query_str` accepts both.
-- **The server writes the URL.** With JavaScript, `data-on:change` on the form fetches
+- **The server writes the URL.** `data-on:change` on the form fetches
   `/dpe/projects/results` with the form's fields (`datastar::get(…).form()`). The fragment patches the
   results region and the "Clear all" slot, replaces the text of the `role="status"` count (not the node,
   so it is announced), and sends `history.replaceState` to `/dpe/projects` plus
   `ProjectQuery::to_query_string()`. That string percent-encodes every value, so it needs no JS escaping.
   The form itself is never patched, so focus stays on the toggled checkbox.
-- **The fallback is the form.** The Apply button submits it without JavaScript (`data-show="false"` hides
-  it with JavaScript), and a failed fetch calls `el.submit()` from the form's `data-on:datastar-fetch`,
-  guarded by `evt.detail.el === el` because Datastar fires that event on `document` for every fetch.
-- **The mobile panel is the same form.** Below `lg` the sidebar is a slide-in panel. Without JavaScript the
-  trigger is a submit button that adds `dialog=true`; with JavaScript the client-only `_filters_open`
-  signal toggles it, with no request.
+- **No Apply button.** The form has no submit button; every change fetches the results. A filtered URL
+  opened directly renders the full page with its boxes checked.
+- **The mobile panel is the same form.** Below `lg` the sidebar is a slide-in panel. The trigger and Close
+  are `type="button"`; the client-only `_filters_open` signal opens and closes it, with no request.
 
 ## Datastar Attribute Patterns
 
 ```html
-<!-- Tab link with Datastar enhancement -->
+<!-- Tab link: the href is the full-page URL, a click fetches the fragment -->
 <a href="/projects/ABC1?tab=publications"
    role="tab" aria-selected="false"
-   data-on:click__prevent="@get('/projects/ABC1/tab/publications', {retry: 'never', retryMaxCount: 0})"
+   data-on:click__prevent="@get('/projects/ABC1/tab/publications')"
    data-indicator:_tab_loading>
   Publications
 </a>
-
-<!-- SSE failure fallback on container -->
-<div id="project-tabs"
-     data-on:datastar-fetch="
-       (evt.detail.type === 'error' || evt.detail.type === 'retries-failed')
-       && evt.detail.el.closest('#project-tabs')
-       && (window.location.href = evt.detail.el.getAttribute('href'))
-     ">
 ```
 
 ## Datastar Attribute Conventions
 
 - **Signal naming**: Use `_` prefix for client-only signals (e.g., `_tab_loading`). The underscore excludes the signal from server payloads.
 - **Actions**: Build `@get()` and `@post()` values with `shared_datastar` (`datastar::get(…)`), never as strings. The attribute name stays a Maud literal.
-- **`Get::retry_never()`**: Use on `@get()` calls where fallback to full navigation is preferred over retrying; it emits `{retry: 'never', retryMaxCount: 0}`. `retry: 'never'` alone covers only HTTP statuses: a network failure or dropped stream is still retried (10 times, about 3 minutes with the defaults) before `retries-failed` fires. `retryMaxCount: 0` makes it fire on the first failure.
-- **Graceful degradation**: Every Datastar-enhanced `<a>` must have a valid `href` for no-JS fallback, and
-  every Datastar-enhanced form a real `action` and a submit button.
+- **Links stay links**: a Datastar-enhanced `<a>` that stands for a page keeps that page's `href`, so a
+  crawler follows it and a new tab or a copied link opens it. A control needs no script-free path
+  (ADR-0004).
 
 ## See Also
 

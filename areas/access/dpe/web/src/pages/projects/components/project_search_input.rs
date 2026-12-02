@@ -42,8 +42,8 @@ if (idx >= 0 && items[idx]) {\
 /// `data-bind:search` two-way-binds the `search` signal; `data-on:input`
 /// (debounced) triggers `@get`. The server reads the `search` signal and
 /// returns results as a PatchElements SSE event. Keyboard navigation uses
-/// native JS via `onkeydown`. Without JavaScript it falls back to a standard
-/// GET form submission.
+/// native JS via `onkeydown`. Enter submits the plain GET form, which loads
+/// the searched list.
 pub fn project_search_input() -> Markup {
     html! {
         form method="get" action="/dpe/projects" {

@@ -114,7 +114,7 @@ One `records/<shortcode>-records.json` file of contract Records fetched from DSP
 > **Domain expert:** "Check the filename against the Shortcode character for character — `081b.webp` does not serve `081B` — and remember the scan runs once per process, so a file added while the server runs is invisible until restart."
 
 > **Dev:** "Is a **Tab** switch a separate page?"
-> **Domain expert:** "It is a **Fragment**: the server returns the whole `#project-tabs` region — tab bar and panel — and pushes the bookmarkable URL. Without JavaScript the same link loads the full page with `?tab=`; both paths render through one function, so they cannot drift."
+> **Domain expert:** "It is a **Fragment**: the server returns the whole `#project-tabs` region — tab bar and panel — and pushes the bookmarkable URL. The tab's `href` loads the full page with `?tab=` (what a crawler follows and a copied link opens); both render through one function, so they cannot drift."
 
 ## Flagged ambiguities
 

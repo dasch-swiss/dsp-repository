@@ -20,7 +20,8 @@ pub fn project_header(proj: &Project, ctx: &RenderContext) -> Markup {
 ///
 /// `cover` is `None` for a project with no cover image on disk, and then no
 /// `<img>` is emitted at all and the placeholder is rendered directly. Deciding
-/// this server-side is what makes the fallback work without JavaScript.
+/// this server-side is what keeps the cover in the first response, which
+/// crawlers read.
 fn render_project_header(proj: &Project, cover: Option<&str>) -> Markup {
     // The two fields are independent in the data, so a credit can outlive its image,
     // and a credit with no cover credits nothing.

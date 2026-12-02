@@ -39,10 +39,9 @@ test.describe("DPE accessibility — WCAG 2.1 Level AA", () => {
 test.describe("DPE accessibility — mobile filter panel", () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
-  test("the open filter panel (/dpe/projects?dialog=true) has no violations", async ({
-    page,
-  }) => {
-    await page.goto(`${BASE_URL}/dpe/projects?dialog=true`);
+  test("the open filter panel has no violations", async ({ page }) => {
+    await page.goto(`${BASE_URL}/dpe/projects`);
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
     await expect(page.locator("#project-filters-panel")).toBeVisible();
 
     const results = await new AxeBuilder({ page })

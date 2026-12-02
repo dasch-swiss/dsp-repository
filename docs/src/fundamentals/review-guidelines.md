@@ -6,7 +6,7 @@ Review checklist for the DSP Repository. Organized by priority.
 
 **Fragment Endpoints**
 - New fragment endpoints follow resource-action nesting convention (see [DPE Architecture](../dpe/architecture.md))
-- New Datastar interactions have `<a href>` fallback for graceful degradation
+- A control Datastar drives needs no script-free path; a link to another page keeps a working `href`, and page content is in the first response (ADR-0004)
 - ARIA semantics present on interactive components (`role`, `aria-selected`, `aria-controls`)
 
 **Testing**

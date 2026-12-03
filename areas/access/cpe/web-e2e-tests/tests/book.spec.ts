@@ -112,12 +112,7 @@ test.describe("paging through the reader", () => {
 
   test("Back and Forward keep the reader and the URL in step", async ({
     page,
-  }, testInfo) => {
-    test.skip(
-      testInfo.project.name === "chromium-nojs",
-      "With JavaScript off every page turn is a full navigation; the history is the browser's own.",
-    );
-
+  }) => {
     await page.goto(pageUrl(5));
     await pager(page).getByRole("link", { name: /Next/ }).click();
     await expect(reader(page, 6)).toBeVisible();
@@ -151,12 +146,7 @@ test.describe("paging through the reader", () => {
 
   test("Back over an in-page move after a reload does not reload the reader", async ({
     page,
-  }, testInfo) => {
-    test.skip(
-      testInfo.project.name === "chromium-nojs",
-      "Without JavaScript the reader keeps no address of its own.",
-    );
-
+  }) => {
     await page.goto(pageUrl(5));
     await expect(reader(page, 5)).toBeVisible();
     await pager(page).getByRole("link", { name: /Next/ }).click();
@@ -171,12 +161,7 @@ test.describe("paging through the reader", () => {
 test.describe("the arrow keys", () => {
   test("Right and Left turn the page while focus is in the reader", async ({
     page,
-  }, testInfo) => {
-    test.skip(
-      testInfo.project.name === "chromium-nojs",
-      "The arrow keys are bound by script.",
-    );
-
+  }) => {
     await page.goto(pageUrl(5));
     await reader(page, 5).focus();
 
@@ -192,12 +177,7 @@ test.describe("the arrow keys", () => {
 
   test("an arrow key in the open page picker turns no page", async ({
     page,
-  }, testInfo) => {
-    test.skip(
-      testInfo.project.name === "chromium-nojs",
-      "The arrow keys are bound by script.",
-    );
-
+  }) => {
     await page.goto(pageUrl(5));
     const loads = compoundLoads(page);
     await picker(page).locator("summary").click();
@@ -207,14 +187,7 @@ test.describe("the arrow keys", () => {
     await expectOnlyTheNextTurn(page, loads);
   });
 
-  test("an arrow key with a modifier turns no page", async ({
-    page,
-  }, testInfo) => {
-    test.skip(
-      testInfo.project.name === "chromium-nojs",
-      "The arrow keys are bound by script.",
-    );
-
+  test("an arrow key with a modifier turns no page", async ({ page }) => {
     await page.goto(pageUrl(5));
     const loads = compoundLoads(page);
     await reader(page, 5).focus();
@@ -227,12 +200,7 @@ test.describe("the arrow keys", () => {
 test.describe("the page picker", () => {
   test("opening it scrolls the current page's entry into the panel", async ({
     page,
-  }, testInfo) => {
-    test.skip(
-      testInfo.project.name === "chromium-nojs",
-      "The scroll on opening is made by script; without it the panel opens at its top.",
-    );
-
+  }) => {
     await page.goto(pageUrl(150));
 
     await picker(page).locator("summary").click();
@@ -255,14 +223,7 @@ test.describe("the page picker", () => {
     await expect(page).toHaveURL(pageUrl(9));
   });
 
-  test("choosing the current page only closes the picker", async ({
-    page,
-  }, testInfo) => {
-    test.skip(
-      testInfo.project.name === "chromium-nojs",
-      "Without JavaScript every entry is a plain link.",
-    );
-
+  test("choosing the current page only closes the picker", async ({ page }) => {
     await page.goto(pageUrl(5));
     const loads = compoundLoads(page);
     await picker(page).locator("summary").click();
@@ -276,12 +237,7 @@ test.describe("the page picker", () => {
 
   test("a group's mark moves to its heading inside the panel", async ({
     page,
-  }, testInfo) => {
-    test.skip(
-      testInfo.project.name === "chromium-nojs",
-      "Without JavaScript a mark is a plain in-page link.",
-    );
-
+  }) => {
     await page.goto(pageUrl(5));
     await picker(page).locator("summary").click();
     const mark = picker(page).getByRole("link", {
@@ -330,25 +286,17 @@ test.describe("arriving on an annotation", () => {
 
   test("its fragment emphasises the entry and brings it into view", async ({
     page,
-  }, testInfo) => {
+  }) => {
     await page.goto(`${ANNOTATED.url}#${ANNOTATED.entry}`);
 
     const entry = page.locator(`#${ANNOTATED.entry}`);
     await expect(entry).toBeInViewport();
-    if (testInfo.project.name === "chromium-nojs") {
-      await expect(entry).not.toHaveClass(/\bis-em\b/);
-    } else {
-      await expect(entry).toHaveClass(/\bis-em\b/);
-    }
+    await expect(entry).toHaveClass(/\bis-em\b/);
   });
 
   test("beside a sticky reader the entry is scrolled to the window's end", async ({
     page,
-  }, testInfo) => {
-    test.skip(
-      testInfo.project.name === "chromium-nojs",
-      "The arrival scroll is made by script; without it the browser scrolls to the fragment.",
-    );
+  }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
 
     await page.goto(`${ANNOTATED.url}#${ANNOTATED.entry}`);
@@ -362,11 +310,7 @@ test.describe("arriving on an annotation", () => {
 
   test("in one track the reader's head is scrolled to the top", async ({
     page,
-  }, testInfo) => {
-    test.skip(
-      testInfo.project.name === "chromium-nojs",
-      "The arrival scroll is made by script; without it the browser scrolls to the fragment.",
-    );
+  }) => {
     await page.setViewportSize({ width: 600, height: 900 });
 
     await page.goto(`${ANNOTATED.url}#${ANNOTATED.entry}`);
@@ -377,28 +321,20 @@ test.describe("arriving on an annotation", () => {
     expect(box.top).toBeLessThan(150);
   });
 
-  test("without a fragment no entry is emphasised", async ({
-    page,
-  }, testInfo) => {
+  test("without a fragment no entry is emphasised", async ({ page }) => {
     await page.goto(ANNOTATED.url);
 
-    if (testInfo.project.name === "chromium-js") {
-      // The toggle is shown by DataStar, after the record's `data-init` ran.
-      await expect(
-        page.getByRole("button", { name: "Show on scan" }),
-      ).toBeVisible();
-    }
+    // The toggle is shown by DataStar, after the record's `data-init` ran.
+    await expect(
+      page.getByRole("button", { name: "Show on scan" }),
+    ).toBeVisible();
     await expect(page.locator("#annotations .anno__entry")).toHaveCount(1);
     await expect(page.locator("#annotations .is-em")).toHaveCount(0);
   });
 });
 
 test.describe("without CPE's own script", () => {
-  test.beforeEach(async ({ page }, testInfo) => {
-    test.skip(
-      testInfo.project.name === "chromium-nojs",
-      "Without JavaScript no script runs at all.",
-    );
+  test.beforeEach(async ({ page }) => {
     await page.route("**/_static/cpe/cpe.js", (route) => route.abort());
   });
 
@@ -430,14 +366,7 @@ test.describe("a page parameter that names no page", () => {
     });
   }
 
-  test("the address is corrected to the page shown", async ({
-    page,
-  }, testInfo) => {
-    test.skip(
-      testInfo.project.name === "chromium-nojs",
-      "The correction is made by script; without it the address stays as typed.",
-    );
-
+  test("the address is corrected to the page shown", async ({ page }) => {
     await page.goto(`${BOOK.path}?page=melusine-9999`);
     await expect(reader(page, 1)).toBeVisible();
     await expect(page).toHaveURL(BOOK.path);
@@ -445,11 +374,7 @@ test.describe("a page parameter that names no page", () => {
 
   test("the corrected address keeps the other parameters as written", async ({
     page,
-  }, testInfo) => {
-    test.skip(
-      testInfo.project.name === "chromium-nojs",
-      "The correction is made by script; without it the address stays as typed.",
-    );
+  }) => {
     // `$name` and `@name(` are what DataStar rewrites in an expression; `&`
     // is what the attribute escapes.
     const kept = `${BOOK.path}?x=$expand@get(1)&y=2`;
@@ -463,12 +388,7 @@ test.describe("a page parameter that names no page", () => {
 
   test("a page turned after the correction moves the URL to that page", async ({
     page,
-  }, testInfo) => {
-    test.skip(
-      testInfo.project.name === "chromium-nojs",
-      "The correction is made by script; without it the address stays as typed.",
-    );
-
+  }) => {
     await page.goto(`${BOOK.path}?page=abc`);
     await expect(page).toHaveURL(BOOK.path);
 

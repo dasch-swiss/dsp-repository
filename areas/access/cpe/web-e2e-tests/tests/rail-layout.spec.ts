@@ -143,11 +143,7 @@ for (const width of WIDTHS) {
 
 test("at 320px the closed list's links are out of the tab order, and opened come before the reader's", async ({
   page,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name === "chromium-nojs",
-    "The tab order needs no script; one project covers it.",
-  );
+}) => {
   await page.setViewportSize({ width: 320, height: 900 });
   const toggle = page.locator(".cv-toc__toggle");
   const focusedIn = (selector: string) =>

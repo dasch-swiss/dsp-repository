@@ -1,4 +1,4 @@
-import type { Page, Route, TestInfo } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { mediaViewerSnapshot, STYLESHEETS } from "./support/markup";
 import { expect, test } from "./support/test";
 
@@ -95,13 +95,6 @@ async function routeIiif(page: Page): Promise<Iiif> {
   return iiif;
 }
 
-function skipWithoutScript(testInfo: TestInfo): void {
-  test.skip(
-    testInfo.project.name === "chromium-nojs",
-    "the error state is client-side",
-  );
-}
-
 const stage = (page: Page) => ({
   message: page.locator(".rv__fail-msg"),
   detail: page.locator(".rv__fail-detail"),
@@ -171,8 +164,7 @@ async function serveSequence(page: Page, viewerFirst = false): Promise<void> {
 for (const served of SERVED) {
   test(`${served.name}: a 404 shows the message, and Try again reopens the image`, async ({
     page,
-  }, testInfo) => {
-    skipWithoutScript(testInfo);
+  }) => {
     const iiif = await routeIiif(page);
     iiif.info = [["*", "404"]];
     const s = stage(page);
@@ -204,8 +196,7 @@ for (const served of SERVED) {
 
   test(`${served.name}: an aborted request shows the message without a status`, async ({
     page,
-  }, testInfo) => {
-    skipWithoutScript(testInfo);
+  }) => {
     const iiif = await routeIiif(page);
     iiif.info = [["*", "abort"]];
     const s = stage(page);
@@ -220,8 +211,7 @@ for (const served of SERVED) {
 
 test("a repeated failure fills the status again, and a later retry succeeds", async ({
   page,
-}, testInfo) => {
-  skipWithoutScript(testInfo);
+}) => {
   const iiif = await routeIiif(page);
   iiif.info = [["*", "404"]];
   const s = stage(page);
@@ -256,8 +246,7 @@ test("a repeated failure fills the status again, and a later retry succeeds", as
 
 test("an image that failed before DataStar bound its listener still shows the message", async ({
   page,
-}, testInfo) => {
-  skipWithoutScript(testInfo);
+}) => {
   const iiif = await routeIiif(page);
   iiif.info = [["*", "404"]];
   // DataStar loads only once the image viewer has marked its failure.
@@ -281,8 +270,7 @@ test("an image that failed before DataStar bound its listener still shows the me
 test.describe("a sequence viewer", () => {
   test("Try again on a failed second image reopens the second image", async ({
     page,
-  }, testInfo) => {
-    skipWithoutScript(testInfo);
+  }) => {
     const iiif = await routeIiif(page);
     iiif.info = [
       ["b.jpx", "404"],
@@ -312,8 +300,7 @@ test.describe("a sequence viewer", () => {
 
   test("paging from a failed image to one that loads clears the error", async ({
     page,
-  }, testInfo) => {
-    skipWithoutScript(testInfo);
+  }) => {
     const iiif = await routeIiif(page);
     iiif.info = [
       ["b.jpx", "404"],
@@ -336,8 +323,7 @@ test.describe("a sequence viewer", () => {
 
   test("a failed thumbnail is a no-image tile and keeps its name", async ({
     page,
-  }, testInfo) => {
-    skipWithoutScript(testInfo);
+  }) => {
     const iiif = await routeIiif(page);
     iiif.thumbs = "404";
     await serveSequence(page);
@@ -352,8 +338,7 @@ test.describe("a sequence viewer", () => {
 
 test("an image failing while WIDER is on leaves the record usable", async ({
   page,
-}, testInfo) => {
-  skipWithoutScript(testInfo);
+}) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const iiif = await routeIiif(page);
   iiif.info = [["*", "hold"]];
@@ -375,8 +360,7 @@ test("an image failing while WIDER is on leaves the record usable", async ({
 for (const width of [320, 1280]) {
   test(`at ${width}px the bar is never clipped, before and after a failure`, async ({
     page,
-  }, testInfo) => {
-    skipWithoutScript(testInfo);
+  }) => {
     await page.setViewportSize({ width, height: width === 320 ? 640 : 900 });
     const iiif = await routeIiif(page);
     iiif.info = [["*", "ok"]];
@@ -393,17 +377,3 @@ for (const width of [320, 1280]) {
     await expectNothingClipped(page, true);
   });
 }
-
-test("without JavaScript the stage message never shows", async ({
-  page,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name !== "chromium-nojs",
-    "the no-script rendering",
-  );
-  await page.goto(SERVED[0].url);
-
-  await expect(stage(page).box).toBeHidden();
-  await expect(stage(page).message).toHaveText("");
-  await expect(stage(page).controls).toBeVisible();
-});

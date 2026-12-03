@@ -69,7 +69,7 @@ Before opening a PR, read `git log origin/main` and recent merged PRs. Use them 
 - `just validate-cpe` after any change to a CPE project folder (`areas/access/cpe/projects/`), its shipped inputs
   (`areas/deposit/vre-bridge/inputs/`) or its stand-in (`areas/access/{sync,media}/data/`).
 - `just test-e2e-cpe` after a change to CPE's markup, routes or styles, or to a Mosaic tile: its Playwright suite
-  runs Incunabula with and without JavaScript, axe included, which `just test` does not.
+  runs Incunabula in a browser, axe included, which `just test` does not.
 - `just commit-lint` before pushing; the `gate` CI job runs the same check.
 
 ## Where to Go for Depth

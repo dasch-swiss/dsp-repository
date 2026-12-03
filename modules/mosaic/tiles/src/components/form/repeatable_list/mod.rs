@@ -19,13 +19,13 @@
 //! The add button (omitted by [`RepeatableListBuilder::without_add`]) and each
 //! row's remove button are submit buttons carrying a `formaction`, so the **whole
 //! form body is posted** and the server re-renders the list: nothing typed
-//! elsewhere is lost, the server keeps owning form state, and it works with no
-//! JavaScript.
+//! elsewhere is lost, and the server keeps owning form state.
 //!
-//! Deliberately not `<button type="submit" name="…" value="…">`: a form
-//! submitted programmatically (`new FormData(form)`) does **not** include the
-//! submitting button's name and value unless the submitter is passed explicitly,
-//! so the action would arrive on the plain path and vanish on the enhanced one.
+//! A `formaction` gives each action its own URL. A `name`/`value` pair would
+//! arrive too, since Datastar's form mode appends the `SubmitEvent`'s submitter
+//! to the body, but a `formaction` does not travel on its own: Datastar posts to
+//! the URL in its `@post`, so the enclosing form's `data-on:submit` has to post
+//! `evt.submitter?.formAction`, or every add and remove arrives as a plain save.
 
 use maud::{html, Markup, Render};
 

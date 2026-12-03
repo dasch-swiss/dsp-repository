@@ -41,7 +41,7 @@ fn examples() -> Markup {
                 "radio_group-segmented",
                 "A decision",
                 "`segmented` draws the choices as one control with the checked one filled, for a short choice \
-                 such as a reviewer's decision. The radios stay real underneath, so it works without JavaScript.",
+                 such as a reviewer's decision. The radios stay real underneath and post like any radio group.",
                 segmented(),
             )
         })

@@ -106,7 +106,7 @@ impl RadioGroupBuilder {
     /// Render the choices as one segmented control, the checked choice filled.
     ///
     /// The radios stay real and full size, transparent over their segment, so the
-    /// group still posts without JavaScript and a click lands on the input itself.
+    /// group posts like any radio group and a click lands on the input itself.
     /// For a short, decision-like choice whose labels are a word or two. Takes
     /// precedence over [`Self::inline`].
     pub fn segmented(mut self) -> Self {

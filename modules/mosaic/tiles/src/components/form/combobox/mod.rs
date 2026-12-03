@@ -12,8 +12,8 @@
 //! ([`ComboboxBuilder::search_action`]); the caller's endpoint answers a
 //! fragment made by [`combobox_results`], which Datastar morphs in by id. The
 //! tile itself emits two Datastar attributes, `data-on:input__debounce.300ms` on
-//! the input and `data-init` on the results container, so the type-ahead assumes
-//! the page loads Datastar; without it the field degrades to Search plus Tab.
+//! the input and `data-init` on the results container, so the search requires
+//! the page to load Datastar.
 //!
 //! Screen-reader announcements go through a persistent `role="status"` element
 //! beside the results container, never inside it: a live region the morph
@@ -28,11 +28,10 @@ use crate::builder::ComponentBuilder;
 /// Keyboard handling for the wrapper's `onkeydown`; `this` is the wrapper, so it
 /// only ever sees its own input and results.
 ///
-/// Enter in the input is always cancelled: left alone, implicit submission
-/// presses the form's first submit button, which with no search button in the
-/// form would be an option and would choose it. With `data-combobox-live` the
-/// results already follow the typing, so nothing more happens; otherwise the
-/// search button is clicked. An option has no text entry, so a key meant for
+/// Enter in the input is always cancelled and does nothing more: left alone,
+/// implicit submission presses the form's first submit button, which could be an
+/// option and would choose it, and the results already follow the typing. An
+/// option has no text entry, so a key meant for
 /// text hands focus to the input without cancelling, and the browser delivers
 /// that same key there. Escape does nothing while the results are empty, so it
 /// still reaches an enclosing dialog;
@@ -59,15 +58,7 @@ if (key === 'ArrowDown') {\
     if (at > 0) { opts[at - 1].focus(); } else { input.focus(); }\
   }\
 } else if (key === 'Enter') {\
-  if (t === input) {\
-    event.preventDefault();\
-    if (!box.hasAttribute('data-combobox-live')) {\
-      var go = Array.from(box.querySelectorAll('[type=submit]')).find(function (b) {\
-        return !(results && results.contains(b));\
-      });\
-      if (go) go.click();\
-    }\
-  }\
+  if (t === input) event.preventDefault();\
 } else if (key === 'Escape') {\
   if (results && results.firstChild) {\
     event.preventDefault();\
@@ -114,7 +105,6 @@ pub struct ComboboxBuilder {
     hint: Option<Markup>,
     autofocus: bool,
     search_action: Option<String>,
-    search_button: Option<Markup>,
     results: Markup,
     expanded: bool,
     id: Option<String>,
@@ -136,7 +126,6 @@ pub fn combobox(name: impl Into<String>, label: impl Render) -> ComboboxBuilder 
         hint: None,
         autofocus: false,
         search_action: None,
-        search_button: None,
         results: html! {},
         expanded: false,
         id: None,
@@ -174,19 +163,9 @@ impl ComboboxBuilder {
     /// Taken as an opaque string because the tile has no Datastar crate
     /// dependency: build it with `shared_datastar::get`. Rendered verbatim as the
     /// value of `data-on:input__debounce.300ms`; with none set the attribute is
-    /// absent and the field is a plain search input. Setting it also marks the
-    /// wrapper `data-combobox-live`, which makes Enter in the input a no-op.
+    /// absent and the field is a plain search input.
     pub fn search_action(mut self, action: impl Into<String>) -> Self {
         self.search_action = Some(action.into());
-        self
-    }
-
-    /// The submit control that searches without JavaScript, placed right after
-    /// the input. Without a [`search_action`](Self::search_action), Enter in the
-    /// input clicks the first submit control outside the results, which is this
-    /// one.
-    pub fn search_button(mut self, button: impl Render) -> Self {
-        self.search_button = Some(button.render());
         self
     }
 
@@ -235,10 +214,7 @@ impl ComboboxBuilder {
         let status_id = status_id(&results_id);
         let results = combobox_results(&results_id, &self.results, self.expanded);
         let control = html! {
-            div class="combobox"
-                onkeydown=(KEYDOWN)
-                data-combobox-live[self.search_action.is_some()]
-            {
+            div class="combobox" onkeydown=(KEYDOWN) {
                 input
                     class="field-input"
                     id=(id)
@@ -254,7 +230,6 @@ impl ComboboxBuilder {
                     "data-on:input__debounce.300ms"=[self.search_action.as_deref()]
                     data-testid=[self.test_id.as_deref()]
                     autofocus[self.autofocus];
-                @if let Some(button) = &self.search_button { (button) }
                 (results)
                 p id=(status_id) class="sr-only" role="status" {}
             }
@@ -387,8 +362,8 @@ pub struct ComboboxOptionBuilder {
 ///
 /// A submit button with `role="option"`: Enter or a click posts the enclosing
 /// form with this button's name and value, so the choice is the caller's POST.
-/// It carries no `tabindex`: without JavaScript Tab is the only way to reach it,
-/// and with JavaScript the results' `data-init` takes it out of the Tab order.
+/// It carries no `tabindex`; the results' `data-init` takes it out of the Tab
+/// order, and arrow keys move focus.
 pub fn combobox_option(
     content: impl Render,
     name: impl Into<String>,
@@ -514,18 +489,12 @@ mod tests {
     }
 
     #[test]
-    fn the_wrapper_carries_the_keyboard_handler_and_the_search_button_follows_the_input() {
-        let out = combobox("person", "Person")
-            .search_button(html! {
-                button type="submit" { "Search" }
-            })
-            .build()
-            .into_string();
+    fn the_wrapper_carries_the_keyboard_handler_and_the_results_follow_the_input() {
+        let out = combobox("person", "Person").build().into_string();
         assert!(out.contains(r#"<div class="combobox" onkeydown="var box = this;"#), "{out}");
         let input = out.find("<input").expect("input");
-        let button = out.find("Search").expect("search button");
         let results = out.find(r#"id="person-results""#).expect("results");
-        assert!(input < button && button < results, "{out}");
+        assert!(input < results, "{out}");
     }
 
     #[test]
@@ -583,15 +552,6 @@ mod tests {
             .build()
             .into_string();
         assert!(renamed.contains(r#"id="person-results-status""#), "{renamed}");
-    }
-
-    #[test]
-    fn the_wrapper_is_marked_live_only_with_a_search_action() {
-        let with = combobox("person", "Person").search_action("go()").build().into_string();
-        assert!(with.contains(r#"<div class="combobox" onkeydown="#), "{with}");
-        assert!(with.contains(r#"" data-combobox-live>"#), "{with}");
-        let without = combobox("person", "Person").build().into_string();
-        assert!(!without.contains(r#"" data-combobox-live"#), "{without}");
     }
 
     #[test]

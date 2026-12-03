@@ -3,14 +3,9 @@
     @apply flex flex-wrap gap-x-2 gap-y-1;
   }
 
-  /* The 10rem basis is the input's floor: a narrower row wraps the button below
-   * instead of squeezing the input. */
+  /* The 10rem basis is the input's floor. */
   .combobox > .field-input {
     @apply min-w-0 flex-[1_1_10rem];
-  }
-
-  .combobox > .btn {
-    @apply shrink-0;
   }
 
   .combobox > .combobox-results {

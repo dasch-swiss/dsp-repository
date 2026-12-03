@@ -9,11 +9,11 @@ reason = "rsa 0.9 Marvin timing side channel, fixed in 0.10, which lettre 0.11's
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0194"
-reason = "quick-xml 0.37 duplicate-attribute check on reading, fixed in 0.41, a breaking upgrade of its own. dpe-api-oai only writes XML with quick_xml::Writer; nothing here reads XML with quick-xml."
+reason = "quick-xml 0.37 duplicate-attribute check on reading, fixed in 0.41, which every first-party crate now takes. 0.37 stays in the lock through oxigraph's RDF/XML and SPARQL-results parsers; vre-bridge-lift loads N-Quads only, so neither parses XML here."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0195"
-reason = "quick-xml 0.37 NsReader namespace allocation, fixed in 0.41, a breaking upgrade of its own. Nothing here reads XML with quick-xml."
+reason = "quick-xml 0.37 NsReader namespace allocation, fixed in 0.41, which every first-party crate now takes. 0.37 stays in the lock through oxigraph's RDF/XML and SPARQL-results parsers; vre-bridge-lift loads N-Quads only, so neither parses XML here."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0344"

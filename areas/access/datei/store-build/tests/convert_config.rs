@@ -1,0 +1,912 @@
+//! The configuration converter: which tokens of the four rewritten texts
+//! change, which paths lose their directory name, what is left as
+//! written, and what the whole-document contract (versions, refusals,
+//! layout) is.
+
+use datei_store_build::ir::config_doc::{
+    self, ChunkDoc, ConfigDoc, ConfigEntryDoc, DtFilesDoc, DtTableDoc, EditedStyleDoc, FileBindingDoc, SplitEntryDoc,
+    ViewDoc, CONFIG_FORMAT_VERSION,
+};
+use datei_store_build::ir::convert_config::{convert_config, Conversion, Leftover};
+use datei_store_build::ir::durable_id::file_token;
+use datei_store_build::ir::indexes::{Index, LabelPart, LabelSpec};
+use datei_store_build::ir::registers::Register;
+use datei_store_build::ir::schema::SCHEMA_VERSION;
+use datei_store_build::ir::search_result_sets::EntityCondition;
+use datei_store_build::ir::writes::*;
+use datei_store_build::ir::{IrDb, IrError};
+use tempfile::TempDir;
+
+const PROJECT_ID: &str = "demo-project";
+
+fn view(styles: &[&str], config: &[(&str, &str)]) -> ViewDoc {
+    ViewDoc {
+        name: "reading".into(),
+        label: "Reading".into(),
+        driving_file: None,
+        config: config
+            .iter()
+            .map(|(k, v)| ConfigEntryDoc { key: (*k).into(), value: (*v).into() })
+            .collect(),
+        split: vec![],
+        files: vec![],
+        edited_styles: styles
+            .iter()
+            .enumerate()
+            .map(|(i, s)| EditedStyleDoc {
+                element: "p".into(),
+                selector: (*s).into(),
+                order_idx: i as i64,
+                css_body: "color: red".into(),
+                label_generator: None,
+            })
+            .collect(),
+        tables: vec![],
+        bands: vec![],
+        page_setup: None,
+        chunks: vec![],
+    }
+}
+
+/// A configuration document as text, stamped with `format` and `schema`.
+fn doc_text(format: u32, schema: u32, views: Vec<ViewDoc>) -> String {
+    doc_with(format, schema, |doc| doc.views = views)
+}
+
+/// An exported document changed by `edit`, as text stamped with `format`
+/// and `schema`.
+fn doc_with(format: u32, schema: u32, edit: impl FnOnce(&mut ConfigDoc)) -> String {
+    let dir = TempDir::new().unwrap();
+    let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).unwrap();
+    let mut doc: ConfigDoc = db
+        .with_lifecycle_tx(|tx| config_doc::export_config(tx.conn(), PROJECT_ID))
+        .unwrap();
+    edit(&mut doc);
+    let text = toml::to_string(&doc).unwrap();
+    text.replace(
+        &format!("schema_version = {SCHEMA_VERSION}"),
+        &format!("schema_version = {schema}"),
+    )
+    .replace(
+        &format!("config_format_version = {CONFIG_FORMAT_VERSION}"),
+        &format!("config_format_version = {format}"),
+    )
+}
+
+fn rewritten(text: &str) -> (String, usize, Vec<String>) {
+    match convert_config(text, None).expect("convert") {
+        Conversion::Rewritten { text, rewritten, leftovers, .. } => {
+            (text, rewritten, leftovers.into_iter().map(|l| l.token).collect())
+        }
+        Conversion::Unchanged => panic!("expected a rewrite"),
+    }
+}
+
+fn parse(text: &str) -> ConfigDoc {
+    toml::from_str(text).expect("output parses")
+}
+
+/// Convert `input` as a selector; returns the output and the leftover tokens.
+fn selector(input: &str) -> (String, Vec<String>) {
+    let (text, _, leftovers) = rewritten(&doc_text(7, 63, vec![view(&[input], &[])]));
+    (parse(&text).views[0].edited_styles[0].selector.clone(), leftovers)
+}
+
+fn column_css(input: &str) -> String {
+    let (text, _, _) = rewritten(&doc_text(7, 63, vec![view(&[], &[("view.column_control_css", input)])]));
+    parse(&text).views[0].config[0].value.clone()
+}
+
+#[test]
+fn selectors_map() {
+    let table = [
+        ("cpe-ab[data-ana=\"gap\"]::before", "tei-ab[data-ana=\"gap\"]::before"),
+        ("cpe-persname a.cpc-entity-link", "tei-persname a.datei-link-entity"),
+        (".cpc-link-current", ".datei-link-current"),
+        ("cpe-x-svg", "tei-x-svg"),
+        ("cpe-l.cpe-no-rend", "tei-l.datei-no-rend"),
+        ("cpe-note", "tei-note"),
+        (":where(cpe-p, cpe-l) cpe-x-svg", ":where(tei-p, tei-l) tei-x-svg"),
+        (".grid-slot-verses cpe-l", ".datei-slot-verses tei-l"),
+        ("cpe-injected", "datei-label"),
+        (".dt cpe-p", ".datei-table tei-p"),
+        (".dt-row-header .dt-cell-1-2", ".datei-table-row-header .datei-table-cell-1-2"),
+        (".grid-main-cell-r1-c2", ".datei-grid-cell-r1-c2"),
+        ("cpe-p.grid-slot-margin", "tei-p.datei-slot-margin"),
+        (".driven-band-note .driven-cell", ".datei-driven-band-note .datei-driven-cell"),
+        (".driven-columns-button", ".datei-driven-columns-button"),
+        ("mark.search-hit", "mark.datei-search-hit"),
+    ];
+    for (input, expected) in table {
+        let (out, leftovers) = selector(input);
+        assert_eq!(out, expected, "input {input}");
+        assert!(leftovers.is_empty(), "input {input}: {leftovers:?}");
+    }
+}
+
+#[test]
+fn column_control_css_maps() {
+    assert_eq!(column_css("width: var(--driven-col)"), "width: var(--datei-driven-col)");
+    assert_eq!(
+        column_css(".driven-columns { anchor-name: --driven-columns; }\n"),
+        ".datei-driven-columns { anchor-name: --datei-driven-columns; }\n"
+    );
+}
+
+#[test]
+fn selectors_left_as_written() {
+    // (input, leftover tokens reported)
+    let table: [(&str, &[&str]); 12] = [
+        ("[data-ana=\"cpe-x\"]", &[]),
+        ("[data-rend='cpe-no-x']", &[]),
+        ("/* cpe-p */ tei-p", &[]),
+        (".my-cpe-x", &[]),
+        ("--cpe-x", &["--cpe-x"]),
+        ("cpe-", &["cpe-"]),
+        ("datei-link", &[]),
+        ("a[href*=\"www.tei-c.org\"]", &[]),
+        ("CPE-P", &["CPE-P"]),
+        ("driven", &[]),
+        ("dt", &[]),
+        ("a[data-x=\".driven-x\"]", &[]),
+    ];
+    for (input, leftovers) in table {
+        let (out, found) = selector(input);
+        assert_eq!(out, input, "input {input}");
+        assert_eq!(found, leftovers, "input {input}");
+    }
+    let (out, _) = selector("www.tei-c.org");
+    assert_eq!(out, "www.tei-c.org");
+}
+
+#[test]
+fn whitespace_rules_and_references_are_rewritten_in_order() {
+    let rules = r#"[{"after":"cpe-lb","unless_next":[{"selector":"cpe-pb.cpe-no-x"},{"selector":"cpe-pc"}]},{"after":"cpe-p"},{"after":"tei-l"}]"#;
+    let refs = r#"[{"selector":"cpe-ref","entry":{"type":"pointer"},"link":{"type":"content"}},{"selector":".cpc-x cpe-rs","entry":{"type":"pointer"},"link":{"type":"content"}}]"#;
+    let (text, n, _) = rewritten(&doc_text(
+        7,
+        64,
+        vec![view(&[], &[("whitespace.rules", rules), ("links.references", refs)])],
+    ));
+    assert_eq!(n, 8);
+    let doc = parse(&text);
+    let r: serde_json::Value = serde_json::from_str(&doc.views[0].config[0].value).unwrap();
+    assert_eq!(r[0]["after"], "tei-lb");
+    assert_eq!(r[0]["unless_next"][0]["selector"], "tei-pb.datei-no-x");
+    assert_eq!(r[0]["unless_next"][1]["selector"], "tei-pc");
+    assert_eq!(r[1]["after"], "tei-p");
+    assert_eq!(r[2]["after"], "tei-l");
+    let f: serde_json::Value = serde_json::from_str(&doc.views[0].config[1].value).unwrap();
+    assert_eq!(f[0]["selector"], "tei-ref");
+    assert_eq!(f[1]["selector"], ".datei-x tei-rs");
+}
+
+#[test]
+fn invalid_json_names_the_view_and_the_key() {
+    let text = doc_text(7, 63, vec![view(&[], &[("whitespace.rules", "not json")])]);
+    match convert_config(&text, None) {
+        Err(IrError::ConfigConvertJson { view, key, .. }) => {
+            assert_eq!(view, "reading");
+            assert_eq!(key, "whitespace.rules");
+        }
+        other => panic!("got {other:?}"),
+    }
+    let text = doc_text(7, 63, vec![view(&[], &[("links.references", "{")])]);
+    assert!(matches!(
+        convert_config(&text, None),
+        Err(IrError::ConfigConvertJson { key, .. }) if key == "links.references"
+    ));
+}
+
+#[test]
+fn format_7_at_schema_63_converts() {
+    let (text, n, _) = rewritten(&doc_text(7, 63, vec![view(&["cpe-p"], &[])]));
+    assert_eq!(n, 1);
+    let doc = parse(&text);
+    assert_eq!(doc.meta.schema_version, SCHEMA_VERSION);
+    assert_eq!(doc.meta.config_format_version, CONFIG_FORMAT_VERSION);
+}
+
+#[test]
+fn format_7_at_schema_64_converts() {
+    rewritten(&doc_text(7, 64, vec![view(&["cpe-p"], &[])]));
+}
+
+#[test]
+fn format_6_at_schema_63_converts() {
+    rewritten(&doc_text(6, 63, vec![view(&["cpe-p"], &[])]));
+}
+
+#[test]
+fn the_output_passes_ensure_compatible_and_apply_config() {
+    let (text, _, _) = rewritten(&doc_text(
+        7,
+        63,
+        vec![view(
+            &["cpe-ab", ".dt cpe-p"],
+            &[
+                ("view.display_unit_kind", "file_based"),
+                ("view.chunking", "none"),
+                ("whitespace.rules", r#"[{"after":"cpe-lb"}]"#),
+            ],
+        )],
+    ));
+    let doc = parse(&text);
+    doc.meta.ensure_compatible(PROJECT_ID).unwrap();
+    let dir = TempDir::new().unwrap();
+    let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).unwrap();
+    db.with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &doc))
+        .expect("apply");
+}
+
+#[test]
+fn converting_the_output_again_is_unchanged() {
+    let (text, _, _) = rewritten(&doc_text(7, 63, vec![view(&["cpe-p"], &[])]));
+    assert_eq!(convert_config(&text, None).unwrap(), Conversion::Unchanged);
+}
+
+#[test]
+fn an_older_schema_is_refused() {
+    let text = doc_text(7, 40, vec![view(&["cpe-p"], &[])]);
+    assert!(matches!(
+        convert_config(&text, None),
+        Err(IrError::ConfigConvertUnsupported { found_format: 7, found_schema: 40 })
+    ));
+}
+
+#[test]
+fn a_newer_format_is_refused() {
+    let newer = CONFIG_FORMAT_VERSION + 1;
+    let text = doc_text(newer, SCHEMA_VERSION, vec![]);
+    assert!(matches!(
+        convert_config(&text, None),
+        Err(IrError::ConfigConvertTooNew {
+            found_format,
+            current_format: CONFIG_FORMAT_VERSION
+        }) if found_format == newer
+    ));
+}
+
+#[test]
+fn header_comment_key_order_and_quoting_survive() {
+    let base = doc_text(7, 63, vec![view(&["cpe-p"], &[])]);
+    let input = format!("# header comment\n{base}").replace("selector = \"cpe-p\"", "selector = 'cpe-p' # keep me");
+    assert!(input.contains("selector = 'cpe-p' # keep me"));
+    let (out, _, _) = rewritten(&input);
+    assert!(out.starts_with("# header comment\n"));
+    assert!(out.contains("selector = 'tei-p' # keep me"), "{out}");
+    let keys = |t: &str| {
+        t.lines()
+            .map(|l| l.split(" = ").next().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(keys(&input), keys(&out));
+}
+
+#[test]
+fn more_selector_names_map() {
+    let table = [
+        ("tei-p:has(var(--driven-col))", "tei-p:has(var(--datei-driven-col))"),
+        (
+            "tei-p:has(var(--tei-person-color))",
+            "tei-p:has(var(--datei-theme-person-color))",
+        ),
+        (".hi-match", ".datei-highlight"),
+        (".grid-main > cpe-p", ".datei-grid > tei-p"),
+        ("mark.search-hit-approximate", "mark.datei-search-hit-approximate"),
+    ];
+    for (input, expected) in table {
+        let (out, leftovers) = selector(input);
+        assert_eq!(out, expected, "input {input}");
+        assert!(leftovers.is_empty(), "input {input}: {leftovers:?}");
+    }
+}
+
+#[test]
+fn a_bare_prefix_is_a_leftover_and_is_not_rewritten() {
+    for input in ["cpe-no-", "cpe-x-", "cpe-behaviour-", "--tei-", "grid-slot-"] {
+        let class = if input.starts_with("grid") {
+            ".grid-slot-"
+        } else {
+            input
+        };
+        let (out, found) = selector(class);
+        assert_eq!(out, class, "input {class}");
+        assert_eq!(found, [class.trim_start_matches('.')], "input {class}");
+    }
+}
+
+#[test]
+fn column_control_css_renames_theme_variables() {
+    assert_eq!(
+        column_css("color: var(--tei-person-color)"),
+        "color: var(--datei-theme-person-color)"
+    );
+}
+
+#[test]
+fn css_body_gets_custom_property_renames_only() {
+    let mut v = view(&["cpe-p"], &[]);
+    v.edited_styles[0].css_body = ".dt { width: var(--driven-columns); color: var(--tei-link-color); }".into();
+    let (text, n, leftovers) = rewritten(&doc_text(7, 63, vec![v]));
+    assert_eq!(n, 3);
+    assert_eq!(
+        parse(&text).views[0].edited_styles[0].css_body,
+        ".dt { width: var(--datei-driven-columns); color: var(--datei-theme-link-color); }"
+    );
+    assert_eq!(leftovers, ["dt"]);
+}
+
+#[test]
+fn unknown_json_fields_survive() {
+    let rules = r#"[{"look_past":["a"],"after":"cpe-p","extra":{"k":1},"unless_next":[{"text":"x","selector":"cpe-q","zz":true}]}]"#;
+    let refs = r#"[{"extra":[1,2],"selector":"cpe-ref","entry":{"type":"pointer"}}]"#;
+    let (text, n, _) = rewritten(&doc_text(
+        7,
+        64,
+        vec![view(&[], &[("whitespace.rules", rules), ("links.references", refs)])],
+    ));
+    assert_eq!(n, 3);
+    let doc = parse(&text);
+    let json = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
+    assert_eq!(
+        json(&doc.views[0].config[0].value),
+        json(
+            r#"[{"look_past":["a"],"after":"tei-p","extra":{"k":1},"unless_next":[{"text":"x","selector":"tei-q","zz":true}]}]"#
+        )
+    );
+    assert_eq!(
+        json(&doc.views[0].config[1].value),
+        json(r#"[{"extra":[1,2],"selector":"tei-ref","entry":{"type":"pointer"}}]"#)
+    );
+}
+
+#[test]
+fn an_unquoted_url_is_left_as_written() {
+    assert_eq!(
+        column_css(".x{background:url(img/cpe-logo.png)} .dt{}"),
+        ".x{background:url(img/cpe-logo.png)} .datei-table{}"
+    );
+}
+
+#[test]
+fn a_reserved_table_name_is_refused_naming_the_view_and_the_table() {
+    let mut v = view(&["cpe-p"], &[]);
+    v.tables = vec![DtTableDoc {
+        name: "row-header".into(),
+        containment_path: None,
+        files: None,
+        restrict_to_current_chunk: true,
+        condition: "true".into(),
+        style_json: None,
+        rows: vec![],
+    }];
+    match convert_config(&doc_text(7, 63, vec![v]), None) {
+        Err(IrError::ConfigConvertTableName { view, table, .. }) => {
+            assert_eq!(view, "reading");
+            assert_eq!(table, "row-header");
+        }
+        other => panic!("got {other:?}"),
+    }
+}
+
+#[test]
+fn a_leftover_in_an_unknown_field_is_reported_in_class_position() {
+    let mut v = view(&["cpe-p"], &[]);
+    v.edited_styles[0].css_body = "color: red".into();
+    v.label = ".dt-x and cpe-y".into();
+    let (_, _, leftovers) = rewritten(&doc_text(7, 63, vec![v]));
+    assert_eq!(leftovers, ["dt-x", "cpe-y"]);
+}
+
+#[test]
+fn a_freshly_built_current_document_is_unchanged() {
+    let text = doc_text(CONFIG_FORMAT_VERSION, SCHEMA_VERSION, vec![view(&["tei-p"], &[])]);
+    assert_eq!(convert_config(&text, None).unwrap(), Conversion::Unchanged);
+}
+
+#[test]
+fn the_current_format_at_another_schema_is_refused() {
+    let text = doc_text(CONFIG_FORMAT_VERSION, 64, vec![view(&["tei-p"], &[])]);
+    assert!(matches!(
+        convert_config(&text, None),
+        Err(IrError::ConfigConvertUnsupported { found_format: CONFIG_FORMAT_VERSION, found_schema: 64 })
+    ));
+}
+
+#[test]
+fn every_toml_string_form_converts_to_the_same_value() {
+    let base = doc_text(7, 63, vec![view(&["cpe-p"], &[])]);
+    let forms = [
+        (r#"selector = "cpe-p""#, "tei-p"),
+        (r#"selector = """cpe-p""""#, "tei-p"),
+        ("selector = '''cpe-p'''", "tei-p"),
+        (r#"selector = "cpe-p [x=\"y\"]\t""#, "tei-p [x=\"y\"]\t"),
+        (r#"selector = 'cpe-p [x="y"]'"#, "tei-p [x=\"y\"]"),
+    ];
+    for (raw, expected) in forms {
+        let input = base.replace(r#"selector = "cpe-p""#, raw);
+        assert!(input.contains(raw), "{raw}");
+        let (out, _, _) = rewritten(&input);
+        assert_eq!(parse(&out).views[0].edited_styles[0].selector, expected, "{raw}");
+    }
+}
+
+// ===== Paths ===========================================================
+
+/// The converted document, the directory name stripped and the leftovers.
+fn converted(text: &str, strip_prefix: Option<&str>) -> (ConfigDoc, Option<String>, Vec<Leftover>) {
+    match convert_config(text, strip_prefix).expect("convert") {
+        Conversion::Rewritten { text, stripped, leftovers, .. } => (parse(&text), stripped, leftovers),
+        Conversion::Unchanged => panic!("expected a rewrite"),
+    }
+}
+
+/// A view binding `paths`, in order.
+fn view_of(paths: &[&str]) -> ViewDoc {
+    let mut v = view(&[], &[]);
+    v.files = paths
+        .iter()
+        .enumerate()
+        .map(|(i, p)| FileBindingDoc {
+            original_path: (*p).into(),
+            kind: "tei".into(),
+            sort_index: i as i32,
+        })
+        .collect();
+    v
+}
+
+fn table(name: &str, files: Option<DtFilesDoc>, condition: &str) -> DtTableDoc {
+    DtTableDoc {
+        name: name.into(),
+        containment_path: None,
+        files,
+        restrict_to_current_chunk: true,
+        condition: condition.into(),
+        style_json: None,
+        rows: vec![],
+    }
+}
+
+fn chunk(path: &str, durable_id: &str) -> ChunkDoc {
+    ChunkDoc {
+        original_path: path.into(),
+        durable_id: durable_id.into(),
+        order_index: 0,
+        label: None,
+    }
+}
+
+fn register(file: &str) -> Register {
+    Register { file: file.into(), view: "reading".into(), copies: vec![] }
+}
+
+fn index(register: &str) -> Index {
+    Index {
+        id: "persons".into(),
+        name: "Persons".into(),
+        slug: "persons".into(),
+        register: register.into(),
+        entity: EntityCondition {
+            element: "person".into(),
+            attr: None,
+            ancestor: None,
+            ancestor_attr: None,
+            label: None,
+        },
+        label: LabelSpec {
+            parts: vec![LabelPart::Child("persName".into())],
+            separator: String::new(),
+        },
+        collation: "de".into(),
+        page_size: 25,
+        initials: false,
+    }
+}
+
+#[test]
+fn file_bindings_are_rewritten() {
+    let text = doc_text(8, 65, vec![view_of(&["bibles/1553.xml", "bibles/1726.xml"])]);
+    let (doc, stripped, _) = converted(&text, None);
+    assert_eq!(stripped.as_deref(), Some("bibles"));
+    let paths: Vec<_> = doc.views[0].files.iter().map(|f| &f.original_path).collect();
+    assert_eq!(paths, ["1553.xml", "1726.xml"]);
+    assert_eq!(doc.meta.config_format_version, CONFIG_FORMAT_VERSION);
+    assert_eq!(doc.meta.schema_version, SCHEMA_VERSION);
+}
+
+#[test]
+fn split_entries_are_rewritten() {
+    let mut v = view(&[], &[]);
+    v.split = vec![SplitEntryDoc {
+        original_path: "bibles/1553.xml".into(),
+        field: "boundary".into(),
+        value: "div".into(),
+    }];
+    let (doc, _, _) = converted(&doc_text(8, 65, vec![v]), None);
+    assert_eq!(doc.views[0].split[0].original_path, "1553.xml");
+}
+
+#[test]
+fn chunk_paths_are_rewritten() {
+    let mut v = view(&[], &[]);
+    v.chunks = vec![chunk("bibles/1553.xml", "aaaaaaaaaaaa~3")];
+    let (doc, _, _) = converted(&doc_text(8, 65, vec![v]), None);
+    assert_eq!(doc.views[0].chunks[0].original_path, "1553.xml");
+}
+
+#[test]
+fn table_file_subsets_are_rewritten() {
+    let mut v = view(&[], &[]);
+    v.tables = vec![table(
+        "verses",
+        Some(DtFilesDoc::Paths {
+            paths: vec!["bibles/1553.xml".into(), "bibles/1726.xml".into()],
+        }),
+        "true",
+    )];
+    let (doc, _, _) = converted(&doc_text(8, 65, vec![v]), None);
+    assert_eq!(
+        doc.views[0].tables[0].files,
+        Some(DtFilesDoc::Paths { paths: vec!["1553.xml".into(), "1726.xml".into()] })
+    );
+}
+
+#[test]
+fn register_files_are_rewritten() {
+    let text = doc_with(8, 65, |doc| {
+        doc.project.registers = vec![register("reg/persons.xml")];
+    });
+    let (doc, stripped, _) = converted(&text, None);
+    assert_eq!(stripped.as_deref(), Some("reg"));
+    assert_eq!(doc.project.registers[0].file, "persons.xml");
+}
+
+#[test]
+fn index_registers_are_rewritten() {
+    let text = doc_with(8, 65, |doc| {
+        doc.project.indexes = vec![index("reg/persons.xml")];
+    });
+    let (doc, _, _) = converted(&text, None);
+    assert_eq!(doc.project.indexes[0].register, "persons.xml");
+}
+
+#[test]
+fn a_table_over_all_files_is_left_as_it_is() {
+    let mut v = view_of(&["bibles/1553.xml"]);
+    v.tables = vec![table("verses", Some(DtFilesDoc::All { all: true }), "true")];
+    let (doc, _, _) = converted(&doc_text(8, 65, vec![v]), None);
+    assert_eq!(doc.views[0].tables[0].files, Some(DtFilesDoc::All { all: true }));
+}
+
+#[test]
+fn a_chunk_id_gets_the_token_of_its_new_path_and_keeps_its_body() {
+    let mut v = view(&[], &[]);
+    let old = format!("{}~div-3", file_token("bibles/1553.xml"));
+    v.chunks = vec![chunk("bibles/1553.xml", &old)];
+    let (doc, _, _) = converted(&doc_text(8, 65, vec![v]), None);
+    assert_eq!(doc.views[0].chunks[0].durable_id, format!("{}~div-3", file_token("1553.xml")));
+}
+
+#[test]
+fn a_chunk_id_without_a_separator_is_refused_naming_the_chunk() {
+    let mut v = view(&[], &[]);
+    v.chunks = vec![chunk("bibles/1553.xml", "no-separator")];
+    match convert_config(&doc_text(8, 65, vec![v]), None) {
+        Err(IrError::ConfigConvertChunkId { view, chunk }) => {
+            assert_eq!(view, "reading");
+            assert_eq!(chunk, "no-separator");
+        }
+        other => panic!("got {other:?}"),
+    }
+}
+
+#[test]
+fn mixed_paths_are_refused_naming_them() {
+    for files in [["1553.xml", "bibles/1726.xml"], ["bibles/1553.xml", "psalms/1726.xml"]] {
+        let text = doc_text(8, 65, vec![view_of(&files)]);
+        match convert_config(&text, None) {
+            Err(IrError::ConfigConvertMixedPaths { paths }) => assert_eq!(paths, files),
+            other => panic!("got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn with_a_strip_prefix_mixed_paths_convert() {
+    let text = doc_text(8, 65, vec![view_of(&["1553.xml", "bibles/1726.xml"])]);
+    let (doc, stripped, _) = converted(&text, Some(""));
+    assert_eq!(stripped, None);
+    let paths: Vec<_> = doc.views[0].files.iter().map(|f| &f.original_path).collect();
+    assert_eq!(paths, ["1553.xml", "bibles/1726.xml"]);
+    assert_eq!(doc.meta.config_format_version, CONFIG_FORMAT_VERSION);
+}
+
+#[test]
+fn a_given_strip_prefix_drops_that_segment() {
+    let text = doc_text(8, 65, vec![view_of(&["ed/a/1553.xml", "ed/b/1726.xml"])]);
+    let (doc, stripped, _) = converted(&text, Some("ed"));
+    assert_eq!(stripped.as_deref(), Some("ed"));
+    let paths: Vec<_> = doc.views[0].files.iter().map(|f| &f.original_path).collect();
+    assert_eq!(paths, ["a/1553.xml", "b/1726.xml"]);
+}
+
+#[test]
+fn a_strip_prefix_a_path_lacks_is_refused() {
+    let text = doc_text(8, 65, vec![view_of(&["bibles/1553.xml", "1726.xml"])]);
+    match convert_config(&text, Some("bibles")) {
+        Err(IrError::ConfigConvertPrefixMissing { prefix, paths }) => {
+            assert_eq!(prefix, "bibles");
+            assert_eq!(paths, ["1726.xml"]);
+        }
+        other => panic!("got {other:?}"),
+    }
+}
+
+#[test]
+fn loose_one_segment_paths_convert_with_nothing_stripped() {
+    let text = doc_text(8, 65, vec![view_of(&["1553.xml", "1726.xml"])]);
+    let (doc, stripped, _) = converted(&text, None);
+    assert_eq!(stripped, None);
+    let paths: Vec<_> = doc.views[0].files.iter().map(|f| &f.original_path).collect();
+    assert_eq!(paths, ["1553.xml", "1726.xml"]);
+    assert_eq!(doc.meta.config_format_version, CONFIG_FORMAT_VERSION);
+    assert_eq!(doc.meta.schema_version, SCHEMA_VERSION);
+}
+
+#[test]
+fn a_document_without_paths_converts_with_nothing_stripped() {
+    let (doc, stripped, _) = converted(&doc_text(8, 65, vec![view(&[], &[])]), None);
+    assert_eq!(stripped, None);
+    assert_eq!(doc.meta.config_format_version, CONFIG_FORMAT_VERSION);
+    assert_eq!(doc.meta.schema_version, SCHEMA_VERSION);
+}
+
+#[test]
+fn a_condition_holding_the_stripped_name_is_a_leftover() {
+    let mut v = view_of(&["bibles/1553.xml", "bibles/1726.xml"]);
+    let condition = r#"file.name == "bibles/1553.xml""#;
+    v.tables = vec![table("verses", None, condition)];
+    let (_, _, leftovers) = converted(&doc_text(8, 65, vec![v]), None);
+    assert_eq!(
+        leftovers,
+        [Leftover {
+            location: "views[reading].tables[verses].condition".into(),
+            token: condition.into(),
+        }]
+    );
+}
+
+#[test]
+fn a_format_7_document_converts_to_the_current_format_with_logical_paths_in_one_call() {
+    let mut v = view_of(&["bibles/1553.xml", "bibles/1726.xml"]);
+    v.edited_styles = view(&["cpe-p"], &[]).edited_styles;
+    let (doc, stripped, _) = converted(&doc_text(7, 64, vec![v]), None);
+    assert_eq!(stripped.as_deref(), Some("bibles"));
+    assert_eq!(doc.views[0].edited_styles[0].selector, "tei-p");
+    assert_eq!(doc.views[0].files[0].original_path, "1553.xml");
+    assert_eq!(doc.meta.config_format_version, CONFIG_FORMAT_VERSION);
+    assert_eq!(doc.meta.schema_version, SCHEMA_VERSION);
+}
+
+#[test]
+fn format_11_at_schema_66_with_a_current_whitespace_configuration_is_only_stamped() {
+    let text = doc_text(11, 66, vec![view_of(&["bibles/1553.xml", "bibles/1726.xml"])]);
+    match convert_config(&text, None).unwrap() {
+        Conversion::Rewritten { text: out, rewritten, stripped_paths, .. } => {
+            assert_eq!(
+                out,
+                text.replace("schema_version = 66", &format!("schema_version = {SCHEMA_VERSION}"))
+                    .replace("config_format_version = 11", "config_format_version = 12")
+            );
+            assert_eq!(rewritten, 0);
+            assert_eq!(stripped_paths, 0);
+        }
+        other => panic!("got {other:?}"),
+    }
+}
+
+#[test]
+fn a_format_11_whitespace_configuration_becomes_honouring_xml_space() {
+    let text = doc_text(11, 67, vec![view_of(&["a.xml"])]).replace(
+        "[project.whitespace_config]\nhonour_xml_space = true\n",
+        "[project.whitespace_config]\nmode = \"preserve_inter_element\"\n",
+    );
+    assert!(text.contains("mode = \"preserve_inter_element\""), "{text}");
+    match convert_config(&text, None).unwrap() {
+        Conversion::Rewritten { text: out, .. } => {
+            assert_eq!(
+                out,
+                text.replace("config_format_version = 11", "config_format_version = 12")
+                    .replace("schema_version = 67", &format!("schema_version = {SCHEMA_VERSION}"))
+                    .replace("mode = \"preserve_inter_element\"", "honour_xml_space = true")
+            );
+            assert!(parse(&out).project.whitespace_config.honour_xml_space);
+        }
+        other => panic!("got {other:?}"),
+    }
+}
+
+const OBJECT_RULES: &str =
+    r#"[{"after":"tei-w","unless_next":{"selector":"tei-pc","text":"^x"},"look_past":["a"]},{"after":"tei-pc"}]"#;
+const LIST_RULES: &str =
+    r#"[{"after":"tei-w","unless_next":[{"selector":"tei-pc","text":"^x"}],"look_past":["a"]},{"after":"tei-pc"}]"#;
+
+fn rules_of(text: &str) -> serde_json::Value {
+    let doc = parse(text);
+    serde_json::from_str(&doc.views[0].config[0].value).unwrap()
+}
+
+#[test]
+fn an_unless_next_object_becomes_a_list_of_one_condition_at_every_older_format() {
+    for (format, schema) in [(6, 63), (7, 64), (8, 65), (9, 66), (10, 66)] {
+        let (text, n, _) = rewritten(&doc_text(
+            format,
+            schema,
+            vec![view(&[], &[("whitespace.rules", OBJECT_RULES)])],
+        ));
+        assert_eq!(n, 0, "format {format}");
+        assert_eq!(
+            rules_of(&text),
+            serde_json::from_str::<serde_json::Value>(LIST_RULES).unwrap(),
+            "format {format}"
+        );
+    }
+}
+
+#[test]
+fn an_unless_next_object_is_wrapped_in_every_view() {
+    let mut second = view(&[], &[("whitespace.rules", OBJECT_RULES)]);
+    second.name = "other".into();
+    second.label = "Other".into();
+    let (text, _, _) = rewritten(&doc_text(
+        10,
+        66,
+        vec![view(&[], &[("whitespace.rules", OBJECT_RULES)]), second],
+    ));
+    let expected = serde_json::from_str::<serde_json::Value>(LIST_RULES).unwrap();
+    let doc = parse(&text);
+    for v in &doc.views {
+        let rules: serde_json::Value = serde_json::from_str(&v.config[0].value).unwrap();
+        assert_eq!(rules, expected, "view {}", v.name);
+    }
+}
+
+#[test]
+fn invalid_whitespace_rules_json_at_format_10_is_a_json_error() {
+    let text = doc_text(10, 66, vec![view(&[], &[("whitespace.rules", "not json")])]);
+    match convert_config(&text, None) {
+        Err(IrError::ConfigConvertJson { key, .. }) => assert_eq!(key, "whitespace.rules"),
+        other => panic!("expected ConfigConvertJson, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_unless_next_list_passes_unchanged() {
+    let (text, _, _) = rewritten(&doc_text(10, 66, vec![view(&[], &[("whitespace.rules", LIST_RULES)])]));
+    assert_eq!(rules_of(&text), serde_json::from_str::<serde_json::Value>(LIST_RULES).unwrap());
+}
+
+#[test]
+fn the_selector_rewrite_reaches_every_condition_of_a_list() {
+    let rules =
+        r#"[{"after":"cpe-w","unless_next":[{"selector":"cpe-pc"},{"text":"x"},{"selector":"cpe-pb.cpe-no-x"}]}]"#;
+    let (text, n, leftovers) = rewritten(&doc_text(7, 64, vec![view(&[], &[("whitespace.rules", rules)])]));
+    assert_eq!(n, 4);
+    assert!(leftovers.is_empty());
+    let r = rules_of(&text);
+    assert_eq!(r[0]["after"], "tei-w");
+    assert_eq!(r[0]["unless_next"][0]["selector"], "tei-pc");
+    assert_eq!(r[0]["unless_next"][2]["selector"], "tei-pb.datei-no-x");
+}
+
+#[test]
+fn a_format_9_document_is_only_stamped_and_keeps_a_shared_leading_folder() {
+    let mut v = view_of(&["Briefe/a.xml", "Briefe/b.xml"]);
+    v.chunks = vec![chunk("Briefe/a.xml", "aaaaaaaaaaaa~3")];
+    let text = doc_text(9, 66, vec![v]);
+    match convert_config(&text, None).unwrap() {
+        Conversion::Rewritten { text: out, rewritten, stripped, stripped_paths, leftovers } => {
+            assert_eq!(
+                out,
+                text.replace("config_format_version = 9", "config_format_version = 12")
+                    .replace("schema_version = 66", &format!("schema_version = {SCHEMA_VERSION}"))
+            );
+            assert_eq!(rewritten, 0);
+            assert_eq!(stripped, None);
+            assert_eq!(stripped_paths, 0);
+            assert!(leftovers.is_empty());
+        }
+        other => panic!("got {other:?}"),
+    }
+}
+
+#[test]
+fn absolute_paths_are_not_stripped_and_are_refused_naming_them() {
+    let text = doc_text(8, 65, vec![view_of(&["/data/a.xml", "/data/b.xml"])]);
+    match convert_config(&text, None) {
+        Err(IrError::ConfigConvertPath { location, source }) => {
+            assert_eq!(location, "views[reading].files[0].original_path");
+            assert!(
+                matches!(&source, datei_store_build::files::LayoutError::BadPath { path, .. } if path == "/data/a.xml"),
+                "{source:?}"
+            );
+        }
+        other => panic!("got {other:?}"),
+    }
+}
+
+#[test]
+fn absolute_and_relative_paths_are_refused_as_mixed() {
+    let files = ["/data/a.xml", "bibles/b.xml"];
+    let text = doc_text(8, 65, vec![view_of(&files)]);
+    match convert_config(&text, None) {
+        Err(IrError::ConfigConvertMixedPaths { paths }) => assert_eq!(paths, files),
+        other => panic!("got {other:?}"),
+    }
+}
+
+#[test]
+fn an_output_path_that_is_not_logical_is_refused_naming_it() {
+    // (input path, strip prefix, the output path refused)
+    for (given, strip, want) in [
+        ("bibles//a.xml", None, "/a.xml"),
+        ("bibles/../x.xml", None, "../x.xml"),
+        ("bibles/./a.xml", None, "./a.xml"),
+        ("bibles/", Some(""), "bibles/"),
+        ("bibles\\a.xml", Some(""), "bibles\\a.xml"),
+    ] {
+        let text = doc_text(8, 65, vec![view_of(&["bibles/ok.xml", given])]);
+        match convert_config(&text, strip) {
+            Err(IrError::ConfigConvertPath { location, source }) => {
+                assert_eq!(location, "views[reading].files[1].original_path", "{given:?}");
+                assert!(
+                    matches!(&source, datei_store_build::files::LayoutError::BadPath { path, .. } if path == want),
+                    "{given:?}: {source:?}"
+                );
+            }
+            other => panic!("{given:?}: got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_name_ending_in_the_stripped_name_is_not_a_leftover() {
+    let mut v = view_of(&["bibles/1553.xml", "bibles/1726.xml"]);
+    let kept = r#"file.name == "notbibles/x""#;
+    let reported = r#"file.name == "bibles/1553.xml""#;
+    v.tables = vec![table("kept", None, kept), table("reported", None, reported)];
+    let (_, _, leftovers) = converted(&doc_text(8, 65, vec![v]), None);
+    assert_eq!(
+        leftovers,
+        [Leftover {
+            location: "views[reading].tables[reported].condition".into(),
+            token: reported.into(),
+        }]
+    );
+}
+
+#[test]
+fn format_12_at_schema_67_is_only_stamped() {
+    let text = doc_text(12, 67, vec![view_of(&["a.xml"])]);
+    match convert_config(&text, None).unwrap() {
+        Conversion::Rewritten { text: out, .. } => assert_eq!(
+            out,
+            text.replace("schema_version = 67", &format!("schema_version = {SCHEMA_VERSION}"))
+        ),
+        other => panic!("got {other:?}"),
+    }
+}
+
+#[test]
+fn format_12_at_schema_68_is_only_stamped() {
+    let text = doc_text(12, 68, vec![view_of(&["a.xml"])]);
+    match convert_config(&text, None).unwrap() {
+        Conversion::Rewritten { text: out, .. } => assert_eq!(
+            out,
+            text.replace("schema_version = 68", &format!("schema_version = {SCHEMA_VERSION}"))
+        ),
+        other => panic!("got {other:?}"),
+    }
+}

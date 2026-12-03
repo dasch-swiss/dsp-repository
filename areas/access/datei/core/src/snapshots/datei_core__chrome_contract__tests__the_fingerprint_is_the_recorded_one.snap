@@ -1,0 +1,6 @@
+---
+source: areas/access/datei/core/src/chrome_contract.rs
+description: "the chrome contract changed: every project's [project.theme] fingerprint is now stale and `theme-check` reports it as a break; a token whose meaning changed needs a new name"
+expression: fingerprint()
+---
+2e325f0ce0f94a6d1a43fa33f0b3d58f6708822f462997109b5a64a71b3c255f

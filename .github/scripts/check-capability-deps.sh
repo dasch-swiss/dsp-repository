@@ -13,9 +13,10 @@
 #    Every `@crates//:<name>` in the file counts, whatever the target or
 #    attribute. A ports crate may use none; a core crate no web framework, Maud
 #    or database crate; components and image-viewer no web framework or
-#    database crate; a web crate beside its capability's server crate, which
-#    holds the handlers, no web framework; a lift crate no web framework, Maud,
-#    database, HTTP client or tokio; a store crate no file-notification crate,
+#    database crate; a web crate no database crate, and beside its capability's
+#    server crate, which holds the handlers, no web framework either; a lift
+#    crate no web framework, Maud, database, HTTP client or tokio; a store crate,
+#    and a store-build crate (a store's writes), no file-notification crate,
 #    since a store may sit on NFS (areas/deposit/ADR-0005); a client crate no
 #    web framework, Maud or database crate; the shell no web framework. Other
 #    roles, the composition root areas/<area>/server among them, are not
@@ -57,11 +58,11 @@ third_party_allowed() {
     core) denied_patterns="$WEB_FRAMEWORK maud $DATABASE" ;;
     components | image-viewer) denied_patterns="$WEB_FRAMEWORK $DATABASE" ;;
     web)
-      [ "$3" = yes ] || return 0
-      denied_patterns="$WEB_FRAMEWORK"
+      denied_patterns="$DATABASE"
+      [ "$3" = yes ] && denied_patterns="$denied_patterns $WEB_FRAMEWORK"
       ;;
     lift) denied_patterns="$WEB_FRAMEWORK maud $DATABASE reqwest reqwest-* ureq tokio" ;;
-    store) denied_patterns="$FILE_NOTIFICATION" ;;
+    store | store-build) denied_patterns="$FILE_NOTIFICATION" ;;
     client) denied_patterns="$WEB_FRAMEWORK maud $DATABASE" ;;
     shell) denied_patterns="$WEB_FRAMEWORK" ;;
     *) return 0 ;;

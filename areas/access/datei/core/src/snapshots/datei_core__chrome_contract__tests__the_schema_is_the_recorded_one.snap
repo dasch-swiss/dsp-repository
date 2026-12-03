@@ -1,0 +1,493 @@
+---
+source: areas/access/datei/core/src/chrome_contract.rs
+expression: "serde_json::to_string_pretty(&json_schema()).unwrap()"
+---
+{
+  "$defs": {
+    "parts": {
+      "header": {
+        "component": "header",
+        "description": "The site header of every edition screen.",
+        "states": []
+      },
+      "header-heading": {
+        "component": "header",
+        "description": "A reading, search or index page's heading in the header.",
+        "states": []
+      },
+      "header-logo": {
+        "component": "header",
+        "description": "The theme's logo in the header: a link to `home_url`, or an image beside the title.",
+        "states": []
+      },
+      "header-menu": {
+        "component": "header",
+        "description": "The button opening the header's navigation as a menu on a narrow screen.",
+        "states": []
+      },
+      "header-nav": {
+        "component": "header",
+        "description": "The header's links; on a narrow screen a menu, `[data-datei-part~=\"header-nav\"]:popover-open` when open.",
+        "states": []
+      },
+      "header-nav-link": {
+        "component": "header",
+        "description": "A link of the header's navigation, inline or in the menu.",
+        "states": [
+          "aria-current"
+        ]
+      },
+      "header-search": {
+        "component": "header",
+        "description": "The view-scoped search form in the header of a reading page.",
+        "states": []
+      },
+      "header-title": {
+        "component": "header",
+        "description": "The edition's title, linking to its start.",
+        "states": []
+      },
+      "menu": {
+        "component": "menu",
+        "description": "The project page's table of contents.",
+        "states": []
+      },
+      "panel-toc": {
+        "component": "panel-toc",
+        "description": "The table of contents in a reading page's panel.",
+        "states": []
+      },
+      "toc-children": {
+        "component": "toc",
+        "description": "The entries of an open panel group.",
+        "states": []
+      },
+      "toc-entry": {
+        "component": "toc",
+        "description": "A link to a unit, or an entry that does not resolve.",
+        "states": [
+          "aria-current",
+          "data-depth"
+        ]
+      },
+      "toc-grid": {
+        "component": "toc",
+        "description": "The entries of a panel group laid out as a number grid.",
+        "states": []
+      },
+      "toc-group": {
+        "component": "toc",
+        "description": "A panel group: an entry with the entries below it.",
+        "states": [
+          "data-depth"
+        ]
+      },
+      "toc-heading": {
+        "component": "toc",
+        "description": "A branch's heading: in the menu, or in the panel, where a branch that does not hold the reader shows it as its toggle.",
+        "states": [
+          "data-depth"
+        ]
+      },
+      "toc-line": {
+        "component": "toc",
+        "description": "A row of the menu, or a line of parts in the panel.",
+        "states": [
+          "data-depth"
+        ]
+      },
+      "toc-toggle": {
+        "component": "toc",
+        "description": "The link opening or closing a panel group.",
+        "states": [
+          "aria-expanded"
+        ]
+      }
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "css": {
+      "type": "string"
+    },
+    "fingerprint": {
+      "const": "2e325f0ce0f94a6d1a43fa33f0b3d58f6708822f462997109b5a64a71b3c255f"
+    },
+    "fonts": {
+      "items": {
+        "enum": [
+          "Jost",
+          "Junicode",
+          "Roboto Mono"
+        ]
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
+    "home_url": {
+      "pattern": "^https?://",
+      "type": "string"
+    },
+    "logo_svg": {
+      "type": "string"
+    },
+    "tokens": {
+      "additionalProperties": false,
+      "properties": {
+        "backdrop": {
+          "description": "an open popover's backdrop: color; default rgba(42, 44, 47, 0.28)",
+          "type": "string"
+        },
+        "chip-bg": {
+          "description": "a finder chip's fill: color; default transparent",
+          "type": "string"
+        },
+        "chip-edge": {
+          "description": "a finder chip's edge: color; default transparent",
+          "type": "string"
+        },
+        "chip-ink": {
+          "description": "a finder chip's text: color; default var(--datei-ink)",
+          "type": "string"
+        },
+        "content-bg": {
+          "description": "the edition's background, unless the edition's CSS paints it: color; default var(--datei-surface-raised)",
+          "type": "string"
+        },
+        "content-link-hover-ink": {
+          "description": "a hovered link in the edition's text, unless the edition's CSS colours it: color; default var(--datei-primary-hover)",
+          "type": "string"
+        },
+        "content-link-ink": {
+          "description": "links in the edition's text, unless the edition's CSS colours them: color; default LinkText",
+          "type": "string"
+        },
+        "content-link-visited-ink": {
+          "description": "visited links in the edition's text, unless the edition's CSS colours them: color; default VisitedText",
+          "type": "string"
+        },
+        "control-edge": {
+          "description": "the edge of a field or select (3:1 on every surface): color; default #868b91",
+          "type": "string"
+        },
+        "control-h": {
+          "description": "control height: dimension; default 30px",
+          "type": "string"
+        },
+        "current": {
+          "description": "a current entry's fill: color; default var(--datei-primary-tint)",
+          "type": "string"
+        },
+        "disabled-ink": {
+          "description": "disabled controls: color; default #9da1a6",
+          "type": "string"
+        },
+        "fault": {
+          "description": "unresolved entries and errors: color; default #8a2b2b",
+          "type": "string"
+        },
+        "filter-head-ink": {
+          "description": "filter headings in search and the finder: color; default var(--datei-ink)",
+          "type": "string"
+        },
+        "focus": {
+          "description": "the focus ring: color; default #4a5867",
+          "type": "string"
+        },
+        "font-meta": {
+          "description": "labels, counts and other meta text: fontFamily; default \"IBM Plex Mono\", ui-monospace, monospace",
+          "type": "string"
+        },
+        "font-text": {
+          "description": "quoted edition text (snippets): fontFamily; default \"Noto Serif\", Georgia, serif",
+          "type": "string"
+        },
+        "font-ui": {
+          "description": "the chrome's text: fontFamily; default \"IBM Plex Sans\", system-ui, sans-serif",
+          "type": "string"
+        },
+        "header-bg": {
+          "description": "the site header's fill: color; default var(--datei-surface-header)",
+          "type": "string"
+        },
+        "header-ink": {
+          "description": "the edition title and page heading in the header: color; default var(--datei-ink)",
+          "type": "string"
+        },
+        "header-link-current-bg": {
+          "description": "the current header link's fill: color; default var(--datei-surface-raised)",
+          "type": "string"
+        },
+        "header-link-current-ink": {
+          "description": "the current header link's text: color; default var(--datei-primary-strong)",
+          "type": "string"
+        },
+        "header-link-hover-bg": {
+          "description": "a hovered header link: color; default var(--datei-primary-tint)",
+          "type": "string"
+        },
+        "header-link-ink": {
+          "description": "the header's links and menu button: color; default var(--datei-primary)",
+          "type": "string"
+        },
+        "header-logo-height": {
+          "description": "the header logo's height: dimension; default 1.75em",
+          "type": "string"
+        },
+        "header-menu-bg": {
+          "description": "the open header menu's surface: color; default var(--datei-surface-raised)",
+          "type": "string"
+        },
+        "header-menu-current-bg": {
+          "description": "the current link's fill in the open menu: color; default var(--datei-current)",
+          "type": "string"
+        },
+        "header-menu-current-ink": {
+          "description": "the current link's text in the open menu: color; default var(--datei-primary-strong)",
+          "type": "string"
+        },
+        "header-menu-edge": {
+          "description": "the open header menu's edge: color; default var(--datei-rule)",
+          "type": "string"
+        },
+        "header-title-font": {
+          "description": "the edition title in the header: fontFamily; default var(--datei-font-ui)",
+          "type": "string"
+        },
+        "hit": {
+          "description": "the fill of a search hit or a requested node; notices: color; default rgba(190, 120, 80, 0.22)",
+          "type": "string"
+        },
+        "hit-current": {
+          "description": "the edge of a notice: color; default #e3c6b0",
+          "type": "string"
+        },
+        "hit-edge": {
+          "description": "the edge of a search hit: color; default rgba(150, 90, 55, 0.55)",
+          "type": "string"
+        },
+        "ink": {
+          "description": "text: color; default #2a2c2f",
+          "type": "string"
+        },
+        "ink-2": {
+          "description": "secondary text: color; default #4c5056",
+          "type": "string"
+        },
+        "ink-3": {
+          "description": "labels and counts: color; default #666b71",
+          "type": "string"
+        },
+        "on-primary": {
+          "description": "text on the primary colour: color; default #ffffff",
+          "type": "string"
+        },
+        "page-measure": {
+          "description": "the width of a page-width view's text: dimension; default 860px",
+          "type": "string"
+        },
+        "primary": {
+          "description": "links and primary buttons: color; default #4a5867",
+          "type": "string"
+        },
+        "primary-hover": {
+          "description": "a hovered link or primary button: color; default #3d4955",
+          "type": "string"
+        },
+        "primary-strong": {
+          "description": "text on the tint; a current entry's text: color; default #2c3540",
+          "type": "string"
+        },
+        "primary-tint": {
+          "description": "pressed buttons; hover fills: color; default #ebeef1",
+          "type": "string"
+        },
+        "radius-1": {
+          "description": "small corners: dimension; default 2px",
+          "type": "string"
+        },
+        "radius-2": {
+          "description": "controls' corners: dimension; default 4px",
+          "type": "string"
+        },
+        "radius-3": {
+          "description": "cards' and popovers' corners: dimension; default 6px",
+          "type": "string"
+        },
+        "rule": {
+          "description": "hairlines: color; default #e5e6e6",
+          "type": "string"
+        },
+        "rule-strong": {
+          "description": "button and card edges: color; default #cdd0d2",
+          "type": "string"
+        },
+        "shadow-pop": {
+          "description": "a popover's shadow: shadow; default 0 1px 2px rgba(28, 28, 26, 0.06), 0 8px 24px rgba(28, 28, 26, 0.12)",
+          "type": "string"
+        },
+        "size-base": {
+          "description": "the chrome's base size; the edition title in the header: dimension; default 16px",
+          "type": "string"
+        },
+        "size-card": {
+          "description": "edition card titles: dimension; default 1.5em",
+          "type": "string"
+        },
+        "size-check": {
+          "description": "the check mark of a selected option: dimension; default 11px",
+          "type": "string"
+        },
+        "size-check-compact": {
+          "description": "the check mark in a compact option list: dimension; default 10px",
+          "type": "string"
+        },
+        "size-chip": {
+          "description": "witness chips in results: dimension; default 10.5px",
+          "type": "string"
+        },
+        "size-close": {
+          "description": "a popover's close button: dimension; default 18px",
+          "type": "string"
+        },
+        "size-entry": {
+          "description": "entries of the main menu and the view list: dimension; default 1.1em",
+          "type": "string"
+        },
+        "size-fault": {
+          "description": "a view's fault note: dimension; default 0.85em",
+          "type": "string"
+        },
+        "size-heading": {
+          "description": "result view headings: dimension; default 20px",
+          "type": "string"
+        },
+        "size-kicker": {
+          "description": "kickers above results: dimension; default 12px",
+          "type": "string"
+        },
+        "size-meta": {
+          "description": "meta labels: dimension; default 11.5px",
+          "type": "string"
+        },
+        "size-results": {
+          "description": "search and index pages: dimension; default 15px",
+          "type": "string"
+        },
+        "size-sign": {
+          "description": "the information sign of a popover button: dimension; default 0.8em",
+          "type": "string"
+        },
+        "size-small": {
+          "description": "small text: counts, notes, secondary links: dimension; default 13px",
+          "type": "string"
+        },
+        "size-title": {
+          "description": "a page's main heading: dimension; default 2.6em",
+          "type": "string"
+        },
+        "size-ui": {
+          "description": "controls and most chrome text: dimension; default 14px",
+          "type": "string"
+        },
+        "surface": {
+          "description": "the page: color; default #f6f6f5",
+          "type": "string"
+        },
+        "surface-header": {
+          "description": "the site header: color; default #e3e7eb",
+          "type": "string"
+        },
+        "surface-panel": {
+          "description": "the side panels beside the text (TOC, finder): color; default #eceef1",
+          "type": "string"
+        },
+        "surface-raised": {
+          "description": "the text, popovers and fields: color; default #fafaf9",
+          "type": "string"
+        },
+        "surface-sunken": {
+          "description": "hover fills and message boxes: color; default #f0f0ef",
+          "type": "string"
+        },
+        "toc-current-bg": {
+          "description": "the panel TOC's current entry fill: color; default var(--datei-surface-raised)",
+          "type": "string"
+        },
+        "toc-current-ink": {
+          "description": "the panel TOC's current entry text: color; default var(--datei-primary-strong)",
+          "type": "string"
+        },
+        "toc-entry-hover-bg": {
+          "description": "a hovered TOC link's fill: color; default var(--datei-surface-raised)",
+          "type": "string"
+        },
+        "toc-entry-hover-ink": {
+          "description": "a hovered TOC link's text: color; default var(--datei-primary)",
+          "type": "string"
+        },
+        "toc-entry-ink": {
+          "description": "TOC links: color; default var(--datei-ink-2)",
+          "type": "string"
+        },
+        "toc-grid-current-edge": {
+          "description": "the mark under the current number-grid entry: color; default var(--datei-primary)",
+          "type": "string"
+        },
+        "toc-grid-edge": {
+          "description": "the edge of a number-grid entry: color; default var(--datei-control-edge)",
+          "type": "string"
+        },
+        "toc-heading-font": {
+          "description": "the main menu's headings: fontFamily; default var(--datei-font-ui)",
+          "type": "string"
+        },
+        "toc-heading-ink": {
+          "description": "the main menu's headings: color; default var(--datei-ink-3)",
+          "type": "string"
+        },
+        "toc-heading-rule": {
+          "description": "the line under a main menu heading: color; default var(--datei-rule)",
+          "type": "string"
+        },
+        "toc-heading-style": {
+          "description": "the main menu's headings: italic or not: keyword; default normal",
+          "enum": [
+            "normal",
+            "italic",
+            "oblique"
+          ],
+          "type": "string"
+        },
+        "toc-heading-transform": {
+          "description": "the main menu's headings: capitals or not: keyword; default uppercase",
+          "enum": [
+            "none",
+            "uppercase",
+            "lowercase",
+            "capitalize"
+          ],
+          "type": "string"
+        },
+        "toc-heading-weight": {
+          "description": "the main menu's headings: fontWeight; default 500",
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "toc-indent": {
+          "description": "the indent of a panel TOC group's entries: dimension; default 16px",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "required": [
+    "fingerprint"
+  ],
+  "title": "da-tei project chrome theme",
+  "type": "object"
+}

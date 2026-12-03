@@ -1,0 +1,94 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# DaTEI's Rebuild: the writes over `datei-store`'s `IrDb` that build a read model from a project's
+# files and its configuration (ADR-0009). It reads files only through `datei_ports::FileSource`.
+# `datei-server` runs the Rebuild; `datei-web` may use it from `testonly` targets only, to seed its
+# tests (ADR-0009), which visibility cannot tell apart, so its library is held to that by review.
+rust_library(
+    name = "datei_store_build",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "datei_store_build",
+    visibility = [
+        "//areas/access/datei/server:__pkg__",
+        "//areas/access/datei/web:__pkg__",
+    ],
+    deps = [
+        "//areas/access/datei/core:datei_core",
+        "//areas/access/datei/ports:datei_ports",
+        "//areas/access/datei/store:datei_store",
+        "@crates//:fst",
+        "@crates//:indexmap",
+        "@crates//:quick-xml",
+        "@crates//:roxmltree",
+        "@crates//:rusqlite",
+        "@crates//:serde_json",
+        "@crates//:sha2",
+        "@crates//:thiserror",
+        "@crates//:toml",
+        "@crates//:toml_edit",
+        "@crates//:tracing",
+        "@crates//:unicode-normalization",
+        "@crates//:url",
+        "@crates//:urlencoding",
+    ],
+)
+
+rust_test(
+    name = "datei_store_build_test",
+    crate = ":datei_store_build",
+    deps = ["@crates//:tempfile"],
+)
+
+# The reproduction fixture, written into the ports fake: two directories with a cross-file pointer,
+# an ODD chain, CSS, a register with an index, a file-based and a file-driven view, two TOCs.
+rust_library(
+    name = "datei_store_build_testing",
+    testonly = True,
+    srcs = glob(["testing/**/*.rs"]),
+    crate_name = "datei_store_build_testing",
+    crate_root = "testing/lib.rs",
+    visibility = [
+        "//areas/access/datei/server:__pkg__",
+        "//areas/access/datei/web:__pkg__",
+    ],
+    deps = [
+        ":datei_store_build",
+        "//areas/access/datei/core:datei_core",
+        "//areas/access/datei/core:datei_core_testing",
+        "@crates//:rusqlite",
+    ],
+)
+
+filegroup(
+    name = "srcs",
+    testonly = True,
+    srcs = glob(["src/**/*.rs"]),
+    visibility = ["//areas/access/datei:__subpackages__"],
+)
+
+rust_test(
+    name = "datei_store_build_integration_test",
+    srcs = glob(["tests/**/*.rs"]),
+    crate_root = "tests/main.rs",
+    data = [
+        ":srcs",
+        "//areas/access/datei/core:srcs",
+        "//areas/access/datei/core:tests/fixtures/hi_unconditional_fallback.odd",
+        "//areas/access/datei/store:srcs",
+    ],
+    rustc_env = {"CARGO_MANIFEST_DIR": "areas/access/datei/store-build"},
+    deps = [
+        ":datei_store_build",
+        ":datei_store_build_testing",
+        "//areas/access/datei/core:datei_core_testing",
+        "//areas/access/datei/ports:datei_ports",
+        "@crates//:fst",
+        "@crates//:rusqlite",
+        "@crates//:serde_json",
+        "@crates//:sha2",
+        "@crates//:tempfile",
+        "@crates//:tokio",
+        "@crates//:toml",
+        "@crates//:urlencoding",
+    ],
+)

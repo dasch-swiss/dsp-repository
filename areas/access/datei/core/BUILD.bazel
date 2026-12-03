@@ -1,0 +1,108 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# DaTEI's engine core: no database, no Maud, no web framework and no filesystem (ADR-0009). The
+# store and the Rebuild re-export its modules at the same paths beside their own.
+rust_library(
+    name = "datei_core",
+    srcs = glob(["src/**/*.rs"]),
+    compile_data = glob(["resources/**"]),
+    crate_name = "datei_core",
+    visibility = ["//areas/access/datei:__subpackages__"],
+    deps = [
+        "//areas/access/datei/ports:datei_ports",
+        "@crates//:caseless",
+        "@crates//:cel",
+        "@crates//:icu_locale_core",
+        "@crates//:indexmap",
+        "@crates//:lightningcss",
+        "@crates//:once_cell",
+        "@crates//:parcel_selectors",
+        "@crates//:percent-encoding",
+        "@crates//:quick-xml",
+        "@crates//:regex",
+        "@crates//:roxmltree",
+        "@crates//:serde",
+        "@crates//:serde_json",
+        "@crates//:sha2",
+        "@crates//:thiserror",
+        "@crates//:toml",
+        "@crates//:tracing",
+        "@crates//:unicode-general-category",
+        "@crates//:unicode-normalization",
+        "@crates//:url",
+        "@crates//:urlencoding",
+    ],
+)
+
+rust_test(
+    name = "datei_core_test",
+    crate = ":datei_core",
+    data = glob(["src/snapshots/**"]),
+    deps = ["@crates//:insta"],
+)
+
+# This crate's sources, for the tests that read the engine's sources across the DaTEI crates
+# (`datei_core_testing::engine_source`); `store` and `store-build` declare theirs alike.
+filegroup(
+    name = "srcs",
+    testonly = True,
+    srcs = glob(["src/**/*.rs"]),
+    visibility = ["//areas/access/datei:__subpackages__"],
+)
+
+exports_files(
+    ["tests/fixtures/hi_unconditional_fallback.odd"],
+    visibility = ["//areas/access/datei:__subpackages__"],
+)
+
+ENGINE_SOURCES = [
+    "//areas/access/datei/core:srcs",
+    "//areas/access/datei/store:srcs",
+    "//areas/access/datei/store-build:srcs",
+]
+
+# `CARGO_MANIFEST_DIR` is the package's repository path: the tests read the fonts and fixtures
+# from the runfiles root, their working directory.
+rust_test(
+    name = "datei_core_integration_test",
+    srcs = glob(["tests/**/*.rs"]),
+    crate_root = "tests/main.rs",
+    data = ENGINE_SOURCES + glob([
+        "resources/fonts/**",
+        "tests/fixtures/**",
+    ]),
+    rustc_env = {"CARGO_MANIFEST_DIR": "areas/access/datei/core"},
+    deps = [
+        ":datei_core",
+        ":datei_core_testing",
+        "//areas/access/datei/ports:datei_ports",
+        "@crates//:jsonschema",
+        "@crates//:lightningcss",
+        "@crates//:serde_json",
+        "@crates//:sha2",
+        "@crates//:toml",
+        "@crates//:tracing",
+        "@crates//:tracing-test",
+    ],
+)
+
+# Writes a project into the ports fake, for tests that read one through `ProjectFiles`, and reads
+# the engine's sources across the crates.
+rust_library(
+    name = "datei_core_testing",
+    testonly = True,
+    srcs = glob(["testing/**/*.rs"]),
+    crate_name = "datei_core_testing",
+    crate_root = "testing/lib.rs",
+    visibility = ["//areas/access/datei:__subpackages__"],
+    deps = [
+        ":datei_core",
+        "//areas/access/datei/ports:datei_ports",
+        "//areas/access/datei/ports:datei_ports_fake",
+    ],
+)
+
+rust_test(
+    name = "datei_core_testing_test",
+    crate = ":datei_core_testing",
+)

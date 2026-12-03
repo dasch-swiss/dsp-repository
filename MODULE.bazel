@@ -192,7 +192,9 @@ crate.spec(package = "datastar", version = "0.3", features = ["axum"])
 # the static Linux binary self-contained. Held at 0.40 (SQLite 3.53.2): `deadpool-sqlite` 0.14
 # requires rusqlite ^0.40, and two `libsqlite3-sys` versions cannot coexist (`links = "sqlite3"`).
 # Bump both together once deadpool-sqlite tracks a newer rusqlite.
-crate.spec(package = "rusqlite", version = "0.40", features = ["bundled", "chrono"])
+# DaTEI adds `hooks` (the reader search's progress handler, its query deadline) and `cache` (prepared
+# statement cache).
+crate.spec(package = "rusqlite", version = "0.40", features = ["bundled", "cache", "chrono", "hooks"])
 
 # Async pool wrapping each `rusqlite::Connection` in a thread of its own, so every call reaches it
 # through `interact()` and the `!Sync` connection is never held across an `.await`. 0.14 declares
@@ -264,6 +266,36 @@ crate.spec(package = "oxttl", version = "0.2.4", default_features = False)
 crate.spec(package = "oxigraph", version = "=0.5.11", default_features = False)
 crate.spec(package = "percent-encoding", version = "2")
 
+# DaTEI's engine (`datei-core`, `datei-store`, `datei-store-build`), as the incubator built it.
+# Search strings: Unicode case folding and general categories; the search index's term set and its
+# typo-tolerant Levenshtein automaton.
+crate.spec(package = "caseless", version = "0.2.2")
+crate.spec(package = "unicode-general-category", version = "1.1.0")
+crate.spec(package = "fst", version = "0.4.7")
+crate.spec(package = "levenshtein_automata", version = "0.2.1", features = ["fst_automaton"])
+
+# Index pages: the declared collation of an index's order and initial groups.
+crate.spec(package = "icu_collator", version = "2.2")
+crate.spec(package = "icu_locale_core", version = "2.2")
+crate.spec(package = "indexmap", version = "2", features = ["serde"])
+crate.spec(package = "num_cpus", version = "1")
+crate.spec(package = "once_cell", version = "1")
+crate.spec(package = "regex", version = "1")
+crate.spec(package = "roxmltree", version = "0.20")
+# Format-preserving edits of the configuration document.
+crate.spec(package = "toml_edit", version = "0.22")
+
+# A project's CSS and theme are parsed and written back with `lightningcss`; `parcel_selectors` is
+# the selector type it exposes, and its version must stay the one `lightningcss` depends on
+# (DEV-7934, follow-up DEV-7940). Without default features: they add the bundler, Node bindings and
+# source maps, none of which DaTEI calls, and with the source maps `rkyv` 0.7 (RUSTSEC-2026-0235).
+crate.spec(package = "lightningcss", version = "1.0.0-alpha.71", default_features = False)
+crate.spec(package = "parcel_selectors", version = "0.28.2")
+
+# DaTEI's display conditions (DEV-7934, follow-up DEV-7945). Exact: cel 0.14.5 reserves `var`, so a
+# condition using it fails with a parse error instead of "not yet available".
+crate.spec(package = "cel", version = "=0.14.3")
+
 # cpe-core renders authored Markdown; its types cross into CPE's component library, so both crates
 # take this one entry (DEV-7401). Without default features: they add only the CLI's `getopts`.
 crate.spec(package = "pulldown-cmark", version = "0.13", default_features = False, features = ["html"])
@@ -271,7 +303,9 @@ crate.spec(package = "pulldown-cmark", version = "0.13", default_features = Fals
 # Continuous profiling. `rustls-no-provider` instead of the default `rustls-tls`, which enables
 # reqwest's `rustls` and with it `aws-lc-sys`; the servers install `ring` themselves.
 crate.spec(package = "pyroscope", version = "2.0.4", default_features = False, features = ["backend-pprof-rs", "rustls-no-provider"])
-crate.spec(package = "quick-xml", version = "0.37")
+# dpe-api-oai writes XML with it; DaTEI reads TEI with it, and `serialize` deserialises its file
+# layout and ODD fragments.
+crate.spec(package = "quick-xml", version = "0.41", features = ["serialize"])
 
 # The pull-request run and dsp-cli use the blocking client. `rustls-no-provider` leaves the crypto
 # provider to `rustls` below: reqwest's `rustls` feature would bring `aws-lc-sys`.
@@ -340,6 +374,10 @@ crate.spec(package = "proptest", version = "1")
 crate.spec(package = "rand", package_alias = "rand08", version = "0.8")
 crate.spec(package = "sha2", version = "0.10")
 crate.spec(package = "tempfile", version = "3")
+
+# `no-env-filter`: an integration test is a crate of its own, so the default env filter would drop
+# the warnings the library under test emits.
+crate.spec(package = "tracing-test", version = "0.2", features = ["no-env-filter"])
 crate.spec(package = "wiremock", version = "0.6")
 
 crate.from_specs(

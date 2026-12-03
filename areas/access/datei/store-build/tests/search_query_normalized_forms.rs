@@ -1,0 +1,269 @@
+//! Queries read the token sequence of the form they search: normalized
+//! (case-insensitive, fuzzy, case-sensitive) against the sequence a rule's
+//! `normalized_from` attribute gives, diplomatic against the source
+//! sequence; phrases are adjacent in the searched sequence; a hit is placed
+//! and marked by the spans of that sequence.
+
+use std::time::Instant;
+
+use datei_store_build::ir::search_profile::{Rule, SearchProfile};
+use datei_store_build::ir::search_query::{
+    expand_word, landing_marks, match_words, occurrences, parse, Case, Form, MatchOutcome, MatchedRow, ParseOutcome,
+    Switches, Vocabulary, BUDGET,
+};
+use datei_store_build::ir::view_files::ViewFileKind;
+use datei_store_build::ir::writes::*;
+use datei_store_build::ir::{search_index, IrDb, ViewId};
+use datei_store_build::odd::conflict::ConflictMap;
+use tempfile::TempDir;
+
+const NORM: Switches = Switches {
+    form: Form::Normalized,
+    case: Case::Insensitive,
+    fuzzy: false,
+};
+const FUZZY: Switches = Switches { fuzzy: true, ..NORM };
+const NORM_CASE: Switches = Switches { case: Case::Sensitive, ..NORM };
+const DIPL: Switches = Switches { form: Form::Diplomatic, ..NORM };
+
+/// The default profile with a `split` rule for `w` that gives the
+/// normalized form by `@norm`.
+fn profile() -> SearchProfile {
+    let mut p = SearchProfile::default_profile();
+    p.rule.retain(|r: &Rule| r.element != "w");
+    let extra: SearchProfile =
+        toml::from_str("version = 1\n[[rule]]\nelement = \"w\"\nkind = \"split\"\nnormalized_from = \"norm\"\n")
+            .expect("toml");
+    p.rule.extend(extra.rule);
+    p.validate().expect("valid profile");
+    p
+}
+
+/// One view of one file with `body`, indexed under [`profile`]; chunked at
+/// `pb` when `split_at_pb`.
+fn indexed(body: &str, split_at_pb: bool) -> (TempDir, IrDb, ViewId) {
+    let dir = TempDir::new().expect("tempdir");
+    let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
+    db.with_lifecycle_tx(|tx| IrDb::set_search_profile_in_conn(tx.conn(), &profile()))
+        .expect("profile");
+    let view = db.ensure_view("view-1").expect("view");
+    let sf = db
+        .register_source_file(
+            &datei_store_build::files::LogicalPath::new("a.xml").unwrap(),
+            "a.xml",
+            ViewFileKind::Tei,
+        )
+        .expect("register");
+    let tei = format!(r#"<TEI xmlns="http://www.tei-c.org/ns/1.0"><teiHeader/><text><body>{body}</body></text></TEI>"#);
+    db.load_source_file(sf, &tei, &ConflictMap::default()).expect("load");
+    db.bind_view_file(view, sf, ViewFileKind::Tei, 0).expect("bind");
+    if split_at_pb {
+        db.with_lifecycle_tx(|tx| {
+            for (key, value) in [("mode", "per_element"), ("split_element", "pb")] {
+                tx.conn().execute(
+                    "INSERT INTO view_config (view_id, key, value) VALUES (?1, ?2, ?3)",
+                    rusqlite::params![view.0, format!("split_config.{}.{key}", sf.0), value],
+                )?;
+            }
+            Ok(())
+        })
+        .expect("split");
+    }
+    db.rebuild_route_map(view).expect("route map");
+    db.materialise_layer_b_identity(view).expect("layer b");
+    search_index::build(&mut db, |_| {}).expect("build");
+    (dir, db, view)
+}
+
+/// The matched rows and the (first, last) token positions of the
+/// occurrences of the single word of `input`.
+fn found(db: &mut IrDb, input: &str, sw: Switches) -> (Vec<MatchedRow>, Vec<(usize, usize)>) {
+    db.with_lifecycle_tx(|tx| {
+        let conn = tx.conn();
+        let profile = IrDb::get_search_profile_in_conn(conn).expect("profile");
+        let query = match parse(input, sw, &profile) {
+            ParseOutcome::Query(q) => q,
+            ParseOutcome::Blocked(n) => panic!("blocked: {n:?}"),
+        };
+        let vocab = Vocabulary::load(conn).expect("load").expect("built");
+        let words: Vec<_> = query
+            .words
+            .iter()
+            .map(|w| expand_word(conn, &vocab, w, sw, None).expect("expand").expect("no deadline"))
+            .collect();
+        let outcome = match_words(conn, sw.form, words, None, None, Instant::now() + BUDGET).expect("match");
+        let MatchOutcome::Matched(mut words) = outcome else {
+            panic!("too broad: {input}");
+        };
+        assert_eq!(words.len(), 1);
+        let word = words.remove(0);
+        let ids: Vec<i64> = word.rows.iter().map(|r| r.row_id).collect();
+        let at = occurrences(conn, sw.form, &word.terms, &ids)
+            .expect("occurrences")
+            .iter()
+            .map(|o| (o.first, o.last))
+            .collect();
+        Ok((word.rows, at))
+    })
+    .expect("tx")
+}
+
+fn at(db: &mut IrDb, input: &str, sw: Switches) -> Vec<(usize, usize)> {
+    found(db, input, sw).1
+}
+
+/// Source tokens: naturwissen schaften sind vnd vnd und.
+/// Normalized tokens: Naturwissenschaften sind und Und und.
+const BODY: &str = "<p><w norm=\"Naturwissenschaften\">Naturwissen-</w><lb/><anchor/>\
+                    <w norm=\"\">schaften</w> <w>sind</w> <w norm=\"und\">vnd</w> \
+                    <w norm=\"Und\">vnd</w> <w>und</w></p>";
+
+#[test]
+fn normalized_finds_the_value_and_the_unsubstituted_word() {
+    let (_dir, mut db, _) = indexed(BODY, false);
+    assert_eq!(at(&mut db, "naturwissenschaften", NORM), [(0, 0)]);
+    assert_eq!(at(&mut db, "und", NORM), [(2, 2), (3, 3), (4, 4)]);
+    assert_eq!(at(&mut db, "sind", NORM), [(1, 1)]);
+}
+
+#[test]
+fn normalized_fuzzy_finds_a_value_one_edit_away() {
+    let (_dir, mut db, _) = indexed(BODY, false);
+    assert_eq!(at(&mut db, "naturwissenschaftn", FUZZY), [(0, 0)]);
+}
+
+#[test]
+fn normalized_case_sensitive_matches_the_case_of_the_value() {
+    let (_dir, mut db, _) = indexed(BODY, false);
+    assert_eq!(at(&mut db, "Und", NORM_CASE), [(3, 3)]);
+    assert_eq!(at(&mut db, "und", NORM_CASE), [(2, 2), (4, 4)]);
+    assert_eq!(at(&mut db, "Naturwissenschaften", NORM_CASE), [(0, 0)]);
+}
+
+#[test]
+fn diplomatic_finds_the_source_words() {
+    let (_dir, mut db, _) = indexed(BODY, false);
+    assert_eq!(at(&mut db, "vnd", DIPL), [(3, 3), (4, 4)]);
+    assert_eq!(at(&mut db, "und", DIPL), [(5, 5)]);
+    assert_eq!(at(&mut db, "naturwissen", DIPL), [(0, 0)]);
+    assert_eq!(at(&mut db, "schaften", DIPL), [(1, 1)]);
+}
+
+#[test]
+fn a_phrase_is_adjacent_in_the_sequence_searched() {
+    let (_dir, mut db, _) = indexed(BODY, false);
+    assert_eq!(at(&mut db, "\"naturwissenschaften sind\"", NORM), [(0, 1)]);
+    assert_eq!(at(&mut db, "\"naturwissen schaften\"", DIPL), [(0, 1)]);
+    assert_eq!(at(&mut db, "\"sind und\"", NORM), [(1, 2)]);
+    assert_eq!(at(&mut db, "\"sind vnd\"", DIPL), [(2, 3)]);
+}
+
+#[test]
+fn a_word_split_across_a_pb_is_placed_in_the_first_halfs_unit() {
+    let body = "<p><w norm=\"Ganz\">Ga-</w><pb n=\"2\" break=\"no\"/><w norm=\"\">nz</w> \
+                <w>ende</w></p>";
+    let (_dir, mut db, _) = indexed(body, true);
+    let (rows, at) = found(&mut db, "ganz", NORM);
+    assert_eq!(at, [(0, 0)]);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].unit, 0);
+}
+
+#[test]
+fn a_normalized_hit_is_marked_on_the_source_text_it_covers() {
+    let (_dir, mut db, view) = indexed(BODY, false);
+    let marked = db
+        .with_lifecycle_tx(|tx| {
+            let conn = tx.conn();
+            let profile = IrDb::get_search_profile_in_conn(conn).expect("profile");
+            let vocab = Vocabulary::load(conn).expect("load").expect("built");
+            let found = landing_marks(
+                conn,
+                &vocab,
+                &profile,
+                "naturwissenschaften",
+                NORM,
+                view,
+                0,
+                None,
+                None,
+                Instant::now() + BUDGET,
+            )
+            .expect("landing")
+            .expect("marks");
+            let mut texts = Vec::new();
+            for o in &found.occurrences {
+                for r in &o.ranges {
+                    let text: String =
+                        conn.query_row("SELECT text_value FROM nodes WHERE id = ?1", [r.node], |row| row.get(0))?;
+                    texts.push(text.chars().skip(r.start).take(r.end - r.start).collect::<String>());
+                }
+            }
+            Ok(texts)
+        })
+        .expect("tx");
+    assert_eq!(marked, ["Naturwissen-"]);
+}
+
+/// The ranges `landing_marks` gives for `input` in `view`, each as the node's
+/// text and the characters marked.
+fn landing_ranges(db: &mut IrDb, view: ViewId, input: &str, sw: Switches) -> Vec<(String, usize, usize)> {
+    db.with_lifecycle_tx(|tx| {
+        let conn = tx.conn();
+        let profile = IrDb::get_search_profile_in_conn(conn).expect("profile");
+        let vocab = Vocabulary::load(conn).expect("load").expect("built");
+        let found = landing_marks(conn, &vocab, &profile, input, sw, view, 0, None, None, Instant::now() + BUDGET)
+            .expect("landing")
+            .expect("marks");
+        let mut out = Vec::new();
+        for o in &found.occurrences {
+            for r in &o.ranges {
+                let text: String =
+                    conn.query_row("SELECT text_value FROM nodes WHERE id = ?1", [r.node], |row| row.get(0))?;
+                out.push((text, r.start, r.end));
+            }
+        }
+        Ok(out)
+    })
+    .expect("tx")
+}
+
+fn rule_the_view(db: &mut IrDb, view: ViewId) {
+    db.with_lifecycle_tx(|tx| {
+        datei_store_build::ir::view_config::set::<String>(
+            tx,
+            view,
+            &datei_store_build::ir::view_config::ViewConfigKey::TextFromAttribute,
+            &r#"[{"element":"w","attribute":"norm"}]"#.to_string(),
+        )
+    })
+    .expect("rule");
+}
+
+#[test]
+fn a_hit_in_a_ruled_view_is_marked_over_the_substituted_value() {
+    let (_dir, mut db, view) = indexed(BODY, false);
+    rule_the_view(&mut db, view);
+    assert_eq!(
+        landing_ranges(&mut db, view, "naturwissenschaften", NORM),
+        [("Naturwissen-".to_string(), 0, "Naturwissenschaften".chars().count())]
+    );
+    assert_eq!(
+        landing_ranges(&mut db, view, "und", NORM),
+        [
+            ("vnd".to_string(), 0, 3),
+            ("vnd".to_string(), 0, 3),
+            ("und".to_string(), 0, 3)
+        ]
+    );
+}
+
+#[test]
+fn a_diplomatic_hit_on_a_word_the_view_renders_from_an_attribute_marks_the_value() {
+    let (_dir, mut db, view) = indexed(BODY, false);
+    rule_the_view(&mut db, view);
+    assert_eq!(
+        landing_ranges(&mut db, view, "vnd", DIPL),
+        [("vnd".to_string(), 0, 3), ("vnd".to_string(), 0, 3)]
+    );
+}

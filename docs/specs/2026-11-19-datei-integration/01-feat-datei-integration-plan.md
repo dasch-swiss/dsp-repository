@@ -265,25 +265,26 @@ Documentation only, on `main`, the first pull request of the stack's remainder; 
 
 ### dsp-repository
 
-- [ ] ADR-0009: the port has `projects()`, the projects whose current generation holds `datei.toml`, and `project(shortcode)`, which returns a `FileSource` pinned to the generation current when it is created; `FileSource` serves `layout()` and `configuration()` apart from the edition's files, which it serves by logical path, so no file name is reserved
-- [ ] ADR-0009: the generation pin stands in for the provenance ADR-0012 asks both ports to serve; recorded as a deviation that ends with DEV-7938
-- [ ] ADR-0009: activation starts once CPE's first activation has ended, at once when CPE is not mounted, and when CPE's activation panicked
-- [ ] ADR-0009: `media`'s adapter maps logical paths to stored names through the generation's `file-manifest.json`; DaTEI reads `datei.toml` and `file-layout.xml` only, and neither the manifest nor stored names
-- [ ] ADR-0009: project names come through a port DaTEI declares, answered from DPE's project metadata by a new `dpe-store` crate (the provider's store crate ADR-0003 permits), with the shortcode as fallback; ADR-0003 names `dpe-store` among DPE's crates
-- [ ] ADR-0009: `datei.toml` carries the project's theme; `{base}/{shortcode}/theme.css` and `{base}/{shortcode}/logo.svg` are project routes; the logo and the static files send CPE's asset policy
-- [ ] ADR-0009: the Rebuild prepares navigation, with its painting in `datei-core` and its reads in `datei-store`; `datei-store` holds the one write that finishes a model
-- [ ] ADR-0009: two fragment endpoints in the `text/html` deviation; the deviation on end-to-end suites stays while ADR-0004 asks for journeys with JavaScript disabled, and goes if ADR-0004 no longer does; ADR-0004's own `Not yet in code` line names both endpoints
-- [ ] ADR-0009: the sentences of Phase 1 that put the manifest among the documents DaTEI reads by fixed name are gone; the "data refreshed by restart" deviation keeps its end, DEV-7938, and no text says restarts are routine
-- [ ] ADR-0009: `access-server` compresses responses for the Access Area; DaTEI's router carries no compression
-- [ ] ADR-0009: an Unknown project answers 404 with `no-store`, with no robots header even when hidden
-- [ ] ADR-0009: the closing paragraph on the configurator says Phase 3b's vendored copy is the one engine, with its `Not yet in code` line (DEV-7937)
-- [ ] `areas/access/datei/CONTEXT.md`: *File source* by logical path; *Stored name* and *File manifest* described as `media`'s, which DaTEI does not read; *Rebuild* in six steps; new terms *Theme*, *Chrome contract*, *Project name*
-- [ ] `areas/access/CONTEXT.md`: *Unknown project* covers DaTEI's meaning (a shortcode `projects()` did not list) beside CPE's
-- [ ] ADR-0012: the file manifest is `media`'s, which maps a reader's key to a stored name; no text names `file(shortcode, name)` for DaTEI or a restart as a refresh
-- [ ] `areas/deposit/docs/adr/0005-the-vre-bridge-feeds-the-access-areas-stand-ins.md`: the file mapping and logical paths are DaTEI's contract with the bridge; the file manifest is `media`'s
-- [ ] `areas/access/media/CONTEXT.md` (*Serve DaTEI*): `project(shortcode)` pins the generation; the adapter reads the generation's `file-manifest.json` and refuses a layout entry the manifest does not hold, an `iiif` entry, a duplicate key or stored name, and an unknown format or version
-- [ ] Run `just check`; it passes
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] ADR-0009: the port has `projects()`, the projects whose current generation holds `datei.toml`, and `project(shortcode)`, which returns a `FileSource` pinned to the generation current when it is created; `FileSource` serves `layout()` and `configuration()` apart from the edition's files, which it serves by logical path, so no file name is reserved
+- [x] ADR-0009: the generation pin stands in for the provenance ADR-0012 asks both ports to serve; recorded as a deviation that ends with DEV-7938
+- [x] ADR-0009: activation starts once CPE's first activation has ended, at once when CPE is not mounted, and when CPE's activation panicked
+- [x] ADR-0009: `media`'s adapter maps logical paths to stored names through the generation's `file-manifest.json`; DaTEI reads `datei.toml` and `file-layout.xml` only, and neither the manifest nor stored names
+- [x] ADR-0009: project names come through a port DaTEI declares, answered from DPE's project metadata by a new `dpe-store` crate (the provider's store crate ADR-0003 permits), with the shortcode as fallback
+- [x] `dpe-store` is named, as not yet in code, where DPE's crates are listed (`areas/access/CONTEXT.md`) and in ADR-0009; ADR-0003 lists capabilities, not their crates, and its rule stands
+- [x] ADR-0009: `datei.toml` carries the project's theme; `{base}/{shortcode}/theme.css` and `{base}/{shortcode}/logo.svg` are project routes; the logo and the static files send CPE's asset policy
+- [x] ADR-0009: the Rebuild prepares navigation, with its painting in `datei-core` and its reads in `datei-store`; `datei-store` holds the one write that finishes a model
+- [x] ADR-0009: two fragment endpoints in the `text/html` deviation; the deviation on end-to-end suites stays while ADR-0004 asks for journeys with JavaScript disabled, and goes if ADR-0004 no longer does; ADR-0004's own `Not yet in code` line names both endpoints
+- [x] ADR-0009: the sentences of Phase 1 that put the manifest among the documents DaTEI reads by fixed name are gone; the "data refreshed by restart" deviation keeps its end, DEV-7938, and no text says restarts are routine
+- [x] ADR-0009: `access-server` compresses responses for the Access Area; DaTEI's router carries no compression
+- [x] ADR-0009: an Unknown project answers 404 with `no-store`, with no robots header even when hidden
+- [x] ADR-0009: the closing paragraph on the configurator says Phase 3b's vendored copy is the one engine, with its `Not yet in code` line (DEV-7937)
+- [x] `areas/access/datei/CONTEXT.md`: *File source* by logical path; *Stored name* and *File manifest* described as `media`'s, which DaTEI does not read; *Rebuild* in six steps; new terms *Theme*, *Chrome contract*, *Project name*
+- [x] `areas/access/CONTEXT.md`: *Unknown project* covers DaTEI's meaning (a shortcode `projects()` did not list) beside CPE's
+- [x] ADR-0012: the file manifest is `media`'s, which maps a reader's key to a stored name; no text names `file(shortcode, name)` for DaTEI or a restart as a refresh
+- [x] `areas/deposit/docs/adr/0005-the-vre-bridge-feeds-the-access-areas-stand-ins.md`: the file mapping and logical paths are DaTEI's contract with the bridge; the file manifest is `media`'s
+- [x] `areas/access/media/CONTEXT.md` (*Serve DaTEI*): `project(shortcode)` pins the generation; the adapter reads the generation's `file-manifest.json` and refuses a layout entry the manifest does not hold, an `iiif` entry, a duplicate key or stored name, and an unknown format or version
+- [x] Run `just check`; it passes
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 2: DaTEI's ports, core, store and store-build crates under Bazel (dsp-repository)
 

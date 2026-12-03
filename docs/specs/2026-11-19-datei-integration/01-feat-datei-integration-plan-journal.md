@@ -22,8 +22,11 @@ autonomy: decide
 
 | repo | base_commit | branch | merge_strategy | status | pr |
 |------|-------------|--------|----------------|--------|----|
-| dsp-incubator | 788e8147 | feat/dev-7549-datei-reads-files-by-name | squash | in-progress | — |
-| dsp-repository | 7d5eae08 | docs/dev-7934-datei-integration-adrs | rebase | in-progress | — |
+| dsp-incubator | 788e8147 | feat/dev-7549-datei-reads-files-by-name | squash | shipped | dasch-swiss/dsp-incubator#624 |
+| dsp-incubator (0b) | 5068f05a | feat/dev-7549-datei-reads-by-logical-path | squash | in-progress | dasch-swiss/dsp-incubator#676 |
+| dsp-repository | 7d5eae08 | docs/dev-7934-datei-integration-adrs | rebase | shipped | dasch-swiss/dsp-repository#609 |
+| dsp-repository (revision) | 30e4b16b | docs/datei-integration-plan-update | rebase | in-progress | dasch-swiss/dsp-repository#667 |
+| dsp-repository (1b) | f2345240 | docs/datei-integration-1b, stacked on the revision branch | rebase | in-progress | — |
 
 ## Phases
 
@@ -31,6 +34,9 @@ autonomy: decide
 |-------|--------|------------|-------------------|
 | 0 | reviewed | dsp-incubator@788e8147 | 2 |
 | 1 | reviewed | dsp-repository@22ecfbec | 2 |
+| 0b | reviewed | dsp-incubator@5068f05a | 1 |
+| 1b | reviewed | dsp-repository@f2345240 | 2 |
+| 2 | gated (H3) | — | 0 |
 
 ## Archived phases
 
@@ -45,12 +51,18 @@ Phase 1: paths are relative to the dsp-repository root.
 
 | id | repo | files | depends_on | checkboxes | acceptance | context | replaces |
 |----|------|-------|------------|------------|------------|---------|----------|
+| 1b.1 | dsp-repository | docs/adr/0009-*.md, docs/adr/0012-*.md, docs/adr/0004-*.md (DaTEI Not-yet line only), areas/deposit/docs/adr/0005-*.md, areas/access/CONTEXT.md, areas/access/datei/CONTEXT.md, areas/access/media/CONTEXT.md | — | all Phase 1b checkboxes but `just check` and Phase review | each file says what the Revision (R2-R4, R6, R7, R10-R12, R16) decides; later phases as `Not yet in code` lines; one `docs(docs)` commit whose body records what each ADR said before (merge strategy: one commit per phase; review fixes as `fixup!` commits) | plan § Revision, § Proposed Solution, Phase 1b list | — |
+| 1b.2 | dsp-repository | — | 1b.1 | "Run `just check`; it passes" | `just check` and `.github/scripts/check-adr-refs.sh` pass | justfile | — |
 
 
 ## Chunks
 
 | id | repo | status | commit(s) | summary | blocker |
 |----|------|--------|-----------|---------|---------|
+| 1b.1 | dsp-repository | done | 5045930b | ADR-0009, ADR-0012, ADR-0004 (DaTEI Not-yet line), areas/deposit ADR-0005, access/datei/media CONTEXT rewritten for R2-R4, R6, R7, R10-R12, R16; `dpe-store` named as Not yet in `access/CONTEXT.md`'s DPE crate list, ADR-0003 untouched (it lists no crates per capability) | ADR-0003 sub-item split off, left for the session |
+| 1b.2 | dsp-repository | done | 5045930b | `just check` (in `nix develop`; maudfmt is not on PATH outside it) and `check-adr-refs.sh` pass | — |
+| 1b-review-1 | dsp-repository | done | 3feb0a80 (fixup!) | review fixes: access/CONTEXT summary names both ports; media Reserved names scoped to Stored names; vre-bridge/CONTEXT calls the File manifest `media`'s; ADR-0009 Not-yet line for theme routes and the Unknown project 404; end-to-end deviation's end reworded | — |
+| 1b-review-2 | dsp-repository | done | aeef3770 (fixup!) | re-review fixes: ADR-0009 Not-yet line split one per gap; media Reserved name entry never constrains a Logical path; access/CONTEXT names the unbuilt adapters once. Cap reached; `check-adr-refs.sh` re-run, full `just check` last run on 5045930b (docs-only fixups) | — |
 
 ## Deferrals
 
@@ -78,6 +90,9 @@ Phase 1: paths are relative to the dsp-repository root.
 - Phase 1: provisional: ADR-0009 and `datei/CONTEXT.md` name Keller (083C) as the first project and 086A second (they
   said 086A first), following the plan's Overview; the fragment and end-to-end deviations say "No end is scheduled",
   since the plan gives them no end condition. 88147799, 54ce5c9d.
+- Phase 1b: resolved by the session: the plan's checkbox "ADR-0003 names `dpe-store` among DPE's crates" assumed ADR-0003
+  lists crates per capability; it lists capabilities. The plan item now says `dpe-store` is named, as not yet in code,
+  in `areas/access/CONTEXT.md`'s DPE crate list and in ADR-0009, which the commit does. No owner decision changed.
 
 ## Side findings
 
@@ -121,6 +136,19 @@ Phase 1: paths are relative to the dsp-repository root.
 - Phase 1: review cap reached after fix round 2; no third review ran. Open Suggestions left: shorter ADR-0009 mechanics
   (see above), a `Rebuild marker` term in `datei/CONTEXT.md`, the `datei-store-build` → `datei-store` BUILD grant noted
   as a Not-yet line once Phase 2 decides it.
+- Phase 1b: ARCH-MAP.md still describes DaTEI's port as `projects()` + `file(shortcode, name)` (lines ~1543-1561, 664,
+  1685), has no `dpe-store`, and its fingerprints for `areas/access/{datei,media}` are stale (dune, consistency
+  reviews). Refresh with `/dune:dune-map` before Phase 2 agents load the datei kit from it.
+- Phase 1b: dune review proposes moving the **Stored name** and **File manifest** definitions from `datei/CONTEXT.md` to
+  `media/CONTEXT.md` (their owner). Kept in `datei/CONTEXT.md` as `media`'s, as the Phase 1b checklist asks; worth
+  moving when Phase 5 builds `media`'s adapter.
+- Phase 1b: open Suggestions: name `datei-ports`' error variants in ADR-0009 so `UnknownProject` from `project()` (a
+  failed project, 503) is not read as the Unknown project 404; say whether the configurator's `FileSource` lacks
+  `configuration()` or answers `NotFound`; a `dpe/CONTEXT.md` note on `dpe-store`; fewer restatements of "DaTEI reads
+  neither the manifest nor stored names" across the ADRs and CONTEXT files (simplicity review); a `media-store` test
+  with a Logical path `datei.toml` mapped to another Stored name (Phase 5).
+- Phase 1b: review cap reached after fix round 2; the two fixup! commits are for the finalizer to fold into 5045930b.
+- Phase 1b: `just check` needs `maudfmt`, which is on PATH only inside `nix develop`.
 
 ## Owner decisions
 

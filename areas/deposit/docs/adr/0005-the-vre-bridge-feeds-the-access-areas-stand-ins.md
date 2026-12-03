@@ -13,8 +13,8 @@ decision, phrased so a violation is describable in code:
 - **The VRE bridge is the Deposit Area's third capability (`areas/deposit/ADR-0004`), at
   `areas/deposit/vre-bridge/`, and it is temporary.** It runs in `deposit-server`, the area's one binary
   (ADR-0003). When the archive exists, deposits replace it and nothing on the Access side changes but the
-  producer, with one exception: DaTEI's use of the file manifest, whose VRE IRIs and VRE IIIF URLs become ARKs
-  and `media` over Vitrinli.
+  producer, with one exception: `media`'s file manifest for a DaTEI project, whose VRE IRIs and VRE IIIF URLs
+  become ARKs and `media` over Vitrinli.
 - **It writes the stand-ins of `sync` and `media` into two locations that `access-server` reads**, the second
   path that crosses the areas (ADR-0002): a `sync` subtree and a `media` subtree, each holding one directory per
   project. Each location is a setting on both sides, and may be a network file system on another host. The
@@ -78,8 +78,10 @@ decision, phrased so a violation is describable in code:
 - **The bridge never stops or delays `deposit-server`.** `VreBridge::start` returns no error; recovery and the
   nightly schedule run off the listener's path, and a failure is logged and reported per project.
 
-The DaTEI file mapping and file manifest are DaTEI's contract with the bridge, keyed by Logical path (ADR-0009;
-**File mapping** and **File manifest** in `areas/access/datei/CONTEXT.md`).
+The file mapping and logical paths are DaTEI's contract with the bridge (ADR-0009; **File mapping** and
+**Logical path** in `areas/access/datei/CONTEXT.md`). The file manifest the bridge writes from the mapping is
+`media`'s: `media`'s adapter reads it to map a logical path to the stored name of a file, and DaTEI does not read
+it (**File manifest** there, and *Serve DaTEI* in `areas/access/media/CONTEXT.md`).
 
 The allowlist and the servers are `deposit-server`'s environment, and each signing key is a file mounted into its
 container, whose path that environment names; all are set per deployment. The

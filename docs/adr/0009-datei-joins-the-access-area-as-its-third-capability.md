@@ -21,8 +21,8 @@ decision, phrased so a violation is describable in code:
 - **DaTEI's crates follow ADR-0003's roles:** `datei-ports`, `datei-core`, `datei-store`, `datei-store-build`,
   `datei-web` and `datei-server`. `datei-store-build` is the role ADR-0007 names for CPE: the library that
   writes the read model, the Rebuild included. `datei-store` holds the database type `IrDb` (opening, pragmas,
-  schema, the step that finishes a built model, reads) and the read-only pool; `datei-store-build` holds the
-  Rebuild's writes, through `IrDb`. The edges:
+  schema, reads, and the one write that finishes a built model: checkpoint and journal mode) and the read-only
+  pool; `datei-store-build` holds the Rebuild's writes, through `IrDb`. The edges:
   - `datei-core` depends on `datei-ports`;
   - `datei-store` on `datei-core` and `datei-ports`;
   - `datei-store-build` on `datei-core`, `datei-ports` and `datei-store`, unlike CPE's, which does not depend on
@@ -33,10 +33,13 @@ decision, phrased so a violation is describable in code:
 
   `datei-web` reads through `datei-store`, the edge `cpe-web` has on `cpe-store`: the viewer's SQL lives in
   `datei-store` functions over a handle type, and neither `datei-web` nor `datei-core` names a database crate.
-  The presenter's own SQL (search with its query deadline, index pages, finders) lives in `datei-server`, which
-  may name `rusqlite` for it; moving it into `datei-store` is DEV-7939. Filesystem work (the read-model
-  directory, the marker, start-up cleanup) lives in `datei-server`, the host crate; `datei-ports`, `datei-core`
-  and `datei-store-build` do none.
+  The presenter's own SQL (search with its query deadline, index pages, finders, the unit list) lives in
+  `datei-server`, which may name `rusqlite` for it; moving it into `datei-store` is DEV-7939. Filesystem work
+  (the read-model directory, the marker, start-up cleanup) lives in `datei-server`, the host crate;
+  `datei-ports`, `datei-core` and `datei-store-build` do none.
+- **The Rebuild prepares navigation**, so a built read model is complete. The navigation step's table painting
+  is pure functions in `datei-core` and its reads are `datei-store` functions, so `datei-store-build` names no
+  rendering crate and the edges above hold.
 - **`datei-server` is DaTEI's host crate and its facade**, `Datei`, which `access-server` mounts. The incubator's
   `tei-serve` binary is not carried over.
 
@@ -44,38 +47,50 @@ decision, phrased so a violation is describable in code:
 
 - **DaTEI's store is a derived read model (ADR-0008):** rebuilt from empty at activation from the files its port
   serves, the configuration among them, never committed, never shipped in the image, never repaired in place.
-- **DaTEI declares one port, `DateiFiles` in `datei-ports`, and `media` implements it.** File bytes are what
-  `media` serves, and `media` is the Access bucket's one consumer (ADR-0003). `sync` stays the writer of the
-  archive projection and serves DaTEI nothing; DaTEI declares no port against `sync`. The port has two
-  operations, keyed like CPE's `DepositedFiles`:
-  - `projects()`: the shortcodes whose directory holds both the Ready token and DaTEI's configuration under its
-    fixed name, `datei.toml`. A project gets DaTEI pages when its configuration arrives; nothing else registers
-    it, and DaTEI never sees a half-written project. This is the listing of projects ADR-0012 allows; the port
-    lists no files.
-  - `file(shortcode, name)`: a file's bytes by stored name, whole or refused, with *not found* distinct from
-    *unavailable*.
-
-  The Rebuild reads one project through a narrower trait in `datei-ports`, `FileSource::file(name)`, by stored
-  name, which a wrapper binds to one shortcode. `ProjectFiles` in `datei-core` reads the layout and manifest
-  through it and resolves each logical path to its stored name.
+- **DaTEI reads its files through one port, `DateiFiles` in `datei-ports`, and `media` implements it.** File
+  bytes are what `media` serves, and `media` is the Access bucket's one consumer (ADR-0003). `sync` stays the
+  writer of the archive projection and serves DaTEI nothing; DaTEI declares no port against `sync`. The port has
+  two operations, keyed like CPE's `DepositedFiles`:
+  - `projects()`: the projects whose current generation holds DaTEI's configuration under its fixed name,
+    `datei.toml`. A project gets DaTEI pages when its configuration arrives; nothing else registers it. This is
+    the listing of projects ADR-0012 allows; the port lists no files.
+  - `project(shortcode)`: a `FileSource` for one project, pinned to the generation current when it is created.
+    Every file it serves comes from that generation, so a Rebuild never mixes two refreshes and DaTEI never sees
+    a half-written project. `projects()` and `project()` may see different generations; a `project()` that
+    answers `UnknownProject`, or a pinned generation without `datei.toml`, fails that project.
+- **`FileSource` serves a project's own documents apart from the edition's files.** `layout()` serves
+  `file-layout.xml` and `configuration()` serves `datei.toml`; `file(&LogicalPath)` serves every file of the
+  edition by its logical path, whole or refused, with *not found* distinct from *unavailable*. The two documents
+  are not files of the edition, so no file name is reserved for them: an edition file may have any logical path.
+  `ProjectFiles` in `datei-core` reads the layout through the `FileSource`, so the Rebuild asks for files by
+  logical path.
 - **Every input of an edition is deposited and comes through the port.** The configuration, the Edition files,
   the ODD, the Project CSS, the Driving files and the Tables of contents reach DaTEI through its port against
   `media` (ADR-0012), whoever authored them. Nothing under `areas/access/datei/` is one of them, and DaTEI never
   reads `media`'s directory itself.
-- **DaTEI learns a project's files from two documents read by fixed names.** `file-layout.xml` lists every file
-  of the edition by logical path (its path in the edition's own directory tree) and role; its SHA-256 values are
-  advisory, and a mismatch is a warning naming the file. `file-manifest.json` maps each logical path to the
-  stored name under which `media` holds the file, or to an IIIF image; without a manifest, stored names are the
-  logical paths. Logical paths are DaTEI's identity for files and the manifest's keys, so cross-references, ODD
-  includes and durable ids do not depend on stored names. DaTEI reads only the manifest format and version it
-  knows, and refuses others.
-- **The file mapping is the contract between a DaTEI page and the VRE bridge.** The mapping, made by hand with a
-  DaTEI page, maps each logical path to the IRI of the VRE resource that holds the file. The VRE bridge (P-DEV-301)
-  resolves each IRI, writes the file under its stored name, and writes the manifest from the mapping; DaTEI does
-  not read the mapping. `datei.toml`, `file-layout.xml` and the mapping are among the bridge's shipped inputs,
-  and the bridge writes them into the project's directory; DaTEI reads the first two. Each refresh is a new
-  generation of that directory, made current by replacing its Ready token with one file rename
-  (`areas/deposit/ADR-0005`), so a project's files do not change while a reader reads them.
+- **DaTEI learns a project's files from its layout and knows them by logical path.** `file-layout.xml` lists
+  every file of the edition by logical path (its path in the edition's own directory tree) and role; its SHA-256
+  values are advisory, and a mismatch is a warning naming the file. Logical paths are DaTEI's identity for files,
+  so cross-references, ODD includes and durable ids do not depend on where `media` holds a file. DaTEI reads
+  `datei.toml` and `file-layout.xml` and the files the layout names, and neither the file manifest nor stored
+  names.
+- **`media`'s adapter maps logical paths to stored names.** It reads the pinned generation's
+  `file-manifest.json`, which the VRE bridge writes and which maps each logical path to the stored name under
+  which `media` holds the file, and holds stored names to its own name rule; how it refuses a manifest that does
+  not fit is in `areas/access/media/CONTEXT.md` (*Serve DaTEI*). Stored names and the manifest are `media`'s,
+  never DaTEI's.
+- **The file mapping and logical paths are DaTEI's contract with the VRE bridge.** The mapping, made by hand
+  with a DaTEI page, maps each logical path to the IRI of the VRE resource that holds the file. The VRE bridge
+  (P-DEV-301) resolves each IRI, writes the file under its stored name, and writes `media`'s file manifest from
+  the mapping; DaTEI does not read the mapping. `datei.toml`, `file-layout.xml` and the mapping are among the
+  bridge's shipped inputs, and the bridge writes them into the project's directory; DaTEI reads the first two.
+  Each refresh is a new generation of that directory, made current by replacing its Ready token with one file
+  rename (`areas/deposit/ADR-0005`).
+- **DaTEI asks a second port, `ProjectNames` in `datei-ports`, for a project's name**, since a name crosses a
+  capability boundary through a port (ADR-0003). DPE answers it from its project metadata in a new store crate,
+  `dpe-store`, which depends on `datei-ports`: the provider's store crate on the consumer's `ports` crate,
+  the one capability-to-capability dependency ADR-0003 permits. A project DPE has no name for shows its
+  shortcode. The name is read once per build.
 - **`media` starts at its minimum, as `sync` does (ADR-0007):** a stand-in for the Access bucket (ADR-0012),
   the directory `MEDIA_DATA_DIR` with one directory per shortcode, laid out as the bucket will be and behind the
   port the bucket will stand behind; a `Fake<Port>` in DaTEI's tests is the second adapter. An edition's files
@@ -85,8 +100,9 @@ decision, phrased so a violation is describable in code:
 **Activation and the read model on disk**
 
 - **DaTEI activates in the background, after the bind.** `access-server` binds and reports healthy at once,
-  then starts DaTEI's activation once CPE's has ended, or at once when CPE is not mounted, so the two do not
-  build at the same time. `datei-server` names no CPE type. DaTEI then asks its port for projects and
+  then starts DaTEI's activation once CPE's first activation has ended, at once when CPE is not mounted, and
+  also when CPE's activation panicked, so the two do not build at the same time and a CPE failure does not keep
+  DaTEI down. `datei-server` names no CPE type. DaTEI then asks its port for projects and
   builds each read model from empty, one project at a time, into a writable directory, `DATEI_READ_MODEL_DIR`,
   as `<shortcode>.sqlite`. A model is built under another name and renamed into place only when finished, so a
   half-built model is never served.
@@ -103,11 +119,22 @@ decision, phrased so a violation is describable in code:
 **The mount**
 
 - **`access-server` nests DaTEI's router at `DATEI_BASE`** (`/datei` in the image), as it nests CPE's at
-  `CPE_BASE`. A project's pages are under `{base}/{shortcode}`, and the static files and the self-hosted fonts
-  under `{base}/_static/`. There is no overview at `{base}/`. DaTEI's router ends in its own fallback, so every
-  path under the base is answered by DaTEI. An empty `DATEI_BASE` leaves DaTEI unmounted.
+  `CPE_BASE`. A project's pages are under `{base}/{shortcode}`, its theme at `{base}/{shortcode}/theme.css` and
+  `{base}/{shortcode}/logo.svg`, and the static files and the self-hosted fonts under `{base}/_static/`. There is
+  no overview at `{base}/`. DaTEI's router ends in its own fallback, so every path under the base is answered by
+  DaTEI. An empty `DATEI_BASE` leaves DaTEI unmounted.
+- **`access-server` compresses responses for the Access Area**, DPE's, CPE's and DaTEI's, with one layer.
+  DaTEI's router carries no compression of its own.
+- **DaTEI's responses get the Access Area's baseline headers from `access-server`**, which keep a response's own
+  header. The logo and the static files send the asset policy CPE sends on its SVG assets.
+- **An Unknown project answers 404 with `Cache-Control: no-store`.** For DaTEI it is a shortcode `projects()`
+  did not list when DaTEI asked for its projects (`areas/access/CONTEXT.md`, *Unknown project*). It carries no
+  `X-Robots-Tag`, even when the shortcode is hidden.
 - **Telemetry stays under `access-server`'s identity**, with spans named after the matched route.
 - **DaTEI keeps its own CSS**, as CPE keeps its own component library; it does not adopt Mosaic.
+- **A project's theme travels in `datei.toml`.** It restyles DaTEI's chrome, never the edition's text, through
+  the chrome contract (`areas/access/datei/CONTEXT.md`), and loads only the fonts DaTEI bundles. The Rebuild
+  stores it with the rest of the configuration, and DaTEI serves it from the read model.
 - **DaTEI honours a Hidden project** with the four obligations `areas/access/CONTEXT.md` lists, for the set
   `access-server` hands it.
 
@@ -125,12 +152,16 @@ Each of these is accepted for the first projects. Where its end is known, it is 
 - **Data refreshed by restart.** New or changed files reach DaTEI at the next restart, not through a change its
   port announces (ADR-0012). Ends with DEV-7938, which also decides how DaTEI learns of a change through its
   port.
-- **Images served by the VRE's Sipi**, as IIIF URLs from the manifest, not by `media` (ADR-0012). Ends when
-  `media` serves assets.
+- **A pinned generation in place of provenance.** ADR-0012 asks both ports to serve a project's provenance with
+  its data, so a reader can tell that a refresh happened during its rebuild. DaTEI's port serves none; instead
+  `project(shortcode)` pins one generation, so a Rebuild reads one refresh whole. Ends with DEV-7938.
+- **Images served by the VRE's Sipi**, as IIIF, not by `media` (ADR-0012). Ends when `media` serves assets.
 - **Fragments as `text/html` responses**, with `datastar-selector` and `datastar-mode` headers, not server-sent
-  events as ADR-0004 describes, for DaTEI's one fragment endpoint, the search popover. No end is
+  events as ADR-0004 describes, for DaTEI's two fragment endpoints, the search popover
+  (`{base}/{shortcode}/search/popover`) and the unit list (`{base}/{shortcode}/{view}/units`). No end is
   scheduled.
-- **No end-to-end suite with JavaScript on and off.** No end is scheduled.
+- **No end-to-end suite with JavaScript on and off.** ADR-0004 asks for every surface's journeys with JavaScript
+  disabled as well as enabled. The deviation ends if ADR-0004 stops asking for that.
 
 ## Considered Options
 
@@ -146,8 +177,18 @@ Each of these is accepted for the first projects. Where its end is known, it is 
 - **A port that lists a project's files, or serves them by content hash, as the incubator's did** — rejected:
   the layout names every file with its role, a listing makes a port drift toward a file system, and strict
   hashes would refuse every file edited in the VRE.
+- **`file(shortcode, name)` on the port, bound to one project by a wrapper in the server** — rejected: the pin to
+  one generation would be the wrapper's convention, not part of the contract every adapter passes.
+- **The join of logical paths to stored names in DaTEI's engine** — rejected: it is code for one backend's
+  storage, and `media`'s adapter already resolves the generation and holds the stored-name rule.
+- **The project's documents read through `file(name)` by fixed names** — rejected: their names would be
+  reserved, and an edition file under one of them could not be read.
 - **Projects listed per deployment, or as committed project folders, as CPE does** — rejected: every new edition
   would need a developer or an infrastructure change.
+- **Project names from `datei.toml` or a labels file** — rejected: a second name beside DPE's, kept by hand.
+- **Navigation prepared in `datei-server` after the build, or by `datei-store-build` through `datei-web`** —
+  rejected: the first leaves the Rebuild's read model incomplete, the second breaks the edges above.
+- **DaTEI's own compression layer** — rejected: one layer in the host serves the whole Access Area.
 - **Stored names in `file-layout.xml`, or a join on original file names** — rejected: a layout with stored names
   needs regenerating whenever a file is re-uploaded, and the VRE keeps original names as base names only, which
   are not unique. A mapping by IRI survives re-uploads.
@@ -161,19 +202,25 @@ Each of these is accepted for the first projects. Where its end is known, it is 
 - When the Access bucket exists, `media`'s on-disk adapter is replaced and the bridge no longer writes DaTEI's
   inputs. What marks a project complete in the bucket, as the Ready token does in the stand-in, is not decided.
 - The incubator's configurator keys projects by its own project id and keeps its configuration in its database,
-  so it reads one project through `FileSource` and has no `projects()`.
-- Once the crates are here, they are the one copy of DaTEI's engine: the incubator's configurator builds against
-  a pinned, read-only copy of them, as its CPE does, so a configuration it previews renders the same here
-  (DEV-7937). Engine changes are made here first.
+  so it reads one project through a `FileSource` without `configuration()`, and has no `projects()`.
+- DaTEI's crates here are the one copy of its engine: the incubator's configurator builds against a pinned,
+  read-only copy of them, with Cargo manifests the incubator owns, as its CPE does, so a configuration or theme
+  it previews renders the same here. Engine changes are made here first.
 
 Not yet in code: `areas/access/datei/` holds only `CONTEXT.md`; DaTEI's engine is `datei-engine` in
 `dsp-incubator/da-tei`, and there is no `datei-ports`, `datei-core`, `datei-store` or `datei-store-build`
 (DEV-7549).
 Not yet in code: there is no `datei-web` or `datei-server`; the presenter is the incubator's `tei-serve`, which
-serves a prebuilt database and keeps no hidden-project obligation (DEV-7549).
+serves a prebuilt database, compresses its own responses and keeps no hidden-project obligation (DEV-7549).
+Not yet in code: the incubator's configurator builds against its own `datei-engine`, not a vendored copy of
+DaTEI's crates here (DEV-7937).
 Not yet in code: no activation in the background, no `DATEI_READ_MODEL_DIR`, no marker and no 503 per project
 (DEV-7574).
 Not yet in code: `media-store` implements no DaTEI port, and `access-server` does not mount DaTEI (DEV-7574).
+Not yet in code: DaTEI serves no theme routes (DEV-7549).
+Not yet in code: DaTEI answers no Unknown project with 404 and `no-store` (DEV-7549).
+Not yet in code: there is no `dpe-store`, and nothing answers DaTEI's `ProjectNames` (DEV-7574).
+Not yet in code: `access-server` compresses no response (DEV-7574).
 Not yet in code: the image sets no `DATEI_BASE` or `DATEI_READ_MODEL_DIR`, and no deployment gives DaTEI a
 read-model directory (DEV-7935).
 Not yet in code: no model is kept across a restart, and none is served during its rebuild (DEV-7938).

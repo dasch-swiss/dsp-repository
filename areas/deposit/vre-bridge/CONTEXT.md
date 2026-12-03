@@ -124,7 +124,8 @@ named `access-rights.json` or `file-manifest.json`, in any case, file or directo
 An allowlisted project needs its directory, empty if it ships nothing: without one it is refused.
 A DaTEI project's shipped inputs also hold `datei.toml`, `file-layout.xml` and its **File mapping**.
 
-**File mapping** and **File manifest** are DaTEI's terms (`areas/access/datei/CONTEXT.md`). The bridge reads the
+**File mapping** is DaTEI's term and **File manifest** `media`'s, both defined in
+`areas/access/datei/CONTEXT.md`. The bridge reads the
 mapping from the **Shipped inputs** (`vre-bridge-core`'s `FileMapping`) and writes the manifest into the `media`
 **Generation**, its entries in the mapping's order (`manifest_bytes`).
 

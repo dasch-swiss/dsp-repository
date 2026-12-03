@@ -80,7 +80,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   (`dpe-server`), shared/telemetry
   (`dpe-server`, `traceparent.rs`), shared/datastar (`dpe-web`), modules/mosaic (`dpe-web`, `dpe-server`); third-party: axum, tokio,
   tower / tower-http / tower_governor, maud, datastar, figment, serde / serde_json, quick-xml,
-  chrono (`dpe-api-oai`), futures and urlencoding (`dpe-server`, `dpe-web`), opentelemetry /
+  chrono (`dpe-api-oai`), futures and urlencoding (`dpe-server`, `dpe-web`), unicode-normalization
+  (`dpe-web`, the project search's accent folding), opentelemetry /
   tracing-opentelemetry, tower-livereload and notify (`dpe-server`'s `dev` feature, which
   `access-server`'s `dev` feature turns on); dev: insta (`dpe-server`)
 - **Used by:** areas/access/server (`dpe-server`'s library surface only: `serve.rs::assemble` merges

@@ -17,6 +17,7 @@ rust_library(
         "//shared/metadata:shared_metadata",
         "@crates//:maud",
         "@crates//:serde_json",
+        "@crates//:unicode-normalization",
         "@crates//:url",
         "@crates//:urlencoding",
     ],

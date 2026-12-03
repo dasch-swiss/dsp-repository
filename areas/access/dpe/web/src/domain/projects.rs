@@ -4,6 +4,8 @@
 // page handlers and the SSE fragment handler.
 
 use dpe_core::{Corpus, Page, Project};
+use unicode_normalization::char::is_combining_mark;
+use unicode_normalization::UnicodeNormalization;
 
 pub fn list_type_of_data(corpus: &'static Corpus) -> Vec<String> {
     use std::collections::HashSet;
@@ -75,7 +77,7 @@ pub fn filter_and_paginate(projects: &[Project], query: &super::project::Project
     use shared_metadata::{AccessRightsType, ProjectStatus};
 
     let items_per_page = page_size.unwrap_or(9).clamp(1, 100) as usize;
-    let search_lower = query.search().to_lowercase();
+    let search = fold(&query.search());
     let type_of_data_filter = query.type_of_data();
     let data_language_filter = query.data_language();
     let access_rights_filter = query.access_rights();
@@ -90,13 +92,20 @@ pub fn filter_and_paginate(projects: &[Project], query: &super::project::Project
                 _ => (query.ongoing() && is_ongoing) || (query.finished() && is_finished),
             };
 
-            let search_match = if search_lower.is_empty() {
+            let search_match = if search.is_empty() {
                 true
             } else {
-                project.name.to_lowercase().contains(&search_lower)
-                    || project.short_description.to_lowercase().contains(&search_lower)
-                    || project.shortcode.to_lowercase().contains(&search_lower)
-                    || project.status.as_str().contains(&search_lower)
+                let field_matches = |text: &str| fold(text).contains(&search);
+                field_matches(&project.name)
+                    || field_matches(&project.short_description)
+                    || field_matches(&project.shortcode)
+                    || field_matches(project.status.as_str())
+                    || project
+                        .alternative_names
+                        .iter()
+                        .flatten()
+                        .flat_map(|names| names.values())
+                        .any(|name| field_matches(name))
             };
 
             let type_match = if type_of_data_filter.is_empty() {
@@ -150,6 +159,18 @@ pub fn filter_and_paginate(projects: &[Project], query: &super::project::Project
     let items: Vec<Project> = filtered_projects[start_idx..end_idx].iter().map(|p| (*p).clone()).collect();
 
     Page { items, nr_pages, total_items }
+}
+
+/// `text` as the project search compares it: lower case, canonical decomposition (NFD), combining
+/// marks dropped, so "Reisbüchlein" and "reisbuchlein" fold alike. The query and every searched
+/// field must both go through it. Letters without a canonical decomposition ("ß", "ø", "æ") are
+/// not folded to ASCII, so "strasse" does not find "Straße".
+fn fold(text: &str) -> String {
+    text.chars()
+        .flat_map(char::to_lowercase)
+        .nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .collect()
 }
 
 pub fn get_project(shortcode: &str, corpus: &'static Corpus) -> Option<Project> {
@@ -361,6 +382,97 @@ mod tests {
         };
         let page = filter_and_paginate(&projects, &query, None);
         assert_eq!(page.total_items, 1);
+    }
+
+    #[test]
+    fn search_matches_alternative_name() {
+        let mut alpha = default_project("Alpha");
+        alpha.alternative_names = Some(vec![Multilingual::from([("en".to_string(), "Proto4DigEd".to_string())])]);
+        let projects = vec![alpha, default_project("Beta")];
+        let query = ProjectQuery { search: Some("proto4dig".to_string()), ..Default::default() };
+        let page = filter_and_paginate(&projects, &query, None);
+        assert_eq!(page.total_items, 1);
+        assert_eq!(page.items[0].name, "Alpha");
+    }
+
+    #[test]
+    fn search_matches_alternative_name_in_any_language() {
+        let mut alpha = default_project("Alpha");
+        alpha.alternative_names = Some(vec![
+            Multilingual::from([("en".to_string(), "Short".to_string())]),
+            Multilingual::from([
+                ("de".to_string(), "Reisebericht".to_string()),
+                ("fr".to_string(), "Récit".to_string()),
+            ]),
+        ]);
+        let projects = vec![alpha, default_project("Beta")];
+        let query = ProjectQuery {
+            search: Some("reisebericht".to_string()),
+            ..Default::default()
+        };
+        let page = filter_and_paginate(&projects, &query, None);
+        assert_eq!(page.total_items, 1);
+        assert_eq!(page.items[0].name, "Alpha");
+    }
+
+    #[test]
+    fn search_query_without_accents_matches_accented_field() {
+        let projects = vec![default_project("Reisbüchlein"), default_project("Beta")];
+        let query = ProjectQuery {
+            search: Some("reisbuchlein".to_string()),
+            ..Default::default()
+        };
+        let page = filter_and_paginate(&projects, &query, None);
+        assert_eq!(page.total_items, 1);
+        assert_eq!(page.items[0].name, "Reisbüchlein");
+    }
+
+    #[test]
+    fn search_accented_query_matches_unaccented_field() {
+        let mut alpha = default_project("Alpha");
+        alpha.short_description = "Editer les textes".to_string();
+        let projects = vec![alpha, default_project("Beta")];
+        let query = ProjectQuery { search: Some("ÉDITER".to_string()), ..Default::default() };
+        let page = filter_and_paginate(&projects, &query, None);
+        assert_eq!(page.total_items, 1);
+        assert_eq!(page.items[0].name, "Alpha");
+    }
+
+    #[test]
+    fn search_accented_query_matches_accented_alternative_name() {
+        let mut alpha = default_project("Alpha");
+        alpha.alternative_names = Some(vec![Multilingual::from([("fr".to_string(), "Éditer".to_string())])]);
+        let projects = vec![alpha];
+        let query = ProjectQuery { search: Some("editer".to_string()), ..Default::default() };
+        let page = filter_and_paginate(&projects, &query, None);
+        assert_eq!(page.total_items, 1);
+    }
+
+    #[test]
+    fn search_decomposed_query_matches_precomposed_field() {
+        let projects = vec![default_project("Reisbüchlein")];
+        let query = ProjectQuery {
+            search: Some("Reisbu\u{308}chlein".to_string()),
+            ..Default::default()
+        };
+        assert_eq!(filter_and_paginate(&projects, &query, None).total_items, 1);
+    }
+
+    #[test]
+    fn search_does_not_fold_letters_without_a_decomposition() {
+        let projects = vec![default_project("Straße")];
+        let query = ProjectQuery { search: Some("strasse".to_string()), ..Default::default() };
+        assert_eq!(filter_and_paginate(&projects, &query, None).total_items, 0);
+    }
+
+    #[test]
+    fn search_without_alternative_names_matches_name_only() {
+        let projects = vec![default_project("Alpha")];
+        assert!(projects[0].alternative_names.is_none());
+        let hit = ProjectQuery { search: Some("alpha".to_string()), ..Default::default() };
+        assert_eq!(filter_and_paginate(&projects, &hit, None).total_items, 1);
+        let miss = ProjectQuery { search: Some("proto4dig".to_string()), ..Default::default() };
+        assert_eq!(filter_and_paginate(&projects, &miss, None).total_items, 0);
     }
 
     #[test]

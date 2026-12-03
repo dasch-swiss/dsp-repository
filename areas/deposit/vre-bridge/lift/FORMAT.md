@@ -374,8 +374,7 @@ each is read.
   string) per `kb:hasAuthorship` of the file value, and at most one `dao:copyrightHolder` (a plain string, from
   `kb:hasCopyrightHolder`). No order among the authors is promised: N-Quads carry none. An author or copyright
   holder that is not a plain string (`invalid-literal`), and a second `kb:hasCopyrightHolder`
-  (`repeated-source-literal`), are violations. A file value's `kb:hasLicense` is not carried and stays outside the
-  closed list (§11).
+  (`repeated-source-literal`), are violations. A file value's `kb:hasLicense` is accepted and not carried (§11).
 - Archive, text and external still-image file values (`kb:ArchiveFileValue`, `kb:TextFileValue`,
   `kb:StillImageExternalFileValue`) are omitted and counted (§12, D1).
 - A deleted or superseded file value gives no representation.
@@ -545,7 +544,7 @@ are not checked.
 | `kb:dimX`, `kb:dimY` | emitted as `dao:dimX`, `dao:dimY` for a still image; accepted and not emitted on the other file-value classes |
 | `kb:hasAuthorship`, `kb:hasCopyrightHolder` | emitted as `dao:authorship`, `dao:copyrightHolder` (§8, D14) |
 | `kb:isDeleted`, `kb:previousValue` | read (filter) |
-| `kb:internalMimeType`, `kb:originalFilename`, `kb:originalMimeType`, `kb:valueHasString`, `kb:valueHasOrder`, `kb:valueCreationDate`, `kb:attachedToUser` | omitted |
+| `kb:internalMimeType`, `kb:originalFilename`, `kb:originalMimeType`, `kb:hasLicense` (§8, D14), `kb:valueHasString`, `kb:valueHasOrder`, `kb:valueCreationDate`, `kb:attachedToUser` | omitted |
 | `kb:hasPermissions` | read (the public guard; `dao:accessRights` of the representation) |
 
 `kb:ArchiveFileValue`, `kb:TextFileValue` and `kb:StillImageExternalFileValue` are known kinds omitted whole
@@ -593,7 +592,7 @@ Ids are assigned in row order and never renumbered; a later deviation is appende
 | D11 | Minimal Web Annotation | d.71: selectors (`FragmentSelector`, `SvgSelector`), `styleClass`, motivations; WADM `linking` puts destinations in a body | `oa:Annotation`, `oa:motivatedBy`, `oa:hasTarget` only; geometry stays a value; LinkObj destinations in `oa:hasTarget`, not in a body (§10) | enough to identify and drop annotations; no consumer needs selectors yet | the full d.71 mapping, when a consumer needs selectors (CPE Incunabula Slice 6) |
 | D12 | Markup as DSP-API's XML beside the plain text | d.51: standard-mapped standoff kept as one XML value with U+001E stripped, custom-mapped as XML plus XSLT | `rdf:value` stays the plain `kb:valueHasString`; the XML from `kb:valueHasXml`, U+001E removed, beside it as the plain string `dao:valueHasXml` (§4.1); standoff nodes, mappings, a custom mapping's XSLT and `kb:hasStandoffLinkTo` omitted (§11) | DSP-API stores the XML beside the standoff, so no standoff reader is needed; a plain `rdf:value` leaves every reader that renders no markup unchanged, and #455 reads one `rdf:value` per node | DAO's term for the XML value, and the XSLT of custom-mapped text (d.51) |
 | D13 | Interval, time and geoname values | d.48: time as an `xsd` literal, interval and geoname as self-contained custom datatypes | omitted with their edge and counted (§4.10) | the port has no kind for them, and 0803 has none | when the port gains these kinds |
-| D14 | Legal information on representations | none published: DAO has no rights terms yet | `dao:authorship` (0..n) and `dao:copyrightHolder` (0..1) plain strings on the representation node (§8); `kb:hasLicense` not carried | a presentation shows each file's authors and copyright holder (DEV-7630, project 0854) | DAO's rights terms |
+| D14 | Legal information on representations | none published: DAO has no rights terms yet | `dao:authorship` (0..n) and `dao:copyrightHolder` (0..1) plain strings on the representation node (§8); `kb:hasLicense` accepted and not carried | a presentation shows each file's authors and copyright holder (DEV-7630, project 0854) | DAO's rights terms |
 | D15 | Access rights | none published: DAO has no rights terms yet | `dao:accessRights`, the plain string `"public"` or `"restricted-view"`, on every resource and representation node (§2, §8) | the Access Area serves a resource or a file only with its rights | DAO's rights terms |
 | D16 | Data classification | none published | `dao:dataClassification`, the plain string `"unclassified"`, wherever `dao:accessRights` is written (§2, §8) | a second value with the rights' granularity; one value exists today | DAO's classification terms |
 
@@ -819,3 +818,8 @@ every such id is a row of the §12 table; columns 2 and 4 are informational, and
   or a mapping is `text-type-mismatch`. A dump without the predicate, 0803's stage dump included, gives the same
   snapshot as before. The two rules and refusing a contradicting type were chosen by the run that added them and
   stay provisional (§0).
+- 2026-12-03 — still interim format version 1 (DEV-8170). §8, §11, §12: a file value's `kb:hasLicense` is accepted
+  and not carried, no longer refused as `unknown-file-value-predicate`; a licence is no reason to refuse a project.
+  A dump with it, refused before, now lifts, and its snapshot equals that of the same dump without it; any other
+  dump's snapshot is unchanged, so `TRANSFORMATION_VERSION` stays. Dropping the licence is the owner's decision;
+  carrying it waits for DAO's rights terms (D14, DEV-8171).

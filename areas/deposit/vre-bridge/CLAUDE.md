@@ -184,6 +184,6 @@ refresh would release the lock while a blocking write goes on; a refresh that pa
 dsp-incubator's `dao-lift snapshot` at the ported commit from the same dump, both as absolute paths.
 `real_dump_matches_the_incubator_lift` compares the two as sets of quads, apart from the access rights, data
 classification and `dao:valueHasXml` the incubator never wrote; the incubator refuses a dump with
-`knora-base:valueHasXml` or `knora-base:hasTextValueType`, so its reference is written from the dump with those
+`knora-base:valueHasXml`, `knora-base:hasTextValueType` or `knora-base:hasLicense`, so its reference is written from the dump with those
 quads removed. When the public
 guard refuses the dump, every test fails after printing the guard's violations.

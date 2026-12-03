@@ -264,7 +264,22 @@ fn a_file_value_without_legal_information_emits_none() {
 }
 
 #[test]
-fn a_second_copyright_holder_a_non_string_author_or_holder_and_a_licence_are_violations() {
+fn a_file_values_licence_is_accepted_and_not_carried() {
+    let mut f = page();
+    let file = still_image(&mut f, PAGE, "FILE", "LICENSED", ("1", "1"));
+    f.add(&file, kb::HAS_COPYRIGHT_HOLDER, plain("DaSCH"));
+    f.add(&file, kb::HAS_LICENSE, nn("http://rdfh.ch/licenses/cc-by-nc-sa-4.0"));
+
+    let (out, _) = run(&f);
+    assert!(
+        out.contains(&typed_line(&node("LICENSED"), vocab::DAO_COPYRIGHT_HOLDER, &plain("DaSCH"))),
+        "{out}"
+    );
+    assert!(!out.contains("icense"), "{out}");
+}
+
+#[test]
+fn a_second_copyright_holder_and_a_non_string_author_or_holder_are_violations() {
     let mut f = page();
     f.resource(BOOK, "Book", "Narrenschiff");
     let two = still_image(&mut f, PAGE, "TWO", "TWO", ("1", "1"));
@@ -282,14 +297,10 @@ fn a_second_copyright_holder_a_non_string_author_or_holder_and_a_licence_are_vio
     let typed = still_image(&mut f, more, "TYPED", "TYPED", ("1", "1"));
     f.add(&typed, kb::HAS_COPYRIGHT_HOLDER, integer("1"));
     f.add(&typed, kb::HAS_AUTHORSHIP, nn("http://example.org/tenniel"));
-    // A per-file licence is not carried (§11): it stays an unknown predicate.
-    let license = format!("{KB}hasLicense");
-    f.add(&tagged, &license, nn("http://rdfh.ch/licenses/public-domain"));
 
     let mut expected = vec![
         (Rule::RepeatedSourceLiteral, two, kb::HAS_COPYRIGHT_HOLDER.to_string()),
-        (Rule::InvalidLiteral, tagged.clone(), kb::HAS_AUTHORSHIP.to_string()),
-        (Rule::UnknownFileValuePredicate, tagged, license),
+        (Rule::InvalidLiteral, tagged, kb::HAS_AUTHORSHIP.to_string()),
         (Rule::InvalidLiteral, typed.clone(), kb::HAS_AUTHORSHIP.to_string()),
         (Rule::InvalidLiteral, typed, kb::HAS_COPYRIGHT_HOLDER.to_string()),
     ];

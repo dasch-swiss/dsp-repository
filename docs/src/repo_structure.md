@@ -83,6 +83,9 @@ shared/                        # Crates shared by more than one service
 └── telemetry/                 # Browser beacon contract + collector endpoint (crate: shared-telemetry)
 
 dsp-cli/                       # Command-line client for the DaSCH Service Platform (crate: dsp-cli); a root peer, not a service
+
+grafana-dashboards/            # Grafana dashboards as JSON, pulled into Grafana Cloud by Git Sync; no code
+└── vre-bridge/                # The VRE bridge's dashboard
 ```
 
 ## Crate and Folder Naming Convention

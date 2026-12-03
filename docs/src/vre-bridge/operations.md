@@ -169,6 +169,9 @@ Exported with `deposit-server`'s other metrics over OTLP (`OTEL_EXPORTER_OTLP_EN
 | `vre_bridge.project.last_write` | gauge, `s` | `project` | When its current generation was written: the end of its last `refreshed` refresh, or the `sync` token's modification time. |
 | `vre_bridge.project.online_size` | gauge, `By` | `project`, `location` (`sync`, `media`) | The bytes of the regular files in its current generation. |
 
+The Grafana dashboard **VRE Bridge** (folder VRE Bridge, `grafana-dashboards/vre-bridge/` in this repository)
+shows these metrics and the `refresh ended` lines per environment; its README explains its queries.
+
 Prometheus shows an instrument's name with underscores for the dots and the unit as a suffix:
 `vre_bridge_refresh_duration_seconds`, `vre_bridge_project_last_check_seconds`,
 `vre_bridge_project_online_size_bytes`, `vre_bridge_project_online`.

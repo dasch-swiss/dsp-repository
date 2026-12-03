@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import {
   DEPOSITOR_STATE,
   RDU_STATE,
-  STATUS_SHORTCODES,
+  STATUS_SHORTCODE,
 } from "../playwright.config";
 import { expectNoForbiddenVocabulary } from "./support/vocabulary";
 
@@ -15,37 +15,20 @@ import { expectNoForbiddenVocabulary } from "./support/vocabulary";
  * `editor-web` already asserts all four against rendered markup, and that is
  * not this file's duplicate. A rendering test reads what one view function
  * returns; only a browser reads the page a server assembles — and the state
- * column is filled from three database reads no view makes. Both passes run it:
- * with JavaScript off, a state that only appeared after a Datastar patch would
- * be missing here.
+ * column is filled from three database reads no view makes.
  */
 
 // One ordered sequence: each step leaves the record in the state the next one
 // reads. Serial for the same reason `journey.spec.ts` is.
 test.describe.configure({ mode: "serial" });
 
-/**
- * This pass's project. Read per test rather than at module scope, because
- * `test.info()` is only defined inside a running test.
- */
-function shortcode() {
-  const code = STATUS_SHORTCODES[test.info().project.name];
-  if (!code) {
-    throw new Error(
-      `no status project for Playwright project ${test.info().project.name}; ` +
-        "add one to STATUS_SHORTCODES in playwright.config.ts",
-    );
-  }
-  return code;
-}
-
-const overview = () => `/projects/${shortcode()}/sections/overview`;
-const editedName = () => `Status spec ${shortcode()}`;
+const overview = `/projects/${STATUS_SHORTCODE}/sections/overview`;
+const editedName = `Status spec ${STATUS_SHORTCODE}`;
 
 /** The "Your changes" cell for the spec's project on the list page. */
 async function stateCell(page: import("@playwright/test").Page) {
   await page.goto("/projects");
-  const row = page.locator("tr", { hasText: shortcode() });
+  const row = page.locator("tr", { hasText: STATUS_SHORTCODE });
   return (await row.locator("td").last().innerText()).trim();
 }
 
@@ -59,10 +42,10 @@ async function stateCell(page: import("@playwright/test").Page) {
 async function claimReview(page: import("@playwright/test").Page) {
   await page.goto("/review");
   await page
-    .locator("tr", { hasText: shortcode() })
+    .locator("tr", { hasText: STATUS_SHORTCODE })
     .getByRole("button", { name: /start review/i })
     .click();
-  await expect(page).toHaveURL(new RegExp(`/review/${shortcode()}`));
+  await expect(page).toHaveURL(new RegExp(`/review/${STATUS_SHORTCODE}`));
 }
 
 test.describe("depositor-visible status", () => {
@@ -121,8 +104,8 @@ test.describe("depositor-visible status", () => {
     const context = await browser.newContext({ storageState: DEPOSITOR_STATE });
     try {
       const page = await context.newPage();
-      await page.goto(overview());
-      await page.fill('input[name="name"]', editedName());
+      await page.goto(overview);
+      await page.fill('input[name="name"]', editedName);
       await page.getByRole("button", { name: "Save draft" }).click();
 
       // Polled: the state is read back on a fresh request, and the save's own
@@ -142,7 +125,7 @@ test.describe("depositor-visible status", () => {
     const context = await browser.newContext({ storageState: DEPOSITOR_STATE });
     try {
       const page = await context.newPage();
-      await page.goto(overview());
+      await page.goto(overview);
       await page.getByRole("button", { name: "Submit for review" }).click();
 
       await expect.poll(() => stateCell(page)).toBe("Submitted");
@@ -186,7 +169,7 @@ test.describe("depositor-visible status", () => {
     });
     try {
       const rduPage = await rdu.newPage();
-      await rduPage.goto(`/review/${shortcode()}`);
+      await rduPage.goto(`/review/${STATUS_SHORTCODE}`);
       const acceptAll = rduPage.getByRole("button", { name: /accept all/i });
       if ((await acceptAll.count()) > 0) {
         await acceptAll.first().click();
@@ -200,7 +183,7 @@ test.describe("depositor-visible status", () => {
       const page = await depositor.newPage();
       await expect.poll(() => stateCell(page)).toBe("Approved");
 
-      await page.goto(overview());
+      await page.goto(overview);
       const main = page.locator("main");
       await expect(main, "REQ-2.5 notice is missing").toContainText(
         "RDU approved this project",

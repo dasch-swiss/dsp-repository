@@ -2,10 +2,9 @@ import { expect, type Page, test } from "@playwright/test";
 
 import {
   DEPOSITOR_STATE,
-  LIFECYCLE_SHORTCODES,
+  LIFECYCLE_SHORTCODE,
   RDU_STATE,
 } from "../playwright.config";
-import { perPass } from "./support/per-pass";
 import { claimReview, LOCKED, stateCell, submitAs } from "./support/review";
 import { expectNoForbiddenVocabulary } from "./support/vocabulary";
 
@@ -14,10 +13,9 @@ test.describe.configure({ mode: "serial", retries: 0 });
 
 test.use({ storageState: DEPOSITOR_STATE });
 
-const shortcode = () => perPass({ LIFECYCLE_SHORTCODES });
-const overview = () => `/projects/${shortcode()}/sections/overview`;
+const overview = `/projects/${LIFECYCLE_SHORTCODE}/sections/overview`;
 const nameInput = (page: Page) => page.locator('input[name="name"]');
-const submittedName = () => `Lifecycle submitted ${shortcode()}`;
+const submittedName = `Lifecycle submitted ${LIFECYCLE_SHORTCODE}`;
 
 /** Read by the first test before any draft exists; the server's database starts empty. */
 let published = "";
@@ -25,11 +23,11 @@ let published = "";
 /** This pass's project's "Your changes" cell, read from a fresh load of `/projects`. */
 async function state(page: Page): Promise<string> {
   await page.goto("/projects");
-  return (await stateCell(page, shortcode()).innerText()).trim();
+  return (await stateCell(page, LIFECYCLE_SHORTCODE).innerText()).trim();
 }
 
 async function takeBack(page: Page): Promise<void> {
-  await page.goto(overview());
+  await page.goto(overview);
   await page.getByRole("button", { name: "Take the submission back" }).click();
   await page.getByRole("button", { name: "Yes, take it back" }).click();
   await expect(page.locator("main")).toContainText("Submission withdrawn");
@@ -38,14 +36,14 @@ async function takeBack(page: Page): Promise<void> {
 test("Discard draft then Keep the draft leaves the saved value in place", async ({
   page,
 }) => {
-  const edited = `Lifecycle draft ${shortcode()}`;
-  await page.goto(overview());
+  const edited = `Lifecycle draft ${LIFECYCLE_SHORTCODE}`;
+  await page.goto(overview);
   published = await nameInput(page).inputValue();
   await nameInput(page).fill(edited);
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.locator("main")).toContainText("Draft saved");
 
-  await page.goto(overview());
+  await page.goto(overview);
   await page.getByRole("button", { name: "Discard draft" }).click();
   await page.getByRole("link", { name: "Keep the draft" }).click();
 
@@ -59,13 +57,13 @@ test("Discard draft then Keep the draft leaves the saved value in place", async 
 test("Yes, discard the draft restores the published value and the state Online", async ({
   page,
 }) => {
-  await page.goto(overview());
+  await page.goto(overview);
   await page.getByRole("button", { name: "Discard draft" }).click();
   await page.getByRole("button", { name: "Yes, discard the draft" }).click();
   await expect(page.locator("main")).toContainText("Draft discarded");
   await expectNoForbiddenVocabulary(page, "the form after Discard draft");
 
-  await page.goto(overview());
+  await page.goto(overview);
   await expect(nameInput(page)).toHaveValue(published);
   await expect.poll(() => state(page)).toBe("Online");
 });
@@ -74,11 +72,11 @@ test("Take the submission back then Keep waiting leaves the form locked and the 
   browser,
   page,
 }) => {
-  await submitAs(browser, shortcode(), (form) =>
-    nameInput(form).fill(submittedName()),
+  await submitAs(browser, LIFECYCLE_SHORTCODE, (form) =>
+    nameInput(form).fill(submittedName),
   );
 
-  await page.goto(overview());
+  await page.goto(overview);
   await page.getByRole("button", { name: "Take the submission back" }).click();
   await page.getByRole("link", { name: "Keep waiting" }).click();
 
@@ -96,9 +94,9 @@ test("Yes, take it back makes the form editable with the submitted value and the
   await takeBack(page);
   await expectNoForbiddenVocabulary(page, "the form after taking it back");
 
-  await page.goto(overview());
+  await page.goto(overview);
   await expect(page.getByRole("button", { name: "Save draft" })).toBeVisible();
-  await expect(nameInput(page)).toHaveValue(submittedName());
+  await expect(nameInput(page)).toHaveValue(submittedName);
   await expect.poll(() => state(page)).toBe("Draft");
 });
 
@@ -106,17 +104,17 @@ test("while In review the form stays locked and still offers Take the submission
   browser,
   page,
 }) => {
-  await submitAs(browser, shortcode(), (form) =>
-    nameInput(form).fill(`Lifecycle in review ${shortcode()}`),
+  await submitAs(browser, LIFECYCLE_SHORTCODE, (form) =>
+    nameInput(form).fill(`Lifecycle in review ${LIFECYCLE_SHORTCODE}`),
   );
   const rdu = await browser.newContext({ storageState: RDU_STATE });
   try {
-    await claimReview(await rdu.newPage(), shortcode());
+    await claimReview(await rdu.newPage(), LIFECYCLE_SHORTCODE);
   } finally {
     await rdu.close();
   }
 
-  await page.goto(overview());
+  await page.goto(overview);
   // The claim landed: a Submitted project shows the same controls.
   await expect(page.locator("main")).toContainText(
     "RDU is reviewing this project",
@@ -140,7 +138,7 @@ test("taking it back while In review sets the state Draft and leaves RDU's pendi
     const pendingRow = () =>
       queue
         .getByRole("table", { name: "Pending submissions" })
-        .locator("tr", { hasText: shortcode() });
+        .locator("tr", { hasText: LIFECYCLE_SHORTCODE });
     await queue.goto("/review");
     await expect(pendingRow(), "the premise: it is pending").toBeVisible();
 

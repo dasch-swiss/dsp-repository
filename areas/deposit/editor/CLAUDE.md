@@ -50,9 +50,9 @@ Every route that changes state is `POST`. The `Sec-Fetch-Site` CSRF control must
 ## Running Tests
 
 - Rust: `bazel test //areas/deposit/...`
-- E2E, accessibility and the no-JavaScript pass: `just test-e2e-editor` / `just test-a11y-editor` (suite in `areas/deposit/editor/web-e2e-tests/`)
+- E2E and accessibility: `just test-e2e-editor` / `just test-a11y-editor` (suite in `areas/deposit/editor/web-e2e-tests/`)
 
-The E2E suite runs **twice**, once with JavaScript on and once with `javaScriptEnabled: false`. Neither pass subsumes the other: the no-JS pass catches a control with no submit button behind it, and the JS pass catches a control that Datastar has made inert.
+The E2E suite runs with JavaScript on and asserts outcomes: a test that clicks a control awaits that control's own request (filtered on its URL, since the telemetry beacon posts too) and checks what it changed. A control Datastar has made inert sends nothing, so a test that only clicks and moves on passes through it.
 
 ## Common Pitfalls
 

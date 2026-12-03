@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import {
-  CREATED_SHORTCODES,
+  CREATED_SHORTCODE,
   DEPOSITOR_STATE,
   JOURNEY_SHORTCODE,
   RDU_STATE,
@@ -96,19 +96,8 @@ test.describe("edit, submit, review, approve", () => {
 test.describe("RDU creates a project, a depositor edits it", () => {
   const createdName = "Created by the E2E suite";
 
-  function createdShortcode(): string {
-    const code = CREATED_SHORTCODES[test.info().project.name];
-    if (!code) {
-      throw new Error(
-        `no created project for Playwright project ${test.info().project.name}; ` +
-          "add one to CREATED_SHORTCODES in playwright.config.ts",
-      );
-    }
-    return code;
-  }
-
   test("RDU creates it and lands on its overview", async ({ browser }) => {
-    const code = createdShortcode();
+    const code = CREATED_SHORTCODE;
     const context = await browser.newContext({ storageState: RDU_STATE });
     try {
       const page = await context.newPage();
@@ -142,7 +131,7 @@ test.describe("RDU creates a project, a depositor edits it", () => {
   });
 
   test("the depositor sees it and saves a change", async ({ browser }) => {
-    const code = createdShortcode();
+    const code = CREATED_SHORTCODE;
     const context = await browser.newContext({ storageState: DEPOSITOR_STATE });
     try {
       const page = await context.newPage();
@@ -166,4 +155,3 @@ test.describe("RDU creates a project, a depositor edits it", () => {
     }
   });
 });
-

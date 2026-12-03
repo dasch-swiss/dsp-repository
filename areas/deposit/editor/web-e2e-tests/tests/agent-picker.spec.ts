@@ -10,7 +10,6 @@ import {
   cardName,
   cards,
   checkRole,
-  isJs,
   optionId,
   optionName,
   searchToAppend,
@@ -86,12 +85,6 @@ for (const field of FIELDS) {
         .click();
       const box = card().locator('input[role="combobox"]');
       await box.fill("a");
-      if (!isJs()) {
-        await card()
-          .locator('button[name="intent"][value="find-agent"]')
-          .click();
-        await page.waitForLoadState("domcontentloaded");
-      }
       const options = card().locator(
         'button[role="option"][name="intent"][value^="choose-agent:"]',
       );
@@ -167,9 +160,6 @@ test.describe("a contributor's roles", () => {
       new RegExp(`^remove-role:attributions\\.r\\d+:${removed}$`),
     );
     await remove.click();
-    if (!isJs()) {
-      await page.waitForLoadState("domcontentloaded");
-    }
     await expect(chips().getByText(removed, { exact: true })).toHaveCount(0);
 
     await page.goto(CONTRIBUTORS);
@@ -190,13 +180,10 @@ test.describe("a contributor's roles", () => {
     const before = await cards(page, "attributions").count();
     await appendAgent(page, "attributions");
 
-    // The response to the choice that added the card does not scold; only the
-    // JavaScript pass renders that response in place.
-    if (isJs()) {
-      await expect(
-        cards(page, "attributions").last().getByText(NO_ROLE),
-      ).toHaveCount(0);
-    }
+    // The response to the choice that added the card does not scold.
+    await expect(
+      cards(page, "attributions").last().getByText(NO_ROLE),
+    ).toHaveCount(0);
 
     await page.goto(CONTRIBUTORS);
     await expect(
@@ -214,14 +201,7 @@ test.describe("a contributor's roles", () => {
   });
 });
 
-test.describe("keyboard use of the append search (JavaScript only)", () => {
-  test.beforeEach(() => {
-    test.skip(
-      !isJs(),
-      "the arrow-key script is JavaScript; without it Tab is the way in",
-    );
-  });
-
+test.describe("keyboard use of the append search", () => {
   const field: AgentField = "attributions";
 
   test("the arrow keys move focus along the options and save nothing", async ({

@@ -1,16 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import {
-  APPROVED_SHORTCODE,
-  DEPOSITOR_STATE,
-  RDU_STATE,
-} from "../playwright.config";
+import { APPROVED_SHORTCODE, RDU_STATE } from "../playwright.config";
+import { submitAs } from "./support/review";
 
 // One arc across two roles, so the steps share one record's state: edit,
 // submit, approve, then see it waiting for release and discard it.
 test.describe.configure({ mode: "serial" });
 
-const OVERVIEW = `/projects/${APPROVED_SHORTCODE}/sections/overview`;
 const EDITED_NAME = `Edited by the approved-records E2E suite ${APPROVED_SHORTCODE}`;
 // The editor stores the shortcode as written; this one is all digits, so the
 // lowercase form the pull-request run's branch name uses is the same string.
@@ -18,16 +14,9 @@ const PROJECT_BRANCH = `editor%2F${APPROVED_SHORTCODE.toLowerCase()}`;
 
 test.describe("approved records: waiting for release and discard", () => {
   test("a depositor edits and submits", async ({ browser }) => {
-    const context = await browser.newContext({ storageState: DEPOSITOR_STATE });
-    try {
-      const page = await context.newPage();
-      await page.goto(OVERVIEW);
-      await page.fill('input[name="name"]', EDITED_NAME);
-      await page.getByRole("button", { name: "Save draft" }).click();
-      await page.getByRole("button", { name: "Submit for review" }).click();
-    } finally {
-      await context.close();
-    }
+    await submitAs(browser, APPROVED_SHORTCODE, (page) =>
+      page.fill('input[name="name"]', EDITED_NAME),
+    );
   });
 
   test("RDU finds it in the queue and approves it", async ({ browser }) => {
@@ -39,9 +28,7 @@ test.describe("approved records: waiting for release and discard", () => {
         .locator("tr", { hasText: APPROVED_SHORTCODE })
         .getByRole("button", { name: /start review/i })
         .click();
-      await expect(page).toHaveURL(
-        new RegExp(`/review/${APPROVED_SHORTCODE}`),
-      );
+      await expect(page).toHaveURL(new RegExp(`/review/${APPROVED_SHORTCODE}`));
 
       const acceptAll = page.getByRole("button", { name: /accept all/i });
       if ((await acceptAll.count()) > 0) {
@@ -104,8 +91,7 @@ test.describe("approved records: waiting for release and discard", () => {
       await page.goto("/approved");
       const row = page.locator("tr", { hasText: APPROVED_SHORTCODE });
 
-      // A link with a real `href`, not a JS-only control: it has to open with
-      // JavaScript off too.
+      // A link with a real `href`: the discard page is its own page.
       const discard = row.getByRole("link", { name: "Discard" });
       await expect(discard).toHaveAttribute(
         "href",

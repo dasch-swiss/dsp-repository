@@ -303,7 +303,7 @@ impl Server {
                 });
             }
             let expected = response.content_length();
-            let too_large = || ClientError::TooLarge { what: "the dump", limit: max_bytes };
+            let too_large = || ClientError::TooLarge { what: "the dump", limit: max_bytes, size: None };
             if expected.is_some_and(|expected| expected > max_bytes) {
                 return Err(too_large());
             }
@@ -404,7 +404,7 @@ impl Server {
                 status: status.as_u16(),
             }));
         }
-        let too_large = || FileError::Failed(ClientError::TooLarge { what: "a file", limit: max_bytes });
+        let too_large = || FileError::Failed(ClientError::TooLarge { what: "a file", limit: max_bytes, size: None });
         let expected = response.content_length();
         if expected.is_some_and(|expected| expected > max_bytes) {
             return Err(too_large());

@@ -69,7 +69,9 @@ provisional. To raise them, set `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES` (and `EDI
 with it) in the deployment's environment, and only together with the container's memory limit (6 times the
 unpacked cap, plus what the server needs) and with room in `WORK_DIR` for the zip and its extracted entries at
 once. A project over a cap fails with reason `dump`; `vre_bridge.refresh.size` with `kind=dump` shows how close
-each project is.
+each project is to `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES`, and with `kind=unpacked` how close it is to
+`EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES`. A dump over the unpacked cap fails before anything is extracted when its
+entries declare their sizes, and its error line names the declared total.
 
 ## Layout
 
@@ -142,8 +144,8 @@ gauges (see [Metrics](#metrics)); before a nightly run, after the projects no lo
 
 One line per ended refresh, `refresh ended`, with `project`, `server`, `outcome` (`unchanged`, `refreshed`,
 `refused`, `failed`), `reason` (for refused and failed), `duration_secs` and, when refreshed, `dump_bytes`,
-`snapshot_bytes` and `media_bytes`: at info level, warning for refused, error for failed. A withdrawn project logs
-`project withdrawn: it is no longer allowlisted` at warning level. A refusal by the public guard logs each
+`unpacked_bytes`, `snapshot_bytes` and `media_bytes`: at info level, warning for refused, error for failed. A
+withdrawn project logs `project withdrawn: it is no longer allowlisted` at warning level. A refusal by the public guard logs each
 violation (an IRI, a class, a reason; never a value), the first 50, then the total. A refusal by the format's
 closed world logs each rule with its count. `missing-text-xml` means formatted text values on the DSP server lack
 `knora-base:valueHasXml`: a DSP-API system administrator runs its backfill
@@ -160,7 +162,7 @@ Exported with `deposit-server`'s other metrics over OTLP (`OTEL_EXPORTER_OTLP_EN
 |---|---|---|---|
 | `vre_bridge.refresh.outcomes` | counter | `project`, `server`, `outcome` | One per ended refresh, one per withdrawn project (`outcome=removed`, `server=(none)`), and one per failed removal (`outcome=failed`, `server=(none)`; `project=(none)` when the locations could not be listed). |
 | `vre_bridge.refresh.duration` | histogram, `s` | `project`, `server`, `outcome` | How long a refresh took; a busy project's from its first try. Not recorded for a withdrawal; `0` for a failed removal. |
-| `vre_bridge.refresh.size` | histogram, `By` | `project`, `kind` (`dump`, `snapshot`, `media`) | What a refreshed project's refresh handled. |
+| `vre_bridge.refresh.size` | histogram, `By` | `project`, `kind` (`dump`, `unpacked`, `snapshot`, `media`) | What a refreshed project's refresh handled. |
 | `vre_bridge.active` | gauge | none | `1` when the bridge is active, `0` when it is not configured or its configuration is invalid. |
 | `vre_bridge.project.online` | gauge | `project` | `1` when an allowlisted project has a current generation online, `0` when it has no valid pair of tokens. |
 | `vre_bridge.project.last_check` | gauge, `s` | `project` | When the project was last checked: the end of its last `refreshed` or `unchanged` refresh, in seconds since the epoch. |

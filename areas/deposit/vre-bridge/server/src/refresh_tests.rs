@@ -3,7 +3,7 @@
 //! or a blocking thread.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -529,6 +529,14 @@ async fn test_changed_project_is_refreshed_into_both_subtrees_and_its_export_del
     assert_eq!(sizes.dump, zip.len() as u64);
     assert_eq!(sizes.snapshot, snapshot.len() as u64);
     assert_eq!(sizes.media, (rights.len() + config.len()) as u64);
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
+    let mut extracted = 0;
+    for name in ["data/rdf/data.nq", "data/rdf/ontology-0.nq"] {
+        let mut content = Vec::new();
+        archive.by_name(name).unwrap().read_to_end(&mut content).unwrap();
+        extracted += content.len() as u64;
+    }
+    assert_eq!(sizes.unpacked, extracted);
 }
 
 // ---------------------------------------------------------------- refusal and failure

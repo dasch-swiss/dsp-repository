@@ -57,6 +57,8 @@ pub struct RefreshReport {
 pub struct RefreshSizes {
     /// The downloaded dump zip.
     pub dump: u64,
+    /// The entries extracted from the zip, as written to the private work directory.
+    pub unpacked: u64,
     /// The interim snapshot written to `sync`.
     pub snapshot: u64,
     /// Everything written to the `media` generation.
@@ -88,6 +90,7 @@ impl Report for LogReport {
                     reason = r.outcome.reason(),
                     duration_secs = r.duration.as_secs_f64(),
                     dump_bytes = r.sizes.map(|s| s.dump),
+                    unpacked_bytes = r.sizes.map(|s| s.unpacked),
                     snapshot_bytes = r.sizes.map(|s| s.snapshot),
                     media_bytes = r.sizes.map(|s| s.media),
                     $message
@@ -107,7 +110,7 @@ impl Report for LogReport {
 /// `vre_bridge.refresh.outcomes` and the histogram `vre_bridge.refresh.duration` by `project`,
 /// `server` and `outcome` (a removal counts with `server` [`NO_SERVER`] and has no duration), and
 /// for a refreshed project the histogram `vre_bridge.refresh.size` by `project` and `kind`
-/// (`dump`, `snapshot`, `media`).
+/// (`dump`, `unpacked`, `snapshot`, `media`).
 ///
 /// It also holds what each project has online, fed by [`Report::online`] and the refresh reports,
 /// for the observable gauges `vre_bridge.project.online`, `.last_check`, `.last_write` and
@@ -257,7 +260,7 @@ impl OtelReport {
                 .build(),
             size: meter
                 .u64_histogram("vre_bridge.refresh.size")
-                .with_description("What a successful refresh handled: the dump, the snapshot, the media generation")
+                .with_description("What a successful refresh handled: the dump, its unpacked entries, the snapshot, the media generation")
                 .with_unit("By")
                 .with_boundaries(SIZE_BOUNDS.to_vec())
                 .build(),
@@ -282,6 +285,7 @@ impl Report for OtelReport {
         if let Some(sizes) = r.sizes {
             for (kind, bytes) in [
                 ("dump", sizes.dump),
+                ("unpacked", sizes.unpacked),
                 ("snapshot", sizes.snapshot),
                 ("media", sizes.media),
             ] {

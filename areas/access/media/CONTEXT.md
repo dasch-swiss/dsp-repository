@@ -21,9 +21,10 @@ writes its `media` subtree (`areas/deposit/ADR-0005`, ADR-0012): one directory p
 holding the project's Ready token `.ready` and one directory per Generation, `<shortcode>/<generation>/`, which holds
 the files under their names. On a server it is the `media` subtree the directory `MEDIA_DATA_DIR` names, and the
 VRE bridge is its only writer: each generation holds the text files from the VRE under their Stored names, the File
-manifest that names the VRE resource each came from (DaTEI's vocabulary, in
-[`../datei/CONTEXT.md`](../datei/CONTEXT.md)), the files the bridge's shipped inputs hold for the project (for
-DaTEI, `datei.toml`, `file-layout.xml` and the file mapping) and `access-rights.json`, the rights of its files. The
+manifest that maps each Logical path of a DaTEI project to its Stored name and names the VRE resource each came
+from (`media`'s, with the terms in [`../datei/CONTEXT.md`](../datei/CONTEXT.md)), the files the bridge's shipped
+inputs hold for the project (for DaTEI, `datei.toml`, `file-layout.xml` and the file mapping) and
+`access-rights.json`, the rights of its files. The
 shipped inputs are the one authoritative copy of the files the VRE does not hold. The File manifest, the Ready
 token and the shipped inputs record provenance. The committed `data/` is a test fixture in the same layout, which
 the tests and a run from the checkout read and `access-server`'s image cannot carry (its filegroup is
@@ -47,7 +48,8 @@ _Avoid_: known by directory.
 A name in a generation that is not a project's deposited file: `.ready` (the token, outside every generation and
 refused by `is_file_name` as dot-named), `access-rights.json` and `file-manifest.json`, both written by the VRE
 bridge into a generation. A shipped input of either name is a configuration error of the bridge. `LiveDepositedFiles`
-serves either like any other name, so a project's configuration must not name them (**review**).
+serves either like any other name, so a project's configuration must not name them (**review**). A Reserved
+name constrains the names in a generation, never a DaTEI Logical path.
 _Avoid_: hidden file.
 
 **`LiveDepositedFiles`**:
@@ -92,12 +94,17 @@ _Avoid_: public user, guest (a request's viewer; a bytes port has no request).
   (ADR-0012).
 - **Serve DaTEI.** `media-store` implements DaTEI's port, `datei_ports::DateiFiles`, beside
   `LiveDepositedFiles`: `projects()` lists the projects `shared_stand_in::known_projects` returns whose token's
-  generation holds `datei.toml`, and the adapter resolves a project's generation with `read_token` and
-  `generation_dir` once, when it creates the project's file source, and `file()` reads only below that pinned
-  generation, `<dir>/<shortcode>/<generation>/<stored name>`, with CPE's name check. DaTEI has no provenance
-  comparison as CPE has, so a resolve per call could mix two generations while the bridge replaces one.
-  `access-rights.json` and `file-manifest.json` are Reserved names there. Not yet in code: that adapter, and
-  `media-store`'s dependency on `datei_ports` (DEV-7574).
+  generation holds `datei.toml`. `project(shortcode)` resolves the project's generation with `read_token` and
+  `generation_dir` once and returns a file source pinned to it, which reads only below that generation, so the
+  generation does not change under a Rebuild while the bridge replaces it: DaTEI has no provenance comparison as
+  CPE has. The file source's `layout()` and `configuration()` read the generation's `file-layout.xml` and
+  `datei.toml`. Its `file()` takes a Logical path, maps it to its Stored name through the generation's
+  `file-manifest.json`, read once, and reads `<dir>/<shortcode>/<generation>/<stored name>` with CPE's name
+  check. The adapter refuses a layout entry the manifest does not hold, an `iiif` entry where a file is
+  expected, a duplicate key or Stored name, and a manifest format or version other than `file-manifest`,
+  version 1. No Stored name may be a Reserved name; no Logical path is reserved. DaTEI reads neither the
+  manifest nor a Stored name. Not yet in code: that adapter, and `media-store`'s dependency on `datei_ports`
+  (DEV-7574).
 - **Read the Access bucket.** The adapter that replaces `LiveDepositedFiles` there resolves a name without
   following a symbolic link (`openat2`, `cap-std`) rather than checking first.
 

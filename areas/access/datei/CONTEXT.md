@@ -1,6 +1,6 @@
 # DaTEI
 
-The Access Area's third capability: a hypermedia server presenting TEI-based digital editions, one project per route prefix, used instead of a CPE presentation where an edition project wants a custom one. Normally the two are exclusive per project; nothing forbids both. It moves in from `dsp-incubator/da-tei`, and only the Presenter and the Rebuild move: the Configurator is a Deposit-Area concern (see Flagged ambiguities). Its store is a derived read model under ADR-0008, rebuilt from empty from the files its port serves, the project's Configuration among them, and fed by nothing else. Its crates are `datei-ports`, `datei-core`, `datei-store`, `datei-store-build`, `datei-web` and `datei-server`, with the roles and edges ADR-0009 records. `access-server` mounts it at `DATEI_BASE` (`/datei` in the image): a project's pages are under `/datei/<shortcode>`, its static files and fonts under `/datei/_static/`, and there is no overview at `/datei/`. DaTEI keeps its own CSS and does not adopt Mosaic. The first projects in are the Gottfried Keller edition (eHKKA, 083C) and then the Sephardic Bible edition of *Mapping the Scriptures in Western Sephardic Literature* (086A). Not yet in code: DaTEI's crates, with its engine and presenter still in `dsp-incubator/da-tei` (DEV-7549); `media`'s adapter of its port, the mount, activation in the background, Project state, the 503 per project and the Read model on disk (DEV-7574); `/datei` and `DATEI_READ_MODEL_DIR` in the image and the deployments (DEV-7935); keeping a Read model across a restart (DEV-7938). The Access Area's own terms (DPE, CPE, DIP shape, Landing page) are in [`../CONTEXT.md`](../CONTEXT.md), the contract terms (Project, Shortcode) and the file vocabulary (Preservation File, Service File) in the root [`CONTEXT.md`](../../../CONTEXT.md) `## Shared`. DaTEI's presentation vocabulary (view, display unit, chunk, window, witness, band) is defined in the incubator's `da-tei/docs/architecture/glossary.md` and moves here with the code.
+The Access Area's third capability: a hypermedia server presenting TEI-based digital editions, one project per route prefix, used instead of a CPE presentation where an edition project wants a custom one. Normally the two are exclusive per project; nothing forbids both. It moves in from `dsp-incubator/da-tei`, and only the Presenter and the Rebuild move: the Configurator is a Deposit-Area concern (see Flagged ambiguities). Its store is a derived read model under ADR-0008, rebuilt from empty from the files its port serves, the project's Configuration among them, and fed by nothing else. Its crates are `datei-ports`, `datei-core`, `datei-store`, `datei-store-build`, `datei-web` and `datei-server`, with the roles and edges ADR-0009 records. `access-server` mounts it at `DATEI_BASE` (`/datei` in the image): a project's pages are under `/datei/<shortcode>`, its Theme at `/datei/<shortcode>/theme.css` and `/datei/<shortcode>/logo.svg`, its static files and fonts under `/datei/_static/`, and there is no overview at `/datei/`. `access-server` compresses DaTEI's responses and adds the Access Area's baseline headers; DaTEI's router does neither. DaTEI keeps its own CSS and does not adopt Mosaic. The first projects in are the Gottfried Keller edition (eHKKA, 083C) and then the Sephardic Bible edition of *Mapping the Scriptures in Western Sephardic Literature* (086A). Not yet in code: DaTEI's crates, with its engine and presenter still in `dsp-incubator/da-tei` (DEV-7549); `media`'s adapter of its port, `dpe-store`'s answer to its Project name port, the mount, the compression in `access-server`, activation in the background, Project state, the 503 per project and the Read model on disk (DEV-7574); the Configurator building against a vendored copy of DaTEI's crates (DEV-7937); `/datei` and `DATEI_READ_MODEL_DIR` in the image and the deployments (DEV-7935); keeping a Read model across a restart (DEV-7938). The Access Area's own terms (DPE, CPE, DIP shape, Landing page) are in [`../CONTEXT.md`](../CONTEXT.md), the contract terms (Project, Shortcode) and the file vocabulary (Preservation File, Service File) in the root [`CONTEXT.md`](../../../CONTEXT.md) `## Shared`. DaTEI's presentation vocabulary (view, display unit, chunk, window, witness, band) is defined in the incubator's `da-tei/docs/architecture/glossary.md` and moves here with the code.
 
 ## Language
 
@@ -17,7 +17,7 @@ _Avoid_: admin, the editor (the metadata editor is a different thing).
 ### What a project is made of
 
 **Configuration**:
-One TOML document per project, `datei.toml`, the sole authority on how its edition renders; deposited like the Edition files and read through the port (ADR-0012). It is a `ConfigDoc` in the format the Configurator's `backup` writes. DaTEI reads only the current format, a deviation ADR-0009 records. Its presence, with the Ready token, makes `media`'s port list the project, and so makes it a DaTEI project. The Presenter reads it and never writes it. Neither the ODD nor the Project CSS may override it.
+One TOML document per project, `datei.toml`, the sole authority on how its edition renders; deposited like the Edition files and read through the port (ADR-0012). It is a `ConfigDoc` in the format the Configurator's `backup` writes, and carries the project's **Theme**. DaTEI reads it through the File source's `configuration()`, and only in the current format, a deviation ADR-0009 records. Its presence in the project's current generation makes `media`'s port list the project, and so makes it a DaTEI project. The Presenter reads it and never writes it. Neither the ODD nor the Project CSS may override it.
 _Avoid_: YAML, KDL (CPE's language), settings, "the user's configuration".
 
 **Edition file**:
@@ -40,22 +40,30 @@ _Avoid_: navigation file, index (a Full-text index is Chischtli's).
 A page of the edition's own prose, an introduction or an about page, declared through a Table of contents.
 _Avoid_: narrative (CPE's Markdown), landing page (ADR-0005's term; no persistent identifier resolves to DaTEI yet).
 
+**Theme**:
+A project's restyling of DaTEI's chrome (the header, navigation, search and controls around the edition's text), carried in its Configuration as `[project.theme]`: token overrides, bundled font families, a logo SVG, a home URL and the theme's own CSS, written against the Chrome contract. It never restyles the edition's text. Each field is checked on its own and what is valid is kept, so one malformed field never fails the Configuration; the CSS loses resource loads, `@import`, `@layer`, viewport `@media` and selectors reaching into the edition, and the logo is reduced to an allow-list of SVG elements. The Rebuild stores it with the Configuration; it is served as `{base}/{shortcode}/theme.css` and `{base}/{shortcode}/logo.svg`, and loads only the fonts DaTEI bundles, from `{base}/_static/fonts/`.
+_Avoid_: skin, Project CSS (the edition's stylesheet), styles (the Configuration's styles of the edition's text).
+
+**Chrome contract**:
+What a Theme may restyle (`chrome_contract`): the chrome's tokens, parts and states, with a fingerprint over them. A Theme names the fingerprint it was written against; one that names another is a break, reported, with the Theme's valid part still served. A Theme is checked against the contract of the DaTEI the server runs.
+_Avoid_: design system (Mosaic's), API.
+
 ### How a project's files are named
 
 **Logical path**:
-A file's path in the edition's own directory tree, with spaces, umlauts and folders as the edition has them. It is DaTEI's identity for a file: cross-references, ODD includes and durable ids use it, and it is the key of the File manifest and the File mapping, compared exactly. It is relative, uses `/` separators and has no empty, `.` or `..` segment, no leading `/`, no drive letter, no `\` and no NUL.
+A file's path in the edition's own directory tree, with spaces, umlauts and folders as the edition has them. It is DaTEI's identity for a file: cross-references, ODD includes and durable ids use it, the File source serves a file by it, and it is the key of the File mapping and of `media`'s File manifest, compared exactly. No Logical path is reserved: an Edition file may be called `file-layout.xml` or `datei.toml`. It is relative, uses `/` separators and has no empty, `.` or `..` segment, no leading `/`, no drive letter, no `\` and no NUL.
 _Avoid_: file name (ambiguous, see Flagged ambiguities), stored name.
 
-**Stored name**:
-The name under which `media` holds a file in the project's directory, `<shortcode>/<stored name>`: for a file the VRE bridge wrote, the VRE's internal name, flat. Where there is no File manifest, the Stored name is the Logical path itself (the incubator, test fixtures). DaTEI refuses a Stored name that is empty or has an empty, `.` or `..` segment, a leading `/`, a `\` or a NUL. The port serves files by Stored name only, and `media` holds Stored names to CPE's strict name rule, so a project without a manifest is readable through `media` only if its Logical paths pass that rule.
+**Stored name** (`media`'s):
+The name under which `media` holds a file in a project's generation, `<shortcode>/<generation>/<stored name>`: for a file the VRE bridge wrote, the VRE's internal name, flat. `media`'s adapter finds it through the File manifest and holds it to CPE's strict name rule. DaTEI never sees a Stored name: it asks for a file by Logical path.
 _Avoid_: original file name (the name the file had when uploaded to the VRE, which DaTEI never uses), logical path.
 
 **File layout**:
-`file-layout.xml`, read by its fixed name: every file of the edition by Logical path and role (edition, odd, css, driving-file, toc). Its SHA-256 values are advisory: a mismatch is a warning naming the file, never a refusal. Made with the Configurator. `file-layout.xml` and `file-manifest.json` are reserved: no project file may be stored under either name, and the Configurator refuses such a file at upload.
+`file-layout.xml`, read through the File source's `layout()`: every file of the edition by Logical path and role (edition, odd, css, driving-file, toc). Its SHA-256 values are advisory: a mismatch is a warning naming the file, never a refusal. Made with the Configurator. It is not a file of the edition, so its name is not reserved for one.
 _Avoid_: manifest (the **File manifest**), index.
 
-**File manifest**:
-`file-manifest.json`, read by its fixed name and written by the VRE bridge: for each Logical path, either the Stored name of the downloaded file or the IIIF reference of an image, with the IRI of the VRE resource it came from. DaTEI finds each File layout entry's Stored name through it; a layout entry the manifest does not hold, or holds as an image, is an error naming its Logical path, and a manifest entry the layout does not list is ignored. Without one, Stored names are the Logical paths (the incubator, test fixtures). DaTEI reads only the format and version it knows (`file-manifest`, version 1) and refuses others.
+**File manifest** (`media`'s):
+`file-manifest.json` in a project's generation, written by the VRE bridge (`file-manifest`, version 1): for each Logical path, either the Stored name of the downloaded file or the IIIF reference of an image, with the IRI of the VRE resource it came from. `media`'s adapter reads it to map a Logical path to its Stored name, and refuses what does not fit (`../media/CONTEXT.md`, *Serve DaTEI*). DaTEI does not read it, and nothing in DaTEI depends on it.
 _Avoid_: layout, mapping (the **File mapping**, which the bridge reads and DaTEI does not).
 
 **File mapping**:
@@ -63,21 +71,21 @@ The document, made by hand with a DaTEI page and one of the VRE bridge's shipped
 _Avoid_: manifest, Driving file.
 
 **Ready token**:
-The file the VRE bridge replaces with one rename once a project's new generation is written, naming that generation and recording the project's provenance (`areas/deposit/ADR-0005`); its name and types are in `shared-stand-in`. A project without the token is not complete, and the port does not list the project; `media`'s adapter reads it to find the generation it serves, and DaTEI does not read it.
+The file the VRE bridge replaces with one rename once a project's new generation is written, naming that generation and recording the project's provenance (`areas/deposit/ADR-0005`); its name and types are in `shared-stand-in`. A project without the token is not complete, and the port does not list the project; `media`'s adapter reads it to find the generation a File source pins, and DaTEI does not read it.
 _Avoid_: ready, marker (DaTEI's own `<shortcode>.rebuilding`, below), lock.
 
 ### How it is served
 
 **DaTEI's port** (`DateiFiles`, in `datei-ports`):
-Two operations, keyed like CPE's `DepositedFiles`: `projects()`, the shortcodes whose directory holds both the Ready token and `datei.toml`, and `file(shortcode, name)`, a file's bytes by Stored name, whole or refused, with *not found* distinct from *unavailable*. It lists no files. `media` implements it.
+Two operations, keyed like CPE's `DepositedFiles`: `projects()`, the projects whose current generation holds `datei.toml`, and `project(shortcode)`, a **File source** pinned to the generation current when it is created. It lists no files. `media` implements it.
 _Avoid_: file port (the incubator's retired `FilePort`, which served bytes by content hash), the media port.
 
 **File source** (`FileSource`):
-The narrower trait in `datei-ports` the Rebuild reads one project through: `file(name)` by Stored name. In this repository a wrapper binds the port to one Shortcode; in the incubator the Configurator's directory adapter implements it for one project root. `ProjectFiles`, in `datei-core`, reads the File layout and File manifest through it and resolves each Logical path to its Stored name, so the Rebuild asks for files by Logical path.
+The trait in `datei-ports` the Rebuild reads one project through: `layout()` serves the File layout, `configuration()` the Configuration, and `file(&LogicalPath)` each file of the edition by Logical path, whole or refused, with *not found* distinct from *unavailable*. In this repository `project(shortcode)` returns one, and every file it serves comes from the one generation it pinned, so a Rebuild never mixes two refreshes; `media`'s adapter maps each Logical path to its Stored name behind it. In the incubator the Configurator's directory adapter implements it for one project root, without `configuration()`. `ProjectFiles`, in `datei-core`, reads the File layout through it.
 _Avoid_: port (the File source has no projects), file system.
 
 **Rebuild**:
-Building a project's Read model from empty, in five steps: load the Edition files (with the ODD and Project CSS) through the File source, apply the Configuration, compute derived state, load the Driving files and Tables of contents, build the search index and the fields. Runs when a project is activated and is the only writer of the Read model, in `datei-store-build`.
+Building a project's Read model from empty, in six steps: load the Edition files (with the ODD and Project CSS) through the File source, apply the Configuration, compute derived state, load the Driving files and Tables of contents, build the search index and the fields, prepare navigation. Navigation's table painting is pure functions in `datei-core` over what `datei-store` reads, so the Rebuild names no rendering crate. Runs when a project is activated and is the only writer of the Read model, in `datei-store-build`, apart from the one write in `datei-store` that finishes a built model.
 _Avoid_: ingest (the OAIS functional entity inside the Archive Area), transformer, import, restore (the incubator's snapshot-swap path).
 
 **Read model**:
@@ -85,21 +93,25 @@ The project's SQLite database, `<shortcode>.sqlite` in the directory `DATEI_READ
 _Avoid_: IR (fine inside the code; as a concept name it says nothing about ownership), snapshot, showcase bundle (the incubator's committed copies, retired here).
 
 **Project state**:
-What DaTEI knows of a listed project, one of three: **pending**, until its Read model is built; **ready**, when the model and what the Presenter loads with it (views, search, index pages, finders) are swapped in; **failed**, when its Rebuild or that loading failed, or its marker (`<shortcode>.rebuilding`) shows two interrupted builds in a row. A pending or failed project answers 503 with `Retry-After`; before DaTEI has asked its port for projects, every DaTEI route does. Projects are built one at a time, in the background, after `access-server` has bound its port.
+What DaTEI knows of a listed project, one of three: **pending**, until its Read model is built; **ready**, when the model and what the Presenter loads with it (views, search, index pages, finders, the Project name and the Theme) are swapped in; **failed**, when its Rebuild or that loading failed, or its marker (`<shortcode>.rebuilding`) shows two interrupted builds in a row. A pending or failed project answers 503 with `Retry-After`; before DaTEI has asked its port for projects, every DaTEI route does. Projects are built one at a time, in the background, after `access-server` has bound its port.
 _Avoid_: loading, offline, disabled.
+
+**Project name**:
+The name DaTEI shows for a project, asked of DaTEI's second port, `ProjectNames` in `datei-ports`, which DPE answers from its project metadata through `dpe-store` (ADR-0009). A project DPE has no name for shows its Shortcode. It is read once per build, so a name DPE gains later shows after the project's next build.
+_Avoid_: label (the incubator's labels file), title (a view's or a unit's).
 
 ## What the port serves
 
-The files of one project, by Stored name: the Configuration, File layout, File manifest, Edition files, ODD, Project CSS, Driving files and Tables of contents; and the list of projects that hold a Configuration and a Ready token. DaTEI needs none of the archive-shaped facts CPE's port serves and declares no port against `sync`. The provider is the Access Area's `media` capability, the Access bucket's only consumer; a TEI file's or a TOML document's Service File is the file itself (ADR-0003, ADR-0012). Until the bucket exists, `media` serves the stand-in directory `MEDIA_DATA_DIR`, into which the VRE bridge (P-DEV-301) writes a project's text files (TEI, ODD, CSS) from the VRE, the Configuration, File layout and File manifest beside them, and the Ready token with them; each refresh is a new generation that the bridge makes current by replacing the Ready token, so a project's files do not change while a reader reads them. Images stay in the VRE and are served as IIIF by its Sipi. DaTEI never reads that directory itself, and knows nothing of the bridge. The port serves no rights: DaTEI's Read model stores none and the Presenter filters on none until `media`'s port serves the rights the VRE bridge records (ADR-0013), which ADR-0009 accepts because the bridge downloads only what the VRE serves publicly. Not yet in code: `datei-ports` and `media`'s adapter of it (DEV-7549, DEV-7574).
+The files of one project, from the one generation its File source pinned: the Configuration and the File layout through their own methods, and the Edition files, ODD, Project CSS, Driving files and Tables of contents by Logical path; and the list of projects whose current generation holds a Configuration. DaTEI needs none of the archive-shaped facts CPE's port serves and declares no port against `sync`. The provider is the Access Area's `media` capability, the Access bucket's only consumer; a TEI file's or a TOML document's Service File is the file itself (ADR-0003, ADR-0012). Until the bucket exists, `media` serves the stand-in directory `MEDIA_DATA_DIR`, into which the VRE bridge (P-DEV-301) writes a project's text files (TEI, ODD, CSS) from the VRE, the Configuration, File layout and File manifest beside them, and the Ready token with them; each refresh is a new generation that the bridge makes current by replacing the Ready token. `media`'s adapter maps each Logical path to its Stored name through the generation's File manifest. Images stay in the VRE and are served as IIIF by its Sipi. DaTEI never reads that directory itself, and knows nothing of the bridge. The port serves no rights: DaTEI's Read model stores none and the Presenter filters on none until `media`'s port serves the rights the VRE bridge records (ADR-0013), which ADR-0009 accepts because the bridge downloads only what the VRE serves publicly. Not yet in code: `datei-ports` and `media`'s adapter of it (DEV-7549, DEV-7574).
 
 ## Relationships
 
 - One DaTEI project presents exactly one contract **Project**, keyed by its **Shortcode**, under its own route prefix.
-- A project has one **Configuration**, one **File layout**, zero or one **File manifest**, one or more **Edition files**, zero or one **ODD**, zero or more **Project CSS** files, zero or more **Driving files** (one per file-driven view) and zero or more **Tables of contents** (one per view is possible); all of them deposited.
-- Every file of a project has one **Logical path** and one **Stored name**; the **File manifest** joins them, and the **File mapping** is what the bridge builds the manifest from.
+- A project has one **Configuration** (with zero or one **Theme**), one **File layout**, one or more **Edition files**, zero or one **ODD**, zero or more **Project CSS** files, zero or more **Driving files** (one per file-driven view) and zero or more **Tables of contents** (one per view is possible); all of them deposited.
+- Every file of a project has one **Logical path**; in `media` it also has a **Stored name**, which `media`'s **File manifest** joins to it. The **File mapping** is what the bridge builds the manifest from.
 - A **Rebuild** produces exactly one **Read model** per project from those, through a **File source**; the **Presenter** reads it and nothing else.
 - Each listed project has one **Project state**.
-- DaTEI declares one port; `media` implements it (ADR-0012).
+- DaTEI declares two ports: `DateiFiles`, which `media` implements (ADR-0012), and `ProjectNames`, which DPE's `dpe-store` implements (ADR-0009). A project has one **Project name** or none.
 
 ## Boundary commitments
 
@@ -107,6 +119,7 @@ The files of one project, by Stored name: the Configuration, File layout, File m
 - The Presenter never writes the Read model. The Rebuild, in `datei-store-build`, is its only writer, apart from the step in `datei-store` that finishes a built model (checkpoint, journal mode, close), which `datei-server` calls after the Rebuild and which adds no rows.
 - `datei-web` and `datei-core` name no database crate; `datei-ports`, `datei-core` and `datei-store-build` do no filesystem work (ADR-0009).
 - DaTEI reads nothing from `sync` and never opens Chischtli.
+- DaTEI asks for files by Logical path only; it reads neither the File manifest nor a Stored name, which are `media`'s (ADR-0009).
 - A project fails alone, as for CPE (ADR-0007): a project whose Rebuild fails answers 503 on its own prefix while every other project keeps serving.
 - The Presenter honours a **Hidden project** (`../CONTEXT.md`) with the same four obligations as CPE, using the set of Shortcodes the composition root hands it from `ACCESS_HIDDEN_PROJECTS`; it reads no variable of its own for this. The root hands the set upper case; the Presenter upper-cases it again, as CPE does, so a host that does not still hides the project.
 
@@ -119,7 +132,7 @@ The files of one project, by Stored name: the Configuration, File layout, File m
 > **Domain expert:** "In the **Configurator**, which is not here. It writes the **Configuration** as TOML, which is deposited and reaches DaTEI through the port like every other file of the edition (ADR-0012). The **Presenter** only ever reads."
 
 > **Dev:** "Someone re-uploaded a TEI file in the VRE, and it has a new internal name. Does the **File layout** need regenerating?"
-> **Domain expert:** "No. The layout names the file by its **Logical path**, and the **File mapping** names the VRE resource by IRI, which did not change. The bridge writes the new **Stored name** into the **File manifest**, and DaTEI picks it up at the next restart."
+> **Domain expert:** "No. The layout names the file by its **Logical path**, and the **File mapping** names the VRE resource by IRI, which did not change. The bridge writes the new **Stored name** into `media`'s **File manifest**, and `media`'s adapter finds the file under it. DaTEI asks by **Logical path** and sees no difference; the new bytes reach its **Read model** when the project is next built."
 
 ## Flagged ambiguities
 

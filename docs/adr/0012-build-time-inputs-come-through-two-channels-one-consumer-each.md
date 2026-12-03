@@ -14,11 +14,12 @@ phrased so a violation is describable in code:
   project or DaSCH deposits on the project's behalf, whoever authored them. The archive preserves them and
   publishes each as a Service File that is the file itself. A reading capability that needs them at build time
   declares a port for bytes, as DaTEI's port does (ADR-0009), and `media` implements it beside its data; CPE
-  declares such a port too. The port carries files by shortcode and name, whole or refused, and nothing else:
-  no fact, no meaning of a key. It may also list the projects whose directory holds the capability's
-  configuration under its fixed name, so that a project gets a presentation when its configuration arrives, as
-  DaTEI's does. That listing walks no project's files, which is what makes a port drift toward a file
-  system, and the Access bucket answers it by prefix. What a CPE project folder holds is in ADR-0007.
+  declares such a port too. The port carries files by shortcode and by the name the reader knows them by, whole
+  or refused, and nothing else: no fact, no meaning of a key. It may also list the projects whose directory
+  holds the capability's configuration under its fixed name, so that a project gets a presentation when its
+  configuration arrives, as DaTEI's does. That listing walks no project's files, which is what makes a port
+  drift toward a file system, and the Access bucket answers it by prefix. What a CPE project folder holds is
+  in ADR-0007.
 - **A configuration is an opaque file with a declared format.** A project's configuration carries a format
   identifier and a schema version (`cpe-config`, version N; DaTEI's TOML under an identifier of its own), and
   the capability reads version N and N-1. A schema bump is a migration deposit that DaSCH runs on the
@@ -63,10 +64,11 @@ phrased so a violation is describable in code:
   the files it ships (`areas/deposit/ADR-0005`), and that `access-server` reads (ADR-0002). The bridge replaces
   a project's directory in a subtree as a whole, with a Ready token that records its provenance and makes the
   project known to `sync` or `media`. A project's `media` directory holds its files under their stored names
-  and, for a DaTEI project, the file manifest, which names the VRE resource each file came from; a reader
-  learns of both only through its port. Before the archive exists, changing a project's presentation means a
-  change in the VRE, or a change to the bridge's shipped inputs and a `deposit-server` release; afterwards it
-  means a deposit. That cost is accepted.
+  and, for a DaTEI project, `media`'s file manifest, which maps the key a reader asks for a file by to the
+  stored name `media` holds it under, and names the VRE resource each file came from. `media`'s adapter reads
+  the manifest; a reader reads neither it nor a stored name, and asks its port by its own key. Before the
+  archive exists, changing a project's presentation means a change in the VRE, or a change to the bridge's
+  shipped inputs and a `deposit-server` release; afterwards it means a deposit. That cost is accepted.
 
 ## Considered Options
 
@@ -105,8 +107,8 @@ phrased so a violation is describable in code:
   `sync`'s `SYNC_DATA_DIR`; both name a subtree of the directory the VRE bridge writes.
 - ADR-0013 records the authorisation decision behind the presentation clause: the archive owns the policy
   data, one shared function decides, and each capability enforces in its own query layer.
-- DaTEI deviates for now from the clauses on rights, configuration versions, change subscription and asset
-  serving; ADR-0009 lists each deviation with its end.
+- DaTEI deviates for now from the clauses on rights, configuration versions, change subscription, provenance
+  and asset serving; ADR-0009 lists each deviation with its end.
 
 Not yet in code: a configuration carries no format identifier or schema version, and no capability reads
 version N and N-1 (not scheduled).
@@ -123,8 +125,8 @@ Not yet in code: CPE reads Incunabula's `assets/` from `areas/access/cpe/project
 and serves them from memory; `media` does not serve assets at request time (not scheduled).
 Not yet in code: CPE's images are served by DSP's IIIF server (`iiif-base` in a project's KDL), not by the
 Access Area's `media` over Vitrinli (not scheduled).
-Not yet in code: the VRE bridge's file manifest points DaTEI's images at the VRE's IIIF server, not at `media`
-over Vitrinli (not scheduled).
+Not yet in code: the VRE bridge's file manifest points a DaTEI project's images at the VRE's IIIF server, not at
+`media` over Vitrinli (not scheduled).
 
 Enforced by: Bazel `visibility` per ADR-0001 for "a reader reaches `media` only through its bytes port", as for
 the `sync` edge: `media-store` grants only the composition root, and another capability sees only its `testonly`

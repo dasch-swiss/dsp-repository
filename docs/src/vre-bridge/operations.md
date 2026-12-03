@@ -135,7 +135,8 @@ more. The operator's refresh exports no metrics; its outcome line is its record.
 At start and before each nightly run, under the lock, the bridge points a `media` token that disagrees with its
 `sync` token back to `sync`'s generation, deletes `.ready.*.tmp` files and the generations no token names, and
 deletes every `vre-bridge-dump-*` directory in the work directory, left there by a killed process. A project whose
-token it cannot read is left as it is.
+token it cannot read is left as it is. It then reads what each allowlisted project has online, for the project
+gauges (see [Metrics](#metrics)); before a nightly run, after the projects no longer allowlisted are removed.
 
 ## Logs
 
@@ -161,12 +162,28 @@ Exported with `deposit-server`'s other metrics over OTLP (`OTEL_EXPORTER_OTLP_EN
 | `vre_bridge.refresh.duration` | histogram, `s` | `project`, `server`, `outcome` | How long a refresh took; a busy project's from its first try. Not recorded for a withdrawal; `0` for a failed removal. |
 | `vre_bridge.refresh.size` | histogram, `By` | `project`, `kind` (`dump`, `snapshot`, `media`) | What a refreshed project's refresh handled. |
 | `vre_bridge.active` | gauge | none | `1` when the bridge is active, `0` when it is not configured or its configuration is invalid. |
+| `vre_bridge.project.online` | gauge | `project` | `1` when an allowlisted project has a current generation online, `0` when it has no valid pair of tokens. |
+| `vre_bridge.project.last_check` | gauge, `s` | `project` | When the project was last checked: the end of its last `refreshed` or `unchanged` refresh, in seconds since the epoch. |
+| `vre_bridge.project.last_write` | gauge, `s` | `project` | When its current generation was written: the end of its last `refreshed` refresh, or the `sync` token's modification time. |
+| `vre_bridge.project.online_size` | gauge, `By` | `project`, `location` (`sync`, `media`) | The bytes of the regular files in its current generation. |
+
+Prometheus shows an instrument's name with underscores for the dots and the unit as a suffix:
+`vre_bridge_refresh_duration_seconds`, `vre_bridge_project_last_check_seconds`,
+`vre_bridge_project_online_size_bytes`, `vre_bridge_project_online`.
+
+The project gauges are set at start and before each nightly run, from what recovery reads on disk, and moved on by
+each refresh. A project reported offline (allowlisted, without a valid pair of tokens) shows `online=0` and no other
+project gauge; a withdrawn project stops being reported. The tokens alone decide `online`: a generation that cannot
+be measured leaves out `online_size` and logs `cannot measure what is online` as a warning. `last_check` is held
+in memory: after a restart it starts from the token's write time, so a dashboard or alert reads it as
+`max by (project) (max_over_time(vre_bridge_project_last_check_seconds[7d]))`. Each process start creates new
+series, and the previous process's are still found for a while, so a total takes `max by (project)` first.
 
 Attribute values come from the allowlist, the locations' shortcode directories and fixed sets, so the series stay
 few. Without `OTEL_EXPORTER_OTLP_ENDPOINT` nothing is exported. The counter starts at each process start, and a
 series exists only from its first outcome, so an alert on its increase sees nothing before then: alert on the
 series' absence as well, and expect a project's first `removed` or `failed` to show as a new series rather than as
-an increase. The gauge stops being reported when the process stops. A failed refresh logs its detail, then
+an increase. The gauges stop being reported when the process stops. A failed refresh logs its detail, then
 `refresh ended` at the same level, so an alert on the level counts each failure more than once: alert on the
 counter, or on `message="refresh ended"`, not on the level. Suggested alerts:
 
@@ -174,7 +191,9 @@ counter, or on `message="refresh ended"`, not on the level. Suggested alerts:
 - any `failed` outcome with `server=(none)`: a project no longer allowlisted could not be removed;
 - any `removed` outcome: a project left the allowlist, perhaps by a typo;
 - `vre_bridge.active` at `0` in a deployment that configures the bridge;
-- no outcome for 48 hours while `vre_bridge.active` is `1`.
+- a project's last check older than 48 hours:
+  `time() - max by (project) (max_over_time(vre_bridge_project_last_check_seconds[7d])) > 48 * 3600`;
+- an allowlisted project with `vre_bridge_project_online` at `0` for two nights.
 
 ## Keys
 

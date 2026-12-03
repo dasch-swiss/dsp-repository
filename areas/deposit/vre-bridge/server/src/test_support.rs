@@ -14,7 +14,7 @@ use vre_bridge_core::{inputs_digest, RawSettings, ServerId, Settings};
 use vre_bridge_lift::{INTERIM_FORMAT_VERSION, TRANSFORMATION_VERSION};
 
 use crate::clock::FakeClock;
-use crate::{Clock, LogReport, RefreshReport, Report, Vre, VreBridge};
+use crate::{Clock, LogReport, Online, RefreshReport, Report, Vre, VreBridge};
 
 pub(crate) const KEY: &str = include_str!("../../client/testdata/ed25519-private.pem");
 
@@ -23,20 +23,38 @@ pub(crate) const FAKE_AS_OF: &str = "2026-11-20T01:00:05Z";
 
 // ---------------------------------------------------------------- the report
 
-/// Records every report and writes its outcome line, as `LogReport` does.
+/// Records every report, and what is online as recovery found it, and writes the outcome line,
+/// as `LogReport` does.
 #[derive(Default)]
-pub(crate) struct Recording(Mutex<Vec<RefreshReport>>);
+pub(crate) struct Recording {
+    reports: Mutex<Vec<RefreshReport>>,
+    online: Mutex<Vec<(String, Option<Online>)>>,
+}
 
 impl Report for Recording {
     fn refresh(&self, report: &RefreshReport) {
         LogReport.refresh(report);
-        self.0.lock().unwrap().push(report.clone());
+        self.reports.lock().unwrap().push(report.clone());
+    }
+
+    fn online(&self, project: &str, online: Option<Online>) {
+        self.online.lock().unwrap().push((project.to_owned(), online));
     }
 }
 
 impl Recording {
     pub(crate) fn reports(&self) -> Vec<RefreshReport> {
-        self.0.lock().unwrap().clone()
+        self.reports.lock().unwrap().clone()
+    }
+
+    /// Each project recovery reported, in order, and whether it was online.
+    pub(crate) fn online_reports(&self) -> Vec<(String, bool)> {
+        self.online
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(p, o)| (p.clone(), o.is_some()))
+            .collect()
     }
 
     /// Each report's project and outcome word, in order.

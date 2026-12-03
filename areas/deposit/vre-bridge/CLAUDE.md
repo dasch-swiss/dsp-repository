@@ -71,7 +71,10 @@ sweeps the leftover dump directories and recovers every allowlisted project, the
 **Reporting** (`report.rs`): `from_raw` gives the bridge `OtelReport`, which writes `LogReport`'s outcome line and
 records `vre_bridge.refresh.outcomes` and `vre_bridge.refresh.duration` by `project`, `server` and `outcome` (a
 removal: `server` `(none)`, no duration), `vre_bridge.refresh.size` by `project` and `kind` for a refreshed
-project, and the gauge `vre_bridge.active`. The instruments are made in `from_raw` on the meter it is given:
+project, the gauge `vre_bridge.active`, and the project gauges `vre_bridge.project.online`, `.last_check`,
+`.last_write` and `.online_size`. Their callbacks read a map in `OtelReport`, fed by `Report::online` (what each
+allowlisted project has online, read after recovery at start and before each nightly run) and by the refresh
+reports, and never the file system. The instruments are made in `from_raw` on the meter it is given:
 `serve` passes the global one after `init_otel` installs its provider, the operator's refresh one with no reader.
 An attribute's values come from the allowlist, a subtree's shortcode directories or a fixed set, never from
 the data.

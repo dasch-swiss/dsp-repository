@@ -273,6 +273,26 @@ async fn test_start_recovers_diverging_tokens_and_sweeps_the_work_dir() {
 }
 
 #[tokio::test(flavor = "current_thread")]
+async fn test_start_reports_what_is_online_for_each_allowlisted_project() {
+    let dirs = Dirs::new();
+    dirs.seed(dirs.sync.path(), "0803", OLD);
+    dirs.seed(dirs.media.path(), "0803", OLD);
+    let (clock, mut sleeps) = FakeClock::gated(NOW);
+    let clock = Arc::new(clock);
+    let vre = Arc::new(FakeVre::new(Arc::clone(&clock)));
+    let recording = Arc::new(Recording::default());
+    let bridge = dirs.bridge(dirs.settings("0802=prod,0803=prod"), vre, recording.clone(), clock);
+
+    bridge.start();
+    sleeps.recv().await.unwrap();
+
+    assert_eq!(
+        recording.online_reports(),
+        [("0802".to_owned(), false), ("0803".to_owned(), true)]
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
 async fn test_start_with_the_lock_held_elsewhere_neither_sweeps_nor_recovers() {
     let dirs = Dirs::new();
     dirs.seed(dirs.sync.path(), "0803", OLD);

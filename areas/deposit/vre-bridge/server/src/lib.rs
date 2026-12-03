@@ -32,6 +32,8 @@ pub use vre::Vre;
 /// The settings as `deposit-server`'s loader reads them; `vre-bridge-core` is visible to this
 /// crate alone.
 pub use vre_bridge_core::{RawSettings, SigningKeyFiles};
+/// What a project has online, as [`Report::online`] is told.
+pub use vre_bridge_store::{Online, OnlineSizes};
 pub use withhold::panic_payload_withheld;
 
 #[cfg(test)]

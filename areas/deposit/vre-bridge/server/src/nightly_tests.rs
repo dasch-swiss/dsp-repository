@@ -240,6 +240,18 @@ async fn test_a_removal_is_reported_as_removed_and_logged_at_warning_level() {
 }
 
 #[tokio::test]
+async fn test_the_run_reports_what_is_online_after_recovery() {
+    let dirs = Dirs::new();
+    dirs.seed(dirs.sync.path(), "0803", OLD);
+    dirs.seed(dirs.media.path(), "0803", OLD);
+    let (bridge, _, _, recording) = bridge(&dirs, "0803=prod", FakeVre::new);
+
+    bridge.active().nightly_run(today()).await;
+
+    assert_eq!(recording.online_reports(), [("0803".to_owned(), true)]);
+}
+
+#[tokio::test]
 async fn test_a_failed_removal_is_reported_as_failed_with_no_server() {
     use std::os::unix::fs::PermissionsExt as _;
     let dirs = Dirs::new();

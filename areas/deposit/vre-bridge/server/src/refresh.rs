@@ -161,6 +161,7 @@ impl Refresher {
             server: Some(entry.server.clone()),
             outcome: done.outcome,
             duration: started.elapsed(),
+            ended_at: self.clock.now(),
             sizes: done.sizes,
         });
         Ok(done.outcome)

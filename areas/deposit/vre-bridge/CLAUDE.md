@@ -69,9 +69,8 @@ serving, after installing the rustls provider. `start` returns at once; its task
 sweeps the leftover dump directories and recovers every allowlisted project, then runs the schedule.
 
 **Reporting** (`report.rs`): `from_raw` gives the bridge `OtelReport`, which writes `LogReport`'s outcome line and
-records `vre_bridge.refresh.outcomes` and `vre_bridge.refresh.duration` by `project`, `server` and `outcome` (a
-removal: `server` `(none)`, no duration), `vre_bridge.refresh.size` by `project` and `kind` for a refreshed
-project, the gauge `vre_bridge.active`, and the project gauges `vre_bridge.project.online`, `.last_check`,
+records `vre_bridge.refresh.outcomes` by `project`, `server` and `outcome` (a removal: `server` `(none)`), the
+gauge `vre_bridge.active`, and the project gauges `vre_bridge.project.online`, `.last_check`,
 `.last_write` and `.online_size`. Their callbacks read a map in `OtelReport`, fed by `Report::online` (what each
 allowlisted project has online, read after recovery at start and before each nightly run) and by the refresh
 reports, and never the file system. The instruments are made in `from_raw` on the meter it is given:

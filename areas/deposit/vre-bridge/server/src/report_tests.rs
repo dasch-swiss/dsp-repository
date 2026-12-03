@@ -16,14 +16,12 @@ use crate::report::{OtelReport, METER_SCOPE, NO_SERVER};
 use crate::test_support::Dirs;
 use crate::{Online, OnlineSizes, RefreshReport, RefreshSizes, Report, VreBridge};
 
-/// One exported point: the instrument, its attributes, and its value (a histogram's count).
+/// One exported point: the instrument, its attributes, and its value.
 #[derive(Debug, Clone, PartialEq)]
 struct Point {
     name: String,
     attributes: BTreeMap<String, String>,
     value: f64,
-    /// A histogram's sum.
-    sum: Option<f64>,
 }
 
 /// Keeps the points of the bridge's scope from the last export.
@@ -46,30 +44,21 @@ impl PushMetricExporter for Exported {
         for scope in metrics.scope_metrics().filter(|s| s.scope().name() == METER_SCOPE) {
             for metric in scope.metrics() {
                 let name = metric.name().to_owned();
-                let mut point = |attributes, value, sum| {
-                    points.push(Point { name: name.clone(), attributes, value, sum });
+                let mut point = |attributes, value| {
+                    points.push(Point { name: name.clone(), attributes, value });
                 };
                 match metric.data() {
                     AggregatedMetrics::U64(MetricData::Sum(sum)) => {
                         for p in sum.data_points() {
-                            point(attributes(p.attributes()), p.value() as f64, None);
+                            point(attributes(p.attributes()), p.value() as f64);
                         }
                     }
                     AggregatedMetrics::U64(MetricData::Gauge(gauge)) => {
                         for p in gauge.data_points() {
-                            point(attributes(p.attributes()), p.value() as f64, None);
+                            point(attributes(p.attributes()), p.value() as f64);
                         }
                     }
-                    AggregatedMetrics::U64(MetricData::Histogram(histogram)) => {
-                        for p in histogram.data_points() {
-                            point(attributes(p.attributes()), p.count() as f64, Some(p.sum() as f64));
-                        }
-                    }
-                    AggregatedMetrics::F64(MetricData::Histogram(histogram)) => {
-                        for p in histogram.data_points() {
-                            point(attributes(p.attributes()), p.count() as f64, Some(p.sum()));
-                        }
-                    }
+                    // A refresh's duration and sizes go to its log line alone: no histogram.
                     other => panic!("unexpected data for {name}: {other:?}"),
                 }
             }
@@ -116,7 +105,7 @@ fn report(project: &str, outcome: Outcome, sizes: Option<RefreshSizes>) -> Refre
 }
 
 #[test]
-fn test_otel_report_refreshed_and_failed_counted_timed_and_sized() {
+fn test_otel_report_refreshed_and_failed_counted() {
     let (provider, exported) = provider();
     let report_to = OtelReport::new(&provider.meter(METER_SCOPE));
     let sizes = RefreshSizes { dump: 3_000, unpacked: 4_000, snapshot: 2_000, media: 1_000 };
@@ -132,28 +121,10 @@ fn test_otel_report_refreshed_and_failed_counted_timed_and_sized() {
         outcomes.iter().map(|p| (&p.attributes, p.value)).collect::<Vec<_>>(),
         [(&failed, 1.0), (&refreshed, 1.0)]
     );
-
-    let durations = exported.points("vre_bridge.refresh.duration");
-    assert_eq!(durations.len(), 2, "{durations:?}");
-    for p in &durations {
-        assert_eq!((p.value, p.sum), (1.0, Some(90.0)), "{p:?}");
-    }
-
-    let mut sizes = exported.points("vre_bridge.refresh.size");
-    sizes.sort_by(|a, b| a.attributes.cmp(&b.attributes));
-    assert_eq!(
-        sizes.iter().map(|p| (&p.attributes, p.sum)).collect::<Vec<_>>(),
-        [
-            (&labels(&[("project", "0803"), ("kind", "dump")]), Some(3_000.0)),
-            (&labels(&[("project", "0803"), ("kind", "media")]), Some(1_000.0)),
-            (&labels(&[("project", "0803"), ("kind", "snapshot")]), Some(2_000.0)),
-            (&labels(&[("project", "0803"), ("kind", "unpacked")]), Some(4_000.0)),
-        ]
-    );
 }
 
 #[test]
-fn test_otel_report_removed_counted_with_no_server_and_untimed() {
+fn test_otel_report_removed_counted_with_no_server() {
     let (provider, exported) = provider();
     let report_to = OtelReport::new(&provider.meter(METER_SCOPE));
     report_to.refresh(&report("0803", Outcome::Removed, None));
@@ -165,8 +136,6 @@ fn test_otel_report_removed_counted_with_no_server_and_untimed() {
         outcomes[0].attributes,
         labels(&[("project", "0803"), ("server", NO_SERVER), ("outcome", "removed")])
     );
-    assert!(exported.points("vre_bridge.refresh.duration").is_empty());
-    assert!(exported.points("vre_bridge.refresh.size").is_empty());
 }
 
 fn active_gauge(raw: RawSettings) -> Vec<f64> {

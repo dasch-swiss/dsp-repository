@@ -259,7 +259,7 @@ impl Refresher {
         let zip = downloaded?;
 
         let max_unpacked = self.settings.max_unpacked_bytes;
-        let dump_dir = self
+        let (dump_dir, unpacked_bytes) = self
             .blocking("unpacking the dump", FailureReason::Dump, {
                 let work = Arc::clone(work);
                 let zip = zip.path.clone();
@@ -267,7 +267,7 @@ impl Refresher {
                 move || {
                     let unpacked = unpack(&zip, &work, max_unpacked);
                     let _ = std::fs::remove_file(&zip);
-                    unpacked.map(|dump| dump.path().to_owned())
+                    unpacked.map(|dump| (dump.path().to_owned(), dump.unpacked_bytes()))
                 }
             })
             .await?;
@@ -290,7 +290,12 @@ impl Refresher {
             .await?;
         Ok(Done {
             outcome: Outcome::Refreshed,
-            sizes: Some(RefreshSizes { dump: zip.size, snapshot: sizes.sync, media: sizes.media }),
+            sizes: Some(RefreshSizes {
+                dump: zip.size,
+                unpacked: unpacked_bytes,
+                snapshot: sizes.sync,
+                media: sizes.media,
+            }),
         })
     }
 

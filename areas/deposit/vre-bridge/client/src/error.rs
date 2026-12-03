@@ -46,8 +46,10 @@ pub enum ClientError {
     DuplicateEntry,
     #[error("the dump's zip holds no data/rdf/data.nq")]
     MissingData,
-    #[error("{what} is larger than the cap of {limit} bytes")]
-    TooLarge { what: &'static str, limit: u64 },
+    /// `size` is what the zip's extracted entries declare, set only when that total is over the
+    /// cap; an entry that inflates past what it declared leaves the true size unknown.
+    #[error("{what} is larger than the cap of {limit} bytes{}", declared(.size))]
+    TooLarge { what: &'static str, limit: u64, size: Option<u64> },
     /// A file URL that is not http(s) below the server's base URL or a file base, or that carries
     /// credentials, a query or an encoded separator; refused before any request. The bases are
     /// `EDITOR_VRE_BRIDGE_SERVERS` and `EDITOR_VRE_BRIDGE_IIIF_BASES`.
@@ -66,6 +68,11 @@ impl ClientError {
     pub(crate) fn io(what: &'static str) -> impl FnOnce(std::io::Error) -> ClientError {
         move |source| ClientError::Io { what, source }
     }
+}
+
+fn declared(size: &Option<u64>) -> String {
+    size.map(|size| format!(" (its entries declare {size} bytes)"))
+        .unwrap_or_default()
 }
 
 /// A failed anonymous file download.

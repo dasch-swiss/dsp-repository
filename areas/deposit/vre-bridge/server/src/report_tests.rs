@@ -119,7 +119,7 @@ fn report(project: &str, outcome: Outcome, sizes: Option<RefreshSizes>) -> Refre
 fn test_otel_report_refreshed_and_failed_counted_timed_and_sized() {
     let (provider, exported) = provider();
     let report_to = OtelReport::new(&provider.meter(METER_SCOPE));
-    let sizes = RefreshSizes { dump: 3_000, snapshot: 2_000, media: 1_000 };
+    let sizes = RefreshSizes { dump: 3_000, unpacked: 4_000, snapshot: 2_000, media: 1_000 };
     report_to.refresh(&report("0803", Outcome::Refreshed, Some(sizes)));
     report_to.refresh(&report("083C", Outcome::Failed(FailureReason::Busy), None));
     provider.force_flush().unwrap();
@@ -147,6 +147,7 @@ fn test_otel_report_refreshed_and_failed_counted_timed_and_sized() {
             (&labels(&[("project", "0803"), ("kind", "dump")]), Some(3_000.0)),
             (&labels(&[("project", "0803"), ("kind", "media")]), Some(1_000.0)),
             (&labels(&[("project", "0803"), ("kind", "snapshot")]), Some(2_000.0)),
+            (&labels(&[("project", "0803"), ("kind", "unpacked")]), Some(4_000.0)),
         ]
     );
 }
@@ -259,7 +260,7 @@ fn assert_shown(exported: &Exported, shown: &[Shown], offline: &[&str]) {
 fn test_refreshed_sets_check_and_write_to_its_end_and_the_size_to_its_generations() {
     let (provider, exported) = provider();
     let report_to = OtelReport::new(&provider.meter(METER_SCOPE));
-    let sizes = RefreshSizes { dump: 3_000, snapshot: 2_000, media: 1_000 };
+    let sizes = RefreshSizes { dump: 3_000, unpacked: 4_000, snapshot: 2_000, media: 1_000 };
     report_to.refresh(&report("0803", Outcome::Refreshed, Some(sizes)));
     provider.force_flush().unwrap();
 
@@ -407,7 +408,7 @@ fn test_a_refresh_brings_an_offline_project_online() {
     let (provider, exported) = provider();
     let report_to = OtelReport::new(&provider.meter(METER_SCOPE));
     report_to.online("083C", None);
-    let sizes = RefreshSizes { dump: 3_000, snapshot: 2_000, media: 1_000 };
+    let sizes = RefreshSizes { dump: 3_000, unpacked: 4_000, snapshot: 2_000, media: 1_000 };
     report_to.refresh(&report("083C", Outcome::Refreshed, Some(sizes)));
     provider.force_flush().unwrap();
 

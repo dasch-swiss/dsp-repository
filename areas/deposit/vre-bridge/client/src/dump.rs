@@ -21,11 +21,17 @@ const DATA: &str = "data/rdf/data.nq";
 #[derive(Debug)]
 pub struct DumpDir {
     path: PathBuf,
+    unpacked_bytes: u64,
 }
 
 impl DumpDir {
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// The bytes written, over every extracted entry.
+    pub fn unpacked_bytes(&self) -> u64 {
+        self.unpacked_bytes
     }
 }
 
@@ -55,7 +61,7 @@ pub fn private_work_dir(parent: &Path) -> Result<TempDir, ClientError> {
 /// zip's other entries are never read. More than `max_bytes` extracted, as the entries declare or
 /// as they inflate, is [`ClientError::TooLarge`].
 pub fn unpack(zip: &Path, into: &TempDir, max_bytes: u64) -> Result<DumpDir, ClientError> {
-    let too_large = || ClientError::TooLarge { what: "the unpacked dump", limit: max_bytes };
+    let too_large = |size| ClientError::TooLarge { what: "the unpacked dump", limit: max_bytes, size };
     let file = File::open(zip).map_err(ClientError::io("opening the dump"))?;
     let mut archive = ZipArchive::new(file).map_err(ClientError::Zip)?;
     // Duplicate names collapse to one entry in the archive's index, which could hide a symlink.
@@ -83,7 +89,7 @@ pub fn unpack(zip: &Path, into: &TempDir, max_bytes: u64) -> Result<DumpDir, Cli
         return Err(ClientError::MissingData);
     }
     if declared > max_bytes {
-        return Err(too_large());
+        return Err(too_large(Some(declared)));
     }
 
     let root = into.path().join("dump");
@@ -99,9 +105,9 @@ pub fn unpack(zip: &Path, into: &TempDir, max_bytes: u64) -> Result<DumpDir, Cli
             .map_err(ClientError::io(what))?;
         // A declared size can lie: one byte past what is left tells an entry that inflates further.
         let copied = io::copy(&mut entry.take(remaining.saturating_add(1)), &mut out).map_err(ClientError::io(what))?;
-        remaining = remaining.checked_sub(copied).ok_or_else(too_large)?;
+        remaining = remaining.checked_sub(copied).ok_or_else(|| too_large(None))?;
     }
-    Ok(DumpDir { path: root })
+    Ok(DumpDir { path: root, unpacked_bytes: max_bytes - remaining })
 }
 
 fn is_extracted(name: &str) -> bool {
@@ -234,11 +240,71 @@ mod tests {
 
         let work = private_work_dir(&std::env::temp_dir()).unwrap();
         let error = unpack(&zip, &work, 7).unwrap_err();
-        assert!(matches!(error, ClientError::TooLarge { limit: 7, .. }), "{error:?}");
+        assert!(
+            matches!(error, ClientError::TooLarge { limit: 7, size: Some(8), .. }),
+            "{error:?}"
+        );
+        assert_eq!(
+            error.to_string(),
+            "the unpacked dump is larger than the cap of 7 bytes (its entries declare 8 bytes)"
+        );
         assert!(files_below(work.path()).is_empty());
 
         let work = private_work_dir(&std::env::temp_dir()).unwrap();
         assert!(unpack(&zip, &work, 8).is_ok());
+    }
+
+    #[test]
+    fn test_unpack_reports_the_bytes_of_the_extracted_entries_alone() {
+        let (_src, zip) = zip_of(&[
+            ("data/rdf/admin.nq", "never extracted"),
+            ("data/rdf/data.nq", "12345"),
+            ("data/rdf/ontology-1.nq", "678"),
+            ("data/rdf/ontology-2.nq", "90"),
+        ]);
+        let work = private_work_dir(&std::env::temp_dir()).unwrap();
+
+        let dump = unpack(&zip, &work, u64::MAX).unwrap();
+
+        assert_eq!(dump.unpacked_bytes(), 10);
+    }
+
+    /// Rewrites the uncompressed size that the local header and the central directory declare
+    /// for the entry `name`, leaving its data as it is.
+    fn declare_size(zip: &Path, name: &str, size: u32) {
+        let mut bytes = fs::read(zip).unwrap();
+        // (signature, offset of the uncompressed size, of the name's length, of the name)
+        for (signature, size_at, name_len_at, name_at) in [(0x0403_4b50u32, 22, 26, 30), (0x0201_4b50, 24, 28, 46)] {
+            let sig = signature.to_le_bytes();
+            let mut patched = 0;
+            for start in 0..bytes.len().saturating_sub(name_at) {
+                if bytes[start..start + 4] != sig {
+                    continue;
+                }
+                let len = u16::from_le_bytes([bytes[start + name_len_at], bytes[start + name_len_at + 1]]) as usize;
+                if bytes.get(start + name_at..start + name_at + len) == Some(name.as_bytes()) {
+                    bytes[start + size_at..start + size_at + 4].copy_from_slice(&size.to_le_bytes());
+                    patched += 1;
+                }
+            }
+            assert_eq!(patched, 1, "{signature:#x}");
+        }
+        fs::write(zip, bytes).unwrap();
+    }
+
+    #[test]
+    fn test_unpack_entry_inflating_past_its_declared_size_fails_without_naming_a_size() {
+        let (_src, zip) = zip_of(&[("data/rdf/data.nq", "1234567890"), ("data/rdf/ontology-1.nq", "ab")]);
+        declare_size(&zip, "data/rdf/data.nq", 1);
+        let work = private_work_dir(&std::env::temp_dir()).unwrap();
+
+        let error = unpack(&zip, &work, 5).unwrap_err();
+
+        // The zip crate stops an entry at its declared size before the cap is reached.
+        assert!(
+            matches!(error, ClientError::Io { .. } | ClientError::TooLarge { size: None, .. }),
+            "{error:?}"
+        );
     }
 
     #[test]

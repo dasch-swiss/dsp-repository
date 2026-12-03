@@ -2,7 +2,7 @@
 //! same page shell the project form uses.
 //!
 //! Mirrors `pages::section`: [`page`] is the whole page, [`region`] the part a
-//! save replaces, both from one [`EntityView`] so the plain and enhanced paths
+//! save replaces, both from one [`EntityView`] so the page and a write's answer
 //! cannot drift. No rail, since an entity is one page. Every field control is
 //! [`crate::form::widgets`]'s own, so this form behaves like the project form's
 //! fields of the same shape; the one new shape is `address_group`, a flat group
@@ -34,7 +34,7 @@ use crate::form::widgets::{
 };
 use crate::form::INTENT;
 
-/// The id the enhanced path's patch targets, and the anchor a save returns to
+/// The id a write's patch targets, and the anchor a save returns to
 /// — the [`pages::section`](crate::pages::section) counterpart for this page.
 pub const REGION_ID: &str = "entity-form";
 
@@ -366,23 +366,8 @@ pub enum Notice<'a> {
     Refused(&'a str),
 }
 
-/// Short form of [`Notice::Saved`], shared between its alert text in [`status`]
-/// and [`Notice::title_prefix`] so a wording change cannot update one and not
-/// the other.
+/// The heading of [`Notice::Saved`]'s alert.
 const SAVED_TITLE: &str = "Saved";
-/// The prefix for a write that did not land, [`Notice::Refused`].
-const NOT_SAVED_TITLE: &str = "Not saved";
-
-impl Notice<'_> {
-    /// The prefix a full page load puts in front of the document `<title>`, matching
-    /// [`crate::pages::section::Notice::title_prefix`].
-    pub fn title_prefix(&self) -> Option<&'static str> {
-        match self {
-            Notice::Saved => Some(SAVED_TITLE),
-            Notice::Refused(_) => Some(NOT_SAVED_TITLE),
-        }
-    }
-}
 
 /// Which confirmation is showing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -414,7 +399,7 @@ pub struct EntityView<'a> {
     /// `/projects/{shortcode}/entities/{entity_id}/fields`.
     pub rows_action: String,
     /// The section this proposal was opened from, which "Back to the project" returns to and the
-    /// form posts back so a save's redirect keeps it.
+    /// form posts back so a write's answer keeps it.
     pub origin: Option<Origin>,
 }
 
@@ -592,7 +577,7 @@ pub fn region(view: &EntityView<'_>) -> Markup {
 }
 
 /// `sticky` for the reason the section form's own status region gives: the controls that produce
-/// a notice are below it, and the enhanced path patches in place without moving the scroll.
+/// a notice are below it, and a write's answer is patched in place without moving the scroll.
 fn status(view: &EntityView<'_>) -> Markup {
     html! {
         div class="empty:hidden sticky top-0 z-10" aria-live="polite" {
@@ -707,8 +692,8 @@ fn address_group(view: &EntityView<'_>, read_only: bool) -> Markup {
         let path = format!("address.{name}");
         view.draft.get(&path).and_then(Value::as_str).unwrap_or_default().to_string()
     };
-    // Canton is always in the HTML and only hidden client-side, so a depositor
-    // without JavaScript can still fill it in, and the save can clear it.
+    // Canton is always in the HTML and only hidden client-side, so it always posts and the
+    // save can clear it.
     // `_swiss` is a local signal: it is never posted, the form body is. It holds a
     // server-computed boolean, never the stored country: Datastar compiles signal
     // values and expressions as JavaScript.
@@ -1140,8 +1125,9 @@ mod tests {
         assert!(canton.contains(r#"<option value="Zurich">Zurich</option>"#), "{canton}");
     }
 
-    /// Without JavaScript nothing hides Canton, so a depositor can still use it and the save can
-    /// clear it; with JavaScript the `data-show` follows the Country select without a round trip.
+    /// Canton is always in the HTML, so it always posts and a save can clear it; Datastar's
+    /// `data-show` hides it for a non-Swiss country, following the Country select without a round
+    /// trip.
     #[test]
     fn canton_is_rendered_for_a_non_swiss_country_and_hidden_by_datastar_alone() {
         let out = organization_address_html(serde_json::json!({ "country": "Germany" }), false);

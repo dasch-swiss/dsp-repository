@@ -304,8 +304,10 @@ operator's refresh, a second process in the same container whose memory adds to 
 provisional. To raise them, set <code>EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES</code> (and <code>EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES</code>
 with it) in the deployment's environment, and only together with the container's memory limit (6 times the
 unpacked cap, plus what the server needs) and with room in <code>WORK_DIR</code> for the zip and its extracted entries at
-once. A project over a cap fails with reason <code>dump</code>; <code>vre_bridge.refresh.size</code> with <code>kind=dump</code> shows how close
-each project is.</p>
+once. A project over a cap fails with reason <code>dump</code>; the <code>refresh ended</code> line's <code>dump_bytes</code> shows how close each
+project is to <code>EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES</code>, and its <code>unpacked_bytes</code> how close it is to
+<code>EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES</code> (both on the dashboard below). A dump over the unpacked cap fails before anything is extracted when its
+entries declare their sizes, and its error line names the declared total.</p>
 <h2 id="layout"><a class="header" href="#layout">Layout</a></h2>
 <p>Per location (<code>sync</code>, <code>media</code>) and project:</p>
 <pre><code>&lt;location&gt;/&lt;SHORTCODE&gt;/.ready                    the Ready token, replaced by one rename
@@ -355,12 +357,13 @@ more. The operator's refresh exports no metrics; its outcome line is its record.
 <p>At start and before each nightly run, under the lock, the bridge points a <code>media</code> token that disagrees with its
 <code>sync</code> token back to <code>sync</code>'s generation, deletes <code>.ready.*.tmp</code> files and the generations no token names, and
 deletes every <code>vre-bridge-dump-*</code> directory in the work directory, left there by a killed process. A project whose
-token it cannot read is left as it is.</p>
+token it cannot read is left as it is. It then reads what each allowlisted project has online, for the project
+gauges (see <a href="#metrics">Metrics</a>); before a nightly run, after the projects no longer allowlisted are removed.</p>
 <h2 id="logs"><a class="header" href="#logs">Logs</a></h2>
 <p>One line per ended refresh, <code>refresh ended</code>, with <code>project</code>, <code>server</code>, <code>outcome</code> (<code>unchanged</code>, <code>refreshed</code>,
 <code>refused</code>, <code>failed</code>), <code>reason</code> (for refused and failed), <code>duration_secs</code> and, when refreshed, <code>dump_bytes</code>,
-<code>snapshot_bytes</code> and <code>media_bytes</code>: at info level, warning for refused, error for failed. A withdrawn project logs
-<code>project withdrawn: it is no longer allowlisted</code> at warning level. A refusal by the public guard logs each
+<code>unpacked_bytes</code>, <code>snapshot_bytes</code> and <code>media_bytes</code>: at info level, warning for refused, error for failed. A
+withdrawn project logs <code>project withdrawn: it is no longer allowlisted</code> at warning level. A refusal by the public guard logs each
 violation (an IRI, a class, a reason; never a value), the first 50, then the total. A refusal by the format's
 closed world logs each rule with its count. <code>missing-text-xml</code> means formatted text values on the DSP server lack
 <code>knora-base:valueHasXml</code>: a DSP-API system administrator runs its backfill
@@ -372,16 +375,32 @@ dump, a key or a token, and a panic in the bridge's work is logged without its m
 <p>Exported with <code>deposit-server</code>'s other metrics over OTLP (<code>OTEL_EXPORTER_OTLP_ENDPOINT</code>), meter scope <code>vre_bridge</code>:</p>
 <div class="table-wrapper"><table><thead><tr><th>Instrument</th><th>Kind</th><th>Attributes</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>vre_bridge.refresh.outcomes</code></td><td>counter</td><td><code>project</code>, <code>server</code>, <code>outcome</code></td><td>One per ended refresh, one per withdrawn project (<code>outcome=removed</code>, <code>server=(none)</code>), and one per failed removal (<code>outcome=failed</code>, <code>server=(none)</code>; <code>project=(none)</code> when the locations could not be listed).</td></tr>
-<tr><td><code>vre_bridge.refresh.duration</code></td><td>histogram, <code>s</code></td><td><code>project</code>, <code>server</code>, <code>outcome</code></td><td>How long a refresh took; a busy project's from its first try. Not recorded for a withdrawal; <code>0</code> for a failed removal.</td></tr>
-<tr><td><code>vre_bridge.refresh.size</code></td><td>histogram, <code>By</code></td><td><code>project</code>, <code>kind</code> (<code>dump</code>, <code>snapshot</code>, <code>media</code>)</td><td>What a refreshed project's refresh handled.</td></tr>
 <tr><td><code>vre_bridge.active</code></td><td>gauge</td><td>none</td><td><code>1</code> when the bridge is active, <code>0</code> when it is not configured or its configuration is invalid.</td></tr>
+<tr><td><code>vre_bridge.project.online</code></td><td>gauge</td><td><code>project</code></td><td><code>1</code> when an allowlisted project has a current generation online, <code>0</code> when it has no valid pair of tokens.</td></tr>
+<tr><td><code>vre_bridge.project.last_check</code></td><td>gauge, <code>s</code></td><td><code>project</code></td><td>When the project was last checked: the end of its last <code>refreshed</code> or <code>unchanged</code> refresh, in seconds since the epoch.</td></tr>
+<tr><td><code>vre_bridge.project.last_write</code></td><td>gauge, <code>s</code></td><td><code>project</code></td><td>When its current generation was written: the end of its last <code>refreshed</code> refresh, or the <code>sync</code> token's modification time.</td></tr>
+<tr><td><code>vre_bridge.project.online_size</code></td><td>gauge, <code>By</code></td><td><code>project</code>, <code>location</code> (<code>sync</code>, <code>media</code>)</td><td>The bytes of the regular files in its current generation.</td></tr>
 </tbody></table>
 </div>
+<p>The Grafana dashboard <strong>VRE Bridge</strong> (folder VRE Bridge, <code>grafana-dashboards/vre-bridge/</code> in this repository)
+shows these metrics and the <code>refresh ended</code> lines per environment; its README explains its queries.</p>
+<p>Prometheus shows an instrument's name with underscores for the dots and the unit as a suffix:
+<code>vre_bridge_project_last_check_seconds</code>, <code>vre_bridge_project_online_size_bytes</code>, <code>vre_bridge_project_online</code>.</p>
+<p>A refresh's duration and sizes are not metrics: each project has about one refresh a night, too few for a
+histogram's buckets to pay for their series. They are in its <code>refresh ended</code> line (<code>duration_secs</code>, <code>dump_bytes</code>,
+<code>unpacked_bytes</code>, <code>snapshot_bytes</code>, <code>media_bytes</code>), which the dashboard reads from Loki.</p>
+<p>The project gauges are set at start and before each nightly run, from what recovery reads on disk, and moved on by
+each refresh. A project reported offline (allowlisted, without a valid pair of tokens) shows <code>online=0</code> and no other
+project gauge; a withdrawn project stops being reported. The tokens alone decide <code>online</code>: a generation that cannot
+be measured leaves out <code>online_size</code> and logs <code>cannot measure what is online</code> as a warning. <code>last_check</code> is held
+in memory: after a restart it starts from the token's write time, so a dashboard or alert reads it as
+<code>max by (project) (max_over_time(vre_bridge_project_last_check_seconds[7d]))</code>. Each process start creates new
+series, and the previous process's are still found for a while, so a total takes <code>max by (project)</code> first.</p>
 <p>Attribute values come from the allowlist, the locations' shortcode directories and fixed sets, so the series stay
 few. Without <code>OTEL_EXPORTER_OTLP_ENDPOINT</code> nothing is exported. The counter starts at each process start, and a
 series exists only from its first outcome, so an alert on its increase sees nothing before then: alert on the
 series' absence as well, and expect a project's first <code>removed</code> or <code>failed</code> to show as a new series rather than as
-an increase. The gauge stops being reported when the process stops. A failed refresh logs its detail, then
+an increase. The gauges stop being reported when the process stops. A failed refresh logs its detail, then
 <code>refresh ended</code> at the same level, so an alert on the level counts each failure more than once: alert on the
 counter, or on <code>message="refresh ended"</code>, not on the level. Suggested alerts:</p>
 <ul>
@@ -389,7 +408,9 @@ counter, or on <code>message="refresh ended"</code>, not on the level. Suggested
 <li>any <code>failed</code> outcome with <code>server=(none)</code>: a project no longer allowlisted could not be removed;</li>
 <li>any <code>removed</code> outcome: a project left the allowlist, perhaps by a typo;</li>
 <li><code>vre_bridge.active</code> at <code>0</code> in a deployment that configures the bridge;</li>
-<li>no outcome for 48 hours while <code>vre_bridge.active</code> is <code>1</code>.</li>
+<li>a project's last check older than 48 hours:
+<code>time() - max by (project) (max_over_time(vre_bridge_project_last_check_seconds[7d])) &gt; 48 * 3600</code>;</li>
+<li>an allowlisted project with <code>vre_bridge_project_online</code> at <code>0</code> for two nights.</li>
 </ul>
 <h2 id="keys"><a class="header" href="#keys">Keys</a></h2>
 <p>Each deployment has its own service name (<code>dsp-repository-stage</code>, <code>dsp-repository-prod</code>), key pair and key id,

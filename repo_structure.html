@@ -322,6 +322,9 @@ shared/                        # Crates shared by more than one service
 └── telemetry/                 # Browser beacon contract + collector endpoint (crate: shared-telemetry)
 
 dsp-cli/                       # Command-line client for the DaSCH Service Platform (crate: dsp-cli); a root peer, not a service
+
+grafana-dashboards/            # Grafana dashboards as JSON, pulled into Grafana Cloud by Git Sync; no code
+└── vre-bridge/                # The VRE bridge's dashboard
 </code></pre>
 <h2 id="crate-and-folder-naming-convention"><a class="header" href="#crate-and-folder-naming-convention">Crate and Folder Naming Convention</a></h2>
 <p><strong>Crate names</strong> follow the <code>{module}-{role}</code> pattern. <strong>Folder names</strong> strip the module prefix, keeping only the role part. <code>dsp-cli</code> is an explicit exception: it is a single crate named after the product it publishes, not after a module-plus-role pair, and its folder keeps the crate's full name.</p>

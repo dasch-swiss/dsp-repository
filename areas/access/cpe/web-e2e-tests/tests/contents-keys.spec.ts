@@ -1,4 +1,4 @@
-import type { Page, TestInfo } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { compoundViewerSnapshot, STYLESHEETS } from "./support/markup";
 import { expect, test } from "./support/test";
 
@@ -30,12 +30,7 @@ function swapTo(article: string): string {
 
 // Serves the snapshot `name` and returns the member ids the fragment requests ask for, in order.
 // `answer` is the fragment response's body; an empty stream changes nothing on the page.
-async function serve(
-  page: Page,
-  testInfo: TestInfo,
-  name: string,
-  answer = "",
-): Promise<string[]> {
+async function serve(page: Page, name: string, answer = ""): Promise<string[]> {
   const requested: string[] = [];
   await page.route(`**${FIXTURE}`, (route) =>
     route.fulfill({
@@ -59,15 +54,13 @@ async function serve(
   // Without the stylesheets and the snapshot's article, every check below means nothing.
   await expect(page.locator("#compound-viewer")).toBeVisible();
   expect(loaded).toHaveLength(STYLESHEETS.length);
-  if (testInfo.project.name !== "chromium-nojs") {
-    // The article's `data-init` has run, so DataStar has bound its handlers.
-    await page.waitForFunction(
-      () =>
-        "__cpeReaderUrl" in window &&
-        typeof (window as Window & { cpe?: { pageKey?: unknown } }).cpe
-          ?.pageKey === "function",
-    );
-  }
+  // The article's `data-init` has run, so DataStar has bound its handlers.
+  await page.waitForFunction(
+    () =>
+      "__cpeReaderUrl" in window &&
+      typeof (window as Window & { cpe?: { pageKey?: unknown } }).cpe
+        ?.pageKey === "function",
+  );
   return requested;
 }
 
@@ -85,18 +78,10 @@ async function expectSettled(
   expect(requested).toEqual(expected);
 }
 
-function skipWithoutScript(testInfo: TestInfo): void {
-  test.skip(
-    testInfo.project.name === "chromium-nojs",
-    "The arrow keys and the swap need script.",
-  );
-}
-
-// Runs in both projects, so `chromium-nojs` fails, rather than skips, when the page is missing.
 test("the head pager's steps carry the main pager's hrefs", async ({
   page,
-}, testInfo) => {
-  await serve(page, testInfo, "middle_member");
+}) => {
+  await serve(page, "middle_member");
   const head = page.locator(".pg--head a.pg__step");
   const main = page.locator("nav.pg a.pg__step");
   await expect(head).toHaveCount(2);
@@ -112,9 +97,8 @@ test.describe("contents layout, a middle chapter", () => {
   // The empty answer leaves the page as it is, so both keys act from chapter 7.
   test("ArrowRight turns to the next chapter and ArrowLeft to the previous", async ({
     page,
-  }, testInfo) => {
-    skipWithoutScript(testInfo);
-    const requested = await serve(page, testInfo, "middle_member");
+  }) => {
+    const requested = await serve(page, "middle_member");
     await page.locator(".cv-member__title a").focus();
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => requested).toEqual(["SCH_008"]);
@@ -122,9 +106,8 @@ test.describe("contents layout, a middle chapter", () => {
     await expect.poll(() => requested).toEqual(["SCH_008", "SCH_006"]);
   });
 
-  test("Shift+Arrow turns nothing", async ({ page }, testInfo) => {
-    skipWithoutScript(testInfo);
-    const requested = await serve(page, testInfo, "middle_member");
+  test("Shift+Arrow turns nothing", async ({ page }) => {
+    const requested = await serve(page, "middle_member");
     await page.locator(".cv-member__title a").focus();
     await page.keyboard.press("Shift+ArrowRight");
     await page.keyboard.press("Shift+ArrowLeft");
@@ -132,9 +115,8 @@ test.describe("contents layout, a middle chapter", () => {
     await expectSettled(page, requested, ["SCH_008"]);
   });
 
-  test("an arrow in an input turns nothing", async ({ page }, testInfo) => {
-    skipWithoutScript(testInfo);
-    const requested = await serve(page, testInfo, "middle_member");
+  test("an arrow in an input turns nothing", async ({ page }) => {
+    const requested = await serve(page, "middle_member");
     await page.locator(".cv-member__props").evaluate((el) => {
       el.insertAdjacentHTML(
         "beforeend",
@@ -151,9 +133,8 @@ test.describe("contents layout, a middle chapter", () => {
 
   test("a click on the head pager's Next asks for what the main pager's does", async ({
     page,
-  }, testInfo) => {
-    skipWithoutScript(testInfo);
-    const requested = await serve(page, testInfo, "middle_member");
+  }) => {
+    const requested = await serve(page, "middle_member");
     await page.locator(".pg--head a[aria-label=Next]").click();
     await expect.poll(() => requested).toEqual(["SCH_008"]);
     await page.locator("nav.pg a[rel=next]").click();
@@ -162,12 +143,10 @@ test.describe("contents layout, a middle chapter", () => {
 
   test("at 320px an arrow on a link of the opened rail disclosure turns the chapter, which closes it", async ({
     page,
-  }, testInfo) => {
-    skipWithoutScript(testInfo);
+  }) => {
     await page.setViewportSize({ width: 320, height: 900 });
     const requested = await serve(
       page,
-      testInfo,
       "middle_member",
       swapTo(compoundViewerSnapshot("last_member")),
     );
@@ -186,9 +165,8 @@ test.describe("contents layout, a middle chapter", () => {
 
   test("an arrow on a link of the collapsed index turns the chapter", async ({
     page,
-  }, testInfo) => {
-    skipWithoutScript(testInfo);
-    const requested = await serve(page, testInfo, "contents_collapsed");
+  }) => {
+    const requested = await serve(page, "contents_collapsed");
     await page.locator(".cv-index summary").click();
     const link = page.locator(".cv-index .cv-toc__link").first();
     await expect(link).toBeVisible();
@@ -199,13 +177,10 @@ test.describe("contents layout, a middle chapter", () => {
 });
 
 test.describe("pages layout", () => {
-  test("an arrow on the picker's summary turns nothing", async ({
-    page,
-  }, testInfo) => {
-    skipWithoutScript(testInfo);
+  test("an arrow on the picker's summary turns nothing", async ({ page }) => {
     // The snapshot is on the last of three pages, so only ArrowLeft has a page to turn to. The
     // press from the article is the positive control.
-    const requested = await serve(page, testInfo, "pages_picker_numbered");
+    const requested = await serve(page, "pages_picker_numbered");
     await page.locator(".pk__summary").focus();
     await page.keyboard.press("ArrowLeft");
     await page.locator("#compound-viewer").focus();
@@ -213,11 +188,8 @@ test.describe("pages layout", () => {
     await expectSettled(page, requested, ["P_002"]);
   });
 
-  test("the keycaps hide while the picker holds focus", async ({
-    page,
-  }, testInfo) => {
-    skipWithoutScript(testInfo);
-    await serve(page, testInfo, "pages_picker_numbered");
+  test("the keycaps hide while the picker holds focus", async ({ page }) => {
+    await serve(page, "pages_picker_numbered");
     const key = page.locator(".pg__key").first();
     await page.locator(".pk__summary").focus();
     await expect(key).toBeHidden();
@@ -227,10 +199,9 @@ test.describe("pages layout", () => {
 
   test("an arrow with focus on a rail link turns the page", async ({
     page,
-  }, testInfo) => {
-    skipWithoutScript(testInfo);
+  }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    const requested = await serve(page, testInfo, "pages_rail");
+    const requested = await serve(page, "pages_rail");
     await page.locator(".cv-toc__link").first().focus();
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => requested).toEqual(["P_003"]);
@@ -240,9 +211,8 @@ test.describe("pages layout", () => {
 for (const name of ["middle_member", "pages_off"]) {
   test(`${name}: the keycaps show only while the reader holds focus`, async ({
     page,
-  }, testInfo) => {
-    skipWithoutScript(testInfo);
-    await serve(page, testInfo, name);
+  }) => {
+    await serve(page, name);
     expect(
       await page.evaluate(() => matchMedia("(pointer: fine)").matches),
       "the keycaps are for a fine pointer",

@@ -1,7 +1,7 @@
 {
   "name": "cpe-web-e2e-tests",
   "version": "1.0.0",
-  "description": "End-to-end, accessibility and no-JavaScript tests for the Configurable Presentation Environment",
+  "description": "End-to-end and accessibility tests for the Configurable Presentation Environment",
   "private": true,
   "scripts": {},
   "keywords": [],

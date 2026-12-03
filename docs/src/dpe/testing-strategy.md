@@ -55,9 +55,9 @@ CPE has a suite of its own, `areas/access/cpe/web-e2e-tests/`, on Incunabula:
 - **Server**: the suite starts `access-server` from the repository root with `CPE_BASE=/cpe` on port 4102, so the
   committed data of project 0803 is served; it is ready once `/cpe/incunabula/` answers, since CPE answers 503
   until it has activated. Every request to another origin is aborted, so the IIIF host's images never load.
-- **Passes**: every journey runs twice, in `chromium-js` and in `chromium-nojs` (`javaScriptEnabled: false`); the
-  axe spec runs in the JavaScript pass only.
-- **Runner**: `just test-e2e-cpe` (both passes) and `just test-a11y-cpe` (axe only), which build the release server
+- **JavaScript on**: every journey runs with JavaScript enabled and asserts the outcome of its action; there is no
+  JavaScript-disabled project.
+- **Runner**: `just test-e2e-cpe` (the whole suite) and `just test-a11y-cpe` (axe only), which build the release server
   with Bazel and pass its path in `ACCESS_SERVER_BIN`
 - **Scope**: the overview and the not-found pages, the book list's sort order and views, the reader's paging and
   history, the border strips, the narrative pages, and axe (WCAG 2.1 AA) on one page of each kind

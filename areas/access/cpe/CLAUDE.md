@@ -54,8 +54,8 @@ in both places.
 
 - **While iterating**: `bazel test //areas/access/cpe/...`, or one crate's package.
 - **`just validate-cpe`**: after changing a project folder, its shipped inputs or its stand-in.
-- **`just test-e2e-cpe`**: the Playwright suite in `web-e2e-tests/`, on Incunabula, with and without JavaScript, axe
-  included, against a release build (several minutes the first time). `just test-a11y-cpe` runs axe alone;
+- **`just test-e2e-cpe`**: the Playwright suite in `web-e2e-tests/`, on Incunabula, axe included,
+  against a release build (several minutes the first time). `just test-a11y-cpe` runs axe alone;
   `a11y-cpe.yml` runs the suite in CI. It aborts requests to other origins and runs with reduced motion. Incunabula has
   no facet panel and no search bar, so those components are covered by snapshots only.
 - **`just lint-e2e`**: Biome over the suite and over `public/cpe.js`.

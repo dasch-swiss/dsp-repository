@@ -101,7 +101,7 @@ Two SQLite databases on a volume, `identity.sqlite` and `editor.sqlite`, `rusqli
 
 ## Rendering and requests, in one paragraph
 
-Server-rendered HTML with Maud, served by Axum, Datastar for enhancement on top of forms that work without it (ADR-0004). Paths are root-mounted on the editor's own hostname. Every write shares its URL with the `GET` that renders its form and answers two ways, a redirect on the plain path and the changed region as `text/html` on the enhanced one. Three layers wrap the app: the security headers outermost, then CSRF, then OTel, with a request body limit on the traced routes, and `/healthz` and the telemetry beacon are declared after the OTel layers on purpose, so they stay untraced ([Routing](./routing.md), [Rendering](./rendering.md), [Observability](./observability.md)).
+Server-rendered HTML with Maud, served by Axum, Datastar driving the section form, the entity form and the review surface (ADR-0004). Paths are root-mounted on the editor's own hostname. Every write shares its URL with the `GET` that renders its form; a Datastar-driven write answers Datastar's request only, with the changed region as `text/html`, and a post without the `Datastar-Request` header is sent back to the page's `GET` with nothing applied. Three layers wrap the app: the security headers outermost, then CSRF, then OTel, with a request body limit on the traced routes, and `/healthz` and the telemetry beacon are declared after the OTel layers on purpose, so they stay untraced ([Routing](./routing.md), [Rendering](./rendering.md), [Observability](./observability.md)).
 
 ## Decisions
 

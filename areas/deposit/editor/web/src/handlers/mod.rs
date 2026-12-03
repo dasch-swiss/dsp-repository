@@ -1,8 +1,10 @@
 //! The editor's handlers. Only these modules use axum; the views in `pages/`, `form/` and
 //! `entity/` do not.
 
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::extract::FromRequestParts;
+use axum::http::request::Parts;
+use axum::http::{StatusCode, Uri};
+use axum::response::{IntoResponse, Redirect, Response};
 use editor_core::agents::AgentScope;
 use editor_core::draft::ProjectDraft;
 use editor_core::form::{registry, Shape};
@@ -22,24 +24,49 @@ pub(crate) mod sections;
 ///
 /// Presence is the whole test: the bundle sends the literal `true`, and a
 /// request that carries the name at all came from it. A hand-built request can
-/// set it too, which changes nothing that matters — both renderings are the same
-/// data, and neither is a permission.
+/// set it too, which changes nothing that matters: it is not a permission, only
+/// a statement of which answer the client can process.
 pub(crate) const DATASTAR_REQUEST: &str = "datastar-request";
 
-/// Whether this request came from the Datastar bundle.
-pub(crate) fn is_enhanced(headers: &HeaderMap) -> bool {
-    headers.contains_key(DATASTAR_REQUEST)
+/// A write sent by the Datastar bundle: the editor's forms answer only Datastar's request
+/// (ADR-0004), so every form write handler takes this extractor.
+///
+/// A `POST` without [`DATASTAR_REQUEST`] (a click before the bundle loaded, or a hand-built
+/// request) is refused here, once, before the handler runs: nothing is applied, and the answer is a
+/// `303` to the page's plain `GET` ([`page_of`]), which renders the form as stored. A handler that
+/// takes it is never reached by a plain form post, so it renders each outcome one way only.
+pub(crate) struct Enhanced;
+
+impl<S: Send + Sync> FromRequestParts<S> for Enhanced {
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        if parts.headers.contains_key(DATASTAR_REQUEST) {
+            return Ok(Self);
+        }
+        tracing::info!("refused a form write not sent by Datastar; nothing was applied");
+        Err(Redirect::to(&page_of(&parts.uri)).into_response())
+    }
 }
 
-/// The enhanced path's answer to a write whose result is another page, where the plain path
-/// answers `303`: Datastar processes a body only on a 200, and runs a `text/javascript` one as a
-/// script, once per response.
+/// The page a form write belongs to: the write's own path, which every form write shares with
+/// the `GET` that renders it, cut before `/fields/` for a row action. The query rides along.
+fn page_of(uri: &Uri) -> String {
+    let path = uri.path();
+    let path = path.find("/fields/").map_or(path, |at| &path[..at]);
+    match uri.query() {
+        Some(query) => format!("{path}?{query}"),
+        None => path.to_string(),
+    }
+}
+
+/// The answer to a write whose result is another page: Datastar processes a body only on a 200,
+/// and runs a `text/javascript` one as a script, once per response.
 pub(crate) fn navigate(url: &str) -> axum::response::Response {
-    use axum::response::IntoResponse;
     // A JSON string is a JavaScript string literal, so the URL cannot end the expression.
     let target = serde_json::to_string(url).unwrap_or_default();
     (
-        axum::http::StatusCode::OK,
+        StatusCode::OK,
         [(axum::http::header::CONTENT_TYPE, "text/javascript")],
         format!("window.location.assign({target})"),
     )
@@ -146,4 +173,142 @@ pub(crate) fn agent_search_response(
     let query = if forged { "" } else { query.unwrap_or_default() };
     let results = agent_results(unique, query, agents, &exclude, propose);
     (StatusCode::OK, axum::response::Html(results.into_string())).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_plain_write_is_sent_back_to_the_page_it_belongs_to() {
+        let page = |uri: &str| page_of(&uri.parse::<Uri>().expect("a uri"));
+        assert_eq!(page("/review/0801"), "/review/0801");
+        assert_eq!(page("/projects/0801/sections/dataset"), "/projects/0801/sections/dataset");
+        assert_eq!(
+            page("/projects/0801/sections/dataset/fields/keywords/add"),
+            "/projects/0801/sections/dataset"
+        );
+        assert_eq!(
+            page("/projects/0801/entities/person-1/fields/sameAs/r0/remove"),
+            "/projects/0801/entities/person-1"
+        );
+        assert_eq!(
+            page("/projects/0801/entities/person-1?section=contributors"),
+            "/projects/0801/entities/person-1?section=contributors"
+        );
+    }
+
+    /// Walks the real route table, so a `POST` route added without [`Enhanced`] is caught: every
+    /// route either serves no `POST` (405), is one of the plain-post forms, or refuses a post
+    /// without [`DATASTAR_REQUEST`] with a `303` to its page and nothing stored.
+    #[tokio::test]
+    async fn every_datastar_write_refuses_a_plain_post_and_stores_nothing() {
+        use chrono::Utc;
+        use editor_core::records::{Submission, SubmissionState};
+        use editor_core::repository::{DraftRepository, EntityProposalRepository, SubmissionRepository};
+        use editor_ports::Role;
+        use tower::ServiceExt;
+        use uuid::Uuid;
+
+        use crate::fixtures::{a_session, a_user, location, post, test_app, test_state, with_cookie, SESSION};
+
+        // Plain `<form method="post">` forms, which answer a post without the header by design;
+        // posting them here would create or remove a project.
+        const PLAIN_POSTS: [&str; 3] = [
+            "/projects/new",
+            "/projects/{shortcode}/remove",
+            "/approved/{id}/discard",
+        ];
+        const DATASTAR_WRITES: [&str; 7] = [
+            "/projects/{shortcode}/sections/{section}",
+            "/projects/{shortcode}/sections/{section}/fields/{field}/add",
+            "/projects/{shortcode}/sections/{section}/fields/{field}/{key}/remove",
+            "/projects/{shortcode}/entities/{proposal}",
+            "/projects/{shortcode}/entities/{proposal}/fields/{field}/add",
+            "/projects/{shortcode}/entities/{proposal}/fields/{field}/{key}/remove",
+            "/review/{shortcode}",
+        ];
+
+        let (state, _) = test_state("plain-post-every-route").await;
+        let app = test_app(&state);
+        let depositor = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let depositor_session = a_session(&state, depositor.id).await;
+        let mut propose = post("/projects/0801d/sections/overview", "intent=propose-person");
+        propose
+            .headers_mut()
+            .insert(DATASTAR_REQUEST, "true".parse().expect("a header value"));
+        app.clone()
+            .oneshot(with_cookie(propose, SESSION, &depositor_session))
+            .await
+            .expect("the request should complete");
+        let proposal = EntityProposalRepository::list_for_shortcode(&*state.editor, "0801d")
+            .await
+            .expect("read")
+            .into_iter()
+            .next()
+            .expect("a proposal")
+            .entity_id;
+        SubmissionRepository::create(
+            &*state.editor,
+            &Submission {
+                id: Uuid::new_v4(),
+                shortcode: "0801d".to_string(),
+                payload: "{}".to_string(),
+                state: SubmissionState::Submitted,
+                submitted_by: Some(depositor.id),
+                submitted_at: Utc::now(),
+                reviewed_by: None,
+                reviewed_at: None,
+                reviewer_note: None,
+                review_state: None,
+            },
+        )
+        .await
+        .expect("the submission should store");
+        // RDU passes both `Authenticated` and `Rdu`, so every write reaches `Enhanced`.
+        let rdu = a_user(&state, "rdu@example.test", "A Reviewer", Role::Rdu, &[]).await;
+        let session = a_session(&state, rdu.id).await;
+
+        let snapshot = || async {
+            format!(
+                "{:?} {:?} {:?}",
+                DraftRepository::find(&*state.editor, "0801d").await.expect("read"),
+                EntityProposalRepository::list_for_shortcode(&*state.editor, "0801d")
+                    .await
+                    .expect("read"),
+                SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
+                    .await
+                    .expect("read"),
+            )
+        };
+        let before = snapshot().await;
+
+        let mut refused = Vec::new();
+        for (template, _) in crate::routes::routes() {
+            if PLAIN_POSTS.contains(&template) {
+                continue;
+            }
+            let uri = template
+                .replace("{shortcode}", "0801d")
+                .replace("{section}", "overview")
+                .replace("{proposal}", &proposal)
+                .replace("{field}", "givenNames")
+                .replace("{key}", "r0")
+                .replace("{id}", &Uuid::nil().to_string());
+            let response = app
+                .clone()
+                .oneshot(with_cookie(post(&uri, "intent=save"), SESSION, &session))
+                .await
+                .expect("the request should complete");
+            if response.status() == StatusCode::METHOD_NOT_ALLOWED {
+                continue;
+            }
+            assert_eq!(response.status(), StatusCode::SEE_OTHER, "{template}");
+            let page = uri.find("/fields/").map_or(uri.as_str(), |at| &uri[..at]);
+            assert_eq!(location(&response).as_deref(), Some(page), "{template}");
+            refused.push(template);
+        }
+        assert_eq!(refused, DATASTAR_WRITES);
+        assert_eq!(snapshot().await, before, "nothing was stored");
+    }
 }

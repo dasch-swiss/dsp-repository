@@ -8,10 +8,10 @@
 //!
 //! Four things fail quietly if changed:
 //!
-//! - **One `POST` URL, three intents.** Claim, save and accept-all all post to
-//!   `/review/{shortcode}`, discriminated by the `intent` pair the submit control carries. A second
-//!   write URL would need a `GET` of its own, or a refused write would strand a reviewer on a bare
-//!   405.
+//! - **One `POST` URL for every intent.** Claim (`open` from the queue), save and accept-all post
+//!   to `/review/{shortcode}`, discriminated by the `intent` pair the submit control carries. A
+//!   second write URL would need a `GET` of its own, or a refused write would strand a reviewer on
+//!   a bare 405.
 //! - **The submitted payload is never rewritten.** A reviewer's substitution goes to
 //!   `review_state`; overwriting `payload` would destroy the depositor's own value, which is the
 //!   one thing the absence of a second approver makes it necessary to keep.
@@ -19,14 +19,15 @@
 //!   draft (`editor_core::review::decisions`). That is what makes a reviewer's edit obey the same
 //!   trimming, newline and placeholder rules a depositor's does — rules whose whole purpose is that
 //!   an untouched value writes no bytes.
-//! - **The enhanced path answers 200 even when it refuses**, and the plain path redirects after a
-//!   write. Same two rules as the project form, for the same two reasons.
+//! - **A write answers Datastar's request only, with 200 even when it refuses.** Same rule as the
+//!   project form, for the same reason: [`Enhanced`] answers a plain form post before the handler
+//!   runs, and Datastar processes a response body only on a 200.
 
 use std::collections::{HashMap, HashSet};
 
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::Form;
 use chrono::{DateTime, Utc};
 use editor_core::agents::AgentScope;
@@ -47,7 +48,7 @@ use uuid::Uuid;
 use crate::form::INTENT;
 use crate::handlers::auth::{Account, Rdu};
 use crate::handlers::sections::proposal_fault_message;
-use crate::handlers::{is_enhanced, storage_error, StorageSurface};
+use crate::handlers::{navigate, storage_error, Enhanced, StorageSurface};
 use crate::pages::review as page;
 use crate::shell::EditorState;
 
@@ -279,7 +280,7 @@ pub(crate) async fn act(
     State(state): State<EditorState>,
     Rdu(mut user): Rdu,
     Path(shortcode): Path<String>,
-    headers: HeaderMap,
+    _: Enhanced,
     // Last, because it consumes the body. A pair list rather than a struct, for
     // the reason `editor_core::form` gives: `serde_urlencoded` errors on a
     // repeated key and cannot deserialize a struct holding a `Vec`.
@@ -288,14 +289,6 @@ pub(crate) async fn act(
     let span = tracing::Span::current();
     span.record("auth.actor", tracing::field::display(user.id));
     span.record("project.shortcode", tracing::field::display(&shortcode));
-
-    let mut context = match context(&state, &user, &shortcode).await {
-        Ok(context) => context,
-        Err(response) => {
-            span.record("review.outcome", "refused");
-            return response;
-        }
-    };
 
     let body = FormBody::from_pairs(pairs);
     // Carried in the body rather than re-derived: the form knows which view it
@@ -308,6 +301,21 @@ pub(crate) async fn act(
     };
     let intent = body.get(INTENT).unwrap_or(page::SAVE);
     span.record("review.intent", tracing::field::display(intent));
+    // The queue's control has no region to patch, so `open` answers with the
+    // review page whatever happened: a refusal answered as a region would be
+    // dropped there, and the review page shows the real state.
+    let review_page = format!("/review/{shortcode}");
+
+    let mut context = match context(&state, &user, &shortcode).await {
+        Ok(context) => context,
+        Err(response) => {
+            span.record("review.outcome", "refused");
+            if intent == page::OPEN {
+                return navigate(&review_page);
+            }
+            return response;
+        }
+    };
 
     // Persisted before either branch below, for the same reason the field decisions are read from
     // the body rather than from storage: `ReviewRoundRepository::approve`'s own transaction reads
@@ -315,13 +323,14 @@ pub(crate) async fn act(
     // request has to already be there by the time that runs — unlike a field decision, which
     // `approved_record` reads from `context.state` in memory and needs no such write. Claiming
     // decides nothing, for either vocabulary.
-    if intent != page::CLAIM {
+    let claiming = matches!(intent, page::CLAIM | page::OPEN);
+    if !claiming {
         if let Err(error) =
             apply_entity_decisions(&state, &mut context.entity_proposals, &body, user.id, Utc::now()).await
         {
             span.record("review.outcome", "store_failed");
             tracing::error!(error = %error, "an entity proposal decision could not be recorded");
-            return refused(&state, &user, &context, filter, headers, SAVE_REFUSED_STORAGE);
+            return refused(&context, filter, SAVE_REFUSED_STORAGE);
         }
     }
 
@@ -331,12 +340,12 @@ pub(crate) async fn act(
     // decided a row and went straight to Approve without saving first.
     if matches!(intent, page::APPROVE | page::REQUEST_CHANGES | page::REJECT) {
         context.state = decisions(&body, &context.rows, &context.submitted, false, context.published.is_some());
-        return finish(&state, &mut user, &context, &body, filter, headers, intent).await;
+        return finish(&state, &mut user, &context, &body, filter, intent).await;
     }
 
     let now = Utc::now();
     let mut submission = context.submission.clone();
-    let notice = if intent == page::CLAIM {
+    let notice = if claiming {
         page::Notice::Claimed
     } else {
         let accept_all = intent == page::ACCEPT_ALL;
@@ -353,7 +362,7 @@ pub(crate) async fn act(
             Err(error) => {
                 span.record("review.outcome", "serialize_failed");
                 tracing::error!(error = %error, "review decisions could not be serialized");
-                return refused(&state, &user, &context, filter, headers, SAVE_REFUSED_STORAGE);
+                return refused(&context, filter, SAVE_REFUSED_STORAGE);
             }
         };
         // The note as typed, kept on the pending submission. It is the *working*
@@ -392,7 +401,10 @@ pub(crate) async fn act(
             context.submission = submission;
             context.reviewer_name = Some(user.actor.display_name.clone());
             context.held_by_viewer = true;
-            saved(&context, filter, headers, notice)
+            if intent == page::OPEN {
+                return navigate(&review_page);
+            }
+            saved(&context, filter, notice)
         }
         // The submission went while this page was open — withdrawn, or finished
         // by another reviewer. Reported rather than retried: there is nothing
@@ -400,12 +412,18 @@ pub(crate) async fn act(
         // deliberately removed.
         Err(RepositoryError::NotFound { .. }) => {
             span.record("review.outcome", "gone");
-            refused(&state, &user, &context, filter, headers, SAVE_REFUSED_GONE)
+            if intent == page::OPEN {
+                return navigate(&review_page);
+            }
+            refused(&context, filter, SAVE_REFUSED_GONE)
         }
         Err(error) => {
             span.record("review.outcome", "store_failed");
             tracing::error!(error = %error, "could not record a review decision");
-            refused(&state, &user, &context, filter, headers, SAVE_REFUSED_STORAGE)
+            if intent == page::OPEN {
+                return navigate(&review_page);
+            }
+            refused(&context, filter, SAVE_REFUSED_STORAGE)
         }
     }
 }
@@ -423,7 +441,6 @@ async fn finish(
     context: &Context<'_>,
     body: &FormBody,
     filter: page::Filter,
-    headers: HeaderMap,
     intent: &str,
 ) -> Response {
     let span = tracing::Span::current();
@@ -432,7 +449,7 @@ async fn finish(
     if body.get(page::CONFIRMED).is_none() {
         span.record("review.outcome", "confirming");
         let prompt = Prompt { intent, note: working_note(context, body), refusal: None };
-        return asking(state, user, context, filter, headers, prompt);
+        return asking(context, filter, prompt);
     }
 
     let note = working_note(context, body);
@@ -449,7 +466,7 @@ async fn finish(
         // like the button did nothing, which is the one reading that leaves a
         // reviewer with no next step.
         let prompt = Prompt { intent, note, refusal: Some(NOTE_REQUIRED) };
-        return asking(state, user, context, filter, headers, prompt);
+        return asking(context, filter, prompt);
     }
 
     if outcome == ReviewOutcome::Approved {
@@ -513,7 +530,7 @@ async fn finish(
                     format!("{APPROVE_REFUSED_UNPUBLISHABLE} {error}")
                 }
             };
-            return refused(state, user, context, filter, headers, &message);
+            return refused(context, filter, &message);
         }
     }
 
@@ -533,7 +550,7 @@ async fn finish(
             Err(error) => {
                 span.record("review.outcome", "serialize_failed");
                 tracing::error!(error = %error, "review decisions could not be serialized");
-                return refused(state, user, context, filter, headers, SAVE_REFUSED_STORAGE);
+                return refused(context, filter, SAVE_REFUSED_STORAGE);
             }
         },
         actor: Some(user.id),
@@ -544,14 +561,14 @@ async fn finish(
         ReviewOutcome::Approved => {
             let Some(record) = approved_record(context, user, round.at) else {
                 span.record("review.outcome", "serialize_failed");
-                return refused(state, user, context, filter, headers, FINISH_REFUSED_UNWRITABLE);
+                return refused(context, filter, FINISH_REFUSED_UNWRITABLE);
             };
             ReviewRoundRepository::approve(&*state.editor, context.submission.id, &record, &round).await
         }
         ReviewOutcome::ChangesRequested => {
             let Some(draft) = returned_draft(context, user, round.at) else {
                 span.record("review.outcome", "serialize_failed");
-                return refused(state, user, context, filter, headers, FINISH_REFUSED_UNWRITABLE);
+                return refused(context, filter, FINISH_REFUSED_UNWRITABLE);
             };
             ReviewRoundRepository::request_changes(&*state.editor, context.submission.id, &draft, &round).await
         }
@@ -583,12 +600,12 @@ async fn finish(
         Ok(Transition::AlreadyReviewed) => {
             span.record("review.outcome", "already_reviewed");
             tracing::info!("refused a review round on a submission somebody else had finished");
-            refused(state, user, context, filter, headers, SAVE_REFUSED_GONE)
+            refused(context, filter, SAVE_REFUSED_GONE)
         }
         Err(error) => {
             span.record("review.outcome", "store_failed");
             tracing::error!(error = %error, "could not record a review round");
-            refused(state, user, context, filter, headers, FINISH_REFUSED_STORAGE)
+            refused(context, filter, FINISH_REFUSED_STORAGE)
         }
     }
 }
@@ -663,24 +680,13 @@ struct Prompt<'a> {
 }
 
 /// The confirmation step for a terminating action.
-fn asking(
-    state: &EditorState,
-    user: &Account,
-    context: &Context<'_>,
-    filter: page::Filter,
-    headers: HeaderMap,
-    prompt: Prompt<'_>,
-) -> Response {
+fn asking(context: &Context<'_>, filter: page::Filter, prompt: Prompt<'_>) -> Response {
     let rows = review_rows(context);
     let entity_rows = entity_rows(context);
     let mut view = view(context, &rows, &entity_rows, filter, prompt.refusal.map(page::Notice::Refused));
     view.confirming = Some(prompt.intent);
     view.note = prompt.note;
-    if is_enhanced(&headers) {
-        return (StatusCode::OK, axum::response::Html(page::region(&view).into_string())).into_response();
-    }
-    let title = page_title(context);
-    crate::shell::render(state, &title, StatusCode::OK, Some(user), page::page(&view))
+    (StatusCode::OK, axum::response::Html(page::region(&view).into_string())).into_response()
 }
 
 /// The round is over, so there is no submission left to diff.
@@ -690,8 +696,8 @@ fn finished(state: &EditorState, user: &Account, context: &Context<'_>, outcome:
         ReviewOutcome::ChangesRequested => page::Finished::ChangesRequested,
         ReviewOutcome::Rejected | ReviewOutcome::Withdrawn => page::Finished::Rejected,
     };
-    // The same body on both paths, and a full document on the enhanced one
-    // too: the region this surface patches is the diff, and there is no diff
+    // A full document, also as a write's answer: the region this surface patches is the diff,
+    // and there is no diff
     // any more. Datastar matches a patch by `id`, so a body with no
     // `review-surface` in it patches nothing — a full page replaces it.
     crate::shell::render(
@@ -900,35 +906,17 @@ async fn apply_entity_decisions(
     Ok(())
 }
 
-/// A stored decision: a redirect on the plain path, the patched region on the
-/// enhanced one.
-fn saved(context: &Context<'_>, filter: page::Filter, headers: HeaderMap, notice: page::Notice<'_>) -> Response {
-    if !is_enhanced(&headers) {
-        // POST-redirect-GET: a `POST` left in the history re-posts on refresh,
-        // and the reloaded `GET` reads what was just written. The filter rides
-        // along, or the redirect is where the reviewer's view silently changes.
-        return Redirect::to(&format!("/review/{}{}", context.shortcode, filter.query())).into_response();
-    }
+/// A stored decision: the region with `notice`.
+fn saved(context: &Context<'_>, filter: page::Filter, notice: page::Notice<'_>) -> Response {
     region(context, filter, Some(notice))
 }
 
 /// A refused write, re-rendered with what was typed still in place.
-fn refused(
-    state: &EditorState,
-    user: &Account,
-    context: &Context<'_>,
-    filter: page::Filter,
-    headers: HeaderMap,
-    message: &str,
-) -> Response {
-    let notice = Some(page::Notice::Refused(message));
-    if is_enhanced(&headers) {
-        return region(context, filter, notice);
-    }
-    render_page(state, user, context, filter, notice)
+fn refused(context: &Context<'_>, filter: page::Filter, message: &str) -> Response {
+    region(context, filter, Some(page::Notice::Refused(message)))
 }
 
-/// The region the enhanced path patches.
+/// The region a write's answer patches.
 ///
 /// 200 always: Datastar processes a response body only on a 200, so a status
 /// carrying the refusal would lose the message it is carrying. The outcome is
@@ -1201,6 +1189,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_write_without_the_datastar_header_applies_nothing_and_returns_to_the_review() {
+        let (state, _) = test_state("review-plain-post").await;
+        let (_, session) = a_reviewer(&state, "rdu@x.test", "An RDU Member").await;
+        let submission = a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
+        let app = test_app(&state);
+
+        let response = as_session(
+            &app,
+            post("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            &session,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(location(&response).as_deref(), Some("/review/0801d"));
+        assert!(
+            SubmissionRepository::find(&*state.editor, submission.id)
+                .await
+                .unwrap()
+                .is_some(),
+            "the submission is still waiting"
+        );
+        let rounds = ReviewRoundRepository::list_for_shortcode(&*state.editor, "0801d")
+            .await
+            .expect("read");
+        assert!(rounds.is_empty(), "no round was recorded: {rounds:?}");
+    }
+
+    #[tokio::test]
     async fn the_page_after_a_decision_shows_the_queue_as_it_now_stands() {
         // The count is read before the write: without a refresh the page would still say two wait.
         let (state, _) = test_state("review-header-count").await;
@@ -1212,7 +1228,7 @@ mod tests {
         let body = body_string(
             as_session(
                 &app,
-                post("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+                enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
                 &session,
             )
             .await,
@@ -1236,7 +1252,7 @@ mod tests {
         let body = body_string(
             as_session(
                 &app,
-                post("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+                enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
                 &session,
             )
             .await,
@@ -1264,7 +1280,7 @@ mod tests {
         // The substitute posts under the field's own name, exactly as the
         // depositor's form posts it.
         let body = format!("{}&name=RDU%27s+title", finishing(page::APPROVE, &[("name", "accept")], ""));
-        as_session(&app, post("/review/0801d", &body), &session).await;
+        as_session(&app, enhanced("/review/0801d", &body), &session).await;
 
         let record = the_record(&state, "0801d").await;
         assert!(record.payload.contains("RDU's title"), "{}", record.payload);
@@ -1291,7 +1307,7 @@ mod tests {
 
         as_session(
             &app,
-            post("/review/0801d", &finishing(page::APPROVE, &[("name", "revert")], "")),
+            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "revert")], "")),
             &session,
         )
         .await;
@@ -1320,7 +1336,7 @@ mod tests {
 
         as_session(
             &app,
-            post("/review/0801d", &finishing(page::APPROVE, &[("provenance", "revert")], "")),
+            enhanced("/review/0801d", &finishing(page::APPROVE, &[("provenance", "revert")], "")),
             &session,
         )
         .await;
@@ -1348,7 +1364,7 @@ mod tests {
         // One decided, one not.
         let response = as_session(
             &app,
-            post("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
             &session,
         )
         .await;
@@ -1383,7 +1399,7 @@ mod tests {
 
         as_session(
             &app,
-            post("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
             &session,
         )
         .await;
@@ -1405,7 +1421,7 @@ mod tests {
         let body = body_string(
             as_session(
                 &app,
-                post(
+                enhanced(
                     "/review/0801d",
                     &finishing(page::REQUEST_CHANGES, &[("name", "accept")], "Add a German description"),
                 ),
@@ -1458,7 +1474,7 @@ mod tests {
         let body = body_string(
             as_session(
                 &app,
-                post(
+                enhanced(
                     "/review/0801d",
                     &finishing(page::REJECT, &[], "Out of scope for this repository"),
                 ),
@@ -1498,7 +1514,7 @@ mod tests {
 
         for note in ["", "   "] {
             let body = format!("intent={}&{}=1&{}={note}", page::REJECT, page::CONFIRMED, page::NOTE);
-            let response = as_session(&app, post("/review/0801d", &body), &session).await;
+            let response = as_session(&app, enhanced("/review/0801d", &body), &session).await;
             let rendered = body_string(response).await;
             assert!(rendered.contains("only thing the depositor will see"), "{rendered}");
             assert!(
@@ -1526,7 +1542,7 @@ mod tests {
         let app = test_app(&state);
 
         let body = format!("intent={}&{}=1", page::REQUEST_CHANGES, page::CONFIRMED);
-        as_session(&app, post("/review/0801d", &body), &session).await;
+        as_session(&app, enhanced("/review/0801d", &body), &session).await;
 
         assert!(SubmissionRepository::find(&*state.editor, submission.id)
             .await
@@ -1553,9 +1569,9 @@ mod tests {
         // Open the reject prompt and type a reason, then decline: "Not now"
         // carries no intent, so it posts as a save.
         let typed = format!("intent={}&{}=Out+of+scope", page::REJECT, page::NOTE);
-        as_session(&app, post("/review/0801d", &typed), &session).await;
+        as_session(&app, enhanced("/review/0801d", &typed), &session).await;
         let declined = format!("{}=Out+of+scope", page::NOTE);
-        as_session(&app, post("/review/0801d", &declined), &session).await;
+        as_session(&app, enhanced("/review/0801d", &declined), &session).await;
 
         let stored = SubmissionRepository::find(&*state.editor, submission.id)
             .await
@@ -1564,9 +1580,10 @@ mod tests {
         assert_eq!(stored.reviewer_note.as_deref(), Some("Out of scope"));
 
         // Re-opening the prompt shows it back.
-        let reopened =
-            body_string(as_session(&app, post("/review/0801d", &format!("intent={}", page::REJECT)), &session).await)
-                .await;
+        let reopened = body_string(
+            as_session(&app, enhanced("/review/0801d", &format!("intent={}", page::REJECT)), &session).await,
+        )
+        .await;
         assert!(reopened.contains("Out of scope"), "{reopened}");
     }
 
@@ -1580,12 +1597,17 @@ mod tests {
         let submission = a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
         let app = test_app(&state);
         let typed = format!("intent={}&{}=Out+of+scope", page::REJECT, page::NOTE);
-        as_session(&app, post("/review/0801d", &typed), &session).await;
-        as_session(&app, post("/review/0801d", &format!("{}=Out+of+scope", page::NOTE)), &session).await;
+        as_session(&app, enhanced("/review/0801d", &typed), &session).await;
+        as_session(
+            &app,
+            enhanced("/review/0801d", &format!("{}=Out+of+scope", page::NOTE)),
+            &session,
+        )
+        .await;
 
         // A save carrying decisions and no note at all.
         let body = format!("intent={}&{}.name=accept", page::SAVE, DECISION_PREFIX);
-        as_session(&app, post("/review/0801d", &body), &session).await;
+        as_session(&app, enhanced("/review/0801d", &body), &session).await;
 
         let stored = SubmissionRepository::find(&*state.editor, submission.id)
             .await
@@ -1605,11 +1627,11 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
         let app = test_app(&state);
         let stored_note = format!("{}=Out+of+scope", page::NOTE);
-        as_session(&app, post("/review/0801d", &stored_note), &session).await;
+        as_session(&app, enhanced("/review/0801d", &stored_note), &session).await;
 
         // Confirming with no note in the body at all.
         let body = format!("intent={}&{}=1", page::REJECT, page::CONFIRMED);
-        as_session(&app, post("/review/0801d", &body), &session).await;
+        as_session(&app, enhanced("/review/0801d", &body), &session).await;
 
         assert_eq!(the_round(&state, "0801d").await.note.as_deref(), Some("Out of scope"));
     }
@@ -1630,7 +1652,8 @@ mod tests {
             (page::REJECT, "Yes, reject"),
         ] {
             let body =
-                body_string(as_session(&app, post("/review/0801d", &format!("intent={intent}")), &session).await).await;
+                body_string(as_session(&app, enhanced("/review/0801d", &format!("intent={intent}")), &session).await)
+                    .await;
             assert!(body.contains(expected), "{intent}: {body}");
             assert!(
                 SubmissionRepository::find(&*state.editor, submission.id)
@@ -1661,7 +1684,7 @@ mod tests {
             // The first reviewer approves.
             as_session(
                 &app,
-                post("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+                enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
                 &session,
             )
             .await;
@@ -1669,7 +1692,7 @@ mod tests {
             // The second acts on a page rendered before that.
             let response = as_session(
                 &app,
-                post("/review/0801d", &finishing(intent, &[("name", "accept")], "Too late")),
+                enhanced("/review/0801d", &finishing(intent, &[("name", "accept")], "Too late")),
                 &session,
             )
             .await;
@@ -1712,7 +1735,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            post("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
             &session,
         )
         .await;
@@ -1748,7 +1771,7 @@ mod tests {
 
         as_session(
             &app,
-            post("/review/0801d", &finishing(page::APPROVE, &[("name", "revert")], "")),
+            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "revert")], "")),
             &session,
         )
         .await;
@@ -1772,7 +1795,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            post("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
             &session,
         )
         .await;
@@ -1799,7 +1822,7 @@ mod tests {
         let app = test_app(&state);
 
         let body = format!("intent=publish&{}=1&{}.name=accept", page::CONFIRMED, DECISION_PREFIX);
-        as_session(&app, post("/review/0801d", &body), &session).await;
+        as_session(&app, enhanced("/review/0801d", &body), &session).await;
 
         let stored = SubmissionRepository::find(&*state.editor, submission.id)
             .await
@@ -2216,9 +2239,8 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "New" })).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, post("/review/0801d", "intent=claim"), &session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        assert_eq!(location(&response).as_deref(), Some("/review/0801d"));
+        let response = as_session(&app, enhanced("/review/0801d", "intent=claim"), &session).await;
+        assert_eq!(response.status(), StatusCode::OK);
 
         let stored = SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
             .await
@@ -2229,6 +2251,65 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn starting_a_review_from_the_queue_claims_it_and_opens_the_review() {
+        // The queue has no region to patch, so its control's answer is the review page itself.
+        let (state, _) = test_state("review-open").await;
+        let (reviewer, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
+        a_submission(&state, "0801d", None, json!({ "name": "New" })).await;
+        let app = test_app(&state);
+
+        let response = as_session(&app, enhanced("/review/0801d", "intent=open"), &session).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["content-type"], "text/javascript");
+        assert_eq!(body_string(response).await, r#"window.location.assign("/review/0801d")"#);
+
+        let stored = SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.state, SubmissionState::InReview);
+        assert_eq!(stored.reviewed_by, Some(reviewer.id));
+    }
+
+    #[tokio::test]
+    async fn a_refused_open_from_the_queue_still_lands_on_the_review_page() {
+        // The queue has no region to patch, so a refusal answered as one would
+        // be dropped and the button would seem to do nothing. The review page
+        // shows the real state instead.
+        let (state, _) = test_state("review-open-gone").await;
+        let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
+        let app = test_app(&state);
+
+        let response = as_session(&app, enhanced("/review/0801d", "intent=open"), &session).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["content-type"], "text/javascript");
+        assert_eq!(body_string(response).await, r#"window.location.assign("/review/0801d")"#);
+    }
+
+    #[tokio::test]
+    async fn an_open_that_could_not_be_stored_still_lands_on_the_review_page() {
+        let db = open_test_db("review-open-fails").await;
+        let sound = state_over(db.editor.clone());
+        let faulty = sound.with_store(std::sync::Arc::new(FaultyStore::new(
+            db.editor.clone(),
+            Faults { submission_update: true, ..Faults::default() },
+        )));
+        let (_, session) = a_reviewer(&sound, "rdu@dasch.swiss", "A Reviewer").await;
+        a_submission(&sound, "0801d", None, json!({ "name": "New" })).await;
+
+        let response = as_session(&test_app(&faulty), enhanced("/review/0801d", "intent=open"), &session).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["content-type"], "text/javascript");
+        assert_eq!(body_string(response).await, r#"window.location.assign("/review/0801d")"#);
+
+        let stored = SubmissionRepository::find_by_shortcode(&*sound.editor, "0801d")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.reviewed_by, None, "nothing was written");
+    }
+
+    #[tokio::test]
     async fn a_second_reviewer_is_told_who_has_it_and_can_take_it_over() {
         let (state, _) = test_state("review-takeover").await;
         let (_, first) = a_reviewer(&state, "one@dasch.swiss", "First Reviewer").await;
@@ -2236,12 +2317,12 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "New" })).await;
         let app = test_app(&state);
 
-        as_session(&app, post("/review/0801d", "intent=claim"), &first).await;
+        as_session(&app, enhanced("/review/0801d", "intent=claim"), &first).await;
         let body = body_string(as_session(&app, get("/review/0801d"), &second).await).await;
         assert!(body.contains("First Reviewer picked this submission up"), "{body}");
         assert!(body.contains("Take over the review"), "{body}");
 
-        as_session(&app, post("/review/0801d", "intent=claim"), &second).await;
+        as_session(&app, enhanced("/review/0801d", "intent=claim"), &second).await;
         let stored = SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
             .await
             .unwrap()
@@ -2265,10 +2346,11 @@ mod tests {
         let (holder, holder_session) = a_reviewer(&sound, "one@dasch.swiss", "First Reviewer").await;
         let (_, session) = a_reviewer(&sound, "two@dasch.swiss", "Second Reviewer").await;
         a_submission(&sound, "0801d", None, json!({ "name": "A new name" })).await;
-        as_session(&test_app(&sound), post("/review/0801d", "intent=claim"), &holder_session).await;
+        as_session(&test_app(&sound), enhanced("/review/0801d", "intent=claim"), &holder_session).await;
 
         let body =
-            body_string(as_session(&test_app(&faulty), post("/review/0801d", "intent=claim"), &session).await).await;
+            body_string(as_session(&test_app(&faulty), enhanced("/review/0801d", "intent=claim"), &session).await)
+                .await;
         assert!(body.contains("could not be saved"), "the refusal is reported: {body}");
         assert!(
             body.contains("First Reviewer picked this submission up"),
@@ -2294,7 +2376,7 @@ mod tests {
         a_submission(&state, "9999", None, json!({ "name": "A brand new project" })).await;
         let app = test_app(&state);
 
-        as_session(&app, post("/review/9999", "intent=save&decision.name=revert"), &session).await;
+        as_session(&app, enhanced("/review/9999", "intent=save&decision.name=revert"), &session).await;
 
         assert_eq!(stored_review_state(&state, "9999").await.decision("name"), None);
     }
@@ -2310,13 +2392,14 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "A new name" })).await;
         let app = test_app(&state);
 
-        as_session(&app, post("/review/0801d", "intent=claim"), &first).await;
+        as_session(&app, enhanced("/review/0801d", "intent=claim"), &first).await;
         let body = body_string(as_session(&app, get("/review/0801d?show=all"), &second).await).await;
         // Two hidden filter inputs: the diff form's and the take-over form's.
         assert_eq!(body.matches(r#"name="show" value="all""#).count(), 2, "{body}");
 
-        let response = as_session(&app, post("/review/0801d", "intent=claim&show=all"), &second).await;
-        assert_eq!(location(&response).as_deref(), Some("/review/0801d?show=all"));
+        let region =
+            body_string(as_session(&app, enhanced("/review/0801d", "intent=claim&show=all"), &second).await).await;
+        assert!(region.contains("Show only changed fields"), "still on every field: {region}");
     }
 
     #[tokio::test]
@@ -2349,11 +2432,11 @@ mod tests {
 
         let response = as_session(
             &app,
-            post("/review/0801d", "intent=save&decision.name=accept&name=A%20new%20name"),
+            enhanced("/review/0801d", "intent=save&decision.name=accept&name=A%20new%20name"),
             &session,
         )
         .await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(response.status(), StatusCode::OK);
 
         let stored = stored_review_state(&state, "0801d").await;
         assert_eq!(stored.decision("name"), Some(Decision::Accept));
@@ -2378,7 +2461,12 @@ mod tests {
         .await;
         let app = test_app(&state);
 
-        as_session(&app, post("/review/0801d", "intent=accept-all&decision.name=revert"), &session).await;
+        as_session(
+            &app,
+            enhanced("/review/0801d", "intent=accept-all&decision.name=revert"),
+            &session,
+        )
+        .await;
 
         let stored = stored_review_state(&state, "0801d").await;
         // An explicit decision is not overwritten: "accept all remaining" means
@@ -2399,7 +2487,7 @@ mod tests {
 
         as_session(
             &app,
-            post(
+            enhanced(
                 "/review/0801d",
                 "intent=save&decision.name=accept&name=A%20reviewer%27s%20wording",
             ),
@@ -2428,11 +2516,8 @@ mod tests {
             "intent=save&decision.shortDescription=accept&shortDescription={}",
             "x".repeat(SHORT_DESCRIPTION_MAX + 50)
         );
-        let saved = as_session(&app, post("/review/0801d", &save), &session).await;
-        let body = match location(&saved) {
-            Some(target) => body_string(as_session(&app, get(&target), &session).await).await,
-            None => body_string(saved).await,
-        };
+        let saved = as_session(&app, enhanced("/review/0801d", &save), &session).await;
+        let body = body_string(saved).await;
 
         let textarea = body
             .split("<textarea")
@@ -2459,7 +2544,7 @@ mod tests {
 
         as_session(
             &app,
-            post("/review/0801d", "intent=save&decision.name=accept&name=%20A%20new%20name%20"),
+            enhanced("/review/0801d", "intent=save&decision.name=accept&name=%20A%20new%20name%20"),
             &session,
         )
         .await;
@@ -2480,7 +2565,7 @@ mod tests {
 
         as_session(
             &app,
-            post("/review/0801d", "intent=save&decision.name=revert&name=Something%20else"),
+            enhanced("/review/0801d", "intent=save&decision.name=revert&name=Something%20else"),
             &session,
         )
         .await;
@@ -2502,7 +2587,7 @@ mod tests {
 
         as_session(
             &app,
-            post(
+            enhanced(
                 "/review/0801d",
                 "intent=save&decision.name=accept&decision.shortDescription=revert",
             ),
@@ -2523,7 +2608,7 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "A new name" })).await;
         let app = test_app(&state);
 
-        as_session(&app, post("/review/0801d", "intent=save&decision.name=approve"), &session).await;
+        as_session(&app, enhanced("/review/0801d", "intent=save&decision.name=approve"), &session).await;
 
         assert_eq!(stored_review_state(&state, "0801d").await.decision("name"), None);
     }
@@ -2532,7 +2617,7 @@ mod tests {
     async fn a_save_comes_back_showing_what_the_reviewer_was_looking_at() {
         // The form carries its own filter. Without it a reviewer on "every
         // field" is silently returned to the changed-only view by their own
-        // save — on the enhanced path without even a navigation to explain it.
+        // save, without even a navigation to explain it.
         let (state, _) = test_state("review-filter").await;
         let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
         a_submission(&state, "0801d", None, json!({ "name": "A new name" })).await;
@@ -2540,14 +2625,6 @@ mod tests {
 
         let all = body_string(as_session(&app, get("/review/0801d?show=all"), &session).await).await;
         assert!(all.contains(r#"name="show" value="all""#), "{all}");
-
-        let plain = as_session(
-            &app,
-            post("/review/0801d", "intent=save&show=all&decision.name=accept"),
-            &session,
-        )
-        .await;
-        assert_eq!(location(&plain).as_deref(), Some("/review/0801d?show=all"));
 
         let region = body_string(
             as_session(
@@ -2562,9 +2639,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_enhanced_path_answers_the_region_rather_than_a_redirect() {
-        // A 303 followed by a full document would hand Datastar an `<html>` to
-        // patch; the enhanced path never navigated, so it needs no redirect.
+    async fn a_save_answers_the_region_rather_than_a_document() {
+        // A full document would hand Datastar an `<html>` to patch; the write never navigated,
+        // so the region is the whole answer.
         let (state, _) = test_state("review-enhanced").await;
         let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
         a_submission(&state, "0801d", None, json!({ "name": "A new name" })).await;
@@ -2618,7 +2695,7 @@ mod tests {
 
         as_session(
             &app,
-            post(
+            enhanced(
                 "/review/0801d",
                 "intent=save&decision.abstract=accept&abstract.en=A%20reviewed%20abstract.",
             ),
@@ -2641,7 +2718,7 @@ mod tests {
         let app = test_app(&state);
 
         let body = format!("intent=save&{}.{}=accept", page::ENTITY_DECISION_PREFIX, proposal.entity_id);
-        as_session(&app, post("/review/0801d", &body), &session).await;
+        as_session(&app, enhanced("/review/0801d", &body), &session).await;
 
         let stored = EntityProposalRepository::find(&*state.editor, proposal.id)
             .await
@@ -2680,7 +2757,7 @@ mod tests {
         let app = test_app(&state);
 
         let body = format!("intent=save&{}.{}=maybe", page::ENTITY_DECISION_PREFIX, proposal.entity_id);
-        as_session(&app, post("/review/0801d", &body), &session).await;
+        as_session(&app, enhanced("/review/0801d", &body), &session).await;
 
         let stored = EntityProposalRepository::find(&*state.editor, proposal.id)
             .await
@@ -2700,7 +2777,7 @@ mod tests {
         let app = test_app(&state);
 
         let body = format!("intent=save&{}.{}=accept", page::ENTITY_DECISION_PREFIX, elsewhere.entity_id);
-        as_session(&app, post("/review/0801d", &body), &session).await;
+        as_session(&app, enhanced("/review/0801d", &body), &session).await;
 
         let stored = EntityProposalRepository::find(&*state.editor, elsewhere.id)
             .await
@@ -2722,7 +2799,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            post("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
             &session,
         )
         .await;
@@ -2754,7 +2831,7 @@ mod tests {
 
             let response = as_session(
                 &app,
-                post(&format!("/review/{shortcode}"), &finishing(intent, &[], "A reason")),
+                enhanced(&format!("/review/{shortcode}"), &finishing(intent, &[], "A reason")),
                 &session,
             )
             .await;
@@ -2789,7 +2866,7 @@ mod tests {
             page::ENTITY_DECISION_PREFIX,
             proposal.entity_id
         );
-        let response = as_session(&app, post("/review/0801d", &reject_body), &session).await;
+        let response = as_session(&app, enhanced("/review/0801d", &reject_body), &session).await;
 
         // The regression test for the trap: the rejection lands as a `decision`, but the proposal's
         // own `status` never moves off `Submitted` outside `ReviewRoundRepository::approve`'s own
@@ -2824,7 +2901,7 @@ mod tests {
             page::ENTITY_DECISION_PREFIX,
             proposal.entity_id
         );
-        as_session(&app, post("/review/0801d", &accept_body), &session).await;
+        as_session(&app, enhanced("/review/0801d", &accept_body), &session).await;
 
         assert_eq!(the_round(&state, "0801d").await.outcome, ReviewOutcome::Approved);
         let accepted = EntityProposalRepository::find(&*state.editor, proposal.id)
@@ -2846,7 +2923,7 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "First approval" })).await;
         as_session(
             &app,
-            post("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
             &session,
         )
         .await;
@@ -2855,7 +2932,7 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "Second approval" })).await;
         as_session(
             &app,
-            post("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
             &session,
         )
         .await;
@@ -2896,7 +2973,7 @@ mod tests {
             page::ENTITY_DECISION_PREFIX,
             proposal.entity_id
         );
-        let body = body_string(as_session(&app, post("/review/0801d", &approve), &session).await).await;
+        let body = body_string(as_session(&app, enhanced("/review/0801d", &approve), &session).await).await;
 
         assert!(body.contains(APPROVE_REFUSED_PROPOSAL), "{body}");
         assert!(body.contains("Ada Lovelace"), "the proposal is named: {body}");
@@ -2919,7 +2996,7 @@ mod tests {
         let body = body_string(
             as_session(
                 &app,
-                post(
+                enhanced(
                     "/review/0801d",
                     &finishing(page::APPROVE, &[("documentationMaterial", "accept")], ""),
                 ),
@@ -2953,7 +3030,7 @@ mod tests {
         let body = body_string(
             as_session(
                 &app,
-                post("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+                enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
                 &session,
             )
             .await,

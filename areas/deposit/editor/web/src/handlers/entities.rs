@@ -13,8 +13,8 @@
 //! invented the pairing, not an assigned-project question a 403 would answer.
 
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::Form;
 use chrono::Utc;
 use editor_core::agents::AgentScope;
@@ -29,15 +29,15 @@ use serde_json::Value;
 use shared_metadata::is_valid_shortcode;
 
 use crate::entity as page;
-use crate::entity::origin::{entity_url, Origin};
+use crate::entity::origin::Origin;
 use crate::form::widgets::apply_picker_intents;
 use crate::form::INTENT;
 use crate::handlers::auth::{Account, Authenticated};
 use crate::handlers::sections::audience_of;
 use crate::handlers::{
-    agent_search_response, is_enhanced, navigate, picker_root, storage_error, SearchParams, StorageSurface,
+    agent_search_response, navigate, picker_root, storage_error, Enhanced, SearchParams, StorageSurface,
 };
-use crate::pages::section::{changed_agent, keeps_posted, FIND_AGENT};
+use crate::pages::section::{changed_agent, keeps_posted};
 use crate::shell::EditorState;
 
 const SAVE_REFUSED_NOT_LIVE: &str = "This proposal is no longer open, so it cannot be changed.";
@@ -124,11 +124,9 @@ async fn context<'a>(
     Ok(Context { proposal, draft, agents, posted: None, origin: None })
 }
 
-/// Whether this `GET` follows a plain-path save, as `sections.rs::ShowParams` does for a section,
-/// and which section it was opened from ([`Origin`]).
+/// Which section the form was opened from ([`Origin`]).
 #[derive(Debug, serde::Deserialize)]
 pub(crate) struct ShowParams {
-    saved: Option<String>,
     section: Option<String>,
     field: Option<String>,
 }
@@ -145,18 +143,7 @@ pub(crate) async fn show(
         Err(response) => return response,
     };
     context.origin = Origin::parse(audience_of(&user), params.section.as_deref(), params.field.as_deref());
-    let notice = params
-        .saved
-        .as_deref()
-        .filter(|saved| *saved == context.proposal.updated_at.to_rfc3339())
-        .map(|_| page::Notice::Saved);
-    render_page(
-        &state,
-        &user,
-        &shortcode,
-        &context,
-        Rendering { notice, ..Rendering::default() },
-    )
+    render_page(&state, &user, &shortcode, &context)
 }
 
 /// The field a search's `for` names, when it is a picker name this proposal's form renders: a
@@ -214,10 +201,10 @@ pub(crate) async fn agent_search(
 }
 
 /// `POST /projects/{shortcode}/entities/{proposal}` — save the proposal, discard it, or re-render
-/// it for an agent picker's find or change.
+/// it with an agent card's search open.
 ///
-/// A choice, an append and a role removal save like any other write; on the enhanced path they
-/// keep the posted body in the answer (see [`Rendering::keep_posted`]).
+/// A choice, an append and a role removal save like any other write, and keep the posted body in
+/// the answer (see [`Rendering::keep_posted`]).
 #[tracing::instrument(
     skip_all,
     fields(
@@ -234,7 +221,7 @@ pub(crate) async fn act(
     State(state): State<EditorState>,
     Authenticated(user): Authenticated,
     Path((shortcode, entity_id)): Path<(String, String)>,
-    headers: HeaderMap,
+    _: Enhanced,
     Form(pairs): Form<Vec<(String, String)>>,
 ) -> Response {
     let span = tracing::Span::current();
@@ -265,18 +252,16 @@ pub(crate) async fn act(
     let intent = match body.get(INTENT) {
         Some(page::DISCARD) => Intent::Discard,
         Some(page::DISCARD_CONFIRM) => Intent::ConfirmDiscard,
-        Some(FIND_AGENT) => Intent::FindAgent,
-        // Opening a card's search is a re-render like a search: a redirect would lose it.
-        Some(value) if changed_agent(value).is_some() => Intent::FindAgent,
+        Some(value) if changed_agent(value).is_some() => Intent::OpenSearch,
         _ => Intent::Save,
     };
     span.record("form.intent", tracing::field::display(intent.as_str()));
-    // A picker's choice, an appended agent and a removed role keep the posted body on the enhanced
-    // path, as the rest of the form may hold a row that is not storable yet.
+    // A picker's choice, an appended agent and a removed role keep the posted body, as the rest of
+    // the form may hold a row that is not storable yet.
     let keep_posted = body.get(INTENT).is_some_and(keeps_posted);
 
     if intent == Intent::Discard || intent == Intent::ConfirmDiscard {
-        return discard(&state, &user, &shortcode, &context, headers, intent).await;
+        return discard(&state, &user, &shortcode, &context, intent).await;
     }
 
     // Re-checked here, not only when the form was rendered and the Save
@@ -285,20 +270,18 @@ pub(crate) async fn act(
     // proposal in the meantime.
     if !context.proposal.is_live() {
         span.record("form.outcome", "not_live");
-        return refused(&state, &user, &shortcode, &context, headers, SAVE_REFUSED_NOT_LIVE);
+        return refused(&shortcode, &context, SAVE_REFUSED_NOT_LIVE);
     }
 
     apply_posted(&mut context.draft, context.proposal.kind, &body);
     let payload = serde_json::to_string(&context.draft).unwrap_or_default();
 
-    // One `Utc::now()`, reused as the marker `saved` redirects with: the marker must carry the
-    // stamp that landed, and a second call would not match it.
     let now = Utc::now();
     match EntityProposalRepository::update_payload(&*state.editor, context.proposal.id, &payload, now).await {
         Ok(()) => {
             span.record(
                 "form.outcome",
-                if intent == Intent::FindAgent {
+                if intent == Intent::OpenSearch {
                     "searched"
                 } else {
                     "saved"
@@ -306,27 +289,22 @@ pub(crate) async fn act(
             );
             tracing::info!("saved an entity proposal");
             context.proposal.updated_at = now;
-            // A search stores the body exactly as a save does, then re-renders it with the query
-            // still in the box: `saved` redirects on the plain path, which would drop it.
-            if intent == Intent::FindAgent {
-                let rendering = Rendering { keep_posted: true, ..Rendering::default() };
-                return if is_enhanced(&headers) {
-                    region(&shortcode, &context, rendering)
-                } else {
-                    render_page(&state, &user, &shortcode, &context, rendering)
-                };
+            // Opening a card's search stores the body exactly as a save does, then re-renders it
+            // with that search open, which only the posted intent says.
+            if intent == Intent::OpenSearch {
+                return region(&shortcode, &context, Rendering { keep_posted: true, ..Rendering::default() });
             }
-            saved(&shortcode, &context, headers, keep_posted)
+            saved(&shortcode, &context, keep_posted)
         }
         // Decided since `context` read it: the store refuses the write.
         Err(RepositoryError::NotFound { .. }) => {
             span.record("form.outcome", "not_live");
-            refused(&state, &user, &shortcode, &context, headers, SAVE_REFUSED_NOT_LIVE)
+            refused(&shortcode, &context, SAVE_REFUSED_NOT_LIVE)
         }
         Err(error) => {
             span.record("form.outcome", "store_failed");
             tracing::error!(error = %error, "could not save an entity proposal");
-            refused(&state, &user, &shortcode, &context, headers, SAVE_REFUSED_STORAGE)
+            refused(&shortcode, &context, SAVE_REFUSED_STORAGE)
         }
     }
 }
@@ -336,10 +314,10 @@ pub(crate) async fn add_row(
     State(state): State<EditorState>,
     Authenticated(user): Authenticated,
     Path((shortcode, entity_id, field_id)): Path<(String, String, String)>,
-    headers: HeaderMap,
+    _: Enhanced,
     Form(pairs): Form<Vec<(String, String)>>,
 ) -> Response {
-    row_action(&state, &user, &shortcode, &entity_id, &field_id, headers, pairs, None).await
+    row_action(&state, &user, &shortcode, &entity_id, &field_id, pairs, None).await
 }
 
 /// `POST /projects/{shortcode}/entities/{proposal}/fields/{field}/{key}/remove` — drop one row.
@@ -347,10 +325,10 @@ pub(crate) async fn remove_row(
     State(state): State<EditorState>,
     Authenticated(user): Authenticated,
     Path((shortcode, entity_id, field_id, key)): Path<(String, String, String, String)>,
-    headers: HeaderMap,
+    _: Enhanced,
     Form(pairs): Form<Vec<(String, String)>>,
 ) -> Response {
-    row_action(&state, &user, &shortcode, &entity_id, &field_id, headers, pairs, Some(&key)).await
+    row_action(&state, &user, &shortcode, &entity_id, &field_id, pairs, Some(&key)).await
 }
 
 /// Add or remove a row: the two differ only in what they do to the posted body, exactly the way
@@ -363,7 +341,6 @@ async fn row_action(
     shortcode: &str,
     entity_id: &str,
     field_id: &str,
-    headers: HeaderMap,
     pairs: Vec<(String, String)>,
     removing: Option<&str>,
 ) -> Response {
@@ -394,7 +371,7 @@ async fn row_action(
     };
 
     if !context.proposal.is_live() {
-        return refused(state, user, shortcode, &context, headers, SAVE_REFUSED_NOT_LIVE);
+        return refused(shortcode, &context, SAVE_REFUSED_NOT_LIVE);
     }
 
     apply_posted(&mut context.draft, context.proposal.kind, &body);
@@ -402,11 +379,11 @@ async fn row_action(
     match EntityProposalRepository::update_payload(&*state.editor, context.proposal.id, &payload, Utc::now()).await {
         Ok(()) => {}
         Err(RepositoryError::NotFound { .. }) => {
-            return refused(state, user, shortcode, &context, headers, SAVE_REFUSED_NOT_LIVE);
+            return refused(shortcode, &context, SAVE_REFUSED_NOT_LIVE);
         }
         Err(error) => {
             tracing::error!(error = %error, "could not save an entity proposal row action");
-            return refused(state, user, shortcode, &context, headers, SAVE_REFUSED_STORAGE);
+            return refused(shortcode, &context, SAVE_REFUSED_STORAGE);
         }
     }
 
@@ -415,11 +392,7 @@ async fn row_action(
         keep_posted: true,
         ..Rendering::default()
     };
-    if is_enhanced(&headers) {
-        region(shortcode, &context, rendering)
-    } else {
-        render_page(state, user, shortcode, &context, rendering)
-    }
+    region(shortcode, &context, rendering)
 }
 
 /// Discard the proposal, or show the confirmation that posts it.
@@ -428,7 +401,6 @@ async fn discard(
     user: &Account,
     shortcode: &str,
     context: &Context<'_>,
-    headers: HeaderMap,
     intent: Intent,
 ) -> Response {
     // Checked before the confirmation step as well as before the write: a
@@ -436,27 +408,22 @@ async fn discard(
     // discard that would then refuse, and the confirmation is not the write
     // itself.
     if !context.proposal.is_live() {
-        return refused(state, user, shortcode, context, headers, DISCARD_REFUSED_NOT_LIVE);
+        return refused(shortcode, context, DISCARD_REFUSED_NOT_LIVE);
     }
 
     if intent == Intent::ConfirmDiscard {
-        return confirming(state, user, shortcode, context, headers);
+        return confirming(shortcode, context);
     }
 
     match withdraw(state, user, context).await {
         Ok(()) => {
             tracing::info!(proposal.entity_id = %context.proposal.entity_id, "withdrew an entity proposal");
-            // The plain path redirects, so a refresh re-issues the section's `GET` rather than
-            // re-posting a discard that would now refuse.
-            let target = discarded_target(user, shortcode, context);
-            if is_enhanced(&headers) {
-                return navigate(&target);
-            }
-            Redirect::to(&target).into_response()
+            // The form is gone for good, so the answer leaves it for the section it came from.
+            navigate(&discarded_target(user, shortcode, context))
         }
         Err(error) => {
             tracing::error!(error = %error, "could not withdraw an entity proposal");
-            refused(state, user, shortcode, context, headers, DISCARD_REFUSED_STORAGE)
+            refused(shortcode, context, DISCARD_REFUSED_STORAGE)
         }
     }
 }
@@ -497,7 +464,8 @@ enum Intent {
     Save,
     Discard,
     ConfirmDiscard,
-    FindAgent,
+    /// Open one agent card's search and re-render.
+    OpenSearch,
 }
 
 impl Intent {
@@ -509,7 +477,7 @@ impl Intent {
             // filtering `form.intent = "discard-confirm"` to count discard confirmations across
             // both forms would otherwise silently miss every one from this route.
             Self::ConfirmDiscard => page::DISCARD_CONFIRM,
-            Self::FindAgent => "find-agent",
+            Self::OpenSearch => "change-agent",
         }
     }
 }
@@ -598,13 +566,9 @@ fn over_of(status: ProposalStatus) -> Option<page::Over> {
     }
 }
 
-/// A successful save: a redirect on the plain path, the patched region on the enhanced one.
-/// `act` sets `updated_at` to the stored stamp before calling this, so the marker matches the row.
-/// `keep_posted` is for the enhanced path only, see [`Rendering::keep_posted`].
-fn saved(shortcode: &str, context: &Context<'_>, headers: HeaderMap, keep_posted: bool) -> Response {
-    if !is_enhanced(&headers) {
-        return redirect_saved(shortcode, context);
-    }
+/// A successful save: the region with the saved notice. `keep_posted` is
+/// [`Rendering::keep_posted`].
+fn saved(shortcode: &str, context: &Context<'_>, keep_posted: bool) -> Response {
     region(
         shortcode,
         context,
@@ -616,50 +580,25 @@ fn saved(shortcode: &str, context: &Context<'_>, headers: HeaderMap, keep_posted
     )
 }
 
-fn confirming(
-    state: &EditorState,
-    user: &Account,
-    shortcode: &str,
-    context: &Context<'_>,
-    headers: HeaderMap,
-) -> Response {
-    let rendering = Rendering {
-        confirming: Some(page::Confirmation::Discard),
-        ..Rendering::default()
-    };
-    if is_enhanced(&headers) {
-        return region(shortcode, context, rendering);
-    }
-    render_page(state, user, shortcode, context, rendering)
+fn confirming(shortcode: &str, context: &Context<'_>) -> Response {
+    region(
+        shortcode,
+        context,
+        Rendering {
+            confirming: Some(page::Confirmation::Discard),
+            ..Rendering::default()
+        },
+    )
 }
 
-/// Redirect to the entity form after a save, carrying the stored proposal's `updated_at` for the
-/// reloaded `GET` ([`ShowParams`]) and the origin, so "Back to the project" still returns there.
-fn redirect_saved(shortcode: &str, context: &Context<'_>) -> Response {
-    let url = entity_url(shortcode, &context.proposal.entity_id, context.origin);
-    let separator = if context.origin.is_some() { '&' } else { '?' };
-    let saved = urlencoding::encode(&context.proposal.updated_at.to_rfc3339()).into_owned();
-    Redirect::to(&format!("{url}{separator}saved={saved}")).into_response()
-}
-
-fn refused(
-    state: &EditorState,
-    user: &Account,
-    shortcode: &str,
-    context: &Context<'_>,
-    headers: HeaderMap,
-    message: &str,
-) -> Response {
+fn refused(shortcode: &str, context: &Context<'_>, message: &str) -> Response {
     let rendering = Rendering {
         notice: Some(page::Notice::Refused(message)),
         confirming: None,
         adding_row: None,
         keep_posted: true,
     };
-    if is_enhanced(&headers) {
-        return region(shortcode, context, rendering);
-    }
-    render_page(state, user, shortcode, context, rendering)
+    region(shortcode, context, rendering)
 }
 
 /// What a rendering adds on top of the resolved request. A struct for the
@@ -672,10 +611,9 @@ struct Rendering<'a> {
     confirming: Option<page::Confirmation>,
     adding_row: Option<&'a str>,
     /// Whether this render must preserve the posted editing state — set for a
-    /// refusal, a row action and a find or a change (which re-render the body, query and
-    /// open search included), and for a picker's choice, an append or a role removal on the
-    /// enhanced path of a save. Deliberately not for a plain save, matching
-    /// `sections.rs::Rendering::keep_posted`'s own reasoning.
+    /// refusal, a row action and a change (which re-renders the body, open search included),
+    /// and for a picker's choice, an append or a role removal on a save. Deliberately not for a
+    /// plain save, matching `sections.rs::Rendering::keep_posted`'s own reasoning.
     keep_posted: bool,
 }
 
@@ -684,15 +622,8 @@ fn region(shortcode: &str, context: &Context<'_>, rendering: Rendering<'_>) -> R
     (StatusCode::OK, axum::response::Html(crate::entity::region(&view).into_string())).into_response()
 }
 
-fn render_page(
-    state: &EditorState,
-    user: &Account,
-    shortcode: &str,
-    context: &Context<'_>,
-    rendering: Rendering<'_>,
-) -> Response {
-    // Read before `rendering` moves into `view`; see `sections.rs::render_page`.
-    let prefix = rendering.notice.and_then(|notice| notice.title_prefix());
+/// The whole page, inside the document shell: the `GET`'s answer.
+fn render_page(state: &EditorState, user: &Account, shortcode: &str, context: &Context<'_>) -> Response {
     let label = crate::entity::entity_label(
         context.proposal.kind,
         &context.proposal.entity_id,
@@ -700,18 +631,14 @@ fn render_page(
         crate::entity::Precedence::Proposed,
     );
     let title = format!("{label} — DaSCH Metadata Editor");
-    let title = match prefix {
-        Some(prefix) => format!("{prefix} — {title}"),
-        None => title,
-    };
-    let view = view(shortcode, context, rendering);
+    let view = view(shortcode, context, Rendering::default());
     crate::shell::render(state, &title, StatusCode::OK, Some(user), crate::entity::page(&view))
 }
 
 fn view<'a>(shortcode: &'a str, context: &'a Context<'a>, rendering: Rendering<'a>) -> crate::entity::EntityView<'a> {
     let posted = rendering.keep_posted.then_some(context.posted).flatten();
     // From the stored payload at every render, as the section form does, so a
-    // save's redirect and a refusal's re-render show the same findings.
+    // save's answer, a refusal's and the page show the same findings.
     let fields = crate::entity::fields_for(context.proposal.kind);
     let format_findings = editor_core::form::format::findings(fields.iter(), &context.draft, posted, None);
     crate::entity::EntityView {
@@ -780,7 +707,7 @@ mod tests {
         intent: &str,
     ) -> String {
         let uri = format!("/projects/{shortcode}/sections/overview");
-        as_session(app, post(&uri, &format!("intent={intent}")), session).await;
+        as_session(app, enhanced(&uri, &format!("intent={intent}")), session).await;
         proposals_for(state, shortcode)
             .await
             .into_iter()
@@ -805,6 +732,34 @@ mod tests {
     async fn stored_payload(state: &EditorState, shortcode: &str) -> Value {
         let proposal = proposals_for(state, shortcode).await.into_iter().next().expect("a proposal");
         serde_json::from_str(&proposal.payload).expect("the stored payload is JSON")
+    }
+
+    #[tokio::test]
+    async fn a_write_without_the_datastar_header_applies_nothing_and_returns_to_the_form() {
+        let (state, _) = test_state("entity-plain-post").await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let session = a_session(&state, user.id).await;
+        let app = test_app(&state);
+
+        let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
+        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let before = stored_payload(&state, "0801d").await;
+        for (target, form) in [
+            (uri.clone(), "givenNames.row=r0&givenNames.r0=Ada"),
+            (uri.clone(), "intent=discard"),
+            (format!("{uri}/fields/givenNames/add"), "givenNames.row=r0&givenNames.r0=Ada"),
+            (
+                format!("{uri}/fields/givenNames/r0/remove"),
+                "givenNames.row=r0&givenNames.r0=Ada",
+            ),
+        ] {
+            let response = as_session(&app, post(&target, form), &session).await;
+            assert_eq!(response.status(), StatusCode::SEE_OTHER, "{target}");
+            assert_eq!(location(&response).as_deref(), Some(uri.as_str()), "{target}");
+        }
+        assert_eq!(stored_payload(&state, "0801d").await, before, "nothing was stored");
+        let proposal = proposals_for(&state, "0801d").await.into_iter().next().expect("a proposal");
+        assert!(proposal.is_live(), "the discard did not run: {proposal:?}");
     }
 
     #[tokio::test]
@@ -835,7 +790,7 @@ mod tests {
         let uri = format!("/projects/0801d/entities/{entity_id}");
         let typed = "givenNames.row=r0&givenNames.r0=Ada&familyNames.row=r0&familyNames.r0=Lovelace\
                      &jobTitles.row=r0&jobTitles.r0=Archivist";
-        as_session(&app, post(&uri, typed), &session).await;
+        as_session(&app, enhanced(&uri, typed), &session).await;
         let response = as_session(&app, get(&uri), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_string(response).await;
@@ -951,7 +906,7 @@ mod tests {
         .expect("the payload should update");
 
         let uri = format!("/projects/0801d/entities/{entity_id}");
-        as_session(&app, post(&uri, "givenNames.row=r0&givenNames.r0=Ada"), &session).await;
+        as_session(&app, enhanced(&uri, "givenNames.row=r0&givenNames.r0=Ada"), &session).await;
 
         let payload = stored_payload(&state, "0801d").await;
         assert_eq!(payload["somethingTheFormDoesNotRender"], 42, "{payload}");
@@ -967,7 +922,7 @@ mod tests {
         let entity_id = an_organization_proposal(&app, &state, &session, "0801d").await;
         let uri = format!("/projects/0801d/entities/{entity_id}");
 
-        as_session(&app, post(&uri, "name=Test+Org&url=https%3A%2F%2Fexample.org%2F"), &session).await;
+        as_session(&app, enhanced(&uri, "name=Test+Org&url=https%3A%2F%2Fexample.org%2F"), &session).await;
 
         let payload = stored_payload(&state, "0801d").await;
         assert_eq!(payload["name"], "Test Org", "{payload}");
@@ -988,12 +943,11 @@ mod tests {
         let entity_id = an_organization_proposal(&app, &state, &session, "0801d").await;
         let uri = format!("/projects/0801d/entities/{entity_id}");
 
-        let saved = as_session(&app, post(&uri, "name=Test+Org&url=www.example.org"), &session).await;
-        assert_eq!(saved.status(), StatusCode::SEE_OTHER);
+        let saved = as_session(&app, enhanced(&uri, "name=Test+Org&url=www.example.org"), &session).await;
+        assert_eq!(saved.status(), StatusCode::OK);
         assert_eq!(stored_payload(&state, "0801d").await["url"], "www.example.org");
 
-        let target = location(&saved).expect("a redirect location");
-        let body = body_string(as_session(&app, get(&target), &session).await).await;
+        let body = body_string(as_session(&app, get(&uri), &session).await).await;
         let input = body
             .split("<input")
             .find(|input| input.contains(r#"name="url""#))
@@ -1013,7 +967,7 @@ mod tests {
         let contributors = "/projects/0801d/sections/contributors";
         as_session(
             &app,
-            post(
+            enhanced(
                 contributors,
                 &format!("attributions.row=r0&attributions.r0.contributor={ID}&attributions.r0.role=Funder"),
             ),
@@ -1022,7 +976,7 @@ mod tests {
         .await;
         as_session(
             &app,
-            post(contributors, &format!("intent=propose-changes:attributions:{ID}")),
+            enhanced(contributors, &format!("intent=propose-changes:attributions:{ID}")),
             &session,
         )
         .await;
@@ -1034,7 +988,7 @@ mod tests {
             "a change starts out under the published name: {before}"
         );
 
-        as_session(&app, post(&uri, "name=Renamed+Organisation"), &session).await;
+        as_session(&app, enhanced(&uri, "name=Renamed+Organisation"), &session).await;
 
         let after = body_string(as_session(&app, get(&uri), &session).await).await;
         assert!(after.contains(">Renamed Organisation (organisation)</h1>"), "{after}");
@@ -1064,7 +1018,7 @@ mod tests {
         let uri = format!("/projects/0801d/entities/{entity_id}");
         let body = "name=Test+Org&url=https%3A%2F%2Fexample.org%2F&address.street=&address.postalCode=\
                     &address.locality=&address.country=&address.canton=&address.additional=";
-        as_session(&app, post(&uri, body), &session).await;
+        as_session(&app, enhanced(&uri, body), &session).await;
 
         let payload = stored_payload(&state, "0801d").await;
         assert!(
@@ -1088,11 +1042,11 @@ mod tests {
             )
         };
 
-        as_session(&app, post(&uri, &address("Switzerland")), &session).await;
+        as_session(&app, enhanced(&uri, &address("Switzerland")), &session).await;
         let payload = stored_payload(&state, "0801d").await;
         assert_eq!(payload["address"]["canton"], "Zurich", "{payload}");
 
-        as_session(&app, post(&uri, &address("Germany")), &session).await;
+        as_session(&app, enhanced(&uri, &address("Germany")), &session).await;
         let payload = stored_payload(&state, "0801d").await;
         assert_eq!(payload["address"]["country"], "Germany", "{payload}");
         assert!(payload["address"].get("canton").is_none(), "{payload}");
@@ -1122,7 +1076,7 @@ mod tests {
         let body = "name=Renamed+Org&url=https%3A%2F%2Fexample.org%2F&address.street=Main+St&address.postalCode=1000\
                     &address.locality=Town&address.country=Switzerland+&address.canton=Zurich&address.additional=";
 
-        as_session(&app, post(&uri, body), &session).await;
+        as_session(&app, enhanced(&uri, body), &session).await;
         let payload = stored_payload(&state, "0801d").await;
         assert_eq!(payload["address"]["canton"], "Zurich", "{payload}");
     }
@@ -1141,7 +1095,7 @@ mod tests {
 
         as_session(
             &app,
-            post(&uri, "name=Test+Org&url=https%3A%2F%2Fexample.org%2F&address.street=Main+St"),
+            enhanced(&uri, "name=Test+Org&url=https%3A%2F%2Fexample.org%2F&address.street=Main+St"),
             &session,
         )
         .await;
@@ -1171,7 +1125,7 @@ mod tests {
         .expect("the payload should update");
 
         let uri = format!("/projects/0801d/entities/{entity_id}");
-        as_session(&app, post(&uri, "givenNames.row=r0&givenNames.r0=Ada"), &session).await;
+        as_session(&app, enhanced(&uri, "givenNames.row=r0&givenNames.r0=Ada"), &session).await;
 
         let payload = stored_payload(&state, "0801d").await;
         assert!(payload.get("id").is_none(), "id must never survive a save: {payload}");
@@ -1196,7 +1150,7 @@ mod tests {
         assert!(h1_of(&fresh).contains(&fallback), "{}", h1_of(&fresh));
         assert!(title_of(&fresh).starts_with(&fallback), "{}", title_of(&fresh));
 
-        as_session(&app, post(&uri, "givenNames.row=r0&givenNames.r0=Ada&familyNames.row=r0&familyNames.r0=Lovelace&jobTitles.row=r0&jobTitles.r0=Archivist"), &session)
+        as_session(&app, enhanced(&uri, "givenNames.row=r0&givenNames.r0=Ada&familyNames.row=r0&familyNames.r0=Lovelace&jobTitles.row=r0&jobTitles.r0=Archivist"), &session)
             .await;
         let named = body_string(as_session(&app, get(&uri), &session).await).await;
         assert!(h1_of(&named).contains("Ada Lovelace (person)"), "{}", h1_of(&named));
@@ -1214,7 +1168,7 @@ mod tests {
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
         let uri = format!("/projects/0801d/entities/{entity_id}");
 
-        let confirm = as_session(&app, post(&uri, "intent=discard-confirm"), &session).await;
+        let confirm = as_session(&app, enhanced(&uri, "intent=discard-confirm"), &session).await;
         assert_eq!(confirm.status(), StatusCode::OK);
         let confirm = body_string(confirm).await;
         assert!(confirm.contains("cannot be undone"), "{confirm}");
@@ -1232,13 +1186,11 @@ mod tests {
             "confirming must not itself withdraw"
         );
 
-        // A 303 on the plain path, like every other phase-changing write: a `POST` left in the
-        // history re-posts on refresh, and this one would then find the proposal already withdrawn
-        // and answer "no longer open, so there is nothing to discard" — a refusal surfacing from
-        // an ordinary reload. Opened from no section, it returns to the first one.
-        let discard = as_session(&app, post(&uri, "intent=discard"), &session).await;
-        assert_eq!(discard.status(), StatusCode::SEE_OTHER);
-        let target = location(&discard).expect("a redirect location");
+        // The form is gone for good, so the answer navigates to the section, whose `GET` confirms
+        // the discard. Opened from no section, it returns to the first one.
+        let discard = as_session(&app, enhanced(&uri, "intent=discard"), &session).await;
+        assert_eq!(discard.status(), StatusCode::OK, "Datastar processes only a 200");
+        let target = navigated(discard).await;
         assert_eq!(
             target,
             format!("/projects/0801d/sections/overview?discarded_proposal={entity_id}")
@@ -1263,12 +1215,12 @@ mod tests {
     }
 
     /// Start a change to `organization-008` from its contributor card, as the card's control posts
-    /// it, and return the entity form's URL the section redirected to.
+    /// it, and return the entity form's URL the section navigates to.
     async fn a_change_from_the_card(app: &axum::Router, session: &str) -> String {
         let contributors = "/projects/0801d/sections/contributors";
         as_session(
             app,
-            post(
+            enhanced(
                 contributors,
                 "attributions.row=r0&attributions.r0.contributor=organization-008&attributions.r0.role=Funder",
             ),
@@ -1277,11 +1229,22 @@ mod tests {
         .await;
         let opened = as_session(
             app,
-            post(contributors, "intent=propose-changes:attributions:organization-008"),
+            enhanced(contributors, "intent=propose-changes:attributions:organization-008"),
             session,
         )
         .await;
-        location(&opened).expect("the section opens the entity form")
+        navigated(opened).await
+    }
+
+    /// The URL a [`navigate`] answer sends the browser to.
+    async fn navigated(response: axum::response::Response) -> String {
+        assert_eq!(response.headers()["content-type"], "text/javascript");
+        let body = body_string(response).await;
+        let target = body
+            .strip_prefix("window.location.assign(")
+            .and_then(|rest| rest.strip_suffix(')'))
+            .unwrap_or_else(|| panic!("a navigation: {body}"));
+        serde_json::from_str(target).expect("a JSON string")
     }
 
     #[tokio::test]
@@ -1338,17 +1301,14 @@ mod tests {
 
         let saved = as_session(
             &app,
-            post(uri, "section=contributors&field=attributions&name=Renamed"),
+            enhanced(uri, "section=contributors&field=attributions&name=Renamed"),
             &session,
         )
         .await;
-        let target = location(&saved).expect("a redirect location");
-        assert!(target.contains("?section=contributors&field=attributions&saved="), "{target}");
-        let reloaded = body_string(as_session(&app, get(&target), &session).await).await;
-        assert!(
-            reloaded.contains(r#"href="/projects/0801d/sections/contributors#attributions-card-organization-008""#),
-            "{reloaded}"
-        );
+        // The answer's form posts the origin back, so the next write keeps it too.
+        let region = body_string(saved).await;
+        assert!(region.contains(r#"name="section" value="contributors""#), "{region}");
+        assert!(region.contains(r#"name="field" value="attributions""#), "{region}");
     }
 
     #[tokio::test]
@@ -1361,7 +1321,7 @@ mod tests {
         let contributors = "/projects/0801d/sections/contributors";
         as_session(
             &app,
-            post(
+            enhanced(
                 contributors,
                 &format!(
                     "attributions.row=r0&attributions.r0.contributor={entity_id}&attributions.r0.role=Author\
@@ -1374,7 +1334,7 @@ mod tests {
         .await;
 
         let uri = format!("/projects/0801d/entities/{entity_id}");
-        as_session(&app, post(&uri, "intent=discard"), &session).await;
+        as_session(&app, enhanced(&uri, "intent=discard"), &session).await;
 
         let draft = DraftRepository::find(&*state.editor, "0801d").await.unwrap().expect("a draft");
         let draft: Value = serde_json::from_str(&draft.payload).expect("JSON");
@@ -1401,59 +1361,28 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_save_redirects_with_a_marker_matching_the_stored_stamp() {
-        let (state, _) = test_state("entity-save-redirect").await;
+    async fn a_save_answers_the_region_with_the_saved_notice() {
+        let (state, _) = test_state("entity-save-answer").await;
         let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
         let uri = format!("/projects/0801d/entities/{entity_id}");
 
-        let response = as_session(&app, post(&uri, "givenNames.row=r0&givenNames.r0=Ada"), &session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        let target = location(&response).expect("a redirect location");
+        let response = as_session(&app, enhanced(&uri, "givenNames.row=r0&givenNames.r0=Ada"), &session).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(location(&response), None);
+        let region = body_string(response).await;
+        assert!(!region.contains("<html"), "{region}");
+        assert!(region.contains(&format!(r#"id="{}""#, page::REGION_ID)), "{region}");
+        let live = region.find(r#"aria-live="polite""#).expect("the live region");
+        assert!(region[live..].contains("Saved."), "{region}");
+        assert_eq!(stored_payload(&state, "0801d").await["givenNames"], json!(["Ada"]));
 
-        let stored = proposals_for(&state, "0801d").await.into_iter().next().expect("a proposal");
-        let (path, query) = target.split_once('?').expect("a query string");
-        assert_eq!(path, uri);
-        let encoded = query.strip_prefix("saved=").expect("a saved marker with a value");
-        assert_eq!(
-            urlencoding::decode(encoded).expect("valid percent-encoding").into_owned(),
-            stored.updated_at.to_rfc3339(),
-            "the marker should carry the stamp of the row just stored"
-        );
-
-        let reloaded = body_string(as_session(&app, get(&target), &session).await).await;
+        // The notice belongs to the answer: a reload says nothing about a save.
+        let reloaded = body_string(as_session(&app, get(&uri), &session).await).await;
         let live = reloaded.find(r#"aria-live="polite""#).expect("the live region");
-        assert!(reloaded[live..].contains("Saved."), "{reloaded}");
-        assert!(title_of(&reloaded).starts_with("Saved — "), "{}", title_of(&reloaded));
-    }
-
-    #[tokio::test]
-    async fn a_stale_saved_marker_renders_no_notice() {
-        let (state, _) = test_state("entity-save-notice").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
-        let session = a_session(&state, user.id).await;
-        let app = test_app(&state);
-        let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
-        let uri = format!("/projects/0801d/entities/{entity_id}");
-
-        let first_save = as_session(&app, post(&uri, "givenNames.row=r0&givenNames.r0=Ada"), &session).await;
-        let first_target = location(&first_save).expect("a redirect location");
-
-        as_session(&app, post(&uri, "givenNames.row=r0&givenNames.r0=Grace"), &session).await;
-
-        let stale = body_string(as_session(&app, get(&first_target), &session).await).await;
-        let live = stale.find(r#"aria-live="polite""#).expect("the live region");
-        assert!(!stale[live..].contains("Saved."), "{stale}");
-        assert!(!title_of(&stale).starts_with("Saved — "), "{}", title_of(&stale));
-
-        let empty_marker = as_session(&app, get(&format!("{uri}?saved")), &session).await;
-        assert_eq!(empty_marker.status(), StatusCode::OK);
-        let empty_marker = body_string(empty_marker).await;
-        let live = empty_marker.find(r#"aria-live="polite""#).expect("the live region");
-        assert!(!empty_marker[live..].contains("Saved."), "{empty_marker}");
-        assert!(!title_of(&empty_marker).starts_with("Saved — "), "{}", title_of(&empty_marker));
+        assert!(!reloaded[live..].contains("Saved."), "{reloaded}");
     }
 
     #[tokio::test]
@@ -1464,7 +1393,7 @@ mod tests {
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
         let uri = format!("/projects/0801d/entities/{entity_id}");
-        as_session(&app, post(&uri, "intent=discard"), &session).await;
+        as_session(&app, enhanced(&uri, "intent=discard"), &session).await;
         assert_eq!(
             proposals_for(&state, "0801d").await[0].status,
             ProposalStatus::Withdrawn,
@@ -1476,13 +1405,13 @@ mod tests {
         assert!(!body.contains("Discard this proposal"), "the control is withdrawn too: {body}");
         assert!(!body.contains(r#"name="givenNames.row""#), "no control posts any more: {body}");
 
-        let save = as_session(&app, post(&uri, "givenNames.row=r0&givenNames.r0=Ada"), &session).await;
+        let save = as_session(&app, enhanced(&uri, "givenNames.row=r0&givenNames.r0=Ada"), &session).await;
         assert_eq!(save.status(), StatusCode::OK, "a refusal, not a 500");
         let refusal = body_string(save).await;
         assert!(refusal.contains("no longer open"), "{refusal}");
-        assert!(title_of(&refusal).starts_with("Not saved — "), "{}", title_of(&refusal));
+        assert!(!refusal.contains("<html"), "the region, not a document: {refusal}");
 
-        let discard_again = as_session(&app, post(&uri, "intent=discard"), &session).await;
+        let discard_again = as_session(&app, enhanced(&uri, "intent=discard"), &session).await;
         assert!(body_string(discard_again).await.contains("no longer open"));
         assert_eq!(
             proposals_for(&state, "0801d").await[0].status,
@@ -1503,7 +1432,7 @@ mod tests {
         let uri = format!("/projects/0801d/entities/{entity_id}");
         as_session(
             &app,
-            post(&uri, "affiliations.row=r0&affiliations.r0=organization-008"),
+            enhanced(&uri, "affiliations.row=r0&affiliations.r0=organization-008"),
             &session,
         )
         .await;
@@ -1515,47 +1444,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_search_on_the_entity_form_stores_the_body_and_re_renders_without_redirecting() {
-        let (state, app, session, uri) = a_person_affiliated("entity-find-agent").await;
-        let query = label_query(&state, AFFILIATION);
-        let body = format!(
-            "affiliations.row=r0&affiliations.r0=organization-008&affiliations.new.q={query}&intent=find-agent"
-        );
-
-        for enhanced in [false, true] {
-            let mut request = post(&uri, &body);
-            if enhanced {
-                request
-                    .headers_mut()
-                    .insert("datastar-request", "true".parse().expect("a header value"));
-            }
-            let response = as_session(&app, request, &session).await;
-            assert_eq!(response.status(), StatusCode::OK, "enhanced={enhanced}");
-            assert_eq!(location(&response), None, "enhanced={enhanced}");
-            let page = body_string(response).await;
-            assert!(
-                page.contains(&format!("add-agent:affiliations:{AFFILIATION}")),
-                "enhanced={enhanced}: the search offers matches: {page}"
-            );
-            assert!(
-                page.contains(&format!(r#"value="{}""#, state.agents.get(AFFILIATION).unwrap().label)),
-                "{page}"
-            );
-        }
-        assert_eq!(
-            stored_payload(&state, "0801d").await["affiliations"],
-            json!(["organization-008"]),
-            "a search stores the body and changes no reference"
-        );
-    }
-
-    #[tokio::test]
     async fn adding_an_affiliation_appends_it_and_choosing_one_replaces_it() {
         let (state, app, session, uri) = a_person_affiliated("entity-add-choose-agent").await;
 
         as_session(
             &app,
-            post(
+            enhanced(
                 &uri,
                 &format!(
                     "affiliations.row=r0&affiliations.r0=organization-008&intent=add-agent:affiliations:{AFFILIATION}"
@@ -1569,7 +1463,7 @@ mod tests {
             json!(["organization-008", AFFILIATION])
         );
 
-        let mut enhanced = post(
+        let mut enhanced = enhanced(
             &uri,
             &format!(
                 "affiliations.row=r0&affiliations.r0=organization-008&affiliations.r0.q=x\
@@ -1594,7 +1488,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            post(
+            enhanced(
                 &uri,
                 "affiliations.row=r0&affiliations.r0=organization-008&intent=change-agent:affiliations.r0",
             ),

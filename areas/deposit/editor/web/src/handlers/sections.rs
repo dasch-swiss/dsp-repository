@@ -2,14 +2,12 @@
 //!
 //! `/projects/{shortcode}` redirects here ([`crate::handlers::projects::detail`]).
 //!
-//! Four invariants, each of which fails silently if changed:
+//! Three invariants, each of which fails silently if changed:
 //!
-//! - **The enhanced path answers 200 even when it refuses.** Datastar processes a response body
-//!   only on a 200, so a `409` would drop the refusal it is carrying. The outcome goes on the span
-//!   instead.
-//! - **The plain path redirects after a save**, or a `POST` left in the history re-posts on
-//!   refresh. A *refusal* re-renders on both paths, because a redirect would throw away what was
-//!   typed.
+//! - **A write answers Datastar's request only, with 200 even when it refuses.** Every write
+//!   handler takes [`Enhanced`], so a plain form post is answered before it runs. Datastar
+//!   processes a response body only on a 200, so a `409` would drop the refusal it is carrying. The
+//!   outcome goes on the span instead.
 //! - **The draft key is `normalize_shortcode`**, not the path segment: `drafts.shortcode` is
 //!   exact-match while the published lookup and `may_reach` both fold, so keying as typed gives
 //!   `/projects/080c` and `/projects/080C` a row each for one project.
@@ -18,8 +16,8 @@
 //!   never applied, so its stored value rides through untouched.
 
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::Form;
 use chrono::{DateTime, Utc};
 use editor_core::draft::ProjectDraft;
@@ -47,7 +45,7 @@ use crate::form::widgets::apply_picker_intents;
 use crate::form::INTENT;
 use crate::handlers::auth::{Account, Authenticated};
 use crate::handlers::{
-    agent_search_response, is_enhanced, navigate, picker_root, storage_error, SearchParams, StorageSurface,
+    agent_search_response, navigate, picker_root, storage_error, Enhanced, SearchParams, StorageSurface,
 };
 use crate::pages::section as page;
 use crate::shell::EditorState;
@@ -593,15 +591,11 @@ async fn context<'a>(
     })
 }
 
-/// Whether this `GET` follows a plain-path save (`saved`, the stored row's stamp) or phase change
-/// (`done`). Each renders its notice only while what it names still holds, so a stale or
-/// bookmarked URL confirms nothing. `Option`s, so a missing or unrecognized value answers no
+/// Whether this `GET` follows a discard on an entity form, which navigates here naming the
+/// proposal it withdrew; see [`discarded_proposal`]. An `Option`, so a missing value answers no
 /// notice rather than a 400.
 #[derive(Debug, serde::Deserialize)]
 pub(crate) struct ShowParams {
-    saved: Option<String>,
-    done: Option<String>,
-    /// The entity proposal a discard on its own form just withdrew; see [`discarded_proposal`].
     discarded_proposal: Option<String>,
 }
 
@@ -616,17 +610,11 @@ pub(crate) async fn show(
         Ok(context) => context,
         Err(response) => return response,
     };
-    let notice = context
-        .record
-        .as_ref()
-        .filter(|record| params.saved.as_deref() == Some(record.updated_at.to_rfc3339().as_str()))
-        .map(|_| page::Notice::Saved)
-        .or_else(|| done_notice(&context, &shortcode, params.done.as_deref()));
     let discarded = params
         .discarded_proposal
         .as_deref()
         .and_then(|id| discarded_proposal(&context, id));
-    let notice = notice.or(discarded.as_deref().map(page::Notice::ProposalDiscarded));
+    let notice = discarded.as_deref().map(page::Notice::ProposalDiscarded);
     render_page(
         &state,
         &user,
@@ -769,30 +757,6 @@ fn discarded_proposal(context: &Context<'_>, entity_id: &str) -> Option<String> 
     })
 }
 
-/// The phase notice a `?done=...` marker names, rendered only while the project is still in the
-/// phase it describes — see [`ShowParams`]. `None` for an unrecognized value, or one whose phase
-/// has since moved on.
-fn done_notice(context: &Context<'_>, shortcode: &str, done: Option<&str>) -> Option<page::Notice<'static>> {
-    match done {
-        Some("submitted") if context.locked.is_some() => Some(page::Notice::Submitted),
-        Some("withdrawn")
-            if context.locked.is_none()
-                && context
-                    .round
-                    .as_ref()
-                    .is_some_and(|round| round.outcome == ReviewOutcome::Withdrawn) =>
-        {
-            Some(page::Notice::Withdrawn)
-        }
-        Some("discarded")
-            if context.locked.is_none() && (context.record.is_none() || context.is_created_seed(shortcode)) =>
-        {
-            Some(page::Notice::Discarded)
-        }
-        _ => None,
-    }
-}
-
 /// `POST /projects/{shortcode}/sections/{section}` — save the draft,
 /// submit it, or take a pending submission back.
 ///
@@ -816,7 +780,7 @@ pub(crate) async fn act(
     State(state): State<EditorState>,
     Authenticated(user): Authenticated,
     Path((shortcode, section_id)): Path<(String, String)>,
-    headers: HeaderMap,
+    _: Enhanced,
     // Last, because it consumes the body. `Vec<(String, String)>` rather than a
     // struct: `serde_urlencoded` errors on a repeated key and cannot deserialize
     // a struct holding a `Vec` at all — see `editor_core::form`.
@@ -851,9 +815,7 @@ pub(crate) async fn act(
         Some(page::WITHDRAW_CONFIRM) => Intent::ConfirmWithdrawal,
         Some(page::DISCARD) => Intent::Discard,
         Some(page::DISCARD_CONFIRM) => Intent::ConfirmDiscard,
-        Some(page::FIND_AGENT | page::FIND_ENTRY) => Intent::Find,
-        // Opening a card's search is a re-render like a search: a redirect would lose it.
-        Some(value) if page::changed_agent(value).is_some() => Intent::Find,
+        Some(value) if page::changed_agent(value).is_some() => Intent::OpenSearch,
         Some(page::PROPOSE_PERSON) => Intent::ProposePerson,
         Some(page::PROPOSE_ORGANIZATION) => Intent::ProposeOrganization,
         // The entity rides in the value, so this matches the prefix rather than the whole
@@ -865,22 +827,22 @@ pub(crate) async fn act(
     // The autosave trigger has no submitter, so it alone posts no intent; see
     // `Rendering::keep_posted` and `Rendering::before_autosave` for what that changes.
     // A picker's choice, a vocabulary pick, an appended agent and a removed role keep the body too,
-    // as the rest of the form may hold a row that is not storable yet. A find or a change never
-    // reads this: it is `Intent::Find`, which re-renders with the body before the save is rendered.
+    // as the rest of the form may hold a row that is not storable yet. A change never reads this:
+    // it is `Intent::OpenSearch`, which re-renders with the body before the save is rendered.
     let autosave = body.get(INTENT).is_none();
     let keep_posted = autosave || body.get(INTENT).is_some_and(page::keeps_posted);
     // Taken before the write below changes the draft.
     let before_autosave = autosave.then(|| context.draft.clone());
 
     if intent == Intent::Withdraw || intent == Intent::ConfirmWithdrawal {
-        return withdraw(&state, &user, &shortcode, &context, headers, intent).await;
+        return withdraw(&state, &user, &shortcode, &context, intent).await;
     }
 
     // Before the lock check and before anything is applied: discarding is not a
     // write to the draft but the removal of it, so running the appliers first
     // would store a body only to delete it.
     if intent == Intent::Discard || intent == Intent::ConfirmDiscard {
-        return discard(&state, &user, &shortcode, &context, headers, intent).await;
+        return discard(&state, &user, &shortcode, &context, intent).await;
     }
 
     // Re-checked here and not only when the form was rendered: the render is a
@@ -889,7 +851,7 @@ pub(crate) async fn act(
     if context.locked.is_some() {
         span.record("form.outcome", "locked");
         tracing::info!("refused a write against a project that is in review");
-        return refused(&state, &user, &shortcode, &context, headers, SAVE_REFUSED_LOCKED);
+        return refused(&shortcode, &context, SAVE_REFUSED_LOCKED);
     }
 
     // Before any applier runs, and on a save as much as a submit: an applier
@@ -906,7 +868,7 @@ pub(crate) async fn act(
             .iter()
             .map(|field| (field.id.to_string(), over_cap_message(field.label)))
             .collect();
-        return refused_with(&state, &user, &shortcode, &context, headers, WRITE_REFUSED_OVER_CAP, &errors);
+        return refused_with(&shortcode, &context, WRITE_REFUSED_OVER_CAP, &errors);
     }
 
     // Did the draft move under this form? The draft is one row and `upsert` is last-write-wins, so
@@ -932,11 +894,7 @@ pub(crate) async fn act(
             before_autosave: before_autosave.as_ref(),
             ..Rendering::default()
         };
-        return if is_enhanced(&headers) {
-            region(&shortcode, &context, rendering)
-        } else {
-            render_page(&state, &user, &shortcode, &context, rendering)
-        };
+        return region(&shortcode, &context, rendering);
     }
 
     // Read off the body before the appliers run, which drop such a line. Only an explicit save or
@@ -947,7 +905,7 @@ pub(crate) async fn act(
         Vec::new()
     };
 
-    let record = match apply_and_store(&state, &user, &shortcode, &mut context, &headers, &body).await {
+    let record = match apply_and_store(&state, &user, &shortcode, &mut context, &body).await {
         Ok(record) => record,
         Err(response) => return response,
     };
@@ -970,7 +928,7 @@ pub(crate) async fn act(
             focus_finding: true,
             ..Rendering::default()
         };
-        return respond(&state, &user, &shortcode, &context, &headers, rendering);
+        return region(&shortcode, &context, rendering);
     }
 
     if intent == Intent::Save {
@@ -979,7 +937,6 @@ pub(crate) async fn act(
         return saved(
             &shortcode,
             &context,
-            headers,
             Rendering {
                 keep_posted,
                 before_autosave: before_autosave.as_ref(),
@@ -988,19 +945,13 @@ pub(crate) async fn act(
         );
     }
 
-    // A search stores the body exactly as a save does — so nothing typed is at risk of being
-    // lost to a lookup — and then re-renders it, which is the whole of what it does. It keeps the
-    // posted body, unlike a save: the query lives only in the form, so a render that dropped it
-    // would clear the box and the matches with it. `saved` redirects for the same reason it must
-    // not here.
-    if intent == Intent::Find {
+    // Opening a card's search stores the body exactly as a save does, so nothing typed is at risk,
+    // and then re-renders it with the search open. It keeps the posted body, unlike a save: which
+    // card is open lives only in the posted intent.
+    if intent == Intent::OpenSearch {
         span.record("form.outcome", "searched");
         let rendering = Rendering { keep_posted: true, ..Rendering::default() };
-        return if is_enhanced(&headers) {
-            region(&shortcode, &context, rendering)
-        } else {
-            render_page(&state, &user, &shortcode, &context, rendering)
-        };
+        return region(&shortcode, &context, rendering);
     }
 
     // Same footing as submit below: the draft above is already written, so a proposal refused past
@@ -1009,13 +960,13 @@ pub(crate) async fn act(
         intent,
         Intent::ProposePerson | Intent::ProposeOrganization | Intent::ProposeChanges
     ) {
-        return propose(&state, &user, &shortcode, &section_id, &context, headers, &body, intent).await;
+        return propose(&state, &user, &shortcode, &section_id, &context, &body, intent).await;
     }
 
     // The record's own timestamp rather than a second `Utc::now()`: the
     // submission and the draft write it came from must agree.
     let submitted_at = record.updated_at;
-    submit(&state, &user, &shortcode, &context, headers, &record, submitted_at).await
+    submit(&state, &user, &shortcode, &context, &record, submitted_at).await
 }
 
 /// How long before the session ends a form starts saying so.
@@ -1093,7 +1044,6 @@ async fn apply_and_store(
     user: &Account,
     shortcode: &str,
     context: &mut Context<'_>,
-    headers: &HeaderMap,
     body: &FormBody,
 ) -> Result<DraftRecord, Response> {
     let span = tracing::Span::current();
@@ -1107,7 +1057,7 @@ async fn apply_and_store(
             Err(error) => {
                 span.record("form.outcome", "serialize_failed");
                 tracing::error!(error = %error, "a draft could not be serialized");
-                return Err(refused(state, user, shortcode, context, headers.clone(), SAVE_REFUSED_STORAGE));
+                return Err(refused(shortcode, context, SAVE_REFUSED_STORAGE));
             }
         },
         updated_by: Some(user.id),
@@ -1122,11 +1072,11 @@ async fn apply_and_store(
     if let Err(error) = DraftRepository::upsert(&*state.editor, &record).await {
         span.record("form.outcome", "store_failed");
         tracing::error!(error = %error, "could not save a project draft");
-        return Err(refused(state, user, shortcode, context, headers.clone(), SAVE_REFUSED_STORAGE));
+        return Err(refused(shortcode, context, SAVE_REFUSED_STORAGE));
     }
     context.record = Some(record.clone());
     // Read after the write: a first draft turns an Online project into a Draft, and the
-    // enhanced path renders the rail's state card from this context.
+    // region renders the rail's state card from this context.
     context.project_state = match crate::handlers::projects::project_state(state, shortcode).await {
         Ok(project_state) => project_state,
         Err(error) => return Err(storage_error(state, user, SURFACE, "read this project's state", &error)),
@@ -1151,7 +1101,7 @@ pub(crate) async fn add_row(
     State(state): State<EditorState>,
     Authenticated(user): Authenticated,
     Path((shortcode, section_id, field_id)): Path<(String, String, String)>,
-    headers: HeaderMap,
+    _: Enhanced,
     Form(pairs): Form<Vec<(String, String)>>,
 ) -> Response {
     row_action(
@@ -1160,7 +1110,6 @@ pub(crate) async fn add_row(
         &shortcode,
         &section_id,
         &field_id,
-        headers,
         pairs,
         None,
         user.signed_out_at(),
@@ -1174,13 +1123,12 @@ pub(crate) async fn add_row(
 /// The key comes from the URL rather than from a submit button's name and value,
 /// which is the tile's own decision and the right one: a form submitted
 /// programmatically does not include the submitter's name and value unless it is
-/// passed explicitly, so a named button would work on the plain path and vanish
-/// on the enhanced one.
+/// passed explicitly, so a named button's value could vanish.
 pub(crate) async fn remove_row(
     State(state): State<EditorState>,
     Authenticated(user): Authenticated,
     Path((shortcode, section_id, field_id, key)): Path<(String, String, String, String)>,
-    headers: HeaderMap,
+    _: Enhanced,
     Form(pairs): Form<Vec<(String, String)>>,
 ) -> Response {
     row_action(
@@ -1189,7 +1137,6 @@ pub(crate) async fn remove_row(
         &shortcode,
         &section_id,
         &field_id,
-        headers,
         pairs,
         Some(&key),
         user.signed_out_at(),
@@ -1222,7 +1169,6 @@ async fn row_action(
     shortcode: &str,
     section_id: &str,
     field_id: &str,
-    headers: HeaderMap,
     pairs: Vec<(String, String)>,
     removing: Option<&str>,
     signed_out_at: DateTime<Utc>,
@@ -1265,7 +1211,7 @@ async fn row_action(
 
     if context.locked.is_some() {
         span.record("form.outcome", "locked");
-        return refused(state, user, shortcode, &context, headers, SAVE_REFUSED_LOCKED);
+        return refused(shortcode, &context, SAVE_REFUSED_LOCKED);
     }
 
     let over = over_cap(context.audience, context.section, &body);
@@ -1275,10 +1221,10 @@ async fn row_action(
             .iter()
             .map(|field| (field.id.to_string(), over_cap_message(field.label)))
             .collect();
-        return refused_with(state, user, shortcode, &context, headers, WRITE_REFUSED_OVER_CAP, &errors);
+        return refused_with(shortcode, &context, WRITE_REFUSED_OVER_CAP, &errors);
     }
 
-    if let Err(response) = apply_and_store(state, user, shortcode, &mut context, &headers, &body).await {
+    if let Err(response) = apply_and_store(state, user, shortcode, &mut context, &body).await {
         return response;
     }
 
@@ -1288,10 +1234,7 @@ async fn row_action(
         keep_posted: true,
         ..Rendering::default()
     };
-    if is_enhanced(&headers) {
-        return region(shortcode, &context, rendering);
-    }
-    render_page(state, user, shortcode, &context, rendering)
+    region(shortcode, &context, rendering)
 }
 
 /// What a `POST` to this route is for.
@@ -1303,9 +1246,9 @@ enum Intent {
     ConfirmWithdrawal,
     Discard,
     ConfirmDiscard,
-    /// Run the agent or vocabulary pickers' searches, or open one agent card's, and re-render.
-    /// Stores the posted body like a save, and changes nothing else.
-    Find,
+    /// Open one agent card's search and re-render. Stores the posted body like a save, and
+    /// changes nothing else.
+    OpenSearch,
     /// Start a proposal for a new person.
     ProposePerson,
     /// Start a proposal for a new organisation.
@@ -1326,7 +1269,7 @@ impl Intent {
             Self::ConfirmWithdrawal => "withdraw-confirm",
             Self::Discard => "discard",
             Self::ConfirmDiscard => "discard-confirm",
-            Self::Find => "find",
+            Self::OpenSearch => "change-agent",
             Self::ProposePerson => "propose-person",
             Self::ProposeOrganization => "propose-organization",
             Self::ProposeChanges => "propose-changes",
@@ -1344,7 +1287,6 @@ async fn submit(
     user: &Account,
     shortcode: &str,
     context: &Context<'_>,
-    headers: HeaderMap,
     record: &DraftRecord,
     now: DateTime<Utc>,
 ) -> Response {
@@ -1371,12 +1313,12 @@ async fn submit(
                     .iter()
                     .map(|field| (field.id.to_string(), UNANSWERED_MESSAGE.to_string()))
                     .collect();
-                refused_with(state, user, shortcode, context, headers, SUBMIT_REFUSED_UNANSWERED, &errors)
+                refused_with(shortcode, context, SUBMIT_REFUSED_UNANSWERED, &errors)
             }
             SubmitRefusal::Incomplete(error) => {
                 span.record("form.outcome", "incomplete");
                 tracing::info!(error = %error, "refused a submission whose draft is not a complete project");
-                refused_with(state, user, shortcode, context, headers, SUBMIT_REFUSED_INCOMPLETE, &[])
+                refused_with(shortcode, context, SUBMIT_REFUSED_INCOMPLETE, &[])
             }
             SubmitRefusal::UnknownAgent(unknown) => {
                 span.record("form.outcome", "unknown_agent");
@@ -1388,7 +1330,7 @@ async fn submit(
                     .iter()
                     .map(|(field, id)| (field.id.to_string(), unknown_agent_message(id)))
                     .collect();
-                refused_with(state, user, shortcode, context, headers, SUBMIT_REFUSED_UNKNOWN_AGENT, &errors)
+                refused_with(shortcode, context, SUBMIT_REFUSED_UNKNOWN_AGENT, &errors)
             }
             SubmitRefusal::ProposalIncomplete(problems) => {
                 let proposal_findings: Vec<(String, ProposalKind, String)> = problems
@@ -1406,7 +1348,7 @@ async fn submit(
                     proposals.findings = proposal_findings.len(),
                     "refused a submission with an unfinished entity proposal"
                 );
-                refused_with_proposal_findings(state, user, shortcode, context, headers, &proposal_findings)
+                refused_with_proposal_findings(shortcode, context, &proposal_findings)
             }
             SubmitRefusal::Sentinel(sentinels) => {
                 span.record("form.outcome", "sentinel");
@@ -1418,7 +1360,7 @@ async fn submit(
                     .iter()
                     .map(|field| (field.id.to_string(), SENTINEL_MESSAGE.to_string()))
                     .collect();
-                refused_with(state, user, shortcode, context, headers, SUBMIT_REFUSED_SENTINEL, &errors)
+                refused_with(shortcode, context, SUBMIT_REFUSED_SENTINEL, &errors)
             }
             SubmitRefusal::Format(findings) => {
                 span.record("form.outcome", "format");
@@ -1451,7 +1393,7 @@ async fn submit(
                     focus_finding: true,
                     ..Rendering::default()
                 };
-                respond(state, user, shortcode, context, &headers, rendering)
+                region(shortcode, context, rendering)
             }
             SubmitRefusal::UnlistedLanguage(unlisted) => {
                 span.record("form.outcome", "unlisted_language");
@@ -1463,15 +1405,7 @@ async fn submit(
                     .iter()
                     .map(|(field, value)| (field.id.to_string(), unlisted_language_message(value)))
                     .collect();
-                refused_with(
-                    state,
-                    user,
-                    shortcode,
-                    context,
-                    headers,
-                    SUBMIT_REFUSED_UNLISTED_LANGUAGE,
-                    &errors,
-                )
+                refused_with(shortcode, context, SUBMIT_REFUSED_UNLISTED_LANGUAGE, &errors)
             }
             SubmitRefusal::Invalid(unresolved) => {
                 span.record("form.outcome", "invalid");
@@ -1483,12 +1417,12 @@ async fn submit(
                     .iter()
                     .map(|entry| (entry.field_path(), unresolved_message(&entry.name)))
                     .collect();
-                refused_with(state, user, shortcode, context, headers, SUBMIT_REFUSED_INVALID, &errors)
+                refused_with(shortcode, context, SUBMIT_REFUSED_INVALID, &errors)
             }
             SubmitRefusal::Unchanged => {
                 span.record("form.outcome", "unchanged");
                 tracing::info!("refused a submission identical to the published project");
-                refused_with(state, user, shortcode, context, headers, SUBMIT_REFUSED_UNCHANGED, &[])
+                refused_with(shortcode, context, SUBMIT_REFUSED_UNCHANGED, &[])
             }
         };
     }
@@ -1517,16 +1451,7 @@ async fn submit(
                 auth.role = %user.actor.role,
                 "recorded a pending submission"
             );
-            phase_changed(
-                state,
-                user,
-                shortcode,
-                context.section.id,
-                context,
-                headers,
-                page::Notice::Submitted,
-            )
-            .await
+            phase_changed(state, user, shortcode, context.section.id, context, page::Notice::Submitted).await
         }
         // The unique index on `shortcode`: a submission was made for this
         // project between the read that rendered the form and this write.
@@ -1535,12 +1460,12 @@ async fn submit(
         Err(RepositoryError::Conflict { .. }) => {
             span.record("form.outcome", "already_pending");
             tracing::info!("refused a second pending submission for one project");
-            refused_with(state, user, shortcode, context, headers, SUBMIT_REFUSED_RACED, &[])
+            refused_with(shortcode, context, SUBMIT_REFUSED_RACED, &[])
         }
         Err(error) => {
             span.record("form.outcome", "store_failed");
             tracing::error!(error = %error, "could not record a pending submission");
-            refused_with(state, user, shortcode, context, headers, SUBMIT_REFUSED_STORAGE, &[])
+            refused_with(shortcode, context, SUBMIT_REFUSED_STORAGE, &[])
         }
     }
 }
@@ -1557,7 +1482,6 @@ async fn propose(
     shortcode: &str,
     section_id: &str,
     context: &Context<'_>,
-    headers: HeaderMap,
     body: &FormBody,
     intent: Intent,
 ) -> Response {
@@ -1608,7 +1532,7 @@ async fn propose(
             let Some((field, entity_id, agent)) = resolved else {
                 span.record("form.outcome", "propose_unresolved_entity");
                 tracing::info!("refused a change proposal naming no resolvable entity");
-                return refused(state, user, shortcode, context, headers, PROPOSE_REFUSED_UNKNOWN_ENTITY);
+                return refused(shortcode, context, PROPOSE_REFUSED_UNKNOWN_ENTITY);
             };
             let origin = Origin::parse(context.audience, Some(section_id), Some(field));
             // This project's live proposal for the entity, a change or the new entity itself, is
@@ -1620,7 +1544,7 @@ async fn propose(
                 .any(|proposal| proposal.is_live() && proposal.entity_id == entity_id)
             {
                 span.record("form.outcome", "proposal_opened");
-                return opened(&headers, &entity_url(shortcode, entity_id, origin));
+                return navigate(&entity_url(shortcode, entity_id, origin));
             }
             let kind = match agent.kind {
                 editor_core::agents::AgentKind::Person => ProposalKind::Person,
@@ -1634,7 +1558,7 @@ async fn propose(
             let Some(seed) = context.agents.seed_payload(entity_id) else {
                 span.record("form.outcome", "unknown_entity");
                 tracing::info!(proposal.entity_id = %entity_id, "refused a change to an unpublished entity");
-                return refused(state, user, shortcode, context, headers, PROPOSE_REFUSED_UNKNOWN_ENTITY);
+                return refused(shortcode, context, PROPOSE_REFUSED_UNKNOWN_ENTITY);
             };
             let proposal = EntityProposal {
                 id: Uuid::new_v4(),
@@ -1665,7 +1589,7 @@ async fn propose(
                 Ok(()) => {
                     span.record("form.outcome", "proposed");
                     tracing::info!(proposal.entity_id = %entity_id, proposal.kind = %kind, "started an entity proposal");
-                    return opened(&headers, &entity_url(shortcode, entity_id, origin));
+                    return navigate(&entity_url(shortcode, entity_id, origin));
                 }
                 Err(error) => Err(error),
             }
@@ -1677,7 +1601,7 @@ async fn propose(
         Ok((entity_id, kind)) => {
             span.record("form.outcome", "proposed");
             tracing::info!(proposal.entity_id = %entity_id, proposal.kind = %kind, "started an entity proposal");
-            proposed(state, user, shortcode, section_id, context, headers, kind, &entity_id).await
+            proposed(state, user, shortcode, section_id, context, kind, &entity_id).await
         }
         // A refusal, not a 500. The intent says which unique index fired:
         // `entity_proposals_live_per_entity` for `ProposeChanges` (a concurrent request started
@@ -1691,33 +1615,20 @@ async fn propose(
                 PROPOSE_REFUSED_RACED
             };
             tracing::info!("refused a proposal that raced an existing one");
-            refused(state, user, shortcode, context, headers, message)
+            refused(shortcode, context, message)
         }
         Err(error) => {
             span.record("form.outcome", "store_failed");
             tracing::error!(error = %error, "could not record an entity proposal");
-            refused(state, user, shortcode, context, headers, PROPOSE_REFUSED_STORAGE)
+            refused(shortcode, context, PROPOSE_REFUSED_STORAGE)
         }
     }
 }
 
-/// Open the entity form at `url` for a change proposal ([`navigate`] on the enhanced path). The
-/// draft is already stored, so leaving the section loses nothing typed.
-fn opened(headers: &HeaderMap, url: &str) -> Response {
-    if !is_enhanced(headers) {
-        return Redirect::to(url).into_response();
-    }
-    navigate(url)
-}
-
 /// Answer a started new entity proposal by re-rendering the section with a notice that links to
-/// it. A new person or organisation stays on the section, unlike a change ([`opened`]): its id is
-/// what the depositor chooses next in the search they started it from.
-///
-/// Neither path redirects, unlike a save or a phase change. Datastar processes a body only on a
-/// 200, so a redirect the enhanced path followed would merge the entity form's whole page into the
-/// section region; re-rendering answers both renderings identically, the same way a refusal does,
-/// and the notice carries the link instead.
+/// it. A new person or organisation stays on the section, unlike a change, which opens the entity
+/// form ([`navigate`]): its id is what the depositor chooses next in the search they started it
+/// from.
 #[allow(clippy::too_many_arguments)]
 async fn proposed(
     state: &EditorState,
@@ -1725,7 +1636,6 @@ async fn proposed(
     shortcode: &str,
     section_id: &str,
     context: &Context<'_>,
-    headers: HeaderMap,
     kind: ProposalKind,
     entity_id: &str,
 ) -> Response {
@@ -1734,26 +1644,12 @@ async fn proposed(
     // Re-resolved like `phase_changed`, so the picker and the proposals summary this same render
     // shows already carry what was just started — without it a depositor could not yet name the id
     // they just allocated anywhere else on the page they are looking at.
+    let rendering = Rendering { notice: Some(notice), ..Rendering::default() };
     match self::context(state, user, shortcode, section_id, signed_out_at).await {
-        Ok(fresh) => {
-            let rendering = Rendering { notice: Some(notice), ..Rendering::default() };
-            if is_enhanced(&headers) {
-                region(shortcode, &fresh, rendering)
-            } else {
-                render_page(state, user, shortcode, &fresh, rendering)
-            }
-        }
-        // The write landed; only the re-read did not. Unlike `phase_changed`, this must never
-        // redirect — for the reason this function's own docs give about the enhanced path — so the
-        // fallback re-renders what is already in hand instead.
-        Err(_) => {
-            let rendering = Rendering { notice: Some(notice), ..Rendering::default() };
-            if is_enhanced(&headers) {
-                region(shortcode, context, rendering)
-            } else {
-                render_page(state, user, shortcode, context, rendering)
-            }
-        }
+        Ok(fresh) => region(shortcode, &fresh, rendering),
+        // The write landed; only the re-read did not, so the region is rendered from what is
+        // already in hand.
+        Err(_) => region(shortcode, context, rendering),
     }
 }
 
@@ -1773,7 +1669,6 @@ async fn discard(
     user: &Account,
     shortcode: &str,
     context: &Context<'_>,
-    headers: HeaderMap,
     intent: Intent,
 ) -> Response {
     let span = tracing::Span::current();
@@ -1784,12 +1679,12 @@ async fn discard(
     if context.record.is_none() {
         span.record("form.outcome", "gone");
         tracing::info!("refused a discard of a project with no draft");
-        return refused_with(state, user, shortcode, context, headers, DISCARD_REFUSED_GONE, &[]);
+        return refused_with(shortcode, context, DISCARD_REFUSED_GONE, &[]);
     }
     if context.is_created_seed(shortcode) {
         span.record("form.outcome", "gone");
         tracing::info!("refused a discard of a created project that holds only its seed");
-        return refused_with(state, user, shortcode, context, headers, DISCARD_REFUSED_SEED, &[]);
+        return refused_with(shortcode, context, DISCARD_REFUSED_SEED, &[]);
     }
 
     // Re-checked here as well as when the form was rendered, for the reason the
@@ -1800,12 +1695,12 @@ async fn discard(
     if context.locked.is_some() {
         span.record("form.outcome", "locked");
         tracing::info!("refused a discard against a project that is in review");
-        return refused_with(state, user, shortcode, context, headers, DISCARD_REFUSED_LOCKED, &[]);
+        return refused_with(shortcode, context, DISCARD_REFUSED_LOCKED, &[]);
     }
 
     if intent == Intent::ConfirmDiscard {
         span.record("form.outcome", "confirming");
-        return confirming(state, user, shortcode, context, headers, page::Confirmation::Discard);
+        return confirming(shortcode, context, page::Confirmation::Discard);
     }
 
     // A created project is reseeded rather than left without a draft: its shortcode, `id`, `pid`
@@ -1832,21 +1727,12 @@ async fn discard(
         Ok(()) => {
             span.record("form.outcome", "discarded");
             tracing::info!(auth.role = %user.actor.role, "discarded a project draft");
-            phase_changed(
-                state,
-                user,
-                shortcode,
-                context.section.id,
-                context,
-                headers,
-                page::Notice::Discarded,
-            )
-            .await
+            phase_changed(state, user, shortcode, context.section.id, context, page::Notice::Discarded).await
         }
         Err(error) => {
             span.record("form.outcome", "store_failed");
             tracing::error!(error = %error, "could not discard a project draft");
-            refused_with(state, user, shortcode, context, headers, DISCARD_REFUSED_STORAGE, &[])
+            refused_with(shortcode, context, DISCARD_REFUSED_STORAGE, &[])
         }
     }
 }
@@ -1862,7 +1748,6 @@ async fn withdraw(
     user: &Account,
     shortcode: &str,
     context: &Context<'_>,
-    headers: HeaderMap,
     intent: Intent,
 ) -> Response {
     let span = tracing::Span::current();
@@ -1873,12 +1758,12 @@ async fn withdraw(
     let Some(submission) = context.pending_submission() else {
         span.record("form.outcome", "gone");
         tracing::info!("refused a withdrawal of a submission that is no longer pending");
-        return refused_with(state, user, shortcode, context, headers, WITHDRAW_REFUSED_GONE, &[]);
+        return refused_with(shortcode, context, WITHDRAW_REFUSED_GONE, &[]);
     };
 
     if intent == Intent::ConfirmWithdrawal {
         span.record("form.outcome", "confirming");
-        return confirming(state, user, shortcode, context, headers, page::Confirmation::Withdrawal);
+        return confirming(shortcode, context, page::Confirmation::Withdrawal);
     }
 
     let round = ReviewRound {
@@ -1901,171 +1786,74 @@ async fn withdraw(
         Ok(Transition::Applied) => {
             span.record("form.outcome", "withdrawn");
             tracing::info!(submission.id = %submission.id, "withdrew a pending submission");
-            phase_changed(
-                state,
-                user,
-                shortcode,
-                context.section.id,
-                context,
-                headers,
-                page::Notice::Withdrawn,
-            )
-            .await
+            phase_changed(state, user, shortcode, context.section.id, context, page::Notice::Withdrawn).await
         }
         Ok(Transition::AlreadyReviewed) => {
             span.record("form.outcome", "gone");
             tracing::info!("a withdrawal lost the race with a review");
-            refused_with(state, user, shortcode, context, headers, WITHDRAW_REFUSED_GONE, &[])
+            refused_with(shortcode, context, WITHDRAW_REFUSED_GONE, &[])
         }
         Err(error) => {
             span.record("form.outcome", "store_failed");
             tracing::error!(error = %error, "could not withdraw a pending submission");
-            refused_with(state, user, shortcode, context, headers, WITHDRAW_REFUSED_STORAGE, &[])
+            refused_with(shortcode, context, WITHDRAW_REFUSED_STORAGE, &[])
         }
     }
 }
 
-/// A successful save: a redirect on the plain path, the patched region on the
-/// enhanced one, rendered as `rendering` with the saved notice.
-fn saved(shortcode: &str, context: &Context<'_>, headers: HeaderMap, rendering: Rendering<'_>) -> Response {
-    if !is_enhanced(&headers) {
-        // POST-redirect-GET: a `POST` left in the history re-posts on
-        // refresh. `apply_and_store` always sets `context.record` before this
-        // runs; the `None` arm is a fail-safe, not a case expected to fire.
-        return match context.record.as_ref() {
-            Some(record) => redirect_with_notice(shortcode, context, Marker::Saved(record.updated_at)),
-            None => redirect_here(shortcode, context),
-        };
-    }
+/// A successful save: the region, rendered as `rendering` with the saved notice.
+fn saved(shortcode: &str, context: &Context<'_>, rendering: Rendering<'_>) -> Response {
     region(shortcode, context, Rendering { notice: Some(page::Notice::Saved), ..rendering })
 }
 
 /// A write that moved the project between phases: a submission recorded, one
 /// taken back, or a draft discarded.
 ///
-/// The plain path redirects, for the reason a save does — carrying a marker
-/// that names which notice this was, so the reloaded `GET` renders it only
-/// while the project is still in the phase it describes. The enhanced path
-/// patches the region, and **re-resolves the request first**: submitting
-/// locks every field and withdrawing unlocks them, so the context that
-/// answered the `POST` describes the phase that has just ended. Overriding
-/// two of its fields would leave the rest — `may_withdraw`, the accepted set,
-/// the round — describing the old one, silently.
+/// **Re-resolves the request first**: submitting locks every field and
+/// withdrawing unlocks them, so the context that answered the `POST` describes
+/// the phase that has just ended. Overriding two of its fields would leave the
+/// rest — `may_withdraw`, the accepted set, the round — describing the old one,
+/// silently.
 async fn phase_changed(
     state: &EditorState,
     user: &Account,
     shortcode: &str,
     section_id: &str,
     context: &Context<'_>,
-    headers: HeaderMap,
     notice: page::Notice<'_>,
 ) -> Response {
     // The re-resolve below needs the same deadline the request came in with;
     // taking it off the context rather than as an argument keeps it in step
     // with whatever `context()` was given.
     let signed_out_at = context.signed_out_at;
-    let plain_redirect = || match Marker::for_phase_notice(&notice) {
-        Some(marker) => redirect_with_notice(shortcode, context, marker),
-        None => redirect_here(shortcode, context),
-    };
-    if !is_enhanced(&headers) {
-        return plain_redirect();
-    }
     match self::context(state, user, shortcode, section_id, signed_out_at).await {
         Ok(fresh) => region(shortcode, &fresh, Rendering { notice: Some(notice), ..Rendering::default() }),
-        // The write landed; only the re-read did not. A redirect is the
-        // fail-safe answer — the browser follows it and finds the new phase,
-        // where a refusal would report a failure that did not happen.
-        Err(_) => plain_redirect(),
+        // The write landed; only the re-read did not. Loading the section is the fail-safe
+        // answer: the browser finds the new phase there, where a refusal would report a failure
+        // that did not happen.
+        Err(_) => navigate(&format!("/projects/{shortcode}/sections/{}", context.section.id)),
     }
 }
 
-/// The withdrawal confirmation, rendered over the read-only form.
-fn confirming(
-    state: &EditorState,
-    user: &Account,
-    shortcode: &str,
-    context: &Context<'_>,
-    headers: HeaderMap,
-    which: page::Confirmation,
-) -> Response {
-    let rendering = Rendering { confirming: Some(which), ..Rendering::default() };
-    if is_enhanced(&headers) {
-        return region(shortcode, context, rendering);
-    }
-    render_page(state, user, shortcode, context, rendering)
-}
-
-fn redirect_here(shortcode: &str, context: &Context<'_>) -> Response {
-    Redirect::to(&format!("/projects/{shortcode}/sections/{}", context.section.id)).into_response()
-}
-
-/// A query-string marker for [`redirect_with_notice`]; [`ShowParams`] reads it back.
-enum Marker {
-    /// The stored row's `updated_at`.
-    Saved(DateTime<Utc>),
-    Submitted,
-    Withdrawn,
-    Discarded,
-}
-
-impl Marker {
-    /// The marker for a [`phase_changed`] notice; `None` for a notice that names no phase.
-    fn for_phase_notice(notice: &page::Notice<'_>) -> Option<Marker> {
-        match notice {
-            page::Notice::Submitted => Some(Marker::Submitted),
-            page::Notice::Withdrawn => Some(Marker::Withdrawn),
-            page::Notice::Discarded => Some(Marker::Discarded),
-            _ => None,
-        }
-    }
-
-    fn into_query(self) -> String {
-        match self {
-            Marker::Saved(at) => format!("saved={}", urlencoding::encode(&at.to_rfc3339())),
-            Marker::Submitted => "done=submitted".to_string(),
-            Marker::Withdrawn => "done=withdrawn".to_string(),
-            Marker::Discarded => "done=discarded".to_string(),
-        }
-    }
-}
-
-/// Redirect to the section, carrying `marker` for the reloaded `GET`.
-fn redirect_with_notice(shortcode: &str, context: &Context<'_>, marker: Marker) -> Response {
-    Redirect::to(&format!(
-        "/projects/{shortcode}/sections/{}?{}",
-        context.section.id,
-        marker.into_query()
-    ))
-    .into_response()
+/// The withdrawal or discard confirmation, rendered over the read-only form.
+fn confirming(shortcode: &str, context: &Context<'_>, which: page::Confirmation) -> Response {
+    region(
+        shortcode,
+        context,
+        Rendering { confirming: Some(which), ..Rendering::default() },
+    )
 }
 
 /// A refused save, re-rendered with what was typed still in the form.
-fn refused(
-    state: &EditorState,
-    user: &Account,
-    shortcode: &str,
-    context: &Context<'_>,
-    headers: HeaderMap,
-    message: &str,
-) -> Response {
-    refused_with(state, user, shortcode, context, headers, message, &[])
+fn refused(shortcode: &str, context: &Context<'_>, message: &str) -> Response {
+    refused_with(shortcode, context, message, &[])
 }
 
 /// A refused write, with any field-level errors beside the controls they name.
 ///
-/// Re-rendered rather than redirected on both paths: a redirect would throw away what was
-/// typed, and the invalid values are exactly
-/// what the depositor has to see to fix them.
-fn refused_with(
-    state: &EditorState,
-    user: &Account,
-    shortcode: &str,
-    context: &Context<'_>,
-    headers: HeaderMap,
-    message: &str,
-    errors: &[(String, String)],
-) -> Response {
+/// Re-rendered in place: the invalid values are exactly what the depositor has to see to fix
+/// them.
+fn refused_with(shortcode: &str, context: &Context<'_>, message: &str, errors: &[(String, String)]) -> Response {
     let rendering = Rendering {
         notice: Some(page::Notice::Refused(message)),
         errors,
@@ -2074,22 +1862,7 @@ fn refused_with(
         keep_posted: true,
         ..Rendering::default()
     };
-    respond(state, user, shortcode, context, &headers, rendering)
-}
-
-/// A refusal's answer: the region on the enhanced path, the whole page on the plain one.
-fn respond(
-    state: &EditorState,
-    user: &Account,
-    shortcode: &str,
-    context: &Context<'_>,
-    headers: &HeaderMap,
-    rendering: Rendering<'_>,
-) -> Response {
-    if is_enhanced(headers) {
-        return region(shortcode, context, rendering);
-    }
-    render_page(state, user, shortcode, context, rendering)
+    region(shortcode, context, rendering)
 }
 
 /// A submission refused because one of this project's own proposals is not finished yet.
@@ -2098,11 +1871,8 @@ fn respond(
 /// empty proposal-findings slice, and a ninth optional-shaped parameter next to `errors` is exactly
 /// the kind of adjacent-arguments mistake this file's own `Rendering` struct exists to rule out.
 fn refused_with_proposal_findings(
-    state: &EditorState,
-    user: &Account,
     shortcode: &str,
     context: &Context<'_>,
-    headers: HeaderMap,
     findings: &[(String, ProposalKind, String)],
 ) -> Response {
     let rendering = Rendering {
@@ -2111,7 +1881,7 @@ fn refused_with_proposal_findings(
         keep_posted: true,
         ..Rendering::default()
     };
-    respond(state, user, shortcode, context, &headers, rendering)
+    region(shortcode, context, rendering)
 }
 
 /// What a rendering adds on top of the resolved request.
@@ -2154,7 +1924,7 @@ struct Rendering<'a> {
     without_language: &'a [LineWithoutLanguage],
 }
 
-/// The section region, as the enhanced path's `datastar-patch-elements`.
+/// The section region, as a write's implicit `datastar-patch-elements`.
 ///
 /// 200 always: Datastar processes a response body only on a 200, so a status
 /// carrying the refusal would lose the message it is carrying.
@@ -2227,7 +1997,7 @@ fn view<'a>(
     rendering: Rendering<'a>,
 ) -> page::SectionView<'a> {
     let posted = rendering.keep_posted.then_some(context.posted).flatten();
-    // From the draft at every render rather than from the write, so the redirect's
+    // From the draft at every render rather than from the write, so a reload's
     // `GET` and the patched region show the same findings. The one exception is the
     // autosave's render, which hides a finding on a value typed since the last write;
     // a `GET` or a reload of the same draft shows it.
@@ -2338,7 +2108,7 @@ mod tests {
 
     use super::*;
     use crate::fixtures::{
-        a_session, a_user, body_string, get, location, open_test_db, post, state_over, test_app, test_state, title_of,
+        a_session, a_user, body_string, get, location, open_test_db, post, state_over, test_app, test_state,
         with_cookie, TestState,
     };
     use crate::handlers::DATASTAR_REQUEST;
@@ -2370,6 +2140,37 @@ mod tests {
             .headers_mut()
             .insert(DATASTAR_REQUEST, "true".parse().expect("a header value"));
         request
+    }
+
+    #[tokio::test]
+    async fn a_write_without_the_datastar_header_applies_nothing_and_returns_to_the_section() {
+        // A click before the bundle loaded: the write answers Datastar's request only, so the
+        // plain post is sent back to the page's `GET` with nothing applied.
+        let (state, _) = test_state("section-plain-post").await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let session = a_session(&state, user.id).await;
+        let app = test_app(&state);
+
+        for (uri, form) in [
+            (OVERVIEW.to_string(), "name=Plain+Title&intent=save"),
+            (OVERVIEW.to_string(), "intent=submit"),
+            (
+                format!("{DATASET}/fields/keywords/add"),
+                "keywords.row=r0&keywords.r0.text=word",
+            ),
+            (format!("{DATASET}/fields/keywords/r0/remove"), "keywords.row=r0"),
+        ] {
+            let response = as_session(&app, post(&uri, form), &session).await;
+            assert_eq!(response.status(), StatusCode::SEE_OTHER, "{uri}");
+            let page = uri.find("/fields/").map_or(uri.as_str(), |at| &uri[..at]);
+            assert_eq!(location(&response).as_deref(), Some(page), "{uri}");
+        }
+        let stored = DraftRepository::find(&*state.editor, "0801d").await.expect("read");
+        assert!(stored.is_none(), "nothing was stored: {stored:?}");
+        let submitted = SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
+            .await
+            .expect("read");
+        assert!(submitted.is_none(), "nothing was submitted: {submitted:?}");
     }
 
     #[tokio::test]
@@ -2437,7 +2238,7 @@ mod tests {
 
         let read = as_session(&app, get("/projects/0803/sections/overview"), &session).await;
         assert_eq!(read.status(), StatusCode::FORBIDDEN);
-        let write = as_session(&app, post("/projects/0803/sections/overview", "name=Mine"), &session).await;
+        let write = as_session(&app, enhanced("/projects/0803/sections/overview", "name=Mine"), &session).await;
         assert_eq!(write.status(), StatusCode::FORBIDDEN);
     }
 
@@ -2452,72 +2253,35 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_save_stores_the_draft_and_redirects_to_a_marker_matching_the_stored_stamp() {
-        // A save must always be possible, and POST-redirect-GET: a `POST` left in the history
-        // re-posts on refresh.
+    async fn a_save_stores_the_draft_and_answers_the_region_with_the_saved_notice() {
+        // A save must always be possible. Its answer is the region, never a document: Datastar
+        // patches it in by id.
         let (state, _) = test_state("section-save").await;
         let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let saved = as_session(&app, post(OVERVIEW, "name=A+New+Title"), &session).await;
-        assert_eq!(saved.status(), StatusCode::SEE_OTHER);
-        let target = location(&saved).expect("a redirect location");
+        let saved = as_session(&app, enhanced(OVERVIEW, "name=A+New+Title"), &session).await;
+        assert_eq!(saved.status(), StatusCode::OK);
+        assert_eq!(location(&saved), None);
+        let region = body_string(saved).await;
+        assert!(!region.contains("<html"), "{region}");
+        assert!(region.contains(&format!(r#"id="{}""#, page::REGION_ID)), "{region}");
+        assert!(region.contains("A New Title"), "{region}");
+        assert!(region.contains("Draft last saved"), "{region}");
+        let live = region.find(r#"aria-live="polite""#).expect("the live region");
+        assert!(region[live..].contains("Draft saved."), "{region}");
 
         let stored = DraftRepository::find(&*state.editor, "0801d")
             .await
             .expect("read")
             .expect("row");
-        let (path, query) = target.split_once('?').expect("a query string");
-        assert_eq!(path, OVERVIEW);
-        let encoded = query.strip_prefix("saved=").expect("a saved marker with a value");
-        assert_eq!(
-            urlencoding::decode(encoded).expect("valid percent-encoding").into_owned(),
-            stored.updated_at.to_rfc3339(),
-            "the marker should carry the stamp of the row just stored"
-        );
+        assert!(stored.payload.contains("A New Title"), "{}", stored.payload);
 
-        // Following the literal redirect target — round-tripping through storage and the query
-        // string — proves both that the notice renders and that the stamp's precision survives.
-        let reloaded = body_string(as_session(&app, get(&target), &session).await).await;
+        // The notice belongs to the answer, not to the page: a reload says nothing about a save.
+        let reloaded = body_string(as_session(&app, get(OVERVIEW), &session).await).await;
         assert!(reloaded.contains("A New Title"), "{reloaded}");
-        assert!(reloaded.contains("Draft last saved"), "{reloaded}");
-        let live = reloaded.find(r#"aria-live="polite""#).expect("the live region");
-        assert!(reloaded[live..].contains("Draft saved."), "{reloaded}");
-        assert!(title_of(&reloaded).starts_with("Draft saved — "), "{}", title_of(&reloaded));
-    }
-
-    #[tokio::test]
-    async fn a_stale_saved_marker_renders_no_notice() {
-        // The marker confirms nothing on its own — only a stamp matching what is currently stored
-        // does. Otherwise a stale or bookmarked `?saved=...` would show "Draft saved." forever.
-        let (state, _) = test_state("section-save-notice").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
-        let session = a_session(&state, user.id).await;
-        let app = test_app(&state);
-
-        let first_save = as_session(&app, post(OVERVIEW, "name=First+Title"), &session).await;
-        let first_target = location(&first_save).expect("a redirect location");
-
-        as_session(&app, post(OVERVIEW, "name=Second+Title"), &session).await;
-
-        let stale = body_string(as_session(&app, get(&first_target), &session).await).await;
-        assert!(!stale.contains("Draft saved."), "{stale}");
-        assert!(!title_of(&stale).starts_with("Draft saved — "), "{}", title_of(&stale));
-
-        let empty_marker = as_session(&app, get(&format!("{OVERVIEW}?saved")), &session).await;
-        assert_eq!(empty_marker.status(), StatusCode::OK);
-        let empty_marker = body_string(empty_marker).await;
-        assert!(!empty_marker.contains("Draft saved."), "{empty_marker}");
-        assert!(
-            !title_of(&empty_marker).starts_with("Draft saved — "),
-            "{}",
-            title_of(&empty_marker)
-        );
-
-        let unmarked = body_string(as_session(&app, get(OVERVIEW), &session).await).await;
-        assert!(!unmarked.contains("Draft saved."), "{unmarked}");
-        assert!(!title_of(&unmarked).starts_with("Draft saved — "), "{}", title_of(&unmarked));
+        assert!(!reloaded.contains("Draft saved."), "{reloaded}");
     }
 
     #[tokio::test]
@@ -2559,37 +2323,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn both_paths_write_the_same_draft() {
-        // The point of one handler with two renderings: the difference is the
-        // response, never the effect.
-        let (state, _) = test_state("section-paths").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d", "0801a"]).await;
-        let session = a_session(&state, user.id).await;
-        let app = test_app(&state);
-
-        as_session(&app, post(OVERVIEW, "name=Same+Title"), &session).await;
-        as_session(&app, enhanced("/projects/0801a/sections/overview", "name=Same+Title"), &session).await;
-
-        let plain = DraftRepository::find(&*state.editor, "0801d")
-            .await
-            .expect("read")
-            .expect("row");
-        let enhanced_row = DraftRepository::find(&*state.editor, "0801a")
-            .await
-            .expect("read")
-            .expect("row");
-        let name_of = |payload: &str| {
-            serde_json::from_str::<ProjectDraft>(payload)
-                .expect("a stored payload parses")
-                .get("name")
-                .and_then(|value| value.as_str())
-                .map(str::to_string)
-        };
-        assert_eq!(name_of(&plain.payload).as_deref(), Some("Same Title"));
-        assert_eq!(name_of(&enhanced_row.payload).as_deref(), Some("Same Title"));
-    }
-
-    #[tokio::test]
     async fn one_project_has_one_draft_however_its_shortcode_is_capitalised() {
         // `drafts.shortcode` is exact-match while the published lookup and the
         // assigned-project check both fold ASCII case, so keying on the path segment
@@ -2602,8 +2335,8 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        as_session(&app, post("/projects/080C/sections/overview", "name=Upper"), &session).await;
-        as_session(&app, post("/projects/080c/sections/overview", "name=Lower"), &session).await;
+        as_session(&app, enhanced("/projects/080C/sections/overview", "name=Upper"), &session).await;
+        as_session(&app, enhanced("/projects/080c/sections/overview", "name=Lower"), &session).await;
 
         assert_eq!(db.editor.count_rows("drafts").await, 1);
         let row = DraftRepository::find(&*state.editor, "080c").await.expect("read").expect("row");
@@ -2627,7 +2360,7 @@ mod tests {
         // `provenance` lives in the Dataset section and is a field the form
         // reads, so it is the strongest case: a name the decoder knows, posted
         // to a section that does not own it.
-        as_session(&app, post(OVERVIEW, "name=A+New+Title&provenance=Injected"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&provenance=Injected"), &session).await;
 
         let row = DraftRepository::find(&*state.editor, "0801d")
             .await
@@ -2649,7 +2382,7 @@ mod tests {
         let app = test_app(&state);
 
         let before = state.published.get("0801d").expect("0801d").url.clone();
-        as_session(&app, post(OVERVIEW, "name=Fine&url=https%3A%2F%2Fevil.example"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=Fine&url=https%3A%2F%2Fevil.example"), &session).await;
 
         let row = DraftRepository::find(&*state.editor, "0801d")
             .await
@@ -2778,7 +2511,7 @@ mod tests {
         .await;
         let app = test_app(&state);
 
-        as_session(&app, post(OVERVIEW, "name=A%20name"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=A%20name"), &session).await;
 
         let body = body_string(as_session(&app, get(OVERVIEW), &session).await).await;
         assert!(body.contains("Please add a German description."), "{body}");
@@ -2950,25 +2683,25 @@ mod tests {
     /// something to send. `name` is the field the overview form owns and every
     /// committed project has, which keeps the change one field wide.
     async fn a_changed_draft(state: &EditorState, app: &axum::Router, session: &str) {
-        let saved = as_session(app, post(OVERVIEW, "name=A+New+Title"), session).await;
-        assert_eq!(saved.status(), StatusCode::SEE_OTHER, "the fixture's save should be accepted");
+        let saved = as_session(app, enhanced(OVERVIEW, "name=A+New+Title"), session).await;
+        assert_eq!(saved.status(), StatusCode::OK, "the fixture's save should be accepted");
         let stored = DraftRepository::find(&*state.editor, "0801d").await.unwrap();
         assert!(stored.is_some(), "the fixture should leave a draft");
     }
 
     #[tokio::test]
     async fn submitting_a_draft_creates_the_pending_submission() {
-        // The submission carries the draft as it stands, and the
-        // plain path redirects so a refresh cannot re-post it.
+        // The submission carries the draft as it stands, and the answer says it was sent.
         let (state, _) = test_state("section-submit").await;
         let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
 
-        let response = as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        assert_eq!(location(&response).as_deref(), Some(&format!("{OVERVIEW}?done=submitted")[..]));
+        let response = as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let region = body_string(response).await;
+        assert!(region.contains("Sent to RDU"), "{region}");
 
         let submission = SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
             .await
@@ -2979,30 +2712,6 @@ mod tests {
         assert!(submission.payload.contains("A New Title"), "{}", submission.payload);
         assert_eq!(submission.review_state, None);
         assert_eq!(submission.reviewed_by, None);
-    }
-
-    #[tokio::test]
-    async fn submitting_redirects_with_a_marker_that_goes_stale_once_withdrawn() {
-        let (state, _) = test_state("section-submit-notice").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
-        let session = a_session(&state, user.id).await;
-        let app = test_app(&state);
-        a_changed_draft(&state, &app, &session).await;
-
-        let response = as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        let target = location(&response).expect("a redirect location");
-        assert_eq!(target, format!("{OVERVIEW}?done=submitted"));
-
-        let reloaded = body_string(as_session(&app, get(&target), &session).await).await;
-        let live = reloaded.find(r#"aria-live="polite""#).expect("the live region");
-        assert!(reloaded[live..].contains("Sent to RDU"), "{reloaded}");
-        assert!(title_of(&reloaded).starts_with("Sent to RDU — "), "{}", title_of(&reloaded));
-
-        as_session(&app, post(OVERVIEW, "intent=withdraw"), &session).await;
-        let stale = body_string(as_session(&app, get(&target), &session).await).await;
-        assert!(!stale.contains("Sent to RDU"), "{stale}");
-        assert!(!title_of(&stale).starts_with("Sent to RDU — "), "{}", title_of(&stale));
     }
 
     #[tokio::test]
@@ -3018,10 +2727,6 @@ mod tests {
         assert!(has_box(&region, "Sent to RDU"), "{region}");
         assert!(!has_box(&region, "Submitted for review"), "{region}");
 
-        let landed = body_string(as_session(&app, get(&format!("{OVERVIEW}?done=submitted")), &session).await).await;
-        assert!(has_box(&landed, "Sent to RDU"), "{landed}");
-        assert!(!has_box(&landed, "Submitted for review"), "{landed}");
-
         let later = body_string(as_session(&app, get(OVERVIEW), &session).await).await;
         assert!(has_box(&later, "Submitted for review"), "{later}");
         assert!(!has_box(&later, "Sent to RDU"), "{later}");
@@ -3036,7 +2741,7 @@ mod tests {
         let rdu_session = a_session(&state, rdu.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &depositor_session).await;
-        as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=submit"), &depositor_session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&intent=submit"), &depositor_session).await;
 
         let seen_by_rdu = body_string(as_session(&app, get(OVERVIEW), &rdu_session).await).await;
         assert!(seen_by_rdu.contains("waiting in the review queue"), "{seen_by_rdu}");
@@ -3075,7 +2780,7 @@ mod tests {
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
 
-        as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
 
         assert!(ReviewRoundRepository::list_for_shortcode(&*state.editor, "0801d")
             .await
@@ -3093,7 +2798,7 @@ mod tests {
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
 
-        as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
 
         let draft = DraftRepository::find(&*state.editor, "0801d")
             .await
@@ -3115,7 +2820,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            post(OVERVIEW, "name=A+New+Title&shortDescription=&intent=submit"),
+            enhanced(OVERVIEW, "name=A+New+Title&shortDescription=&intent=submit"),
             &session,
         )
         .await;
@@ -3160,7 +2865,7 @@ mod tests {
         // empty state. Only the real path reaches what the gate must catch.
         as_session(
             &app,
-            post(
+            enhanced(
                 "/projects/0801d/sections/dataset/fields/keywords/r0/remove",
                 "keywords.row=r0&keywords.r0.lang=en&keywords.r0.text=the+only+keyword",
             ),
@@ -3174,7 +2879,7 @@ mod tests {
             stored.payload
         );
 
-        let response = as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
         let body = body_string(response).await;
         assert!(
             body.contains("some required fields have no value"),
@@ -3199,7 +2904,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, post(OVERVIEW, "intent=submit"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "intent=submit"), &session).await;
         let body = body_string(response).await;
         assert!(
             !body.contains(UNANSWERED_MESSAGE),
@@ -3234,7 +2939,7 @@ mod tests {
         .await
         .unwrap();
 
-        let body = body_string(as_session(&app, post(OVERVIEW, "intent=submit"), &session).await).await;
+        let body = body_string(as_session(&app, enhanced(OVERVIEW, "intent=submit"), &session).await).await;
         assert!(body.contains("identical to what is published"), "{body}");
     }
 
@@ -3269,7 +2974,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            post(
+            enhanced(
                 &format!("{DATASET}/fields/keywords/add"),
                 "keywords.row=r0&keywords.r0.lang=en&keywords.r0.text=manuscripts",
             ),
@@ -3350,7 +3055,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            post(DATASET, &format!("{KEYWORD_WITHOUT_LANGUAGE}&intent=save")),
+            enhanced(DATASET, &format!("{KEYWORD_WITHOUT_LANGUAGE}&intent=save")),
             &session,
         )
         .await;
@@ -3412,7 +3117,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            post(DATASET, &format!("{KEYWORD_WITHOUT_LANGUAGE}&intent=submit")),
+            enhanced(DATASET, &format!("{KEYWORD_WITHOUT_LANGUAGE}&intent=submit")),
             &session,
         )
         .await;
@@ -3444,8 +3149,8 @@ mod tests {
             urlencoding("http://skos.um.es/unesco6/5506")
         );
 
-        let response = as_session(&app, post(DATASET, &picks), &session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        let response = as_session(&app, enhanced(DATASET, &picks), &session).await;
+        assert_eq!(response.status(), StatusCode::OK);
         let expected = json!([
             { "en": "10404 Visual arts and Art history" },
             { "type": "Skos", "url": "http://skos.um.es/unesco6/5506", "text": "Fine arts" }
@@ -3457,12 +3162,13 @@ mod tests {
             .into_iter()
             .find(|section| section.id == "dataset")
             .expect("the dataset section");
-        let response = as_session(&app, post(DATASET, &untouched_body(&stored, dataset)), &session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        let response = as_session(&app, enhanced(DATASET, &untouched_body(&stored, dataset)), &session).await;
+        assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(stored_draft(&state, "0801d").await.get("disciplines"), Some(&expected));
 
-        let response = as_session(&app, post(DATASET, &format!("{picks}&intent=submit")), &session).await;
-        assert_eq!(location(&response).as_deref(), Some(&format!("{DATASET}?done=submitted")[..]));
+        let response = as_session(&app, enhanced(DATASET, &format!("{picks}&intent=submit")), &session).await;
+        let region = body_string(response).await;
+        assert!(region.contains("Sent to RDU"), "{region}");
         let submission = SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
             .await
             .unwrap()
@@ -3521,24 +3227,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn save_add_and_submit_show_the_same_format_error_on_both_paths() {
+    async fn save_add_submit_and_the_reloaded_page_show_the_same_format_error() {
         let (state, app, session) = a_depositor_on("section-format-parity").await;
         let message = crate::form::widgets::format_message(editor_core::form::format::ValueKind::Link);
         let add = format!("{DATASET}/fields/additionalMaterial/add");
         let save = format!("{UNFORMATTED_LINK}&{INTENT}={}", page::SAVE);
         let submit = format!("{UNFORMATTED_LINK}&{INTENT}={}", page::SUBMIT);
 
-        // The plain save answers with a redirect, and its `GET` is what shows the error.
-        let saved = as_session(&app, post(DATASET, &save), &session).await;
-        assert_eq!(saved.status(), StatusCode::SEE_OTHER);
-        let target = location(&saved).expect("a redirect location");
-        let mut renders = vec![("plain save", body_string(as_session(&app, get(&target), &session).await).await)];
+        let mut renders = Vec::new();
         for (path, request) in [
-            ("enhanced save", enhanced(DATASET, &save)),
-            ("plain add", post(&add, UNFORMATTED_LINK)),
-            ("enhanced add", enhanced(&add, UNFORMATTED_LINK)),
-            ("plain submit", post(DATASET, &submit)),
-            ("enhanced submit", enhanced(DATASET, &submit)),
+            ("save", enhanced(DATASET, &save)),
+            ("reload", get(DATASET)),
+            ("add", enhanced(&add, UNFORMATTED_LINK)),
+            ("submit", enhanced(DATASET, &submit)),
         ] {
             renders.push((path, body_string(as_session(&app, request, &session).await).await));
         }
@@ -3570,12 +3271,12 @@ mod tests {
     async fn a_format_refusal_names_a_field_of_another_section_with_a_link_to_it() {
         let (_, app, session) = a_depositor_on("section-format-elsewhere").await;
         let save = format!("{UNFORMATTED_LINK}&{INTENT}={}", page::SAVE);
-        as_session(&app, post(DATASET, &save), &session).await;
+        as_session(&app, enhanced(DATASET, &save), &session).await;
 
         let elsewhere = body_string(
             as_session(
                 &app,
-                post(OVERVIEW, &format!("name=A+New+Title&{INTENT}={}", page::SUBMIT)),
+                enhanced(OVERVIEW, &format!("name=A+New+Title&{INTENT}={}", page::SUBMIT)),
                 &session,
             )
             .await,
@@ -3595,18 +3296,11 @@ mod tests {
         let warning = "1 value needs fixing before you can submit for review.";
         let save = format!("{UNFORMATTED_LINK}&{INTENT}={}", page::SAVE);
 
-        // The plain save's `GET`: the warning, a link to the control, and the count in the
-        // title, which is all a screen reader hears after the redirect.
-        let saved = as_session(&app, post(DATASET, &save), &session).await;
-        let target = location(&saved).expect("a redirect location");
-        let here = body_string(as_session(&app, get(&target), &session).await).await;
-        assert!(here.contains(warning), "{here}");
+        // The save's answer: the warning in the live region and a link to the control.
+        let here = body_string(as_session(&app, enhanced(DATASET, &save), &session).await).await;
+        let live = here.find(r#"aria-live="polite""#).expect("the live region");
+        assert!(here[live..].contains(warning), "{here}");
         assert!(here.contains(r##"href="#additionalMaterial.r0""##), "{here}");
-        assert!(
-            title_of(&here).starts_with("Draft saved, 1 value needs fixing — "),
-            "{}",
-            title_of(&here)
-        );
 
         // A save in another section counts the value too, linked to its section's control.
         let overview = format!("name=A+New+Title&{INTENT}={}", page::SAVE);
@@ -3646,10 +3340,9 @@ mod tests {
         let (state, app, session) = a_depositor_on("section-too-long-save").await;
         let save = format!("shortDescription={}&{INTENT}={}", over_the_cap(), page::SAVE);
 
-        let saved = as_session(&app, post(OVERVIEW, &save), &session).await;
-        assert_eq!(saved.status(), StatusCode::SEE_OTHER);
-        let target = location(&saved).expect("a redirect location");
-        let body = body_string(as_session(&app, get(&target), &session).await).await;
+        let saved = as_session(&app, enhanced(OVERVIEW, &save), &session).await;
+        assert_eq!(saved.status(), StatusCode::OK);
+        let body = body_string(saved).await;
 
         assert_eq!(
             stored_draft(&state, "0801d").await.get("shortDescription"),
@@ -3663,11 +3356,6 @@ mod tests {
             "{body}"
         );
         assert!(body.contains(r##"href="#shortDescription""##), "{body}");
-        assert!(
-            title_of(&body).starts_with("Draft saved, 1 value needs fixing — "),
-            "{}",
-            title_of(&body)
-        );
 
         let elsewhere = format!("name=A+New+Title&{INTENT}={}", page::SAVE);
         let body = body_string(as_session(&app, enhanced(DATASET, &elsewhere), &session).await).await;
@@ -3681,8 +3369,8 @@ mod tests {
         let submit = format!("shortDescription={}&{INTENT}={}", over_the_cap(), page::SUBMIT);
 
         for (path, request) in [
-            ("plain", post(OVERVIEW, &submit)),
-            ("enhanced", enhanced(OVERVIEW, &submit)),
+            ("first", enhanced(OVERVIEW, &submit)),
+            ("again", enhanced(OVERVIEW, &submit)),
         ] {
             let body = body_string(as_session(&app, request, &session).await).await;
             assert!(body.contains(SUBMIT_REFUSED_FORMAT), "{path}: {body}");
@@ -3706,8 +3394,8 @@ mod tests {
         );
 
         for (path, request) in [
-            ("plain", post(OVERVIEW, &submit)),
-            ("enhanced", enhanced(OVERVIEW, &submit)),
+            ("first", enhanced(OVERVIEW, &submit)),
+            ("again", enhanced(OVERVIEW, &submit)),
         ] {
             let body = body_string(as_session(&app, request, &session).await).await;
             assert!(body.contains(SUBMIT_REFUSED_FORMAT), "{path}: {body}");
@@ -3742,7 +3430,7 @@ mod tests {
             page::SUBMIT
         );
         let body =
-            body_string(as_session(&app, post("/projects/0850/sections/overview", &submit), &session).await).await;
+            body_string(as_session(&app, enhanced("/projects/0850/sections/overview", &submit), &session).await).await;
 
         assert!(!body.contains(SUBMIT_REFUSED_FORMAT), "{body}");
         assert!(!marks_textarea(&body, "shortDescription"), "{body}");
@@ -3762,8 +3450,8 @@ mod tests {
         let save = format!("{UNFORMATTED_LINK}&{INTENT}={}", page::SAVE);
 
         for (path, request) in [
-            ("plain", post(DATASET, &submit)),
-            ("enhanced", enhanced(DATASET, &submit)),
+            ("first", enhanced(DATASET, &submit)),
+            ("again", enhanced(DATASET, &submit)),
         ] {
             let body = body_string(as_session(&app, request, &session).await).await;
             let input = body
@@ -3802,7 +3490,7 @@ mod tests {
         let app = test_app(&state);
 
         let submit = format!("secondaryUrl=www.example.org&{INTENT}={}", page::SUBMIT);
-        let body = body_string(as_session(&app, post(OVERVIEW, &submit), &session).await).await;
+        let body = body_string(as_session(&app, enhanced(OVERVIEW, &submit), &session).await).await;
 
         assert!(body.contains(SUBMIT_REFUSED_FORMAT), "{body}");
         let input = body
@@ -3836,7 +3524,8 @@ mod tests {
         let app = test_app(&state);
 
         let body =
-            body_string(as_session(&app, post(DATASET, &format!("{INTENT}={}", page::SUBMIT)), &session).await).await;
+            body_string(as_session(&app, enhanced(DATASET, &format!("{INTENT}={}", page::SUBMIT)), &session).await)
+                .await;
 
         assert!(body.contains(SUBMIT_REFUSED_FORMAT), "{body}");
         assert!(body.contains(FORMAT_FIELD_MESSAGE), "named beside its value: {body}");
@@ -3918,7 +3607,7 @@ mod tests {
         }
         let response = as_session(
             &app,
-            post(&format!("{DATASET}/fields/keywords/r0/remove"), form.trim_start_matches('&')),
+            enhanced(&format!("{DATASET}/fields/keywords/r0/remove"), form.trim_start_matches('&')),
             &session,
         )
         .await;
@@ -3944,7 +3633,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            post(
+            enhanced(
                 &format!("{DATASET}/fields/keywords/r0/remove"),
                 "keywords.row=r0&keywords.r0.lang=en&keywords.r0.text=only",
             ),
@@ -3973,7 +3662,7 @@ mod tests {
 
         let added = as_session(
             &app,
-            post(
+            enhanced(
                 &format!("{DATASET}/fields/additionalMaterial/add"),
                 "additionalMaterial.row=r0&additionalMaterial.r0=https%3A%2F%2Ffirst.example%2F",
             ),
@@ -4004,7 +3693,7 @@ mod tests {
 
         let removed = as_session(
             &app,
-            post(
+            enhanced(
                 &format!("{DATASET}/fields/additionalMaterial/r0/remove"),
                 "additionalMaterial.row=r0&additionalMaterial.r0=https%3A%2F%2Ffirst.example%2F",
             ),
@@ -4029,7 +3718,7 @@ mod tests {
         let (state, app, session) = a_depositor_on("section-rdu-row-field").await;
         let response = as_session(
             &app,
-            post(
+            enhanced(
                 &format!("{DATASET}/fields/documentationMaterial/add"),
                 "documentationMaterial.row=r0&documentationMaterial.r0=https%3A%2F%2Fdocs.example%2F",
             ),
@@ -4051,7 +3740,7 @@ mod tests {
         // is RDU-only; `howToCite` is display-only and in another section.
         let (_state, app, session) = a_depositor_on("section-row-forbidden").await;
         for field in ["documentationMaterial", "howToCite", "provenance", "nonsense"] {
-            let response = as_session(&app, post(&format!("{DATASET}/fields/{field}/add"), ""), &session).await;
+            let response = as_session(&app, enhanced(&format!("{DATASET}/fields/{field}/add"), ""), &session).await;
             assert_eq!(
                 response.status(),
                 StatusCode::NOT_FOUND,
@@ -4062,29 +3751,24 @@ mod tests {
 
     #[tokio::test]
     async fn a_search_offers_matches_stores_the_body_and_changes_no_reference() {
-        // The picker's whole round trip: type a name, press Search, choose a match.
-        // The search itself must store what was typed like a save does — so nothing is lost to a
-        // lookup — while changing no reference of its own.
+        // The picker's whole round trip: type a name, which runs the type-ahead, choose a match.
+        // The search changes no reference of its own.
         let (state, app, session) = a_depositor_on("section-agent-search").await;
         const CONTRIBUTORS: &str = "/projects/0801d/sections/contributors";
 
         // A contact point that resolves, saved through the form.
         as_session(
             &app,
-            post(CONTRIBUTORS, "contactPoint.row=r0&contactPoint.r0=organization-008"),
+            enhanced(CONTRIBUTORS, "contactPoint.row=r0&contactPoint.r0=organization-008"),
             &session,
         )
         .await;
 
-        // Search from that row. The query rides in the body; the button names the intent.
+        // Search from that row, as the box's type-ahead does.
         let searched = body_string(
             as_session(
                 &app,
-                post(
-                    CONTRIBUTORS,
-                    "contactPoint.row=r0&contactPoint.r0=organization-008\
-                     &contactPoint.r0.q=Bernoulli&intent=find-agent",
-                ),
+                get(&format!("{CONTRIBUTORS}/agents?for=contactPoint.r0&q=Bernoulli")),
                 &session,
             )
             .await,
@@ -4094,7 +3778,6 @@ mod tests {
             searched.contains("choose-agent:contactPoint.r0:"),
             "the search offers matches: {searched}"
         );
-        assert!(searched.contains(r#"value="Bernoulli""#), "the query comes back in the box");
         // A search decides nothing: the stored reference is still the one that was there.
         let after_search = stored_draft(&state, "0801d").await;
         assert_eq!(
@@ -4108,7 +3791,7 @@ mod tests {
         let chose = body_string(
             as_session(
                 &app,
-                post(
+                enhanced(
                     CONTRIBUTORS,
                     "contactPoint.row=r0&contactPoint.r0=organization-008&contactPoint.r0.q=Bernoulli\
                      &intent=choose-agent:contactPoint.r0:organization-002",
@@ -4133,7 +3816,7 @@ mod tests {
 
         let added = as_session(
             &app,
-            post(
+            enhanced(
                 CONTRIBUTORS,
                 "attributions.row=r0&attributions.r0.contributor=person-001&attributions.r0.role=Author\
                  &attributions.new.q=Berton&intent=add-agent:attributions:person-025",
@@ -4141,7 +3824,7 @@ mod tests {
             &session,
         )
         .await;
-        assert_eq!(added.status(), StatusCode::SEE_OTHER, "stored like a save");
+        assert_eq!(added.status(), StatusCode::OK, "stored like a save");
         assert_eq!(
             stored_draft(&state, "0801d").await.get("attributions"),
             Some(&json!([
@@ -4153,7 +3836,7 @@ mod tests {
 
         as_session(
             &app,
-            post(
+            enhanced(
                 CONTRIBUTORS,
                 "contactPoint.row=r0&contactPoint.r0=organization-008&intent=add-agent:contactPoint:organization-002",
             ),
@@ -4172,7 +3855,7 @@ mod tests {
         let body = "attributions.row=r0&attributions.r0.contributor=person-001&attributions.r0.role=Author\
                     &intent=change-agent:attributions.r0.contributor";
 
-        let response = as_session(&app, post("/projects/0801d/sections/contributors", body), &session).await;
+        let response = as_session(&app, enhanced("/projects/0801d/sections/contributors", body), &session).await;
         assert_eq!(response.status(), StatusCode::OK, "a redirect would lose the open search");
         assert_eq!(location(&response), None);
         assert_eq!(
@@ -4188,7 +3871,7 @@ mod tests {
 
         as_session(
             &app,
-            post(
+            enhanced(
                 "/projects/0801d/sections/contributors",
                 "attributions.row=r0&attributions.r0.contributor=person-001&attributions.r0.role=Author\
                  &attributions.r0.role=Data+Curator&attributions.r0.role=&intent=remove-role:attributions.r0:Author",
@@ -4209,7 +3892,7 @@ mod tests {
         let (state, app, session) = a_depositor_on("section-agent-fragment").await;
         as_session(
             &app,
-            post(
+            enhanced(
                 "/projects/0801d/sections/contributors",
                 "attributions.row=r0&attributions.r0.contributor=person-001",
             ),
@@ -4365,7 +4048,7 @@ mod tests {
     #[tokio::test]
     async fn the_vocabulary_search_answers_options_and_writes_nothing() {
         let (state, app, session) = a_depositor_on("section-vocabulary-fragment").await;
-        as_session(&app, post(DATASET, "spatialCoverage.row=r0"), &session).await;
+        as_session(&app, enhanced(DATASET, "spatialCoverage.row=r0"), &session).await;
         let before = DraftRepository::find(&*state.editor, "0801d").await.expect("read");
         assert!(before.is_some(), "a draft is stored to compare against");
 
@@ -4448,7 +4131,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            post(
+            enhanced(
                 DATASET,
                 &format!(
                     "spatialCoverage.row=r0&intent={}",
@@ -4458,7 +4141,7 @@ mod tests {
             &session,
         )
         .await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
             stored_draft(&state, "0801d").await.get("spatialCoverage"),
             Some(&json!([{"type": "Geonames", "url": place.url, "text": "Switzerland"}]))
@@ -4466,7 +4149,7 @@ mod tests {
 
         as_session(
             &app,
-            post(
+            enhanced(
                 DATASET,
                 &format!(
                     "temporalCoverage.row=r0&temporalCoverage.r0.kind=text&intent={}",
@@ -4484,7 +4167,7 @@ mod tests {
 
         as_session(
             &app,
-            post(
+            enhanced(
                 DATASET,
                 "disciplines.row=r0&disciplines.r0.kind=text&intent=pick:disciplines.r0:10404",
             ),
@@ -4526,30 +4209,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn find_entry_rerenders_with_matches_and_writes_the_body_like_a_save() {
-        let (state, app, session) = a_depositor_on("section-vocabulary-find").await;
-        let response = as_session(
-            &app,
-            post(
-                DATASET,
-                "keywords.row=r0&keywords.r0.lang=en&keywords.r0.text=typed+before+searching\
-                 &temporalCoverage.row=r0&temporalCoverage.r0.kind=reference&temporalCoverage.r0.pick.q=bronze\
-                 &intent=find-entry",
-            ),
-            &session,
-        )
-        .await;
-        assert_eq!(response.status(), StatusCode::OK, "a search re-renders rather than redirecting");
-        let body = body_string(response).await;
-        assert!(body.contains("pick:temporalCoverage.r0:"), "{body}");
-        assert_eq!(
-            stored_draft(&state, "0801d").await.get("keywords"),
-            Some(&json!([{"en": "typed before searching"}])),
-            "the body is written like a save"
-        );
-    }
-
-    #[tokio::test]
     async fn every_add_and_remove_control_the_form_renders_resolves() {
         // Posted to the URLs the pages themselves draw, over every section a depositor sees,
         // rather than to hand-written paths for the fields someone remembered.
@@ -4574,7 +4233,7 @@ mod tests {
             actions.sort_unstable();
             actions.dedup();
             for action in actions {
-                let status = as_session(&app, post(action, ""), &session).await.status();
+                let status = as_session(&app, enhanced(action, ""), &session).await.status();
                 assert_eq!(
                     status,
                     StatusCode::OK,
@@ -4601,7 +4260,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            post(&format!("{DATASET}/fields/keywords/add"), "keywords.row=r0"),
+            enhanced(&format!("{DATASET}/fields/keywords/add"), "keywords.row=r0"),
             &session,
         )
         .await;
@@ -4631,20 +4290,11 @@ mod tests {
         for n in 0..=editor_core::form::MAX_VALUES_PER_FIELD {
             form.push_str(&format!("&description.l{n}=text"));
         }
-        let response = as_session(&app, post(OVERVIEW, &form), &session).await;
-        assert_eq!(
-            response.status(),
-            StatusCode::OK,
-            "a refusal re-renders rather than redirecting"
-        );
+        let response = as_session(&app, enhanced(OVERVIEW, &form), &session).await;
+        assert_eq!(response.status(), StatusCode::OK, "a refusal answers 200, or Datastar drops it");
         let body = body_string(response).await;
         assert!(body.contains("more values than this form accepts"), "{body}");
         assert!(body.contains("Description"), "the field is named: {body}");
-        assert!(
-            title_of(&body).starts_with("Not saved — "),
-            "a re-render is a full page load, so the title says it too: {}",
-            title_of(&body)
-        );
         assert_eq!(
             DraftRepository::find(&*state.editor, "0801d").await.unwrap(),
             None,
@@ -4665,8 +4315,8 @@ mod tests {
         for n in 0..editor_core::form::MAX_VALUES_PER_FIELD {
             form.push_str(&format!("&description.l{n}=text"));
         }
-        let response = as_session(&app, post(OVERVIEW, &form), &session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER, "a save at the cap is accepted");
+        let response = as_session(&app, enhanced(OVERVIEW, &form), &session).await;
+        assert_eq!(response.status(), StatusCode::OK, "a save at the cap is accepted");
         assert!(DraftRepository::find(&*state.editor, "0801d").await.unwrap().is_some());
     }
 
@@ -4684,7 +4334,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            post(CONTRIBUTORS, "contactPoint.row=r0&contactPoint.r0=person-99999&intent=submit"),
+            enhanced(CONTRIBUTORS, "contactPoint.row=r0&contactPoint.r0=person-99999&intent=submit"),
             &session,
         )
         .await;
@@ -4711,14 +4361,14 @@ mod tests {
 
         let response = as_session(
             &app,
-            post(
+            enhanced(
                 CONTRIBUTORS,
                 "contactPoint.row=r0&contactPoint.r0=organization-008&intent=submit",
             ),
             &session,
         )
         .await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER, "the submission is recorded");
+        assert_eq!(response.status(), StatusCode::OK, "the submission is recorded");
         let submission = SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
             .await
             .unwrap()
@@ -4739,7 +4389,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, post(DATASET, "provenance=MISSING&intent=submit"), &session).await;
+        let response = as_session(&app, enhanced(DATASET, "provenance=MISSING&intent=submit"), &session).await;
         assert_eq!(response.status(), StatusCode::OK, "a refusal re-renders");
         let body = body_string(response).await;
         assert!(body.contains("reserved here for a value that is not filled in"), "{body}");
@@ -4763,8 +4413,12 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let response =
-            as_session(&app, post(DATASET, "dataLanguage=Hungarian%2C+Belgian&intent=submit"), &session).await;
+        let response = as_session(
+            &app,
+            enhanced(DATASET, "dataLanguage=Hungarian%2C+Belgian&intent=submit"),
+            &session,
+        )
+        .await;
         assert_eq!(response.status(), StatusCode::OK, "a refusal re-renders");
         let body = body_string(response).await;
         assert!(
@@ -4797,7 +4451,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, post(OVERVIEW, "name=A+New+Title&endDate=&intent=submit"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&endDate=&intent=submit"), &session).await;
         let body = body_string(response).await;
         assert!(!body.contains("reserved here for a value"), "{body}");
         assert!(
@@ -4836,7 +4490,7 @@ mod tests {
         .await
         .unwrap();
 
-        let response = as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
         assert_eq!(
             response.status(),
             StatusCode::OK,
@@ -4886,7 +4540,7 @@ mod tests {
 
         let published = state.published.get("0801d").expect("0801d").name.clone();
         let body = format!("name={}&intent=submit", urlencoding(&published));
-        let response = as_session(&app, post(OVERVIEW, &body), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, &body), &session).await;
 
         assert_eq!(response.status(), StatusCode::OK);
         assert!(
@@ -4910,7 +4564,7 @@ mod tests {
         a_submission(&state, "0801d", user.id, SubmissionState::InReview).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
 
         assert_eq!(response.status(), StatusCode::OK);
         assert!(body_string(response).await.contains("in review"), "the reason is stated");
@@ -4953,7 +4607,7 @@ mod tests {
         };
         SubmissionRepository::create(&*db.editor, &racing).await.unwrap();
 
-        let response = as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
 
         assert_eq!(response.status(), StatusCode::OK, "a refusal, not a 500");
         assert!(
@@ -4982,7 +4636,7 @@ mod tests {
         )));
         let app = test_app(&faulty);
 
-        let response = as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
 
         assert_eq!(response.status(), StatusCode::OK);
         assert!(
@@ -5011,8 +4665,8 @@ mod tests {
         let session = a_session(&state, rdu.id).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, post(OVERVIEW, "name=Edited+by+RDU&intent=submit"), &session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        let response = as_session(&app, enhanced(OVERVIEW, "name=Edited+by+RDU&intent=submit"), &session).await;
+        assert_eq!(response.status(), StatusCode::OK);
 
         let submission = SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
             .await
@@ -5033,10 +4687,10 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
-        as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
 
-        let response = as_session(&app, post(OVERVIEW, "intent=withdraw"), &session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        let response = as_session(&app, enhanced(OVERVIEW, "intent=withdraw"), &session).await;
+        assert_eq!(response.status(), StatusCode::OK);
 
         assert_eq!(
             SubmissionRepository::find_by_shortcode(&*state.editor, "0801d").await.unwrap(),
@@ -5052,35 +4706,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn withdrawing_redirects_with_a_marker_that_goes_stale_once_resubmitted() {
-        let (state, _) = test_state("section-withdraw-notice").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
-        let session = a_session(&state, user.id).await;
-        let app = test_app(&state);
-        a_changed_draft(&state, &app, &session).await;
-        as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
-
-        let response = as_session(&app, post(OVERVIEW, "intent=withdraw"), &session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        let target = location(&response).expect("a redirect location");
-        assert_eq!(target, format!("{OVERVIEW}?done=withdrawn"));
-
-        let reloaded = body_string(as_session(&app, get(&target), &session).await).await;
-        let live = reloaded.find(r#"aria-live="polite""#).expect("the live region");
-        assert!(reloaded[live..].contains("Submission withdrawn"), "{reloaded}");
-        assert!(
-            title_of(&reloaded).starts_with("Submission withdrawn — "),
-            "{}",
-            title_of(&reloaded)
-        );
-
-        as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
-        let stale = body_string(as_session(&app, get(&target), &session).await).await;
-        assert!(!stale.contains("Submission withdrawn"), "{stale}");
-        assert!(!title_of(&stale).starts_with("Submission withdrawn — "), "{}", title_of(&stale));
-    }
-
-    #[tokio::test]
     async fn after_withdrawing_only_the_flash_shows_and_no_box_for_the_round_it_wrote() {
         // The withdrawal writes a Withdrawn round; a box for it would repeat
         // the flash now and report nothing on a later visit.
@@ -5089,15 +4714,11 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
-        as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
 
         let region = body_string(as_session(&app, enhanced(OVERVIEW, "intent=withdraw"), &session).await).await;
         assert!(has_box(&region, "Submission withdrawn"), "{region}");
         assert!(!has_box(&region, "The submission was taken back"), "{region}");
-
-        let landed = body_string(as_session(&app, get(&format!("{OVERVIEW}?done=withdrawn")), &session).await).await;
-        assert!(has_box(&landed, "Submission withdrawn"), "{landed}");
-        assert!(!has_box(&landed, "The submission was taken back"), "{landed}");
 
         let later = body_string(as_session(&app, get(OVERVIEW), &session).await).await;
         assert!(!has_box(&later, "Submission withdrawn"), "{later}");
@@ -5114,11 +4735,11 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
-        as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
         let locked = body_string(as_session(&app, get(OVERVIEW), &session).await).await;
         assert!(locked.contains("Submitted for review"), "the premise of this test");
 
-        as_session(&app, post(OVERVIEW, "intent=withdraw"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "intent=withdraw"), &session).await;
 
         let body = body_string(as_session(&app, get(OVERVIEW), &session).await).await;
         assert!(!body.contains("Submitted for review"), "{body}");
@@ -5204,15 +4825,15 @@ mod tests {
         let app = test_app(&state);
 
         // Ada saves, so a draft exists; Bo's form was rendered from it.
-        as_session(&app, post(OVERVIEW, "name=Ada+was+here"), &first_session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=Ada+was+here"), &first_session).await;
         let bo_baseline = baseline_of(&state, "0801d").await;
 
         // Ada saves again, moving the draft under Bo's open form.
-        as_session(&app, post(OVERVIEW, "name=Ada+again"), &first_session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=Ada+again"), &first_session).await;
 
         let response = as_session(
             &app,
-            post(OVERVIEW, &format!("name=Bo+was+here&baseline={bo_baseline}")),
+            enhanced(OVERVIEW, &format!("name=Bo+was+here&baseline={bo_baseline}")),
             &second_session,
         )
         .await;
@@ -5245,14 +4866,14 @@ mod tests {
         let (_first, first_session, _second, second_session) = two_project_mates(&state).await;
         let app = test_app(&state);
 
-        as_session(&app, post(OVERVIEW, "name=Ada+was+here"), &first_session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=Ada+was+here"), &first_session).await;
         let stale = baseline_of(&state, "0801d").await;
-        as_session(&app, post(OVERVIEW, "name=Ada+again"), &first_session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=Ada+again"), &first_session).await;
 
         // Refused once.
         as_session(
             &app,
-            post(OVERVIEW, &format!("name=Bo+was+here&baseline={stale}")),
+            enhanced(OVERVIEW, &format!("name=Bo+was+here&baseline={stale}")),
             &second_session,
         )
         .await;
@@ -5261,11 +4882,11 @@ mod tests {
         let fresh = baseline_of(&state, "0801d").await;
         let response = as_session(
             &app,
-            post(OVERVIEW, &format!("name=Bo+was+here&baseline={fresh}")),
+            enhanced(OVERVIEW, &format!("name=Bo+was+here&baseline={fresh}")),
             &second_session,
         )
         .await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER, "the second save is accepted");
+        assert_eq!(response.status(), StatusCode::OK, "the second save is accepted");
         let stored = DraftRepository::find(&*state.editor, "0801d").await.unwrap().expect("a draft");
         assert!(stored.payload.contains("Bo was here"), "{}", stored.payload);
     }
@@ -5281,9 +4902,9 @@ mod tests {
         let (_first, first_session, _second, second_session) = two_project_mates(&state).await;
         let app = test_app(&state);
 
-        as_session(&app, post(OVERVIEW, "name=Ada+was+here"), &first_session).await;
-        let response = as_session(&app, post(OVERVIEW, "name=Bo+was+here"), &second_session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        as_session(&app, enhanced(OVERVIEW, "name=Ada+was+here"), &first_session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "name=Bo+was+here"), &second_session).await;
+        assert_eq!(response.status(), StatusCode::OK);
     }
 
     #[tokio::test]
@@ -5293,7 +4914,7 @@ mod tests {
         let (state, _) = test_state("section-last-editor").await;
         let (_first, first_session, _second, second_session) = two_project_mates(&state).await;
         let app = test_app(&state);
-        as_session(&app, post(OVERVIEW, "name=Ada+was+here"), &first_session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=Ada+was+here"), &first_session).await;
 
         let own = body_string(as_session(&app, get(OVERVIEW), &first_session).await).await;
         assert!(own.contains("Draft last saved"), "{own}");
@@ -5337,7 +4958,7 @@ mod tests {
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
 
-        let response = as_session(&app, post(OVERVIEW, "intent=discard-confirm"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "intent=discard-confirm"), &session).await;
         assert_eq!(response.status(), StatusCode::OK, "the confirmation re-renders");
         let body = body_string(response).await;
         assert!(body.contains("cannot be undone"), "{body}");
@@ -5368,8 +4989,8 @@ mod tests {
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
 
-        let response = as_session(&app, post(OVERVIEW, "intent=discard"), &session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER, "the plain path redirects to the GET");
+        let response = as_session(&app, enhanced(OVERVIEW, "intent=discard"), &session).await;
+        assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
             DraftRepository::find(&*state.editor, "0801d").await.unwrap(),
             None,
@@ -5384,35 +5005,6 @@ mod tests {
         assert!(body.contains("Basler Edition der Bernoulli-Briefwechsel"), "{body}");
         assert!(!body.contains("A New Title"), "the discarded value is gone: {body}");
         assert!(body.contains("Nothing saved yet"), "{body}");
-    }
-
-    #[tokio::test]
-    async fn discarding_redirects_with_a_marker_that_goes_stale_once_a_new_draft_is_saved() {
-        let (state, _) = test_state("section-discard-notice").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
-        let session = a_session(&state, user.id).await;
-        // An earlier approval that is already published: its round is stale and
-        // must not sit beside the flash.
-        a_round(&state, user.id, ReviewOutcome::Approved, "Looks good.").await;
-        let app = test_app(&state);
-        a_changed_draft(&state, &app, &session).await;
-
-        let response = as_session(&app, post(OVERVIEW, "intent=discard"), &session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        let target = location(&response).expect("a redirect location");
-        assert_eq!(target, format!("{OVERVIEW}?done=discarded"));
-
-        let reloaded = body_string(as_session(&app, get(&target), &session).await).await;
-        let live = reloaded.find(r#"aria-live="polite""#).expect("the live region");
-        assert!(reloaded[live..].contains("Draft discarded"), "{reloaded}");
-        assert!(title_of(&reloaded).starts_with("Draft discarded — "), "{}", title_of(&reloaded));
-        assert!(has_box(&reloaded, "Draft discarded"), "{reloaded}");
-        assert!(!has_box(&reloaded, "RDU approved this project"), "{reloaded}");
-
-        as_session(&app, post(OVERVIEW, "name=A+Later+Title"), &session).await;
-        let stale = body_string(as_session(&app, get(&target), &session).await).await;
-        assert!(!stale.contains("Draft discarded"), "{stale}");
-        assert!(!title_of(&stale).starts_with("Draft discarded — "), "{}", title_of(&stale));
     }
 
     #[tokio::test]
@@ -5458,7 +5050,7 @@ mod tests {
         let opened = body_string(as_session(&app, get(OVERVIEW), &session).await).await;
         assert!(!opened.contains("Discard draft"), "no draft, no control: {opened}");
 
-        let response = as_session(&app, post(OVERVIEW, "intent=discard"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "intent=discard"), &session).await;
         let body = body_string(response).await;
         assert!(body.contains("no draft to discard"), "{body}");
     }
@@ -5478,7 +5070,7 @@ mod tests {
         let opened = body_string(as_session(&app, get(OVERVIEW), &session).await).await;
         assert!(!opened.contains("Discard draft"), "locked, so no control: {opened}");
 
-        let response = as_session(&app, post(OVERVIEW, "intent=discard"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "intent=discard"), &session).await;
         let body = body_string(response).await;
         assert!(body.contains("cannot be discarded"), "{body}");
         assert!(body.contains("Take the submission back first"), "the way out is named: {body}");
@@ -5500,7 +5092,7 @@ mod tests {
 
         let outsider = a_user(&state, "out@example.test", "An Outsider", Role::Depositor, &["0803"]).await;
         let session = a_session(&state, outsider.id).await;
-        let response = as_session(&app, post(OVERVIEW, "intent=discard"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "intent=discard"), &session).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert!(
             DraftRepository::find(&*state.editor, "0801d").await.unwrap().is_some(),
@@ -5518,7 +5110,7 @@ mod tests {
         let submission = a_submission(&state, "0801d", user.id, SubmissionState::Submitted).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, post(OVERVIEW, "intent=withdraw-confirm"), &session).await).await;
+        let body = body_string(as_session(&app, enhanced(OVERVIEW, "intent=withdraw-confirm"), &session).await).await;
         assert!(body.contains("Yes, take it back"), "{body}");
 
         assert_eq!(
@@ -5548,7 +5140,7 @@ mod tests {
         let submission = a_submission(&state, "0801d", user.id, SubmissionState::Submitted).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, post(OVERVIEW, "intent=withdraw-confirm"), &session).await).await;
+        let body = body_string(as_session(&app, enhanced(OVERVIEW, "intent=withdraw-confirm"), &session).await).await;
         assert!(body.contains("Yes, take it back"), "the premise: the prompt is showing");
         // An anchor, not a submit. Asserted on the element and not on the href,
         // which the form's own `action` already carries either way.
@@ -5562,7 +5154,7 @@ mod tests {
         // What the button shape would have posted, and what it would have got:
         // the form is read-only while a submission is pending, so backing out
         // of a withdrawal answered a refusal.
-        let as_a_button = body_string(as_session(&app, post(OVERVIEW, ""), &session).await).await;
+        let as_a_button = body_string(as_session(&app, enhanced(OVERVIEW, ""), &session).await).await;
         assert!(as_a_button.contains("Nothing was saved"), "{as_a_button}");
 
         assert!(
@@ -5580,7 +5172,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, post(OVERVIEW, "intent=withdraw"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "intent=withdraw"), &session).await;
 
         assert_eq!(response.status(), StatusCode::OK);
         assert!(
@@ -5611,7 +5203,7 @@ mod tests {
         assert!(!body.contains("Take the submission back"), "{body}");
 
         // And refused when posted anyway.
-        let response = as_session(&app, post(OVERVIEW, "intent=withdraw"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "intent=withdraw"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert!(body_string(response).await.contains("no submission to take back"));
         assert!(
@@ -5639,8 +5231,8 @@ mod tests {
         a_submission(&state, "0801d", author.id, SubmissionState::Submitted).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, post(OVERVIEW, "intent=withdraw"), &session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        let response = as_session(&app, enhanced(OVERVIEW, "intent=withdraw"), &session).await;
+        assert_eq!(response.status(), StatusCode::OK);
 
         let rounds = ReviewRoundRepository::list_for_shortcode(&*state.editor, "0801d")
             .await
@@ -5664,7 +5256,7 @@ mod tests {
         a_submission(&state, "0801d", owner.id, SubmissionState::Submitted).await;
         let app = test_app(&state);
 
-        as_session(&app, post(OVERVIEW, "intent=withdraw"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "intent=withdraw"), &session).await;
 
         assert!(
             SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
@@ -5737,7 +5329,7 @@ mod tests {
         // per field rather than a whole-form lock in disguise.
         as_session(
             &app,
-            post(OVERVIEW, "name=Altered+behind+RDU&officialName=A+new+official+name"),
+            enhanced(OVERVIEW, "name=Altered+behind+RDU&officialName=A+new+official+name"),
             &session,
         )
         .await;
@@ -5779,7 +5371,7 @@ mod tests {
 
         as_session(
             &app,
-            post(OVERVIEW, "description.de=Altered+behind+RDU&description.en=And+this+too"),
+            enhanced(OVERVIEW, "description.de=Altered+behind+RDU&description.en=And+this+too"),
             &session,
         )
         .await;
@@ -5851,7 +5443,7 @@ mod tests {
         .unwrap();
         let app = test_app(&state);
 
-        as_session(&app, post(OVERVIEW, "name=Editable+again"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=Editable+again"), &session).await;
 
         let draft: ProjectDraft = serde_json::from_str(
             &DraftRepository::find(&*state.editor, "0801d")
@@ -5874,8 +5466,8 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=approve"), &session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        let response = as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&intent=approve"), &session).await;
+        assert_eq!(response.status(), StatusCode::OK);
 
         assert_eq!(
             SubmissionRepository::find_by_shortcode(&*state.editor, "0801d").await.unwrap(),
@@ -5927,7 +5519,7 @@ mod tests {
             // Re-checked at the write, not only at the render: the render is a
             // `GET`, so nothing stops a `POST` arriving without one — or
             // arriving after a reviewer picked the project up in the meantime.
-            let refused = as_session(&app, post(OVERVIEW, "name=Sneaked+In"), &session).await;
+            let refused = as_session(&app, enhanced(OVERVIEW, "name=Sneaked+In"), &session).await;
             assert_eq!(refused.status(), StatusCode::OK, "{submission_state}");
             let body = body_string(refused).await;
             assert!(body.contains("cannot be changed"), "{submission_state}: {body}");
@@ -5952,8 +5544,8 @@ mod tests {
 
         let body = body_string(as_session(&app, get(OVERVIEW), &session).await).await;
         assert!(body.contains("Save draft"), "{body}");
-        let saved = as_session(&app, post(OVERVIEW, "name=Next+Cycle"), &session).await;
-        assert_eq!(saved.status(), StatusCode::SEE_OTHER);
+        let saved = as_session(&app, enhanced(OVERVIEW, "name=Next+Cycle"), &session).await;
+        assert_eq!(saved.status(), StatusCode::OK);
     }
 
     #[tokio::test]
@@ -5986,7 +5578,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, post(OVERVIEW, "intent=propose-person"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "intent=propose-person"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_string(response).await;
         assert!(body.contains("person-417"), "{body}");
@@ -6007,7 +5599,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, post(OVERVIEW, "intent=propose-organization"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "intent=propose-organization"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert!(body_string(response).await.contains("organization-143"));
 
@@ -6024,8 +5616,8 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        as_session(&app, post(OVERVIEW, "intent=propose-person"), &session).await;
-        as_session(&app, post(OVERVIEW, "intent=propose-person"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "intent=propose-person"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "intent=propose-person"), &session).await;
 
         let mut ids: Vec<String> = proposals_for(&state, "0801d").await.into_iter().map(|p| p.entity_id).collect();
         ids.sort();
@@ -6041,7 +5633,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        as_session(&app, post(OVERVIEW, "name=A+New+Title&intent=propose-person"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&intent=propose-person"), &session).await;
 
         let draft = DraftRepository::find(&*state.editor, "0801d").await.unwrap().expect("a draft");
         assert!(draft.payload.contains("A New Title"), "{}", draft.payload);
@@ -6054,8 +5646,12 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let response =
-            as_session(&app, post(OVERVIEW, "intent=propose-changes:attributions:person-999"), &session).await;
+        let response = as_session(
+            &app,
+            enhanced(OVERVIEW, "intent=propose-changes:attributions:person-999"),
+            &session,
+        )
+        .await;
         assert_eq!(response.status(), StatusCode::OK, "a refusal, not a 500");
         assert!(
             body_string(response).await.contains("nothing was started"),
@@ -6087,7 +5683,7 @@ mod tests {
         // what a depositor would have produced — and so the render below is the real markup.
         as_session(
             &app,
-            post(
+            enhanced(
                 CONTRIBUTORS,
                 "attributions.row=r0&attributions.r0.contributor=person-001&attributions.r0.role=Author\
                  &attributions.row=r1&attributions.r1.contributor=organization-008&attributions.r1.role=Funder",
@@ -6108,7 +5704,7 @@ mod tests {
         // Click the **second** row's control, exactly as the markup posts it.
         as_session(
             &app,
-            post(CONTRIBUTORS, "intent=propose-changes:attributions:organization-008"),
+            enhanced(CONTRIBUTORS, "intent=propose-changes:attributions:organization-008"),
             &session,
         )
         .await;
@@ -6131,15 +5727,21 @@ mod tests {
         const TARGET: &str = "/projects/0801d/entities/organization-008?section=contributors&field=attributions";
         let intent = "intent=propose-changes:attributions:organization-008";
 
-        let plain = as_session(&app, post(CONTRIBUTORS, intent), &session).await;
-        assert_eq!(plain.status(), StatusCode::SEE_OTHER);
-        assert_eq!(location(&plain).as_deref(), Some(TARGET));
-
         // The second press opens the live proposal the first one started.
-        let enhanced = as_session(&app, enhanced(CONTRIBUTORS, intent), &session).await;
-        assert_eq!(enhanced.status(), StatusCode::OK, "Datastar processes only a 200");
-        assert_eq!(enhanced.headers()["content-type"], "text/javascript", "run once, as a script");
-        assert_eq!(body_string(enhanced).await, format!("window.location.assign(\"{TARGET}\")"));
+        for press in ["first", "second"] {
+            let opened = as_session(&app, enhanced(CONTRIBUTORS, intent), &session).await;
+            assert_eq!(opened.status(), StatusCode::OK, "{press}: Datastar processes only a 200");
+            assert_eq!(
+                opened.headers()["content-type"],
+                "text/javascript",
+                "{press}: run once, as a script"
+            );
+            assert_eq!(
+                body_string(opened).await,
+                format!("window.location.assign(\"{TARGET}\")"),
+                "{press}"
+            );
+        }
         assert_eq!(proposals_for(&state, "0801d").await.len(), 1, "one proposal, opened twice");
     }
 
@@ -6151,7 +5753,7 @@ mod tests {
         let app = test_app(&state);
         as_session(
             &app,
-            post(OVERVIEW, "intent=propose-changes:attributions:organization-008"),
+            enhanced(OVERVIEW, "intent=propose-changes:attributions:organization-008"),
             &session,
         )
         .await;
@@ -6196,7 +5798,7 @@ mod tests {
 
         as_session(
             &app,
-            post(CONTRIBUTORS, &format!("intent=propose-changes:attributions:{ID}")),
+            enhanced(CONTRIBUTORS, &format!("intent=propose-changes:attributions:{ID}")),
             &session,
         )
         .await;
@@ -6236,7 +5838,7 @@ mod tests {
 
         as_session(
             &app,
-            post(OVERVIEW, "intent=propose-changes:attributions:organization-001"),
+            enhanced(OVERVIEW, "intent=propose-changes:attributions:organization-001"),
             &session,
         )
         .await;
@@ -6276,7 +5878,7 @@ mod tests {
 
         as_session(
             &app,
-            post(OVERVIEW, "intent=propose-changes:attributions:organization-065"),
+            enhanced(OVERVIEW, "intent=propose-changes:attributions:organization-065"),
             &session,
         )
         .await;
@@ -6288,7 +5890,7 @@ mod tests {
             "the seed really is incomplete, or this test proves nothing: {payload}"
         );
 
-        let response = as_session(&app, post(OVERVIEW, "intent=submit"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "intent=submit"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_string(response).await;
         assert!(
@@ -6305,7 +5907,7 @@ mod tests {
         a_submission(&state, "0801d", user.id, SubmissionState::InReview).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, post(OVERVIEW, "intent=propose-person"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "intent=propose-person"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert!(body_string(response).await.contains("in review"));
         assert!(proposals_for(&state, "0801d").await.is_empty());
@@ -6320,9 +5922,9 @@ mod tests {
 
         // Started with an empty payload, which is what `propose-person` always creates — nothing
         // has filled it in yet, so `check_person` has plenty to find.
-        as_session(&app, post(OVERVIEW, "intent=propose-person"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "intent=propose-person"), &session).await;
 
-        let response = as_session(&app, post(OVERVIEW, "intent=submit"), &session).await;
+        let response = as_session(&app, enhanced(OVERVIEW, "intent=submit"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_string(response).await;
         assert!(body.contains("has not been finished"), "{body}");
@@ -6344,7 +5946,7 @@ mod tests {
         // Alongside a genuine change to the draft: the project otherwise equals what is published,
         // and submit's own "nothing to review" gate would refuse it for that reason instead —
         // proving nothing about the proposal gate this test is for.
-        as_session(&app, post(OVERVIEW, "name=Updated+Title&intent=propose-person"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "name=Updated+Title&intent=propose-person"), &session).await;
         let proposal = proposals_for(&state, "0801d").await.into_iter().next().expect("the proposal");
         EntityProposalRepository::update_payload(
             &*state.editor,
@@ -6355,15 +5957,11 @@ mod tests {
         .await
         .unwrap();
 
-        // A successful submit redirects on the plain path (POST-redirect-GET), unlike every
-        // refusal above, which re-renders at `200` — so the status code alone is the first proof
-        // the proposal gate let this through.
-        let response = as_session(&app, post(OVERVIEW, "name=Updated+Title&intent=submit"), &session).await;
-        assert_eq!(
-            response.status(),
-            StatusCode::SEE_OTHER,
-            "a refusal would re-render at 200 instead"
-        );
+        // A refusal answers 200 as well, so the flash is the first proof the proposal gate let
+        // this through.
+        let response = as_session(&app, enhanced(OVERVIEW, "name=Updated+Title&intent=submit"), &session).await;
+        let body = body_string(response).await;
+        assert!(body.contains("Sent to RDU"), "a refusal would carry its notice instead: {body}");
         assert_eq!(
             SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
                 .await
@@ -6385,7 +5983,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        as_session(&app, post(OVERVIEW, "intent=propose-person"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "intent=propose-person"), &session).await;
         let proposal = proposals_for(&state, "0801d").await.into_iter().next().expect("the proposal");
         EntityProposalRepository::update_payload(
             &*state.editor,
@@ -6403,16 +6001,11 @@ mod tests {
         assert!(opened.contains("person-417"), "the summary names it: {opened}");
 
         // And the picker's own search finds it by the name that payload gives it, which is what
-        // a depositor has to type to reference it. Searched through the picker's query name, the
-        // same round trip the "Search" button posts.
+        // a depositor has to type to reference it.
         let searched = body_string(
             as_session(
                 &app,
-                post(
-                    CONTRIBUTORS,
-                    "attributions.row=r0&attributions.r0.contributor=&attributions.r0.contributor.q=Lovelace\
-                     &intent=find-agent",
-                ),
+                get(&format!("{CONTRIBUTORS}/agents?for=attributions.r0.contributor&q=Lovelace")),
                 &session,
             )
             .await,
@@ -6426,11 +6019,11 @@ mod tests {
         // And a field naming it is no longer refused as unresolvable.
         as_session(
             &app,
-            post(CONTRIBUTORS, "contactPoint.row=0&contactPoint.0=person-417"),
+            enhanced(CONTRIBUTORS, "contactPoint.row=0&contactPoint.0=person-417"),
             &session,
         )
         .await;
-        let refusal = as_session(&app, post(CONTRIBUTORS, "intent=submit"), &session).await;
+        let refusal = as_session(&app, enhanced(CONTRIBUTORS, "intent=submit"), &session).await;
         assert!(
             !body_string(refusal)
                 .await
@@ -6455,7 +6048,7 @@ mod tests {
             "an empty panel reads as broken: {before}"
         );
 
-        as_session(&app, post(OVERVIEW, "intent=propose-organization"), &session).await;
+        as_session(&app, enhanced(OVERVIEW, "intent=propose-organization"), &session).await;
 
         let after = body_string(as_session(&app, get(CONTRIBUTORS), &session).await).await;
         assert!(after.contains("Proposed persons and organisations"), "{after}");
@@ -6516,8 +6109,8 @@ mod tests {
         for section in registry::sections_for(Audience::RduOnly) {
             let body = untouched_body(&ProjectDraft::from_raw(published), section);
             let uri = format!("/projects/{shortcode}/sections/{}", section.id);
-            let response = as_session(app, post(&uri, &body), session).await;
-            assert_eq!(response.status(), StatusCode::SEE_OTHER, "{label} {}", section.id);
+            let response = as_session(app, enhanced(&uri, &body), session).await;
+            assert_eq!(response.status(), StatusCode::OK, "{label} {}", section.id);
         }
 
         let row = DraftRepository::find(&*state.editor, &normalize_shortcode(shortcode))
@@ -7124,7 +6717,7 @@ mod tests {
 
         let fresh = body_string(as_session(&app, get(CREATED), &session).await).await;
         assert!(fresh.contains("Basler Fotoarchiv"), "{fresh}");
-        as_session(&app, post(CREATED, "name=Renamed+by+the+depositor"), &session).await;
+        as_session(&app, enhanced(CREATED, "name=Renamed+by+the+depositor"), &session).await;
 
         let opened = body_string(as_session(&app, get(CREATED), &session).await).await;
         assert!(opened.contains("Discard draft"), "{opened}");
@@ -7132,13 +6725,12 @@ mod tests {
             opened.contains("<title>Overview — Renamed by the depositor — "),
             "the heading follows the draft's name, as the project list does: {opened}"
         );
-        let confirm = body_string(as_session(&app, post(CREATED, "intent=discard-confirm"), &session).await).await;
+        let confirm = body_string(as_session(&app, enhanced(CREATED, "intent=discard-confirm"), &session).await).await;
         assert!(confirm.contains("since the project was created"), "{confirm}");
 
-        let response = as_session(&app, post(CREATED, "intent=discard"), &session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        let notice = location(&response).expect("a redirect");
-        assert!(notice.contains("done=discarded"), "{notice}");
+        let response = as_session(&app, enhanced(CREATED, "intent=discard"), &session).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let after = body_string(response).await;
         assert_eq!(
             stored_draft(&state, "08ab").await,
             editor_core::creation::reseed("08AB", "Basler Fotoarchiv"),
@@ -7146,11 +6738,11 @@ mod tests {
         );
         assert!(CreatedProjectRepository::find(&*state.editor, "08ab").await.unwrap().is_some());
 
-        let after = body_string(as_session(&app, get(&notice), &session).await).await;
         assert!(after.contains("with only its shortcode and identifiers"), "{after}");
+        let reloaded = body_string(as_session(&app, get(CREATED), &session).await).await;
         assert!(
-            after.contains("Basler Fotoarchiv"),
-            "the heading falls back to the registered name: {after}"
+            reloaded.contains("Basler Fotoarchiv"),
+            "the heading falls back to the registered name: {reloaded}"
         );
         assert!(
             !after.contains(r#"value="Basler Fotoarchiv""#) && !after.contains(r#"value="Renamed by the depositor""#),
@@ -7158,7 +6750,7 @@ mod tests {
         );
         assert!(!after.contains("Discard draft"), "{after}");
 
-        let again = body_string(as_session(&app, post(CREATED, "intent=discard"), &session).await).await;
+        let again = body_string(as_session(&app, enhanced(CREATED, "intent=discard"), &session).await).await;
         assert!(again.contains("already showing the project with only its shortcode"), "{again}");
     }
 
@@ -7179,8 +6771,8 @@ mod tests {
         const CREATED: &str = "/projects/08AB/sections/overview";
 
         assert_eq!(as_session(&app, get(CREATED), &session).await.status(), StatusCode::OK);
-        let saved = as_session(&app, post(CREATED, "name=Basler+Fotoarchiv+online"), &session).await;
-        assert_eq!(saved.status(), StatusCode::SEE_OTHER);
+        let saved = as_session(&app, enhanced(CREATED, "name=Basler+Fotoarchiv+online"), &session).await;
+        assert_eq!(saved.status(), StatusCode::OK);
         assert_eq!(
             stored_draft(&state, "08ab").await.get("name"),
             Some(&json!("Basler Fotoarchiv online"))
@@ -7204,8 +6796,9 @@ mod tests {
         .await
         .unwrap();
 
-        let response = as_session(&app, post(CREATED, "name=Basler+Fotoarchiv+online&intent=submit"), &session).await;
-        assert_eq!(response.status(), StatusCode::SEE_OTHER, "{}", body_string(response).await);
+        let response =
+            as_session(&app, enhanced(CREATED, "name=Basler+Fotoarchiv+online&intent=submit"), &session).await;
+        assert_eq!(response.status(), StatusCode::OK, "{}", body_string(response).await);
         let submission = SubmissionRepository::find_by_shortcode(&*state.editor, "08ab")
             .await
             .unwrap()

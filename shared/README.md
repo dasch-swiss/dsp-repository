@@ -40,15 +40,16 @@ The workspace enables `serde_json`'s `preserve_order` feature, which the editor'
 
 ## `shared-datastar` (datastar/)
 
-The typed builder for Datastar actions, the value of a `data-on:*` attribute. `shared_datastar::get(path)` and `shared_datastar::post(path)` return a `Get` or a `Post`; both implement `Display` and are spliced into a Maud attribute value, e.g. `a href=(href) data-on:click__prevent=(datastar::get(tab_url).retry_never()) { … }` with `use shared_datastar as datastar;` at the call site. Contains:
+The typed builder for Datastar actions, the value of a `data-on:*` attribute. `shared_datastar::get(path)` and `shared_datastar::post(path)` return a `Get` or a `Post`; both implement `Display` and are spliced into a Maud attribute value, e.g. `a href=(href) data-on:click__prevent=(datastar::get(tab_url)) { … }` with `use shared_datastar as datastar;` at the call site. Contains:
 
-- **`Get`**: `plus_js(expr)` appends a JS expression to the path (`'path' + <expr>`), and `retry_never()` adds `{retry: 'never', retryMaxCount: 0}`. The two keys cannot be split: `retry: 'never'` alone leaves network failures retried (DEV-7366)
+- **`Get`**: `plus_js(expr)` appends a JS expression to the path (`'path' + <expr>`); `retry_never()` adds `{retry: 'never', retryMaxCount: 0}`, for a request a retry would only make stale (DaTEI's as-you-type filters and search popover), and the two keys cannot be split: `retry: 'never'` alone leaves network failures retried (DEV-7366); `form()` adds `{contentType: 'form'}`, which for a GET puts the closest form's fields in the query string; `when(guard)` runs the action only while a JS expression holds, and `after(expr)` evaluates an expression first
 - **`Post`**: `submitter_first()` prefers the submitting button's `formAction` (`evt.submitter?.formAction || 'path'`), and `form()` adds `{contentType: 'form'}`
+- **`submit_naming_focus()`**: submits the control's form natively, naming the control as the form's `focus` field for the page it leads to
 - **Path encoding**: `'`, `` ` `` and `\` in the path are percent-encoded, so a path cannot end the JS string it is written into
 
 Maud HTML-escapes the value when it is spliced in (`&` becomes `&amp;`, which the browser decodes before Datastar reads it), so the crate does not escape for HTML. Attribute names stay Maud literals, because Maud takes only literal tokens as attribute names; `.github/scripts/check-datastar-attributes.sh` holds them to a whitelist grammar and rejects a raw action. Signal names and JS expressions are not typed.
 
-Used by `dpe-web`, `editor-web` and `cpe-components`.
+Used by `dpe-web`, `editor-web`, `cpe-components` and `datei-web`.
 
 Dependencies: none (`maud` in the test target only).
 

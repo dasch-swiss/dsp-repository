@@ -1,0 +1,427 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Architecture - DSP-Repository Developer Documentation</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="highlight-css" href="../highlight.css">
+        <link rel="stylesheet" id="tomorrow-night-css" href="../tomorrow-night.css">
+        <link rel="stylesheet" id="ayu-highlight-css" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">DSP-Repository Developer Documentation</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <i class="fa fa-spinner fa-spin"></i>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <style>
+.mdbook-alerts {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  border-left: 0.25em solid var(--mdbook-alerts-color);
+}
+
+.mdbook-alerts > *:first-child {
+  margin-top: 0;
+}
+
+.mdbook-alerts > *:last-child {
+  margin-bottom: 0;
+}
+
+.mdbook-alerts-title {
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  line-height: 1;
+  color: var(--mdbook-alerts-color);
+  text-transform: capitalize;
+}
+
+.mdbook-alerts-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  background-color: currentColor;
+  -webkit-mask: no-repeat center / 100%;
+  mask: no-repeat center / 100%;
+  -webkit-mask-image: var(--mdbook-alerts-icon);
+  mask-image: var(--mdbook-alerts-icon);
+}
+
+.mdbook-alerts-note {
+  --mdbook-alerts-color: rgb(9, 105, 218);
+  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-tip {
+  --mdbook-alerts-color: rgb(26, 127, 55);
+  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-important {
+  --mdbook-alerts-color: rgb(130, 80, 223);
+  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-warning {
+  --mdbook-alerts-color: rgb(154, 103, 0);
+  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-caution {
+  --mdbook-alerts-color: rgb(207, 34, 46);
+  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
+}
+
+</style>
+<h1 id="cpe-architecture"><a class="header" href="#cpe-architecture">CPE Architecture</a></h1>
+<p>The Configurable Presentation Environment (CPE) presents archived projects through project-specific pages: a
+narrative, curated lists, facets, a book reader, records with their images. It is the Access Area's second
+capability beside DPE (ADR-0007). It has no binary of its own: <code>access-server</code> nests its router under <code>CPE_BASE</code>
+(<code>/cpe</code>) and activates it in the background. What it serves and how it is configured on a deployment is on
+<a href="./operations.html">CPE Operations</a>; what a project's <code>config.kdl</code> may say is the <a href="./config-language.html">Config Language</a>;
+the stylesheets, the layout contract and the rules for JavaScript are on the <a href="./component-library.html">Component Library</a>.
+CPE's vocabulary is <code>areas/access/cpe/CONTEXT.md</code>.</p>
+<h2 id="crate-structure"><a class="header" href="#crate-structure">Crate Structure</a></h2>
+<p>The eight crates are in <code>areas/access/cpe/</code>, one directory each.</p>
+<pre><code> cpe-ports          cpe-core
+ the two ports      KDL config language, validation, IR, URLs
+     │                  │
+     │       ┌──────────┼──────────────┬─────────────────┐
+     │       │          │              │                 │
+     ├── cpe-store-build│          cpe-store       cpe-components ── cpe-image-viewer
+     │   the remodel:   │          in-memory       Maud components,     &lt;image-viewer&gt;,
+     │   snapshot →     │          SQLite store    seven stylesheets     OpenSeadragon
+     │   SQL text       │          and queries          │
+     │       │          │              │                 │
+     │       │          └──────── cpe-web ───────────────┘
+     │       │                    page assembly, no routes
+     │       │                        │
+     └───────┴─────────────────── cpe-server
+                                  CpeConfig, Cpe: router, activation, validate
+                                      │
+                                  access-server (areas/access/server)
+</code></pre>
+<ul>
+<li><strong>cpe-ports</strong> (<code>ports/</code>): the two ports CPE consumes (see below), their fakes and the snapshot's contract
+(<code>contract::violations</code>). Depends on <code>std</code> and <code>shared-names</code> only.</li>
+<li><strong>cpe-core</strong> (<code>core/</code>): what a project's configuration means, framework-free: the KDL language and its
+validation (<code>validate</code>), the IR a valid configuration lowers to (<code>ir</code>, <code>remodel</code>), the diagnostics
+(<code>diagnostic</code>), and every URL CPE writes (<code>url</code>). It depends on no CPE crate.</li>
+<li><strong>cpe-store-build</strong> (<code>store-build/</code>): the remodel. <code>build</code> turns a project snapshot, its curation and the
+<code>remodel {}</code> block into the store's rows, with the project's hook where the block declares one, and
+<code>sql::to_sql</code> renders them as SQL text. It is pure: it reads no file, clock or environment.</li>
+<li><strong>cpe-store</strong> (<code>store/</code>): the derived read model (ADR-0008), one in-memory SQLite database per project,
+opened from that SQL text over <code>schema.sql</code>, and the queries over it (<code>query::page::page_data</code>). It owns the
+connection; no <code>rusqlite</code> type is in its <code>pub</code> items.</li>
+<li><strong>cpe-components</strong> (<code>components/</code>): the components a page is assembled from, as Maud functions, the
+interface's message catalogue (<code>chrome::ChromeMsg</code>), the per-project components behind <code>PROJECT_RENDERERS</code>,
+and the seven stylesheets in <code>components/style/</code>.</li>
+<li><strong>cpe-image-viewer</strong> (<code>image-viewer/</code>): the <code>&lt;image-viewer&gt;</code> web component on a vendored OpenSeadragon, with
+its <code>Viewer</code> builder.</li>
+<li><strong>cpe-web</strong> (<code>web/</code>): the page assembly. <code>project::Project</code> is a loaded project (<code>Project::load</code> opens the store
+and validates the configuration against it); <code>page</code> renders a page, the compound viewer's fragment, the
+overview and the not-found pages. It holds no routes.</li>
+<li><strong>cpe-server</strong> (<code>server/</code>): the host crate, a facade in the shape of <code>dpe-server</code>: <code>CpeConfig</code>, <code>Cpe</code> (its
+router, <code>activate</code>, <code>follow</code>) and <code>validate</code>. It also serves the shared static files from a compiled-in table
+(<code>static_files.rs</code>) and each project's assets (<code>assets.rs</code>).</li>
+</ul>
+<p>The edges are the <code>visibility</code> of each crate's Bazel target: a target lists the packages that may depend on it,
+and any other edge fails analysis (ADR-0007). Outside <code>areas/access/cpe/</code>, only <code>cpe-ports</code> and <code>cpe-server</code> are
+visible to anything, and no CPE crate depends on a Mosaic crate. No <code>pub</code> item of <code>cpe-server</code> names another CPE
+crate's type, <code>cpe-ports</code>' excepted, with one exception: the <code>hooks</code> parameter of the hidden
+<code>Cpe::activate_with_hooks</code> and <code>Cpe::follow_with_hooks</code> names <code>cpe_store_build::hook::Hook</code>, for a host that
+builds this tree outside the repository with hooks of its own. The test <code>no_pub_item_names_another_cpe_crate</code>
+holds the rule. The third-party crates each role may use are checked by <code>check-capability-deps.sh</code>
+(<code>just check-capability-deps</code>, run by <code>just check</code>).</p>
+<h2 id="the-ports"><a class="header" href="#the-ports">The Ports</a></h2>
+<p>CPE reads its data through two ports that it declares in <code>cpe-ports</code> and other capabilities of the area implement
+(ADR-0003, ADR-0012):</p>
+<ul>
+<li><strong>The archive projection port</strong>, <code>ArchiveProjection</code>, which <code>sync</code> implements as <code>sync-store</code>'s
+<code>LiveArchiveProjection</code> over <code>SYNC_DATA_DIR</code>. It serves a project's <code>ProjectSnapshot</code>, its resources and list
+nodes in the archive's shape, and announces a project whose Ready token appeared, changed or was removed
+(<code>subscribe</code>). Every snapshot an adapter serves must pass <code>contract::violations</code>.</li>
+<li><strong>The bytes port</strong>, <code>DepositedFiles</code>, which <code>media</code> implements as <code>media-store</code>'s <code>LiveDepositedFiles</code> over
+<code>MEDIA_DATA_DIR</code>. It serves a project's deposited files by shortcode and name: <code>config.kdl</code>, <code>curation.csv</code>
+and the narrative files the KDL names. It lists nothing and gives no file a meaning.</li>
+</ul>
+<p><code>access-server</code> constructs both adapters and hands them to <code>Cpe::follow</code>. CPE's tests use <code>FakeArchiveProjection</code>
+and <code>FakeDepositedFiles</code>, or the <code>testonly</code> variants of the two stores. Both stores' data is written by the VRE
+bridge; the committed stand-ins under <code>areas/access/sync/data/</code> and <code>areas/access/media/data/</code> are what a local run
+and the tests read.</p>
+<h2 id="activation-and-a-projects-statuses"><a class="header" href="#activation-and-a-projects-statuses">Activation and a Project's Statuses</a></h2>
+<p><code>Cpe::new</code> reads nothing and cannot fail; <code>Cpe::router</code> may be mounted at once and answers 503 until the first
+activation has finished. <code>Cpe::follow</code> runs that activation and then re-activates on the archive projection port's
+announcements, on a thread of its own (<code>cpe-reactivate</code>).</p>
+<p>An activation discovers the project folders in <code>CPE_PROJECTS_DIR</code> (<code>discovery.rs</code>): a direct subfolder whose name
+is a valid project id and that holds a regular <code>SHORTCODE</code> file. For each, it reads the provenance both ports
+serve, asks for the snapshot, the KDL, the narrative and the curation, builds the store with <code>cpe-store-build</code> and
+the project's hook, reads the provenance again, reads the project's <code>assets/</code>, and loads the project with
+<code>Project::load</code>, which validates the configuration against the store (<code>activation.rs</code>). Each project comes out
+with one status:</p>
+<div class="table-wrapper"><table><thead><tr><th>Status</th><th>When</th><th>Its paths answer</th><th>On the overview</th></tr></thead><tbody>
+<tr><td><code>Loaded</code></td><td>It loads</td><td>its pages</td><td>yes, unless it is a Hidden project</td></tr>
+<tr><td><code>Unknown</code></td><td><code>sync</code> holds no Ready token for it while its location is there: it is not released on this deployment</td><td>CPE's not-found, 404 with <code>Cache-Control: no-store</code>, as a path that names no project</td><td>no</td></tr>
+<tr><td><code>Failed</code> (an Unavailable project)</td><td>Anything else goes wrong: a port, a file, the build, validation, a panic</td><td>503 with <code>Retry-After</code> and <code>Cache-Control: no-store</code></td><td>no</td></tr>
+</tbody></table>
+</div>
+<p>A project fails alone: the others are served, and DPE is never stopped or delayed. A re-activation loads every
+project again and replaces what is served only if every project loaded before loads again or is <code>Unknown</code> now;
+otherwise it is held back (<code>activation::held_back_by</code>), logged, and tried once more after the host's retry
+interval. <a href="./operations.html">CPE Operations</a> lists every situation with its log line.</p>
+<p><code>cpe_server::validate</code> runs the same load once and serves nothing, for <code>access-server validate</code>'s strict check;
+with an inputs directory it adds the data-free check of the VRE bridge's shipped inputs (<code>inputs.rs</code>).</p>
+<h2 id="the-request-path"><a class="header" href="#the-request-path">The Request Path</a></h2>
+<p><code>access-server</code> nests <code>Cpe::router()</code> at <code>Cpe::base()</code>, the one source of the base, and adds the baseline
+response headers around it. Inside, the router (<code>router.rs</code>) has:</p>
+<ul>
+<li>the <strong>overview</strong> at the base, with and without a trailing slash: one teaser per loaded project that is not
+hidden (<code>page::render_site_index</code>);</li>
+<li>the <strong>shared static files</strong> at <code>&lt;base&gt;/_static/…</code> and <code>&lt;base&gt;/&lt;project id&gt;/_static/…</code>, and each project's own
+files at <code>&lt;base&gt;/&lt;project id&gt;/_assets/…</code>; an SVG of either carries a script-blocking policy;</li>
+<li>one route per <strong>page</strong> a project's KDL declares, at <code>&lt;base&gt;/&lt;project id&gt;&lt;route&gt;</code>, with <code>:name</code> parameters
+translated to axum's syntax (<code>axum_route</code>);</li>
+<li>the <strong>fragment endpoints</strong> of a page whose body holds the component: <code>_facets</code>, <code>_sort</code>, <code>_search</code> and
+<code>_compound</code>, each a DataStar SSE response that patches parts of the page. The segments are constants of
+<code>cpe-components</code> (<code>FACET_FRAGMENT_SEGMENT</code>, <code>SORT_FRAGMENT_SEGMENT</code>, <code>SEARCH_FRAGMENT_SEGMENT</code>,
+<code>COMPOUND_FRAGMENT_SEGMENT</code>); the <code>_</code> namespace is the engine's, and a page whose route's first segment starts
+with <code>_</code> is refused (<code>ReservedRoute</code>);</li>
+<li>a <strong>fallback</strong>: the project's not-found page under a loaded project, 503 under a failed one, CPE's own
+not-found page otherwise. It never redirects and never writes the request path into the answer.</li>
+</ul>
+<p>A page request is answered in three steps. The handler reads the language and appearance preferences from the
+query and cookies (<code>request.rs</code>); <code>Project::page_data</code> reads what the page's components need from the store, under
+the store's lock, on the request's thread; and <code>page::render_page</code> renders the document from <code>cpe-components</code>'
+functions. Every URL in it is built by <code>cpe_core::url</code> from the base. Each response carries the route's template
+as <code>MatchedRoute</code> in its extensions, from which <code>access-server</code> names the request's span, and a Hidden project's
+responses carry <code>X-Robots-Tag</code> (<code>request::robots_for_hidden_projects</code>).</p>
+<h2 id="decisions"><a class="header" href="#decisions">Decisions</a></h2>
+<p>CPE's decisions in this repository are root ADRs: ADR-0007 (CPE joins the Access Area, its crates, the seam,
+"a project fails alone"), ADR-0008 (the derived read model), ADR-0012 (the two input channels and their ports) and
+ADR-0013 (authorisation). CPE keeps no decision series of its own. The prototype's records, in dsp-incubator's
+<code>cpe/docs/adr/</code>, are cited by file name (<code>dsp-incubator cpe/docs/adr/&lt;file name&gt;</code>) where code or a document follows
+one of them; they record how the prototype decided, and their numbers are not this repository's.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../dpe/fair-principles.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../cpe/config-language.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../dpe/fair-principles.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../cpe/config-language.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../mermaid.min.js"></script>
+        <script src="../mermaid-init.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

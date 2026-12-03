@@ -261,7 +261,8 @@
 <tr><td><code>just install-requirements</code></td><td>Install all development dependencies</td></tr>
 <tr><td><code>just install-e2e-requirements</code></td><td>Install Playwright browsers for E2E tests</td></tr>
 <tr><td><code>just docs-serve</code></td><td>Serve documentation locally at localhost:3000</td></tr>
-<tr><td><code>just validate-data</code></td><td>Validate all data files in the default data directory</td></tr>
+<tr><td><code>just validate-data</code></td><td>Validate DPE's data files in the default data directory, then every CPE project (<code>access-server validate</code>)</td></tr>
+<tr><td><code>just validate-cpe</code></td><td><code>just validate-data</code>, with the data-free check of the VRE bridge's shipped inputs and 0803 required to be served; CI's required job runs it</td></tr>
 <tr><td><code>just verify-checksums</code></td><td>Check vendored JS against each <code>vendor/README.md</code> table (also run by <code>just check</code>)</td></tr>
 <tr><td><code>just check-shared-paths</code></td><td>Fail the build if a crate under <code>shared/</code> hardcodes a path into a service module (also run by <code>just check</code>)</td></tr>
 <tr><td><code>just check-capability-deps</code></td><td>Fail the build if a Deposit or Access Area role's <code>BUILD.bazel</code> uses a third-party crate its role may not, or any <code>BUILD.bazel</code> under <code>areas/</code>, <code>shared/</code>, <code>modules/</code> or <code>dsp-cli/</code> makes a target <code>//visibility:public</code>; the bans are listed at the top of <code>.github/scripts/check-capability-deps.sh</code> (ADR-0003). Edges between first-party crates are each target's <code>visibility</code> (also run by <code>just check</code>)</td></tr>

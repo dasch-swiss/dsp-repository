@@ -249,13 +249,16 @@
 <p>Every push and pull request runs:</p>
 <ul>
 <li><strong>check.yml</strong> — <code>just check</code> with Bazel: the gate scripts, vendored-JS checksums among them (see <a href="./security.html">Security</a>), formatting (<code>maudfmt</code> for <code>html!</code> macros and the pinned nightly <code>rustfmt</code>), clippy over every Bazel target; a dsp-cli packaging dry run and test run against its own manifest (<code>cargo publish --dry-run</code>, <code>cargo test</code>); the E2E suites' Biome lint; the mdBook build</li>
-<li><strong>test.yml</strong> — <code>just test</code> (every Bazel test) and <code>just image-smoke</code> (the three images built, started and answering), and the tests of the <code>.github/scripts</code> gates (<code>just test-scripts</code>)</li>
+<li><strong>test.yml</strong> — <code>just test</code> (every Bazel test), <code>just validate-cpe</code> (DPE's data and every committed CPE project) and <code>just image-smoke</code> (the three images built, started and answering), and the tests of the <code>.github/scripts</code> gates (<code>just test-scripts</code>)</li>
 <li><strong>scout-dpe.yml</strong> / <strong>scout-editor.yml</strong> / <strong>scout-mosaic-playground.yml</strong> — Docker image vulnerability scanning of the Bazel-built images (see <a href="./security.html">Security</a>)</li>
 <li><strong>dsp-cli-drift.yml</strong> — its <code>changes</code> job (deciding whether anything under <code>dsp-cli/**</code> changed) runs on every PR; see <a href="#dsp-cli-drift-detection">dsp-cli drift detection</a> below</li>
 </ul>
 <h3 id="accessibility-testing"><a class="header" href="#accessibility-testing">Accessibility Testing</a></h3>
 <p>Defined in <code>a11y-dpe.yml</code>.</p>
 <p>Runs on PRs and pushes to <code>main</code> that touch <code>areas/access/dpe/**</code>, <code>areas/access/server/**</code>, <code>areas/access/cpe/**</code>, <code>areas/access/sync/**</code>, <code>areas/access/media/**</code>, <code>shared/**</code> or <code>modules/mosaic/tiles/**</code> (everything compiled into the binary the suite starts), or the Bazel build's own files. The suite tests DPE's pages. <code>just test-a11y-dpe</code> builds the release server and stylesheet with Bazel, then runs Playwright accessibility tests with axe-core against WCAG 2.1 AA. <code>a11y-editor.yml</code> does the same for the editor, with its whole suite (<code>just test-e2e-editor</code>).</p>
+<p><code>a11y-cpe.yml</code> runs CPE's whole suite on Incunabula (<code>just test-e2e-cpe</code>): every journey with and without JavaScript, and
+axe against WCAG 2.1 AA in the JavaScript pass. It runs on PRs and pushes to <code>main</code> that touch <code>areas/access/**</code>, <code>shared/**</code> or
+<code>modules/mosaic/**</code>, or the Bazel build's own files.</p>
 <h3 id="fuzz-testing"><a class="header" href="#fuzz-testing">Fuzz Testing</a></h3>
 <p>Defined in <code>fuzz.yml</code>.</p>
 <p>Runs nightly at 02:00 UTC (and on manual dispatch). Builds the libFuzzer binaries with Bazel (<code>just build-fuzz</code>) and fuzzes the <code>tab_validation</code> and <code>query_params</code> targets for 10 minutes each. Corpus is cached between runs. On crash, the job uploads the crash input as a <code>fuzz-crashes-{target}</code> artifact (90-day retention) and fails; GitHub Issues are disabled on this repository, so no issue is filed automatically — a person files a Linear issue from the artifact. This is the same signal model the drift job's nightly <code>latest</code> run uses (see below).</p>

@@ -276,7 +276,7 @@
 <ul>
 <li><strong>Location</strong>: <code>areas/access/dpe/web-e2e-tests/</code></li>
 <li><strong>Server</strong>: the suite starts <code>access-server</code> without <code>CPE_BASE</code>, so CPE is not mounted in it and only DPE's pages
-are tested; CPE's pages are covered by its crates' own tests.</li>
+are tested.</li>
 <li><strong>Runner</strong>: <code>just test-a11y-dpe</code> (the accessibility spec) and <code>just test-e2e-dpe</code> (the facet-form spec,
 <code>project-filters.spec.ts</code>). Both build the release server and stylesheet with Bazel and pass the binary's
 path in <code>ACCESS_SERVER_BIN</code>; CI runs both in <code>a11y / dpe</code>.</li>
@@ -286,6 +286,18 @@ project skips those tests.</li>
 <li><strong>Scope</strong>: Tab switching, search autocomplete, scroll preservation, the facet form with JavaScript on and
 off, accessibility (axe-core)</li>
 <li><strong>Accessibility</strong>: Full-page axe-core scans against WCAG 2.1 AA</li>
+</ul>
+<p>CPE has a suite of its own, <code>areas/access/cpe/web-e2e-tests/</code>, on Incunabula:</p>
+<ul>
+<li><strong>Server</strong>: the suite starts <code>access-server</code> from the repository root with <code>CPE_BASE=/cpe</code> on port 4102, so the
+committed data of project 0803 is served; it is ready once <code>/cpe/incunabula/</code> answers, since CPE answers 503
+until it has activated. Every request to another origin is aborted, so the IIIF host's images never load.</li>
+<li><strong>Passes</strong>: every journey runs twice, in <code>chromium-js</code> and in <code>chromium-nojs</code> (<code>javaScriptEnabled: false</code>); the
+axe spec runs in the JavaScript pass only.</li>
+<li><strong>Runner</strong>: <code>just test-e2e-cpe</code> (both passes) and <code>just test-a11y-cpe</code> (axe only), which build the release server
+with Bazel and pass its path in <code>ACCESS_SERVER_BIN</code></li>
+<li><strong>Scope</strong>: the overview and the not-found pages, the book list's sort order and views, the reader's paging and
+history, the border strips, the narrative pages, and axe (WCAG 2.1 AA) on one page of each kind</li>
 </ul>
 <h2 id="layer-4-fuzz-testing"><a class="header" href="#layer-4-fuzz-testing">Layer 4: Fuzz Testing</a></h2>
 <ul>
@@ -302,9 +314,10 @@ off, accessibility (axe-core)</li>
 
 test / ubuntu / stable (one job):
   bazel test //... (just test)
+  DPE's data and every committed CPE project, strictly (just validate-cpe)
   build, load and start the three images and the DPE preview's (just image-smoke)
 
-a11y / dpe, a11y / editor (on path changes):
+a11y / dpe, a11y / editor, a11y / cpe (on path changes):
   release server and stylesheet built with Bazel, then Playwright with axe-core
   (a11y / dpe also runs the facet-form spec, with JavaScript on and off)
 </code></pre>
@@ -315,7 +328,7 @@ a11y / dpe, a11y / editor (on path changes):
 <ul>
 <li>Unit tests: In-crate <code>#[cfg(test)]</code> modules or adjacent <code>_tests.rs</code> files</li>
 <li>Snapshot files: <code>.snap</code> files committed to git in <code>snapshots/</code> directories</li>
-<li>E2E tests: <code>web-e2e-tests/</code> for DPE, <code>playground-e2e-tests/</code> for Mosaic</li>
+<li>E2E tests: <code>web-e2e-tests/</code> for DPE, the editor and CPE, <code>playground-e2e-tests/</code> for Mosaic</li>
 <li>Fuzz corpus: Persisted in the repository under <code>fuzz/corpus/</code></li>
 </ul>
 <p><strong>Test file naming</strong>: <code>{feature}_tests.rs</code> for Rust, <code>{feature}.spec.ts</code> for Playwright.</p>

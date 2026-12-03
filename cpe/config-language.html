@@ -875,10 +875,10 @@ allows is <code>DuplicateRemodelEntry</code>, located at the extra node, and so 
 attribute written twice on one node, located at that node. A node takes
 exactly the arguments the table lists: a further positional argument, or
 any on a node listed with none, is <code>InvalidRemodelValue</code>. A text that must
-name something (a class, property, curated, count or list name, a <code>list-node</code>
+name something (a class, property, curated, flag, count or list name, a <code>list-node</code>
 name, a slug, a label, an <code>iri</code>, a <code>curated-key</code>, <code>display-key</code> or <code>target</code>,
-a <code>curated</code> node's <code>key=</code> or <code>list=</code>, an <code>id</code>'s <code>property=</code>, a <code>member-of</code>
-parent or <code>seq=</code>, an <code>of=</code>, an <code>incoming-count</code>'s <code>from=</code>, a <code>via</code>, the
+a <code>curated</code> node's <code>key=</code>, a <code>curated</code> or <code>property</code> node's <code>list=</code>, an <code>id</code>'s <code>property=</code>, a <code>member-of</code>
+parent, <code>seq=</code> or <code>via=</code>, an <code>of=</code>, an <code>incoming-count</code>'s or a <code>members</code>'s <code>from=</code>, a <code>via</code>, the
 <code>images</code> <code>class=</code>, <code>authorship</code>, <code>license</code>, a class name of <code>on</code> or
 <code>link-targets</code>, the argument and the <code>class=</code> of
 a <code>hook</code> child) is <code>InvalidRemodelValue</code> when
@@ -890,67 +890,79 @@ an error.</p>
 <tr><td><code>sentinel</code></td><td>0..1</td><td>one string</td><td><code>InvalidRemodelValue</code> when empty, and when it starts or ends with whitespace (a text is compared with it stripped, so such a sentinel would match none)</td></tr>
 <tr><td><code>hook</code></td><td>0..1</td><td>no argument; children <code>key</code>, <code>provides</code>, <code>overrides</code> and <code>drops</code>, each 0..n</td><td><code>DuplicateRemodelEntry</code> for a second <code>hook</code>; <code>InvalidRemodelValue</code> for an argument</td></tr>
 <tr><td><code>hook</code> › <code>key</code></td><td>0..n</td><td>a curated key; <code>class=</code></td><td><code>UnknownRemodelReference</code> for a <code>class=</code> no <code>class</code> declares; <code>DuplicateRemodelEntry</code> for a key that class already declares</td></tr>
-<tr><td><code>hook</code> › <code>provides</code></td><td>0..n</td><td>a CPE property name; <code>class=</code></td><td><code>UnknownRemodelReference</code> for a <code>class=</code> no <code>class</code> declares; <code>DuplicateRemodelEntry</code> for a name that class already has; <code>ReservedRemodelName</code> for <code>image</code> in a block with an <code>images</code> node</td></tr>
+<tr><td><code>hook</code> › <code>provides</code></td><td>0..n</td><td>a CPE property name; <code>class=</code>; <code>richtext=#true</code> (default <code>#false</code>; the other three children do not take it)</td><td><code>UnknownRemodelReference</code> for a <code>class=</code> no <code>class</code> declares; <code>DuplicateRemodelEntry</code> for a name that class already has; <code>ReservedRemodelName</code> for a reserved name ("A reserved name", below)</td></tr>
 <tr><td><code>hook</code> › <code>overrides</code></td><td>0..n</td><td>a CPE property name; <code>class=</code></td><td><code>UnknownRemodelReference</code> for a <code>class=</code> no <code>class</code> declares, and for a name no <code>property</code> node of that class has; <code>DuplicateRemodelEntry</code> for a property two <code>overrides</code> nodes name, under one of its names or under two</td></tr>
 <tr><td><code>hook</code> › <code>drops</code></td><td>0..n</td><td>no argument; <code>class=</code></td><td><code>UnknownRemodelReference</code> for a <code>class=</code> no <code>class</code> declares; <code>DuplicateRemodelEntry</code> for a class two <code>drops</code> nodes name; <code>ConflictingRemodelAttributes</code> for a class that another class is <code>member-of</code></td></tr>
 <tr><td><code>list</code></td><td>0..n</td><td>the list's name</td><td><code>DuplicateRemodelEntry</code> for a name declared twice</td></tr>
-<tr><td><code>list</code> › <code>list-node</code></td><td>1..n</td><td>the node's slug; one child per site language, named by the language, holding the label</td><td><code>DuplicateRemodelEntry</code> for a slug twice in one list and for a language twice in one node; <code>IncompleteListTranslation</code> for a site language without a label; <code>UnknownRemodelReference</code> for a label language the site does not declare</td></tr>
-<tr><td><code>class</code></td><td>1..n</td><td>the class's CPE name; <code>iri=</code>; <code>image=#true</code> (default <code>#false</code>); <code>no-addresses=#true</code> (default <code>#false</code>)</td><td><code>DuplicateRemodelEntry</code> for a name or an <code>iri</code> declared twice; <code>ReservedRemodelName</code> for the name the <code>images</code> block gives its <code>class=</code>; <code>ConflictingRemodelAttributes</code> for <code>image</code> in a block without an <code>images</code> node</td></tr>
-<tr><td><code>id</code></td><td>1 per class</td><td>no argument; <code>curated-key=</code> (optional); <code>from="label"|"property"|"iri"</code> (optional); <code>property=</code> (with <code>from="property"</code>); <code>under-parent=#true</code> (default <code>#false</code>)</td><td><code>ConflictingRemodelAttributes</code> for neither <code>curated-key</code> nor <code>from</code>, for <code>property</code> without <code>from="property"</code> and for <code>from="property"</code> without <code>property</code>, and for <code>under-parent</code> on a class without a <code>member-of</code> or beside <code>curated-key</code>; <code>UnknownRemodelReference</code> for a <code>property</code> that names no <code>text</code> property of the class with <code>max=1</code>; <code>InvalidRemodelValue</code> for a <code>from</code> outside its three words; <code>DuplicateRemodelEntry</code> for a curated key the class already declares</td></tr>
-<tr><td><code>member-of</code></td><td>0..1 per class</td><td>the parent class's name; <code>seq=</code> (optional, a CPE property name)</td><td><code>UnknownRemodelReference</code> for a parent no <code>class</code> declares; <code>RemodelMembershipCycle</code> for the class itself or a longer cycle; <code>DuplicateRemodelEntry</code> and <code>ReservedRemodelName</code> for the <code>seq</code> name as for any property name</td></tr>
-<tr><td><code>property</code></td><td>0..n per class</td><td>one or more CPE names; a source, either <code>iri=</code> with <code>type="text"|"uri"|"date"|"link"</code> or <code>from="label"</code>; <code>curated-key=</code>; <code>min=</code> (default 0); <code>max=</code> (default none); <code>empty="drop"|"refuse"</code> (default <code>"drop"</code>); <code>sentinel="refuse"|"absent"|"keep"</code> (default <code>"refuse"</code>); <code>sentinel-within="refuse"|"keep"</code> (default <code>"refuse"</code>); <code>exclude-label=#true</code>; <code>display-key=</code>; <code>target=</code></td><td><code>ConflictingRemodelAttributes</code> for both sources or none, for an <code>iri</code> without a <code>type</code>, for a <code>link</code> without a <code>target</code>, for an attribute the form does not take (the table below), for <code>exclude-label</code> beside <code>curated-key</code> and for <code>sentinel</code> or <code>sentinel-within</code> in a block without a <code>sentinel</code> node; <code>DuplicateRemodelEntry</code> for an <code>iri</code> another <code>property</code> of the class has, for a name the class already has and for a curated key the class already declares; <code>UnsupportedRemodelType</code> and <code>UnknownRemodelType</code> (below); <code>InvalidRemodelValue</code> for a <code>max</code> below the <code>min</code>, a <code>min</code> or <code>max</code> that is negative or above 4294967295, and a word outside the closed vocabulary of <code>from</code>, <code>empty</code>, <code>sentinel</code> or <code>sentinel-within</code>; <code>UnknownRemodelReference</code> for a <code>target</code> no <code>class</code> declares</td></tr>
+<tr><td><code>list</code> › <code>list-node</code></td><td>1..n</td><td>the node's slug; <code>iri=</code> (optional, the archive list node it stands for); one child per site language, named by the language, holding the label</td><td><code>DuplicateRemodelEntry</code> for a slug or an <code>iri</code> twice in one list and for a language twice in one node; <code>IncompleteListTranslation</code> for a site language without a label; <code>UnknownRemodelReference</code> for a label language the site does not declare</td></tr>
+<tr><td><code>class</code></td><td>1..n</td><td>the class's CPE name; <code>iri=</code>; <code>image=#true</code> (default <code>#false</code>); <code>no-addresses=#true</code> (default <code>#false</code>)</td><td><code>DuplicateRemodelEntry</code> for a name or an <code>iri</code> declared twice; <code>ConflictingRemodelAttributes</code> for <code>image</code> in a block without an <code>images</code> node, and in a block whose <code>images</code> node names a declared class</td></tr>
+<tr><td><code>also</code></td><td>0..n per class</td><td>no argument; <code>iri=</code> (a further archive class whose resources are this class's)</td><td><code>DuplicateRemodelEntry</code> for an <code>iri</code> a <code>class</code>, another <code>also</code> or an <code>ignore-class</code> declares</td></tr>
+<tr><td><code>flag</code></td><td>0..n per class</td><td>the CPE name; <code>iri=</code> (the archive class whose resources carry the flag)</td><td><code>UnknownRemodelReference</code> for an <code>iri</code> that is neither the class's <code>iri</code> nor one of its <code>also</code>; <code>DuplicateRemodelEntry</code> and <code>ReservedRemodelName</code> for the name as for any property name</td></tr>
+<tr><td><code>id</code></td><td>1 per class</td><td>no argument; <code>curated-key=</code> (optional); <code>from="label"|"property"|"iri"</code> (optional); <code>property=</code> (with <code>from="property"</code>); <code>under-parent=#true</code> (default <code>#false</code>); <code>verbatim=#true</code> (default <code>#false</code>, with <code>from="property"</code>)</td><td><code>ConflictingRemodelAttributes</code> for neither <code>curated-key</code> nor <code>from</code>, for <code>property</code> without <code>from="property"</code> and for <code>from="property"</code> without <code>property</code>, for <code>under-parent</code> on a class without a <code>member-of</code> or beside <code>curated-key</code>, and for <code>verbatim</code> without <code>from="property"</code>; <code>UnknownRemodelReference</code> for a <code>property</code> that names no <code>text</code> property of the class with <code>max=1</code>; <code>InvalidRemodelValue</code> for a <code>from</code> outside its three words; <code>DuplicateRemodelEntry</code> for a curated key the class already declares</td></tr>
+<tr><td><code>member-of</code></td><td>0..1 per class</td><td>the parent class's name; <code>seq=</code> (optional, a CPE property name); <code>via=</code> (optional, a <code>link</code> property of the parent class whose <code>target</code> is this class)</td><td><code>UnknownRemodelReference</code> for a parent no <code>class</code> declares and a <code>via</code> that names no property of it; <code>ConflictingRemodelAttributes</code> for a <code>via</code> that names a property that is no <code>link</code>, or a link whose <code>target</code> is another class; <code>RemodelMembershipCycle</code> for the class itself or a longer cycle; <code>DuplicateRemodelEntry</code> and <code>ReservedRemodelName</code> for the <code>seq</code> name as for any property name</td></tr>
+<tr><td><code>members</code></td><td>0..n per class</td><td>the CPE name; <code>from=</code> (a declared class)</td><td><code>UnknownRemodelReference</code> for a <code>from</code> no <code>class</code> declares; <code>DuplicateRemodelEntry</code> and <code>ReservedRemodelName</code> for the name as for any property name</td></tr>
+<tr><td><code>property</code></td><td>0..n per class</td><td>one or more CPE names; a source, either <code>iri=</code> with <code>type="text"|"uri"|"date"|"link"|"integer"|"list-node"</code>, <code>from="label"</code> or <code>from="class"</code>; <code>curated-key=</code>; <code>min=</code> (default 0); <code>max=</code> (default none); <code>empty="drop"|"refuse"</code> (default <code>"drop"</code>); <code>sentinel="refuse"|"absent"|"keep"</code> (default <code>"refuse"</code>); <code>sentinel-within="refuse"|"keep"</code> (default <code>"refuse"</code>); <code>exclude-label=#true</code>; <code>display-key=</code>; <code>target=</code>; <code>list=</code>; <code>mixed-precision="refuse"|"start"</code> (default <code>"refuse"</code>); <code>richtext=#true</code> (default <code>#false</code>); <code>ordered=#true</code> (default <code>#false</code>)</td><td><code>ConflictingRemodelAttributes</code> for both sources or none, for an <code>iri</code> without a <code>type</code>, for a <code>link</code> without a <code>target</code>, for a <code>list-node</code> or a <code>from="class"</code> without a <code>list</code>, for an attribute the form does not take (the table below), for <code>exclude-label</code> or <code>richtext</code> beside <code>curated-key</code> and for <code>sentinel</code> or <code>sentinel-within</code> in a block without a <code>sentinel</code> node; <code>DuplicateRemodelEntry</code> for an <code>iri</code> another <code>property</code> of the class has, for a name the class already has and for a curated key the class already declares; <code>UnsupportedRemodelType</code> and <code>UnknownRemodelType</code> (below); <code>InvalidRemodelValue</code> for a <code>max</code> below the <code>min</code>, a <code>min</code> or <code>max</code> that is negative or above 4294967295, and a word outside the closed vocabulary of <code>from</code>, <code>empty</code>, <code>sentinel</code>, <code>sentinel-within</code> or <code>mixed-precision</code>; <code>UnknownRemodelReference</code> for a <code>target</code> no <code>class</code> declares and a <code>list</code> no <code>list</code> declares</td></tr>
 <tr><td><code>curated</code></td><td>0..n per class</td><td>the CPE name; <code>key=</code>; <code>type="text"|"list"|"per-language"</code>; <code>list=</code> (with <code>type="list"</code>); <code>min=</code> (0 or 1, default 0)</td><td><code>MissingRequiredAttribute</code> for an absent <code>key=</code> or <code>type=</code>; <code>ConflictingRemodelAttributes</code> for <code>list=</code> beside another type and for <code>type="list"</code> without <code>list=</code>; <code>UnknownRemodelReference</code> for a <code>list=</code> no <code>list</code> declares; <code>DuplicateRemodelEntry</code> for a name the class already has and for a curated key the class already declares; <code>InvalidRemodelValue</code> for a <code>type</code> outside its three words and for a <code>min</code> other than 0 or 1</td></tr>
 <tr><td><code>member-count</code></td><td>0..n per class</td><td>the CPE name; <code>of=</code></td><td><code>UnknownRemodelReference</code> when <code>of</code> names no class, or a class that is not <code>member-of</code> this one; <code>DuplicateRemodelEntry</code> for a name the class already has</td></tr>
 <tr><td><code>incoming-count</code></td><td>0..n per class</td><td>the CPE name; <code>from=</code>; children <code>via</code> 1..n, each one CPE property name of the <code>from</code> class</td><td><code>UnknownRemodelReference</code> for a <code>from</code> no <code>class</code> declares and for a <code>via</code> that names no property of it; <code>ConflictingRemodelAttributes</code> for a <code>via</code> that names a property that is no <code>link</code>, or a link whose <code>target</code> is not this class; <code>DuplicateRemodelEntry</code> for a name the class already has and for a property two <code>via</code> nodes name</td></tr>
-<tr><td><code>cover</code></td><td>0..1 per class</td><td>no argument; <code>curated-key=</code></td><td><code>MissingRequiredAttribute</code> for an absent <code>curated-key=</code>; <code>ConflictingRemodelAttributes</code> in a block without an <code>images</code> node, on a class no class is <code>member-of</code>, and beside the class's <code>image</code>; <code>DuplicateRemodelEntry</code> for a curated key the class already declares</td></tr>
-<tr><td><code>images</code></td><td>0..1</td><td><code>class=</code> (the CPE name of the image class); <code>iiif-base=</code>; children <code>authorship</code> 1 and <code>license</code> 1, each one string</td><td><code>InvalidRemodelValue</code> for a base that is not <code>https://</code>, a host and <code>/</code></td></tr>
+<tr><td><code>cover</code></td><td>0..1 per class</td><td>no argument; <code>curated-key=</code></td><td><code>MissingRequiredAttribute</code> for an absent <code>curated-key=</code>; <code>ConflictingRemodelAttributes</code> in a block without an <code>images</code> node or whose <code>images</code> node names a declared class, on a class no class is <code>member-of</code>, and beside the class's <code>image</code>; <code>DuplicateRemodelEntry</code> for a curated key the class already declares</td></tr>
+<tr><td><code>ignore-class</code></td><td>0..n</td><td>no argument; <code>iri=</code> (an archive class the project does not present)</td><td><code>DuplicateRemodelEntry</code> for an <code>iri</code> a <code>class</code> declares or another <code>ignore-class</code> names. A resource of the class gets no entry, no id, no row and no refusal; what points at it is refused ("What the block leaves out"). An annotation is told by its <code>annotation</code> field, never by its class, so <code>ignore-class</code> never reaches one; an annotation or annotation link that points at a resource of the class is dropped silently, as one pointing at any resource that has no row</td></tr>
+<tr><td><code>images</code></td><td>0..1</td><td><code>class=</code> (the CPE name of the image class: a declared <code>class</code>, each of whose resources is an image, or a name no <code>class</code> takes, under which each file is stored as an Image of its own); <code>iiif-base=</code>; children <code>authorship</code> 1 (the authorship of an image whose file names no author) and <code>license</code> 1 (the licence of every image), each one string</td><td><code>InvalidRemodelValue</code> for a base that is not <code>https://</code>, a host and <code>/</code></td></tr>
 <tr><td><code>annotations</code></td><td>0..1</td><td>children <code>on</code> 0..1 and <code>link-targets</code> 0..1, each one or more class names</td><td><code>UnknownRemodelReference</code> for a name no <code>class</code> declares; <code>DuplicateRemodelEntry</code> for a name repeated within one <code>on</code> or <code>link-targets</code></td></tr>
 </tbody></table>
 </div>
-<p>Which <code>property</code> attribute goes with which of its five forms. An attribute
+<p>Which <code>property</code> attribute goes with which of its eight forms. An attribute
 that is present on a form that does not take it is
 <code>ConflictingRemodelAttributes</code>: presence decides, so <code>exclude-label=#false</code>
-on a <code>uri</code> is one too. <code>type</code> goes with the four <code>iri</code> forms and with
-<code>from="label"</code> never. Such an attribute is one mistake and is reported
+on a <code>uri</code> is one too. <code>type</code> goes with the six <code>iri</code> forms and with
+<code>from="label"</code> and <code>from="class"</code> never. Such an attribute is one mistake and is reported
 once: what it holds is not judged, so <code>empty="x"</code> on a <code>uri</code>,
 <code>target="Ghost"</code> on a <code>text</code> and <code>sentinel="keep"</code> on a <code>date</code> in a block
 without a <code>sentinel</code> node each give that one diagnostic. The same holds for
 a <code>curated</code> node's <code>list=</code> beside a <code>type</code> other than <code>list</code>, and for an
 <code>id</code>'s <code>property=</code> without <code>from="property"</code>.</p>
-<div class="table-wrapper"><table><thead><tr><th>Attribute</th><th><code>iri</code> text</th><th><code>iri</code> uri</th><th><code>iri</code> date</th><th><code>iri</code> link</th><th><code>from="label"</code></th></tr></thead><tbody>
-<tr><td><code>curated-key</code></td><td>yes</td><td>no</td><td>no</td><td>no</td><td>yes</td></tr>
-<tr><td><code>empty</code></td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no (an empty label is always refused)</td></tr>
-<tr><td><code>min</code>, <code>max</code></td><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>no</td></tr>
-<tr><td><code>sentinel</code>, <code>sentinel-within</code> (need a <code>sentinel</code> node)</td><td>yes</td><td>yes</td><td>no</td><td>no</td><td>no</td></tr>
-<tr><td><code>exclude-label</code> (not with <code>curated-key</code>)</td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
-<tr><td><code>display-key</code></td><td>no</td><td>no</td><td>yes</td><td>no</td><td>no</td></tr>
-<tr><td><code>target</code></td><td>no</td><td>no</td><td>no</td><td>required</td><td>no</td></tr>
+<div class="table-wrapper"><table><thead><tr><th>Attribute</th><th><code>iri</code> text</th><th><code>iri</code> uri</th><th><code>iri</code> date</th><th><code>iri</code> link</th><th><code>iri</code> integer</th><th><code>iri</code> list-node</th><th><code>from="label"</code></th><th><code>from="class"</code></th></tr></thead><tbody>
+<tr><td><code>curated-key</code></td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>yes</td><td>no</td></tr>
+<tr><td><code>empty</code></td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no (an empty label is always refused)</td><td>no</td></tr>
+<tr><td><code>min</code>, <code>max</code></td><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>no</td><td>no</td></tr>
+<tr><td><code>sentinel</code>, <code>sentinel-within</code> (need a <code>sentinel</code> node)</td><td>yes</td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td><code>exclude-label</code> (not with <code>curated-key</code>)</td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td><code>display-key</code></td><td>no</td><td>no</td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td><code>target</code></td><td>no</td><td>no</td><td>no</td><td>required</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td><code>list</code></td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>required</td><td>no</td><td>required</td></tr>
+<tr><td><code>mixed-precision</code></td><td>no</td><td>no</td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td><code>richtext</code> (not with <code>curated-key</code>)</td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td><code>ordered</code></td><td>no</td><td>no</td><td>no</td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
 </tbody></table>
 </div>
 <p>Readings of the table, as built:</p>
 <ul>
-<li><strong><code>type</code>.</strong> <code>integer</code>, <code>decimal</code>, <code>boolean</code>, <code>list-node</code>, <code>geometry</code> and
-<code>color</code> are <code>UnsupportedRemodelType</code>, a located "not supported yet". The
-type word <code>list-node</code> names the archive port's value kind and has
-nothing to do with the <code>list-node</code> node. Any other word is
+<li><strong><code>type</code>.</strong> <code>decimal</code>, <code>boolean</code>, <code>geometry</code> and <code>color</code> are
+<code>UnsupportedRemodelType</code>, a located "not supported yet". The type word
+<code>list-node</code> names the archive port's value kind: such a property reads
+the archive's list values and maps each onto a <code>list-node</code> node of its
+<code>list=</code>, the one whose <code>iri</code> it is. Any other word is
 <code>UnknownRemodelType</code>.</li>
 <li><strong>A <code>property</code>'s source.</strong> A <code>property</code> has either an <code>iri</code> with a
-<code>type</code>, or <code>from="label"</code>. Both, or neither, is
+<code>type</code>, or a <code>from</code>. Both, or neither, is
 <code>ConflictingRemodelAttributes</code>, and so is an <code>iri</code> without a <code>type</code> and a
-<code>type</code> beside <code>from="label"</code>. <code>from</code> takes the one word <code>label</code>; any
-other is <code>InvalidRemodelValue</code>. A <code>property</code> with a faulty source is
+<code>type</code> beside <code>from</code>. <code>from</code> takes the words <code>label</code> and <code>class</code>; any
+other is <code>InvalidRemodelValue</code>. <code>from="class"</code> reads the resource's archive
+class: its one value is the node of its <code>list=</code> whose <code>iri</code> is that class,
+which suits a class with <code>also</code>. A <code>property</code> with a faulty source is
 still held to the table above, in the same pass: an attribute is
 reported when neither the form its <code>type</code> names nor, with <code>from</code>
-present, the label form takes it. Only a node that names no form at all
+present, the form its word gives takes it (any form a <code>from</code> gives, when
+the word is none of <code>label</code> and <code>class</code>). Only a node that names no form at all
 (no <code>from</code> and no readable <code>type</code>) is not checked against the table.</li>
 <li><strong>References.</strong> A <code>link</code>'s <code>target</code>, a <code>member-of</code> parent, a
 <code>member-count</code>'s <code>of</code> and an <code>incoming-count</code>'s <code>from</code> name a declared
-<code>class</code>, and a <code>curated</code> node's <code>list=</code> a declared <code>list</code>, each anywhere in
+<code>class</code>, and a <code>curated</code> or a <code>property</code> node's <code>list=</code> a declared <code>list</code>, each anywhere in
 the block: a class declared further down resolves. An <code>id</code>'s <code>property</code>
 names a <code>property</code> of its own class and a <code>via</code> one of the <code>from</code> class,
 by any of the property's names, wherever in the class it stands. A name no
-node declares is <code>UnknownRemodelReference</code>. A <code>link</code> without a <code>target</code> is
-<code>ConflictingRemodelAttributes</code>.</li>
+node declares is <code>UnknownRemodelReference</code>. A <code>link</code> without a <code>target</code>,
+and a <code>list-node</code> without a <code>list</code>, is <code>ConflictingRemodelAttributes</code>.</li>
 <li><strong>Ids.</strong> Every <code>class</code> has exactly one <code>id</code>; a class without one is
 <code>MissingRequiredAttribute</code>, located at the class. An <code>id</code> has a
 <code>curated-key</code>, a <code>from</code>, or both: the key alone requires a curated value,
@@ -962,13 +974,34 @@ goes with <code>from="property"</code> and with no other <code>from</code>, and
 the class that holds at most one value (<code>max=1</code>); a name of no property,
 of a property of another type or of one without <code>max=1</code> is
 <code>UnknownRemodelReference</code>. <code>under-parent</code> goes only on a class with a
-<code>member-of</code>, and not beside <code>curated-key</code>.</li>
+<code>member-of</code>, and not beside <code>curated-key</code>. <code>verbatim</code> goes only with
+<code>from="property"</code> (presence decides): the id is the property's value less
+the whitespace around it, not its slug, so an archive's own identifier
+(<code>CH_001</code>) stays as it is. Beside <code>under-parent=#true</code> it is the part
+after the parent's id that is kept verbatim.</li>
+<li><strong>Archive classes.</strong> A <code>class</code> stands for the archive class of its <code>iri</code>
+and for that of each <code>also</code>: a resource of any of them is a resource of the
+class. An archive class is named once in the block, by a <code>class</code>, an <code>also</code>
+or an <code>ignore-class</code>; a second time is <code>DuplicateRemodelEntry</code>. A <code>flag</code>
+names one of its class's archive classes, its <code>iri</code> or an <code>also</code>, written
+before or after the <code>flag</code>; another is <code>UnknownRemodelReference</code>.</li>
 <li><strong>Membership.</strong> <code>member-of</code> names the class whose resources this class's
 resources are members of. A class that names itself, or whose parents'
 own <code>member-of</code> nodes lead back to it, is <code>RemodelMembershipCycle</code>,
 reported at each <code>member-of</code> on the cycle; a class that only leads into
 a cycle is not reported. <code>seq=</code> is the name of the property the member's
-position is stored under.</li>
+position is stored under. <code>via=</code> names a <code>link</code> property of the parent
+class, by any of its names, whose <code>target</code> is this class: the member's
+parent is then the resource that links to it, not the one its <code>part_of</code>
+names. A name of no property of the parent is <code>UnknownRemodelReference</code>; a
+property that is no link, or links to another class, is
+<code>ConflictingRemodelAttributes</code>.</li>
+<li><strong>Member links.</strong> <code>members</code> names a property of its class that links a
+resource to every resource of the <code>from</code> class whose <code>part_of</code> names it.
+The <code>from</code> class needs no <code>member-of</code>: a resource may be a member of
+several parents, of several classes, this way. <code>members</code> reads <code>part_of</code>
+only: a resource placed by <code>member-of … via=</code> is not linked from its
+parent by it.</li>
 <li><strong>Member and incoming counts.</strong> A <code>member-count</code>'s <code>of</code> names a class
 that is <code>member-of</code> the class the count stands on; any other class, the
 class itself among them, is <code>UnknownRemodelReference</code>. Each <code>via</code> of an
@@ -988,8 +1021,11 @@ no class, give no diagnostic of their own.</li>
 <li><strong>Images.</strong> <code>image</code> on a <code>class</code> and <code>cover</code> both need an <code>images</code> node
 in the block. A <code>cover</code> stands on a class that some class is <code>member-of</code>,
 and not beside <code>image</code>: a class takes its image from its own file or from
-a member, never both. Each mismatch is <code>ConflictingRemodelAttributes</code>,
-located at the <code>class</code> for <code>image</code> and at the <code>cover</code> otherwise.</li>
+a member, never both. When the <code>images</code> node names a declared class, that
+class's resources are the images and link to none, so no class takes
+<code>image</code> and none a <code>cover</code>. Each mismatch is
+<code>ConflictingRemodelAttributes</code>, located at the <code>class</code> for <code>image</code> and at
+the <code>cover</code> otherwise.</li>
 <li><strong>Presence decides.</strong> As in the table above, a conflict is decided by an
 attribute being written, whatever its value: <code>image=#false</code> in a block
 without <code>images</code>, <code>image=#false</code> beside a <code>cover</code> and
@@ -1014,17 +1050,20 @@ other type, and <code>type="list"</code> needs it; a mismatch either way is
 <code>ConflictingRemodelAttributes</code>.</li>
 <li><strong>Names are per class.</strong> One namespace of CPE property names per class
 holds the name of every node that yields a property: its <code>property</code> nodes
-(each of their names), its <code>curated</code>, <code>member-count</code> and
+(each of their names), its <code>curated</code>, <code>flag</code>, <code>members</code>, <code>member-count</code> and
 <code>incoming-count</code> nodes, its <code>member-of</code>'s <code>seq=</code>, and each <code>provides</code> the
 <code>hook</code> node declares on the class. A name taken twice,
 also once by each of two kinds, is <code>DuplicateRemodelEntry</code>. Within one
 class no two <code>property</code> nodes share an <code>iri</code>. Two classes may use the same
 <code>iri</code> or the same property name. One <code>property</code> node with several names
 is the form for one source under two names.</li>
-<li><strong>A reserved name.</strong> In a block with an <code>images</code> node the property name
-<code>image</code> is taken: it names the link from a resource to its image, which
-is the mapping's own to write. Any node that takes it is
-<code>ReservedRemodelName</code>. A block without <code>images</code> may use the name.</li>
+<li><strong>A reserved name.</strong> In a block whose <code>images</code> node names no declared
+class, the property name <code>image</code> is taken: it names the link from a
+resource to its image, which is the mapping's own to write. When the node
+names a declared class, that class's <code>authorship</code>, <code>copyright</code> and
+<code>license</code> are taken instead: they hold each image's rights, which the
+mapping writes, and <code>image</code> is free. Any node that takes a reserved name
+is <code>ReservedRemodelName</code>. A block without <code>images</code> may use every name.</li>
 <li><strong>Curated keys are per class.</strong> A curated key is declared wherever it is
 read: <code>curated-key=</code> of an <code>id</code>, a <code>cover</code> or a <code>property</code>, <code>display-key=</code>
 of a <code>property</code>, <code>key=</code> of a <code>curated</code>, and a <code>key</code> of the <code>hook</code> node,
@@ -1041,7 +1080,10 @@ overridden once, whichever of its names the nodes use. A <code>drops</code> take
 argument, and a class is dropped from once.</li>
 <li><strong><code>list</code> and <code>class</code>.</strong> A <code>list</code> needs at least one <code>list-node</code>, and the
 block needs at least one <code>class</code>. The lowering keeps the declared order
-of classes and of list nodes.</li>
+of classes and of list nodes. A <code>list-node</code>'s <code>iri</code> is optional and names
+the node of the archive's lists it stands for; one list names an <code>iri</code>
+once (<code>DuplicateRemodelEntry</code>), two lists may share one. A node's labels
+are always the block's, never the archive's.</li>
 <li><strong>No site language.</strong> When the site declares no language, a <code>list-node</code>
 is not checked per language (no <code>IncompleteListTranslation</code>, no
 <code>UnknownRemodelReference</code> for a label) and its labels are kept as
@@ -1061,12 +1103,12 @@ cut, as Python's <code>str.strip()</code> does; it is used only to test, except 
 a step names another way of cutting.</p>
 <div class="table-wrapper"><table><thead><tr><th>Step</th><th>What happens</th></tr></thead><tbody>
 <tr><td>1</td><td><strong>Curated override.</strong> With <code>curated-key</code>, the resource's curated texts under that key are read as every curated text is: an address or the sentinel in one of them refuses the key once (the first value in the order the port serves them decides which rule); each is stripped and an empty one is no value; more than one left is <code>curated-count</code>. A refused key ends the property: no later step runs. If one text remains it is the value, the source is not read, and steps 2 to 6 are skipped.</td></tr>
-<tr><td>2</td><td><strong>Source and kind.</strong> The <code>iri</code>'s values in the port's order, or the label as one untagged text. Each value of another kind than <code>type</code> is one <code>unexpected-value-kind</code>; the property then gives nothing and steps 3 to 7 are skipped.</td></tr>
-<tr><td>3</td><td><strong>Count.</strong> <code>min</code> and <code>max</code> over the source's values as served, before anything is left out. One <code>value-count</code> per property, and the property gives nothing. A curated value satisfies <code>min</code>; a value that is the sentinel alone counts.</td></tr>
+<tr><td>2</td><td><strong>Source and kind.</strong> The <code>iri</code>'s values in the port's order, or the label as one untagged text. Each value of another kind than <code>type</code> is one <code>unexpected-value-kind</code>; the property then gives nothing and steps 3 to 7 are skipped. An <code>integer</code> reads the archive's integer values, a <code>list-node</code> its list values. A <code>from="class"</code> property reads the resource's archive class as its one value and maps it as "Other rules" says under list values, in place of steps 3 to 6.</td></tr>
+<tr><td>3</td><td><strong>Count.</strong> <code>min</code> and <code>max</code> over the source's values as served, before anything is left out. One <code>value-count</code> per property, and the property gives nothing. A curated value satisfies <code>min</code>; a value that is the sentinel alone counts. A <code>list-node</code> then maps each archive node onto the node of its <code>list=</code> whose <code>iri</code> it is; the first, in the port's order, that no node stands for is <code>unknown-list-node</code>, held on the resource, and the property gives nothing.</td></tr>
 <tr><td>4</td><td><strong>Exclusion.</strong> With <code>exclude-label</code>, the first value that equals the label is left out. A value is compared after a trailing U+001E and the whitespace around it are cut, and only when that run holds a U+001E; the label is compared as it is. No such value is <code>label-not-a-title</code>.</td></tr>
 <tr><td>5</td><td><strong>One value check per property.</strong> The values are walked in the port's order; the first that offends gives the property's one refusal and the property gives nothing. Within a value the order is: empty once stripped with <code>empty="refuse"</code> (<code>empty-value</code>); holds <code>http</code> on a <code>no-addresses</code> class (<code>http-in-value</code>); the sentinel alone once stripped with <code>sentinel="refuse"</code>, or the sentinel inside a longer text with <code>sentinel-within="refuse"</code> (<code>missing-in-value</code>). A <code>uri</code> is exempt from the address check.</td></tr>
 <tr><td>6</td><td><strong>Leaving out.</strong> A text that is empty once stripped (<code>empty="drop"</code>) and a value that is the sentinel alone once stripped (<code>sentinel="absent"</code>) give no row.</td></tr>
-<tr><td>7</td><td><strong>Writing.</strong> What remains is written under each of the node's names, numbered from 0, as served: nothing is trimmed and a U+001E stays (<code>dsp-incubator cpe/docs/adr/0015-incunabulas-store-is-built-from-the-port.md</code>, N2). A text's language is carried. A curated value is written stripped. A <code>uri</code> is written as <code>text</code>.</td></tr>
+<tr><td>7</td><td><strong>Writing.</strong> What remains is written under each of the node's names, numbered from 0, as served: nothing is trimmed and a U+001E stays (<code>dsp-incubator cpe/docs/adr/0015-incunabulas-store-is-built-from-the-port.md</code>, N2). A text's language is carried. A curated value is written stripped. A <code>uri</code> is written as <code>text</code>. An <code>integer</code> is written as <code>integer</code>, the number in <code>value_int</code>. A <code>list-node</code> is written as <code>list_value</code>, the node's id in <code>target_id</code>. A <code>text</code> with <code>richtext=#true</code> is written as <code>richtext</code>, converted now and not before: each of its lines a Markdown paragraph ("What the mapping derives"). Steps 1 to 6 read it as served, and a hook's texts on an overridden <code>richtext</code> property are converted when written too.</td></tr>
 </tbody></table>
 </div>
 <p>On a property the <code>hook</code> node lists under <code>overrides</code>, steps 5 and 6 run
@@ -1081,15 +1123,16 @@ A block with one says so, and lists everything the hook may read or change
 beyond the mapping's own result:</p>
 <div class="table-wrapper"><table><thead><tr><th>Child</th><th>What it permits</th></tr></thead><tbody>
 <tr><td><code>key "&lt;key&gt;" class="&lt;Class&gt;"</code></td><td>the hook reads the curated texts under the key on a resource of the class. Where the hook reads the stripped texts, the key is checked like every curated key: a text that holds an address or the sentinel refuses it (<code>http-in-value</code>, <code>missing-in-value</code>), once per resource. A resource on which the hook reads the key only as served, or not at all, is not refused for it. How many texts there may be is the hook's rule.</td></tr>
-<tr><td><code>provides "&lt;name&gt;" class="&lt;Class&gt;"</code></td><td>the hook writes the property, which no node of the class yields: texts, or nodes of a <code>list</code> the block declares (a node the list does not have is <code>unknown-list-node</code>).</td></tr>
-<tr><td><code>overrides "&lt;name&gt;" class="&lt;Class&gt;"</code></td><td>the hook sets the values of that <code>property</code> node, under each of the node's names. A value is of the kind the node writes: a text for a <code>text</code>, a <code>uri</code> and a <code>from="label"</code> node, a link to a resource of the <code>target</code> class, and for a <code>date</code> only a date the mapping gave.</td></tr>
+<tr><td><code>provides "&lt;name&gt;" class="&lt;Class&gt;"</code></td><td>the hook writes the property, which no node of the class yields: texts, its own composed ones among them, or nodes of a <code>list</code> the block declares (a node the list does not have is <code>unknown-list-node</code>). With <code>richtext=#true</code> its texts are written as <code>richtext</code>, converted as a <code>richtext</code> property's are.</td></tr>
+<tr><td><code>overrides "&lt;name&gt;" class="&lt;Class&gt;"</code></td><td>the hook sets the values of that <code>property</code> node, under each of the node's names. A value is of the kind the node writes: a text for a <code>text</code>, a <code>uri</code> and a <code>from="label"</code> node, a link to a resource of the <code>target</code> class, an integer for an <code>integer</code>, a node of the <code>list=</code> list, by its id, for a <code>list-node</code> and a <code>from="class"</code> node (exactly one, as for <code>from="label"</code>), and for a <code>date</code> only a date the mapping gave.</td></tr>
 <tr><td><code>drops class="&lt;Class&gt;"</code></td><td>the hook drops resources of the class.</td></tr>
 </tbody></table>
 </div>
 <p>The hook does not see the archive snapshot. It reads a resource as the
 mapping left it: its id, whether it is kept, the values of its <code>property</code>
 and <code>curated</code> nodes, and, where a step refused a property, why (a value of
-another kind, the count, or a value). Of the archive's own data it reads
+another kind, the count, or a value). The texts of a <code>richtext</code> property
+it reads as served, unconverted. Of the archive's own data it reads
 the resource's IRI, label and parents, and the values under the source of a
 declared <code>property</code>, as served. A read or a
 change the node does not declare is not made, and the build is refused
@@ -1117,7 +1160,9 @@ before the hook; another number is <code>value-count</code>) and
 then checked and thinned by value steps 5 and 6. A property that makes its
 class's id is checked where it is mapped, before the id is made, even when
 the hook may override it. A provided property has no node and so no check:
-what its texts may hold is the hook's rule.</p>
+what its texts may hold is the hook's rule. A text the hook writes, provided
+or set, may be one it composes rather than one it read; it is held as above
+either way.</p>
 <h3 id="other-rules"><a class="header" href="#other-rules">Other rules</a></h3>
 <p>The store builder's other rules. A name in backticks such as <code>page-parent</code>
 is the rule a refusal is reported under.</p>
@@ -1154,19 +1199,29 @@ and a second resource with it is <code>duplicate-slug</code>. The <code>from</co
 read, and the label checked for it, only when no curated value is served:
 a BorderStrip labelled <code>[missing]</code> whose slug is curated is accepted
 (Incunabula has one, <code>strip-38</code>). <code>from="label"</code> and <code>from="property"</code>:
-the slug of the text (<code>empty-id-slug</code> when nothing is left).
+the slug of the text (<code>empty-id-slug</code> when nothing is left); with
+<code>verbatim=#true</code>, the text less the whitespace around it (<code>empty-id-slug</code>
+when that is empty).
 <code>from="iri"</code>: the IRI's last part, as it is. <code>under-parent=#true</code>: the id
 is <code>&lt;parent id&gt;-&lt;slug&gt;</code>, and a repeat among one parent's members gets
 <code>-2</code>, <code>-3</code>, … in positional order. Ids are made over all members before
 any drop, so a dropped member leaves a later one with the same number
 its suffix. Two resources with one id are <code>duplicate-id</code>, a dropped
-resource among them. Whatever the policy, an id that is empty or holds a
-character outside <code>A-Z a-z 0-9 - . _ ~</code> is <code>id-not-url-safe</code>: the check
+resource among them. Whatever the policy, an id that is empty, holds a
+character outside <code>A-Z a-z 0-9 - . _ ~</code> or is dots only (<code>.</code>, <code>..</code>, …) is
+<code>id-not-url-safe</code>: the check
 runs once the ids are made, on every kept resource, every Image id (the
 stem of the file), and every annotation and annotation link that gets a
 row (the last part of its IRI). Ids that differ only in case are two ids.</li>
 <li><strong>Membership.</strong> <code>member-of</code> requires exactly one parent, of that class
-(<code>page-parent</code>), and a <code>seqnum</code> (<code>page-without-seqnum</code>).
+(<code>page-parent</code>; a resource of a class the block leaves out is of none),
+and a <code>seqnum</code> (<code>page-without-seqnum</code>). Under <code>via=</code> the parents are the
+resources of the parent class whose link under <code>via</code> points at the member,
+as the snapshot serves the links (membership is read before any value is
+mapped): none or several is <code>page-parent</code>, naming them, and <code>part_of</code> is
+not read, for the cover either. A parent refused for another reason is
+still the parent. A hook's <code>part_of</code> reads the archive's <code>part_of</code>, not
+such a parent.
 <code>compound_parts</code> lists a parent's kept members by (<code>seqnum</code>, IRI's last
 part), renumbered from 1. <code>seq</code> writes the <code>seqnum</code> as an integer
 property.</li>
@@ -1176,7 +1231,14 @@ resource that points here under two <code>via</code> properties counts twice. Bo
 are taken after the hook's drops: a dropped resource is no member, and
 its links are not counted.</li>
 <li><strong>Dates.</strong> A <code>date</code> is converted in its own calendar at the precision
-both bounds share (<code>mixed-date-precision</code>, <code>date-out-of-range</code>).
+both bounds share (<code>mixed-date-precision</code>, <code>date-out-of-range</code>). A date
+whose bounds have different precisions (a day to a year, say) is
+<code>mixed-date-precision</code> under <code>mixed-precision="refuse"</code>, the default.
+Under <code>mixed-precision="start"</code> it is written as the single date of its
+start bound: start and end are both the start's day at the start's
+precision, and the end is dropped. A date whose bounds share a precision
+is written as it is under either word, and <code>date-out-of-range</code> is
+checked on the bounds that are written.
 On a resource that has a value under the property, <code>display-key</code>
 requires one curated text under that key (<code>curated-count</code>),
 tagged with one of the site's languages
@@ -1185,22 +1247,51 @@ resource without one (a <code>date</code> whose <code>min</code> is 0) the key i
 text is required, and one that is curated is not written and not
 reported.</li>
 <li><strong>Links.</strong> A link is written with its target's id. A target of another
-class than <code>target</code> is <code>strip-link-target</code>. A target of the right class
+class than <code>target</code> is <code>strip-link-target</code>, and so is a resource of a
+class the block leaves out (<code>ignore-class</code>). A target of the right class
 that was refused gives no row and no refusal. A target of the right class
-that a hook dropped is <code>link-target-without-row</code>.</li>
+that a hook dropped is <code>link-target-without-row</code>. Links are written in the
+port's order, or, with <code>ordered=#true</code>, by the target's <code>seqnum</code> (a target
+without one after those with one), then by the target's id; the order is
+taken when the rows are written, so it holds for a hook's links too.</li>
+<li><strong>Member links.</strong> A <code>members</code> property links each kept resource of its
+class to every kept resource of the <code>from</code> class whose <code>part_of</code> names it,
+in positional order (<code>seqnum</code>, one without after those with one, then the
+IRI's last part), numbered from 0. It is taken after the hook's drops, and
+the hook does not see it. A resource without such a member gets no value.</li>
+<li><strong>List values.</strong> A <code>list-node</code> property writes, for each archive list
+node, the node of its <code>list=</code> that stands for it by its <code>iri</code>. One that
+no node of the list stands for is <code>unknown-list-node</code>, named by the
+archive node's IRI, and the property gives nothing: a project declares
+every archive node its resources use. An archive node a resource holds
+twice is written twice. A <code>from="class"</code> property writes one value, the
+node of its <code>list=</code> whose <code>iri</code> is the resource's archive class; a class
+no node stands for is <code>unknown-list-node</code>, named by the class's IRI.</li>
+<li><strong>Archive classes and flags.</strong> A resource whose archive class is a
+class's <code>iri</code> or one of its <code>also</code> is of that class. A <code>flag</code> writes
+<code>true</code> on each resource of the archive class it names, and nothing on the
+class's other resources.</li>
 <li><strong>Curated properties.</strong> <code>type="text"</code>: at most one text. <code>type="list"</code>:
 a list value; a text that is no node of the list is <code>unknown-list-node</code>.
 <code>type="per-language"</code>: one text in every site language or none
 (<code>curated-languages</code>), numbered in the site's order. <code>min=1</code> requires
-the value, counted after empty texts are left out (<code>curated-count</code>).</li>
-<li><strong>Images.</strong> Only a class with <code>image=#true</code> has Images: each of its
+the value, counted after empty texts are left out (<code>curated-count</code>).
+A resource of a class the block leaves out reads no key: a curated value
+on it is <code>curated-key-on-wrong-class</code>, or <code>unknown-curated-key</code> when no
+class reads the key.</li>
+<li><strong>Images.</strong> When the <code>images</code> node names a declared class, each kept
+resource of that class is an image: it keeps its own id and row, and its
+file is its representation; no Image row and no <code>image</code> link are written.
+Otherwise only a class with <code>image=#true</code> has Images: each of its
 kept resources gets the Image of its file (the id is the file's stem), and
-the resource's <code>image</code> property links to it. A class without it gets none,
-whatever files its resources have. The file must be a still image
-(<code>not-still-image</code>) with a stem (<code>empty-stem</code>), a name ending in <code>.jp2</code>
-(<code>not-jp2</code>) and a width and a height above zero (<code>zero-dimension</code>); a
+the resource's <code>image</code> property links to it. A class that is neither gets
+none, whatever files its resources have. The file must be a still image
+(<code>not-still-image</code>) with a stem (<code>empty-stem</code>), a name ending in <code>.jp2</code> or
+<code>.jpx</code>, the two JPEG 2000 names (<code>not-jp2</code>), and a width and a height above
+zero (<code>zero-dimension</code>); a
 resource whose file is refused is refused with it, before the ids of its
-parent's members are made. Two resources of one class with one file are
+parent's members are made. For an Image of a file, two resources of one
+class with one file are
 <code>shared-file</code>; a stem that is a resource's id, or the file of resources
 of two classes, is <code>image-id-taken</code>. Both checks run over the resources
 a hook drops too; a dropped resource gets no Image. The Image rows stand
@@ -1229,18 +1320,44 @@ keep to such a resource is <code>link-to-dropped-page</code>.</li>
 <code>&lt;name&gt;</code>). A <code>list-node "&lt;slug&gt;"</code> is the row <code>list_nodes</code> with id
 <code>&lt;name&gt;-&lt;slug&gt;</code>, no parent and its position as <code>seq</code>, and one
 <code>list_node_labels</code> row per language. Rows are written by id, labels by
-(node, language).</li>
-<li>An Image's <code>representations</code> row has <code>kind</code> <code>image</code>, <code>uri</code> the
+(node, language). A node's <code>iri</code> is not written: it only says which
+archive values the node stands for.</li>
+<li>A <code>richtext</code> row (a <code>text</code> property with <code>richtext=#true</code>, or a hook's
+text under a <code>provides</code> with it) holds the text as Markdown, one paragraph
+per line: the text is split at every <code>\n</code>, each line is stripped as
+Python's <code>str.strip()</code> does (which cuts the <code>\r</code> of a <code>\r\n</code> and any
+indentation, so no line becomes a code block), a line left empty is
+dropped, and the rest are joined by one blank line (<code>\n\n</code>). Nothing is
+escaped: Markdown syntax in the text is rendered as Markdown. Its
+language is carried in <code>value_lang</code>. A text that is all blank lines is
+written empty; only a hook can give one, since value step 6 leaves out a
+property's.</li>
+<li>An image's <code>representations</code> row has <code>kind</code> <code>image</code>, <code>uri</code> the
 <code>iiif-base</code>, the asset and <code>/full/max/0/default.jpg</code>, the file's width
-and height, <code>alt</code> NULL, <code>attribution</code> <code>&lt;authorship&gt; · &lt;license&gt;</code> (with
-U+00B7 between two spaces) and <code>seq</code> 0. Its two properties are named
-<code>authorship</code> and <code>license</code>; its owner's link is named <code>image</code>, <code>seq</code> 0.</li>
+and height, <code>alt</code> the label of the resource that is the image (NULL for an
+Image of a file), <code>attribution</code> <code>&lt;authorship&gt; · &lt;license&gt;</code> (with
+U+00B7 between two spaces) and <code>seq</code> 0. Its rights are texts:
+<code>authorship</code>, the authors its file names joined by <code>, </code>, else the block's
+<code>authorship</code>; <code>copyright</code>, the copyright holder its file names, only
+where it names one; and <code>license</code>, the block's. An Image of a file's
+owner links to it under <code>image</code>, <code>seq</code> 0.</li>
+<li>A <code>flag</code> is a <code>boolean</code> row, <code>value_int</code> 1, <code>seq</code> 0. A <code>from="class"</code>
+property is a <code>list_value</code> row, the node's id in <code>target_id</code>, <code>seq</code> 0.</li>
 </ul>
 <h3 id="what-the-block-leaves-out"><a class="header" href="#what-the-block-leaves-out">What the block leaves out</a></h3>
 <p>What the store builder does with what the block does not declare.</p>
 <ul>
-<li><strong>An undeclared class.</strong> A resource whose class the block does not
-declare is refused (<code>unmapped-class</code>).</li>
+<li><strong>An undeclared class.</strong> A resource whose class the block neither
+declares nor leaves out is refused (<code>unmapped-class</code>).</li>
+<li><strong>A class left out.</strong> A resource of a class an <code>ignore-class</code> names is
+not mapped: it gets no entry, no id (so it takes no place in the id
+space), no row and no refusal. What points at it is refused, as at any
+resource that is not of the class it must be: a link to it is
+<code>strip-link-target</code> (it is no resource of the link's <code>target</code>), a member
+whose parent it is is <code>page-parent</code>, and a curated value on it is
+<code>curated-key-on-wrong-class</code>, or <code>unknown-curated-key</code> when no class reads
+the key. An annotation or annotation link pointing at it is dropped
+without a refusal.</li>
 <li><strong>An undeclared property.</strong> A property the block does not declare on a
 class is dropped, and nothing reports it: a re-pin that brings a new
 property changes nothing in the store. Incunabula's tests list the ones
@@ -1258,7 +1375,9 @@ Nothing refuses two projects that declare one shortcode either.</li>
 <li><strong>No <code>member-of</code> anywhere:</strong> <code>compound_parts</code> is empty.</li>
 <li><strong>No <code>annotations</code>:</strong> the three annotation tables are empty, and a
 snapshot that serves an annotation is refused (<code>unmapped-class</code>), as is
-any resource whose class the block does not declare.</li>
+any resource whose class the block neither declares nor leaves out.</li>
+<li><strong>No <code>ignore-class</code>:</strong> every class the snapshot serves is a declared one,
+or its resources are refused (<code>unmapped-class</code>).</li>
 <li><code>resources</code> and <code>properties</code> are never empty. A table may be empty
 exactly when the block that feeds it is absent; an empty table whose
 block is present is refused.</li>
@@ -2761,7 +2880,7 @@ by <code>cpe_core::validate::load_remodel</code> (the entry meant for the store
 builder), never at the web binary's boot: the block is optional there.</li>
 <li><code>DuplicateRemodelEntry</code> — a node occurs more often than its count
 allows; an attribute is written twice on one node; a list name, a
-<code>list-node</code> slug within its list, a label language within a node, a
+<code>list-node</code> slug or <code>iri</code> within its list, a label language within a node, a
 class name or a class <code>iri</code> is declared twice; a <code>property</code> repeats an
 <code>iri</code> its class already has; a <code>property</code>, a <code>curated</code>, a
 <code>member-count</code>, an <code>incoming-count</code> or a <code>member-of</code> <code>seq=</code> takes a CPE
@@ -2772,16 +2891,20 @@ on one class; a <code>provides</code> of the <code>hook</code> node takes a name
 already has; two <code>drops</code> name one class; two <code>overrides</code> name one
 property; an <code>on</code> or
 <code>link-targets</code> names a class twice; two <code>via</code> nodes of one
-<code>incoming-count</code> name one property; a class has a second <code>id</code>,
-<code>member-of</code> or <code>cover</code>; the block has a second <code>hook</code>.</li>
-<li><code>ReservedRemodelName</code> — a <code>class</code> is named like the <code>images</code> block's
-<code>class=</code>; in a block with an <code>images</code> node, a property is named
-<code>image</code>.</li>
+<code>incoming-count</code> name one property; a <code>members</code> takes a CPE name its
+class already has; a class has a second <code>id</code>,
+<code>member-of</code> or <code>cover</code>; the block has a second <code>hook</code>; an
+<code>ignore-class</code> names an <code>iri</code> a <code>class</code> or an <code>also</code> declares or another
+<code>ignore-class</code> names; an <code>also</code> names an <code>iri</code> a <code>class</code> or another
+<code>also</code> declares; a <code>flag</code> takes a CPE name its class already has.</li>
+<li><code>ReservedRemodelName</code> — in a block whose <code>images</code> node names no declared
+class, a property is named <code>image</code>; on the class it names, a property is
+named <code>authorship</code>, <code>copyright</code> or <code>license</code>.</li>
 <li><code>UnknownRemodelAttribute</code> — an attribute outside those the node takes.</li>
 <li><code>UnknownRemodelType</code> — a <code>property</code> <code>type</code> that is neither supported nor
-one of the six unsupported words.</li>
-<li><code>UnsupportedRemodelType</code> — a <code>property</code> <code>type</code> of <code>integer</code>, <code>decimal</code>,
-<code>boolean</code>, <code>list-node</code>, <code>geometry</code> or <code>color</code>.</li>
+one of the four unsupported words.</li>
+<li><code>UnsupportedRemodelType</code> — a <code>property</code> <code>type</code> of <code>decimal</code>, <code>boolean</code>,
+<code>geometry</code> or <code>color</code>.</li>
 <li><code>InvalidRemodelValue</code> — a <code>shortcode</code> that is not four characters of
 <code>0-9A-F</code>, a <code>sentinel</code> that is empty or starts or ends with whitespace,
 or an <code>iiif-base</code> that is not
@@ -2789,12 +2912,12 @@ or an <code>iiif-base</code> that is not
 <code>link-targets</code> among them), slug, label, <code>iri</code>,
 <code>curated-key</code>, <code>display-key</code>, <code>target</code>, <code>key=</code>, <code>list=</code>, <code>authorship</code> or
 <code>license</code>; a positional argument beyond the one a node takes, or any on
-<code>remodel</code>, <code>hook</code>, <code>drops</code>, <code>images</code>, <code>annotations</code>, <code>id</code> or <code>cover</code>; an
+<code>remodel</code>, <code>hook</code>, <code>drops</code>, <code>ignore-class</code>, <code>also</code>, <code>images</code>, <code>annotations</code>, <code>id</code> or <code>cover</code>; an
 empty argument or <code>class=</code> of a <code>hook</code> child; a
 <code>property</code> <code>max</code>
 below its <code>min</code>, a <code>min</code> or <code>max</code> that is negative or above 4294967295,
 or a word outside the closed vocabulary of its <code>from</code>, <code>empty</code>,
-<code>sentinel</code> or <code>sentinel-within</code>; a
+<code>sentinel</code>, <code>sentinel-within</code> or <code>mixed-precision</code>; a
 <code>curated</code> <code>type</code> outside <code>text</code>, <code>list</code> and <code>per-language</code>, or a
 <code>curated</code> <code>min</code> other than 0 or 1; an <code>id</code> <code>from</code> outside <code>label</code>,
 <code>property</code> and <code>iri</code>; an empty <code>property=</code>, <code>seq=</code>, <code>of=</code>, <code>from=</code> of
@@ -2804,26 +2927,30 @@ language the site declares.</li>
 <li><code>UnknownRemodelReference</code> — a <code>list-node</code> label in a language the site
 does not declare, a class name in <code>annotations</code> that no <code>class</code>
 declares, a <code>property</code> <code>target</code> that names no <code>class</code>, or a <code>curated</code>
-<code>list=</code> that names no <code>list</code>; a <code>member-of</code> parent or an
+or <code>property</code> <code>list=</code> that names no <code>list</code>; a <code>member-of</code> parent or an
 <code>incoming-count</code> <code>from=</code> that names no <code>class</code>; a <code>member-count</code> <code>of=</code>
 that names no class that is <code>member-of</code> this one; an <code>id</code> <code>property=</code>
 that names no <code>text</code> property of its class with <code>max=1</code>; a <code>via</code> that
 names no property of the <code>from</code> class; a <code>class=</code> of a <code>hook</code> child that
 names no <code>class</code>, or an <code>overrides</code> that names no <code>property</code> node of
-its class.</li>
+its class; a <code>flag</code> <code>iri=</code> that is neither its class's <code>iri</code> nor one of
+its <code>also</code>; a <code>member-of</code> <code>via=</code> that names no property of the parent
+class; a <code>members</code> <code>from=</code> that names no <code>class</code>.</li>
 <li><code>ConflictingRemodelAttributes</code> — a <code>property</code> with both an <code>iri</code> and a
 <code>from</code>, or with neither; with an <code>iri</code> and no <code>type</code>; a <code>link</code> without
-a <code>target</code>; an attribute its form does not take (including a <code>type</code>
-beside <code>from="label"</code>); <code>exclude-label</code> beside <code>curated-key</code>;
+a <code>target</code>; a <code>list-node</code> or a <code>from="class"</code> without a <code>list</code>; an attribute its form does not take (including a <code>type</code>
+beside <code>from="label"</code> or <code>from="class"</code>); <code>exclude-label</code> or <code>richtext</code> beside <code>curated-key</code>;
 <code>sentinel</code> or <code>sentinel-within</code> in a block without a <code>sentinel</code> node. A
 <code>curated</code> with <code>list=</code> beside a <code>type</code> other than <code>list</code>, or with
 <code>type="list"</code> and no <code>list=</code>. An <code>id</code> with neither a <code>curated-key</code> nor
 a <code>from</code>; with <code>property</code> and no <code>from="property"</code>, or the reverse;
 with <code>under-parent</code> on a class without a <code>member-of</code>, or beside
-<code>curated-key</code>. A class <code>image</code> or a <code>cover</code> in a block without an
-<code>images</code> node; a <code>cover</code> on a class no class is <code>member-of</code>, or beside
-its class's <code>image</code>. A <code>via</code> that names a property that is no <code>link</code>,
-or a link whose <code>target</code> is another class. A <code>drops</code> of the <code>hook</code>
+<code>curated-key</code>; with <code>verbatim</code> and no <code>from="property"</code>. A class <code>image</code> or a <code>cover</code> in a block without an
+<code>images</code> node, or whose <code>images</code> node names a declared class; a <code>cover</code>
+on a class no class is <code>member-of</code>, or beside
+its class's <code>image</code>. A <code>via</code> of an <code>incoming-count</code>, or a <code>member-of</code>
+<code>via=</code>, that names a property that is no <code>link</code>, or a link whose
+<code>target</code> is another class. A <code>drops</code> of the <code>hook</code>
 node that names a class another class is <code>member-of</code>.</li>
 <li><code>RemodelMembershipCycle</code> — a <code>member-of</code> names its own class, or
 following the parents' own <code>member-of</code> nodes leads back to it; reported
@@ -2872,11 +2999,11 @@ config language doesn't have a grid or flex vocabulary.</li>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="../dpe/fair-principles.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="../cpe/architecture.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <i class="fa fa-angle-left"></i>
                             </a>
 
-                            <a rel="next prefetch" href="../cpe/operations.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../cpe/component-library.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <i class="fa fa-angle-right"></i>
                             </a>
 
@@ -2886,11 +3013,11 @@ config language doesn't have a grid or flex vocabulary.</li>
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="../dpe/fair-principles.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="../cpe/architecture.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <i class="fa fa-angle-left"></i>
                     </a>
 
-                    <a rel="next prefetch" href="../cpe/operations.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../cpe/component-library.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <i class="fa fa-angle-right"></i>
                     </a>
             </nav>

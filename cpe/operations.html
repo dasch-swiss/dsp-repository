@@ -260,7 +260,8 @@ written to disk, and a restart leaves nothing behind.</li>
 <li><strong>Refresh</strong>: by a project's Ready token, with no restart (ADR-0012). <code>sync</code> polls its tokens every
 <code>SYNC_POLL_SECS</code> and announces a project whose token appeared, changed or was removed. On an announcement for
 a shortcode a project folder declares, CPE re-activates: it loads every project again, and serves the result
-only if every project it served before loads again, or is no longer in <code>sync</code> (its token removed). Each
+only if every project it served before loads again, or is no longer in <code>sync</code> (its token removed, after
+which it answers <code>404</code>; a project served before is then logged at warning level, <code>a served project is no longer in the archive projection; its prefix answers 404</code>, since a partial or stale mount looks the same). Each
 project's provenance is read from both ports before and after its store is built, and all four reads must be
 equal. Otherwise CPE keeps serving what it served, logs at error level which projects held the re-activation
 back (<code>CPE's re-activation is held back</code>), and tries once more after <code>RETRY_AFTER_POLLS</code> poll intervals (<code>access-server</code>);
@@ -276,7 +277,15 @@ port announces nothing (DEV-7938), and CPE re-activates every project instead of
 (DEV-7989).</li>
 <li><strong>Static files</strong>: CPE's stylesheets, scripts and logos are compiled into the binary and served at
 <code>/cpe/&lt;project id&gt;/_static/…</code>, and at <code>/cpe/_static/…</code> for the overview and CPE's not-found page; a
-project's own files at <code>/cpe/&lt;project id&gt;/_assets/…</code>.</li>
+project's own files at <code>/cpe/&lt;project id&gt;/_assets/…</code>. <code>cpe/cpe.js</code> is answered with
+<code>Cache-Control: no-cache</code> and an <code>ETag</code> from its bytes, so a browser revalidates it on every page load
+(a <code>304</code> while it is unchanged) and never pairs a deployment's HTML with another deployment's script. The
+other static files carry no <code>Cache-Control</code> and no validator; the browser's heuristics decide.</li>
+<li><strong>Response headers</strong>: every answer under <code>/cpe</code> carries <code>X-Content-Type-Options: nosniff</code> and
+<code>Content-Security-Policy: base-uri 'self'; object-src 'none'</code>, its 404 and 503 included
+(<a href="../dpe/operations.html#response-headers">DPE Operations</a>). An SVG, of <code>_static</code> or of a project's
+<code>_assets</code>, carries <code>Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox</code> instead,
+which keeps it usable as an image and lets no script in it run when it is opened at its own URL.</li>
 </ul>
 <h2 id="configuration"><a class="header" href="#configuration">Configuration</a></h2>
 <p>The five variables (<code>CPE_BASE</code>, <code>CPE_PROJECTS_DIR</code>, <code>CPE_PUBLIC_ORIGIN</code>, <code>SYNC_DATA_DIR</code>, <code>MEDIA_DATA_DIR</code>) are
@@ -292,19 +301,74 @@ carries <code>X-Robots-Tag: noindex, nofollow</code>, its pages and its not-foun
 otherwise served as before, to anyone with the link. The start log has three lines for it: the shortcodes
 read (<code>hidden projects: none</code>, or <code>hidden projects: &lt;list&gt;</code>), the hidden project ids (<code>hidden project ids</code>),
 and each listed shortcode that no project folder has (<code>a hidden shortcode names no project folder</code>), so a typo
-shows there.</p>
+shows there. A hidden project with no Ready token is not among the hidden project ids and carries no
+<code>X-Robots-Tag</code>: it answers <code>404</code> as any project with no Ready token does.</p>
+<h3 id="releasing-a-project-on-a-deployment"><a class="header" href="#releasing-a-project-on-a-deployment">Releasing a project on a deployment</a></h3>
+<p>A project is released on a deployment by adding its shortcode to that deployment's VRE bridge allowlist,
+<code>EDITOR_VRE_BRIDGE_ALLOWLIST</code>, in ops-deploy. The bridge then writes the project's data and Ready tokens to
+<code>SYNC_DATA_DIR</code> and <code>MEDIA_DATA_DIR</code>, <code>sync</code> announces the project, and CPE serves it without a restart. On a
+deployment that does not release it, a project whose folder is in the image has no Ready token: its paths
+answer CPE's not-found, <code>404</code>, as a path that names no project, the overview does not list it, and the log has
+<code>project is not in the archive projection; its prefix answers 404</code> at info level. Nothing in the
+project's files marks it released, and merging a project folder does not by itself serve it anywhere.</p>
 <p>The variable is read at start: hiding or un-hiding takes a restart or a redeploy. Search engines notice that a
 project was un-hidden only when they next crawl it, and an HTTP cache keeps a <code>noindex</code> response until it
 expires.</p>
+<h2 id="checking-the-projects-access-server-validate"><a class="header" href="#checking-the-projects-access-server-validate">Checking the projects: <code>access-server validate</code></a></h2>
+<p><code>access-server validate &lt;dpe_data_dir&gt;</code> checks DPE's data, then loads every CPE project once, as <code>serve</code> would,
+and serves nothing. It reads the same variables as <code>serve</code> (<code>CPE_PROJECTS_DIR</code>, <code>SYNC_DATA_DIR</code>,
+<code>MEDIA_DATA_DIR</code>, and their defaults, which fit a run from the repository root) and checks the projects whether
+or not <code>CPE_BASE</code> is set. It prints one paragraph per project folder:</p>
+<div class="table-wrapper"><table><thead><tr><th>Outcome</th><th>Printed</th><th>Fails the run</th></tr></thead><tbody>
+<tr><td>The project loads</td><td><code>served</code>, and each validation warning with its place in <code>config.kdl</code></td><td>no</td></tr>
+<tr><td>The project has no Ready token in <code>SYNC_DATA_DIR</code> (not released where the check runs)</td><td><code>warning: unknown here, so not checked</code>, with the reason</td><td>no</td></tr>
+<tr><td>The project does not load, for any reason in the table below that answers <code>503</code></td><td><code>FAILED</code>, with the report CPE logs</td><td>yes</td></tr>
+<tr><td>The folder's <code>SHORTCODE</code> is malformed, unreadable or a symlink, or its name is not a project id</td><td><code>FAILED</code>, with the reason</td><td>yes</td></tr>
+<tr><td>The folder has no <code>SHORTCODE</code></td><td>nothing: it is no project</td><td>no</td></tr>
+<tr><td>CPE's configuration is refused, or no folder has a <code>SHORTCODE</code></td><td><code>CPE: not checked</code>, with the reason</td><td>yes</td></tr>
+</tbody></table>
+</div>
+<p>Every project's paragraph is printed before the verb exits, so one run shows every failure. Folder names and
+report lines are printed with their control characters escaped. <code>serve</code> is not strict: there a project that
+fails takes only itself offline.</p>
+<p><code>--inputs &lt;dir&gt;</code> names a directory laid out as the VRE bridge ships a project's inputs
+(<code>&lt;shortcode&gt;/config.kdl</code>, <code>&lt;shortcode&gt;/curation.csv</code>, <code>&lt;shortcode&gt;/narrative/&lt;name&gt;</code>). For each project folder
+it adds a data-free check of what is shipped for its shortcode: the configuration parses, its <code>remodel</code> block
+loads and declares the folder's shortcode, its <code>site</code> block passes every check that needs neither archive data
+nor assets (the languages and <code>default-language</code> among them, with the diagnostics the full load gives), and each
+narrative file it names has its base file or its variant in the site's default language (<code>default-language</code>,
+else the first language). The check follows no symbolic link inside the inputs directory: a <code>narrative</code> that is
+not a real directory fails it, and a linked file counts as missing. A narrative file name the deposited files
+refuse at activation (characters outside <code>A-Za-z0-9._-</code>, a leading <code>.</code>, a path separator) fails it too. Whether
+the cover image is in the project's assets, the nav and <code>not-found</code> routes, pages and components are checked by
+the full load only: they need the project's assets or archive data.</p>
+<p>The data-free check's outcome is a line below the project's: <code>inputs: checked</code>, <code>inputs: none shipped</code>, or
+<code>inputs: FAILED</code> with the report, which fails the run. A project with neither stand-in data (unknown) nor shipped
+inputs passes with the note <code>neither stand-in data nor shipped inputs</code>. A directory given that is not there fails
+the run.</p>
+<p><code>--must-serve &lt;shortcode&gt;</code> (repeatable, or comma-separated) fails the run when that project is unknown, failed or
+declared by no folder, so a stand-in that went missing cannot pass as an unknown project. When the check fails as
+a whole (<code>CPE: not checked</code>), that error is the one cause printed.</p>
+<p><code>just validate-cpe</code> runs the verb from the repository root, as <code>just validate-data</code> does, against the committed
+stand-ins under <code>areas/access/{sync,media}/data</code> (<code>serve</code>'s defaults), with
+<code>--inputs areas/deposit/vre-bridge/inputs --must-serve 0803</code>. <code>test.yml</code>'s required job runs it after
+<code>just test</code>. A project with a committed stand-in gets the full check, and one with shipped inputs alone, as a new
+project has before its data is deposited, gets the data-free one. Run it after changing a project folder, its
+shipped inputs or its stand-in.</p>
+<p>The image carries CPE's project folders but no data of <code>sync</code>'s or <code>media</code>'s, so <code>validate</code> run in a container
+without <code>SYNC_DATA_DIR</code> and <code>MEDIA_DATA_DIR</code> pointing at mounted data fails every project, as <code>serve</code> would
+answer <code>503</code> for each.</p>
 <h2 id="start-up-and-what-cpe-answers-when-something-is-missing"><a class="header" href="#start-up-and-what-cpe-answers-when-something-is-missing">Start-up, and what CPE answers when something is missing</a></h2>
 <p>The port is bound first, and CPE's projects are loaded afterwards, in the background. Until they are, every
 path under <code>/cpe</code> answers <code>503</code> with <code>Retry-After: 30</code> and <code>Cache-Control: no-store</code>. That <code>503</code>, and the one
-a refused configuration answers, carries no <code>X-Robots-Tag</code>, since no project id is known yet. DPE and
-<code>/healthz</code> answer throughout. Nothing of CPE's stops the binary or delays its start.</p>
+a refused configuration answers, carries no <code>X-Robots-Tag</code>, since no project id is known yet. CPE's
+not-found, <code>404</code>, also carries <code>Cache-Control: no-store</code>, since the next re-activation may serve what it
+answers for. DPE and <code>/healthz</code> answer throughout. Nothing of CPE's stops the binary or delays its start.</p>
 <div class="table-wrapper"><table><thead><tr><th>Situation</th><th>Under <code>/cpe</code></th><th>Logged</th><th>DPE</th></tr></thead><tbody>
 <tr><td>Projects are still loading</td><td><code>503</code>, every path</td><td><code>CPE is mounted and activates in the background</code> (info)</td><td>serves</td></tr>
 <tr><td>A project is loaded</td><td>its pages, and its entry in the overview, unless it is a Hidden project</td><td><code>project loaded</code>, then <code>CPE's projects are loaded</code> with the counts (info)</td><td>serves</td></tr>
-<tr><td>A project's Ready token in <code>SYNC_DATA_DIR</code> is missing while its directory, or another project's, is there</td><td><code>503</code> on that project's paths; the overview does not list it</td><td><code>project is not in the archive projection; its prefix answers 503</code> (warning)</td><td>serves</td></tr>
+<tr><td>A project's Ready token in <code>SYNC_DATA_DIR</code> is missing while its directory, or another project's, is there: the project is not released on this deployment</td><td>CPE's not-found, <code>404</code>, on that project's paths, as for a path that names no project; the overview does not list it</td><td><code>project is not in the archive projection; its prefix answers 404</code>, with the shortcode (info)</td><td>serves</td></tr>
+<tr><td>A re-activation finds a project it served with no Ready token in <code>SYNC_DATA_DIR</code> while its directory, or another project's, is there</td><td>as for a project with no Ready token: CPE's not-found, <code>404</code></td><td><code>a served project is no longer in the archive projection; its prefix answers 404</code>, with the project id (warning), then <code>CPE re-activated</code></td><td>serves</td></tr>
 <tr><td>A re-activation is held back</td><td>what was served before</td><td><code>CPE's re-activation is held back</code>, with the project ids (error), after each project's own line</td><td>serves</td></tr>
 <tr><td><code>SYNC_DATA_DIR</code> is missing or holds no project directory; the project's Ready token is unreadable or a symlink; the generation the token names or its snapshot is missing, unreadable or a symlink; or the token names an interim format version <code>sync</code> does not read</td><td><code>503</code> on that project's paths; the overview does not list it</td><td><code>project does not load; its prefix answers 503</code>, with the reason (error); for a missing directory also <code>SYNC_DATA_DIR names no directory …</code> at start (warning)</td><td>serves</td></tr>
 <tr><td><code>MEDIA_DATA_DIR</code>, a project's Ready token in it, the generation the token names, or a file the project needs from it is missing, unreadable or not UTF-8</td><td><code>503</code> on that project's paths; the overview does not list it</td><td><code>project does not load; its prefix answers 503</code>, with the reason (error); for a missing directory also <code>MEDIA_DATA_DIR names no directory …</code> at start (warning)</td><td>serves</td></tr>
@@ -322,7 +386,7 @@ a refused configuration answers, carries no <code>X-Robots-Tag</code>, since no 
 </tbody></table>
 </div>
 <p><code>/healthz</code> says nothing about CPE. Whether Incunabula is served is read from the log line
-<code>CPE's projects are loaded</code> (<code>served</code>, <code>unavailable</code>) or from the status of <code>/cpe/incunabula/</code>.</p>
+<code>CPE's projects are loaded</code> (<code>served</code>, <code>unavailable</code>, <code>unknown</code>) or from the status of <code>/cpe/incunabula/</code>.</p>
 <p>A CPE request is traced by the binary's layers, under DPE's telemetry identity, with a span named by CPE's
 route (<code>GET /cpe/incunabula/books/{id}</code>).</p>
 <h2 id="measurements"><a class="header" href="#measurements">Measurements</a></h2>
@@ -395,14 +459,16 @@ client, and by eight clients at once, each its own process, 25 rounds over the l
 CPE's pages slow every answer of the binary, DPE's included; CPE has no rate limit.</p>
 <p>Incunabula has no search bar. A project with one has a request these figures do not cover.</p>
 <h2 id="tests-that-start-the-binary"><a class="header" href="#tests-that-start-the-binary">Tests that start the binary</a></h2>
-<p>DPE's Playwright suites (end-to-end and accessibility) start <code>access-server</code> without <code>CPE_BASE</code>, so CPE is
-not mounted in them. <code>just run</code> and <code>just dev</code> set <code>CPE_BASE=/cpe</code>.</p>
+<p>DPE's Playwright suite starts <code>access-server</code> without <code>CPE_BASE</code>, so CPE is not mounted in it. CPE's suite
+(<code>areas/access/cpe/web-e2e-tests</code>, <code>just test-e2e-cpe</code>) sets <code>CPE_BASE=/cpe</code> and <code>DPE_SITE_ADDR=127.0.0.1:4102</code>
+and nothing else, so the binary serves the committed data of project 0803 from the repository root; it waits for
+<code>/cpe/incunabula/</code> to answer, not for <code>/healthz</code>. <code>just run</code> and <code>just dev</code> set <code>CPE_BASE=/cpe</code>.</p>
 
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="../cpe/config-language.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="../cpe/component-library.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <i class="fa fa-angle-left"></i>
                             </a>
 
@@ -416,7 +482,7 @@ not mounted in them. <code>just run</code> and <code>just dev</code> set <code>C
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="../cpe/config-language.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="../cpe/component-library.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <i class="fa fa-angle-left"></i>
                     </a>
 

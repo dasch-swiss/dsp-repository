@@ -268,15 +268,16 @@ from the checkout.</li>
 <p>The <code>access-server</code> binary provides three subcommands:</p>
 <div class="table-wrapper"><table><thead><tr><th>Command</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>access-server serve</code></td><td>Start the web server</td></tr>
-<tr><td><code>access-server validate &lt;data_dir&gt;</code></td><td>Validate all data files under the given directory</td></tr>
+<tr><td><code>access-server validate &lt;data_dir&gt; [--inputs &lt;dir&gt;] [--must-serve &lt;shortcode&gt;...]</code></td><td>Validate DPE's data files under the given directory, then every CPE project (the two flags are CPE's)</td></tr>
 <tr><td><code>access-server healthcheck [--url URL]</code></td><td>Check if the server is healthy (default: <code>http://localhost:8080/healthz</code>)</td></tr>
 </tbody></table>
 </div>
 <h3 id="access-server-validate"><a class="header" href="#access-server-validate"><code>access-server validate</code></a></h3>
-<p>Validates JSON data files for structural correctness and cross-reference integrity.</p>
+<p>Validates DPE's JSON data files for structural correctness and cross-reference integrity, then checks CPE's
+projects strictly (<code>docs/src/cpe/operations.md</code>, <em>Checking the projects: <code>access-server validate</code></em>).</p>
 <pre><code class="language-bash">access-server validate ./data
 </code></pre>
-<p><strong>What it checks:</strong></p>
+<p><strong>What it checks in DPE's data:</strong></p>
 <ul>
 <li>JSON schema validity for all data file types (projects, persons, organizations, records, clusters, collections)</li>
 <li>Cross-references between projects, persons, and organizations</li>
@@ -286,8 +287,9 @@ from the checkout.</li>
 </ul>
 <p><strong>Exit codes:</strong></p>
 <ul>
-<li><code>0</code> — all data files are valid</li>
-<li><code>1</code> — validation errors found (details printed to stderr)</li>
+<li><code>0</code> — all of DPE's data files are valid and no CPE project failed</li>
+<li><code>1</code> — DPE's data has errors, or a CPE project failed, or CPE's configuration is refused (details printed to
+stdout)</li>
 </ul>
 <h3 id="access-server-healthcheck"><a class="header" href="#access-server-healthcheck"><code>access-server healthcheck</code></a></h3>
 <p>Lightweight probe for Docker HEALTHCHECK or monitoring:</p>
@@ -299,6 +301,18 @@ access-server healthcheck --url http://localhost:9090/healthz # custom URL
 <tr><td>8080</td><td>HTTP</td><td>Application server</td></tr>
 </tbody></table>
 </div>
+<h2 id="response-headers"><a class="header" href="#response-headers">Response Headers</a></h2>
+<p><code>access-server</code> adds two headers to every answer of DPE and CPE, pages, files and errors alike, unless the
+answer sets that header itself:</p>
+<div class="table-wrapper"><table><thead><tr><th>Header</th><th>Value</th></tr></thead><tbody>
+<tr><td><code>X-Content-Type-Options</code></td><td><code>nosniff</code></td></tr>
+<tr><td><code>Content-Security-Policy</code></td><td><code>base-uri 'self'; object-src 'none'</code></td></tr>
+</tbody></table>
+</div>
+<p>Neither directive restricts scripts, styles, images or connections, so no page depends on them to render.
+<code>/healthz</code> and <code>POST /telemetry/collect</code> carry neither. CPE's SVG files set their own, script-blocking policy
+(<a href="../cpe/operations.html#what-is-served">CPE Operations</a>). DPE's files under <code>public/</code> get the page policy.
+There is no report-only or enforcing page policy yet: it waits on where violation reports go.</p>
 <h2 id="environment-variables"><a class="header" href="#environment-variables">Environment Variables</a></h2>
 <div class="table-wrapper"><table><thead><tr><th>Variable</th><th>Required</th><th>Default</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>RUST_LOG</code></td><td>No</td><td><code>info</code></td><td>Log level filter (e.g., <code>access_server=info,dpe_server=info,tower_http=debug</code>)</td></tr>
@@ -318,7 +332,7 @@ access-server healthcheck --url http://localhost:9090/healthz # custom URL
 <tr><td><code>DPE_SITE_ADDR</code></td><td>No</td><td><code>127.0.0.1:4000</code></td><td>Listen address and port. The Docker image sets <code>0.0.0.0:8080</code>.</td></tr>
 <tr><td><code>DPE_PUBLIC_DIR</code></td><td>No</td><td><code>areas/access/dpe/public</code></td><td>Directory served as static assets by <code>ServeDir</code> (favicon, logo, vendored JS, project images, and the compiled <code>app.&lt;hash&gt;.css</code>).</td></tr>
 <tr><td><code>DPE_ENV</code></td><td>No</td><td><code>DEV</code></td><td>Deployment environment (<code>DEV</code> or <code>PROD</code>). Controls OTLP log export (see <a href="#logging">Logging</a>). The Docker image sets <code>PROD</code>.</td></tr>
-<tr><td><code>SYNC_DATA_DIR</code></td><td>In a deployment</td><td><code>areas/access/sync/data</code></td><td><code>sync</code>'s stand-in subtree, read at start and on every re-activation to build each CPE project's store: one directory per shortcode, holding the project's Ready token and the generation it names (<code>0803/.ready</code>, <code>0803/&lt;generation&gt;/snapshot.nq</code>); a project without a token is unknown. Empty is treated as unset. The Docker image neither sets it nor carries such data: a deployment mounts the <code>sync</code> subtree of the location the VRE bridge writes, read-only, and names it here. Unset in the image, the default names <code>/app/areas/access/sync/data</code>, which does not exist, so CPE serves no project. If the directory is missing, or a project's token or snapshot is missing, unreadable or a symlink, that project answers <code>503</code> and an error is logged; DPE is unaffected.</td></tr>
+<tr><td><code>SYNC_DATA_DIR</code></td><td>In a deployment</td><td><code>areas/access/sync/data</code></td><td><code>sync</code>'s stand-in subtree, read at start and on every re-activation to build each CPE project's store: one directory per shortcode, holding the project's Ready token and the generation it names (<code>0803/.ready</code>, <code>0803/&lt;generation&gt;/snapshot.nq</code>); a project without a token is unknown and answers <code>404</code>, as a path that names no project. Empty is treated as unset. The Docker image neither sets it nor carries such data: a deployment mounts the <code>sync</code> subtree of the location the VRE bridge writes, read-only, and names it here. Unset in the image, the default names <code>/app/areas/access/sync/data</code>, which does not exist, so CPE serves no project. If the directory is missing or holds no project directory, a project's token is unreadable or a symlink, or the generation or snapshot it names is missing, unreadable or a symlink, that project answers <code>503</code> and an error is logged; DPE is unaffected.</td></tr>
 <tr><td><code>SYNC_POLL_SECS</code></td><td>No</td><td><code>30</code></td><td>Seconds between two polls of the Ready tokens in <code>SYNC_DATA_DIR</code>; <code>sync</code> announces each project whose token appeared, changed or was removed, and CPE re-activates on it (<a href="../cpe/operations.html">CPE Operations</a>, <em>Refresh</em>); CPE retries a held-back re-activation once, after <code>RETRY_AFTER_POLLS</code> intervals (<code>serve.rs</code>). Empty is treated as unset; <code>0</code> or a value that is not a whole number of seconds is logged as a warning and treated as <code>30</code>.</td></tr>
 <tr><td><code>MEDIA_DATA_DIR</code></td><td>In a deployment</td><td><code>areas/access/media/data</code></td><td><code>media</code>'s stand-in directory of deposited files, one subdirectory per shortcode holding the project's Ready token and the generation it names (<code>0803/.ready</code>, <code>0803/&lt;generation&gt;/config.kdl</code>, <code>…/curation.csv</code>, <code>…/narrative/…</code>), read at start and on every re-activation to build each CPE project's store. Empty is treated as unset. The Docker image neither sets it nor carries such files: a deployment mounts the <code>media</code> subtree of the location the VRE bridge writes, read-only, and names it here, together with <code>SYNC_DATA_DIR</code>. Unset in the image, the default names <code>/app/areas/access/media/data</code>, which does not exist. If the directory, or a file a project needs from it, is missing or unreadable, that project answers <code>503</code> and an error is logged (a missing directory also as a warning at start); DPE is unaffected.</td></tr>
 <tr><td><code>CPE_BASE</code></td><td>No</td><td><em>(empty)</em></td><td>Path CPE is mounted at. The Docker image sets <code>/cpe</code>. A leading <code>/</code>, no trailing one, unreserved characters only. Unset, empty or refused (logged as a warning and as an error with the reason): CPE is not mounted and DPE is served alone. It must not be a path DPE serves (<code>/dpe</code>, <code>/assets</code>, …): nothing checks that, and under such a base CPE answers every path DPE has no route of its own for, its static files included. A path the binary or DPE has a route for (<code>/healthz</code>, <code>/telemetry/collect</code>, <code>/dpe/projects</code>) keeps its answer under any base. If the router cannot be built with CPE at the base, that is logged as an error naming <code>CPE_BASE</code>, and CPE is not mounted; no value is known to do that.</td></tr>

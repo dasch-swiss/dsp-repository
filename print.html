@@ -437,7 +437,8 @@ Each section corresponds to a Markdown file in the <code>src</code> directory.</
 <tr><td><code>just install-requirements</code></td><td>Install all development dependencies</td></tr>
 <tr><td><code>just install-e2e-requirements</code></td><td>Install Playwright browsers for E2E tests</td></tr>
 <tr><td><code>just docs-serve</code></td><td>Serve documentation locally at localhost:3000</td></tr>
-<tr><td><code>just validate-data</code></td><td>Validate all data files in the default data directory</td></tr>
+<tr><td><code>just validate-data</code></td><td>Validate DPE's data files in the default data directory, then every CPE project (<code>access-server validate</code>)</td></tr>
+<tr><td><code>just validate-cpe</code></td><td><code>just validate-data</code>, with the data-free check of the VRE bridge's shipped inputs and 0803 required to be served; CI's required job runs it</td></tr>
 <tr><td><code>just verify-checksums</code></td><td>Check vendored JS against each <code>vendor/README.md</code> table (also run by <code>just check</code>)</td></tr>
 <tr><td><code>just check-shared-paths</code></td><td>Fail the build if a crate under <code>shared/</code> hardcodes a path into a service module (also run by <code>just check</code>)</td></tr>
 <tr><td><code>just check-capability-deps</code></td><td>Fail the build if a Deposit or Access Area role's <code>BUILD.bazel</code> uses a third-party crate its role may not, or any <code>BUILD.bazel</code> under <code>areas/</code>, <code>shared/</code>, <code>modules/</code> or <code>dsp-cli/</code> makes a target <code>//visibility:public</code>; the bans are listed at the top of <code>.github/scripts/check-capability-deps.sh</code> (ADR-0003). Edges between first-party crates are each target's <code>visibility</code> (also run by <code>just check</code>)</td></tr>
@@ -832,7 +833,8 @@ areas/
 │   │   ├── server/            # CPE's host crate: configuration, discovery, router (crate: cpe-server)
 │   │   ├── store/             # CPE's read-side store: SQLite schema, loader, query layer (crate: cpe-store)
 │   │   ├── store-build/       # Builds a project's store from the port's snapshot (crate: cpe-store-build)
-│   │   └── web/               # CPE's page assembly: a loaded project, its pages and fragments (crate: cpe-web)
+│   │   ├── web/               # CPE's page assembly: a loaded project, its pages and fragments (crate: cpe-web)
+│   │   └── web-e2e-tests/     # Playwright E2E tests on Incunabula, with and without JavaScript
 │   ├── sync/                  # sync, the archive projection's writer (at its minimum so far)
 │   │   ├── store/             # Serves each project's Interim snapshot, by Ready token, behind CPE's archive projection port (crate: sync-store)
 │   │   └── data/              # Committed fixture of project 0803 in the stand-in layout (Ready token, generation) and its PROVENANCE
@@ -901,7 +903,7 @@ dsp-cli/                       # Command-line client for the DaSCH Service Platf
 <tr><td><code>cpe-store</code></td><td><code>areas/access/cpe/store</code></td><td>CPE's read-side store, a derived read model (ADR-0008): the SQLite schema (<code>schema.sql</code>), the type that opens and owns a project's in-memory database, and the query layer that answers the validator's questions about a project's data and assembles a page's data; depends on <code>cpe-core</code>, <code>rusqlite</code>, <code>thiserror</code> and <code>tracing</code>, and on no <code>maud</code> or <code>axum</code>; <code>cpe-web</code> depends on it</td></tr>
 <tr><td><code>cpe-store-build</code></td><td><code>areas/access/cpe/store-build</code></td><td>The builder of CPE's store, a library (ADR-0007): <code>CuratedValues::parse</code> reads a project's curation file against its snapshot, <code>build</code> turns the snapshot the archive projection port serves, those curated values and a project's <code>remodel {}</code> block into the store's rows, with the project's hook where the block declares one (<code>hooks::HOOKS</code>), and <code>sql</code> renders them as the SQL text <code>cpe-store</code> opens; depends on <code>cpe-core</code>, <code>cpe-ports</code>, <code>serde_json</code>, <code>thiserror</code> and <code>unicode-normalization</code>, and on <code>sync-store</code> and <code>rusqlite</code> for its tests only; <code>cpe-server</code> is its consumer</td></tr>
 <tr><td><code>cpe-web</code></td><td><code>areas/access/cpe/web</code></td><td>CPE's page assembly (ADR-0007): <code>project::Project</code>, a project loaded from its KDL, its store's SQL text and its narrative, and validated; <code>page</code>, which renders a page, the compound viewer's fragment, the overview of the projects and the not-found pages from <code>cpe-components</code>' parts; <code>share_link</code>, the canonical URL of a view; it holds no routes; depends on <code>cpe-core</code>, <code>cpe-store</code>, <code>cpe-components</code>, <code>cpe-image-viewer</code>, <code>maud</code> and <code>thiserror</code>, and on no <code>axum</code> or <code>rusqlite</code>; <code>cpe-server</code> is its consumer</td></tr>
-<tr><td><code>cpe-server</code></td><td><code>areas/access/cpe/server</code></td><td>CPE's host crate, a facade in the shape of <code>dpe-server</code> (ADR-0007): <code>CpeConfig</code> (<code>cpe.toml</code>, <code>CPE_*</code>), <code>Cpe</code> with <code>router()</code>, <code>base()</code>, <code>activate()</code> and <code>projects()</code>, <code>MatchedRoute</code>, discovery of the project folders on disk by their <code>SHORTCODE</code>, each project's configuration, narrative and curation read at activation through <code>cpe-ports</code>' <code>DepositedFiles</code> and its store built from the snapshot <code>ArchiveProjection</code> serves (through <code>cpe-store-build</code>; <code>sync-store</code> and <code>media-store</code> for its tests only), the shared static files compiled in, each project's assets served from an inventory, the overview of the projects at the router's root, and one route per configured page closed by CPE's own fallback. No <code>pub</code> signature names a type of another CPE crate. It answers 503 until it is activated and for a project that did not activate. <code>access-server</code> mounts it at <code>Cpe::base()</code></td></tr>
+<tr><td><code>cpe-server</code></td><td><code>areas/access/cpe/server</code></td><td>CPE's host crate, a facade in the shape of <code>dpe-server</code> (ADR-0007): <code>CpeConfig</code> (<code>cpe.toml</code>, <code>CPE_*</code>), <code>Cpe</code> with <code>router()</code>, <code>base()</code>, <code>activate()</code> and <code>projects()</code>, <code>MatchedRoute</code>, discovery of the project folders on disk by their <code>SHORTCODE</code>, each project's configuration, narrative and curation read at activation through <code>cpe-ports</code>' <code>DepositedFiles</code> and its store built from the snapshot <code>ArchiveProjection</code> serves (through <code>cpe-store-build</code>; <code>sync-store</code> and <code>media-store</code> for its tests only), the shared static files compiled in, each project's assets served from an inventory, the overview of the projects at the router's root, and one route per configured page closed by CPE's own fallback. No <code>pub</code> signature names a type of another CPE crate. It answers 503 until it is activated and for a project that failed to activate, and 404 for one with no Ready token. <code>access-server</code> mounts it at <code>Cpe::base()</code></td></tr>
 <tr><td><code>sync-store</code></td><td><code>areas/access/sync/store</code></td><td><code>sync</code> at its minimum (ADR-0007): <code>LiveArchiveProjection</code>, CPE's <code>ArchiveProjection</code> served from the stand-in subtree <code>SYNC_DATA_DIR</code> names (default the committed fixture <code>areas/access/sync/data/</code>): a project is known by its Ready token, and its Interim snapshot is read from the generation the token names, in an interim format version it reads; depends on <code>cpe-ports</code>, <code>shared-names</code>, <code>shared-stand-in</code> and no other CPE or DPE crate</td></tr>
 <tr><td><code>media-store</code></td><td><code>areas/access/media/store</code></td><td><code>media</code> at its minimum (ADR-0012): <code>LiveDepositedFiles</code>, CPE's <code>DepositedFiles</code> served from the stand-in directory <code>MEDIA_DATA_DIR</code> names (default the committed fixture <code>areas/access/media/data/</code>), a project known by its Ready token and its files read from the generation the token names, every file it holds, with no file refused for want of a right; depends on <code>cpe-ports</code>, <code>shared-names</code>, <code>shared-stand-in</code> and <code>tracing</code>, and on no other CPE or DPE crate</td></tr>
 <tr><td><code>shared-datastar</code></td><td><code>shared/datastar</code></td><td>A typed builder for Datastar action expressions (<code>@get(…)</code>, <code>@post(…)</code>), spliced into Maud attribute values (attribute names stay Maud literals); depends on nothing but <code>std</code> — used by DPE, CPE and the editor</td></tr>
@@ -1020,7 +1022,7 @@ dsp-cli/                       # Command-line client for the DaSCH Service Platf
 
 </style>
 <h1 id="building-with-bazel"><a class="header" href="#building-with-bazel">Building with Bazel</a></h1>
-<p>Bazel builds and tests every crate, the stylesheets, the fuzz targets and the images (ADR-0001). Every <code>just</code> recipe and every CI job uses it: <code>check</code> runs <code>just check</code>, which ends with clippy over every target, and <code>test / ubuntu / stable</code> runs <code>just test</code>, then <code>just image-smoke</code>.</p>
+<p>Bazel builds and tests every crate, the stylesheets, the fuzz targets and the images (ADR-0001). Every <code>just</code> recipe and every CI job uses it: <code>check</code> runs <code>just check</code>, which ends with clippy over every target, and <code>test / ubuntu / stable</code> runs <code>just test</code>, then <code>just validate-cpe</code> and <code>just image-smoke</code>.</p>
 <p>The pins are those of Sipi: Bazel in <code>.bazelversion</code>, the rulesets and the Rust version in <code>MODULE.bazel</code>. The C and C++ toolchain is hermetic (<code>llvm</code>, zero-sysroot): it fetches the macOS SDK itself and builds the Linux libc runtimes from source, so no Xcode and no host compiler is used for compiling.</p>
 <h2 id="dsp-clis-cargo-manifest"><a class="header" href="#dsp-clis-cargo-manifest">dsp-cli's Cargo manifest</a></h2>
 <p><code>dsp-cli</code> publishes to crates.io, so <code>dsp-cli/Cargo.toml</code> and <code>dsp-cli/Cargo.lock</code> stay: a standalone manifest, the only one in the tree. Bazel does not read them. Its dependency list therefore exists twice, and a change to it is made on both sides:</p>
@@ -1036,7 +1038,7 @@ The job runs only when a push or PR changes <code>dsp-cli/</code>, <code>rust-to
 <tr><td><code>just test</code></td><td><code>bazel test //...</code>, then the gate scripts' tests</td></tr>
 <tr><td><code>just check</code></td><td>the gate scripts, <code>just</code>, <code>maudfmt</code> and pinned nightly <code>rustfmt</code> formatting, and clippy over every target, tests and the <code>manual</code> dsp-cli live targets included, with <code>-Dwarnings</code></td></tr>
 <tr><td><code>just fmt</code></td><td><code>maudfmt</code>, then the pinned nightly <code>rustfmt</code> (<code>$RUSTFMT</code>, else rustup's), edition 2024 for dsp-cli and 2021 for the rest</td></tr>
-<tr><td><code>just run</code>, <code>just validate-data</code>, <code>just dsp-cli-run</code></td><td><code>bazel run --run_in_cwd</code>, so the binary runs from the repository root</td></tr>
+<tr><td><code>just run</code>, <code>just validate-data</code>, <code>just validate-cpe</code>, <code>just dsp-cli-run</code></td><td><code>bazel run --run_in_cwd</code>, so the binary runs from the repository root</td></tr>
 <tr><td><code>just css</code>, <code>css-release</code>, <code>css-editor</code>, <code>css-editor-release</code>, <code>css-mosaic</code></td><td>builds a stylesheet target and copies it into the application's <code>public/assets/</code></td></tr>
 <tr><td><code>just dev</code>, <code>dev-otel</code>, <code>dev-editor</code>, <code>dev-editor-otel</code>, <code>watch-mosaic-playground</code></td><td>Tailwind <code>--watch</code> with the Bazel-pinned CLI, and bacon restarting the server's binary</td></tr>
 <tr><td><code>just repin [crate]</code></td><td>re-resolves the crate universe and refreshes <code>Cargo.Bazel.lock</code> and <code>MODULE.bazel.lock</code></td></tr>
@@ -1050,6 +1052,7 @@ The job runs only when a push or PR changes <code>dsp-cli/</code>, <code>rust-to
 <tr><td><code>just image-smoke</code></td><td>loads the three images and the DPE preview's, starts each, and expects 200 from <code>/healthz</code> (the playground: <code>/</code>; the preview: <code>/cpe/incunabula</code>) and exit 0 from the <code>healthcheck</code> subcommand</td></tr>
 <tr><td><code>just build-fuzz</code></td><td>the libFuzzer binaries of the DPE fuzz targets, <code>--config=fuzz</code></td></tr>
 <tr><td><code>just test-a11y-dpe</code>, <code>test-e2e-editor</code>, <code>test-a11y-editor</code></td><td>builds the server with <code>--config=release</code> for this machine and the release stylesheet, then runs the Playwright suite with the binary's path in <code>ACCESS_SERVER_BIN</code> or <code>DEPOSIT_SERVER_BIN</code></td></tr>
+<tr><td><code>just test-e2e-cpe</code>, <code>test-a11y-cpe</code></td><td>builds <code>access-server</code> with <code>--config=release</code> for this machine, then runs CPE's Playwright suite with the binary's path in <code>ACCESS_SERVER_BIN</code>; no stylesheet build, since CPE's stylesheets are compiled into the binary</td></tr>
 <tr><td><code>just clean</code></td><td><code>bazel clean</code></td></tr>
 </tbody></table>
 </div>
@@ -1294,13 +1297,16 @@ for the full decision.</p>
 <p>Every push and pull request runs:</p>
 <ul>
 <li><strong>check.yml</strong> — <code>just check</code> with Bazel: the gate scripts, vendored-JS checksums among them (see <a href="./security.html">Security</a>), formatting (<code>maudfmt</code> for <code>html!</code> macros and the pinned nightly <code>rustfmt</code>), clippy over every Bazel target; a dsp-cli packaging dry run and test run against its own manifest (<code>cargo publish --dry-run</code>, <code>cargo test</code>); the E2E suites' Biome lint; the mdBook build</li>
-<li><strong>test.yml</strong> — <code>just test</code> (every Bazel test) and <code>just image-smoke</code> (the three images built, started and answering), and the tests of the <code>.github/scripts</code> gates (<code>just test-scripts</code>)</li>
+<li><strong>test.yml</strong> — <code>just test</code> (every Bazel test), <code>just validate-cpe</code> (DPE's data and every committed CPE project) and <code>just image-smoke</code> (the three images built, started and answering), and the tests of the <code>.github/scripts</code> gates (<code>just test-scripts</code>)</li>
 <li><strong>scout-dpe.yml</strong> / <strong>scout-editor.yml</strong> / <strong>scout-mosaic-playground.yml</strong> — Docker image vulnerability scanning of the Bazel-built images (see <a href="./security.html">Security</a>)</li>
 <li><strong>dsp-cli-drift.yml</strong> — its <code>changes</code> job (deciding whether anything under <code>dsp-cli/**</code> changed) runs on every PR; see <a href="deployment.html#dsp-cli-drift-detection">dsp-cli drift detection</a> below</li>
 </ul>
 <h3 id="accessibility-testing"><a class="header" href="#accessibility-testing">Accessibility Testing</a></h3>
 <p>Defined in <code>a11y-dpe.yml</code>.</p>
 <p>Runs on PRs and pushes to <code>main</code> that touch <code>areas/access/dpe/**</code>, <code>areas/access/server/**</code>, <code>areas/access/cpe/**</code>, <code>areas/access/sync/**</code>, <code>areas/access/media/**</code>, <code>shared/**</code> or <code>modules/mosaic/tiles/**</code> (everything compiled into the binary the suite starts), or the Bazel build's own files. The suite tests DPE's pages. <code>just test-a11y-dpe</code> builds the release server and stylesheet with Bazel, then runs Playwright accessibility tests with axe-core against WCAG 2.1 AA. <code>a11y-editor.yml</code> does the same for the editor, with its whole suite (<code>just test-e2e-editor</code>).</p>
+<p><code>a11y-cpe.yml</code> runs CPE's whole suite on Incunabula (<code>just test-e2e-cpe</code>): every journey with and without JavaScript, and
+axe against WCAG 2.1 AA in the JavaScript pass. It runs on PRs and pushes to <code>main</code> that touch <code>areas/access/**</code>, <code>shared/**</code> or
+<code>modules/mosaic/**</code>, or the Bazel build's own files.</p>
 <h3 id="fuzz-testing"><a class="header" href="#fuzz-testing">Fuzz Testing</a></h3>
 <p>Defined in <code>fuzz.yml</code>.</p>
 <p>Runs nightly at 02:00 UTC (and on manual dispatch). Builds the libFuzzer binaries with Bazel (<code>just build-fuzz</code>) and fuzzes the <code>tab_validation</code> and <code>query_params</code> targets for 10 minutes each. Corpus is cached between runs. On crash, the job uploads the crash input as a <code>fuzz-crashes-{target}</code> artifact (90-day retention) and fails; GitHub Issues are disabled on this repository, so no issue is filed automatically — a person files a Linear issue from the artifact. This is the same signal model the drift job's nightly <code>latest</code> run uses (see below).</p>
@@ -2843,7 +2849,7 @@ a <code>String</code> or a <code>serde_json::Value</code>. What it needs from a 
 <ul>
 <li><strong>Location</strong>: <code>areas/access/dpe/web-e2e-tests/</code></li>
 <li><strong>Server</strong>: the suite starts <code>access-server</code> without <code>CPE_BASE</code>, so CPE is not mounted in it and only DPE's pages
-are tested; CPE's pages are covered by its crates' own tests.</li>
+are tested.</li>
 <li><strong>Runner</strong>: <code>just test-a11y-dpe</code> (the accessibility spec) and <code>just test-e2e-dpe</code> (the facet-form spec,
 <code>project-filters.spec.ts</code>). Both build the release server and stylesheet with Bazel and pass the binary's
 path in <code>ACCESS_SERVER_BIN</code>; CI runs both in <code>a11y / dpe</code>.</li>
@@ -2853,6 +2859,18 @@ project skips those tests.</li>
 <li><strong>Scope</strong>: Tab switching, search autocomplete, scroll preservation, the facet form with JavaScript on and
 off, accessibility (axe-core)</li>
 <li><strong>Accessibility</strong>: Full-page axe-core scans against WCAG 2.1 AA</li>
+</ul>
+<p>CPE has a suite of its own, <code>areas/access/cpe/web-e2e-tests/</code>, on Incunabula:</p>
+<ul>
+<li><strong>Server</strong>: the suite starts <code>access-server</code> from the repository root with <code>CPE_BASE=/cpe</code> on port 4102, so the
+committed data of project 0803 is served; it is ready once <code>/cpe/incunabula/</code> answers, since CPE answers 503
+until it has activated. Every request to another origin is aborted, so the IIIF host's images never load.</li>
+<li><strong>Passes</strong>: every journey runs twice, in <code>chromium-js</code> and in <code>chromium-nojs</code> (<code>javaScriptEnabled: false</code>); the
+axe spec runs in the JavaScript pass only.</li>
+<li><strong>Runner</strong>: <code>just test-e2e-cpe</code> (both passes) and <code>just test-a11y-cpe</code> (axe only), which build the release server
+with Bazel and pass its path in <code>ACCESS_SERVER_BIN</code></li>
+<li><strong>Scope</strong>: the overview and the not-found pages, the book list's sort order and views, the reader's paging and
+history, the border strips, the narrative pages, and axe (WCAG 2.1 AA) on one page of each kind</li>
 </ul>
 <h2 id="layer-4-fuzz-testing"><a class="header" href="#layer-4-fuzz-testing">Layer 4: Fuzz Testing</a></h2>
 <ul>
@@ -2869,9 +2887,10 @@ off, accessibility (axe-core)</li>
 
 test / ubuntu / stable (one job):
   bazel test //... (just test)
+  DPE's data and every committed CPE project, strictly (just validate-cpe)
   build, load and start the three images and the DPE preview's (just image-smoke)
 
-a11y / dpe, a11y / editor (on path changes):
+a11y / dpe, a11y / editor, a11y / cpe (on path changes):
   release server and stylesheet built with Bazel, then Playwright with axe-core
   (a11y / dpe also runs the facet-form spec, with JavaScript on and off)
 </code></pre>
@@ -2882,7 +2901,7 @@ a11y / dpe, a11y / editor (on path changes):
 <ul>
 <li>Unit tests: In-crate <code>#[cfg(test)]</code> modules or adjacent <code>_tests.rs</code> files</li>
 <li>Snapshot files: <code>.snap</code> files committed to git in <code>snapshots/</code> directories</li>
-<li>E2E tests: <code>web-e2e-tests/</code> for DPE, <code>playground-e2e-tests/</code> for Mosaic</li>
+<li>E2E tests: <code>web-e2e-tests/</code> for DPE, the editor and CPE, <code>playground-e2e-tests/</code> for Mosaic</li>
 <li>Fuzz corpus: Persisted in the repository under <code>fuzz/corpus/</code></li>
 </ul>
 <p><strong>Test file naming</strong>: <code>{feature}_tests.rs</code> for Rust, <code>{feature}.spec.ts</code> for Playwright.</p>
@@ -3115,15 +3134,16 @@ from the checkout.</li>
 <p>The <code>access-server</code> binary provides three subcommands:</p>
 <div class="table-wrapper"><table><thead><tr><th>Command</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>access-server serve</code></td><td>Start the web server</td></tr>
-<tr><td><code>access-server validate &lt;data_dir&gt;</code></td><td>Validate all data files under the given directory</td></tr>
+<tr><td><code>access-server validate &lt;data_dir&gt; [--inputs &lt;dir&gt;] [--must-serve &lt;shortcode&gt;...]</code></td><td>Validate DPE's data files under the given directory, then every CPE project (the two flags are CPE's)</td></tr>
 <tr><td><code>access-server healthcheck [--url URL]</code></td><td>Check if the server is healthy (default: <code>http://localhost:8080/healthz</code>)</td></tr>
 </tbody></table>
 </div>
 <h3 id="access-server-validate"><a class="header" href="#access-server-validate"><code>access-server validate</code></a></h3>
-<p>Validates JSON data files for structural correctness and cross-reference integrity.</p>
+<p>Validates DPE's JSON data files for structural correctness and cross-reference integrity, then checks CPE's
+projects strictly (<code>docs/src/cpe/operations.md</code>, <em>Checking the projects: <code>access-server validate</code></em>).</p>
 <pre><code class="language-bash">access-server validate ./data
 </code></pre>
-<p><strong>What it checks:</strong></p>
+<p><strong>What it checks in DPE's data:</strong></p>
 <ul>
 <li>JSON schema validity for all data file types (projects, persons, organizations, records, clusters, collections)</li>
 <li>Cross-references between projects, persons, and organizations</li>
@@ -3133,8 +3153,9 @@ from the checkout.</li>
 </ul>
 <p><strong>Exit codes:</strong></p>
 <ul>
-<li><code>0</code> — all data files are valid</li>
-<li><code>1</code> — validation errors found (details printed to stderr)</li>
+<li><code>0</code> — all of DPE's data files are valid and no CPE project failed</li>
+<li><code>1</code> — DPE's data has errors, or a CPE project failed, or CPE's configuration is refused (details printed to
+stdout)</li>
 </ul>
 <h3 id="access-server-healthcheck"><a class="header" href="#access-server-healthcheck"><code>access-server healthcheck</code></a></h3>
 <p>Lightweight probe for Docker HEALTHCHECK or monitoring:</p>
@@ -3146,6 +3167,18 @@ access-server healthcheck --url http://localhost:9090/healthz # custom URL
 <tr><td>8080</td><td>HTTP</td><td>Application server</td></tr>
 </tbody></table>
 </div>
+<h2 id="response-headers"><a class="header" href="#response-headers">Response Headers</a></h2>
+<p><code>access-server</code> adds two headers to every answer of DPE and CPE, pages, files and errors alike, unless the
+answer sets that header itself:</p>
+<div class="table-wrapper"><table><thead><tr><th>Header</th><th>Value</th></tr></thead><tbody>
+<tr><td><code>X-Content-Type-Options</code></td><td><code>nosniff</code></td></tr>
+<tr><td><code>Content-Security-Policy</code></td><td><code>base-uri 'self'; object-src 'none'</code></td></tr>
+</tbody></table>
+</div>
+<p>Neither directive restricts scripts, styles, images or connections, so no page depends on them to render.
+<code>/healthz</code> and <code>POST /telemetry/collect</code> carry neither. CPE's SVG files set their own, script-blocking policy
+(<a href="dpe/../cpe/operations.html#what-is-served">CPE Operations</a>). DPE's files under <code>public/</code> get the page policy.
+There is no report-only or enforcing page policy yet: it waits on where violation reports go.</p>
 <h2 id="environment-variables"><a class="header" href="#environment-variables">Environment Variables</a></h2>
 <div class="table-wrapper"><table><thead><tr><th>Variable</th><th>Required</th><th>Default</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>RUST_LOG</code></td><td>No</td><td><code>info</code></td><td>Log level filter (e.g., <code>access_server=info,dpe_server=info,tower_http=debug</code>)</td></tr>
@@ -3165,7 +3198,7 @@ access-server healthcheck --url http://localhost:9090/healthz # custom URL
 <tr><td><code>DPE_SITE_ADDR</code></td><td>No</td><td><code>127.0.0.1:4000</code></td><td>Listen address and port. The Docker image sets <code>0.0.0.0:8080</code>.</td></tr>
 <tr><td><code>DPE_PUBLIC_DIR</code></td><td>No</td><td><code>areas/access/dpe/public</code></td><td>Directory served as static assets by <code>ServeDir</code> (favicon, logo, vendored JS, project images, and the compiled <code>app.&lt;hash&gt;.css</code>).</td></tr>
 <tr><td><code>DPE_ENV</code></td><td>No</td><td><code>DEV</code></td><td>Deployment environment (<code>DEV</code> or <code>PROD</code>). Controls OTLP log export (see <a href="dpe/operations.html#logging">Logging</a>). The Docker image sets <code>PROD</code>.</td></tr>
-<tr><td><code>SYNC_DATA_DIR</code></td><td>In a deployment</td><td><code>areas/access/sync/data</code></td><td><code>sync</code>'s stand-in subtree, read at start and on every re-activation to build each CPE project's store: one directory per shortcode, holding the project's Ready token and the generation it names (<code>0803/.ready</code>, <code>0803/&lt;generation&gt;/snapshot.nq</code>); a project without a token is unknown. Empty is treated as unset. The Docker image neither sets it nor carries such data: a deployment mounts the <code>sync</code> subtree of the location the VRE bridge writes, read-only, and names it here. Unset in the image, the default names <code>/app/areas/access/sync/data</code>, which does not exist, so CPE serves no project. If the directory is missing, or a project's token or snapshot is missing, unreadable or a symlink, that project answers <code>503</code> and an error is logged; DPE is unaffected.</td></tr>
+<tr><td><code>SYNC_DATA_DIR</code></td><td>In a deployment</td><td><code>areas/access/sync/data</code></td><td><code>sync</code>'s stand-in subtree, read at start and on every re-activation to build each CPE project's store: one directory per shortcode, holding the project's Ready token and the generation it names (<code>0803/.ready</code>, <code>0803/&lt;generation&gt;/snapshot.nq</code>); a project without a token is unknown and answers <code>404</code>, as a path that names no project. Empty is treated as unset. The Docker image neither sets it nor carries such data: a deployment mounts the <code>sync</code> subtree of the location the VRE bridge writes, read-only, and names it here. Unset in the image, the default names <code>/app/areas/access/sync/data</code>, which does not exist, so CPE serves no project. If the directory is missing or holds no project directory, a project's token is unreadable or a symlink, or the generation or snapshot it names is missing, unreadable or a symlink, that project answers <code>503</code> and an error is logged; DPE is unaffected.</td></tr>
 <tr><td><code>SYNC_POLL_SECS</code></td><td>No</td><td><code>30</code></td><td>Seconds between two polls of the Ready tokens in <code>SYNC_DATA_DIR</code>; <code>sync</code> announces each project whose token appeared, changed or was removed, and CPE re-activates on it (<a href="dpe/../cpe/operations.html">CPE Operations</a>, <em>Refresh</em>); CPE retries a held-back re-activation once, after <code>RETRY_AFTER_POLLS</code> intervals (<code>serve.rs</code>). Empty is treated as unset; <code>0</code> or a value that is not a whole number of seconds is logged as a warning and treated as <code>30</code>.</td></tr>
 <tr><td><code>MEDIA_DATA_DIR</code></td><td>In a deployment</td><td><code>areas/access/media/data</code></td><td><code>media</code>'s stand-in directory of deposited files, one subdirectory per shortcode holding the project's Ready token and the generation it names (<code>0803/.ready</code>, <code>0803/&lt;generation&gt;/config.kdl</code>, <code>…/curation.csv</code>, <code>…/narrative/…</code>), read at start and on every re-activation to build each CPE project's store. Empty is treated as unset. The Docker image neither sets it nor carries such files: a deployment mounts the <code>media</code> subtree of the location the VRE bridge writes, read-only, and names it here, together with <code>SYNC_DATA_DIR</code>. Unset in the image, the default names <code>/app/areas/access/media/data</code>, which does not exist. If the directory, or a file a project needs from it, is missing or unreadable, that project answers <code>503</code> and an error is logged (a missing directory also as a warning at start); DPE is unaffected.</td></tr>
 <tr><td><code>CPE_BASE</code></td><td>No</td><td><em>(empty)</em></td><td>Path CPE is mounted at. The Docker image sets <code>/cpe</code>. A leading <code>/</code>, no trailing one, unreserved characters only. Unset, empty or refused (logged as a warning and as an error with the reason): CPE is not mounted and DPE is served alone. It must not be a path DPE serves (<code>/dpe</code>, <code>/assets</code>, …): nothing checks that, and under such a base CPE answers every path DPE has no route of its own for, its static files included. A path the binary or DPE has a route for (<code>/healthz</code>, <code>/telemetry/collect</code>, <code>/dpe/projects</code>) keeps its answer under any base. If the router cannot be built with CPE at the base, that is logged as an error naming <code>CPE_BASE</code>, and CPE is not mounted; no value is known to do that.</td></tr>
@@ -5167,6 +5200,201 @@ What each of them scored, when, and against what, is in
 }
 
 </style>
+<h1 id="cpe-architecture"><a class="header" href="#cpe-architecture">CPE Architecture</a></h1>
+<p>The Configurable Presentation Environment (CPE) presents archived projects through project-specific pages: a
+narrative, curated lists, facets, a book reader, records with their images. It is the Access Area's second
+capability beside DPE (ADR-0007). It has no binary of its own: <code>access-server</code> nests its router under <code>CPE_BASE</code>
+(<code>/cpe</code>) and activates it in the background. What it serves and how it is configured on a deployment is on
+<a href="cpe/./operations.html">CPE Operations</a>; what a project's <code>config.kdl</code> may say is the <a href="cpe/./config-language.html">Config Language</a>;
+the stylesheets, the layout contract and the rules for JavaScript are on the <a href="cpe/./component-library.html">Component Library</a>.
+CPE's vocabulary is <code>areas/access/cpe/CONTEXT.md</code>.</p>
+<h2 id="crate-structure-1"><a class="header" href="#crate-structure-1">Crate Structure</a></h2>
+<p>The eight crates are in <code>areas/access/cpe/</code>, one directory each.</p>
+<pre><code> cpe-ports          cpe-core
+ the two ports      KDL config language, validation, IR, URLs
+     │                  │
+     │       ┌──────────┼──────────────┬─────────────────┐
+     │       │          │              │                 │
+     ├── cpe-store-build│          cpe-store       cpe-components ── cpe-image-viewer
+     │   the remodel:   │          in-memory       Maud components,     &lt;image-viewer&gt;,
+     │   snapshot →     │          SQLite store    seven stylesheets     OpenSeadragon
+     │   SQL text       │          and queries          │
+     │       │          │              │                 │
+     │       │          └──────── cpe-web ───────────────┘
+     │       │                    page assembly, no routes
+     │       │                        │
+     └───────┴─────────────────── cpe-server
+                                  CpeConfig, Cpe: router, activation, validate
+                                      │
+                                  access-server (areas/access/server)
+</code></pre>
+<ul>
+<li><strong>cpe-ports</strong> (<code>ports/</code>): the two ports CPE consumes (see below), their fakes and the snapshot's contract
+(<code>contract::violations</code>). Depends on <code>std</code> and <code>shared-names</code> only.</li>
+<li><strong>cpe-core</strong> (<code>core/</code>): what a project's configuration means, framework-free: the KDL language and its
+validation (<code>validate</code>), the IR a valid configuration lowers to (<code>ir</code>, <code>remodel</code>), the diagnostics
+(<code>diagnostic</code>), and every URL CPE writes (<code>url</code>). It depends on no CPE crate.</li>
+<li><strong>cpe-store-build</strong> (<code>store-build/</code>): the remodel. <code>build</code> turns a project snapshot, its curation and the
+<code>remodel {}</code> block into the store's rows, with the project's hook where the block declares one, and
+<code>sql::to_sql</code> renders them as SQL text. It is pure: it reads no file, clock or environment.</li>
+<li><strong>cpe-store</strong> (<code>store/</code>): the derived read model (ADR-0008), one in-memory SQLite database per project,
+opened from that SQL text over <code>schema.sql</code>, and the queries over it (<code>query::page::page_data</code>). It owns the
+connection; no <code>rusqlite</code> type is in its <code>pub</code> items.</li>
+<li><strong>cpe-components</strong> (<code>components/</code>): the components a page is assembled from, as Maud functions, the
+interface's message catalogue (<code>chrome::ChromeMsg</code>), the per-project components behind <code>PROJECT_RENDERERS</code>,
+and the seven stylesheets in <code>components/style/</code>.</li>
+<li><strong>cpe-image-viewer</strong> (<code>image-viewer/</code>): the <code>&lt;image-viewer&gt;</code> web component on a vendored OpenSeadragon, with
+its <code>Viewer</code> builder.</li>
+<li><strong>cpe-web</strong> (<code>web/</code>): the page assembly. <code>project::Project</code> is a loaded project (<code>Project::load</code> opens the store
+and validates the configuration against it); <code>page</code> renders a page, the compound viewer's fragment, the
+overview and the not-found pages. It holds no routes.</li>
+<li><strong>cpe-server</strong> (<code>server/</code>): the host crate, a facade in the shape of <code>dpe-server</code>: <code>CpeConfig</code>, <code>Cpe</code> (its
+router, <code>activate</code>, <code>follow</code>) and <code>validate</code>. It also serves the shared static files from a compiled-in table
+(<code>static_files.rs</code>) and each project's assets (<code>assets.rs</code>).</li>
+</ul>
+<p>The edges are the <code>visibility</code> of each crate's Bazel target: a target lists the packages that may depend on it,
+and any other edge fails analysis (ADR-0007). Outside <code>areas/access/cpe/</code>, only <code>cpe-ports</code> and <code>cpe-server</code> are
+visible to anything, and no CPE crate depends on a Mosaic crate. No <code>pub</code> item of <code>cpe-server</code> names another CPE
+crate's type, <code>cpe-ports</code>' excepted, with one exception: the <code>hooks</code> parameter of the hidden
+<code>Cpe::activate_with_hooks</code> and <code>Cpe::follow_with_hooks</code> names <code>cpe_store_build::hook::Hook</code>, for a host that
+builds this tree outside the repository with hooks of its own. The test <code>no_pub_item_names_another_cpe_crate</code>
+holds the rule. The third-party crates each role may use are checked by <code>check-capability-deps.sh</code>
+(<code>just check-capability-deps</code>, run by <code>just check</code>).</p>
+<h2 id="the-ports"><a class="header" href="#the-ports">The Ports</a></h2>
+<p>CPE reads its data through two ports that it declares in <code>cpe-ports</code> and other capabilities of the area implement
+(ADR-0003, ADR-0012):</p>
+<ul>
+<li><strong>The archive projection port</strong>, <code>ArchiveProjection</code>, which <code>sync</code> implements as <code>sync-store</code>'s
+<code>LiveArchiveProjection</code> over <code>SYNC_DATA_DIR</code>. It serves a project's <code>ProjectSnapshot</code>, its resources and list
+nodes in the archive's shape, and announces a project whose Ready token appeared, changed or was removed
+(<code>subscribe</code>). Every snapshot an adapter serves must pass <code>contract::violations</code>.</li>
+<li><strong>The bytes port</strong>, <code>DepositedFiles</code>, which <code>media</code> implements as <code>media-store</code>'s <code>LiveDepositedFiles</code> over
+<code>MEDIA_DATA_DIR</code>. It serves a project's deposited files by shortcode and name: <code>config.kdl</code>, <code>curation.csv</code>
+and the narrative files the KDL names. It lists nothing and gives no file a meaning.</li>
+</ul>
+<p><code>access-server</code> constructs both adapters and hands them to <code>Cpe::follow</code>. CPE's tests use <code>FakeArchiveProjection</code>
+and <code>FakeDepositedFiles</code>, or the <code>testonly</code> variants of the two stores. Both stores' data is written by the VRE
+bridge; the committed stand-ins under <code>areas/access/sync/data/</code> and <code>areas/access/media/data/</code> are what a local run
+and the tests read.</p>
+<h2 id="activation-and-a-projects-statuses"><a class="header" href="#activation-and-a-projects-statuses">Activation and a Project's Statuses</a></h2>
+<p><code>Cpe::new</code> reads nothing and cannot fail; <code>Cpe::router</code> may be mounted at once and answers 503 until the first
+activation has finished. <code>Cpe::follow</code> runs that activation and then re-activates on the archive projection port's
+announcements, on a thread of its own (<code>cpe-reactivate</code>).</p>
+<p>An activation discovers the project folders in <code>CPE_PROJECTS_DIR</code> (<code>discovery.rs</code>): a direct subfolder whose name
+is a valid project id and that holds a regular <code>SHORTCODE</code> file. For each, it reads the provenance both ports
+serve, asks for the snapshot, the KDL, the narrative and the curation, builds the store with <code>cpe-store-build</code> and
+the project's hook, reads the provenance again, reads the project's <code>assets/</code>, and loads the project with
+<code>Project::load</code>, which validates the configuration against the store (<code>activation.rs</code>). Each project comes out
+with one status:</p>
+<div class="table-wrapper"><table><thead><tr><th>Status</th><th>When</th><th>Its paths answer</th><th>On the overview</th></tr></thead><tbody>
+<tr><td><code>Loaded</code></td><td>It loads</td><td>its pages</td><td>yes, unless it is a Hidden project</td></tr>
+<tr><td><code>Unknown</code></td><td><code>sync</code> holds no Ready token for it while its location is there: it is not released on this deployment</td><td>CPE's not-found, 404 with <code>Cache-Control: no-store</code>, as a path that names no project</td><td>no</td></tr>
+<tr><td><code>Failed</code> (an Unavailable project)</td><td>Anything else goes wrong: a port, a file, the build, validation, a panic</td><td>503 with <code>Retry-After</code> and <code>Cache-Control: no-store</code></td><td>no</td></tr>
+</tbody></table>
+</div>
+<p>A project fails alone: the others are served, and DPE is never stopped or delayed. A re-activation loads every
+project again and replaces what is served only if every project loaded before loads again or is <code>Unknown</code> now;
+otherwise it is held back (<code>activation::held_back_by</code>), logged, and tried once more after the host's retry
+interval. <a href="cpe/./operations.html">CPE Operations</a> lists every situation with its log line.</p>
+<p><code>cpe_server::validate</code> runs the same load once and serves nothing, for <code>access-server validate</code>'s strict check;
+with an inputs directory it adds the data-free check of the VRE bridge's shipped inputs (<code>inputs.rs</code>).</p>
+<h2 id="the-request-path"><a class="header" href="#the-request-path">The Request Path</a></h2>
+<p><code>access-server</code> nests <code>Cpe::router()</code> at <code>Cpe::base()</code>, the one source of the base, and adds the baseline
+response headers around it. Inside, the router (<code>router.rs</code>) has:</p>
+<ul>
+<li>the <strong>overview</strong> at the base, with and without a trailing slash: one teaser per loaded project that is not
+hidden (<code>page::render_site_index</code>);</li>
+<li>the <strong>shared static files</strong> at <code>&lt;base&gt;/_static/…</code> and <code>&lt;base&gt;/&lt;project id&gt;/_static/…</code>, and each project's own
+files at <code>&lt;base&gt;/&lt;project id&gt;/_assets/…</code>; an SVG of either carries a script-blocking policy;</li>
+<li>one route per <strong>page</strong> a project's KDL declares, at <code>&lt;base&gt;/&lt;project id&gt;&lt;route&gt;</code>, with <code>:name</code> parameters
+translated to axum's syntax (<code>axum_route</code>);</li>
+<li>the <strong>fragment endpoints</strong> of a page whose body holds the component: <code>_facets</code>, <code>_sort</code>, <code>_search</code> and
+<code>_compound</code>, each a DataStar SSE response that patches parts of the page. The segments are constants of
+<code>cpe-components</code> (<code>FACET_FRAGMENT_SEGMENT</code>, <code>SORT_FRAGMENT_SEGMENT</code>, <code>SEARCH_FRAGMENT_SEGMENT</code>,
+<code>COMPOUND_FRAGMENT_SEGMENT</code>); the <code>_</code> namespace is the engine's, and a page whose route's first segment starts
+with <code>_</code> is refused (<code>ReservedRoute</code>);</li>
+<li>a <strong>fallback</strong>: the project's not-found page under a loaded project, 503 under a failed one, CPE's own
+not-found page otherwise. It never redirects and never writes the request path into the answer.</li>
+</ul>
+<p>A page request is answered in three steps. The handler reads the language and appearance preferences from the
+query and cookies (<code>request.rs</code>); <code>Project::page_data</code> reads what the page's components need from the store, under
+the store's lock, on the request's thread; and <code>page::render_page</code> renders the document from <code>cpe-components</code>'
+functions. Every URL in it is built by <code>cpe_core::url</code> from the base. Each response carries the route's template
+as <code>MatchedRoute</code> in its extensions, from which <code>access-server</code> names the request's span, and a Hidden project's
+responses carry <code>X-Robots-Tag</code> (<code>request::robots_for_hidden_projects</code>).</p>
+<h2 id="decisions"><a class="header" href="#decisions">Decisions</a></h2>
+<p>CPE's decisions in this repository are root ADRs: ADR-0007 (CPE joins the Access Area, its crates, the seam,
+"a project fails alone"), ADR-0008 (the derived read model), ADR-0012 (the two input channels and their ports) and
+ADR-0013 (authorisation). CPE keeps no decision series of its own. The prototype's records, in dsp-incubator's
+<code>cpe/docs/adr/</code>, are cited by file name (<code>dsp-incubator cpe/docs/adr/&lt;file name&gt;</code>) where code or a document follows
+one of them; they record how the prototype decided, and their numbers are not this repository's.</p>
+<div style="break-before: page; page-break-before: always;"></div><style>
+.mdbook-alerts {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  border-left: 0.25em solid var(--mdbook-alerts-color);
+}
+
+.mdbook-alerts > *:first-child {
+  margin-top: 0;
+}
+
+.mdbook-alerts > *:last-child {
+  margin-bottom: 0;
+}
+
+.mdbook-alerts-title {
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  line-height: 1;
+  color: var(--mdbook-alerts-color);
+  text-transform: capitalize;
+}
+
+.mdbook-alerts-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  background-color: currentColor;
+  -webkit-mask: no-repeat center / 100%;
+  mask: no-repeat center / 100%;
+  -webkit-mask-image: var(--mdbook-alerts-icon);
+  mask-image: var(--mdbook-alerts-icon);
+}
+
+.mdbook-alerts-note {
+  --mdbook-alerts-color: rgb(9, 105, 218);
+  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-tip {
+  --mdbook-alerts-color: rgb(26, 127, 55);
+  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-important {
+  --mdbook-alerts-color: rgb(130, 80, 223);
+  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-warning {
+  --mdbook-alerts-color: rgb(154, 103, 0);
+  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-caution {
+  --mdbook-alerts-color: rgb(207, 34, 46);
+  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
+}
+
+</style>
 <h1 id="config-language"><a class="header" href="#config-language">Config Language</a></h1>
 <p>How a project's <code>config.kdl</code> is structured, how it composes
 components, and how the engine validates it. Reads on top of
@@ -5800,10 +6028,10 @@ allows is <code>DuplicateRemodelEntry</code>, located at the extra node, and so 
 attribute written twice on one node, located at that node. A node takes
 exactly the arguments the table lists: a further positional argument, or
 any on a node listed with none, is <code>InvalidRemodelValue</code>. A text that must
-name something (a class, property, curated, count or list name, a <code>list-node</code>
+name something (a class, property, curated, flag, count or list name, a <code>list-node</code>
 name, a slug, a label, an <code>iri</code>, a <code>curated-key</code>, <code>display-key</code> or <code>target</code>,
-a <code>curated</code> node's <code>key=</code> or <code>list=</code>, an <code>id</code>'s <code>property=</code>, a <code>member-of</code>
-parent or <code>seq=</code>, an <code>of=</code>, an <code>incoming-count</code>'s <code>from=</code>, a <code>via</code>, the
+a <code>curated</code> node's <code>key=</code>, a <code>curated</code> or <code>property</code> node's <code>list=</code>, an <code>id</code>'s <code>property=</code>, a <code>member-of</code>
+parent, <code>seq=</code> or <code>via=</code>, an <code>of=</code>, an <code>incoming-count</code>'s or a <code>members</code>'s <code>from=</code>, a <code>via</code>, the
 <code>images</code> <code>class=</code>, <code>authorship</code>, <code>license</code>, a class name of <code>on</code> or
 <code>link-targets</code>, the argument and the <code>class=</code> of
 a <code>hook</code> child) is <code>InvalidRemodelValue</code> when
@@ -5815,67 +6043,79 @@ an error.</p>
 <tr><td><code>sentinel</code></td><td>0..1</td><td>one string</td><td><code>InvalidRemodelValue</code> when empty, and when it starts or ends with whitespace (a text is compared with it stripped, so such a sentinel would match none)</td></tr>
 <tr><td><code>hook</code></td><td>0..1</td><td>no argument; children <code>key</code>, <code>provides</code>, <code>overrides</code> and <code>drops</code>, each 0..n</td><td><code>DuplicateRemodelEntry</code> for a second <code>hook</code>; <code>InvalidRemodelValue</code> for an argument</td></tr>
 <tr><td><code>hook</code> › <code>key</code></td><td>0..n</td><td>a curated key; <code>class=</code></td><td><code>UnknownRemodelReference</code> for a <code>class=</code> no <code>class</code> declares; <code>DuplicateRemodelEntry</code> for a key that class already declares</td></tr>
-<tr><td><code>hook</code> › <code>provides</code></td><td>0..n</td><td>a CPE property name; <code>class=</code></td><td><code>UnknownRemodelReference</code> for a <code>class=</code> no <code>class</code> declares; <code>DuplicateRemodelEntry</code> for a name that class already has; <code>ReservedRemodelName</code> for <code>image</code> in a block with an <code>images</code> node</td></tr>
+<tr><td><code>hook</code> › <code>provides</code></td><td>0..n</td><td>a CPE property name; <code>class=</code>; <code>richtext=#true</code> (default <code>#false</code>; the other three children do not take it)</td><td><code>UnknownRemodelReference</code> for a <code>class=</code> no <code>class</code> declares; <code>DuplicateRemodelEntry</code> for a name that class already has; <code>ReservedRemodelName</code> for a reserved name ("A reserved name", below)</td></tr>
 <tr><td><code>hook</code> › <code>overrides</code></td><td>0..n</td><td>a CPE property name; <code>class=</code></td><td><code>UnknownRemodelReference</code> for a <code>class=</code> no <code>class</code> declares, and for a name no <code>property</code> node of that class has; <code>DuplicateRemodelEntry</code> for a property two <code>overrides</code> nodes name, under one of its names or under two</td></tr>
 <tr><td><code>hook</code> › <code>drops</code></td><td>0..n</td><td>no argument; <code>class=</code></td><td><code>UnknownRemodelReference</code> for a <code>class=</code> no <code>class</code> declares; <code>DuplicateRemodelEntry</code> for a class two <code>drops</code> nodes name; <code>ConflictingRemodelAttributes</code> for a class that another class is <code>member-of</code></td></tr>
 <tr><td><code>list</code></td><td>0..n</td><td>the list's name</td><td><code>DuplicateRemodelEntry</code> for a name declared twice</td></tr>
-<tr><td><code>list</code> › <code>list-node</code></td><td>1..n</td><td>the node's slug; one child per site language, named by the language, holding the label</td><td><code>DuplicateRemodelEntry</code> for a slug twice in one list and for a language twice in one node; <code>IncompleteListTranslation</code> for a site language without a label; <code>UnknownRemodelReference</code> for a label language the site does not declare</td></tr>
-<tr><td><code>class</code></td><td>1..n</td><td>the class's CPE name; <code>iri=</code>; <code>image=#true</code> (default <code>#false</code>); <code>no-addresses=#true</code> (default <code>#false</code>)</td><td><code>DuplicateRemodelEntry</code> for a name or an <code>iri</code> declared twice; <code>ReservedRemodelName</code> for the name the <code>images</code> block gives its <code>class=</code>; <code>ConflictingRemodelAttributes</code> for <code>image</code> in a block without an <code>images</code> node</td></tr>
-<tr><td><code>id</code></td><td>1 per class</td><td>no argument; <code>curated-key=</code> (optional); <code>from="label"|"property"|"iri"</code> (optional); <code>property=</code> (with <code>from="property"</code>); <code>under-parent=#true</code> (default <code>#false</code>)</td><td><code>ConflictingRemodelAttributes</code> for neither <code>curated-key</code> nor <code>from</code>, for <code>property</code> without <code>from="property"</code> and for <code>from="property"</code> without <code>property</code>, and for <code>under-parent</code> on a class without a <code>member-of</code> or beside <code>curated-key</code>; <code>UnknownRemodelReference</code> for a <code>property</code> that names no <code>text</code> property of the class with <code>max=1</code>; <code>InvalidRemodelValue</code> for a <code>from</code> outside its three words; <code>DuplicateRemodelEntry</code> for a curated key the class already declares</td></tr>
-<tr><td><code>member-of</code></td><td>0..1 per class</td><td>the parent class's name; <code>seq=</code> (optional, a CPE property name)</td><td><code>UnknownRemodelReference</code> for a parent no <code>class</code> declares; <code>RemodelMembershipCycle</code> for the class itself or a longer cycle; <code>DuplicateRemodelEntry</code> and <code>ReservedRemodelName</code> for the <code>seq</code> name as for any property name</td></tr>
-<tr><td><code>property</code></td><td>0..n per class</td><td>one or more CPE names; a source, either <code>iri=</code> with <code>type="text"|"uri"|"date"|"link"</code> or <code>from="label"</code>; <code>curated-key=</code>; <code>min=</code> (default 0); <code>max=</code> (default none); <code>empty="drop"|"refuse"</code> (default <code>"drop"</code>); <code>sentinel="refuse"|"absent"|"keep"</code> (default <code>"refuse"</code>); <code>sentinel-within="refuse"|"keep"</code> (default <code>"refuse"</code>); <code>exclude-label=#true</code>; <code>display-key=</code>; <code>target=</code></td><td><code>ConflictingRemodelAttributes</code> for both sources or none, for an <code>iri</code> without a <code>type</code>, for a <code>link</code> without a <code>target</code>, for an attribute the form does not take (the table below), for <code>exclude-label</code> beside <code>curated-key</code> and for <code>sentinel</code> or <code>sentinel-within</code> in a block without a <code>sentinel</code> node; <code>DuplicateRemodelEntry</code> for an <code>iri</code> another <code>property</code> of the class has, for a name the class already has and for a curated key the class already declares; <code>UnsupportedRemodelType</code> and <code>UnknownRemodelType</code> (below); <code>InvalidRemodelValue</code> for a <code>max</code> below the <code>min</code>, a <code>min</code> or <code>max</code> that is negative or above 4294967295, and a word outside the closed vocabulary of <code>from</code>, <code>empty</code>, <code>sentinel</code> or <code>sentinel-within</code>; <code>UnknownRemodelReference</code> for a <code>target</code> no <code>class</code> declares</td></tr>
+<tr><td><code>list</code> › <code>list-node</code></td><td>1..n</td><td>the node's slug; <code>iri=</code> (optional, the archive list node it stands for); one child per site language, named by the language, holding the label</td><td><code>DuplicateRemodelEntry</code> for a slug or an <code>iri</code> twice in one list and for a language twice in one node; <code>IncompleteListTranslation</code> for a site language without a label; <code>UnknownRemodelReference</code> for a label language the site does not declare</td></tr>
+<tr><td><code>class</code></td><td>1..n</td><td>the class's CPE name; <code>iri=</code>; <code>image=#true</code> (default <code>#false</code>); <code>no-addresses=#true</code> (default <code>#false</code>)</td><td><code>DuplicateRemodelEntry</code> for a name or an <code>iri</code> declared twice; <code>ConflictingRemodelAttributes</code> for <code>image</code> in a block without an <code>images</code> node, and in a block whose <code>images</code> node names a declared class</td></tr>
+<tr><td><code>also</code></td><td>0..n per class</td><td>no argument; <code>iri=</code> (a further archive class whose resources are this class's)</td><td><code>DuplicateRemodelEntry</code> for an <code>iri</code> a <code>class</code>, another <code>also</code> or an <code>ignore-class</code> declares</td></tr>
+<tr><td><code>flag</code></td><td>0..n per class</td><td>the CPE name; <code>iri=</code> (the archive class whose resources carry the flag)</td><td><code>UnknownRemodelReference</code> for an <code>iri</code> that is neither the class's <code>iri</code> nor one of its <code>also</code>; <code>DuplicateRemodelEntry</code> and <code>ReservedRemodelName</code> for the name as for any property name</td></tr>
+<tr><td><code>id</code></td><td>1 per class</td><td>no argument; <code>curated-key=</code> (optional); <code>from="label"|"property"|"iri"</code> (optional); <code>property=</code> (with <code>from="property"</code>); <code>under-parent=#true</code> (default <code>#false</code>); <code>verbatim=#true</code> (default <code>#false</code>, with <code>from="property"</code>)</td><td><code>ConflictingRemodelAttributes</code> for neither <code>curated-key</code> nor <code>from</code>, for <code>property</code> without <code>from="property"</code> and for <code>from="property"</code> without <code>property</code>, for <code>under-parent</code> on a class without a <code>member-of</code> or beside <code>curated-key</code>, and for <code>verbatim</code> without <code>from="property"</code>; <code>UnknownRemodelReference</code> for a <code>property</code> that names no <code>text</code> property of the class with <code>max=1</code>; <code>InvalidRemodelValue</code> for a <code>from</code> outside its three words; <code>DuplicateRemodelEntry</code> for a curated key the class already declares</td></tr>
+<tr><td><code>member-of</code></td><td>0..1 per class</td><td>the parent class's name; <code>seq=</code> (optional, a CPE property name); <code>via=</code> (optional, a <code>link</code> property of the parent class whose <code>target</code> is this class)</td><td><code>UnknownRemodelReference</code> for a parent no <code>class</code> declares and a <code>via</code> that names no property of it; <code>ConflictingRemodelAttributes</code> for a <code>via</code> that names a property that is no <code>link</code>, or a link whose <code>target</code> is another class; <code>RemodelMembershipCycle</code> for the class itself or a longer cycle; <code>DuplicateRemodelEntry</code> and <code>ReservedRemodelName</code> for the <code>seq</code> name as for any property name</td></tr>
+<tr><td><code>members</code></td><td>0..n per class</td><td>the CPE name; <code>from=</code> (a declared class)</td><td><code>UnknownRemodelReference</code> for a <code>from</code> no <code>class</code> declares; <code>DuplicateRemodelEntry</code> and <code>ReservedRemodelName</code> for the name as for any property name</td></tr>
+<tr><td><code>property</code></td><td>0..n per class</td><td>one or more CPE names; a source, either <code>iri=</code> with <code>type="text"|"uri"|"date"|"link"|"integer"|"list-node"</code>, <code>from="label"</code> or <code>from="class"</code>; <code>curated-key=</code>; <code>min=</code> (default 0); <code>max=</code> (default none); <code>empty="drop"|"refuse"</code> (default <code>"drop"</code>); <code>sentinel="refuse"|"absent"|"keep"</code> (default <code>"refuse"</code>); <code>sentinel-within="refuse"|"keep"</code> (default <code>"refuse"</code>); <code>exclude-label=#true</code>; <code>display-key=</code>; <code>target=</code>; <code>list=</code>; <code>mixed-precision="refuse"|"start"</code> (default <code>"refuse"</code>); <code>richtext=#true</code> (default <code>#false</code>); <code>ordered=#true</code> (default <code>#false</code>)</td><td><code>ConflictingRemodelAttributes</code> for both sources or none, for an <code>iri</code> without a <code>type</code>, for a <code>link</code> without a <code>target</code>, for a <code>list-node</code> or a <code>from="class"</code> without a <code>list</code>, for an attribute the form does not take (the table below), for <code>exclude-label</code> or <code>richtext</code> beside <code>curated-key</code> and for <code>sentinel</code> or <code>sentinel-within</code> in a block without a <code>sentinel</code> node; <code>DuplicateRemodelEntry</code> for an <code>iri</code> another <code>property</code> of the class has, for a name the class already has and for a curated key the class already declares; <code>UnsupportedRemodelType</code> and <code>UnknownRemodelType</code> (below); <code>InvalidRemodelValue</code> for a <code>max</code> below the <code>min</code>, a <code>min</code> or <code>max</code> that is negative or above 4294967295, and a word outside the closed vocabulary of <code>from</code>, <code>empty</code>, <code>sentinel</code>, <code>sentinel-within</code> or <code>mixed-precision</code>; <code>UnknownRemodelReference</code> for a <code>target</code> no <code>class</code> declares and a <code>list</code> no <code>list</code> declares</td></tr>
 <tr><td><code>curated</code></td><td>0..n per class</td><td>the CPE name; <code>key=</code>; <code>type="text"|"list"|"per-language"</code>; <code>list=</code> (with <code>type="list"</code>); <code>min=</code> (0 or 1, default 0)</td><td><code>MissingRequiredAttribute</code> for an absent <code>key=</code> or <code>type=</code>; <code>ConflictingRemodelAttributes</code> for <code>list=</code> beside another type and for <code>type="list"</code> without <code>list=</code>; <code>UnknownRemodelReference</code> for a <code>list=</code> no <code>list</code> declares; <code>DuplicateRemodelEntry</code> for a name the class already has and for a curated key the class already declares; <code>InvalidRemodelValue</code> for a <code>type</code> outside its three words and for a <code>min</code> other than 0 or 1</td></tr>
 <tr><td><code>member-count</code></td><td>0..n per class</td><td>the CPE name; <code>of=</code></td><td><code>UnknownRemodelReference</code> when <code>of</code> names no class, or a class that is not <code>member-of</code> this one; <code>DuplicateRemodelEntry</code> for a name the class already has</td></tr>
 <tr><td><code>incoming-count</code></td><td>0..n per class</td><td>the CPE name; <code>from=</code>; children <code>via</code> 1..n, each one CPE property name of the <code>from</code> class</td><td><code>UnknownRemodelReference</code> for a <code>from</code> no <code>class</code> declares and for a <code>via</code> that names no property of it; <code>ConflictingRemodelAttributes</code> for a <code>via</code> that names a property that is no <code>link</code>, or a link whose <code>target</code> is not this class; <code>DuplicateRemodelEntry</code> for a name the class already has and for a property two <code>via</code> nodes name</td></tr>
-<tr><td><code>cover</code></td><td>0..1 per class</td><td>no argument; <code>curated-key=</code></td><td><code>MissingRequiredAttribute</code> for an absent <code>curated-key=</code>; <code>ConflictingRemodelAttributes</code> in a block without an <code>images</code> node, on a class no class is <code>member-of</code>, and beside the class's <code>image</code>; <code>DuplicateRemodelEntry</code> for a curated key the class already declares</td></tr>
-<tr><td><code>images</code></td><td>0..1</td><td><code>class=</code> (the CPE name of the image class); <code>iiif-base=</code>; children <code>authorship</code> 1 and <code>license</code> 1, each one string</td><td><code>InvalidRemodelValue</code> for a base that is not <code>https://</code>, a host and <code>/</code></td></tr>
+<tr><td><code>cover</code></td><td>0..1 per class</td><td>no argument; <code>curated-key=</code></td><td><code>MissingRequiredAttribute</code> for an absent <code>curated-key=</code>; <code>ConflictingRemodelAttributes</code> in a block without an <code>images</code> node or whose <code>images</code> node names a declared class, on a class no class is <code>member-of</code>, and beside the class's <code>image</code>; <code>DuplicateRemodelEntry</code> for a curated key the class already declares</td></tr>
+<tr><td><code>ignore-class</code></td><td>0..n</td><td>no argument; <code>iri=</code> (an archive class the project does not present)</td><td><code>DuplicateRemodelEntry</code> for an <code>iri</code> a <code>class</code> declares or another <code>ignore-class</code> names. A resource of the class gets no entry, no id, no row and no refusal; what points at it is refused ("What the block leaves out"). An annotation is told by its <code>annotation</code> field, never by its class, so <code>ignore-class</code> never reaches one; an annotation or annotation link that points at a resource of the class is dropped silently, as one pointing at any resource that has no row</td></tr>
+<tr><td><code>images</code></td><td>0..1</td><td><code>class=</code> (the CPE name of the image class: a declared <code>class</code>, each of whose resources is an image, or a name no <code>class</code> takes, under which each file is stored as an Image of its own); <code>iiif-base=</code>; children <code>authorship</code> 1 (the authorship of an image whose file names no author) and <code>license</code> 1 (the licence of every image), each one string</td><td><code>InvalidRemodelValue</code> for a base that is not <code>https://</code>, a host and <code>/</code></td></tr>
 <tr><td><code>annotations</code></td><td>0..1</td><td>children <code>on</code> 0..1 and <code>link-targets</code> 0..1, each one or more class names</td><td><code>UnknownRemodelReference</code> for a name no <code>class</code> declares; <code>DuplicateRemodelEntry</code> for a name repeated within one <code>on</code> or <code>link-targets</code></td></tr>
 </tbody></table>
 </div>
-<p>Which <code>property</code> attribute goes with which of its five forms. An attribute
+<p>Which <code>property</code> attribute goes with which of its eight forms. An attribute
 that is present on a form that does not take it is
 <code>ConflictingRemodelAttributes</code>: presence decides, so <code>exclude-label=#false</code>
-on a <code>uri</code> is one too. <code>type</code> goes with the four <code>iri</code> forms and with
-<code>from="label"</code> never. Such an attribute is one mistake and is reported
+on a <code>uri</code> is one too. <code>type</code> goes with the six <code>iri</code> forms and with
+<code>from="label"</code> and <code>from="class"</code> never. Such an attribute is one mistake and is reported
 once: what it holds is not judged, so <code>empty="x"</code> on a <code>uri</code>,
 <code>target="Ghost"</code> on a <code>text</code> and <code>sentinel="keep"</code> on a <code>date</code> in a block
 without a <code>sentinel</code> node each give that one diagnostic. The same holds for
 a <code>curated</code> node's <code>list=</code> beside a <code>type</code> other than <code>list</code>, and for an
 <code>id</code>'s <code>property=</code> without <code>from="property"</code>.</p>
-<div class="table-wrapper"><table><thead><tr><th>Attribute</th><th><code>iri</code> text</th><th><code>iri</code> uri</th><th><code>iri</code> date</th><th><code>iri</code> link</th><th><code>from="label"</code></th></tr></thead><tbody>
-<tr><td><code>curated-key</code></td><td>yes</td><td>no</td><td>no</td><td>no</td><td>yes</td></tr>
-<tr><td><code>empty</code></td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no (an empty label is always refused)</td></tr>
-<tr><td><code>min</code>, <code>max</code></td><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>no</td></tr>
-<tr><td><code>sentinel</code>, <code>sentinel-within</code> (need a <code>sentinel</code> node)</td><td>yes</td><td>yes</td><td>no</td><td>no</td><td>no</td></tr>
-<tr><td><code>exclude-label</code> (not with <code>curated-key</code>)</td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
-<tr><td><code>display-key</code></td><td>no</td><td>no</td><td>yes</td><td>no</td><td>no</td></tr>
-<tr><td><code>target</code></td><td>no</td><td>no</td><td>no</td><td>required</td><td>no</td></tr>
+<div class="table-wrapper"><table><thead><tr><th>Attribute</th><th><code>iri</code> text</th><th><code>iri</code> uri</th><th><code>iri</code> date</th><th><code>iri</code> link</th><th><code>iri</code> integer</th><th><code>iri</code> list-node</th><th><code>from="label"</code></th><th><code>from="class"</code></th></tr></thead><tbody>
+<tr><td><code>curated-key</code></td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>yes</td><td>no</td></tr>
+<tr><td><code>empty</code></td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no (an empty label is always refused)</td><td>no</td></tr>
+<tr><td><code>min</code>, <code>max</code></td><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>no</td><td>no</td></tr>
+<tr><td><code>sentinel</code>, <code>sentinel-within</code> (need a <code>sentinel</code> node)</td><td>yes</td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td><code>exclude-label</code> (not with <code>curated-key</code>)</td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td><code>display-key</code></td><td>no</td><td>no</td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td><code>target</code></td><td>no</td><td>no</td><td>no</td><td>required</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td><code>list</code></td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>required</td><td>no</td><td>required</td></tr>
+<tr><td><code>mixed-precision</code></td><td>no</td><td>no</td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td><code>richtext</code> (not with <code>curated-key</code>)</td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td><code>ordered</code></td><td>no</td><td>no</td><td>no</td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
 </tbody></table>
 </div>
 <p>Readings of the table, as built:</p>
 <ul>
-<li><strong><code>type</code>.</strong> <code>integer</code>, <code>decimal</code>, <code>boolean</code>, <code>list-node</code>, <code>geometry</code> and
-<code>color</code> are <code>UnsupportedRemodelType</code>, a located "not supported yet". The
-type word <code>list-node</code> names the archive port's value kind and has
-nothing to do with the <code>list-node</code> node. Any other word is
+<li><strong><code>type</code>.</strong> <code>decimal</code>, <code>boolean</code>, <code>geometry</code> and <code>color</code> are
+<code>UnsupportedRemodelType</code>, a located "not supported yet". The type word
+<code>list-node</code> names the archive port's value kind: such a property reads
+the archive's list values and maps each onto a <code>list-node</code> node of its
+<code>list=</code>, the one whose <code>iri</code> it is. Any other word is
 <code>UnknownRemodelType</code>.</li>
 <li><strong>A <code>property</code>'s source.</strong> A <code>property</code> has either an <code>iri</code> with a
-<code>type</code>, or <code>from="label"</code>. Both, or neither, is
+<code>type</code>, or a <code>from</code>. Both, or neither, is
 <code>ConflictingRemodelAttributes</code>, and so is an <code>iri</code> without a <code>type</code> and a
-<code>type</code> beside <code>from="label"</code>. <code>from</code> takes the one word <code>label</code>; any
-other is <code>InvalidRemodelValue</code>. A <code>property</code> with a faulty source is
+<code>type</code> beside <code>from</code>. <code>from</code> takes the words <code>label</code> and <code>class</code>; any
+other is <code>InvalidRemodelValue</code>. <code>from="class"</code> reads the resource's archive
+class: its one value is the node of its <code>list=</code> whose <code>iri</code> is that class,
+which suits a class with <code>also</code>. A <code>property</code> with a faulty source is
 still held to the table above, in the same pass: an attribute is
 reported when neither the form its <code>type</code> names nor, with <code>from</code>
-present, the label form takes it. Only a node that names no form at all
+present, the form its word gives takes it (any form a <code>from</code> gives, when
+the word is none of <code>label</code> and <code>class</code>). Only a node that names no form at all
 (no <code>from</code> and no readable <code>type</code>) is not checked against the table.</li>
 <li><strong>References.</strong> A <code>link</code>'s <code>target</code>, a <code>member-of</code> parent, a
 <code>member-count</code>'s <code>of</code> and an <code>incoming-count</code>'s <code>from</code> name a declared
-<code>class</code>, and a <code>curated</code> node's <code>list=</code> a declared <code>list</code>, each anywhere in
+<code>class</code>, and a <code>curated</code> or a <code>property</code> node's <code>list=</code> a declared <code>list</code>, each anywhere in
 the block: a class declared further down resolves. An <code>id</code>'s <code>property</code>
 names a <code>property</code> of its own class and a <code>via</code> one of the <code>from</code> class,
 by any of the property's names, wherever in the class it stands. A name no
-node declares is <code>UnknownRemodelReference</code>. A <code>link</code> without a <code>target</code> is
-<code>ConflictingRemodelAttributes</code>.</li>
+node declares is <code>UnknownRemodelReference</code>. A <code>link</code> without a <code>target</code>,
+and a <code>list-node</code> without a <code>list</code>, is <code>ConflictingRemodelAttributes</code>.</li>
 <li><strong>Ids.</strong> Every <code>class</code> has exactly one <code>id</code>; a class without one is
 <code>MissingRequiredAttribute</code>, located at the class. An <code>id</code> has a
 <code>curated-key</code>, a <code>from</code>, or both: the key alone requires a curated value,
@@ -5887,13 +6127,34 @@ goes with <code>from="property"</code> and with no other <code>from</code>, and
 the class that holds at most one value (<code>max=1</code>); a name of no property,
 of a property of another type or of one without <code>max=1</code> is
 <code>UnknownRemodelReference</code>. <code>under-parent</code> goes only on a class with a
-<code>member-of</code>, and not beside <code>curated-key</code>.</li>
+<code>member-of</code>, and not beside <code>curated-key</code>. <code>verbatim</code> goes only with
+<code>from="property"</code> (presence decides): the id is the property's value less
+the whitespace around it, not its slug, so an archive's own identifier
+(<code>CH_001</code>) stays as it is. Beside <code>under-parent=#true</code> it is the part
+after the parent's id that is kept verbatim.</li>
+<li><strong>Archive classes.</strong> A <code>class</code> stands for the archive class of its <code>iri</code>
+and for that of each <code>also</code>: a resource of any of them is a resource of the
+class. An archive class is named once in the block, by a <code>class</code>, an <code>also</code>
+or an <code>ignore-class</code>; a second time is <code>DuplicateRemodelEntry</code>. A <code>flag</code>
+names one of its class's archive classes, its <code>iri</code> or an <code>also</code>, written
+before or after the <code>flag</code>; another is <code>UnknownRemodelReference</code>.</li>
 <li><strong>Membership.</strong> <code>member-of</code> names the class whose resources this class's
 resources are members of. A class that names itself, or whose parents'
 own <code>member-of</code> nodes lead back to it, is <code>RemodelMembershipCycle</code>,
 reported at each <code>member-of</code> on the cycle; a class that only leads into
 a cycle is not reported. <code>seq=</code> is the name of the property the member's
-position is stored under.</li>
+position is stored under. <code>via=</code> names a <code>link</code> property of the parent
+class, by any of its names, whose <code>target</code> is this class: the member's
+parent is then the resource that links to it, not the one its <code>part_of</code>
+names. A name of no property of the parent is <code>UnknownRemodelReference</code>; a
+property that is no link, or links to another class, is
+<code>ConflictingRemodelAttributes</code>.</li>
+<li><strong>Member links.</strong> <code>members</code> names a property of its class that links a
+resource to every resource of the <code>from</code> class whose <code>part_of</code> names it.
+The <code>from</code> class needs no <code>member-of</code>: a resource may be a member of
+several parents, of several classes, this way. <code>members</code> reads <code>part_of</code>
+only: a resource placed by <code>member-of … via=</code> is not linked from its
+parent by it.</li>
 <li><strong>Member and incoming counts.</strong> A <code>member-count</code>'s <code>of</code> names a class
 that is <code>member-of</code> the class the count stands on; any other class, the
 class itself among them, is <code>UnknownRemodelReference</code>. Each <code>via</code> of an
@@ -5913,8 +6174,11 @@ no class, give no diagnostic of their own.</li>
 <li><strong>Images.</strong> <code>image</code> on a <code>class</code> and <code>cover</code> both need an <code>images</code> node
 in the block. A <code>cover</code> stands on a class that some class is <code>member-of</code>,
 and not beside <code>image</code>: a class takes its image from its own file or from
-a member, never both. Each mismatch is <code>ConflictingRemodelAttributes</code>,
-located at the <code>class</code> for <code>image</code> and at the <code>cover</code> otherwise.</li>
+a member, never both. When the <code>images</code> node names a declared class, that
+class's resources are the images and link to none, so no class takes
+<code>image</code> and none a <code>cover</code>. Each mismatch is
+<code>ConflictingRemodelAttributes</code>, located at the <code>class</code> for <code>image</code> and at
+the <code>cover</code> otherwise.</li>
 <li><strong>Presence decides.</strong> As in the table above, a conflict is decided by an
 attribute being written, whatever its value: <code>image=#false</code> in a block
 without <code>images</code>, <code>image=#false</code> beside a <code>cover</code> and
@@ -5939,17 +6203,20 @@ other type, and <code>type="list"</code> needs it; a mismatch either way is
 <code>ConflictingRemodelAttributes</code>.</li>
 <li><strong>Names are per class.</strong> One namespace of CPE property names per class
 holds the name of every node that yields a property: its <code>property</code> nodes
-(each of their names), its <code>curated</code>, <code>member-count</code> and
+(each of their names), its <code>curated</code>, <code>flag</code>, <code>members</code>, <code>member-count</code> and
 <code>incoming-count</code> nodes, its <code>member-of</code>'s <code>seq=</code>, and each <code>provides</code> the
 <code>hook</code> node declares on the class. A name taken twice,
 also once by each of two kinds, is <code>DuplicateRemodelEntry</code>. Within one
 class no two <code>property</code> nodes share an <code>iri</code>. Two classes may use the same
 <code>iri</code> or the same property name. One <code>property</code> node with several names
 is the form for one source under two names.</li>
-<li><strong>A reserved name.</strong> In a block with an <code>images</code> node the property name
-<code>image</code> is taken: it names the link from a resource to its image, which
-is the mapping's own to write. Any node that takes it is
-<code>ReservedRemodelName</code>. A block without <code>images</code> may use the name.</li>
+<li><strong>A reserved name.</strong> In a block whose <code>images</code> node names no declared
+class, the property name <code>image</code> is taken: it names the link from a
+resource to its image, which is the mapping's own to write. When the node
+names a declared class, that class's <code>authorship</code>, <code>copyright</code> and
+<code>license</code> are taken instead: they hold each image's rights, which the
+mapping writes, and <code>image</code> is free. Any node that takes a reserved name
+is <code>ReservedRemodelName</code>. A block without <code>images</code> may use every name.</li>
 <li><strong>Curated keys are per class.</strong> A curated key is declared wherever it is
 read: <code>curated-key=</code> of an <code>id</code>, a <code>cover</code> or a <code>property</code>, <code>display-key=</code>
 of a <code>property</code>, <code>key=</code> of a <code>curated</code>, and a <code>key</code> of the <code>hook</code> node,
@@ -5966,7 +6233,10 @@ overridden once, whichever of its names the nodes use. A <code>drops</code> take
 argument, and a class is dropped from once.</li>
 <li><strong><code>list</code> and <code>class</code>.</strong> A <code>list</code> needs at least one <code>list-node</code>, and the
 block needs at least one <code>class</code>. The lowering keeps the declared order
-of classes and of list nodes.</li>
+of classes and of list nodes. A <code>list-node</code>'s <code>iri</code> is optional and names
+the node of the archive's lists it stands for; one list names an <code>iri</code>
+once (<code>DuplicateRemodelEntry</code>), two lists may share one. A node's labels
+are always the block's, never the archive's.</li>
 <li><strong>No site language.</strong> When the site declares no language, a <code>list-node</code>
 is not checked per language (no <code>IncompleteListTranslation</code>, no
 <code>UnknownRemodelReference</code> for a label) and its labels are kept as
@@ -5986,12 +6256,12 @@ cut, as Python's <code>str.strip()</code> does; it is used only to test, except 
 a step names another way of cutting.</p>
 <div class="table-wrapper"><table><thead><tr><th>Step</th><th>What happens</th></tr></thead><tbody>
 <tr><td>1</td><td><strong>Curated override.</strong> With <code>curated-key</code>, the resource's curated texts under that key are read as every curated text is: an address or the sentinel in one of them refuses the key once (the first value in the order the port serves them decides which rule); each is stripped and an empty one is no value; more than one left is <code>curated-count</code>. A refused key ends the property: no later step runs. If one text remains it is the value, the source is not read, and steps 2 to 6 are skipped.</td></tr>
-<tr><td>2</td><td><strong>Source and kind.</strong> The <code>iri</code>'s values in the port's order, or the label as one untagged text. Each value of another kind than <code>type</code> is one <code>unexpected-value-kind</code>; the property then gives nothing and steps 3 to 7 are skipped.</td></tr>
-<tr><td>3</td><td><strong>Count.</strong> <code>min</code> and <code>max</code> over the source's values as served, before anything is left out. One <code>value-count</code> per property, and the property gives nothing. A curated value satisfies <code>min</code>; a value that is the sentinel alone counts.</td></tr>
+<tr><td>2</td><td><strong>Source and kind.</strong> The <code>iri</code>'s values in the port's order, or the label as one untagged text. Each value of another kind than <code>type</code> is one <code>unexpected-value-kind</code>; the property then gives nothing and steps 3 to 7 are skipped. An <code>integer</code> reads the archive's integer values, a <code>list-node</code> its list values. A <code>from="class"</code> property reads the resource's archive class as its one value and maps it as "Other rules" says under list values, in place of steps 3 to 6.</td></tr>
+<tr><td>3</td><td><strong>Count.</strong> <code>min</code> and <code>max</code> over the source's values as served, before anything is left out. One <code>value-count</code> per property, and the property gives nothing. A curated value satisfies <code>min</code>; a value that is the sentinel alone counts. A <code>list-node</code> then maps each archive node onto the node of its <code>list=</code> whose <code>iri</code> it is; the first, in the port's order, that no node stands for is <code>unknown-list-node</code>, held on the resource, and the property gives nothing.</td></tr>
 <tr><td>4</td><td><strong>Exclusion.</strong> With <code>exclude-label</code>, the first value that equals the label is left out. A value is compared after a trailing U+001E and the whitespace around it are cut, and only when that run holds a U+001E; the label is compared as it is. No such value is <code>label-not-a-title</code>.</td></tr>
 <tr><td>5</td><td><strong>One value check per property.</strong> The values are walked in the port's order; the first that offends gives the property's one refusal and the property gives nothing. Within a value the order is: empty once stripped with <code>empty="refuse"</code> (<code>empty-value</code>); holds <code>http</code> on a <code>no-addresses</code> class (<code>http-in-value</code>); the sentinel alone once stripped with <code>sentinel="refuse"</code>, or the sentinel inside a longer text with <code>sentinel-within="refuse"</code> (<code>missing-in-value</code>). A <code>uri</code> is exempt from the address check.</td></tr>
 <tr><td>6</td><td><strong>Leaving out.</strong> A text that is empty once stripped (<code>empty="drop"</code>) and a value that is the sentinel alone once stripped (<code>sentinel="absent"</code>) give no row.</td></tr>
-<tr><td>7</td><td><strong>Writing.</strong> What remains is written under each of the node's names, numbered from 0, as served: nothing is trimmed and a U+001E stays (<code>dsp-incubator cpe/docs/adr/0015-incunabulas-store-is-built-from-the-port.md</code>, N2). A text's language is carried. A curated value is written stripped. A <code>uri</code> is written as <code>text</code>.</td></tr>
+<tr><td>7</td><td><strong>Writing.</strong> What remains is written under each of the node's names, numbered from 0, as served: nothing is trimmed and a U+001E stays (<code>dsp-incubator cpe/docs/adr/0015-incunabulas-store-is-built-from-the-port.md</code>, N2). A text's language is carried. A curated value is written stripped. A <code>uri</code> is written as <code>text</code>. An <code>integer</code> is written as <code>integer</code>, the number in <code>value_int</code>. A <code>list-node</code> is written as <code>list_value</code>, the node's id in <code>target_id</code>. A <code>text</code> with <code>richtext=#true</code> is written as <code>richtext</code>, converted now and not before: each of its lines a Markdown paragraph ("What the mapping derives"). Steps 1 to 6 read it as served, and a hook's texts on an overridden <code>richtext</code> property are converted when written too.</td></tr>
 </tbody></table>
 </div>
 <p>On a property the <code>hook</code> node lists under <code>overrides</code>, steps 5 and 6 run
@@ -6006,15 +6276,16 @@ A block with one says so, and lists everything the hook may read or change
 beyond the mapping's own result:</p>
 <div class="table-wrapper"><table><thead><tr><th>Child</th><th>What it permits</th></tr></thead><tbody>
 <tr><td><code>key "&lt;key&gt;" class="&lt;Class&gt;"</code></td><td>the hook reads the curated texts under the key on a resource of the class. Where the hook reads the stripped texts, the key is checked like every curated key: a text that holds an address or the sentinel refuses it (<code>http-in-value</code>, <code>missing-in-value</code>), once per resource. A resource on which the hook reads the key only as served, or not at all, is not refused for it. How many texts there may be is the hook's rule.</td></tr>
-<tr><td><code>provides "&lt;name&gt;" class="&lt;Class&gt;"</code></td><td>the hook writes the property, which no node of the class yields: texts, or nodes of a <code>list</code> the block declares (a node the list does not have is <code>unknown-list-node</code>).</td></tr>
-<tr><td><code>overrides "&lt;name&gt;" class="&lt;Class&gt;"</code></td><td>the hook sets the values of that <code>property</code> node, under each of the node's names. A value is of the kind the node writes: a text for a <code>text</code>, a <code>uri</code> and a <code>from="label"</code> node, a link to a resource of the <code>target</code> class, and for a <code>date</code> only a date the mapping gave.</td></tr>
+<tr><td><code>provides "&lt;name&gt;" class="&lt;Class&gt;"</code></td><td>the hook writes the property, which no node of the class yields: texts, its own composed ones among them, or nodes of a <code>list</code> the block declares (a node the list does not have is <code>unknown-list-node</code>). With <code>richtext=#true</code> its texts are written as <code>richtext</code>, converted as a <code>richtext</code> property's are.</td></tr>
+<tr><td><code>overrides "&lt;name&gt;" class="&lt;Class&gt;"</code></td><td>the hook sets the values of that <code>property</code> node, under each of the node's names. A value is of the kind the node writes: a text for a <code>text</code>, a <code>uri</code> and a <code>from="label"</code> node, a link to a resource of the <code>target</code> class, an integer for an <code>integer</code>, a node of the <code>list=</code> list, by its id, for a <code>list-node</code> and a <code>from="class"</code> node (exactly one, as for <code>from="label"</code>), and for a <code>date</code> only a date the mapping gave.</td></tr>
 <tr><td><code>drops class="&lt;Class&gt;"</code></td><td>the hook drops resources of the class.</td></tr>
 </tbody></table>
 </div>
 <p>The hook does not see the archive snapshot. It reads a resource as the
 mapping left it: its id, whether it is kept, the values of its <code>property</code>
 and <code>curated</code> nodes, and, where a step refused a property, why (a value of
-another kind, the count, or a value). Of the archive's own data it reads
+another kind, the count, or a value). The texts of a <code>richtext</code> property
+it reads as served, unconverted. Of the archive's own data it reads
 the resource's IRI, label and parents, and the values under the source of a
 declared <code>property</code>, as served. A read or a
 change the node does not declare is not made, and the build is refused
@@ -6042,7 +6313,9 @@ before the hook; another number is <code>value-count</code>) and
 then checked and thinned by value steps 5 and 6. A property that makes its
 class's id is checked where it is mapped, before the id is made, even when
 the hook may override it. A provided property has no node and so no check:
-what its texts may hold is the hook's rule.</p>
+what its texts may hold is the hook's rule. A text the hook writes, provided
+or set, may be one it composes rather than one it read; it is held as above
+either way.</p>
 <h3 id="other-rules"><a class="header" href="#other-rules">Other rules</a></h3>
 <p>The store builder's other rules. A name in backticks such as <code>page-parent</code>
 is the rule a refusal is reported under.</p>
@@ -6079,19 +6352,29 @@ and a second resource with it is <code>duplicate-slug</code>. The <code>from</co
 read, and the label checked for it, only when no curated value is served:
 a BorderStrip labelled <code>[missing]</code> whose slug is curated is accepted
 (Incunabula has one, <code>strip-38</code>). <code>from="label"</code> and <code>from="property"</code>:
-the slug of the text (<code>empty-id-slug</code> when nothing is left).
+the slug of the text (<code>empty-id-slug</code> when nothing is left); with
+<code>verbatim=#true</code>, the text less the whitespace around it (<code>empty-id-slug</code>
+when that is empty).
 <code>from="iri"</code>: the IRI's last part, as it is. <code>under-parent=#true</code>: the id
 is <code>&lt;parent id&gt;-&lt;slug&gt;</code>, and a repeat among one parent's members gets
 <code>-2</code>, <code>-3</code>, … in positional order. Ids are made over all members before
 any drop, so a dropped member leaves a later one with the same number
 its suffix. Two resources with one id are <code>duplicate-id</code>, a dropped
-resource among them. Whatever the policy, an id that is empty or holds a
-character outside <code>A-Z a-z 0-9 - . _ ~</code> is <code>id-not-url-safe</code>: the check
+resource among them. Whatever the policy, an id that is empty, holds a
+character outside <code>A-Z a-z 0-9 - . _ ~</code> or is dots only (<code>.</code>, <code>..</code>, …) is
+<code>id-not-url-safe</code>: the check
 runs once the ids are made, on every kept resource, every Image id (the
 stem of the file), and every annotation and annotation link that gets a
 row (the last part of its IRI). Ids that differ only in case are two ids.</li>
 <li><strong>Membership.</strong> <code>member-of</code> requires exactly one parent, of that class
-(<code>page-parent</code>), and a <code>seqnum</code> (<code>page-without-seqnum</code>).
+(<code>page-parent</code>; a resource of a class the block leaves out is of none),
+and a <code>seqnum</code> (<code>page-without-seqnum</code>). Under <code>via=</code> the parents are the
+resources of the parent class whose link under <code>via</code> points at the member,
+as the snapshot serves the links (membership is read before any value is
+mapped): none or several is <code>page-parent</code>, naming them, and <code>part_of</code> is
+not read, for the cover either. A parent refused for another reason is
+still the parent. A hook's <code>part_of</code> reads the archive's <code>part_of</code>, not
+such a parent.
 <code>compound_parts</code> lists a parent's kept members by (<code>seqnum</code>, IRI's last
 part), renumbered from 1. <code>seq</code> writes the <code>seqnum</code> as an integer
 property.</li>
@@ -6101,7 +6384,14 @@ resource that points here under two <code>via</code> properties counts twice. Bo
 are taken after the hook's drops: a dropped resource is no member, and
 its links are not counted.</li>
 <li><strong>Dates.</strong> A <code>date</code> is converted in its own calendar at the precision
-both bounds share (<code>mixed-date-precision</code>, <code>date-out-of-range</code>).
+both bounds share (<code>mixed-date-precision</code>, <code>date-out-of-range</code>). A date
+whose bounds have different precisions (a day to a year, say) is
+<code>mixed-date-precision</code> under <code>mixed-precision="refuse"</code>, the default.
+Under <code>mixed-precision="start"</code> it is written as the single date of its
+start bound: start and end are both the start's day at the start's
+precision, and the end is dropped. A date whose bounds share a precision
+is written as it is under either word, and <code>date-out-of-range</code> is
+checked on the bounds that are written.
 On a resource that has a value under the property, <code>display-key</code>
 requires one curated text under that key (<code>curated-count</code>),
 tagged with one of the site's languages
@@ -6110,22 +6400,51 @@ resource without one (a <code>date</code> whose <code>min</code> is 0) the key i
 text is required, and one that is curated is not written and not
 reported.</li>
 <li><strong>Links.</strong> A link is written with its target's id. A target of another
-class than <code>target</code> is <code>strip-link-target</code>. A target of the right class
+class than <code>target</code> is <code>strip-link-target</code>, and so is a resource of a
+class the block leaves out (<code>ignore-class</code>). A target of the right class
 that was refused gives no row and no refusal. A target of the right class
-that a hook dropped is <code>link-target-without-row</code>.</li>
+that a hook dropped is <code>link-target-without-row</code>. Links are written in the
+port's order, or, with <code>ordered=#true</code>, by the target's <code>seqnum</code> (a target
+without one after those with one), then by the target's id; the order is
+taken when the rows are written, so it holds for a hook's links too.</li>
+<li><strong>Member links.</strong> A <code>members</code> property links each kept resource of its
+class to every kept resource of the <code>from</code> class whose <code>part_of</code> names it,
+in positional order (<code>seqnum</code>, one without after those with one, then the
+IRI's last part), numbered from 0. It is taken after the hook's drops, and
+the hook does not see it. A resource without such a member gets no value.</li>
+<li><strong>List values.</strong> A <code>list-node</code> property writes, for each archive list
+node, the node of its <code>list=</code> that stands for it by its <code>iri</code>. One that
+no node of the list stands for is <code>unknown-list-node</code>, named by the
+archive node's IRI, and the property gives nothing: a project declares
+every archive node its resources use. An archive node a resource holds
+twice is written twice. A <code>from="class"</code> property writes one value, the
+node of its <code>list=</code> whose <code>iri</code> is the resource's archive class; a class
+no node stands for is <code>unknown-list-node</code>, named by the class's IRI.</li>
+<li><strong>Archive classes and flags.</strong> A resource whose archive class is a
+class's <code>iri</code> or one of its <code>also</code> is of that class. A <code>flag</code> writes
+<code>true</code> on each resource of the archive class it names, and nothing on the
+class's other resources.</li>
 <li><strong>Curated properties.</strong> <code>type="text"</code>: at most one text. <code>type="list"</code>:
 a list value; a text that is no node of the list is <code>unknown-list-node</code>.
 <code>type="per-language"</code>: one text in every site language or none
 (<code>curated-languages</code>), numbered in the site's order. <code>min=1</code> requires
-the value, counted after empty texts are left out (<code>curated-count</code>).</li>
-<li><strong>Images.</strong> Only a class with <code>image=#true</code> has Images: each of its
+the value, counted after empty texts are left out (<code>curated-count</code>).
+A resource of a class the block leaves out reads no key: a curated value
+on it is <code>curated-key-on-wrong-class</code>, or <code>unknown-curated-key</code> when no
+class reads the key.</li>
+<li><strong>Images.</strong> When the <code>images</code> node names a declared class, each kept
+resource of that class is an image: it keeps its own id and row, and its
+file is its representation; no Image row and no <code>image</code> link are written.
+Otherwise only a class with <code>image=#true</code> has Images: each of its
 kept resources gets the Image of its file (the id is the file's stem), and
-the resource's <code>image</code> property links to it. A class without it gets none,
-whatever files its resources have. The file must be a still image
-(<code>not-still-image</code>) with a stem (<code>empty-stem</code>), a name ending in <code>.jp2</code>
-(<code>not-jp2</code>) and a width and a height above zero (<code>zero-dimension</code>); a
+the resource's <code>image</code> property links to it. A class that is neither gets
+none, whatever files its resources have. The file must be a still image
+(<code>not-still-image</code>) with a stem (<code>empty-stem</code>), a name ending in <code>.jp2</code> or
+<code>.jpx</code>, the two JPEG 2000 names (<code>not-jp2</code>), and a width and a height above
+zero (<code>zero-dimension</code>); a
 resource whose file is refused is refused with it, before the ids of its
-parent's members are made. Two resources of one class with one file are
+parent's members are made. For an Image of a file, two resources of one
+class with one file are
 <code>shared-file</code>; a stem that is a resource's id, or the file of resources
 of two classes, is <code>image-id-taken</code>. Both checks run over the resources
 a hook drops too; a dropped resource gets no Image. The Image rows stand
@@ -6154,18 +6473,44 @@ keep to such a resource is <code>link-to-dropped-page</code>.</li>
 <code>&lt;name&gt;</code>). A <code>list-node "&lt;slug&gt;"</code> is the row <code>list_nodes</code> with id
 <code>&lt;name&gt;-&lt;slug&gt;</code>, no parent and its position as <code>seq</code>, and one
 <code>list_node_labels</code> row per language. Rows are written by id, labels by
-(node, language).</li>
-<li>An Image's <code>representations</code> row has <code>kind</code> <code>image</code>, <code>uri</code> the
+(node, language). A node's <code>iri</code> is not written: it only says which
+archive values the node stands for.</li>
+<li>A <code>richtext</code> row (a <code>text</code> property with <code>richtext=#true</code>, or a hook's
+text under a <code>provides</code> with it) holds the text as Markdown, one paragraph
+per line: the text is split at every <code>\n</code>, each line is stripped as
+Python's <code>str.strip()</code> does (which cuts the <code>\r</code> of a <code>\r\n</code> and any
+indentation, so no line becomes a code block), a line left empty is
+dropped, and the rest are joined by one blank line (<code>\n\n</code>). Nothing is
+escaped: Markdown syntax in the text is rendered as Markdown. Its
+language is carried in <code>value_lang</code>. A text that is all blank lines is
+written empty; only a hook can give one, since value step 6 leaves out a
+property's.</li>
+<li>An image's <code>representations</code> row has <code>kind</code> <code>image</code>, <code>uri</code> the
 <code>iiif-base</code>, the asset and <code>/full/max/0/default.jpg</code>, the file's width
-and height, <code>alt</code> NULL, <code>attribution</code> <code>&lt;authorship&gt; · &lt;license&gt;</code> (with
-U+00B7 between two spaces) and <code>seq</code> 0. Its two properties are named
-<code>authorship</code> and <code>license</code>; its owner's link is named <code>image</code>, <code>seq</code> 0.</li>
+and height, <code>alt</code> the label of the resource that is the image (NULL for an
+Image of a file), <code>attribution</code> <code>&lt;authorship&gt; · &lt;license&gt;</code> (with
+U+00B7 between two spaces) and <code>seq</code> 0. Its rights are texts:
+<code>authorship</code>, the authors its file names joined by <code>, </code>, else the block's
+<code>authorship</code>; <code>copyright</code>, the copyright holder its file names, only
+where it names one; and <code>license</code>, the block's. An Image of a file's
+owner links to it under <code>image</code>, <code>seq</code> 0.</li>
+<li>A <code>flag</code> is a <code>boolean</code> row, <code>value_int</code> 1, <code>seq</code> 0. A <code>from="class"</code>
+property is a <code>list_value</code> row, the node's id in <code>target_id</code>, <code>seq</code> 0.</li>
 </ul>
 <h3 id="what-the-block-leaves-out"><a class="header" href="#what-the-block-leaves-out">What the block leaves out</a></h3>
 <p>What the store builder does with what the block does not declare.</p>
 <ul>
-<li><strong>An undeclared class.</strong> A resource whose class the block does not
-declare is refused (<code>unmapped-class</code>).</li>
+<li><strong>An undeclared class.</strong> A resource whose class the block neither
+declares nor leaves out is refused (<code>unmapped-class</code>).</li>
+<li><strong>A class left out.</strong> A resource of a class an <code>ignore-class</code> names is
+not mapped: it gets no entry, no id (so it takes no place in the id
+space), no row and no refusal. What points at it is refused, as at any
+resource that is not of the class it must be: a link to it is
+<code>strip-link-target</code> (it is no resource of the link's <code>target</code>), a member
+whose parent it is is <code>page-parent</code>, and a curated value on it is
+<code>curated-key-on-wrong-class</code>, or <code>unknown-curated-key</code> when no class reads
+the key. An annotation or annotation link pointing at it is dropped
+without a refusal.</li>
 <li><strong>An undeclared property.</strong> A property the block does not declare on a
 class is dropped, and nothing reports it: a re-pin that brings a new
 property changes nothing in the store. Incunabula's tests list the ones
@@ -6183,7 +6528,9 @@ Nothing refuses two projects that declare one shortcode either.</li>
 <li><strong>No <code>member-of</code> anywhere:</strong> <code>compound_parts</code> is empty.</li>
 <li><strong>No <code>annotations</code>:</strong> the three annotation tables are empty, and a
 snapshot that serves an annotation is refused (<code>unmapped-class</code>), as is
-any resource whose class the block does not declare.</li>
+any resource whose class the block neither declares nor leaves out.</li>
+<li><strong>No <code>ignore-class</code>:</strong> every class the snapshot serves is a declared one,
+or its resources are refused (<code>unmapped-class</code>).</li>
 <li><code>resources</code> and <code>properties</code> are never empty. A table may be empty
 exactly when the block that feeds it is absent; an empty table whose
 block is present is refused.</li>
@@ -7686,7 +8033,7 @@ by <code>cpe_core::validate::load_remodel</code> (the entry meant for the store
 builder), never at the web binary's boot: the block is optional there.</li>
 <li><code>DuplicateRemodelEntry</code> — a node occurs more often than its count
 allows; an attribute is written twice on one node; a list name, a
-<code>list-node</code> slug within its list, a label language within a node, a
+<code>list-node</code> slug or <code>iri</code> within its list, a label language within a node, a
 class name or a class <code>iri</code> is declared twice; a <code>property</code> repeats an
 <code>iri</code> its class already has; a <code>property</code>, a <code>curated</code>, a
 <code>member-count</code>, an <code>incoming-count</code> or a <code>member-of</code> <code>seq=</code> takes a CPE
@@ -7697,16 +8044,20 @@ on one class; a <code>provides</code> of the <code>hook</code> node takes a name
 already has; two <code>drops</code> name one class; two <code>overrides</code> name one
 property; an <code>on</code> or
 <code>link-targets</code> names a class twice; two <code>via</code> nodes of one
-<code>incoming-count</code> name one property; a class has a second <code>id</code>,
-<code>member-of</code> or <code>cover</code>; the block has a second <code>hook</code>.</li>
-<li><code>ReservedRemodelName</code> — a <code>class</code> is named like the <code>images</code> block's
-<code>class=</code>; in a block with an <code>images</code> node, a property is named
-<code>image</code>.</li>
+<code>incoming-count</code> name one property; a <code>members</code> takes a CPE name its
+class already has; a class has a second <code>id</code>,
+<code>member-of</code> or <code>cover</code>; the block has a second <code>hook</code>; an
+<code>ignore-class</code> names an <code>iri</code> a <code>class</code> or an <code>also</code> declares or another
+<code>ignore-class</code> names; an <code>also</code> names an <code>iri</code> a <code>class</code> or another
+<code>also</code> declares; a <code>flag</code> takes a CPE name its class already has.</li>
+<li><code>ReservedRemodelName</code> — in a block whose <code>images</code> node names no declared
+class, a property is named <code>image</code>; on the class it names, a property is
+named <code>authorship</code>, <code>copyright</code> or <code>license</code>.</li>
 <li><code>UnknownRemodelAttribute</code> — an attribute outside those the node takes.</li>
 <li><code>UnknownRemodelType</code> — a <code>property</code> <code>type</code> that is neither supported nor
-one of the six unsupported words.</li>
-<li><code>UnsupportedRemodelType</code> — a <code>property</code> <code>type</code> of <code>integer</code>, <code>decimal</code>,
-<code>boolean</code>, <code>list-node</code>, <code>geometry</code> or <code>color</code>.</li>
+one of the four unsupported words.</li>
+<li><code>UnsupportedRemodelType</code> — a <code>property</code> <code>type</code> of <code>decimal</code>, <code>boolean</code>,
+<code>geometry</code> or <code>color</code>.</li>
 <li><code>InvalidRemodelValue</code> — a <code>shortcode</code> that is not four characters of
 <code>0-9A-F</code>, a <code>sentinel</code> that is empty or starts or ends with whitespace,
 or an <code>iiif-base</code> that is not
@@ -7714,12 +8065,12 @@ or an <code>iiif-base</code> that is not
 <code>link-targets</code> among them), slug, label, <code>iri</code>,
 <code>curated-key</code>, <code>display-key</code>, <code>target</code>, <code>key=</code>, <code>list=</code>, <code>authorship</code> or
 <code>license</code>; a positional argument beyond the one a node takes, or any on
-<code>remodel</code>, <code>hook</code>, <code>drops</code>, <code>images</code>, <code>annotations</code>, <code>id</code> or <code>cover</code>; an
+<code>remodel</code>, <code>hook</code>, <code>drops</code>, <code>ignore-class</code>, <code>also</code>, <code>images</code>, <code>annotations</code>, <code>id</code> or <code>cover</code>; an
 empty argument or <code>class=</code> of a <code>hook</code> child; a
 <code>property</code> <code>max</code>
 below its <code>min</code>, a <code>min</code> or <code>max</code> that is negative or above 4294967295,
 or a word outside the closed vocabulary of its <code>from</code>, <code>empty</code>,
-<code>sentinel</code> or <code>sentinel-within</code>; a
+<code>sentinel</code>, <code>sentinel-within</code> or <code>mixed-precision</code>; a
 <code>curated</code> <code>type</code> outside <code>text</code>, <code>list</code> and <code>per-language</code>, or a
 <code>curated</code> <code>min</code> other than 0 or 1; an <code>id</code> <code>from</code> outside <code>label</code>,
 <code>property</code> and <code>iri</code>; an empty <code>property=</code>, <code>seq=</code>, <code>of=</code>, <code>from=</code> of
@@ -7729,26 +8080,30 @@ language the site declares.</li>
 <li><code>UnknownRemodelReference</code> — a <code>list-node</code> label in a language the site
 does not declare, a class name in <code>annotations</code> that no <code>class</code>
 declares, a <code>property</code> <code>target</code> that names no <code>class</code>, or a <code>curated</code>
-<code>list=</code> that names no <code>list</code>; a <code>member-of</code> parent or an
+or <code>property</code> <code>list=</code> that names no <code>list</code>; a <code>member-of</code> parent or an
 <code>incoming-count</code> <code>from=</code> that names no <code>class</code>; a <code>member-count</code> <code>of=</code>
 that names no class that is <code>member-of</code> this one; an <code>id</code> <code>property=</code>
 that names no <code>text</code> property of its class with <code>max=1</code>; a <code>via</code> that
 names no property of the <code>from</code> class; a <code>class=</code> of a <code>hook</code> child that
 names no <code>class</code>, or an <code>overrides</code> that names no <code>property</code> node of
-its class.</li>
+its class; a <code>flag</code> <code>iri=</code> that is neither its class's <code>iri</code> nor one of
+its <code>also</code>; a <code>member-of</code> <code>via=</code> that names no property of the parent
+class; a <code>members</code> <code>from=</code> that names no <code>class</code>.</li>
 <li><code>ConflictingRemodelAttributes</code> — a <code>property</code> with both an <code>iri</code> and a
 <code>from</code>, or with neither; with an <code>iri</code> and no <code>type</code>; a <code>link</code> without
-a <code>target</code>; an attribute its form does not take (including a <code>type</code>
-beside <code>from="label"</code>); <code>exclude-label</code> beside <code>curated-key</code>;
+a <code>target</code>; a <code>list-node</code> or a <code>from="class"</code> without a <code>list</code>; an attribute its form does not take (including a <code>type</code>
+beside <code>from="label"</code> or <code>from="class"</code>); <code>exclude-label</code> or <code>richtext</code> beside <code>curated-key</code>;
 <code>sentinel</code> or <code>sentinel-within</code> in a block without a <code>sentinel</code> node. A
 <code>curated</code> with <code>list=</code> beside a <code>type</code> other than <code>list</code>, or with
 <code>type="list"</code> and no <code>list=</code>. An <code>id</code> with neither a <code>curated-key</code> nor
 a <code>from</code>; with <code>property</code> and no <code>from="property"</code>, or the reverse;
 with <code>under-parent</code> on a class without a <code>member-of</code>, or beside
-<code>curated-key</code>. A class <code>image</code> or a <code>cover</code> in a block without an
-<code>images</code> node; a <code>cover</code> on a class no class is <code>member-of</code>, or beside
-its class's <code>image</code>. A <code>via</code> that names a property that is no <code>link</code>,
-or a link whose <code>target</code> is another class. A <code>drops</code> of the <code>hook</code>
+<code>curated-key</code>; with <code>verbatim</code> and no <code>from="property"</code>. A class <code>image</code> or a <code>cover</code> in a block without an
+<code>images</code> node, or whose <code>images</code> node names a declared class; a <code>cover</code>
+on a class no class is <code>member-of</code>, or beside
+its class's <code>image</code>. A <code>via</code> of an <code>incoming-count</code>, or a <code>member-of</code>
+<code>via=</code>, that names a property that is no <code>link</code>, or a link whose
+<code>target</code> is another class. A <code>drops</code> of the <code>hook</code>
 node that names a class another class is <code>member-of</code>.</li>
 <li><code>RemodelMembershipCycle</code> — a <code>member-of</code> names its own class, or
 following the parents' own <code>member-of</code> nodes leads back to it; reported
@@ -7859,6 +8214,161 @@ config language doesn't have a grid or flex vocabulary.</li>
 }
 
 </style>
+<h1 id="cpe-component-library"><a class="header" href="#cpe-component-library">CPE Component Library</a></h1>
+<p>CPE's pages are built from its own component library, <code>cpe-components</code> in <code>areas/access/cpe/components/</code>: Maud
+functions that render what <code>cpe-core</code>'s IR describes, and the stylesheets their markup is written against. It is
+not Mosaic. Where it sits among CPE's crates is on <a href="cpe/./architecture.html">CPE Architecture</a>.</p>
+<h2 id="the-components"><a class="header" href="#the-components">The Components</a></h2>
+<p>The generic components are the modules of <code>component</code>: the editorial and narrative renderers (<code>editorial</code>,
+<code>narrative</code>, <code>markdown</code>), the resource list with its facet panel and search bar (<code>resource_list</code>, <code>facet_panel</code>,
+<code>search_bar</code>), the record with its media viewer (<code>resource_detail</code>, <code>media</code>), the compound viewer, which is the book
+reader, with its page picker (<code>compound_viewer</code>, <code>page_picker</code>), the annotation register (<code>annotation</code>), the crumb line
+and its data links (<code>breadcrumb</code>, <code>data_links</code>, <code>data_entries</code>), and the value and link renderers (<code>values</code>, <code>links</code>).
+Each takes the data <code>cpe-store</code> fetched for it and a <code>context::RenderContext</code>, reads nothing itself and renders
+synchronously. <code>component::dom</code> holds the DOM ids and DataStar expressions more than one component writes or reads.</p>
+<p>The strings of the interface itself, in each of CPE's languages, are <code>chrome::ChromeMsg</code>: an engine string that varies
+by language is added there, not as a local helper in a component. What a project's KDL declares (<code>chrome {}</code>,
+<code>labels {}</code>) is the project's.</p>
+<p>A component one project needs and no other lives under <code>component::project::&lt;project&gt;</code> and is found through a row of
+<code>PROJECT_RENDERERS</code>, keyed by project id and name. Its validation half is <code>cpe-core</code>'s
+<code>validate/project_components.rs</code>, which keeps the two tables in step. Incunabula's are <code>showcase</code> and <code>timeline</code>.</p>
+<p>No playground shows the components. Their markup is pinned by the crate's insta snapshots and <code>cpe-web</code>'s, and what a
+browser does with it, with and without JavaScript, by the Playwright suite in <code>areas/access/cpe/web-e2e-tests/</code>
+(<code>just test-e2e-cpe</code>; <code>just test-a11y-cpe</code> for axe alone).</p>
+<h2 id="the-stylesheets"><a class="header" href="#the-stylesheets">The Stylesheets</a></h2>
+<p>The seven stylesheets are plain CSS in <code>components/style/</code>, written by hand on custom properties, with no Tailwind
+and no build step. <code>cpe-server</code> compiles them into the binary and serves them under <code>_static/cpe/</code>; <code>cpe-web</code>'s
+<code>document_head</code> links them in this order:</p>
+<div class="table-wrapper"><table><thead><tr><th>File</th><th>What it holds</th></tr></thead><tbody>
+<tr><td><code>tokens.css</code></td><td>The design tokens: the primitive scales, the semantic roles the components use, and the few a project may set (accent, typeface) with the light and dark appearance</td></tr>
+<tr><td><code>shell.css</code></td><td>Base typography and the page shell: header, header menu, main, footer, the language switcher, the skip link</td></tr>
+<tr><td><code>editorial.css</code></td><td>The narrative pages and the overview</td></tr>
+<tr><td><code>record.css</code></td><td>The record, the compound viewer and its contents rail</td></tr>
+<tr><td><code>grid.css</code></td><td>The layout grid and the layout contract below</td></tr>
+<tr><td><code>media.css</code></td><td>The record viewer and the image strip, and <code>.pg</code>, the one-at-a-time pager</td></tr>
+<tr><td><code>incunabula.css</code></td><td>Incunabula's per-project components, one block each</td></tr>
+</tbody></table>
+</div>
+<p><code>grid.css</code> owns layout and alignment; the others keep typography and ornament. A stylesheet change is not caught by a
+snapshot: <code>cpe-web</code>'s tests read four of the files to hold a few breakpoints and class names to the Rust code, and the
+Playwright suite and a look in the browser cover the rest.</p>
+<h2 id="the-layout-contract"><a class="header" href="#the-layout-contract">The Layout Contract</a></h2>
+<p>The header, the crumb line, the page and the footers share one frame: <code>max-width: var(--shell-max)</code> (137.5rem, the
+gutters included), centred, with <code>padding-inline: var(--gutter)</code>. The frame fills the window up to 2200px, and no
+breakpoint changes it. Inside it, <code>.page</code> is a 12-column grid; a child that is not placed spans all twelve.</p>
+<ul>
+<li><strong>Every top-level component root carries <code>.page</code></strong>, on every branch, the empty and not-found ones included
+(<code>article.record.page</code>, <code>section.resource-list-section.page</code>, <code>article.compound-viewer.page</code>). A root without it
+is not centred and its content touches both edges of the window.</li>
+<li><strong>A single reading column adds <code>display: block</code></strong> to its <code>.page</code>, as <code>.editorial.page</code> and <code>.compound-viewer.page</code>
+do, and caps its text at <code>--read</code>.</li>
+<li><strong>A figure block carries no <code>.page</code></strong>: a component that renders only inside a narrative section (<code>div.cases</code>,
+<code>ul.editions</code>, <code>ul.strips</code>) is centred by that narrative's <code>article.editorial.page</code>. Its required <code>section=</code>
+(<code>require_section</code> in <code>cpe-core</code>'s <code>validate/showcase.rs</code>) keeps it out of an unslotted render.</li>
+<li><strong>A constrained dimension never grows in a narrower media query.</strong> A <code>max-width</code> or <code>max-height</code> holds or shrinks as
+the window narrows.</li>
+</ul>
+<p>The contents rail of the book reader (<code>.cv-toc</code> in <code>record.css</code>) is a grid of <code>minmax(12rem, 16rem) minmax(0, 1fr)</code>:
+<code>minmax(0, …)</code> lets the reader shrink below its widest content, so the page never scrolls sideways. At 860px and below
+it is one column, with the rail first in the markup and shown under the reader. When a rail follows a narrative intro, the
+intro starts at the frame's edge with the rail (<code>editorial.css</code>). <code>rail-layout.spec.ts</code> measures both at eight widths.</p>
+<h2 id="the-seam-to-mosaic"><a class="header" href="#the-seam-to-mosaic">The Seam to Mosaic</a></h2>
+<p>Mosaic (<code>mosaic-tiles</code>) is the design system DPE and the editor use. CPE does not use it: its editorial register is
+its own (ADR-0007). No CPE crate depends on a Mosaic crate, and no <code>modules/mosaic/</code> target grants a CPE package, so
+such an edge fails Bazel's analysis. A component CPE needs is written here, in <code>cpe-components</code>, even where a Mosaic
+tile looks close.</p>
+<h2 id="javascript"><a class="header" href="#javascript">JavaScript</a></h2>
+<p>CPE's pages work without JavaScript; with it, DataStar (<code>public/vendor/datastar.js</code>) adds the fragment swaps and the
+interactions. The rule for JavaScript in the Rust code:</p>
+<ul>
+<li><strong>No inline <code>&lt;script&gt;</code>, and no <code>ExecuteScript</code>.</strong> A page's behaviour is in <code>data-*</code> attributes and static files.</li>
+<li><strong>A short expression stays in its <code>data-*</code> attribute.</strong> A DataStar action (<code>@get</code>) is built by <code>shared-datastar</code>;
+<code>just check-datastar-attributes</code> fails on one spelled out in a template.</li>
+<li><strong>A long one goes to <code>public/cpe.js</code></strong>, CPE's own script, as a function on <code>window.cpe</code>. A function there sees
+neither DataStar's signals nor its actions: it takes <code>el</code> or <code>evt</code>, and the ids it needs, and returns values; the
+attribute keeps the signal writes and the action. Today it holds the annotation arrival (<code>cpe.arrival</code>), the page
+picker (<code>cpe.pickerToggle</code>, <code>cpe.pickerTarget</code>) and the reader's arrow keys (<code>cpe.pageKey</code>). Its header lists the
+classes and attributes it reads, which the Rust markup writes; <code>cpe_js_header_selectors_occur_in_a_reader_page</code> in
+<code>cpe-web</code> holds the list to a rendered reader page. <code>document_head</code> loads it with <code>defer</code> before
+DataStar's module script, so <code>window.cpe</code> exists when a <code>data-init</code> runs. Biome lints it (<code>just lint-e2e</code>).</li>
+<li><strong>The listed exceptions stay inline</strong>, short behaviour DataStar cannot express: the clipboard copy
+(<code>breadcrumb.rs</code>, <code>data_links.rs</code>), Escape, outside-click and focus-out on disclosures (<code>dom.rs</code>), clearing the
+search field (<code>search_bar.rs</code>, <code>facet_panel.rs</code>), the header menu and the crop-error marks (<code>web/src/page.rs</code>,
+<code>dom.rs</code>, <code>showcase.rs</code>), and the order control (<code>resource_list.rs</code>).</li>
+</ul>
+<p>Two places do not follow the rule yet: the viewer controls in <code>media.rs</code> call into the image viewer from their
+attributes, and <code>cpe-server</code>'s <code>router.rs</code> sends an <code>ExecuteScript</code> with the compound viewer's fragment, which waits
+for #582.</p>
+<p>Rendered Markdown, and nothing else, reaches the markup through <code>PreEscaped</code>. The number of call sites per file is pinned by
+<code>pre_escaped_call_sites_match_the_pinned_table</code> in <code>components/src/lib.rs</code>, so a new one is a reviewed change to
+that table.</p>
+<div style="break-before: page; page-break-before: always;"></div><style>
+.mdbook-alerts {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  border-left: 0.25em solid var(--mdbook-alerts-color);
+}
+
+.mdbook-alerts > *:first-child {
+  margin-top: 0;
+}
+
+.mdbook-alerts > *:last-child {
+  margin-bottom: 0;
+}
+
+.mdbook-alerts-title {
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  line-height: 1;
+  color: var(--mdbook-alerts-color);
+  text-transform: capitalize;
+}
+
+.mdbook-alerts-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  background-color: currentColor;
+  -webkit-mask: no-repeat center / 100%;
+  mask: no-repeat center / 100%;
+  -webkit-mask-image: var(--mdbook-alerts-icon);
+  mask-image: var(--mdbook-alerts-icon);
+}
+
+.mdbook-alerts-note {
+  --mdbook-alerts-color: rgb(9, 105, 218);
+  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-tip {
+  --mdbook-alerts-color: rgb(26, 127, 55);
+  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-important {
+  --mdbook-alerts-color: rgb(130, 80, 223);
+  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-warning {
+  --mdbook-alerts-color: rgb(154, 103, 0);
+  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-caution {
+  --mdbook-alerts-color: rgb(207, 34, 46);
+  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
+}
+
+</style>
 <h1 id="cpe-operations"><a class="header" href="#cpe-operations">CPE Operations</a></h1>
 <p>CPE has no image and no process of its own. The Access Area's binary, <code>access-server</code>, serves it beside DPE,
 and the image is the one <a href="cpe/../dpe/operations.html">DPE Operations</a> describes. This page holds what is specific
@@ -7877,7 +8387,8 @@ written to disk, and a restart leaves nothing behind.</li>
 <li><strong>Refresh</strong>: by a project's Ready token, with no restart (ADR-0012). <code>sync</code> polls its tokens every
 <code>SYNC_POLL_SECS</code> and announces a project whose token appeared, changed or was removed. On an announcement for
 a shortcode a project folder declares, CPE re-activates: it loads every project again, and serves the result
-only if every project it served before loads again, or is no longer in <code>sync</code> (its token removed). Each
+only if every project it served before loads again, or is no longer in <code>sync</code> (its token removed, after
+which it answers <code>404</code>; a project served before is then logged at warning level, <code>a served project is no longer in the archive projection; its prefix answers 404</code>, since a partial or stale mount looks the same). Each
 project's provenance is read from both ports before and after its store is built, and all four reads must be
 equal. Otherwise CPE keeps serving what it served, logs at error level which projects held the re-activation
 back (<code>CPE's re-activation is held back</code>), and tries once more after <code>RETRY_AFTER_POLLS</code> poll intervals (<code>access-server</code>);
@@ -7893,7 +8404,15 @@ port announces nothing (DEV-7938), and CPE re-activates every project instead of
 (DEV-7989).</li>
 <li><strong>Static files</strong>: CPE's stylesheets, scripts and logos are compiled into the binary and served at
 <code>/cpe/&lt;project id&gt;/_static/…</code>, and at <code>/cpe/_static/…</code> for the overview and CPE's not-found page; a
-project's own files at <code>/cpe/&lt;project id&gt;/_assets/…</code>.</li>
+project's own files at <code>/cpe/&lt;project id&gt;/_assets/…</code>. <code>cpe/cpe.js</code> is answered with
+<code>Cache-Control: no-cache</code> and an <code>ETag</code> from its bytes, so a browser revalidates it on every page load
+(a <code>304</code> while it is unchanged) and never pairs a deployment's HTML with another deployment's script. The
+other static files carry no <code>Cache-Control</code> and no validator; the browser's heuristics decide.</li>
+<li><strong>Response headers</strong>: every answer under <code>/cpe</code> carries <code>X-Content-Type-Options: nosniff</code> and
+<code>Content-Security-Policy: base-uri 'self'; object-src 'none'</code>, its 404 and 503 included
+(<a href="cpe/../dpe/operations.html#response-headers">DPE Operations</a>). An SVG, of <code>_static</code> or of a project's
+<code>_assets</code>, carries <code>Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox</code> instead,
+which keeps it usable as an image and lets no script in it run when it is opened at its own URL.</li>
 </ul>
 <h2 id="configuration"><a class="header" href="#configuration">Configuration</a></h2>
 <p>The five variables (<code>CPE_BASE</code>, <code>CPE_PROJECTS_DIR</code>, <code>CPE_PUBLIC_ORIGIN</code>, <code>SYNC_DATA_DIR</code>, <code>MEDIA_DATA_DIR</code>) are
@@ -7909,19 +8428,74 @@ carries <code>X-Robots-Tag: noindex, nofollow</code>, its pages and its not-foun
 otherwise served as before, to anyone with the link. The start log has three lines for it: the shortcodes
 read (<code>hidden projects: none</code>, or <code>hidden projects: &lt;list&gt;</code>), the hidden project ids (<code>hidden project ids</code>),
 and each listed shortcode that no project folder has (<code>a hidden shortcode names no project folder</code>), so a typo
-shows there.</p>
+shows there. A hidden project with no Ready token is not among the hidden project ids and carries no
+<code>X-Robots-Tag</code>: it answers <code>404</code> as any project with no Ready token does.</p>
+<h3 id="releasing-a-project-on-a-deployment"><a class="header" href="#releasing-a-project-on-a-deployment">Releasing a project on a deployment</a></h3>
+<p>A project is released on a deployment by adding its shortcode to that deployment's VRE bridge allowlist,
+<code>EDITOR_VRE_BRIDGE_ALLOWLIST</code>, in ops-deploy. The bridge then writes the project's data and Ready tokens to
+<code>SYNC_DATA_DIR</code> and <code>MEDIA_DATA_DIR</code>, <code>sync</code> announces the project, and CPE serves it without a restart. On a
+deployment that does not release it, a project whose folder is in the image has no Ready token: its paths
+answer CPE's not-found, <code>404</code>, as a path that names no project, the overview does not list it, and the log has
+<code>project is not in the archive projection; its prefix answers 404</code> at info level. Nothing in the
+project's files marks it released, and merging a project folder does not by itself serve it anywhere.</p>
 <p>The variable is read at start: hiding or un-hiding takes a restart or a redeploy. Search engines notice that a
 project was un-hidden only when they next crawl it, and an HTTP cache keeps a <code>noindex</code> response until it
 expires.</p>
+<h2 id="checking-the-projects-access-server-validate"><a class="header" href="#checking-the-projects-access-server-validate">Checking the projects: <code>access-server validate</code></a></h2>
+<p><code>access-server validate &lt;dpe_data_dir&gt;</code> checks DPE's data, then loads every CPE project once, as <code>serve</code> would,
+and serves nothing. It reads the same variables as <code>serve</code> (<code>CPE_PROJECTS_DIR</code>, <code>SYNC_DATA_DIR</code>,
+<code>MEDIA_DATA_DIR</code>, and their defaults, which fit a run from the repository root) and checks the projects whether
+or not <code>CPE_BASE</code> is set. It prints one paragraph per project folder:</p>
+<div class="table-wrapper"><table><thead><tr><th>Outcome</th><th>Printed</th><th>Fails the run</th></tr></thead><tbody>
+<tr><td>The project loads</td><td><code>served</code>, and each validation warning with its place in <code>config.kdl</code></td><td>no</td></tr>
+<tr><td>The project has no Ready token in <code>SYNC_DATA_DIR</code> (not released where the check runs)</td><td><code>warning: unknown here, so not checked</code>, with the reason</td><td>no</td></tr>
+<tr><td>The project does not load, for any reason in the table below that answers <code>503</code></td><td><code>FAILED</code>, with the report CPE logs</td><td>yes</td></tr>
+<tr><td>The folder's <code>SHORTCODE</code> is malformed, unreadable or a symlink, or its name is not a project id</td><td><code>FAILED</code>, with the reason</td><td>yes</td></tr>
+<tr><td>The folder has no <code>SHORTCODE</code></td><td>nothing: it is no project</td><td>no</td></tr>
+<tr><td>CPE's configuration is refused, or no folder has a <code>SHORTCODE</code></td><td><code>CPE: not checked</code>, with the reason</td><td>yes</td></tr>
+</tbody></table>
+</div>
+<p>Every project's paragraph is printed before the verb exits, so one run shows every failure. Folder names and
+report lines are printed with their control characters escaped. <code>serve</code> is not strict: there a project that
+fails takes only itself offline.</p>
+<p><code>--inputs &lt;dir&gt;</code> names a directory laid out as the VRE bridge ships a project's inputs
+(<code>&lt;shortcode&gt;/config.kdl</code>, <code>&lt;shortcode&gt;/curation.csv</code>, <code>&lt;shortcode&gt;/narrative/&lt;name&gt;</code>). For each project folder
+it adds a data-free check of what is shipped for its shortcode: the configuration parses, its <code>remodel</code> block
+loads and declares the folder's shortcode, its <code>site</code> block passes every check that needs neither archive data
+nor assets (the languages and <code>default-language</code> among them, with the diagnostics the full load gives), and each
+narrative file it names has its base file or its variant in the site's default language (<code>default-language</code>,
+else the first language). The check follows no symbolic link inside the inputs directory: a <code>narrative</code> that is
+not a real directory fails it, and a linked file counts as missing. A narrative file name the deposited files
+refuse at activation (characters outside <code>A-Za-z0-9._-</code>, a leading <code>.</code>, a path separator) fails it too. Whether
+the cover image is in the project's assets, the nav and <code>not-found</code> routes, pages and components are checked by
+the full load only: they need the project's assets or archive data.</p>
+<p>The data-free check's outcome is a line below the project's: <code>inputs: checked</code>, <code>inputs: none shipped</code>, or
+<code>inputs: FAILED</code> with the report, which fails the run. A project with neither stand-in data (unknown) nor shipped
+inputs passes with the note <code>neither stand-in data nor shipped inputs</code>. A directory given that is not there fails
+the run.</p>
+<p><code>--must-serve &lt;shortcode&gt;</code> (repeatable, or comma-separated) fails the run when that project is unknown, failed or
+declared by no folder, so a stand-in that went missing cannot pass as an unknown project. When the check fails as
+a whole (<code>CPE: not checked</code>), that error is the one cause printed.</p>
+<p><code>just validate-cpe</code> runs the verb from the repository root, as <code>just validate-data</code> does, against the committed
+stand-ins under <code>areas/access/{sync,media}/data</code> (<code>serve</code>'s defaults), with
+<code>--inputs areas/deposit/vre-bridge/inputs --must-serve 0803</code>. <code>test.yml</code>'s required job runs it after
+<code>just test</code>. A project with a committed stand-in gets the full check, and one with shipped inputs alone, as a new
+project has before its data is deposited, gets the data-free one. Run it after changing a project folder, its
+shipped inputs or its stand-in.</p>
+<p>The image carries CPE's project folders but no data of <code>sync</code>'s or <code>media</code>'s, so <code>validate</code> run in a container
+without <code>SYNC_DATA_DIR</code> and <code>MEDIA_DATA_DIR</code> pointing at mounted data fails every project, as <code>serve</code> would
+answer <code>503</code> for each.</p>
 <h2 id="start-up-and-what-cpe-answers-when-something-is-missing"><a class="header" href="#start-up-and-what-cpe-answers-when-something-is-missing">Start-up, and what CPE answers when something is missing</a></h2>
 <p>The port is bound first, and CPE's projects are loaded afterwards, in the background. Until they are, every
 path under <code>/cpe</code> answers <code>503</code> with <code>Retry-After: 30</code> and <code>Cache-Control: no-store</code>. That <code>503</code>, and the one
-a refused configuration answers, carries no <code>X-Robots-Tag</code>, since no project id is known yet. DPE and
-<code>/healthz</code> answer throughout. Nothing of CPE's stops the binary or delays its start.</p>
+a refused configuration answers, carries no <code>X-Robots-Tag</code>, since no project id is known yet. CPE's
+not-found, <code>404</code>, also carries <code>Cache-Control: no-store</code>, since the next re-activation may serve what it
+answers for. DPE and <code>/healthz</code> answer throughout. Nothing of CPE's stops the binary or delays its start.</p>
 <div class="table-wrapper"><table><thead><tr><th>Situation</th><th>Under <code>/cpe</code></th><th>Logged</th><th>DPE</th></tr></thead><tbody>
 <tr><td>Projects are still loading</td><td><code>503</code>, every path</td><td><code>CPE is mounted and activates in the background</code> (info)</td><td>serves</td></tr>
 <tr><td>A project is loaded</td><td>its pages, and its entry in the overview, unless it is a Hidden project</td><td><code>project loaded</code>, then <code>CPE's projects are loaded</code> with the counts (info)</td><td>serves</td></tr>
-<tr><td>A project's Ready token in <code>SYNC_DATA_DIR</code> is missing while its directory, or another project's, is there</td><td><code>503</code> on that project's paths; the overview does not list it</td><td><code>project is not in the archive projection; its prefix answers 503</code> (warning)</td><td>serves</td></tr>
+<tr><td>A project's Ready token in <code>SYNC_DATA_DIR</code> is missing while its directory, or another project's, is there: the project is not released on this deployment</td><td>CPE's not-found, <code>404</code>, on that project's paths, as for a path that names no project; the overview does not list it</td><td><code>project is not in the archive projection; its prefix answers 404</code>, with the shortcode (info)</td><td>serves</td></tr>
+<tr><td>A re-activation finds a project it served with no Ready token in <code>SYNC_DATA_DIR</code> while its directory, or another project's, is there</td><td>as for a project with no Ready token: CPE's not-found, <code>404</code></td><td><code>a served project is no longer in the archive projection; its prefix answers 404</code>, with the project id (warning), then <code>CPE re-activated</code></td><td>serves</td></tr>
 <tr><td>A re-activation is held back</td><td>what was served before</td><td><code>CPE's re-activation is held back</code>, with the project ids (error), after each project's own line</td><td>serves</td></tr>
 <tr><td><code>SYNC_DATA_DIR</code> is missing or holds no project directory; the project's Ready token is unreadable or a symlink; the generation the token names or its snapshot is missing, unreadable or a symlink; or the token names an interim format version <code>sync</code> does not read</td><td><code>503</code> on that project's paths; the overview does not list it</td><td><code>project does not load; its prefix answers 503</code>, with the reason (error); for a missing directory also <code>SYNC_DATA_DIR names no directory …</code> at start (warning)</td><td>serves</td></tr>
 <tr><td><code>MEDIA_DATA_DIR</code>, a project's Ready token in it, the generation the token names, or a file the project needs from it is missing, unreadable or not UTF-8</td><td><code>503</code> on that project's paths; the overview does not list it</td><td><code>project does not load; its prefix answers 503</code>, with the reason (error); for a missing directory also <code>MEDIA_DATA_DIR names no directory …</code> at start (warning)</td><td>serves</td></tr>
@@ -7939,7 +8513,7 @@ a refused configuration answers, carries no <code>X-Robots-Tag</code>, since no 
 </tbody></table>
 </div>
 <p><code>/healthz</code> says nothing about CPE. Whether Incunabula is served is read from the log line
-<code>CPE's projects are loaded</code> (<code>served</code>, <code>unavailable</code>) or from the status of <code>/cpe/incunabula/</code>.</p>
+<code>CPE's projects are loaded</code> (<code>served</code>, <code>unavailable</code>, <code>unknown</code>) or from the status of <code>/cpe/incunabula/</code>.</p>
 <p>A CPE request is traced by the binary's layers, under DPE's telemetry identity, with a span named by CPE's
 route (<code>GET /cpe/incunabula/books/{id}</code>).</p>
 <h2 id="measurements"><a class="header" href="#measurements">Measurements</a></h2>
@@ -8012,8 +8586,10 @@ client, and by eight clients at once, each its own process, 25 rounds over the l
 CPE's pages slow every answer of the binary, DPE's included; CPE has no rate limit.</p>
 <p>Incunabula has no search bar. A project with one has a request these figures do not cover.</p>
 <h2 id="tests-that-start-the-binary"><a class="header" href="#tests-that-start-the-binary">Tests that start the binary</a></h2>
-<p>DPE's Playwright suites (end-to-end and accessibility) start <code>access-server</code> without <code>CPE_BASE</code>, so CPE is
-not mounted in them. <code>just run</code> and <code>just dev</code> set <code>CPE_BASE=/cpe</code>.</p>
+<p>DPE's Playwright suite starts <code>access-server</code> without <code>CPE_BASE</code>, so CPE is not mounted in it. CPE's suite
+(<code>areas/access/cpe/web-e2e-tests</code>, <code>just test-e2e-cpe</code>) sets <code>CPE_BASE=/cpe</code> and <code>DPE_SITE_ADDR=127.0.0.1:4102</code>
+and nothing else, so the binary serves the committed data of project 0803 from the repository root; it waits for
+<code>/cpe/incunabula/</code> to answer, not for <code>/healthz</code>. <code>just run</code> and <code>just dev</code> set <code>CPE_BASE=/cpe</code>.</p>
 <div style="break-before: page; page-break-before: always;"></div><style>
 .mdbook-alerts {
   padding: 8px 16px;
@@ -8166,7 +8742,7 @@ not mounted in them. <code>just run</code> and <code>just dev</code> set <code>C
 <p>Two SQLite databases on a volume, <code>identity.sqlite</code> and <code>editor.sqlite</code>, <code>rusqlite</code> bundled into the static binary. <code>identity-core</code> and <code>editor-core</code> own the records and one repository trait per aggregate; <code>identity-store</code> implements identity's four and <code>editor-store</code> the editor's five, so handlers depend on the ports and not on the driver. The editor's account columns are plain text, not foreign keys, because they point into the other database. Each store has its own pool and migration. A writer pool of exactly one connection and a reader pool of several make the single-writer rule structural, per database: readers are <code>query_only</code>, and the only write path opens <code>BEGIN IMMEDIATE</code>. Every multi-table transition is one repository method in one transaction. Nothing in either database is irreplaceable (<a href="editor/./persistence.html">Persistence</a>, <a href="editor/./operations.html#backups">Operations</a>).</p>
 <h2 id="rendering-and-requests-in-one-paragraph"><a class="header" href="#rendering-and-requests-in-one-paragraph">Rendering and requests, in one paragraph</a></h2>
 <p>Server-rendered HTML with Maud, served by Axum, Datastar for enhancement on top of forms that work without it (ADR-0004). Paths are root-mounted on the editor's own hostname. Every write shares its URL with the <code>GET</code> that renders its form and answers two ways, a redirect on the plain path and the changed region as <code>text/html</code> on the enhanced one. Three layers wrap the app: the security headers outermost, then CSRF, then OTel, with a request body limit on the traced routes, and <code>/healthz</code> and the telemetry beacon are declared after the OTel layers on purpose, so they stay untraced (<a href="editor/./routing.html">Routing</a>, <a href="editor/./rendering.html">Rendering</a>, <a href="editor/./observability.html">Observability</a>).</p>
-<h2 id="decisions"><a class="header" href="#decisions">Decisions</a></h2>
+<h2 id="decisions-1"><a class="header" href="#decisions-1">Decisions</a></h2>
 <ul>
 <li>Platform: the areas and the origin split (ADR-0002), one modulith per area with capabilities behind consumer-defined ports (ADR-0003: authentication ports, the area shell, the crate-graph gate and what a composition root depends on), hypermedia surfaces (ADR-0004), where decision records live (ADR-0006).</li>
 <li>The editor's own: git as the source of truth (<code>areas/deposit/ADR-0001</code>), the draft as the project's JSON members (<code>areas/deposit/ADR-0002</code>), Online derived at startup (<code>areas/deposit/ADR-0003</code>), and the shape of the area (<code>areas/deposit/ADR-0004</code>: <code>identity-ports</code>, the session deadline in <code>Actor</code>, the web facades and the shell's sign-in link).</li>
@@ -11616,7 +12192,7 @@ This helps to ensure that the code is testable and meets the requirements.</p>
 <li><code>dpe-core</code> and <code>shared-metadata</code> have no framework dependencies (no axum, no maud)</li>
 <li><code>shared-metadata</code> takes no dependency on a service crate, and no path into a service's data directory. Both halves fail the build, so this is a spot-check rather than a hand-verification: a service dependency is a dependency cycle, and a hardcoded path is caught by <code>just check-shared-paths</code> (<code>.github/scripts/check-shared-paths.sh</code>)</li>
 <li>Validate command covers all data file types (DPE)</li>
-<li>E2E test directory naming: <code>web-e2e-tests/</code> for DPE, <code>playground-e2e-tests/</code> for Mosaic</li>
+<li>E2E test directory naming: <code>web-e2e-tests/</code> for DPE, the editor and CPE, <code>playground-e2e-tests/</code> for Mosaic</li>
 </ul>
 <p><strong>CLI</strong></p>
 <ul>

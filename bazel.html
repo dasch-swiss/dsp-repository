@@ -243,7 +243,7 @@
 
 </style>
 <h1 id="building-with-bazel"><a class="header" href="#building-with-bazel">Building with Bazel</a></h1>
-<p>Bazel builds and tests every crate, the stylesheets, the fuzz targets and the images (ADR-0001). Every <code>just</code> recipe and every CI job uses it: <code>check</code> runs <code>just check</code>, which ends with clippy over every target, and <code>test / ubuntu / stable</code> runs <code>just test</code>, then <code>just image-smoke</code>.</p>
+<p>Bazel builds and tests every crate, the stylesheets, the fuzz targets and the images (ADR-0001). Every <code>just</code> recipe and every CI job uses it: <code>check</code> runs <code>just check</code>, which ends with clippy over every target, and <code>test / ubuntu / stable</code> runs <code>just test</code>, then <code>just validate-cpe</code> and <code>just image-smoke</code>.</p>
 <p>The pins are those of Sipi: Bazel in <code>.bazelversion</code>, the rulesets and the Rust version in <code>MODULE.bazel</code>. The C and C++ toolchain is hermetic (<code>llvm</code>, zero-sysroot): it fetches the macOS SDK itself and builds the Linux libc runtimes from source, so no Xcode and no host compiler is used for compiling.</p>
 <h2 id="dsp-clis-cargo-manifest"><a class="header" href="#dsp-clis-cargo-manifest">dsp-cli's Cargo manifest</a></h2>
 <p><code>dsp-cli</code> publishes to crates.io, so <code>dsp-cli/Cargo.toml</code> and <code>dsp-cli/Cargo.lock</code> stay: a standalone manifest, the only one in the tree. Bazel does not read them. Its dependency list therefore exists twice, and a change to it is made on both sides:</p>
@@ -259,7 +259,7 @@ The job runs only when a push or PR changes <code>dsp-cli/</code>, <code>rust-to
 <tr><td><code>just test</code></td><td><code>bazel test //...</code>, then the gate scripts' tests</td></tr>
 <tr><td><code>just check</code></td><td>the gate scripts, <code>just</code>, <code>maudfmt</code> and pinned nightly <code>rustfmt</code> formatting, and clippy over every target, tests and the <code>manual</code> dsp-cli live targets included, with <code>-Dwarnings</code></td></tr>
 <tr><td><code>just fmt</code></td><td><code>maudfmt</code>, then the pinned nightly <code>rustfmt</code> (<code>$RUSTFMT</code>, else rustup's), edition 2024 for dsp-cli and 2021 for the rest</td></tr>
-<tr><td><code>just run</code>, <code>just validate-data</code>, <code>just dsp-cli-run</code></td><td><code>bazel run --run_in_cwd</code>, so the binary runs from the repository root</td></tr>
+<tr><td><code>just run</code>, <code>just validate-data</code>, <code>just validate-cpe</code>, <code>just dsp-cli-run</code></td><td><code>bazel run --run_in_cwd</code>, so the binary runs from the repository root</td></tr>
 <tr><td><code>just css</code>, <code>css-release</code>, <code>css-editor</code>, <code>css-editor-release</code>, <code>css-mosaic</code></td><td>builds a stylesheet target and copies it into the application's <code>public/assets/</code></td></tr>
 <tr><td><code>just dev</code>, <code>dev-otel</code>, <code>dev-editor</code>, <code>dev-editor-otel</code>, <code>watch-mosaic-playground</code></td><td>Tailwind <code>--watch</code> with the Bazel-pinned CLI, and bacon restarting the server's binary</td></tr>
 <tr><td><code>just repin [crate]</code></td><td>re-resolves the crate universe and refreshes <code>Cargo.Bazel.lock</code> and <code>MODULE.bazel.lock</code></td></tr>
@@ -273,6 +273,7 @@ The job runs only when a push or PR changes <code>dsp-cli/</code>, <code>rust-to
 <tr><td><code>just image-smoke</code></td><td>loads the three images and the DPE preview's, starts each, and expects 200 from <code>/healthz</code> (the playground: <code>/</code>; the preview: <code>/cpe/incunabula</code>) and exit 0 from the <code>healthcheck</code> subcommand</td></tr>
 <tr><td><code>just build-fuzz</code></td><td>the libFuzzer binaries of the DPE fuzz targets, <code>--config=fuzz</code></td></tr>
 <tr><td><code>just test-a11y-dpe</code>, <code>test-e2e-editor</code>, <code>test-a11y-editor</code></td><td>builds the server with <code>--config=release</code> for this machine and the release stylesheet, then runs the Playwright suite with the binary's path in <code>ACCESS_SERVER_BIN</code> or <code>DEPOSIT_SERVER_BIN</code></td></tr>
+<tr><td><code>just test-e2e-cpe</code>, <code>test-a11y-cpe</code></td><td>builds <code>access-server</code> with <code>--config=release</code> for this machine, then runs CPE's Playwright suite with the binary's path in <code>ACCESS_SERVER_BIN</code>; no stylesheet build, since CPE's stylesheets are compiled into the binary</td></tr>
 <tr><td><code>just clean</code></td><td><code>bazel clean</code></td></tr>
 </tbody></table>
 </div>

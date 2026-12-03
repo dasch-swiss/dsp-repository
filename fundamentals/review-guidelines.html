@@ -264,7 +264,7 @@
 <li><code>dpe-core</code> and <code>shared-metadata</code> have no framework dependencies (no axum, no maud)</li>
 <li><code>shared-metadata</code> takes no dependency on a service crate, and no path into a service's data directory. Both halves fail the build, so this is a spot-check rather than a hand-verification: a service dependency is a dependency cycle, and a hardcoded path is caught by <code>just check-shared-paths</code> (<code>.github/scripts/check-shared-paths.sh</code>)</li>
 <li>Validate command covers all data file types (DPE)</li>
-<li>E2E test directory naming: <code>web-e2e-tests/</code> for DPE, <code>playground-e2e-tests/</code> for Mosaic</li>
+<li>E2E test directory naming: <code>web-e2e-tests/</code> for DPE, the editor and CPE, <code>playground-e2e-tests/</code> for Mosaic</li>
 </ul>
 <p><strong>CLI</strong></p>
 <ul>

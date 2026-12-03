@@ -68,9 +68,9 @@ operator's refresh, a second process in the same container whose memory adds to 
 provisional. To raise them, set `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES` (and `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES`
 with it) in the deployment's environment, and only together with the container's memory limit (6 times the
 unpacked cap, plus what the server needs) and with room in `WORK_DIR` for the zip and its extracted entries at
-once. A project over a cap fails with reason `dump`; `vre_bridge.refresh.size` with `kind=dump` shows how close
-each project is to `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES`, and with `kind=unpacked` how close it is to
-`EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES`. A dump over the unpacked cap fails before anything is extracted when its
+once. A project over a cap fails with reason `dump`; the `refresh ended` line's `dump_bytes` shows how close each
+project is to `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES`, and its `unpacked_bytes` how close it is to
+`EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES` (both on the dashboard below). A dump over the unpacked cap fails before anything is extracted when its
 entries declare their sizes, and its error line names the declared total.
 
 ## Layout
@@ -161,8 +161,6 @@ Exported with `deposit-server`'s other metrics over OTLP (`OTEL_EXPORTER_OTLP_EN
 | Instrument | Kind | Attributes | Meaning |
 |---|---|---|---|
 | `vre_bridge.refresh.outcomes` | counter | `project`, `server`, `outcome` | One per ended refresh, one per withdrawn project (`outcome=removed`, `server=(none)`), and one per failed removal (`outcome=failed`, `server=(none)`; `project=(none)` when the locations could not be listed). |
-| `vre_bridge.refresh.duration` | histogram, `s` | `project`, `server`, `outcome` | How long a refresh took; a busy project's from its first try. Not recorded for a withdrawal; `0` for a failed removal. |
-| `vre_bridge.refresh.size` | histogram, `By` | `project`, `kind` (`dump`, `unpacked`, `snapshot`, `media`) | What a refreshed project's refresh handled. |
 | `vre_bridge.active` | gauge | none | `1` when the bridge is active, `0` when it is not configured or its configuration is invalid. |
 | `vre_bridge.project.online` | gauge | `project` | `1` when an allowlisted project has a current generation online, `0` when it has no valid pair of tokens. |
 | `vre_bridge.project.last_check` | gauge, `s` | `project` | When the project was last checked: the end of its last `refreshed` or `unchanged` refresh, in seconds since the epoch. |
@@ -173,8 +171,11 @@ The Grafana dashboard **VRE Bridge** (folder VRE Bridge, `grafana-dashboards/vre
 shows these metrics and the `refresh ended` lines per environment; its README explains its queries.
 
 Prometheus shows an instrument's name with underscores for the dots and the unit as a suffix:
-`vre_bridge_refresh_duration_seconds`, `vre_bridge_project_last_check_seconds`,
-`vre_bridge_project_online_size_bytes`, `vre_bridge_project_online`.
+`vre_bridge_project_last_check_seconds`, `vre_bridge_project_online_size_bytes`, `vre_bridge_project_online`.
+
+A refresh's duration and sizes are not metrics: each project has about one refresh a night, too few for a
+histogram's buckets to pay for their series. They are in its `refresh ended` line (`duration_secs`, `dump_bytes`,
+`unpacked_bytes`, `snapshot_bytes`, `media_bytes`), which the dashboard reads from Loki.
 
 The project gauges are set at start and before each nightly run, from what recovery reads on disk, and moved on by
 each refresh. A project reported offline (allowlisted, without a valid pair of tokens) shows `online=0` and no other

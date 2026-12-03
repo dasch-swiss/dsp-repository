@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Utc};
-use opentelemetry::metrics::{Counter, Histogram, Meter};
+use opentelemetry::metrics::{Counter, Meter};
 use opentelemetry::KeyValue;
 use vre_bridge_core::{Outcome, ServerId};
 use vre_bridge_store::{Online, OnlineSizes};
@@ -18,24 +18,6 @@ pub const METER_SCOPE: &str = "vre_bridge";
 /// The `server` attribute of a removal, whose allowlist entry is gone: not a server id
 /// (`[a-z0-9-]{1,32}`), so it names no configured server.
 pub(crate) const NO_SERVER: &str = "(none)";
-
-/// Upper bucket bounds of `vre_bridge.refresh.duration`, in seconds: a second to two hours.
-const DURATION_BOUNDS: [f64; 12] = [
-    1.0, 5.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1200.0, 1800.0, 3600.0, 7200.0,
-];
-
-/// Upper bucket bounds of `vre_bridge.refresh.size`, in bytes: 1 MiB to 64 GiB, by fours.
-const SIZE_BOUNDS: [f64; 9] = [
-    1_048_576.0,
-    4_194_304.0,
-    16_777_216.0,
-    67_108_864.0,
-    268_435_456.0,
-    1_073_741_824.0,
-    4_294_967_296.0,
-    17_179_869_184.0,
-    68_719_476_736.0,
-];
 
 /// One ended refresh, or one removal. A busy dump slot is no outcome; only giving up on it is
 /// reported, as a failure.
@@ -107,18 +89,15 @@ impl Report for LogReport {
 }
 
 /// The outcome line, as [`LogReport`] writes it, and the metrics: the counter
-/// `vre_bridge.refresh.outcomes` and the histogram `vre_bridge.refresh.duration` by `project`,
-/// `server` and `outcome` (a removal counts with `server` [`NO_SERVER`] and has no duration), and
-/// for a refreshed project the histogram `vre_bridge.refresh.size` by `project` and `kind`
-/// (`dump`, `unpacked`, `snapshot`, `media`).
+/// `vre_bridge.refresh.outcomes` by `project`, `server` and `outcome` (a removal counts with
+/// `server` [`NO_SERVER`]). A refresh's duration and sizes are in its outcome line alone: about
+/// one refresh per project a night is too few for a histogram's buckets to pay for their series.
 ///
 /// It also holds what each project has online, fed by [`Report::online`] and the refresh reports,
 /// for the observable gauges `vre_bridge.project.online`, `.last_check`, `.last_write` and
 /// `.online_size`, whose callbacks read that map alone and never the file system.
 pub(crate) struct OtelReport {
     outcomes: Counter<u64>,
-    duration: Histogram<f64>,
-    size: Histogram<u64>,
     projects: Projects,
 }
 
@@ -252,18 +231,6 @@ impl OtelReport {
                 .u64_counter("vre_bridge.refresh.outcomes")
                 .with_description("Refreshes ended, and projects withdrawn, by outcome")
                 .build(),
-            duration: meter
-                .f64_histogram("vre_bridge.refresh.duration")
-                .with_description("How long a refresh took, from its start or first try to its end")
-                .with_unit("s")
-                .with_boundaries(DURATION_BOUNDS.to_vec())
-                .build(),
-            size: meter
-                .u64_histogram("vre_bridge.refresh.size")
-                .with_description("What a successful refresh handled: the dump, its unpacked entries, the snapshot, the media generation")
-                .with_unit("By")
-                .with_boundaries(SIZE_BOUNDS.to_vec())
-                .build(),
         }
     }
 }
@@ -271,27 +238,13 @@ impl OtelReport {
 impl Report for OtelReport {
     fn refresh(&self, r: &RefreshReport) {
         LogReport.refresh(r);
-        let project = KeyValue::new("project", r.project.clone());
         let server = r.server.as_ref().map_or(NO_SERVER, ServerId::as_str).to_owned();
         let attributes = [
-            project.clone(),
+            KeyValue::new("project", r.project.clone()),
             KeyValue::new("server", server),
             KeyValue::new("outcome", r.outcome.as_str()),
         ];
         self.outcomes.add(1, &attributes);
-        if r.outcome != Outcome::Removed {
-            self.duration.record(r.duration.as_secs_f64(), &attributes);
-        }
-        if let Some(sizes) = r.sizes {
-            for (kind, bytes) in [
-                ("dump", sizes.dump),
-                ("unpacked", sizes.unpacked),
-                ("snapshot", sizes.snapshot),
-                ("media", sizes.media),
-            ] {
-                self.size.record(bytes, &[project.clone(), KeyValue::new("kind", kind)]);
-            }
-        }
         self.track_refresh(r);
     }
 

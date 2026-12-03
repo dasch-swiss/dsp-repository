@@ -1,17 +1,16 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 /**
- * An address for a throwaway depositor, unique per pass and per retry.
+ * An address for a throwaway depositor, unique per retry.
  *
  * A sign-in, a sign-out or a wrong code spends a budget (the per-address daily
- * send cap, the account lockout) that lives as long as the server, which both
- * passes and every retry share. An account of its own per attempt keeps one
- * attempt's spending from refusing the next. Never use `DEPOSITOR_EMAIL` or
+ * send cap, the account lockout) that lives as long as the server, which every
+ * retry shares. An account of its own per attempt keeps one attempt's spending
+ * from refusing the next. Never use `DEPOSITOR_EMAIL` or
  * `RDU_EMAIL` for such a test.
  */
 export function throwawayEmail(purpose: string): string {
-  const { project, retry } = test.info();
-  return `${purpose}-${project.name}-r${retry}@example.test`;
+  return `${purpose}-r${test.info().retry}@example.test`;
 }
 
 /**

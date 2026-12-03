@@ -39,11 +39,6 @@ async function saveFromBelowTheFold(page: Page): Promise<void> {
 test("the notice from a below-the-fold save stays inside the viewport", async ({
   page,
 }) => {
-  test.skip(
-    test.info().project.name !== "chromium-js",
-    "there is no notice to measure without JS",
-  );
-
   // The notice region is `sticky top-0`. A `sticky` element whose every offset
   // resolves to `auto` is inert and scrolls away with the page — which is what
   // an absent `top-0` in the built stylesheet produces.
@@ -86,26 +81,6 @@ test("the notice from a below-the-fold save stays inside the viewport", async ({
     inset,
     "the notice is sticky with no resolved top offset, so it is inert and will scroll away",
   ).not.toMatchObject({ position: "sticky", top: "auto" });
-});
-
-test("a save without JavaScript reports that it happened", async ({ page }) => {
-  test.skip(
-    test.info().project.name !== "chromium-nojs",
-    "covered above with JavaScript on",
-  );
-
-  await saveFromBelowTheFold(page);
-
-  const notice = noticeOf(page);
-  await expect(notice).toBeAttached();
-  await expect
-    .poll(async () => ((await notice.textContent()) ?? "").trim().length > 0, {
-      message: "the no-JavaScript save path renders no confirmation notice",
-    })
-    .toBe(true);
-
-  // Also in the title: a live region filled at page load is not reliably announced.
-  await expect(page).toHaveTitle(/^Draft saved — /);
 });
 
 // SC 1.4.10 Reflow: 320px is 400% zoom on a 1280px desktop. axe does not test it.
@@ -203,11 +178,6 @@ test.describe("a refused submit", () => {
     test(`does not cover a field focused afterwards at ${width}px wide`, async ({
       page,
     }) => {
-      test.skip(
-        test.info().project.name !== "chromium-js",
-        "the status region is only patched in place with JS",
-      );
-
       await page.setViewportSize({ width, height: 800 });
 
       // A malformed link in another section is what the refusal is about; a re-run

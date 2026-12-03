@@ -7,8 +7,7 @@ const FORBIDDEN = ["export", "json", "transfer", "commit", "pull request"];
  * The page's visible text, which is what the vocabulary rule bounds.
  *
  * `innerText` rather than `textContent`: it is the rendered text, so it omits
- * `<script>` bodies and anything hidden. With JavaScript disabled it still
- * works — the property is computed by the browser's layout, not by scripts.
+ * `<script>` bodies and anything hidden.
  */
 export async function visibleText(page: Page) {
   return (await page.locator("body").innerText()).toLowerCase();

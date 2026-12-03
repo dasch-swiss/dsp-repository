@@ -10,13 +10,6 @@ import {
 
 test.use({ storageState: DEPOSITOR_STATE });
 
-test.beforeEach(() => {
-  test.skip(
-    test.info().project.name !== "chromium-js",
-    "the Canton select is hidden by Datastar alone; without JavaScript it is always shown",
-  );
-});
-
 const CONTRIBUTORS = `/projects/${PICKER_SHORTCODE}/sections/contributors`;
 
 test("Canton follows the Country select: hidden for Germany, shown for Switzerland", async ({
@@ -31,9 +24,7 @@ test("Canton follows the Country select: hidden for Germany, shown for Switzerla
   );
   await expect(option.first()).toBeVisible();
   await option.first().click();
-  await expect
-    .poll(() => cards(page, "attributions").count())
-    .toBe(before + 1);
+  await expect.poll(() => cards(page, "attributions").count()).toBe(before + 1);
 
   await cards(page, "attributions")
     .last()

@@ -1,12 +1,10 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * The fields of the contributors section that list agents. Each is a list of
  * cards with one search under it that appends a card; neither has an Add button.
  */
 export type AgentField = "attributions" | "contactPoint";
-
-export const isJs = () => test.info().project.name === "chromium-js";
 
 /** The cards of one list. The append search sits outside the fieldset. */
 export const cards = (page: Page, field: string): Locator =>
@@ -49,10 +47,9 @@ export const optionId = async (option: Locator): Promise<string> => {
 };
 
 /**
- * Types `query` into the append search of `field`, and without JavaScript
- * presses the Search button next to the box; with it, the results arrive as the
- * box is typed in. Does not wait for the results: the caller's next locator
- * does. Use `searchToAppend` unless the query is meant to match nothing.
+ * Types `query` into the append search of `field`; the results arrive as the box
+ * is typed in. Does not wait for the results: the caller's next locator does.
+ * Use `searchToAppend` unless the query is meant to match nothing.
  */
 export async function searchAppendBox(
   page: Page,
@@ -60,14 +57,6 @@ export async function searchAppendBox(
   query: string,
 ): Promise<void> {
   await appendBox(page, field).fill(query);
-  if (!isJs()) {
-    await page
-      .locator("div.combobox")
-      .filter({ has: appendBox(page, field) })
-      .locator('button[name="intent"][value="find-agent"]')
-      .click();
-    await page.waitForLoadState("domcontentloaded");
-  }
 }
 
 /** Searches the append box of `field` for `query` and waits for its options. */
@@ -112,10 +101,7 @@ export async function trimCards(
 ): Promise<void> {
   let present = await cards(page, field).count();
   while (present > count) {
-    await cards(page, field)
-      .last()
-      .locator("button.repeatable-remove")
-      .click();
+    await cards(page, field).last().locator("button.repeatable-remove").click();
     await expect.poll(() => cards(page, field).count()).toBe(present - 1);
     present -= 1;
   }
@@ -130,30 +116,23 @@ export async function openRoles(card: Locator): Promise<void> {
 }
 
 /**
- * Runs `edit`, then waits for the save it leads to. With JavaScript the edit's
- * change event autosaves and the response is awaited; without, "Save draft" is
- * pressed.
+ * Runs `edit`, then waits for the autosave it leads to: Tab fires the change
+ * event, and the section's response is awaited.
  */
 export async function saveAfter(
   page: Page,
   edit: () => Promise<void>,
 ): Promise<void> {
-  if (isJs()) {
-    const saved = page.waitForResponse((r) => r.request().method() === "POST");
-    await edit();
-    await page.keyboard.press("Tab");
-    await saved;
-  } else {
-    await edit();
-    await page.getByRole("button", { name: "Save draft" }).click();
-    await page.waitForLoadState("domcontentloaded");
-  }
+  // The section's own POST, not any: the telemetry beacon posts too.
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().includes("/sections/"),
+  );
+  await edit();
+  await page.keyboard.press("Tab");
+  await saved;
 }
 
-/**
- * Ticks `role` on a card and waits for the save. Opens the disclosure itself:
- * every saving check reloads the page without JavaScript, which closes it again.
- */
+/** Ticks `role` on a card and waits for the save. Opens the disclosure itself if it is closed. */
 export async function checkRole(
   page: Page,
   card: Locator,

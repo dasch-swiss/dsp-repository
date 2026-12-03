@@ -7,7 +7,7 @@ test.use({ storageState: DEPOSITOR_STATE });
 
 const CONTRIBUTORS = `/projects/${PICKER_SHORTCODE}/sections/contributors`;
 
-/** Both passes: without JavaScript the section and the entity form redirect; with it they answer a script that navigates, which only a browser runs. */
+/** The section and the entity form answer a script that navigates, which only a browser runs. */
 test("proposing changes starts on the card and returns to it, and a discard ends there", async ({
   page,
 }) => {
@@ -27,9 +27,7 @@ test("proposing changes starts on the card and returns to it, and a discard ends
   );
   const entity = page.url();
   await expect(page.locator("main h1")).toContainText(added.name);
-  await expect(
-    page.getByRole("button", { name: "Save draft" }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save draft" })).toBeVisible();
 
   await page.getByRole("link", { name: "Back to the project" }).click();
   await expect(page).toHaveURL(new RegExp(`/sections/contributors#${card}$`));

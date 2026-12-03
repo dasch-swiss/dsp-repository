@@ -3,9 +3,12 @@
 //! `SameSite=Lax` on the session cookie is **not** what closes CSRF here: it is
 //! scoped to the registrable domain, not the origin, so a request from any other
 //! `*.dasch.swiss` host counts as same-site and carries the cookie. Nor is
-//! `Datastar-Request: true` a substitute — the progressive-enhancement path is a
-//! plain `<form method="post">`, which sends nothing of the kind. The argument is
-//! in `docs/src/editor/authentication.md`.
+//! `Datastar-Request: true` a substitute: a non-browser client sets it freely,
+//! and in a browser it holds only because this layer refuses CORS preflights.
+//! A plain `<form method="post">` (the account forms, RDU's create, remove and
+//! discard forms) sends nothing of the kind, so this layer is the only CSRF
+//! control; the editor's `Enhanced` check on its Datastar routes is defence in
+//! depth. The argument is in `docs/src/editor/authentication.md`.
 
 use axum::extract::Request;
 use axum::http::{Method, StatusCode};

@@ -51,8 +51,8 @@ use shared_metadata::project::CONTRIBUTOR_ROLES;
 use crate::form::INTENT;
 use crate::pages::section::{
     add_agent_intent, added_agent, change_agent_intent, changed_agent, choose_agent_intent, chosen_agent, pick_intent,
-    picked_entry, propose_changes_intent, remove_role_intent, removed_role, FIND_AGENT, FIND_ENTRY,
-    PROPOSE_ORGANIZATION, PROPOSE_PERSON, SUBMIT,
+    picked_entry, propose_changes_intent, remove_role_intent, removed_role, PROPOSE_ORGANIZATION, PROPOSE_PERSON,
+    SUBMIT,
 };
 
 /// Whether the form is open for editing. A named type rather than a `bool`
@@ -382,8 +382,8 @@ pub struct Rows<'a> {
     /// this on.
     pub propose: bool,
     /// The section's agent search (`GET {path}?for=<picker>&q=`) a picker's combobox runs as the
-    /// depositor types. `None` leaves the combobox a plain search box that the Search button
-    /// submits: the route behind it is not wired for the form.
+    /// depositor types. `None` leaves the combobox a search box that searches nothing: the route
+    /// behind it is not wired for the form.
     pub search_path: Option<&'a str>,
     /// The section's vocabulary search (`GET {path}?for=<picker>&q=`); `None` renders the SNSF
     /// select and the coverage rows' plain reference controls, with no search.
@@ -625,14 +625,8 @@ pub(crate) fn string_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -
 /// `editor_core::form`, so the query rides along in the body and is never stored.
 const QUERY_SUFFIX: &str = "q";
 
-/// The Search button's accessible name, which the visible "Search" alone would leave
-/// identical across every row. It starts with that text (WCAG 2.5.3).
-const FIND_AGENT_LABEL: &str = "Search for a person or organisation";
-const FIND_AGENT_BUTTON: &str = "Search";
-
 const ADD_AGENT_LABEL: &str = "Add a person or organisation";
 const ADD_AGENT_HINT: &str = "Search by name or affiliation.";
-const ADD_AGENT_FIND_LABEL: &str = "Search to add a person or organisation";
 
 const CHANGE_AGENT_BUTTON: &str = "Change";
 
@@ -721,7 +715,6 @@ fn slot_search(slot: &Slot<'_>, query_name: &str, rows: Rows<'_>, inside: Markup
         .with_id(agent_query_id(slot.unique))
         .results_id(agent_results_id(slot.unique))
         .value(query)
-        .search_button(find_button(FIND_AGENT_LABEL, slot.row_context))
         .results(results)
         .expanded(expanded);
     if !current.is_empty() {
@@ -744,16 +737,6 @@ fn slot_search(slot: &Slot<'_>, query_name: &str, rows: Rows<'_>, inside: Markup
             (inside)
         }
     }
-}
-
-/// The find-agent Search button: the no-JavaScript way to run the search in the box before it.
-fn find_button(aria_label: &str, context: &str) -> Markup {
-    button(FIND_AGENT_BUTTON)
-        .variant(ButtonVariant::Secondary)
-        .button_type(ButtonType::Submit)
-        .name_value(INTENT, FIND_AGENT)
-        .aria_label(format!("{aria_label} ({context})"))
-        .build()
 }
 
 fn slot_card(slot: &Slot<'_>, rows: Rows<'_>, inside: Markup, focus: bool) -> Markup {
@@ -974,15 +957,7 @@ fn posted_query<'a>(field: &Field, prefix: &str, rows: Rows<'a>) -> &'a str {
 
 /// The combobox over `list` for the row `prefix`, whose options post [`pick_intent`] and whose
 /// `unique` ([`pick_unique`]) [`vocabulary_results`] answers.
-fn vocabulary_search(
-    field: &Field,
-    prefix: &str,
-    list: List,
-    position: usize,
-    hint: &str,
-    query: &str,
-    rows: Rows<'_>,
-) -> Markup {
+fn vocabulary_search(prefix: &str, list: List, position: usize, hint: &str, query: &str, rows: Rows<'_>) -> Markup {
     let unique = pick_unique(prefix);
     let query_name = format!("{prefix}.{PICK_QUERY_SUFFIX}");
     // A render answering this row's pick gives the box a new id, as the append search does after
@@ -998,18 +973,11 @@ fn vocabulary_search(
         None => unique.clone(),
     };
     let (results, expanded) = vocabulary_matches(prefix, list, query);
-    let find = button(FIND_AGENT_BUTTON)
-        .variant(ButtonVariant::Secondary)
-        .button_type(ButtonType::Submit)
-        .name_value(INTENT, FIND_ENTRY)
-        .aria_label(format!("{} ({}, row {})", list.label(), field.label, position + 1))
-        .build();
     let mut search = combobox(&query_name, numbered_label(list.label(), position))
         .with_id(&id)
         .results_id(agent_results_id(&unique))
         .hint(hint)
         .value(query)
-        .search_button(find)
         .results(results)
         .expanded(expanded);
     if let Some(path) = rows.vocabulary_path {
@@ -1099,7 +1067,6 @@ fn append_search(field: &Field, held: &[&str], rows: Rows<'_>) -> Markup {
         .results_id(agent_results_id(&unique))
         .hint(ADD_AGENT_HINT)
         .value(query)
-        .search_button(find_button(ADD_AGENT_FIND_LABEL, field.label))
         .results(results)
         .expanded(expanded);
     if let Some(path) = rows.search_path {
@@ -1562,8 +1529,7 @@ const fn reference_types(shape: Shape) -> &'static [&'static str] {
 /// branches are always in the DOM, the inactive one `hidden` rather than
 /// `disabled`: a hidden input is still submitted, so the server receives both
 /// candidates plus the discriminant and a depositor who switches and back finds
-/// their text still there. Switching branches is a server round-trip, so the
-/// control behaves identically with and without JavaScript.
+/// their text still there. Switching branches is a server round-trip.
 fn text_or_reference_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>, types: &[&str]) -> Markup {
     let keys = row_keys(field, draft, rows);
     let stored = stored_rows(field, draft);
@@ -1681,7 +1647,7 @@ fn snsf_controls(field: &Field, prefix: &str, picked: &str, position: usize, act
         None => format!("{NO_DISCIPLINE_CHOSEN}. {}", List::Disciplines.hint()),
     };
     let query = if active { posted_query(field, prefix, rows) } else { "" };
-    let search = vocabulary_search(field, prefix, List::Disciplines, position, &hint, query, rows);
+    let search = vocabulary_search(prefix, List::Disciplines, position, &hint, query, rows);
     html! {
         input type="hidden" name=(format!("{prefix}.snsf")) value=(picked);
         (search)
@@ -1720,7 +1686,7 @@ fn reference_search(field: &Field, prefix: &str, position: usize, active: bool, 
         Some(list) => list,
     };
     let query = if active { posted_query(field, prefix, rows) } else { "" };
-    Some(vocabulary_search(field, prefix, list, position, list.hint(), query, rows))
+    Some(vocabulary_search(prefix, list, position, list.hint(), query, rows))
 }
 
 /// One row's three reference controls, shared by every field that renders a
@@ -4578,25 +4544,6 @@ mod tests {
     }
 
     #[test]
-    fn every_search_button_names_itself_starting_with_its_visible_text() {
-        let agents = agent_corpus();
-        let scope = editor_core::agents::AgentScope::published_only(&agents);
-        let field = editor_core::form::registry::field("attributions").expect("attributions is a known field");
-        let rows = Rows { action: "/x", agents: Some(&scope), ..Rows::default() };
-        let mut draft = published_draft();
-        draft.set(
-            "attributions",
-            serde_json::json!([{ "contributor": "", "contributorType": [] }]),
-        );
-        let out = attribution_rows(field, &draft, rows).into_string();
-        let buttons: Vec<&str> = out.split('<').filter(|tag| tag.contains(r#"value="find-agent""#)).collect();
-        assert_eq!(buttons.len(), 2, "the empty row's search and the append search: {out}");
-        for tag in buttons {
-            assert!(tag.contains(r#"aria-label="Search "#), "{tag}");
-        }
-    }
-
-    #[test]
     fn a_slot_being_changed_says_whom_a_choice_replaces() {
         let agents = agent_corpus();
         let scope = editor_core::agents::AgentScope::published_only(&agents);
@@ -4868,14 +4815,10 @@ mod tests {
         let without = agent_rows(field, &draft, Rows { search_path: None, ..rows }).into_string();
         assert!(!without.contains("data-on:input"), "{without}");
         assert!(without.contains(r#"name="contactPoint.r0.q""#), "{without}");
-        assert!(
-            without.contains(r#"value="find-agent""#),
-            "the Search button still runs it: {without}"
-        );
     }
 
     #[test]
-    fn a_no_javascript_search_shows_its_matches_in_the_results_container() {
+    fn a_posted_query_shows_its_matches_in_the_results_container() {
         let agents = agent_corpus();
         let scope = editor_core::agents::AgentScope::published_only(&agents);
         let mut draft = published_draft();
@@ -4885,7 +4828,6 @@ mod tests {
             ("contactPoint.row".to_string(), "r0".to_string()),
             ("contactPoint.r0".to_string(), String::new()),
             ("contactPoint.r0.q".to_string(), "person-001".to_string()),
-            ("intent".to_string(), "find-agent".to_string()),
         ]);
         let rows = Rows {
             action: "/x",
@@ -4972,7 +4914,6 @@ mod tests {
             ("contactPoint.row".to_string(), "r0".to_string()),
             ("contactPoint.r0".to_string(), "person-001".to_string()),
             ("contactPoint.new.q".to_string(), "person-00".to_string()),
-            ("intent".to_string(), "find-agent".to_string()),
         ]);
         let out =
             agent_rows(contact, &held, Rows { posted: Some(&body), submitted: Some(&body), ..rows }).into_string();

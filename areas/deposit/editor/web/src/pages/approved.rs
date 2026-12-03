@@ -149,7 +149,7 @@ fn status_detail(state: &RecordClassification) -> Markup {
 }
 
 /// Offered on every row. A link, not a button: it opens the confirmation, which
-/// is a `GET`, so the flow still works with JavaScript off.
+/// is a `GET`.
 fn discard_control(row: &ApprovedRow<'_>) -> Markup {
     link("Discard", format!("/approved/{}/discard", row.id))
         .aria_label(format!("Discard the approved record for {}", row.shortcode))

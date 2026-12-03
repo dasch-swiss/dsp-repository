@@ -115,7 +115,7 @@ The `__Host-` prefix stops a sibling host *setting* a cookie of the same name th
 
 Every non-`GET`/`HEAD` request must carry `Sec-Fetch-Site: same-origin`, and fails closed on `same-site`, `cross-site`, `none` and an absent header.
 
-`SameSite` cannot do this job: it is scoped to the registrable domain, so a request from any other `*.dasch.swiss` host counts as same-site and carries the cookie. `Sec-Fetch-Site` distinguishes same-origin from same-site, is a forbidden request header so page script cannot spoof it, and is named by ASVS 3.5.3. `Datastar-Request` is not a substitute: the no-JavaScript path is a plain form post, which does not send it.
+`SameSite` cannot do this job: it is scoped to the registrable domain, so a request from any other `*.dasch.swiss` host counts as same-site and carries the cookie. `Sec-Fetch-Site` distinguishes same-origin from same-site, is a forbidden request header so page script cannot spoof it, and is named by ASVS 3.5.3. `Datastar-Request` is not a substitute: a non-browser client sets it freely, and in a browser it holds only because the editor refuses CORS preflights, which a custom header on a cross-origin request needs. The account forms and RDU's create, remove and discard forms are plain form posts, which do not send it, so `Sec-Fetch-Site` stays the only CSRF control; the `Enhanced` check on the Datastar routes is defence in depth.
 
 The consequence of failing closed on absent is that a browser too old to send `Sec-Fetch-*` cannot use the editor. That is accepted: treating absent as permissive would hand over the bypass, because a cross-site post from such a browser is indistinguishable from a legitimate one.
 
@@ -141,7 +141,7 @@ Authentication says who is asking. Authorization says what they may reach, and i
 
 ### Two extractors, and why not a middleware
 
-`Authenticated` yields the signed-in account or refuses (for RDU it also reads the review-queue count once per request, for the header; a handler that ends a review round re-reads it with `Account::refresh_menu` before rendering, and an enhanced-path (Datastar) write leaves the header as rendered until the next navigation); `Rdu` composes it and additionally requires the `rdu` role. Both are Axum extractors, so a handler that names one **cannot** run without the check — the argument is what performs it — and a handler that names neither is public, visibly, in its signature.
+`Authenticated` yields the signed-in account or refuses (for RDU it also reads the review-queue count once per request, for the header; a handler that ends a review round re-reads it with `Account::refresh_menu` before rendering, and a Datastar write leaves the header as rendered until the next navigation); `Rdu` composes it and additionally requires the `rdu` role. Both are Axum extractors, so a handler that names one **cannot** run without the check — the argument is what performs it — and a handler that names neither is public, visibly, in its signature.
 
 There are two pairs, one per capability, over one copy of the session rules. Identity's (`identity-web/src/handlers/guard.rs`), for the depositor pages, calls `session::current` and yields the account. The editor's (`editor-web/src/handlers/auth.rs`) asks `editor-ports`' `Authenticator`, which `identity-store`'s `LiveAuthenticator` answers by calling the same `session::current`, and yields the `Actor` with its account id parsed into the `Uuid` the editor's records hold. An id that does not parse is treated as no session.
 

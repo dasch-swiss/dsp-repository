@@ -1,6 +1,6 @@
 # Routing and Request Handling
 
-The URL scheme, the method discipline, how a write answers with and without JavaScript, and the layers that wrap the app.
+The URL scheme, the method discipline, how a write answers Datastar's request, and the layers that wrap the app.
 
 ## URL scheme
 
@@ -57,24 +57,25 @@ Two decisions about that scheme:
 - **Form sections are real URLs**, not fragment swaps. Bookmarkable, Back-friendly, and consistent with the repository's URL-based-navigation principle.
 - **Review deep-links by shortcode**, not by submission id. A project has at most one pending submission, so the shortcode is unique for the purpose and reads better in a URL shared between reviewers.
 
-## The form's two renderings
+## How a write answers
 
-`POST /projects/{shortcode}/sections/{section}` is one handler answering two ways, discriminated on the `Datastar-Request` header the vendored bundle sets on every fetch it makes:
+The section form, the entity form and the review surface are driven by Datastar, and each of their writes answers Datastar's request only (ADR-0004). Every such handler takes the `Enhanced` extractor (`editor-web/src/handlers/mod.rs`), which reads the `Datastar-Request` header the vendored bundle sets on every fetch it makes:
 
-| path | outcome | answer |
+| request | outcome | answer |
 |---|---|---|
-| no script | saved | `303` to this section's marked `GET` |
-| no script | refused | `200`, the whole page re-rendered at the same URL |
-| Datastar | saved | `200`, the section region as `text/html` |
-| Datastar | refused | `200`, the same |
+| Datastar | saved, refused, or any other outcome on the same page | `200`, the page's region as `text/html` |
+| Datastar | the result is another page | `200`, a `text/javascript` body that navigates there |
+| no `Datastar-Request` | — | `303` to the page's plain `GET`, nothing applied |
 
-The plain path redirects because a `POST` left in the history re-posts on refresh. The enhanced path does not need to and must not: it never navigated, so a refresh re-issues the last `GET` — and a 303 followed by a full document would hand Datastar an `<html>` to patch. A refusal re-renders on both paths, because a redirect would throw away what the depositor typed. A write whose answer is another page (a change proposal opening its entity form, an entity discard returning to its section) answers the plain path with the `303` and the enhanced path with a `200` `text/javascript` body that navigates there (`handlers::navigate`): Datastar runs such a body as a script, once per response.
+The last row is a click before the bundle loaded, or a hand-built request. `Enhanced` answers it before the handler runs: nothing is applied, and the redirect goes to the write's own path, cut before `/fields/` for a row action, so the browser lands on the form as stored. No handler renders a write a second way.
 
-The pickers add seven verbs to the section form's `intent` pair (the entity form takes the agent ones): `find-agent` runs a search and re-renders, `choose-agent:{picker}:{id}` and `add-agent:{field}:{id}` set a picker's value and append a row, `change-agent:{picker}` opens a card's search, `remove-role:{prefix}:{role}` drops a role, `find-entry` is a vocabulary search handled like `find-agent`, and `pick:{prefix}:{value}` (section form only) fills a discipline, place or period row. The grammar splits on the first colon after the verb, so a `pick` value may hold colons. `apply_picker_intents` rewrites the posted pairs for the choice, the add, the removal and the pick (into the row's own pairs) before the appliers run, so the appliers read an ordinary form body; find and change change nothing and re-render with the body kept.
+A write needs no redirect: it never navigated, so a refresh re-issues the last `GET` — and a 303 followed by a full document would hand Datastar an `<html>` to patch. A refusal re-renders the region with what was typed, because the invalid values are what the depositor has to see. A write whose answer is another page (a change proposal opening its entity form, an entity discard returning to its section) answers with a `text/javascript` body that navigates there (`handlers::navigate`): Datastar runs such a body as a script, once per response.
 
-That "marked" `GET` carries a query-string marker the redirect appends: `?saved=<the stored draft's updated_at, RFC 3339, URL-encoded>` for a save, or `?done=submitted|withdrawn|discarded` for a submit, a withdrawal or a discard. The `GET` renders the matching notice only while the marker still holds: the stamp still matches the stored row for `saved`, and for `done` the project is still in the phase named (locked for `submitted`, unlocked with the latest round `Withdrawn` for `withdrawn`, unlocked with no stored draft, or with a created project's draft equal to its seed, for `discarded`). A stale or bookmarked URL therefore confirms nothing. Because a status region filled at the first load is not reliably announced (`editor-web/src/pages/section.rs`'s module doc argues why), that same `GET` also prefixes the document `<title>` with the notice's short form (`Draft saved — …`, or `Draft saved, 1 value needs fixing — …` while the draft holds a value submit would refuse, `Sent to RDU — …`, `Submission withdrawn — …`, `Draft discarded — …`), since a navigation does announce a title change where a live region filled at load does not. RDU's `/projects` takes one more marker, `?removed=<shortcode>` after a created project's removal, with a weaker guarantee: it can only check that neither a registration nor the published set holds the shortcode, so it confirms any shortcode nothing holds; its line is prefixed to the title as well (`Project 08AB removed — …`). The entity form (see [Entity Proposals](./entity-proposals.md#the-entity-form)) mirrors both halves for its own save (`?saved=<the proposal's own stamp>`), with `Saved — …` as its short form. Its discard leaves the form: it returns to the section the proposal was opened from with `?discarded_proposal=<entity_id>`, with `Proposal discarded — …` as the short form. Its guarantee is weaker, like `?removed=`: a withdrawn proposal stays withdrawn, so the marker confirms again on a reload or a shared URL, and confirms nothing only once the entity has a live proposal again.
+The pickers add six verbs to the section form's `intent` pair (the entity form takes the agent ones): `choose-agent:{picker}:{id}` and `add-agent:{field}:{id}` set a picker's value and append a row, `change-agent:{picker}` opens a card's search, `remove-role:{prefix}:{role}` drops a role, and `pick:{prefix}:{value}` (section form only) fills a discipline, place or period row. The grammar splits on the first colon after the verb, so a `pick` value may hold colons. `apply_picker_intents` rewrites the posted pairs for the choice, the add, the removal and the pick (into the row's own pairs) before the appliers run, so the appliers read an ordinary form body; a change changes nothing else and re-renders with the body kept. The search itself is no write: the combobox's type-ahead is a `GET` of the `…/agents` or `…/vocabulary` fragment.
 
-Four things about the enhanced path fail quietly if changed:
+The outcome of a write is announced in the region's status, which is rendered empty from the first load so that the patched notice is announced (`editor-web/src/pages/section.rs`'s module doc argues why). One outcome lands on a page load instead: an entity discard navigates to the section the proposal was opened from with `?discarded_proposal=<entity_id>`, and that `GET` renders the confirmation and prefixes the document `<title>` with `Proposal discarded — …`, since a navigation does announce a title change where a live region filled at load does not. The marker confirms again on a reload or a shared URL, because a withdrawn proposal stays withdrawn, and confirms nothing once the entity has a live proposal again. RDU's `/projects` takes `?removed=<shortcode>` after a created project's removal, a plain form with no Datastar; it can only check that neither a registration nor the published set holds the shortcode, so it confirms any shortcode nothing holds, and its line is prefixed to the title as well (`Project 08AB removed — …`).
+
+Four things about a write's answer fail quietly if changed:
 
 - **A `text/html` response *is* an implicit `datastar-patch-elements`.** With no selector it matches by `id` in `outer` mode, so what comes back is the region under one id, not a document.
 - **The region is bigger than the form.** It is the rail, the status and the form together — everything a save can change. Returning only the `<form>` leaves the rail showing the obligation counts from *before* the save, so the depositor fills in the last required field, the field goes quiet, and the rail still says something is missing.

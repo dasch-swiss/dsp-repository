@@ -300,7 +300,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `proposals::proposal_for`,
   `apply`, `write_project`, `write_entity`, `normalize_shortcode`, `Actor`, `Authenticator`,
   `UserDirectory`, `Account`, `Authenticated`, `Rdu`, `LiveOpenWork`, `Editor`,
-  `EditorSettings`, `EditorState`, `is_enhanced`,
+  `EditorSettings`, `EditorState`, `handlers::Enhanced`,
   `routes`, `route_paths`, `reconcile_published`,
   `Forge`, `EditorPullRequest`, `CreatedProject`, `CreatedProjectRepository`, `Removal`,
   `editor_core::creation::{seed, reseed, shown, pid_for, pid_holder}`,
@@ -313,7 +313,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `editor_core::disciplines::{snsf, snsf_row, snsf_text, search}`, `form::{SNSF_KIND, stored_kind}`,
   `registry::source_label`, `Field::vocabulary`, `editor_core::vocabulary::{List, Entry, Match, list_for, search}`,
   the picker intents rewritten into posted pairs by `widgets::apply_picker_intents` (`choose-agent`, `add-agent`,
-  `pick`, `remove-role`) and those that re-render or redirect (`find-agent`, `change-agent`, `find-entry`,
+  `pick`, `remove-role`) and those that re-render or redirect (`change-agent`,
   `propose-changes`; `docs/src/editor/routing.md`), `widgets::Rows.vocabulary_path` (`None` on the entity form and the
   review surface, which render the same controls without a search)
 - **Public interface:** the HTTP routes of `editor-web`'s route table, root-mounted on the
@@ -409,7 +409,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     inside `CreatedProjectRepository::remove`'s transaction (**structure**).
   - Two request-derived redirect mechanisms: `deposit_shell::safe_next` (the sign-in destination) and
     `entity::origin::Origin` (the entity page's return path, accepting only a registry section of the viewer's
-    audience and one of its agent-picker fields, else the project page, or the first section after a discard); on the enhanced path a redirect is
+    audience and one of its agent-picker fields, else the project page, or the first section after a discard); a write's redirect is
     `handlers::navigate`, a `200` `text/javascript` body, because Datastar drops a followed `303`. A new
     request-derived redirect reuses one of the two (**static-analysis** for `Origin` — handler tests of an invalid
     target; otherwise **review**).

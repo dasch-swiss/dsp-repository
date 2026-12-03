@@ -1,20 +1,18 @@
 //! One form section: the rail, the fields, and the save control.
 //!
-//! [`page`] is the whole page; [`region`] is the part a save replaces. Both come
-//! from one [`SectionView`], so the plain and enhanced paths cannot drift.
+//! [`page`] is the whole page; [`region`] is the part a write's answer replaces. Both come
+//! from one [`SectionView`], so the page and the answer cannot drift.
 //!
 //! The region is the rail (state card, round or lock box, section list), the status and the form
 //! together, under one id:
 //! patching only the `<form>` leaves the rail showing the counts from before the
-//! save. The status region is rendered empty from the first load for the
-//! enhanced path: an `aria-live` region announces a change to content it
-//! already holds, and one morphed in with its text is widely reported not to
-//! announce. The plain path instead renders the notice already filled, from a
-//! redirect's marker or a refusal's re-render: a live region filled at load is
-//! no more reliably announced, so [`Notice::title_prefix`] puts the short form
-//! at the front of the document `<title>` instead, which a navigation does
-//! announce. No field is `required` and the form is not `novalidate`: a draft
-//! may be missing anything, and validation stays on because `type="date"`
+//! save. The status region is rendered empty from the first load: an `aria-live` region announces
+//! a change to content it already holds, and one morphed in with its text is widely reported not
+//! to announce. The one notice a page load renders already filled is a discard on an entity form,
+//! which navigates here: a live region filled at load is no more reliably announced, so
+//! [`SectionView::title_prefix`] puts its short form at the front of the document `<title>`
+//! instead, which a navigation does announce. No field is `required` and the form is not
+//! `novalidate`: a draft may be missing anything, and validation stays on because `type="date"`
 //! cannot hold a half-typed date, so with it off, fiddling the year of a real
 //! date and saving would clear it.
 
@@ -41,7 +39,7 @@ use crate::entity::{entity_labels, Precedence};
 use crate::form::widgets::{field_row, finding_message, Mode, Rows, FOCUS_AUTOFOCUS};
 use crate::form::INTENT;
 
-/// The id the enhanced path's patch targets. Also the anchor a save returns to.
+/// The id a write's patch targets. Also the anchor a save returns to.
 pub const REGION_ID: &str = "project-section";
 
 /// Store the draft, changing nothing about the review cycle. Also what an
@@ -68,14 +66,6 @@ pub const DISCARD: &str = "discard";
 /// Asking first. The draft is the only copy of whatever has not been submitted,
 /// and `DraftRepository::delete` cannot be undone.
 pub const DISCARD_CONFIRM: &str = "discard-confirm";
-
-/// Run the agent pickers' searches and re-render, changing nothing else. One
-/// intent for every Search button because each posts with the form; it
-/// re-renders with the posted body kept, which carries the query back.
-pub const FIND_AGENT: &str = "find-agent";
-
-/// The Search button of a vocabulary combobox: handled like [`FIND_AGENT`].
-pub const FIND_ENTRY: &str = "find-entry";
 
 /// Start a proposal for a new person.
 pub const PROPOSE_PERSON: &str = "propose-person";
@@ -180,7 +170,7 @@ pub fn picked_entry(intent: &str) -> Option<(&str, &str)> {
 }
 
 /// The intent a card's Change control posts: `change-agent:{unique}`. It opens the search on an
-/// existing card and, like [`FIND_AGENT`], stores the body and re-renders without a redirect.
+/// existing card: the body is stored and re-rendered with that search open.
 const CHANGE_AGENT: &str = "change-agent";
 
 /// The intent value opening the search on the card of the picker named `unique`.
@@ -223,9 +213,9 @@ pub fn removed_role(intent: &str) -> Option<(&str, &str)> {
         .filter(|(prefix, role)| !prefix.is_empty() && !role.is_empty())
 }
 
-/// Whether a posted intent keeps the body on the enhanced path of a write: the choice, the pick,
-/// the append and the role removal edit the form's rows, and the rest of the form may hold a row
-/// that is not storable yet. Find and change re-render the body in any case.
+/// Whether a posted intent keeps the body in a write's answer: the choice, the pick, the append
+/// and the role removal edit the form's rows, and the rest of the form may hold a row that is not
+/// storable yet. A change re-renders the body in any case.
 #[must_use]
 pub fn keeps_posted(intent: &str) -> bool {
     chosen_agent(intent).is_some()
@@ -372,37 +362,17 @@ pub enum Notice<'a> {
     ProposalDiscarded(&'a str),
 }
 
-/// Short form of [`Notice::Saved`], shared between its alert text in [`status`]
-/// and [`Notice::title_prefix`] so a wording change cannot update one and not
-/// the other.
+/// The heading of [`Notice::Saved`]'s alert.
 const SAVED_TITLE: &str = "Draft saved";
-/// Short form of [`Notice::Submitted`]; see [`SAVED_TITLE`].
+/// The heading of [`Notice::Submitted`]'s alert.
 const SUBMITTED_TITLE: &str = "Sent to RDU";
-/// Short form of [`Notice::Withdrawn`]; see [`SAVED_TITLE`].
+/// The heading of [`Notice::Withdrawn`]'s alert.
 const WITHDRAWN_TITLE: &str = "Submission withdrawn";
-/// Short form of [`Notice::Discarded`]; see [`SAVED_TITLE`].
+/// The heading of [`Notice::Discarded`]'s alert.
 const DISCARDED_TITLE: &str = "Draft discarded";
-/// Short form of [`Notice::ProposalDiscarded`]; see [`SAVED_TITLE`].
+/// Short form of [`Notice::ProposalDiscarded`], shared between its alert heading in [`status`]
+/// and [`SectionView::title_prefix`] so a wording change cannot update one and not the other.
 const PROPOSAL_DISCARDED_TITLE: &str = "Proposal discarded";
-/// The prefix for a write that did not land: [`Notice::Refused`] and [`Notice::Changed`].
-const NOT_SAVED_TITLE: &str = "Not saved";
-
-impl Notice<'_> {
-    /// The prefix a full page load puts in front of the document `<title>`, so a
-    /// screen reader hears the outcome of the reader's write on arrival (see the
-    /// module docs). `None` for [`Self::Proposed`], which does not answer one.
-    pub fn title_prefix(&self) -> Option<&'static str> {
-        match self {
-            Notice::Saved => Some(SAVED_TITLE),
-            Notice::Submitted => Some(SUBMITTED_TITLE),
-            Notice::Withdrawn => Some(WITHDRAWN_TITLE),
-            Notice::Discarded => Some(DISCARDED_TITLE),
-            Notice::ProposalDiscarded(_) => Some(PROPOSAL_DISCARDED_TITLE),
-            Notice::Refused(_) | Notice::Changed { .. } => Some(NOT_SAVED_TITLE),
-            Notice::Proposed { .. } => None,
-        }
-    }
-}
 
 /// An action that asks before it acts. Both are irreversible for the person
 /// doing them: a withdrawal drops whatever a reviewer had recorded, and a
@@ -522,15 +492,11 @@ pub struct SectionView<'a> {
 }
 
 impl SectionView<'_> {
-    /// The prefix a full page load puts in front of the document `<title>`: the
-    /// notice's own, plus on a save how many values still need fixing, which a
-    /// screen reader would otherwise never hear about (see the module docs).
-    pub fn title_prefix(&self) -> Option<String> {
-        let prefix = self.notice?.title_prefix()?;
-        match (self.notice, self.values_to_fix()) {
-            (Some(Notice::Saved), count) if count > 0 => Some(format!("{prefix}, {}", needs_fixing(count))),
-            _ => Some(prefix.to_string()),
-        }
+    /// The prefix a page load puts in front of the document `<title>`, so a screen reader hears
+    /// the outcome on arrival (see the module docs). Only the discard of an entity proposal
+    /// navigates here with a notice; every other outcome is patched into the status region.
+    pub fn title_prefix(&self) -> Option<&'static str> {
+        matches!(self.notice, Some(Notice::ProposalDiscarded(_))).then_some(PROPOSAL_DISCARDED_TITLE)
     }
 
     /// Values without their format anywhere in the project and lines with no language, which
@@ -668,8 +634,8 @@ const CONTROL_ROW: &str = "[@media(min-height:30rem)]:sticky bottom-0 z-10 flex 
 
 /// The rail, the status region and the form — everything a save can change.
 ///
-/// Rendered on its own for the enhanced path's patch, and spliced into [`page`]
-/// for the plain one, so the two cannot drift.
+/// Rendered on its own as a write's answer, and spliced into [`page`] for the
+/// `GET`, so the two cannot drift.
 pub fn region(view: &SectionView<'_>) -> Markup {
     html! {
         section
@@ -1002,14 +968,13 @@ fn form(view: &SectionView<'_>) -> Markup {
     html! {
         // The action is the URL this form was fetched from, so a rejected save
         // re-renders somewhere that answers GET. No __prevent: Datastar calls
-        // preventDefault unconditionally on a form's submit. With no script it is an
-        // ordinary POST.
+        // preventDefault unconditionally on a form's submit.
         //
         // It posts the submitter's formAction, not the form's action: every add and
         // remove control is a submit button carrying a formaction, and preventDefault
         // discards the submitter's URL with the native submission, so posting the
         // form's action would turn every row control into a plain save. Only a
-        // browser with JavaScript can see that. submitter.formAction falls back to
+        // browser can see that. submitter.formAction falls back to
         // the form's action for a button without one, so save, submit and the
         // propose intents are unaffected.
         form
@@ -1448,10 +1413,9 @@ fn confirmation_of(view: &SectionView<'_>, confirming: Confirmation) -> Markup {
 }
 
 /// The write controls, which depend on where the project sits in the cycle.
-/// Every one is a named submit on the same form: a native submit posts the
-/// activated button's name and value and Datastar's form mode appends them from
-/// `SubmitEvent.submitter`, while a `formaction` would be silently ignored on the
-/// enhanced path.
+/// Every one is a named submit on the same form, posting to the form's own
+/// action: Datastar's form mode appends the activated button's name and value
+/// from `SubmitEvent.submitter`.
 fn controls(view: &SectionView<'_>) -> Markup {
     if let Some(confirming) = view.confirming {
         return confirmation_of(view, confirming);
@@ -2047,17 +2011,13 @@ mod tests {
             );
         }
         assert!(
-            contributors.contains(r#"value="find-agent""#),
-            "and a control to run it: {contributors}"
-        );
-        assert!(
             contributors
                 .contains("data-on:input__debounce.300ms=\"@get('/projects/0801d/sections/contributors/agents?for="),
             "the section runs the search as the box is typed in: {contributors}"
         );
 
         let image = page(&view(&draft, "image", Audience::Everyone)).into_string();
-        assert!(!image.contains("find-agent"), "no agent field, no picker: {image}");
+        assert!(!image.contains("role=\"combobox\""), "no agent field, no picker: {image}");
     }
 
     #[test]
@@ -2295,7 +2255,6 @@ mod tests {
         assert!(out.contains("it was not saved and is marked below"), "{out}");
         assert!(out.contains("1 value needs fixing"), "{out}");
         assert!(!out.contains("Draft saved."), "the success alert says so: {out}");
-        assert_eq!(view.title_prefix().as_deref(), Some("Draft saved, 1 value needs fixing"));
     }
 
     #[test]

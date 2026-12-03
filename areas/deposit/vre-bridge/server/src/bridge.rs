@@ -14,7 +14,7 @@ use tokio::time::Instant;
 use tracing::{error, info, warn};
 use vre_bridge_client::{Server, ServiceIdentity, Timeouts, DUMP_DIR_PREFIX};
 use vre_bridge_core::{AllowlistEntry, FailureReason, Outcome, RawSettings, ServerId, Settings, FILE_MAPPING};
-use vre_bridge_store::{is_swept, Lock, RecoveryReport, Subtrees};
+use vre_bridge_store::{is_swept, Lock, Online, RecoveryReport, Subtrees};
 
 use crate::refresh::spawn_blocking;
 use crate::report::{observe_active, OtelReport};
@@ -296,8 +296,16 @@ impl Active {
             server: Some(entry.server.clone()),
             outcome,
             duration: started.elapsed(),
+            ended_at: self.clock.now(),
             sizes: None,
         });
+    }
+
+    /// Tells the report what each project has online, as [`online_of`] read it.
+    pub(crate) fn report_online(&self, online: Vec<(String, Option<Online>)>) {
+        for (project, online) in online {
+            self.report.online(&project, online);
+        }
     }
 
     /// Returns once the clock reads `t` or later.
@@ -313,7 +321,8 @@ impl Active {
     }
 
     /// The start-time work: under the lock, if no one holds it, the sweep of leftover dump
-    /// directories and the recovery of every allowlisted project.
+    /// directories, the recovery of every allowlisted project and the report of what each has
+    /// online.
     async fn start_work(&self) {
         let path = self.settings.lock_file.clone();
         let work_dir = self.settings.work_dir.clone();
@@ -324,11 +333,16 @@ impl Active {
                 return Ok(None);
             };
             sweep_and_log(&work_dir);
-            Ok::<_, vre_bridge_store::StoreError>(Some(subtrees.recover(&shortcodes)))
+            let recovered = subtrees.recover(&shortcodes);
+            let online = online_of(&subtrees, shortcodes);
+            Ok::<_, vre_bridge_store::StoreError>(Some((recovered, online)))
         })
         .await;
         match done {
-            Ok(Ok(Some(recovered))) => log_recovery(&recovered),
+            Ok(Ok(Some((recovered, online)))) => {
+                log_recovery(&recovered);
+                self.report_online(online);
+            }
             Ok(Ok(None)) => warn!("the lock is held elsewhere; the start-time sweep and recovery are skipped"),
             Ok(Err(e)) => error!(error = %e, "the lock cannot be taken; the start-time sweep and recovery are skipped"),
             Err(join) => error!(panicked = join.is_panic(), "the start-time sweep and recovery did not finish"),
@@ -343,6 +357,17 @@ pub(crate) fn sweep_and_log(work_dir: &Path) {
         Ok(swept) => warn!(swept, "leftover dump directories deleted from the work directory"),
         Err(e) => error!(error = %e, "sweeping the work directory failed"),
     }
+}
+
+/// What each of `shortcodes` has online, in their order; the caller holds the lock. Blocking.
+pub(crate) fn online_of(subtrees: &Subtrees, shortcodes: Vec<String>) -> Vec<(String, Option<Online>)> {
+    shortcodes
+        .into_iter()
+        .map(|shortcode| {
+            let online = subtrees.online(&shortcode);
+            (shortcode, online)
+        })
+        .collect()
 }
 
 pub(crate) fn log_recovery(report: &RecoveryReport) {

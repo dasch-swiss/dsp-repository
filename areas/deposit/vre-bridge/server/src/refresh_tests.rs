@@ -486,6 +486,7 @@ async fn test_unchanged_project_leaves_its_tokens_and_starts_no_export() {
     let reports = env.recording.reports();
     assert_eq!(reports.len(), 1);
     assert_eq!((reports[0].outcome, reports[0].sizes), (Outcome::Unchanged, None));
+    assert_eq!(reports[0].ended_at, NOW.parse::<chrono::DateTime<chrono::Utc>>().unwrap());
 }
 
 #[tokio::test]
@@ -523,6 +524,7 @@ async fn test_changed_project_is_refreshed_into_both_subtrees_and_its_export_del
     let reports = env.recording.reports();
     assert_eq!(reports.len(), 1);
     assert_eq!(reports[0].outcome, Outcome::Refreshed);
+    assert_eq!(reports[0].ended_at, NOW.parse::<chrono::DateTime<chrono::Utc>>().unwrap());
     let sizes = reports[0].sizes.unwrap();
     assert_eq!(sizes.dump, zip.len() as u64);
     assert_eq!(sizes.snapshot, snapshot.len() as u64);

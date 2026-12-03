@@ -22,10 +22,12 @@ use shared_names::is_shortcode;
 use shared_stand_in::{read_token, Generation, ReadyToken, TokenError, TOKEN_FILE};
 
 mod lock;
+mod online;
 mod recovery;
 mod writer;
 
 pub use lock::{is_swept, sweep_work_dir, Lock};
+pub use online::{Online, OnlineSizes};
 pub use recovery::{RecoveryReport, RemovalReport};
 pub use writer::{GenerationWriter, Sizes, RIGHTS_RECORD, RIGHTS_RECORD_FILE};
 
@@ -270,6 +272,8 @@ pub(crate) fn sync_dir(path: &Path) {
 mod lib_tests;
 #[cfg(test)]
 mod lock_tests;
+#[cfg(test)]
+mod online_tests;
 #[cfg(test)]
 mod recovery_tests;
 #[cfg(test)]

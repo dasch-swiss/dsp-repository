@@ -9,9 +9,9 @@ use chrono::{DateTime, NaiveDate, Utc};
 use tokio::time::Instant;
 use tracing::{error, info, warn, Instrument as _};
 use vre_bridge_core::{AllowlistEntry, FailureReason, Outcome};
-use vre_bridge_store::{Lock, RecoveryReport, RemovalReport, StoreError};
+use vre_bridge_store::{Lock, Online, RecoveryReport, RemovalReport, StoreError};
 
-use crate::bridge::{log_recovery, sweep_and_log, Active};
+use crate::bridge::{log_recovery, online_of, sweep_and_log, Active};
 use crate::refresh::spawn_blocking;
 use crate::RefreshReport;
 
@@ -38,6 +38,8 @@ struct Waiting<'a> {
 struct Prepared {
     recovered: RecoveryReport,
     removed: Result<RemovalReport, StoreError>,
+    /// What each allowlisted project has online after recovery and removal, in allowlist order.
+    online: Vec<(String, Option<Online>)>,
 }
 
 impl Active {
@@ -57,6 +59,7 @@ impl Active {
             info!("the nightly run started");
             log_recovery(&prepared.recovered);
             self.report_removal(prepared.removed);
+            self.report_online(prepared.online);
             self.refresh_all(&lock).await;
             info!("the nightly run ended");
         }
@@ -121,7 +124,8 @@ impl Active {
             sweep_and_log(&work_dir);
             let recovered = subtrees.recover(&shortcodes);
             let removed = subtrees.remove_unlisted(&shortcodes, &tokenless);
-            Ok::<_, StoreError>(Some(Prepared { recovered, removed }))
+            let online = online_of(&subtrees, shortcodes);
+            Ok::<_, StoreError>(Some(Prepared { recovered, removed, online }))
         })
         .await;
         match prepared {
@@ -172,6 +176,7 @@ impl Active {
             server: None,
             outcome,
             duration: Duration::ZERO,
+            ended_at: self.clock.now(),
             sizes: None,
         });
     }

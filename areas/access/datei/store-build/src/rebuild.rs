@@ -1,0 +1,369 @@
+//! The Rebuild: builds a read model from a project's files and its
+//! configuration document, into a database that is empty.
+//!
+//! The engine reads the files only through [`ProjectFiles`]. Creating the
+//! database file, and swapping it into place, belong to the caller.
+//!
+//! Six steps run in order. Steps 1 to 4 share one lifecycle transaction;
+//! step 5 builds the search index and the fields in a transaction each,
+//! and step 6 prepares the navigation in one.
+
+use std::fmt;
+
+use crate::files::{ContentHash, FileRole, LogicalPath, ProjectFiles};
+use crate::ir::config_doc::{ConfigDoc, DroppedArtefact, ProjectDoc};
+use crate::ir::db::register_source_file_in_conn;
+use crate::ir::lifecycle::{IrDbLifecycle, LifecycleTx};
+use crate::ir::view_config::{self, DisplayUnitKind};
+use crate::ir::view_files::ViewFileKind;
+use crate::ir::{config_doc, driving_file, fields_index, search_index, toc, IrDb, IrError};
+use crate::odd::conflict::ConflictMap;
+use crate::pipeline::{self, ChunkStateReport};
+use crate::viewer::nav_prepare;
+
+/// One step of the Rebuild.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RebuildStep {
+    LoadEditions,
+    ApplyConfiguration,
+    ComputeDerived,
+    LoadArtefacts,
+    BuildIndexes,
+    PrepareNavigation,
+}
+
+impl RebuildStep {
+    /// Every step, in the order they run.
+    pub const ALL: [RebuildStep; 6] = [
+        RebuildStep::LoadEditions,
+        RebuildStep::ApplyConfiguration,
+        RebuildStep::ComputeDerived,
+        RebuildStep::LoadArtefacts,
+        RebuildStep::BuildIndexes,
+        RebuildStep::PrepareNavigation,
+    ];
+}
+
+impl fmt::Display for RebuildStep {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            RebuildStep::LoadEditions => "load the edition files",
+            RebuildStep::ApplyConfiguration => "apply the configuration",
+            RebuildStep::ComputeDerived => "compute derived state",
+            RebuildStep::LoadArtefacts => "load the driving files and TOCs",
+            RebuildStep::BuildIndexes => "build the search index and fields",
+            RebuildStep::PrepareNavigation => "prepare the navigation",
+        })
+    }
+}
+
+/// Why the Rebuild stopped.
+#[derive(Debug, thiserror::Error)]
+pub enum RebuildError {
+    /// The database held rows before the Rebuild wrote anything.
+    #[error("the database is not empty: it holds source files or views")]
+    NotEmpty,
+    #[error("the rebuild failed at \"{step}\": {cause}")]
+    Step {
+        step: RebuildStep,
+        #[source]
+        cause: Box<StepFailure>,
+    },
+}
+
+/// What failed in a step.
+#[derive(Debug, thiserror::Error)]
+pub enum StepFailure {
+    #[error(transparent)]
+    Ir(#[from] IrError),
+    /// Every edition file that failed to load, in path order.
+    #[error("{}", failed_editions(.0))]
+    EditionsFailed(Vec<FailedEdition>),
+    #[error("the driving file of view \"{view}\" (`{path}`): {problem}")]
+    DrivingFile { view: String, path: LogicalPath, problem: ArtefactRefProblem },
+    #[error("the TOC \"{name}\" (`{path}`): {problem}")]
+    Toc { name: String, path: LogicalPath, problem: ArtefactRefProblem },
+    /// A searched file-driven view that names no driving file.
+    #[error("the view \"{view}\" is searched and file-driven, but names no driving file")]
+    SearchedViewWithoutDrivingFile { view: String },
+}
+
+fn failed_editions(failed: &[FailedEdition]) -> String {
+    let each: Vec<String> = failed.iter().map(|f| format!("`{}` ({})", f.path, f.error)).collect();
+    format!("edition files failed to load: {}", each.join("; "))
+}
+
+/// An edition file whose load rolled back.
+#[derive(Debug)]
+pub struct FailedEdition {
+    pub path: LogicalPath,
+    pub error: IrError,
+}
+
+/// Why a path the configuration names cannot be loaded.
+#[derive(Debug, thiserror::Error)]
+pub enum ArtefactRefProblem {
+    #[error("it is not in the file layout")]
+    NotInLayout,
+    #[error("the file layout lists it as role `{0}`")]
+    WrongRole(FileRole),
+    #[error(transparent)]
+    Load(Box<IrError>),
+}
+
+/// What the Rebuild is doing.
+#[derive(Debug)]
+pub enum RebuildProgress {
+    StepStarted(RebuildStep),
+    /// `done` of the `total` edition files are processed.
+    EditionsLoaded {
+        done: usize,
+        total: usize,
+    },
+    Search(search_index::BuildProgress),
+}
+
+/// What the steps reported.
+#[derive(Debug)]
+pub struct RebuildReport {
+    /// Search dimensions and groupings the project cannot hold, left out
+    /// of the configuration.
+    pub dropped: Vec<DroppedArtefact>,
+    pub chunk_state: ChunkStateReport,
+    /// Each loaded driving file: its view's name and its path.
+    pub driving_files: Vec<(String, LogicalPath, driving_file::LoadReport)>,
+    /// Each loaded TOC: its name and its path.
+    pub tocs: Vec<(String, LogicalPath, toc::LoadReport)>,
+    /// `None` when no view is searched, so the build was skipped.
+    pub search: Option<search_index::BuildReport>,
+    pub fields: fields_index::BuildReport,
+    pub navigation: nav_prepare::PrepareReport,
+}
+
+/// Builds the read model in `db` from the files `files` lists and the
+/// configuration `doc`.
+///
+/// `db` must be empty: one holding a `source_files` or `views` row is
+/// refused before anything is written.
+pub fn rebuild(
+    db: &mut IrDb,
+    files: &ProjectFiles,
+    doc: &ConfigDoc,
+    mut progress: impl FnMut(RebuildProgress),
+) -> Result<RebuildReport, RebuildError> {
+    refuse_if_not_empty(db)?;
+
+    let mut step = RebuildStep::LoadEditions;
+    // A step failure that is not an `IrError` is set aside here, since the
+    // transaction's closure can only fail with one. `failure` is `Some`
+    // whenever the closure returned `set_aside`'s placeholder error.
+    let mut failure: Option<StepFailure> = None;
+
+    let result = db.with_lifecycle_tx(|tx| {
+        progress(RebuildProgress::StepStarted(step));
+        if let Err(f) = load_editions(tx, files, &doc.project, &mut progress) {
+            return Err(set_aside(&mut failure, f));
+        }
+
+        step = RebuildStep::ApplyConfiguration;
+        progress(RebuildProgress::StepStarted(step));
+        let dropped = config_doc::apply_config(tx, &doc.meta.project_id, doc)?;
+
+        step = RebuildStep::ComputeDerived;
+        progress(RebuildProgress::StepStarted(step));
+        pipeline::rebuild_project_derived(tx)?;
+        let chunk_state = pipeline::reapply_chunk_state(tx, doc)?;
+
+        step = RebuildStep::LoadArtefacts;
+        progress(RebuildProgress::StepStarted(step));
+        let (driving_files, tocs) = match load_artefacts(tx, files, doc) {
+            Ok(artefacts) => artefacts,
+            Err(f) => return Err(set_aside(&mut failure, f)),
+        };
+        Ok((dropped, chunk_state, driving_files, tocs))
+    });
+    let (dropped, chunk_state, driving_files, tocs) = match result {
+        Ok(done) => done,
+        Err(e) => return Err(RebuildError::Step { step, cause: Box::new(failure.unwrap_or(StepFailure::Ir(e))) }),
+    };
+
+    let at_step = |e: IrError| RebuildError::Step {
+        step: RebuildStep::BuildIndexes,
+        cause: Box::new(StepFailure::Ir(e)),
+    };
+    progress(RebuildProgress::StepStarted(RebuildStep::BuildIndexes));
+    let searched = search_index::has_searched_view(db.conn()).map_err(at_step)?;
+    let search = if searched {
+        Some(search_index::build(db, |p| progress(RebuildProgress::Search(p))).map_err(at_step)?)
+    } else {
+        None
+    };
+    let fields = fields_index::build(db, |_| {}).map_err(at_step)?;
+
+    progress(RebuildProgress::StepStarted(RebuildStep::PrepareNavigation));
+    let navigation = nav_prepare::prepare(db).map_err(|e| RebuildError::Step {
+        step: RebuildStep::PrepareNavigation,
+        cause: Box::new(StepFailure::Ir(e)),
+    })?;
+
+    Ok(RebuildReport {
+        dropped,
+        chunk_state,
+        driving_files,
+        tocs,
+        search,
+        fields,
+        navigation,
+    })
+}
+
+fn set_aside(slot: &mut Option<StepFailure>, failure: StepFailure) -> IrError {
+    *slot = Some(failure);
+    IrError::Invariant("the rebuild step failure is carried aside")
+}
+
+fn refuse_if_not_empty(db: &IrDb) -> Result<(), RebuildError> {
+    let present: bool = db
+        .conn()
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM source_files) OR EXISTS (SELECT 1 FROM views)",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|e| RebuildError::Step {
+            step: RebuildStep::LoadEditions,
+            cause: Box::new(StepFailure::Ir(IrError::Sqlite(e))),
+        })?;
+    if present {
+        return Err(RebuildError::NotEmpty);
+    }
+    Ok(())
+}
+
+/// Step 1: registers the edition, ODD and CSS files in path order, as an
+/// upload does, and loads each edition with the document's settings.
+fn load_editions(
+    tx: &mut LifecycleTx<'_>,
+    files: &ProjectFiles,
+    project: &ProjectDoc,
+    progress: &mut impl FnMut(RebuildProgress),
+) -> Result<(), StepFailure> {
+    let mut entries: Vec<_> = files
+        .layout()
+        .all()
+        .filter(|e| matches!(e.role, FileRole::Edition | FileRole::Odd | FileRole::Css))
+        .collect();
+    entries.sort_by(|a, b| a.path.cmp(&b.path));
+
+    let models =
+        crate::odd::load_odd_models(files, entries.iter().filter(|e| e.role == FileRole::Odd).map(|e| &e.path))
+            .map_err(IrError::from)?;
+    let processing_model = if models.is_empty() {
+        None
+    } else {
+        Some(crate::odd::merge_models(models))
+    };
+    let extractors = crate::odd::extractors(project.publisher_levels);
+    let conflict_map = ConflictMap::default();
+
+    let total = entries.iter().filter(|e| e.role == FileRole::Edition).count();
+    let mut done = 0;
+    let mut failed = Vec::new();
+    for entry in entries {
+        let path = &entry.path;
+        if entry.role == FileRole::Edition {
+            let xml = files.read_text(path).map_err(IrError::from)?;
+            let loaded = tx.with_savepoint("edition", |conn| {
+                let id = register_source_file_in_conn(conn, path, path.as_str(), ViewFileKind::Tei)?;
+                crate::ir::load::load_in_conn_ex(
+                    conn,
+                    id,
+                    &xml,
+                    &project.pointer_config,
+                    &project.whitespace_config,
+                    &conflict_map,
+                    processing_model.as_ref(),
+                    &extractors,
+                )?;
+                Ok(())
+            });
+            if let Err(error) = loaded {
+                failed.push(FailedEdition { path: path.clone(), error });
+            }
+            done += 1;
+            progress(RebuildProgress::EditionsLoaded { done, total });
+            continue;
+        }
+        // An ODD or CSS is not loaded, so nothing else stamps its hash.
+        let hash = ContentHash::of(&files.read(path).map_err(IrError::from)?);
+        let kind = if entry.role == FileRole::Odd {
+            ViewFileKind::Odd
+        } else {
+            ViewFileKind::Css
+        };
+        let id = register_source_file_in_conn(tx.conn(), path, path.as_str(), kind).map_err(StepFailure::from)?;
+        tx.conn()
+            .execute(
+                "UPDATE source_files SET content_hash = ?1 WHERE id = ?2",
+                rusqlite::params![hash.to_string(), id.0],
+            )
+            .map_err(IrError::from)?;
+    }
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(StepFailure::EditionsFailed(failed))
+    }
+}
+
+/// Step 4: loads each view's driving file, then the panel TOCs and the
+/// landing TOC last.
+#[allow(clippy::type_complexity)]
+fn load_artefacts(
+    tx: &mut LifecycleTx<'_>,
+    files: &ProjectFiles,
+    doc: &ConfigDoc,
+) -> Result<
+    (
+        Vec<(String, LogicalPath, driving_file::LoadReport)>,
+        Vec<(String, LogicalPath, toc::LoadReport)>,
+    ),
+    StepFailure,
+> {
+    let mut driving_files = Vec::new();
+    let mut tocs = Vec::new();
+    let check = |path: &LogicalPath, role: FileRole| match files.layout().by_path(path) {
+        None => Err(ArtefactRefProblem::NotInLayout),
+        Some(e) if e.role != role => Err(ArtefactRefProblem::WrongRole(e.role)),
+        Some(_) => Ok(()),
+    };
+
+    for view in &doc.views {
+        let view_id = crate::ir::db::find_view_id_by_name_in_conn(tx.conn(), &view.name)?
+            .expect("apply_config created every view of the document");
+        let file_driven = view_config::resolve_display_unit_kind(tx.conn(), view_id)? == DisplayUnitKind::FileDriven;
+        let Some(path) = &view.driving_file else {
+            if file_driven && !view_config::resolve_search_excluded(tx.conn(), view_id)? {
+                return Err(StepFailure::SearchedViewWithoutDrivingFile { view: view.name.clone() });
+            }
+            continue;
+        };
+        let at = |problem| StepFailure::DrivingFile { view: view.name.clone(), path: path.clone(), problem };
+        check(path, FileRole::DrivingFile).map_err(&at)?;
+        let xml = files.read_text(path).map_err(IrError::from)?;
+        let report = pipeline::load_driving_file(tx, view_id, path.as_str(), &xml)
+            .map_err(|e| at(ArtefactRefProblem::Load(Box::new(e))))?;
+        driving_files.push((view.name.clone(), path.clone(), report));
+    }
+
+    let (landing, panel): (Vec<_>, Vec<_>) = doc.project.tocs.iter().partition(|t| t.role == toc::TocRole::Landing);
+    for t in panel.into_iter().chain(landing) {
+        let at = |problem| StepFailure::Toc { name: t.name.clone(), path: t.path.clone(), problem };
+        check(&t.path, FileRole::Toc).map_err(&at)?;
+        let xml = files.read_text(&t.path).map_err(IrError::from)?;
+        let report = toc::load(tx.conn(), &t.name, t.role, t.path.as_str(), &xml)
+            .map_err(|e| at(ArtefactRefProblem::Load(Box::new(e))))?;
+        tocs.push((t.name.clone(), t.path.clone(), report));
+    }
+    Ok((driving_files, tocs))
+}

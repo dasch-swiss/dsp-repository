@@ -7,6 +7,7 @@ rust_library(
     # vre-bridge-server is granted ahead of use (P-DEV-301).
     visibility = [
         "//areas/access/cpe/ports:__pkg__",
+        "//areas/access/datei/ports:__pkg__",
         "//areas/access/media/store:__pkg__",
         "//areas/access/sync/store:__pkg__",
         "//areas/deposit/vre-bridge/core:__pkg__",

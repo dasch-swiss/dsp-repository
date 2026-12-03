@@ -73,6 +73,14 @@ overrides:
     reviewers: [eng:review:security-reviewer]
   - when: "areas/access/cpe/server/**"
     reviewers: [eng:review:security-reviewer]
+  # DaTEI's store runs SQL over a read model built from deposited files; its theme and its SVG
+  # sanitiser turn a deposited theme and logo into served CSS and SVG.
+  - when: "areas/access/datei/store/**"
+    reviewers: [eng:review:security-reviewer]
+  - when: "areas/access/datei/core/src/chrome_theme.rs"
+    reviewers: [eng:review:security-reviewer]
+  - when: "areas/access/datei/core/src/output/svg_sanitise.rs"
+    reviewers: [eng:review:security-reviewer]
   - when: "areas/*/*/style/*.css"
     verify:
       - skill: eng:test-browser

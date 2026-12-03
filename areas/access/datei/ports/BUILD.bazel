@@ -1,0 +1,41 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# DaTEI's two ports. The one DaTEI crate other capabilities see: `media` answers `DateiFiles`, DPE
+# answers `ProjectNames`, and the composition root hands their adapters over (ADR-0009). A store that
+# comes to answer a port adds its package here.
+rust_library(
+    name = "datei_ports",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "datei_ports",
+    visibility = [
+        "//areas/access/datei:__subpackages__",
+        "//areas/access/media/store:__pkg__",
+        "//areas/access/server:__pkg__",
+    ],
+    deps = ["//shared/names:shared_names"],
+)
+
+rust_test(
+    name = "datei_ports_test",
+    crate = ":datei_ports",
+)
+
+# The fakes and the contract every `DateiFiles` adapter passes. `testonly`, so no production target
+# can serve fake files.
+rust_library(
+    name = "datei_ports_fake",
+    testonly = True,
+    srcs = glob(["fake/**/*.rs"]),
+    crate_name = "datei_ports_fake",
+    crate_root = "fake/lib.rs",
+    visibility = [
+        "//areas/access/datei:__subpackages__",
+        "//areas/access/media/store:__pkg__",
+    ],
+    deps = [":datei_ports"],
+)
+
+rust_test(
+    name = "datei_ports_fake_test",
+    crate = ":datei_ports_fake",
+)

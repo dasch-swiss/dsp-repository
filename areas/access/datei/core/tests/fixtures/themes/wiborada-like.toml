@@ -1,0 +1,29 @@
+# In the manner of the Wiborada edition: Jost, a warm palette, flat italic
+# menu headings and a tighter TOC indent, with tokens and parts only.
+fingerprint = "2e325f0ce0f94a6d1a43fa33f0b3d58f6708822f462997109b5a64a71b3c255f"
+fonts = ["Jost"]
+css = """
+[data-datei-part~="menu"] [data-datei-part~="toc-heading"] { letter-spacing: 0.02em }
+[data-datei-part~="menu"] [data-datei-part~="toc-entry"]:hover { text-decoration: underline }
+[data-datei-part~="panel-toc"] [data-datei-part~="toc-entry"][aria-current] { box-shadow: inset 3px 0 0 var(--datei-primary) }
+"""
+
+[tokens]
+font-ui = '"Jost", sans-serif'
+header-title-font = '"Jost", sans-serif'
+toc-heading-font = '"Jost", sans-serif'
+primary = "#8a4b2a"
+primary-hover = "#6f3b20"
+primary-strong = "#4f2914"
+primary-tint = "#f4e9e1"
+surface = "#fbf8f4"
+surface-raised = "#fffdfa"
+surface-header = "#efe5da"
+surface-panel = "#f6eee6"
+ink = "#2e2620"
+toc-heading-style = "italic"
+toc-heading-transform = "none"
+toc-heading-weight = 500
+toc-heading-ink = "#6f3b20"
+toc-heading-rule = "transparent"
+toc-indent = "10px"

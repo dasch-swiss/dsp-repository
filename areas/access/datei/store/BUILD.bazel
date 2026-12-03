@@ -1,0 +1,68 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# DaTEI's read model in SQLite, for reading: `IrDb`, the read-only pool and every read; the one
+# write it holds finishes a built model. The Rebuild's writes are `datei-store-build`'s (ADR-0009).
+rust_library(
+    name = "datei_store",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "datei_store",
+    visibility = ["//areas/access/datei:__subpackages__"],
+    deps = [
+        "//areas/access/datei/core:datei_core",
+        "//areas/access/datei/ports:datei_ports",
+        "@crates//:caseless",
+        "@crates//:deadpool-sqlite",
+        "@crates//:fst",
+        "@crates//:icu_collator",
+        "@crates//:icu_locale_core",
+        "@crates//:levenshtein_automata",
+        "@crates//:num_cpus",
+        "@crates//:once_cell",
+        "@crates//:regex",
+        "@crates//:roxmltree",
+        "@crates//:rusqlite",
+        "@crates//:serde",
+        "@crates//:serde_json",
+        "@crates//:sha2",
+        "@crates//:thiserror",
+        "@crates//:tokio",
+        "@crates//:toml",
+        "@crates//:tracing",
+        "@crates//:unicode-general-category",
+        "@crates//:unicode-normalization",
+        "@crates//:urlencoding",
+    ],
+)
+
+rust_test(
+    name = "datei_store_test",
+    crate = ":datei_store",
+    deps = ["@crates//:tempfile"],
+)
+
+filegroup(
+    name = "srcs",
+    testonly = True,
+    srcs = glob(["src/**/*.rs"]),
+    visibility = ["//areas/access/datei:__subpackages__"],
+)
+
+rust_test(
+    name = "datei_store_integration_test",
+    srcs = glob(["tests/**/*.rs"]),
+    crate_root = "tests/main.rs",
+    data = [
+        "//areas/access/datei/core:srcs",
+        "//areas/access/datei/store-build:srcs",
+        ":srcs",
+    ],
+    deps = [
+        ":datei_store",
+        "//areas/access/datei/core:datei_core_testing",
+        "@crates//:quick-xml",
+        "@crates//:roxmltree",
+        "@crates//:rusqlite",
+        "@crates//:tempfile",
+        "@crates//:tokio",
+    ],
+)

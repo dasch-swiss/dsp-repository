@@ -1,0 +1,3 @@
+fingerprint = "CURRENT"
+[tokens]
+not-a-token = "red"

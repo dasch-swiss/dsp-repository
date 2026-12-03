@@ -95,6 +95,13 @@ check-views-no-axum:
 check-datastar-attributes:
     bash .github/scripts/check-datastar-attributes.sh
 
+# `std` is always a dependency, so no BUILD file can keep a crate off the
+# filesystem: only a grep over the sources can.
+
+# Verify datei-ports, datei-core and datei-store-build touch no filesystem and start no process, and only IrDb opens a SQLite connection. Run by `just check`. (ADR-0009)
+check-datei-no-fs:
+    bash .github/scripts/check-datei-no-fs.sh
+
 # A wrong ADR citation reads fine in prose and compiles fine as code, so only
 # a grep over the whole tree catches a renumbered or never-written record.
 
@@ -127,7 +134,7 @@ _rustfmt *ARGS:
     git ls-files -z 'dsp-cli/**.rs' 'areas/deposit/vre-bridge/lift/**.rs' | xargs -0 "$rustfmt" --edition 2024 {{ ARGS }}
 
 # Run every gate script, the format checks and clippy over every Bazel target, tests included, with `-Dwarnings` (set in .bazelrc). FLAGS: extra Bazel flags, such as CI's `--config=ci` and remote flags.
-check *FLAGS: verify-checksums check-shared-paths check-capability-deps check-views-no-axum check-datastar-attributes check-adr-refs check-live-tests-ignored check-stand-in-fixture
+check *FLAGS: verify-checksums check-shared-paths check-capability-deps check-views-no-axum check-datei-no-fs check-datastar-attributes check-adr-refs check-live-tests-ignored check-stand-in-fixture
     #!/usr/bin/env bash
     set -euo pipefail
     just --check --fmt --unstable
@@ -271,8 +278,9 @@ audit:
         # take. The private-key operation is the DKIM signature of outgoing mail (identity-store),
         # whose timing no attacker observes.
         --ignore RUSTSEC-2023-0071
-        # quick-xml 0.37 reader issues, fixed in 0.41, a breaking upgrade of its own. dpe-api-oai
-        # only writes XML with `quick_xml::Writer`; nothing here reads XML with quick-xml.
+        # quick-xml 0.37 reader issues, fixed in 0.41, which every first-party crate now takes. 0.37
+        # stays in the lock through oxigraph's RDF/XML and SPARQL-results parsers; vre-bridge-lift
+        # loads N-Quads only, so neither parses XML here.
         --ignore RUSTSEC-2026-0194
         --ignore RUSTSEC-2026-0195
         # ruzstd decompression bomb, fixed in 0.9. Reached through pyroscope's unwinder, which parses

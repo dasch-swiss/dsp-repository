@@ -1,0 +1,105 @@
+# Sets every token of the chrome contract and selects every part with each
+# of its states. It validates without a report against the contract it
+# records the fingerprint of; a changed contract fails it.
+fingerprint = "2e325f0ce0f94a6d1a43fa33f0b3d58f6708822f462997109b5a64a71b3c255f"
+fonts = ["Junicode", "Roboto Mono"]
+home_url = "https://example.org/edition"
+logo_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4"/></svg>'
+css = """
+[data-datei-part~="header"] [data-datei-part~="header-logo"] { opacity: 0.9 }
+[data-datei-part~="header-title"], [data-datei-part~="header-heading"] { letter-spacing: 0.01em }
+[data-datei-part~="header-nav"] [data-datei-part~="header-nav-link"][aria-current] { text-decoration: underline }
+[data-datei-part~="header-search"] { gap: 4px }
+[data-datei-part~="header-menu"]:hover, [data-datei-part~="header-nav"]:popover-open { border-radius: 2px }
+[data-datei-part~="menu"] [data-datei-part~="toc-heading"][data-depth="0"] { font-variant: small-caps }
+[data-datei-part~="menu"] [data-datei-part~="toc-line"][data-depth="1"] { margin-left: 0.5em }
+[data-datei-part~="panel-toc"] [data-datei-part~="toc-group"][data-depth="0"] > [data-datei-part~="toc-children"] { border-left: 1px solid var(--datei-rule) }
+[data-datei-part~="toc-toggle"][aria-expanded="true"] { font-weight: 600 }
+[data-datei-part~="toc-grid"] [data-datei-part~="toc-entry"][aria-current][data-depth="1"] { outline: 1px solid var(--datei-primary) }
+@media (prefers-reduced-motion: reduce) { :root { scroll-behavior: auto } }
+"""
+
+[tokens]
+primary = "#7a3b2e"
+primary-hover = "#7a3b2e"
+primary-strong = "#7a3b2e"
+primary-tint = "#7a3b2e"
+current = "#7a3b2e"
+on-primary = "#7a3b2e"
+surface = "#7a3b2e"
+surface-raised = "#7a3b2e"
+surface-sunken = "#7a3b2e"
+surface-header = "#7a3b2e"
+surface-panel = "#7a3b2e"
+ink = "#7a3b2e"
+ink-2 = "#7a3b2e"
+ink-3 = "#7a3b2e"
+rule = "#7a3b2e"
+rule-strong = "#7a3b2e"
+control-edge = "#7a3b2e"
+focus = "#7a3b2e"
+hit = "#7a3b2e"
+hit-edge = "#7a3b2e"
+hit-current = "#7a3b2e"
+disabled-ink = "#7a3b2e"
+fault = "#7a3b2e"
+backdrop = "#7a3b2e"
+shadow-pop = "0 1px 2px rgba(0, 0, 0, 0.2)"
+font-ui = '"Junicode", serif'
+font-meta = '"Junicode", serif'
+font-text = '"Junicode", serif'
+size-meta = "12px"
+size-small = "12px"
+size-ui = "12px"
+size-base = "12px"
+size-results = "12px"
+size-heading = "12px"
+size-kicker = "12px"
+size-chip = "12px"
+size-close = "12px"
+size-check = "12px"
+size-check-compact = "12px"
+size-title = "12px"
+size-entry = "12px"
+size-card = "12px"
+size-fault = "12px"
+size-sign = "12px"
+radius-1 = "12px"
+radius-2 = "12px"
+radius-3 = "12px"
+control-h = "12px"
+page-measure = "12px"
+header-bg = "#7a3b2e"
+header-ink = "#7a3b2e"
+header-title-font = '"Junicode", serif'
+header-logo-height = "12px"
+header-link-ink = "#7a3b2e"
+header-link-hover-bg = "#7a3b2e"
+header-link-current-bg = "#7a3b2e"
+header-link-current-ink = "#7a3b2e"
+header-menu-bg = "#7a3b2e"
+header-menu-edge = "#7a3b2e"
+header-menu-current-bg = "#7a3b2e"
+header-menu-current-ink = "#7a3b2e"
+toc-heading-font = '"Junicode", serif'
+toc-heading-style = "italic"
+toc-heading-weight = 600
+toc-heading-transform = "none"
+toc-heading-ink = "#7a3b2e"
+toc-heading-rule = "#7a3b2e"
+toc-entry-ink = "#7a3b2e"
+toc-entry-hover-bg = "#7a3b2e"
+toc-entry-hover-ink = "#7a3b2e"
+toc-current-bg = "#7a3b2e"
+toc-current-ink = "#7a3b2e"
+toc-indent = "12px"
+toc-grid-edge = "#7a3b2e"
+toc-grid-current-edge = "#7a3b2e"
+chip-bg = "#7a3b2e"
+chip-ink = "#7a3b2e"
+chip-edge = "#7a3b2e"
+filter-head-ink = "#7a3b2e"
+content-bg = "#7a3b2e"
+content-link-ink = "#7a3b2e"
+content-link-visited-ink = "#7a3b2e"
+content-link-hover-ink = "#7a3b2e"

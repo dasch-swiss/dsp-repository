@@ -1,0 +1,110 @@
+# The shipped default search profile: how element boundaries, variants and
+# omissions shape the search tokens. Operators replace it per project.
+version = 1
+
+[chars]
+join_hyphens = ["-", "¬", "⸗"]
+extra_word_chars = []
+standalone_chars = []
+
+[[rule]]
+element = "w"
+kind = "split"
+
+[[rule]]
+element = "lb"
+kind = "split"
+
+[[rule]]
+element = "pb"
+kind = "split"
+
+[[rule]]
+element = "cb"
+kind = "split"
+
+[[rule]]
+element = "milestone"
+kind = "split"
+
+[[rule]]
+element = "gap"
+kind = "split"
+
+[[rule]]
+element = "lb"
+attr = { name = "break", equals = "no" }
+kind = "join"
+
+[[rule]]
+element = "pb"
+attr = { name = "break", equals = "no" }
+kind = "join"
+
+[[rule]]
+element = "cb"
+attr = { name = "break", equals = "no" }
+kind = "join"
+
+[[rule]]
+element = "lb"
+ancestor = "w"
+kind = "join"
+
+[[rule]]
+element = "pb"
+ancestor = "w"
+kind = "join"
+
+[[rule]]
+element = "cb"
+ancestor = "w"
+kind = "join"
+
+[[rule]]
+element = "choice"
+kind = "variants"
+inner_whitespace = "formatting"
+children = [{ element = "am", role = "omit" }]
+
+[[rule]]
+element = "subst"
+kind = "variants"
+inner_whitespace = "formatting"
+
+[[rule]]
+element = "app"
+kind = "variants"
+inner_whitespace = "formatting"
+
+[[rule]]
+element = "am"
+kind = "omit"
+
+[[rule]]
+element = "del"
+kind = "optional"
+
+[[rule]]
+element = "add"
+kind = "optional"
+
+[[rule]]
+element = "supplied"
+kind = "optional"
+
+[[rule]]
+element = "surplus"
+kind = "optional"
+
+[[rule]]
+element = "note"
+kind = "omit"
+
+[[rule]]
+element = "fw"
+kind = "omit"
+
+[[rule]]
+element = "metamark"
+kind = "omit"

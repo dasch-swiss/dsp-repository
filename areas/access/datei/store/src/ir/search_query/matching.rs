@@ -1,0 +1,643 @@
+//! Matching: each query word's terms become an FTS `MATCH` over the
+//! selected column, or under case-sensitive search over the terms' case
+//! forms, and the matching rows of `search_rows` are the word's rows. See
+//! `docs/architecture/search-index.md` ("Reader queries").
+//!
+//! Row text is read only where FTS cannot decide, and only for candidate
+//! rows: keep it that way, since reading text is what makes a broad query
+//! slow.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::time::Instant;
+
+use rusqlite::Connection;
+
+use super::error::{settle, Clock, Stop};
+use super::filter::{self, Filter};
+use super::results::Routes;
+use super::sets::{spans, ROWS_PER_READ};
+use super::{Form, MatchKind, OccurrenceId, SearchError, Term, WordTerms};
+use crate::ir::search_index::case_term;
+use crate::ir::view_config::{self, UnitModel};
+use crate::ir::{SourceFileId, ViewId};
+
+/// The index of the text column in the row query of [`fts_rows`], after
+/// the row's columns.
+const ROW_TEXT: usize = 9;
+
+/// The index of the text column in the segment query of [`occurrences`],
+/// after the segment's identifying columns.
+const SEGMENT_TEXT: usize = 6;
+
+/// The occurrences a filter keeps in a row it splits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptOccurrences {
+    /// The token positions (first, last) of the kept occurrences, in token
+    /// order.
+    pub at: Vec<(usize, usize)>,
+    /// A kept occurrence ends at the row's last token.
+    pub ends_row: bool,
+}
+
+/// An occurrence whose last token is `last` ends a row of `tokens` tokens.
+/// A row's last token is the one that can cross into the next unit.
+pub(super) fn ends_row(last: usize, tokens: usize) -> bool {
+    last + 1 == tokens
+}
+
+/// A `search_rows` row a query word matches.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatchedRow {
+    /// The `search_rows` (and `search_segments`) id.
+    pub row_id: i64,
+    pub view_id: ViewId,
+    pub file_id: SourceFileId,
+    pub segment_seq: i64,
+    /// The stored unit: a chunk index, 0 in a `Whole` view, a window set
+    /// in a `file_driven` view (`search_rows.unit`).
+    pub unit: i64,
+    /// The stored unit of the row's last character; differs from `unit`
+    /// when the row's last token crosses into the next unit.
+    pub last_unit: i64,
+    pub ancestor_mask: i64,
+    /// The `doc_order` of the row's first and last text node.
+    pub doc_first: i64,
+    pub doc_last: i64,
+    /// `None`: every occurrence in the row counts. `Some`: a filter splits
+    /// the row, and only these occurrences count; the row is kept only when
+    /// there is at least one.
+    pub kept: Option<KeptOccurrences>,
+    /// A match of the word ends the row; read for a row whose last token
+    /// crosses into another unit, `true` for any other.
+    pub match_ends_row: bool,
+}
+
+impl MatchedRow {
+    /// The row counts the occurrence `o`.
+    pub fn keeps(&self, o: &Occurrence) -> bool {
+        self.kept.as_ref().is_none_or(|k| k.at.contains(&(o.first, o.last)))
+    }
+
+    /// The row counts in `last_unit`, which is not its `unit`: its last
+    /// token crosses into it, and a match of the word ends there (under a
+    /// filter, a kept one).
+    pub fn crosses(&self) -> bool {
+        self.last_unit != self.unit && self.kept.as_ref().map_or(self.match_ends_row, |k| k.ends_row)
+    }
+
+    /// The row counts in the unit `unit` of the view whose units `routes`
+    /// show.
+    pub(super) fn counts_in(&self, unit: i64, routes: &Routes) -> bool {
+        routes.holds(self.unit, unit) || (self.crosses() && routes.holds(self.last_unit, unit))
+    }
+}
+
+/// One match of one query word: a token, or the adjacent token run of a
+/// phrase, within one reading (a `search_segments` row).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Occurrence {
+    /// The `search_segments` row.
+    pub row_id: i64,
+    pub view_id: ViewId,
+    pub file_id: SourceFileId,
+    pub segment_seq: i64,
+    pub reading_index: i64,
+    pub unit: i64,
+    /// Token positions in the row's columns, inclusive.
+    pub first: usize,
+    pub last: usize,
+    /// The weakest kind of its tokens, in the order exact, prefix, suffix,
+    /// infix, approximate.
+    pub kind: MatchKind,
+}
+
+impl Occurrence {
+    pub fn id(&self) -> OccurrenceId {
+        OccurrenceId { row_id: self.row_id, first: self.first, last: self.last }
+    }
+}
+
+/// A query word's terms and rows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WordMatch {
+    pub terms: WordTerms,
+    /// In row order.
+    pub rows: Vec<MatchedRow>,
+}
+
+impl WordMatch {
+    /// The row of `o`, an occurrence of this word, counts it.
+    pub fn keeps(&self, o: &Occurrence) -> bool {
+        let at = self
+            .rows
+            .binary_search_by_key(&o.row_id, |r| r.row_id)
+            .expect("an occurrence of a matched row");
+        self.rows[at].keeps(o)
+    }
+}
+
+/// The matching's result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MatchOutcome {
+    /// One per query word, in query order. When a word has no row in a
+    /// scope every word reaches, every word's rows are empty.
+    Matched(Vec<WordMatch>),
+    /// The deadline passed.
+    TooBroad,
+}
+
+/// Finds each word's rows in the `form` column, or under case-sensitive
+/// search in the case forms, of the searched views
+/// ([`searched_views`]), or of those among them that `views` lists. A word
+/// of several tokens is a phrase: one term of each token, adjacent and in
+/// order within the row. With a `filter`, each word keeps the rows and
+/// occurrences it keeps (see `docs/architecture/search-index.md`,
+/// "Filters").
+///
+/// [`MatchOutcome::TooBroad`] once `deadline` has passed: the Rust loops
+/// check it, and SQLite statements stop at it while the caller holds the
+/// search's interrupt guard, as [`super::search`] does.
+pub fn match_words(
+    conn: &Connection,
+    form: Form,
+    words: Vec<WordTerms>,
+    views: Option<&[ViewId]>,
+    filter: Option<&Filter>,
+    deadline: Instant,
+) -> Result<MatchOutcome, SearchError> {
+    let found = collect(conn, form, &words, views, filter, deadline)
+        .and_then(|found| match filter {
+            Some(filter) => filter::keep(conn, form, &words, found, filter, deadline),
+            None => Ok(found),
+        })
+        .and_then(|found| note_crossing_ends(conn, form, &words, found, deadline));
+    Ok(match settle(found)? {
+        Some(found) => MatchOutcome::Matched(
+            words
+                .into_iter()
+                .zip(found)
+                .map(|(terms, rows)| WordMatch { terms, rows })
+                .collect(),
+        ),
+        None => MatchOutcome::TooBroad,
+    })
+}
+
+/// Sets `match_ends_row` on each word's rows whose last token crosses into
+/// another unit and that no filter narrowed: whether one of the word's
+/// matches ends the row. Reads those rows' occurrences only.
+fn note_crossing_ends(
+    conn: &Connection,
+    form: Form,
+    words: &[WordTerms],
+    mut found: Vec<Vec<MatchedRow>>,
+    deadline: Instant,
+) -> Result<Vec<Vec<MatchedRow>>, Stop> {
+    let mut clock = Clock::new(Some(deadline));
+    let read = |r: &MatchedRow| r.last_unit != r.unit && r.kept.is_none();
+    for (word, rows) in words.iter().zip(&mut found) {
+        let crossing: Vec<i64> = rows.iter().filter(|r| read(r)).map(|r| r.row_id).collect();
+        let mut ends = BTreeSet::new();
+        for chunk in crossing.chunks(ROWS_PER_READ) {
+            clock.check()?;
+            let ids: BTreeSet<i64> = chunk.iter().copied().collect();
+            let blobs = spans(conn, &ids, &mut clock)?;
+            for o in occurrences(conn, form, word, chunk)? {
+                clock.tick()?;
+                if ends_row(o.last, blobs[&o.row_id].spans_for(form).tokens()) {
+                    ends.insert(o.row_id);
+                }
+            }
+        }
+        for r in rows.iter_mut().filter(|r| read(r)) {
+            r.match_ends_row = ends.contains(&r.row_id);
+        }
+    }
+    Ok(found)
+}
+
+/// Where an entry can still arise.
+struct Scopes<'f> {
+    /// Views searched as a whole: the searched views at the start, then the
+    /// `Whole` and `file_driven` views reached.
+    views: BTreeSet<i64>,
+    /// The (view, file) pairs reached in chunked views.
+    files: BTreeSet<(i64, i64)>,
+    /// Only rows of files the filter keeps something in.
+    filter: Option<&'f Filter>,
+}
+
+impl Scopes<'_> {
+    fn contains(&self, r: &MatchedRow) -> bool {
+        self.filter.is_none_or(|f| f.keeps_file(r.file_id.0))
+            && (self.views.contains(&r.view_id.0) || self.files.contains(&(r.view_id.0, r.file_id.0)))
+    }
+}
+
+/// Each word's rows, in word order.
+///
+/// Words are collected independently: a row needs only its own word. The
+/// word with the smallest estimate runs first; each later word keeps only
+/// the rows in scopes where every earlier word has a row — a (view, file)
+/// in a chunked view, the view in a `Whole` view, whose one unit spans
+/// every file, and in a `file_driven` view, whose windows span files. An
+/// entry needs every word inside one such scope, so rows are
+/// kept only in the scopes every word reaches; the order of the words never
+/// changes them. With a `filter`, rows of files it keeps nothing in are
+/// never read.
+fn collect(
+    conn: &Connection,
+    form: Form,
+    words: &[WordTerms],
+    views: Option<&[ViewId]>,
+    filter: Option<&Filter>,
+    deadline: Instant,
+) -> Result<Vec<Vec<MatchedRow>>, Stop> {
+    let none_found = Ok(vec![Vec::new(); words.len()]);
+    let mut scoped = view_scopes(conn)?;
+    if let Some(views) = views {
+        scoped.retain(|id, _| views.contains(&ViewId(*id)));
+    }
+    let matches_nothing = |w: &WordTerms| w.tokens.is_empty() || w.tokens.iter().any(Vec::is_empty);
+    if scoped.is_empty() || words.iter().any(matches_nothing) {
+        return none_found;
+    }
+    let mut order: Vec<usize> = (0..words.len()).collect();
+    order.sort_by_key(|&i| estimate(&words[i]));
+
+    let mut scopes = Scopes {
+        views: scoped.keys().copied().collect(),
+        files: BTreeSet::new(),
+        filter,
+    };
+    let mut found = vec![Vec::new(); words.len()];
+    for i in order {
+        let rows = rows(conn, form, &words[i], &scopes, deadline)?;
+        if rows.is_empty() {
+            return none_found;
+        }
+        let mut reached = Scopes { views: BTreeSet::new(), files: BTreeSet::new(), filter };
+        for r in &rows {
+            match scoped[&r.view_id.0] {
+                UnitModel::Chunks => {
+                    reached.files.insert((r.view_id.0, r.file_id.0));
+                }
+                UnitModel::Whole | UnitModel::DrivenWindows => {
+                    reached.views.insert(r.view_id.0);
+                }
+            }
+        }
+        scopes = reached;
+        found[i] = rows;
+    }
+    for rows in &mut found {
+        rows.retain(|r| scopes.contains(r));
+    }
+    Ok(found)
+}
+
+/// The views a reader search covers, in id order: those not
+/// `search.exclude`.
+pub fn searched_views(conn: &Connection) -> Result<Vec<ViewId>, SearchError> {
+    Ok(view_scopes(conn)?.into_keys().map(ViewId).collect())
+}
+
+/// The searched views, each with its units.
+fn view_scopes(conn: &Connection) -> Result<BTreeMap<i64, UnitModel>, SearchError> {
+    let ids: Vec<i64> = conn
+        .prepare("SELECT id FROM views ORDER BY id")?
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    let mut out = BTreeMap::new();
+    for id in ids {
+        if view_config::resolve_search_excluded(conn, ViewId(id))? {
+            continue;
+        }
+        out.insert(id, view_config::resolve_unit_model(conn, ViewId(id))?);
+    }
+    Ok(out)
+}
+
+/// The most rows a word can match: its rarest token's tokens.
+fn estimate(word: &WordTerms) -> i64 {
+    word.tokens
+        .iter()
+        .map(|terms| terms.iter().map(|t| t.freq).sum())
+        .min()
+        .unwrap_or(0)
+}
+
+/// A word's tokens, each with the terms a query compares.
+type Pattern<'w> = Vec<Vec<&'w Term>>;
+
+fn pattern(word: &WordTerms) -> Pattern<'_> {
+    word.tokens.iter().map(|ts| ts.iter().collect()).collect()
+}
+
+/// How a row's token positions are compared with a pattern: the column
+/// compared and, per token, the values that match it with their kind. With
+/// `case`, that is the form's case-kept column (`case_forms`, or
+/// `norm_case` for the normalized form) and the terms' case forms,
+/// otherwise the form column and the terms. The column is read from
+/// `search_segments` and matched in the FTS table that indexes it
+/// ([`Positions::table`]); its token positions are the positions in the
+/// form's own sequence.
+struct Positions<'w> {
+    column: &'static str,
+    form: Form,
+    case: bool,
+    sets: Vec<HashMap<&'w str, MatchKind>>,
+}
+
+impl<'w> Positions<'w> {
+    fn new(form: Form, tokens: &[Vec<&'w Term>], case: bool) -> Self {
+        let values = |t: &'w Term| -> Vec<&'w str> {
+            if case {
+                t.case_forms.iter().map(String::as_str).collect()
+            } else {
+                vec![t.term.as_str()]
+            }
+        };
+        Self {
+            column: if case { form.case_column() } else { form.column() },
+            form,
+            case,
+            sets: tokens
+                .iter()
+                .map(|terms| {
+                    terms
+                        .iter()
+                        .flat_map(|&t| values(t).into_iter().map(move |v| (v, t.kind)))
+                        .collect()
+                })
+                .collect(),
+        }
+    }
+
+    /// Each start position of a match in a row's `column` text, with its
+    /// weakest kind.
+    fn runs(&self, text: &str) -> Vec<(usize, MatchKind)> {
+        runs(&text.split(' ').collect::<Vec<_>>(), &self.sets)
+    }
+
+    /// The FTS table indexing `column`.
+    fn table(&self) -> &'static str {
+        match (self.case, self.form) {
+            (false, _) => "search_fts",
+            (true, Form::Diplomatic) => "search_case_fts",
+            (true, Form::Normalized) => "search_norm_case_fts",
+        }
+    }
+
+    /// Every token has one value, so an FTS phrase decides adjacency.
+    fn single_values(&self) -> bool {
+        self.sets.iter().all(|set| set.len() == 1)
+    }
+
+    /// The FTS query: the values double-quoted (`"` doubled; a case form as
+    /// [`case_term`] writes it) and column-scoped. One token ORs its
+    /// values. A phrase whose tokens each have one value is an FTS phrase;
+    /// otherwise every token must have a value in the row (FTS phrases take
+    /// no alternatives per token).
+    fn expression(&self) -> String {
+        let quote = |value: &str| {
+            let value = if self.case { case_term(value) } else { value.to_string() };
+            format!("\"{}\"", value.replace('"', "\"\""))
+        };
+        let values = |set: &HashMap<&'w str, MatchKind>| -> Vec<&'w str> {
+            let mut values: Vec<&str> = set.keys().copied().collect();
+            values.sort_unstable();
+            values
+        };
+        let any =
+            |set: &HashMap<&'w str, MatchKind>| values(set).into_iter().map(quote).collect::<Vec<_>>().join(" OR ");
+        let body = if self.sets.len() == 1 {
+            any(&self.sets[0])
+        } else if self.single_values() {
+            self.sets
+                .iter()
+                .map(|set| quote(values(set)[0]))
+                .collect::<Vec<_>>()
+                .join(" + ")
+        } else {
+            self.sets
+                .iter()
+                .map(|set| format!("({})", any(set)))
+                .collect::<Vec<_>>()
+                .join(" AND ")
+        };
+        format!("{} : ({body})", self.column)
+    }
+}
+
+/// The word's rows inside `scopes`, in row order. Under case-sensitive
+/// search FTS matches the case forms, otherwise the form. A row FTS returns
+/// is verified on its text only for a phrase with alternative values at a
+/// position.
+fn rows(
+    conn: &Connection,
+    form: Form,
+    word: &WordTerms,
+    scopes: &Scopes,
+    deadline: Instant,
+) -> Result<Vec<MatchedRow>, Stop> {
+    let positions = Positions::new(form, &pattern(word), word.case_sensitive);
+    let verify = positions.sets.len() > 1 && !positions.single_values();
+    fts_rows(conn, &positions, verify, scopes, deadline)
+}
+
+/// The rows FTS matches for `positions` inside `scopes`, in row order; with
+/// `verify`, only those whose `positions.column` text has a run.
+fn fts_rows(
+    conn: &Connection,
+    positions: &Positions,
+    verify: bool,
+    scopes: &Scopes,
+    deadline: Instant,
+) -> Result<Vec<MatchedRow>, Stop> {
+    let (text, join) = if verify {
+        (format!(", s.{}", positions.column), "JOIN search_segments s ON s.id = r.id")
+    } else {
+        (String::new(), "")
+    };
+    let table = positions.table();
+    let mut stmt = conn.prepare_cached(&format!(
+        "SELECT r.id, r.view_id, r.file_id, r.segment_seq, r.unit, r.last_unit, \
+         r.ancestor_mask, r.doc_first, r.doc_last{text} \
+         FROM {table} JOIN search_rows r ON r.id = {table}.rowid {join} \
+         WHERE {table} MATCH ?1 ORDER BY {table}.rowid"
+    ))?;
+    let mut found = stmt.query([positions.expression()])?;
+    let mut clock = Clock::new(Some(deadline));
+    let mut out = Vec::new();
+    while let Some(r) = found.next()? {
+        clock.tick()?;
+        let row = MatchedRow {
+            row_id: r.get(0)?,
+            view_id: ViewId(r.get(1)?),
+            file_id: SourceFileId(r.get(2)?),
+            segment_seq: r.get(3)?,
+            unit: r.get(4)?,
+            last_unit: r.get(5)?,
+            ancestor_mask: r.get(6)?,
+            doc_first: r.get(7)?,
+            doc_last: r.get(8)?,
+            kept: None,
+            match_ends_row: true,
+        };
+        if !scopes.contains(&row) {
+            continue;
+        }
+        if verify && positions.runs(&r.get::<_, String>(ROW_TEXT)?).is_empty() {
+            continue;
+        }
+        out.push(row);
+    }
+    Ok(out)
+}
+
+/// The occurrences of `word` in the `search_segments` rows `row_ids`, in
+/// row order, then token order: each run of consecutive tokens matching
+/// the word's tokens in order, a token through its term, or under
+/// case-sensitive search through its case form. Reads the rows' text, so
+/// it is for the few rows a display needs. A word without tokens has
+/// none.
+pub fn occurrences(
+    conn: &Connection,
+    form: Form,
+    word: &WordTerms,
+    row_ids: &[i64],
+) -> Result<Vec<Occurrence>, SearchError> {
+    if word.tokens.is_empty() {
+        return Ok(Vec::new());
+    }
+    let tokens = pattern(word);
+    let positions = Positions::new(form, &tokens, word.case_sensitive);
+    let mut stmt = conn.prepare_cached(&format!(
+        "SELECT id, view_id, file_id, segment_seq, reading_index, unit, {} \
+         FROM search_segments WHERE id IN (SELECT value FROM json_each(?1)) ORDER BY id",
+        positions.column
+    ))?;
+    let ids = serde_json::to_string(row_ids).expect("integers serialize");
+    let mut rows = stmt.query([ids])?;
+    let mut out = Vec::new();
+    while let Some(r) = rows.next()? {
+        for (first, kind) in positions.runs(&r.get::<_, String>(SEGMENT_TEXT)?) {
+            out.push(Occurrence {
+                row_id: r.get(0)?,
+                view_id: ViewId(r.get(1)?),
+                file_id: SourceFileId(r.get(2)?),
+                segment_seq: r.get(3)?,
+                reading_index: r.get(4)?,
+                unit: r.get(5)?,
+                first,
+                last: first + positions.sets.len() - 1,
+                kind,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Each start position where `sets` match consecutive `terms`, with the
+/// weakest kind of the run.
+fn runs(terms: &[&str], sets: &[HashMap<&str, MatchKind>]) -> Vec<(usize, MatchKind)> {
+    if terms.len() < sets.len() {
+        return Vec::new();
+    }
+    (0..=terms.len() - sets.len())
+        .filter_map(|start| {
+            sets.iter()
+                .zip(&terms[start..])
+                .try_fold(MatchKind::Exact, |kind, (set, term)| set.get(term).map(|&k| kind.max(k)))
+                .map(|kind| (start, kind))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn word(tokens: &[&[(&str, MatchKind)]]) -> WordTerms {
+        WordTerms {
+            tokens: tokens
+                .iter()
+                .map(|ts| {
+                    ts.iter()
+                        .map(|&(term, kind)| Term { term: term.to_owned(), kind, freq: 1, case_forms: Vec::new() })
+                        .collect()
+                })
+                .collect(),
+            matched: 0,
+            used: 0,
+            case_sensitive: false,
+        }
+    }
+
+    fn expression(form: Form, w: &WordTerms) -> String {
+        Positions::new(form, &pattern(w), false).expression()
+    }
+
+    use MatchKind::{Approximate, Exact, Prefix};
+
+    #[test]
+    fn terms_are_quoted_and_column_scoped() {
+        assert_eq!(
+            expression(Form::Normalized, &word(&[&[("a\"b", Exact), ("or", Prefix)]])),
+            r#"norm : ("a""b" OR "or")"#
+        );
+        assert_eq!(
+            expression(Form::Diplomatic, &word(&[&[("near", Exact)], &[("-x*", Exact)]])),
+            r#"dipl : ("near" + "-x*")"#
+        );
+        assert_eq!(
+            expression(Form::Normalized, &word(&[&[("a", Exact)], &[("b", Exact), ("bc", Prefix)]])),
+            r#"norm : (("a") AND ("b" OR "bc"))"#
+        );
+    }
+
+    #[test]
+    fn case_forms_are_quoted_in_order_as_the_case_index_holds_them() {
+        let term = |term: &str, case_forms: &[&str]| Term {
+            term: term.to_owned(),
+            kind: Exact,
+            freq: 1,
+            case_forms: case_forms.iter().map(|&c| c.to_owned()).collect(),
+        };
+        let w = WordTerms {
+            tokens: vec![vec![term("rot", &["ROT", "Rot"])], vec![term("wein", &["Wein"])]],
+            matched: 0,
+            used: 0,
+            case_sensitive: true,
+        };
+        let p = Positions::new(Form::Normalized, &pattern(&w), true);
+        let (r, o, t, w_) = ('\u{E0052}', '\u{E004F}', '\u{E0054}', '\u{E0057}');
+        assert_eq!(
+            p.expression(),
+            format!(r#"norm_case : (("{r}{o}{t}" OR "{r}ot") AND ("{w_}ein"))"#)
+        );
+        assert_eq!(p.table(), "search_norm_case_fts");
+    }
+
+    #[test]
+    fn runs_are_adjacent_and_take_the_weakest_kind() {
+        let w = word(&[&[("a", Exact)], &[("b", Prefix), ("c", Approximate)]]);
+        let sets = Positions::new(Form::Normalized, &pattern(&w), false).sets;
+        assert_eq!(runs(&["a", "b", "x", "a", "c", "a"], &sets), [(0, Prefix), (3, Approximate)]);
+        assert!(runs(&["a"], &sets).is_empty());
+        assert!(runs(&["b", "a"], &sets).is_empty());
+    }
+
+    #[test]
+    fn a_word_without_tokens_has_no_occurrences_and_no_rows() {
+        // No tables: neither reads the index.
+        let conn = Connection::open_in_memory().expect("open");
+        let w = word(&[]);
+        assert!(occurrences(&conn, Form::Normalized, &w, &[1, 2])
+            .expect("occurrences")
+            .is_empty());
+        let sets = Positions::new(Form::Normalized, &pattern(&w), false).sets;
+        assert!(sets.is_empty());
+    }
+}

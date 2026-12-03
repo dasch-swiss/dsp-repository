@@ -207,9 +207,6 @@ Each of these is accepted for the first projects. Where its end is known, it is 
   read-only copy of them, with Cargo manifests the incubator owns, as its CPE does, so a configuration or theme
   it previews renders the same here. Engine changes are made here first.
 
-Not yet in code: `areas/access/datei/` holds only `CONTEXT.md`; DaTEI's engine is `datei-engine` in
-`dsp-incubator/da-tei`, and there is no `datei-ports`, `datei-core`, `datei-store` or `datei-store-build`
-(DEV-7549).
 Not yet in code: there is no `datei-web` or `datei-server`; the presenter is the incubator's `tei-serve`, which
 serves a prebuilt database, compresses its own responses and keeps no hidden-project obligation (DEV-7549).
 Not yet in code: the incubator's configurator builds against its own `datei-engine`, not a vendored copy of
@@ -224,8 +221,6 @@ Not yet in code: `access-server` compresses no response (DEV-7574).
 Not yet in code: the image sets no `DATEI_BASE` or `DATEI_READ_MODEL_DIR`, and no deployment gives DaTEI a
 read-model directory (DEV-7935).
 Not yet in code: no model is kept across a restart, and none is served during its rebuild (DEV-7938).
-Not yet in code: `check-capability-deps.sh` bans no database crate in the `web` role, and no gate script refuses
-filesystem calls in `datei-ports`, `datei-core` and `datei-store-build` (DEV-7549).
 
 Enforced by: review. The target is Bazel `visibility` per ADR-0001 for the capability and port seams and the
 edges above (**structure**); `check-capability-deps.sh`'s ban on database crates in the `web` role, and a gate

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Regression fixture for ODD-to-CSS priority-preserving translation
+  (plan: 2026-06-30-feat-odd-to-css-priority-preserving-translation-plan.md,
+  DD-7).
+
+  This ODD reproduces the canonical conflict the plan exists to solve:
+  two predicate-bearing <model>s for <hi> followed by an UNCONDITIONAL
+  fallback model. Under today's css_writer the fallback's font-style:
+  italic would cascade onto the predicate-bearing rules and override
+  their styles in a "first declared, later wins" CSS-cascade sense,
+  violating the ODD first-match-wins contract.
+
+  The Phase 1 conflict analyser must classify model #2 (the bare
+  fallback) as MarkerClasses(["datei-no-rend-bold", "datei-no-rend-smaller"])
+  because the only way to suppress it on nodes that already matched
+  earlier models is to gate it on the absence of those exact (attr,
+  value) pairs.
+
+  Kept intentionally minimal — only one elementSpec, three models, no
+  inheritance — so the regression test reads as a contract, not a
+  corpus excerpt.
+-->
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader>
+    <fileDesc>
+      <titleStmt><title>hi_unconditional_fallback regression fixture</title></titleStmt>
+      <publicationStmt><p>n/a</p></publicationStmt>
+      <sourceDesc><p>n/a</p></sourceDesc>
+    </fileDesc>
+  </teiHeader>
+  <text>
+    <body>
+      <schemaSpec ident="hi_unconditional_fallback">
+        <elementSpec ident="hi" mode="change">
+          <model predicate="@rend='bold'" behaviour="inline">
+            <outputRendition>font-weight: bold;</outputRendition>
+          </model>
+          <model predicate="@rend='smaller'" behaviour="inline">
+            <outputRendition>font-size: 80%;</outputRendition>
+          </model>
+          <model behaviour="inline">
+            <outputRendition>font-style: italic;</outputRendition>
+          </model>
+        </elementSpec>
+      </schemaSpec>
+    </body>
+  </text>
+</TEI>

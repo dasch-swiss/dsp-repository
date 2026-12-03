@@ -23,7 +23,7 @@ A component one project needs and no other lives under `component::project::<pro
 `validate/project_components.rs`, which keeps the two tables in step. Incunabula's are `showcase` and `timeline`.
 
 No playground shows the components. Their markup is pinned by the crate's insta snapshots and `cpe-web`'s, and what a
-browser does with it, with and without JavaScript, by the Playwright suite in `areas/access/cpe/web-e2e-tests/`
+browser does with it by the Playwright suite in `areas/access/cpe/web-e2e-tests/`
 (`just test-e2e-cpe`; `just test-a11y-cpe` for axe alone).
 
 ## The Stylesheets
@@ -77,8 +77,8 @@ tile looks close.
 
 ## JavaScript
 
-CPE's pages work without JavaScript; with it, DataStar (`public/vendor/datastar.js`) adds the fragment swaps and the
-interactions. The rule for JavaScript in the Rust code:
+A page's content and its links to other pages are in the first response (ADR-0004); DataStar
+(`public/vendor/datastar.js`) adds the fragment swaps and the interactions. The rule for JavaScript in the Rust code:
 
 - **No inline `<script>`, and no `ExecuteScript`.** A page's behaviour is in `data-*` attributes and static files.
 - **A short expression stays in its `data-*` attribute.** A DataStar action (`@get`) is built by `shared-datastar`;

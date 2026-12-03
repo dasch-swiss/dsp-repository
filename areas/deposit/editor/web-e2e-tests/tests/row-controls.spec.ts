@@ -77,9 +77,9 @@ test.describe("row controls change the row count", () => {
           .first()
           .click();
 
-        // Polled, not read once after `waitForLoadState`: with JavaScript on,
-        // Datastar morphs the DOM in place and there is no navigation to wait
-        // for, so a single read races and returns the pre-click count.
+        // Polled, not read once after `waitForLoadState`: Datastar morphs the
+        // DOM in place and there is no navigation to wait for, so a single
+        // read races and returns the pre-click count.
         //
         // The load-bearing assertion is the count, not the status. Datastar
         // calls preventDefault on the form's submit, and unless the handler
@@ -120,13 +120,9 @@ test.describe("row controls resolve", () => {
       // A control missing from the route's shape allowlist answers 404 while the
       // page renders perfectly. Status alone is not enough (see the suite
       // above), but a control that cannot resolve at all is worth naming
-      // separately.
+      // separately. Each click's own POST is awaited before the next load, so a
+      // control that posts nothing fails here rather than passing unseen.
       const failures: string[] = [];
-      page.on("response", (response) => {
-        if (response.status() === 404 || response.status() === 405) {
-          failures.push(`${response.status()} ${response.url()}`);
-        }
-      });
 
       await page.goto(sectionUrl(SWEEP_SHORTCODE, section));
       const controls = page.locator("[formaction]");
@@ -136,8 +132,17 @@ test.describe("row controls resolve", () => {
         // Re-locate each time: every click re-renders the page.
         const control = page.locator("[formaction]").nth(i);
         if (!(await control.isVisible().catch(() => false))) continue;
+        const action = (await control.getAttribute("formaction")) ?? "";
+        const answered = page.waitForResponse(
+          (r) =>
+            r.request().method() === "POST" &&
+            new URL(r.url()).pathname === action,
+        );
         await control.click();
-        await page.waitForLoadState("domcontentloaded");
+        const status = (await answered).status();
+        if (status === 404 || status === 405) {
+          failures.push(`${status} ${action}`);
+        }
         await page.goto(sectionUrl(SWEEP_SHORTCODE, section));
       }
 
@@ -220,13 +225,6 @@ test.describe("a typed value survives the row controls", () => {
 });
 
 test.describe("a variant switch survives the autosave", () => {
-  test.beforeEach(() => {
-    test.skip(
-      test.info().project.name !== "chromium-js",
-      "the autosave is a Datastar trigger",
-    );
-  });
-
   /** Resolves once the autosave has answered and the region is patched. */
   const autosaved = (page: Page) =>
     expect(page.locator('div[aria-live="polite"]').first()).toContainText(
@@ -252,44 +250,32 @@ test.describe("a variant switch survives the autosave", () => {
   });
 });
 
-test.describe("an \"Add another\" value lands, clears, and can be removed", () => {
+test.describe('an "Add another" value lands, clears, and can be removed', () => {
   /**
    * Runs `edit`, then waits for the save it leads to. Waits on the response
    * rather than the "Draft saved" text, which an earlier autosave on the page
    * already left up.
    */
   async function saveAfter(page: Page, edit: () => Promise<void>) {
-    if (test.info().project.name === "chromium-js") {
-      const saved = page.waitForResponse(
-        (r) => r.request().method() === "POST",
-      );
-      await edit();
-      await page.keyboard.press("Tab");
-      await saved;
-    } else {
-      await edit();
-      await page.getByRole("button", { name: "Save draft" }).click();
-      await page.waitForLoadState("domcontentloaded");
-    }
+    const saved = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().includes("/sections/"),
+    );
+    await edit();
+    await page.keyboard.press("Tab");
+    await saved;
   }
 
   /**
-   * Saves from inside `box` without leaving it: the JS pass fires the change
-   * event the autosave listens for while the box keeps focus, the no-JS pass
-   * clicks "Save draft".
+   * Saves from inside `box` without leaving it: fires the change event the
+   * autosave listens for while the box keeps focus.
    */
   async function saveFromBox(page: Page, box: Locator) {
-    if (test.info().project.name === "chromium-js") {
-      const saved = page.waitForResponse(
-        (r) => r.request().method() === "POST",
-      );
-      await box.focus();
-      await box.dispatchEvent("change");
-      await saved;
-    } else {
-      await page.getByRole("button", { name: "Save draft" }).click();
-      await page.waitForLoadState("domcontentloaded");
-    }
+    const saved = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().includes("/sections/"),
+    );
+    await box.focus();
+    await box.dispatchEvent("change");
+    await saved;
   }
 
   test("a custom data language", async ({ page }) => {
@@ -326,9 +312,7 @@ test.describe("an \"Add another\" value lands, clears, and can be removed", () =
     await expect(hu(page)).toHaveCount(1);
     await expect(hu(page)).toBeChecked();
     // Saved from inside the box, so the replacement keeps the focus it had.
-    if (test.info().project.name === "chromium-js") {
-      await expect(add(page)).toBeFocused();
-    }
+    await expect(add(page)).toBeFocused();
 
     await saveAfter(page, () => hu(page).uncheck());
     await page.goto(sectionUrl(VARIANT_SHORTCODE, "dataset"));
@@ -338,10 +322,6 @@ test.describe("an \"Add another\" value lands, clears, and can be removed", () =
   test("tabbing away from the box leaves the focus where it went", async ({
     page,
   }) => {
-    test.skip(
-      test.info().project.name !== "chromium-js",
-      "focus moves on an autosave only with JavaScript",
-    );
     const add = (p: Page) => p.getByLabel("Add another", { exact: true });
     const hu = (p: Page) => p.locator('input[name="dataLanguage"][value="hu"]');
 
@@ -350,7 +330,9 @@ test.describe("an \"Add another\" value lands, clears, and can be removed", () =
     await expect(hu(page)).toBeChecked();
 
     await add(page).fill("Hungarian");
-    const saved = page.waitForResponse((r) => r.request().method() === "POST");
+    const saved = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().includes("/sections/"),
+    );
     await page.keyboard.press("Tab");
     await saved;
     await expect(add(page)).toHaveValue("");
@@ -358,7 +340,8 @@ test.describe("an \"Add another\" value lands, clears, and can be removed", () =
     await expect(add(page)).not.toBeFocused();
     expect(
       await page.evaluate(
-        () => document.activeElement && document.activeElement !== document.body,
+        () =>
+          document.activeElement && document.activeElement !== document.body,
       ),
     ).toBe(true);
 
@@ -396,7 +379,9 @@ test.describe("an \"Add another\" value lands, clears, and can be removed", () =
     await expect(fi(page)).toBeChecked();
     await expect(hu(page)).toHaveCount(0);
 
-    await expect(page.locator('input[name="dataLanguage"][value="et"]')).toBeChecked();
+    await expect(
+      page.locator('input[name="dataLanguage"][value="et"]'),
+    ).toBeChecked();
 
     await saveAfter(page, async () => {
       await fi(page).uncheck();

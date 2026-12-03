@@ -216,7 +216,6 @@ mod tests {
             "Disallow: /dpe/projects?*type_of_data=",
             "Disallow: /dpe/projects?*data_language=",
             "Disallow: /dpe/projects?*access_rights=",
-            "Disallow: /dpe/projects?*dialog=",
             "Disallow: /dpe/projects/results",
             "Disallow: /dpe/projects/search",
         ] {
@@ -245,7 +244,6 @@ mod tests {
             "data_language=en",
             "access_rights=x",
             "search=a",
-            "dialog=true",
             "ongoing=true&page=2",
         ] {
             let (status, _, body) = get(&format!("/dpe/projects?{query}")).await;
@@ -253,6 +251,77 @@ mod tests {
             assert!(body.contains(CANONICAL), "{query}: {body}");
             assert!(!body.contains(r#"<meta name="robots""#), "{query}");
         }
+    }
+
+    // What a client without script reads is in the first response (ADR-0004). These tests
+    // request the page over plain HTTP, the way a crawler or harvester does.
+
+    #[tokio::test]
+    async fn a_comma_joined_facet_url_renders_each_of_its_boxes_checked() {
+        let values: Vec<String> = dpe_web::domain::list_type_of_data(test_state().corpus)
+            .into_iter()
+            .take(2)
+            .collect();
+        assert_eq!(values.len(), 2, "the corpus has two types of data");
+        let joined = values
+            .iter()
+            .map(|v| urlencoding::encode(v).into_owned())
+            .collect::<Vec<_>>()
+            .join(",");
+        let (status, _, body) = get(&format!("/dpe/projects?type_of_data={joined}")).await;
+        assert_eq!(status, StatusCode::OK);
+        for value in &values {
+            let checked = format!(
+                r#"name="type_of_data" value="{}" checked"#,
+                maud::html! { (value) }.into_string()
+            );
+            assert!(body.contains(&checked), "{value} is not checked: {body}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_filtered_pages_page_2_link_keeps_the_filter_and_is_nofollow() {
+        let (_, _, body) = get("/dpe/projects?finished=true").await;
+        let href = r#"href="/dpe/projects?finished=true&amp;page=2""#;
+        let i = body
+            .find(href)
+            .unwrap_or_else(|| panic!("no page-2 link keeping the filter: {body}"));
+        let tag = &body[body[..i].rfind('<').unwrap()..i + body[i..].find('>').unwrap()];
+        assert!(tag.contains(r#"rel="nofollow""#), "{tag}");
+    }
+
+    #[tokio::test]
+    async fn a_tab_url_renders_that_tab_active_and_every_tab_is_a_link() {
+        let (status, _, body) = get("/dpe/projects/0803?tab=contributors").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains(r#"id="tab-contributors" aria-selected="true""#), "{body}");
+        assert!(body.contains(r#"role="tabpanel" aria-labelledby="tab-contributors""#), "{body}");
+        let tabs = body.matches(r#"role="tab""#).count();
+        assert!(tabs >= 2, "{body}");
+        assert_eq!(body.matches(r#"href="/dpe/projects/0803?tab="#).count(), tabs, "{body}");
+    }
+
+    /// The hero `<figure>` of a project page.
+    fn hero(body: &str) -> &str {
+        let start = body.find("<figure").expect("hero figure");
+        &body[start..start + body[start..].find("</figure>").unwrap()]
+    }
+
+    #[tokio::test]
+    async fn a_project_without_a_cover_renders_the_placeholder_and_no_img() {
+        let (status, _, body) = get("/dpe/projects/0843").await;
+        assert_eq!(status, StatusCode::OK);
+        let hero = hero(&body);
+        assert!(!hero.contains("<img"), "{hero}");
+        assert!(hero.contains(r#"bg-gray-100 flex items-center justify-center""#), "{hero}");
+    }
+
+    #[tokio::test]
+    async fn a_project_with_a_cover_renders_its_img() {
+        let (status, _, body) = get("/dpe/projects/0803").await;
+        assert_eq!(status, StatusCode::OK);
+        let hero = hero(&body);
+        assert!(hero.contains(r#"<img src="/assets/images/0803.webp""#), "{hero}");
     }
 
     #[tokio::test]

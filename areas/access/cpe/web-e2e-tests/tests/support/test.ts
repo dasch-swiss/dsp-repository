@@ -6,8 +6,7 @@ export { expect } from "@playwright/test";
  * Playwright's `test`, with every request to another origin aborted.
  *
  * Images come from an external IIIF host and fonts from Google; the suite must pass with both
- * unreachable, so it never reaches them. Without JavaScript Chromium also ignores
- * `loading="lazy"` and fetches every image before `load`, which an external host makes slow.
+ * unreachable, so it never reaches them.
  */
 export const test = base.extend<{ sameOriginOnly: undefined }>({
   sameOriginOnly: [

@@ -15,11 +15,6 @@ const sentence = (remaining: number) => {
 test("the short description counter counts characters and never truncates", async ({
   page,
 }) => {
-  test.skip(
-    test.info().project.name !== "chromium-js",
-    "the counter is Datastar; without JavaScript it is hidden and only the server check remains",
-  );
-
   await page.goto(`/projects/${DEPOSITOR_SHORTCODE}/sections/overview`);
 
   const textarea = page.locator('textarea[name="shortDescription"]');
@@ -28,9 +23,12 @@ test("the short description counter counts characters and never truncates", asyn
   const live = counter.locator('[aria-live="polite"]');
 
   const shown = (await visible.textContent()) ?? "";
-  const match = shown.match(/^You have (\d+) characters? (remaining|too many)$/);
+  const match = shown.match(
+    /^You have (\d+) characters? (remaining|too many)$/,
+  );
   expect(match, shown).not.toBeNull();
-  const remainingOnLoad = Number(match![1]) * (match![2] === "too many" ? -1 : 1);
+  const remainingOnLoad =
+    Number(match![1]) * (match![2] === "too many" ? -1 : 1);
   const original = await textarea.inputValue();
   const cap = remainingOnLoad + scalars(original);
 

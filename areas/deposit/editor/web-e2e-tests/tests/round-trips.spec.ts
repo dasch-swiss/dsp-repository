@@ -11,9 +11,18 @@ const rowsIn = (page: Page, field: string) =>
     .locator(`fieldset#${field} > ol.repeatable-rows > li.repeatable-row`)
     .count();
 
+/**
+ * Save draft, waiting until the save has landed. Waits on the section's own POST,
+ * not any: the telemetry beacon posts too.
+ */
 async function saveDraft(page: Page): Promise<void> {
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().includes("/sections/"),
+  );
   await page.getByRole("button", { name: "Save draft" }).click();
-  await page.waitForLoadState("networkidle");
+  const response = await saved;
+  expect(response.ok(), `Save draft answered ${response.status()}`).toBe(true);
+  await expect(page.locator("main")).toContainText("Draft saved");
 }
 
 test("a role group grows no controls and carries no empty value across round trips", async ({

@@ -48,7 +48,8 @@ export const RDU2_EMAIL = "reviewer-b@dasch.swiss";
 export const DEPOSITOR_EMAIL = "depositor@example.test";
 /**
  * Projects the depositor may edit. All exist in `areas/access/dpe/server/data/projects`, except
- * the `CREATED_SHORTCODES` and `SUBMITTED_CREATED_SHORTCODES`, which RDU creates during the run.
+ * the `E2E` codes, which RDU creates during the run (`CREATED_SHORTCODE`,
+ * `SUBMITTED_CREATED_SHORTCODE`) or nobody does.
  *
  * One per mutating purpose, and that is not spare capacity: a draft is per
  * (user, project), so two tests editing the same project share one draft. The
@@ -60,14 +61,14 @@ export const DEPOSITOR_EMAIL = "depositor@example.test";
  * vocabulary check reads: a project whose text holds a word
  * `tests/support/vocabulary.ts` forbids ("Committee", "Transfers") fails it.
  *
- * Codes the suite takes outside this list: `REMOVED_SHORTCODES`, `A11Y_CREATED_SHORTCODE`, and
+ * Codes the suite takes outside this list: `REMOVED_SHORTCODE`, `A11Y_CREATED_SHORTCODE`, and
  * `0813`, the published code `projects.spec.ts` tries to create.
  *
- * Adding a spec: append its entry at the end, since the constants below index this list. A spec
- * that walks a lifecycle from a starting state in both passes gets a per-pass
- * `Partial<Record<…>>` map, read with `perPass`. Only a spec whose assertions hold whatever another
- * spec left in the draft may share `PICKER_SHORTCODE`, except the one its doc names. A code from
- * the data set needs a project JSON with no word the vocabulary check forbids (above).
+ * Adding a spec: append its entry at the end, since the constants below index this list. Only a
+ * spec whose assertions hold whatever another spec left in the draft may share
+ * `PICKER_SHORTCODE`, except the one its doc names. A code from the data set needs a project JSON
+ * with no word the vocabulary check forbids (above). Entries no constant indexes are unused; they
+ * stay so the others' indices hold.
  */
 export const DEPOSITOR_SHORTCODES = [
   "0103",
@@ -124,20 +125,11 @@ export const NOTICE_SHORTCODE = DEPOSITOR_SHORTCODES[3];
  */
 export const JOURNEY_SHORTCODE = DEPOSITOR_SHORTCODES[4];
 /**
- * The depositor-visible state sequence and the approved box —
- * **one project per pass**, not one per spec.
- *
- * Every other mutating spec is idempotent enough to run twice against one
- * server, because it asserts a transition rather than a starting point. This
- * one walks the whole lifecycle from Online, so the second pass would begin
- * wherever the first left off and read Approved where it expects Online. Both
- * passes share a server, so the only way to give each a pristine project is to
- * give each a different one. Keyed by Playwright project name.
+ * The depositor-visible state sequence and the approved box. Its own project:
+ * it walks the whole lifecycle from Online, so any other spec's leftover state
+ * would read where it expects Online.
  */
-export const STATUS_SHORTCODES: Partial<Record<string, string>> = {
-  "chromium-js": DEPOSITOR_SHORTCODES[5],
-  "chromium-nojs": DEPOSITOR_SHORTCODES[6],
-};
+export const STATUS_SHORTCODE = DEPOSITOR_SHORTCODES[5];
 /**
  * The Approved records page's arc: edit, submit, approve, discard. Its
  * own project for the same reason as `JOURNEY_SHORTCODE` — a draft is per
@@ -150,32 +142,15 @@ export const VARIANT_SHORTCODE = DEPOSITOR_SHORTCODES[8];
 /** A typed value surviving a row control: the first row of every row shape holds a link. */
 export const TYPED_SHORTCODE = DEPOSITOR_SHORTCODES[9];
 
+/** The project RDU creates and the depositor then edits. */
+export const CREATED_SHORTCODE = DEPOSITOR_SHORTCODES[10];
+/** Created by RDU and submitted by the depositor, so its removal is refused. */
+export const SUBMITTED_CREATED_SHORTCODE = DEPOSITOR_SHORTCODES[27];
 /**
- * The project RDU creates and the depositor then edits, one per pass for the reason
- * `STATUS_SHORTCODES` gives: the second pass would find the first one's project already created.
- * Keyed by Playwright project name.
+ * Created and removed by RDU. Absent from the data set like `CREATED_SHORTCODE`,
+ * and assigned to no depositor: nobody else opens it.
  */
-export const CREATED_SHORTCODES: Partial<Record<string, string>> = {
-  "chromium-js": DEPOSITOR_SHORTCODES[10],
-  "chromium-nojs": DEPOSITOR_SHORTCODES[11],
-};
-/**
- * Created by RDU and submitted by the depositor, so its removal is refused. One
- * per pass for the reason `CREATED_SHORTCODES` gives.
- */
-export const SUBMITTED_CREATED_SHORTCODES: Partial<Record<string, string>> = {
-  "chromium-js": DEPOSITOR_SHORTCODES[27],
-  "chromium-nojs": DEPOSITOR_SHORTCODES[28],
-};
-/**
- * Created and removed by RDU, one per pass for the reason `CREATED_SHORTCODES`
- * gives. Absent from the data set like them, and assigned to no depositor:
- * nobody else opens them.
- */
-export const REMOVED_SHORTCODES: Partial<Record<string, string>> = {
-  "chromium-js": "E2E5",
-  "chromium-nojs": "E2E6",
-};
+export const REMOVED_SHORTCODE = "E2E5";
 /**
  * The accessibility sweep's submitted-locked and awaiting-release pages, and its
  * approved record's discard page. Not shared: submitting locks the form, so any
@@ -191,80 +166,55 @@ export const REFUSED_SUBMIT_SHORTCODE = DEPOSITOR_SHORTCODES[13];
 export const LANGUAGE_ROWS_SHORTCODE = DEPOSITOR_SHORTCODES[14];
 /**
  * The accessibility sweep's pages that need a proposal, a draft, a submission
- * and a claim. Not shared: it is submitted and claimed. One, not one per pass:
- * `accessibility.spec.ts` runs only in `chromium-js`.
+ * and a claim. Not shared: it is submitted and claimed.
  */
 export const A11Y_REVIEW_SHORTCODE = DEPOSITOR_SHORTCODES[29];
 /**
  * Created by RDU for the accessibility sweep's remove page, and never removed.
- * Assigned to no depositor, like `REMOVED_SHORTCODES`; one, for the reason
- * `A11Y_REVIEW_SHORTCODE` gives.
+ * Assigned to no depositor, like `REMOVED_SHORTCODE`.
  */
 export const A11Y_CREATED_SHORTCODE = "E2E7";
 
 /*
- * One project per pass, for the reason `STATUS_SHORTCODES` gives: each spec walks
- * a lifecycle from a published project. Read with `perPass`
- * (`tests/support/per-pass.ts`).
+ * Each of the following walks a lifecycle from a published project, so each has
+ * its own, for the reason `STATUS_SHORTCODE` gives.
  */
 
 /**
  * Discard draft and take the submission back: each ends the project's draft or
  * submission, which a spec sharing the project would still need.
  */
-export const LIFECYCLE_SHORTCODES: Partial<Record<string, string>> = {
-  "chromium-js": DEPOSITOR_SHORTCODES[15],
-  "chromium-nojs": DEPOSITOR_SHORTCODES[16],
-};
+export const LIFECYCLE_SHORTCODE = DEPOSITOR_SHORTCODES[15];
 /**
  * Per-field review decisions; the approved record is read back by shortcode, so
  * it holds only this spec's edits.
  */
-export const DECISIONS_SHORTCODES: Partial<Record<string, string>> = {
-  "chromium-js": DEPOSITOR_SHORTCODES[17],
-  "chromium-nojs": DEPOSITOR_SHORTCODES[18],
-};
+export const DECISIONS_SHORTCODE = DEPOSITOR_SHORTCODES[17];
 /**
  * Request changes, whose returned draft keeps accepted fields read-only: a
  * field another spec edits would be locked.
  */
-export const CHANGES_REQUESTED_SHORTCODES: Partial<Record<string, string>> = {
-  "chromium-js": DEPOSITOR_SHORTCODES[19],
-  "chromium-nojs": DEPOSITOR_SHORTCODES[20],
-};
+export const CHANGES_REQUESTED_SHORTCODE = DEPOSITOR_SHORTCODES[19];
 /**
- * Reject; apart from `CHANGES_REQUESTED_SHORTCODES` because each outcome closes
+ * Reject; apart from `CHANGES_REQUESTED_SHORTCODE` because each outcome closes
  * the review round the other needs open.
  */
-export const REJECTED_SHORTCODES: Partial<Record<string, string>> = {
-  "chromium-js": DEPOSITOR_SHORTCODES[21],
-  "chromium-nojs": DEPOSITOR_SHORTCODES[22],
-};
+export const REJECTED_SHORTCODE = DEPOSITOR_SHORTCODES[21];
 /**
  * One reviewer taking over another's claim; on a shared project the claim taken
  * over would be another spec's review.
  */
-export const TAKEOVER_SHORTCODES: Partial<Record<string, string>> = {
-  "chromium-js": DEPOSITOR_SHORTCODES[23],
-  "chromium-nojs": DEPOSITOR_SHORTCODES[24],
-};
+export const TAKEOVER_SHORTCODE = DEPOSITOR_SHORTCODES[23];
 /**
  * Decisions on an entity proposal; the approved record is read back for the
  * proposed person, so only this spec's proposal may be in it.
  */
-export const ENTITY_DECISIONS_SHORTCODES: Partial<Record<string, string>> = {
-  "chromium-js": DEPOSITOR_SHORTCODES[25],
-  "chromium-nojs": DEPOSITOR_SHORTCODES[26],
-};
+export const ENTITY_DECISIONS_SHORTCODE = DEPOSITOR_SHORTCODES[25];
 /**
  * Proposing a new person and organisation. Its own project, since a proposal it
- * leaves would break `proposals.spec.ts` on `PICKER_SHORTCODE`; one per pass,
- * since a proposal the other pass left would satisfy its listing assertion.
+ * leaves would break `proposals.spec.ts` on `PICKER_SHORTCODE`.
  */
-export const PROPOSALS_NEW_SHORTCODES: Partial<Record<string, string>> = {
-  "chromium-js": DEPOSITOR_SHORTCODES[30],
-  "chromium-nojs": DEPOSITOR_SHORTCODES[31],
-};
+export const PROPOSALS_NEW_SHORTCODE = DEPOSITOR_SHORTCODES[30];
 /** A section page measured at 320px with a repeatable row added to it. */
 export const REFLOW_SHORTCODE = DEPOSITOR_SHORTCODES[32];
 
@@ -303,29 +253,11 @@ export default defineConfig({
       testMatch: /.*\.setup\.ts/,
     },
 
-    // The JavaScript-enabled pass. This is the one that catches an inert
-    // Datastar control: with JS off, a submit button carrying `formaction`
-    // works by default, so the no-JS pass below cannot see that breakage.
-    // Both passes are required — neither subsumes the other.
     {
-      name: "chromium-js",
+      name: "chromium",
       dependencies: ["setup"],
       testIgnore: /.*\.setup\.ts/,
       use: { ...devices["Desktop Chrome"] },
-    },
-
-    // The discipline pass. The one-handler-two-renderings technique removes the
-    // code divergence, not the risk that someone adds a `data-on:click` control
-    // with no submit button behind it. Nothing but this project catches that.
-    {
-      name: "chromium-nojs",
-      dependencies: ["setup"],
-      // The accessibility spec is excluded, not skipped: axe injects its own
-      // script into the page and cannot run at all without JavaScript. It is
-      // not a coverage gap — the markup axe reads is server-rendered and
-      // identical in both passes.
-      testIgnore: [/.*\.setup\.ts/, /accessibility\.spec\.ts/],
-      use: { ...devices["Desktop Chrome"], javaScriptEnabled: false },
     },
   ],
 

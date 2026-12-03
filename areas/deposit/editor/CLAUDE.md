@@ -4,12 +4,12 @@ Editor-specific guidance; project-wide guidance is in the top-level `CLAUDE.md`,
 
 ## Project Overview
 
-The editor is the surface where a depositing project edits its own metadata and RDU reviews the result. It is server-side rendered with **Maud** (`maud::html!` → `Markup`) and served by **Axum**, exactly like DPE. **Datastar** adds progressive enhancement on top of forms that already work without it — there is no WASM, no hydration and no islands. Persistence is **SQLite** (`editor-store`, with identity's own file in `identity-store`), not the file-backed cache DPE reads.
+The editor is the surface where a depositing project edits its own metadata and RDU reviews the result. It is server-side rendered with **Maud** (`maud::html!` → `Markup`) and served by **Axum**, exactly like DPE. **Datastar** drives the section form, the entity form and the review surface, and their writes answer Datastar's request only (ADR-0004) — there is no WASM, no hydration and no islands. Persistence is **SQLite** (`editor-store`, with identity's own file in `identity-store`), not the file-backed cache DPE reads.
 
 ## Architecture and Structure
 
 - **Architecture (the flow, the crates, deployment and trust boundaries)**: See `docs/src/editor/architecture.md`
-- **URL scheme, method discipline, the two renderings of a write**: See `docs/src/editor/routing.md`
+- **URL scheme, method discipline, how a write answers**: See `docs/src/editor/routing.md`
 - **Datastar, styling and the accessibility decisions**: See `docs/src/editor/rendering.md`
 - **Persistence (pools, PRAGMAs, schema)**: See `docs/src/editor/persistence.md`
 - **The draft, the published set and the canonical writer**: See `docs/src/editor/project-representation.md`
@@ -41,24 +41,24 @@ The editor's routes are one table in `web/src/routes.rs`, which `Editor::router`
 
 ### Authorization
 
-`Authenticated` and `Rdu` are **extractors, not middleware**. A handler that omits them is public, visibly, in its signature. `Rdu` composes `Authenticated`, so RDU routes are closed twice over; for RDU, `Authenticated` also reads the review-queue count once per request, for the header; a handler that ends a review round re-reads it with `Account::refresh_menu` before rendering, and an enhanced-path (Datastar) write leaves the header as rendered until the next navigation. An editor handler takes the pair in `web/src/handlers/auth.rs`, which sees identity only through the `Authenticator` port and yields an `Account` (the `Actor`, its id parsed); names behind account ids come from `UserDirectory`, never from identity's repositories. The pair in `identity-web`'s `handlers/guard.rs` is identity's, for its own pages.
+`Authenticated` and `Rdu` are **extractors, not middleware**. A handler that omits them is public, visibly, in its signature. `Rdu` composes `Authenticated`, so RDU routes are closed twice over; for RDU, `Authenticated` also reads the review-queue count once per request, for the header; a handler that ends a review round re-reads it with `Account::refresh_menu` before rendering, and a Datastar write leaves the header as rendered until the next navigation. An editor handler takes the pair in `web/src/handlers/auth.rs`, which sees identity only through the `Authenticator` port and yields an `Account` (the `Actor`, its id parsed); names behind account ids come from `UserDirectory`, never from identity's repositories. The pair in `identity-web`'s `handlers/guard.rs` is identity's, for its own pages.
 
 ### Method discipline
 
-Every route that changes state is `POST`. The `Sec-Fetch-Site` CSRF control must exempt `GET` by necessity — a navigation from anywhere is a `GET` — so a `GET` that writes is a `GET` nothing protects. Every write URL also answers `GET`, so a rejected submission re-renders somewhere bookmarkable instead of stranding on a bare 405.
+Every route that changes state is `POST`. The `Sec-Fetch-Site` CSRF control must exempt `GET` by necessity — a navigation from anywhere is a `GET` — so a `GET` that writes is a `GET` nothing protects. Every write URL also answers `GET`, so a rejected submission re-renders somewhere bookmarkable instead of stranding on a bare 405. A Datastar-driven write takes the `Enhanced` extractor (`web/src/handlers/mod.rs`): a post without the `Datastar-Request` header applies nothing and is sent to the page's `GET`, so no handler renders a write a second way.
 
 ## Running Tests
 
 - Rust: `bazel test //areas/deposit/...`
-- E2E, accessibility and the no-JavaScript pass: `just test-e2e-editor` / `just test-a11y-editor` (suite in `areas/deposit/editor/web-e2e-tests/`)
+- E2E and accessibility: `just test-e2e-editor` / `just test-a11y-editor` (suite in `areas/deposit/editor/web-e2e-tests/`)
 
-The E2E suite runs **twice**, once with JavaScript on and once with `javaScriptEnabled: false`. Neither pass subsumes the other: the no-JS pass catches a control with no submit button behind it, and the JS pass catches a control that Datastar has made inert.
+The E2E suite runs with JavaScript on and asserts outcomes: a test that clicks a control awaits that control's own request (filtered on its URL, since the telemetry beacon posts too) and checks what it changed. A control Datastar has made inert sends nothing, so a test that only clicks and moves on passes through it.
 
 ## Common Pitfalls
 
 ### A row control is a submit button carrying `formaction`
 
-Datastar calls `preventDefault` on the form's `submit` unconditionally, which **discards the submitter's URL**. A `data-on:submit` handler that posts the form's own `action` therefore turns every add and remove control on the page into a plain save, while the no-JS path keeps working perfectly. Post `evt.submitter?.formAction` instead: `datastar::post(action).submitter_first()` builds it. Server tests, rendering tests and snapshots all pass through this bug — only a browser with JavaScript enabled catches it.
+Datastar calls `preventDefault` on the form's `submit` unconditionally, which **discards the submitter's URL**. A `data-on:submit` handler that posts the form's own `action` therefore turns every add and remove control on the page into a plain save. Post `evt.submitter?.formAction` instead: `datastar::post(action).submitter_first()` builds it. Server tests, rendering tests and snapshots all pass through this bug — only the E2E suite catches it.
 
 ### Datastar attribute syntax
 

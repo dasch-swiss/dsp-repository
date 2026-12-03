@@ -271,7 +271,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `proposals::proposal_for`,
   `apply`, `write_project`, `write_entity`, `normalize_shortcode`, `Actor`, `Authenticator`,
   `UserDirectory`, `Account`, `Authenticated`, `Rdu`, `LiveOpenWork`, `Editor`,
-  `EditorSettings`, `EditorState`, `is_enhanced`,
+  `EditorSettings`, `EditorState`, `handlers::Enhanced`,
   `routes`, `route_paths`, `reconcile_published`,
   `Forge`, `EditorPullRequest`, `CreatedProject`, `CreatedProjectRepository`, `Removal`,
   `editor_core::creation::{seed, reseed, shown, pid_for, pid_holder}`,
@@ -284,7 +284,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `editor_core::disciplines::{snsf, snsf_row, snsf_text, search}`, `form::{SNSF_KIND, stored_kind}`,
   `registry::source_label`, `Field::vocabulary`, `editor_core::vocabulary::{List, Entry, Match, list_for, search}`,
   the picker intents rewritten into posted pairs by `widgets::apply_picker_intents` (`choose-agent`, `add-agent`,
-  `pick`, `remove-role`) and those that re-render or redirect (`find-agent`, `change-agent`, `find-entry`,
+  `pick`, `remove-role`) and those that re-render or redirect (`change-agent`,
   `propose-changes`; `docs/src/editor/routing.md`), `widgets::Rows.vocabulary_path` (`None` on the entity form and the
   review surface, which render the same controls without a search)
 - **Public interface:** the HTTP routes of `editor-web`'s route table, root-mounted on the
@@ -380,7 +380,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     inside `CreatedProjectRepository::remove`'s transaction (**structure**).
   - Two request-derived redirect mechanisms: `deposit_shell::safe_next` (the sign-in destination) and
     `entity::origin::Origin` (the entity page's return path, accepting only a registry section of the viewer's
-    audience and one of its agent-picker fields, else the project page, or the first section after a discard); on the enhanced path a redirect is
+    audience and one of its agent-picker fields, else the project page, or the first section after a discard); a write's redirect is
     `handlers::navigate`, a `200` `text/javascript` body, because Datastar drops a followed `303`. A new
     request-derived redirect reuses one of the two (**static-analysis** for `Origin` — handler tests of an invalid
     target; otherwise **review**).
@@ -1091,7 +1091,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   as a string; a JS statement before the action (`…value = ''; {action}`) stays hand-written,
   joined with `format!`. Attribute names stay Maud literals: Maud 0.27 takes only literal tokens as names.
 - **Key entities:** `get`, `post`, `Get`, `Post`
-- **Public interface:** `get(path) -> Get` with `plus_js(expr)` and `retry_never()`;
+- **Public interface:** `get(path) -> Get` with `plus_js(expr)` and `form()`;
   `post(path) -> Post` with `submitter_first()` and `form()`. Both implement `Display`, not
   `maud::Render`; Maud escapes the splice. A missing option or verb is a new method here, with a
   test of its output; every state change is a POST (ADR-0004).
@@ -1111,8 +1111,6 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - Neither type implements `maud::Render` or escapes HTML: Maud's splice escaping is the only
     HTML escaping, and a second one would double-escape (**static-analysis**: the crate's `html!`
     test).
-  - `retry: 'never'` is only ever emitted together with `retryMaxCount: 0` (**structure**: one
-    method emits both).
 - **Durable state:** none.
 - **Fingerprint:** `0d9eb9bb5f43`
 
@@ -1282,7 +1280,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `image-viewer/` (crate `cpe-image-viewer`), `store/` (crate `cpe-store`, with its schema in
   `store/schema.sql`), `store-build/` (crate `cpe-store-build`), `web/` (crate `cpe-web`), `server/` (crate `cpe-server`), `projects/` (one folder per project,
   `projects/incunabula/` so far), `public/` (CPE's shared static files and its own `cpe.js`, with the vendored `datastar.js` in
-  `public/vendor/`), `web-e2e-tests/` (the Playwright suite on Incunabula, with and without JavaScript,
+  `public/vendor/`), `web-e2e-tests/` (the Playwright suite on Incunabula,
   `just test-e2e-cpe`, run by `a11y-cpe.yml`) and `CONTEXT.md` (CPE's vocabulary and what its port serves)
 - **Purpose:** CPE, the Configurable Presentation Environment — a second Access-Area
   hypermedia server rendering project-specific presentations over the same data as DPE,
@@ -1801,11 +1799,13 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   handed to them through `RenderContext` rather than taking every value as an argument — a
   recorded exception).
 - **Hypermedia, server-authoritative (ADR-0004):** server-rendered HTML with Datastar SSE
-  fragments; no SPA, no WASM, no client-side state store, no BFF; every enhanced link keeps a
-  working `href`; every state-changing route is `POST`; a page is never rendered differently
-  by header. *Enforcement:* **review** + **static-analysis** (`check-datastar-attributes.sh`: Datastar
-  attribute names against a whitelist grammar, no raw actions, which come from `shared-datastar`;
-  the editor's no-JavaScript E2E pass).
+  fragments; no SPA, no WASM, no client-side state store, no BFF; a page's content and its
+  links to other pages are in the first response; interaction may require JavaScript, and a
+  write has no second, script-free rendering; every state-changing route is `POST`; a page is
+  never rendered differently by header. *Enforcement:* **review** + **static-analysis**
+  (`check-datastar-attributes.sh`: Datastar attribute names against a whitelist grammar, no raw
+  actions, which come from `shared-datastar`; the E2E suites' outcome assertions; DPE's
+  plain-HTTP tests of the first response).
 - **FAIR landing pages (ADR-0005):** every Access-Area page a persistent identifier resolves to
   embeds standards-shaped metadata in the served HTML, carries FAIR Signposting `Link` headers,
   and offers each machine-readable representation at its own URL, written from one resolved
@@ -1856,7 +1856,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 | Reading `dpe_core::Project` in the editor | The view model is lossy on `url` and `clusters`; the editor must preserve both | `ProjectRaw` → draft → `ProjectRaw` | review |
 | Hardcoding a Mosaic class string (`card card-bordered`, `tooltip`) in a service's markup | Freezes the design system's CSS contract at every such call site; a tile rename breaks silently | Call the tile; add the missing tile (`tooltip`) rather than the string | review |
 | A `css_class()` that assembles its string at runtime | Tailwind's `source(none)` scan never sees the class; the failure is unstyled markup with no error | Complete literal strings, one per variant | docs-only (promote) |
-| A `GET` route that writes, or a Datastar-enhanced control without a no-JS path | Defeats the `Sec-Fetch-Site` CSRF control; strands the no-JavaScript user | `POST` for every write; `formaction` on row controls; the E2E suite's no-JS pass (ADR-0004) | static-analysis (editor E2E) |
+| A `GET` route that writes | Defeats the `Sec-Fetch-Site` CSRF control, which must exempt `GET` | `POST` for every write (ADR-0004) | review |
+| Page content or a page-to-page link that only exists once script runs | Crawlers, FAIR assessors and harvesters run no script and read the first response only | Render it in the page's Maud view; test it with a plain HTTP request (ADR-0004) | static-analysis (DPE's plain-HTTP tests) |
 | A client-side framework, WASM bundle, client router or BFF for a new screen | Splits UI state between two runtimes; the page stops being citable by URL and readable by a machine without a client | A Maud view in the `web` crate plus a Datastar-enhanced fragment (ADR-0004) | review |
 | Rendering a landing page differently by `Accept` | Leaves machine representations without a URL to cite or link; types every error path per media type | A dedicated URL per representation, `describedby` links, a `303` from the page as the only negotiation (ADR-0005) | static-analysis (the four `dpe-server` handler tests that bear on *this* clause — `a_browser_gets_the_page`, `a_harvester_asking_for_a_representation_is_redirected_to_it`, `every_landing_page_answer_varies_on_accept`, `an_unknown_shortcode_never_redirects_whatever_it_was_asked_for`; ADR-0005's full list is in `## Conventions`) |
 | A second writer for a corpus file (`records/` from the server at startup) | "Who wrote this?" has no single answer; a tracked directory changes under git | One recipe (`just fetch-records`) as the writer; the server reads only | review |

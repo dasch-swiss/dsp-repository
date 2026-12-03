@@ -5,13 +5,6 @@ import { DEPOSITOR_SHORTCODE, DEPOSITOR_STATE } from "../playwright.config";
 test.use({ storageState: DEPOSITOR_STATE });
 
 // Read-only on purpose: nothing here edits, blurs or submits, so no draft is touched.
-test.beforeEach(() => {
-  test.skip(
-    test.info().project.name !== "chromium-js",
-    "geometry does not depend on JavaScript; one pass measures it",
-  );
-});
-
 const SECTION = (name: string) =>
   `/projects/${DEPOSITOR_SHORTCODE}/sections/${name}`;
 
@@ -117,19 +110,6 @@ test("a choice group inside a row stays within the row's border and lines up wit
   near(legend.x, sibling.x);
 });
 
-test("a combobox input and its Search button share one top and one height", async ({
-  page,
-}) => {
-  await page.goto(SECTION("contributors"));
-
-  const combobox = page.locator(".combobox").first();
-  const input = await box(combobox.locator("input[role=combobox]"));
-  const button = await box(combobox.getByRole("button", { name: "Search" }));
-
-  near(button.y, input.y);
-  near(button.height, input.height);
-});
-
 test("at 320px a combobox input keeps its minimum width and the page does not scroll sideways", async ({
   page,
 }) => {
@@ -138,16 +118,12 @@ test("at 320px a combobox input keeps its minimum width and the page does not sc
 
   const combobox = page.locator(".combobox").first();
   const input = await box(combobox.locator("input[role=combobox]"));
-  const button = await box(combobox.getByRole("button", { name: "Search" }));
 
-  // 10rem is the input's floor in combobox.css; the button may sit beside the input or below it.
+  // 10rem is the input's floor in combobox.css.
   const floor = await page.evaluate(
     () => 10 * parseFloat(getComputedStyle(document.documentElement).fontSize),
   );
   expect(input.width).toBeGreaterThanOrEqual(floor - 1);
-  const beside = Math.abs(button.y - input.y) <= 1;
-  const below = button.y >= input.y + input.height;
-  expect(beside || below, "Search overlaps the input").toBe(true);
 
   const overflow = await page.evaluate(
     () =>

@@ -39,17 +39,8 @@ export default defineConfig({
 
   projects: [
     {
-      name: "chromium-js",
+      name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-    },
-
-    // Every journey again with JavaScript off: each page must work as plain links and forms
-    // (ADR-0004). The accessibility spec is excluded, not skipped: axe injects its own script and
-    // cannot run without JavaScript, and the markup it reads is the same server rendering.
-    {
-      name: "chromium-nojs",
-      testIgnore: /accessibility\.spec\.ts/,
-      use: { ...devices["Desktop Chrome"], javaScriptEnabled: false },
     },
   ],
 

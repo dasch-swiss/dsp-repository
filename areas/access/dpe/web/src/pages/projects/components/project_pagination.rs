@@ -137,7 +137,7 @@ mod tests {
 
     #[test]
     fn filtered_links_keep_the_filter_and_are_nofollow() {
-        for raw in ["type_of_data=Text&page=2", "search=x&page=2", "dialog=true&page=2"] {
+        for raw in ["type_of_data=Text&page=2", "search=x&page=2"] {
             let query = ProjectQuery::from_query_str(raw);
             let out = project_pagination(3, &query).into_string();
             assert_eq!(

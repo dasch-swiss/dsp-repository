@@ -6,12 +6,11 @@
 //!
 //! The diff is one form, not one request per field: every decision and every
 //! substituted value arrives in one body and is written in one transaction, so
-//! a dropped connection cannot leave a submission half-decided. It also works
-//! without JavaScript; the enhanced path is the same
-//! `@post(..., {contentType: 'form'})` the section form uses. The submit
-//! button's name reaches the server on both paths (a native submit includes it,
-//! Datastar's form mode appends `SubmitEvent.submitter`), which is what lets
-//! "Accept all" and "Save decisions" be two buttons on one form.
+//! a dropped connection cannot leave a submission half-decided. It posts with
+//! the same `@post(..., {contentType: 'form'})` the section form uses. The
+//! submit button's name reaches the server (Datastar's form mode appends
+//! `SubmitEvent.submitter`), which is what lets "Accept all" and "Save
+//! decisions" be two buttons on one form.
 //!
 //! A decision posts under `decision.{field}`; a substituted value posts under
 //! the field's own name, exactly what the section form posts, so a reviewer's
@@ -44,7 +43,7 @@ use crate::entity;
 use crate::form::widgets::{control, value_markup};
 use crate::form::INTENT;
 
-/// The id the enhanced path's patch targets, and the anchor a save returns to.
+/// The id a write's patch targets, and the anchor a save returns to.
 pub const REGION_ID: &str = "review-surface";
 
 /// The name a proposed entity's decision control posts under, before its
@@ -62,6 +61,11 @@ pub const ACCEPT_ALL: &str = "accept-all";
 
 /// Take the submission over, without deciding anything.
 pub const CLAIM: &str = "claim";
+
+/// Claim the submission from the queue: the same write as [`CLAIM`], answered by
+/// navigating to the review, because the queue holds none of the regions a claim
+/// re-renders.
+pub const OPEN: &str = "open";
 
 /// Accept the submission: it becomes an approved record on its way to a pull
 /// request.
@@ -206,8 +210,7 @@ fn queue_status(row: &QueueRow<'_>) -> Markup {
 
 /// The control that opens a submission. A `POST`, not a link: opening claims
 /// it, and a state-changing `GET` is one the `Sec-Fetch-Site` control cannot
-/// cover. It posts to the review URL, which answers `GET`, so a refused claim
-/// re-renders somewhere a reader can stay.
+/// cover. A Datastar post to the review URL; the answer navigates there.
 fn review_control(row: &QueueRow<'_>) -> Markup {
     let action = format!("/review/{}", row.shortcode);
     let label = if row.state == SubmissionState::InReview {
@@ -216,8 +219,8 @@ fn review_control(row: &QueueRow<'_>) -> Markup {
         "Start review"
     };
     html! {
-        form method="post" action=(action) {
-            input type="hidden" name=(INTENT) value=(CLAIM);
+        form method="post" action=(action) data-on:submit=(datastar::post(&action).form()) {
+            input type="hidden" name=(INTENT) value=(OPEN);
             ({
                 button(label)
                     .button_type(ButtonType::Submit)
@@ -1470,7 +1473,8 @@ mod tests {
     fn opening_a_submission_is_a_post_and_not_a_link() {
         let out = queue(&[queue_row()], &[]).into_string();
         assert!(out.contains(r#"<form method="post" action="/review/0801d""#), "{out}");
-        assert!(out.contains(r#"value="claim""#), "{out}");
+        assert!(out.contains(r#"value="open""#), "{out}");
+        assert!(out.contains(r#"data-on:submit="@post('/review/0801d'"#), "{out}");
         assert!(!out.contains(r#"<a href="/review/0801d""#), "{out}");
         assert!(out.contains("btn-compact"), "the queue's control is compact: {out}");
     }
@@ -1517,8 +1521,7 @@ mod tests {
 
     #[test]
     fn accept_all_is_a_named_submit_on_the_same_form() {
-        // A formaction would work on the plain path only: the bundle posts to the
-        // URL in @post and ignores it.
+        // A formaction would be ignored: the bundle posts to the URL in @post.
         let rows = rows();
         let out = page(&view(&rows)).into_string();
         assert!(out.contains(r#"name="intent" value="save""#), "{out}");

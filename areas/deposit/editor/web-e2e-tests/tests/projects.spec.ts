@@ -1,15 +1,13 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 
 import {
-  CREATED_SHORTCODES,
   DEPOSITOR_SHORTCODES,
   DEPOSITOR_STATE,
   RDU_STATE,
-  REMOVED_SHORTCODES,
-  SUBMITTED_CREATED_SHORTCODES,
+  REMOVED_SHORTCODE,
+  SUBMITTED_CREATED_SHORTCODE,
 } from "../playwright.config";
-import { appendBox, appendOptions } from "./support/agents";
-import { perPass } from "./support/per-pass";
+import { appendAgent, cards, openRoles } from "./support/agents";
 import { LOCKED } from "./support/review";
 
 test.use({ storageState: RDU_STATE });
@@ -68,24 +66,36 @@ async function expectNotCreated(page: Page, shortcode: string): Promise<void> {
  * As the shared depositor, answer every field a created project needs before it
  * can be submitted, and submit it.
  *
- * Without JavaScript in both passes: this is setup, and the plain form's round
- * trips save exactly when told to. A hidden branch (the funding note) shows
- * only after a round trip, which the field's Add provides, and the empty row it
- * adds is dropped on the next save.
+ * Each section ends on Save draft, awaited by its own POST and notice, so no
+ * autosave is left in flight when the next section loads. The submit's notice
+ * is the outcome: a field a save lost refuses the submit instead.
  */
 async function submitComplete(browser: Browser, shortcode: string) {
-  const context = await browser.newContext({
-    storageState: DEPOSITOR_STATE,
-    javaScriptEnabled: false,
-  });
+  const context = await browser.newContext({ storageState: DEPOSITOR_STATE });
   try {
     const page = await context.newPage();
     const main = page.locator("main");
     const open = (section: string) =>
       page.goto(`/projects/${shortcode}/sections/${section}`);
-    const add = (field: string) =>
-      page.locator(`button[formaction$="/fields/${field}/add"]`).click();
-    const save = () => main.getByRole("button", { name: "Save draft" }).click();
+    const add = async (field: string) => {
+      await page.locator(`button[formaction$="/fields/${field}/add"]`).click();
+      await expect(
+        page.locator(`[name^="${field}.r0."]`).first(),
+        `Add did not add a row to ${field}`,
+      ).toBeAttached();
+    };
+    const save = async () => {
+      const saved = page.waitForResponse(
+        (r) =>
+          r.request().method() === "POST" && r.url().includes("/sections/"),
+      );
+      await main.getByRole("button", { name: "Save draft" }).click();
+      const response = await saved;
+      expect(response.ok(), `Save draft answered ${response.status()}`).toBe(
+        true,
+      );
+      await expect(main).toContainText("Draft saved");
+    };
 
     await open("overview");
     // A retry finds the project already submitted, and its form locked.
@@ -123,14 +133,12 @@ async function submitComplete(browser: Browser, shortcode: string) {
     await save();
 
     await open("contributors");
-    await appendBox(page, "attributions").fill("a");
-    await page
-      .locator("div.combobox")
-      .filter({ has: appendBox(page, "attributions") })
-      .locator('button[name="intent"][value="find-agent"]')
-      .click();
-    await appendOptions(page, "attributions").first().click();
-    await page.check('[name="attributions.r0.role"][value="Project Member"]');
+    await appendAgent(page, "attributions");
+    const card = cards(page, "attributions").first();
+    await openRoles(card);
+    await card
+      .locator('input[type="checkbox"][value="Project Member"]')
+      .check();
     await save();
 
     await open("access");
@@ -139,7 +147,6 @@ async function submitComplete(browser: Browser, shortcode: string) {
       "Full Open Access",
     );
     await page.check('[name="funding.kind"][value="text"]');
-    await add("funding");
     await page.fill('[name="funding.text"]', "No funding");
     await save();
 
@@ -147,7 +154,7 @@ async function submitComplete(browser: Browser, shortcode: string) {
     await expect(
       main,
       "the setup's draft did not pass every submit gate",
-    ).toContainText("Submitted for review.");
+    ).toContainText("Sent to RDU");
   } finally {
     await context.close();
   }
@@ -168,17 +175,15 @@ test("the depositor's list holds its assigned projects and no other", async ({
     ).map((text) => text.trim());
 
     const assigned: readonly string[] = DEPOSITOR_SHORTCODES;
-    // Listed only once RDU has created them, which this run may not have done yet.
-    const created = new Set([
-      ...Object.values(CREATED_SHORTCODES),
-      ...Object.values(SUBMITTED_CREATED_SHORTCODES),
-    ]);
+    // The `E2E` codes are not in the data set: listed only once RDU has created
+    // them, which this run may not have done yet.
+    const published = assigned.filter((code) => !code.startsWith("E2E"));
     expect(
       listed.filter((code) => !assigned.includes(code)),
       "listed, but not assigned to the depositor",
     ).toEqual([]);
     expect(
-      assigned.filter((code) => !created.has(code) && !listed.includes(code)),
+      published.filter((code) => !listed.includes(code)),
       "published and assigned, but not listed",
     ).toEqual([]);
   } finally {
@@ -219,7 +224,7 @@ test.describe("removing a created project", () => {
   test.describe.configure({ mode: "serial" });
 
   test("Cancel on its remove page keeps it listed", async ({ page }) => {
-    const shortcode = perPass({ REMOVED_SHORTCODES });
+    const shortcode = REMOVED_SHORTCODE;
     await createProject(page, shortcode);
 
     await page.goto("/projects");
@@ -233,7 +238,7 @@ test.describe("removing a created project", () => {
   test("Remove project unlists it and its remove page answers 404", async ({
     page,
   }) => {
-    const shortcode = perPass({ REMOVED_SHORTCODES });
+    const shortcode = REMOVED_SHORTCODE;
 
     await page.goto("/projects");
     await removeLink(page, shortcode).click();
@@ -256,7 +261,7 @@ test("a created project holding a submission shows it is submitted and offers no
   page,
   browser,
 }) => {
-  const shortcode = perPass({ SUBMITTED_CREATED_SHORTCODES });
+  const shortcode = SUBMITTED_CREATED_SHORTCODE;
   await createProject(page, shortcode);
   await submitComplete(browser, shortcode);
 

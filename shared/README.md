@@ -40,9 +40,9 @@ The workspace enables `serde_json`'s `preserve_order` feature, which the editor'
 
 ## `shared-datastar` (datastar/)
 
-The typed builder for Datastar actions, the value of a `data-on:*` attribute. `shared_datastar::get(path)` and `shared_datastar::post(path)` return a `Get` or a `Post`; both implement `Display` and are spliced into a Maud attribute value, e.g. `a href=(href) data-on:click__prevent=(datastar::get(tab_url).retry_never()) { … }` with `use shared_datastar as datastar;` at the call site. Contains:
+The typed builder for Datastar actions, the value of a `data-on:*` attribute. `shared_datastar::get(path)` and `shared_datastar::post(path)` return a `Get` or a `Post`; both implement `Display` and are spliced into a Maud attribute value, e.g. `a href=(href) data-on:click__prevent=(datastar::get(tab_url)) { … }` with `use shared_datastar as datastar;` at the call site. Contains:
 
-- **`Get`**: `plus_js(expr)` appends a JS expression to the path (`'path' + <expr>`), and `retry_never()` adds `{retry: 'never', retryMaxCount: 0}`. The two keys cannot be split: `retry: 'never'` alone leaves network failures retried (DEV-7366)
+- **`Get`**: `plus_js(expr)` appends a JS expression to the path (`'path' + <expr>`), and `form()` adds `{contentType: 'form'}`, which for a GET puts the closest form's fields in the query string
 - **`Post`**: `submitter_first()` prefers the submitting button's `formAction` (`evt.submitter?.formAction || 'path'`), and `form()` adds `{contentType: 'form'}`
 - **Path encoding**: `'`, `` ` `` and `\` in the path are percent-encoded, so a path cannot end the JS string it is written into
 

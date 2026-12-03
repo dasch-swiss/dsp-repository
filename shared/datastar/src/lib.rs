@@ -13,12 +13,7 @@ use std::fmt;
 
 /// Start a `@get(...)` action for `path`.
 pub fn get(path: impl Into<String>) -> Get {
-    Get {
-        path: path.into(),
-        tail_js: None,
-        retry_never: false,
-        form: false,
-    }
+    Get { path: path.into(), tail_js: None, form: false }
 }
 
 /// Start a `@post(...)` action for `path`.
@@ -31,7 +26,6 @@ pub fn post(path: impl Into<String>) -> Post {
 pub struct Get {
     path: String,
     tail_js: Option<&'static str>,
-    retry_never: bool,
     form: bool,
 }
 
@@ -42,16 +36,6 @@ impl Get {
     /// `&'static str`: no runtime value can reach it.
     pub fn plus_js(mut self, expr: &'static str) -> Self {
         self.tail_js = Some(expr);
-        self
-    }
-
-    /// Adds `{retry: 'never', retryMaxCount: 0}`.
-    ///
-    /// The two keys cannot be split: `retry: 'never'` alone still retries
-    /// network failures for minutes, only `retryMaxCount: 0` stops that
-    /// (DEV-7366).
-    pub fn retry_never(mut self) -> Self {
-        self.retry_never = true;
         self
     }
 
@@ -71,15 +55,8 @@ impl fmt::Display for Get {
         if let Some(tail) = &self.tail_js {
             write!(f, " + {tail}")?;
         }
-        let mut options = Vec::new();
         if self.form {
-            options.push("contentType: 'form'");
-        }
-        if self.retry_never {
-            options.push("retry: 'never', retryMaxCount: 0");
-        }
-        if !options.is_empty() {
-            write!(f, ", {{{}}}", options.join(", "))?;
+            f.write_str(", {contentType: 'form'}")?;
         }
         f.write_str(")")
     }
@@ -151,14 +128,6 @@ mod tests {
     }
 
     #[test]
-    fn get_retry_never() {
-        assert_eq!(
-            get("/x").retry_never().to_string(),
-            "@get('/x', {retry: 'never', retryMaxCount: 0})"
-        );
-    }
-
-    #[test]
     fn get_plus_js() {
         assert_eq!(
             get("/x").plus_js("encodeURIComponent(evt.target.value)").to_string(),
@@ -169,13 +138,6 @@ mod tests {
     #[test]
     fn get_form() {
         assert_eq!(get("/x").form().to_string(), "@get('/x', {contentType: 'form'})");
-    }
-
-    #[test]
-    fn get_form_and_retry_never_share_one_options_object_in_either_order() {
-        let expected = "@get('/dpe/projects/results', {contentType: 'form', retry: 'never', retryMaxCount: 0})";
-        assert_eq!(get("/dpe/projects/results").form().retry_never().to_string(), expected);
-        assert_eq!(get("/dpe/projects/results").retry_never().form().to_string(), expected);
     }
 
     #[test]

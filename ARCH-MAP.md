@@ -1091,7 +1091,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   as a string; a JS statement before the action (`…value = ''; {action}`) stays hand-written,
   joined with `format!`. Attribute names stay Maud literals: Maud 0.27 takes only literal tokens as names.
 - **Key entities:** `get`, `post`, `Get`, `Post`
-- **Public interface:** `get(path) -> Get` with `plus_js(expr)` and `retry_never()`;
+- **Public interface:** `get(path) -> Get` with `plus_js(expr)` and `form()`;
   `post(path) -> Post` with `submitter_first()` and `form()`. Both implement `Display`, not
   `maud::Render`; Maud escapes the splice. A missing option or verb is a new method here, with a
   test of its output; every state change is a POST (ADR-0004).
@@ -1111,8 +1111,6 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - Neither type implements `maud::Render` or escapes HTML: Maud's splice escaping is the only
     HTML escaping, and a second one would double-escape (**static-analysis**: the crate's `html!`
     test).
-  - `retry: 'never'` is only ever emitted together with `retryMaxCount: 0` (**structure**: one
-    method emits both).
 - **Durable state:** none.
 - **Fingerprint:** `0d9eb9bb5f43`
 

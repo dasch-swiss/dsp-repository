@@ -82,6 +82,7 @@ pub mod kb {
     pub const DIM_Y: &str = "http://www.knora.org/ontology/knora-base#dimY";
     pub const HAS_AUTHORSHIP: &str = "http://www.knora.org/ontology/knora-base#hasAuthorship";
     pub const HAS_COPYRIGHT_HOLDER: &str = "http://www.knora.org/ontology/knora-base#hasCopyrightHolder";
+    pub const HAS_LICENSE: &str = "http://www.knora.org/ontology/knora-base#hasLicense";
     pub const CREATION_DATE: &str = "http://www.knora.org/ontology/knora-base#creationDate";
     pub const LAST_MODIFICATION_DATE: &str = "http://www.knora.org/ontology/knora-base#lastModificationDate";
     pub const HAS_PERMISSIONS: &str = "http://www.knora.org/ontology/knora-base#hasPermissions";

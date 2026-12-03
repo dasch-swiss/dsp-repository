@@ -25,6 +25,7 @@ const PREDICATES: &[&str] = &[
     kb::INTERNAL_MIME_TYPE,
     kb::ORIGINAL_FILENAME,
     kb::ORIGINAL_MIME_TYPE,
+    kb::HAS_LICENSE,
     kb::VALUE_HAS_STRING,
     kb::VALUE_HAS_ORDER,
     kb::VALUE_CREATION_DATE,

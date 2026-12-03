@@ -522,7 +522,7 @@ fn real_dump_emits_identical_bytes_twice() {
 /// dao-lift at 6106ee38166617cd8be5d58411d5bb14741ebc03 wrote
 /// (`VRE_BRIDGE_LIFT_REFERENCE`), apart from the access rights, data
 /// classification and `dao:valueHasXml` that producer did not write. That
-/// producer refuses a dump with `kb:valueHasXml`, so its reference is written
+/// producer refuses a dump with `kb:valueHasXml` or `kb:hasLicense`, so its reference is written
 /// from the dump without those quads. Facts, not bytes: the two link different
 /// oxrdf versions, which render the lines.
 #[test]

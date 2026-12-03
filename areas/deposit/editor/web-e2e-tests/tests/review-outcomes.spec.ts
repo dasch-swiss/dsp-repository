@@ -1,12 +1,11 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 
 import {
-  CHANGES_REQUESTED_SHORTCODES,
+  CHANGES_REQUESTED_SHORTCODE,
   DEPOSITOR_STATE,
   RDU_STATE,
-  REJECTED_SHORTCODES,
+  REJECTED_SHORTCODE,
 } from "../playwright.config";
-import { perPass } from "./support/per-pass";
 import { claimReview, decision, stateCell, submitAs } from "./support/review";
 import { expectNoForbiddenVocabulary } from "./support/vocabulary";
 
@@ -15,14 +14,12 @@ test.describe.configure({ mode: "serial", retries: 0 });
 
 test.use({ storageState: RDU_STATE });
 
-const returned = () => perPass({ CHANGES_REQUESTED_SHORTCODES });
-const rejected = () => perPass({ REJECTED_SHORTCODES });
 const overview = (code: string) => `/projects/${code}/sections/overview`;
 const nameInput = (page: Page) => page.locator('input[name="name"]');
 
 const submittedName = (code: string) => `Outcomes name ${code}`;
-const changesNote = () => `Please add a longer description ${returned()}`;
-const rejectNote = () => `Out of scope for this repository ${rejected()}`;
+const changesNote = `Please add a longer description ${CHANGES_REQUESTED_SHORTCODE}`;
+const rejectNote = `Out of scope for this repository ${REJECTED_SHORTCODE}`;
 
 const NOTE_REQUIRED =
   "A note is required: it is the only thing the depositor will see.";
@@ -74,38 +71,40 @@ test("Request changes with a whitespace-only note is refused, and the submission
   browser,
   page,
 }) => {
-  await submitAs(browser, returned(), async (form) => {
-    await nameInput(form).fill(submittedName(returned()));
+  await submitAs(browser, CHANGES_REQUESTED_SHORTCODE, async (form) => {
+    await nameInput(form).fill(submittedName(CHANGES_REQUESTED_SHORTCODE));
     await form
       .locator('[name="shortDescription"]')
-      .fill(`Outcomes short description ${returned()}`);
+      .fill(`Outcomes short description ${CHANGES_REQUESTED_SHORTCODE}`);
   });
-  await claimReview(page, returned());
+  await claimReview(page, CHANGES_REQUESTED_SHORTCODE);
 
   await finishWithNote(page, "Request changes", "   ");
   await expect(page.locator("main")).toContainText(NOTE_REQUIRED);
 
-  await expectPending(page, returned(), true);
+  await expectPending(page, CHANGES_REQUESTED_SHORTCODE, true);
 });
 
 test("Request changes with a note, after accepting Name, returns a Draft with the note on the section page", async ({
   browser,
   page,
 }) => {
-  await page.goto(`/review/${returned()}`);
+  await page.goto(`/review/${CHANGES_REQUESTED_SHORTCODE}`);
   await decision(page, "Name", "Accept").check();
-  await finishWithNote(page, "Request changes", changesNote());
+  await finishWithNote(page, "Request changes", changesNote);
   await expect(
     page.getByRole("heading", { name: "Returned to the depositor", level: 1 }),
   ).toBeVisible();
 
   await asDepositor(browser, async (depositor) => {
     await depositor.goto("/projects");
-    await expect(stateCell(depositor, returned())).toHaveText("Draft");
-    await depositor.goto(overview(returned()));
+    await expect(stateCell(depositor, CHANGES_REQUESTED_SHORTCODE)).toHaveText(
+      "Draft",
+    );
+    await depositor.goto(overview(CHANGES_REQUESTED_SHORTCODE));
     const main = depositor.locator("main");
     await expect(main).toContainText(ASKED_FOR_CHANGES);
-    await expect(main).toContainText(changesNote());
+    await expect(main).toContainText(changesNote);
   });
 });
 
@@ -113,10 +112,10 @@ test("on the returned draft, the accepted Name is read-only text and Short descr
   browser,
 }) => {
   await asDepositor(browser, async (depositor) => {
-    await depositor.goto(overview(returned()));
+    await depositor.goto(overview(CHANGES_REQUESTED_SHORTCODE));
     // The label's parent is the field's own block, which holds its value.
     await expect(depositor.locator("#name-label").locator("..")).toContainText(
-      submittedName(returned()),
+      submittedName(CHANGES_REQUESTED_SHORTCODE),
     );
     await expect(nameInput(depositor)).toHaveCount(0);
     await expect(depositor.locator('[name="shortDescription"]')).toBeEditable();
@@ -127,10 +126,10 @@ test("Reject with a whitespace-only note is refused with the note-required messa
   browser,
   page,
 }) => {
-  await submitAs(browser, rejected(), (form) =>
-    nameInput(form).fill(submittedName(rejected())),
+  await submitAs(browser, REJECTED_SHORTCODE, (form) =>
+    nameInput(form).fill(submittedName(REJECTED_SHORTCODE)),
   );
-  await claimReview(page, rejected());
+  await claimReview(page, REJECTED_SHORTCODE);
 
   await finishWithNote(page, "Reject", "   ");
   await expect(page.locator("main")).toContainText(NOTE_REQUIRED);
@@ -140,19 +139,21 @@ test("Reject with a note leaves the queue, keeps the depositor's draft, and show
   browser,
   page,
 }) => {
-  await page.goto(`/review/${rejected()}`);
-  await finishWithNote(page, "Reject", rejectNote());
+  await page.goto(`/review/${REJECTED_SHORTCODE}`);
+  await finishWithNote(page, "Reject", rejectNote);
   await expect(
     page.getByRole("heading", { name: "Rejected", level: 1 }),
   ).toBeVisible();
-  await expectPending(page, rejected(), false);
+  await expectPending(page, REJECTED_SHORTCODE, false);
 
   await asDepositor(browser, async (depositor) => {
-    await depositor.goto(overview(rejected()));
+    await depositor.goto(overview(REJECTED_SHORTCODE));
     const main = depositor.locator("main");
     await expect(main).toContainText(REJECTED_NOTICE);
-    await expect(main).toContainText(rejectNote());
-    await expect(nameInput(depositor)).toHaveValue(submittedName(rejected()));
+    await expect(main).toContainText(rejectNote);
+    await expect(nameInput(depositor)).toHaveValue(
+      submittedName(REJECTED_SHORTCODE),
+    );
   });
 });
 
@@ -161,8 +162,8 @@ test("both depositor notices pass the vocabulary check", async ({
 }) => {
   await asDepositor(browser, async (depositor) => {
     for (const [code, notice] of [
-      [returned(), ASKED_FOR_CHANGES],
-      [rejected(), REJECTED_NOTICE],
+      [CHANGES_REQUESTED_SHORTCODE, ASKED_FOR_CHANGES],
+      [REJECTED_SHORTCODE, REJECTED_NOTICE],
     ]) {
       await depositor.goto(overview(code));
       await expect(depositor.locator("main"), "the premise").toContainText(

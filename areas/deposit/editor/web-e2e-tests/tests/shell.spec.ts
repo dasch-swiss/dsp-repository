@@ -16,7 +16,7 @@ import {
 
 /**
  * Sign-in, sign-out, the header menus and the error pages, as a browser sees
- * them in both passes.
+ * them.
  *
  * Every test that signs in, signs out or enters a wrong code does it for a
  * throwaway depositor of its own (`throwawayEmail`): a sign-in or a wrong code

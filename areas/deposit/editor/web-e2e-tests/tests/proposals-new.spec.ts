@@ -1,10 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import {
-  DEPOSITOR_STATE,
-  PROPOSALS_NEW_SHORTCODES,
-} from "../playwright.config";
-import { perPass } from "./support/per-pass";
+import { DEPOSITOR_STATE, PROPOSALS_NEW_SHORTCODE } from "../playwright.config";
 import { saveProposal, startProposal } from "./support/proposals";
 
 // A retry would rerun the group against the state the failed attempt left.
@@ -12,8 +8,7 @@ test.describe.configure({ mode: "serial", retries: 0 });
 
 test.use({ storageState: DEPOSITOR_STATE });
 
-const shortcode = () => perPass({ PROPOSALS_NEW_SHORTCODES });
-const contributors = () => `/projects/${shortcode()}/sections/contributors`;
+const contributors = `/projects/${PROPOSALS_NEW_SHORTCODE}/sections/contributors`;
 
 let personForm = "";
 
@@ -25,7 +20,7 @@ async function propose(
   page: Page,
   kind: "person" | "organisation",
 ): Promise<void> {
-  await page.goto(contributors());
+  await page.goto(contributors);
   const open = await startProposal(page, "attributions", kind);
   await expect(page.locator("main")).toContainText("Proposal started");
   await open.click();
@@ -33,7 +28,7 @@ async function propose(
 
 /** The entity form `propose` lands on, for `id` (`person`, `organization`). */
 const entityForm = (id: string) =>
-  new RegExp(`/projects/${shortcode()}/entities/${id}-\\d+\\?`);
+  new RegExp(`/projects/${PROPOSALS_NEW_SHORTCODE}/entities/${id}-\\d+\\?`);
 
 /** A string-rows field's group on the entity form, by its legend. */
 const group = (page: Page, label: string) =>
@@ -58,7 +53,7 @@ test.afterAll(async ({ browser }) => {
   // Every live proposal, read from the panel rather than tracked, so one a
   // failed test started goes too: a later run against a reused server would
   // otherwise find them already listed.
-  await page.goto(contributors());
+  await page.goto(contributors);
   const forms = await proposalsPanel(page)
     .getByRole("link")
     .evaluateAll((links) => links.map((a) => a.getAttribute("href") ?? ""));

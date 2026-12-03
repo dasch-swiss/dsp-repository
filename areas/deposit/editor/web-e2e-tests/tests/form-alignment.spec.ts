@@ -5,13 +5,6 @@ import { DEPOSITOR_SHORTCODE, DEPOSITOR_STATE } from "../playwright.config";
 test.use({ storageState: DEPOSITOR_STATE });
 
 // Read-only on purpose: nothing here edits, blurs or submits, so no draft is touched.
-test.beforeEach(() => {
-  test.skip(
-    test.info().project.name !== "chromium-js",
-    "geometry does not depend on JavaScript; one pass measures it",
-  );
-});
-
 const SECTION = (name: string) =>
   `/projects/${DEPOSITOR_SHORTCODE}/sections/${name}`;
 

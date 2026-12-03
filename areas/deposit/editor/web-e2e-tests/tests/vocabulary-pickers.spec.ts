@@ -1,13 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { DEPOSITOR_STATE, PICKER_SHORTCODE } from "../playwright.config";
-import {
-  cards,
-  isJs,
-  optionName,
-  saveAfter,
-  trimCards,
-} from "./support/agents";
+import { cards, optionName, saveAfter, trimCards } from "./support/agents";
 
 test.use({ storageState: DEPOSITOR_STATE });
 
@@ -52,47 +46,26 @@ async function addRow(
   return { key: key as string, before };
 }
 
-/**
- * Types `query` into the row's search and waits for its options. With
- * JavaScript the options arrive as the box is typed in; without, they arrive
- * when the Search button beside the box is pressed.
- */
+/** Types `query` into the row's search and waits for its options, which arrive as the box is typed in. */
 async function searchRow(
-  page: Page,
   picker: ReturnType<typeof pickerOf>,
   query: string,
 ): Promise<void> {
   await picker.box.fill(query);
-  if (!isJs()) {
-    await picker.row
-      .locator('div.combobox button[name="intent"][value="find-entry"]')
-      .click();
-    await page.waitForLoadState("domcontentloaded");
-  }
   await expect(
     picker.options.first(),
     `the search for "${query}" offered no options`,
   ).toBeVisible();
 }
 
-/**
- * Switches the row to the branch labelled `label`, revealing its search: autosave with JavaScript,
- * the field's Add without (Save draft would drop the still-empty row).
- */
+/** Switches the row to the branch labelled `label`; the autosave reveals its search. */
 async function switchBranch(
   page: Page,
-  field: string,
   picker: ReturnType<typeof pickerOf>,
   label: string,
 ): Promise<void> {
   const radio = picker.row.getByLabel(label, { exact: true });
-  if (isJs()) {
-    await saveAfter(page, () => radio.check());
-  } else {
-    await radio.check();
-    await addButton(page, field).click();
-    await page.waitForLoadState("domcontentloaded");
-  }
+  await saveAfter(page, () => radio.check());
   await expect(
     picker.box,
     `choosing "${label}" did not reveal the row's search`,
@@ -123,13 +96,16 @@ test.describe("the vocabulary pickers", () => {
     added = { field, before };
     const picker = pickerOf(page, field, key);
 
-    await searchRow(page, picker, "switz");
+    await searchRow(picker, "switz");
     const switzerland = picker.options
       .filter({
         has: page.getByText("Switzerland", { exact: true }),
       })
       .first();
-    await expect(switzerland, "no option is labelled Switzerland").toBeVisible();
+    await expect(
+      switzerland,
+      "no option is labelled Switzerland",
+    ).toBeVisible();
     await switzerland.click();
 
     await expect(
@@ -162,8 +138,8 @@ test.describe("the vocabulary pickers", () => {
     added = { field, before };
     const picker = pickerOf(page, field, key);
 
-    await switchBranch(page, field, picker, "A recognised entry");
-    await searchRow(page, picker, "bronze age");
+    await switchBranch(page, picker, "A recognised entry");
+    await searchRow(picker, "bronze age");
     const option = picker.options.first();
     const label = await optionName(option);
     await option.click();
@@ -200,8 +176,8 @@ test.describe("the vocabulary pickers", () => {
     added = { field, before };
     const picker = pickerOf(page, field, key);
 
-    await switchBranch(page, field, picker, "From the SNSF list");
-    await searchRow(page, picker, "art history");
+    await switchBranch(page, picker, "From the SNSF list");
+    await searchRow(picker, "art history");
     await expect(
       picker.results.locator('[role="group"]').first(),
       "the options are not grouped under their research domain",

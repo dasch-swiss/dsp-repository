@@ -24,7 +24,7 @@ export async function startProposal(
 
 /** Save draft on an entity form, waiting until the save has landed. */
 export async function saveProposal(page: Page): Promise<void> {
-  // Not any POST: with JavaScript the telemetry beacon posts too.
+  // Not any POST: the telemetry beacon posts too.
   const saved = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().includes("/entities/"),
   );

@@ -2,7 +2,8 @@
 //!
 //! Static renders only: the playground loads no Datastar script, so typing here
 //! searches nothing. Arrow keys and Escape still work, because that script is
-//! inline.
+//! inline. A caller sets `.search_action()` to a Datastar action that answers the
+//! results fragment as the user types.
 
 use maud::{html, Markup};
 use mosaic_tiles::button::{button, ButtonVariant};
@@ -85,16 +86,8 @@ fn form_column(content: Markup) -> Markup {
     }
 }
 
-fn search_button() -> Markup {
-    html! {
-        (button("Search").variant(ButtonVariant::Secondary))
-    }
-}
-
 fn empty() -> Markup {
-    let field = combobox("person_empty", "Person")
-        .hint("Type a name to search.")
-        .search_button(search_button());
+    let field = combobox("person_empty", "Person").hint("Type a name to search.");
     form_column(html! {
         (field)
     })
@@ -119,11 +112,7 @@ fn with_results() -> Markup {
             person("Grace Hopper", "Yale University", "p3"),
         ],
     );
-    let field = combobox("person_results", "Person")
-        .value("a")
-        .search_button(search_button())
-        .results(listbox)
-        .expanded(true);
+    let field = combobox("person_results", "Person").value("a").results(listbox).expanded(true);
     form_column(html! {
         (field)
     })
@@ -147,11 +136,7 @@ fn grouped() -> Markup {
         ),
     ];
     let listbox = combobox_groups("People by field", groups);
-    let field = combobox("person_grouped", "Person")
-        .value("a")
-        .search_button(search_button())
-        .results(listbox)
-        .expanded(true);
+    let field = combobox("person_grouped", "Person").value("a").results(listbox).expanded(true);
     form_column(html! {
         (field)
     })
@@ -164,11 +149,7 @@ fn no_match() -> Markup {
             (button("Add as a new person").variant(ButtonVariant::Secondary))
         }
     };
-    let field = combobox("person_none", "Person")
-        .value("zzz")
-        .search_button(search_button())
-        .results(message)
-        .expanded(true);
+    let field = combobox("person_none", "Person").value("zzz").results(message).expanded(true);
     form_column(html! {
         (field)
     })
@@ -177,17 +158,14 @@ fn no_match() -> Markup {
 fn separate_results_id() -> Markup {
     let field = combobox("person_stable", "Person")
         .with_id("person_stable-3f9a")
-        .results_id("person_stable-results")
-        .search_button(search_button());
+        .results_id("person_stable-results");
     form_column(html! {
         (field)
     })
 }
 
 fn label_hidden() -> Markup {
-    let field = combobox("person_hidden", "Person")
-        .label_hidden()
-        .search_button(search_button());
+    let field = combobox("person_hidden", "Person").label_hidden();
     form_column(html! {
         (field)
     })

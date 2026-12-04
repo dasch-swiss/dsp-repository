@@ -8,8 +8,9 @@
 //! - `total >= 2`, `index="rail"` (the `Contents` layout's default): a two-column `div.cv-toc` — a
 //!   sticky `nav.cv-toc__contents` listing every member (current one marked `aria-current="page"`)
 //!   beside `div.cv-toc__reader` (member head + properties + the prev/next `.pg` pager, shared with
-//!   `component::media`'s plate — see below — at the foot). `index="collapsed"`/`"none"` skip the
-//!   two-column `div.cv-toc` entirely.
+//!   `component::media`'s plate — see below — at the foot). At ≤860px the rail stacks above the
+//!   reader behind a closed `details.cv-toc__disclosure`, whose summary names the current entry.
+//!   `index="collapsed"`/`"none"` skip the two-column `div.cv-toc` entirely.
 //! - `layout="pages"` (the book reader): an identity head (no member properties), the stage, and
 //!   the `.pg--reader` pager row — see `render_pages_head` and `render_reader_pager`. Paired with a
 //!   `resource-detail`, it renders inside that record's article (`component::render_body`).
@@ -77,7 +78,9 @@
 //! - The contents rail's current entry carries `aria-current="page"`; the `nav.cv-toc__contents`
 //!   `aria-label` is localized "Contents" (static — the caption `p.cv-toc__cap` carries the mutable
 //!   "Contents · N parts" extent as plain visible text, not an `aria-live` region — the rail itself
-//!   is not expected to change shape across a member swap).
+//!   is not expected to change shape across a member swap). The narrow-screen disclosure's summary
+//!   repeats the caption and adds the current entry; it is rendered closed, so a member swap closes
+//!   it.
 //!
 //! The prev/next foot nav has the `.pg` primitive's markup shape (the SAME
 //! shape `component::media`'s plate pager uses), rendered by this
@@ -199,7 +202,8 @@ pub struct CompoundViewerCfg<'a> {
     pub layout: CompoundLayout,
     /// How the member index is shown (`compound-viewer index="…"`),
     /// honoured at `total >= 2`:
-    /// - `Rail` — the sticky `nav.cv-toc__contents` beside the reader;
+    /// - `Rail` — the sticky `nav.cv-toc__contents` beside the reader; at ≤860px a closed
+    ///   disclosure above it;
     /// - `Collapsed` — no `div.cv-toc`: the reader, then a closed `details.cv-index` holding the
     ///   list;
     /// - `Off` — no `div.cv-toc`, no list: the reader alone.
@@ -379,8 +383,9 @@ fn pages_keydown(page: &CompoundPage) -> std::borrow::Cow<'static, str> {
 ///   title, linked to its detail page or plain text when the class has no binding) + properties. No
 ///   contents rail, no nav (mirrors single-image carousel).
 /// - `total >= 2` → `<article id="compound-viewer" tabindex="-1"><div class="cv-toc">` two-column
-///   layout: `nav.cv-toc__contents` (the contents rail, one entry per `page.members`, current one
-///   marked `aria-current="page"`) beside `div.cv-toc__reader` (member head + properties +
+///   layout: `details.cv-toc__disclosure` (summary only; shown at ≤860px), then
+///   `nav.cv-toc__contents` (the contents rail, one entry per `page.members`, current one marked
+///   `aria-current="page"`) beside `div.cv-toc__reader` (member head + properties +
 ///   `render_compound_pager`'s prev/next pager at the foot — an `aria-live="polite"
 ///   aria-atomic="true"` position indicator, since member paging is a same-document fragment swap
 ///   again (`reader-paging-fragment-swap`); boundary ends use inert `span`s).
@@ -646,6 +651,36 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
         }
     };
 
+    // `index="rail"`, both layouts. The `details` holds only its summary, and
+    // the list is its next sibling, so record.css hides the list at ≤860px
+    // while the disclosure is closed and never touches the desktop rail. It
+    // is rendered without `open`: a chapter turn morphs it back closed.
+    let current_name = usize::try_from(page.index)
+        .ok()
+        .and_then(|n| n.checked_sub(1))
+        .and_then(|pos| page.members.get(pos))
+        .map(|m| m.name.as_str());
+    let rail = |reader: Markup| {
+        html! {
+            div.cv-toc {
+                details.cv-toc__disclosure {
+                    summary.cv-index__cap.cv-toc__toggle {
+                        (contents_cap)
+                        @if let Some(name) = current_name {
+                            " "
+                            span.cv-toc__now { (format!("{:02} ", page.index)) (name) }
+                        }
+                    }
+                }
+                nav.cv-toc__contents aria-label=(contents_label) {
+                    p.cv-toc__cap { (contents_cap) }
+                    (list_markup())
+                }
+                div.cv-toc__reader { (reader) }
+            }
+        }
+    };
+
     // ── `pages` layout ─────────────────────
     // One column: the identity head, the stage, the `.pg--reader` pager row
     // directly under it, then — with no rail — a collapsed index.
@@ -695,16 +730,10 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
             (render_member_links(member, cfg, lang))
             (under_pager)
         };
-        let content = html! {
-            @if cfg.index == MemberIndex::Rail {
-                div.cv-toc {
-                    nav.cv-toc__contents aria-label=(contents_label) {
-                        p.cv-toc__cap { (contents_cap) }
-                        (list_markup())
-                    }
-                    div.cv-toc__reader { (body) }
-                }
-            } @else { (body) }
+        let content = if cfg.index == MemberIndex::Rail {
+            rail(body)
+        } else {
+            body
         };
         return render_cv_root(
             Some(&pages_keydown(page)),
@@ -754,21 +783,13 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
     }
 
     // ── Member container ──────────────────────────────────────────────────────
-    let body = html! {
-        div.cv-toc {
-            nav.cv-toc__contents aria-label=(contents_label) {
-                p.cv-toc__cap { (contents_cap) }
-                (list_markup())
-            }
-            div.cv-toc__reader {
-                (head_markup)
-                (scan_markup())
-                div.cv-member__props { (properties_markup()) }
-                (nav_markup)
-            }
-        }
+    let reader = html! {
+        (head_markup)
+        (scan_markup())
+        div.cv-member__props { (properties_markup()) }
+        (nav_markup)
     };
-    render_cv_root(None, None, false, None, body)
+    render_cv_root(None, None, false, None, rail(reader))
 }
 
 // ── Page picker ────────────────
@@ -2836,7 +2857,26 @@ mod tests {
     fn index_rail_is_the_two_column_toc() {
         let out = render_index_mode(MemberIndex::Rail);
         assert!(out.contains(r#"<div class="cv-toc">"#), "got: {out}");
-        assert!(!out.contains("cv-index"), "got: {out}");
+        assert!(!out.contains(r#"<details class="cv-index""#), "no collapsed index, got: {out}");
+        assert!(out.contains(r#"<nav class="cv-toc__contents""#), "got: {out}");
+    }
+
+    /// The rail's narrow-screen disclosure: the first child of `div.cv-toc`,
+    /// closed, holding only its summary, with the list (once) in the `nav`
+    /// right after it.
+    fn assert_rail_disclosure(out: &str, current: &str) {
+        let expected = format!(
+            r#"<div class="cv-toc"><details class="cv-toc__disclosure"><summary class="cv-index__cap cv-toc__toggle">Contents · 3 parts <span class="cv-toc__now">{current}</span></summary></details><nav class="cv-toc__contents""#
+        );
+        assert!(out.contains(&expected), "expected {expected}, got: {out}");
+        assert_eq!(out.matches(r#"<ol class="cv-toc__list""#).count(), 1, "got: {out}");
+        assert_eq!(out.matches("aria-current=").count(), 1, "got: {out}");
+    }
+
+    #[test]
+    fn index_rail_opens_with_a_closed_disclosure_naming_the_current_entry() {
+        assert_rail_disclosure(&render_index_mode(MemberIndex::Rail), "02 Chapter 2");
+        assert_rail_disclosure(&render_pages_mode(MemberIndex::Rail), "02 a1v");
     }
 
     #[test]

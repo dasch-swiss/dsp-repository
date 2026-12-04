@@ -17,6 +17,7 @@
 //   .record__tracks
 //   details
 //   summary
+//   .pk
 //   .pk__panel
 //   .pk__band
 //   [aria-current=page]
@@ -159,7 +160,7 @@ window.cpe = {
     }
     if (
       evt.target.closest(
-        "input,select,textarea,[contenteditable],[role=slider],details,image-viewer,.rv",
+        "input,select,textarea,[contenteditable],[role=slider],.pk,image-viewer,.rv",
       )
     ) {
       return;

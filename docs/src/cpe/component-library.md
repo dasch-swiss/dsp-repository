@@ -65,8 +65,12 @@ breakpoint changes it. Inside it, `.page` is a 12-column grid; a child that is n
 
 The contents rail of the book reader (`.cv-toc` in `record.css`) is a grid of `minmax(12rem, 16rem) minmax(0, 1fr)`:
 `minmax(0, …)` lets the reader shrink below its widest content, so the page never scrolls sideways. At 860px and below
-it is one column, with the rail first in the markup and shown under the reader. When a rail follows a narrative intro, the
-intro starts at the frame's edge with the rail (`editorial.css`). `rail-layout.spec.ts` measures both at eight widths.
+it is one column: above the reader, a closed disclosure (`details.cv-toc__disclosure`, holding only its summary) names
+the part count and the current entry, and the list, the disclosure's next sibling, is hidden until the summary opens it.
+The list sits outside the `details` so that the rail above 860px needs no `::details-content` support and looks the
+same in every engine. A chapter turn renders the disclosure closed again. When a rail follows a narrative intro, the
+intro starts at the frame's edge with the rail (`editorial.css`). `rail-layout.spec.ts` measures both, and where the
+list sits, at eight widths.
 
 ## The Seam to Mosaic
 

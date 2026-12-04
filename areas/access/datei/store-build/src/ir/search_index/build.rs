@@ -7,6 +7,7 @@ use rusqlite::{ffi, params, Connection, ErrorCode};
 use unicode_normalization::UnicodeNormalization;
 
 use super::{case_term, clear_content, fingerprint, tei_files, views, ENGINE_VERSION};
+use crate::ir::cancel::Cancel;
 use crate::ir::db::IrDb;
 use crate::ir::error::IrError;
 use crate::ir::lifecycle::IrDbLifecycle;
@@ -30,12 +31,23 @@ use crate::ir::view_config::UnitModel;
 /// [`IrError::SearchIndexBuild`]; a full-text index failing its integrity
 /// check is [`IrError::SearchIndexCorrupt`]; another writer holding the
 /// project is [`IrError::SearchIndexBusy`].
-pub fn build(db: &mut IrDb, mut progress: impl FnMut(BuildProgress)) -> Result<BuildReport, IrError> {
+pub fn build(db: &mut IrDb, progress: impl FnMut(BuildProgress)) -> Result<BuildReport, IrError> {
+    build_with(db, progress, Cancel::NEVER)
+}
+
+/// [`build`], asking `cancel` before each file, between the rows of a file and of the vocabularies
+/// and between the statements that finish the full-text indexes; a cancel is
+/// [`IrError::BuildCancelled`].
+pub fn build_with(
+    db: &mut IrDb,
+    mut progress: impl FnMut(BuildProgress),
+    cancel: Cancel<'_>,
+) -> Result<BuildReport, IrError> {
     // Set once `BEGIN IMMEDIATE` succeeded: only a busy error before it is the lock.
     let mut began = false;
     let result = db.with_lifecycle_tx(|tx| {
         began = true;
-        build_in_tx(tx.conn(), &mut progress)
+        build_in_tx(tx.conn(), &mut progress, cancel)
     });
     match result {
         Err(IrError::Sqlite(rusqlite::Error::SqliteFailure(e, _))) if !began && e.code == ErrorCode::DatabaseBusy => {
@@ -45,7 +57,11 @@ pub fn build(db: &mut IrDb, mut progress: impl FnMut(BuildProgress)) -> Result<B
     }
 }
 
-fn build_in_tx(conn: &Connection, progress: &mut impl FnMut(BuildProgress)) -> Result<BuildReport, IrError> {
+fn build_in_tx(
+    conn: &Connection,
+    progress: &mut impl FnMut(BuildProgress),
+    cancel: Cancel<'_>,
+) -> Result<BuildReport, IrError> {
     let indexed = select_views(conn)?;
     let fingerprint = fingerprint(conn)?;
     clear_content(conn)?;
@@ -64,6 +80,7 @@ fn build_in_tx(conn: &Connection, progress: &mut impl FnMut(BuildProgress)) -> R
         progress(BuildProgress::ViewStarted { name: view.name.clone() });
         let mut window_sets = WindowSets::default();
         for (done, &file) in view.files.iter().enumerate() {
+            cancel.check()?;
             let path: String =
                 conn.query_row("SELECT original_path FROM source_files WHERE id = ?1", [file.0], |r| r.get(0))?;
             index_file(
@@ -76,11 +93,15 @@ fn build_in_tx(conn: &Connection, progress: &mut impl FnMut(BuildProgress)) -> R
                 &mut sets,
                 &mut window_sets,
                 &mut totals,
+                cancel,
             )
-            .map_err(|source| IrError::SearchIndexBuild {
-                view: view.name.clone(),
-                file: path.clone(),
-                source: Box::new(source),
+            .map_err(|source| match source {
+                IrError::BuildCancelled => source,
+                source => IrError::SearchIndexBuild {
+                    view: view.name.clone(),
+                    file: path.clone(),
+                    source: Box::new(source),
+                },
             })?;
             totals.files += 1;
             let done = done + 1;
@@ -104,8 +125,8 @@ fn build_in_tx(conn: &Connection, progress: &mut impl FnMut(BuildProgress)) -> R
         }
     }
 
-    let term_count = write_dictionaries(conn, &totals, &sets)?;
-    rebuild_fts(conn)?;
+    let term_count = write_dictionaries(conn, &totals, &sets, cancel)?;
+    rebuild_fts(conn, cancel)?;
     conn.execute(
         "INSERT INTO search_index_meta (id, fingerprint, engine_version, built_at, \
          segment_count, row_count, term_count, cap_count) \
@@ -147,6 +168,7 @@ fn index_file(
     sets: &mut AncestorSets,
     window_sets: &mut WindowSets,
     totals: &mut Totals,
+    cancel: Cancel<'_>,
 ) -> Result<(), IrError> {
     let mut insert_segment = conn.prepare_cached(
         "INSERT INTO search_segments (id, view_id, file_id, segment_seq, reading_index, \
@@ -158,6 +180,7 @@ fn index_file(
         conn.prepare_cached("INSERT INTO search_norm_case_fts (rowid, norm_case) VALUES (?1, ?2)")?;
     let mut pending: Vec<PendingRow> = Vec::new();
     for_each_search_string_in_file(conn, view.id, file, profile, sets, window_sets, |s| {
+        cancel.check_row(totals.row_count as usize)?;
         totals.row_count += 1;
         let id = totals.row_count as i64;
         if s.reading_index == 0 {
@@ -215,7 +238,8 @@ fn index_file(
         "INSERT INTO search_rows (id, view_id, file_id, segment_seq, unit, last_unit, \
          ancestor_mask, doc_first, doc_last) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
     )?;
-    for row in pending {
+    for (n, row) in pending.into_iter().enumerate() {
+        cancel.check_row(n)?;
         insert_row.execute(params![
             row.id,
             view.id.0,
@@ -234,16 +258,23 @@ fn index_file(
 /// Write `search_vocab` and `search_norm_vocab`, the ancestor atoms and
 /// sets, the FST of the distinct normalized terms (of the normalized
 /// sequence) and the diagnostics; returns the term count.
-fn write_dictionaries(conn: &Connection, totals: &Totals, sets: &AncestorSets) -> Result<u64, IrError> {
+fn write_dictionaries(
+    conn: &Connection,
+    totals: &Totals,
+    sets: &AncestorSets,
+    cancel: Cancel<'_>,
+) -> Result<u64, IrError> {
     let mut insert_vocab =
         conn.prepare("INSERT INTO search_vocab (case_form, dipl, norm, freq) VALUES (?1, ?2, ?3, ?4)")?;
-    for (case_form, e) in &totals.vocab {
+    for (n, (case_form, e)) in totals.vocab.iter().enumerate() {
+        cancel.check_row(n)?;
         insert_vocab.execute(params![case_form, e.dipl, e.norm, e.freq])?;
     }
 
     let mut insert_norm_vocab =
         conn.prepare("INSERT INTO search_norm_vocab (norm_case, norm, freq) VALUES (?1, ?2, ?3)")?;
-    for ((norm_case, norm), freq) in &totals.norm_vocab {
+    for (n, ((norm_case, norm), freq)) in totals.norm_vocab.iter().enumerate() {
+        cancel.check_row(n)?;
         insert_norm_vocab.execute(params![norm_case, norm, freq])?;
     }
 
@@ -280,23 +311,29 @@ fn write_dictionaries(conn: &Connection, totals: &Totals, sets: &AncestorSets) -
 /// Rebuild `search_fts` from `search_segments` with automerge off, optimize
 /// it, `search_case_fts` and `search_norm_case_fts`, set automerge back to
 /// SQLite's default and check the integrity of all three.
-fn rebuild_fts(conn: &Connection) -> Result<(), IrError> {
-    conn.execute_batch(
-        "INSERT INTO search_fts(search_fts, rank) VALUES('automerge', 0);
-         INSERT INTO search_fts(search_fts) VALUES('rebuild');
-         INSERT INTO search_fts(search_fts) VALUES('optimize');
-         INSERT INTO search_fts(search_fts, rank) VALUES('automerge', 4);
-         INSERT INTO search_case_fts(search_case_fts) VALUES('optimize');
-         INSERT INTO search_case_fts(search_case_fts, rank) VALUES('automerge', 4);
-         INSERT INTO search_norm_case_fts(search_norm_case_fts) VALUES('optimize');
-         INSERT INTO search_norm_case_fts(search_norm_case_fts, rank) VALUES('automerge', 4);",
-    )?;
-    conn.execute_batch(
-        "INSERT INTO search_fts(search_fts, rank) VALUES('integrity-check', 1);
-         INSERT INTO search_case_fts(search_case_fts, rank) VALUES('integrity-check', 1);
-         INSERT INTO search_norm_case_fts(search_norm_case_fts, rank) VALUES('integrity-check', 1);",
-    )
-    .map_err(integrity_error)
+fn rebuild_fts(conn: &Connection, cancel: Cancel<'_>) -> Result<(), IrError> {
+    for statement in [
+        "INSERT INTO search_fts(search_fts, rank) VALUES('automerge', 0)",
+        "INSERT INTO search_fts(search_fts) VALUES('rebuild')",
+        "INSERT INTO search_fts(search_fts) VALUES('optimize')",
+        "INSERT INTO search_fts(search_fts, rank) VALUES('automerge', 4)",
+        "INSERT INTO search_case_fts(search_case_fts) VALUES('optimize')",
+        "INSERT INTO search_case_fts(search_case_fts, rank) VALUES('automerge', 4)",
+        "INSERT INTO search_norm_case_fts(search_norm_case_fts) VALUES('optimize')",
+        "INSERT INTO search_norm_case_fts(search_norm_case_fts, rank) VALUES('automerge', 4)",
+    ] {
+        cancel.check()?;
+        conn.execute_batch(statement)?;
+    }
+    for statement in [
+        "INSERT INTO search_fts(search_fts, rank) VALUES('integrity-check', 1)",
+        "INSERT INTO search_case_fts(search_case_fts, rank) VALUES('integrity-check', 1)",
+        "INSERT INTO search_norm_case_fts(search_norm_case_fts, rank) VALUES('integrity-check', 1)",
+    ] {
+        cancel.check()?;
+        conn.execute_batch(statement).map_err(integrity_error)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

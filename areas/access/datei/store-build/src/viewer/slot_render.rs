@@ -3,6 +3,7 @@
 pub use datei_store::viewer::slot_render::*;
 use rusqlite::{params, Connection};
 
+use crate::ir::cancel::Cancel;
 use crate::ir::error::IrError;
 use crate::ir::query::{fetch_node, fetch_source_file_id};
 use crate::ir::types::{NodeId, PageSetupSlot, ViewId};
@@ -30,6 +31,15 @@ use crate::ir::types::{NodeId, PageSetupSlot, ViewId};
 /// sites (load / restore) and behind an explicit "recompute layout"
 /// action — never inline on an interactive page-setup save.
 pub fn rebuild_slot_relocation_membership_in_conn(conn: &Connection, view_id: ViewId) -> Result<(), IrError> {
+    rebuild_slot_relocation_membership_with(conn, view_id, Cancel::NEVER)
+}
+
+/// [`rebuild_slot_relocation_membership_in_conn`], asking `cancel` before each chunk.
+pub fn rebuild_slot_relocation_membership_with(
+    conn: &Connection,
+    view_id: ViewId,
+    cancel: Cancel<'_>,
+) -> Result<(), IrError> {
     conn.execute("DELETE FROM slot_relocation_membership WHERE view_id = ?1", params![view_id.0])?;
 
     // A rebuild makes the table current, so it also clears the
@@ -69,6 +79,7 @@ pub fn rebuild_slot_relocation_membership_in_conn(conn: &Connection, view_id: Vi
     )?;
 
     for chunk in &chunks {
+        cancel.check()?;
         let Some(&chunk_index) = order_by_root.get(&chunk.root_node_id.0) else {
             // A route_map chunk with no chunk_orders row is not
             // user-visible; skip rather than invent an index.

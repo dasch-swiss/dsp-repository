@@ -34,9 +34,11 @@ shortcode that was not listed is an *Unknown project* and answers 404 with `no-s
 New or changed data reaches DaTEI only through a restart (DEV-7938 ends that).
 
 On shutdown (SIGTERM, Ctrl-C) the build in progress stops at its next cancellation check, deletes its files and
-its marker, and the process exits. Some stretches of a build have no check (applying the configuration, the
-derived search and field data, navigation, the finishing checkpoint and `fsync`); the stop grace period must
-cover the longest of them.
+its marker, and the process exits. Every step of the Rebuild asks between its units of work: the XML events of an
+edition, each file, view, chunk, table and analysed index, and each batch of rows. What runs between two checks
+is one unit, a single database statement, the commit that ends the first four steps, or the finishing checkpoint,
+`fsync` and rename, none of which can be cut; the stop grace period must cover the longest of them
+([Sizing](#sizing)).
 
 ## The Rebuild marker, and how to clear it
 
@@ -131,12 +133,12 @@ An example measurement, from a release build of `access-server` on a developer l
 
 | Project | Files | Build | Peak memory (RSS) | Peak WAL | Read model | Longest stretch without a cancellation check |
 |---|---|---|---|---|---|---|
-| Sephardic Bibles (086A) | 8 | 23 s | 0.56 GB | 0.26 GB | 0.49 GB | 12.4 s (the search index and fields) |
-| Gottfried Keller (083C) | 4,519 | 6 min 19 s | 1.76 GB | 2.24 GB | 2.64 GB | 2 min 29 s (the derived state) |
+| Sephardic Bibles (086A) | 8 | 23 s | 0.56 GB | 0.26 GB | 0.49 GB | 1.4 s (loading a driving file) |
+| Gottfried Keller (083C) | 4,519 | 6 min 19 s | 1.76 GB | 2.24 GB | 2.64 GB | 6.7 s (the commit that ends the first four steps) |
 
-In that Keller build the other long stretches were the search index and fields (57 s) and the navigation with
-the finishing checkpoint, `fsync` and rename (24 s); loading the edition files (2 min 21 s) checks before each
-file.
+Inside a step, Keller's longest stretch was 2.7 s (one view's section membership, in the derived state); the
+finishing checkpoint, `fsync` and rename took 0.1 s. A shutdown therefore ends a build within about 7 s, and
+Docker's default stop grace period of 10 s covers it; a deployment with a larger project measures it again.
 
 ## Trying it locally
 

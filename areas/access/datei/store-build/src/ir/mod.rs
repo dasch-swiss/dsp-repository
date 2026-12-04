@@ -1,5 +1,6 @@
 pub use datei_store::ir::*;
 
+pub mod cancel;
 pub mod chunk_labels;
 pub mod chunk_orders;
 pub mod config_doc;

@@ -480,6 +480,11 @@ mod tests {
             let (status, headers, body) = get(&cpe, uri).await;
             assert_unavailable(status, &headers, uri);
             assert!(!body.contains("nope"), "the 503 page names no request path: {body}");
+            // The plain page: a failed project's offline page would load files no path serves yet.
+            assert!(
+                !body.contains("This project is temporarily unavailable") && !body.contains("_static"),
+                "{uri}: {body}"
+            );
         }
         let post = Request::builder()
             .method("POST")

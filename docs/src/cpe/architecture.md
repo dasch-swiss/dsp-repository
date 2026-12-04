@@ -99,7 +99,7 @@ with one status:
 |--------|------|------------------|-----------------|
 | `Loaded` | It loads | its pages | yes, unless it is a Hidden project |
 | `Unknown` | `sync` holds no Ready token for it while its location is there: it is not released on this deployment | CPE's not-found, 404 with `Cache-Control: no-store`, as a path that names no project | no |
-| `Failed` (an Unavailable project) | Anything else goes wrong: a port, a file, the build, validation, a panic | 503 with `Retry-After` and `Cache-Control: no-store` | no |
+| `Failed` (an Unavailable project) | Anything else goes wrong: a port, a file, the build, validation, a panic | 503 with `Retry-After` and `Cache-Control: no-store`, and the offline page in CPE's bare chrome | no |
 
 A project fails alone: the others are served, and DPE is never stopped or delayed. A re-activation loads every
 project again and replaces what is served only if every project loaded before loads again or is `Unknown` now;
@@ -125,7 +125,8 @@ response headers around it. Inside, the router (`router.rs`) has:
   `cpe-components` (`FACET_FRAGMENT_SEGMENT`, `SORT_FRAGMENT_SEGMENT`, `SEARCH_FRAGMENT_SEGMENT`,
   `COMPOUND_FRAGMENT_SEGMENT`); the `_` namespace is the engine's, and a page whose route's first segment starts
   with `_` is refused (`ReservedRoute`);
-- a **fallback**: the project's not-found page under a loaded project, 503 under a failed one, CPE's own
+- a **fallback**: the project's not-found page under a loaded project, the offline page (503, in CPE's bare
+  chrome and a built-in language, naming neither the project nor the cause) under a failed one, CPE's own
   not-found page otherwise. It never redirects and never writes the request path into the answer.
 
 A page request is answered in three steps. The handler reads the language and appearance preferences from the

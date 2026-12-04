@@ -517,6 +517,13 @@ pub enum ChromeMsg {
     NfProjectHome,
     /// The unknown-record page's breadcrumb current-item label — "Not found". New.
     NfCrumb,
+    /// The mono "503 — temporarily unavailable" mark of a failed project's offline page, the
+    /// counterpart of [`ChromeMsg::NfCode`]. Rendered uppercase by CSS; em dash.
+    UnavailableCode,
+    /// The offline page's `<h1>`, also its `<title>`. Names neither the project nor the cause.
+    UnavailableTitle,
+    /// The offline page's body message. Names neither the project nor the cause.
+    UnavailableMsg,
 
     // ── share view — copy-link control ─────────────────────────────────────
     /// The copy-link control's resting visible/accessible label ("Copy
@@ -1451,6 +1458,24 @@ impl ChromeMsg {
                 de: "Nicht gefunden",
                 fr: "Introuvable",
                 it: "Non trovato",
+            },
+            UnavailableCode => L4 {
+                en: "503 — temporarily unavailable",
+                de: "503 — vorübergehend nicht verfügbar",
+                fr: "503 — temporairement indisponible",
+                it: "503 — temporaneamente non disponibile",
+            },
+            UnavailableTitle => L4 {
+                en: "This project is temporarily unavailable",
+                de: "Dieses Projekt ist vorübergehend nicht verfügbar",
+                fr: "Ce projet est temporairement indisponible",
+                it: "Questo progetto è temporaneamente non disponibile",
+            },
+            UnavailableMsg => L4 {
+                en: "Please try again in a few minutes.",
+                de: "Bitte versuchen Sie es in einigen Minuten erneut.",
+                fr: "Veuillez réessayer dans quelques minutes.",
+                it: "Riprova tra qualche minuto.",
             },
 
             CopyLinkLabel => L4 {
@@ -3863,6 +3888,22 @@ mod tests {
                 msg.text(&lang(code)).contains('\u{2014}'),
                 "nf.code must use an em dash for {code}"
             );
+        }
+    }
+
+    #[test]
+    fn unavailable_texts_are_set_and_the_code_is_503_per_lang() {
+        for code in BUILTIN_LANGUAGES {
+            let lang = lang(code);
+            for msg in [
+                ChromeMsg::UnavailableCode,
+                ChromeMsg::UnavailableTitle,
+                ChromeMsg::UnavailableMsg,
+            ] {
+                assert!(!msg.text(&lang).trim().is_empty(), "{msg:?} is empty for {code}");
+            }
+            let mark = ChromeMsg::UnavailableCode.text(&lang);
+            assert!(mark.starts_with("503 \u{2014} "), "{code}: {mark}");
         }
     }
 

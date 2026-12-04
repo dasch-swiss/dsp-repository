@@ -1040,6 +1040,34 @@ pub(crate) mod tests {
         assert_eq!(headers[header::CACHE_CONTROL], "no-store");
     }
 
+    /// Catches a failed project answered with the plain pre-activation page, and an offline page
+    /// that reflects the project or the request.
+    #[tokio::test]
+    async fn a_failed_project_answers_503_with_the_offline_page_in_bare_chrome() {
+        let (_root, cpe) = served_unknown_and_failed(&[]);
+
+        for uri in ["/outage/", "/outage/any/path?x=1"] {
+            let (status, headers, body) = get(&cpe, uri).await;
+            assert_unavailable(status, &headers, uri);
+            assert!(body.contains(">This project is temporarily unavailable</h1>"), "{uri}: {body}");
+            assert!(body.contains(r#"href="/_static/cpe/shell.css""#), "{uri}: {body}");
+            for echoed in ["outage", "any/path", "x=1"] {
+                assert!(!body.contains(echoed), "{uri}: the page holds {echoed:?}: {body}");
+            }
+        }
+    }
+
+    /// Catches the language read after the 503 branch: the offline page would stay English.
+    #[tokio::test]
+    async fn a_failed_projects_offline_page_follows_the_requested_language() {
+        let (_root, cpe) = served_unknown_and_failed(&[]);
+
+        let (status, headers, body) = get(&cpe, "/outage/?lang=de").await;
+        assert_unavailable(status, &headers, "/outage/?lang=de");
+        assert!(body.contains(r#"<html lang="de""#), "{body}");
+        assert!(body.contains("Dieses Projekt ist vorübergehend nicht verfügbar"), "{body}");
+    }
+
     /// An activation with only `statuses`.
     fn with_statuses(statuses: &[(&str, super::ProjectStatus)]) -> super::Activated {
         super::Activated {

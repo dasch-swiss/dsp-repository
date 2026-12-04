@@ -498,9 +498,10 @@ pub(crate) fn project_segment(path: &str) -> Option<&str> {
 /// **Project resolution** is [`project_segment`]'s, compared with the known
 /// project ids.
 ///
-/// - The id of a project that failed to load → 503 ([`unavailable::response`]): the project exists
-///   and is not served, which is not a missing page. An unknown project is not among them and falls
-///   to the last case.
+/// - The id of a project that failed to load → 503 ([`unavailable::response_with`]) with
+///   `cpe_web::page::render_unavailable_site`, the offline page in CPE's bare chrome and a built-in
+///   language: the project exists and is not served, which is not a missing page. An unknown
+///   project is not among them and falls to the last case.
 /// - A loaded project's id → `cpe_web::page::render_not_found_project`: the project's own 404, full
 ///   project chrome and its `theme {}`, with the robots meta when the project is hidden.
 /// - No match, an unknown project's id included → `cpe_web::page::render_not_found_site`: CPE's own
@@ -513,14 +514,14 @@ pub(crate) fn project_segment(path: &str) -> Option<&str> {
 /// `redirect_without_keys` — both echo the request path into a `Location` header, which under a
 /// catch-all fallback is an open redirect via any `//attacker.example/...`-shaped path
 /// (browsers treat a scheme-relative `Location` as a redirect to that host).
-/// It renders the body directly and never returns early with anything but
-/// the 503 above.
+/// It renders the body directly; its one early return is the 503 above, which
+/// takes nothing from the request but the language and appearance preferences.
 ///
 /// **`current_path` for the chrome is pinned**, never the unmatched request
 /// path, and no query string is carried over: the project's 404 passes
 /// the project's home (`ProjectUrls::home`) with `current_query: None`, and
-/// CPE's own takes no path at all. The failed path therefore appears nowhere in the
-/// response — not in the visible copy, not in the lang-switcher or
+/// CPE's own and the offline page take no path at all. The failed path therefore appears nowhere in
+/// the response — not in the visible copy, not in the lang-switcher or
 /// appearance-toggle hrefs `shell_header` builds from
 /// `current_path`/`current_query` either. Consequence: the language switcher
 /// of a project's 404 navigates to the project home rather than re-rendering
@@ -546,10 +547,6 @@ fn fallback_handler(
         let public_origin = origin_cfg.resolve(req.headers());
         let segment = project_segment(req.uri().path());
 
-        if segment.is_some_and(|segment| unavailable.iter().any(|id| id == segment)) {
-            return std::future::ready(unavailable::response());
-        }
-
         let requested = req
             .extensions()
             .get::<RequestedLang>()
@@ -561,6 +558,12 @@ fn fallback_handler(
             .cloned()
             .unwrap_or(RequestedAppearance { value: None, from_query: false });
         let appearance = requested_appearance.value.unwrap_or_default();
+
+        if segment.is_some_and(|segment| unavailable.iter().any(|id| id == segment)) {
+            let lang = cpe_core::lang::resolve_builtin(&requested.prefs);
+            let page = cpe_web::page::render_unavailable_site(&base, &lang, appearance);
+            return std::future::ready(unavailable::response_with(page));
+        }
 
         let matched_project = segment.and_then(|segment| projects.iter().find(|p| p.id() == segment));
 

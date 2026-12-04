@@ -267,7 +267,8 @@ The path CPE is mounted at: empty at the root of the host, else a path with a le
 one (`/cpe`). `Cpe::base()` is its one source: the host mounts `Cpe::router()` there, and `cpe_core::url`
 writes it in front of every link, redirect and cookie path. The router's own routes do not hold it. A
 project's pages are at `<base>/<project id>/…`, the shared static files at `<base>/<project id>/_static/…`
-(and at `<base>/_static/…` for the **Overview** and CPE's own not-found page; the 503 page loads no file), a
+(and at `<base>/_static/…` for the **Overview**, CPE's own not-found page and an **Unavailable project**'s offline
+page; the 503 page before **Activation** loads no file), a
 project's own files at `<base>/<project id>/_assets/…`. A link in a narrative that starts with one `/` gets
 the base in front.
 _Avoid_: prefix, mount path
@@ -316,13 +317,15 @@ deposited file is not UTF-8 or a required one is not there (its `config.kdl`; it
 narrative file it names and the port does not hold included), the KDL declares another shortcode than
 `SHORTCODE`, the curation file or the build refuses the data, or any of these panics. It is
 logged with its id, and every path under its prefix is answered 503 with `Retry-After` and
-`Cache-Control: no-store`; the other projects are served ("a project fails alone", ADR-0007), and the **Overview** does not list it. 404 is for a path that names no project
+`Cache-Control: no-store` and the offline page; the other projects are served ("a project fails alone", ADR-0007), and the **Overview** does not list it. 404 is for a path that names no project
 folder, and for an unknown project (`areas/access/CONTEXT.md`), which is not there. A folder is a project when its
 name passes the **Project id** rule and it holds a regular `SHORTCODE` file whose trimmed text passes
 `cpe_ports::is_shortcode`. A folder that fails either is not a project, so its paths are 404; it is logged,
 unless it holds no `SHORTCODE` at all. The strict check (`cpe_server::validate`, `access-server validate`) fails
 such a folder all the same, since it holds a `SHORTCODE` that cannot be served.
-ADR-0007 says such a project is "offline on its own prefix"; the offline page it designs is DEV-8027's.
+ADR-0007 says such a project is "offline on its own prefix". Its offline page is in CPE's bare chrome, the shell of
+CPE's own not-found page, in a built-in language (`cpe-web`'s `page::render_unavailable_site`); it names neither the
+project nor the cause and links to the **Overview**.
 _Avoid_: missing project (that is the 404); unknown project for an unavailable one (an unknown project is a 404, defined in `areas/access/CONTEXT.md`).
 
 Nothing in a request reaches the file system. Discovery lists the projects directory without following a

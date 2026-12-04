@@ -1447,7 +1447,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Cpe::base()` returns and a host mounts the router at; `cpe-server`'s `base_tests` crawl Incunabula and the
   fixture projects under `/cpe` and fail on a URL outside it on a page they reach (**static-analysis**); that a
   URL is built through that module at all, and not joined by hand, is **review**. `public/vendor/datastar.js` is checked against its README by `just verify-checksums`
-  (**static-analysis**); the three SVG files in `public/` are DaSCH's own and carry no checksum.
+  (**static-analysis**), and is shared with `datei-server` through the `datastar_js` filegroup of `areas/access/cpe/BUILD.bazel`, the one
+  CPE target granted outside the capability that is not a crate (ADR-0007, seam rule 1); the three SVG files in `public/` are DaSCH's own and carry no checksum.
   `cpe-components` splices rendered Markdown, and nothing else, through `PreEscaped` (**review**; DPE's
   three-site rule does not apply here); the number of `PreEscaped(` call sites per file of its non-test code is
   pinned, so a new site cannot land unreviewed (**static-analysis**: the crate's test

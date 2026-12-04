@@ -1,12 +1,13 @@
 //! The engine's sources as one tree, for the tests that read them: a module the move split across
-//! `datei-core`, `datei-store` and `datei-store-build` reads as its parts joined, in that order.
+//! `datei-core`, `datei-store`, `datei-store-build` and `datei-web` reads as its parts joined, in
+//! that order.
 //! Paths are the engine's own (`src/ir/query.rs`), relative to a crate root. The test's working
 //! directory is the repository root (Bazel's runfiles), and its `data` holds each crate's `srcs`.
 
 use std::path::{Path, PathBuf};
 
 /// The DaTEI crates the engine was split into, lowest first.
-pub const CRATES: [&str; 3] = ["core", "store", "store-build"];
+pub const CRATES: [&str; 4] = ["core", "store", "store-build", "web"];
 
 const ROOT: &str = "areas/access/datei";
 

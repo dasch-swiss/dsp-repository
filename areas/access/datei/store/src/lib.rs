@@ -5,9 +5,12 @@
 
 pub use datei_core::*;
 
+mod handle;
 pub mod ir;
 pub mod processing;
 pub mod viewer;
+
+pub use handle::{ReadHandle, Reads};
 
 pub mod css_writer {
     pub use crate::processing::css_writer::*;

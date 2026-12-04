@@ -54,7 +54,8 @@ use super::types::{
 ///
 /// [`seed_default`] writes the row when a view is created, so a read
 /// that finds nothing means the DB has been corrupted out of band.
-pub fn get_grid(conn: &Connection, view_id: ViewId) -> Result<Option<PageSetupGrid>, IrError> {
+pub fn get_grid(conn: &impl crate::Reads, view_id: ViewId) -> Result<Option<PageSetupGrid>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut stmt = conn.prepare("SELECT 1 FROM page_setup_grids WHERE view_id = ?1")?;
     let row = stmt
         .query_row(params![view_id.0], |_| Ok(PageSetupGrid { view_id }))
@@ -68,7 +69,8 @@ pub fn get_grid(conn: &Connection, view_id: ViewId) -> Result<Option<PageSetupGr
 
 /// List every grid item for `view_id`, ordered by `(row_index,
 /// col_start)`.
-pub fn list_grid_items(conn: &Connection, view_id: ViewId) -> Result<Vec<PageSetupGridItem>, IrError> {
+pub fn list_grid_items(conn: &impl crate::Reads, view_id: ViewId) -> Result<Vec<PageSetupGridItem>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut stmt = conn.prepare(
         "SELECT id, row_index, col_start, col_span, slot_id, row_span, hideable, toggle_label \
          FROM page_setup_grid_items \
@@ -95,7 +97,8 @@ pub fn list_grid_items(conn: &Connection, view_id: ViewId) -> Result<Vec<PageSet
 
 /// The slots placed in at least one hideable item of the view, once each,
 /// in the grid order of their first hideable item (row, then column).
-pub fn list_hideable_slots(conn: &Connection, view_id: ViewId) -> Result<Vec<HideableSlot>, IrError> {
+pub fn list_hideable_slots(conn: &impl crate::Reads, view_id: ViewId) -> Result<Vec<HideableSlot>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut stmt = conn.prepare(
         "SELECT s.name, i.toggle_label \
          FROM page_setup_grid_items i \
@@ -178,7 +181,8 @@ pub fn ensure_kind_fits_view(conn: &Connection, view_id: ViewId, kind: SlotKind)
 }
 
 /// List every slot for a view, ordered by `id` (stable insertion order).
-pub fn list_slots(conn: &Connection, view_id: ViewId) -> Result<Vec<PageSetupSlot>, IrError> {
+pub fn list_slots(conn: &impl crate::Reads, view_id: ViewId) -> Result<Vec<PageSetupSlot>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut stmt = conn.prepare(
         "SELECT id, name, kind, dt_table_id, ignore_chunk_boundaries, dom_equivalent, \
                 keep_only_targets_of_chunk_refs, keep_only_sources_linking_to_chunk, \

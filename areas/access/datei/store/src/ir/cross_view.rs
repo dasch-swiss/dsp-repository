@@ -86,10 +86,8 @@ pub fn find_chunk_for_durable_id(
 }
 
 /// The [`NodeTarget`] of each of `nodes` that exists.
-pub fn node_targets_bulk(
-    conn: &rusqlite::Connection,
-    nodes: &[NodeId],
-) -> Result<HashMap<NodeId, NodeTarget>, IrError> {
+pub fn node_targets_bulk(conn: &impl crate::Reads, nodes: &[NodeId]) -> Result<HashMap<NodeId, NodeTarget>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut out = HashMap::new();
     for batch in nodes.chunks(super::query::IN_CLAUSE_CHUNK) {
         let mut stmt = conn.prepare(&format!(
@@ -148,11 +146,12 @@ pub fn unit_positions_for_nodes(
 /// [`unit_positions_for_nodes`], reading through `extents` the chunk
 /// extents it does not yet hold.
 pub fn unit_positions_with_extents(
-    conn: &rusqlite::Connection,
+    conn: &impl crate::Reads,
     view_id: ViewId,
     targets: &[NodeTarget],
     extents: &mut ChunkExtents,
 ) -> Result<HashMap<NodeId, usize>, IrError> {
+    let conn = crate::handle::conn(conn);
     use super::view_config::UnitModel;
     if targets.is_empty() {
         return Ok(HashMap::new());

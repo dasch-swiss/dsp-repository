@@ -57,7 +57,12 @@ pub fn read_for_view(conn: &Connection, view_id: ViewId) -> Result<HashMap<i64, 
 
 /// The stored label of the chunk rooted at `root_node_id`; `None` without
 /// one.
-pub fn stored_label(conn: &Connection, view_id: ViewId, root_node_id: NodeId) -> Result<Option<String>, IrError> {
+pub fn stored_label(
+    conn: &impl crate::Reads,
+    view_id: ViewId,
+    root_node_id: NodeId,
+) -> Result<Option<String>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut stmt = conn.prepare_cached("SELECT label FROM chunk_labels WHERE view_id = ?1 AND root_node_id = ?2")?;
     Ok(stmt
         .query_row(rusqlite::params![view_id.0, root_node_id.0], |r| r.get(0))
@@ -66,7 +71,8 @@ pub fn stored_label(conn: &Connection, view_id: ViewId, root_node_id: NodeId) ->
 
 /// The stored label of each chunk of a view, in display order; `None` for a
 /// chunk without one. A view without chunks has none.
-pub fn stored_labels_by_position(conn: &Connection, view_id: ViewId) -> Result<Vec<Option<String>>, IrError> {
+pub fn stored_labels_by_position(conn: &impl crate::Reads, view_id: ViewId) -> Result<Vec<Option<String>>, IrError> {
+    let conn = crate::handle::conn(conn);
     let chunks = crate::ir::route::list_route_map_ordered(conn, view_id)?;
     let stored = read_for_view(conn, view_id)?;
     Ok(chunks.iter().map(|chunk| stored.get(&chunk.root_node_id.0).cloned()).collect())

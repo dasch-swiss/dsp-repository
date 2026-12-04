@@ -49,7 +49,8 @@ use super::{IrError, ViewId};
 /// tell the two apart — nothing does today, but "never designed" and
 /// "designed as empty" are genuinely different facts and the storage
 /// layer should not be the thing that erases the distinction.
-pub fn definition_or_default(conn: &Connection, view_id: ViewId) -> Result<DrivenGridDef, IrError> {
+pub fn definition_or_default(conn: &impl crate::Reads, view_id: ViewId) -> Result<DrivenGridDef, IrError> {
+    let conn = crate::handle::conn(conn);
     Ok(get_definition(conn, view_id)?.unwrap_or_else(default_grid))
 }
 

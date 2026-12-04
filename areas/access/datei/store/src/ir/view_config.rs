@@ -125,7 +125,8 @@ pub fn resolve_chunking(conn: &Connection, view_id: ViewId) -> Result<Chunking, 
 }
 
 /// The view's [`UnitModel`].
-pub fn resolve_unit_model(conn: &Connection, view_id: ViewId) -> Result<UnitModel, IrError> {
+pub fn resolve_unit_model(conn: &impl crate::Reads, view_id: ViewId) -> Result<UnitModel, IrError> {
+    let conn = crate::handle::conn(conn);
     Ok(match resolve_display_unit_kind(conn, view_id)? {
         DisplayUnitKind::FileBased => match resolve_chunking(conn, view_id)? {
             Chunking::Split | Chunking::Container(_) => UnitModel::Chunks,
@@ -147,7 +148,8 @@ pub fn resolve_column_axis(conn: &Connection, view_id: ViewId) -> Result<ColumnA
 
 /// The column-control button label, `None` when the row is absent or
 /// the text is whitespace-only; otherwise the stored text as-is.
-pub fn resolve_column_control_label(conn: &Connection, view_id: ViewId) -> Result<Option<String>, IrError> {
+pub fn resolve_column_control_label(conn: &impl crate::Reads, view_id: ViewId) -> Result<Option<String>, IrError> {
+    let conn = crate::handle::conn(conn);
     let raw: Option<String> = get(conn, view_id, &ViewConfigKey::ViewColumnControlLabel)?;
     Ok(raw.filter(|s| !s.trim().is_empty()))
 }
@@ -273,9 +275,10 @@ pub fn resolve_search_scoped_filters(
 /// The view's whitespace rules; absent reads as the empty set. A stored list
 /// that fails validation is an error.
 pub fn resolve_whitespace_rules(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     view_id: ViewId,
 ) -> Result<crate::processing::whitespace::WhitespaceRules, IrError> {
+    let conn = crate::handle::conn(conn);
     match get::<String>(conn, view_id, &ViewConfigKey::WhitespaceRules)? {
         Some(json) => Ok(parse_whitespace_rules(conn, view_id, &json)?),
         None => Ok(Default::default()),
@@ -285,9 +288,10 @@ pub fn resolve_whitespace_rules(
 /// The view's `text.from_attribute` rules; absent reads as none. A stored
 /// list that fails validation is an error.
 pub fn resolve_text_from_attribute(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     view_id: ViewId,
 ) -> Result<Vec<crate::config::TextFromAttributeRule>, IrError> {
+    let conn = crate::handle::conn(conn);
     match get::<String>(conn, view_id, &ViewConfigKey::TextFromAttribute)? {
         Some(json) => Ok(parse_text_from_attribute_syntax(&view_name(conn, view_id)?, &json)?),
         None => Ok(Vec::new()),
@@ -305,7 +309,8 @@ pub fn resolve_entity_link_elements(conn: &Connection, view_id: ViewId) -> Resul
 
 /// The slot names a view shows in a popover (`view.popover_slots`); absent
 /// reads as none.
-pub fn resolve_popover_slots(conn: &Connection, view_id: ViewId) -> Result<Vec<String>, IrError> {
+pub fn resolve_popover_slots(conn: &impl crate::Reads, view_id: ViewId) -> Result<Vec<String>, IrError> {
+    let conn = crate::handle::conn(conn);
     match get::<String>(conn, view_id, &ViewConfigKey::ViewPopoverSlots)? {
         Some(json) => Ok(parse_popover_slots(&view_name(conn, view_id)?, &json)?),
         None => Ok(Vec::new()),
@@ -313,7 +318,8 @@ pub fn resolve_popover_slots(conn: &Connection, view_id: ViewId) -> Result<Vec<S
 }
 
 /// The view's reader toggles (`view.toggles`); absent reads as none.
-pub fn resolve_toggles(conn: &Connection, view_id: ViewId) -> Result<Vec<crate::config::Toggle>, IrError> {
+pub fn resolve_toggles(conn: &impl crate::Reads, view_id: ViewId) -> Result<Vec<crate::config::Toggle>, IrError> {
+    let conn = crate::handle::conn(conn);
     match get::<String>(conn, view_id, &ViewConfigKey::ViewToggles)? {
         Some(json) => Ok(parse_toggles(&view_name(conn, view_id)?, &json)?),
         None => Ok(Vec::new()),
@@ -323,9 +329,10 @@ pub fn resolve_toggles(conn: &Connection, view_id: ViewId) -> Result<Vec<crate::
 /// The view's reference rows (`links.references`), compiled; absent reads as
 /// none. A stored list that fails validation is an error.
 pub fn resolve_reference_rows(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     view_id: ViewId,
 ) -> Result<Vec<crate::processing::references::CompiledRow>, IrError> {
+    let conn = crate::handle::conn(conn);
     match get::<String>(conn, view_id, &ViewConfigKey::LinksReferences)? {
         Some(json) => Ok(parse_reference_rows_syntax(&view_name(conn, view_id)?, &json)?),
         None => Ok(Vec::new()),

@@ -22,7 +22,9 @@ use crate::ir::error::CoreError;
 use crate::ir::nav_prepared::{PreparedRow, PreparedTable, ARIA_MARK, CLASS_MARK, SUFFIX_MARK};
 use crate::ir::types::{AttrRow, NodeId, RenderEvent, SourceFileId, SplitPathSegment};
 use crate::prefix::{datei_name, LINK_CLASS};
-use crate::processing::dom_generator_ir::{attr_escape, render_events_to_html_dedup, text_escape, ElementLinkMap};
+use crate::processing::dom_generator_ir::{
+    attr_escape, render_events_to_html_dedup, text_escape, ElementLinkMap, MarkMap,
+};
 use crate::processing::dt_condition::{
     self, CompiledCondition, DtConditionEnv, DtNodeBindings, RelationCall, RelationSubject,
 };
@@ -388,6 +390,7 @@ pub fn paint_table(
                 regex_cache: &mut regex_cache,
                 reference_probe: probe.as_ref(),
                 clip: if firing.carried_in { None } else { clip },
+                marks: None,
                 reads: &mut *reads,
             };
             let body = paint_cell_value(&mut cell_env, cell.value_json.as_deref())?;
@@ -446,7 +449,7 @@ impl<'a> ReferenceProbe<'a> {
 
 /// Render state of one firing that no condition reads, so it stays off the condition bindings.
 #[derive(Debug, Clone, Default)]
-struct FiringPaint {
+pub struct FiringPaint {
     /// The relative URL of the unit holding the node, which a `unit_link` value part prints;
     /// `None` where no unit link applies.
     unit_link: Option<String>,
@@ -458,7 +461,7 @@ struct FiringPaint {
 
 /// The state one cell paint reads and updates: the firing it paints for, and the render state
 /// shared by every cell of the page.
-struct PaintEnv<'a> {
+pub struct PaintEnv<'a> {
     /// The firing's node; with none, a `node` part emits nothing (the other part kinds read the
     /// bindings).
     node_id: Option<NodeId>,
@@ -473,7 +476,38 @@ struct PaintEnv<'a> {
     /// The unit of a restricted table in a split view: a `node` part paints its node over the
     /// unit's range. `None` paints the whole subtree.
     clip: Option<UnitClip>,
+    /// The hits a landing marks, drawn into the text a `node` part paints.
+    marks: Option<&'a MarkMap>,
     reads: &'a mut ReadCursor,
+}
+
+impl<'a> PaintEnv<'a> {
+    /// The state of a cell painted outside a table (a file-driven grid's): no reference rows to
+    /// probe, and every `node` part painted whole.
+    #[allow(clippy::too_many_arguments)]
+    pub fn for_cell(
+        node_id: Option<NodeId>,
+        bindings: &'a DtNodeBindings,
+        paint: &'a FiringPaint,
+        counter: u32,
+        emitted_ids: &'a mut HashSet<String>,
+        regex_cache: &'a mut RegexCache,
+        marks: Option<&'a MarkMap>,
+        reads: &'a mut ReadCursor,
+    ) -> Self {
+        Self {
+            node_id,
+            bindings,
+            paint,
+            counter,
+            emitted_ids,
+            regex_cache,
+            reference_probe: None,
+            clip: None,
+            marks,
+            reads,
+        }
+    }
 }
 
 /// Whether a `node` part may claim its elements' HTML ids. An element's id is unique per page, so
@@ -487,7 +521,7 @@ enum Ids {
 
 /// Paint one cell's value parts. An absent or unparseable value blob paints an empty cell. A
 /// `unit_link` part prints the firing's `unit_link`, or nothing when it is `None`.
-fn paint_cell_value(env: &mut PaintEnv<'_>, value_json: Option<&str>) -> Result<String, CoreError> {
+pub fn paint_cell_value(env: &mut PaintEnv<'_>, value_json: Option<&str>) -> Result<String, CoreError> {
     let Some(parts) = value_json.and_then(|j| parse_value_json(j).ok()) else {
         return Ok(String::new());
     };
@@ -648,7 +682,7 @@ fn paint_node_part(env: &mut PaintEnv<'_>, node_id: NodeId, exclude: &[String], 
         &events,
         &markers,
         None,
-        None,
+        env.marks,
         link_map.as_ref(),
         None,
         env.emitted_ids,

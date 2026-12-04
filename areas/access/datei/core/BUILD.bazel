@@ -42,7 +42,7 @@ rust_test(
 )
 
 # This crate's sources, for the tests that read the engine's sources across the DaTEI crates
-# (`datei_core_testing::engine_source`); `store` and `store-build` declare theirs alike.
+# (`datei_core_testing::engine_source`); `store`, `store-build` and `web` declare theirs alike.
 filegroup(
     name = "srcs",
     testonly = True,
@@ -51,7 +51,10 @@ filegroup(
 )
 
 exports_files(
-    ["tests/fixtures/hi_unconditional_fallback.odd"],
+    [
+        "tests/fixtures/hi_unconditional_fallback.odd",
+        "tests/fixtures/themes/wiborada-like.toml",
+    ],
     visibility = ["//areas/access/datei:__subpackages__"],
 )
 
@@ -59,6 +62,7 @@ ENGINE_SOURCES = [
     "//areas/access/datei/core:srcs",
     "//areas/access/datei/store:srcs",
     "//areas/access/datei/store-build:srcs",
+    "//areas/access/datei/web:srcs",
 ]
 
 # `CARGO_MANIFEST_DIR` is the package's repository path: the tests read the fonts and fixtures

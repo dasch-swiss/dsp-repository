@@ -4,6 +4,7 @@
 
 pub use datei_core::viewer::*;
 
+pub mod driven_reads;
 pub mod entity_links;
 pub mod milestone_stamp;
 pub mod relation_facts;

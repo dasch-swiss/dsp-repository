@@ -76,3 +76,6 @@ dsp-cli/.env.*
 /user.bazelrc
 /rust-project.json
 /.rules_rust_analyzer/
+
+# insta: a snapshot awaiting review is never committed.
+*.snap.new

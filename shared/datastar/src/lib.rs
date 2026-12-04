@@ -7,7 +7,9 @@
 //!
 //! [`Get`] and [`Post`] implement [`std::fmt::Display`] and emit raw text.
 //! They do not implement `maud::Render` and do not escape HTML: Maud escapes
-//! the splice. Signal and JS expressions are deliberately not typed.
+//! the splice. Signal and JS expressions are deliberately not typed: every
+//! piece of JavaScript a builder takes is a `&'static str`, so no runtime
+//! value can reach the expression outside an encoded path.
 
 use std::fmt;
 
@@ -18,6 +20,8 @@ pub fn get(path: impl Into<String>) -> Get {
         tail_js: None,
         retry_never: false,
         form: false,
+        guard: None,
+        before: None,
     }
 }
 
@@ -33,6 +37,8 @@ pub struct Get {
     tail_js: Option<&'static str>,
     retry_never: bool,
     form: bool,
+    guard: Option<&'static str>,
+    before: Option<&'static str>,
 }
 
 impl Get {
@@ -61,10 +67,33 @@ impl Get {
         self.form = true;
         self
     }
+
+    /// Runs the action only when the JS expression `guard` is truthy:
+    /// `guard && (@get(...))`.
+    pub fn when(mut self, guard: &'static str) -> Self {
+        self.guard = Some(guard);
+        self
+    }
+
+    /// Evaluates the JS expression `before` first: `(before, @get(...))`.
+    pub fn after(mut self, before: &'static str) -> Self {
+        self.before = Some(before);
+        self
+    }
 }
 
 impl fmt::Display for Get {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let grouped = self.guard.is_some() || self.before.is_some();
+        if let Some(guard) = self.guard {
+            write!(f, "{guard} && ")?;
+        }
+        if grouped {
+            f.write_str("(")?;
+        }
+        if let Some(before) = self.before {
+            write!(f, "{before}, ")?;
+        }
         write!(f, "@get('")?;
         write_encoded_path(f, &self.path)?;
         f.write_str("'")?;
@@ -81,7 +110,48 @@ impl fmt::Display for Get {
         if !options.is_empty() {
             write!(f, ", {{{}}}", options.join(", "))?;
         }
-        f.write_str(")")
+        f.write_str(")")?;
+        if grouped {
+            f.write_str(")")?;
+        }
+        Ok(())
+    }
+}
+
+/// Submits the control's form natively, naming the control (`el.id`) as the
+/// form's `focus` field for the page it leads to. The form holds a disabled
+/// hidden `input[name=focus]`, enabled only for this submit, so a submit by
+/// any other control does not carry it.
+pub fn submit_naming_focus() -> SubmitNamingFocus {
+    SubmitNamingFocus { guard: None }
+}
+
+/// The expression [`submit_naming_focus`] builds. No request leaves through
+/// Datastar: the browser navigates to the form's `action`.
+#[derive(Debug, Clone)]
+pub struct SubmitNamingFocus {
+    guard: Option<&'static str>,
+}
+
+impl SubmitNamingFocus {
+    /// Submits only when the JS expression `guard` is truthy.
+    pub fn when(mut self, guard: &'static str) -> Self {
+        self.guard = Some(guard);
+        self
+    }
+}
+
+impl fmt::Display for SubmitNamingFocus {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(guard) = self.guard {
+            write!(f, "{guard} && ")?;
+        }
+        f.write_str(
+            "(el.form.querySelector('input[name=focus]').value = el.id, \
+             el.form.querySelector('input[name=focus]').disabled = false, \
+             el.form.requestSubmit(), \
+             el.form.querySelector('input[name=focus]').disabled = true)",
+        )
     }
 }
 
@@ -128,13 +198,16 @@ impl fmt::Display for Post {
 }
 
 /// Percent-encodes the characters that would end or alter a single-quoted JS
-/// string literal: `'`, `` ` `` and `\`. Everything else passes through.
+/// string literal: `'`, `` ` ``, `\` and a line break (`\n`, `\r`), which
+/// such a literal cannot hold. Everything else passes through.
 fn write_encoded_path(f: &mut fmt::Formatter<'_>, path: &str) -> fmt::Result {
     for ch in path.chars() {
         match ch {
             '\'' => f.write_str("%27")?,
             '`' => f.write_str("%60")?,
             '\\' => f.write_str("%5C")?,
+            '\n' => f.write_str("%0A")?,
+            '\r' => f.write_str("%0D")?,
             _ => fmt::Write::write_char(f, ch)?,
         }
     }
@@ -196,6 +269,36 @@ mod tests {
         assert_eq!(get("/a'b`c\\d").to_string(), "@get('/a%27b%60c%5Cd')");
         assert_eq!(post("/a'b").to_string(), "@post('/a%27b')");
         assert_eq!(get("/x?a=1&b=100%25 ü").to_string(), "@get('/x?a=1&b=100%25 ü')");
+    }
+
+    #[test]
+    fn path_encodes_a_line_break_so_the_url_stays_inside_its_string_literal() {
+        let action = get("/p?q=a\nb\rc").to_string();
+        assert_eq!(action, "@get('/p?q=a%0Ab%0Dc')");
+        assert!(!action.contains(['\n', '\r']));
+    }
+
+    #[test]
+    fn get_when_and_after_wrap_the_action_in_one_group() {
+        assert_eq!(
+            get("/s").form().when("ok()").after("show()").to_string(),
+            "ok() && (show(), @get('/s', {contentType: 'form'}))"
+        );
+        assert_eq!(get("/s").when("ok()").to_string(), "ok() && (@get('/s'))");
+        assert_eq!(get("/s").after("show()").to_string(), "(show(), @get('/s'))");
+    }
+
+    #[test]
+    fn submit_naming_focus_enables_the_focus_field_only_for_its_own_submit() {
+        let plain = submit_naming_focus().to_string();
+        assert_eq!(
+            plain,
+            "(el.form.querySelector('input[name=focus]').value = el.id, \
+             el.form.querySelector('input[name=focus]').disabled = false, \
+             el.form.requestSubmit(), \
+             el.form.querySelector('input[name=focus]').disabled = true)"
+        );
+        assert_eq!(submit_naming_focus().when("ready()").to_string(), format!("ready() && {plain}"));
     }
 
     /// Guards against a `Render` impl or pre-escaping that would double- or

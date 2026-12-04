@@ -93,7 +93,8 @@ pub struct DrivenWindow {
 /// once there. `tests/axis_equiv.rs` pins the stored form against the
 /// derived one, including a corpus where two windows declare their
 /// columns in different orders.
-pub(crate) fn union_axis(conn: &Connection, view_id: ViewId) -> Result<Vec<String>, IrError> {
+pub fn union_axis(conn: &impl crate::Reads, view_id: ViewId) -> Result<Vec<String>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut stmt = conn.prepare_cached("SELECT col_id FROM driven_axis WHERE view_id = ?1 ORDER BY axis_index")?;
     let rows = stmt.query_map(params![view_id.0], |r| r.get::<_, String>(0))?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -171,7 +172,8 @@ pub fn declaration_elements(conn: &Connection, view_id: ViewId) -> Result<Vec<De
 /// `<bibl>` also holds an `<abbr>` has two, and the positional
 /// selectors take whichever comes first in document order. Depth is
 /// what picks the declaration's own.
-pub fn heading_generator(conn: &Connection, view_id: ViewId) -> Result<crate::config::LabelGenerator, IrError> {
+pub fn heading_generator(conn: &impl crate::Reads, view_id: ViewId) -> Result<crate::config::LabelGenerator, IrError> {
+    let conn = crate::handle::conn(conn);
     let stored = crate::ir::view_config::get::<crate::config::LabelGenerator>(
         conn,
         view_id,
@@ -203,12 +205,13 @@ fn default_heading_generator() -> crate::config::LabelGenerator {
 /// not parse, or when the generator selects nothing in it — each of
 /// which leaves the caller to fall back to the column's own id, so a
 /// column is never unlabelled.
-pub(crate) fn column_label(
-    conn: &Connection,
+pub fn column_label(
+    conn: &impl crate::Reads,
     view_id: ViewId,
     col_id: &str,
     generator: &crate::config::LabelGenerator,
 ) -> Result<Option<String>, IrError> {
+    let conn = crate::handle::conn(conn);
     let decl: Option<String> = conn
         .query_row(
             "SELECT decl_json FROM driven_column_meta WHERE view_id = ?1 AND col_id = ?2",
@@ -247,7 +250,12 @@ fn window_columns(conn: &Connection, view_id: ViewId, window_id: &str) -> Result
 /// `Ok(None)` when the view has no window there — an empty driving
 /// file, or a position past the end. The caller renders an empty view
 /// rather than erroring (REQ-5.5).
-pub fn read_window(conn: &Connection, view_id: ViewId, position_idx: usize) -> Result<Option<DrivenWindow>, IrError> {
+pub fn read_window(
+    conn: &impl crate::Reads,
+    view_id: ViewId,
+    position_idx: usize,
+) -> Result<Option<DrivenWindow>, IrError> {
+    let conn = crate::handle::conn(conn);
     let window_id: Option<String> = conn
         .query_row(
             "SELECT window_id FROM driven_window WHERE view_id = ?1 \
@@ -393,7 +401,11 @@ pub struct DrivenWindowEntry {
 ///
 /// The driving file states both the order (`window_idx`) and the label
 /// (`@n` on the `<linkGrp>`), so there is no operator state to merge in.
-pub fn list_driven_windows_ordered(conn: &Connection, view_id: ViewId) -> Result<Vec<DrivenWindowEntry>, IrError> {
+pub fn list_driven_windows_ordered(
+    conn: &impl crate::Reads,
+    view_id: ViewId,
+) -> Result<Vec<DrivenWindowEntry>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut stmt = conn.prepare(
         "SELECT window_id, label FROM driven_window \
              WHERE view_id = ?1 ORDER BY window_idx, window_id",

@@ -1,0 +1,101 @@
+---
+source: tests/presenter_search_page.rs
+expression: redacted(&results_of(&first))
+---
+<div class="search-results">
+<div class="result-views">
+<details class="view" open>
+<summary>
+<h2>Reading text</h2>
+<span class="count">3</span>
+</summary>
+<div class="view-body">
+<section class="listing">
+<details class="group" open>
+<summary>
+<h3>1553</h3>
+<span class="count">2</span>
+</summary>
+<div class="group-body">
+<ul class="entries">
+<li>
+<a class="entry" href="/0001/view-1/chunk/0?build=[build]&amp;hit=[hit]&amp;v=1&amp;q=ojo#hit-[mark]">
+<span class="entry-head">
+<span class="entry-label">GEN 1</span>
+<span class="entry-unit">Chunk 1</span>
+</span>
+<span class="snippet">
+<span class="snippet-text" dir="auto">
+<mark>ojo</mark>
+</span>
+</span>
+</a>
+</li>
+<li>
+<a class="entry" href="/0001/view-1/chunk/0?build=[build]&amp;hit=[hit]&amp;v=1&amp;q=ojo#hit-[mark]">
+<span class="entry-head">
+<span class="entry-label">EXO 1</span>
+<span class="entry-unit">Chunk 1</span>
+</span>
+<span class="snippet">
+<span class="snippet-text" dir="auto">
+<mark>ojo</mark> luz</span>
+</span>
+</a>
+</li>
+</ul>
+</div>
+</details>
+<details class="group" open>
+<summary>
+<h3>1726</h3>
+<span class="count">1</span>
+</summary>
+<div class="group-body">
+<ul class="entries">
+<li>
+<a class="entry" href="/0001/view-1/chunk/0?build=[build]&amp;hit=[hit]&amp;v=1&amp;q=ojo#hit-[mark]">
+<span class="entry-head">
+<span class="entry-label">GEN 1</span>
+<span class="entry-unit">Chunk 1</span>
+</span>
+<span class="snippet">
+<span class="snippet-text" dir="auto">
+<mark>ojo</mark>
+</span>
+</span>
+</a>
+</li>
+</ul>
+</div>
+</details>
+</section>
+</div>
+</details>
+<details class="view" open>
+<summary>
+<h2>Notes</h2>
+<span class="count">1</span>
+</summary>
+<div class="view-body">
+<section class="listing">
+<ul class="entries">
+<li>
+<a class="entry" href="/0001/view-2/chunk/0?build=[build]&amp;hit=[hit]&amp;v=1&amp;q=ojo#hit-[mark]">
+<span class="entry-head">
+<span class="entry-label">Chunk 1</span>
+</span>
+<span class="snippet">
+<span class="snippet-text" dir="auto">
+<mark>ojo</mark> nota</span>
+</span>
+</a>
+</li>
+</ul>
+</section>
+</div>
+</details>
+</div>
+</div>
+</div>
+</main>

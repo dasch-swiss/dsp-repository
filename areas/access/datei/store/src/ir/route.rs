@@ -155,7 +155,8 @@ impl IrDb {
 /// passes the chunk's `root_node_id` — its stable identity — downstream,
 /// so body, milestone stamping and slot resolution all key off the same
 /// chunk. Reordering therefore changes which chunk a given `n` names.
-pub fn list_route_map_ordered(conn: &Connection, view_id: ViewId) -> Result<Vec<RouteChunk>, IrError> {
+pub fn list_route_map_ordered(conn: &impl crate::Reads, view_id: ViewId) -> Result<Vec<RouteChunk>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut stmt = conn.prepare(
         "SELECT rm.root_node_id, rm.doc_order_end \
          FROM route_map rm \

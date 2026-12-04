@@ -27,7 +27,8 @@ autonomy: decide
 | dsp-repository | 7d5eae08 | docs/dev-7934-datei-integration-adrs | rebase | shipped | dasch-swiss/dsp-repository#609 |
 | dsp-repository (revision) | 30e4b16b | docs/datei-integration-plan-update | rebase | in-progress | dasch-swiss/dsp-repository#667 |
 | dsp-repository (1b) | f2345240 | docs/datei-integration-1b, stacked on the revision branch | rebase | in-progress | dasch-swiss/dsp-repository#668 |
-| dsp-repository (2) | 34467d2e | feat/datei-integration-2, stacked on 1b | rebase | in-progress | — |
+| dsp-repository (2) | 34467d2e | feat/datei-integration-2, stacked on 1b | rebase | in-progress | dasch-swiss/dsp-repository#669 |
+| dsp-repository (3) | 9390d065 | feat/datei-integration-3, stacked on 2 | rebase | in-progress | — |
 
 ## Phases
 
@@ -38,6 +39,7 @@ autonomy: decide
 | 0b | reviewed | dsp-incubator@5068f05a | 1 |
 | 1b | reviewed | dsp-repository@f2345240 | 2 |
 | 2 | reviewed | dsp-repository@34467d2e (copied from dsp-incubator@dfa37550) | 2 |
+| 3 | reviewed | dsp-repository@9390d065 | 2 |
 
 ## Archived phases
 
@@ -74,6 +76,29 @@ Phase 2: paths relative to the dsp-repository root; engine sources from dsp-incu
 | 2.11 | dsp-repository | (scratch harness; result in a commit body) | 2.8 | R9 Keller + Bibles comparison | every table equal or difference explained | brief notes (H10 inputs, tablehash.sh) | — |
 | 2.12 | dsp-repository | docs/adr/0009-*, docs/adr/0003-* | 2.11 | Not-yet lines; just check; just test; crate list in commit body; git add -N | `just check`, `just test` pass | — | — |
 
+Phase 3: paths relative to the dsp-repository root; presenter and viewer sources from dsp-incubator@dfa37550
+(`scratchpad/p2/pin/da-tei/crates/`).
+
+| id | repo | files | depends_on | checkboxes | acceptance | context | replaces |
+|----|------|-------|------------|------------|------------|---------|----------|
+| 3.1 | dsp-repository | shared/datastar/** | — | datastar builders; `shared/datastar` grants web/server | `option_switch`, `scoped_submit` builders, `%0A`/`%0D`, tests; `submit_with_focus` decided against the vendored client | plan Phase 3 "Fragments"; pin `datei-presenter/src/datastar.rs` | — |
+| 3.2 | dsp-repository | areas/access/datei/server/tests/golden/** | — | golden crawl | crawl of the pin presenter at `/datei` over the reproduction fixture + theme (tokens, font, logo), identity encoding, fragments with `Datastar-Request`; command in body | pin `serve/reproduction.rs`, `tei-serve` | — |
+| 3.3 | dsp-repository | docs/adr/0007-*, areas/access/cpe/BUILD.bazel, cpe/public/vendor/README.md, ARCH-MAP.md | — | ADR-0007 seam rule; shared Datastar client filegroup | filegroup visible to datei/server; old rule text in body | ADR-0007 | — |
+| 3.4 | dsp-repository | areas/access/datei/store/src/** | — | store handle type; viewer SQL into store | web-bound viewer code reads only through the handle | pin `viewer/*.rs` | — |
+| 3.5 | dsp-repository | areas/access/datei/web/** | 3.1, 3.4 | datei_web crate; @match/@let | Maud only, no axum/tower/rusqlite; builds under Bazel | placement table | — |
+| 3.6 | dsp-repository | areas/access/datei/server/** | 3.3, 3.5 | server crate; presenter SQL stays; DATEI_READ_MODEL_DIR; removed routes; _static; theme/logo; prefixes; names port; no compression; robots layer; Unknown 404; router+fallback; meta tag; tei-serve not moved | builds; serves fixture | pin `serve.rs` | — |
+| 3.7 | dsp-repository | areas/access/datei/{web,server}/tests/** | 3.6 | presenter tests move; reproduction helper; text tests (type safety, pub items) | one test binary per crate; counts in body | pin `datei-presenter/tests`, p2 `tmove/phase3` | — |
+| 3.8 | dsp-repository | areas/access/datei/server/tests/** | 3.2, 3.7 | golden test; hidden/unknown test; theme test; inert test; traversal test | all pass under Bazel | plan Phase 3 tests | — |
+| 3.9 | dsp-repository | (scratch; result in an empty commit body) | 3.6 | R9 tei-compare Keller + Bibles | each difference explained | brief Notes | — |
+| 3.10 | dsp-repository | docs/adr/0009-*, CONTEXT files | 3.8 | Not-yet lines; just check; just test | both pass | — | — |
+| 3.11 | dsp-repository | eng.yaml | 3.6 | eng.yaml server security reviewer | `eng_yaml.py validate` ok; round's last chunk | — | — |
+| 3.5b | dsp-repository | areas/access/datei/{web,server}/src/** | 3.6 | datei_web with the presenter's page rendering | the views (search_page, search_url, project_root, base, reading_state, header_links, finder model + page + request, search/help + results + page views, the page shell, edition header and reading page of serve.rs, index and unit_list views, LoadedTheme) in `datei_web::presenter`; handlers, loaders and SQL stay in datei-server; Bazel builds and tests pass | resume notes round 1; placement table (Presenter modules) | 3.5 (views part) |
+| 3.5c | dsp-repository | areas/access/datei/web/src/presenter/** | 3.5b | @match/@let | no `@match` on an expression, no `html!` as a call argument; `just fmt` clean | — | — |
+| 3.10b | dsp-repository | docs/adr/0009-*, areas/access/datei/CONTEXT.md | 3.5b | Remove the ADR-0009 Not-yet lines | the "pages rendered in datei-server" lines gone; check-adr-refs passes | f42abc55 | — |
+| 3.7b | dsp-repository | areas/access/datei/{web,server}/tests/** | 3.5b | presenter tests move | incubator `datei-presenter/tests` + `p2/tmove/phase3` in one test binary per crate; counts in body | resume notes (3) | — |
+| 3.7c | dsp-repository | areas/access/datei/server/{BUILD.bazel,tools/**} | 3.5b | tei-compare testonly | `rust_binary` testonly over `datei_server_reproduction`; builds | pin `bin/tei-compare.rs` | — |
+| 3.8c | dsp-repository | areas/access/datei/server/tests/** | 3.7b | theme test; inert test | theme break / font outside catalog / no theme; deposited script, on*, javascript: inert | plan Phase 3 tests | — |
+| 3.12 | dsp-repository | — | all | just check; just test | both pass | — | — |
 
 ## Chunks
 
@@ -103,6 +128,29 @@ Phase 2: paths relative to the dsp-repository root; engine sources from dsp-incu
 | 2-review-1 | dsp-repository | done | 8435debb, 0684b6fa, 3b901d3b, deaf0954 (fixup!), 25a824dd | review fixes: gate exempts only crate tests/testing, tests.rs, *_tests.rs and an inline `#[cfg(test)] mod`, and counts the deadpool pool as an opener; SVG attributes with a backslash dropped (escaped `fill` beacon; canary); contract checks `projects()` sorted (canary); store-build visibility narrowed; stale incubator-layout docs | — |
 | 2-review-2 | dsp-repository | done | d38fc6b4, 972042a1 (fixup!) | re-review: store-build visible to datei/web again (ADR-0009 lets its testonly targets seed tests); pool rule matches `deadpool_sqlite`, not any `Config::new`; failure message names test-code shapes. Cap reached | — |
 | 2.5 | dsp-repository | done | 6ae0f18f | `eng.yaml`: security reviewer on `datei/store/**`, `core/src/chrome_theme.rs`, `core/src/output/svg_sanitise.rs`; validate ok; full `just check` and `just test` pass after it | — |
+| 3.1 | dsp-repository | done | 51f5ca7d | shared_datastar: `Get::when`/`Get::after` (scoped submit), `submit_naming_focus()` (+`.when`) for option_switch and submit_with_focus (native submit, no morph, so the builder stays), `%0A`/`%0D`; grants datei/web, datei/server | — |
+| 3.3 | dsp-repository | done | 19d20da3 | ADR-0007 seam rule 1 allows the `datastar_js` filegroup (a file, not a crate); filegroup in cpe/BUILD.bazel visible to datei/server; vendor README + ARCH-MAP record it. SHA pin test comes with datei-server | — |
+| 3.2 | dsp-repository | done | ee55aca3 | golden crawl: pin presenter in process at `/datei`, fixture + `golden/datei.toml` (both views published, theme: tokens, Jost, logo, home URL, CSS), identity encoding, route set + links followed + `@get` fragments with Datastar-Request; 127 requests; deterministic; harness in commit body (scratch `p3/inc-pin`) | — |
+| 3.4 | dsp-repository | done | bc8545de | datei-web (viewer only): `datei_store::ReadHandle` + sealed `Reads` (reads take `&impl Reads`); live Table printer and driven grid over the R4 split (record/replay; `NodeReads`; `driven_reads::node_bindings_for`; `PaintEnv::for_cell` with marks); references joined after answering; IrDb wrappers left out; Bazel tests + clippy pass. Presenter views not yet | — |
+| 3.6 | dsp-repository | done | dcb8b79d | datei-server: presenter moved; `Project` + `load_project` (names port), models from `<dir>/<SC>.sqlite`; router without base + fallback; gate middleware (Extension<Arc<Project>>, X-Robots-Tag, Unknown 404 no-store); robots meta; `_static` table (nosniff + asset CSP); theme ?v= immutable/no-cache, weak ETag; no compression; shared_datastar actions; reproduction behind feature `reproduction` (testonly target); `datei_server_testing`; `Datei`/`DateiConfig`. Views still in server; integration tests not moved | — |
+| 3.8a | dsp-repository | done | 2768a815, a097f162 | fix: `serve::Params<T>` answers 404 for unparsable path params instead of axum's 400 that echoed the path (incubator did too). Tests: golden crawl replay (127 requests equal but for listed changes), project gate (hidden header/meta, Unknown 404 no-store, names port), statics (completeness, SHA pin, traversal). Note: 2768a815's BUILD already declares the integration test whose sources land in a097f162 (analysis fails at 2768a815 alone; the session's squash covers it) | — |
+| 3.7a | dsp-repository | done | c1837938 | public API narrowed to Datei/DateiConfig/Base (modules public only in the `reproduction` testonly variant); text tests: no pub item names another DaTEI crate; no IrDb opened/held outside `src/activation.rs`; GET-only router (canary) | — |
+| 3.10a | dsp-repository | done | f42abc55 | ADR-0009/0003/0004 + access and datei CONTEXT Not-yet lines closed or narrowed; one ADR-0009 line left for the presenter views still in datei-server (its checkbox stays open) | — |
+| 3.6-fmt | dsp-repository | done | 9e86bea3 | maudfmt panicked on an or-pattern `@match` arm in finder/page.rs (now a `@let` match), so `just fmt` had never formatted datei-server; formatted; full `just check` passes (on 9e86bea3), full `just test` passed (114 tests, before the format-only commit) | — |
+| 3.11 | dsp-repository | done | (see git log) | eng.yaml: security reviewer on `areas/access/datei/server/**`; validate ok. Session re-validates eng.yaml | — |
+| 3.8b | dsp-repository | done | 1449df79 | golden normaliser also reduces Datastar attributes with digit/dot modifiers | — |
+| 3.9 | dsp-repository | done | (empty commit after 1449df79, result in body) | R9: Phase 2 models of Keller and Bibles served by pin tei-serve and datei-server at /datei; pin tei-compare (URL mode, listed changes normalised in a scratch edit) — Bibles and Keller 0 changed/added/removed. Scratch model clones deleted | — |
+| 3.5b | dsp-repository | done | 828c77c9 | `datei_web::presenter`: page shell, edition header, landing/view list/reading pages, search page + popover + help + results, finder model + panel + request, index/entity pages, unit list, search_url/search_page/project_root/base/reading_state/header_links, search service types; loaders free fns in server (`finder::load`, `load_search`, `chip_hits`, `load_indexes`); theme split (`LoadedTheme` page part in web, `ServedTheme` in server); golden crawl unchanged (R9 not re-run); placement table deviation (pure modules it gave the server moved, as views name them) in body | — |
+| 3.10b | dsp-repository | done | 9ef7dcd3 | ADR-0009 and datei/CONTEXT "pages rendered in datei-server" Not-yet lines removed (old text in body); check-adr-refs passes | — |
+| 3.5c | dsp-repository | done | 8ed5df7f | every `html!` call argument in datei-web bound with `let` first (page_shell, help_frame, PageHeading::InHeader, Some, items.push), every `@match` on an expression via `@let`; reading page built from named parts; maudfmt no longer garbles it; golden crawl passes | — |
+| 3.7c | dsp-repository | done | d3384120 | `//areas/access/datei/server:tei_compare` testonly rust_binary over `datei_server_reproduction` (`tools/tei_compare.rs`, docs say read model dirs and servers at a base); builds, clippy clean, `--help` runs; capability-deps gate passes | — |
+| 3.8c | dsp-repository | done | 11aa9c45, c8a3f57f (format of d3384120) | server tests `theme.rs` (break serves valid part; font outside catalog not linked and logged, tracing-test; no theme: no link, 404) and `inert.rs` (hostile `a/one.xml` with on*, javascript: in @target/@ref, TEI and XHTML `<script>`; main view given a text slot; no `<script`, `on*=`, `javascript:` URL; positive check they arrive as data-*/tei-*); support `router_over`; Bazel tests + clippy pass | — |
+| 3.7b-deps | dsp-repository | done | ae05b0fe | `scraper` 0.27 test-only crate spec (incubator's version) + repin, for `dom_compare`, `follow` and five test files | — |
+| 3.7b-1 | dsp-repository | done | 3017a3bd | renderer tests into `datei-server/tests/renderer/` (314 tests, 45 files); `tests/support/{render,dom_compare,cross_links,follow}.rs`; `engine_source` spans `web` (its `srcs` filegroup); corpus/configurator tests dropped as Phase 2 did, listed in body; Bazel tests + clippy pass | — |
+| 3.7b-2 | dsp-repository | done | 281fc049 | presenter tests into `datei-server/tests` (515 tests, 34 files); `tests/support/presenter.rs` (`<SC>.sqlite`, names map, `mount` nests at the base); reproduction-only hooks `ServeState::search`, `route_patterns`; rewritten/replaced/dropped in body (landing, `_static`, weak ETag, Datastar markup, names port, compression); Bazel tests + clippy + gates pass | — |
+| 3.12 | dsp-repository | done | — (281fc049) | full `just check` and `just test` (114 targets) pass at 281fc049 | — |
+| 3-review-1 | dsp-repository | done | 0379e45c, e43d379e, 272f4aa2 | review fixes: bare `{base}/_static` answered 500 naming `Arc<Project>` (axum Extension rejection) -> DaTEI's 404 (canary: 500 without the fix); an unreadable model dir entry no longer fails startup; core/store/store-build source scans get `web:srcs` (passed vacuously for the renderer); stray `.snap.new` removed, `*.snap.new` ignored; incubator `docs/architecture` pointers in 3 server modules and two doc lines fixed | — |
+| 3-review-2 | dsp-repository | done | 738e804d | re-review: gate's `_static` handling in one `match`; `{base}/_static/` in the traversal test. Cap reached. Full `just check` passes; `just test` 114/114 Bazel targets pass, `test-scripts` had a transient exit-139 in `check-stand-in-fixture.test.sh` (22/22 on rerun, untouched by this phase) | — |
 
 ## Deferrals
 
@@ -119,6 +167,17 @@ Phase 2: paths relative to the dsp-repository root; engine sources from dsp-incu
 - Phase 2 -> Phase 3: `datei_store`'s handle type for `datei-web`. Its shape follows the renderer's reads, which move
   with `datei-web` in Phase 3; the store's reads are plain functions over `&Connection` until then. Added to Phase 3's
   checklist before the viewer-files item.
+- Phase 3 review (not fixed, for the session's final review): (a) ARCH-MAP.md's `areas/access/datei` component still
+  reads `status: planned`, "today only CONTEXT.md", crates "Not yet in code", Fingerprint `none`, and lines ~187/190
+  "DaTEI (not yet in code)": the map is `/dune:dune-map`'s to update (dune, consistency). (b) `scope`:
+  `:datei_store_build` (non-testonly) is visible to `datei/web`, so only review keeps it out of `datei_web`'s deps; a
+  testonly variant granted to web would make it structure (dune DUNE-002). (c) `datei-server` reaches `datei_store`
+  and `datei_core` through `datei_web`'s `pub use datei_store::*` (`datei_web::ir::…`, `datei_web::ReadHandle`), and
+  `SERVER_DEPS` names neither; direct deps and a narrower web re-export (dune DUNE-003). (d) ~30 doc pointers to the
+  incubator's `docs/architecture/*.md` remain in core/store/web modules (consistency, round 2). (e) `expect`s on the
+  request path in `web/src/presenter/search_page.rs` (moved code, documented invariants) and no `CatchPanicLayer`
+  (rust). (f) Static routes `/{project}/{search,theme.css,logo.svg,index}` shadow a view of that slug; no slug
+  reservation (rust).
 
 ## Deviations
 
@@ -160,6 +219,14 @@ Phase 2: paths relative to the dsp-repository root; engine sources from dsp-incu
   Production code is held as before. Alternative: rewrite ~50 tests to inspect through `IrDb`. 80cbc69b.
 
 ## Side findings
+
+- Phase 3 review suggestions: no `nosniff` on `/{project}/{view}/css` and `theme.css`, no CSP/frame-ancestors on pages
+  (security; host-level later); filter-option links' `click__prevent` swallows ctrl/cmd-click (maud-datastar); three
+  raw-JS non-action Datastar expressions sit outside the builder rule (maud-datastar); `#q`/`input[name=focus]` are JS
+  strings with no markup-side test (ivan); `ProjectRoot::hidden` duplicates `Project::hidden`, `LoadedTheme::has_logo`
+  getter on a pub field, `lib.rs` `api_tests` string-matching (the plan's text test, kept) (simplicity); logo link and
+  title link share an accessible name (a11y); `theme::load`'s `expect` at load time (rust). Missing lens:
+  `eng:review:reference-reviewer` (eng.yaml resolves it; no such agent type available).
 
 - Phase 0: `PortError::Unavailable` and `ProjectFilesError::Read` both print their cause and declare it `#[source]`, so a
   chain-walking reporter repeats it; `LayoutUnreadable`/`ManifestUnreadable` print but do not chain. Pick one policy when
@@ -265,6 +332,48 @@ Phase 2: paths relative to the dsp-repository root; engine sources from dsp-incu
   check that every answer was used; `register_source_file` takes `&LogicalPath`, `deregister_source_file` `&str`;
   ADR-0009's Enforced-by names the filesystem gate but not its connection rule; ARCH-MAP.md's datei entry wants
   `/dune:dune-map` (edges changed: store-build visibility, ReadModel's pool).
+
+- Phase 3 (resume notes, round 1): scratch `p3/` holds `inc-pin` (detached incubator worktree at dfa37550; its
+  `datei-presenter/tests/golden_crawl.rs` is the golden harness, and `src/serve/reproduction.rs` carries a SCRATCH
+  `normalised()` in `change()` for the R9 run; remove the worktree at phase end), `inc-target` (its cargo target),
+  `ws` (Cargo workspace over the repo crates incl. `web`, `server` (feature `reproduction`, `[[test]] integration`,
+  `src`/`tests` symlinked), `server-testing`, `shared-datastar`, and the scratch runner `serve-models`; build with
+  `CARGO_TARGET_DIR=p2/ws/target`), `tools/{genericize,wraphandle}.py` (turn store reads into `&impl Reads` /
+  wrap a `&Connection` argument into `ReadHandle::new` from cargo's JSON), `r9/` (models cloned from `p2/r9/
+  {kmine,bmine}.sqlite` as `inc/<SC>/.tei-ir.sqlite` and `repo/<SC>.sqlite`; `r9-run.sh` serves both at `/datei`
+  on 8131/8132 and runs the pin's `tei-compare --data inc --baseline-url …/datei --candidate-url …/datei`).
+  Still open in Phase 3: (1) move the presenter's views into `datei-web` (search_page, search_url, project_root,
+  reading_state, header_links, finder/page, finder/request, search/help, search/results, the page shell and
+  reading-page Markup of serve.rs, index/unit_list/search views), leaving handlers and SQL in datei-server; then
+  drop ADR-0009's and datei/CONTEXT's "pages rendered in datei-server" Not-yet lines; (2) bind `@match`
+  scrutinees with `@let` and move `html!` call arguments (`Some(html!{…})`, `PageHeading::InHeader(html!{…})`,
+  `items.push(html!{…})`) into `let`s; (3) move the presenter's integration tests (incubator
+  `datei-presenter/tests/*.rs`, ~20k lines, `tei_serve_boot`, `presenter_base`, `presenter_urls_from_project_root`,
+  `page_width`/`presenter_finder` data-ignore checks among them) and the renderer tests staged in `p2/tmove/phase3/`
+  into `datei-server/tests` (one binary; build models with `datei_server_testing`, the internals through the
+  `reproduction` variant), counts in the commit body; `project_labels_file.rs` and `tei_serve_type_safety.rs` are
+  replaced, not moved; (4) the `tei-compare` tool as a `testonly` `rust_binary` over `datei_server_reproduction`;
+  (5) tests still missing: theme break / font outside catalog / no theme (incubator `theme_serving.rs` covers much),
+  deposited `<script>`, `on*`, `javascript:` in `@target`/`@ref` render inert; (6) full `just check` + `just test`;
+  (7) the phase review.
+
+- Phase 3 (resume notes, round 2): committed 828c77c9 (views into `datei_web::presenter`), 9ef7dcd3 (ADR/CONTEXT
+  Not-yet), 8ed5df7f (@let / let-bound `html!`), d3384120 + c8a3f57f (`tei_compare` testonly binary), 11aa9c45
+  (theme and inert tests). Full `just check` and `just test` (114 targets) passed at c8a3f57f; their checkboxes
+  stay open until the test move lands. Still open, in order: (1) chunk 3.7b, the test move, into
+  `datei-server/tests` (one binary; the web crate's tests cannot name `rusqlite`, which the renderer tests do, so
+  they go to the server too): the renderer tests staged in `p2/tmove/phase3/` (50 files, ~18k lines, `CRATE`
+  placeholder -> `datei_web`, writes need `use datei_store_build::ir::writes::*`) and the incubator presenter
+  tests (`p3/inc-pin/da-tei/crates/datei-presenter/tests`, 38 files, ~19.7k lines; `project_labels_file.rs` and
+  `tei_serve_type_safety.rs` are replaced, `golden_crawl.rs` is already moved). They lean on the incubator's
+  `datei-test-support` (`dom_compare` 660 lines, `cross_links`, `follow`, `rebuild_fixture`, publish helpers):
+  port what they use into `server/tests/support` or `datei_server_testing`. Presenter tests build
+  `<name>/.tei-ir.sqlite` under non-Shortcode names: rewrite to `<SC>.sqlite` with valid Shortcodes and
+  `build_readonly_state(dir, base, hidden, names)` (`tests/support.rs` `router_over`); presenter internals are now
+  `datei_web::presenter::*` (search_url, search_page, project_root, finder, ...) and `datei_server::serve::*`
+  (reproduction feature). The fixture's views paint an empty grid: a test reading unit text needs a text slot
+  (`tests/inert.rs` `paint_text`). Counts (moved / rewritten / dropped) go in the commit body. (2) full `just
+  check` and `just test`, tick both. (3) phase review (cap 2). (4) remove `p3/inc-pin` and scratch databases.
 
 ## Owner decisions
 

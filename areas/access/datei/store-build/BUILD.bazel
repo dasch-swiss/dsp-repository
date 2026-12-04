@@ -75,6 +75,7 @@ rust_test(
         "//areas/access/datei/core:srcs",
         "//areas/access/datei/core:tests/fixtures/hi_unconditional_fallback.odd",
         "//areas/access/datei/store:srcs",
+        "//areas/access/datei/web:srcs",
     ],
     rustc_env = {"CARGO_MANIFEST_DIR": "areas/access/datei/store-build"},
     deps = [

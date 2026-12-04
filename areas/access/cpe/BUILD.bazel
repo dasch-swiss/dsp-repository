@@ -8,6 +8,13 @@ filegroup(
     ],
 )
 
+# The vendored Datastar client, which DaTEI's server serves as its own (ADR-0007, seam rule 1).
+filegroup(
+    name = "datastar_js",
+    srcs = ["public/vendor/datastar.js"],
+    visibility = ["//areas/access/datei/server:__pkg__"],
+)
+
 # The committed presentations, one folder each.
 filegroup(
     name = "projects",

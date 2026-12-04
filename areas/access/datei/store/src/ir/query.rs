@@ -1204,7 +1204,8 @@ pub fn relation_attribute_values_sql(axis: RelativeAxis, xml_id: bool, n_nodes: 
 ///
 /// Sorted because `xml_id_values` returns its rows in the order it
 /// visits spellings, and index-walk order is not a contract.
-pub(crate) fn element_name_spellings(conn: &Connection, wanted: &[&str]) -> Result<Vec<String>, IrError> {
+pub fn element_name_spellings(conn: &impl crate::Reads, wanted: &[&str]) -> Result<Vec<String>, IrError> {
+    let conn = crate::handle::conn(conn);
     let wanted: std::collections::BTreeSet<String> = wanted.iter().map(|n| n.to_ascii_lowercase()).collect();
     let mut stmt = conn.prepare("SELECT DISTINCT element_name FROM nodes WHERE element_name IS NOT NULL")?;
     let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
@@ -1220,7 +1221,7 @@ pub(crate) fn element_name_spellings(conn: &Connection, wanted: &[&str]) -> Resu
 }
 
 /// `IN (?, ?, …)` placeholders for `n` bound values.
-pub(crate) fn name_placeholders(n: usize) -> String {
+pub fn name_placeholders(n: usize) -> String {
     std::iter::repeat_n("?", n).collect::<Vec<_>>().join(",")
 }
 
@@ -1588,7 +1589,8 @@ fn render_node_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RenderNode> {
 ///
 /// Free function over `&Connection`.
 /// [`IrDb::fetch_node`] is a thin `&self` wrapper.
-pub fn fetch_node(conn: &Connection, id: NodeId) -> Result<RenderNode, IrError> {
+pub fn fetch_node(conn: &impl crate::Reads, id: NodeId) -> Result<RenderNode, IrError> {
+    let conn = crate::handle::conn(conn);
     let row = conn.query_row(
         &format!("SELECT {RENDER_NODE_COLS} FROM nodes WHERE id = ?1"),
         params![id.0],
@@ -1601,7 +1603,8 @@ pub fn fetch_node(conn: &Connection, id: NodeId) -> Result<RenderNode, IrError> 
 /// [`RenderNode`] omits this column deliberately (renders don't
 /// need it), so callers that need to compare two nodes' source
 /// files go through this helper.
-pub fn fetch_source_file_id(conn: &Connection, id: NodeId) -> Result<i64, IrError> {
+pub fn fetch_source_file_id(conn: &impl crate::Reads, id: NodeId) -> Result<i64, IrError> {
+    let conn = crate::handle::conn(conn);
     let sf: i64 = conn.query_row("SELECT source_file_id FROM nodes WHERE id = ?1", params![id.0], |r| r.get(0))?;
     Ok(sf)
 }
@@ -1792,9 +1795,10 @@ pub fn ancestor_chain(conn: &Connection, node: NodeId) -> Result<Vec<RenderNode>
 ///
 /// Chunks the `IN (...)` clause at 900 ids per query.
 pub fn fetch_attributes_bulk(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     node_ids: &[NodeId],
 ) -> Result<std::collections::HashMap<NodeId, Vec<AttrRow>>, IrError> {
+    let conn = crate::handle::conn(conn);
     use std::collections::HashMap;
     let mut out: HashMap<NodeId, Vec<AttrRow>> = HashMap::new();
     if node_ids.is_empty() {
@@ -1837,9 +1841,10 @@ pub fn fetch_attributes_bulk(
 /// `src/ir/node_marker_classes.rs::read_markers_bulk` for the
 /// underlying SQL.
 pub fn fetch_marker_classes_bulk(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     node_ids: &[NodeId],
 ) -> Result<std::collections::HashMap<NodeId, Vec<String>>, IrError> {
+    let conn = crate::handle::conn(conn);
     super::node_marker_classes::read_markers_bulk(conn, node_ids)
 }
 
@@ -1856,7 +1861,11 @@ pub enum RefTarget {
 
 /// Every pointer token of each source, by attribute and then in its
 /// position within the attribute. A source with no token is absent.
-pub fn ref_targets_bulk(conn: &Connection, sources: &[NodeId]) -> Result<HashMap<NodeId, Vec<RefTarget>>, IrError> {
+pub fn ref_targets_bulk(
+    conn: &impl crate::Reads,
+    sources: &[NodeId],
+) -> Result<HashMap<NodeId, Vec<RefTarget>>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut out: HashMap<NodeId, Vec<RefTarget>> = HashMap::new();
     for batch in sources.chunks(IN_CLAUSE_CHUNK) {
         let sql = format!(
@@ -1888,7 +1897,8 @@ pub fn ref_targets_bulk(conn: &Connection, sources: &[NodeId]) -> Result<HashMap
 
 /// The sources of the resolved pointer tokens into each of `targets`, each
 /// once, by node id. A target no token resolves to is absent.
-pub fn ref_sources_bulk(conn: &Connection, targets: &[NodeId]) -> Result<HashMap<NodeId, Vec<NodeId>>, IrError> {
+pub fn ref_sources_bulk(conn: &impl crate::Reads, targets: &[NodeId]) -> Result<HashMap<NodeId, Vec<NodeId>>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut out: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
     for batch in targets.chunks(IN_CLAUSE_CHUNK) {
         let sql = format!(
@@ -1937,7 +1947,11 @@ pub const RULE_NAMES_NO_NODE: &str = "rule_names_no_node";
 /// then in document order, then by attribute and position. The
 /// configurator's diagnostics panel reads its own selection of these
 /// edges ([`super::db::IrDb::list_unresolved_refs_for_view`]).
-pub fn unresolved_tokens_in_files(conn: &Connection, files: &[SourceFileId]) -> Result<Vec<UnresolvedTarget>, IrError> {
+pub fn unresolved_tokens_in_files(
+    conn: &impl crate::Reads,
+    files: &[SourceFileId],
+) -> Result<Vec<UnresolvedTarget>, IrError> {
+    let conn = crate::handle::conn(conn);
     // The position beside each token, for the order across batches.
     let mut out: Vec<(i64, UnresolvedTarget)> = Vec::new();
     for batch in files.chunks(IN_CLAUSE_CHUNK) {
@@ -1980,9 +1994,10 @@ pub fn unresolved_tokens_in_files(conn: &Connection, files: &[SourceFileId]) -> 
 /// being one an `id_rule` names and no element of the element's file
 /// carries, in `pairs`' order.
 pub fn unnamed_rule_targets(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     pairs: Vec<(ElementRow, String)>,
 ) -> Result<Vec<UnresolvedTarget>, IrError> {
+    let conn = crate::handle::conn(conn);
     let nodes: Vec<NodeId> = pairs.iter().map(|(e, _)| e.node_id).collect();
     let mut places: HashMap<NodeId, (String, String, i64)> = HashMap::new();
     for batch in nodes.chunks(IN_CLAUSE_CHUNK) {
@@ -2028,7 +2043,8 @@ pub struct ElementRow {
 }
 
 /// The elements among `nodes`, by node id.
-pub fn elements_bulk(conn: &Connection, nodes: &[NodeId]) -> Result<Vec<ElementRow>, IrError> {
+pub fn elements_bulk(conn: &impl crate::Reads, nodes: &[NodeId]) -> Result<Vec<ElementRow>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut out = Vec::new();
     for batch in nodes.chunks(IN_CLAUSE_CHUNK) {
         let sql = format!(
@@ -2047,7 +2063,8 @@ pub fn elements_bulk(conn: &Connection, nodes: &[NodeId]) -> Result<Vec<ElementR
 }
 
 /// The root element of every source file.
-pub fn file_roots(conn: &Connection) -> Result<HashSet<NodeId>, IrError> {
+pub fn file_roots(conn: &impl crate::Reads) -> Result<HashSet<NodeId>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut stmt = conn.prepare_cached("SELECT id FROM nodes WHERE parent_id IS NULL")?;
     let rows = stmt.query_map([], |r| Ok(NodeId(r.get(0)?)))?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -2057,10 +2074,11 @@ pub fn file_roots(conn: &Connection) -> Result<HashSet<NodeId>, IrError> {
 /// node id. `names` are stored spellings ([`element_name_spellings`]),
 /// fewer than `IN_CLAUSE_CHUNK`.
 pub fn elements_with_xml_id_in_files(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     files: &[SourceFileId],
     names: &[&str],
 ) -> Result<Vec<ElementRow>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut out = Vec::new();
     for batch in files.chunks(IN_CLAUSE_CHUNK - names.len()) {
         let sql = format!(
@@ -2089,11 +2107,12 @@ pub fn elements_with_xml_id_in_files(
 /// `names` are stored spellings ([`element_name_spellings`]), fewer than
 /// `IN_CLAUSE_CHUNK / 3`; `files` and `xml_ids` are chunked.
 pub fn elements_with_xml_ids_in_files(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     files: &[SourceFileId],
     xml_ids: &[String],
     names: &[&str],
 ) -> Result<Vec<ElementRow>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut out = Vec::new();
     let file_chunk = IN_CLAUSE_CHUNK / 3;
     let id_chunk = (IN_CLAUSE_CHUNK - file_chunk).saturating_sub(names.len()).max(1);
@@ -2139,9 +2158,10 @@ fn element_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ElementRow> {
 /// in the same source file as `node` — on a duplicated id, its first
 /// occurrence, as pointers resolve; absent when none exists.
 pub fn nodes_by_xml_id_in_file_of(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     wanted: &[(NodeId, String)],
 ) -> Result<HashMap<(NodeId, String), NodeId>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut out = HashMap::new();
     for batch in wanted.chunks(400) {
         let sql = format!(
@@ -2174,7 +2194,8 @@ pub fn nodes_by_xml_id_in_file_of(
 }
 
 /// The durable id of each of `nodes` that has one.
-pub fn durable_ids_bulk(conn: &Connection, nodes: &[NodeId]) -> Result<HashMap<NodeId, String>, IrError> {
+pub fn durable_ids_bulk(conn: &impl crate::Reads, nodes: &[NodeId]) -> Result<HashMap<NodeId, String>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut out = HashMap::new();
     for batch in nodes.chunks(IN_CLAUSE_CHUNK) {
         let sql = format!(
@@ -2715,11 +2736,12 @@ pub fn subtree_events(
 /// Returns `Ok(None)` when no `route_map` row for `(view_id,
 /// root_node_id)` exists. Callers surface that as "no matches" rather
 /// than an error.
-pub(crate) fn lookup_chunk_bounds(
-    conn: &Connection,
+pub fn lookup_chunk_bounds(
+    conn: &impl crate::Reads,
     view_id: ViewId,
     root_node_id: NodeId,
 ) -> Result<Option<(i64, i64, i64, i64)>, IrError> {
+    let conn = crate::handle::conn(conn);
     conn.query_row(
         "SELECT rm.root_node_id, rm.doc_order_end, n.source_file_id, n.doc_order \
          FROM route_map rm \
@@ -2872,12 +2894,13 @@ pub fn nodes_in_doc_range_sql(ids: usize) -> String {
 ///
 /// Chunks the `IN (...)` clause at [`IN_CLAUSE_CHUNK`] ids per query.
 pub fn nodes_in_doc_range(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     nodes: &[NodeId],
     source_file_id: i64,
     lo: i64,
     hi: i64,
 ) -> Result<HashSet<NodeId>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut out = HashSet::new();
     for batch in nodes.chunks(IN_CLAUSE_CHUNK) {
         let sql = nodes_in_doc_range_sql(batch.len());
@@ -2940,12 +2963,13 @@ pub fn highlight_matches_sql(ids: usize) -> String {
 /// Chunks the `IN (...)` clause at [`IN_CLAUSE_CHUNK`] ids per query;
 /// the result is in `doc_order` within each chunk.
 pub fn list_highlight_matches(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     nodes: &[NodeId],
     elem: Option<&str>,
     attr: Option<&str>,
     attr_value: Option<&str>,
 ) -> Result<Vec<NodeId>, IrError> {
+    let conn = crate::handle::conn(conn);
     let elem_lowered = elem.map(str::to_lowercase);
     let attr_lowered = attr.map(str::to_lowercase);
     let pair = attr_lowered.as_deref().zip(attr_value);

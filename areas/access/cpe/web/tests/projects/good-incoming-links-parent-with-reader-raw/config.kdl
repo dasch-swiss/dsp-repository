@@ -1,0 +1,23 @@
+// good-incoming-links-parent-with-reader-raw — good-incoming-links-parent-with-reader/ without the
+// site title, so the raw arm runs. Expected: MissingSiteTitle, no IncomingLinksParentWithoutReader.
+site {
+    // title intentionally omitted → MissingSiteTitle (forces the raw arm)
+    languages "de" "en"
+    chrome {
+        string "pages-depicting" {
+            de "Abgebildet auf"
+            en "Depicted on"
+        }
+    }
+}
+
+page id="woodcut" route="/woodcuts/:id" {
+    resource-detail id="$id" class="Woodcut" {
+        incoming-links label="pages-depicting" class="Page" "depicts"
+    }
+}
+
+page id="book" route="/books/:id" {
+    resource-detail id="$id" class="Book"
+    compound-viewer source="$id" layout="contents" index="rail"
+}

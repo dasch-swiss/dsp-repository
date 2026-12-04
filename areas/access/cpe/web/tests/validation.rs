@@ -2848,6 +2848,98 @@ fn incoming_links_targeting_host_does_not_warn() {
     );
 }
 
+fn parent_without_reader(parent_class: &str, parent_route: &str) -> DiagnosticKind {
+    DiagnosticKind::IncomingLinksParentWithoutReader {
+        route: "/woodcuts/:id".to_owned(),
+        source_class: "Page".to_owned(),
+        parent_class: parent_class.to_owned(),
+        parent_route: parent_route.to_owned(),
+    }
+}
+
+/// Load a fixture that must boot and return its `IncomingLinksParentWithoutReader` warnings.
+fn parent_without_reader_warnings(fixture: &str) -> Vec<Diagnostic> {
+    let project = load_fixture_project(fixture, fixture)
+        .unwrap_or_else(|e| panic!("{fixture} should load (warnings only): {e:?}"));
+    project
+        .warnings()
+        .iter()
+        .filter(|w| matches!(w.kind, DiagnosticKind::IncomingLinksParentWithoutReader { .. }))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn incoming_links_parent_without_reader_warns_in_both_arms() {
+    let warnings = parent_without_reader_warnings("broken-incoming-links-parent-without-reader");
+    assert_eq!(warnings.len(), 1, "exactly one warning expected: {warnings:?}");
+    let warning = &warnings[0];
+    assert_eq!(warning.kind, parent_without_reader("Book", "/books/:id"));
+    assert_eq!(warning.severity, Severity::Warning);
+    for part in ["'Page'", "'Book'", "'/books/:id'"] {
+        assert!(warning.message.contains(part), "message must name {part}: {}", warning.message);
+    }
+
+    assert_raw_arm_surfaces(
+        "broken-incoming-links-parent-without-reader-raw",
+        parent_without_reader("Book", "/books/:id"),
+    );
+}
+
+/// Load a `-raw` fixture (no site title) and assert the raw arm ran but did not warn.
+fn assert_raw_arm_omits_parent_without_reader(fixture: &str) {
+    let diagnostics = load_fixture_diagnostics(fixture, fixture)
+        .unwrap_err_or_else(|| panic!("{fixture} should fail validation (MissingSiteTitle) but validated clean"));
+    assert!(
+        diagnostics.iter().any(|d| matches!(d.kind, DiagnosticKind::MissingSiteTitle)),
+        "{fixture} must contain MissingSiteTitle (forces the raw arm): {diagnostics:?}"
+    );
+    assert!(
+        !diagnostics
+            .iter()
+            .any(|d| matches!(d.kind, DiagnosticKind::IncomingLinksParentWithoutReader { .. })),
+        "{fixture}: no IncomingLinksParentWithoutReader expected: {diagnostics:?}"
+    );
+}
+
+#[test]
+fn incoming_links_parent_with_reader_does_not_warn_in_both_arms() {
+    let warnings = parent_without_reader_warnings("good-incoming-links-parent-with-reader");
+    assert!(warnings.is_empty(), "the parent's page hosts its reader: {warnings:?}");
+    assert_raw_arm_omits_parent_without_reader("good-incoming-links-parent-with-reader-raw");
+}
+
+#[test]
+fn incoming_links_parent_bound_to_no_page_does_not_warn() {
+    let warnings = parent_without_reader_warnings("good-incoming-links-parent-unbound");
+    assert!(warnings.is_empty(), "no page is bound to the parent's class: {warnings:?}");
+}
+
+#[test]
+fn incoming_links_member_with_own_page_does_not_warn_in_both_arms() {
+    let warnings = parent_without_reader_warnings("good-incoming-links-member-has-own-page");
+    assert!(
+        warnings.is_empty(),
+        "the rows link to the member's own page first: {warnings:?}"
+    );
+
+    assert_raw_arm_omits_parent_without_reader("good-incoming-links-member-has-own-page-raw");
+}
+
+#[test]
+fn incoming_links_member_of_two_parents_is_checked_against_the_lowest_parent_id() {
+    let warnings = parent_without_reader_warnings("broken-incoming-links-two-parents");
+    let kinds: Vec<_> = warnings.iter().map(|w| w.kind.clone()).collect();
+    assert_eq!(kinds, vec![parent_without_reader("Book", "/books/:id")]);
+}
+
+#[test]
+fn incoming_links_parent_page_with_literal_compound_source_warns() {
+    let warnings = parent_without_reader_warnings("broken-incoming-links-parent-literal-source");
+    let kinds: Vec<_> = warnings.iter().map(|w| w.kind.clone()).collect();
+    assert_eq!(kinds, vec![parent_without_reader("Book", "/books/:id")]);
+}
+
 #[test]
 fn broken_incoming_links_unknown_class_hard_fails() {
     assert_exact_kinds(

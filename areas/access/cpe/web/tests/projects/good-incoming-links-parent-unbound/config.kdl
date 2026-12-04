@@ -1,0 +1,18 @@
+// good-incoming-links-parent-unbound — no page is bound to Book, so the rows link nowhere
+// through their parent. No IncomingLinksParentWithoutReader.
+site {
+    title "Parent unbound"
+    languages "de" "en"
+    chrome {
+        string "pages-depicting" {
+            de "Abgebildet auf"
+            en "Depicted on"
+        }
+    }
+}
+
+page id="woodcut" route="/woodcuts/:id" {
+    resource-detail id="$id" class="Woodcut" {
+        incoming-links label="pages-depicting" class="Page" "depicts"
+    }
+}

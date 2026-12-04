@@ -389,6 +389,7 @@ pub(crate) fn validate_with_data(
             check_resource_detail_data(&config, data, &mut extra);
             check_narrative_for_data(&config, data, &mut extra);
             check_incoming_links_data(&config, data, &mut extra);
+            check_incoming_links_reader_data(&config, data, &mut extra);
             check_resource_list_data(&config, data, &mut extra);
             // `media="…"`: registration order is detail media ->
             // compound-viewer media -> resource-list media, each contributing
@@ -448,6 +449,7 @@ pub(crate) fn validate_with_data(
             check_resource_detail_data_into_raw(raw, data, &mut report);
             check_narrative_for_data_into_raw(raw, data, &mut report);
             check_incoming_links_data_into_raw(raw, data, &mut report);
+            check_incoming_links_reader_data_into_raw(raw, data, &mut report);
             check_resource_list_data_into_raw(raw, data, &mut report);
             // Mirrors the success arm's order: detail media -> compound-viewer
             // media -> resource-list media, all sharing one class->(property,
@@ -845,6 +847,156 @@ fn check_incoming_links_data_into_raw(raw: &RawConfig, data: &dyn ProjectFacts, 
             };
             check_single_incoming_links(&class, &properties, route, host_class.as_deref(), &rows, data, report);
         }
+    }
+}
+
+/// The detail page a class is bound to, and whether it hosts a
+/// `compound-viewer` for the bound resource (`source` = the route's `$param`).
+struct BoundDetailPage {
+    route: String,
+    hosts_reader: bool,
+}
+
+/// Class → its bound detail page, first registration winning.
+type BoundDetailPages = std::collections::HashMap<String, BoundDetailPage>;
+
+/// The name of a route's single `:param` segment, with `$` in place of `:`;
+/// `None` unless the route has exactly one.
+fn route_param_source(route: &str) -> Option<String> {
+    let mut params = route.split('/').filter_map(|seg| seg.strip_prefix(':'));
+    let param = params.next()?;
+    params.next().is_none().then(|| format!("${param}"))
+}
+
+/// `IncomingLinksParentWithoutReader` for every lowered `resource-detail {
+/// incoming-links … }`; see `check_single_incoming_links_reader`. The class
+/// bindings are `page_class_binding`'s, first registration winning as in
+/// `build_class_routes`.
+fn check_incoming_links_reader_data(config: &ValidatedConfig, data: &dyn ProjectFacts, report: &mut ValidationReport) {
+    let mut bound = BoundDetailPages::new();
+    for page in &config.pages {
+        let Some((class, route)) = page_class_binding(page) else {
+            continue;
+        };
+        let Some(reader_source) = route_param_source(route) else {
+            continue;
+        };
+        let hosts_reader = page
+            .body
+            .iter()
+            .any(|c| matches!(c, Component::CompoundViewer { source, .. } if *source == reader_source));
+        bound
+            .entry(class.to_owned())
+            .or_insert_with(|| BoundDetailPage { route: route.to_owned(), hosts_reader });
+    }
+    for page in &config.pages {
+        for component in &page.body {
+            if let Component::ResourceDetail { incoming_links: Some(spec), .. } = component {
+                check_single_incoming_links_reader(&spec.class, &page.route, &bound, data, report);
+            }
+        }
+    }
+}
+
+/// Raw sibling of `check_incoming_links_reader_data`, for the
+/// `validate_with_data` failure arm. The binding repeats `page_class_binding`
+/// on raw pages, first registration winning as in `build_class_routes`. Reads
+/// the first `incoming-links` child only, as `check_incoming_links_data_into_raw`
+/// does.
+fn check_incoming_links_reader_data_into_raw(raw: &RawConfig, data: &dyn ProjectFacts, report: &mut ValidationReport) {
+    let mut bound = BoundDetailPages::new();
+    for raw_page in &raw.pages {
+        let Some(route) = raw_page.route.as_deref() else {
+            continue;
+        };
+        let Some(reader_source) = route_param_source(route) else {
+            continue;
+        };
+        let class = raw_page
+            .body
+            .iter()
+            .filter(|c| c.name == "resource-detail")
+            .filter(|c| get_string_attr(c, "id").is_none_or(|id| id.starts_with('$')))
+            .find_map(|c| get_string_attr(c, "class"));
+        let Some(class) = class else {
+            continue;
+        };
+        let hosts_reader = raw_page.body.iter().any(|c| {
+            c.name == "compound-viewer" && get_string_attr(c, "source").as_deref() == Some(reader_source.as_str())
+        });
+        bound
+            .entry(class)
+            .or_insert_with(|| BoundDetailPage { route: route.to_owned(), hosts_reader });
+    }
+    for raw_page in &raw.pages {
+        let route = raw_page.route.as_deref().unwrap_or("<unknown page>");
+        for raw_comp in &raw_page.body {
+            if raw_comp.name != "resource-detail" {
+                continue;
+            }
+            let Some(child) = raw_comp.children.iter().find(|c| c.name == "incoming-links") else {
+                continue;
+            };
+            let Some(class) = get_string_attr(child, "class") else {
+                continue;
+            };
+            check_single_incoming_links_reader(&class, route, &bound, data, report);
+        }
+    }
+}
+
+/// The shared body of the incoming-links reader check. A source class with a
+/// detail page of its own is skipped: `incoming_row_href` links its rows there
+/// before trying the parent's `?page=`.
+fn check_single_incoming_links_reader(
+    source_class: &str,
+    page_route: &str,
+    bound: &BoundDetailPages,
+    data: &dyn ProjectFacts,
+    report: &mut ValidationReport,
+) {
+    if bound.contains_key(source_class) {
+        return;
+    }
+    let parent_classes = match data.compound_parent_classes_of(source_class) {
+        Ok(classes) => classes,
+        Err(e) => {
+            push_internal_query_error(
+                report,
+                "compound parents",
+                format!(
+                    "page '{page_route}': incoming-links: could not resolve the compound parents \
+                     of class '{source_class}': {e}"
+                ),
+            );
+            return;
+        }
+    };
+    for parent_class in parent_classes {
+        let Some(parent_page) = bound.get(&parent_class) else {
+            continue;
+        };
+        if parent_page.hosts_reader {
+            continue;
+        }
+        let reader_source = route_param_source(&parent_page.route).unwrap_or_default();
+        report.push(Diagnostic {
+            message: format!(
+                "page '{page_route}': incoming-links rows of class '{source_class}' are compound members \
+                 and link to their parent's page '{}' (class '{parent_class}') with `?page=`, but that page \
+                 has no `compound-viewer source=\"{reader_source}\"`, so the link opens the parent's record, \
+                 not the member",
+                parent_page.route
+            ),
+            kind: DiagnosticKind::IncomingLinksParentWithoutReader {
+                route: page_route.to_owned(),
+                source_class: source_class.to_owned(),
+                parent_class,
+                parent_route: parent_page.route.clone(),
+            },
+            span: None,
+            severity: Severity::Warning,
+        });
     }
 }
 
@@ -5064,7 +5216,8 @@ fn check_class_plurals(class_labels: &[crate::ir::ClassLabel], report: &mut Vali
 /// Returns `Some((class, route))` for the first such component on the page,
 /// or `None` when the page contributes no binding. Both `check_class_routes`
 /// and `build_class_routes` use this as their single source of truth for the
-/// contribution predicate.
+/// contribution predicate; `check_incoming_links_reader_data_into_raw`
+/// repeats it on raw pages, so change both.
 fn page_class_binding(page: &Page) -> Option<(&str, &str)> {
     let param_count = page.route.split('/').filter(|seg| seg.starts_with(':')).count();
     if param_count != 1 {

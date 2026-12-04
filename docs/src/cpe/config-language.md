@@ -1580,9 +1580,10 @@ the `<ul>`.
    2026-09-29) — a **fresh** query (the linking
    page's own `lang=`/`img=`/etc. never leak into it), built by
    `links::member_href_for`, the same builder the reader's own
-   rail/pager and page picker use. This rung's
-   assumption — that the parent's detail page actually hosts a reader — is
-   not itself validated (DEV-8085).
+   rail/pager and page picker use. This rung assumes that the parent's
+   detail page hosts a `compound-viewer source="$id"`; where it does not,
+   activation warns with `IncomingLinksParentWithoutReader` (see
+   *Validation surface (boot-time)* below).
 3. Else a plain `span.incoming__name` — no link at all.
 
 **Validation:** see the validation table below.
@@ -2767,6 +2768,17 @@ the rest land in Phase 5. See the "Validation" section of
   `media`/`picker`, `search-bar`'s `placeholder`/`scope`, `sort`'s
   `direction`) — previously these degraded silently to "absent", the way
   `get_bool_attr` never did for `grid=`. *(engine-hygiene-3 — implemented.)*
+- An `incoming-links` source class with no detail page of its own, whose
+  resources are compound members, links its rows into the parent's detail
+  page with `?page=<member-id>`. When that page has no `compound-viewer`
+  whose `source` is the route's parameter (`$id` for `:id`; a literal
+  `source` does not count), it produces `IncomingLinksParentWithoutReader`
+  (**warning**, data-dependent, both arms — the link opens the parent's
+  record, not the member). One warning per `incoming-links` and parent
+  class; a member with several parents is checked against the lowest
+  `parent_id`, the one the rows link to, and a parent class bound to no page
+  is skipped. Every member of the class counts, whether or not it links to
+  the page. *(DEV-8085 — implemented.)*
 - `order-by` (Incunabula Slice 8 / G9) on a `resource-list`: an absent
   `key`/`property`/`label` is `MissingRequiredAttribute`, a wrong-typed one
   (or a `direction` outside `asc`/`desc`) `InvalidAttributeType`; a key

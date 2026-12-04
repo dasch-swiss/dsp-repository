@@ -225,6 +225,7 @@ fn js_module_exposes_the_documented_public_control_methods() {
         "zoomOut(",
         "goHome(",
         "goToPage(",
+        "retry(",
         "setBrightness(",
         "setContrast(",
         "setExposure(",
@@ -239,6 +240,10 @@ fn js_module_exposes_the_documented_public_control_methods() {
         assert!(js.contains(method), "image-viewer.js should define {method}");
     }
     assert!(js.contains("viewer-zoom"));
+    // The failed state CPE's stage message reads (README, "Client → server").
+    assert!(js.contains("\"viewer-opened\""));
+    assert!(js.contains("\"data-iv-error\""));
+    assert!(js.contains("\"data-iv-error-status\""));
 }
 
 #[test]

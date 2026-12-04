@@ -73,6 +73,9 @@
 // emitted. (A fallback is optional; the builder supports
 // one for a consumer that wants a pre-upgrade placeholder.)
 //
+// The failed state's contract (`viewer-error`'s detail, the `data-iv-error`
+// host marks, `viewer-opened`) is in the crate README, "Client → server".
+//
 // ── Public JS control surface (host-rendered chrome) ───────────────────────
 // A host that renders its OWN chrome (buttons, pager, adjust rail — e.g. CPE's
 // zoom takeover) drives the element via these public methods instead of
@@ -90,6 +93,9 @@
 //                          until OSD's `open` fires if called before then (or
 //                          before a subsequent re-init settles); a no-op when
 //                          the viewer is single-image (sequenceMode off).
+//                          After a failed open it opens the page directly.
+//   retry()                rebuild the viewer after a failure: reopens the
+//                          page that failed, or the page a `goToPage` queued.
 //   setBrightness(v) / setContrast(v) / setExposure(v) / setSaturation(v) /
 //   setGamma(v) / setHue(v) / setInvert(on)
 //                          set one of the seven CSS-filter adjustment operators
@@ -135,13 +141,14 @@ const OSD_SCRIPT = new URL("./vendor/openseadragon.min.js", import.meta.url).hre
 const PREFIX_URL = new URL("./vendor/images/", import.meta.url).href;
 
 // Load OpenSeadragon once per document, lazily, on first viewer connect. Heavy
-// (~340 KB) so pages without a viewer never pay for it.
+// (~340 KB) so pages without a viewer never pay for it. A failed load is not
+// cached: its promise and script element are dropped, so `retry()` loads it again.
 let _osdPromise = null;
 function loadOpenSeadragon() {
   if (window.OpenSeadragon) return Promise.resolve(window.OpenSeadragon);
   if (_osdPromise) return _osdPromise;
-  _osdPromise = new Promise((resolve, reject) => {
-    const s = document.createElement("script");
+  const s = document.createElement("script");
+  const p = new Promise((resolve, reject) => {
     s.src = OSD_SCRIPT;
     s.async = true;
     s.onload = () =>
@@ -151,7 +158,12 @@ function loadOpenSeadragon() {
     s.onerror = () => reject(new Error(`failed to load ${OSD_SCRIPT}`));
     document.head.appendChild(s);
   });
-  return _osdPromise;
+  _osdPromise = p;
+  p.catch(() => {
+    if (_osdPromise === p) _osdPromise = null;
+    s.remove();
+  });
+  return p;
 }
 
 function parseSources(raw) {
@@ -635,7 +647,7 @@ class ImageViewer extends HTMLElement {
     // between the sharp preview and the first paint (`_forceFirstPaint` can
     // defer that paint by up to 350ms). Once OSD has drawn, the canvas covers
     // the fallback, so hiding it is seamless.
-    if (this._error) this._error.hidden = true; // clear a prior error state
+    this._clearFailed();
     // Hide the fallback once OSD's image is actually drawn, by POLLING
     // `getFullyLoaded()` on a rAF loop — NOT via a `tile-drawn`/`animation-finish`
     // handler, which does not fire for a single-resolution IIIF source on the
@@ -671,15 +683,25 @@ class ImageViewer extends HTMLElement {
       this._viewer.viewport.resize(new OpenSeadragon.Point(r.width, r.height), false);
       this._viewer.viewport.goHome(true);
     }
-    // The initial `page` attr or a queued goToPage() call goes first: when it
-    // turns the page, this open is not the page that stays, and the overlay
-    // is adopted by the `open` of the page it turns to.
+    // A goToPage() call queued after init goes first: when it turns the page,
+    // this open is not the page that stays, and the overlay is adopted by the
+    // `open` of the page it turns to.
     const turning = this._tryApplyPendingPage();
     if (!turning) this._adoptOverlay(gen);
     this._applyFilter(); // re-assert filter (the canvas is (re)created on open)
     this._forceFirstPaint(gen); // timed from `open`, not viewer creation
     if (this._stack) this._seedStack(gen); // add the remaining modalities
     this._emitZoom();
+    this.dispatchEvent(new CustomEvent("viewer-opened", { bubbles: true }));
+  }
+
+  // The failed state's flag, host marks and shadow message, cleared by a
+  // successful open and by a rebuild.
+  _clearFailed() {
+    this._failed = false;
+    this.removeAttribute("data-iv-error");
+    this.removeAttribute("data-iv-error-status");
+    if (this._error) this._error.hidden = true;
   }
 
   // Adopt the host's light-DOM overlay (crate README, "Overlay layer") as OSD
@@ -838,20 +860,39 @@ class ImageViewer extends HTMLElement {
   // Page a multi-source sequence to the 1-based page `n`, via OSD's OWN
   // sequenceMode (`viewer.goToPage`, 0-based) — never by mutating
   // `tile-sources` (an OBSERVED attribute; mutating it tears the viewer down).
-  // Queues (`_pendingPage`) until OSD's `open` fires (or the next one, on a
-  // re-init) if the viewer isn't open yet.
+  // Queues (`_pendingPage`) until OSD's `open` fires if the viewer isn't open
+  // yet; a call issued before init settles opens the sequence on that page.
   goToPage(n) {
     this._pendingPage = n;
     this._tryApplyPendingPage();
   }
 
-  // Applies `_pendingPage` (set by `goToPage()` or the initial non-observed
-  // `page` attribute — see `_initOsd`) once the viewer has actually opened.
+  // Rebuild after a failure. OSD's `goToPage` sets the sequence index before
+  // it opens, so `currentPage()` is the page that failed (0-based); a page
+  // `goToPage` queued before the first open failed is kept instead. `_initOsd`
+  // opens the sequence on that page; a new failure calls `_fail` again.
+  retry() {
+    if (this._error) this._error.hidden = true;
+    if (this._pendingPage == null && this._viewer) {
+      this._pendingPage = this._viewer.currentPage() + 1;
+    }
+    this._scheduleInit();
+  }
+
+  // Applies `_pendingPage` (set by a `goToPage()` call after init; `_initOsd`
+  // consumes one queued before it) once the viewer has actually opened.
   // A single-image viewer (sequenceMode off) has no page to go to; the pending
   // value is dropped rather than left to retry forever, as is the page already
   // shown. Returns whether it turned the page (a new `open` follows).
+  // After a failed open the viewer is not open (OSD closes the world before
+  // opening), so `_failed` lets a page turn proceed; paging to the failed page
+  // itself is still a no-op, which `retry()` is for.
   _tryApplyPendingPage() {
-    if (this._pendingPage == null || !this._viewer || !this._viewer.isOpen()) {
+    if (
+      this._pendingPage == null ||
+      !this._viewer ||
+      !(this._viewer.isOpen() || this._failed)
+    ) {
       return false;
     }
     const page = Math.max(0, this._pendingPage - 1);
@@ -1192,6 +1233,7 @@ class ImageViewer extends HTMLElement {
     // stale — abort before creating a second viewer.
     const gen = (this._gen = (this._gen || 0) + 1);
     this._teardown();
+    this._clearFailed();
     // A multispectral STACK (layers present) is NOT a paged sequence. Remember
     // it so `open` seeds the extra layers and the Layers panel is built.
     // `_seedIndex` = which modality is currently seeding OSD's first image
@@ -1228,14 +1270,19 @@ class ImageViewer extends HTMLElement {
     // Initial page (Viewer::page(n), 1-based) — read ONCE here, not reactively:
     // `page` is deliberately absent from observedAttributes (see the
     // file-header doc comment), so this only ever runs at a real (re-)init, not
-    // on every attribute patch. Don't clobber a `goToPage()` call already
-    // queued (e.g. issued between connect and this init settling).
-    if (this._pendingPage == null) {
-      const initialPage = Number(this.getAttribute("page"));
-      if (Number.isFinite(initialPage) && initialPage >= 1) {
-        this._pendingPage = initialPage;
-      }
-    }
+    // on every attribute patch. A `goToPage()` call already queued (e.g.
+    // issued between connect and this init settling, or by `retry()`) wins.
+    // A sequence opens straight on that page, never fetching page 1 first; a
+    // single image has no page to go to.
+    const attrPage = Number(this.getAttribute("page"));
+    const page =
+      this._pendingPage ??
+      (Number.isFinite(attrPage) && attrPage >= 1 ? attrPage : null);
+    this._pendingPage = null;
+    const initialPage =
+      sequence && page != null
+        ? Math.min(Math.max(Math.trunc(page) - 1, 0), sources.length - 1)
+        : 0;
 
     // Stack: seed with the modality at `_seedIndex` (0 on first try; a seed
     // failure re-inits with the next one). The rest are added over it via
@@ -1257,6 +1304,7 @@ class ImageViewer extends HTMLElement {
       drawer: "canvas",
       tileSources,
       sequenceMode: sequence,
+      initialPage,
       showNavigator: this.hasAttribute("navigator"),
       // Stock chrome — navigation (prev/next), sequence, and rotation controls
       // — default ON; `chrome="false"` (Viewer::chrome(false))
@@ -1295,6 +1343,7 @@ class ImageViewer extends HTMLElement {
     // when every modality has failed do we surface the error. For a non-stack
     // an open failure is fatal.
     this._viewer.addHandler("open-failed", (e) => {
+      if (gen !== this._gen) return;
       if (this._stack) this._onStackSeedFailed(gen);
       else this._fail(e);
     });
@@ -1681,12 +1730,21 @@ class ImageViewer extends HTMLElement {
       this._error.setAttribute("role", "alert");
       this._root.appendChild(this._error);
     }
+    // `detail` is OSD's `open-failed` event, an `Error` or a string. OSD's
+    // text for a failed request is `HTTP <status> attempting to load …`.
+    const message = String(detail && detail.message ? detail.message : detail);
+    const match = /HTTP ([1-9]\d{2})/.exec(message);
+    const status = match ? Number(match[1]) : undefined;
+    this._failed = true;
+    this.setAttribute("data-iv-error", "");
+    if (status) this.setAttribute("data-iv-error-status", String(status));
     this._error.hidden = false;
-    this._error.textContent = `Viewer failed to load: ${
-      detail && detail.message ? detail.message : detail
-    }`;
+    this._error.textContent = `Viewer failed to load: ${message}`;
     this.dispatchEvent(
-      new CustomEvent("viewer-error", { bubbles: true, detail }),
+      new CustomEvent("viewer-error", {
+        bubbles: true,
+        detail: status ? { message, status } : { message },
+      }),
     );
   }
 }

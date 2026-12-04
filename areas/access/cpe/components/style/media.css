@@ -131,6 +131,13 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
 .em-thumb:hover { border-color: var(--ink-faint); }
 .em-thumb[aria-current="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink), 0 0 0 2px var(--accent-tint); }
 .em-thumb[data-restricted="true"] { border-style: dashed; }
+/* A thumbnail whose image failed (`.is-failed`, set by the `img`'s error
+   marks, media.rs): a flat hatched "no image" tile instead of the broken-image
+   icon. The label is `aria-hidden`; the link keeps its own name. */
+.em-thumb__none { display: none; }
+.em-thumb.is-failed { display: inline-grid; place-items: center; background: repeating-linear-gradient(135deg, var(--surface-sunken) 0 6px, var(--rule) 6px 7px); }
+.em-thumb.is-failed img { display: none; }
+.em-thumb.is-failed .em-thumb__none { display: block; font-family: var(--font-meta); font-size: var(--size-1); line-height: 1.1; text-align: center; color: var(--ink-muted); }
 
 .em-col__meta { display: flex; flex-direction: column; gap: var(--space-2); }
 /* The `hidden` attribute (zero-JS static + DataStar reactive) is the
@@ -305,15 +312,14 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
      column gets a REAL `height`, not just `max-height` — a flex item's
      `flex: 1 1 auto` child (`.rv-unit`, next rule) has nothing to distribute
      against a `max-height`-only ancestor (max-height caps growth but supplies
-     no definite size to flex from), so the canvas below it would fall straight to
-     its 12rem floor. `height` and `max-height` are the SAME calc(): it is
+     no definite size to flex from), so the canvas below it would collapse.
+     `height` and `max-height` are the SAME calc(): it is
      still the viewport-relative bound the sticky-travel math depends on,
      it also actively SIZES the column instead of merely capping it.
      Every bound grows by one extra `3.5rem` (`.rv`'s own `--bar-h` —
      duplicated as a literal here since a descendant's custom property isn't
      visible on this ancestor) to reserve the new banner row's own budget. Skip
-     this and the banner steals its height straight out of the canvas's 12rem
-     floor, since `.rv`'s own `height: auto` inside this fixed-height flex
+     this and the banner steals its height straight out of the canvas, since `.rv`'s own `height: auto` inside this fixed-height flex
      column takes exactly what's left over — not what its grid rows want —
      and `.rv-unit`'s `overflow: hidden` silently clips whatever doesn't fit.
      No test catches a flex/grid budget
@@ -364,8 +370,8 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
      Both rules carry `:not(.is-wide)`: they out-rank the WIDER rules above,
      and without it a tall record in WIDER mode would keep the narrow column
      while its head and body are hidden.
-     The height keeps the base rule's floor: below it the frame's rows no
-     longer fit and `.rv-unit` cuts the control bar off. */
+     The height keeps the base rule's floor: below it the canvas, which
+     yields first, gets too short to show the image. */
   .record--viewer[data-frame="tall"]:not(.is-wide) { grid-template-columns: minmax(0, 1fr) clamp(19rem, 22vw, 26rem); }
   .record--viewer[data-frame="tall"]:not(.is-wide) > .rv-col {
     height: max(calc(22rem + 3.5rem), calc(100svh - var(--header-clear) - var(--space-6)));
@@ -470,25 +476,19 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
    below). The unit owns the frame's outer
    border, so none of the three inner rows carries one of its own.
    ========================================================================== */
-/* The canvas row carries its own FLOOR (12rem), not `.rv` — in the sticky case
-   the frame is a flex item with `min-height: 0` so it can yield, and a floor on
-   the frame would be overridden while a floor on the row survives. Without it
-   the banner/bar (which never shrink) eat the whole frame and the canvas
-   collapses to zero. Order of yielding: canvas first, down to 12rem; then the
-   strip; the banner/bar never. */
-/* `height` grows by one `--bar-h` over the pre-round-C two-row budget
-   (min(62vh, 34rem) was tuned for canvas + bar only) — the new banner row
-   reserves the SAME min-height as the bar, so its space must be added on
-   top, not carved out of the canvas floor. Without this the banner's
-   min-height pushed total row content (banner + canvas floor + bar) past
-   the fixed container height, and `.rv-unit`'s `overflow: hidden` silently
-   clipped the bottom of the bar. */
-.rv { --bar-h: 3.5rem; display: grid; grid-template-rows: auto minmax(12rem, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: calc(min(62vh, 34rem) + var(--bar-h)); background: oklch(0.145 0.01 var(--neutral-hue)); }
+/* THE BAR IS NEVER CLIPPED. `.rv` has a fixed height and `.rv-unit` clips, so
+   the canvas row has no floor: when the banner or a wrapped bar (at 320px)
+   grows, the canvas gives up the height, never the bar. Order of yielding:
+   canvas first; then the strip; the banner/bar never. Every frame `.rv` sits
+   in gives it a definite height, so the canvas keeps the rest. */
+/* `height` is a canvas + bar budget (min(62vh, 34rem)) plus one `--bar-h` for
+   the banner row, which reserves the same min-height as the bar. */
+.rv { --bar-h: 3.5rem; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: calc(min(62vh, 34rem) + var(--bar-h)); background: oklch(0.145 0.01 var(--neutral-hue)); }
 /* the canvas row — the crate's territory. Only the drawers, summoned by the
    visitor and dismissible, are ever laid over it. */
 .rv__canvas { position: relative; overflow: hidden; min-height: 0; container-type: inline-size; }
 .rv image-viewer, .rv .rv__stand { position: absolute; inset: 0; display: block; }
-/* The host follows its canvas row, which can be as short as its 12rem floor.
+/* The host follows its canvas row, which has no floor.
    The crate's shadow `:host` sets `min-height: 240px`; left in force, the
    host outgrows a shorter canvas and the canvas's `overflow: hidden` clips
    the bottom of the fitted image. */
@@ -611,12 +611,33 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
 /* the one number the chrome owes the visitor */
 .rv__scale { display: inline-flex; align-items: center; padding: 0.35em 0.6em; font-family: var(--font-meta); font-size: var(--size-1); font-feature-settings: "tnum" 1; letter-spacing: 0.04em; color: var(--on-bed-muted); border: var(--rule-weight) solid oklch(1 0 0 / 0.28); border-radius: var(--radius-2); }
 .rv__limit { color: var(--on-bed-faint); }
-/* The "quiet mono line" for a `viewer-error` event — never a dialog. Hidden
-   via a static `hidden` attribute + a reactive `data-attr` binding, NOT
-   `data-show` (see the `data-show` prohibition — `data-show` only hides
-   reactively client-side, leaving the line visible pre-hydration/with JS off);
-   this rule only sets the shown state's look. */
-.rv__err { font-family: var(--font-meta); font-size: var(--size-1); color: var(--on-bed-faint); }
+/* While the image has failed (`$viewerError`) the controls are hidden and out
+   of the tab order; `.rv__bar`'s min-height keeps the row. */
+.rv__ctrls[hidden] { display: none; }
+
+/* ---- THE FAILED IMAGE: a calm message on the stage --------------------- */
+/* `.rv__fail` is always over the canvas, so it lets the pointer through.
+   `display: contents` beats the UA `[hidden]` rule, hence its own. The
+   crate's own error (and its `role="alert"`) is hidden: CPE renders this one. */
+.rv image-viewer::part(error) { display: none; }
+.rv__fail { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; overflow-y: auto; gap: var(--space-3); padding: var(--space-3); text-align: center; pointer-events: none; container-type: size; container-name: rv-fail; }
+.rv__fail-box { display: contents; }
+.rv__fail-box[hidden] { display: none; }
+.rv__fail .ico { order: -1; width: 1.5rem; height: 1.5rem; color: var(--on-bed-faint); }
+.rv__fail-status { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); margin: 0; max-width: 24rem; font-size: var(--size-3); line-height: var(--leading-snug); color: var(--on-bed); }
+.rv__fail-detail { font-family: var(--font-meta); font-size: var(--size-1); letter-spacing: 0.04em; color: var(--on-bed-muted); }
+.rv__retry { pointer-events: auto; min-height: 1.5rem; padding: var(--space-1) var(--space-2); font: inherit; font-family: var(--font-meta); font-size: var(--size-1); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--on-bed); background: transparent; border: 0; text-decoration: underline; text-underline-offset: 0.25em; cursor: pointer; }
+.rv__retry:hover { color: oklch(1 0 0 / 1); }
+.rv__retry:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* A short canvas (320px, or a wrapped bar) drops the icon; the text and the
+   button stay inside the canvas. */
+@container rv-fail (max-height: 9rem) {
+  .rv__fail .ico { display: none; }
+}
+/* Try again moves focus here (`tabindex="-1"`): a ring after a keyboard
+   activation, none after a click. */
+.rv__canvas:focus { outline: none; }
+.rv__canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
 /* ============================================================================
    5 · THE DRAWERS — ONE slot, two panels: Adjust and Details
@@ -753,8 +774,8 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
   /* The legal record is not in `.rv__bar` but in its own `.rv__banner`
      row above it — the bar/banner are two separate grid rows
      (§3), so there is no "legal above, controls below" stacking left to do
-     inside the bar at this width; `.rv__bar` only ever holds an optional
-     `.rv__err` line plus `.rv__ctrls`. `.rv__banner` needs no breakpoint of its
+     inside the bar at this width; `.rv__bar` only ever holds
+     `.rv__ctrls`. `.rv__banner` needs no breakpoint of its
      own here either: it already `flex-wrap`s and its `.rv__legal-plate` is
      always a column, so the access line and legal run already stack at any
      width. What DOES still matter at this width: when the bar's content wraps

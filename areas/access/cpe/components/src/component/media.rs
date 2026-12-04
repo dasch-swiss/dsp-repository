@@ -344,7 +344,7 @@ fn plate_hidden_attr(i: usize) -> String {
 /// single `const` so the two declaration sites and the reset fn can never
 /// drift on this half's key set.
 const CANVAS_SIGNALS_DEFAULT: &str =
-    "atHome: true, atNative: false, atMin: true, atMax: false, viewerError: false, scale: 'FIT'";
+    "atHome: true, atNative: false, atMin: true, atMax: false, viewerError: false, viewerErrorStatus: 0, scale: 'FIT'";
 
 /// The `.rv`-level signals' RESET body — the same nine keys
 /// `render_viewer_unit`'s own `signals` local declares (`rail`, `expand`,
@@ -547,18 +547,73 @@ fn ico(icon: Icon) -> Markup {
 const VIEWER_ZOOM_EXPR: &str = "$scale = (evt.detail.atHome || evt.detail.ratioToHome == null) ? 'FIT' : ('×' + evt.detail.ratioToHome.toFixed(2) + (evt.detail.atNative ? ' · native' : '')); $atHome = evt.detail.atHome; $atNative = evt.detail.atNative; $atMin = evt.detail.atMin; $atMax = evt.detail.atMax";
 
 /// The `data-on:viewer-error` expression bound alongside [`VIEWER_ZOOM_EXPR`]
-/// on `.rv__canvas` (same bubbling-listener rationale). A `viewer-error`
-/// is a quiet mono line in the bar, not a dialog. The crate's `viewer-error`
-/// `CustomEvent` detail is either an `Error` (has `.message`) or a plain
-/// value (see `cpe-image-viewer`'s `assets/image-viewer.js`'s
-/// `_fail`) — never a guaranteed human-readable string, so this
-/// deliberately does NOT surface `evt.detail` verbatim to the visitor (that
-/// would risk showing a raw technical error). It only flips a boolean
-/// signal; the translated line text itself
-/// ([`ChromeMsg::RvViewerErrorLabel`]) is static SSR markup shown/hidden by
-/// a static `hidden` attribute plus a reactive `data-attr` binding (never
-/// `data-show` — see the `data-show` prohibition).
-const VIEWER_ERROR_EXPR: &str = "$viewerError = true";
+/// on `.rv__canvas` (same bubbling-listener rationale). A failed image shows
+/// a message on the stage ([`render_stage_message`]) and hides the bar's
+/// controls. Only a number reaches a signal: the crate's `{ message, status }`
+/// detail is never echoed to the visitor, since its message is raw technical
+/// text; `cpe.viewerErrorStatus` returns the status or `0`.
+///
+/// WIDER and Details are among the hidden controls, so the expression resets
+/// `$expand` and `$rail`: a visitor left expanded would have the record head
+/// and body `inert` ([`HIDDEN_WHEN_WIDE_ATTR`]) with no way back.
+///
+/// `$viewerError` is page-wide, not per viewer: a page renders at most one
+/// viewer unit (`DiagnosticKind::MultipleImageViewers`), and a member swap
+/// resets the signals ([`viewer_reset_signals_json`]).
+const VIEWER_ERROR_EXPR: &str =
+    "$viewerError = true; $viewerErrorStatus = cpe.viewerErrorStatus(evt); $expand = false; $rail = 'closed'";
+
+/// The `data-on:viewer-opened` expression on `.rv__canvas`: a successful open
+/// ends the error state, after Try again and after paging a sequence from a
+/// failed image to one that loads.
+const VIEWER_OPENED_EXPR: &str = "$viewerError = false; $viewerErrorStatus = 0";
+
+/// The `data-init` expression on `.rv__canvas`: an open that failed before
+/// DataStar bound `data-on:viewer-error` left its marks on the crate's host
+/// (`data-iv-error`), and `cpe.viewerFailedStatus` reads them (`-1` for no
+/// error). Without it such a failure leaves a blank stage.
+const VIEWER_INIT_EXPR: &str = "const s = window.cpe?.viewerFailedStatus(el) ?? -1; \
+     if (s >= 0) { $viewerError = true; $viewerErrorStatus = s }";
+
+/// Try again's click: `cpe.viewerRetry` moves focus to the canvas before the
+/// button hides and rebuilds the viewer. Clearing the signals empties the
+/// status region, so a repeated failure fills it again and is announced again.
+const VIEWER_RETRY_EXPR: &str = "cpe.viewerRetry(el); $viewerError = false; $viewerErrorStatus = 0";
+
+/// A failed thumbnail marks its `a.em-thumb`, which the CSS shows as a "no
+/// image" tile; the pattern of `incunabula::showcase`'s `CROP_ERROR_EXPR`.
+const THUMB_ERROR_EXPR: &str = "el.closest('.em-thumb').classList.add('is-failed')";
+
+/// The same mark for a thumbnail that failed before DataStar bound the error
+/// handler; a lazy image not fetched yet is not `complete`.
+const THUMB_INIT_EXPR: &str = "el.complete && !el.naturalWidth && el.closest('.em-thumb').classList.add('is-failed')";
+
+/// The stage message of a mounted viewer, inside `.rv__canvas`.
+///
+/// The `p[role=status]` is always in the DOM and outside the hidden wrapper:
+/// a live region inside a `hidden` ancestor announces nothing, and unhiding
+/// one is announced unreliably, while a change of its text is. Its spans are
+/// written only while `$viewerError`. The wrapper (icon and Try again) carries
+/// a static `hidden` plus a reactive `data-attr`, never `data-show`, so nothing
+/// shows before hydration or without script.
+fn render_stage_message(lang: &Lang) -> Markup {
+    let message = escape_js_string_literal(ChromeMsg::RvViewerErrorLabel.text(lang));
+    let retry = ChromeMsg::RvViewerRetry.text(lang);
+    html! {
+        div.rv__fail {
+            p.rv__fail-status role="status" {
+                span.rv__fail-msg data-text=(format!("$viewerError ? '{message}' : ''")) {}
+                span
+                    .rv__fail-detail
+                    data-text="$viewerError && $viewerErrorStatus > 0 ? 'HTTP ' + $viewerErrorStatus : ''" {}
+            }
+            div.rv__fail-box hidden data-attr="{'hidden': !$viewerError}" {
+                (ico(Icon::X))
+                button.rv__retry type="button" data-on:click=(VIEWER_RETRY_EXPR) { (retry) }
+            }
+        }
+    }
+}
 
 /// Whether [`render_viewer_canvas`] will mount a real `<image-viewer>`
 /// element for `image` — i.e. it has a safe-external-URL `Image`
@@ -689,11 +744,15 @@ fn render_viewer_canvas(
             .fallback(fallback_img);
         return html! {
             div .rv__canvas
+                tabindex="-1"
                 data-signals=(format!("{{{CANVAS_SIGNALS_DEFAULT}}}"))
+                data-init=(VIEWER_INIT_EXPR)
                 data-on:viewer-zoom=(VIEWER_ZOOM_EXPR)
                 data-on:viewer-error=(VIEWER_ERROR_EXPR)
+                data-on:viewer-opened=(VIEWER_OPENED_EXPR)
             {
                 (viewer)
+                (render_stage_message(lang))
                 (render_details_rail(items, sel0, true, viewer_id, lang))
                 (render_adjust_rail(viewer_id, lang))
             }
@@ -719,11 +778,15 @@ fn render_viewer_canvas(
                 .fallback(fallback);
             html! {
                 div .rv__canvas
+                    tabindex="-1"
                     data-signals=(format!("{{{CANVAS_SIGNALS_DEFAULT}}}"))
+                    data-init=(VIEWER_INIT_EXPR)
                     data-on:viewer-zoom=(VIEWER_ZOOM_EXPR)
                     data-on:viewer-error=(VIEWER_ERROR_EXPR)
+                    data-on:viewer-opened=(VIEWER_OPENED_EXPR)
                 {
                     (viewer)
+                    (render_stage_message(lang))
                     (render_details_rail(items, sel0, false, viewer_id, lang))
                     (render_adjust_rail(viewer_id, lang))
                 }
@@ -1155,9 +1218,8 @@ fn render_viewer_banner(items: &[Resource], sel0: usize, can_sequence: bool, lan
 }
 
 /// Render `.rv__bar` — the full `.rv__ctrls` row: the Details/Adjust drawer
-/// toggles beside the zoom cluster (out/in + fit-to-view, the
-/// continuous-zoom disabled-state wiring, and the quiet
-/// `viewer-error` line) plus the `WIDER` toggle (a layout-only
+/// toggles beside the zoom cluster (out/in + fit-to-view and the
+/// continuous-zoom disabled-state wiring) plus the `WIDER` toggle (a layout-only
 /// control rendered whenever the bar renders). Details/Adjust write the
 /// SAME single-valued `$rail` signal ([`render_media_viewer`]'s `.rv`
 /// `data-signals`) via a toggle-or-close ternary each — mutual exclusion
@@ -1166,11 +1228,11 @@ fn render_viewer_banner(items: &[Resource], sel0: usize, can_sequence: bool, lan
 ///
 /// The picture's legal record is not in this
 /// bar but in [`render_viewer_banner`], the top row — the bar is controls-
-/// only. The `viewer-error` status line stays here ("a quiet mono
-/// line in the bar, not a dialog").
+/// only. A failed image's message is on the stage
+/// ([`render_stage_message`]); here the controls hide while `$viewerError`.
 ///
 /// `has_viewer` (from [`viewer_will_mount`]) gates the scale readout, the
-/// three zoom chips, and the Adjust toggle + `viewer-error` status line.
+/// three zoom chips, the Adjust toggle and the controls' `hidden` binding.
 /// [`render_viewer_canvas`] only emits `$atHome`/`$atNative`/`$viewerError`
 /// (via `data-signals`) and the `viewer-zoom`/`viewer-error` listeners on the
 /// `Some(info_json)` mounted-viewer branch; when it degrades to the plain
@@ -1194,7 +1256,6 @@ fn render_viewer_bar(viewer_id: &str, has_viewer: bool, has_details: bool, lang:
     let zoom_out_label = ChromeMsg::RvZoomOutLabel.text(lang);
     let zoom_in_label = ChromeMsg::RvZoomInLabel.text(lang);
     let zoom_home_label = ChromeMsg::RvZoomHomeLabel.text(lang);
-    let viewer_error_label = ChromeMsg::RvViewerErrorLabel.text(lang);
     // `viewer_id` is this module's own `format!("rv-{}", image.id)`. Resource
     // ids are `[A-Za-z0-9_-]+` by CPE's convention throughout, but that
     // convention is data-authored (`translate.py`/a future project's own
@@ -1239,31 +1300,11 @@ fn render_viewer_bar(viewer_id: &str, has_viewer: bool, has_details: bool, lang:
 
     html! {
         div.rv__bar {
-            // "viewer-error → a quiet mono line in the bar, not a
-            // dialog." Hidden via a static `hidden` attribute + a reactive
-            // `data-attr` binding, never `data-show` (see the `data-show`
-            // prohibition — `data-show` only hides reactively client-side,
-            // leaving the line visible pre-hydration/with JS off, and
-            // `viewer-error` only ever fires from the crate's own JS
-            // regardless) — see `VIEWER_ERROR_EXPR`'s doc comment for why
-            // the message text stays static/translated rather than echoing
-            // the raw event detail. `aria-live` mirrors this module's other
-            // reactive small-status idiom (`facet_panel.rs`'s
-            // `div.filterbar`) — a small status element, never the whole
-            // swapped region. `compound_viewer.rs`'s own `span.pg__count`
-            // also carries `aria-live`, a second independent instance of the same
-            // idiom. Gated by `has_viewer` — see the function doc comment.
-            @if has_viewer {
-                span
-                    .rv__err
-                    aria-live="polite"
-                    aria-atomic="true"
-                    hidden
-                    data-attr="{'hidden': !$viewerError}"
-                { (viewer_error_label) }
-            }
+            // While the image has failed the controls are hidden and out of
+            // the tab order; the bar keeps its height. Bound only with a
+            // mounted viewer, the one that declares `$viewerError`.
             @if has_viewer || has_details {
-                div.rv__ctrls {
+                div.rv__ctrls data-attr=[has_viewer.then_some("{'hidden': $viewerError}")] {
                     @if has_viewer {
                         span.rv__scale data-text="$scale" { "FIT" }
                     }
@@ -1547,7 +1588,12 @@ fn render_rv_thumb(
             @if let Some(repr) = repr {
                 @let thumb_src = iiif_strip_thumb_url(&repr.uri)
                     .unwrap_or_else(|| repr.uri.clone());
-                img src=(thumb_src) alt="" loading="lazy";
+                img src=(thumb_src)
+                    alt=""
+                    loading="lazy"
+                    data-on:error=(THUMB_ERROR_EXPR)
+                    data-init=(THUMB_INIT_EXPR);
+                span.em-thumb__none aria-hidden="true" { (ChromeMsg::ThumbNoImage.text(lang)) }
             }
         }
     }
@@ -2112,7 +2158,7 @@ mod tests {
         // targets a getElementById that resolves to null and their
         // `aria-disabled` bindings (object-form `data-attr`) read signals that were never
         // declared (falsy — rendering as enabled) — so the zoom cluster and
-        // the viewer-error line, which can only ever be populated by that
+        // the stage message, which can only ever be populated by that
         // missing element's events, must be entirely absent, not merely
         // inert-looking. `.rv__ctrls` itself still renders — it
         // hosts the Details toggle, which only needs `repr`/EAV data, not a
@@ -2137,8 +2183,8 @@ mod tests {
             "a degraded canvas must not wire any zoom control, got: {out}"
         );
         assert!(
-            !out.contains("rv__err"),
-            "a degraded canvas must not render the viewer-error line (it can never fire), got: {out}"
+            !out.contains("rv__fail") && !out.contains("viewerError"),
+            "a degraded canvas must not render the stage message or bind $viewerError (it can never fire), got: {out}"
         );
         assert!(
             !out.contains("aria-disabled"),
@@ -2154,8 +2200,8 @@ mod tests {
         )];
         let out = render_media_viewer(&items, "Alice", 1, "/host", None, false, &lang()).into_string();
         assert!(
-            out.contains("data-signals=\"{atHome: true, atNative: false, atMin: true, atMax: false, viewerError: false, scale: 'FIT'}\""),
-            "the canvas must declare atHome/atNative/atMin/viewerError/scale signal defaults \
+            out.contains("data-signals=\"{atHome: true, atNative: false, atMin: true, atMax: false, viewerError: false, viewerErrorStatus: 0, scale: 'FIT'}\""),
+            "the canvas must declare atHome/atNative/atMin/viewerError/viewerErrorStatus/scale signal defaults \
              (atMin must default true — MIN_HOME_ZOOM_RATIO is 1.0, the zoom-out floor \
              IS fit, same as atHome; scale must default 'FIT' so the static readout text and \
              the reactive $scale signal agree before the first viewer-zoom event — owner \
@@ -2163,35 +2209,159 @@ mod tests {
         );
     }
 
-    #[test]
-    fn render_media_viewer_viewer_error_line_is_wired_but_hidden_by_default() {
+    // ── the error state ──────────────────────────
+
+    /// `s` as maud writes it into an attribute value.
+    fn esc(s: &str) -> String {
+        html! {
+            (s)
+        }
+        .into_string()
+    }
+
+    fn single_viewer() -> String {
         let items = vec![image(
             "I_051",
             "https://iiif.demo.dasch.swiss:443/0854/a.jpx/full/max/0/default.jpg",
         )];
-        let out = render_media_viewer(&items, "Alice", 1, "/host", None, false, &lang()).into_string();
+        render_media_viewer(&items, "Alice", 1, "/host", None, false, &lang()).into_string()
+    }
+
+    /// The markup from `open` to the end of the element it opens (no nesting
+    /// of the same tag inside, which holds for the elements read here).
+    fn element<'a>(out: &'a str, open: &str, tag: &str) -> &'a str {
+        let start = out.find(open).unwrap_or_else(|| panic!("{open} in {out}"));
+        let end = out[start..].find(&format!("</{tag}>")).expect("closed") + start;
+        &out[start..end]
+    }
+
+    #[test]
+    fn stage_message_is_in_the_canvas_hidden_until_an_error() {
+        for out in [
+            single_viewer(),
+            render_media_viewer(&three_iiif_images(), "Alice", 1, "/p", None, false, &lang()).into_string(),
+        ] {
+            let canvas = out.find("<div class=\"rv__canvas\"").expect("canvas");
+            let fail = out.find("<div class=\"rv__fail\">").expect("stage message");
+            let bar = out.find("<div class=\"rv__bar\"").expect("bar");
+            assert!(canvas < fail && fail < bar, "the message is inside the canvas, got: {out}");
+            let wrapper = element(&out, "<div class=\"rv__fail-box\"", "div");
+            assert!(
+                wrapper.starts_with("<div class=\"rv__fail-box\" hidden data-attr=\"{'hidden': !$viewerError}\">"),
+                "static hidden plus the reactive binding, never data-show, got: {wrapper}"
+            );
+            assert!(wrapper.contains("<svg class=\"ico\""), "the icon, got: {wrapper}");
+            assert!(
+                wrapper.contains("<button class=\"rv__retry\" type=\"button\""),
+                "Try again is a button, got: {wrapper}"
+            );
+            assert!(wrapper.contains(">Try again</button>"), "got: {wrapper}");
+            let detail = element(&out, "<span class=\"rv__fail-detail\"", "span");
+            assert!(
+                detail.contains(&esc(
+                    "$viewerError && $viewerErrorStatus > 0 ? 'HTTP ' + $viewerErrorStatus : ''"
+                )),
+                "the detail line shows the status only when there is one, got: {detail}"
+            );
+        }
+    }
+
+    #[test]
+    fn stage_status_region_is_always_present_and_outside_the_hidden_wrapper() {
+        let out = single_viewer();
+        let fail = element(&out, "<div class=\"rv__fail\">", "p");
         assert!(
-            out.contains("data-on:viewer-error=\"$viewerError = true\""),
-            "the canvas must listen for the crate's viewer-error event, got: {out}"
+            fail.starts_with("<div class=\"rv__fail\"><p class=\"rv__fail-status\" role=\"status\">"),
+            "the status region is the message's first child, never hidden, got: {fail}"
         );
-        // Pin the actual `.rv__err` markup as one contiguous
-        // substring — the previous three-way `&&` (checking `"class=\"rv__err\""`,
-        // `"hidden"`, and the `data-attr` binding separately) was trivially
-        // satisfied by the two rails' unrelated `aria-hidden="..."` attributes
-        // appearing elsewhere in the rendered output, so it didn't actually pin
-        // the static-`hidden`-attribute fix on the `.rv__err` element itself.
+        let status = element(&out, "<p class=\"rv__fail-status\"", "p");
+        assert!(!status.contains("hidden"), "got: {status}");
+        assert!(
+            !status.contains("<button"),
+            "Try again sits outside the live region, got: {status}"
+        );
+        let message = escape_js_string_literal("This image couldn't be loaded.");
+        assert!(message.contains("\\'"), "the apostrophe is escaped: {message}");
+        assert!(
+            status.contains(&format!("data-text=\"$viewerError ? '{message}' : ''\"")),
+            "the message is written only while $viewerError, got: {status}"
+        );
+        assert!(
+            out.find("rv__fail-status").unwrap() < out.find("rv__fail-box").unwrap(),
+            "the region precedes the wrapper (a sibling, not inside it), got: {out}"
+        );
+    }
+
+    #[test]
+    fn bar_controls_hide_on_error_and_the_old_bar_line_is_gone() {
+        let out = single_viewer();
+        assert!(
+            out.contains("<div class=\"rv__ctrls\" data-attr=\"{'hidden': $viewerError}\">"),
+            "got: {out}"
+        );
+        assert!(!out.contains("rv__err"), "got: {out}");
+    }
+
+    #[test]
+    fn canvas_listens_for_error_opened_and_seeds_from_the_host_marks() {
+        let out = single_viewer();
+        let canvas = &out[out.find("<div class=\"rv__canvas\"").unwrap()..];
+        let canvas = &canvas[..canvas.find('>').unwrap()];
+        assert!(canvas.contains("tabindex=\"-1\""), "got: {canvas}");
+        assert!(
+            canvas.contains(&format!(
+                "data-on:viewer-error=\"{}\"",
+                esc("$viewerError = true; $viewerErrorStatus = cpe.viewerErrorStatus(evt); $expand = false; $rail = 'closed'")
+            )),
+            "got: {canvas}"
+        );
+        assert!(
+            canvas.contains("data-on:viewer-opened=\"$viewerError = false; $viewerErrorStatus = 0\""),
+            "got: {canvas}"
+        );
+        assert!(
+            canvas.contains(&format!(
+                "data-init=\"{}\"",
+                esc("const s = window.cpe?.viewerFailedStatus(el) ?? -1; if (s >= 0) { $viewerError = true; $viewerErrorStatus = s }")
+            )),
+            "got: {canvas}"
+        );
+        assert!(
+            CANVAS_SIGNALS_DEFAULT.contains("viewerErrorStatus: 0"),
+            "the signal is declared, and the swap reset covers it"
+        );
+        assert!(viewer_reset_signals_json().contains("viewerErrorStatus: 0"));
+    }
+
+    #[test]
+    fn try_again_retries_then_clears_both_signals() {
+        let out = single_viewer();
         assert!(
             out.contains(
-                "rv__err\" aria-live=\"polite\" aria-atomic=\"true\" hidden \
-                 data-attr=\"{'hidden': !$viewerError}\""
+                "<button class=\"rv__retry\" type=\"button\" \
+                 data-on:click=\"cpe.viewerRetry(el); $viewerError = false; $viewerErrorStatus = 0\">"
             ),
-            "the quiet error line must be present, hidden by default via a static \
-             `hidden` attribute + reactive data-attr (never data-show — AC17), got: {out}"
+            "got: {out}"
+        );
+    }
+
+    #[test]
+    fn thumbnail_img_carries_the_error_marks() {
+        let out = render_media_viewer(&three_iiif_images(), "Alice", 1, "/p", None, true, &lang()).into_string();
+        let thumb = element(&out, "<a class=\"em-thumb\"", "a");
+        assert!(
+            thumb.contains(&format!(
+                "data-on:error=\"{}\" data-init=\"{}\"",
+                esc("el.closest('.em-thumb').classList.add('is-failed')"),
+                esc("el.complete && !el.naturalWidth && el.closest('.em-thumb').classList.add('is-failed')")
+            )),
+            "got: {thumb}"
         );
         assert!(
-            out.contains("couldn't load"),
-            "the quiet error line must carry the translated chrome string, got: {out}"
+            thumb.contains("<span class=\"em-thumb__none\" aria-hidden=\"true\">No image</span>"),
+            "got: {thumb}"
         );
+        assert!(thumb.contains("aria-label="), "the link keeps its name, got: {thumb}");
     }
 
     // ── render_viewer_canvas drawers ───────────
@@ -2789,6 +2959,7 @@ mod tests {
         insta::assert_snapshot!(out);
     }
 
+    /// `viewer-error.spec.ts` serves this snapshot; a rename breaks it.
     #[test]
     fn snapshot_render_media_viewer_sequence_en() {
         let items = sequence_items();

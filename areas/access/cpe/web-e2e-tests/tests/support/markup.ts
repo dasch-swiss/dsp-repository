@@ -20,24 +20,42 @@ const SNAPSHOTS = path.resolve(
 
 /**
  * The article of `cpe-components`' insta snapshot `snapshot_compound_viewer_<name>`, without the
- * YAML header insta writes above it. The snapshot tests in `compound_viewer.rs` that a spec
- * serves say so in their doc comment; a renamed one fails here.
+ * YAML header insta writes above it. The snapshot tests that a spec serves say so in their doc
+ * comment; a renamed one fails here.
  */
 export function compoundViewerSnapshot(name: string): string {
+  return snapshotBody(
+    "compound_viewer",
+    `compound_viewer_${name}`,
+    /^<article class="compound-viewer[^"]*page"/,
+  );
+}
+
+/**
+ * The record viewer's column of `cpe-components`' insta snapshot `snapshot_render_media_viewer_<name>`
+ * (`media.rs`), without the YAML header; the same rule as above.
+ */
+export function mediaViewerSnapshot(name: string): string {
+  return snapshotBody(
+    "media",
+    `render_media_viewer_${name}`,
+    /^<div id="record-figure"[^>]*class="rv-col page"/,
+  );
+}
+
+function snapshotBody(module: string, test: string, root: RegExp): string {
   const file = path.join(
     SNAPSHOTS,
-    `cpe_components__component__compound_viewer__tests__snapshot_compound_viewer_${name}.snap`,
+    `cpe_components__component__${module}__tests__snapshot_${test}.snap`,
   );
   expect(
     fs.existsSync(file),
-    `snapshot_compound_viewer_${name} is rendered by compound_viewer.rs's tests`,
+    `snapshot_${test} is rendered by ${module}.rs's tests`,
   ).toBe(true);
   const body = fs
     .readFileSync(file, "utf8")
     .replace(/^---\n[\s\S]*?\n---\n/, "")
     .trimEnd();
-  expect(body, `${name} holds the viewer's article`).toMatch(
-    /^<article class="compound-viewer[^"]*page"/,
-  );
+  expect(body, `${test} holds the component's root`).toMatch(root);
   return body;
 }

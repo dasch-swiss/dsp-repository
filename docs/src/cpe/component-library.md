@@ -94,17 +94,23 @@ interactions. The rule for JavaScript in the Rust code:
   the `pages` layout and the chapter in the `contents` layout while focus is in the reader, by clicking its
   `a[rel=prev]` or `a[rel=next]`; the `contents` chapter head repeats the steps in a compact `.pg--head` without
   `rel`, so each article keeps one of each. The pagers' step links carry `aria-keyshortcuts`, and a keycap beside each arrow
-  (`.pg__key`, `aria-hidden`) shows only while the reader holds focus, on a fine pointer. Its header lists the
+  (`.pg__key`, `aria-hidden`) shows only while the reader holds focus, on a fine pointer, and not while the image
+  viewer or the page picker holds it, which keep the arrows. The viewer's error state
+  uses three: `cpe.viewerErrorStatus` reads the HTTP status, a number or `0`, from the image viewer's `viewer-error`
+  event; `cpe.viewerFailedStatus` reads it, at hydration, from the marks the image viewer leaves on its element when
+  it failed before DataStar listened (`-1` when it has not failed); and `cpe.viewerRetry`, Try again on the stage
+  message, moves focus to the canvas and reopens the image. Its header lists the
   classes and attributes it reads, which the Rust markup writes; `cpe_js_header_selectors_occur_in_a_reader_page` in
   `cpe-web` holds the list to a rendered reader page. `document_head` loads it with `defer` before
   DataStar's module script, so `window.cpe` exists when a `data-init` runs. Biome lints it (`just lint-e2e`).
 - **The listed exceptions stay inline**, short behaviour DataStar cannot express: the clipboard copy
   (`breadcrumb.rs`, `data_links.rs`), Escape, outside-click and focus-out on disclosures (`dom.rs`), clearing the
-  search field (`search_bar.rs`, `facet_panel.rs`), the header menu and the crop-error marks (`web/src/page.rs`,
-  `dom.rs`, `showcase.rs`), and the order control (`resource_list.rs`).
+  search field (`search_bar.rs`, `facet_panel.rs`), the header menu, the crop-error marks and the record viewer's
+  thumbnail-error marks (`web/src/page.rs`, `dom.rs`, `showcase.rs`, `media.rs`), and the order control
+  (`resource_list.rs`).
 
-Two places do not follow the rule yet: the viewer controls in `media.rs` call into the image viewer from their
-attributes, and `cpe-server`'s `router.rs` sends an `ExecuteScript` with the compound viewer's fragment, which waits
+Two places do not follow the rule yet: the viewer's bar and rail controls in `media.rs` call into the image viewer
+from their attributes (its error state goes through `cpe.js`, above), and `cpe-server`'s `router.rs` sends an `ExecuteScript` with the compound viewer's fragment, which waits
 for #582.
 
 Rendered Markdown, and nothing else, reaches the markup through `PreEscaped`. The number of call sites per file is pinned by

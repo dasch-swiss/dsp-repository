@@ -115,7 +115,7 @@ repository. The decision, phrased so a violation is describable in code:
 - **"Not ready" is kept apart from "not there".** A project that has data on this deployment and fails is
   not ready, and answers 503 as above. A project with no Ready token on this deployment is not there: every
   path under its prefix answers CPE's 404, exactly as a path that names no project, with
-  `Cache-Control: no-store` like every 404 of CPE's not-found, since a 503 would tell a
+  `Cache-Control: no-store` like every 404 of CPE, since a 503 would tell a
   visitor that a project not released on this deployment exists (*Unknown project* and *Released*,
   `areas/access/CONTEXT.md`). A broken token, a token naming a missing generation, and a location that is
   missing or holds no project at all are failures, not an unknown project: with `sync`'s

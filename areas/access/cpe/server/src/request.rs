@@ -1,12 +1,13 @@
 //! What CPE reads from a request before a project handles it: the language
 //! and appearance preferences, the query-string and cookie readers, and the
-//! public origin that absolute links are built from.
+//! public origin that absolute links are built from; and the layers that set
+//! a header on its answers.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use axum::extract::{MatchedPath, Request, State};
-use axum::http::{HeaderMap, HeaderName, HeaderValue};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::Response;
 
@@ -129,6 +130,22 @@ pub(crate) async fn robots_for_hidden_projects(
     let mut response = next.run(req).await;
     if hidden {
         response.headers_mut().insert(X_ROBOTS_TAG, NOINDEX);
+    }
+    response
+}
+
+/// Sets `Cache-Control: no-store` on a 404 that carries no `Cache-Control`, so
+/// a cache does not keep it past the next activation, which may serve the
+/// path. Every other answer, and a 404 that sets its own `Cache-Control`, is
+/// left as it is. For `axum::middleware::map_response`, over the whole
+/// activated router: a 404 site that sets no header is covered without
+/// knowing of this layer.
+pub(crate) async fn no_store_on_not_found(mut response: Response) -> Response {
+    if response.status() == StatusCode::NOT_FOUND {
+        response
+            .headers_mut()
+            .entry(header::CACHE_CONTROL)
+            .or_insert(HeaderValue::from_static("no-store"));
     }
     response
 }
@@ -797,5 +814,52 @@ mod tests {
             assert_eq!(cfg.resolve(&headers), "https://preview.example.test", "{unset:?}");
             assert_eq!(cfg.resolve(&HeaderMap::new()), "http://localhost:80", "{unset:?}");
         }
+    }
+
+    // ── no_store_on_not_found ──
+
+    async fn cache_control_after_layer(status: StatusCode, sent: Option<&'static str>) -> Option<String> {
+        let mut response = Response::new(axum::body::Body::empty());
+        *response.status_mut() = status;
+        if let Some(sent) = sent {
+            response
+                .headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static(sent));
+        }
+        let response = no_store_on_not_found(response).await;
+        assert_eq!(response.status(), status);
+        response
+            .headers()
+            .get(header::CACHE_CONTROL)
+            .map(|value| value.to_str().expect("an ASCII header").to_owned())
+    }
+
+    #[tokio::test]
+    async fn a_404_without_cache_control_gets_no_store() {
+        assert_eq!(
+            cache_control_after_layer(StatusCode::NOT_FOUND, None).await.as_deref(),
+            Some("no-store")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_404_that_sets_cache_control_keeps_it() {
+        assert_eq!(
+            cache_control_after_layer(StatusCode::NOT_FOUND, Some("max-age=60"))
+                .await
+                .as_deref(),
+            Some("max-age=60")
+        );
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_is_not_a_404_is_untouched() {
+        for status in [StatusCode::OK, StatusCode::SERVICE_UNAVAILABLE, StatusCode::GONE] {
+            assert_eq!(cache_control_after_layer(status, None).await, None, "{status}");
+        }
+        assert_eq!(
+            cache_control_after_layer(StatusCode::OK, Some("no-cache")).await.as_deref(),
+            Some("no-cache")
+        );
     }
 }

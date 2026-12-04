@@ -134,7 +134,10 @@ query and cookies (`request.rs`); `Project::page_data` reads what the page's com
 the store's lock, on the request's thread; and `page::render_page` renders the document from `cpe-components`'
 functions. Every URL in it is built by `cpe_core::url` from the base. Each response carries the route's template
 as `MatchedRoute` in its extensions, from which `access-server` names the request's span, and a Hidden project's
-responses carry `X-Robots-Tag` (`request::robots_for_hidden_projects`).
+responses carry `X-Robots-Tag` (`request::robots_for_hidden_projects`). Every 404 of the activated router, from
+the fallback, a page, a fragment endpoint or a file route, carries `Cache-Control: no-store` unless it sets its
+own: one layer over the whole router adds it (`request::no_store_on_not_found`), so a cache does not keep a 404
+that the next activation may answer.
 
 ## Decisions
 

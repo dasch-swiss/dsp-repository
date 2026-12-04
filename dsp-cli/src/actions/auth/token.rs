@@ -143,8 +143,12 @@ mod tests {
     /// Produce a minimal JWT with the given JSON payload.
     /// The secret is arbitrary — `extract_exp` disables signature validation.
     fn make_jwt(payload: &serde_json::Value) -> String {
-        encode(&Header::new(Algorithm::HS256), payload, &EncodingKey::from_secret(b"unused"))
-            .expect("test JWT encoding should not fail")
+        encode(
+            &Header::new(Algorithm::HS256),
+            payload,
+            &EncodingKey::from_secret(b"unused").unwrap(),
+        )
+        .expect("test JWT encoding should not fail")
     }
 
     fn make_jwt_with_exp(exp_ts: i64) -> String {

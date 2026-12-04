@@ -1111,7 +1111,7 @@ fn corrupt_cache_does_not_leak_token_bytes_at_default_verbosity() {
     let env_token = jsonwebtoken::encode(
         &jsonwebtoken::Header::default(),
         &serde_json::json!({ "exp": 4_102_444_800_i64 }), // 2100-01-01
-        &jsonwebtoken::EncodingKey::from_secret(b"unused"),
+        &jsonwebtoken::EncodingKey::from_secret(b"unused").unwrap(),
     )
     .unwrap();
 

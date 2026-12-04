@@ -57,8 +57,8 @@ rpassword = "7"
 # Timestamps for token acquired_at / expires_at in the auth cache; serde+clock features for serialisation and Utc::now().
 chrono = { version = "0.4", default-features = false, features = ["serde", "clock"] }
 # JWT decoding to extract the exp claim from login response tokens (signature validation disabled — token is freshly issued by the server we just authenticated to).
-# v10 no longer bundles a crypto backend: exactly one of `rust_crypto`/`aws_lc_rs` must be chosen. `rust_crypto` is pure Rust (no C toolchain — consistent with the rustls choice above). The production path (`insecure_decode`) never touches it; the tests' `encode` helper does.
-jsonwebtoken = { version = "10", features = ["rust_crypto"] }
+# No crypto backend is bundled (since v10): exactly one of `rust_crypto`/`aws_lc_rs` must be chosen. `rust_crypto` is pure Rust (no C toolchain — consistent with the rustls choice above). The production path (`insecure_decode`) never touches it; the tests' `encode` helper does.
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 # Compares the built-in CARGO_PKG_VERSION to the fetched latest version from crates.io (update check, dsp-cli/ADR-0015).
 semver = "1"
 

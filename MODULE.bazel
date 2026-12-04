@@ -207,9 +207,10 @@ crate.spec(package = "futures", version = "0.3")
 crate.spec(package = "futures-util", version = "0.3")
 crate.spec(package = "icondata", version = "0.7")
 
-# dsp-cli decodes the exp claim of a freshly issued token. v10 bundles no crypto backend:
-# `rust_crypto` is pure Rust; the other backend, `aws_lc_rs`, would bring `aws-lc-sys`.
-crate.spec(package = "jsonwebtoken", version = "10", features = ["rust_crypto"])
+# dsp-cli decodes the exp claim of a freshly issued token; vre-bridge-client signs EdDSA service
+# tokens. No crypto backend is bundled: `rust_crypto` is pure Rust; the other backend,
+# `aws_lc_rs`, would bring `aws-lc-sys`.
+crate.spec(package = "jsonwebtoken", version = "12", features = ["rust_crypto"])
 
 # cpe-core's configuration language. `span` is required: diagnostics carry source positions. Held
 # at 6.5: kdl 6.6 and later turn `serde` on by default.

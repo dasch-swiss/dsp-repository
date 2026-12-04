@@ -124,7 +124,7 @@ mod tests {
 
     #[test]
     fn unit_token_strips_unsafe_chars() {
-        // AC-11: punctuation, spaces, non-ASCII all collapse to `-`.
+        // Punctuation, spaces, non-ASCII all collapse to `-`.
         assert_eq!(normalise_milestone_unit_token("a.b").as_deref(), Some("a-b"));
         assert_eq!(normalise_milestone_unit_token("Kap. 1").as_deref(), Some("kap-1"));
         assert_eq!(normalise_milestone_unit_token("a/b/c").as_deref(), Some("a-b-c"));

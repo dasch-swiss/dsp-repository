@@ -1,5 +1,5 @@
 //! Result-set membership and entity labels. The semantics are in
-//! `docs/architecture/search-index.md` ("Results").
+//! `docs/src/datei/search-index.md` ("Results").
 //!
 //! Reading occurrences reads row text: keep it to the rows an entity
 //! boundary splits (`Placed::split`).

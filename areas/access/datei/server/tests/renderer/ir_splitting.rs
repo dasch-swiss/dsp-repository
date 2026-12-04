@@ -115,7 +115,7 @@ fn fresh_db() -> (NamedTempFile, PathBuf, IrDb) {
 }
 
 // ---------------------------------------------------------------------
-// Phase F additions — HTML output assertions per plan §9 row 10
+// HTML output assertions
 // ---------------------------------------------------------------------
 
 #[test]

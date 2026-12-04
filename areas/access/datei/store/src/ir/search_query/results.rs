@@ -1,7 +1,7 @@
 //! The results of a search: per searched view, in the project's view
 //! order, its listings: the view's configured result sets, or, in a view
 //! without one, its units; each plain or grouped by a dimension. See
-//! `docs/architecture/search-index.md` ("Results", "Listings and groups").
+//! `docs/src/datei/search-index.md` ("Results", "Listings and groups").
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::num::NonZeroU32;
@@ -296,10 +296,10 @@ pub struct UnitRoute {
 /// resolved for the entries shown only; a listing without entries is left
 /// out. `listing` shows the overview or one listing on its own (see
 /// [`Listing`],
-/// `docs/architecture/search-index.md`, "Paging").
+/// `docs/src/datei/search-index.md`, "Paging").
 ///
 /// A listing whose grouping dimension is among `values` is grouped by it
-/// (`docs/architecture/search-index.md`, "Listings and groups"); `values`
+/// (`docs/src/datei/search-index.md`, "Listings and groups"); `values`
 /// holds the dimensions' values in the searched views, loaded for the
 /// request.
 ///

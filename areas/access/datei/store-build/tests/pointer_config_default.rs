@@ -1,13 +1,10 @@
-//! Phase 2 acceptance gate — page-setup slot model
-//! (`docs/specs/2026-07-13-page-setup-slot-model-plan.md`).
-//!
-//! The IR default `PointerConfig` was narrowed from `None` to
+//! The IR default `PointerConfig` is
 //! `PositiveList { attributes: [target, ref, from, to], elements: None }`.
 //! The four attributes are exactly the ones the slot model's
 //! `filter_refs_*` flags rely on; nothing else needs to be captured
 //! at load time.
 //!
-//! This test asserts the end-to-end effect of that change: load
+//! This test asserts the end-to-end effect of that default: load
 //! under the default config over a canonical fixture with pointer-
 //! bearing attributes from BOTH the narrowed set (target/ref/from/to)
 //! and the wider `data.pointer` set (corresp/hand) produces

@@ -6,8 +6,8 @@
 //! `idx_nodes_source_doc_order` as a range scan on `doc_order`, and
 //! because the probe is correlated it re-walks that range for every
 //! candidate row: on a ~1M-node corpus the query stops returning
-//! (measured >600s, versus 0.7s with the hint). The whole configurator
-//! blocks, since the handler holds the connection.
+//! (measured >600s, versus 0.7s with the hint), and the caller holding
+//! the connection blocks with it.
 //!
 //! Read from source: the `INDEXED BY` is the fix, and a planner that
 //! silently stops honouring it is what this pins.

@@ -1,6 +1,6 @@
 //! Snippets: plain text around the places of a displayed entry, built from
 //! each place's own search string, with its source characters marked. See
-//! `docs/architecture/search-index.md` ("Snippets").
+//! `docs/src/datei/search-index.md` ("Snippets").
 //!
 //! Reads row text and the IR around each place: only for the entries a
 //! listing shows.
@@ -64,7 +64,7 @@ pub struct Mark {
 }
 
 /// The unit an entry's link opens, with the hit requested there. See
-/// `docs/architecture/search-index.md` ("Snippets", "Link target").
+/// `docs/src/datei/search-index.md` ("Snippets", "Link target").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkTarget {
     pub occurrence: OccurrenceId,
@@ -392,7 +392,7 @@ impl<'c> Snippets<'c> {
 
     /// The snippet of an entry whose rows are `matched`, its readings and
     /// its link target, of the occurrences `scope` keeps.
-    /// Which places it shows and how: `docs/architecture/search-index.md`
+    /// Which places it shows and how: `docs/src/datei/search-index.md`
     /// ("Snippets"). `line_break` is shown at a non-joining line break.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn snippet_entry(

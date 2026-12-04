@@ -1,12 +1,11 @@
-//! Viewer-extraction REQ-3.2 / REQ-3.3 — cross-handle render equivalence.
+//! Cross-handle render equivalence.
 //!
-//! The whole point of the viewer extraction: the configurator (which
-//! holds a writable [`IrDb`]) and the read-only `tei-serve` presenter
+//! The Configurator (dsp-incubator, which holds a writable [`IrDb`]) and the read-only presenter
 //! (which holds a [`ReadModel`]) must render **byte-identical chunk-body
 //! HTML** from the same persisted rows, because they call the one
 //! shared render function over a borrowed `&rusqlite::Connection`.
 //!
-//! REQ-3.3a — WAL fixture ordering. A `ReadModel` pool connection
+//! WAL fixture ordering. A `ReadModel` pool connection
 //! opened *before* the writer commits would not observe the writes
 //! (SQLite WAL visibility). So the fixture is strict:
 //!
@@ -44,7 +43,7 @@ const FIXTURE: &str = r#"<TEI xmlns="http://www.tei-c.org/ns/1.0">
 /// Seed a project IR DB at `assets/{slug}/.tei-ir.sqlite`, load the
 /// fixture, build the route map, and return `(temp_dir, db_path,
 /// view_id)`. The writer is left OPEN so the caller can render through
-/// it before closing (step 2 → step 3 of the REQ-3.3a ordering).
+/// it before closing (step 2 → step 3 of the WAL fixture ordering).
 fn seed() -> (TempDir, std::path::PathBuf, IrDb, datei_store_build::ir::types::ViewId) {
     let assets = TempDir::new().expect("tempdir");
     let project_dir = assets.path().join("proj");
@@ -76,12 +75,12 @@ fn seed() -> (TempDir, std::path::PathBuf, IrDb, datei_store_build::ir::types::V
 async fn irdb_and_readonlydb_render_byte_identical_chunk_body() {
     let (_assets, db_path, db, view) = seed();
 
-    // (2) Render via the writable admin handle (the configurator path,
+    // (2) Render via the writable admin handle (the Configurator path,
     // through the IrDb `&self` render wrapper).
     let admin_html = db.render_html_for_chunk(view, 0).expect("render chunk 0 via IrDb");
 
     // (3) Commit + WAL checkpoint + drop the writer BEFORE opening the
-    // read-only pool (REQ-3.3a). Without this ordering a ReadModel
+    // read-only pool. Without this ordering a ReadModel
     // connection could miss the writes.
     db.close().expect("close writer");
 
@@ -94,7 +93,7 @@ async fn irdb_and_readonlydb_render_byte_identical_chunk_body() {
         .await
         .expect("render chunk 0 via ReadModel");
 
-    // (5) Byte-identical (REQ-3.2). Not just "structurally equal" —
+    // (5) Byte-identical. Not just "structurally equal" —
     // the exact same String.
     assert_eq!(
         admin_html, serve_html,

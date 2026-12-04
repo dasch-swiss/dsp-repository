@@ -2,11 +2,7 @@
 //! cross-attribute predicate-vs-predicate pair on the same element
 //! (no `:not()` guard, no cross-attribute-conflict comment).
 //!
-//! Per the PRD's worked example
-//! (`docs/specs/2026-06-30-odd-css-priority-translation-PRD.md`
-//! lines 451-490) and the dedup plan
-//! (`docs/specs/2026-06-30-minimal-css-dedup-plan.md` §"Problem B"),
-//! cross-attribute pairs are intentionally NOT guarded — the analyser
+//! Cross-attribute pairs are intentionally NOT guarded — the analyser
 //! emits both rules plain and the CSS cascade resolves any actual
 //! overlap. This trades strict first-match-wins for minimal,
 //! readable preset CSS.

@@ -1,8 +1,5 @@
-//! Phase 4 acceptance — a 1×1 grid with one slot bound to `<body>`
+//! A 1×1 grid with one slot bound to `<body>`
 //! renders that subtree inside the grid container.
-//!
-//! `docs/specs/2026-07-13-page-setup-slot-model-plan.md` §Phase 4
-//! acceptance line 286.
 //!
 //! Structural checks — the cell's HTML fragment carries the picked
 //! subtree wrapped by `<div class="datei-grid">` and
@@ -142,7 +139,7 @@ fn tei_grid_main_is_only_on_the_outer_wrapper_never_on_inner_elements() {
 
 #[test]
 fn cell_carries_inline_grid_row_and_grid_column_style() {
-    // Phase 3 acceptance (plan lines 499–504): a bound cell's HTML
+    // A bound cell's HTML
     // contains `style="grid-row: {n}; grid-column: {c} / span {s}"`
     // with 1-based line numbers derived from the item's IR fields.
     //

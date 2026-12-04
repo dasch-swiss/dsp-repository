@@ -1,11 +1,11 @@
-//! REQ-7.1 IR round-trip: `view_files` join table accessor.
+//! IR round-trip: `view_files` join table accessor.
 //!
 //! Exercises the public surface of `src/ir/view_files.rs`:
 //!
 //! - `bind_file` — upsert a `(view_id, source_file_id, kind)` row.
 //! - `unbind_file` — idempotent delete of a single binding.
 //! - `list_bindings` — read every binding for a view, sorted.
-//! - `assert_unbound` — REQ-5.5 cascade-check helper.
+//! - `assert_unbound` — cascade-check helper.
 //! - `view_ids_bound_to_filename` — used by file-upload / file-delete hooks to invalidate
 //!   downstream view caches.
 //!

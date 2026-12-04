@@ -1,4 +1,4 @@
-//! Reference links; the render contract is in `docs/architecture/viewer.md`.
+//! Reference links; the render contract is in `docs/src/datei/viewer.md`.
 //!
 //! Invariants: one node is one reference wherever it renders, and a page
 //! holds an entry when its element opens in a footnote slot's cell, hidden

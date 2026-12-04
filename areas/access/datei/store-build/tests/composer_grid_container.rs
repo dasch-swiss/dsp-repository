@@ -1,4 +1,4 @@
-//! Phase 3 acceptance — the composer emits a single container CSS
+//! The composer emits a single container CSS
 //! block for views with a `page_setup_grids` row, and omits it
 //! otherwise. Per v19 the block is invariant to row/item counts:
 //!
@@ -8,9 +8,6 @@
 //!     grid-template-columns: repeat(12, 1fr);
 //! }
 //! ```
-//!
-//! Reference: `docs/specs/2026-07-16-refactor-page-setup-gui-redesign-plan.md`
-//! §Phase 3 acceptance (lines 482–506).
 
 use datei_store_build::css_writer::compose_grid_container_css;
 use datei_store_build::ir::page_setup::InsertPosition;

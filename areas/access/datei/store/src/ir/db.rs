@@ -249,7 +249,7 @@ impl IrDb {
     /// read from `project_meta.adopted_fonts_json`.
     ///
     /// The render path splices one `<link>` per family into the `<head>` of
-    /// the configurator preview and of the presenter's reading pages
+    /// the Configurator preview and of the presenter's reading pages
     /// (`render_font_head`). Fonts are
     /// progressive enhancement, so an absent row defaults to the empty
     /// list. Stored as a JSON `Vec<String>` (same shape as the other
@@ -388,7 +388,7 @@ impl IrDb {
     /// This flag gates ONLY the Publisher-specific level implementation.
     /// The `datei-behaviour-{name}` marker is TEI P5 spec metadata and is
     /// **always** stamped regardless of this flag — that is a hard,
-    /// non-negotiable rule (see `docs/architecture/publisher-extractor.md`).
+    /// non-negotiable rule.
     ///
     /// **Defaults to `true`** when the row is absent, so projects loaded
     /// before this flag existed keep their previous behaviour without a
@@ -441,8 +441,8 @@ impl IrDb {
     ///
     /// The GUI affordance gates read this with `unwrap_or(false)` — a
     /// read error there falls *open* (affordance shown) on purpose: the
-    /// button is decoration, and `reset_variant_handler` /
-    /// `reseed_styles_handler` re-check and refuse inside their
+    /// button is decoration, and the Configurator's (dsp-incubator) reset
+    /// and reseed saves re-check and refuse inside their
     /// transaction, so enforcement never depends on this read succeeding.
     pub fn is_restored(&self) -> Result<bool, IrError> {
         Self::is_restored_in_conn(&self.conn)
@@ -596,8 +596,7 @@ impl IrDb {
     }
 
     /// Public passthrough to
-    /// [`view_edited_styles::list_for_element`]. Used by
-    /// `get_element_styles_handler` to render the per-element variant
+    /// [`view_edited_styles::list_for_element`]: the per-element variant
     /// card list.
     pub fn list_edited_styles_for_element(
         &self,
@@ -774,9 +773,8 @@ impl IrDb {
     /// Public passthrough to
     /// [`view_config::list_granularities_for_view`]. Returns the
     /// per-file granularity map (one entry per source file that has
-    /// `split_config.*` rows), in one SQL round trip. Used by
-    /// `view_config_handler` in place of a `resolve_granularity`
-    /// loop over N bound TEI files. Files absent from the map use
+    /// `split_config.*` rows), in one SQL round trip, in place of a
+    /// `resolve_granularity` loop over N bound TEI files. Files absent from the map use
     /// [`crate::config::GranularityConfig::default`].
     pub fn list_granularities_for_view(
         &self,
@@ -789,7 +787,7 @@ impl IrDb {
     /// [`view_edited_styles::element_summary_for_view`]. Returns one
     /// `(element, variant_count, display_hidden)` tuple per element
     /// that has at least one variant card in the view, in a single
-    /// SQL round trip. Used by `view_config_handler` in place of a
+    /// SQL round trip, in place of a
     /// `list_edited_styles_for_element` + `element_is_hidden` pair
     /// per element.
     pub fn element_summary_for_view(&self, view_id: ViewId) -> Result<Vec<(String, usize, bool)>, IrError> {
@@ -799,8 +797,7 @@ impl IrDb {
     /// Public passthrough to
     /// [`query::list_milestone_attrs_for_view`]. Returns the sorted
     /// union of attribute names observed on any milestone element in
-    /// the view's bound TEI files, in one batched query pair. Used
-    /// by `view_config_handler` in place of a
+    /// the view's bound TEI files, in one batched query pair, in place of a
     /// `list_attributes_for_element_in_view` loop over M milestone
     /// element names.
     pub fn list_milestone_attrs_for_view(&self, view_id: ViewId) -> Result<Vec<String>, IrError> {
@@ -1154,8 +1151,7 @@ pub fn lookup_source_file_id_by_path(conn: &Connection, original_path: &str) -> 
 /// Defense-in-depth: look up a source file by its
 /// `original_path` and return both the id and the stored category.
 ///
-/// Callers binding files to a view (e.g.
-/// `update_view_files_handler`) must verify that the requested
+/// Callers binding files to a view must verify that the requested
 /// `ViewFileKind` matches the stored category before issuing the
 /// bind. The UI already filters by category, but a hand-crafted
 /// payload could otherwise sneak a CSS file into the TEI slot.

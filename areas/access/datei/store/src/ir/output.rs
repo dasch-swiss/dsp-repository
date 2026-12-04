@@ -10,7 +10,7 @@
 //! views/{view_slug}/css/{layer}   — layer ∈ {default, dasch, extracted, processed}
 //! ```
 //!
-//! The "served" CSS — what `view_css_handler` returns — is always the
+//! The "served" CSS — what a view's stylesheet route serves — is always the
 //! `processed` layer. The other three are kept so the lifecycle hook can
 //! recompose the processed layer cheaply when only one input changed.
 //!

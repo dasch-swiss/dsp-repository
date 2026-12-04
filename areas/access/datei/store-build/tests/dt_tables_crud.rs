@@ -1,7 +1,7 @@
 //! DaTEI Table definition storage (`src/ir/dt_tables.rs`) and the slot
 //! kind/table binding (`page_setup::set_slot_kind`).
 //!
-//! Covers the Phase-1 storage invariants of the DaTEI Table plan:
+//! Covers the storage invariants:
 //! - a saved definition reads back identically ("wire = storage");
 //! - name/class-token uniqueness is enforced for tables (per view) and rows (per table);
 //! - deleting a table cascades its rows/cells away and SET-NULLs any slot binding (the slot

@@ -8,7 +8,7 @@
 //!   that exists now" (a snapshot would stop tracking).
 //! - **None** — no files. The table matches nothing. This is the default a fresh table carries, so
 //!   an operator picks a source rather than a corpus-scale "all" being assumed (see
-//!   `docs/architecture/corpus-shape.md`).
+//!   `docs/src/datei/corpus-shape.md`).
 //! - **Ids** — an explicit subset of `source_file_id`s.
 //!
 //! # Storage
@@ -21,7 +21,7 @@
 //! - `{"kind":"all"}` → `All`
 //! - `{"kind":"ids","ids":[1,2,3]}` → `Ids`
 //!
-//! Config-document (backup/restore) uses a *different* representation
+//! The configuration document uses a *different* representation
 //! keyed on `original_path` (see `config_doc`), so this type is converted
 //! explicitly at each boundary rather than deriving `Serialize` onto the
 //! column.

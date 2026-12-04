@@ -1,5 +1,4 @@
-//! Test #15 from plan §9 — Phase H gate: no XML at render time
-//! (REQ-1.3).
+//! No XML at render time: rendering reads the IR, never the source files.
 //!
 //! Two-layer enforcement:
 //!
@@ -11,7 +10,7 @@
 //! - **(b) Run-time check** — load a fixture into the IrDb, then **delete the source XML file from
 //!   disk**, then render via `render_range` + `render_events_to_html`. If render succeeds, the IR
 //!   layer demonstrably has no dependency on the source XML at render time. This is the strong
-//!   guarantee per the plan §13 note on test #15 strength.
+//!   guarantee.
 //!
 //! `register_source_file` records `(original_path, storage_path)` as
 //! strings only; nothing in the IR API reads bytes from `storage_path`
@@ -51,8 +50,7 @@ const FIXTURE: &str = r#"<TEI xmlns="http://www.tei-c.org/ns/1.0">
 
 #[test]
 fn render_succeeds_after_source_xml_file_is_deleted_from_disk() {
-    // (b) Run-time check — strong guarantee per plan §9 test #15(b)
-    // and §13 note on test #15 strength.
+    // (b) Run-time check — the strong guarantee.
     //
     // 1. Write the fixture to a real file on disk under a TempDir.
     // 2. Open an IrDb in a separate tempfile.

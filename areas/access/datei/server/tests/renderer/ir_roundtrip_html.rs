@@ -1,13 +1,12 @@
-//! Test #2b from plan §9 — Phase F HTML round-trip gate.
+//! HTML round-trip gate.
 //!
 //! Render every chunk via `render_range`; concatenate the events;
 //! `insta::assert_snapshot!` on the resulting HTML; assert each
 //! element appears as `tei-{name}` and each attribute as
 //! `data-{name}`.
 //!
-//! Uses the same 30-line fixture as `ir_roundtrip_rows.rs` (#2a) so a
-//! single source produces both Phase C row-shape evidence and Phase F
-//! HTML evidence.
+//! Uses the same 30-line fixture as `ir_roundtrip_rows.rs`, so a
+//! single source produces both row-shape and HTML evidence.
 
 use datei_store_build::ir::writes::*;
 use datei_store_build::ir::IrDb;
@@ -76,8 +75,8 @@ fn render_full_file_via_per_file_chunk_emits_tei_and_data_attrs() {
         insta::assert_snapshot!(html);
     });
 
-    // Spot assertions on the tei-* and data-* contracts (REQ from the
-    // project CLAUDE.md "Design Rules" §1, §2, §5):
+    // Spot assertions on the tei-* and data-* contracts
+    // (`docs/src/datei/architecture.md`, *Understand the DOM*):
     // - every TEI element renders as a tei-* tag
     assert!(html.contains("<tei-tei"), "TEI root → tei-tei");
     assert!(html.contains("<tei-teiheader"), "teiHeader lower-cased");

@@ -1,4 +1,4 @@
-//! Render-time milestone propagation (–§4).
+//! Render-time milestone propagation (`docs/src/datei/milestones.md`).
 //!
 //! For each milestone *kind* configured to propagate, this pass stamps
 //! `data-ms-{kind}-{attr}` attributes onto every element following a
@@ -231,7 +231,7 @@ impl KindSetup {
         source_file_id: crate::ir::types::SourceFileId,
     ) -> Result<Self, IrError> {
         // The milestone kind this file is split on is already contained by
-        // the chunk boundary — suppress its propagation (REQ-U5).
+        // the chunk boundary — suppress its propagation.
         let split_element = view_config::resolve_granularity(conn, view_id, source_file_id)?
             .split_element
             .map(|e| e.to_lowercase());

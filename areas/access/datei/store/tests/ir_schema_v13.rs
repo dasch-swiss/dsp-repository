@@ -1,11 +1,8 @@
-//! Schema regression — combines the Phase 3 v13 acceptance (ODD-to-CSS
-//! priority-preserving translation:
-//! `docs/specs/2026-06-30-feat-odd-to-css-priority-preserving-translation-plan.md`)
-//! with the v14 bump from the three-layer CSS separation refactor
-//! (`docs/architecture/css-layers.md`, plan
-//! `docs/specs/2026-06-30-extracted-vs-user-css-separation-plan.md`).
+//! Schema regression for the marker-class side table
+//! (`docs/src/datei/architecture.md`, *Marker classes*) and the CSS layer
+//! tables (`areas/access/datei/CONTEXT.md`, *Extracted, Edited and Applied CSS*).
 //!
-//! Verifies five things, each one row of the schema acceptance contract:
+//! Verifies five things:
 //!
 //! 1. `node_marker_classes` exists with the expected columns and PK (introduced in v13).
 //! 2. `node_marker_classes` carries no secondary index — its `WITHOUT ROWID` primary key serves the
@@ -125,8 +122,8 @@ fn node_marker_classes_has_no_redundant_secondary_index() {
 
 /// (3) Inserting a node + a marker row, then deleting the node, must
 /// cascade and clear the marker row. This also exercises the
-/// FK-enforcement prerequisite (`PRAGMA foreign_keys = ON`) that DD-1
-/// depends on.
+/// FK-enforcement prerequisite (`PRAGMA foreign_keys = ON`) the
+/// cascade depends on.
 #[test]
 fn delete_cascades_from_nodes_to_node_marker_classes() {
     let (conn, _tmp) = fresh_db();
@@ -172,7 +169,7 @@ fn delete_cascades_from_nodes_to_node_marker_classes() {
 /// column was deleted because the user copy in `view_edited_styles`
 /// is conceptually unified — there is no "user" vs "preset_marker"
 /// distinction at the storage layer. Everything in the table is the
-/// user's editable copy. See `docs/architecture/css-layers.md`.
+/// user's editable copy. See `areas/access/datei/CONTEXT.md` (*Extracted, Edited and Applied CSS*).
 #[test]
 fn view_edited_styles_has_no_origin_column() {
     let (conn, _tmp) = fresh_db();

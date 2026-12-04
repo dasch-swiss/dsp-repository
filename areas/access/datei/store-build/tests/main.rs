@@ -1,4 +1,4 @@
-//! `datei-store-build`'s integration tests: one test binary, as the incubator builds them.
+//! `datei-store-build`'s integration tests: one test binary.
 
 mod apply_config_dropped_artefacts;
 mod axis_equiv;

@@ -1,11 +1,11 @@
-//! The worked example, end to end (PRD §8 items 1, 9, 10).
+//! The worked example, end to end.
 //!
 //! Every other DaTEI Table test isolates one mechanism. This one walks
 //! the scenario the feature was specified around, in one table, through
 //! the whole stack: load → configuration → render, then the same
 //! chunk through the read-only presenter handle.
 //!
-//! The three rows are the PRD's:
+//! The three rows:
 //!
 //! | row | element | narrows | paints |
 //! |---|---|---|---|
@@ -171,7 +171,7 @@ fn row_sequence(html: &str, marked_verse: &str) -> Vec<String> {
         .collect()
 }
 
-/// PRD §8 item 1: page-break labels between verses, every verse
+/// Page-break labels between verses, every verse
 /// painted, a divider after each `.30` verse — in that order.
 #[test]
 fn the_worked_example_paints_labels_verses_and_dividers_in_order() {
@@ -222,7 +222,7 @@ fn the_worked_example_paints_labels_verses_and_dividers_in_order() {
     );
 }
 
-/// PRD §8 item 9: one Text slot and one Table slot in one grid, both
+/// One Text slot and one Table slot in one grid, both
 /// rendering against the same `chunk=N`.
 #[test]
 fn a_mixed_grid_renders_both_slot_kinds_for_one_chunk() {
@@ -273,8 +273,8 @@ fn a_mixed_grid_renders_both_slot_kinds_for_one_chunk() {
     assert_eq!(html.matches("datei-grid-cell-r").count(), 2, "{html}");
 }
 
-/// PRD §8 item 10: the presenter renders the scenario byte-identically
-/// to the configurator, because both drive the one `&Connection` seam.
+/// The presenter renders the scenario byte-identically to the
+/// Configurator (dsp-incubator), because both drive the one `&Connection` seam.
 #[tokio::test]
 async fn the_presenter_renders_the_scenario_byte_identically() {
     let (_tmp, db_path, db, view) = seed();

@@ -1,6 +1,6 @@
 //! Pointer-config rebuild without re-parsing XML.
 //!
-//! REQ-3.10: `rebuild_after_pointer_config_change`
+//! `rebuild_after_pointer_config_change`
 //! re-walks `attributes` (the source of truth) and rewrites `ref_edges`
 //! end-to-end. The on-disk XML is NEVER re-parsed and the `nodes` /
 //! `attributes` tables are NEVER touched.

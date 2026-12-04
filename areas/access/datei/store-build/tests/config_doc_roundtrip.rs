@@ -1,13 +1,13 @@
-//! Configuration TOML export/apply (Phase C).
+//! Configuration TOML export/apply.
 //!
-//! Covers REQ-3.1/3.2/3.4:
+//! Covers:
 //! - a full export → wipe → apply round-trip reproduces the whole configuration state (verified by
 //!   re-exporting and comparing the two `ConfigDoc`s — views, view_config, split rules, file
 //!   bindings, edited styles, page setup, and project_meta);
 //! - the version / project-id gate refuses an incompatible document before touching any state;
 //! - an unresolved `original_path` fails loudly and rolls back.
 //!
-//! Does NOT assert rendered output — derived recompute is Phase D.
+//! Does NOT assert rendered output; the derived recompute is tested elsewhere.
 //!
 //! Uses a bare `rusqlite::Connection` in one test to read config back
 //! independently of `export_config` (so a dropped field surfaces).
@@ -605,7 +605,7 @@ fn apply_config_marks_the_project_restored_without_leaking_into_the_toml() {
 
     let exported = export(&mut db);
 
-    // Applying a config (the restore / apply-config lifecycle) flags it.
+    // Applying a configuration document flags it.
     db.with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &exported))
         .expect("apply");
     assert!(db.is_restored().unwrap(), "apply_config marks the project restored");
@@ -979,7 +979,7 @@ fn applying_a_doc_without_page_setup_still_yields_a_default_page_setup() {
 }
 
 /// The tri-state `files` field survives a TOML round-trip in all three
-/// shapes — the config-file format the backup/restore CLI reads/writes
+/// shapes — the configuration document's format
 /// (`toml::to_string_pretty` / `toml::from_str`). Absent = None,
 /// `{ all = true }` = All, `{ paths = [...] }` = a subset.
 #[test]

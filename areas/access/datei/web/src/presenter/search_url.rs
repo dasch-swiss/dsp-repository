@@ -3,7 +3,7 @@
 //! listing or a group shown on its own and its pages, every filter link,
 //! "back to results" and the landing URL of a result. It checks the syntax
 //! of what a URL says; whether it names something searched is for
-//! `search_service`. The contract is in `docs/architecture/search-index.md`
+//! `search_service`. The contract is in `docs/src/datei/search-index.md`
 //! ("Search URLs").
 //!
 //! Parsing reads the raw query string by hand, for the same reason
@@ -1256,7 +1256,7 @@ mod tests {
     /// `RequestParams` hands the WHOLE request map, toggle states resolved,
     /// to `param(…)` conditions, which may name any key — those names are
     /// configuration, so the search names are reserved instead
-    /// (`docs/architecture/search-index.md`, "Search URLs").
+    /// (`docs/src/datei/search-index.md`, "Search URLs").
     const UNIT_PARAMS: [&str; 12] = [
         "n",
         "at",

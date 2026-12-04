@@ -35,8 +35,8 @@
 //!
 //! ## Scope
 //!
-//! This module owns only the evaluator. The chunk-select rewrite
-//! (§5.4) and value-variant rendering (§5.5) invoke `evaluate` with
+//! This module owns only the evaluator. Chunk selection and
+//! value-variant rendering invoke `evaluate` with
 //! an appropriately-populated [`EvalContext`]; they own the
 //! responsibility of picking the correct node and resolving
 //! descendant occurrences before calling this function.

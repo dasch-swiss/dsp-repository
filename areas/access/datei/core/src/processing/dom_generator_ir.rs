@@ -1,8 +1,8 @@
 //! IR-backed HTML emitter (`render_to_html`).
 //!
 //! Consumes a stream of `crate::ir::RenderEvent`s and emits the
-//! `tei-{name} data-{attr}` HTML contract documented in the project
-//! CLAUDE.md (design rules §1–§5):
+//! `tei-{name} data-{attr}` HTML contract documented in
+//! `docs/src/datei/architecture.md` (*Understand the DOM*):
 //!
 //! - Every TEI element becomes `<tei-{name}>` regardless of behaviour.
 //! - Every attribute becomes `data-{name}="…"` (HTML-escaped).
@@ -168,13 +168,11 @@ pub fn render_events_to_html_dedup(
                 // concept is TEI-spec (see the TEI P5 Guidelines §23
                 // on element documentation and its `<model>` slot).
                 // `data-pb-level` carries the `pb` prefix because
-                // `level` is a vendor idiom, not a TEI-spec concept —
-                // see `docs/architecture/publisher-extractor.md`.
+                // `level` is a vendor idiom, not a TEI-spec concept.
                 // Only marker classes not matched by this table
-                // remain in the `class` attribute (currently: the
-                // `datei-no-*` family). See the `SourceModelExtractor`
-                // trait in `crate::odd` and
-                // `docs/architecture/css-layers.md`.
+                // remain in the `class` attribute (the `datei-no-*`
+                // family). See the `SourceModelExtractor` trait in
+                // `crate::odd`.
                 let mut projected_behaviour: Option<String> = None;
                 let mut projected_level: Option<String> = None;
                 // Concatenate load markers with the extra per-cell

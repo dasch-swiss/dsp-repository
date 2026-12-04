@@ -1,6 +1,6 @@
 //! The index pages: `/{project}/index/{slug}` lists an index's entities,
 //! `/{project}/index/{slug}/{id}` one entity with all its occurrences.
-//! The contract is in `docs/architecture/indexes.md`.
+//! The contract is in `docs/src/datei/indexes.md`.
 
 use std::collections::HashMap;
 

@@ -1,7 +1,7 @@
-//! Phase 2 of the Elements-tab style editor plan
-//! (`docs/specs/2026-06-23-elements-tab-style-editor-plan.md`).
+//! `list_attributes_for_element_in_view`, the Elements-tab style editor's
+//! attribute source.
 //!
-//! Drives the new query helper end-to-end against a real loaded
+//! Drives the query helper end-to-end against a real loaded
 //! fixture so the SQL, the `view_files` scoping, and the DISTINCT
 //! semantics are all exercised against a live IR DB.
 

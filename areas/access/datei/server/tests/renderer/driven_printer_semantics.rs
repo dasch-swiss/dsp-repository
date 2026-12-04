@@ -1,12 +1,12 @@
 //! The driven-grid printer's painting semantics
 //! (`src/viewer/driven_printer.rs`).
 //!
-//! Every case here is a rule of the contract the PRD sets:
+//! Every case here is a rule of the printer's contract:
 //!
 //! - **never drop a column** — a column with no cell in this window paints empty rather than
-//!   shifting the ones after it (REQ-5.1a);
+//!   shifting the ones after it;
 //! - **apples and lemons** — a row aligning a `<div>` with a `<p>` paints without special handling,
-//!   and each stays CSS-targetable through its own `tei-{name}` (REQ-2.7, REQ-2.8);
+//!   and each stays CSS-targetable through its own `tei-{name}`;
 //! - **absence is absence** — a declared `#nil`, an unresolved pointer and an undeclared column all
 //!   paint the same empty cell;
 //! - **grid bindings** — a cell condition can test which column it is painting, and a row condition
@@ -245,7 +245,7 @@ fn node_grid() -> DrivenGridDef {
     }
 }
 
-/// REQ-2.7 / REQ-2.8: a `<div>` aligned with a `<p>` paints with no
+/// A `<div>` aligned with a `<p>` paints with no
 /// special handling, and each keeps its own `tei-{name}` so CSS can
 /// target them separately.
 #[test]
@@ -348,7 +348,7 @@ fn a_unit_link_in_a_band_cell_paints_no_anchor() {
     assert!(!html.contains("<a "), "{html}");
 }
 
-/// REQ-5.1a: a column the window does not declare is rendered as an
+/// A column the window does not declare is rendered as an
 /// empty cell, never dropped — otherwise the axis stops lining up.
 #[test]
 fn a_column_with_no_cell_is_rendered_empty_not_dropped() {
@@ -415,7 +415,7 @@ fn a_declared_absence_paints_the_same_empty_cell_as_an_undeclared_column() {
     assert_eq!(&row1[1..], &[("wB", ""), ("wC", "")], "both must be present and empty: {html}");
 }
 
-/// REQ-5.1d: a cell condition can test which column it paints.
+/// A cell condition can test which column it paints.
 #[test]
 fn a_cell_condition_can_select_by_column() {
     let mut f = seed();
@@ -455,7 +455,7 @@ fn a_cell_condition_can_select_by_the_nodes_relatives() {
     }
 }
 
-/// REQ-5.1d: a cell condition can also test its row and window, not
+/// A cell condition can also test its row and window, not
 /// only its column.
 #[test]
 fn a_cell_condition_can_select_by_row_and_window() {
@@ -468,7 +468,7 @@ fn a_cell_condition_can_select_by_row_and_window() {
     assert!(html.contains("alpha two"), "row r1's wA cell paints: {html}");
 }
 
-/// REQ-5.1d: a row condition has no single node, so `node.*` reads
+/// A row condition has no single node, so `node.*` reads
 /// false there — while the row's own bindings still work.
 #[test]
 fn a_row_condition_naming_node_is_false_but_row_bindings_hold() {
@@ -493,8 +493,7 @@ fn a_row_condition_naming_node_is_false_but_row_bindings_hold() {
     assert!(html.contains("alpha two"), "and it is the second: {html}");
 }
 
-/// A position with no window renders empty rather than erroring
-/// (REQ-5.5).
+/// A position with no window renders empty rather than erroring.
 #[test]
 fn a_position_past_the_last_window_paints_nothing() {
     let mut f = seed();

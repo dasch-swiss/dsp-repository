@@ -2,7 +2,7 @@
 //!
 //! The sole writer of those tables. It reads the IR and writes no loaded
 //! or configuration table. The value rules for dates and numbers are
-//! described in `docs/architecture/fields.md`.
+//! described in `docs/src/datei/fields.md`.
 //!
 //! - `values` — pure parsing of date and number values.
 //! - `units` — a view's units, their ranges and each file's `teiHeader`.

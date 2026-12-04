@@ -1,5 +1,5 @@
 //! Rules over `datei-server`'s sources, as text: it serves read models only through `ReadModel`,
-//! never holding an `IrDb`, which only the activation (Phase 4) opens; and its router is GET-only.
+//! never holding an `IrDb`, which only the activation opens; and its router is GET-only.
 
 use std::path::{Path, PathBuf};
 

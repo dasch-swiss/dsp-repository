@@ -23,7 +23,7 @@ fn fresh_db() -> (NamedTempFile, PathBuf, IrDb) {
 #[test]
 fn empty_fragment_resolves_to_target_file_root() {
     // `path#` (empty fragment) and bare `path` (no '#') both classify as
-    // "the file itself". Plan §5 says these resolve to the file's root
+    // "the file itself", and resolve to the file's root
     // node (lowest doc_order in that source_file).
     let xml_a = r##"<TEI xmlns="http://www.tei-c.org/ns/1.0">
 <text><body><ref target="B.xml"/><ref target="B.xml#"/></body></text></TEI>"##;

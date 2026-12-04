@@ -1,4 +1,4 @@
-//! `datei-store`'s integration tests: one test binary, as the incubator builds them.
+//! `datei-store`'s integration tests: one test binary.
 
 mod ir_no_xml_at_render;
 mod ir_schema;

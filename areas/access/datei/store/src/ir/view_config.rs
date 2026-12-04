@@ -605,9 +605,8 @@ pub fn resolve_granularity(
 /// for ids not present in the map — that is what [`resolve_granularity`]
 /// returns when a file has no per-file keys.
 ///
-/// This is the batched shape used by `view_config_handler` to
-/// eliminate the per-file `resolve_granularity` loop (an N+1 pattern
-/// over N bound TEI files). It uses [`read_all`] internally so
+/// This is the batched shape that eliminates the per-file `resolve_granularity` loop (an N+1
+/// pattern over N bound TEI files). It uses [`read_all`] internally so
 /// forward-compat handling (skip unknown keys) is inherited.
 pub fn list_granularities_for_view(
     conn: &Connection,

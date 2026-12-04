@@ -1,17 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Regression fixture for ODD-to-CSS priority-preserving translation
-  (plan: 2026-06-30-feat-odd-to-css-priority-preserving-translation-plan.md,
-  DD-7).
+  Regression fixture for the ODD-to-CSS translation that preserves the
+  ODD's first-match-wins order.
 
-  This ODD reproduces the canonical conflict the plan exists to solve:
+  This ODD reproduces the canonical conflict the marker classes solve:
   two predicate-bearing <model>s for <hi> followed by an UNCONDITIONAL
-  fallback model. Under today's css_writer the fallback's font-style:
+  fallback model. Without a guard the fallback's font-style:
   italic would cascade onto the predicate-bearing rules and override
   their styles in a "first declared, later wins" CSS-cascade sense,
   violating the ODD first-match-wins contract.
 
-  The Phase 1 conflict analyser must classify model #2 (the bare
+  The conflict analyser must classify model #2 (the bare
   fallback) as MarkerClasses(["datei-no-rend-bold", "datei-no-rend-smaller"])
   because the only way to suppress it on nodes that already matched
   earlier models is to gate it on the absence of those exact (attr,

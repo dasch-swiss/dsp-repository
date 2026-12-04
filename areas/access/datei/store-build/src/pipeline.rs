@@ -25,7 +25,7 @@ pub struct AppliedCss {
     /// Combined CSS extracted from ODD + project CSS files
     pub extracted_css: String,
     /// The Applied CSS (Layer 3) — composed from Edited CSS (Layer 2).
-    /// This is the layer that `view_css_handler` returns to clients.
+    /// This is the layer a view's stylesheet route serves.
     /// (Stored under the `"processed"` output-asset name.)
     pub applied_css: String,
 }
@@ -133,7 +133,7 @@ pub fn repopulate_layer_b(tx: &mut LifecycleTx<'_>, spec: &ViewSpec) -> Result<(
 /// Recompute **all** derived state for a project from its loaded +
 /// configuration state, without reloading (no TEI re-parse) —
 /// intended to be chained after a configuration document has been
-/// applied (restore / apply-config).
+/// applied.
 ///
 /// Self-sufficient: every step is delete-then-insert, so it is correct
 /// whether or not the derived space was already wiped.
@@ -145,8 +145,8 @@ pub fn repopulate_layer_b(tx: &mut LifecycleTx<'_>, spec: &ViewSpec) -> Result<(
 ///      reflect the current config even if stale rows persisted.
 ///
 /// A per-view `recompose_view_css` failure aborts the whole rebuild
-/// (propagated, not swallowed) — restore/apply-config are all-or-nothing.
-/// This differs deliberately from `reload_project_sse_handler`, which
+/// (propagated, not swallowed) — applying a configuration is all-or-nothing.
+/// This differs deliberately from a project reload, which
 /// isolates each view in a savepoint and downgrades a CSS failure to a
 /// warning; do not "align" the two.
 pub fn rebuild_project_derived(tx: &mut LifecycleTx<'_>) -> Result<(), IrError> {
@@ -352,7 +352,7 @@ pub fn seed_per_file_split_defaults(tx: &mut LifecycleTx<'_>, view_id: ViewId) -
 /// write and the CSS regeneration cannot leave the IR in a
 /// half-updated state.
 ///
-/// The processed layer is what `view_css_handler` returns; the three
+/// The processed layer is what a view's stylesheet route serves; the three
 /// sublayers (default, dasch, extracted) are kept so a future
 /// lifecycle hook can recompose `processed` cheaply when one input
 /// changed.
@@ -727,7 +727,7 @@ fn after_stylesheet_write(tx: &mut LifecycleTx<'_>, view_id: ViewId) -> Result<(
 /// recomposes go through [`recompose_view_css`], which never touches
 /// the user copy.
 ///
-/// See `docs/architecture/css-layers.md` for the full model.
+/// See `areas/access/datei/CONTEXT.md` (*Extracted, Edited and Applied CSS*) for the three layers.
 pub fn seed_edited_css_for_new_view(
     conn: &rusqlite::Connection,
     files: &crate::files::ProjectFiles,
@@ -769,7 +769,7 @@ pub fn seed_edited_css_for_new_view(
 /// This is the only path that destroys user edits. The user must opt
 /// in explicitly from the Elements tab.
 ///
-/// See `docs/architecture/css-layers.md` for the full model.
+/// See `areas/access/datei/CONTEXT.md` (*Extracted, Edited and Applied CSS*) for the three layers.
 pub fn reseed_edited_css_from_extracted(
     conn: &rusqlite::Connection,
     files: &crate::files::ProjectFiles,

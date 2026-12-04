@@ -1,6 +1,6 @@
 //! The marks a landing page draws: every occurrence of the query's words
 //! in the unit, as ranges of text nodes. See
-//! `docs/architecture/search-index.md` ("Landing").
+//! `docs/src/datei/search-index.md` ("Landing").
 
 use std::collections::{BTreeMap, HashMap};
 use std::time::Instant;
@@ -57,7 +57,7 @@ pub struct LandingMarks {
 
 /// The marks of the unit at display `position` of `view` for the query
 /// `input`, under `deadline`; `hit` selects one occurrence of them (see
-/// `docs/architecture/search-index.md`, "Landing"). `None` when the query
+/// `docs/src/datei/search-index.md`, "Landing"). `None` when the query
 /// is blocked or too broad, finds nothing in the unit, `position` is no
 /// unit of the view or the deadline passed. Only the occurrences `filter`
 /// keeps are marked. The caller holds no other [`Interrupt`] on `conn`.

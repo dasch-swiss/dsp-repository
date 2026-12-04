@@ -1,9 +1,10 @@
-//! Phase 1 of the ODD-to-CSS priority-preserving translation plan
-//! (`docs/specs/2026-06-30-feat-odd-to-css-priority-preserving-translation-plan.md`).
+//! The ODD conflict analyser: which `<model>` of an elementSpec needs a
+//! guard so the generated CSS keeps the ODD's first-match-wins order
+//! (`docs/src/datei/architecture.md`, *Marker classes*).
 //!
 //! Drives `classify_models` end-to-end against real ODD strings so the
 //! parser → analyser path is exercised together. Each test covers one
-//! row of the acceptance contract spelled out in plan §Phase 1.
+//! model shape.
 
 use std::fs;
 use std::path::PathBuf;
@@ -52,7 +53,7 @@ fn mutually_exclusive_same_attr_different_values_emits_no_guard() {
     assert!(attrs.contains("type"), "type referenced: {:?}", attrs);
 }
 
-/// The canonical CSS-cascade conflict the plan exists to solve:
+/// The canonical CSS-cascade conflict the marker classes solve:
 /// two predicate-bearing models followed by an UNCONDITIONAL fallback.
 /// The fallback must be guarded by marker classes for each earlier
 /// predicate's attribute name.
@@ -78,7 +79,7 @@ fn bare_rule_after_predicate_emits_marker_classes() {
     // exclusive, so no guard.
     assert_eq!(guards[1], ModelGuard::None);
     // Third (bare) model: must be guarded by `datei-no-rend` because
-    // both earlier predicates restrict `@rend`. REQ-3.1: marker name
+    // both earlier predicates restrict `@rend`. The marker name
     // is the attribute name only, deduped across the two earlier
     // models that both reference `@rend`.
     match &guards[2] {
@@ -95,13 +96,11 @@ fn bare_rule_after_predicate_emits_marker_classes() {
 }
 
 /// Earlier `@type='verse'`, current `@rend='bold'` — different
-/// attributes. Per the PRD's worked example (lines 451-490 of
-/// `2026-06-30-odd-css-priority-translation-PRD.md`), cross-attribute
-/// predicate-vs-predicate pairs do NOT emit a guard — both rules are
-/// emitted plain and the CSS cascade resolves any actual overlap.
-/// This intentionally diverges from strict first-match-wins for the
-/// sake of keeping the preset CSS minimal and readable; see
-/// `docs/specs/2026-06-30-minimal-css-dedup-plan.md` §"Problem B".
+/// attributes. Cross-attribute predicate-vs-predicate pairs do NOT
+/// emit a guard — both rules are emitted plain and the CSS cascade
+/// resolves any actual overlap. This intentionally diverges from strict
+/// first-match-wins for the sake of keeping the preset CSS minimal and
+/// readable.
 #[test]
 fn cross_attribute_predicate_pair_emits_no_guard() {
     let odd = r##"<TEI xmlns="http://www.tei-c.org/ns/1.0">
@@ -175,7 +174,7 @@ fn no_models_returns_empty_map() {
     assert!(attrs.is_empty(), "expected empty attrs set, got: {:?}", attrs);
 }
 
-/// The PRD calls out the real ehkka.odd `<hi>` elementSpec terminal
+/// The real ehkka.odd `<hi>` elementSpec terminal
 /// pair (`not(@rendition)` / `@rendition`) as a NEGATIVE example —
 /// both models are predicate-bearing, so the analyser must NOT classify
 /// them as a bare-rule conflict. Verify by stating the conflict shape
@@ -220,7 +219,7 @@ fn ehkka_fixture_terminal_pair_has_no_bare_rule_conflict() {
     }
 }
 
-/// Drive the dedicated DD-7 regression fixture through the analyser.
+/// Drive the dedicated bare-fallback regression fixture through the analyser.
 /// The fixture has two predicate models + one unconditional fallback
 /// for `<hi>`, all on `@rend`. The fallback must produce a single
 /// `datei-no-rend` marker (deduped from the two earlier @rend

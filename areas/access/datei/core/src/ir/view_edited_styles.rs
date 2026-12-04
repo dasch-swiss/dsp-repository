@@ -15,7 +15,7 @@
 //! - The composer reads rows out via [`list_for_view`] only — it does not depend on internal column
 //!   shapes beyond the public [`EditedStyle`] struct.
 //!
-//! See `docs/architecture/css-layers.md` for the full model.
+//! See `areas/access/datei/CONTEXT.md` (*Extracted, Edited and Applied CSS*) for the three layers.
 //!
 //! # Wire format
 //!

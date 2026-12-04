@@ -1,18 +1,15 @@
-//! Phase 4 of the ODD-to-CSS priority-preserving translation plan
-//! (`docs/specs/2026-06-30-feat-odd-to-css-priority-preserving-translation-plan.md`).
-//!
 //! Load-time stamping of `datei-no-{attr}` marker classes into the
-//! `node_marker_classes` side table.
+//! `node_marker_classes` side table (`docs/src/datei/architecture.md`,
+//! *Marker classes*).
 //!
 //! Each test:
 //!
-//! 1. Builds an in-memory `ProcessingModel` whose `attrs_referenced` map (DD-2) drives marker
-//!    eligibility.
+//! 1. Builds an in-memory `ProcessingModel` whose `attrs_referenced` map drives marker eligibility.
 //! 2. Runs `IrDb::load_source_file` against a TEI fragment.
 //! 3. Inspects the persisted `node_marker_classes` rows via a raw `rusqlite::Connection::open`
 //!    (consistent with the rest of the integration test suite — see `tests/ir_cross_file.rs:12`).
 //!
-//! Covers acceptance criteria from plan lines 701-726:
+//! Covers:
 //!
 //! - Bare-rule fallback path → markers on no-`@rend` elements.
 //! - No conflicts → `node_marker_classes` empty.
@@ -40,7 +37,7 @@ fn fresh_db() -> (NamedTempFile, PathBuf, IrDb) {
 /// Two-model ODD for `<hi>`: a `@rend='bold'` predicate first, then an
 /// unconditional fallback. The conflict analyser flags the bare model
 /// with `MarkerClasses(["datei-no-rend"])` and records `attrs_referenced
-/// = {"hi": {"rend"}}` (DD-2), making `<hi>` elements that do NOT carry
+/// = {"hi": {"rend"}}`, making `<hi>` elements that do NOT carry
 /// `@rend` eligible for the `datei-no-rend` marker.
 fn bare_fallback_model() -> ProcessingModel {
     let mut model = ProcessingModel::new("hi-with-bare-fallback".to_string());

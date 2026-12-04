@@ -2,9 +2,9 @@
 //!
 //! The bounded readers return a milestone kind's occurrences in document
 //! order, and every `<milestone>` with its `@unit` so the propagation
-//! pass can group by per-unit kind (PRD REQ-U6); the seed readers return
+//! pass can group by per-unit kind; the seed readers return
 //! the last occurrence before a position. Also exercises the `@unit` →
-//! kind-token folding used by the stamping pass (AC-11).
+//! kind-token folding used by the stamping pass.
 
 use std::path::PathBuf;
 

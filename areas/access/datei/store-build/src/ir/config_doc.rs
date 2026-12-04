@@ -61,8 +61,7 @@ pub fn apply_config(
         dropped.extend(apply_view(tx, view)?);
     }
 
-    // Applying a configuration is the restore / apply-config lifecycle, not
-    // loading: mark the project restored so the extracted-reset
+    // Applying a configuration is not loading: mark the project restored so the extracted-reset
     // affordances (which need on-disk source assets to re-extract from) are
     // withheld. `apply_config` is never called on the load path.
     crate::ir::IrDb::set_provenance_restored_in_conn(tx.conn())?;

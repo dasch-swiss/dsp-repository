@@ -1,9 +1,8 @@
-//! Integration test for Phase 4 of the 2026-06-23 Elements-tab style-editor
-//! plan: the CSS composer (`compose_styles_css`) reads rules from
+//! The CSS composer (`compose_styles_css`) reads rules from
 //! `view_edited_styles` in `(element, order_idx)` order and emits them
 //! verbatim between the structural-default layer and the visibility layer.
 //!
-//! This is the load-bearing assertion of the new composer:
+//! The load-bearing assertions:
 //! - Default-CSS layer comes first.
 //! - Edited rows follow in deterministic order.
 //! - Multiple variants for the same element produce multiple rules.

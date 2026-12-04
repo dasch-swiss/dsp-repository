@@ -1,6 +1,5 @@
 //! Display conditions for the DaTEI Table pipeline — a **subset of
-//! CEL** (Common Expression Language), per the PRD's expression
-//! contract (R10/R11 + Appendix A). Stored as raw text, validated at
+//! CEL** (Common Expression Language). Stored as raw text, validated at
 //! save time, compiled once per render, evaluated per firing.
 //!
 //! # The subset
@@ -119,7 +118,7 @@ fn err(message: impl Into<String>) -> DtConditionError {
     DtConditionError { message: message.into() }
 }
 
-/// The reserved growth names of PRD R12: rejected with a distinct
+/// The reserved growth names: rejected with a distinct
 /// message so the operator learns they are spelled right but not here
 /// yet.
 const RESERVED: &[&str] = &["var", "key", "date", "duration"];

@@ -1,7 +1,7 @@
 //! The edition header's links — a project's ordered list of the views,
 //! index pages and the search its header links (`[[project.header]]`,
 //! stored as `project_meta.header_json`). An empty list leaves the header
-//! to the presenter's default. See `docs/architecture/viewer.md`.
+//! to the presenter's default. See `docs/src/datei/viewer.md`.
 
 use std::collections::HashSet;
 

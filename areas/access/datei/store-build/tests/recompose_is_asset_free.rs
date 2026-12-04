@@ -1,7 +1,6 @@
 //! Ordinary CSS recompose is a pure function of the IR: once a view is
 //! loaded and configured, `recompose_view_css` takes no `ProjectFiles`, and
-//! the served `processed` stylesheet it writes is unchanged (REQ-5.1 /
-//! 5.3).
+//! the served `processed` stylesheet it writes is unchanged.
 //!
 //! The extract reads the ODD and the Project CSS through `ProjectFiles`
 //! only at seed time (view-create); after that, recompose composes the

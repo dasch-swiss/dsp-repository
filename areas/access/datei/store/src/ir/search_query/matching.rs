@@ -1,7 +1,7 @@
 //! Matching: each query word's terms become an FTS `MATCH` over the
 //! selected column, or under case-sensitive search over the terms' case
 //! forms, and the matching rows of `search_rows` are the word's rows. See
-//! `docs/architecture/search-index.md` ("Reader queries").
+//! `docs/src/datei/search-index.md` ("Reader queries").
 //!
 //! Row text is read only where FTS cannot decide, and only for candidate
 //! rows: keep it that way, since reading text is what makes a broad query
@@ -151,7 +151,7 @@ pub enum MatchOutcome {
 /// ([`searched_views`]), or of those among them that `views` lists. A word
 /// of several tokens is a phrase: one term of each token, adjacent and in
 /// order within the row. With a `filter`, each word keeps the rows and
-/// occurrences it keeps (see `docs/architecture/search-index.md`,
+/// occurrences it keeps (see `docs/src/datei/search-index.md`,
 /// "Filters").
 ///
 /// [`MatchOutcome::TooBroad`] once `deadline` has passed: the Rust loops

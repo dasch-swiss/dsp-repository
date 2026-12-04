@@ -1,9 +1,8 @@
-//! Phase 2 acceptance gate for the IR-as-single-source-of-truth
-//! refactor (`view_config` typed accessor).
+//! The `view_config` typed accessor.
 //!
-//! Covers PRD §Storage Convention rules 1-4:
+//! Covers its four storage rules:
 //!
-//! 1. Closed key universe + log-and-skip for unknown keys (REQ-5.6).
+//! 1. Closed key universe + log-and-skip for unknown keys.
 //! 2. Default value DELETEs the row.
 //! 3. Round-trip for scalar (bool, String, Option<String>) and JSON-at-leaf (`Vec<String>`,
 //!    `LabelGenerator`).
@@ -85,7 +84,7 @@ fn set_get_scalar_bool_round_trip() {
 }
 
 // -----------------------------------------------------------------
-// 2. Writing a default value DELETEs the row (PRD rule 2).
+// 2. Writing a default value DELETEs the row (rule 2).
 // -----------------------------------------------------------------
 #[test]
 fn set_default_deletes_the_row() {
@@ -190,8 +189,8 @@ fn read_all_returns_every_known_row() {
 }
 
 // -----------------------------------------------------------------
-// 7. Unknown keys present in the DB are SKIPPED (log + continue), not surfaced as errors (REQ-5.6
-//    forward-compat).
+// 7. Unknown keys present in the DB are SKIPPED (log + continue), not surfaced as errors (forward
+//    compatibility).
 // -----------------------------------------------------------------
 #[test]
 fn read_all_skips_unknown_keys() {

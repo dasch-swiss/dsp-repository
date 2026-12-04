@@ -176,7 +176,7 @@ fn a_leaf_naming_no_view_says_so() {
     assert_eq!(leaves(&entries)[0].unresolved, Some(Unresolved::NoView));
 }
 
-/// PRD REQ-4.1: one TOC, entries routing into two different views.
+/// One TOC, entries routing into two different views.
 #[test]
 fn entries_of_one_toc_target_two_views() {
     let (_tmp, mut db) = setup();

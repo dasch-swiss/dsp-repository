@@ -1,5 +1,5 @@
-//! Phase 5 — Elements-tab surfacing of propagated milestone attributes
-//! (REQ-S4 / AC-9).
+//! Elements-tab surfacing of propagated milestone attributes
+//! (`docs/src/datei/milestones.md`).
 //!
 //! `list_attributes_for_element_in_view` (the Elements-tab variant
 //! picker's option source) must offer `ms-{kind}-{attr}` options for
@@ -68,7 +68,7 @@ fn attr_names(db: &IrDb, view: ViewId, element: &str) -> Vec<String> {
         .collect()
 }
 
-// AC-9: kinds set to `all` surface their attrs as ms-* options on any
+// Kinds set to `all` surface their attrs as ms-* options on any
 // element (here `p`). A kind left at the default (`none`, e.g. `ptr`) is
 // NOT surfaced.
 #[test]

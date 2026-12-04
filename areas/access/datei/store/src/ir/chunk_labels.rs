@@ -41,7 +41,7 @@ use super::types::{NodeId, ViewId};
 ///
 /// The render path maps each chunk's `root_node_id` through this to
 /// its label. Per Layer B completeness (see
-/// `docs/architecture/chunks-two-layer.md`), materialisation
+/// `docs/src/datei/chunks-two-layer.md`), materialisation
 /// guarantees a row per chunk root; the fallback path in
 /// `chunk_label_persist::fallback` is a defensive safeguard for
 /// programming error, not part of the normal read path.

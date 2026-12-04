@@ -1,10 +1,6 @@
-//! Phase 2 of the ODD-to-CSS priority-preserving translation plan
-//! (`docs/specs/2026-06-30-feat-odd-to-css-priority-preserving-translation-plan.md`).
-//!
 //! Verifies that `generate_css` emits a marker-class guard plus the
 //! pinned `bare-rule conflict` comment when a bare model follows one
-//! or more attribute-restricted models for the same elementSpec
-//! (REQ-3.1 / REQ-3.2).
+//! or more attribute-restricted models for the same elementSpec.
 //!
 //! The canonical shape: `<hi>` has two predicate-restricted models on
 //! `@rend` followed by an unconditional fallback. The fallback must

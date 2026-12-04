@@ -125,7 +125,7 @@ impl IrDb {
 
 // ===== `_in_conn` variants ==============================================
 //
-// The lifecycle hooks (`view_create_api_handler` and friends) run under a
+// The lifecycle hooks (view creation and friends) run under a
 // `LifecycleTx`'s outer `BEGIN IMMEDIATE`. They cannot call the `&mut self`
 // methods on `IrDb` because the lifecycle path borrows the connection as a
 // `&mut Connection` already. The free-standing `_in_conn` variants below

@@ -155,7 +155,7 @@ mod tests {
         assert_eq!(got.0, Some(0));
         assert_eq!(got.1, Some(1), "the second file's id reaches its own chunk");
     }
-    /// D17: the view is an input, never inferred. An id whose node is not
+    /// The view is an input, never inferred. An id whose node is not
     /// in the named view's chunks does not resolve — it must not silently
     /// fall back to whichever view does contain it.
     #[test]

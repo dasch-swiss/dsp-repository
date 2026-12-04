@@ -1,8 +1,6 @@
-//! Success Criterion 4 (chunks two-stage plan).
-//!
 //! Repopulation from Layer A wipes Layer B for the view and rewrites
 //! it from the current sort preset + label generator, in one
-//! transaction. Fulfils PRD Story 6 (REQ-6.1 – REQ-6.4).
+//! transaction (`docs/src/datei/chunks-two-layer.md`).
 //!
 //! Two-layer check:
 //!
@@ -71,8 +69,8 @@ fn setup_with_preset(preset: &ChunkSortPreset) -> (std::path::PathBuf, ViewId) {
     .unwrap();
     tx.commit().unwrap();
 
-    // Write the preset via with_lifecycle_tx (same primitive as the
-    // display_unit_save_handler after Phase 8).
+    // Write the preset via with_lifecycle_tx, the primitive every
+    // configuration save uses.
     {
         let mut db = IrDb::open(&path).unwrap();
         db.with_lifecycle_tx(|tx| ir_view_config::set(tx, view, &ViewConfigKey::ViewChunkSortPreset, preset))
@@ -96,8 +94,7 @@ fn rebuild_and_materialise(path: &std::path::Path, view: ViewId) {
 
 /// Reproduce `pipeline::repopulate_layer_b` via the lib primitives it
 /// wraps: wipe both tables, then materialise both against the current
-/// preset + label generator. This is the same sequence the
-/// `repopulate_chunks_handler` runs on the server side.
+/// preset + label generator.
 fn repopulate(path: &std::path::Path, view: ViewId) {
     let mut conn = Connection::open(path).unwrap();
     let tx = conn.transaction().unwrap();
@@ -116,7 +113,7 @@ fn repopulate_layer_b_wipes_both_tables_before_rewriting() {
     // Regression gate: the pipeline function must call wipe_for_view
     // on both tables. This catches accidental removal of the wipe
     // step (which would silently degrade repopulation to additive-only
-    // materialisation and miss REQ-6.2).
+    // materialisation).
     let src = datei_core_testing::engine_source::read(PIPELINE_PATH);
 
     assert!(
@@ -151,8 +148,8 @@ fn repopulation_wipes_manual_edit_and_rewrites_from_preset() {
     rebuild_and_materialise(&path, view);
 
     // Snapshot the "generated" state right after initial
-    // materialisation. Because materialisation is additive-only per
-    // REQ-3.4, the initial materialise pass gets chunk_idx order
+    // materialisation. Because materialisation is additive-only,
+    // the initial materialise pass gets chunk_idx order
     // (no preset-driven sort yet — that's what repopulation is for).
     let conn = Connection::open(&path).unwrap();
     let chunks_by_chunk_idx = list_route_map_for_conn(&conn, view).unwrap();

@@ -40,6 +40,21 @@
 
 ## DaTEI
 
+- [Architecture](./datei/architecture.md)
+- [The File Port](./datei/file-port.md)
+- [Corpus Shape](./datei/corpus-shape.md)
+- [Whitespace](./datei/whitespace.md)
+- [Display Units](./datei/display-units.md)
+- [Chunk Order and Labels](./datei/chunks-two-layer.md)
+- [Milestones](./datei/milestones.md)
+- [The Viewer](./datei/viewer.md)
+- [Tables of Contents](./datei/toc.md)
+- [Registers](./datei/registers.md)
+- [Index Pages](./datei/indexes.md)
+- [Fields](./datei/fields.md)
+- [The Finder](./datei/finder.md)
+- [Search](./datei/search-index.md)
+- [Reproduction](./datei/reproduction.md)
 - [Operations](./datei/operations.md)
 
 ## Editor

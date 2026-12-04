@@ -403,7 +403,7 @@ fn distinct_milestone_units(conn: &Connection, view_id: ViewId) -> Result<Vec<Op
 ///
 /// `count` is the number of source files in which the element
 /// appears at least once (per-file presence, not total
-/// occurrences). Powers the count column in `view_elements_handler`.
+/// occurrences). Powers the Configurator's (dsp-incubator) element counts.
 ///
 /// Scoped through `view_files` to exactly the files the operator bound
 /// to the view, not every TEI file in the project — and not through
@@ -1393,9 +1393,8 @@ fn xml_id_values(conn: &Connection, view_id: ViewId, element_name: &str) -> Resu
 /// Return the sorted union of attribute names observed on any
 /// milestone element in the view's bound TEI files.
 ///
-/// Batched replacement for the `view_config_handler` loop that
-/// called [`list_attributes_for_element_in_view`] once per milestone
-/// element (an N+1 pattern over M milestone names). This function
+/// Batched form of calling [`list_attributes_for_element_in_view`] once
+/// per milestone element (an N+1 pattern over M milestone names). This function
 /// issues two SQL statements total — one for XML attributes and one
 /// for the projected `datei-behaviour-*` / `datei-level-*` marker
 /// classes — regardless of how many milestones the view has.
@@ -1945,7 +1944,7 @@ pub const RULE_NAMES_NO_NODE: &str = "rule_names_no_node";
 
 /// Every unresolved pointer token of the elements of `files`, by file path,
 /// then in document order, then by attribute and position. The
-/// configurator's diagnostics panel reads its own selection of these
+/// Configurator's diagnostics panel reads its own selection of these
 /// edges ([`super::db::IrDb::list_unresolved_refs_for_view`]).
 pub fn unresolved_tokens_in_files(
     conn: &impl crate::Reads,

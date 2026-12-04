@@ -19,7 +19,7 @@
 //! unless the user explicitly hits "Discard all styles and reseed" (which the orchestrator
 //! implements as `delete_all_for_view` → `copy_from_css`).
 //!
-//! See `docs/architecture/css-layers.md` for the full model.
+//! See `areas/access/datei/CONTEXT.md` (*Extracted, Edited and Applied CSS*) for the three layers.
 //!
 //! # Loud-fail semantics
 //!

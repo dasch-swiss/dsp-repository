@@ -306,7 +306,7 @@ pub fn push_dt_rule(out: &mut String, class_name: &str, style_json: Option<&str>
 ///
 /// A malformed blob is `None` — the save path validates `style_json`
 /// with [`style_json_findings`], so reaching here with one means a
-/// definition was written outside that path (a config restore) and the
+/// definition was written outside that path (an applied configuration) and the
 /// only alternative would be failing a render over stored config.
 pub fn dt_declarations(style_json: &str) -> Option<String> {
     let map: serde_json::Map<String, serde_json::Value> = match serde_json::from_str(style_json) {
@@ -483,9 +483,9 @@ pub const DT_WRITER_MARKER: &str = concat!("/* ", datei_name!("table"), " part s
 /// Default-hide rule for the empty-table marker
 /// (`dt_printer::render_table_cell` emits `<div class="datei-table-empty" …>` for an
 /// assigned table that matched nothing). Composed into the served
-/// stylesheet — which both the presenter and the configurator load — so
-/// production shows nothing. A bare class (specificity 0,1,0); the
-/// configurator's `PREVIEW_CSS` reveal qualifies it with `.dt-inspect`
+/// stylesheet — which both the presenter and the Configurator (dsp-incubator)
+/// load — so production shows nothing. A bare class (specificity 0,1,0); the
+/// Configurator's inspect reveal qualifies it with `.dt-inspect`
 /// (0,2,0) so the reveal wins.
 pub const DT_EMPTY_HIDE_CSS: &str = concat!(
     "/* empty DaTEI-table marker, revealed only while inspecting */\n\
@@ -516,7 +516,7 @@ pub const HIGHLIGHT_MARKER_SELECTOR: &str = concat!(":where(.", datei_name!("hig
 ///
 /// The fill and edge read the presenter's `--datei-hit` / `--datei-hit-edge`
 /// chrome tokens when the chrome stylesheet is loaded and fall back to the
-/// same values elsewhere (the configurator preview). The fill and edge fade
+/// same values elsewhere (the Configurator's preview). The fill and edge fade
 /// to transparent after 2s; nothing changes the layout.
 ///
 /// Reads nothing. Not Layer 1 (extracted CSS), not Layer 2

@@ -148,7 +148,7 @@ pub fn seed_hidden_element_rows(
 /// `--datei-driven-col`, and `dense` placement fills each track from the top —
 /// so the n-th cell of every column lands in the same grid row. How the
 /// printer's `hidden` and `--datei-driven-col*` markup is consumed is in
-/// `docs/architecture/viewer.md`.
+/// `docs/src/datei/viewer.md`.
 /// Changing the `.datei-driven-col` rule to `display: block;` makes each
 /// column a block of its own, and the witnesses flow side by side
 /// without lining up — the edit [`set_column_flow`] makes.

@@ -933,7 +933,7 @@ fn sign() -> serde_json::Value {
 
 impl Fx {
     /// `view`'s unit at `position` with toggle `x` in `state`, resolved as
-    /// the presenter and the configurator preview resolve it.
+    /// the presenter and the Configurator (dsp-incubator) preview resolve it.
     fn render_state(&mut self, view: ViewId, state: &str, links: &EntityLinks) -> String {
         self.render_unit_state(view, 0, state, links)
     }

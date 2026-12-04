@@ -5,7 +5,7 @@
 //! The CSS writer consumes a [`ConflictMap`] to decide what guard (if any)
 //! every model needs so that the emitted CSS preserves ODD's
 //! first-match-wins semantics under the cascade. See
-//! `docs/architecture/odd-to-css.md` for the full contract.
+//! `docs/src/datei/architecture.md` (*Marker classes*).
 //!
 //! # Classification rules
 //!

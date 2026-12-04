@@ -157,7 +157,7 @@ fn the_axis_setting_is_invisible_when_every_window_declares_the_same_columns() {
     );
 }
 
-/// Past the end, and an empty view: no window, no error (REQ-5.5).
+/// Past the end, and an empty view: no window, no error.
 #[test]
 fn a_position_with_no_window_is_none_not_an_error() {
     let (_dir, mut db, view) = setup();

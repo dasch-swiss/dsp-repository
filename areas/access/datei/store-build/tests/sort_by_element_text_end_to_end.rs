@@ -1,5 +1,3 @@
-//! Success Criterion 3 of PRD 03 (sort preset flexibility).
-//!
 //! An ElementText sort key drives `chunk_orders.order_index` end-to-
 //! end: writing a preset `[ElementText { target: ElementByOccurrence
 //! { name: "title", occurrence: First }, direction: Asc }]` and then
@@ -9,7 +7,7 @@
 //!
 //! This exercises the shared-evaluator delegation (SortKey →
 //! LabelPart → `eval_label_part_piece`) end-to-end via the same
-//! primitives the server-side `repopulate_chunks_handler` composes.
+//! primitives a repopulation composes.
 
 use datei_store_build::config::{ChunkSortPreset, Direction, Occurrence, SortKey, Target};
 use datei_store_build::ir::materialise::{materialise_chunk_labels_in_conn, materialise_chunk_orders_in_conn};
@@ -76,8 +74,8 @@ fn setup_with_preset(preset: &ChunkSortPreset) -> (std::path::PathBuf, ViewId) {
     .unwrap();
     tx.commit().unwrap();
 
-    // Write the preset via with_lifecycle_tx (same primitive as the
-    // display_unit_save_handler).
+    // Write the preset via with_lifecycle_tx, the primitive every
+    // configuration save uses.
     {
         let mut db = IrDb::open(&path).unwrap();
         db.with_lifecycle_tx(|tx| ir_view_config::set(tx, view, &ViewConfigKey::ViewChunkSortPreset, preset))

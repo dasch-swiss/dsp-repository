@@ -1,6 +1,3 @@
-//! Phase 2 of the ODD-to-CSS priority-preserving translation plan
-//! (`docs/specs/2026-06-30-feat-odd-to-css-priority-preserving-translation-plan.md`).
-//!
 //! Verifies that:
 //!
 //! 1. `classify_models` emits a `tracing::warn!` when it encounters a predicate shape it cannot
@@ -11,7 +8,7 @@
 //!    better without understanding the predicate.
 //!
 //! Tracing capture uses the `tracing-test` crate's `#[traced_test]`
-//! attribute (chosen in plan B8 over a hand-rolled `MakeWriter`).
+//! attribute.
 
 use datei_core::core::{Behaviour, ElementSpec, Model, OutputRendition, ProcessingModel, SpecMode};
 use datei_core::odd::classify_models;

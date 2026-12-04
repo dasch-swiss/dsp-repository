@@ -28,7 +28,7 @@ use crate::prefix::{GRID_CLASS, TABLE_PREFIX};
 /// There is **no Layer-3 visibility-override pass**. The Elements-tab
 /// visibility toggle inserts or deletes a `tei-{name} { display: none; }`
 /// row in `view_edited_styles`; the cascade suffices, no `!important`
-/// is needed. See `docs/architecture/css-layers.md`.
+/// is needed. See `areas/access/datei/CONTEXT.md` (*Extracted, Edited and Applied CSS*).
 pub fn compose_styles_css(conn: &rusqlite::Connection, view_id: ViewId, default_css: &str) -> Result<String, IrError> {
     let mut out = String::new();
 
@@ -61,8 +61,8 @@ pub fn compose_styles_css(conn: &rusqlite::Connection, view_id: ViewId, default_
     // An assigned table that matched nothing in a chunk emits an inert
     // `.datei-table-empty` marker (see `dt_printer::render_table_cell`). Hide it by
     // default here — in the composed stylesheet both the presenter and the
-    // configurator load — so production shows nothing. The configurator's
-    // inspect overlay (`PREVIEW_CSS`) reveals it; that reveal must out-
+    // Configurator (dsp-incubator) load — so production shows nothing. The
+    // Configurator's inspect overlay reveals it; that reveal must out-
     // specify this rule, so this is a bare tag-less class at (0,1,0) and
     // the reveal qualifies it with `.dt-inspect` at (0,2,0).
     out.push('\n');

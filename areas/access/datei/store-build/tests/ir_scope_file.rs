@@ -81,8 +81,7 @@ fn b_ref_target(conn: &Connection, b_sf: i64) -> Option<i64> {
 fn reload_a_keeps_b_node_ids_and_re_resolves_cross_ref() {
     let (_tmp, path, mut db) = fresh_db();
 
-    // Pointer config: "all" so <ref target="…"> is captured at load
-    // (plan §4 step 3).
+    // Pointer config: "all" so <ref target="…"> is captured at load.
     let cfg = datei_store_build::ir::PointerConfig::All;
     db.set_pointer_config(&cfg).unwrap();
 
@@ -117,11 +116,11 @@ fn reload_a_keeps_b_node_ids_and_re_resolves_cross_ref() {
     assert!(!b_ids_before.is_empty(), "B has nodes after load");
     assert_eq!(b_target_before, Some(a1_before), "initial resolve points at a1");
 
-    // Reload A with the same bytes. Plan §4 step 1: per-file DELETE
+    // Reload A with the same bytes: per-file DELETE
     // of A's rows, then bulk re-INSERT. B's rows must be untouched.
     // The pre-flight also deletes B→A `ref_edges` via the
     // `target_node_id` clause, so we need a full pointer-config rebuild
-    // (plan §5.1) to repopulate `pending_pointers` from B's still-extant
+    // to repopulate `pending_pointers` from B's still-extant
     // `attributes` rows and re-resolve them.
     db.load_source_file(sf_a, FILE_A, &datei_store_build::odd::conflict::ConflictMap::default())
         .unwrap();

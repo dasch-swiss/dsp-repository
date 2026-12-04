@@ -1,5 +1,3 @@
-//! Success Criterion 8 (chunks two-stage plan).
-//!
 //! Reloading ONE source file must preserve `chunk_orders` and
 //! `chunk_labels` rows for OTHER files. The reloaded file's rows
 //! CASCADE-delete via the FK on `nodes` — which the load reaches only
@@ -7,9 +5,8 @@
 //! `nodes` reference that does not cascade. Materialisation then
 //! tail-appends fresh rows for the new chunks.
 //!
-//! This proves REQ-8.1 (CASCADE on nodes deletion) and REQ-8.2
-//! (materialisation is additive; other files' rows survive
-//! unchanged).
+//! So deletion cascades through `nodes`, and materialisation is
+//! additive: other files' rows survive unchanged.
 
 use datei_store_build::ir::materialise::{materialise_chunk_labels_in_conn, materialise_chunk_orders_in_conn};
 use datei_store_build::ir::route::rebuild_route_map_in_conn;

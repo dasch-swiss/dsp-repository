@@ -1,6 +1,5 @@
-//! Round-trip tests for the `view_edited_styles` IR access module
-//! (Phase 1 of the Elements-tab style editor plan,
-//! `docs/specs/2026-06-23-elements-tab-style-editor-plan.md`).
+//! Round-trip tests for the `view_edited_styles` IR access module, the
+//! Edited CSS layer the Elements-tab style editor writes.
 //!
 //! The tests exercise the public CRUD/reorder/bulk surface end-to-end
 //! against a real on-disk SQLite DB so the schema, indexes, and CASCADE

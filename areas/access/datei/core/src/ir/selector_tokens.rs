@@ -3,7 +3,7 @@
 //! Pure string manipulation over `view_edited_styles.selector`, a value
 //! the IR stores.
 //!
-//! **Why it lives here and not in a web crate.** Both the Configurator and
+//! **Why it lives here and not in a web crate.** Both the Configurator (dsp-incubator) and
 //! the Rebuild's slot-lifecycle step
 //! (`datei-store-build`'s `pipeline`) read and rewrite these selectors,
 //! so the shared code sits in `datei-core`.
@@ -19,10 +19,8 @@
 //! scope on or off a selector and refuses what it cannot parse.
 //!
 //! Used by:
-//! - `handlers::update_variant_handler` to diff pre-save vs. new selectors and return the changed
-//!   grid/slot tokens in the response body.
-//! - `ui::elements_tab` (via `element_slot_grid_tokens_for_view`) to pre-compute `data-slot-refs`
-//!   for the Elements-tab chip filter fast path.
+//! - the Configurator, to diff a variant's selectors across a save and to pre-compute the
+//!   Elements-tab slot references.
 //! - `pipeline`'s slot-CSS reconciliation, which rewrites the scope on a deleted or renamed slot's
 //!   rules.
 //!
@@ -44,8 +42,7 @@ use crate::processing::toggles::lex_state_prefix;
 /// tokens (grid container/cell + `datei-slot-*`) referenced by `selector`.
 ///
 /// Tokens are returned WITHOUT the leading dot. `":not(.datei-slot-body)"`
-/// yields `{"datei-slot-body"}` — the lexer does not understand `:not`
-/// (design §4.2 lexical stance).
+/// yields `{"datei-slot-body"}` — the lexer does not understand `:not`.
 pub fn extract_grid_slot_tokens(selector: &str) -> BTreeSet<String> {
     let bytes = selector.as_bytes();
     let mut out = BTreeSet::new();
@@ -510,7 +507,7 @@ pub struct JumpTarget {
 /// | `tei-hi.datei-no-rend` | `hi` | the marker class |
 ///
 /// The dropped parts are why a jump can land on a chunk whose occurrence
-/// the *rule* would not style — accepted by §6.1, since highlighting is
+/// the *rule* would not style — accepted, since highlighting is
 /// allowed to be imprecise and the operator is inspecting, not asserting.
 ///
 /// Returns `None` for a selector with no `tei-` element at all (e.g.
@@ -576,7 +573,7 @@ mod jump_target_tests {
         assert_eq!(t("tei-w:after"), ("w".into(), None, None));
     }
 
-    /// §6.1: the ancestor constraint is dropped — jump reaches the
+    /// The ancestor constraint is dropped — jump reaches the
     /// subject element, and highlighting there may be imprecise.
     #[test]
     fn combinators_resolve_to_the_rightmost_subject() {

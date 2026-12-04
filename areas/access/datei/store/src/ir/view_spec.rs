@@ -126,11 +126,11 @@ pub fn materialize(conn: &Connection, view_id: ViewId) -> Result<ViewSpec, IrErr
 ///
 /// **Render-only fetch.** This is the ONLY value the render path
 /// needs out of the view materializer, and it reads a single source —
-/// `view_edited_styles` — with no configurator-only joins (`views`,
+/// `view_edited_styles` — with no Configurator-only joins (`views`,
 /// `view_files`, `view_config` are untouched). It is `pub` so the
 /// render path in `src/viewer/` can fetch value-variants over a bare
 /// `&Connection` without invoking the full [`materialize`], which
-/// pulls in the configurator-only surfaces. [`materialize`] calls
+/// pulls in the surfaces only the Configurator (dsp-incubator) reads. [`materialize`] calls
 /// this internally to populate `ViewSpec::value_variants`.
 ///
 /// The list is returned in `(element, order_idx, id)` order per the

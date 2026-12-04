@@ -1,6 +1,6 @@
 //! Save-time validation of DaTEI Table display conditions
 //! (`src/processing/dt_condition.rs`): the v1 CEL subset accepts
-//! exactly the PRD R11 surface and rejects everything else with a
+//! exactly the surface that module documents and rejects everything else with a
 //! specific message — reserved growth names, macros/comprehensions,
 //! out-of-surface operators, unknown bindings/functions, context
 //! violations (`node.*` in table conditions), and uncompilable
@@ -24,7 +24,7 @@ fn rejected(source: &str, ctx: ExprContext, expect_in_message: &str) {
 #[test]
 fn the_v1_surface_validates() {
     use ExprContext::*;
-    // The PRD's worked-example expressions.
+    // Worked-example expressions.
     ok("true", Table);
     ok(r#"matches(node.id, "\\.30$")"#, Row);
     ok(r#"num(seg(node.id, ".", -1)) == 30"#, Row);

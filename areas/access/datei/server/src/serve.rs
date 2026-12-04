@@ -1,7 +1,7 @@
 //! The presenter: DaTEI's read-only public surface over the read models its activation builds. It
-//! renders through `datei-web`'s viewer, the same render path the configurator previews with, and
-//! is GET-only. Every URL a page writes starts with the [`Base`] a host nests the router at; the
-//! router's own routes are relative to it.
+//! renders through `datei-web`'s viewer, the same render path the Configurator (dsp-incubator)
+//! previews with, and is GET-only. Every URL a page writes starts with the [`Base`] a host nests
+//! the router at; the router's own routes are relative to it.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
@@ -820,7 +820,7 @@ async fn read_view_page(
         let carried = CarriedQuery::for_view(&datei_web::ReadHandle::new(c), view_id, &params.0)?;
         let params = &carried.overlay(&params);
 
-        // Same value-variant slice the configurator passes → byte-identical
+        // Same value-variant slice the Configurator passes → byte-identical
         // rendered HTML (the viewer render contract).
         let variants = datei_web::ir::view_spec::materialize_value_variants(c, view_id)?;
         let body_html = datei_web::viewer::render_html_for_chunk_with_links(

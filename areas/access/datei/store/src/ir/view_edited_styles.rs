@@ -15,7 +15,7 @@
 //! - The composer reads rows out via [`list_for_view`] only — it does not depend on internal column
 //!   shapes beyond the public [`EditedStyle`] struct.
 //!
-//! See `docs/architecture/css-layers.md` for the full model.
+//! See `areas/access/datei/CONTEXT.md` (*Extracted, Edited and Applied CSS*) for the three layers.
 //!
 //! # Wire format
 //!
@@ -233,11 +233,9 @@ pub fn element_is_hidden(conn: &Connection, view_id: ViewId, element: &str) -> R
 /// Batched summary of every element that has at least one variant
 /// card in the view: `(element, variant_count, display_hidden)`.
 ///
-/// One SQL round trip regardless of the number of elements. Used by
-/// `view_config_handler` to build the Elements-tab list without
+/// One SQL round trip regardless of the number of elements, instead of
 /// looping [`list_for_element`] + [`element_is_hidden`] per element
-/// (the pre-existing shape produced two DB queries per element and
-/// dominated the view-config page load).
+/// (two DB queries per element).
 ///
 /// The `display_hidden` bit follows the same rule as
 /// [`element_is_hidden`]: true iff at least one row for

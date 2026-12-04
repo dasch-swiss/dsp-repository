@@ -1,12 +1,10 @@
-//! Success Criterion 7 (chunks two-stage plan).
-//!
 //! After any `route_map` rebuild, Layer B is complete for the view:
 //! every `route_map.root_node_id` has exactly one row in
 //! `chunk_orders` AND exactly one row in `chunk_labels`. This is the
 //! invariant that lets readers consult only Layer B — no fallback
-//! path against `route_map.chunk_idx` (REQ-3.2 + REQ-8.4).
+//! path against `route_map.chunk_idx`.
 //!
-//! Also asserts the additive-only rule (REQ-8.3): running
+//! Also asserts the additive-only rule: running
 //! materialisation a second time on the same view does not disturb
 //! existing rows.
 

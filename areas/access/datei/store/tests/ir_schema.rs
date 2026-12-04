@@ -247,7 +247,7 @@ fn schema_version_matches_ddl() {
 }
 
 /// `nodes.durable_id` and its two indexes. The composite UNIQUE index
-/// enforces injectivity per file (PRD D4); the plain index serves a
+/// enforces injectivity per file; the plain index serves a
 /// lookup by `durable_id` alone, which is what the `?at=` route has —
 /// SQLite cannot use a composite index's second column as a standalone
 /// key, so one index is not enough.

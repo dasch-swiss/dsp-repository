@@ -2,7 +2,7 @@
 //! the filters, the state, the notices and the incomplete words, every
 //! search link built here, canonical, for a renderer to lay out without
 //! deriving anything. Built from a [`SearchPage`]; the contract
-//! is in `docs/architecture/search-index.md` ("Presenter search", "Page
+//! is in `docs/src/datei/search-index.md` ("Presenter search", "Page
 //! model").
 
 use std::collections::{BTreeMap, BTreeSet};

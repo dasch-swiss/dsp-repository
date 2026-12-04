@@ -1,4 +1,4 @@
-//! Phase 3 — render-time milestone propagation (AC-1..AC-7).
+//! Render-time milestone propagation (`docs/src/datei/milestones.md`).
 //!
 //! Renders chunks through the shared viewer and asserts on the emitted
 //! `data-ms-{kind}-{attr}` attributes: basic propagation, crossing axes,
@@ -89,7 +89,7 @@ fn seed_all(fixture: &str, kinds: &[&str]) -> (NamedTempFile, IrDb, ViewId, Sour
     (tmp, db, view, sf)
 }
 
-// AC-1: handShift = all → followers carry data-ms-handshift-new.
+// handShift = all → followers carry data-ms-handshift-new.
 // Single page (no split boundary crossed).
 #[test]
 fn ac1_basic_propagation_handshift() {
@@ -155,7 +155,7 @@ fn milestone_elements_receive_no_propagation() {
     );
 }
 
-// AC-2: cb + handShift both all → a follower carries BOTH axes.
+// cb + handShift both all → a follower carries BOTH axes.
 #[test]
 fn ac2_crossing_axes_coexist() {
     let fixture = r##"<?xml version="1.0" encoding="UTF-8"?>
@@ -179,7 +179,7 @@ fn ac2_crossing_axes_coexist() {
     );
 }
 
-// AC-3: carry-in. Split at <pb>; a <handShift> on page 1 governs
+// Carry-in. Split at <pb>; a <handShift> on page 1 governs
 // content on page 2. Rendering page 2 alone, the reopened ancestors and
 // the pre-in-chunk-shift body carry the page-1 hand; from the in-chunk
 // shift onward they carry the new hand.
@@ -237,7 +237,7 @@ fn ac3_carry_in_on_ancestors_and_body() {
     assert!(!pb_open.contains("#h1"), "p 'b' no longer carries #h1: {pb_open}");
 }
 
-// AC-4: pb = some with only n checked → followers carry data-ms-pb-n,
+// pb = some with only n checked → followers carry data-ms-pb-n,
 // never data-ms-pb-facs. (pb is not the split element here so it still
 // propagates — split at cb instead.)
 #[test]
@@ -306,7 +306,7 @@ fn ac4_some_mode_filters_attributes() {
     );
 }
 
-// AC-5: pb is the split element → no data-ms-pb-* anywhere, even if set
+// pb is the split element → no data-ms-pb-* anywhere, even if set
 // to all.
 #[test]
 fn ac5_split_axis_suppressed() {
@@ -329,7 +329,7 @@ fn ac5_split_axis_suppressed() {
     }
 }
 
-// AC-6: carry-in element ON → a synthetic <tei-handshift> at chunk top,
+// carry-in element ON → a synthetic <tei-handshift> at chunk top,
 // additive to the in-chunk one.
 #[test]
 fn ac6_carry_in_element_additive() {
@@ -370,7 +370,7 @@ fn ac6_carry_in_element_additive() {
     assert!(first < second, "carried-in element is at the top");
 }
 
-// AC-6b: no upstream occurrence → nothing carried in.
+// no upstream occurrence → nothing carried in.
 #[test]
 fn ac6b_carry_in_element_none_when_no_upstream() {
     let fixture = r##"<?xml version="1.0" encoding="UTF-8"?>
@@ -390,7 +390,7 @@ fn ac6b_carry_in_element_none_when_no_upstream() {
     );
 }
 
-// AC-7: <milestone> per @unit → two independent axes coexist.
+// <milestone> per @unit → two independent axes coexist.
 #[test]
 fn ac7_milestone_per_unit_independent_axes() {
     let fixture = r##"<?xml version="1.0" encoding="UTF-8"?>

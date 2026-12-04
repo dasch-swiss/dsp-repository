@@ -204,7 +204,7 @@ impl ReadModel {
     /// when its recycle check fails (a panic poisoned it), and the
     /// replacement reopens the same path. [`JournalMode::Wal`] (a live IR
     /// DB) is opened as a regular read-only database. See
-    /// `docs/architecture/search-index.md` ("Presenter search").
+    /// `docs/src/datei/search-index.md` ("Presenter search").
     pub async fn open(path: &Path, journal: JournalMode) -> Result<Self, IrError> {
         let abs = std::path::absolute(path).map_err(|e| IrError::Pool(format!("resolve {}: {e}", path.display())))?;
         let immutable = journal == JournalMode::Rollback;

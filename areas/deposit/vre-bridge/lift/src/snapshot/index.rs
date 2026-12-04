@@ -3,27 +3,47 @@
 //! step reads these, never the store, so no output or "first X" choice depends on
 //! Oxigraph's iteration order.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::error::Error;
+use std::sync::Arc;
 
-use oxigraph::model::{GraphNameRef, Literal, NamedNode, NamedOrBlankNode, Term};
+use oxigraph::model::{GraphNameRef, Literal, NamedNode, NamedNodeRef, NamedOrBlankNode, Term};
 
 use super::violations::{Rule, Violations};
 use crate::dump::Dump;
 use crate::model::{self, kb, nn};
 
+/// An IRI of the index, its text shared: a subject's with its key in the index, a
+/// predicate's with every triple that uses it.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Iri(Arc<str>);
+
+impl Iri {
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub(crate) fn as_ref(&self) -> NamedNodeRef<'_> {
+        // The text was a parsed `NamedNode`'s.
+        NamedNodeRef::new_unchecked(&self.0)
+    }
+}
+
 /// One data-graph subject and its `(predicate, object)` pairs, sorted.
 #[cfg_attr(test, derive(Clone))]
 pub(crate) struct Entry {
-    pub(crate) node: NamedNode,
-    pub(crate) triples: Vec<(NamedNode, Term)>,
+    pub(crate) node: Iri,
+    pub(crate) triples: Vec<(Iri, Term)>,
 }
 
 /// The data graph keyed by subject IRI. Blank nodes are left out and kept as
 /// findings, which [`Index::report_blank_nodes`] records as violations (§1).
 #[cfg_attr(test, derive(Clone))]
 pub(crate) struct Index {
-    subjects: BTreeMap<String, Entry>,
+    subjects: BTreeMap<Arc<str>, Entry>,
+    /// Each distinct predicate once, shared by every triple that has it: a dump
+    /// has few distinct predicates and uses each on very many triples.
+    predicates: HashSet<Arc<str>>,
     /// `(subject, predicate)` of each quad left out for a blank node.
     blank_nodes: BTreeSet<(String, String)>,
 }
@@ -31,7 +51,11 @@ pub(crate) struct Index {
 impl Index {
     /// An empty index for [`Index::add`]; [`Index::finish`] makes it ready to read.
     pub(crate) fn builder() -> Index {
-        Index { subjects: BTreeMap::new(), blank_nodes: BTreeSet::new() }
+        Index {
+            subjects: BTreeMap::new(),
+            predicates: HashSet::new(),
+            blank_nodes: BTreeSet::new(),
+        }
     }
 
     pub(crate) fn add(&mut self, subject: NamedOrBlankNode, predicate: NamedNode, object: Term) {
@@ -49,21 +73,30 @@ impl Index {
             return;
         }
         let object = canonical(object);
+        let predicate = self.predicate(predicate);
         match self.subjects.get_mut(subject.as_str()) {
             Some(entry) => entry.triples.push((predicate, object)),
             None => {
-                let entry = Entry { node: subject.clone(), triples: vec![(predicate, object)] };
-                self.subjects.insert(subject.into_string(), entry);
+                let node: Arc<str> = subject.into_string().into();
+                let entry = Entry { node: Iri(node.clone()), triples: vec![(predicate, object)] };
+                self.subjects.insert(node, entry);
             }
         }
+    }
+
+    fn predicate(&mut self, predicate: NamedNode) -> Iri {
+        if let Some(shared) = self.predicates.get(predicate.as_str()) {
+            return Iri(shared.clone());
+        }
+        let shared: Arc<str> = predicate.into_string().into();
+        self.predicates.insert(shared.clone());
+        Iri(shared)
     }
 
     /// Sorts each subject's pairs and drops repeated ones, as a store holds a quad once.
     pub(crate) fn finish(mut self) -> Index {
         for entry in self.subjects.values_mut() {
-            entry
-                .triples
-                .sort_by_cached_key(|(p, o)| (p.as_str().to_string(), o.to_string()));
+            entry.triples.sort_by_cached_key(|(p, o)| (p.clone(), o.to_string()));
             entry.triples.dedup();
             entry.triples.shrink_to_fit();
         }
@@ -246,5 +279,29 @@ impl Ontology {
     /// Whether `iri` lies in a project ontology's term namespace (§11).
     pub(crate) fn is_project_term(&self, iri: &str) -> bool {
         self.namespaces.iter().any(|ns| iri.starts_with(ns.as_str()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use oxigraph::model::Literal;
+
+    use super::*;
+
+    #[test]
+    fn every_triple_with_one_predicate_shares_its_text() {
+        let mut index = Index::builder();
+        for subject in ["http://rdfh.ch/0803/A", "http://rdfh.ch/0803/B"] {
+            index.add(
+                nn(subject).into(),
+                nn(model::RDFS_LABEL),
+                Literal::new_simple_literal("a").into(),
+            );
+        }
+        let index = index.finish();
+
+        let predicate = |subject: &str| index.get(subject).map(|e| e.triples[0].0.0.clone());
+        let (a, b) = (predicate("http://rdfh.ch/0803/A"), predicate("http://rdfh.ch/0803/B"));
+        assert!(matches!((a, b), (Some(a), Some(b)) if Arc::ptr_eq(&a, &b)));
     }
 }

@@ -62,13 +62,21 @@ bridge inactive with the variable named, and never stops `deposit-server`. A bla
 
 The time limits and the caps must be greater than 0.
 
-**The caps bound memory as well as disk.** The lift reads a project's unpacked RDF into memory and
-holds about 2 to 3 times the unpacked size at its peak (closer to 3 for small projects), inside `deposit-server`'s process, or inside the
-operator's refresh, a second process in the same container whose memory adds to the server's. The defaults are
-provisional. To raise them, set `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES` (and `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES`
-with it) in the deployment's environment, and only together with the container's memory limit (3 times the
-unpacked cap, plus what the server needs) and with room in `WORK_DIR` for the zip and its extracted entries at
-once. A project over a cap fails with reason `dump`; the `refresh ended` line's `dump_bytes` shows how close each
+**The caps bound memory as well as disk.** The lift reads a project's unpacked RDF into memory. Measured on
+macOS over 12 projects, its peak is 1.3 to 2.1 times the unpacked size, and only projects under 100 MB go above
+about 1.75 times. On Linux with the glibc allocator it is assumed to be up to about 2 times; this is not measured.
+The lift runs inside `deposit-server`'s process, or inside the operator's refresh, a second process in the same
+container. A lock covers all refreshes, so only one lift runs at a time: the nightly run refreshes its projects one
+after another, and the operator's refresh exits with `75` while the lock is held.
+
+The bridge shares its process with the rest of `deposit-server`, so a lift that runs out of memory gets the whole
+server killed by the kernel. A container memory limit does not isolate the bridge, since it would kill the same
+process: the protection is `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES`. Size it so that the cap times about 2, plus
+about 1 GiB for the rest of the host, fits in the memory the host has free at rest. Size
+`EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES` for dumps that zip to roughly 4 to 6 percent of their unpacked size, with margin.
+
+The defaults are provisional. To raise the caps, set both variables in the deployment's environment, with room in
+`WORK_DIR` for the zip and its extracted entries at once. A project over a cap fails with reason `dump`; the `refresh ended` line's `dump_bytes` shows how close each
 project is to `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES`, and its `unpacked_bytes` how close it is to
 `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES` (both on the dashboard below). A dump over the unpacked cap fails before anything is extracted when its
 entries declare their sizes, and its error line names the declared total.

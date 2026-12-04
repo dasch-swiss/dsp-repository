@@ -1,6 +1,6 @@
 //! Two-phase forward references.
 //!
-//! REQ-3.6: load is per-file, but `resolve_references`
+//! Load is per-file, but `resolve_references`
 //! runs after every source file in scope is loaded. A reference from
 //! the first-loaded file pointing into a later-loaded file must
 //! resolve, because pointer classification reads from `nodes` /
@@ -53,7 +53,7 @@ fn forward_ref_resolves_after_target_file_loaded() {
         .unwrap();
     // At this point, `pending_pointers` already contains the row for
     // A's `target="B.xml#x"`. Resolving NOW would give
-    // unregistered_path or no_xml_id, but per REQ-3.6 we wait until
+    // unregistered_path or no_xml_id, so resolution waits until
     // every file is loaded.
     db.load_source_file(sf_b, xml_b, &datei_store_build::odd::conflict::ConflictMap::default())
         .unwrap();

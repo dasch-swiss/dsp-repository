@@ -90,7 +90,7 @@ impl Fixture {
             .unwrap()
     }
 
-    /// Apply, rebuild and reapply in one transaction, as `restore` does.
+    /// Apply, rebuild and reapply in one transaction, as restoring a configuration does.
     fn restore(&mut self, doc: &ConfigDoc) -> datei_store_build::pipeline::ChunkStateReport {
         self.db
             .with_lifecycle_tx(|tx| {

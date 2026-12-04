@@ -12,7 +12,7 @@ use crate::ir::types::NodeId;
 /// above `t` is dropped, so a slot's scope does not leak out of its cell.
 /// Empty for a node at the file root.
 ///
-/// See docs/architecture/viewer.md "The render contract" (DOM
+/// See `docs/src/datei/viewer.md` "The render contract" (DOM
 /// equivalence) — a unit renders inside its reopened ancestor chain so
 /// descendant CSS selectors continue to apply.
 ///

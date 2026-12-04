@@ -305,7 +305,7 @@ fn resolving_twice_yields_the_same_result_and_the_second_run_is_a_no_op() {
 
 // ---------------------------------------------------------------------
 // Order-independence: load before load, resolve (unresolved), then
-// load and resolve again (now resolved). PRD §4.11.
+// load and resolve again (now resolved).
 // ---------------------------------------------------------------------
 
 #[test]
@@ -339,7 +339,7 @@ fn a_pointer_resolves_once_its_witness_is_loaded_after_the_driving_file() {
 }
 
 // ---------------------------------------------------------------------
-// A broken pointer is distinguishable from an absence (REQ-3.1).
+// A broken pointer is distinguishable from an absence.
 // ---------------------------------------------------------------------
 
 #[test]
@@ -363,7 +363,7 @@ fn a_broken_pointer_is_distinguishable_from_a_declared_absence() {
         "unresolved_reason is the sole distinguishing signal between a \
          broken pointer and a declared absence"
     );
-    assert_ne!(broken_reason, absent_reason, "REQ-3.1: broken must not collapse into absent");
+    assert_ne!(broken_reason, absent_reason, "broken must not collapse into absent");
 }
 
 #[test]

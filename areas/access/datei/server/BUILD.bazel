@@ -49,7 +49,7 @@ rust_library(
 )
 
 # `tei_compare`: what one read model directory serves differently from another, or two running
-# servers from each other (R9). Run outside CI: `bazel run //areas/access/datei/server:tei_compare -- …`.
+# servers from each other. Run outside CI: `bazel run //areas/access/datei/server:tei_compare -- …`.
 rust_binary(
     name = "tei_compare",
     testonly = True,

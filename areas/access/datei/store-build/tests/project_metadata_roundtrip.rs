@@ -1,4 +1,4 @@
-//! REQ-2.x IR round-trip: `project_meta` key/value table.
+//! IR round-trip: `project_meta` key/value table.
 //!
 //! Exercises the public surface that reads and writes the
 //! `project_meta` rows owned by `IrDb`:
@@ -13,8 +13,7 @@
 //! pointer-config-driven load tests (`tests/ir_scope_pointer_config.rs`):
 //! that file checks the *effect* of a config change on the resolve
 //! pipeline. This file checks the *storage* round trip — config in,
-//! config out, bit-identical — which is the REQ-7.2 invariant the
-//! phase-9 acceptance gate calls out for `project_meta`.
+//! config out, bit-identical.
 
 use datei_store_build::ir::writes::*;
 use datei_store_build::ir::{IrDb, PointerConfig};

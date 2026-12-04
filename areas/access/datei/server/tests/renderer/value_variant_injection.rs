@@ -1,17 +1,16 @@
-//! Label Generator plan §5.5 — Value-variant rendering.
+//! Value-variant rendering.
 //!
 //! Two integration tests:
 //!
-//! 1. **`pb_with_n_gets_injected_child`** — the PRD F8 canonical example. A `<pb n="042"/>` with a
+//! 1. **`pb_with_n_gets_injected_child`** — the canonical example. A `<pb n="042"/>` with a
 //!    matching value-variant (`selector = tei-pb[data-n]`, label = `{@n}`) renders a `<datei-label
-//!    class="datei-label">042</datei-label>` as the FIRST child of the `tei-pb` element. REQ-3.6
-//!    wire shape.
+//!    class="datei-label">042</datei-label>` as the FIRST child of the `tei-pb` element.
 //! 2. **`no_value_variants_no_injection`** — control test: without any `kind='value'` rows in
 //!    `view_edited_styles`, `render_html_for_chunk` MUST produce byte-identical output to the
-//!    pre-§5.5 render path (short-circuit optimisation).
+//!    render path without value variants (short-circuit optimisation).
 //!
 //! Rationale: this test exercises the full stack (load →
-//! materialize → render), so any of the four §5.5 wiring points
+//! materialize → render), so any of the four wiring points
 //! going wrong shows up here:
 //!
 //! - [`RenderEvent::LabelInsert`] variant emitted by the range renderer.
@@ -80,14 +79,14 @@ fn n_label_generator() -> LabelGenerator {
     }
 }
 
-/// PRD F8 example: `<pb n="042"/>` renders a `<datei-label …>042</…>`
+/// Canonical example: `<pb n="042"/>` renders a `<datei-label …>042</…>`
 /// as the immediate first child of `<tei-pb>` when a value-variant
 /// with selector `tei-pb[data-n]` and label `{@n}` is configured.
 #[test]
 fn pb_with_n_gets_injected_child() {
     let (_tmp, path, view) = seed();
 
-    // Simulate what the §5.6 UI will do: insert a kind='value' row
+    // Simulate a value-variant save: insert a kind='value' row
     // targeting `tei-pb[data-n]` with label `{@n}`. Uses a raw
     // connection (same pattern as `tests/render_emits_marker_classes.rs`)
     // to poke at storage without touching the `IrDb` API surface.

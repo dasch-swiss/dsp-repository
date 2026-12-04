@@ -8,12 +8,7 @@
 //! contain byte-identical model lists. Without dedup the conflict
 //! analyser saw them as distinct competing rules and emitted bloated
 //! `:not()` chains plus duplicate `tei-hi[data-rend="..."]` rules
-//! guarded by `:not([data-rendition])`. Output was 17–18 hi rules; the
-//! PRD's worked example calls for ~8.
-//!
-//! See:
-//! - `docs/specs/2026-06-30-odd-css-priority-translation-PRD.md` (worked example, lines 451–490)
-//! - `docs/specs/2026-06-30-minimal-css-dedup-plan.md`
+//! guarded by `:not([data-rendition])`: 17–18 hi rules where ~8 suffice.
 //!
 //! All tests use raw ODD XML so the parser → merge → analyser →
 //! writer chain is exercised together.
@@ -127,8 +122,7 @@ fn three_odd_merge_yields_nine_unique_hi_models() {
 
 /// End-to-end: the merged 9-model `<hi>` spec, fed through the
 /// conflict analyser and CSS writer, must produce the **minimal** CSS
-/// set per the PRD worked example (lines 451-490 of
-/// `docs/specs/2026-06-30-odd-css-priority-translation-PRD.md`).
+/// set.
 ///
 /// Specifically: no bloated `:not()` chains (more than one `:not()`
 /// per selector is a regression flag), no duplicate `[data-rend="X"]`
@@ -151,7 +145,7 @@ fn three_odd_merge_emits_minimal_css_no_bloated_not_chains() {
         .filter(|l| l.contains("tei-hi") && l.trim_end().ends_with('{'))
         .count();
 
-    // The PRD's worked example calls for at most 9 rules (8 from the
+    // At most 9 rules (8 from the
     // 8-model `<hi>` spec + 1 marker-class fallback for the bare
     // teipublisher model). We allow up to 9 to give the analyser
     // headroom for edge cases but no more.

@@ -1,12 +1,9 @@
 //! Grep gate: the legacy per-view "select one built-in font" surface
 //! (FontConfig, AVAILABLE_FONTS, FontDefinition, get_default_font,
 //! the hard-coded `"gentium-plus"` default) must not appear anywhere
-//! under a workspace crate's `src/`. The project-level font management plan replaced
-//! this surface with the project-scoped adopted-fonts list, stored in
-//! the IR DB (`project_meta.adopted_fonts_json`).
-//!
-//! Docs mentions in `docs/specs/…-*.md` are historical and are not
-//! scanned.
+//! under a workspace crate's `src/`. The project-scoped adopted-fonts
+//! list, stored in the IR DB (`project_meta.adopted_fonts_json`), is
+//! the font surface.
 
 use datei_core_testing::engine_source;
 

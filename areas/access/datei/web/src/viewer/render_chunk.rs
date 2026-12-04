@@ -86,8 +86,8 @@ pub fn render_html_for_chunk(conn: &ReadHandle<'_>, view_id: ViewId, chunk_idx: 
 }
 
 /// Same as [`render_html_for_chunk`], but with an explicit
-/// `value_variants` list from [`crate::ir::view_spec::ViewSpec`]
-/// (§5.5). When the list is non-empty, matching nodes get a
+/// `value_variants` list from [`crate::ir::view_spec::ViewSpec`].
+/// When the list is non-empty, matching nodes get a
 /// `LabelInsert` event at the start or end of the element per the
 /// variant's `inject_at` — see
 /// [`render_unit_range`].
@@ -134,7 +134,7 @@ pub fn render_html_for_chunk_with_links(
     render_html_for_chunk_grid(conn, view_id, chunk_idx, value_variants, highlight, params, marks, links)
 }
 
-/// The fragment the configurator preview renders for unit `chunk_idx` of
+/// The fragment the Configurator (dsp-incubator) preview renders for unit `chunk_idx` of
 /// the view: with the view's configured `value_variants`, no marks, and entity
 /// links to the preview of the register's view of project `project`.
 pub fn render_preview_fragment(

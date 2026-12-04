@@ -1,4 +1,4 @@
-//! Phase C §5.1 — Two-stage cross-file pointer resolution.
+//! Two-stage cross-file pointer resolution.
 //!
 //! Every cross-file pointer (`path[#frag]`) is matched against BOTH
 //! `compute_relative_to_source` (parent dir of source + target,
@@ -12,7 +12,7 @@
 //! - Only one matches → use it (`resolved_by="rel"` or `"root"`).
 //! - Neither matches → unresolved (`unresolved_reason="unregistered_path"`).
 //!
-//! The three new `ref_edges` columns (`resolved_by`,
+//! The three diagnostic `ref_edges` columns (`resolved_by`,
 //! `alternate_target_node_id`, `raw_target`) are exercised on every
 //! row.
 //!
@@ -63,7 +63,7 @@ fn capture_target_only(db: &mut IrDb) {
 }
 
 /// Helper: fetch every `ref_edges` row originating in `sf_ref`,
-/// joined with the new §5.1 columns.
+/// joined with the resolution diagnostic columns.
 struct EdgeRow {
     target_node_id: Option<i64>,
     target_unresolved: i64,
@@ -128,7 +128,7 @@ const GLOSSARY_XML: &str = r##"<TEI xmlns="http://www.tei-c.org/ns/1.0">
 <text><body><div xml:id="term1">glossary term</div></body></text></TEI>"##;
 
 // ---------------------------------------------------------------------------
-// REQ-3.1 — Both candidates exist: relative wins, alternate=root.
+// Both candidates exist: relative wins, alternate=root.
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -172,7 +172,7 @@ fn both_strategies_match_different_files_prefer_relative() {
 }
 
 // ---------------------------------------------------------------------------
-// REQ-3.2 — Only root-relative candidate exists: resolved_by="root",
+// Only root-relative candidate exists: resolved_by="root",
 //            alternate=None.
 // ---------------------------------------------------------------------------
 
@@ -206,7 +206,7 @@ fn only_root_candidate_exists_resolves_via_root() {
 }
 
 // ---------------------------------------------------------------------------
-// REQ-3.2b — Only relative candidate exists: resolved_by="rel",
+// Only relative candidate exists: resolved_by="rel",
 //             alternate=None.
 // ---------------------------------------------------------------------------
 
@@ -237,7 +237,7 @@ fn only_relative_candidate_exists_resolves_via_relative() {
 }
 
 // ---------------------------------------------------------------------------
-// REQ-3.3 — Both strategies match the SAME file: no alternate.
+// Both strategies match the SAME file: no alternate.
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -272,7 +272,7 @@ fn both_strategies_match_same_file_no_alternate() {
 }
 
 // ---------------------------------------------------------------------------
-// REQ-3.4 — Neither candidate exists → unresolved with reason
+// Neither candidate exists → unresolved with reason
 //             `unregistered_path` (raw_target still recorded).
 // ---------------------------------------------------------------------------
 
@@ -302,7 +302,7 @@ fn neither_strategy_matches_unresolved_with_raw_target() {
 }
 
 // ---------------------------------------------------------------------------
-// REQ-3.5a — `../escape.xml` from root-level source: rel rejects (would
+// `../escape.xml` from root-level source: rel rejects (would
 //             escape root) and root rejects (`..` is never permitted) →
 //             unresolved.
 // ---------------------------------------------------------------------------
@@ -333,7 +333,7 @@ fn dot_dot_escape_from_root_level_is_unresolved() {
 }
 
 // ---------------------------------------------------------------------------
-// REQ-3.5b — Backslashes in pointer normalised to forward slashes.
+// Backslashes in pointer normalised to forward slashes.
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -365,7 +365,7 @@ fn backslash_separator_normalised_to_forward_slash() {
 }
 
 // ---------------------------------------------------------------------------
-// REQ-3.5c — `.` segments collapsed.
+// `.` segments collapsed.
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -391,7 +391,7 @@ fn dot_segments_collapsed_in_both_strategies() {
 }
 
 // ---------------------------------------------------------------------------
-// REQ-3.6 — ref_edges row stores resolved_by, raw_target, and (when
+// ref_edges row stores resolved_by, raw_target, and (when
 //             applicable) alternate_target_node_id.
 //
 // Already exercised in `both_strategies_match_different_files_prefer_relative`,
@@ -434,7 +434,7 @@ fn ref_edges_persists_all_three_phase_c_columns() {
 
 // ---------------------------------------------------------------------------
 // Fragment-only — `#term1` inside a file resolves to that file's
-//                   xml:id (no cross-file path attempted, no §5.1
+//                   xml:id (no cross-file path attempted, no diagnostic
 //                   columns set).
 // ---------------------------------------------------------------------------
 
@@ -462,7 +462,7 @@ fn fragment_only_pointer_resolves_within_same_file_no_phase_c_columns() {
     assert_eq!(row.target_unresolved, 0);
     let target = row.target_node_id.unwrap();
     assert_eq!(source_file_id_of(&conn, target), sf.0);
-    // Same-file fragments must NOT set the §5.1 diagnostic columns.
+    // Same-file fragments must NOT set the diagnostic columns.
     assert!(row.resolved_by.is_none(), "resolved_by must be NULL for same-file fragments");
     assert!(row.alternate_target_node_id.is_none());
     assert!(

@@ -1,7 +1,6 @@
-//! Phase 3 acceptance gate for the IR-as-single-source-of-truth
-//! refactor (`view_files` accessor + `ViewSpec` materializer).
+//! The `view_files` accessor and the `ViewSpec` materializer.
 //!
-//! Covers the six cases from the plan:
+//! Covers six cases:
 //!
 //! 1. Seed a view + bindings + view_config and `materialize` it back to a `ViewSpec` whose fields
 //!    equal the seeded values.
@@ -377,16 +376,11 @@ fn materialize_missing_view_is_not_found() {
 // ---------------------------------------------------------------
 // 7. Per-file split_config overrides survive a DB close + reopen.
 //
-// This is the regression gate for the user-reported issue that
-// motivated this refactor: per-file granularity overrides written
-// via `view_config::set` for `SplitConfigMode` / `SplitConfigSplitElement`
-// MUST be readable after the DB process restarts.
-//
-// Plan §Step 13.4: "write a `SplitConfigMode` and
-// `SplitConfigSplitElement` for some `source_file_id` via
-// `view_config::set`, drop the connection, reopen the DB, call
-// `materialize` again, assert the override is still in
-// `ViewSpec.split_configs`."
+// Per-file granularity overrides written via `view_config::set` for
+// `SplitConfigMode` / `SplitConfigSplitElement` MUST be readable after
+// the DB process restarts: write them, drop the connection, reopen the
+// DB, call `materialize` again, and the override is still in
+// `ViewSpec.split_configs`.
 //
 // We use a real on-disk DB (`IrDb::open(&path)`) — `open_in_memory`
 // would be wiped on close.
@@ -396,7 +390,7 @@ fn per_file_split_config_survives_restart() {
     let tmp = NamedTempFile::new().expect("tempfile");
     let path = tmp.path().to_path_buf();
 
-    // --- Phase 1: write the override and close. ---
+    // --- Step 1: write the override and close. ---
     let (view_id, sf_id) = {
         let mut db = IrDb::open(&path).expect("open ir (phase 1)");
         let view_id = make_view(&mut db, "Letters of A.");
@@ -432,7 +426,7 @@ fn per_file_split_config_survives_restart() {
         (view_id, sf_id)
     };
 
-    // --- Phase 2: reopen and materialize; override must survive. ---
+    // --- Step 2: reopen and materialize; override must survive. ---
     let mut db = IrDb::open(&path).expect("open ir (phase 2)");
     let spec = db
         .with_lifecycle_tx(|tx| view_spec::materialize(tx.conn(), view_id))

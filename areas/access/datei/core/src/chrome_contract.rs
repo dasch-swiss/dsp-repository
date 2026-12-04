@@ -546,7 +546,7 @@ pub fn json_schema() -> Value {
         .collect();
     sorted_keys(json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "da-tei project chrome theme",
+        "title": "DaTEI project chrome theme",
         "type": "object",
         "additionalProperties": false,
         "required": ["fingerprint"],

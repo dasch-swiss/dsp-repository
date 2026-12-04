@@ -1,10 +1,6 @@
 //! Integration tests for the v19 page-setup CRUD helpers
-//! (`page_setup_grids`, `page_setup_slots`, `page_setup_grid_items`).
-//! See `docs/specs/2026-07-16-refactor-page-setup-gui-redesign-plan.md`
-//! Phase 2.
-//!
-//! The tests exercise the acceptance criteria for the redesigned
-//! list-of-rows 12-column subgrid model:
+//! (`page_setup_grids`, `page_setup_slots`, `page_setup_grid_items`),
+//! the list-of-rows 12-column subgrid model:
 //!
 //! - `ensure_grid` is idempotent and only creates a presence marker.
 //! - `add_first_row` seeds a single full-width (col_span=12) item.
@@ -19,7 +15,7 @@
 //! - Deleting a slot NULLs bindings on every item that referenced it.
 //! - A property-style test asserts the row-partition invariant holds after a randomised sequence of
 //!   ops.
-//! - Slot CRUD (name validation, preset seeding, update, delete) is preserved unchanged from v18.
+//! - Slot CRUD (name validation, preset seeding, update, delete) is unchanged by the grid model.
 
 #![allow(clippy::disallowed_methods)]
 
@@ -59,7 +55,7 @@ use crate::support::render::RenderExt;
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// Slot CRUD — preserved from v18
+// Slot CRUD
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------

@@ -740,9 +740,9 @@ fn the_scope_root_itself_sits_at_depth_zero() {
 /// The value-variant render path builds its context with
 /// `from_in_scope`, which populates no descendants — so an
 /// `ElementByOccurrence` target finds nothing there whatever the
-/// occurrence form, depth included. Pinned because Phase 1 widened
-/// the occurrence machinery and this is the other consumer of it:
-/// the property that makes the widening unable to reach this path is
+/// occurrence form, depth included. Pinned because this path is the
+/// other consumer of the occurrence machinery: what keeps a change
+/// there from reaching this path is
 /// the absence of descendants, not anything about the selectors.
 #[test]
 fn the_value_variant_context_has_no_descendants_to_select_from() {

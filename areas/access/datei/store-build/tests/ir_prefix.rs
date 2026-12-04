@@ -134,7 +134,7 @@ fn prefix_target_file_not_registered_records_unregistered_path() {
         })
         .unwrap();
     assert_eq!(reason.as_deref(), Some("unregistered_path"));
-    // Plan §5: target_external_path stores the original token, not the
+    // target_external_path stores the original token, not the
     // post-expansion form.
     assert_eq!(ext.as_deref(), Some("regp:p0331"));
 }

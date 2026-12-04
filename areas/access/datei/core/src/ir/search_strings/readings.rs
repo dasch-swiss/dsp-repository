@@ -1,5 +1,5 @@
 //! Enumeration of the readings of a segment under a cap. The order is in
-//! `docs/architecture/search-index.md` ("Readings"); the implementation:
+//! `docs/src/datei/search-index.md` ("Readings"); the implementation:
 //!
 //! - `Flat` lists the points of a segment by pre-order id, without leaves.
 //! - `enumerate` emits uniform, then coverage, then lexicographic selections into `Emitted`, which

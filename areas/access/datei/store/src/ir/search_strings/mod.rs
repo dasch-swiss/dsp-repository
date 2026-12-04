@@ -4,7 +4,7 @@
 //! [`SearchProfile`](super::search_profile::SearchProfile); the engine
 //! knows no element of it (enforced by
 //! `tests/search_strings_no_element_names.rs`). The semantics are in
-//! `docs/architecture/search-index.md`.
+//! `docs/src/datei/search-index.md`.
 //!
 //! - `ancestors` — the interned ancestor sets of text nodes.
 //! - `chars` — character classes and the tokenizer (one per token sequence).

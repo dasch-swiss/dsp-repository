@@ -490,8 +490,7 @@ pub trait IrDbWrites {
     /// and the extracted CSS snapshot are products of the loading
     /// workflow; a restored project has no source assets on disk to
     /// re-extract from, so the extracted-reset affordances are withheld
-    /// once this flag is set. Set inside `apply_config` (restore /
-    /// apply-config), never on the load path.
+    /// once this flag is set. Set inside `apply_config`, never on the load path.
     fn set_provenance_restored_in_conn(conn: &Connection) -> Result<(), IrError>;
 
     // ----- Source files -------------------------------------------------
@@ -694,8 +693,7 @@ impl IrDbWrites for IrDb {
     /// and the extracted CSS snapshot are products of the loading
     /// workflow; a restored project has no source assets on disk to
     /// re-extract from, so the extracted-reset affordances are withheld
-    /// once this flag is set. Set inside `apply_config` (restore /
-    /// apply-config), never on the load path.
+    /// once this flag is set. Set inside `apply_config`, never on the load path.
     fn set_provenance_restored_in_conn(conn: &Connection) -> Result<(), IrError> {
         conn.execute(
             "INSERT INTO project_meta(key, value) VALUES('provenance', 'restored') \

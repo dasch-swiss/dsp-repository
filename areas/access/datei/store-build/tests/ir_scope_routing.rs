@@ -1,6 +1,6 @@
 //! Scoped routing rebuild.
 //!
-//! REQ-6.3: changing a display unit's
+//! Changing a display unit's
 //! `split_rule_json` and calling `rebuild_route_map(view)` rewrites the
 //! `route_map` rows for that view ONLY. The `nodes`, `attributes`,
 //! `prefix_defs`, and `ref_edges` tables must be byte-identical before

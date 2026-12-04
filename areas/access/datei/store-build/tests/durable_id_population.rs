@@ -1,6 +1,7 @@
 //! `nodes.durable_id` as written by load.
 //!
-//! Asserts the population contract from `docs/08-durable-ids-PRD.md`:
+//! Asserts the population contract (`docs/src/datei/architecture.md`,
+//! *Every element carries a durable `id`*):
 //! every element node gets an id, text nodes get none, the body comes
 //! from `@xml:id` where the edition supplied a usable one and from an
 //! element-only ordinal otherwise, and the ordinal ignores text nodes so
@@ -139,7 +140,7 @@ fn a_self_closing_element_is_numbered_too() {
     assert_eq!(ids, expected, "ordinals must be dense and in document order");
 }
 
-/// PRD D14. A duplicated `@xml:id` is not a usable anchor — `__dup{n}` is
+/// A duplicated `@xml:id` is not a usable anchor — `__dup{n}` is
 /// assigned by document-order occurrence, so inserting an earlier
 /// duplicate would renumber the later ones. The collided element falls
 /// back to an ordinal body; the first occurrence keeps its `@xml:id`.
@@ -245,7 +246,7 @@ fn the_same_xml_id_in_two_files_yields_different_ids() {
     assert!(ids.iter().all(|i| i.ends_with("~KELLER.G")));
 }
 
-/// PRD D4/D10. Reload reports the ids it dropped, from the old rows read
+/// Reload reports the ids it dropped, from the old rows read
 /// inside the same transaction that replaces them — no snapshot involved.
 #[test]
 fn reload_reports_lost_ids_and_stays_quiet_when_nothing_moved() {

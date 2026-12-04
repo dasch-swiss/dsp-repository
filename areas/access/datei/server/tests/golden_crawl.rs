@@ -1,6 +1,6 @@
 //! `datei-server` serving the reproduction fixture at `/datei` answers as the incubator's
-//! presenter did at the Phase 2 pin (`golden/crawl.json`, recorded from `golden/datei.toml`), but
-//! for the changes the move makes:
+//! presenter did when it recorded `golden/crawl.json` from `golden/datei.toml`, but for these
+//! differences:
 //!
 //! - `{base}/` is gone (404); `style.css`, `datastar.js` and `fonts/…` moved under
 //!   `{base}/_static/`, where they carry `nosniff` and the asset policy, and a font stylesheet's

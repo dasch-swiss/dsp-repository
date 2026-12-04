@@ -1,9 +1,6 @@
-//! Phase 5 of the ODD-to-CSS priority-preserving translation plan
-//! (`docs/specs/2026-06-30-feat-odd-to-css-priority-preserving-translation-plan.md`).
-//!
 //! Renderer emits `datei-no-{attr}` marker classes on `<tei-…>` open
 //! tags using the per-node markers persisted in `node_marker_classes`
-//! (schema v13, written by Phase 4 load).
+//! (written by load; `docs/src/datei/architecture.md`, *Marker classes*).
 //!
 //! Each test:
 //!
@@ -15,7 +12,7 @@
 //!    same path used by the web GET handler.
 //! 4. Asserts on the rendered HTML, byte-exact.
 //!
-//! Covers acceptance criteria from plan lines 771-778:
+//! Covers:
 //!
 //! - Markers in `class="…"` are alphabetically sorted, space- separated, no leading/trailing
 //!   whitespace.
@@ -225,7 +222,7 @@ fn multiple_markers_are_alphabetically_sorted() {
     );
 }
 
-/// **Render purity stress test (plan §N5).**
+/// **Render purity stress test.**
 ///
 /// Markers are inserted into `node_marker_classes` in a shuffled
 /// order (datei-no-type before datei-no-rend in run B, opposite of A).
@@ -279,6 +276,6 @@ fn render_output_is_independent_of_storage_order() {
     assert_eq!(
         html_a, html_b,
         "render output must be independent of node_marker_classes \
-         storage order (plan §N5).\n\nA: {html_a}\n\nB: {html_b}",
+         storage order.\n\nA: {html_a}\n\nB: {html_b}",
     );
 }

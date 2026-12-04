@@ -1,5 +1,5 @@
 //! Generality: a structurally different corpus, configured with the
-//! same primitives (PRD §8 item 12).
+//! same primitives.
 //!
 //! The worked example is verse — flat `<l>` elements split by `<pb/>`
 //! milestones, keyed on a `@xml:id` convention. This fixture is

@@ -71,7 +71,7 @@ fn chunks(
     (hits.iter().map(|h| (h.chunk, h.hits)).collect(), total)
 }
 
-/// D5: the default is `<text>` only, so the header `persName` in each
+/// The default is `<text>` only, so the header `persName` in each
 /// file must NOT be counted. Chunk 0 has two, chunk 1 has one.
 #[test]
 fn the_default_section_filter_excludes_header_occurrences() {
@@ -81,8 +81,7 @@ fn the_default_section_filter_excludes_header_occurrences() {
     assert_eq!(total, 2);
 }
 
-/// Including the header adds the metadata occurrence in each file — the
-/// exact inflation the PRD saw (7 per chunk) before D5.
+/// Including the header adds the metadata occurrence in each file.
 #[test]
 fn including_the_header_adds_the_metadata_occurrences() {
     let (_t, mut db, view) = seed();
@@ -129,7 +128,7 @@ fn no_section_selected_matches_nothing() {
     assert_eq!(total, 0);
 }
 
-/// §6.2, the finding that forced per-value counting: a variant styling a
+/// Counting is per value: a variant styling a
 /// value the corpus does not contain must report 0, not the element total.
 #[test]
 fn an_attribute_value_that_does_not_occur_reports_zero() {

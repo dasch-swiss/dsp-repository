@@ -85,7 +85,7 @@ fn all_data_pointer_attributes_produce_ref_edges() {
 
 #[test]
 fn whitespace_separated_target_list_preserves_position() {
-    // A 33-token target list (REQ-3.6 multi-target) — assert one row
+    // A 33-token target list — assert one row
     // per token with ascending `position` and the original token
     // (where unresolved) preserved verbatim.
     let mut tokens = Vec::with_capacity(33);

@@ -266,7 +266,7 @@ async fn build_readonly_state_skips_projects_without_db() {
 
 #[tokio::test]
 async fn build_readonly_state_skips_unreadable_db_without_failing_boot() {
-    // A corrupt `.tei-ir.sqlite` must be skipped, not crash boot (REQ-4.2a).
+    // A corrupt `.tei-ir.sqlite` must be skipped, not crash boot.
     let assets = TempDir::new().unwrap();
     let bad_dir = assets.path().join("0002");
     std::fs::create_dir_all(&bad_dir).unwrap();
@@ -303,7 +303,7 @@ async fn build_readonly_state_skips_a_db_of_another_schema_version() {
     assert!(!registered(&state, "0002"));
 }
 
-// ===== Phase B: project page + slug CSS route ==========================
+// ===== Project page + slug CSS route ===========================
 
 /// Seed `assets/{project}/.tei-ir.sqlite` with the given views. Each entry is
 /// `(slug, label, chunked)`: a chunked view gets a `route_map` row (via a
@@ -477,7 +477,7 @@ async fn slug_css_route_serves_processed_asset_and_404s_when_absent() {
     assert_eq!(status2, StatusCode::NOT_FOUND);
 }
 
-// ===== Phase C: view reading (chunk render + nav) ======================
+// ===== View reading (chunk render + nav) =======================
 
 const TEI_FIXTURE: &str = r#"<TEI xmlns="http://www.tei-c.org/ns/1.0">
 <text><body>

@@ -1,9 +1,6 @@
-//! Phase 4 acceptance — S5: `dom_equivalent=false` bypasses ancestor
+//! `dom_equivalent=false` bypasses ancestor
 //! reconstruction. The cell renders only the bare picker subtree,
 //! and the slot marker chain starts at the picker root.
-//!
-//! `docs/specs/2026-07-16-refactor-page-setup-gui-redesign-plan.md`
-//! §Phase 3 acceptance.
 
 #![allow(clippy::disallowed_methods)]
 

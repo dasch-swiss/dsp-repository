@@ -1,6 +1,6 @@
 //! The presenter reads a navigation table's rows as prepared at rebuild
 //! when the bundle holds them and paints them live otherwise, with the same
-//! markup either way; the configurator preview always paints live.
+//! markup either way; the Configurator (dsp-incubator) preview always paints live.
 
 #![allow(clippy::disallowed_methods)]
 

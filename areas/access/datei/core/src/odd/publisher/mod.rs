@@ -9,7 +9,7 @@
 //! (`heading`, `block`, `omit`, …) and heading level applies to each element
 //! occurrence. We deliberately do NOT reproduce Publisher's runtime,
 //! `$parameters?…` UI switches, `<pb:template>`, `content` / `url` params,
-//! or the semantic-HTML mapping. See `docs/architecture/publisher-extractor.md`.
+//! or the semantic-HTML mapping.
 //!
 //! **Isolation rule.** Nothing outside this subtree may reference publisher
 //! vocabulary (`parent::`, `ancestor::`, `count(`, `heading`, `TeiPublisher`,

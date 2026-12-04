@@ -477,7 +477,7 @@ pub fn view_reading_page(
     let root = edition.root;
     // `<head>` extras: the adopted-font links. The per-view edition CSS is
     // imported into its layer by the shell (its 404-when-absent just leaves
-    // the page unstyled — REQ-3.2a).
+    // the view unstyled).
     let head_extra = html! {
         (render_font_head(&page.fonts, &root.base().statics()))
     };

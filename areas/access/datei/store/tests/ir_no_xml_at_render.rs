@@ -1,5 +1,4 @@
-//! Test #15 from plan §9 — Phase H gate: no XML at render time
-//! (REQ-1.3).
+//! No XML at render time: rendering reads the IR, never the source files.
 //!
 //! Two-layer enforcement:
 //!
@@ -11,17 +10,17 @@
 //! - **(b) Run-time check** — load a fixture into the IrDb, then **delete the source XML file from
 //!   disk**, then render via `render_range` + `render_events_to_html`. If render succeeds, the IR
 //!   layer demonstrably has no dependency on the source XML at render time. This is the strong
-//!   guarantee per the plan §13 note on test #15 strength.
+//!   guarantee.
 //!
 //! `register_source_file` records `(original_path, storage_path)` as
 //! strings only; nothing in the IR API reads bytes from `storage_path`
 //! after `load_source_file` returns. This test makes that contract
 //! observable: a missing source file must not break render.
 
-/// Forbidden token list from plan §9 test #15.
+/// Tokens that reference an XML parser.
 const FORBIDDEN: &[&str] = &["quick_xml::", "roxmltree::", "crate::tei::parser::"];
 
-/// Files that must remain free of XML-parsing references per REQ-1.3.
+/// Files that must remain free of XML-parsing references.
 const RENDER_LAYER_FILES: &[&str] = &[
     "src/viewer/render.rs",
     "src/ir/query.rs",
@@ -36,7 +35,7 @@ fn render_layer_sources_contain_no_xml_parser_imports() {
         for tok in FORBIDDEN {
             assert!(
                 !src.contains(tok),
-                "{} must not contain `{}` (REQ-1.3, plan §9 test #15(a))",
+                "{} must not contain `{}`: rendering reads the IR, never XML",
                 rel,
                 tok,
             );

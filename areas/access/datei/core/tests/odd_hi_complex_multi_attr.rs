@@ -2,16 +2,13 @@
 //! exercising the full priority-preserving translation:
 //!
 //! - Same-attribute different-values → mutually exclusive → plain rules (no guards)
-//! - Cross-attribute predicate pairs → no guard (per PRD worked example
-//!   `2026-06-30-odd-css-priority-translation-PRD.md` lines 466-467)
+//! - Cross-attribute predicate pairs → no guard
 //! - `not(@attr)` with same body as bare fallback whose markers include `attr` → suppressed
 //!   (redundant with chained-marker rule)
 //! - Bare model with predicate-bearing peers → MarkerClasses guard collecting every referenced
 //!   attribute
 //!
-//! See also:
-//! - `docs/specs/2026-06-30-minimal-css-dedup-plan.md` §"Problem B"
-//! - `tests/odd_merge_dedup_minimal_hi.rs` for the simpler 8-model case
+//! See also `tests/odd_merge_dedup_minimal_hi.rs` for the simpler 8-model case.
 //!
 //! The ODD input mirrors the shape a real project might ship: 4
 //! `@rend` values, 2 `@type` values, `@rendition` presence/absence,
@@ -117,7 +114,7 @@ fn complex_hi_emits_expected_rule_set() {
 
     // --- Bare fallback: MarkerClasses for every referenced attr ---
     // Order of marker classes is alphabetical (per conflict analyser
-    // invariant, plan §3): n, rend, rendition, type
+    // invariant): n, rend, rendition, type
     assert!(
         css.contains(
             "tei-hi.datei-no-n.datei-no-rend.datei-no-rendition.datei-no-type {\n  letter-spacing: .02rem;\n}"

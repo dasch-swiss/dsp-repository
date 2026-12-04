@@ -97,8 +97,8 @@ pub enum BorderDirection {
 /// `class` attribute in rendered HTML and into a generated selector in
 /// the composed stylesheet, both of which reach public readers. This
 /// rule is what keeps a name from carrying `"`, `<`, `{` or `}` out of
-/// its attribute or rule. Names arrive over an unauthenticated API and a
-/// config restore writes them without a handler, so every write path
+/// its attribute or rule. Names arrive over an unauthenticated API and an
+/// applied configuration document writes them past the save path, so every write path
 /// calls this function rather than relying on any one caller.
 pub fn validate_name(kind: &'static str, name: &str) -> Result<(), CoreError> {
     match name_error(kind, name) {

@@ -1,7 +1,7 @@
 //! What an apply tells the operator about the loaded artefacts it drops.
 //!
 //! The configuration document names driving files and TOCs by path;
-//! `apply_config` — the step `apply-config` and `restore` share — takes
+//! `apply_config` — the one step every configuration apply runs — takes
 //! the loaded ones with the views it wipes. It returns each one as its registry row
 //! recorded it, read just before the wipe, so the CLI can name what to load
 //! again; `pipeline::load_driving_file` is the load the CLI then runs.
@@ -119,7 +119,7 @@ fn an_apply_over_a_project_without_artefacts_reports_nothing() {
     assert!(apply_exported(&mut db).is_empty());
 }
 
-/// The CLI and the configurator's upload share one load: it seeds the
+/// The CLI and the Configurator's (dsp-incubator) upload share one load: it seeds the
 /// layout a file-driven view needs, so a CLI re-load paints like an upload.
 #[test]
 fn loading_a_driving_file_seeds_the_view_s_layout() {

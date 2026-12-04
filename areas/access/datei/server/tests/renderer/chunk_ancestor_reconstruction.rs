@@ -1,6 +1,6 @@
 //! A chunk is the source tree reconstructed over its range, so descendant
-//! CSS selectors keep working (CLAUDE.md "the render contract"
-//! "Preservation of the XML DOM"): the elements open at the chunk's start
+//! CSS selectors keep working (`docs/src/datei/architecture.md`, *DOM
+//! equivalence*): the elements open at the chunk's start
 //! are reopened, and each closes where the source closes it.
 //!
 //! Splitting at `<pb/>` produces chunks rooted at the `<pb/>` element
@@ -119,7 +119,7 @@ fn cell_inner(html: &str) -> &str {
 
 #[test]
 fn chunk_zero_renders_naturally_with_root_no_extra_wrappers() {
-    // REQ-1.3 — when the chunk root IS the file root, the ancestor
+    // When the chunk root IS the file root, the ancestor
     // chain is empty and the helper emits no extra opens/closes.
     let (_tmp, db, view) = seed("v_chunk0", "pb");
     let chunks = db.list_route_map(view).unwrap();
@@ -137,7 +137,7 @@ fn chunk_zero_renders_naturally_with_root_no_extra_wrappers() {
 
 #[test]
 fn chunk_one_reopens_full_ancestor_chain() {
-    // REQ-1.1 — chunk 1 is rooted at <pb/>; the rendered HTML must
+    // Chunk 1 is rooted at <pb/>; the rendered HTML must
     // open tei-tei → tei-text → tei-body → tei-div BEFORE <tei-pb …>
     // and close them in reverse AFTER the chunk body.
     let (_tmp, db, view) = seed("v_chunk1", "pb");
@@ -163,7 +163,7 @@ fn chunk_one_reopens_full_ancestor_chain() {
     assert!(idx_body < idx_div);
     assert!(idx_div < idx_pb);
 
-    // REQ-1.2 — reopened tei-div must carry its original attributes.
+    // Reopened tei-div must carry its original attributes.
     // `data-type="chapter"` and `data-xml-id="ch1"` come from the
     // original `<div type="chapter" xml:id="ch1">`.
     assert!(html.contains(r#"data-type="chapter""#), "reopened div keeps data-type: {html}");

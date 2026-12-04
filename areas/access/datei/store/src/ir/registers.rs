@@ -8,7 +8,7 @@
 //! declared kind in another file, carrying an entity's `xml:id` — stands
 //! for that entity: a pointer resolving to the copy is an occurrence of
 //! the register entity. An id held twice, in one register or across
-//! registers, identifies no entity. See `docs/architecture/registers.md`.
+//! registers, identifies no entity. See `docs/src/datei/registers.md`.
 
 use std::collections::{HashMap, HashSet};
 

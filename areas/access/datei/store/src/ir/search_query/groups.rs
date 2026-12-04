@@ -1,6 +1,6 @@
 //! Grouping a listing's entries by the values of a dimension: where the
 //! counted occurrences of a unit lie, and the groups a listing's entries
-//! fall into. The semantics are in `docs/architecture/search-index.md`
+//! fall into. The semantics are in `docs/src/datei/search-index.md`
 //! ("Listings and groups").
 //!
 //! Reading occurrences reads row text and spans: keep it to the rows a

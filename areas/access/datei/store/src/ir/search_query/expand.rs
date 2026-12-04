@@ -23,7 +23,7 @@ use super::{
     TYPO_SHORT_DISTANCE, TYPO_SHORT_MAX_CHARS, TYPO_TRANSPOSITION,
 };
 
-/// The most terms a query word expands to (REQ-5.12).
+/// The most terms a query word expands to.
 pub const MAX_TERMS: usize = 1_000;
 
 /// The DFA builder for [`TYPO_SHORT_DISTANCE`], built once per process:

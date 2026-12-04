@@ -1,6 +1,6 @@
 //! The presenter's search service: what one project's searches share, the
 //! limit on searches running at once, and a search's answer.
-//! The contract is in `docs/architecture/search-index.md` ("Presenter
+//! The contract is in `docs/src/datei/search-index.md` ("Presenter
 //! search").
 
 use std::collections::BTreeSet;

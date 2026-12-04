@@ -1,7 +1,7 @@
 //! Filters: the selected values of the project's dimensions compiled into
 //! the region of each file a search keeps, and the step that keeps a
 //! word's matched rows and occurrences in it. The semantics are in
-//! `docs/architecture/search-index.md` ("Filters").
+//! `docs/src/datei/search-index.md` ("Filters").
 //!
 //! Reading occurrences reads row text and spans: keep it to the rows a
 //! region boundary splits ([`Placement::Split`]).

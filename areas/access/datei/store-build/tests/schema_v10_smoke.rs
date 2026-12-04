@@ -1,9 +1,7 @@
-//! Phase 0 acceptance gate for the IR-as-single-source-of-truth
-//! refactor (schema v10).
+//! Schema smoke test: the `view_files` and `view_config` tables.
 //!
-//! Asserts that the two new tables (`view_files`, `view_config`) are
-//! present in a freshly-opened in-memory IR with the FK semantics
-//! mandated by REQ-5.5:
+//! Asserts that both tables are present in a freshly-opened in-memory
+//! IR with these FK semantics:
 //!
 //! - `view_files.view_id` → `views(id)` ON DELETE CASCADE
 //! - `view_files.source_file_id` → `source_files(id)` ON DELETE RESTRICT
@@ -17,7 +15,7 @@
 //! their `table` column (the parent-table name) rather than by ordinal
 //! position — the column order in the pragma view is documented but
 //! the row order is not, and matching by name keeps the test robust
-//! against future DDL reorderings (review nice-to-have N-15).
+//! against future DDL reorderings.
 
 use datei_store_build::ir::writes::*;
 use datei_store_build::ir::{IrDb, IrError, SCHEMA_VERSION};

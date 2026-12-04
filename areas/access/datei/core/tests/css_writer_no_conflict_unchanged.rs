@@ -1,6 +1,3 @@
-//! Phase 2 of the ODD-to-CSS priority-preserving translation plan
-//! (`docs/specs/2026-06-30-feat-odd-to-css-priority-preserving-translation-plan.md`).
-//!
 //! Regression check: a conflict-free ODD must produce CSS that is
 //! CSS-normalised-equivalent to a checked-in `.expected` snapshot. The
 //! goal is to guarantee that threading `&ConflictMap` through the
@@ -9,11 +6,7 @@
 //!
 //! Comparison is done after `lightningcss` parse + re-serialise so the
 //! check is robust against incidental whitespace / declaration-order
-//! reformatting. Byte-identical equality was rejected in the plan
-//! (lines 595-601) as too brittle.
-//!
-//! Phase 2 acceptance: "Existing CSS writer tests pass unchanged (no
-//! regression on conflict-free ODDs)."
+//! reformatting; byte-identical equality would be too brittle.
 
 use datei_core::core::{Behaviour, ElementSpec, Model, OutputRendition, ProcessingModel, SpecMode};
 use datei_core::odd::classify_models;

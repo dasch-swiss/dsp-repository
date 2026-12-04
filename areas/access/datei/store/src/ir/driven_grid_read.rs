@@ -249,7 +249,7 @@ fn window_columns(conn: &Connection, view_id: ViewId, window_id: &str) -> Result
 ///
 /// `Ok(None)` when the view has no window there — an empty driving
 /// file, or a position past the end. The caller renders an empty view
-/// rather than erroring (REQ-5.5).
+/// rather than erroring.
 pub fn read_window(
     conn: &impl crate::Reads,
     view_id: ViewId,

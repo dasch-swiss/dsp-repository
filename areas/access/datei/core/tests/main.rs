@@ -1,4 +1,4 @@
-//! `datei-core`'s integration tests: one test binary, as the incubator builds them.
+//! `datei-core`'s integration tests: one test binary.
 
 mod bundled_fonts_digests;
 mod chrome_theme_fixtures;

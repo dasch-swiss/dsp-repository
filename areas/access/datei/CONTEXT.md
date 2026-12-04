@@ -134,6 +134,40 @@ _Avoid_: source, version, Edition file.
 One horizontal strip a File-driven view paints for an alignment of a Window, by a band definition in the View's configuration: a guard deciding which alignments it paints, and what each column shows. An alignment may paint several Bands, one per matching definition.
 _Avoid_: row.
 
+### Inside the engine
+
+**Loaded state** / **Derived state**:
+The two kinds of row a Read model holds besides its Configuration: the loaded state is the Edition files turned into rows by load (`source_files`, `nodes`, `attributes`, marker classes); derived state is a pure function of the loaded state and the Configuration (the route map, chunk rows, the search index, the fields, prepared navigation). A **loaded artefact** is a Driving file or Table of contents, loaded verbatim. Bare "loaded" names none of them.
+_Avoid_: parsed, cache, computed (for derived state).
+
+**Chunking**:
+How a `file_based` View divides its files: `split` (each file by its own **Split rule**), `container` (one Chunk per node matching a **Container** definition, in every file) or `none` (one unit over every file). Chosen when the View is made. The **Route map** (`route_map`) holds the resulting Chunks, each rooted at its **Chunk root** node.
+_Avoid_: granularity (the config keys' spelling), segment, page.
+
+**Chunk preset** / **Persisted chunk state**:
+The sort keys and label generator of a View, read only when Chunk rows are written; and the order and label per Chunk (`chunk_orders`, `chunk_labels`) that readers see. The Configuration carries the persisted state, and the Rebuild writes it back over what the preset generated.
+_Avoid_: bare "Layer A" / "Layer B" in prose ("Layer N" with a number is the CSS layers').
+
+**Extracted, Edited and Applied CSS**:
+The three CSS layers: Extracted CSS (Layer 1) is what the Configurator generates from the ODD; Edited CSS (Layer 2, `view_edited_styles`) is the copy the Configuration carries and the sole source of a View's styles; Applied CSS (Layer 3) is what the browser gets, composed from it.
+_Avoid_: user CSS, final styles.
+
+**Alignment**:
+One declared locus of a Window: a `<link>`, which says N nodes correspond (its targets positional, one per column), or a `<ptr>`, which assembles one node into the Window. Its **alignment kind** (`link` or `ptr`) says which element declared it; its **alignment type** is the Driving file's own `@type`, which DaTEI defines none of. The **axis** is the ordered union of every Window's columns; a **cell** is one target of an alignment; a **guard** is the test that decides which alignments a Band definition paints.
+_Avoid_: row, line, verse (for an alignment).
+
+**Durable id**:
+An element node's citable identity, `{file-token}~{body}`, computed once at load, stored in `nodes.durable_id`, emitted as the HTML `id` and resolved by `?at=`. Never parsed by a consumer.
+_Avoid_: key, durable key.
+
+**Marker class**:
+A class load stamps on a node for CSS specificity, not meaning: `datei-no-*` cascade-preservation markers reproduce an ODD's first-match-wins order. The **highlight marker** (`datei-highlight`) is stamped per request from the **selection** (`elem`, `attr`, `attr-value`) when its intent (`hi`) asks for it, never persisted.
+_Avoid_: behaviour class, highlight class.
+
+**Search profile**:
+A project's tokenization **rules** (per element, with optional attribute and ancestor predicates, the most specific winning) and spelling substitutions; the default ships as data. The engine turns a View into **search strings**: one token sequence per **reading** of a **segment**, each token in its **diplomatic form** (as the source has it) and its **normalized form** (folded, substitutions applied).
+_Avoid_: search config.
+
 ## What the port serves
 
 The files of one project, from the one generation its File source pinned: the Configuration and the File layout through their own methods, and the Edition files, ODD, Project CSS, Driving files and Tables of contents by Logical path; and the list of projects whose current generation holds a Configuration. DaTEI needs none of the archive-shaped facts CPE's port serves and declares no port against `sync`. The provider is the Access Area's `media` capability, the Access bucket's only consumer; a TEI file's or a TOML document's Service File is the file itself (ADR-0003, ADR-0012). Until the bucket exists, `media` serves the stand-in directory `MEDIA_DATA_DIR`, into which the VRE bridge (P-DEV-301) writes a project's text files (TEI, ODD, CSS) from the VRE, the Configuration, File layout and File manifest beside them, and the Ready token with them; each refresh is a new generation that the bridge makes current by replacing the Ready token. `media`'s adapter maps each Logical path to its Stored name through the generation's File manifest. Images stay in the VRE and are served as IIIF by its Sipi. DaTEI never reads that directory itself, and knows nothing of the bridge. The port serves no rights: DaTEI's Read model stores none and the Presenter filters on none until `media`'s port serves the rights the VRE bridge records (ADR-0013), which ADR-0009 accepts because the bridge downloads only what the VRE serves publicly.

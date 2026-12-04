@@ -482,7 +482,7 @@ fn finder_form(
 /// the request names as its focus is autofocused. The filter is open when it
 /// has a narrowing term, a selected value or the focused value. The hide
 /// mode and the "no values" / "no match" lines are described in
-/// `docs/architecture/finder.md`. `None` when the field has no values.
+/// `docs/src/datei/finder.md`. `None` when the field has no values.
 fn text_filter(
     finder: &Finder,
     request: &FinderRequest,

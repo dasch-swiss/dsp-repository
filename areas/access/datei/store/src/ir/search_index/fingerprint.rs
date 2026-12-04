@@ -64,7 +64,7 @@ impl Part {
 }
 
 /// The fingerprint of the search index's inputs; its parts are described
-/// in `docs/architecture/search-index.md`.
+/// in `docs/src/datei/search-index.md`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fingerprint {
     /// The hex SHA-256 over the parts in order.
@@ -74,7 +74,7 @@ pub struct Fingerprint {
 }
 
 /// The fingerprint of the search index's inputs
-/// (`docs/architecture/search-index.md`). A bound file the fingerprint
+/// (`docs/src/datei/search-index.md`). A bound file the fingerprint
 /// covers without a `content_hash` is [`IrError::SearchSourceNotLoaded`].
 pub fn fingerprint(conn: &Connection) -> Result<Fingerprint, IrError> {
     let Inputs { parts, not_loaded } = inputs(conn)?;

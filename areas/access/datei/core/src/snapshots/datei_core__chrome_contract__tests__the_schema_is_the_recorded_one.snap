@@ -488,6 +488,6 @@ expression: "serde_json::to_string_pretty(&json_schema()).unwrap()"
   "required": [
     "fingerprint"
   ],
-  "title": "da-tei project chrome theme",
+  "title": "DaTEI project chrome theme",
   "type": "object"
 }

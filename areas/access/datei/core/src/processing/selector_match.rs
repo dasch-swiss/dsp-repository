@@ -20,7 +20,7 @@
 //! - `tei-{name}.datei-no-{a}.datei-no-{b}...` — marker-class, chained
 //!
 //! Selectors outside this subset are rejected at save time
-//! (by the Configurator) with a `SelectorError`, so the
+//! (by the Configurator, dsp-incubator) with a `SelectorError`, so the
 //! render-time matcher never sees them. No render-time fallback is needed because
 //! the v14 → v15 schema bump wipes all pre-existing value-variant rows.
 //!

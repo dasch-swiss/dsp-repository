@@ -224,7 +224,7 @@ fn registers_travel_with_the_configuration_document() {
         .with_lifecycle_tx(|tx| config_doc::export_config(tx.conn(), "p"))
         .expect("export");
     doc.project.registers = vec![Register { file: "reg/persons.xml".into(), view: slug, copies: copies() }];
-    // Through TOML, as `apply-config` and `restore` read it.
+    // Through TOML, as applying a configuration document reads it.
     let doc: config_doc::ConfigDoc = toml::from_str(&toml::to_string(&doc).expect("to toml")).expect("from toml");
     db.with_lifecycle_tx(|tx| {
         config_doc::apply_config(tx, "p", &doc)?;

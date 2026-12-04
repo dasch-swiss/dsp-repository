@@ -4,7 +4,7 @@
 //!
 //! [`load`] reads one index once: its entities, their labels, their order
 //! under the index's collation, their initial groups and the folded tokens
-//! a typed name is matched against. See `docs/architecture/indexes.md`.
+//! a typed name is matched against. See `docs/src/datei/indexes.md`.
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};

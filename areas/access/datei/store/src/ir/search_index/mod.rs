@@ -3,7 +3,7 @@
 //! The sole writer of those tables. It reads the IR and the search-string
 //! engine ([`super::search_strings`]) and writes no loaded or
 //! configuration table. The tables and the fingerprint are described in
-//! `docs/architecture/search-index.md`.
+//! `docs/src/datei/search-index.md`.
 //!
 //! - `build` — the build of the index, in one transaction.
 //! - `fingerprint` — the hash of every input the index is built from.

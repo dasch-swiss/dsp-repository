@@ -1,6 +1,6 @@
 //! The IR walk behind `for_each_search_string`. The semantics (scope,
 //! rules, whitespace, segments, units, anchors) are in
-//! `docs/architecture/search-index.md`; the implementation:
+//! `docs/src/datei/search-index.md`; the implementation:
 //!
 //! - `run` resolves the view's units and files, then reads each file into a `FileTree` (one node
 //!   query, one attribute query) and its units, walks it and drops it before the next.
@@ -13,7 +13,7 @@
 //!
 //!   The IR walk behind `for_each_search_string`. The semantics (scope,
 //!   rules, whitespace, segments, units, anchors) are in
-//!   `docs/architecture/search-index.md`; the implementation:
+//!   `docs/src/datei/search-index.md`; the implementation:
 //!
 //! - `run` resolves the view's units and files, then reads each file into a `FileTree` (one node
 //!   query, one attribute query) and its units, walks it and drops it before the next.

@@ -1,7 +1,7 @@
 //! The values of the project's search dimensions in the searched views:
 //! per value its region, per dimension its valued entities for placement
 //! ([`DimensionValues::values_at`]). The semantics are in
-//! `docs/architecture/search-index.md` ("Dimension values"). Query-time
+//! `docs/src/datei/search-index.md` ("Dimension values"). Query-time
 //! data, read from the nodes; never part of the index.
 
 use std::borrow::Cow;

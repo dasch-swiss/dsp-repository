@@ -15,7 +15,7 @@
 //! listing, its groups (`groups`); `dimensions` loads the values of the
 //! project's search dimensions; `filter` compiles selections of their
 //! values into the predicate that keeps rows and occurrences. See
-//! `docs/architecture/search-index.md`.
+//! `docs/src/datei/search-index.md`.
 
 pub use datei_core::ir::search_query::*;
 

@@ -7,7 +7,7 @@
 //! finding sits, so a surface can mark the field that produced it.
 //!
 //! Both write paths call it: the authoring surface's `PUT`, and a
-//! configuration document applied by `apply-config` or `restore`.
+//! configuration document being applied.
 //!
 //! An empty `filter_json`, `value_json` or `style_json` is an absent
 //! one. TOML has no null, so clearing one writes `""`, and the printer

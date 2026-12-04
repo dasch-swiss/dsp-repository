@@ -1,7 +1,5 @@
 //! `deregister_source_file` semantics.
 //!
-//! REQ-3.7:
-//!
 //! - `deregister_source_file` flips `source_files.registered = 0`
 //! - `nodes` and `attributes` rows are PRESERVED (not deleted)
 //! - on rebuild, ref_edges that previously resolved into the deregistered file re-classify as

@@ -1,6 +1,3 @@
-//! Phase 3 acceptance gate — page-setup slot model
-//! (`docs/specs/2026-07-13-page-setup-slot-model-plan.md`).
-//!
 //! Covers `list_ref_edges_outgoing_from_chunk` and
 //! `list_ref_edges_incoming_to_chunk` in `src/ir/query.rs`. Both
 //! helpers scope a `ref_edges` lookup to a single chunk via
@@ -20,8 +17,7 @@
 //!   chunk 0's incoming, viewed from the other side — confirms the two helpers are duals.
 //! - chunk 1 incoming: zero resolved edges (nothing points at #b).
 //!
-//! Also asserts the empty-result / unknown-chunk cases per the
-//! plan's Phase 3 acceptance criteria.
+//! Also asserts the empty-result / unknown-chunk cases.
 
 use datei_store_build::ir::query::{list_ref_edges_incoming_to_chunk, list_ref_edges_outgoing_from_chunk};
 use datei_store_build::ir::writes::*;
@@ -51,7 +47,7 @@ fn seed() -> (NamedTempFile, IrDb, ViewId) {
     let mut db = IrDb::open(tmp.path()).unwrap();
 
     // Explicit narrow config — `target` alone is enough for the
-    // fixture and keeps the assertions terse. The Phase 2 default
+    // fixture and keeps the assertions terse. The default
     // (target/ref/from/to) would also work but we spell it out so
     // the test doesn't drift with future default changes.
     db.set_pointer_config(&PointerConfig::PositiveList { attributes: vec!["target".to_string()], elements: None })

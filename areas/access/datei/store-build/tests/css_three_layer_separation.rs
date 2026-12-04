@@ -5,7 +5,7 @@
 //! both at the architectural level (source-level gates) and at the
 //! behavioural level (DB-driven flows).
 //!
-//! See `docs/architecture/css-layers.md` for the complete model.
+//! See `areas/access/datei/CONTEXT.md` (*Extracted, Edited and Applied CSS*) for the three layers.
 //!
 //! ```text
 //! EXTRACTED CSS  (ODD → output_assets/.../css/extracted)

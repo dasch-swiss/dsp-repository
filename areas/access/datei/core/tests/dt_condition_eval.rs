@@ -166,7 +166,7 @@ fn eval_cell(source: &str) -> bool {
     compile(source).eval_in_grid(&unit_env(), Some(&verse("l-1")), Some(&grid()))
 }
 
-/// Each of the five bindings REQ-5.1d names is readable from a cell
+/// Each of the five cell bindings is readable from a cell
 /// condition, by id and by index.
 #[test]
 fn a_cell_condition_can_test_its_column_row_and_window() {
@@ -207,7 +207,7 @@ fn the_grid_bindings_are_absent_off_a_grid() {
 }
 
 /// A row-level condition has no single node, so `node.*` is false
-/// there (REQ-5.1d) while the row's own bindings still read.
+/// there while the row's own bindings still read.
 #[test]
 fn a_row_level_condition_naming_node_is_false_but_row_bindings_hold() {
     let row_level = |source: &str| compile(source).eval_in_grid(&unit_env(), None, Some(&grid()));

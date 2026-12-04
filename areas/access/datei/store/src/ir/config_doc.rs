@@ -122,7 +122,7 @@ impl ConfigDoc {
 impl ConfigMeta {
     /// Refuse a document that does not match this build's schema /
     /// document format, or that was exported from a different project.
-    /// Called before any state is touched — `restore` runs it before the
+    /// Called before any state is touched — a restore runs it before the
     /// irreversible snapshot file-swap so a mismatched TOML aborts while
     /// the live DB is still intact.
     pub fn ensure_compatible(&self, target_project_id: &str) -> Result<(), IrError> {
@@ -219,8 +219,8 @@ pub struct ViewDoc {
     /// alignments its driving file declares.
     ///
     /// The view's `driving_file` names the artefact by logical path; its
-    /// bytes are a loaded artefact (`state-model.md`), and the grid it
-    /// produces is a function of (artefact x corpus). What an operator
+    /// bytes are a loaded artefact (the Configurator's `state-model.md`, dsp-incubator), and the
+    /// grid it produces is a function of (artefact x corpus). What an operator
     /// authored *about* that grid is configuration, and is what this
     /// carries.
     ///
@@ -683,7 +683,7 @@ fn export_page_setup(conn: &Connection, view_id: ViewId) -> Result<Option<PageSe
 /// Refuse a document whose table or band definitions the authoring
 /// surface would refuse.
 ///
-/// Pure over the parsed document — no `Connection` — so `restore` runs
+/// Pure over the parsed document — no `Connection` — so a restore runs
 /// it beside [`ConfigMeta::ensure_compatible`], ahead of its snapshot
 /// file-swap. [`apply_config`] calls it too.
 pub fn validate_definitions(doc: &ConfigDoc) -> Result<(), IrError> {
@@ -863,7 +863,7 @@ fn validate_grid_spans(view_name: &str, items: &[ItemDoc]) -> Result<(), IrError
 }
 
 /// What [`apply_config`] removed. A loaded artefact is loaded from its
-/// file, never from the document (see `docs/architecture/state-model.md`),
+/// file, never from the document (see the Configurator's `state-model.md`, dsp-incubator),
 /// so an apply that wipes the views takes it with it; the caller reports
 /// it so the operator can load it again. A search dimension or grouping
 /// the project cannot hold is dropped from the document as it is applied.

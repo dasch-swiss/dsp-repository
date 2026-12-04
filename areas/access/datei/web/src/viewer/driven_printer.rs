@@ -39,7 +39,7 @@
 //! lines them up, and `.datei-driven-col { display: block; }` lets each
 //! flow on its own. Every column is painted and every column gets a
 //! heading; the markup that states `?hide=` (`hidden`, `--datei-driven-col`,
-//! `--datei-driven-columns`) is specified in `docs/architecture/viewer.md`.
+//! `--datei-driven-columns`) is specified in `docs/src/datei/viewer.md`.
 //!
 //! `driven-*` marker classes on neutral `div`/`span`, never `tei-*` and
 //! never `data-*`, on the same terms as the sequential printer's
@@ -70,7 +70,7 @@ use crate::ReadHandle;
 /// Render the grid cell of a `file_driven` view at `position_idx`.
 ///
 /// A view with no driving file, or a position past its last window,
-/// contributes nothing (REQ-5.5) — the caller's cell renders empty
+/// contributes nothing — the caller's cell renders empty
 /// rather than the page erroring.
 pub fn render_driven_grid(
     conn: &ReadHandle<'_>,
@@ -207,7 +207,7 @@ fn paint_window(
                 ..Default::default()
             };
             // No node bindings at row level: a row spans every
-            // column, so there is no single node (REQ-5.1d).
+            // column, so there is no single node.
             if !row_condition.eval_in_grid(env, None, Some(&row_grid)) {
                 continue;
             }

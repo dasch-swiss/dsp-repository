@@ -27,7 +27,7 @@ fn fresh_db() -> (NamedTempFile, PathBuf, IrDb) {
 }
 
 // ---------------------------------------------------------------------
-// Phase F addition — rendered HTML carries the suffixed data-xml-id.
+// Rendered HTML carries the suffixed data-xml-id.
 // ---------------------------------------------------------------------
 
 #[test]

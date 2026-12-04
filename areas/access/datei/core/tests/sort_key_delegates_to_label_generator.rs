@@ -1,5 +1,3 @@
-//! REQ-6.3 gate for PRD 03 (sort preset flexibility).
-//!
 //! The sort-key evaluator must delegate to the label-generator's
 //! part evaluator via `SortKey::as_label_part` +
 //! `eval_label_part_piece`. If someone re-introduces a bespoke

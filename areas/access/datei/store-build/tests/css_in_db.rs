@@ -68,7 +68,7 @@ fn css_round_trips_through_db_and_survives_restart() {
         processed.bytes,
         b"tei-body { font: 1rem; color: navy; }\ntei-head { font-weight: bold; }"
     );
-    // etag is populated, 16 hex chars (sha256 prefix per §9.4).
+    // etag is populated, 16 hex chars (sha256 prefix).
     assert_eq!(processed.etag.len(), 16);
     assert!(processed.etag.chars().all(|c| c.is_ascii_hexdigit()));
 

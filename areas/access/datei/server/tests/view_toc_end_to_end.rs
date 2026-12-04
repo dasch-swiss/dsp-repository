@@ -2,8 +2,8 @@
 //! with a table of its folios: one link per chunk, placed in columns 1-3
 //! beside the text and spanning its rows, hideable as "Seiten".
 //!
-//! The view is configured through the functions the configurator's handlers
-//! call, then read through the viewer and through the public presenter.
+//! The view is configured through the functions the Configurator (dsp-incubator)
+//! calls, then read through the viewer and through the public presenter.
 
 #![allow(clippy::disallowed_methods)]
 

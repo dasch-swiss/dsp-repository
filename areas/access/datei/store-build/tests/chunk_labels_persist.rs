@@ -5,7 +5,7 @@
 //!   1. Materialisation populates `chunk_labels` with one row per chunk root, keyed by
 //!      `root_node_id`, values derived from the view's label generator.
 //!   2. Pre-existing labels survive a subsequent materialisation pass (materialisation is
-//!      additive-only per REQ-3.4; only repopulation overwrites).
+//!      additive-only; only repopulation overwrites).
 //!   3. The `view.label_generator` view_config round-trips via the typed accessor (guards the key
 //!      spelling).
 //!
@@ -163,7 +163,7 @@ fn existing_label_survives_subsequent_materialisation() {
     }
 
     // A subsequent rebuild must NOT overwrite the row —
-    // materialisation is additive-only per REQ-3.4.
+    // materialisation is additive-only.
     rebuild(&path, view);
 
     let conn = Connection::open(&path).unwrap();
@@ -171,7 +171,7 @@ fn existing_label_survives_subsequent_materialisation() {
     assert_eq!(
         labels.get(&target_root.0).map(String::as_str),
         Some("USER-EDITED"),
-        "existing label must survive materialisation (additive-only, REQ-3.4)"
+        "existing label must survive materialisation (additive-only)"
     );
 }
 

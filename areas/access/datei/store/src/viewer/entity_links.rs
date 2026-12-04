@@ -7,7 +7,7 @@
 //! ([`crate::ir::cross_view::unit_positions_for_nodes`]) and the surface
 //! links into that view. The href lands on the entity:
 //! `{base}?at={durable id}#{durable id}`. The base is the surface's — the
-//! presenter and the configurator preview address a view differently —
+//! presenter and the Configurator (dsp-incubator) preview address a view differently —
 //! so the caller passes [`EntityLinks`] with the request.
 
 use std::cell::RefCell;
@@ -52,13 +52,13 @@ impl EntityLinks {
 
     /// Whether the page is the presenter's, which serves an immutable
     /// published snapshot: its navigation tables may read the rows
-    /// prepared at rebuild. The configurator preview's data changes under
+    /// prepared at rebuild. The Configurator preview's data changes under
     /// edits, so it never does.
     pub fn reads_prepared_navigation(&self) -> bool {
         matches!(self.surface, Some(Surface::Presenter { .. }))
     }
 
-    /// Links as the configurator preview addresses a view.
+    /// Links as the Configurator preview addresses a view.
     pub fn preview(project: &str) -> Self {
         EntityLinks {
             surface: Some(Surface::Preview { project: project.to_string() }),

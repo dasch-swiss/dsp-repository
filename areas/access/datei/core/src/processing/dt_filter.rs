@@ -20,7 +20,7 @@
 //! Validation is eager (save time, per-predicate indexed errors);
 //! evaluation compiles each `matches` pattern once per row per render
 //! via [`CompiledFilter`]. A definition whose pattern no longer
-//! compiles at render (possible via config restore) yields a
+//! compiles at render (possible via an applied configuration) yields a
 //! [`compile`] error the printer treats as "row matches nothing" —
 //! errors never surface to the reader.
 //!

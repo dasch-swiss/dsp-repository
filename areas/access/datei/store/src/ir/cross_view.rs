@@ -60,7 +60,7 @@ pub fn find_chunk_for_durable_id(
         )
         .optional()?;
     let Some((node_id, source_file_id, doc_order, subtree_end)) = node else {
-        // D15: report to the log, show the reader nothing. A URL naming an
+        // Report to the log, show the reader nothing. A URL naming an
         // id this project does not have is indistinguishable from a
         // working one, which is accepted.
         tracing::warn!(

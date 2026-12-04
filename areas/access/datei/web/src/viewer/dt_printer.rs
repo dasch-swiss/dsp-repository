@@ -404,7 +404,7 @@ pub(crate) fn apply_table(
     }
     // Case (c): guard passed, scope resolved, but nothing matched here.
     // An inert marker, hidden by default and revealed only under the
-    // configurator's `.dt-inspect`. Whitespace-free so the presenter's
+    // Configurator's (dsp-incubator) `.dt-inspect`. Whitespace-free so the presenter's
     // layout is byte-for-byte unchanged.
     if rows.is_empty() {
         // `data-table` sits in a double-quoted attribute and the name is

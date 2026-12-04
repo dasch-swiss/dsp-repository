@@ -4,7 +4,7 @@
 //! - the differences between two directories of read models over them ([`compare`]);
 //! - the differences between two running servers over a read model's route set, and the time each
 //!   unit route takes ([`compare_urls`], [`time_routes`]);
-//! - the fragment the configurator preview renders for every unit, written to files
+//! - the fragment the Configurator (dsp-incubator) preview renders for every unit, written to files
 //!   ([`dump_preview`]).
 
 use std::collections::BTreeSet;
@@ -287,7 +287,7 @@ pub async fn url_routes(data: &Path, shortcode: &str, queries: &[String]) -> Res
 
 /// Writes, for every published view of `shortcode` in the read-model directory `data`
 /// with units, one file `{out}/{view slug}/{n}.html` per unit holding the
-/// fragment the configurator preview renders for it with no query: the
+/// fragment the Configurator preview renders for it with no query: the
 /// engine's output without the page shell. Returns the number of files
 /// written. An `out` that exists and holds anything is refused.
 pub async fn dump_preview(data: &Path, shortcode: &str, out: &Path) -> Result<usize, CompareError> {

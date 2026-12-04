@@ -1,11 +1,11 @@
-//! Canonical `IrDb::open` test surface (post-cleanup).
+//! Canonical `IrDb::open` test surface.
 //!
 //! Covers:
 //! - **Idempotency**: opening the same project DB twice is a no-op on the second call (the static
 //!   `CREATE TABLE IF NOT EXISTS` batch is harmless on already-initialised DBs).
-//! - **R5 — WAL must apply**: smoke that opening a fresh project DB on the local filesystem leaves
+//! - **WAL must apply**: smoke that opening a fresh project DB on the local filesystem leaves
 //!   `journal_mode=WAL`.
-//! - **R6 — corruption**: truncating the DB header surfaces `IrError::Corrupt` with the remediation
+//! - **Corruption**: truncating the DB header surfaces `IrError::Corrupt` with the remediation
 //!   message, not a raw rusqlite error.
 //!
 //! Schema-version refusal is covered by `schema_version_refusal.rs`.
@@ -58,7 +58,7 @@ fn ensure_initialized_creates_and_returns() {
     db.close().expect("close");
 }
 
-/// R5 mitigation surface: a fresh DB on the local POSIX filesystem
+/// A fresh DB on the local POSIX filesystem
 /// must have `journal_mode = WAL` after `IrDb::open` returns.
 #[test]
 fn fresh_db_has_journal_mode_wal() {
@@ -74,7 +74,7 @@ fn fresh_db_has_journal_mode_wal() {
     assert_eq!(mode.to_ascii_lowercase(), "wal");
 }
 
-/// R6 mitigation surface: corrupting the DB header — overwriting the
+/// Corrupting the DB header — overwriting the
 /// SQLite magic string — surfaces `IrError::Corrupt` with the
 /// remediation message.
 #[test]
@@ -107,7 +107,7 @@ fn corrupt_db_header_surfaces_irerror_corrupt() {
             let msg = err.to_string();
             assert!(
                 msg.contains("Delete the project DB and reload"),
-                "expected R6 remediation message, got: {msg}"
+                "expected the remediation message, got: {msg}"
             );
         }
         other => panic!("expected IrError::Corrupt, got {other:?}"),

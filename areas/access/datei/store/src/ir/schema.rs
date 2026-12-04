@@ -133,7 +133,7 @@ const SCHEMA_DDL: &str = r##"
     -- editable copy of extracted CSS. The composer reads these rows
     -- ordered by (element, order_idx) and emits them in the applied
     -- stylesheet. CASCADE so variants disappear when the view is
-    -- deleted. See `docs/architecture/css-layers.md`.
+    -- deleted. See `areas/access/datei/CONTEXT.md` (*Extracted, Edited and Applied CSS*).
     --
     -- Each variant row carries two independent fields:
     --   * `css_body` — may be empty. When non-empty, the composer

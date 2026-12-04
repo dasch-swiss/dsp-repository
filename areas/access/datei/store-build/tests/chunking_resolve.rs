@@ -27,7 +27,7 @@ fn a_view_inserted_through_ensure_view_is_file_based_and_split() {
 
 #[test]
 fn a_view_inserted_with_a_name_is_file_based_and_split() {
-    // The insert the creation handler, restore and the server use.
+    // The insert view creation, restore and the server use.
     let mut db = IrDb::open_in_memory().unwrap();
     let view = db
         .with_lifecycle_tx(|tx| {

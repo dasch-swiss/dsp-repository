@@ -165,7 +165,7 @@ fn attr_name_is_case_insensitive_but_value_is_not() {
     );
 }
 
-/// D3: `attr` and `attr-value` are a selection only as a pair.
+/// `attr` and `attr-value` are a selection only as a pair.
 #[test]
 fn a_lone_attr_or_lone_value_is_not_a_selection() {
     let (_tmp, db, view) = seed();

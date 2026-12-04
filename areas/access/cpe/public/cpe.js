@@ -1,6 +1,6 @@
 // CPE's own script: the longer logic its DataStar attributes call (`cpe-components`'
 // `annotation::arrival_init_expr`, and `PICKER_TOGGLE_EXPR`, `picker_click_expr` and
-// `PAGES_KEYS_EXPR` in `compound_viewer`), which consume the return values. A function here
+// `READER_KEYS_EXPR` in `compound_viewer`), which consume the return values. A function here
 // sees neither DataStar's signals nor its actions, so it takes `el` and `evt` and returns
 // values.
 //

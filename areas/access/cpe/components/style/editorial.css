@@ -9,8 +9,11 @@
 .editorial { max-width: var(--shell-max); }
 .editorial__kicker { margin-bottom: var(--space-4); }
 
+/* 36px at 320px, `--size-8` from 640px, so a long word fits a phone's
+   column; the rem term follows text-only zoom. Hyphenated by shell.css's
+   heading rule. */
 .editorial h1 {
-  font-size: var(--size-8);
+  font-size: clamp(2.25rem, calc(0.75rem + 7.5vw), var(--size-8));
   font-weight: var(--h1-weight, 500);
   font-style: var(--display-italic, normal);
   margin-bottom: var(--space-4);

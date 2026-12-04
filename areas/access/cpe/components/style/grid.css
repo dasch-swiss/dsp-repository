@@ -78,7 +78,6 @@
    THE COMPOSITION, which also lifts the cap on `.editorial__sections` inside
    a breakout and re-applies the measure to the sections' own children. */
 .editorial.page { display: block; }
-.editorial h1 { hyphens: manual; }
 .editorial__head     { max-width: var(--read); }
 .editorial__intro    { max-width: var(--read); margin-bottom: var(--space-8); }
 .editorial__sections { max-width: var(--read); display: flex; flex-direction: column; gap: var(--space-8); }

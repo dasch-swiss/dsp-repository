@@ -1,0 +1,429 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Operations - DSP-Repository Developer Documentation</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="highlight-css" href="../highlight.css">
+        <link rel="stylesheet" id="tomorrow-night-css" href="../tomorrow-night.css">
+        <link rel="stylesheet" id="ayu-highlight-css" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">DSP-Repository Developer Documentation</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <i class="fa fa-spinner fa-spin"></i>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <style>
+.mdbook-alerts {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  border-left: 0.25em solid var(--mdbook-alerts-color);
+}
+
+.mdbook-alerts > *:first-child {
+  margin-top: 0;
+}
+
+.mdbook-alerts > *:last-child {
+  margin-bottom: 0;
+}
+
+.mdbook-alerts-title {
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  line-height: 1;
+  color: var(--mdbook-alerts-color);
+  text-transform: capitalize;
+}
+
+.mdbook-alerts-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  background-color: currentColor;
+  -webkit-mask: no-repeat center / 100%;
+  mask: no-repeat center / 100%;
+  -webkit-mask-image: var(--mdbook-alerts-icon);
+  mask-image: var(--mdbook-alerts-icon);
+}
+
+.mdbook-alerts-note {
+  --mdbook-alerts-color: rgb(9, 105, 218);
+  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-tip {
+  --mdbook-alerts-color: rgb(26, 127, 55);
+  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-important {
+  --mdbook-alerts-color: rgb(130, 80, 223);
+  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-warning {
+  --mdbook-alerts-color: rgb(154, 103, 0);
+  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-caution {
+  --mdbook-alerts-color: rgb(207, 34, 46);
+  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
+}
+
+</style>
+<h1 id="datei-operations"><a class="header" href="#datei-operations">DaTEI Operations</a></h1>
+<p>DaTEI presents TEI editions under <code>DATEI_BASE</code> (<code>/datei</code>): a project's pages at <code>/datei/&lt;shortcode&gt;</code>, its theme
+at <code>/datei/&lt;shortcode&gt;/theme.css</code> and <code>/datei/&lt;shortcode&gt;/logo.svg</code>, static files and the bundled fonts at
+<code>/datei/_static/…</code>. There is no overview at <code>/datei/</code>. <code>access-server</code> mounts it beside DPE and CPE
+(<code>areas/access/server/CLAUDE.md</code>); the decisions are ADR-0009's, the vocabulary is in
+<code>areas/access/datei/CONTEXT.md</code>.</p>
+<h2 id="the-two-directories"><a class="header" href="#the-two-directories">The two directories</a></h2>
+<div class="table-wrapper"><table><thead><tr><th>Variable</th><th>Read or written</th><th>What it holds</th></tr></thead><tbody>
+<tr><td><code>MEDIA_DATA_DIR</code></td><td>read only</td><td><code>media</code>'s subtree, which the VRE bridge writes: per project <code>&lt;shortcode&gt;/.ready</code> naming the current generation, which holds the edition's files under their stored names, <code>file-manifest.json</code>, <code>file-layout.xml</code> and <code>datei.toml</code> (<code>areas/access/media/CONTEXT.md</code>). CPE reads the same directory.</td></tr>
+<tr><td><code>DATEI_READ_MODEL_DIR</code></td><td>written</td><td>One read model per project, <code>&lt;shortcode&gt;.sqlite</code>, built at every start. While a project builds: <code>&lt;shortcode&gt;.building.sqlite</code> (and its <code>-wal</code>/<code>-shm</code>) and the Rebuild marker <code>&lt;shortcode&gt;.rebuilding</code>. DaTEI creates the directory if it is missing and checks it is writable.</td></tr>
+</tbody></table>
+</div>
+<p>An empty or unset <code>DATEI_BASE</code> leaves DaTEI unmounted; so does a base equal to or under <code>/dpe</code>, <code>/healthz</code>,
+<code>/telemetry</code>, <code>/ark:</code> or <code>CPE_BASE</code>, or an unset <code>DATEI_READ_MODEL_DIR</code>. Each is logged at start and none stops
+the binary.</p>
+<h2 id="start-up"><a class="header" href="#start-up">Start-up</a></h2>
+<p><code>access-server</code> binds and answers <code>/healthz</code> at once. DaTEI's activation starts on a blocking thread once CPE's
+first activation has ended (at once when CPE is not mounted):</p>
+<ol>
+<li>It checks <code>DATEI_READ_MODEL_DIR</code> by writing and removing a probe file.</li>
+<li>It deletes every top-level file matching <code>^[0-9A-F]{4}\.(sqlite|building\.sqlite)(-wal|-shm|-journal)?$</code>
+(regular files only; nothing else in the directory is touched).</li>
+<li>It lists the projects once: every project whose current generation in <code>MEDIA_DATA_DIR</code> holds <code>datei.toml</code>.</li>
+<li>It builds each project's read model from empty, one at a time, and serves it once built.</li>
+</ol>
+<p>Until step 3 every path under <code>/datei</code> answers 503 with <code>Retry-After: 30</code> and <code>Cache-Control: no-store</code>. After
+it, a listed project answers 503 until its model is ready, and a project whose build failed answers 503 alone; a
+shortcode that was not listed is an <em>Unknown project</em> and answers 404 with <code>no-store</code>, until the next start.
+New or changed data reaches DaTEI only through a restart (DEV-7938 ends that).</p>
+<p>On shutdown (SIGTERM, Ctrl-C) the build in progress stops at its next cancellation check, deletes its files and
+its marker, and the process exits. Some stretches of a build have no check (applying the configuration, the
+derived search and field data, navigation, the finishing checkpoint and <code>fsync</code>); the stop grace period must
+cover the longest of them.</p>
+<h2 id="the-rebuild-marker-and-how-to-clear-it"><a class="header" href="#the-rebuild-marker-and-how-to-clear-it">The Rebuild marker, and how to clear it</a></h2>
+<p>A build writes <code>&lt;shortcode&gt;.rebuilding</code> before it starts, holding an attempt count and its start time, and
+removes it when the build ends, fails or is cancelled. A marker survives only when the process is killed
+mid-build (out of memory, <code>SIGKILL</code> after the stop grace). At the next start one surviving marker is counted and
+the project built again; a marker that shows two interrupted builds in a row marks the project failed without
+building it, so a crash loop ends. The log line names the project:</p>
+<pre><code>the project's last builds were interrupted; it is not built until its marker is deleted and DaTEI restarted
+</code></pre>
+<p>To clear it, delete <code>DATEI_READ_MODEL_DIR/&lt;shortcode&gt;.rebuilding</code> and restart <code>access-server</code>, after giving the
+container the memory the build needs.</p>
+<h2 id="what-an-operator-reads-in-the-logs"><a class="header" href="#what-an-operator-reads-in-the-logs">What an operator reads in the logs</a></h2>
+<p>Every line about a project carries <code>project_id</code> (its shortcode):</p>
+<ul>
+<li><code>DaTEI listed its projects</code> (<code>project_count</code>), then per project <code>DaTEI builds the project's read model</code>
+(<code>attempt</code>), one <code>Rebuild step</code> line per step, and <code>the project is ready</code> with <code>elapsed_ms</code>.</li>
+<li>A failed project logs an error naming it and the cause; it answers 503 until a restart builds it.</li>
+<li><code>theme: …</code> reports what the theme validation kept and dropped; a break (a theme written for another chrome
+contract) is a warning, anything else info. A theme never fails a project: its valid part is served.</li>
+<li><code>DATEI_READ_MODEL_DIR cannot be used</code> or <code>DaTEI's port cannot list projects</code>: every DaTEI path answers 503
+until the next start.</li>
+<li>At start, <code>access-server</code> says whether DaTEI is mounted: <code>DaTEI is mounted and activates in the background, after CPE's first activation</code> (with <code>datei_base</code>), or, leaving it unmounted, <code>DATEI_BASE is not set</code> (a
+warning), <code>DATEI_BASE is refused</code> or <code>DaTEI's configuration is refused</code> (errors, with <code>reason</code>). A base the
+router cannot be built with logs <code>the router's build with a capability at DATEI_BASE panicked</code>, after the
+panic hook's own line for the same panic. <code>MEDIA_DATA_DIR names no directory: DaTEI lists no project</code> warns of
+a mount that will list nothing.</li>
+<li>A project left out of the listing is logged with its <code>project_id</code>: <code>a project's Ready token cannot be read</code>,
+<code>a project's Ready token names no generation directory</code> or <code>a project's datei.toml cannot be looked at</code>.</li>
+</ul>
+<h2 id="how-a-project-gets-datei-pages"><a class="header" href="#how-a-project-gets-datei-pages">How a project gets DaTEI pages</a></h2>
+<p>A project gets pages when its <code>datei.toml</code> reaches <code>media</code>; no code change is needed. The first time takes the
+steps of <em>Updating a project</em> below, with <code>datei.toml</code>, <code>file-layout.xml</code> and <code>file-mapping.json</code> made for the
+first time and the project added to the VRE bridge's allowlist for its server
+(<a href="../vre-bridge/operations.html">VRE bridge operations</a>).</p>
+<h2 id="updating-a-project"><a class="header" href="#updating-a-project">Updating a project</a></h2>
+<p>Each step says where it happens.</p>
+<ol>
+<li><strong>The edition files changed.</strong> The project uploads them to its VRE server (DSP), outside this repository.
+The VRE bridge's nightly run (02:00 Europe/Zurich by default,
+<a href="../vre-bridge/operations.html">VRE bridge operations</a>) sees the changed resources and writes a new
+generation; an operator refreshes at once with <code>deposit-server vre-bridge-refresh &lt;shortcode&gt;</code> in the
+running <code>deposit-server</code> container. A file replaced on the same resource needs nothing more: continue at
+step 5. A file added, removed or renamed changes the file layout and the file mapping too: step 2.</li>
+<li><strong>The configuration changed, or DaTEI's configuration format changed.</strong> The configuration is made locally
+with the Configurator (dsp-incubator), built against the DaTEI of the release being deployed (through a
+vendored copy of DaTEI's crates, DEV-7937): rebuild the project and check it there, export <code>datei.toml</code>
+with <code>da-tei backup</code>, and rewrite <code>file-layout.xml</code>, and <code>file-mapping.json</code> when files are added or renamed
+or the upload gave resources new IRIs. A theme is written against the chrome contract
+(<code>areas/access/datei/core/src/chrome_contract.rs</code>) and loads only the bundled fonts
+(<code>areas/access/datei/core/resources/fonts/README.md</code>). DaTEI reads <code>datei.toml</code> only in its own format
+(<code>[meta]</code> <code>schema_version</code> and <code>config_format_version</code>): one of another format is refused and the project
+answers 503. A DaTEI change that changes the format therefore ships with the re-exported <code>datei.toml</code> of
+every DaTEI project.</li>
+<li><strong>Ship the inputs.</strong> In this repository: a PR that updates
+<code>areas/deposit/vre-bridge/inputs/&lt;shortcode&gt;/</code>, then a release, which carries them in <code>deposit-server</code>'s
+image.</li>
+<li><strong>Deploy the release</strong> through ops-deploy, as <a href="../deployment.html">Deployment</a> describes. The changed inputs
+digest makes the bridge's next nightly run refresh the project; the operator's refresh of step 1 does it at
+once.</li>
+<li><strong>Restart <code>access-server</code></strong> once the bridge has written the new generation, so DaTEI builds it: DaTEI reads
+new data only at start (DEV-7938 ends that). The project answers 503 while it builds.</li>
+<li><strong>Check</strong> <code>/datei/&lt;shortcode&gt;</code>, the log lines for the project (<code>the project is ready</code>, the <code>theme: …</code>
+reports; see <em>What an operator reads in the logs</em>), and that no Rebuild marker
+<code>&lt;shortcode&gt;.rebuilding</code> is left in <code>DATEI_READ_MODEL_DIR</code>.</li>
+</ol>
+<h2 id="hiding-a-project"><a class="header" href="#hiding-a-project">Hiding a project</a></h2>
+<p><code>ACCESS_HIDDEN_PROJECTS</code> (a comma-separated list of shortcodes, read once at start) hides a project from search
+engines in CPE and DaTEI alike: every answer under <code>/datei/&lt;shortcode&gt;</code> carries <code>X-Robots-Tag: noindex, nofollow</code>
+and every page the robots meta tag. Hidden is not access control: the pages are served to anyone with the link.
+An Unknown project's 404 and the 503 before discovery carry no robots header.</p>
+<h2 id="sizing"><a class="header" href="#sizing">Sizing</a></h2>
+<p>A deployment's <code>DATEI_READ_MODEL_DIR</code> needs room for a model and its WAL together during the build (about twice
+the model), the container needs the memory of one build beside DPE and CPE, and the stop grace period must be
+longer than the longest stretch of a build without a cancellation check: a shutdown that outlasts it is an
+interrupted build, which the Rebuild marker counts.</p>
+<p>An example measurement, from a release build of <code>access-server</code> on a developer laptop, each project alone in a
+<code>MEDIA_DATA_DIR</code> in the VRE bridge's layout, CPE not mounted:</p>
+<div class="table-wrapper"><table><thead><tr><th>Project</th><th>Files</th><th>Build</th><th>Peak memory (RSS)</th><th>Peak WAL</th><th>Read model</th><th>Longest stretch without a cancellation check</th></tr></thead><tbody>
+<tr><td>Sephardic Bibles (086A)</td><td>8</td><td>23 s</td><td>0.56 GB</td><td>0.26 GB</td><td>0.49 GB</td><td>12.4 s (the search index and fields)</td></tr>
+<tr><td>Gottfried Keller (083C)</td><td>4,519</td><td>6 min 19 s</td><td>1.76 GB</td><td>2.24 GB</td><td>2.64 GB</td><td>2 min 29 s (the derived state)</td></tr>
+</tbody></table>
+</div>
+<p>In that Keller build the other long stretches were the search index and fields (57 s) and the navigation with
+the finishing checkpoint, <code>fsync</code> and rename (24 s); loading the edition files (2 min 21 s) checks before each
+file.</p>
+<h2 id="trying-it-locally"><a class="header" href="#trying-it-locally">Trying it locally</a></h2>
+<p><code>just datei-fixture</code> writes the reproduction fixture, with a theme, in the VRE bridge's layout into a scratch
+<code>MEDIA_DATA_DIR</code>, and serves it through a release build of <code>access-server</code> at
+<code>http://127.0.0.1:4000/datei/0ABC</code>, its read models in a scratch <code>DATEI_READ_MODEL_DIR</code>.
+<code>just datei-fixture &lt;dir&gt; &lt;port&gt;</code> serves a directory already in that layout instead.</p>
+<p><code>tei_compare</code> reports what one read-model directory serves differently from another, for one project over the
+union of their routes. It is a <code>testonly</code> tool, run by hand and never in CI, with absolute paths:</p>
+<pre><code class="language-sh">bazel run //areas/access/datei/server:tei_compare -- --baseline &lt;dir&gt; --candidate &lt;dir&gt; --shortcode &lt;shortcode&gt;
+</code></pre>
+<p>Each directory holds <code>&lt;shortcode&gt;.sqlite</code>, as <code>DATEI_READ_MODEL_DIR</code> does after a build. With
+<code>--data &lt;dir&gt; --baseline-url &lt;url&gt; --candidate-url &lt;url&gt;</code> it compares two running servers serving the same
+directory (<code>--timings</code> times each unit route at the candidate); <code>--query</code> adds a search whose results are
+compared. It exits 0 when nothing differs, 1 when something does, and 2 when it cannot compare.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../datei/reproduction.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../editor/architecture.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../datei/reproduction.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../editor/architecture.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../mermaid.min.js"></script>
+        <script src="../mermaid-init.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

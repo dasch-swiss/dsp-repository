@@ -1,0 +1,1977 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Search - DSP-Repository Developer Documentation</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="highlight-css" href="../highlight.css">
+        <link rel="stylesheet" id="tomorrow-night-css" href="../tomorrow-night.css">
+        <link rel="stylesheet" id="ayu-highlight-css" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">DSP-Repository Developer Documentation</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <i class="fa fa-spinner fa-spin"></i>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <style>
+.mdbook-alerts {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  border-left: 0.25em solid var(--mdbook-alerts-color);
+}
+
+.mdbook-alerts > *:first-child {
+  margin-top: 0;
+}
+
+.mdbook-alerts > *:last-child {
+  margin-bottom: 0;
+}
+
+.mdbook-alerts-title {
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  line-height: 1;
+  color: var(--mdbook-alerts-color);
+  text-transform: capitalize;
+}
+
+.mdbook-alerts-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  background-color: currentColor;
+  -webkit-mask: no-repeat center / 100%;
+  mask: no-repeat center / 100%;
+  -webkit-mask-image: var(--mdbook-alerts-icon);
+  mask-image: var(--mdbook-alerts-icon);
+}
+
+.mdbook-alerts-note {
+  --mdbook-alerts-color: rgb(9, 105, 218);
+  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-tip {
+  --mdbook-alerts-color: rgb(26, 127, 55);
+  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-important {
+  --mdbook-alerts-color: rgb(130, 80, 223);
+  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-warning {
+  --mdbook-alerts-color: rgb(154, 103, 0);
+  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-caution {
+  --mdbook-alerts-color: rgb(207, 34, 46);
+  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
+}
+
+</style>
+<h1 id="search-strings-and-the-search-index"><a class="header" href="#search-strings-and-the-search-index">Search strings and the search index</a></h1>
+<p>The engine turns one view's read model into <strong>search strings</strong>: the token
+sequences a reader could search for. It reads the read model and writes
+nothing. Code: <code>areas/access/datei/core/src/ir/search_strings/</code> (the pure
+part) and <code>areas/access/datei/store/src/ir/search_strings/</code> (the walk). The
+<strong>index</strong> stores the strings of a project's searched views in the
+<code>search_*</code> tables. Code: <code>areas/access/datei/store-build/src/ir/search_index/</code>,
+the only writer of those tables; its reads are in
+<code>areas/access/datei/store/src/ir/search_index/</code>.</p>
+<h2 id="inputs"><a class="header" href="#inputs">Inputs</a></h2>
+<ul>
+<li><strong>A view.</strong> Its bound TEI files (in <code>sort_index</code> order), its units
+(<code>view_config::resolve_unit_model</code>) and its search segment elements
+(<code>view_config::resolve_search_segment_elements</code>; default <code>p</code>, <code>l</code>, <code>ab</code>,
+<code>head</code>, <code>item</code>, <code>cell</code>).</li>
+<li><strong>A search profile.</strong> The project's profile (<code>search_profile</code> in the
+configuration document), or the shipped default,
+<code>areas/access/datei/core/resources/search-profile-default.toml</code>. Every element-specific behaviour
+comes from it; the engine names no element of it
+(<code>areas/access/datei/core/tests/search_strings_no_element_names.rs</code>). The only element names in
+the engine are the TEI scope structure <code>text</code>, <code>front</code>, <code>body</code>, <code>back</code>.</li>
+<li><strong>For a <code>file_driven</code> view, its windows</strong>: the cells (<code>driven_cell</code>)
+its loaded driving file resolved to a node.</li>
+</ul>
+<h2 id="tokenization"><a class="header" href="#tokenization">Tokenization</a></h2>
+<p>Each character has one class, by this order: the profile's
+<code>standalone_chars</code> (a one-character token of its own), its
+<code>extra_word_chars</code> (word), whitespace (separator), then the Unicode general
+category — letters, numbers, marks and private-use characters are word
+characters, format and control characters are stripped (the token continues
+across them), anything else separates. A profile <code>join_hyphens</code> character
+ending the text right before an empty <code>join</code> element is dropped. The tag
+capitals U+E0041–U+E005A are reserved: the case index writes them for the
+ASCII capitals, and the profile refuses them in <code>standalone_chars</code> and
+<code>extra_word_chars</code>, so no token holds one of its own.</p>
+<p>A token keeps its <strong>spans</strong>: one per text-node fragment, as a range of Unicode
+scalar values of the node's stored <code>text_value</code>, with the node's <code>doc_order</code>
+and its interned ancestor set.</p>
+<h2 id="the-forms"><a class="header" href="#the-forms">The forms</a></h2>
+<ul>
+<li><strong>Diplomatic:</strong> NFC and per-character lowercase. <code>ſ</code>, ligatures and <code>ς</code>
+stay as the source has them.</li>
+<li><strong>Normalized:</strong> full case folding, NFD, combining marks removed, NFC, then
+the profile's spelling substitutions in order. Each <code>from</code>/<code>to</code> is folded
+the same way first; a <code>from</code> that folds to nothing (only combining marks)
+is ignored. A substitution whose <code>from</code> or <code>to</code> contains whitespace is a
+profile error.</li>
+<li><strong>Normalized, case kept:</strong> NFD, combining marks removed, NFC, then the
+substitutions with <code>from</code> and <code>to</code> as given, and no case folding. Case-
+sensitive normalized search compares it. The index stores it as <code>norm_case</code>;
+the reader-query parser derives it for a query token.</li>
+</ul>
+<p>A token whose normalized form is empty — one of only combining marks, or
+one a substitution deletes entirely — takes its diplomatic form as its
+normalized form. Every token therefore has one non-empty term without
+whitespace in each of its stored forms (case form, diplomatic, normalized).</p>
+<h2 id="rules"><a class="header" href="#rules">Rules</a></h2>
+<p>A rule is an element, an optional attribute predicate (presence, or equals),
+an optional ancestor predicate and a kind. Among the rules whose predicates
+hold for an element, the highest specificity wins (element + attribute +
+ancestor &gt; element + attribute &gt; element + ancestor &gt; element), ties to the
+first. Two rules of equal specificity that can match the same element must
+prescribe identical behaviour (<code>kind</code>, <code>trim</code>, <code>inner_whitespace</code>,
+<code>qualifier</code>, <code>children</code>), unless their attribute predicates are mutually
+exclusive; otherwise storing the profile (<code>SearchProfile::validate</code>, when the
+configuration is applied) refuses it and names both rules. An element with no rule is <code>join</code>.</p>
+<div class="table-wrapper"><table><thead><tr><th>Kind</th><th>Effect</th></tr></thead><tbody>
+<tr><td><code>join</code></td><td>Its content continues the surrounding token.</td></tr>
+<tr><td><code>split</code></td><td>A token boundary before and after it.</td></tr>
+<tr><td><code>omit</code></td><td>Its content is dropped.</td></tr>
+<tr><td><code>variants</code></td><td>A variant point: each child is one reading. The rule's <code>children</code> give a child the role <code>reading</code> or <code>omit</code> (default <code>reading</code>); a child's own rule does not apply.</td></tr>
+<tr><td><code>optional</code></td><td>A variant point of two readings: the content present, or absent.</td></tr>
+</tbody></table>
+</div>
+<p>Further rule properties: <code>trim</code> (<code>before</code>, <code>after</code>, <code>both</code>) removes the
+whitespace boundary next to the element — <code>before</code> the trailing whitespace
+of the text right before it, <code>after</code> the leading whitespace of the node
+right after it. <code>after</code> reaches only that next node: if it is an element,
+or the segment ends first, nothing is removed; <code>inner_whitespace = formatting</code>
+treats whitespace inside the element as formatting (its whitespace-only text
+children are dropped and it adds no boundary); <code>qualifier</code> names an
+attribute whose value joins the element's ancestor-set entry as
+<code>element@attr=value</code>; <code>normalized_from</code> names an attribute whose value is the
+element's normalized form (see "Two token sequences"). A rule with
+<code>normalized_from</code> and kind <code>omit</code> or <code>variants</code> is refused.</p>
+<h2 id="two-token-sequences"><a class="header" href="#two-token-sequences">Two token sequences</a></h2>
+<p>A search string keeps two token sequences. The <strong>source</strong> sequence holds the
+tokens of the text as the file has it: the case form, the diplomatic form and
+the spans. The <strong>normalized</strong> sequence holds the tokens of the text as the
+edition normalizes it: the normalized form, the normalized form with its case
+kept, and the spans. The two are one sequence unless a rule's
+<code>normalized_from</code> applies in the string.</p>
+<p>An element whose rule has <code>normalized_from</code> and that carries the attribute
+gives the normalized sequence the attribute's value in place of its content;
+the source sequence keeps the content:</p>
+<ul>
+<li>The value is tokenized at the element's start, in the normalized sequence.
+Its spans are the element's text nodes up to the first segment close: the
+tokens of the value are placed and marked on the source text they replace.</li>
+<li>An empty value gives no token.</li>
+<li>A nested element with <code>normalized_from</code> inside such an element gives
+nothing of its own; the outer value stands for the whole content.</li>
+<li>An element with no text node in the value's segment gives no token.</li>
+</ul>
+<p>The property applies inside every reading: a segment's readings each carry
+both sequences.</p>
+<h2 id="whitespace-boundaries"><a class="header" href="#whitespace-boundaries">Whitespace boundaries</a></h2>
+<p>The read model records the whitespace gap before a node (<code>ws_before</code>) and before
+an element's end tag (<code>ws_trailing</code>). A gap holding a space or a word
+boundary (between children of element-only content) is a token boundary,
+except inside <code>formatting</code> content and next to a <code>trim</code> — see
+<a href="whitespace.html"><code>whitespace.md</code></a>.</p>
+<h2 id="segments-and-units"><a class="header" href="#segments-and-units">Segments and units</a></h2>
+<p>A <strong>segment</strong> is the text of one segment element, including its variant
+points. A segment ends at the start and end of every segment element, at
+every node outside the index and at the end of a file. Inside a variant
+point a segment element is transparent: it neither ends the segment nor
+anchors one. Text outside every segment element is loose text: segments
+without an anchor.</p>
+<p>The <strong>anchor</strong> of a segment is its innermost enclosing segment element
+outside every variant point. The anchor of any node is the one in effect
+where the walk reaches it.</p>
+<p>A <strong>unit</strong> is the view's: <code>Whole</code> is unit 0; <code>Chunks</code> are the <code>route_map</code>
+chunk indexes; <code>DrivenWindows</code> are window sets (below). In a <code>Chunks</code> view
+a node belongs to the containing chunk with the greatest start at its
+<strong>placement</strong>: its own position, or, in a split view, an element's first
+leaf (its first text run or empty element, as in <code>ir::presence</code>), so an
+element whose start tag precedes a cut and whose content follows it belongs
+to the later unit. A node in no chunk is not indexed. A segment belongs to
+the unit of its first item; a variant point to the unit of its placement. Its
+<strong>last unit</strong> is the unit of its last character: its own unit, unless its
+last token crosses a unit boundary.</p>
+<p>A <code>file_driven</code> view's unit is a <strong>window set</strong>: a node lies in every
+window with a cell whose node's subtree holds it (<code>doc_order</code> from the
+cell node's to its <code>subtree_end</code>), so in any number of windows — a cell
+nested in another window's cell, a node two windows point at, a <code>&lt;ptr&gt;</code>
+several windows share — or in none. A node in no window is not indexed.
+Membership is structural, as a node's chunk is: what the window then paints
+does not change it. The walk computes it per file in one sweep over the
+cells resolved into the file, and interns each set of windows, by their
+<code>window_id</code>s, in a <code>WindowSets</code> shared across the view's files; the unit is
+the set's id. A string is one row whatever its windows.</p>
+<p>An element in scope that lies in no unit, with units inside it — a <code>&lt;p&gt;</code>
+whose <code>&lt;seg&gt;</code>s are cells, a <code>&lt;div&gt;</code> holding chunks — keeps its rule for
+them: an omitted element is skipped, a segment element anchors the
+segments inside it, and its <code>inner_whitespace</code> and qualifier apply. A
+variant point belongs to the unit of its placement, so a <code>variants</code> or
+<code>optional</code> element that lies in no unit is not indexed.</p>
+<p>A <strong>unit boundary</strong> is a node whose unit differs from the open segment's.
+It ends the segment at the next token boundary, so a token across it stays
+in the unit where it starts:</p>
+<ul>
+<li>when the flow already sits at a token boundary — after a break, or after
+a separator or standalone character — the segment ends at once;</li>
+<li>otherwise it ends at the next break, segment boundary, separator or
+standalone character of a text, or variant point.</li>
+</ul>
+<p>The boundary stays pending until then, even if the flow returns to the
+segment's unit first.</p>
+<h2 id="scope"><a class="header" href="#scope">Scope</a></h2>
+<p>A node is indexed when its innermost ancestor-or-self <code>front</code>, <code>body</code> or
+<code>back</code> whose parent is a <code>text</code> element is <code>front</code> or <code>body</code>.</p>
+<h2 id="readings"><a class="header" href="#readings">Readings</a></h2>
+<p>A segment with variant points has several <strong>readings</strong>: a choice of one
+reading per reachable point. Each reading is one search string, labelled with
+the reading element, its role (<code>reading</code>, <code>present</code>, <code>absent</code>) and its
+<code>@wit</code>. At most <code>READINGS_CAP</code> (16) strings are produced per segment, in this
+order: uniform (every point takes reading k), coverage (each reading not yet
+taken once, the first reading elsewhere), then the remaining combinations in
+lexicographic order. A segment over the cap is <code>capped</code>; <code>combinations</code> holds
+the full count.</p>
+<p>In detail, points are numbered in document order (pre-order, nested points
+after the point that holds them) and:</p>
+<ol>
+<li><strong>uniform:</strong> for k = 1, 2, … up to the most readings of any point, every
+point takes reading k; a point with fewer readings keeps its last;</li>
+<li><strong>coverage:</strong> for each reading not yet taken, in document order, one
+string taking it and the readings leading to it, the first reading
+everywhere else;</li>
+<li><strong>lexicographic:</strong> the remaining combinations, the first point most
+significant; a reading's inner combinations iterate before the next
+reading.</li>
+</ol>
+<p>A string already emitted is skipped. A segment without points has one
+string.</p>
+<h2 id="ancestor-sets"><a class="header" href="#ancestor-sets">Ancestor sets</a></h2>
+<p><code>AncestorSets</code> interns, across the files and views it is passed to, the
+atoms (element names and qualifier atoms) and the sorted sets of them that
+stand above a text node. A span carries the id of its set.</p>
+<h2 id="streaming-api"><a class="header" href="#streaming-api">Streaming API</a></h2>
+<pre><pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>for_each_search_string(conn, view, &amp;profile, &amp;mut sets, &amp;mut window_sets, |s| { … })
+for_each_search_string_in_file(conn, view, file, &amp;profile, &amp;mut sets, &amp;mut window_sets, |s| { … })
+<span class="boring">}</span></code></pre></pre>
+<p>Both call the closure with each <code>SearchString</code> (segment sequence, unit,
+last unit, anchor, document range, reading index and labels, tokens,
+<code>combinations</code>, <code>capped</code>), holding one file in memory at a time. The
+<code>_in_file</code> form walks one bound file; units stay the view's and
+<code>segment_seq</code> counts from 0 within the file. A <code>file_driven</code> view's window
+sets are interned into <code>window_sets</code>, one per view, which also counts the
+text in no window (see "Build", <code>outside_windows</code>).</p>
+<h2 id="preview"><a class="header" href="#preview">Preview</a></h2>
+<p><code>NodeFilter</code> narrows the strings of one bound file to those anchored at a
+node's anchor; for a node in loose text, to the strings with a span inside
+its subtree. A capped segment is marked with <code>(16 of N combinations)</code>. For a
+<code>file_driven</code> view the strings are followed by one line per window set of
+the file, <code>unit &lt;id&gt;: windows &lt;window id&gt; …</code>; the ids are numbered within
+the file, not the index's. The Configurator (dsp-incubator) prints this
+preview; nothing in this repository does.</p>
+<h2 id="the-index"><a class="header" href="#the-index">The index</a></h2>
+<p>A view is <strong>searched</strong> unless its <code>search.exclude</code> is set
+(<code>view_config::resolve_search_excluded</code>); <code>search_index::has_searched_view</code>
+names whether a project has one. <code>build</code> refuses a project with no searched
+view, and the Rebuild skips the build then (its fifth step,
+<code>areas/access/datei/store-build/src/rebuild.rs</code>). The index is derived state:</p>
+<div class="table-wrapper"><table><thead><tr><th>Table</th><th>What it holds</th></tr></thead><tbody>
+<tr><td><code>search_segments</code></td><td>One row per search string: view, file, <code>segment_seq</code> (per view and file), reading index, unit, anchor node (<code>NULL</code> for loose text), the reading labels, the source token forms (<code>case_forms</code>, <code>dipl</code>, each the tokens joined by single spaces) and the spans as a little-endian blob: per token its spans, each with its text node and that node's <code>doc_order</code>; the normalized token forms (<code>norm</code>, <code>norm_case</code> — the case-kept normalized forms, aligned with <code>norm</code>) and <code>norm_spans</code>, the spans of the normalized sequence in the same encoding, <code>NULL</code> when the two sequences agree (the spans are then <code>spans</code>).</td></tr>
+<tr><td><code>search_fts</code></td><td>FTS5 over <code>norm</code> and <code>dipl</code>, with <code>search_segments</code> as external content. Its <code>ascii</code> tokenizer counts every ASCII punctuation character as a token character, so whitespace alone splits and each term is one token.</td></tr>
+<tr><td><code>search_case_fts</code></td><td>FTS5 over each <code>search_segments</code> row's <code>case_forms</code> (same rowid), contentless, with <code>search_fts</code>'s tokenizer. Each ASCII capital A–Z is written as its tag character U+E0041–U+E005A (<code>search_index::case_term</code>), which <code>ascii</code> does not fold, so its terms keep their case.</td></tr>
+<tr><td><code>search_norm_case_fts</code></td><td>FTS5 over each <code>search_segments</code> row's <code>norm_case</code> (same rowid), contentless, with <code>search_case_fts</code>'s tokenizer and tag-character writing.</td></tr>
+<tr><td><code>search_rows</code></td><td>1:1 with <code>search_segments</code>: view, file, <code>segment_seq</code>, unit, last unit, the ancestor mask — bit <em>n</em> for ancestor atom <em>n</em> below 63, bit 63 for any higher atom (stored <code>u64 as i64</code>) — and the row's document range: <code>doc_first</code> and <code>doc_last</code>, the <code>doc_order</code> of the first and the last text node of its spans (across a unit boundary too).</td></tr>
+<tr><td><code>search_vocab</code></td><td>One row per distinct (case form, diplomatic, normalized) token of the source sequence, with its count.</td></tr>
+<tr><td><code>search_norm_vocab</code></td><td>One row per distinct (<code>norm_case</code>, <code>norm</code>) token of the normalized sequence, with its count.</td></tr>
+<tr><td><code>search_ancestor_atoms</code>, <code>search_ancestor_sets</code></td><td>The interned atoms and sets the spans name.</td></tr>
+<tr><td><code>search_window_sets</code></td><td>Per <code>file_driven</code> view, its window sets: one row per set id and <code>window_id</code> of the set. The <code>unit</code> and <code>last_unit</code> of the view's rows are set ids; <code>search_index::window_sets</code> reads them.</td></tr>
+<tr><td><code>search_fst</code></td><td>An <code>fst::Set</code> of the distinct terms of <code>search_norm_vocab.norm</code>.</td></tr>
+<tr><td><code>search_diagnostics</code></td><td><code>cap</code> rows (a segment over the cap) and <code>outside_windows</code> rows (a searched <code>file_driven</code> view's text in no window).</td></tr>
+<tr><td><code>search_index_meta</code></td><td>The fingerprint, <code>ENGINE_VERSION</code>, build time and counts.</td></tr>
+<tr><td><code>search_index_inputs</code></td><td>The fingerprint's parts: one row per part name and its digest.</td></tr>
+</tbody></table>
+</div>
+<p>The tables have no foreign keys, so deleting a view or a node leaves them
+as they are; <code>search_index::clear</code> empties them — the content tables and
+<code>search_case_fts</code>, then <code>search_fts</code>, both FTS tables by their <code>delete-all</code>
+command. These leave the index missing: every writer of loaded rows, through
+<code>db::clear_built_indexes</code>, which empties the index and the field values when
+either is built: the file load (<code>load::load_in_conn_ex</code>) and
+<code>config_doc::apply_config</code>. The Rebuild builds the index after both, so a
+read model's index is built over its final rows. The fingerprint hashes the loaded
+rows it reads (each file's <code>content_hash</code>, and node ids through the
+<code>view:&lt;id&gt;</code> parts), so two databases holding the same rows, node ids
+included, give the same fingerprint.</p>
+<h2 id="build"><a class="header" href="#build">Build</a></h2>
+<p><code>search_index::build</code> replaces the index in one <code>BEGIN IMMEDIATE</code>
+transaction. A failure at any step rolls the transaction back, so the
+previous index stays as it was.</p>
+<ol>
+<li><strong>Refusals</strong>, before anything is written: no searched view; a
+searched view with bound TEI files whose units are chunks with none in
+<code>route_map</code> ("view '…' has no chunks; rebuild its route map before
+building the search index", in the engine's words), or windows with none in <code>driven_window</code>
+("view '…' has no windows; load its driving file before building the
+search index"); a bound
+TEI file without a <code>content_hash</code> (the fingerprint's error, naming the
+file). A searched view without bound TEI files has nothing to index and
+is left out.</li>
+<li>The <strong>fingerprint</strong>, inside the transaction.</li>
+<li>The content tables and <code>search_case_fts</code> are emptied, and
+<code>search_case_fts</code>'s automerge is turned off; <code>search_fts</code> is left to its
+<code>rebuild</code>.</li>
+<li>Each searched view, by id, and each of its bound TEI files, in bind
+order, is walked with <code>for_each_search_string_in_file</code>, one file in
+memory at a time. Each string becomes a <code>search_segments</code> row, its
+<code>search_rows</code> row and its <code>search_case_fts</code> row, with ids counted from
+<ol>
+<li>An error inside a file is <code>SearchIndexBuild</code>, naming the view and the
+file. Progress is reported
+when a view starts and every 500 files of it, and after its last. After
+a view's files, its window sets are written to <code>search_window_sets</code>.</li>
+</ol>
+</li>
+<li><code>search_vocab</code> (each token of the source sequence of every string
+counted), <code>search_norm_vocab</code> (each token of the normalized sequence), the
+ancestor atoms and sets, the FST of the distinct terms of
+<code>search_norm_vocab.norm</code> (sorted by UTF-8 bytes) and the diagnostics are written.</li>
+<li><code>search_fts</code> is rebuilt from <code>search_segments</code> with automerge off, then
+optimized, and <code>search_case_fts</code> and <code>search_norm_case_fts</code> are optimized; automerge is set back to 4
+(SQLite's default) on both and each one's <code>integrity-check</code> runs; an
+index failing it is <code>SearchIndexCorrupt</code>.</li>
+<li>The <code>search_index_meta</code> row: the fingerprint, <code>ENGINE_VERSION</code>, the
+build time, the segment count (strings with reading index 0), the row
+count (strings), the term count (distinct normalized terms) and the
+<code>cap</code> count; and a <code>search_index_inputs</code> row per fingerprint part.</li>
+</ol>
+<p>When another connection holds the project's write lock, <code>BEGIN IMMEDIATE</code>
+waits for the connection's <code>busy_timeout</code> and the build is
+<code>SearchIndexBusy</code>: "another write to this project is in progress, most
+likely a running search-index build".</p>
+<p><strong>Diagnostics</strong> (<code>search_diagnostics</code>, and the <code>BuildReport</code>):</p>
+<ul>
+<li><code>cap</code> — one per segment over the cap: "16 of N combinations indexed",
+with its view, file and <code>segment_seq</code>;</li>
+<li><code>outside_windows</code> — one per searched <code>file_driven</code> view with text in no
+window: "N text nodes lie in no window", counting the text nodes in
+scope, in no window and outside every omitted element, that hold a
+character that makes a token (a word or standalone character); the text
+of a variant point that starts in no window counts too.</li>
+</ul>
+<p>The Rebuild reports the build's progress as <code>RebuildProgress::Search</code>;
+activation logs only the step's start, not the progress, the <code>BuildReport</code>
+or its diagnostics. <code>search_index::discard</code> (<code>clear</code> in one lifecycle transaction) is the
+Configurator's.</p>
+<h2 id="result-sets"><a class="header" href="#result-sets">Result sets</a></h2>
+<p>A view's <code>search.result_sets</code> (<code>view_config::resolve_search_result_sets</code>,
+model in <code>areas/access/datei/core/src/ir/search_result_sets.rs</code>) is
+a JSON list of <strong>result sets</strong>: named entities that a hit is listed under.
+A set is an entity in the search profile's condition form: an <code>element</code>, an
+optional <code>attr</code> (<code>name</code>, optional <code>equals</code>) and an optional <code>ancestor</code>
+element name. Sets overlap by design: a hit inside a verse is listed under
+every set whose entity contains it. The key is read at query time, so it is
+not part of the fingerprint.</p>
+<div class="table-wrapper"><table><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>URL key, <code>[a-z0-9-]+</code>, unique per view. <code>units</code> is reserved for the unit listing.</td></tr>
+<tr><td><code>name</code></td><td>Display name, not blank, unique per view.</td></tr>
+<tr><td><code>label</code></td><td><code>{"attribute": name}</code> or <code>{"child": element}</code>; absent means the element name and position.</td></tr>
+<tr><td><code>snippets</code></td><td><code>{"mode": "off"}</code>, <code>{"mode": "context", "tokens": n}</code> (1–100, default 8) or <code>{"mode": "element", "max_chars": m}</code> (1–2000, default 300); absent means context with 8 tokens. See "Snippets".</td></tr>
+<tr><td><code>line_break</code></td><td>The separator a snippet shows at a non-joining line break (see "Snippets"); not empty; default a space.</td></tr>
+<tr><td><code>grouping</code></td><td>The id of a dimension of the project (see "Dimensions"); absent means none.</td></tr>
+</tbody></table>
+</div>
+<p>Element, attribute, ancestor and label names use the profile's
+case-preserving name check (<code>xml:id</code> and <code>xml:lang</code> are valid attribute
+names). Applying the configuration refuses an invalid list, and the
+project's build fails.</p>
+<h2 id="dimensions"><a class="header" href="#dimensions">Dimensions</a></h2>
+<p>A <strong>dimension</strong> is a named set of entities whose labels are values readers
+can filter results by and listings can group their entries by. The project's
+list is stored under <code>project_meta.search_dimensions_json</code>
+(<code>IrDb::get_search_dimensions_in_conn</code>, <code>set_search_dimensions_in_conn</code>;
+model in <code>areas/access/datei/core/src/ir/search_dimensions.rs</code>) and
+carried by the configuration document in list order. An absent row means no
+dimensions; a stored list that fails validation is an error. Like result
+sets, dimensions are read at query time and are not part of the fingerprint:
+changing them, or a grouping, leaves the index status unchanged.</p>
+<p>A dimension has the entity condition of a result set (<code>element</code>, optional
+<code>attr</code>, optional <code>ancestor</code>; shared type <code>EntityCondition</code>, spelled out flat
+in the JSON) and:</p>
+<div class="table-wrapper"><table><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td><code>[a-z0-9-]+</code>, unique in the project; <code>view</code> is reserved for the built-in View dimension.</td></tr>
+<tr><td><code>name</code></td><td>Shown to readers; not blank, unique in the project (compared trimmed), and neither "View" nor the project's <code>view_filter_label</code> (any case), the names of the built-in View filter.</td></tr>
+<tr><td><code>label</code></td><td>Required: <code>{"attribute": name}</code> or <code>{"child": element}</code>, where an entity's value comes from. A dimension without one is refused, naming it: <code>dimension "&lt;id&gt;": a label is required</code>.</td></tr>
+<tr><td><code>display_labels</code></td><td>A list of <code>{value, label}</code>: the label shown for a value. A value appears once (compared as <code>normalise_value</code> reads it, so values differing only in whitespace collide), a label is not blank.</td></tr>
+<tr><td><code>filter</code></td><td>Whether readers can filter by the dimension; <code>false</code> means it only groups.</td></tr>
+</tbody></table>
+</div>
+<p>A project has at most 8 filter dimensions (<code>MAX_FILTER_DIMENSIONS</code>) besides
+the built-in View filter; grouping-only dimensions do not count. A list with
+more is refused wherever it is validated (storing it, applying the configuration):
+<code>&lt;n&gt; dimensions are filters; a project may have at most 8</code>. Together with
+the 50 values of a filter dimension, this bounds a search URL (see "Search
+URLs").</p>
+<p>A <strong>grouping</strong> is a dimension id in a result set's <code>grouping</code> or in the
+view's <code>search.unit_listing</code> (<code>{"grouping": id}</code>, read through
+<code>view_config::resolve_search_unit_listing</code>). A grouping that names no
+dimension of the project is refused when the view setting is saved and when
+it is read, naming the view and the id. Saving a dimension list that leaves
+out (or renames) a dimension a stored grouping still names is refused,
+naming the dimension and each view and listing that uses it.</p>
+<p>A <strong>scoped filter</strong> is a dimension id in the view's
+<code>search.scoped_filters</code> (a JSON list, read through
+<code>view_config::resolve_search_scoped_filters</code>): a filter the view's
+view-scoped search offers (see "View-scoped search"). Each names a filter
+dimension (<code>filter: true</code>) of the project, once; anything else is refused
+when the view setting is saved and when it is read, naming the view and the
+id. Saving a dimension list that leaves out a dimension a scoped filter
+names, or makes it grouping-only, is refused, naming the dimension and each
+view that offers it.</p>
+<p>Applying the configuration leaves out a dimension that can never match: no
+element of its name in the project's nodes, or none with the attribute (and
+<code>equals</code> value) the condition asks for, or none below an ancestor element of
+its <code>ancestor</code> name. An <code>xml:id</code> is read as the query path reads it: a
+collided id (<code>name__dup2</code> in the table) is its source value. They also leave
+out a grouping that names a dimension the project does not have, and a
+scoped filter that names no filter dimension of the project. Each is
+reported as a <code>DroppedArtefact</code> (<code>Dimension</code>, <code>Grouping</code>, <code>ScopedFilter</code>)
+in the Rebuild's report (<code>RebuildReport::dropped</code>), which activation does
+not log. A document whose groupings or scoped filters are not
+well-formed is refused before anything is written. A document without dimensions leaves the project with
+none.</p>
+<h3 id="limits"><a class="header" href="#limits">Limits</a></h3>
+<p>Two limits hold for a dimension's values in the searched views
+(<code>search_query::searched_views</code>). Storing a list through
+<code>set_search_dimensions_in_conn</code> enforces them; applying the configuration
+does not (see the table below):</p>
+<ul>
+<li><strong>A filter dimension (<code>filter: true</code>) has at most 50 values.</strong> A grouping-only
+dimension has no limit.</li>
+<li><strong>No two values of a dimension show the same label.</strong> A value shows its
+display label, else its own text; a display label equal to another value's
+display label, or to the text of a value without one, is refused. Labels
+compare as <code>normalise_value</code> reads them, case kept.</li>
+</ul>
+<p><code>search_query::dimension_problems</code> computes both from the data
+(<code>load_dimension_values</code>, no deadline), as <code>DimensionProblem</code>s naming the
+dimension and the count, or the label and both values;
+<code>project_dimension_problems</code> does so for the stored list over the searched
+views.</p>
+<div class="table-wrapper"><table><thead><tr><th>Where</th><th>What happens</th></tr></thead><tbody>
+<tr><td><code>set_search_dimensions_in_conn</code></td><td>refuses the list with <code>IrError::DimensionProblem</code>, the first problem found</td></tr>
+<tr><td>applying the configuration (<code>config_doc::apply_config</code>)</td><td>stores the list unchecked (<code>set_search_dimensions_unchecked_in_conn</code>); a problem is no <code>DroppedArtefact</code> and does not fail the build. Nothing in this repository reports it; the Configurator (dsp-incubator) prints the problems when it applies a configuration, reports them with the index status and refuses to publish a project that has one</td></tr>
+</tbody></table>
+</div>
+<p>Beside the problems, <code>search_query::scoped_filters_without_values</code> lists,
+per searched view with a view-scoped search, each scoped filter whose
+dimension has no value in the view's files (<code>ScopedFilterWithoutValue</code>).
+Readers are offered no such filter, so it is no problem; the Configurator
+prints each when it applies a configuration.</p>
+<h2 id="dimension-values"><a class="header" href="#dimension-values">Dimension values</a></h2>
+<p><code>search_query::load_dimension_values(conn, views, dimensions, deadline)</code>
+reads the values of the project's dimensions in the given views (ids, in
+view order) from the nodes and returns <code>ProjectValues</code>, or <code>None</code> when the
+<code>deadline</code> (optional) passes first. It runs under an <code>Interrupt</code> and a
+ticking <code>Clock</code> like every query-time loop, and is called at query time
+only: the index, its build and its fingerprint never see it.</p>
+<ul>
+<li><strong>Entities.</strong> Each dimension's entities are read with the result-set
+entity query over the whole of every file of the views, so the
+dimension's <code>attr</code> and <code>ancestor</code> apply as they do for a result set.</li>
+<li><strong>Values.</strong> An entity's value is its label: an attribute label is read
+for all of a dimension's entities in one statement (an <code>xml:id</code> is its
+source value, without a collision suffix); a child label is the text of
+the entity's first such child, read as a result set reads it: the
+first child of every entity is found in one statement, then each child's
+subtree is read in one statement, with the names of the elements open
+above it read once per parent (and not at all when no profile rule depends
+on an ancestor). A read value is cut to 4000 characters; a value that
+reaches the cap is still used, cut, and is listed in
+<code>ProjectValues::capped</code> (dimension id, the first 100 characters), once
+per value. The label is normalised by
+<code>search_dimensions::normalise_value</code>: whitespace runs collapsed to one
+space, trimmed, case kept; an empty result is no value and the entity is
+left out. The same function compares a dimension's display-label values
+(shared normaliser, not "trimmed"), so values that differ only in
+whitespace collide when saved. Values are compared as code point strings.
+The dimension's <code>display_labels</code> are applied to the normalised value;
+a value without one is shown as itself. A display label whose value no
+entity has is listed in <code>ProjectValues::unused_labels</code> (dimension id,
+normalised value), in configured order.</li>
+<li><strong>Order.</strong> A dimension's values are in the order of their first
+occurrence: by the given view order, then by the view's file display
+order (<code>sort_index</code>), then by file id, then by document order. A file in
+several views counts in the first.</li>
+<li><strong>Regions.</strong> Per value, per file (source file id), a <code>Region</code>: the
+<code>doc_order</code> ranges of the value's entities as sorted, disjoint intervals
+with inclusive ends, overlapping or touching ones coalesced.
+<code>Region::union</code> merges the two lists, <code>Region::union_all</code> sorts and
+coalesces many once, <code>intersection</code> sweeps the two lists, <code>contains</code> and
+<code>splits(first, last)</code> search by position. The operations are tested
+against point sets in <code>search_query/dimensions.rs</code>; <code>splits</code> is also
+tested against the result sets' entity ranges in <code>search_query/sets.rs</code>. <code>splits</code> is true when an
+interval starts inside <code>(first, last]</code>, or holds <code>first</code> and ends before
+<code>last</code>; it equals the entity-range test of a result set only when no two
+intervals overlap or touch. A region is a point set: adjacent or nested
+entities of one value coalesce and hold a range together.</li>
+<li><strong>Placement.</strong> Per dimension, per file, the entities that have a value
+are kept nested as in the document.
+<code>DimensionValues::values_at(file, doc_order, out)</code> fills <code>out</code> with the
+position in the dimension's values of every value with an entity of
+<code>file</code> containing the point, innermost entity first, each value once. An entity without a
+value is not in the chain: a point inside one lies in the values of the
+entities around it.</li>
+<li><strong>Unknown view.</strong> A view id with no view is an error naming the id; a
+view id given twice is an error naming it.</li>
+<li><strong>View.</strong> The built-in View dimension's values are the given views, in
+the given order, labelled with the views' labels. A view is a value by
+id and has no region; it lists its files (source file ids) in display
+order, <code>sort_index</code> then file id.</li>
+</ul>
+<h2 id="filters"><a class="header" href="#filters">Filters</a></h2>
+<p><code>search_query::Filter</code> restricts a search to the places that lie in selected
+values of the project's dimensions. <code>Filter::compile(project_values, selections)</code> takes the loaded <code>ProjectValues</code> and <code>Selection</code>s
+(dimension id, selected normalised values), and returns <code>None</code> when no
+dimension has a selected value. The values of the selections of one
+dimension are united.</p>
+<ul>
+<li><strong>Semantics.</strong> A dimension without a selected value does not restrict.
+Within a dimension the selected values are alternatives: per file the
+kept region is the <code>Region::union_all</code> of their regions in that file.
+Across dimensions the kept regions are intersected per file. A file
+with no region in a selected dimension keeps nothing, in every view, so
+text lying in no value of a selected dimension never counts. A selected
+value no entity has, and a dimension the values do not hold, keep
+nothing. The View dimension is not part of <code>Filter</code>: the selected views
+are the <code>views</code> given to <code>search</code> and <code>match_words</code> (availability does
+take the View selection into account; see "Availability").</li>
+<li><strong>Predicate.</strong> A row's <code>doc_order</code> range lies <code>Inside</code> the kept region
+of its file (every <code>doc_order</code> kept), <code>Outside</code> it (none) or <code>Split</code>
+by it (<code>Region::splits</code>); a <code>doc_order</code> is kept when the file's region
+contains it.</li>
+<li><strong>Rows.</strong> <code>match_words</code> and <code>search</code> take <code>Option&lt;&amp;Filter&gt;</code>; <code>None</code>
+leaves matching as without a filter. With one, matching reads only the
+rows of files the filter keeps something in, then filters each word's
+rows: an inside row stays, an outside row goes, and a split row stays
+when one of the word's occurrences is kept. An occurrence is kept when
+the <code>doc_order</code> of the text node of any character of any of its tokens
+lies in the kept region, so a word that begins in a value and ends
+outside it counts for the value. Such an occurrence counts as a whole
+(partial coverage), in the entry of every value and in both units it
+touches, even when only part of it is kept. Occurrences are read (with
+the row's spans) only for split rows. A split row that stays carries
+its kept occurrences (<code>MatchedRow::kept</code>; <code>None</code> keeps every
+occurrence), and <code>MatchedRow::keeps</code> answers for one occurrence.</li>
+<li><strong>Unit tally.</strong> A row counts in its <code>unit</code>, and in its <code>last_unit</code> when
+its last token crosses into the next unit and one of the word's
+occurrences ends at that token — under a filter, a kept one
+(<code>MatchedRow::crosses</code>); snippets and landing apply the same rule per
+occurrence.</li>
+<li><strong>Downstream.</strong> Only kept occurrences are used after matching. A word
+holds a row only where it has a kept occurrence, so every entry's AND
+over words (units and configured sets) sees only kept words. In a
+configured set, a split row's kept occurrences are placed one by one
+like those of a row an entity boundary splits. Snippets build places
+and links from kept occurrences only, but their context text may show
+text outside the selected values: only hits are filtered.
+<code>landing_marks</code> takes the filter and marks only kept occurrences.</li>
+<li><strong>Deadline.</strong> The filtering loops tick their own <code>Clock</code> on the
+request's deadline, and its SQL runs under the search's <code>Interrupt</code>; a
+passed deadline is "too broad".</li>
+</ul>
+<h2 id="fingerprint"><a class="header" href="#fingerprint">Fingerprint</a></h2>
+<p><code>search_index::fingerprint</code> takes the fingerprint of the index's inputs
+in named <strong>parts</strong>, each the hex SHA-256 of one input group in a canonical
+encoding (fields in a fixed order, integers fixed-width little-endian,
+strings and lists length-prefixed, an optional string after a presence
+byte, every row read in order). The parts, in this order:</p>
+<div class="table-wrapper"><table><thead><tr><th>Part</th><th>Input group</th></tr></thead><tbody>
+<tr><td><code>engine</code></td><td><code>ENGINE_VERSION</code> (bumped when the tokenization, the placement of nodes into units, the index layout or a Unicode dependency changes); the Unicode versions of the general-category tables, case folding (<code>caseless</code>), normalization (<code>unicode-normalization</code>) and the standard library's lowercasing; <code>READINGS_CAP</code>.</td></tr>
+<tr><td><code>profile</code></td><td>The resolved search profile, every rule property included (<code>normalized_from</code> too; a stored default profile and an absent one hash the same).</td></tr>
+<tr><td><code>views</code></td><td>Every view by id, and whether it is searched.</td></tr>
+<tr><td><code>view:&lt;id&gt;</code></td><td>Per searched view, by id: its name, units (<code>resolve_unit_model</code>), segment elements and bound TEI files in bind order; for a <code>file_based</code> view its chunking and its <code>route_map</code>; for a <code>file_driven</code> view each distinct pair of a window and a node one of its cells resolves to, in any file. Reloading the same driving file resolves to the same pairs.</td></tr>
+<tr><td><code>file:&lt;id&gt;</code></td><td>Per TEI file bound to a searched view, by id: its <code>content_hash</code>. A file without a <code>content_hash</code> is an error naming it.</td></tr>
+</tbody></table>
+</div>
+<p>The <strong>overall</strong> fingerprint is the SHA-256 over the parts in order: their
+count, then each name and digest, length-prefixed. The build takes it
+inside its transaction, before it writes, and stores the overall
+fingerprint in <code>search_index_meta</code> and the parts in <code>search_index_inputs</code>.</p>
+<p>The fingerprint and the build list views and bound files through the same
+helpers, and every <code>view_config::resolve_*</code> the engine or the build calls
+is fingerprinted
+(<code>areas/access/datei/core/tests/search_index_fingerprint_keys.rs</code>).</p>
+<h2 id="status"><a class="header" href="#status">Status</a></h2>
+<p>The Rebuild builds a read model from empty, so in this repository a built
+index is always current; the presenter loads it and checks only its
+<code>ENGINE_VERSION</code> (see "Presenter search"). <code>search_index::status</code> (in
+<code>datei-store</code>) compares the index with the current inputs, on
+demand, inside one savepoint (a deferred read transaction when the caller
+has none), so every read sees one consistent state. It reads each searched view's
+<code>route_map</code>, or for a <code>file_driven</code> view its cells (<code>driven_cell</code>), and
+every bound file; a web caller runs it off the async runtime. In this order:</p>
+<ol>
+<li><strong>missing</strong> — no <code>search_index_meta</code> row, whatever the inputs;</li>
+<li><strong>current</strong> — the overall fingerprint of the current inputs equals the
+stored one;</li>
+<li><strong>out of date</strong> — otherwise, with a cause per part that differs from the
+stored part or that only one side has. A bound file without a
+<code>content_hash</code> has no part and makes the index out of date.</li>
+</ol>
+<p>The causes, in this order:</p>
+<div class="table-wrapper"><table><thead><tr><th>Part</th><th>Cause</th></tr></thead><tbody>
+<tr><td><code>engine</code></td><td>search engine changed</td></tr>
+<tr><td><code>profile</code></td><td>search profile changed</td></tr>
+<tr><td><code>views</code></td><td>views added or removed, or their search inclusion changed</td></tr>
+<tr><td><code>view:&lt;id&gt;</code></td><td>view '<code>&lt;name&gt;</code>' changed, by the view's current name; view #<code>&lt;id&gt;</code> (removed) when it is gone; one per view, by id</td></tr>
+<tr><td><code>file:&lt;id&gt;</code></td><td>files changed: up to 5 <code>original_path</code>s by id (the id when the file is gone), then "and N more" — one cause for all files</td></tr>
+<tr><td>—</td><td>files not loaded: the bound files without a <code>content_hash</code>, named the same way</td></tr>
+<tr><td>—</td><td>the recorded inputs of the index are incomplete — when the overall fingerprint differs and no recorded part does, so the list is never empty</td></tr>
+</tbody></table>
+</div>
+<p>Part names are typed once, by <code>search_index::Part</code> (<code>name</code> and <code>parse</code>). A
+current or out-of-date status carries the build time, the counts and the
+stored diagnostics.</p>
+<p><code>search_index::free_text_problems</code> names each view that sets <code>finder.free_text</code>
+while the view is excluded from search or the index is missing or out of date.</p>
+<p><code>search_index::ensure_publishable</code> turns an out-of-date index into
+<code>IrError::SearchIndexOutOfDate</code>, whose message names every cause; a missing
+or current index passes. Nothing in this repository calls the status, these
+problems or the check; the Configurator (dsp-incubator) does.</p>
+<h2 id="reader-queries"><a class="header" href="#reader-queries">Reader queries</a></h2>
+<p><code>ir::search_query</code> (<code>areas/access/datei/core/src/ir/search_query/</code> and
+<code>areas/access/datei/store/src/ir/search_query/</code>) parses what a reader types into query words
+(<code>parse</code>, pure text), expands each word to index terms (<code>expand_word</code>),
+finds each word's rows (<code>match_words</code>) and, on demand, its occurrences in
+given rows (<code>occurrences</code>); <code>results</code> then lists what the matched rows found
+(see "Results"), with the snippets of the entries it shows (see
+"Snippets"), and <code>landing_marks</code> resolves the unit a result links to into
+the marks its page draws (see "Landing"). The one syntax, for the search
+page, the view-scoped search and the finder's chips:</p>
+<ul>
+<li>Whitespace separates words. <code>"…"</code> makes a phrase; an unclosed quote closes
+at the end of the input.</li>
+<li><code>\</code> escapes the next character, which is then ordinary (<code>\*</code>, <code>\"</code>,
+<code>\\</code>, <code>\ </code>).</li>
+<li>A trailing unescaped <code>*</code> marks the last token of an unquoted word or of a
+phrase as a prefix (<code>kell*</code>); a leading unescaped <code>*</code> marks the first token
+as a suffix (<code>*eller</code>); both on a word of one token mark it as an infix
+(<code>*ell*</code>) (<code>QueryWord::lead</code>, <code>QueryWord::trail</code>).</li>
+<li>A marker needs a non-whitespace or escaped character beside it inside its
+word or phrase (<code>"*eller brief*"</code> marks both ends; in <code>"* brief"</code> the <code>*</code>
+is ordinary). A <code>*</code> anywhere else, including directly after a closing
+quote, is an ordinary character.</li>
+</ul>
+<p>Each word is tokenized by the engine's own tokenizer, form functions and the
+project profile, so a query token has the same forms as an indexed one. Each
+token carries <code>source</code> (NFC), <code>diplomatic</code>, <code>normalized</code> and
+<code>normalized_case_kept</code>. A word that splits into several tokens (<code>ab-cd</code>,
+<code>l'homme</code> under the default profile) is a phrase, as is a quoted word.</p>
+<p><strong>Blocking notices</strong> (no query runs): more than 200 characters; more than 10
+words, counting the words inside a phrase; a wildcard token shorter than its
+minimum (<code>Notice::WildcardTooShort</code>, naming the kind and the minimum: 2
+characters for a prefix or a suffix, 3 for an infix) in the form the
+matcher will compare (normalized for normalized case-insensitive,
+normalized case kept for normalized case-sensitive, diplomatic for
+diplomatic case-insensitive, the NFC source for diplomatic
+case-sensitive); no word or standalone character at all.</p>
+<p><strong>Informational notice:</strong> the characters the profile classifies as
+separators (not whitespace, not stripped format or control characters) that
+occur in the query, once each in order of first appearance. The query still
+runs; those characters are not indexed.</p>
+<p><strong>Switches:</strong> form (normalized or diplomatic), case (sensitive or
+insensitive) and typo tolerance. Typo tolerance is effective only for
+normalized, case-insensitive search (<code>Switches::fuzzy_effective</code>). A query
+word of at least 4 characters tolerates 1 edit up to 7 characters and 2 above;
+a transposition is one edit.</p>
+<p><strong>The form decides the sequence.</strong> Diplomatic search, case-insensitive or
+case-sensitive, compares the source sequence (<code>dipl</code>, or <code>case_forms</code> over
+<code>search_case_fts</code>). Normalized search compares the normalized sequence:
+case-insensitive and fuzzy on <code>norm</code>, case-sensitive on <code>norm_case</code> over
+<code>search_norm_case_fts</code>. The vocabulary a word expands against is the form's
+own (<code>search_vocab</code>, <code>search_norm_vocab</code>). A token expands to the term
+equal to it, or by its wildcard to the terms that start with it (a range
+over the term column), end with it (<code>substr</code>) or contain it (<code>instr</code>), or,
+under typo tolerance, to the terms within its edit distance; a wildcard
+token is never typo-tolerant. Under case-sensitive search the term's case
+forms are compared the same way. Each token's terms are capped at
+<code>MAX_TERMS</code> (1,000). A word's matched and used counts (<code>WordTerms</code>) are
+those of its token with the most terms, so a phrase reports the token the
+cap applies to. A phrase is adjacent in the
+sequence of the form searched, and token positions and occurrences are
+positions in that sequence; the spans are <code>norm_spans</code> for the normalized
+form (<code>spans</code> when it is <code>NULL</code>) and <code>spans</code> for the diplomatic one.</p>
+<p><strong>Matching</strong> (<code>match_words</code>) takes each word's terms, the <code>views</code> that limit
+it, an optional <code>filter</code> and one deadline, and is row-level: a word yields the search strings it matches, enough for AND
+per entry, units and narrowing. Per word it runs one FTS <code>MATCH</code>. It
+compares a token's terms over the selected column of <code>search_fts</code>
+(<code>norm : (…)</code> or <code>dipl : (…)</code>), or under case-sensitive search the terms'
+case forms (<code>Term::case_forms</code>, the vocabulary case forms that match the
+query token) over <code>search_case_fts</code> (<code>case_forms : (…)</code>, each written as
+<code>case_term</code> writes it). The query is built only from double-quoted values
+(<code>"</code> doubled), so reader text is never FTS syntax: a token's values are
+OR-ed; a phrase whose tokens each have one value is an FTS phrase,
+otherwise every token must have a value in the row. The <code>MATCH</code> is
+joined to <code>search_rows</code>, and a <code>MatchedRow</code> names the row (id, view, file,
+<code>segment_seq</code>, unit, last unit, <code>ancestor_mask</code>, <code>doc_first</code>, <code>doc_last</code>,
+the kept occurrences, whether a match ends the row); its <code>unit</code> and
+<code>last_unit</code> are the stored ones (a window set in a <code>file_driven</code> view, see
+"Results"). Only views that exist, are searched and, with <code>views</code>, are
+listed there count. With a <code>filter</code>, rows of files it keeps nothing in are
+not read, and the rows of the others are then filtered (see "Filters").
+For a row whose last token crosses into another unit, the word's
+occurrences are read once (<code>MatchedRow::match_ends_row</code>): such a row counts
+in its <code>last_unit</code> only through an occurrence ending at that token.</p>
+<p>Row text is read only where FTS cannot decide: for <strong>a phrase with
+alternative values at a position</strong> (a wildcard token, or a term with
+several matching case forms), in the rows FTS returns. FTS takes no
+alternatives inside a phrase, so it only gives rows holding a value of
+every token; adjacency in order is checked on the row's tokens, in the
+form column or under case-sensitive search in <code>case_forms</code>. A phrase with
+one value per token needs no text: an FTS phrase is adjacent within the
+row, that is within one reading.</p>
+<p>So a phrase never crosses readings or segments.</p>
+<p><strong>Occurrences</strong> (<code>occurrences(conn, form, word, row_ids)</code>) are computed
+lazily, for the few rows a display needs (snippets, marks, an entity
+inside a segment). They read the given rows' form column, or <code>case_forms</code>
+under case-sensitive search: a token whose term (case form) is the word's,
+or for a phrase a run of consecutive tokens matching its tokens in order.
+An occurrence names the row (view, file, <code>segment_seq</code>, reading, unit), its
+token range and its kind, the weakest of its tokens' in the order exact,
+prefix, suffix, infix, approximate.</p>
+<p>Words are collected independently. The word with the smallest estimate (its
+rarest token's summed term frequencies) runs first; each later word keeps
+only its rows in the scopes where every earlier word has a row — a (view,
+file) in a chunked view, the view in a <code>Whole</code> view and in a <code>file_driven</code>
+view, whose windows span its files. Rows are kept only in
+the scopes every word reaches, so the word order never changes them; a word
+without one, or without tokens, empties every word's rows.</p>
+<p><strong>The deadline</strong> (<code>BUDGET</code>, 2 s): <code>expand_word</code> takes an optional deadline
+and yields <code>None</code> once it has passed; <code>match_words</code> yields
+<code>MatchOutcome::TooBroad</code>. Both are outcomes, not errors. Their Rust loops
+check the deadline every 256 rows, from the first; SQLite statements stop
+at it only while the caller holds the search's interrupt guard, which
+installs the connection's progress handler and removes it when dropped.</p>
+<p><strong>The search entry</strong> (<code>search(conn, vocab, profile, input, switches, views, filter, deadline)</code>) is what a reader's query goes through: parse,
+expand every word, match. One deadline covers the whole query: one interrupt guard spans
+expansion and matching, so the vocabulary SQL of expansion is interruptible
+too. The outcome is <code>SearchOutcome::Blocked(notice)</code> (the parse's
+blocking notice; nothing ran), <code>TooBroad</code> (the deadline passed in expansion
+or matching) or <code>Matched { words, notices }</code>: per query word its terms (with
+the matched and used counts, so an expansion the term cap cut, of any
+wildcard, stays visible as incomplete) and its rows, plus the parse's informational notices.</p>
+<h2 id="results"><a class="header" href="#results">Results</a></h2>
+<p><code>results(conn, form, words, listing, values, deadline)</code> turns a search's
+matched words into what the reader sees: per view, in the project's view
+order (<code>views</code> by id), its listings (<code>ViewResults::listings</code>): the view's
+configured sets in their configured order, or, in a view without one, its
+units. Only views that exist and are searched have rows, and a view
+without entries is left out. <code>values</code> is the loaded
+<code>ProjectValues</code> of the dimensions groupings group by (see "Listings and
+groups").</p>
+<p>An <strong>entry</strong> is listed only when every query word has a match within it
+(AND per entry), and it carries no count: a listing's total is its number of
+entries. The occurrences, snippets, readings and link targets of displayed
+entries are computed from the rows on demand.</p>
+<p><strong>Configured sets</strong> (<code>search.result_sets</code>, see "Result sets") are each
+evaluated on its own. An entity is
+an element of the set's name with its attribute condition, below an element
+of its ancestor name; it lies in the <code>doc_order</code> range from its own
+<code>doc_order</code> to its <code>subtree_end</code>. An entity holds a match when it covers
+at least one of the match's characters: it contains a text node of the
+spans of the match's tokens. A match crossing an entity's boundary lies
+in that entity, so in Parzival <code>&lt;l&gt;&lt;seg type="Initiale"&gt;I&lt;/seg&gt;ST zwiuel&lt;/l&gt;</code> a search for <code>ist</code> lists the line under its line set and the
+initial under its initial set, as <code>Verhäl&lt;supplied&gt;t&lt;/supplied&gt;nisse</code>
+lies in the <code>supplied</code> and the phrase <code>"Keller an"</code> in the
+<code>&lt;persName&gt;Gottfried Keller&lt;/persName&gt;</code> it ends. An entity is an entry
+when it holds a match of every query word, in any reading inside it:
+<code>ist zwiuel</code> lists that line but not the initial, which no match of
+<code>zwiuel</code> touches. Entities of one set
+may nest: each is evaluated on its own, so an outer chapter holding both
+words is an entry while an inner one holding one is not, and a match inside
+both counts for both. Entries follow (file in the view's display order,
+entity <code>doc_order</code>). In a <code>file_driven</code> view an entity holds the words as
+anywhere else, across its whole range, and is listed once per window that
+one of its counted matches lies in, in window order (a match counts in
+the window of its row's first token, and in the window its last token
+crosses into when it ends the row, read match by match). Each such entry
+links that window, its rows are those counting in the window, its snippet
+shows the occurrences that lie in it, and a grouping places it by the
+values of its matches in that window. "Other passages" are listed per
+window the same way.</p>
+<p>Membership reads the read model once per set, for all files at once: per file, the
+set's entities overlapping the <code>doc_order</code> span of the file's rows whose ancestor mask
+holds the set's element (bit 63 set counts as holding it), with the
+covering index <code>idx_nodes_source_element_doc_order</code>, and the ancestor
+elements around them. A row is placed by its document range: every entity
+containing <code>[doc_first, doc_last]</code> holds every word of the row. Only when
+an entity overlaps the row's range without containing it are the row's
+occurrences read, and each is
+placed in every entity containing one of the <code>doc_order</code>s of its tokens'
+spans, read from the spans blob. The same per-occurrence read places a row
+the filter narrowed (only its kept occurrences count) and a row a value
+boundary of the grouping cuts (see "Placement" under "Listings and
+groups").</p>
+<p><strong>Other passages</strong> close each configured set: one entry per segment whose
+matches touching no entity of the set cover every query word (AND per
+segment, across the segment's readings), loose text included, in (file
+display order, <code>segment_seq</code>), shown with the label of its unit; in a
+<code>file_driven</code> view, one per window its matches lie in.</p>
+<p><strong>Labels</strong>, resolved for the entries shown only:</p>
+<ul>
+<li><code>{"attribute": name}</code> reads the attribute; <code>xml:id</code> reads <code>nodes.xml_id</code>
+without its collision suffix (<code>__dupN</code>), the id as the source has it.</li>
+<li><code>{"child": element}</code> reads the entity's first child of that name as the
+search strings read text: an element the profile omits is left out, a
+<code>variants</code> element gives its first reading and an <code>optional</code> one its
+content; whitespace comes from the gaps load records (<code>ws_before</code>,
+<code>ws_trailing</code>) and <code>split</code> elements, not inside <code>formatting</code> content,
+and is collapsed; at most 200 characters. The child takes no rule of its
+own.</li>
+<li>An empty or missing label falls back to the element name and the
+entity's 1-based ordinal among the set's entities of its file, in
+document order (<code>persName #3</code>); the reader sees the unit beside it.</li>
+</ul>
+<p><code>results</code> runs under the search's deadline, with its SQL interruptible and
+its Rust loops checked, occurrences and spans read by statements of 500
+rows; a passed deadline gives <code>None</code>, the same "too broad" as a search.
+Routes and labels are resolved only for the entries shown.</p>
+<p><strong>The unit listing</strong> (<code>UNITS</code>, id <code>units</code>, <code>ListingResults::unit_listing</code>)
+is the listing of a view whose <code>resolve_search_result_sets</code> is empty, named
+with the view's label: one entry per unit. A view with a configured set
+has none: each set is complete through its "Other passages", so a unit
+that holds hits is not missing from the view. A row counts in its unit,
+and in its last unit when a match ends it (<code>MatchedRow::crosses</code>), so a
+token across a chunk boundary lists both units while a match before it
+lists only the first. A <code>Whole</code> view is one unit at position 0,
+labelled with the view's label, so its AND spans every file. A chunk's
+position is its place in the view's <code>chunk_orders</code> order, the <code>n</code> of the
+reader route, and its label the stored chunk label, else <code>Chunk {n + 1}</code>.
+Entries follow the display order. A chunk without a <code>chunk_orders</code> row is
+<strong>unroutable</strong>: listed after the others, by unit, without position or
+label. Styles have no say: a hit in an element styled <code>display: none</code> is
+listed like any other.</p>
+<p>A <code>file_driven</code> view's units are its <strong>windows</strong>: a window's position is
+its place in declared order (<code>list_driven_windows_ordered</code>), its label the
+<code>&lt;linkGrp&gt;</code>'s <code>@n</code>, else its id, and its route carries its declared id
+(<code>UnitRoute::window_id</code>). A row's stored unit is a window set, which
+<code>Routes</code> expands into its windows: a row counts in every window of its
+<code>unit</code>'s set and, when it crosses, of its <code>last_unit</code>'s, so a hit in text
+that n windows show is n entries. The AND is per window, across the
+witness files the window shows.</p>
+<p>Each entry of a configured set carries <code>unit_label</code>, the label of the unit
+its link opens (the route's label); the entries of the unit listing, whose
+label is the unit's, and an entry without a link (a hit in no unit) carry
+none.</p>
+<p><strong>Paging</strong> (<code>Listing</code>): the overview shows each plain listing's first 10
+entries (<code>OVERVIEW_ENTRIES</code>) and its total, and each grouped listing's first
+10 groups (<code>GROUPS_PER_PAGE</code>) with the number of its groups, each with its
+first 10 entries and its total.
+<code>Listing::Target(Target { view, listing, group, page, groups_page })</code>
+shows one listing on its own: the results hold its view with that listing
+alone, the view's <code>entries_total</code> as in the overview. The view is the one
+named by slug, or with <code>view: None</code> the first view, in view order, in which
+the listing has an entry. The listing is shown:</p>
+<ul>
+<li>plain, by pages of 50 entries (<code>PAGE_ENTRIES</code>) at <code>page</code>, with the page
+number and count (<code>Entries::page</code>);</li>
+<li>grouped, without <code>group</code>, by pages of 10 groups at <code>groups_page</code>
+(<code>Groups::page</code>; the overview shows page 1), each group with its first 10
+entries;</li>
+<li>as one group of a grouped listing (<code>group</code>: <code>GroupKey::Value(value)</code>, or
+<code>GroupKey::NoValue</code> for the group of no value), its entries by pages
+of 50 at <code>page</code> (<code>Entries::page</code> of the one group shown; <code>Groups::page</code>
+is <code>None</code>).</li>
+</ul>
+<p>Pages are numbers from 1 (<code>NonZeroU32</code>; absent is the first). A page past
+the last resolves to the last, and the page keeps the number asked for in
+<code>resolved_from</code>.</p>
+<p>What the target names that its view does not have is reported in
+<code>Results::unknown_target</code>, from the view's configuration and the given
+dimension values, whether or not the search found entries there:</p>
+<ul>
+<li><code>UnknownTarget::Listing</code>: no listing of the view has the id (<code>units</code> is
+a listing only of a view without a configured set); the results are the
+overview;</li>
+<li><code>UnknownTarget::Group</code>: the listing is plain (not grouped, or its
+grouping's values were not given), or its grouping dimension has no such
+value (<code>""</code> is the value of no group, so <code>Group("")</code> is the group of no
+value asked of a plain listing); the group is dropped with its <code>page</code>
+and the listing shown on its own.</li>
+</ul>
+<p>A group of a value the grouping has but without an entry in this search
+shows the listing's page of groups, without a report, as after a filter
+change that empties the group. A listing without an entry in this search
+gives the overview, without a report.</p>
+<p><strong>Incomplete:</strong> <code>capped</code> lists each word whose term cap dropped terms,
+with its matched and used counts; then <code>incomplete()</code> holds and every
+total is a lower bound ("at least N"): <code>ListingResults::at_least</code> is set
+on every listing, and the numbers of its groups and of the view's one
+listing are lower bounds with it.</p>
+<p><strong>Unit hits:</strong> <code>unit_hits(conn, view, label, words, deadline)</code> gives the
+display positions of the units of one view in which every query word has a
+row counted, as the unit listing counts them (a row crossing into the next
+unit counts in both; a <code>Whole</code> view is position 0; a <code>file_driven</code> row
+counts in every window of its window set). For a chunked view the position
+is the <code>n</code> of <code>/chunk/{n}</code>; for a whole and a file-driven view it is the
+position in the unit listing. A unit without a position is left out. It is
+<code>None</code> when the deadline passed.</p>
+<h2 id="listings-and-groups"><a class="header" href="#listings-and-groups">Listings and groups</a></h2>
+<p>A <strong>listing</strong> (<code>ListingResults</code>) has an <code>id</code>, a <code>name</code> (a set's name; the
+view's label for the unit listing), the number <code>total</code> of its distinct
+entries (REQ-6.4) and <code>at_least</code>. A view's <code>entries_total</code> is that number
+when the view has one listing — its unit listing or its one configured set
+— else <code>None</code>, also when only one of several configured sets found
+entries, so the view's number does not come and go with the query. Its <code>content</code> is
+<code>Content::Entries</code> for a plain listing, or <code>Content::Groups</code> for a grouped
+one; a plain listing carries <code>Entries { total, page, items }</code>, a grouped
+one <code>Groups { total, page, items }</code>, each group carrying <code>Entries</code>.</p>
+<p><strong>Grouping.</strong> A configured set's <code>grouping</code>, and a unit listing's
+(<code>search.unit_listing</code>), name a dimension. A listing is grouped when
+<code>results</code> is given the <code>ProjectValues</code> holding that dimension; without it
+the listing is plain. A <strong>group</strong> is one value of the dimension, headed by
+its display label, with the entries that lie in it. The group of no value
+comes last.</p>
+<p><strong>Placement.</strong> An entry lies in a group — a value, or no value — when its
+<strong>counted occurrences</strong> lying there include one of every query word, the
+same AND that found the entry: a group never holds an entry its own
+occurrences do not satisfy. An entry in several groups is in each and
+counted once in the listing's total, and in each group's; an entry whose
+words meet only across groups lies in none, and is counted in the
+listing's total alone. An occurrence is counted when the filter keeps it
+and it lies in the entry:</p>
+<ul>
+<li>in a configured set, the occurrences that put the word in the entry (the
+tally of the entry's membership): in an entity those with a character in
+its range, in "Other passages" those touching no entity of the set; an
+entry listed for a window of a <code>file_driven</code> view, of those the ones
+lying in that window;</li>
+<li>in the unit listing, those of the rows counted in the unit: all of a row
+starting in it, of a row whose last token crosses into it the occurrences
+ending at that token.</li>
+</ul>
+<p>In an entity's entry an occurrence lies in the values of the text nodes of
+its tokens that the entity contains, taken together; in a segment of "Other
+passages", in those of all its tokens' text nodes. Either way it lies in no
+value when none of those nodes lies in one.</p>
+<p>An occurrence lies in the values of the entities of the dimension that
+contain any of the <code>doc_order</code>s of its tokens' text nodes
+(<code>DimensionValues::values_at</code>; partial coverage counts, as for filters).
+A row is placed without reading text unless a value boundary cuts its
+range (<code>DimensionValues::splits</code>: an entity with a value starts or ends
+inside <code>[doc_first, doc_last]</code>) or, in the unit listing, its last token
+crosses into a listed unit: otherwise all its occurrences lie in the values
+of its first point, and the row's placement reads occurrences and spans
+only for those rows, in the same pass as the rows an entity boundary of the
+set splits. A row reaches the unit its last token crosses into only through
+an occurrence ending that token, whichever way it is placed. A configured
+set places during membership (an entry's groups are <code>Member::values</code>); the
+unit listing places each unit
+over its rows (<code>groups::unit_values</code>). Every entry is placed, not only
+those in the groups shown, because a group's total and the number of groups
+count them all.</p>
+<p><strong>Order.</strong> Groups follow the listing's entry order: a group's place is that
+of its first entry. In the unit listing that is document order (the view's
+file display order, then document order); in a configured set the entities
+come first, then its "Other passages", so a group whose first entry is an
+"Other passages" segment follows every group with an entity, wherever the
+segment lies. Within a group, too, a set's entities precede its "Other
+passages". Groups whose first
+entry is the same entry follow their values' order in the dimension (the
+order of first occurrence). The group with no value is last whatever its
+first entry.</p>
+<p><strong>Cut.</strong> A grouped listing shows a page of 10 groups (<code>GROUPS_PER_PAGE</code>;
+the first in the overview) in the order above, and <code>Groups::total</code> is its
+number of groups; the group with no value, being last, is on the last
+page. Each group shown, like a plain listing, shows its first 10 entries
+(<code>OVERVIEW_ENTRIES</code>); a group's <code>total</code> is its number of entries
+and, like the listing's and the number of groups, a lower bound when
+<code>at_least</code> is set. Routes, labels, snippets and targets are built only for
+the entries shown (at most 10 x 10 on a page of groups, 50 for one group);
+an entry shown in a group is built for that group, from its occurrences
+lying in the group's value, or in no value (see "Snippets"), so an entry in
+two groups shows each group its own hits and links to them. Every page
+places all entries, so the group order and the numbers are the same on
+every page.</p>
+<h2 id="snippets"><a class="header" href="#snippets">Snippets</a></h2>
+<p><code>results</code> gives each entry it shows one <strong>snippet</strong> (<code>Snippet</code>): plain text
+around up to 3 (<code>PLACES_PER_SNIPPET</code>) <strong>places</strong> of the entry, each place
+one occurrence, built only for the entries shown, under the search's
+deadline. An entry also carries the readings of its places (<code>readings</code>) and
+its link target (<code>target</code>).</p>
+<p><strong>Which places.</strong> They come from the entry's own rows, read lazily in row
+order, 16 rows at a time, until a word has 3 occurrences that are not
+approximate: in the unit listing, the rows counted in the unit (of a row whose last
+token crosses into it, the occurrences ending at that token, so a token
+across a chunk boundary is shown, marked, in the entries of both units);
+for an entity, its rows' occurrences covering one of its characters; for a
+segment of "Other passages", the occurrences touching no entity of the set;
+for an entry listed for a window, of those the ones lying in the window;
+for an entry shown in a group, of those the ones lying in the group's
+value, by placement's rule — one of the text nodes of its tokens (for an
+entity, of those inside it) lies in an entity with the value; in the group
+of no value, none does. For a value, its rows are first narrowed to those
+whose range meets one of the value's entities in their file, so the rows
+of other values are not read. Placement puts an entry in a group only
+through such occurrences of every word, so every word has an occurrence
+to show in each group the entry is shown in; which of them a snippet
+shows follows the rules below.
+Each word's first occurrence comes before any word's second, so several
+words are each shown before one repeats; exact and prefix occurrences come
+before approximate ones, then document order. An occurrence found for two
+words is one place. That order is the places' rank.</p>
+<p><strong>Display order.</strong> The places chosen are shown in the view's file display
+order (the files' <code>sort_index</code>), then document order (row, first token).</p>
+<p><strong>Windows.</strong> A context snippet gives each place a window: <code>tokens</code> tokens
+before and after it, clipped at the string. Places of one row (one reading
+of one segment) whose windows overlap, touch or lie at most 3 tokens apart
+share one window. Windows that do not merge (those of different rows or
+readings, and those of one row more than 3 tokens apart) are each written
+from their own row and joined by <code>…</code>; <code>…</code> also stands at the start and end
+of the snippet where its window cuts the string.</p>
+<p><strong>Cap.</strong> A context snippet shows at most 300 characters, <code>…</code> included, as
+Unicode scalar values. While it shows more and has more than one place, the
+lowest-ranked place is dropped and the snippet written again, so no word's
+only place goes before another word's second; a single place stays whole
+with its context.</p>
+<p><strong>Text.</strong> A snippet is built from each place's own search string: each
+token as the source characters of its spans (the stored <code>text_value</code>, as
+stored — NFD stays NFD, <code>ſ</code> stays <code>ſ</code>), the spans of one token joined
+without a gap (<code>tier&lt;lb break="no"/&gt;ra</code> gives <code>tierra</code>). Between two
+tokens, the source characters between them in the matched reading:</p>
+<ul>
+<li>in one text node, the characters between the two spans;</li>
+<li>across text nodes, the rest of the first token's node, the text nodes
+between them that belong to the string's own content (punctuation, as
+the tokens hold none), the start of the second token's node, and the
+boundary: the set's <code>line_break</code> at the first <strong>line break</strong> between
+them — an empty element whose rule is <code>split</code> and whose name some rule
+of the profile makes <code>join</code>, an element the edition breaks lines with,
+joining or not (under the default profile <code>lb</code>, <code>pb</code> and <code>cb</code>, not <code>gap</code>
+or <code>milestone</code>), counted only in the string's own content — with the
+text before it in the source before the separator and the text after it
+after (<code>foo&lt;lb/&gt;"&lt;hi&gt;bar&lt;/hi&gt;</code> gives <code>foo / "bar</code>); one space for each
+gap between them that is a word boundary in the string's content
+(<a href="whitespace.html"><code>whitespace.md</code></a>); and one space after the punctuation
+when no whitespace separates the tokens.</li>
+</ul>
+<p>A node between the two tokens belongs to the string's own content unless
+an element around it that also lies between them is left out of the
+string: an omitted element, a <code>variants</code> element holding text directly,
+a reading the string does not take or an <code>optional</code> element the string
+leaves absent. The string's reading labels decide: a reading lying
+between the tokens with its variant point is taken when it is the only
+reading of that point the labels name; an <code>optional</code> element is present
+when the labels name every <code>optional</code> element of its name present. So
+<code>alpha&lt;supplied&gt;,&lt;/supplied&gt; omega</code> shows <code>alpha, omega</code> in the string
+where <code>supplied</code> is present and <code>alpha omega</code> where it is absent, and a
+comma inside the taken reading of a <code>choice</code> or <code>app</code> is shown. Where the
+labels cannot tell, the text is left out.</p>
+<p>Whitespace runs are collapsed to one space. Before the first and after the
+last token, a snippet that does not cut the string there shows the
+punctuation of the first token's node before it and of the last token's
+node after it, edge whitespace trimmed.</p>
+<p>Text of readings the string does not take, of <code>optional</code> elements it
+leaves absent and of omitted elements never appears: only the string's
+content is shown.</p>
+<p><strong>Modes.</strong> <em>Context</em> writes the windows above, with <code>…</code> (<code>ELLIPSIS</code>) and
+a space where it cuts the string. <em>Element</em> shows the entity's text in the
+matched reading — the string's tokens inside the entity, each with its
+spans inside it — when the display-first place lies entirely inside the
+entity, no neighbouring segment of the file has text inside the entity
+(segments follow document order, so then the entity lies in one string) and
+the text has at most <code>max_chars</code> characters; every hit of every query word
+entirely inside the entity — under a group, every one lying in its value —
+is marked, those not among the ranked places too, and places outside it are not shown, and the 300-character cap does
+not apply. The link and the language come from the display-first ranked
+place. Otherwise a context snippet with
+8 tokens. The unit listing
+shows context with 8 tokens and a space at a line break; "Other passages"
+shows context with 8 tokens and its set's <code>line_break</code>; a set whose
+snippets are <code>off</code> shows none, in its "Other passages" too.</p>
+<p><strong>The view's text rule.</strong> A snippet shows the text the searched view renders.
+In a view with a <code>text.from_attribute</code> rule for an element (<a href="viewer.html"><code>viewer.md</code></a>,
+"Text from an attribute"), a hit on the normalized form of that element writes
+the attribute's value in place of the element's source characters and marks
+it whole; in any other view, and for any other text, a snippet shows source
+characters.</p>
+<p><strong>Marks</strong> (<code>marks</code>) are ranges of the snippet text in Unicode scalar
+values, one per token of every shown place: exactly its source characters,
+whatever form the query compared (<code>hase</code> in normalized form marks
+<code>Haſe</code>), except where the view's text rule writes a value, which is marked
+whole. A mark is <code>approximate</code> when every place covering its token was
+found by typo tolerance. The text keeps logical order, right-to-left
+scripts included.</p>
+<p><strong>Link target.</strong> An entry's <code>target</code> is the occurrence and route its link
+opens (<code>OccurrenceId</code>: the row and the first and last token positions,
+inclusive): the display-first place of its snippet that lies in a unit,
+with that unit's route. In the unit listing the route is always the entry's own
+unit: the place can be a token crossing in from a row starting in the
+previous unit, and the landing in this unit marks it too. An entry listed
+for a window links into that window too. In any other entry of a
+configured set the unit is that of the place's row's first token, which
+can differ from the entry's (an entity spanning chunks). An entry of a set whose
+snippets are off has the first hit of its rows in display order (read row
+by row until the first occurrence the entry's scope keeps), found for the
+entries shown only. An entry whose place lies in no unit has no target.</p>
+<p><strong>Readings.</strong> An entry's <code>readings</code> are the union of its shown places'
+readings, in display order. A place's readings are those of the string
+whose content holds its first text node, the outer first: each ancestor
+that is a reading child of a <code>variants</code> element (element, <code>reading</code>,
+<code>@wit</code>) or an <code>optional</code> element (element, <code>present</code>), as the string's
+labels name it.</p>
+<p><strong>Language</strong> (<code>lang</code>) is the <code>xml:lang</code> of the nearest element around the
+display-first place's first text node that has one; an empty <code>xml:lang=""</code> names
+no language.</p>
+<h2 id="search-urls"><a class="header" href="#search-urls">Search URLs</a></h2>
+<p>A reader search is stated entirely by its URL. <code>areas/access/datei/web/src/presenter/search_url.rs</code> holds
+the one request model (<code>SearchRequest</code>) that writes a search as a URL and
+reads it back: the search path <code>{base}/{shortcode}/search</code> with its query string
+(the overview, a listing or group shown on its own, its pages) and the
+landing URL of a result. Search URLs are built and read only there.</p>
+<div class="table-wrapper"><table><thead><tr><th>Parameter</th><th>Values</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>v</code></td><td>contract version <code>1</code></td><td>always written; missing means <code>1</code></td></tr>
+<tr><td><code>q</code></td><td>the query as typed</td><td>always written, empty when absent</td></tr>
+<tr><td><code>syntax</code></td><td><code>simple</code></td><td><code>simple</code></td></tr>
+<tr><td><code>form</code></td><td><code>dipl</code>, <code>norm</code></td><td><code>dipl</code></td></tr>
+<tr><td><code>case</code></td><td><code>0</code>, <code>1</code></td><td><code>0</code></td></tr>
+<tr><td><code>fuzzy</code></td><td><code>0</code>, <code>1</code></td><td><code>0</code></td></tr>
+<tr><td><code>scope</code></td><td>the view slug of a view-scoped search</td><td>the project search</td></tr>
+<tr><td><code>in</code></td><td>the target's view slug</td><td>the first view where the listing has an entry</td></tr>
+<tr><td><code>set</code></td><td>the target: a listing id (a configured set's, or <code>units</code>)</td><td>the overview</td></tr>
+<tr><td><code>group</code></td><td>a value of the listing's grouping; empty: the group of no value</td><td>the listing</td></tr>
+<tr><td><code>page</code></td><td>the target's page of entries: <code>1</code>, <code>2</code>, …</td><td><code>1</code></td></tr>
+<tr><td><code>gpage</code></td><td>the target's page of groups (with <code>group</code>: the page it is on)</td><td><code>1</code></td></tr>
+<tr><td><code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code>, <code>datei-{name}</code></td><td>the scoped view's reading state, the unit route's own parameters (view-scoped search only)</td><td>none</td></tr>
+<tr><td><code>view</code></td><td>a view slug; repeatable: the View filter</td><td>every view</td></tr>
+<tr><td><code>closed</code></td><td>a filter id; repeatable: that filter group shown closed</td><td>unset</td></tr>
+<tr><td><code>open</code></td><td>a filter id; repeatable: that filter group shown open</td><td>unset</td></tr>
+<tr><td><code>f.&lt;id&gt;</code></td><td>a value of the dimension <code>&lt;id&gt;</code>; repeatable: a filter</td><td>no selection</td></tr>
+</tbody></table>
+</div>
+<p><code>SearchRequest</code> holds the switches, <code>scope</code>, <code>carried</code>, <code>views</code> (the View filter),
+<code>open</code> and <code>closed</code> (the filter groups the reader opened or closed; an id in
+both is closed), <code>filters</code> (per dimension id its selected values) and <code>target</code>
+(<code>TargetRequest { view, listing, group, page, groups_page }</code>, the
+<code>in</code>/<code>set</code>/<code>group</code>/<code>page</code>/<code>gpage</code> parameters), which
+<code>TargetRequest::as_listing</code> turns into the query layer's <code>Target</code>.</p>
+<p><strong>Carried reading state.</strong> A view-scoped search started from a unit
+carries that unit's reading state: <code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code> and the
+reader toggles (<code>datei-{name}</code>) the unit's form sends, which are its
+non-default ones, in the names and values <code>CarriedQuery</code> writes. The scoped search form holds them as hidden inputs, so
+the plain and the Datastar popover submit send them. <code>SearchRequest::carried</code>
+reads and writes them, only when <code>scope</code> is present (the project search
+carries none, whatever its URL says), right after <code>scope</code>; so the search
+page's links and form, the popover's links and a result's landing URL keep
+them, and the landing renders with that state through the normal unit path
+and "back to results" returns to it. At most <code>MAX_CARRIED</code> (32) of them are
+read — the three fixed names first, then the toggles in the remaining
+budget — and <code>MAX_PAIRS</code> counts them. Values are carried as given in the
+URL, whatever they hold; the unit route canonicalises them on landing. A
+carried name takes its last value, as on the unit route.</p>
+<p><strong>Writing.</strong> Parameters appear in the table's order: the single ones (with the carried reading state after <code>scope</code>), the
+target's, then the View selection (<code>view</code>), the group states (<code>closed</code>, <code>open</code>)
+and the filter selections by dimension id, each id's values in turn; views,
+ids and values by code point, each once. The selections and group states
+come last so that a query string cut at the pair cap loses only those,
+never the target. Every parameter but <code>v</code> and <code>q</code> is written only
+when it differs from its default, so one search has one URL; <code>in</code>,
+<code>group</code>, <code>page</code> and <code>gpage</code> are written only with <code>set</code>, and <code>group</code>
+also when empty. <code>fuzzy</code> keeps its value when the other switches make it
+ineffective (diplomatic form or case-sensitive). One function
+percent-encodes: every byte outside <code>A-Z a-z 0-9 - . _ ~</code>, so a space is
+<code>%20</code> and <code>+</code> is <code>%2B</code>.</p>
+<p><strong>Reading</strong> parses the raw query string and never rejects a request. <code>+</code>
+is a space; <code>%XX</code> is a byte; a <code>%</code> not followed by two hex digits stays a
+literal <code>%</code>; bytes that are not UTF-8 become U+FFFD. Unknown parameters are
+ignored. A single-valued parameter keeps its first value; <code>view</code> and every
+<code>f.&lt;id&gt;</code> keep all theirs, each once. A filter value and a <code>group</code> are
+normalised as dimension values are (<code>normalise_value</code>: whitespace runs
+collapsed to one space, trimmed). An empty value counts as absent, but for
+<code>group</code>, where it is the group of no value (an empty value is no value of
+any dimension). The rest come back as notices (<code>UrlNotice</code>), beside the
+request:</p>
+<ul>
+<li>an unknown <code>v</code> reads as version 1, an unknown <code>syntax</code> as <code>simple</code>, each
+reported;</li>
+<li>a value a switch cannot take (<code>form</code>, <code>case</code>, <code>fuzzy</code>), a <code>scope</code> or a
+<code>view</code> that is no view slug (each <code>view</code> value once), and a <code>page</code> or <code>gpage</code> that is not a
+whole number of at least 1 leave the default and are reported
+(<code>InvalidValue</code>); a page beyond <code>u32</code> reads as the largest, for the
+results to clamp. A <code>set</code> outside <code>[a-z0-9-]+</code>, or an <code>in</code> that is no
+view slug, is reported and drops the target with its parameters;</li>
+<li>an <code>f.&lt;id&gt;</code> whose <code>&lt;id&gt;</code> is no dimension id (<code>[a-z0-9-]+</code>, not <code>view</code>)
+is ignored and reported once per name (<code>InvalidFilter</code>);</li>
+<li><code>in</code>, <code>group</code>, <code>page</code> and <code>gpage</code> without <code>set</code> are ignored and reported
+(<code>WithoutTarget</code>);</li>
+<li>input is bounded: only the first 512 pairs are read (<code>MAX_PAIRS</code>; the
+single parameters, a View selection of 50 views and 8 filter dimensions
+of 50 values fit, checked when compiling), the rest is reported as one
+<code>QueryTruncated</code> notice; a raw
+name or value over 4 KB is read cut to 4 KB (on a character boundary). A
+cut <code>q</code> is still longer than any query the search accepts, so the search
+reports it as too long; a cut switch value is invalid and reported, a
+cut view slug names nothing searched.</li>
+</ul>
+<p>A notice carries the parameter name and at most 32 characters of the value
+(<code>clip</code>: control and bidirectional formatting characters left out, cut on a
+character boundary). The value is attacker text: a renderer shows it
+HTML-escaped, never raw.</p>
+<p><code>search_url</code> checks only the syntax of what a URL says. Whether a view, a
+listing, a group or a filter value names something searched is for the
+service and the results to decide.</p>
+<p><strong>Hrefs.</strong> Every link of a results page is a <code>SearchRequest</code> derived from
+the page's own, written by <code>search_href</code>, which only the page model calls
+(see "Page model"):</p>
+<ul>
+<li><code>toggle_filter(id, value)</code>: exactly that value switched in or out — with
+the id <code>view</code> (<code>VIEW_DIMENSION_ID</code>) a view slug of the View filter, else
+a dimension value, normalised as when read (a filter left without values
+is removed); <code>clear_filter(id)</code>: that selection removed. Each keeps the
+target (listing and group) and sets its pages back to the first;</li>
+<li><code>show_all(view, listing)</code>: the listing on its own, first page;
+<code>show_group(view, listing, group)</code>: the group (normalised; <code>""</code> the group
+of no value) on its own, first page, keeping the page of groups of the
+same view and listing it is shown on;</li>
+<li><code>on_page(n)</code>, <code>on_groups_page(n)</code>: a page of the target's entries or
+groups;</li>
+<li><code>overview()</code>: back from a target — from a group to the page of groups it
+is on when that is past the first, else to the overview.</li>
+</ul>
+<p><strong>Landing URL.</strong> A result links to its unit's URL as the presenter builds
+it (<code>{base}/{shortcode}/{view}/chunk/{n}</code> for a chunk, <code>{base}/{shortcode}/{view}?w={id}</code>
+for a window, by its declared id), followed by <code>build</code>
+and <code>hit</code>, then the search parameters (target and filters included), all in
+the one query string, so a cut at the pair cap loses only selections:</p>
+<ul>
+<li><code>build</code> — the first 12 hex characters of the index fingerprint the result
+comes from;</li>
+<li><code>hit</code> — <code>{row}.{first}-{last}</code>: the <code>search_segments</code> row and the
+inclusive token positions of the occurrence; positions are <code>u32</code> with
+<code>last - first</code> at most 200 (<code>MAX_HIT_SPAN</code>: an occurrence has at most
+one token per character of the longest query).</li>
+</ul>
+<p>A <code>build</code> or <code>hit</code> in another shape is dropped and reported. The build is
+taken only from a lowercase-hex fingerprint of at least 12 characters. The
+unit URL passed to the landing builder carries no fragment, and a trailing
+<code>?</code> or <code>&amp;</code> on it is dropped before the parameters join; a result's link
+adds the hit's mark id (<code>#hit-{row}-{first}-{last}</code>) as its fragment. Read
+back, a landing URL yields the search request ("back to results": its URL
+is the results URL the reader came from) and the build and hit.</p>
+<p><strong>Reserved names.</strong> The unit route reads <code>w</code>, <code>at</code> and <code>n</code> (unit address), <code>hi</code>,
+<code>elem</code>, <code>attr</code> and <code>attr-value</code> (highlighting) <code>hide</code> (hidden columns), <code>hide-slot</code> (hidden slots)
+<code>panel</code> (the panel beside the text), <code>toc-open</code> (its opened groups) and <code>focus</code> (the id of the element the
+page autofocuses), the <code>find.</code> namespace (the finder) and the <code>datei-</code>
+prefix (reader toggles). A view-scoped search reads and writes the
+unit's <code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code> and <code>datei-{name}</code> names as its
+carried reading state. None of these is a search name or in the <code>f.</code>
+namespace. But <code>param(…)</code>
+conditions in the configuration read the whole query map and may name ANY
+key, so the search names <code>v</code>, <code>q</code>, <code>syntax</code>, <code>form</code>, <code>case</code>, <code>fuzzy</code>,
+<code>scope</code>, <code>view</code>, <code>in</code>, <code>set</code>, <code>group</code>, <code>page</code>, <code>gpage</code>, <code>build</code> and <code>hit</code>, and every
+name starting <code>f.</code>, are reserved: a <code>param(…)</code> condition naming one of
+them reads the search's value on a landing URL. A <code>param(focus)</code> condition
+reads the focus the request names.</p>
+<p><strong>Duplicates.</strong> The single-valued search parameters are first-wins. The
+carried names are last-wins, as on the unit route, whose parsers read a
+<code>Query&lt;HashMap&gt;</code>. The names do not overlap, so each family keeps its own rule.</p>
+<h2 id="landing"><a class="header" href="#landing">Landing</a></h2>
+<p><code>landing_marks</code> (<code>areas/access/datei/store/src/ir/search_query/landing.rs</code>) resolves a landing URL
+to the marks its page draws: the unit at the URL's display position of
+the path's view, and every occurrence of every query word in it
+(<code>LandingMarks</code>). An occurrence (<code>MarkedOccurrence</code>) is an <code>OccurrenceId</code>
+(<code>search_segments</code> row and inclusive token positions), the ranges
+(<code>MarkRange</code>: a text node's <code>nodes.id</code> and a range of its <code>text_value</code>, in
+Unicode scalar values) of every span of its tokens in document order, and
+whether it is approximate: every word that found it found it by typo
+tolerance. A token split by markup has several ranges. In a view with a
+<code>text.from_attribute</code> rule for an element, the ranges of a hit on that
+element's value are the whole value written on the page: the renderer keys
+them on the node the substituted text carries, the first text node of the
+element's content (<a href="viewer.html"><code>viewer.md</code></a>, "Text from an attribute"). Ranges of
+different occurrences can overlap on one node (a phrase and one of its
+words); the renderer draws their union.</p>
+<p>The unit is found by the rule of the results' routes (the position in the
+view's <code>chunk_orders</code> order, or in a <code>file_driven</code> view the window at that
+position in declared order). A <code>Whole</code> view's one unit is at position 0.
+The query runs as a search of the path's view, and an occurrence is in the
+unit by the snippets' rule for a unit: all occurrences of a row starting
+in it and, of a row whose last token crosses into it, those ending at that
+token. A token across a
+unit boundary is so marked in both units, with all its spans. <code>None</code> is
+returned for a blocked or too broad query, a query that finds nothing in
+the unit, a position that is no unit of the view and a passed deadline.</p>
+<p><strong>Order and cap.</strong> Occurrences are ordered by row id, then token
+positions (row ids follow the build's walk: views by id, files in bind
+order, then segments). At most
+<code>MAX_MARKED_OCCURRENCES</code> (1000) are marked: the first in that order; the
+requested one is always among them. <code>capped</code> is set when later rows or
+occurrences were left out; rows after the cap are not read.</p>
+<p><strong>The hit is a selector.</strong> <code>hit</code> (an <code>OccurrenceId</code>) selects the
+occurrence with exactly that row and token positions among those found; it
+is then first and <code>requested</code> is true; the rest follow in the order above.
+A <code>hit</code> that is no occurrence of the unit (a missing row, a row of another
+view or unit, positions outside the row or matching no occurrence) changes
+nothing: <code>requested</code> is false and the marks are those of a landing without
+a <code>hit</code>. It triggers no query of its own, so a URL probes no row id. A
+requested mark carries <code>autofocus</code>, so the browser focuses it on load; the
+reading page that carries it renders no other <code>autofocus</code>.</p>
+<p>An entry's link opens the <code>route</code> and <code>occurrence</code> of its <code>target</code> (see
+"Snippets", "Link target").</p>
+<p><strong>Service.</strong> <code>SearchService::landing</code> runs <code>landing_marks</code> under the same
+slot and budget as a search, with the search's filters validated and
+compiled as the results compiled them, so only the occurrences the results
+counted are marked. It answers <code>Ok(None)</code>, running nothing, when the
+landing's <code>build</code> is not the project's current build (a bookmark of an
+older build shows its unit without marks), when the path's view is not a
+searched published view (the <code>view</code> parameters are not read) or when <code>q</code> is
+empty; and marks nothing when the deadline passes while the filters are
+compiled. An <code>Err</code> (<code>Busy</code>, <code>Internal</code>) means the caller shows the unit
+without marks.</p>
+<h3 id="availability"><a class="header" href="#availability">Availability</a></h3>
+<p><code>search_query::Selected::new(project_values, views, selections, deadline)</code>
+compiles a request's selections once: per filter with a selection the
+region it keeps (a selected view: all of its files, whole; a dimension:
+the union of its selected values' regions). <code>Selected::filter()</code> is the
+<code>Filter</code> the search runs with (the dimensions' regions intersected;
+<code>Filter::compile</code> is the same without views), and
+<code>Selected::availability(project_values, filters, deadline)</code> says which
+options of the View filter and of the <code>filters</code> (the filter dimensions) a
+reader can select: <code>Availability</code>, per view of <code>ProjectValues::views</code> and
+per filter in the order given (<code>FilterOptions</code>: the dimension's id and,
+per value in order, whether it is available; no options for a dimension
+the values do not hold). It is structural, not result-based, and needs no
+query: an available option can still find nothing for the current query.</p>
+<ul>
+<li><strong>Joint.</strong> An option is available when its region shares a <code>doc_order</code>
+(<code>Region::intersects</code>) with the region every <em>other</em> filter with a
+selection keeps: the intersection, per file, over those filters of their
+kept regions. A selected view keeps all of its files; a view's option is
+available when one of its files keeps something, whatever part of the
+file the view searches. Pairwise checks would differ: an option can meet
+each of two selections without meeting both together.</li>
+<li><strong>Own selection.</strong> A filter's own selection does not restrict its
+options, so its other values stay selectable (OR within a filter).</li>
+<li><strong>Contradictions.</strong> Each filter's options are computed against what the
+other filters keep, so selections that keep nothing together make each
+other's selected options unavailable. They stay selected, and the search
+runs as it stands (usually finding nothing).</li>
+<li><strong>Cost.</strong> In memory over the loaded regions, under the request's
+deadline (<code>None</code> past it). What all but one filter keep is met from the
+filters before and after it, so each filter is intersected a few times,
+not once per other filter. Measured (release, M1): 0.2 ms for three
+filters of 50 values over 2,000 files (the ignored test
+<code>availability_of_three_filters_of_fifty_values</code>); 183 ms for compiling,
+the availability and the filter together in the densest case, eight
+filters of 50 values each in all of 4,500 files, every value selected.</li>
+</ul>
+<h2 id="presenter-search"><a class="header" href="#presenter-search">Presenter search</a></h2>
+<p><code>areas/access/datei/server/src/search_service.rs</code> is what the presenter runs a reader search on;
+<code>areas/access/datei/web/src/presenter/search_page.rs</code> makes the page model of its answer.</p>
+<ul>
+<li>
+<p><strong>Shared once.</strong> When a project's read model is built and the project is
+loaded for serving, its <code>ProjectSearch</code> is loaded once: the vocabulary, the search profile, the
+<code>Build</code> of the stored fingerprint and the searched views (in view order,
+each with its configured result-set ids), the project's dimensions and
+their values in the searched views (<code>load_dimension_values</code>,
+<code>ProjectSearch::values</code>). Every search of the project shares it.</p>
+</li>
+<li>
+<p><strong>Filters.</strong> A filter names a dimension whose <code>filter</code> is set; any other
+id (a grouping-only dimension included) is ignored and reported
+(<code>FilterUnknown</code>), and so is a value that is no value of the dimension in
+the searched views (<code>FilterValueUnknown</code>), before anything else reads the
+request, so no link of the page carries them. The rest compile into the
+<code>Filter</code> the search runs with; the loaded values also group the
+listings. <code>ProjectSearch::canonical</code> clears the View filter in a
+view-scoped search, when the project has one searched view or when every
+searched view is selected; the request and every link of a results page
+go through it.</p>
+</li>
+<li>
+<p><strong>Options.</strong> Every page but a failure carries the request's
+<code>Availability</code> for the View filter and the filter dimensions in
+configured order — in a view-scoped search, for its scoped filters (see
+"Availability"; <code>ProjectSearch::offered_filters</code> gives each offered
+filter with its dimension, its values and the values it offers) —
+computed in the request's slot before
+the search, from the same <code>Selected</code> as its filter; a deadline passed
+before they are known is <code>Busy</code>. A filter value is matched exactly against
+the loaded values, which are cut to 4,000 characters (<code>VALUE_CHARS</code>).</p>
+</li>
+<li>
+<p><strong>Project search.</strong> A project has search when its index is built and at
+least one view is searched and published. The searched views are those
+of <code>search_query::searched_views</code>: those not <code>search.exclude</code>.
+Published means marked <code>view.published</code> (<code>published</code> in the
+configuration document). A
+project whose index fails to load, or was built by another engine
+version, stays without search.</p>
+</li>
+<li>
+<p><strong>Views and targets.</strong> A <code>view</code> that is not a searched view is ignored
+and reported (<code>ViewNotSearched</code>, the slug cut as a URL notice's value);
+so is a target whose <code>in</code> is none,
+with its group and pages (a view named by both is reported once). A
+target whose <code>set</code> names no listing of its <code>in</code> view — without <code>in</code>, of
+the selected views; a configured set, or <code>units</code>
+in a view without configured sets — is ignored and reported
+(<code>ListingNotFound</code>) with its group and pages. A target whose <code>in</code> view is
+outside the View selection is kept; its listing has no entry among the
+searched views, so the page is their overview. A kept target is the
+<code>Listing::Target</code> of the results (see "Paging"): in its <code>in</code> view, else
+in the first selected view in which the listing has an entry; where it
+has none, the page is the overview. What the results find missing
+(<code>Results::unknown_target</code>) is reported the same way: a listing as
+<code>ListingNotFound</code> (once), dropping the target; a group as
+<code>GroupNotFound</code> (<code>""</code>: the group of no value asked of a listing that is
+not grouped), dropping the group and its page. A search covers only the searched
+published views, and only the selected ones when <code>view</code> is set: the
+matching starts from those views, so the others cost no budget.</p>
+</li>
+<li>
+<p><strong>View-scoped search.</strong> A searched published view whose
+<code>search.scoped_label</code> is not blank has a view-scoped search: the project
+search restricted to the view, stated by <code>scope=&lt;view slug&gt;</code>. Its label
+and scoped filters (see "Dimensions") are resolved when the project's
+search is loaded (<code>SearchedView::scoped</code>, <code>ScopedSearch</code>), each filter
+with the values present in the view: those whose regions lie in one of
+the view's files, whatever part of the file the view searches, and so
+is <code>search.scoped_result_name</code>, what one of its results is (e.g. "a
+letter"), which only its help shows and which needs
+<code>search.scoped_label</code> (<code>apply_view</code> refuses it without). These keys
+are read at query time and are not part of the fingerprint. In a
+view-scoped search:</p>
+<ul>
+<li>the search, the options and a target without <code>in</code> cover only the
+scope's view; a target whose <code>in</code> is another view is ignored and
+reported (<code>ViewNotSearched</code>);</li>
+<li><code>view</code> is ignored, unreported: the scope replaces the View filter;</li>
+<li>the filters are the scoped ones, in their configured order, each
+with the values present in the view; another filter is
+<code>FilterUnknown</code>, another value <code>FilterValueUnknown</code>.</li>
+</ul>
+<p>A <code>scope</code> naming no view with a view-scoped search (no label, not
+searched, not published, no view) is dropped: the page is the project
+search, headed "Search".</p>
+</li>
+<li>
+<p><strong>Empty query.</strong> A query that is empty after trimming runs no search, but
+takes a slot for the options of its filters.</p>
+</li>
+<li>
+<p><strong>At most 4 searches at once</strong> (<code>MAX_CONCURRENT_SEARCHES</code>); further ones
+wait in arrival order. The wait counts toward the 2 s budget: a search
+that cannot get a slot or a pooled connection in time, or whose budget
+is used up by the wait, is the service's <code>Busy</code> outcome, for an HTTP 503
+answer with <code>Retry-After: RETRY_AFTER_SECS</code> (2). A pool that has no
+connection and cannot open one is an internal failure, not <code>Busy</code>.
+A slot is held until its search's blocking work has ended. The cap is an
+internal optimization at the measured sweet spot between latency and
+memory per search (382 MiB peak at 4 readers). It is not a resource or
+fairness policy; those belong to the infrastructure.</p>
+</li>
+<li>
+<p><strong>Read path.</strong> Connections open through a <code>mode=ro</code> URI. Every pooled
+connection sets <code>temp_store = MEMORY</code> (a file temp store fails in the
+container's tmpfs), maps up to <code>mmap_size = 2147418112</code> bytes of the file
+(the bundled SQLite's ceiling; the mapped pages are one copy per file,
+shared by every connection) and keeps a page cache of
+<code>cache_size = -8000</code> (8 000 KiB) of its own for the rest.
+The caller passes the file's <code>JournalMode</code>; activation opens every read
+model it built as <code>Rollback</code> (the build finishes the file in rollback
+journal mode, with no sidecar left). <code>Rollback</code> opens <code>immutable=1</code> and is
+read as it was at start; its pool keeps its connections, so none reopens
+the path, and new data takes effect at the next start, which builds the
+read model again.</p>
+</li>
+</ul>
+<h3 id="page-model"><a class="header" href="#page-model">Page model</a></h3>
+<p><code>search_page::page_model(project_slug, project_search, search_page)</code> is
+what a results page shows, every link built, for a renderer to lay out
+without deriving anything (<code>PageModel</code>):</p>
+<ul>
+<li><strong>Query.</strong> <code>q</code> as typed, <code>form</code>, <code>case</code> and <code>fuzzy</code> (<code>FuzzyModel</code>: the
+switch's <code>value</code>, kept whether or not it applies, and whether it is
+<code>effective</code>).</li>
+<li><strong>Filters</strong> (<code>FilterModel</code>: <code>id</code>, <code>name</code>, <code>options</code>, <code>clear_href</code>). The
+View filter comes first (id <code>view</code>, named by the project's
+<code>view_filter_label</code>, else "View", its options the searched
+views' slugs and labels), only in the project search of a project with
+more than one searched view; then each offered filter with an offered
+value (<code>ProjectSearch::offered_filters</code>): in the project search each
+filter dimension with its values in the searched views, in configured
+order; in a view-scoped search its scoped filters with their values in
+the view. An option (<code>OptionModel</code>) carries its <code>value</code>, <code>label</code>,
+whether it is <code>selected</code> and <code>available</code> (see "Availability"), and a
+<code>toggle_href</code> that switches exactly it, present when it is available or
+selected: a selected option shows selected whether or not it is
+available. <code>clear_href</code> is present when the filter has a selected value.
+The model's links are the canonical URLs, carrying no place.</li>
+<li><strong>Links.</strong> Every search link of the page is built here, the only caller
+of the crate-private <code>search_href</code>: the canonical URL of a request
+derived from the page's own, through <code>ProjectSearch::canonical</code>,
+so selecting every view links to the URL without a View selection. A
+filter's toggle and clear keep the target (listing and group) and start
+its pages over.</li>
+<li><strong>State</strong> (<code>PageState</code>): <code>NoQuery</code>, <code>Blocked</code> (its reason is among the
+notices), <code>TooBroad</code> or <code>Found</code>.</li>
+<li><strong>Notices</strong> (<code>NoticeModel</code>), each once, in order: those of the request
+(URL notices, then what validation and the results dropped), then those
+of the query (its blocking reason, or the separators not indexed). A
+filter name that is no dimension id reads as <code>FilterUnknown</code> with the id
+after <code>f.</code>; every target parameter without <code>set</code> reads as one
+<code>PageWithoutTarget</code>; a value unknown to a filter carries the filter's id
+and name (<code>FilterValueUnknown</code>).</li>
+<li><strong>Incomplete words</strong> (<code>IncompleteWord</code>): per word whose term cap dropped
+terms, the word as typed (its tokens joined by spaces, a prefix with its
+<code>*</code>; <code>ProjectSearch::query_words</code>) with the matched and used counts.</li>
+<li><strong>Results</strong> (<code>results</code>, with <code>Found</code>): per view with an entry
+(<code>ViewModel</code>: <code>slug</code>, <code>label</code>, <code>entries_total</code> of its one listing) its
+listings (<code>ListingModel</code>: <code>id</code>, <code>name</code>, <code>unit_listing</code>, <code>entries_total</code>,
+<code>at_least</code>, <code>content</code>). A plain listing's content is <code>EntriesModel</code>; a
+grouped one's <code>GroupsModel</code> (<code>total</code> groups, the groups shown, their
+<code>page</code> of groups — <code>None</code> for one group shown on its own — and, for the
+listing shown on its own, its <code>overview_href</code>), each group
+(<code>GroupModel</code>) with its dimension's id and name, its <code>value</code> (<code>None</code>: the
+group of no value) and its <code>EntriesModel</code>. An <code>EntriesModel</code> holds its
+<code>total</code>, its entries, <code>show_all_href</code> when it has more than ten and is
+not shown on its own (the listing on its own, or the group on its own
+keeping its page of groups), and, shown on its own, its <code>page</code>
+(<code>EntriesPage</code>: the <code>PageLinks</code> and <code>overview_href</code>, back to the page of
+groups a group is on past the first, else to the overview). <code>PageLinks</code>
+carry the number, the count, <code>resolved_from</code> (a page asked for past the
+last) and the previous and next links; the next page of groups of the
+overview shows the listing on its own.</li>
+<li><strong>Entries</strong> (<code>EntryModel</code>): <code>label</code> (the entity's label; the unit's in the
+unit listing and for "Other passages"; <code>None</code> for a unit in no reading
+route), <code>other_passage</code>, one <code>link</code> — the
+landing URL (<code>{base}/{shortcode}/{view}/chunk/{position}</code>, or
+<code>{base}/{shortcode}/{view}?w={window id}</code> for a window, then <code>build</code>, <code>hit</code> and
+the page's search, and the hit's mark id <code>hit-{row}-{first}-{last}</code> as its
+fragment) of the unit of the entry's target with its hit requested;
+<code>None</code> when the hit lies in no unit — its <code>unit_label</code>, its
+<code>readings</code> (a reading's <code>@wit</code> as given, else its element's name) and its
+<code>snippet</code> as the results built it.</li>
+</ul>
+<p><code>search_page::landing_model(project_slug, project_search, landing, marks)</code>
+is what a reading page opened from a result draws (<code>LandingModel</code>):
+<code>back_to_results_href</code> (the landing's search validated and canonical: the
+results page the reader came from), the marked occurrences (<code>MarkModel</code>:
+<code>id</code> <code>hit-{row}-{first}-{last}</code>, the ranges, <code>approximate</code>), the requested
+one first, and <code>requested</code> (the hit is among the marks). Without marks (a
+stale build, a busy server) it still links back.</p>
+<h3 id="reader-pages"><a class="header" href="#reader-pages">Reader pages</a></h3>
+<p><code>areas/access/datei/server/src/serve/search.rs</code> renders the page model in the presenter.</p>
+<ul>
+<li><strong>Edition header.</strong> Every page of a project names the edition
+(its title, linking to <code>{base}/{shortcode}</code>), followed on a reading, search,
+index or entity page by that page's heading as its one <code>h1</code>, then the
+header's links; a search link, when the header has one, goes to
+<code>{base}/{shortcode}/search</code> and is <code>aria-current="page"</code> on the search pages
+(see "Edition header" in <a href="viewer.html"><code>viewer.md</code></a>).</li>
+<li><strong><code>GET {base}/{shortcode}/search</code></strong> reads the raw query (<code>SearchRequest::parse</code>),
+runs <code>SearchService::run</code> with the arrival time taken at the handler's
+entry and renders <code>page_model</code>: the heading in the edition header (a
+view-scoped search's label, else "Search", also the page's title), the
+notices, the form, the filters and the results (<code>areas/access/datei/web/src/presenter/search/results.rs</code>). A
+project that is not published or has no search is a 404. NoQuery,
+Blocked, TooBroad and Found answer 200; <code>Busy</code> answers 503 with
+<code>Retry-After: RETRY_AFTER_SECS</code>, <code>Internal</code> 500, both
+<code>Cache-Control: no-store</code> and both the search page with the form and their
+message, without filters.</li>
+<li><strong>The form</strong> sends <code>q</code>, <code>form</code>, <code>case</code> and <code>fuzzy</code>, and carries only the
+request's <code>scope</code>, View selection and filters as hidden inputs, so a new search
+starts at the overview. Typo tolerance keeps the reader's value without
+JavaScript: the checkbox (<code>fuzzy=1</code>, unchecked by default) is followed by a
+hidden <code>fuzzy=0</code>, and the URL reader keeps the first. The switch
+(<code>.fuzzy-option</code>) is shown only while Normalized and Insensitive are
+selected: <code>chrome.css</code> hides it with <code>:has()</code> on the checked radios, so it
+follows them at once, with or without a query, and a hidden switch still
+sends its kept value. Each enabled switch input has the id <code>search-switch-{name}-{value}</code>
+and a Datastar <code>data-on:change</code>: when <code>q</code> holds at least 2 characters it
+enables the form's disabled hidden <code>focus</code> input, sets it to the switch's id
+and submits the form, which navigates natively; the page the request leads to
+autofocuses the switch its <code>focus</code> names. A plain submit sends no <code>focus</code>.</li>
+<li><strong>Filters.</strong> Each filter is a <code>div#filter-{id}</code> headed by its name in an
+<code>h3</code>. A single filter is shown open. With several, each heading holds a
+link (<code>a#filter-{id}-summary</code>, <code>aria-expanded</code>) to the same search with
+that filter's state flipped, landing on <code>#filter-{id}</code>; a filter is open
+or closed as the request's <code>open</code> and <code>closed</code> say, else open with at
+most 8 options, a selection, or the focus, and only an open filter
+renders its options. A closed filter holding selections shows their
+number beside its name. In the popover, filters are disclosures
+(<code>details#filter-{id}</code>, summary <code>filter-{id}-summary</code>); options are links carrying the id
+<code>search-opt-{filter id}-{value}</code> (each part percent-encoded, <code>-</code>
+included, so the <code>-</code> joining them is unambiguous), a
+value neither available nor selected is plain text; a
+filter with more than 8 options all of at most 12 characters lays them
+out as a grid. The server keeps the reader's place: on the page, an
+option's link adds <code>focus=&lt;its id&gt;</code> (the reserved parameter
+<code>viewer::focus::FOCUS_PARAM</code>, read by <code>viewer::focus::Focus</code>, which only
+compares the value with the rendered ids), and the page that follows
+renders the option with that id <code>autofocus</code>, its filter open. A filter's
+Clear link adds <code>focus=filter-{id}-summary</code>, and that heading element is
+<code>autofocus</code> on the page that follows. When <code>focus</code> names an option of a
+filter that is not rendered as a link (it became unavailable), that
+filter's heading element is <code>autofocus</code> instead and the filter is open. Only the
+link that sets the focus carries it; the popover's links carry none.</li>
+<li><strong>Results.</strong> Views are disclosures, with their count when they have one
+listing; with several, each listing is headed with its own. Groups are
+disclosures; with more than one page of groups, their paging
+("Groups {N}–{M} of {K}") is above them, and a listing shown on its own
+leads back to the overview. An entry is one link, or a plain block
+labelled "Not on any reading page" when it has no reading page; its
+snippet's marks are <code>&lt;mark&gt;</code>s cut by Unicode scalar offsets, followed by
+chips for an approximate mark and each reading. "Show all" opens a listing
+or group on its own with "← All results" and its paging. A page asked for
+past the last says so and shows the last.</li>
+<li><strong>Reading page.</strong> A view with a view-scoped search shows its form in
+the edition header, after the header's links, on every unit and
+landing: its label (visually hidden, labelling the input
+<code>#scoped-search-q</code>), <code>q</code>, hidden <code>form=norm</code> (the view-scoped search is
+always normalized, case-insensitive and without typo tolerance, <code>fuzzy</code>'s default; the reader
+does not choose)
+and a hidden <code>scope</code>, plus the scoped view's reading state
+(<code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code>, the non-default <code>datei-{name}</code> toggles) as
+hidden inputs, a plain GET to <code>{base}/{shortcode}/search</code>. Enter submits. Right of the input, a "?" button
+(<code>aria-label</code> "Search help", <code>popovertarget</code>) opens a native <code>popover</code> (<code>#scoped-search-help</code>, headed
+"Search this view") after the form; it names the view it searches (the reading page's heading)
+and has the project search help's "Writing a search" (with what one result is:
+<code>search.scoped_result_name</code>, else a general description, and "Other passages" when the view lists
+configured result sets), "Normalization", "Case and typo tolerance" (case-insensitive, none,
+and a link to the project search for its further options), "Filters" when it offers filters,
+"Not searchable" and "Limits" (see "Search help" below), each example as typed
+(<code>code.example</code>) with the passage it finds (<code>q.found</code>, hits as <code>&lt;mark&gt;</code>).</li>
+<li><strong><code>GET {base}/{shortcode}/search/popover</code></strong> runs the same search and answers
+a fragment in the results page's order — the notices, the filters, the
+results or the state's message. A failure answers the
+fragment with its message, status 200 and the results page's no-store
+and <code>Retry-After</code> headers (the results page keeps its failure statuses).</li>
+<li><strong>The popover.</strong> A reading page with a view-scoped search places a
+native <code>popover</code> (<code>#scoped-search-results</code>) after its form, in the edition
+header. The form is plain GET to the results page without script; with
+Datastar (<code>{base}/_static/datastar.js</code>) its <code>data-on:submit</code>, for a
+non-blank <code>q</code>, shows the popover and runs a <code>@get</code> of
+<code>{base}/{shortcode}/search/popover</code> with the form's content type and no
+retry (<code>shared_datastar::get(…).form().retry_never()</code>), which sends the
+form's fields. The route
+answers <code>datastar-selector: #scoped-search-results &gt; .popover-results</code>
+and <code>datastar-mode: replace</code>: the popover holds an empty
+<code>div.popover-results</code> placeholder, and each answer's root replaces the
+previous one without morphing, so it mounts anew and its <code>data-init</code>
+focuses the popover on every fill. <code>data-indicator:_busy</code> on the form
+binds the popover's <code>aria-busy</code> while the request is pending. Datastar
+cancels a pending request per URL: a newer request to the same URL
+cancels it, but a filter link's request (its own URL) does not cancel a
+pending submit. Each filter link in the fragment has a
+<code>data-on:click__prevent</code> running
+<code>@get('{popover route with the link's query}', {retryMaxCount: 0})</code> and a
+<code>data-indicator:_busy</code>; the links carry no <code>focus</code>. Failures are
+answered 200 with their message, which Datastar patches; a network
+error patches nothing, so the popover keeps its earlier content. Escape or an
+outside click closes the popover (<code>data-on:toggle</code>), and focus returns to
+the input when it was on the body. The action strings come from the
+<code>datastar</code> module, each URL a JSON-encoded JavaScript string literal.</li>
+<li><strong>Shared pieces.</strong> The finder panel (<a href="finder.html"><code>finder.md</code></a>) renders
+with the search page's notice texts (<code>notice_texts</code>), filter option
+(<code>filter_option</code>) and its compact limits (<code>COMPACT_OPTIONS</code>,
+<code>COMPACT_LABEL_CHARS</code>), results paging and resolved-page notice,
+and <code>thousands</code>; they are <code>pub(in crate::serve)</code>.</li>
+<li><strong>Search help.</strong> A popover of the search page (<code>search/help.rs</code>), opened by the "?" button right of the form's Search button (<code>aria-label</code> "Search help"); it has no route of its own. Its sections are "Writing a search", "Options" (Normalized, Diplomatic, Case, Typo tolerance), "Filters", "Not searchable" and "Limits". What it says about the project's search profile comes from <code>ProjectSearch::help_facts</code> (<code>HelpFacts</code>): the substitutions, listed in order as <code>{from} → {to}</code> under Normalized; the query syntax characters (<code>*</code>, <code>"</code>, <code>\</code>) the profile indexes, which alone get the escaping example (and an indexed <code>*</code> drops the line on a <code>*</code> inside a word); and whether <code>note</code> is omitted by every, some or no rule, which "Not searchable" states for the edition. The view-scoped search's help (<code>scoped_help_popover</code>) shares its "Writing a search", normalization, "Filters" (when the scope offers filters), "Not searchable" and "Limits" parts; the limits come from <code>MAX_QUERY_WORDS</code>, <code>MAX_QUERY_CHARS</code>, <code>MAX_TERMS</code> and <code>BUDGET</code>.</li>
+<li><strong>Landing.</strong> A unit URL carrying a search (<code>Landing::parse</code>, a non-empty
+<code>q</code>) — a chunk's or a window's (<code>?w=</code>) — resolves its unit, asks
+<code>SearchService::landing</code> for that view and position and renders it with
+<code>search_page::mark_map</code> (see <code>viewer.md</code>).
+Any failure on the search side shows the unit unmarked. The page has a
+"← Back to results" bar beside the unit navigation, whose previous and
+next lead to the plain units (a window's by its <code>?w=</code> id); the requested
+mark is focused as "The hit is a selector" says. A mark sets its own colours (<code>background:#ffd84d</code>,
+<code>color:#000</code>); the <code>:target</code> mark has an outline, which fades after 2s
+unless the mark has keyboard focus.</li>
+</ul>
+<h2 id="tests"><a class="header" href="#tests">Tests</a></h2>
+<p>The tokenization cases are pinned in
+<a href="../../../areas/access/datei/store-build/tests/search_tokenization_cases.rs"><code>areas/access/datei/store-build/tests/search_tokenization_cases.rs</code></a>;
+<code>clear</code> and the fingerprint in
+<a href="../../../areas/access/datei/store-build/tests/search_index_schema.rs"><code>areas/access/datei/store-build/tests/search_index_schema.rs</code></a>; the
+status, its causes and what drops the index in
+<a href="../../../areas/access/datei/store-build/tests/search_index_status.rs"><code>areas/access/datei/store-build/tests/search_index_status.rs</code></a>; the
+build, including that FTS terms are the engine's tokens, in
+<a href="../../../areas/access/datei/store-build/tests/search_index_build.rs"><code>areas/access/datei/store-build/tests/search_index_build.rs</code></a>, and
+over a <code>file_driven</code> view in
+<a href="../../../areas/access/datei/store-build/tests/search_index_driven.rs"><code>areas/access/datei/store-build/tests/search_index_driven.rs</code></a>; the expansion in
+<a href="../../../areas/access/datei/store-build/tests/search_query_expand.rs"><code>areas/access/datei/store-build/tests/search_query_expand.rs</code></a> and
+the matching, including a suffix matcher plugged in beside <code>expand_word</code>, in
+<a href="../../../areas/access/datei/store-build/tests/search_query_match.rs"><code>areas/access/datei/store-build/tests/search_query_match.rs</code></a>; the
+results in <a href="../../../areas/access/datei/store-build/tests/search_query_units.rs"><code>areas/access/datei/store-build/tests/search_query_units.rs</code></a>
+and, for configured sets with the worked examples (Bibles, Keller,
+Parzival), in <a href="../../../areas/access/datei/store-build/tests/search_query_sets.rs"><code>areas/access/datei/store-build/tests/search_query_sets.rs</code></a>,
+and over a <code>file_driven</code> view's windows, with the landing's marks on
+them, in
+<a href="../../../areas/access/datei/store-build/tests/search_query_driven.rs"><code>areas/access/datei/store-build/tests/search_query_driven.rs</code></a>;
+the listings and groups in
+<a href="../../../areas/access/datei/store-build/tests/search_listings_groups.rs"><code>areas/access/datei/store-build/tests/search_listings_groups.rs</code></a>;
+the snippets in
+<a href="../../../areas/access/datei/store-build/tests/search_query_snippets.rs"><code>areas/access/datei/store-build/tests/search_query_snippets.rs</code></a>; the
+dimension values, on Bibles- and Parzival-shaped fixtures, in
+<a href="../../../areas/access/datei/store-build/tests/search_dimension_values.rs"><code>areas/access/datei/store-build/tests/search_dimension_values.rs</code></a>
+(the region operations are tested in <code>areas/access/datei/store/src/ir/search_query/dimensions.rs</code>); the
+dimensions, groupings and scoped filters in
+<a href="../../../areas/access/datei/store-build/tests/search_dimensions_config.rs"><code>areas/access/datei/store-build/tests/search_dimensions_config.rs</code></a>;
+the landing marks in
+<a href="../../../areas/access/datei/store-build/tests/search_landing.rs"><code>areas/access/datei/store-build/tests/search_landing.rs</code></a>.
+<a href="../../../areas/access/datei/core/tests/search_index_sole_writer.rs"><code>areas/access/datei/core/tests/search_index_sole_writer.rs</code></a>
+keeps every write to a <code>search_*</code> table inside <code>ir/search_index/</code>. The
+URL contract is tested in <code>areas/access/datei/web/src/presenter/search_url.rs</code>; the presenter's service, its
+validation, the options of the filters, the view-scoped search and the
+page model in
+<a href="../../../areas/access/datei/server/tests/search_service.rs"><code>areas/access/datei/server/tests/search_service.rs</code></a>; the reader pages
+(the view-scoped search's page and reading-page form included) and the
+landing in
+<a href="../../../areas/access/datei/server/tests/presenter_search_page.rs"><code>areas/access/datei/server/tests/presenter_search_page.rs</code></a>, a
+window's link and its landing with the hit marked in
+<a href="../../../areas/access/datei/server/tests/presenter_search_driven.rs"><code>areas/access/datei/server/tests/presenter_search_driven.rs</code></a>,
+and the marks in the reading render in
+<a href="../../../areas/access/datei/server/tests/landing_marks_render.rs"><code>areas/access/datei/server/tests/landing_marks_render.rs</code></a> and,
+in a file-driven slot, in
+<a href="../../../areas/access/datei/server/tests/landing_marks_driven.rs"><code>areas/access/datei/server/tests/landing_marks_driven.rs</code></a>.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../datei/finder.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../datei/reproduction.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../datei/finder.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../datei/reproduction.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../mermaid.min.js"></script>
+        <script src="../mermaid-init.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

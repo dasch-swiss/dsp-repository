@@ -1,0 +1,542 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Tables of Contents - DSP-Repository Developer Documentation</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="highlight-css" href="../highlight.css">
+        <link rel="stylesheet" id="tomorrow-night-css" href="../tomorrow-night.css">
+        <link rel="stylesheet" id="ayu-highlight-css" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">DSP-Repository Developer Documentation</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <i class="fa fa-spinner fa-spin"></i>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <style>
+.mdbook-alerts {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  border-left: 0.25em solid var(--mdbook-alerts-color);
+}
+
+.mdbook-alerts > *:first-child {
+  margin-top: 0;
+}
+
+.mdbook-alerts > *:last-child {
+  margin-bottom: 0;
+}
+
+.mdbook-alerts-title {
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  line-height: 1;
+  color: var(--mdbook-alerts-color);
+  text-transform: capitalize;
+}
+
+.mdbook-alerts-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  background-color: currentColor;
+  -webkit-mask: no-repeat center / 100%;
+  mask: no-repeat center / 100%;
+  -webkit-mask-image: var(--mdbook-alerts-icon);
+  mask-image: var(--mdbook-alerts-icon);
+}
+
+.mdbook-alerts-note {
+  --mdbook-alerts-color: rgb(9, 105, 218);
+  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-tip {
+  --mdbook-alerts-color: rgb(26, 127, 55);
+  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-important {
+  --mdbook-alerts-color: rgb(130, 80, 223);
+  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-warning {
+  --mdbook-alerts-color: rgb(154, 103, 0);
+  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-caution {
+  --mdbook-alerts-color: rgb(207, 34, 46);
+  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
+}
+
+</style>
+<h1 id="table-of-contents"><a class="header" href="#table-of-contents">Table of contents</a></h1>
+<p>A <strong>table of contents</strong> is a declared navigation tree over a project's
+units. Its leaves and lines route a reader to a view, a window of a view,
+or the unit holding a node; its branches group them under headings. It is
+a project-level artefact: its entries may name several views, so it
+belongs to none of them.</p>
+<p>A TOC has a <strong>role</strong>. The <strong>landing</strong> TOC is the project page
+(<code>{base}/{shortcode}</code>); a project holds at most one. A <strong>panel</strong> TOC shows
+beside the views its entries name. The configuration names each TOC, its
+role and its file:</p>
+<pre><code class="language-toml">[[project.tocs]]
+name = "contents"
+role = "landing"            # or "panel"
+path = "contents.xml"       # a logical path among the project's files
+</code></pre>
+<p>Applying the configuration refuses two TOCs of one name and two landing
+TOCs; the Rebuild loads the panel TOCs, then the landing TOC, in its
+fourth step (<code>load_artefacts</code> in <code>areas/access/datei/store-build/src/rebuild.rs</code>).</p>
+<h2 id="intended-use"><a class="header" href="#intended-use">Intended use</a></h2>
+<p>The landing TOC is the edition's main table of contents: its groups, works
+and companion views. A panel TOC suits file-driven views and editorial,
+cross-view navigation. A file-based view's own navigation is a TOC table:
+a DaTEI table with row levels and unit links, placed in the view's grid
+(see <a href="viewer.html"><code>viewer.md</code></a>, the Table printer's contract).</p>
+<h2 id="the-declaration"><a class="header" href="#the-declaration">The declaration</a></h2>
+<p>A TEI file, generated by a project's own script. DaTEI consumes it and
+never produces one — the same contract a driving file has.</p>
+<pre><code class="language-xml">&lt;standOff&gt;
+  &lt;list type="toc"&gt;
+    &lt;item&gt;
+      &lt;list rend="grid"&gt;
+        &lt;head&gt;Génesis&lt;/head&gt;
+        &lt;item corresp="bibles-synoptic#GEN.1"&gt;1&lt;/item&gt;
+        &lt;item corresp="bibles-synoptic#GEN.2"&gt;2&lt;/item&gt;
+      &lt;/list&gt;
+    &lt;/item&gt;
+  &lt;/list&gt;
+&lt;/standOff&gt;
+</code></pre>
+<pre><code class="language-xml">&lt;list type="toc"&gt;
+  &lt;item&gt;
+    &lt;list&gt;
+      &lt;head&gt;A Gesammelte Werke&lt;/head&gt;
+      &lt;item corresp="der-gruene-heinrich-band-4"&gt;Der grüne Heinrich Band 4&lt;/item&gt;
+      &lt;item&gt;-- &lt;ref target="der-gruene-heinrich-materialien"&gt;[Materialien]&lt;/ref&gt;
+        &lt;ref target="der-gruene-heinrich-quellen"&gt;[Quellen]&lt;/ref&gt;&lt;/item&gt;
+    &lt;/list&gt;
+  &lt;/item&gt;
+&lt;/list&gt;
+</code></pre>
+<p>This is DaTEI's own format: valid TEI, read by DaTEI's own rules. An
+<code>&lt;item&gt;</code> is a <strong>leaf</strong> when it carries <code>@corresp</code>, a <strong>line</strong> when it
+holds <code>&lt;ref target&gt;</code> links — its text and links, in order, on one line —
+and otherwise a <strong>branch</strong> when it holds a <code>&lt;list&gt;</code>. The branch's heading is that list's <code>&lt;head&gt;</code>, else the
+item's own text. A leaf or a line may hold a <code>&lt;list&gt;</code> too: the list's
+<code>&lt;item&gt;</code>s are its children, under its link. In every case the children
+are the list's <code>&lt;item&gt;</code>s, and <code>grid</code> among the list's <code>@rend</code> words lays
+them out as a grid in the panel. Nesting is TEI's own — <code>&lt;item&gt;</code> → <code>&lt;list&gt;</code> → <code>&lt;item&gt;</code>, to any
+depth. The loader searches the whole document for the outermost
+<code>&lt;list type="toc"&gt;</code>s; one nested inside another is read as part of the
+branch that holds it.</p>
+<p>Labels and headings are <strong>plain text</strong>: an element inside one, other
+than a line's <code>&lt;ref&gt;</code>, is reported and not read, and the text around it
+is.</p>
+<p>What the loader cannot store is reported, and the rest still loads:</p>
+<div class="table-wrapper"><table><thead><tr><th>Reason</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>Empty</code></td><td>An item with neither a target, a list nor a link; an empty <code>@corresp</code>; a <code>&lt;ref&gt;</code> without a target. An item reported for an unreadable link that holds a list has its children loaded in its place, at its own depth.</td></tr>
+<tr><td><code>UnexpectedChild</code></td><td>A list child that is not an <code>&lt;item&gt;</code> (a nested list's <code>&lt;head&gt;</code> heads its branch).</td></tr>
+<tr><td><code>HeadUnderLink</code></td><td>A <code>&lt;head&gt;</code> in the list of a leaf or a line, whose link heads its children; the head is not read.</td></tr>
+<tr><td><code>NoHeading</code></td><td>A branch with neither a <code>&lt;head&gt;</code> nor text; neither it nor its list is stored.</td></tr>
+<tr><td><code>MarkupInLabel</code></td><td>An element inside a label or a heading.</td></tr>
+</tbody></table>
+</div>
+<p>A leaf's <code>@corresp</code> and a link's <code>@target</code> are read the same way, trimmed:</p>
+<div class="table-wrapper"><table><thead><tr><th>Value</th><th>Names</th></tr></thead><tbody>
+<tr><td><code>{view}</code>, <code>{view}#</code></td><td>the view: its first unit</td></tr>
+<tr><td><code>{view}#{id}</code></td><td>in a view whose units are windows (<code>DrivenWindows</code>), the window <code>id</code> — the <code>&lt;linkGrp xml:id&gt;</code> its driving file declares; in any other view, the node whose durable id is <code>id</code>, and so the unit holding it</td></tr>
+<tr><td><code>#{id}</code></td><td>no view, which resolves as such rather than guessing one</td></tr>
+</tbody></table>
+</div>
+<p>What the fragment names is the view's to decide, through
+<code>view_config::resolve_unit_model</code>.</p>
+<h2 id="what-a-leaf-declares"><a class="header" href="#what-a-leaf-declares">What a leaf declares</a></h2>
+<p>A leaf's or a link's text is its <strong>own label</strong> in the TOC — "1" under the
+branch "Génesis" — and belongs to the TOC alone: the reading page, the
+navigation and search keep showing the window's label ("Génesis 1").
+Without text, a link to a view shows the view's label, a link to a
+window the window's, both read at render time and never captured; a link
+to a node shows the node's id.</p>
+<p>That is not tidiness. A window's label belongs to the driving file and the
+view's labels (<code>driven_window</code>, <code>chunk_labels</code>), which a changed driving
+file or configuration replaces. A window label captured in the
+declaration would not merely go stale — it would disagree with the unit
+the entry links to, which is worse than showing nothing.</p>
+<p>A branch's heading is its list's <code>&lt;head&gt;</code> or its item's text: no window
+backs a branch, so the declaration is the only place its heading
+exists.</p>
+<p>Everything else about a leaf is read at render time: its position, its
+order among siblings, whether its target exists.</p>
+<h2 id="resolution"><a class="header" href="#resolution">Resolution</a></h2>
+<p><code>ir::toc_read::resolve_toc</code> joins each link to its view by name, and a
+window to <code>driven_window</code> by id, carrying the link's own label, else the
+target's current label. One read per distinct view the TOC names, not one
+per link: on a 930-entry TOC the per-link shape would be 1,860 uncached
+scans of <code>driven_window</code>. A node resolves when
+<code>cross_view::find_chunk_for_durable_id</code> finds the unit holding it — the
+lookup the <code>?at=</code> route makes, so the TOC and the route agree.</p>
+<p>Four things can go wrong, and each is its own reason:</p>
+<div class="table-wrapper"><table><thead><tr><th>Reason</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>NoView</code></td><td>The entry names no view and none could be inferred.</td></tr>
+<tr><td><code>NoSuchView</code></td><td>The project has no view of that name.</td></tr>
+<tr><td><code>NoSuchWindow</code></td><td>The view does not declare a window of that id.</td></tr>
+<tr><td><code>NoSuchNode</code></td><td>No unit of the view holds a node of that durable id.</td></tr>
+</tbody></table>
+</div>
+<p>These are distinct from the loader's <code>SkipReason</code>, and deliberately: a
+skip says the <em>declaration</em> was unusable, an unresolved says the
+declaration was fine and the <em>target</em> is not there. The same split
+<code>driving_file_skip</code> and <code>driven_cell.unresolved_reason</code> already draw.</p>
+<p><code>toc_entry.view_name</code> is a name, not a foreign key — the one place this
+schema forgoes referential integrity. A TOC outlives the views it points
+at and may name one the project does not have, so <code>NoSuchView</code> exists
+<em>because</em> of that choice.</p>
+<h2 id="routing"><a class="header" href="#routing">Routing</a></h2>
+<p>A link routes to the presenter's existing reading routes:</p>
+<pre><code>{base}/{shortcode}/{view}                 the view, at its first unit
+{base}/{shortcode}/{view}?w=GEN.1         a window
+{base}/{shortcode}/{view}?at={durable id} the unit holding a node
+</code></pre>
+<p>An entry into the current view carries <code>?hide=</code>, <code>?hide-slot=</code>, <code>?panel=</code>, <code>?toc-open=</code>, the
+finder's <code>find.*</code>; an entry into
+another view carries none of them: <code>toc-open</code> is kept within a view, as
+<code>hide</code> and <code>panel</code> are.</p>
+<p>The <code>{view}</code> path segment is the per-entry view, so a TOC spanning
+views needs no addressing invention. <code>?w=</code> is resolved by
+<code>driven_grid_read::window_position</code>, whose ordering (<code>window_idx</code>,
+<code>window_id</code>) is the one the renderer steps through.</p>
+<p><code>?w=</code> and <code>?at=</code> fail differently, deliberately. An unresolvable <code>?at=</code>
+falls back to the position it arrived with; an unresolvable <code>?w=</code> is a
+404. A durable id cites a <em>node</em>, which may sit in a unit this view no
+longer has; a window id names the <em>unit</em>, so naming one the view does
+not declare is an error rather than a near miss.</p>
+<p><code>?at=</code> keeps meaning a durable node id everywhere it appears.</p>
+<h2 id="rendering"><a class="header" href="#rendering">Rendering</a></h2>
+<p>The panel is presenter chrome, rendered in
+<code>areas/access/datei/web/src/presenter/</code> and fed by <code>serve.rs</code>, not in
+<code>areas/access/datei/web/src/viewer/</code> — the viewer is the read model→HTML
+surface the Configurator (dsp-incubator) shares, whose output must not
+diverge from the presenter's, and a navigation panel is neither edition
+content nor shared.</p>
+<h3 id="the-landing-page"><a class="header" href="#the-landing-page">The landing page</a></h3>
+<p>The landing TOC, when the project has one, is the project page: each
+branch a heading over the entries after it that are deeper than itself,
+each leaf and line an entry. An entry is indented one level for each
+linked entry above it that the page shows (<code>--toc-indent</code>), so the
+children of a linked entry the page leaves out sit at its own level and
+entries under a heading alone are not indented. A link into a view the
+page would otherwise list — marked <code>view.published</code> and holding units — is
+shown; a link into any other view is left out, and a line left without a
+link with it; a link to a view the project does not have is shown with
+its reason. A project without a landing TOC lists its views.</p>
+<h3 id="the-panel"><a class="header" href="#the-panel">The panel</a></h3>
+<p>A view's panel is the first panel TOC, by name, with a link naming the
+view, so a TOC spanning several views shows on each of them.</p>
+<p>A view may fill its panel from one of its own tables instead: <code>panel.table</code>
+names the table (a <code>[[views.tables]]</code> name). The table is painted for the
+unit on screen as a grid slot paints it (<code>render_chunk::render_panel_table</code>),
+with its rows' styling hooks and the current row marked, and takes the
+TOC's place: the same <code>details.toc-panel</code>, the same <code>?panel=toc</code> side of the
+switch, switchable like a TOC that is the view's own. <code>panel.label</code> names
+the panel, on its button and as its summary, for a table or a TOC; without
+it the panel reads the table's or the TOC's name. A <code>panel.table</code> naming
+no table of the view, or a table with no rows, leaves the view without a
+panel. A table may also sit
+in a grid slot, where it renders and toggles with its slot.</p>
+<p>The TOC is a <code>details.toc-panel</code> in <code>.reading-body</code>, before the edition
+text, holding the panel's name (<code>panel.label</code>, else the TOC's or the table's
+name) as its <code>summary</code> and the tree as <code>nav.toc</code>. Like the finder panel (<a href="finder.html"><code>finder.md</code></a>),
+it is a closed disclosure above the text on a narrow screen, and open with
+no summary beside the text on a wide one, scrolling on its own.</p>
+<p><code>?panel=finder|toc|none</code> chooses the panel beside the text; an unknown
+value is ignored. With no choice a view with a finder shows the finder,
+any other view its TOC, a view with neither no panel. <code>none</code> shows no
+panel. A TOC whose every link names the view being read is that view's
+own, and a view with a finder offers any panel TOC beside it; only such a
+TOC can be switched off, so a TOC naming other views stays shown on a view
+with no finder, and there is nothing to switch. <code>panel</code> is carried like the
+hidden slots and dropped on a view that lacks the panel it names (<code>finder</code>
+without a finder, <code>toc</code> or <code>none</code> where the TOC cannot be switched).</p>
+<p>The panel is a drawer (<code>div.panel-drawer</code>) with its own controls, each a
+link to the unit's own address with the rest of the reading state, the
+finder state included, so a switch keeps the unit and the list. While it
+is open, a handle attached outside its right edge, clear of its scrollbar
+(<code>a.panel-handle</code>, a chevron, titled and named "Close side panel")
+collapses it to <code>panel=none</code>; collapsed, a narrow rail at the reading
+area's start (<code>a.panel-rail</code>, a menu icon, "Open side panel") opens the
+default panel again. A view with both a finder and a
+navigation panel shows them as two tabs at the drawer's top
+(<code>nav.panel-tabs</code>, the shown one <code>aria-current</code>). A panel that cannot be
+switched off has neither handle nor rail. On a narrow screen the handle
+is hidden and the rail shows above the text.</p>
+<p>An entry into the view being read carries the finder state beside <code>hide</code>,
+<code>hide-slot</code>, <code>panel</code> and <code>toc-open</code>.</p>
+<p>A branch, and a leaf or line with children, is a group (<code>div.toc-group</code>)
+over every entry after it that is deeper than itself, rendered recursively
+with Maud, which owns both escaping and tag balance. Its heading is a link
+(<code>a.toc-toggle</code>, <code>aria-expanded</code>) to the same unit with the group opened or
+closed, landing on the group; a leaf's or line's own link sits beside it.
+Only an open group renders its entries. The groups a reader opened ride in
+the reading address as <code>toc-open</code> (a comma list of group keys, each its
+entry's index in the TOC), carried like <code>hide</code>, <code>hide-slot</code> and <code>panel</code>,
+so Prev/Next and every panel link keep them.</p>
+<p>A line's parts render in order inside a <code>toc-line</code>.</p>
+<p>The panel and the main menu name their elements with the chrome contract's
+<code>data-datei-part</code> parts, shared below their roots (<code>menu</code>, <code>panel-toc</code>):
+<code>toc-heading</code> for a branch's heading (in the panel also its toggle),
+<code>toc-group</code>, <code>toc-toggle</code>, <code>toc-entry</code> for every link or unresolved
+entry, <code>toc-children</code> and <code>toc-grid</code>, and <code>toc-line</code> for a row of the menu
+or a line of parts in the panel. Headings, groups, lines and entries carry
+their <code>data-depth</code>. The parts are listed in the chrome contract
+(<code>areas/access/datei/core/src/chrome_contract.rs</code>).</p>
+<p>A group enclosing the displayed unit, or whose own link is the displayed
+unit's, is open and has no toggle; any other group is open when
+<code>toc-open</code> lists it. The panel opens scrolled to the displayed unit's
+entry (<code>scroll-initial-target</code>). The link for the displayed unit — into the current view, to the
+window on screen, or to the view itself on a page that shows no window —
+is marked <code>toc-current</code> and <code>aria-current="page"</code>. An unresolved link is
+shown with its reason
+rather than dropped, so a reader sees the gap; the reason is a value
+from resolution, never a
+sentence written in the renderer.</p>
+<p>Its CSS lives in the chrome stylesheet
+(<code>areas/access/datei/server/src/serve/chrome.css</code>) under <code>.chrome</code>, which never targets
+<code>tei-*</code> edition content. A branch whose list declares <code>rend="grid"</code>
+renders its children's container with the class <code>toc-grid</code>, five
+entries to a row, each drawn as a small button:</p>
+<pre><code class="language-css">.chrome .toc-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+</code></pre>
+<h2 id="tests"><a class="header" href="#tests">Tests</a></h2>
+<p>Loading and its reports in <code>areas/access/datei/store-build/tests/toc_load.rs</code>
+and <code>toc_load_reports.rs</code>; resolution in <code>toc_resolve.rs</code>; the landing
+page, the panel and the routes in <code>areas/access/datei/server/tests/toc_landing.rs</code>,
+<code>toc_render.rs</code> and <code>toc_route.rs</code>.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../datei/viewer.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../datei/registers.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../datei/viewer.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../datei/registers.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../mermaid.min.js"></script>
+        <script src="../mermaid-init.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

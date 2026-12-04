@@ -1,0 +1,495 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Display Units - DSP-Repository Developer Documentation</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="highlight-css" href="../highlight.css">
+        <link rel="stylesheet" id="tomorrow-night-css" href="../tomorrow-night.css">
+        <link rel="stylesheet" id="ayu-highlight-css" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">DSP-Repository Developer Documentation</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <i class="fa fa-spinner fa-spin"></i>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <style>
+.mdbook-alerts {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  border-left: 0.25em solid var(--mdbook-alerts-color);
+}
+
+.mdbook-alerts > *:first-child {
+  margin-top: 0;
+}
+
+.mdbook-alerts > *:last-child {
+  margin-bottom: 0;
+}
+
+.mdbook-alerts-title {
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  line-height: 1;
+  color: var(--mdbook-alerts-color);
+  text-transform: capitalize;
+}
+
+.mdbook-alerts-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  background-color: currentColor;
+  -webkit-mask: no-repeat center / 100%;
+  mask: no-repeat center / 100%;
+  -webkit-mask-image: var(--mdbook-alerts-icon);
+  mask-image: var(--mdbook-alerts-icon);
+}
+
+.mdbook-alerts-note {
+  --mdbook-alerts-color: rgb(9, 105, 218);
+  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-tip {
+  --mdbook-alerts-color: rgb(26, 127, 55);
+  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-important {
+  --mdbook-alerts-color: rgb(130, 80, 223);
+  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-warning {
+  --mdbook-alerts-color: rgb(154, 103, 0);
+  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-caution {
+  --mdbook-alerts-color: rgb(207, 34, 46);
+  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
+}
+
+</style>
+<h1 id="where-a-views-units-come-from"><a class="header" href="#where-a-views-units-come-from">Where a view's units come from</a></h1>
+<p>A view's <strong>display-unit kind</strong> says where its units come from, and is
+chosen once, at creation: <code>file_based</code> takes them from the bound files,
+<code>file_driven</code> from a loaded driving file. A <code>file_based</code> view also has a
+<strong>chunking</strong>, chosen once alongside the kind, which says how the files
+are divided. See <code>view_config</code>
+(<code>areas/access/datei/core/src/ir/view_config.rs</code> and
+<code>areas/access/datei/store/src/ir/view_config.rs</code>): <code>DisplayUnitKind</code>,
+<code>Chunking</code>, <code>UnitModel</code>.</p>
+<div class="table-wrapper"><table><thead><tr><th>Kind</th><th>Chunking</th><th>Units</th><th>Unit model</th></tr></thead><tbody>
+<tr><td><code>file_based</code></td><td><code>split</code></td><td>each file divided by its own split rule</td><td><code>Chunks</code></td></tr>
+<tr><td><code>file_based</code></td><td><code>container</code></td><td>one chunk per node matching the container definition, in every file</td><td><code>Chunks</code></td></tr>
+<tr><td><code>file_based</code></td><td><code>none</code></td><td>one unit over every bound file</td><td><code>Whole</code></td></tr>
+<tr><td><code>file_driven</code></td><td>—</td><td>the windows the driving file declares</td><td><code>DrivenWindows</code></td></tr>
+</tbody></table>
+</div>
+<p>The kind is <code>view.display_unit_kind</code>, the chunking <code>view.chunking</code>, both
+in <code>view_config</code> and both written by every <code>views</code> insert
+(<code>write_new_view_defaults_in_conn</code>); applying the configuration
+overwrites them. Read them through <code>resolve_display_unit_kind</code>, <code>resolve_chunking</code>
+and <code>resolve_unit_model</code>, never the raw keys. An unknown kind, or a
+<code>file_based</code> view whose chunking is absent or unknown, fails to resolve
+— nothing guesses a pipeline for it.</p>
+<p>A <code>file_driven</code> view derives nothing: its windows are declared by a
+loaded <strong>driving file</strong>, a TEI artefact a project generates with its own
+scripts. The file states which nodes align across sources and which
+stand alone, in what order, under what labels — a structure to assemble.
+Parallel witnesses are the shape that names most of the vocabulary
+here, but the mechanism is the general
+one: any set of nodes, gathered into a fixed grid and painted by bands.</p>
+<h2 id="split"><a class="header" href="#split">Split</a></h2>
+<p>Each bound file has its own split rule (<code>split_config.{source_file_id}.*</code>):
+the whole file, or divided at an element. The chunks of a file tile it —
+every node lands in exactly one — which is why a structural split needs
+boundaries that do not nest.</p>
+<h2 id="container"><a class="header" href="#container">Container</a></h2>
+<p>One definition for the whole view: an element plus attribute predicates
+on the node itself, e.g. <code>div[@type="chapter"]</code>, in <code>view_config</code> under
+<code>container.element</code> / <code>container.filter_json</code>. Read it through
+<code>container::resolve_container_def</code>. It matches at any depth, in every
+bound file, and each match is one chunk: exactly that node's subtree.</p>
+<p>The chunks do not tile. What lies between matches, before the first and
+after the last — a book's heading, a <code>&lt;front&gt;</code>, a <code>&lt;back&gt;</code> — belongs to
+no chunk, and a match inside another match is a chunk of its own, so
+the non-nesting rule for splits does not apply. A node inside
+overlapping chunks resolves to the first in display order. Chunks
+follow bind order, then document order; a file with no match
+contributes none.</p>
+<p>A container view with no definition yet has no chunks.</p>
+<p>Everything keyed on a chunk works on container chunks unchanged:
+labels and order in Layer B, tables restricted to the chunk, text
+slots, milestone carry-in, <code>?at=</code>.</p>
+<h2 id="none"><a class="header" href="#none">None</a></h2>
+<p>One unit over every bound file, at position 0, labelled with the
+view's own label. It is no single node, so it has no <code>route_map</code> row
+and no Layer B. A text slot prints its picked element's first match in
+the whole view, in bind order then document order, once; a table reads
+its own scope. Milestone carry-in follows document order per file.
+<code>?at=</code> naming a node of a bound file answers position 0.</p>
+<h2 id="storage"><a class="header" href="#storage">Storage</a></h2>
+<ul>
+<li><strong>Kind, chunking and container definition</strong> — <code>view_config</code>, written
+from the configuration document's view entries.</li>
+<li><strong>Chunks</strong> — <code>route_map</code>, derived from the kind, the chunking and the
+split rules or the container.</li>
+<li><strong>Chunk labels and order</strong> — Layer B (<code>chunk_labels</code>, <code>chunk_orders</code>;
+see <a href="chunks-two-layer.html"><code>chunks-two-layer.md</code></a>). Derived tables,
+but a relabel or reorder is an edit no preset reproduces, so the
+configuration document carries every chunk's label and order and the
+Rebuild writes them back.</li>
+<li><strong>Driven windows</strong> — <code>driven_window</code> and the other <code>driven_*</code> tables,
+loaded from the driving file in the Rebuild's fourth step.</li>
+</ul>
+<h2 id="routing"><a class="header" href="#routing">Routing</a></h2>
+<p>Every unit model is served by the one reader route:</p>
+<ul>
+<li>
+<p><code>GET {base}/{shortcode}/{view}/chunk/{n}</code>. <code>n</code> is a position in the
+view's display order, which the render entry resolves against the
+view's unit model — <code>route_map</code> in Layer B order for chunks, position
+0 for the whole view, <code>driven_window</code> for a driven view.
+Out-of-range → 404. <code>?at=</code> resolves to the chunk holding the node, to
+0 in a view with no chunking, and to nothing for a driven view: both
+of its sources are chunk positions, so answering would hand back a
+number on the wrong axis. The requested position stands. A table's
+<code>unit_link</code> value part resolves through <code>?at=</code> like a citation, and
+renders empty for a <code>file_driven</code> view, whose units <code>?at=</code> does not
+resolve.</p>
+<p>"Holding" depends on the chunking. In a <code>split</code> view a node is held by
+every chunk it is <em>present</em> in — a chunk in which one of its leaves (a
+text run or an empty element, <code>subtree_end = doc_order</code>) lies — and
+resolves to the lowest display position among them; an element whose
+start tag precedes a cut while its content follows it is therefore
+held by the later chunk. In a <code>container</code> view a node is held by the
+chunks enclosing its start tag. Either way the lowest display position
+wins, and a relocation slot's chunk joins the candidates
+(<code>cross_view::unit_positions_for_nodes</code> and <code>presence</code>, in
+<code>areas/access/datei/store/src/ir/</code>).</p>
+</li>
+</ul>
+<p>The Configurator's preview (dsp-incubator) addresses units by the same
+positions.</p>
+<p>A <code>file_driven</code> window is also addressable by the <code>&lt;linkGrp xml:id&gt;</code>
+the driving file declares, through
+<code>driven_grid_read::window_position</code> (<code>areas/access/datei/store/src/ir/driven_grid_read.rs</code>). A
+position shifts whenever a regenerated file inserts a window before
+it; the declared id does not, so it is what a citation holds onto.
+Both that resolver and <code>read_window</code> order by <code>(window_idx, window_id)</code> — the same tuple, so an id always resolves to the position
+that renders it.</p>
+<h2 id="what-a-driving-file-may-declare-about-an-alignment"><a class="header" href="#what-a-driving-file-may-declare-about-an-alignment">What a driving file may declare about an alignment</a></h2>
+<p>A <code>&lt;linkGrp&gt;</code> holds two things, and they are different assertions:</p>
+<ul>
+<li>A <strong><code>&lt;link&gt;</code></strong> says N nodes <em>correspond</em>. Its <code>@target</code> entries are
+positional, 1:1 with the window's <code>@domains</code>, which is the format's
+one contract and what the loader checks.</li>
+<li>A <strong><code>&lt;ptr&gt;</code></strong> <em>assembles</em> one node into the window. It corresponds to
+nothing — a shared header, a common note, a piece of metadata
+standing for every column at once — so it is not positional and has
+no arity to check. Its one cell enters at the first column and
+asserts nothing about that column.</li>
+</ul>
+<p><code>driven_alignment.kind</code> records which of the two declared each alignment,
+and a band guard selects on it as <code>alignment.kind</code>.</p>
+<p>Either may carry <code>@type</code> to say what kind of thing it declared — a
+header, a verse, a marginalia-to-print comparison.</p>
+<p><strong>DaTEI defines no types and enforces none.</strong> The driving file is a
+produced blueprint, generated by a project's own scripts; naming what
+it built is the generator's job, not something to infer by inspecting
+the nodes it points at. The contract is one sentence: <em>if you want
+different alignments handled differently, declare different types.</em></p>
+<p>An untyped file is not deficient — <code>driven_alignment.type</code> is NULL for
+those, and the driving-file report (<code>ir::driving_file_report</code>) lists them
+apart from the typed ones, so a file that types some and not others shows the gap. <code>kind</code> is bound whatever
+the file says, so a guard reaches an untyped alignment that <code>type</code>
+cannot.</p>
+<p>Both live on <code>driven_alignment</code>, one entry per declared alignment, rather
+than on <code>driven_cell</code>: they describe the alignment, not each target, and
+repeating either per column would let four copies of one fact
+disagree.</p>
+<h2 id="placing-a-driven-views-grid"><a class="header" href="#placing-a-driven-views-grid">Placing a driven view's grid</a></h2>
+<p>A <code>file_driven</code> view's cells reach the reading page the same way every
+other kind's do: through a page-setup slot. The kind is <code>FileDriven</code> (<code>file_driven</code>), and
+<code>page_setup::ensure_kind_fits_view</code> admits it only for this view kind
+— a window is the one thing it can paint, and no other kind has one.</p>
+<p>The slot carries no picker and no table id. What it renders is
+decided entirely by the loaded artefact plus the view's band
+definitions.</p>
+<h2 id="how-a-driven-view-paints"><a class="header" href="#how-a-driven-view-paints">How a driven view paints</a></h2>
+<p>A <strong>band definition</strong> is a rule: a guard that decides which
+alignments it paints, plus what each column of those alignments
+emits. Definitions live in <code>driven_band_defs</code> / <code>driven_band_cells</code>, one
+grid per view.</p>
+<p>Several definitions may fire on one alignment, in definition order —
+a label band above a text band is two definitions guarded the same
+way. An alignment matching none paints nothing.</p>
+<p>A band always emits <strong>every</strong> column of the window; a cell
+whose own condition fails emits an empty one. So "print this header
+once across the width" is not a layout mode but a guard plus CSS.</p>
+<p>The decision belongs upstream, in the artefact. A project that wants
+one header printed declares a <code>&lt;ptr&gt;</code> at it — one node, assembled into
+the window — and guards a band on <code>alignment.kind == "ptr"</code>, or on
+<code>kind</code> and <code>type</code> together when the file types its pointers. The band
+paints that node in its first column and leaves the rest empty. That
+column is one witness's, so a reader who hides the witness hides the
+header; the <code>&lt;ptr&gt;</code> belongs in a column readers do not hide. Two
+rules in the view's edited CSS stretch it across the width:
+<code>.datei-driven-band-{token} { grid-column: 1 / -1; }</code> spans the filled cell, and
+<code>.datei-driven-band-{token}:empty { display: none; }</code> takes the band's empty
+cells out of the other columns, which would otherwise claim the grid
+line the spanning cell already fills.</p>
+<p>Reaching the same result from configuration alone is possible — one
+band definition per witness, each guarded to fire only when its column
+is the one to show — but that spreads across the bands a fact the
+driving file can state once.</p>
+<p>A view with no saved definitions paints
+<code>driven_grid::default_grid</code> (<code>areas/access/datei/core/src/ir/driven_grid.rs</code>): one band,
+guard <code>true</code>, every column rendering its node. Deleting every band
+returns to it.</p>
+<h2 id="a-driven-views-readability"><a class="header" href="#a-driven-views-readability">A driven view's readability</a></h2>
+<p><code>driving_file_resolve::grid_health</code> separates three states a unit
+count cannot: no driving file loaded, a file that declared no windows,
+and windows whose cells resolve to nothing. Only the first two are
+legitimately empty.</p>
+<p>The third is a fault, and the project page (<code>{base}/{shortcode}</code>, when the
+project has no landing TOC) lists the view with the fault rather than
+skipping it (<code>view_units</code> in <code>areas/access/datei/server/src/serve.rs</code>): a view that vanishes reads as deliberately
+unpublished, which sends an operator hunting for which view broke
+instead of showing them. A cell counts as readable only when it
+reached a node — a declared absence is a resolution, but it paints
+nothing, so a grid of nothing but absences has nothing to read.</p>
+<h2 id="module-separation"><a class="header" href="#module-separation">Module separation</a></h2>
+<p>The kind, the chunking and the unit model are resolved in
+<code>areas/access/datei/store/src/ir/view_config.rs</code>, the container definition
+and its node matcher in <code>areas/access/datei/core/src/ir/container.rs</code> and
+<code>areas/access/datei/store/src/ir/container.rs</code>, and a driven view's windows
+are read in <code>areas/access/datei/store/src/ir/driven_grid_read.rs</code>.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../datei/whitespace.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../datei/chunks-two-layer.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../datei/whitespace.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../datei/chunks-two-layer.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../mermaid.min.js"></script>
+        <script src="../mermaid-init.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

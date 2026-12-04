@@ -1,0 +1,588 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>The Finder - DSP-Repository Developer Documentation</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="highlight-css" href="../highlight.css">
+        <link rel="stylesheet" id="tomorrow-night-css" href="../tomorrow-night.css">
+        <link rel="stylesheet" id="ayu-highlight-css" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">DSP-Repository Developer Documentation</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <i class="fa fa-spinner fa-spin"></i>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <style>
+.mdbook-alerts {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  border-left: 0.25em solid var(--mdbook-alerts-color);
+}
+
+.mdbook-alerts > *:first-child {
+  margin-top: 0;
+}
+
+.mdbook-alerts > *:last-child {
+  margin-bottom: 0;
+}
+
+.mdbook-alerts-title {
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  line-height: 1;
+  color: var(--mdbook-alerts-color);
+  text-transform: capitalize;
+}
+
+.mdbook-alerts-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  background-color: currentColor;
+  -webkit-mask: no-repeat center / 100%;
+  mask: no-repeat center / 100%;
+  -webkit-mask-image: var(--mdbook-alerts-icon);
+  mask-image: var(--mdbook-alerts-icon);
+}
+
+.mdbook-alerts-note {
+  --mdbook-alerts-color: rgb(9, 105, 218);
+  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-tip {
+  --mdbook-alerts-color: rgb(26, 127, 55);
+  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-important {
+  --mdbook-alerts-color: rgb(130, 80, 223);
+  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-warning {
+  --mdbook-alerts-color: rgb(154, 103, 0);
+  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-caution {
+  --mdbook-alerts-color: rgb(207, 34, 46);
+  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
+}
+
+</style>
+<h1 id="the-finder"><a class="header" href="#the-finder">The finder</a></h1>
+<p>A <strong>finder</strong> lists a view's units and narrows them by selected
+values and ranges of the view's fields and by free-text chips, ordered by
+a field. It is a
+<strong>panel</strong> beside the text of the view's reading pages, with no route of
+its own. The view's finder label is its heading; its fields and page size
+are declared as described in <a href="fields.html"><code>fields.md</code></a>.</p>
+<h2 id="what-loads-with-the-project"><a class="header" href="#what-loads-with-the-project">What loads with the project</a></h2>
+<p><code>serve::finder::load</code> (<code>datei-server</code>) reads, once, when the project's read
+model is built and the project is loaded for serving, for each published
+view (<code>view.published</code>) with a finder label: its units in display order (position <code>n</code>, as <code>/chunk/{n}</code> names
+it, and label), the stored field values of each unit, and the field
+definitions. A request is set operations over this model; only its free-text
+chips reach the database, which the reader search answers per request
+(see "The chips' search").</p>
+<ul>
+<li>A view whose fields were never built (no <code>field_meta</code> row) keeps its
+unit labels only: the panel offers the list.</li>
+<li>A project with no such view has no finders; a view without a finder
+label has no finder panel.</li>
+<li>New field values reach the finder at the next start, which builds the
+read model again.</li>
+</ul>
+<h2 id="the-url"><a class="header" href="#the-url">The URL</a></h2>
+<p>The finder's state rides in the query of the reading page, beside its
+other parameters. Every name opens with <code>find.</code>: <code>q</code> is the search
+landing's term on the same page, so the finder's names must not share it.
+Only names opening with <code>find.</code> are read; the panel is a pure function of
+the address.</p>
+<div class="table-wrapper"><table><thead><tr><th>Parameter</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>find.f.&lt;id&gt;</code></td><td>a selected value of the text field <code>&lt;id&gt;</code>; repeated for several</td></tr>
+<tr><td><code>find.from.&lt;id&gt;</code>, <code>find.to.&lt;id&gt;</code></td><td>the bounds of a date or number field</td></tr>
+<tr><td><code>find.sort</code>, <code>find.dir</code></td><td>the sorting field (sortable) and <code>asc</code> (default) or <code>desc</code></td></tr>
+<tr><td><code>find.page</code></td><td>the page of units, from 1</td></tr>
+<tr><td><code>find.q.&lt;id&gt;</code></td><td>narrows the value list of the text field <code>&lt;id&gt;</code></td></tr>
+<tr><td><code>find.p.&lt;id&gt;</code></td><td>the page of that value list</td></tr>
+<tr><td><code>find.filters</code></td><td><code>hide</code> hides the filters region; written only when set, after the order and the page and before the chips and the selections; any other value is ignored with a notice</td></tr>
+<tr><td><code>find.text</code></td><td>a free-text chip, normalised, in the order added; repeated for several; read only with <code>finder.free_text</code></td></tr>
+<tr><td><code>find.add</code></td><td>a chip to add, from the free-text input; it starts the lists on their first page and is never written in a link</td></tr>
+</tbody></table>
+</div>
+<p>An empty value is an absent parameter; a single-valued parameter keeps
+its first occurrence. A first page of a value list is not written. Dates
+are read by <code>request::query_date</code>: the field's date forms
+(<code>fields_index::parse_date</code>), <code>D.M.YYYY</code> and <code>M.YYYY</code> (day and month of one
+or two digits), and a four-character year whose last one to three digits are
+<code>X</code> or <code>x</code> (<code>185X</code> is 1850–1859); a <code>from</code> is the date's earliest day, a <code>to</code>
+its latest; a number is a finite
+decimal. A range whose <code>from</code> lies above its <code>to</code> is swapped.</p>
+<p>Notices (the search page's wording) report a parameter the panel ignores:
+an invalid <code>find.dir</code>, <code>find.sort</code>, <code>find.page</code>, <code>find.p</code>, <code>find.from</code> or
+<code>find.to</code>; a <code>find.f.</code>, <code>find.from.</code>, <code>find.to.</code>, <code>find.q.</code> or <code>find.p.</code>
+of a field the view does not offer as filterable, or of the other type; a
+selected value the field does not hold; a query string cut at the pair
+cap. They show in a <code>role="status"</code> <code>div.notices</code>, in the filters region or, when there is none or the filters are hidden, right after the results header. With <code>finder.free_text</code>, a chip is refused
+when it holds no word character, is too short, is too long, duplicates a
+chip or would make more than 10 words in all. The chips' search reports
+that some chips found nothing, that the search is busy or not available,
+or that it could not be carried out.</p>
+<p><code>FinderRequest::to_query</code> writes the canonical query: ranges
+(by field id), order, page, narrowing and value pages, the chips
+(<code>find.text</code>), then the selections (field id, then value, by code point). Selections come last so
+that the rest survives the pair cap. Only what differs from its default
+is written. Every link of the panel is the canonical form of the request
+with one part changed.</p>
+<h2 id="where-it-renders"><a class="header" href="#where-it-renders">Where it renders</a></h2>
+<p><code>details.finder-panel</code> in <code>.reading-body</code>, before the edition text, while
+the finder is the panel shown (<a href="toc.html"><code>toc.md</code></a>, The panel). On a
+narrow screen the disclosure is closed, above the text, headed by its
+<code>summary</code> (the finder label). On a wide screen, where the browser styles
+<code>::details-content</code>, it is open with no summary, beside the text, and
+scrolls on its own. The panel's <code>aside</code> holds the label as heading and two
+regions. The filters region (<code>section.finder-filters</code>, labelled "Filters")
+holds the form with its chips, the panel's notices and the filters; it shows
+when the form or a filter does and the filters are not hidden. The results region
+(<code>section.finder-results</code>, labelled "Results") always shows: it opens with a
+sticky header (<code>header.results-head</code>) that stays at the top of the panel's
+scroll while the cards pass under it; it holds the count (followed by
+<code>finder.count_label</code> when set: "4,471 Briefe") and, when a chip found
+nothing, its notice (<code>div.results-status</code>); then the page notice and the
+paging follow; then come the units, or "Nothing found." when no unit is found. A finder with neither form nor filters shows
+the results region alone, right after the heading, as does a finder whose
+filters are hidden.</p>
+<p>The view's <code>finder.layout</code> (<a href="fields.html"><code>fields.md</code></a>) is rendered as
+<code>data-layout</code> on the <code>aside</code> and decides the width bands of a wide screen:</p>
+<ul>
+<li>1240px and wider, <code>columns</code> (the default): the drawer is as wide as both
+columns, the filters region on the left and the results region on the
+right, each scrolling on its own, a vertical rule between them; the heading row (heading and toggle) spans both. The results
+header is sticky within the results region. At 1240px the two columns leave
+the edition at least 520px beside the drawer and its handle, and the results
+column holds its paging on one row.</li>
+<li>801 to 1239px: one column, the panel scrolling as a whole.</li>
+<li>800px and narrower: the closed disclosure above the text.</li>
+</ul>
+<p>In one column a horizontal rule separates the filters from the results. <code>stacked</code> keeps one column in every band. A finder without a filters region
+(the results alone) spans the drawer's width in <code>columns</code>, which then keeps
+the drawer's normal finder width.</p>
+<h2 id="what-carries-it"><a class="header" href="#what-carries-it">What carries it</a></h2>
+<p>The finder state is part of the reading state (<code>ReadingState</code>,
+<code>areas/access/datei/web/src/presenter/reading_state.rs</code>), written beside the carried query
+(<code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code>; <code>areas/access/datei/web/src/viewer/carried_query.rs</code>) by every
+chrome link and form, so a click never drops the list as the reader left
+it:</p>
+<ul>
+<li>Prev/Next and the unit filter (its hidden inputs);</li>
+<li>the TOC's links into the view being read;</li>
+<li>the panel and slot toggles (their hidden inputs);</li>
+<li>the panel's own links and form: the unit links, the value toggles,
+value paging, the "Clear" link, unit paging, the filters toggle;</li>
+<li>the panel's rail, handle and tabs.</li>
+</ul>
+<p><code>find.filters</code> is part of the finder state, so every one of these carries it.</p>
+<p>A link inside the edition body (an entity link, a cross-reference)
+carries the carried query alone, not the finder state.</p>
+<p>The finder state is written by the server alone, beside the carried
+query. The reserved <code>focus</code> parameter (see "Keeping the place")
+is carried by the value toggles, the "Clear" links, the form's "+" button,
+hidden default button and sort selects and the chips' remove links alone: each sets it, none
+copies it on.</p>
+<h2 id="the-panel"><a class="header" href="#the-panel">The panel</a></h2>
+<p><strong>The form</strong> <code>#finder-panel-form</code> (GET), shown when <code>finder.free_text</code> is
+set or a field is sortable, filterable or a range. It opens with a hidden
+default button (<code>#finder-panel-apply</code>, <code>name="focus"</code>, that id as its value)
+and a disabled hidden <code>focus</code> input. When a field is sortable, the order comes
+first (<code>div.finder-sort</code>): a visible label "Sort by" for a sort field select
+(<code>find.sort</code>: <code>finder.view_order_label</code> for the view's own order, default "View
+order", then each sortable field) and an ascending/descending select
+(<code>find.dir</code>). Each select submits the form when changed (Datastar
+<code>data-on:change</code>, <code>shared_datastar::submit_naming_focus</code>: it enables the hidden
+<code>focus</code> input with the select's id), so a changed order applies at once; without JavaScript,
+Enter in a field still submits through the default button. With
+<code>finder.free_text</code> follows a visible <code>label</code> (the setting's text) for the input
+<code>#finder-panel-add</code> (<code>find.add</code>, <code>type="search"</code>, never pre-filled) and a "+"
+button (<code>name="focus"</code>, value <code>finder-panel-add</code>, <code>aria-label</code> "Add {label}").
+When the edition has a search, a "?" button follows (<code>aria-label</code> "Help on
+{label}", <code>popovertarget</code> <code>finder-panel-text-help</code>), opening a popover in the
+search help's frame with the chips, wildcards, normalization (linking the search
+of the whole edition), limits and not-searchable sections. The chips follow
+(below); the selected values and the chips travel as hidden inputs. It submits to the toggles' action with the toggles' position inputs
+(the unit's <code>w</code>, or <code>/chunk/{n}</code>) and the rest of the reading state as hidden
+inputs; it carries neither <code>find.page</code> nor any <code>find.p.&lt;id&gt;</code>, so a submission
+reopens the list on the page holding the displayed unit (the first page when it
+is not in the result) and every value list on its first page. The filters'
+narrowing (<code>find.q.&lt;id&gt;</code>) and range (<code>find.from.&lt;id&gt;</code>, <code>find.to.&lt;id&gt;</code>) inputs
+belong to it by <code>form</code>; Enter in them submits through the default button.</p>
+<p><strong>The chips</strong>, with <code>finder.free_text</code>, are a list <code>ul.finder-chips</code> of the
+request's chips in the order added, inside the form after the "+" button,
+so the tab order is the sort selects, the input, "+" and the chips' remove
+links. Each item holds the
+chip's text, its mark when the chip was not answered (" — too broad",
+" — not answered in time", as text) and a remove link "×" with
+<code>aria-label</code> "Remove {chip}", with an id keyed by the chip's case-folded
+text. The link leads to the state without that chip, on the first page,
+with the focus on the next chip's remove link, or on <code>#finder-panel-add</code>
+after the last chip. The focus ids are <code>finder-panel-add</code>,
+<code>finder-panel-apply</code> (both autofocus the free-text input; without the setting the sort field select),
+<code>finder-panel-sort</code> and <code>finder-panel-dir</code> (each autofocuses itself), the chips'
+remove links (each autofocuses itself) and <code>finder-panel-filters-toggle</code>
+(autofocuses itself); the panel <code>details</code> is open when
+the focus names any of them. The notices, the refusal of a chip among them,
+render in a <code>role="status"</code> region like the count.</p>
+<p><strong>Filters</strong>, one disclosure per filterable field
+(<code>details#finder-panel-filter-{id}</code>). A text field with values lists them
+as links that toggle the value: selected values first, then the others
+narrowed by <code>find.q.&lt;id&gt;</code> (each word a prefix of a token of the value), in
+collation order, paged by the page size with <code>find.p.&lt;id&gt;</code>; open when its
+narrowing term <code>find.q.&lt;id&gt;</code> is set, a value is selected or it holds the
+focused value, else closed; compact for more than 8 values
+of at most 12 characters; a "Clear" link drops the field's selections; a
+value page past the last resolves to the last with a notice. A date or
+number field with at least one value in the view shows a <code>from</code> and a <code>to</code>
+input, open when a bound (<code>find.from.&lt;id&gt;</code> or <code>find.to.&lt;id&gt;</code>) is set, else
+closed. Below them, <code>p.range-span</code> gives the lowest and highest bound the
+units hold (<code>Finder::span</code>; for a date its years, <code>fields_index::year_of_day</code>)
+and "Press Enter to apply."; the inputs are described by it. A date field's
+inputs carry a placeholder, an HTML <code>pattern</code> of the accepted forms
+(<code>request::DATE_PATTERN</code>, without a time) with a <code>title</code> naming them, so the
+browser explains a wrong form before submitting, and a "?" button
+(<code>aria-label</code> "Help on {name}") opens a popover
+(<code>#finder-panel-range-help-{field}</code>, the search help's frame) on the forms,
+the bounds, <code>X</code>, how an entry's date is compared and the edition's span. A value toggle or "Clear" link drops <code>find.page</code>, so the
+list reopens on the page holding the displayed unit (the first page when it
+is not in the result).</p>
+<p><strong>The filters toggle</strong> <code>a.filters-toggle#finder-panel-filters-toggle</code> stands in
+the heading's row (<code>div.finder-head</code>: the <code>h2</code>, then the toggle, right-aligned), right after the heading and before the filters region, whenever the finder has a filters region.
+It leads to the same reading state with <code>find.filters</code> flipped, at the displayed
+unit, naming its own id in <code>focus</code>. It reads "Hide filters" while the region is
+shown. While <code>find.filters=hide</code> the region (form, chips, notices, filters) is
+not rendered, the panel's notices follow the results header, the link reads "Show filters", followed by " (N)" (read "(N set)" by a screen reader)
+when N is above 0: N is the chips, plus the selected values of every field,
+plus the set range bounds (each <code>from</code> and <code>to</code> counts one). With the region
+absent the drawer keeps its single finder width and the results span the
+panel, also in the two-column layout of the wide band.</p>
+<p><strong>The status</strong> is the count of the found units, followed by <code>finder.count_label</code> when the view sets it, in the header's status region; <strong>the list</strong> is an ordered
+list <code>ol.units</code> of the page's units, each a card: the link to the unit by its
+label (<code>a.entity-label</code>) is its header, followed by the fields marked shown in
+<code>div.unit-fields</code> (<code>span.unit-field</code>, each value its own <code>span.unit-value</code>).
+The link's area covers the card, so a click anywhere on it opens the unit. The
+link to the displayed unit has <code>aria-current="page"</code>; its card carries the current
+background and a start bar (a start border in forced colours). <strong>Paging</strong> (<code>Page N of M</code> as plain text between
+previous and next, which are bordered like buttons) stands in the results header when there is more than one page. A page past the last resolves to
+the last with a notice.</p>
+<p>The page size is <code>finder.page_size</code>, for the units and for each value
+list.</p>
+<h3 id="orientation"><a class="header" href="#orientation">Orientation</a></h3>
+<p>With no <code>find.page</code> in the address the list opens on the page that holds
+the displayed unit among the found units (the first page when it is not
+among them). A <code>find.page</code> is explicit and is taken as written, so paging
+through the list keeps the reader where they paged to while the unit
+changes under it.</p>
+<h3 id="keeping-the-place"><a class="header" href="#keeping-the-place">Keeping the place</a></h3>
+<p>The panel scrolls on its own (<code>#finder-panel-root</code>); in the two-column layout the filters and the results each scroll on their own. Each value of a text
+filter has the id <code>finder-panel-opt-{field}-{value}</code> (each part encoded
+with <code>search_url::encode</code>, <code>-</code> included, so the <code>-</code> joining them is
+unambiguous), and its toggle link names that id in the reserved <code>focus</code>
+parameter. The filter's summary has the id
+<code>finder-panel-filter-{field}-summary</code>, which its "Clear" link names. The form's hidden default button has the id
+<code>finder-panel-apply</code>, <code>name="focus"</code> and that id as its value, so Enter in
+a field (it uses the form's default button) names it too; the filters toggle
+names its own id, and the panel <code>details</code> opens for it; a changed sort
+select names its own id. The reading page that answers reads <code>focus</code> into
+<code>ReadingState::focus</code> (<code>areas/access/datei/web/src/viewer/focus.rs</code>, <code>Focus</code>), which only
+compares it with the ids it renders: the value or button the request names
+is rendered <code>autofocus</code>, and the filter holding a named value is open. A
+named value that is not rendered as a link (paged out, or not available)
+makes its filter's summary <code>autofocus</code> instead. A reading page that lands
+on a requested search hit keeps the hit's <code>autofocus</code> alone. The place is
+therefore the address's, kept by the server.</p>
+<h2 id="narrowing"><a class="header" href="#narrowing">Narrowing</a></h2>
+<p><code>Finder::find</code> returns the positions of the units a <code>Query</code> finds.</p>
+<ul>
+<li><strong>Values.</strong> Within one text field the selected values combine with OR;
+across fields the fields combine with AND. Only filterable text fields
+with a collation hold a value list.</li>
+<li><strong>Ranges.</strong> A date or number field's unit holds ranges (a number is
+<code>lo = hi</code>, a date its first and last day; an open side is infinite). A
+unit is found when one of its ranges overlaps the interval <code>[from, to]</code>
+(<code>lo &lt;= to</code> and <code>hi &gt;= from</code>); an absent bound is open. With a bound set,
+a unit without a value of the field is left out.</li>
+</ul>
+<h2 id="the-chips-search"><a class="header" href="#the-chips-search">The chips' search</a></h2>
+<p>A request with chips, on a reading page whose shown panel is the finder,
+asks the reader search (<a href="search-index.html"><code>search-index.md</code></a>) once per
+chip, within the search budget: the chip as one quoted phrase (a backslash
+written <code>\\</code>), normalized, case-insensitive, exact, in the reader syntax (a leading or
+trailing <code>*</code> inside the phrase is a wildcard), scoped to the view. A chip's
+answer is the positions of the units holding it, "too broad" when the search
+is too broad or any of its words matches more terms than the term cap keeps
+(a chip with such a word would silently drop units), or "not answered in
+time" when the budget passed first (it and every later chip). A chip the
+parse blocks was refused before it was added. When the edition has no
+search, the search is busy or fails, or the view is not one the search
+covers, no chip is searched: no unit is found and the notice says why.</p>
+<h2 id="availability"><a class="header" href="#availability">Availability</a></h2>
+<p>The units the chips find (the union of the answered chips) join the ranges
+and the selections: they narrow the list and the availability of the
+values alike.</p>
+<p><code>Finder::availability</code> tells, for each value of a text field's list,
+whether choosing it can combine with the request: the value's units meet
+the units found by the ranges and by the selections in the <strong>other</strong>
+fields. A field's own selection does not restrict its own values. A value
+the request selects is always available. By default an unavailable value
+is shown as plain text, not a link; with the view's <code>finder.unavailable</code>
+set to <code>hide</code> it is left out, unless selected, before the narrowing term
+and the paging count the values, so the pages hold only shown values. A
+filter left with no value to show says "no values"; one that lists no value
+because its narrowing term matches none of the values to show says "no
+match". The two lines appear when no value is selected. The narrowing input
+stays in both cases.</p>
+<h2 id="order"><a class="header" href="#order">Order</a></h2>
+<p>Without <code>sort</code> the units are in display order. A sortable field orders
+the units ascending or descending by its first key:</p>
+<ul>
+<li>text: the value's rank under the field's collation (values equal under
+the collation tie); a unit's key is its first value;</li>
+<li>date: the unit's smallest range, by <code>lo</code> then <code>hi</code>;</li>
+<li>number: the smallest <code>lo</code>.</li>
+</ul>
+<p>Units with equal keys keep display order in both directions; units
+without a value come last in both directions.</p>
+<h2 id="what-it-reuses"><a class="header" href="#what-it-reuses">What it reuses</a></h2>
+<p>The panel reuses the search page's pieces
+(<a href="search-index.html"><code>search-index.md</code></a>, Reader pages): the URL reader
+(<code>search_url::Params</code>, <code>parse_page</code>, <code>clip</code>, <code>encode</code>), the notices and
+their texts, the filter option rendering and its compact limits, the
+paging and resolved-page notice, the thousands formatting. Page resolution
+comes from the index pages (<a href="indexes.html"><code>indexes.md</code></a>). The reading page that holds the panel is
+described in <a href="viewer.html"><code>viewer.md</code></a>.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../datei/fields.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../datei/search-index.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../datei/fields.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../datei/search-index.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../mermaid.min.js"></script>
+        <script src="../mermaid-init.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

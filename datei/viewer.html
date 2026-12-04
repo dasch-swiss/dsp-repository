@@ -1,0 +1,1345 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>The Viewer - DSP-Repository Developer Documentation</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="highlight-css" href="../highlight.css">
+        <link rel="stylesheet" id="tomorrow-night-css" href="../tomorrow-night.css">
+        <link rel="stylesheet" id="ayu-highlight-css" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">DSP-Repository Developer Documentation</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <i class="fa fa-spinner fa-spin"></i>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <style>
+.mdbook-alerts {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  border-left: 0.25em solid var(--mdbook-alerts-color);
+}
+
+.mdbook-alerts > *:first-child {
+  margin-top: 0;
+}
+
+.mdbook-alerts > *:last-child {
+  margin-bottom: 0;
+}
+
+.mdbook-alerts-title {
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  line-height: 1;
+  color: var(--mdbook-alerts-color);
+  text-transform: capitalize;
+}
+
+.mdbook-alerts-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  background-color: currentColor;
+  -webkit-mask: no-repeat center / 100%;
+  mask: no-repeat center / 100%;
+  -webkit-mask-image: var(--mdbook-alerts-icon);
+  mask-image: var(--mdbook-alerts-icon);
+}
+
+.mdbook-alerts-note {
+  --mdbook-alerts-color: rgb(9, 105, 218);
+  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-tip {
+  --mdbook-alerts-color: rgb(26, 127, 55);
+  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-important {
+  --mdbook-alerts-color: rgb(130, 80, 223);
+  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-warning {
+  --mdbook-alerts-color: rgb(154, 103, 0);
+  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-caution {
+  --mdbook-alerts-color: rgb(207, 34, 46);
+  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
+}
+
+</style>
+<h1 id="the-viewer--the-read-modelhtml-render-surface"><a class="header" href="#the-viewer--the-read-modelhtml-render-surface">The Viewer — the read model→HTML render surface</a></h1>
+<p>The viewer (<code>areas/access/datei/web/src/viewer/</code>, with the read side in
+<code>areas/access/datei/store/src/viewer/</code>) is the <strong>one</strong> place read model→HTML
+rendering lives. The presenter renders through it, and so does the
+Configurator's preview (dsp-incubator), so their HTML <strong>cannot diverge</strong> —
+there is no second renderer. The layer rules are in
+<a href="architecture.html"><code>architecture.md</code></a>.</p>
+<hr />
+<h2 id="the-render-contract"><a class="header" href="#the-render-contract">The render contract</a></h2>
+<p>Every TEI element renders to a <code>&lt;tei-{name}&gt;</code> custom element — including
+elements with no visual role such as <code>&lt;TEI&gt;</code> and <code>&lt;text&gt;</code>. Behaviours are
+<strong>never</strong> mapped to semantic HTML elements.</p>
+<pre><code>&lt;head behaviour="heading"&gt;   →   &lt;tei-head data-behaviour="heading"&gt;   (NOT &lt;h1&gt;)
+</code></pre>
+<p>Every TEI attribute renders to a <code>data-{attr}</code> attribute, so a reading page
+wraps the edition body in <code>div.edition</code> with <code>data-ignore</code>: Datastar, which
+every presenter page loads, leaves that subtree alone and reads no
+<code>data-ref</code>, <code>data-style</code> or other TEI attribute as its own.</p>
+<p><code>tei-</code> names TEI elements only: <code>tei-{name}</code> is a TEI element and
+<code>tei-x-{name}</code> a foreign-namespace element. Every class, custom element and
+CSS custom property DaTEI emits into the edition on its own account is
+<code>datei-{group}…</code>, one second word per group, and the groups share no word.
+Components hold real HTML inside (<code>datei-link</code> holds an <code>&lt;a&gt;</code>). The prefixes
+are built in <code>areas/access/datei/core/src/prefix.rs</code> (<code>TEI_PREFIX</code>,
+<code>DATEI_PREFIX</code>).</p>
+<div class="table-wrapper"><table><thead><tr><th>Group</th><th>Names</th><th>Emitted by</th></tr></thead><tbody>
+<tr><td>marker</td><td><code>datei-no-{attr}</code>, <code>datei-behaviour-{name}</code>, <code>datei-level-{n}</code></td><td>load, from the ODD-derived conflict map</td></tr>
+<tr><td>label</td><td><code>&lt;datei-label class="datei-label"&gt;</code></td><td>the label generator</td></tr>
+<tr><td>link</td><td><code>datei-link</code>, <code>datei-link-current</code>, <code>datei-link-entity</code>, <code>datei-link-back</code>, <code>datei-link-number</code>, <code>datei-link-content</code>, <code>datei-link-external</code>, <code>datei-link-sign</code>, <code>datei-link-trigger</code>, <code>datei-link-popover</code>, <code>&lt;datei-link-marker&gt;</code></td><td>the link slot, the unit-link entries, entity links, back-links, reference links, links out of the edition, signs, the button and popover of a reference or back-link with several destinations, and their entry markers</td></tr>
+<tr><td>highlight</td><td><code>datei-highlight</code></td><td>the render of a requested node (<code>?at=</code>)</td></tr>
+<tr><td>search</td><td><code>datei-search-hit</code>, <code>datei-search-hit-approximate</code></td><td>the search marks in a reading render</td></tr>
+<tr><td>grid</td><td><code>datei-grid</code>, <code>datei-grid-cell</code>, <code>datei-grid-cell-r{R}-c{C}</code></td><td>page-setup layout</td></tr>
+<tr><td>popover</td><td><code>datei-popover</code>, <code>datei-popover-head</code>, <code>datei-popover-label</code>, <code>datei-popover-close</code>, <code>datei-popover-body</code></td><td>the frame, head row, heading and close button of a popover slot, and its content below the head row</td></tr>
+<tr><td>slot</td><td><code>datei-slot-{name}</code></td><td>the elements of an operator's slot</td></tr>
+<tr><td>driven</td><td><code>datei-driven</code>, <code>datei-driven-head</code>, <code>datei-driven-col-head</code>, <code>datei-driven-body</code>, <code>datei-driven-col</code>, <code>datei-driven-cell</code>, <code>datei-driven-band-{band}</code>, <code>datei-driven-cell-{band}-{n}</code>, <code>datei-driven-columns*</code>, <code>--datei-driven-col</code>, <code>--datei-driven-columns</code></td><td>the driven-grid printer and its column control</td></tr>
+<tr><td>table</td><td><code>datei-table</code>, <code>datei-table-{name}</code>, <code>datei-table-row…</code>, <code>datei-table-cell…</code>, <code>datei-table-empty</code>, <code>datei-table-branch</code></td><td>DaTEI Tables; the table names <code>empty</code> and <code>branch</code>, and <code>row</code> and <code>cell</code> as a name or its first word (<code>row-x</code>, <code>cell-1-2</code>), are reserved, so a table's class never equals a part's</td></tr>
+<tr><td>theme</td><td><code>--datei-theme-{name}</code> (<code>--datei-theme-person-color</code>, <code>--datei-theme-link-color</code>, …)</td><td>the theme variables of the default and DaSCH theme CSS</td></tr>
+</tbody></table>
+</div>
+<p><code>data-*</code> attributes are TEI attribute mirrors (<code>data-{attr}</code>) and DaTEI's
+functional attributes (<code>data-ms-*</code>, <code>data-behaviour</code>, <code>data-hidden-slots</code>, …).</p>
+<p>Every element node carries its <strong>durable id</strong> as the HTML <code>id</code> — the
+citable identity a <code>?at=</code> URL names, read straight from <code>nodes.durable_id</code>
+(built by <code>areas/access/datei/core/src/ir/durable_id.rs</code>; see
+<a href="architecture.html"><code>architecture.md</code></a>, "Every element carries a durable <code>id</code>"
+and "The URL surface"). It is emitted first on the
+tag, before <code>data-ns</code>/<code>data-xml-id</code>.</p>
+<p>An <code>id</code> must be unique per page, but a page-setup grid renders one call per
+cell and a <code>dom_equivalent</code> slot reopens the ancestor chain inside every
+cell — so the same node is opened more than once. The <code>id</code> is therefore
+emitted on the <strong>first</strong> render of a node per page only, which is also the
+occurrence a bare <code>?at=</code> resolves to. <code>render_events_to_html_dedup</code> takes
+the uniqueness set from the caller so <code>render_grid_cell_body</code> can share one
+across the page.</p>
+<p>A reading render can draw search marks (<code>render_html_for_chunk_with_links</code>):
+a <code>MarkMap</code> names, per text node, ascending disjoint segments of its text in
+Unicode scalar values. The emitter splits that node's text at them, escapes
+each part and wraps every segment in <code>&lt;mark class="datei-search-hit"&gt;</code>
+(<code>datei-search-hit-approximate</code> added for a typo-tolerant hit). Every segment
+carries its occurrence's id, which shares the page's uniqueness set: it sits on
+the first segment the page draws, however many cells render the node and
+whichever unit holds the rest of the occurrence. The requested occurrence's
+mark with the id is focusable (<code>tabindex="-1"</code>) and <code>autofocus</code>. Text slots draw marks, and
+a file-driven slot draws them in the text its cells' node parts paint
+(<code>DtRenderCtx::marks</code>), in hidden columns too; without marks both render as
+before, byte for byte.
+<code>search_page::mark_map</code> builds the map from a landing's marks: overlapping
+occurrences are split so each part is drawn once, for the earliest-listed
+occurrence covering it.</p>
+<p>A reading render can link entities (<code>render_html_for_chunk_with_links</code>,
+<code>viewer::entity_links</code>). A view names, in <code>links.entities</code> (a JSON list of
+element names), the elements whose pointer links to its register entity
+(<a href="registers.html"><code>registers.md</code></a>). Such an element links when every one of
+its pointer edges leads to the same register entity, that entity's register
+view holds it in a unit, and the surface links into that view; the element
+then wraps its content in the link:</p>
+<pre><code class="language-html">&lt;tei-persname id="…" data-ref="#FOLLEN"&gt;&lt;a class="datei-link-entity" href="/keller/personen?at={id}#{id}"&gt;Follen&lt;/a&gt;&lt;/tei-persname&gt;
+</code></pre>
+<p>The element keeps its parent, <code>id</code> and attributes; a selector on its
+children sees the <code>&lt;a&gt;</code> between, as it sees a mark. An element inside a
+link renders no link, nor does a node a table's <code>link</code> part paints. A
+linked element reopened at the start of a split unit wraps the unit's
+content up to its own end in its link. The
+href lands on the entity (<code>?at=</code> and its <code>id</code> as fragment). Its base is
+the surface's (<code>EntityLinks</code>): the presenter's <code>{base}/{shortcode}/{view}</code>,
+linking only into the views it publishes, or the Configurator preview's
+own address (<code>EntityLinks::preview</code>). A link into the painted view carries the
+reading state (the carried query); one into another view
+carries none. <code>EntityLinks::default()</code> addresses no surface. Text
+slots, table node parts and file-driven cells all link (<code>EntityLinkCtx</code>,
+built once per page, which keeps each target's entity and each entity's
+link for the page's other cells).</p>
+<p>A view can link references to their entries (<code>links.references</code>, a JSON list
+of reference rows, parsed by <code>processing::references</code>; the reference context
+in <code>viewer::reference_links</code> builds the page's links, placing entries through
+<code>viewer::destinations</code>). A row holds a <code>selector</code> (the bounded <code>tei-</code> subset
+of the whitespace rules), the entry lookup (<code>pointer</code>: the reference's
+pointer targets; or <code>id_rule</code>: a regex on its <code>xml:id</code>, its first match
+replaced by the replacement, the result looked up as an <code>xml:id</code> in the
+reference's own file), the link form (<code>number</code> at <code>start</code> or <code>end</code> of the
+element, <code>content</code>, or <code>sign</code> at <code>start</code> or <code>end</code> with its <code>text</code>, required,
+and its accessible <code>label</code>) and an optional back-link (<code>back_link</code>: <code>at</code>
+<code>start</code> or <code>end</code>, the visible <code>text</code> and the accessible <code>label</code>, both
+required) and an optional <code>condition</code>. The four text fields are templates
+(<code>processing::link_text</code>), read from the link's <strong>host</strong>: the entry for a
+back-link, the reference for a sign. <code>{@qname}</code> is the host's attribute
+<code>qname</code> as loaded (<code>{@xml:id}</code> the value <code>data-xml-id</code> carries), <code>{n}</code> the
+entry's number (back-link fields only), and <code>{{</code> and <code>}}</code> a literal brace; a
+substituted value is never read again. A placeholder without a value (no
+number, or an attribute absent or empty) is dropped with the space of the
+field's text right before it, or, when it starts the field, the one right
+after it, so <code>Back to note {@n}</code> reads <code>Back to note</code> and <code>{n} back</code> reads
+<code>back</code>. Any other brace, and <code>{n}</code> in a sign field, is refused when the rows
+are compiled, naming the row and the field. The <code>condition</code> is a DaTEI
+condition in the reference context, validated when the rows are compiled,
+which refuses an invalid one, stored ones included: such a render fails
+naming the row.
+An element's candidates are the rows whose selector matches it, in row order;
+the first that holds for one of its destinations decides it, with the
+destinations it holds for alone, and no other row takes the rest. A row
+without a condition holds for every destination; a row with one holds for a
+destination when the condition does with the element as its node and the
+destination's node as its entry (none for an external destination), and a
+row without destinations is tested once without an entry. The condition reads
+the request's parameters (with the resolved toggle states), and <code>chunk.index</code>
+and <code>file.name</code> on a chunk. An element no row decides is no reference: no
+link, number, sign, popover or back-link. Both
+lookups place what they yield alike: a node the page shows in a text cell (a
+footnote slot's cell, hidden or not, or another text cell the grid places)
+is a destination on the page (<code>#{id}</code>); any other node is one destination
+per view of the surface whose units hold it (<code>{base}?at={id}{carried}#{id}</code>,
+the reading state carried only into the painted view, as entity links); an
+<code>http</code>, <code>https</code> or <code>mailto</code> target is an external destination; any other
+target is none, and identical URLs count once. The surface is the entity
+links' (<code>LinkSurface</code>): the presenter links into the views it publishes, the
+Configurator preview into every view, and a render without a surface links
+only destinations on the page and external ones. A reference links to its one
+destination, opens a popover listing several, and with none gets no link.</p>
+<p>A footnote slot is a text slot with a keep-only ref flag
+(<code>keep_only_targets_of_chunk_refs</code> or <code>keep_only_sources_linking_to_chunk</code>).
+A page holds an entry when the entry's element opens in a footnote slot's
+cell, hidden slots included; a reference whose one destination is not a held
+entry has no number, and a <code>number</code> row links its content instead. The
+page's text cells are all read, hidden ones too, because a number depends on
+entries held by cells that may not render. The references that number
+entries and link back to the page are the elements of the non-footnote
+text-slot cells in grid order (row by row, left to right), then in text
+order; a reference inside a footnote slot's cell links too, numbered only
+when its entry already is. A table's <code>node</code> part and a file-driven cell
+link their references too, through the same context, numbered only when
+their entry already is; a node a table's <code>link</code> part paints is text inside
+that link. One node is one reference wherever it renders. Entries are
+numbered <code>1..</code> per unit in the order their first numbered reference occurs,
+one number per entry however many references point at it.</p>
+<pre><code class="language-html">&lt;tei-ref&gt;&lt;a class="datei-link-number" role="doc-noteref" href="#fn1"&gt;1&lt;/a&gt;…&lt;/tei-ref&gt;
+&lt;tei-ref&gt;&lt;a class="datei-link-content" href="#fn1"&gt;…&lt;/a&gt;&lt;/tei-ref&gt;
+</code></pre>
+<p>The first is a number link, the second a content link to an entry on the
+page; there <code>href</code> is the entry's id, percent-encoded, as a fragment. A
+start number sits before the element's content, so before a start label; an
+end number after it, so after an end label. A number inside another link is
+plain text, and a content link inside another link adds no <code>&lt;a&gt;</code>. A content
+or sign link out of the edition adds <code>datei-link-external</code>, and a web
+address opens in a new tab (<code>target="_blank" rel="noopener noreferrer"</code>). A
+reference link replaces an entity link on the same element. The entry a link
+landed on matches <code>:target</code>, the CSS hook for it; the presenter fades that
+highlight's background to transparent after 2s, whatever colour the edition
+gives it (a search hit fades its outline instead, see <code>search-index.md</code>). A
+content link puts an <code>&lt;a&gt;</code> between the element and its children, so a child
+selector allows for it. Numbers and links are serialiser output, not text,
+so marks do not touch them.</p>
+<p>A reference with several destinations, unless its row links a sign, wraps
+its content in a button that opens a native popover written right after it,
+listing each destination as a link (<code>viewer::destinations::popover_entries</code>):</p>
+<pre><code class="language-html">&lt;tei-ref&gt;&lt;button type="button" class="datei-link-trigger" popovertarget="datei-link-popover-1"&gt;…&lt;/button&gt;&lt;span popover class="datei-link-popover" id="datei-link-popover-1"&gt;&lt;a href="/keller/briefe?at={id}#{id}"&gt;Briefe: Brief 12&lt;/a&gt;&lt;a class="datei-link-external" href="https://…" target="_blank" rel="noopener noreferrer"&gt;https://…&lt;/a&gt;&lt;/span&gt;&lt;/tei-ref&gt;
+</code></pre>
+<p>The button's content is the element's content, its accessible name; a link
+inside it renders as text, and inside another link the element renders its
+content alone. The popover is phrasing content, so it may sit in running
+text, and opens and closes without script. Its id is the first
+<code>datei-link-popover-{n}</code> the page has not emitted, so each popover on a page
+has its own however often a cell paints. Entries are labelled and sorted as
+<code>viewer::destinations::popover_entries</code> documents: <code>view label: unit label</code>,
+shortened to the unit label when every destination is in the painted view,
+to the view label for a unit without a label, with the unit's position
+in parentheses where two entries in different units would otherwise read
+the same, and entries that still read the same, in one unit, each with
+their ordinal among them in node order, which is document order within
+a file, after a space (<code>Briefe (3) 1</code>,
+<code>Briefe (3) 2</code>, <code>Briefe: Brief 12 1</code>); links
+out of the edition, labelled by their URL, come last, with
+<code>datei-link-external</code> and, for a web address, a new tab. A destination on
+the page is an entry like any other, placed in the painted view's unit.</p>
+<p>A <code>sign</code> row leaves the element's content unlinked and writes the sign's
+text at its edge, where a number sits: a link to the one destination, or a
+button opening the popover of several, the popover right after the button.
+A sign whose text renders empty (or whitespace only) is not written, and the
+content stays unlinked. A label that renders non-empty is the accessible
+name; inside another link the sign is its text alone:</p>
+<pre><code class="language-html">&lt;tei-ptr&gt;&lt;a class="datei-link-sign" href="#fn1" aria-label="Note"&gt;*&lt;/a&gt;&lt;/tei-ptr&gt;
+&lt;tei-ref&gt;…&lt;button type="button" class="datei-link-trigger datei-link-sign" popovertarget="datei-link-popover-1" aria-label="Go"&gt;→&lt;/button&gt;&lt;span popover class="datei-link-popover" id="datei-link-popover-1"&gt;…&lt;/span&gt;&lt;/tei-ref&gt;
+</code></pre>
+<p>A view's styles are seeded with the <code>reference-links</code> group of Layer-2 rules
+(<code>edited_css_seed::seed_reference_link_rows</code>; the CSS layers are
+documented with the Configurator, dsp-incubator): the arrow <code>→</code> in a content link or trigger
+with no content of its own (an empty <code>&lt;ptr/&gt;</code>), the trigger reset to read as
+inline text in the browser's link look (<code>LinkText</code>, underlined, a pointer
+cursor; the focus outline stays the browser's), the popover anchored below
+its trigger, the implicit anchor of a <code>popovertarget</code> invoker
+(<code>position-area</code>, flipping at the viewport's edge through
+<code>position-try-fallbacks</code>), and one popover entry per line. They are
+ordinary rules, each selector in <code>:where()</code>, so an operator's rule for the
+same markup wins.</p>
+<p>With reference rows, a footnote slot's cell (<code>processing::entry_order</code>)
+lists its numbered entries in number order, not source order. An entry is
+a held element with no held element around it; each sits inside its own
+reopened ancestor chain, so a container holding several entries (a
+<code>&lt;noteGrp&gt;</code>, a <code>&lt;listApp&gt;</code>) is repeated around each one and a descendant
+selector such as <code>tei-notegrp tei-note</code> still matches. Each entry's start
+tag is followed by its number:</p>
+<pre><code class="language-html">&lt;tei-notegrp&gt;&lt;tei-note id="fn2"&gt;&lt;datei-link-marker&gt;2&lt;/datei-link-marker&gt;…&lt;/tei-note&gt;&lt;/tei-notegrp&gt;
+</code></pre>
+<p>The marker <code>&lt;datei-link-marker&gt;n&lt;/datei-link-marker&gt;</code> is written in
+every text-slot rendering of the entry; the <code>id</code> only on the first on the page.
+A held entry is <strong>reached</strong> when an active reference of the unit leads to
+it, under a row of any link form (number, content or sign); a reference is
+active for an entry when its deciding row kept the pair to that entry.
+Reached entries without a number follow the numbered ones in source order,
+each in its reopened chain, whatever <code>unreached_entries</code> says. A held entry
+that references of the unit lead to only through pairs no deciding row kept
+(a condition dropped the pair, or no row decides the reference in the
+current toggle states) is not rendered. The slot's <code>unreached_entries</code>
+applies only to held entries no reference of the unit leads to: <code>show</code>
+lists them after the reached ones in source order, <code>hide</code> leaves them out.
+A reference leads to an entry when one of its candidate rows' lookups
+yields it; for a reference a row decides, only that row's lookup counts.
+The references that reach entries are those of the unit's text cells,
+the same ones that number entries, hidden ones included; references in
+footnote cells, table node parts and file-driven cells link but neither
+number nor reach. So a slot the reader hides keeps the numbers and
+markers of the active references. Only entries are emitted, not the container
+content between them. Whitespace rules apply after the reordering, so an entry is spaced
+by its neighbours in the new order.</p>
+<p>A held entry links back to its <strong>first reference whose row declares a
+<code>back_link</code> and whose cell the grid places</strong>, in reference order, among the
+references whose one destination it is, so the back-link points at an
+element shown on the page. Any other element the page shows in a text cell
+links back to every element referring to it under a row that declares a
+<code>back_link</code> (<code>viewer::back_links::referrers</code>): the inverse of the row's
+lookup, an element whose resolved pointer tokens lead to the entry, or an
+element of the entry's file whose <code>id_rule</code> names it, other than the entry
+itself. A referrer the unit holds (in its text cells, or within its chunk,
+or in its files for a unit over the whole view) refers as the unit decides
+it as a reference: under its deciding row, to the entries whose pairs that
+row kept, and an element no row decides refers to none. Any other referrer
+is decided per element, as its own unit decides it as a reference: the
+rows whose selector matches it are tried in row order, and the first that
+holds for one of its own pairs (the referrer and each entry its lookup
+yields; a row yielding none is tested once without an entry) decides. The
+referrer counts when that row declares a <code>back_link</code>, its lookup yields the
+entry and its condition holds for that pair. The referrers are placed like destinations, on the page as <code>#{id}</code>
+and elsewhere in each view of the surface whose units hold them, and such a
+referrer is decided at each destination in the state the reader arrives in:
+in another unit of the painted view the request's current toggle states, in
+another view that view's toggles in their default states. A referrer
+outside the unit reads its own file name and milestones in its condition,
+and <code>chunk.index</code> has no value for it. A
+destination whose referrer does not count is dropped, and the entry takes
+the <code>back_link</code> of the deciding row of its first remaining referrer in load
+order. One destination is a back-link, several a button opening their popover,
+labelled and sorted as a reference's.</p>
+<p>An <code>id_rule</code> of the shape <code>^&lt;literal&gt;(.+)$</code> (or <code>(.*)</code>) with replacement <code>$1</code> is read by the ids <code>&lt;literal&gt;&lt;entry id&gt;</code> in each entry file; any other <code>id_rule</code> reads the entry files' named elements.</p>
+<p>A back-link is written in every text-slot rendering of the entry:</p>
+<pre><code class="language-html">&lt;tei-note id="fn1"&gt;&lt;datei-link-marker&gt;1&lt;/datei-link-marker&gt;…&lt;a class="datei-link-back" role="doc-backlink" href="#r1" aria-label="Back to note 1"&gt;↩&lt;/a&gt;&lt;/tei-note&gt;
+&lt;tei-p&gt;…&lt;button type="button" class="datei-link-trigger datei-link-back" popovertarget="datei-link-popover-1" aria-label="Back"&gt;↩&lt;/button&gt;&lt;span popover class="datei-link-popover" id="datei-link-popover-1"&gt;…&lt;/span&gt;&lt;/tei-p&gt;
+</code></pre>
+<p>On the page, <code>href</code> is the reference's id, percent-encoded, as a fragment,
+so it lands on the reference's first rendering on the page, which then
+matches <code>:target</code>. Its <code>text</code> and <code>label</code> render from the entry with its
+number, so <code>Back to note {n}</code> reads <code>Back to note 1</code>, and <code>Back to note</code>
+for an entry without a number. A back-link whose text renders empty (or
+whitespace only) is not written; one whose label renders empty has no
+<code>aria-label</code>. A start back-link
+follows the number marker and precedes the element's own link; at the end,
+the element writes its own <code>&lt;/a&gt;</code>, then its end number, then the back-link,
+then its closing tag. A back-link is written only outside another link. It
+is serialiser output, so marks do not touch it.</p>
+<p>A grid item an operator marked hideable is left out of the render while its
+slot is named by the request's <code>?hide-slot=</code> (<code>viewer::hidden::HiddenNames</code>); items
+that are not hideable always render. <code>div.datei-grid</code> then carries
+<code>data-hidden-slots</code>, the hidden slots' names separated by spaces, and the
+remaining cells keep their placement.</p>
+<p>A slot a view lists in <code>view.popover_slots</code> (a JSON list of slot names) is
+not placed in the grid. Its content renders once, after <code>div.datei-grid</code>, in
+<code>div[popover]#slot-popover-{slot}</code> (the name percent-encoded), on the presenter
+and in the Configurator preview alike. Such a slot, when hideable, gets a
+<code>button.slot-popover[type=button][popovertarget]</code> carrying its toggle label
+(<code>slot_toggles::popover_buttons</code>) instead of a show/hide submit button in the
+slot form; <code>?hide-slot=</code> naming it has no effect. Each popover is a
+<code>div.datei-popover[role=dialog]</code> that opens with a head row repeating its
+button's label (<code>span.datei-popover-label</code>, which the popover's
+<code>aria-labelledby</code> names; a slot without a toggle label shows its name) and a
+<code>button.datei-popover-close</code> that hides it (<code>popovertarget</code>,
+<code>popovertargetaction="hide"</code>); the slot's content follows in
+<code>div.datei-popover-body</code>, which scrolls while the head row stays. The
+presenter's header search popover and the search help use the same head row
+and body, so every chrome popover reads alike.</p>
+<p>Every TEI attribute is preserved verbatim as <code>data-{name}</code>. Nothing is lost:</p>
+<pre><code class="language-xml">&lt;date when="1834-08-08" cert="high"&gt;8. August&lt;/date&gt;
+</code></pre>
+<pre><code class="language-html">&lt;tei-date data-when="1834-08-08" data-cert="high" data-behaviour="inline"&gt;8. August&lt;/tei-date&gt;
+</code></pre>
+<p>Semantics live in CSS, which targets the <code>tei-{name}</code> elements and their
+<code>data-*</code> attributes:</p>
+<pre><code class="language-css">tei-head                          { display: block; font-weight: bold; }
+tei-head[data-type="main"]        { font-size: 1.5em; }
+tei-head[data-behaviour="heading"]{ /* optional behaviour-based styling */ }
+</code></pre>
+<p><strong>Text from an attribute.</strong> A view's <code>text.from_attribute</code> rule (<code>view_config</code>
+key <code>text.from_attribute</code>, a JSON list of <code>{ "element", "attribute" }</code> pairs,
+at most one per element; <code>areas/access/datei/core/src/processing/text_from_attribute.rs</code>)
+renders an element's content as the value of one of its attributes. For an
+element the rule names that carries the attribute, <code>apply</code> replaces the whole
+content (child elements and text) with one <code>RenderEvent::Text</code> holding the
+value; an empty value leaves no content. The element's tag and its <code>data-*</code>
+attributes stay. An element without a text node stays as in the source. The
+<code>Text</code> carries the node id of the first text node it replaced, which is the id
+search hit marks key on (<a href="search-index.html"><code>search-index.md</code></a>, "Landing").</p>
+<p>The pass runs on the event stream before the whitespace rules, in
+<code>finish_cell</code> (text slots and grid cells) and in the part rendering of
+<code>dt_printer</code> (table slots, band cells and file-driven cells), so every cell
+kind shows the value. Parts that read the source text
+keep it: labels and sort keys from element text, fields, the finder, index
+pages and link values.</p>
+<p><strong>Whitespace rules.</strong> Text is printed as the read model holds it, with one space
+at each gap load recorded as a space (<a href="whitespace.html"><code>whitespace.md</code></a>); a
+view adds further spaces through its whitespace rules (<code>view_config</code> key
+<code>whitespace.rules</code>, a JSON list; <code>areas/access/datei/core/src/processing/whitespace.rs</code>). A rule
+names an element by the value-variant selector subset (<code>after</code>) and may
+carry <code>unless_own_text</code> (a regex), <code>unless_next</code> (a list of conditions on the next sibling, each a
+<code>selector</code> and/or a <code>text</code> regex) and <code>look_past</code> (element names skipped
+when finding that sibling, shared by all conditions of the rule):</p>
+<pre><code class="language-json">[{ "after": "tei-w",
+   "unless_next": [
+     { "selector": "tei-pc", "text": "^[.,;:!?)\\]]" },
+     { "selector": "tei-ptr" },
+     { "selector": "tei-anchor[data-type=\"variant\"]" }
+   ],
+   "look_past": ["anchor", "ptr"] }]
+</code></pre>
+<p><code>apply_whitespace_rules</code> runs over the event stream as the last step before
+serialisation, in <code>finish_cell</code> (text slots and grid cells) and
+<code>paint_node_part</code> (table slots and file-driven cells), after filtering,
+pruning, milestone stamping and the <code>text.from_attribute</code> substitution, so it
+decides on the rendered text (<a href="whitespace.html"><code>whitespace.md</code></a>). It inserts a <code>RenderEvent::Space</code>, written
+as a bare <code>" "</code>, directly after an element's end tag when at least one rule
+matching the element is not suppressed and no whitespace is printed on
+either side of the gap already. Printed text is <code>Text</code> and <code>LabelInsert</code>.</p>
+<ul>
+<li><code>unless_own_text</code> holds when the regex matches the element's printed text
+(across nested elements).</li>
+<li><code>unless_next</code> looks at the first item after the end tag at the same
+depth, skipping whitespace-only text and whole <code>look_past</code> subtrees, and
+suppresses the space when any of its conditions holds; an empty list
+never suppresses. For an element, a condition's <code>selector</code> must match it
+and its <code>text</code> the element's printed text (both when both are set); for
+text, a condition holds only when it has a <code>text</code> regex and no
+<code>selector</code>, and the regex matches. A parent end tag or the end of the
+stream is no sibling, so the space is inserted.</li>
+<li>Elements are not descended into: in <code>&lt;w&gt;x&lt;/w&gt;&lt;hi&gt;&lt;w&gt;y&lt;/w&gt;&lt;/hi&gt;</code> the
+sibling of the first <code>w</code> is <code>hi</code>. A space after a last child sits inside
+its parent, so <code>&lt;hi&gt;&lt;w&gt;x&lt;/w&gt;&lt;/hi&gt;&lt;w&gt;y&lt;/w&gt;</code> prints <code>x y</code>.</li>
+<li>Hidden content counts as printed text.</li>
+</ul>
+<p><strong>A split chunk is the source tree reconstructed over its range.</strong> When a
+chunk is split (e.g. at <code>&lt;pb&gt;</code>), the elements still open at its start are
+reopened, every element closes where the source closes it, and an element
+is emitted only where a leaf of it lies in the range
+(<a href="milestones.html"><code>milestones.md</code></a> §3). Descendant CSS selectors therefore
+match across the split, and every element sits under its source parent. A
+slot with <code>dom_equivalent</code> reopens the chain around every chunk it
+renders; for the first chunk (root == file root) the chain is empty.</p>
+<p><strong>Slot ancestor reopening — <code>dom_equivalent</code>, a per-slot default.</strong> In the
+page-setup grid path, each slot picks an element (its <em>picker root</em>) to
+render into a cell. The slot's <code>dom_equivalent</code> flag (schema
+<code>DEFAULT 1</code>, on when a slot is created) controls how much of the picker's
+context comes with it:</p>
+<ul>
+<li><strong>on (default)</strong> — reopen the ancestor chain around the picked subtree,
+so the cell renders the element inside its natural wrappers (<code>&lt;tei-tei&gt;</code>,
+<code>&lt;tei-text&gt;</code>, …). A picker that is itself a wrapping ancestor reopens the
+elements between it and the chunk root, but never above the picker — that
+would leak the slot's scope out of its cell.</li>
+<li><strong>off</strong> — render only the bare picked subtree, no wrappers.</li>
+</ul>
+<p>The slot class (<code>datei-slot-{token}</code>) follows from this: with
+<code>dom_equivalent</code>, every element the cell opens carries it, the reopened
+chain included; without it, only elements inside the picker subtree do,
+carried-in milestone elements included when they lie inside it.</p>
+<p>It is a styling/selection convenience per slot, not a global guarantee:
+turn it off when a cell should show the element alone. Implemented by the
+<code>slot.dom_equivalent</code> branch in <code>render_grid_cell_body</code>.</p>
+<hr />
+<h2 id="slot-kinds-picker-or-table"><a class="header" href="#slot-kinds-picker-or-table">Slot kinds: picker or table</a></h2>
+<p>A page-setup slot carries a <code>kind</code>, and <code>render_grid_cell_body</code> branches on
+it right after the slot is resolved:</p>
+<ul>
+<li>
+<p><strong><code>text</code></strong> — the picker path described above: resolve the picker root,
+apply ref filters, clamp to the chunk, reopen the ancestor chain per
+<code>dom_equivalent</code>, render the subtree. Every element with a leaf in the
+picked range reaches the DOM; CSS decides what shows. Inside a chunk the
+picker considers only elements present in the chunk — a leaf of theirs
+lies in it; ancestors of the chunk root qualify the same way.
+A file-driven view is defined by its columns standing side by side,
+and the printer emits no styling — so the layout arrives as <strong>seeded Layer-2
+rows</strong> (<code>edited_css_seed::seed_file_driven_layout_rows</code>), written when
+a driving file loads and sized to the view's axis. They are ordinary
+editable rules: visible in Final Styles, overwritable, deletable. A
+rule baked into the printer would be the hidden styling mechanism
+<code>CLAUDE.md</code> forbids; seeding keeps the default visible and the
+project in charge.</p>
+</li>
+<li>
+<p><strong><code>file_driven</code></strong> — the <strong>driven-grid printer</strong> (<code>driven_printer.rs</code>), on a
+<code>file_driven</code> view. The slot names nothing: the window it paints is
+the one the driving file declared at the reading position, and the
+columns are the view's axis. Until band definitions are configured it
+paints the default — one band, every column rendering its aligned
+node — which is what an alignment means without further instruction.</p>
+</li>
+<li>
+<p><strong><code>table</code></strong> — the <strong>DaTEI Table printer</strong> (<code>dt_printer.rs</code>). The slot
+names a table definition (<code>dt_tables</code>, <code>dt_rows</code>, <code>dt_cells</code>); the
+printer resolves that table's scope at the current reading position,
+scans it once, and paints only what a row matches. Content no row
+matches is not emitted at all — the inverse of the picker path. A
+<code>table</code> slot with no definition bound renders an empty cell.</p>
+</li>
+</ul>
+<p>The printer's own contract:</p>
+<ul>
+<li>
+<p><strong>All rows fire.</strong> Every row is tested against every candidate node
+and every match fires; there is no first-match-wins. Firings are
+ordered <code>(file sort_index, doc_order, row_index)</code>, so row position in
+the table is the tiebreak for one node — reordering rows reorders the
+output. Nested matches paint their content more than once.</p>
+</li>
+<li>
+<p><strong>Scope</strong> is the table's file set ∩ its containment-path subtrees,
+intersected with the current chunk's <strong>route-map range</strong> when the
+table restricts to the current chunk (<code>dt_scope.rs</code>). The route-map
+range, not the chunk root's <code>subtree_end</code>: a milestone-split chunk is
+rooted at an empty element. In a restricted table of a <code>split</code> view a
+candidate fires in every unit it is present in (a leaf of it lies in the
+unit), not only where its start tag is: the elements opened before the
+unit that run into it, inside the table's containment span, fire first.</p>
+</li>
+<li>
+<p><strong>Emission</strong> is neutral <code>div</code>/<code>span</code> containers whose own classes are
+<code>datei-table</code>, <code>datei-table-row-{token}</code> and <code>datei-table-cell-{token}-{n}</code> — never <code>tei-*</code>,
+never <code>data-*</code>. The cell index is the definition index, so a cell
+whose guard fails leaves no class behind rather than renumbering. A
+cell with an empty value still paints an empty, stylable cell; the
+table container is emitted whenever the table guard passes.</p>
+</li>
+<li>
+<p><strong>Row levels make an outline.</strong> A table whose rows all have a level
+renders as an outline: each firing nests under the closest earlier
+firing of a lower level; a firing with none is top-level, and a level
+jump nests directly. A branch renders <code>&lt;div class="datei-table-branch"&gt;</code> holding
+its row (the row and its cells carry ids, unique on the page) beside a <code>&lt;details&gt;</code> whose <code>&lt;summary&gt;</code> is only
+the disclosure control, labelled by the row's cells through <code>aria-labelledby</code> (their ids,
+space-separated), with the children inside. A leaf renders as a row. A table without
+levels renders flat. The current entries are the painted firings whose
+unit link resolves to the displayed unit; their links (a <code>datei-link</code>
+whose href has a <code>unit_link</code>) carry <code>aria-current="page"</code> and the class
+<code>datei-link-current</code>. In an outline whose displayed unit holds no entry,
+the current entry is the last painted firing that resolves to the
+closest earlier unit, the section the unit belongs to; its unit link
+carries <code>aria-current="location"</code> and the same class. The branches holding a
+current entry render open. A table shown in the view's panel
+(<code>panel.table</code>) renders each other branch's disclosure as a link
+(<code>a.datei-table-toggle</code>, <code>aria-expanded</code>) to the same unit with that
+branch opened or closed, its children only when open; a branch's key in
+<code>toc-open</code> is its row's node durable id (stable across units), else
+<code>r{index}</code>, which counts painted rows and so can shift in a table
+restricted to the unit. A branch holding
+a current entry is open with no toggle.</p>
+</li>
+<li>
+<p><strong>Prepared rows.</strong> Painting a table runs in two steps: preparing its rows
+(the scope, the firings, each row's cells and its unit position) and
+applying the page's current entry, carried reading state and panel groups
+to them. The presenter applies rows the Rebuild's last step prepared
+(<code>nav_prepared_*</code>, written by
+<code>areas/access/datei/store-build/src/viewer/nav_prepare.rs</code>); the
+Configurator preview and the file-driven grid paint live. Both give the
+same page. A prepared row
+holds its cells' markup with the carried reading state, the project's
+root and the current-link attributes as markers; a node part's entity
+links are painted at preparation, since their targets are the same on
+every page. A table stays live when its conditions read a query
+parameter, when it paints the same rows in every unit but reads the
+unit's chunk or file, or when it is restricted to the current chunk in a
+view that does not step through chunks; a table restricted to the current
+chunk is prepared per unit. A grid layout of entries is operator CSS on the row
+classes.</p>
+</li>
+<li>
+<p><strong>A <code>node</code> value part</strong> renders the matched element's subtree through
+the shared emitter with the page's <code>emitted_ids</code> set and its load
+marker classes, so <code>data-behaviour</code> and element styling hold inside
+cells. <code>exclude</code> drops the named elements' subtrees. In a restricted
+table of a <code>split</code> view the node is reconstructed over the unit's range
+instead, as a text slot renders the unit: reopened from itself down when
+it began before the unit, cut at the unit's end.</p>
+</li>
+<li>
+<p><strong>A value part's own class.</strong> Every part but <code>node</code>, <code>link</code> and
+<code>unit_link</code> may declare one, and the part's output is then wrapped in a
+<code>&lt;span&gt;</code> carrying it — how a verse reference is told apart from the
+verse beside it. The name is the operator's, so it is the one class in
+a cell that the printer does not derive. <code>node</code> declares none, because
+its content arrives with the element's own <code>tei-*</code> wrappers; <code>link</code>
+declares none, because it emits its own <code>datei-link</code> element; <code>unit_link</code>
+declares none, because it prints a URL, typically inside a link's href.</p>
+<p>Declaring the class does not write a rule for it. The operator adds
+that to the edited stylesheet as they would any other, and a class
+with no rule paints nothing. Where a rule lives is the CSS layer
+model's, documented with the Configurator (dsp-incubator).</p>
+</li>
+<li>
+<p><strong>A <code>durable_id</code> value part</strong> paints the matched node's durable id as
+text (optional class, like the other parts).</p>
+</li>
+<li>
+<p><strong>A <code>unit_link</code> value part</strong> renders the relative URL
+<code>?at={durable id}</code>, percent-encoded, which opens the unit at its top. The
+preview and the presenter both resolve it to the unit of the view
+holding the node, so both surfaces paint the same table. It renders
+empty for a node in no unit of the view and in a band cell of a driven
+view. It is typically a link's <code>href</code>. A table resolves its unit links
+in one batch per render (<code>cross_view::unit_positions_for_nodes</code>), when
+its definition has a <code>unit_link</code> part. The render context carries the
+displayed unit's <code>position</code> (also the <code>chunk.index</code> binding).
+The URL carries the request's hidden slots and columns (<code>CarriedQuery</code>)
+in the same canonical form as Prev/Next, as in <code>?at={id}&amp;hide-slot=seiten</code>.
+A link that should land on the node itself adds the fragment in its
+<code>href</code>: a <code>text</code> part <code>#</code> and a <code>durable_id</code> part after the <code>unit_link</code>.</p>
+</li>
+<li>
+<p><strong>A <code>link</code> value part</strong> renders
+<code>&lt;datei-link&gt;&lt;a href="…" [target="…" rel="noopener noreferrer"] [title="…"]&gt;text&lt;/a&gt;&lt;/datei-link&gt;</code>.
+Its <code>href</code>, <code>text</code>, <code>target</code> and <code>title</code> are each a list of value parts;
+<code>text</code> renders as cell HTML, the other three as plain text (a <code>node</code> part
+contributes its text content). An <code>href</code> is kept only when the <code>url</code> crate
+parses it as http, https or mailto, or as a relative reference resolving
+to the page's own host (relative path, query, <code>#fragment</code>); any other
+scheme, an obfuscated scheme or a network-path <code>//host</code> renders the text
+inside <code>&lt;datei-link&gt;</code> without the <code>&lt;a&gt;</code>. Empty text shows the href; an empty
+href leaves no anchor. A link cannot contain a link: applying the
+configuration refuses it. The element <code>id</code> a <code>#durable-id</code> fragment
+targets stays with the node's own paint; nodes inside a link's fields
+are painted without one.</p>
+</li>
+</ul>
+<h2 id="the-driven-grid-printer"><a class="header" href="#the-driven-grid-printer">The driven-grid printer</a></h2>
+<p><code>driven_printer.rs</code> paints one window of a <code>file_driven</code> view: the view's
+column axis across, the driving file's declared alignments down. It
+shares
+the condition language, the value parts and the painting machinery
+(<code>node_bindings</code>, <code>paint_cell_value</code>, <code>paint_node_part</code>) with the
+DaTEI Table printer, and emits neutral containers of the same kind:
+<code>datei-driven-band-{token}</code> and <code>datei-driven-cell-{token}-{n}</code> classes on each
+cell.</p>
+<p>Three things differ, all following from the grid being a grid:</p>
+<ul>
+<li>
+<p><strong>A column is never dropped.</strong> A cell's guard decides its <em>content</em>,
+never its presence, and a column this window does not declare paints
+empty. The sequential printer does the opposite — a false cell guard
+emits nothing and the cells after it move up — which is safe there
+because a row stands alone. Here the columns are an axis shared with
+every other row and window, so a hole has to stay a hole.</p>
+</li>
+<li>
+<p><strong>There is no discovery.</strong> The driving file already said which nodes
+align, so a row fires once rather than being matched against
+candidates. Ordering is the artefact's: <code>window_idx</code>, then
+<code>alignment_idx</code>,
+then the row definition's own order.</p>
+</li>
+<li>
+<p><strong>The markup is column-major.</strong> A window's body is one <code>datei-driven-col</code>
+per window column, holding that column's cells in alignment order; each
+cell carries its band's class and its alignment's <code>data-alignment</code>,
+since it has no band wrapper to inherit them from. A column is one
+contiguous run, so whether the witnesses line up band by band or flow
+side by side is the stylesheet's decision. The seeded layout
+(<code>edited_css_seed::seed_file_driven_layout_rows</code>) lines them up —
+<code>.datei-driven-col { display: contents; }</code> hands every cell to the
+<code>.datei-driven-body</code> grid, one pin rule puts each cell in its column's track,
+and <code>dense</code> placement fills each track from the top. Editing the
+<code>.datei-driven-col</code> rule to <code>display: block;</code> lets each column flow on its
+own. Both rely on every band emitting every column.</p>
+<p>The request's <code>?hide=</code> (<code>viewer::hidden::HiddenNames</code>, read
+from <code>RequestParams</code>) is reading state, canonicalised once per request
+(the view axis's order, ids naming no column dropped); every link and
+control writes that form. The printer paints every column and every
+heading, so band guards and cell conditions still see each column of the
+window, and states the hiding in markup:</p>
+<div class="table-wrapper"><table><thead><tr><th>Column state</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>hidden</code> (bare attribute) on a <code>.datei-driven-col</code> and on its <code>.datei-driven-col-head</code></td><td>the witness is hidden</td></tr>
+<tr><td><code>style="--datei-driven-col: N"</code> on each visible <code>.datei-driven-col</code></td><td>its 1-based rank among the visible columns</td></tr>
+<tr><td><code>style="--datei-driven-columns: N"</code> on <code>.datei-driven</code></td><td>the visible-column count</td></tr>
+</tbody></table>
+</div>
+<p>The seeded rules consume it: <code>:where(.datei-driven-col &gt; .datei-driven-cell) { grid-column: var(--datei-driven-col, auto); }</code> pins a cell to its column's
+track; <code>.datei-driven-col[hidden], .datei-driven-col-head[hidden] { display: none !important; }</code> removes a hidden column and heading; and the body and
+heading-row track lists are <code>repeat(var(--datei-driven-columns), minmax(0, 1fr))</code>, one equal track per visible column. The explicit list keeps
+<code>grid-column: 1 / -1</code> spanning the full width.</p>
+<p>The printer's <code>hidden</code> takes effect only through that seeded <code>[hidden]</code>
+rule: the seeded <code>.datei-driven-col</code> <code>display</code> beats the browser's default
+for <code>[hidden]</code>, so deleting the row shows hidden columns.</p>
+<p><strong>Carriers.</strong> Every link that keeps the reader's selection writes the
+canonical <code>hide</code>, <code>hide-slot</code>, <code>panel</code> and <code>toc-open</code> in its href: the presenter's
+Prev/Next window links and its TOC entries into the same view; the
+preview's Prev/Next, highlight dismiss and chunk select. The preview's
+chunk select keeps its server-built query suffix in <code>data-carry-query</code>.
+Every form that re-addresses the reading page carries <code>hide</code> as a hidden
+input, so submitting it keeps the hidden columns; the column control's
+forms set <code>hide</code> with their button instead. The scoped-search form goes
+to the search route and carries <code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code> and the
+non-default toggles as hidden inputs, as given in the URL; the unit
+route canonicalises them on landing. A link
+into another view carries none of them.</p>
+<p>A hidden column is still in the document: its cells are painted and
+claim their ids. Operator CSS therefore selects columns by
+<code>:not([hidden])</code> or <code>--datei-driven-col</code>, never by child position —
+<code>:first-child</code>, <code>:last-child</code> and <code>:nth-child()</code> count hidden columns
+too.</p>
+<p><strong>Edition header.</strong> Every presenter page of an edition opens with the
+edition header: the edition's title linking to its start, the page's
+<code>h1</code> where the page sets it there, then the header's links in a
+<code>nav</code>. A project's <code>[[project.header]]</code> list (<code>ir::header</code>) gives the
+links in order. An entry names exactly one target, <code>view</code> (a
+published view's name), <code>index</code> (a declared index's slug) or
+<code>search = true</code>, and may carry a <code>label</code>, else the link shows the
+view's label, the index's name or "Search". The configuration check
+refuses an entry naming no target or two, an unknown or unpublished
+view, an undeclared index, a blank label and a repeated target, naming
+the entry by position and target (<code>header entry 2: view "briefe"</code>).
+The presenter resolves the list once, when the project is loaded
+(<code>areas/access/datei/web/src/presenter/header_links.rs</code>), against what it serves: an entry whose view
+is not published, whose index did not load or which names a search
+the edition lacks is left out. With no list the links are the search,
+when the edition has one, then every index page in declared order. A
+link is <code>aria-current="page"</code> on the pages it stands for: a view link
+on the view's reading pages, an index link on its index and entity
+pages, the search link on the search pages. A header with no link has
+no <code>nav</code> and no menu button.</p>
+<p>The links are one <code>nav#datei-site-nav</code>, a native popover, behind a
+<code>button.site-menu</code> that targets it. At 800px and below the button
+shows and opens the nav as a menu under the button, at its end edge
+(anchor positioning; a fixed offset where the browser lacks it), the
+current link marked, underlined in forced colours; Escape, a click outside and the return of focus come from the
+browser, and a <code>data-on:resize__window</code> attribute closes an open menu
+when the screen grows wider than 800px. Wider, the button is hidden
+and the nav sits inline, its popover styles and the global popover
+frame reset. A project's theme reaches them as the parts <code>header-nav</code>,
+<code>header-nav-link</code> and <code>header-menu</code> (the button); the <code>header-link-*</code>
+tokens colour the links in both forms, the <code>header-menu-*</code> tokens the
+open menu's surface, edge and current link.</p>
+<p>The presenter's reading page of a view shows the view's heading as its
+<code>h1</code>, in the edition header after the edition's title:
+<code>view.heading</code> (read through <code>view_config::resolve_view_heading</code>;
+blank is absent), else the view's label. The page's <code>&lt;title&gt;</code> and its
+unit navigation carry the unit's label. A view with a view-scoped
+search (<code>search.scoped_label</code>) shows its search form at the right of
+the edition header, after the header's links: a small input named <code>q</code>
+labelled by the scoped label, visually hidden, with no button; Enter
+submits (see <a href="search-index.html"><code>search-index.md</code></a>).</p>
+<p>The presenter's reading page keeps the edition header and its unit
+navigation (<code>.reading-top</code>, as wide as the header) in place and scrolls
+the reading body below them
+(<code>.reading-scroll</code>); on a narrow screen the whole page scrolls. The
+edition's <code>div.datei-grid</code> is at least as high as the reading area
+shows, less the edition's padding, so a short unit fills the screen
+without making it scroll; on a narrow screen it keeps its own height.
+With
+<code>view.page_width</code> = <code>page</code> (<code>full</code>, the default when absent; any other
+value is logged and read as <code>full</code>) the edition carries
+<code>data-page-width="page"</code> and the chrome stylesheet gives it the
+measure <code>--datei-page-measure</code> (860px: an A4 page, 794px at 96 dpi,
+plus the text's margin column), centred in the space beside the panel;
+on a narrow screen it keeps the full width. The width is the chrome's,
+never the edition CSS's. The unit
+navigation has four groups, each a <code>div</code> that takes no place when empty:
+<code>.nav-show</code> (the slots' show/hide form),
+<code>.nav-units</code> (Prev, the unit's label or the unit filter, Next),
+<code>.nav-choices</code> (the column control and the reader toggles) and
+<code>.nav-info</code> (the popover slots' buttons, each leading with an
+information sign).</p>
+<p>With <code>view.unit_select_label</code> set and at least two units, the
+presenter's unit navigation shows, between Prev and Next in place of
+the unit's label, the unit filter: a GET form to <code>{base}/{shortcode}/{view}</code>
+whose text input <code>unit</code>, labelled by <code>view.unit_select_label</code> (visually
+hidden), takes a unit's distinct label. A label used more than once is
+distinct from its second use on by its count, <code> (2)</code>, <code> (3)</code>. The input
+shows the current unit's label as its placeholder; Enter submits its
+form. The form carries the current position as <code>n</code> and the reading
+state as hidden inputs (the highlight and <code>hide</code> / <code>hide-slot</code> /
+<code>panel</code>). The view route resolves <code>unit</code> to its unit below <code>w</code> and <code>at</code>
+and above <code>n</code>; a label the view does not have, or none, keeps <code>n</code>.</p>
+<p>With script, focusing the input or typing in it (debounced) requests
+<code>GET {base}/{shortcode}/{view}/units?n=…&amp;q=…</code>, the carried reading state
+riding in the URL, built by the presenter as a Datastar action, and
+patches the response, the unit links, into the empty
+<code>div#unit-select-list</code> under the input (<code>datastar-selector</code>, mode
+<code>inner</code>). The links are the view's units, in display order, whose
+distinct label contains <code>q</code> case-insensitively (all of them for a
+blank <code>q</code>), each styled as a TOC entry and carrying the reading state
+as the TOC's links do; the unit <code>n</code> is <code>toc-current</code> and
+<code>aria-current="page"</code>. No match gives an empty list. The route is 404
+for an unknown or unpublished project or view and for a view without
+the filter. The list shows while focus is in the form (<code>:focus-within</code>),
+so the links take Tab focus and clicks land; it is hidden when empty.</p>
+<p>A view with a finder or a panel TOC the reader can switch shows the
+panel as a drawer with its own handle, rail and, for two panels, tabs,
+each a link setting <code>panel</code> and keeping the rest of the reading state
+(<a href="toc.html"><code>toc.md</code></a>, The panel).</p>
+<p><strong>The side panel.</strong> Beside the edition text, in <code>.reading-body</code>, the
+reading page shows one panel: the view's finder
+(<code>details.finder-panel</code>, <a href="finder.html"><code>finder.md</code></a>) or its panel TOC
+(<code>details.toc-panel</code>), chosen by <code>panel</code>, else the finder, else the TOC. The reading page renders the panel's table only when the panel shown is the TOC; whether the view has one is read from <code>panel_table_state</code>.
+Each is a disclosure, closed above the text on a narrow screen and open
+beside it on a wide one. The reading state (<code>ReadingState</code>) writes
+every chrome link and form (Prev/Next, the unit filter, the TOC's links
+into the view, the toggles), carrying the finder's <code>find.*</code> parameters
+beside <code>hide</code>, <code>hide-slot</code>, <code>panel</code> and <code>toc-open</code>; a link in the edition body
+carries the carried query alone.</p>
+<p><strong>Reader toggles.</strong> A view's <code>view.toggles</code> define named choices as
+<code>datei-{name}</code> params. Their states are reading state: <code>CarriedQuery</code>
+resolves them from the request, carries each non-default state on every
+link and form into the same view (Prev/Next, the unit filter, the TOC's
+links into the view, links to a unit in the edition body), and never into
+another view. The resolved state is the request's <code>datei-{name}</code> value
+when it names one of the toggle's options, else the toggle's default; a
+checkbox toggle's default is <code>off</code>, its checked state the option's name.
+The presenter resolves the states before the render and hands the
+renderer the request params overlaid with them (<code>CarriedQuery::overlay</code>),
+so <code>param("datei-{name}")</code> in a condition returns the resolved state, in
+the default state as well as when the request carries no param. The
+overlay writes only the view's own toggles: every other key, a <code>datei-</code>
+param no toggle defines included, passes through unchanged and is never
+carried in a link. The Configurator preview resolves the same way.</p>
+<p>The presenter's unit navigation shows one GET form per toggle, after the
+unit navigation: a checkbox for a single-option toggle, a select
+otherwise. The control submits its form on change; the form names the
+control as <code>focus</code> in a hidden input, so the answering page autofocuses
+it. Without script, an Apply button in <code>&lt;noscript&gt;</code> submits the form. The form submits to the unit (<code>/chunk/{n}</code>, or the
+view root with <code>w</code> on a windowed view) and keeps the rest of the reading
+state, except the toggle's own param, in hidden inputs; an unchecked
+checkbox sends no param and so resolves to <code>off</code>. The edition wrapper
+(<code>.edition</code>, which holds the popover slots) carries every toggle's
+resolved state, defaults included, as <code>data-datei-toggle-{name}</code> so the
+edition's CSS can select on it. The Configurator preview shows the same
+controls and writes the same attributes on its content element
+(<code>#tei-preview-content</code>); both wrappers come from
+<code>viewer::toggle_controls::with_toggle_state</code>.</p>
+<p>A style row may be scoped to a toggle state: its selector is one leading
+<code>[data-datei-toggle-{name}="{state}"]</code>, whitespace, then an ordinary
+<code>tei-</code> selector. <code>name</code> must be a toggle of the view and <code>state</code> one of
+its options (<code>off</code> for a one-option toggle); the prefix occurs nowhere
+else in the selector. The style editor validates it against the view's
+toggles, and so does config import. Slot scoping keeps the prefix in
+front and rewrites only the selector after it.</p>
+<p>With a label configured, <code>viewer::column_control::render_column_control</code>
+renders the reader's control, placed beside Prev/Next on both
+surfaces (also on a one-window view): a <code>&lt;details&gt;</code> whose summary is the
+label and whose list holds one GET form per witness of the view axis. The
+form keeps the rest of the reading state in hidden inputs and a button
+labelled by the column heading sets <code>hide</code> to the canonical list with
+that witness toggled (every witness may be hidden); the button is
+<code>aria-pressed="true"</code> while its witness is shown. The button's id
+(<code>datei-driven-columns-opt-{witness}</code>, the witness percent-encoded and
+<code>-</code> escaped) travels as <code>focus</code>, so the page the server answers with opens
+the <code>&lt;details&gt;</code> and autofocuses that button. Hiding and showing a column
+is a request to the unit; the printer renders the hidden state.</p>
+<p>The Driving File tab's <strong>Column flow</strong> choice (<em>Aligned</em> /
+<em>Free-flowing</em>) is that edit made for the operator:
+<code>edited_css_seed::set_column_flow</code> writes the rule's body, and
+<code>column_flow</code> reads the choice back from it — neither when the rule
+holds anything else, since the columns then sit as the operator's own
+CSS says.</p>
+</li>
+</ul>
+<p>The columns come from <code>view.column_axis</code>
+(<code>view_config::resolve_column_axis</code>, <code>areas/access/datei/store/src/ir/view_config.rs</code>):
+<code>union</code> (the default — one axis for the view, the ordered union across
+its windows) or <code>per_window</code> (each window only what it declares).
+<code>@domains</code> is declared per window, so the two readings differ only for
+a driving file whose windows name different column sets.</p>
+<h3 id="the-column-headings"><a class="header" href="#the-column-headings">The column headings</a></h3>
+<p>A grid of witnesses is unreadable without them: which column is which
+is not recoverable from the text. The heading row belongs to the
+window's columns, not to any alignment, so it is emitted once per
+window rather than by a band — a band paints an alignment, and would
+repeat the headings down the page. One heading per window column, in
+axis order: under <code>per_window</code> a window shows only its own witnesses'
+headings, and the n-th heading always names the n-th column.</p>
+<p>A heading is read from the column's own <code>&lt;witness&gt;</code> declaration, stored
+verbatim by the driving-file loader in <code>driven_column_meta.decl_json</code>.
+Which part of that declaration names the column is the view's
+<code>view.column_heading_generator</code> — an ordinary label generator, the same
+kind and the same editor as a chunk label's. A view storing none uses a
+default targeting the declaration's own <code>&lt;abbr&gt;</code>, so a project that
+writes one needs no configuration; a project that writes
+<code>&lt;abbr type="siglum"&gt;</code> narrows the occurrence, and one that names its
+columns by place changes the element.</p>
+<p>The generator is resolved once per window and evaluated per column,
+against the declaration read as a tree
+(<code>areas/access/datei/core/src/ir/declaration_context.rs</code>) — the
+element is matched by local name in any namespace, and its text is its
+descendants' text, so markup inside it contributes what it says and not
+how it is marked up. A generator that selects nothing leaves the column
+named by its own id, so a column is never unlabelled.</p>
+<h3 id="what-a-band-guard-can-ask"><a class="header" href="#what-a-band-guard-can-ask">What a band guard can ask</a></h3>
+<p>A band definition's guard decides which alignments it paints. It is
+evaluated once per alignment, and can test:</p>
+<div class="table-wrapper"><table><thead><tr><th></th><th></th></tr></thead><tbody>
+<tr><td><code>alignment.type</code></td><td>what the driving file declared this alignment to be. Unbound when the file declared nothing, so a type guard is false on an untyped alignment rather than matching <code>""</code>.</td></tr>
+<tr><td><code>alignment.id</code>, <code>alignment.index</code>, <code>window.id</code></td><td>the declared routing ids</td></tr>
+<tr><td><code>colName("wA")</code>, <code>colId("wA")</code></td><td>what one column of this alignment holds</td></tr>
+</tbody></table>
+</div>
+<p><code>colName</code> is the escape hatch for a file that declares no types, and
+for an alignment whose witnesses disagree about the encoding — a
+header some witnesses mark <code>&lt;head&gt;</code> and others <code>&lt;p&gt;</code> is caught by
+<code>colName("wA") == "head" || colName("wB") == "head"</code>. A column the
+alignment does not declare, or one holding a declared absence,
+answers <code>""</code>, so the guard reads false rather than erroring.</p>
+<p>It is a function rather than a bare <code>wA.name</code> because a witness
+<code>@xml:id</code> may contain <code>-</code> or <code>.</code>, which no identifier grammar
+accepts; a binding that breaks on a legal id is worse than a slightly
+longer one.</p>
+<p><code>node.*</code> stays unbound at band level: a band spans every column, so
+there is no single node to name. At <strong>cell</strong> level <code>node.*</code> is that
+cell's own node, and <code>column.id</code> / <code>column.index</code> answer too.</p>
+<p>Several band definitions may fire on one alignment, in definition
+order — a label band above a text band is two definitions guarded the
+same way.</p>
+<ul>
+<li><strong>Expressions never error into the page.</strong> Filters and conditions come
+from <code>crate::processing::dt_{filter,condition,value}</code>; a compile
+failure, an evaluation error, or a non-boolean condition result all
+mean "does not match" / "does not paint".</li>
+<li><strong>Relation tests read gathered facts.</strong> <code>hasDescendant</code> /
+<code>hasAncestor</code> and their <code>…Token</code> forms read the attribute values of the
+named relatives, which <code>viewer::relation_facts</code> gathers in bulk, for
+the nodes a table row matched or a band cell points at (one indexed
+query per distinct call per gather), before the DaTEI Table printer
+evaluates its conditions and the driven printer its band cell
+conditions. Reference row conditions read the facts gathered the same
+way for their node and entry subjects, per render, before the rows
+decide. Element-name spellings are resolved once per render.</li>
+</ul>
+<p>Relocation membership (<code>slot_relocation_membership</code>) is a picker-slot
+concept — the rebuild pass considers <code>text</code> slots only.</p>
+<h2 id="the-seam-render-over-rusqliteconnection"><a class="header" href="#the-seam-render-over-rusqliteconnection">The seam: render over <code>&amp;rusqlite::Connection</code></a></h2>
+<p>Every render function takes a borrowed <code>&amp;rusqlite::Connection</code>, never
+<code>&amp;IrDb</code>. That is what lets both database handles drive the identical
+code:</p>
+<ul>
+<li><strong>Writable <code>IrDb</code></strong> — the handle the Rebuild builds a read model with,
+and the one the Configurator (dsp-incubator) edits — passes its own
+connection to the free viewer functions.</li>
+<li><strong>Server</strong> (read-only <code>ReadModel</code>) → lends a pooled connection via
+<code>ReadDb::with_read_conn</code> (<code>areas/access/datei/store/src/ir/readonly.rs</code>):
+<code>db.with_read_conn(|c| viewer::render_html_for_chunk(c, view_id, chunk_idx))</code>.</li>
+</ul>
+<p><code>IrDb</code> deliberately does <strong>not</strong> implement <code>ReadDb</code> — it wraps a <code>!Sync</code>
+<code>rusqlite::Connection</code>, and a blanket impl would need a <code>Mutex</code> that
+serialises reads and defeats WAL read-concurrency. The shared functions
+bind on <code>&amp;Connection</code>, so neither handle needs the trait.</p>
+<h2 id="equivalence-guarantee"><a class="header" href="#equivalence-guarantee">Equivalence guarantee</a></h2>
+<p>Because both handles call the same free functions over the same
+persisted rows, byte-identical chunk-body HTML is guaranteed <strong>by
+construction</strong>. <code>areas/access/datei/server/tests/renderer/viewer_handle_equivalence.rs</code> is the tripwire
+that keeps it that way: it renders one chunk through <code>IrDb</code>, then —
+after <code>db.close()</code> commits + WAL-checkpoints + drops the writer — opens
+<code>ReadModel</code> and renders the same chunk, asserting the two strings are
+identical. (The commit-then-open ordering matters: a <code>ReadModel</code>
+connection opened before the writer commits would miss the writes under
+WAL.)</p>
+<h2 id="the-presenters-base-and-how-a-host-mounts-it"><a class="header" href="#the-presenters-base-and-how-a-host-mounts-it">The presenter's base and how a host mounts it</a></h2>
+<p>Every URL the presenter writes starts with its <strong>base</strong> (<code>Base</code>,
+<code>areas/access/datei/web/src/presenter/base.rs</code>): empty, or
+<code>/segment(/segment)*</code> with no trailing slash, each segment a non-empty run of
+RFC 3986 unreserved characters (<code>A-Za-z0-9-._~</code>) that is neither <code>.</code> nor <code>..</code>.
+<code>access-server</code> mounts DaTEI at <code>DATEI_BASE</code> (<code>/datei</code>), which is never empty
+there (<a href="operations.html"><code>operations.md</code></a>). The base is held by <code>ServeState</code>,
+and every path the pages, header, stylesheet link and search links carry is
+built from <code>ProjectRoot</code> (<code>{base}/{shortcode}/...</code>), never from a literal <code>/</code>;
+<code>areas/access/datei/server/tests/presenter_urls_from_project_root.rs</code> scans
+the sources for one.</p>
+<p><code>serve_router(state)</code> (<code>areas/access/datei/server/src/serve.rs</code>) returns a
+<code>Router&lt;S&gt;</code> with every route registered <strong>without</strong> the base, and the host
+nests it at the base (<code>Datei::router</code>, <code>areas/access/datei/server/src/lib.rs</code>).
+The routes are listed once, in <code>routes()</code>; the table is in
+<a href="architecture.html"><code>architecture.md</code></a>, "Routes". The statics are under
+<code>{base}/_static/</code>: the chrome stylesheet at <code>{base}/_static/style.css</code>, the
+Datastar client every page loads at <code>{base}/_static/datastar.js</code> and the
+bundled fonts at <code>{base}/_static/fonts/{file}</code>. There is no overview at
+<code>{base}/</code>. Every path under the base is DaTEI's: what matches no route gets
+DaTEI's 404 from the router's fallback, and the project gate wraps the routes
+and the fallback alike. <code>areas/access/datei/server/tests/presenter_base.rs</code>
+crawls the presenter under a base, checks that every link, form, script
+<code>src</code>, image and stylesheet <code>url()</code> of every page, the scoped-search form's
+submissions and its popover request resolve under the base and answer 200,
+that every route of <code>serve::route_patterns()</code> is reached, and that a host
+nests the router beside routes of its own.</p>
+<h2 id="chrome-tokens"><a class="header" href="#chrome-tokens">Chrome tokens</a></h2>
+<p>The presenter's own look (header, toolbars, panels, popovers, search and
+index pages) is <code>areas/access/datei/server/src/serve/chrome.css</code>, served as
+<code>{base}/_static/style.css</code>. Every chrome rule is scoped under <code>.chrome</code> (except the global
+<code>[popover]</code> frame and its <code>::backdrop</code>, which the edition's popovers need as
+well) and reads the <code>--datei-*</code> tokens its <code>:root</code> defines. The tokens, the
+<code>data-datei-part</code> parts the chrome's markup carries, the cascade layers and
+how a project's theme restyles the chrome are in the chrome contract,
+<code>areas/access/datei/core/src/chrome_contract.rs</code>, with every token and part
+(see <a href="architecture.html"><code>architecture.md</code></a>, "Chrome and themes").</p>
+<p>The tokens are defined on <code>:root</code>, so an edition's CSS may read them as well,
+always with a fallback value (<code>var(--datei-primary, #4a5867)</code>): the chrome
+never depends on an edition's CSS, and an edition's CSS never depends on the
+chrome being loaded (the Configurator preview loads no chrome stylesheet).</p>
+<h2 id="module-map"><a class="header" href="#module-map">Module map</a></h2>
+<div class="table-wrapper"><table><thead><tr><th>File</th><th>Role</th></tr></thead><tbody>
+<tr><td><code>areas/access/datei/store/src/viewer/render.rs</code></td><td><code>render_unit_range</code> — a chunk's range, seeded with its reopened chain, → <code>UnitEvents</code> (events + <code>body_start</code> + <code>present</code>); under a kept set it reads only the rows it renders; <code>render_range</code> / <code>render_subtree</code> — the same walk with no chain.</td></tr>
+<tr><td><code>areas/access/datei/web/src/viewer/render_chunk.rs</code></td><td>Entry points <code>render_html_for_chunk[_with_variants]</code>; ancestor-chain reopening (see "The render contract" above); page-setup grid dispatch, incl. the per-slot-kind branch; the cell's slot and highlight classes are stamped here (<code>add_class</code>).</td></tr>
+<tr><td><code>areas/access/datei/store/src/viewer/slot_render.rs</code></td><td>Page-setup per-cell picker resolution, ref filtering.</td></tr>
+<tr><td><code>areas/access/datei/web/src/viewer/dt_printer.rs</code></td><td>The DaTEI Table printer — the rule-based painter behind a <code>Table</code>-kind slot (see "Slot kinds" below), plus <code>RequestParams</code>, the per-request query map its conditions read.</td></tr>
+<tr><td><code>areas/access/datei/web/src/viewer/driven_printer.rs</code></td><td>The driven-grid printer — paints one window of a <code>file_driven</code> view over the shared painting machinery (see "The driven-grid printer" below).</td></tr>
+<tr><td><code>areas/access/datei/store/src/viewer/milestone_stamp.rs</code></td><td>Render-time milestone attribute propagation (<code>data-ms-{kind}-{attr}</code>) + optional carry-in element. Runs on the unit's event stream (chain opens first) produced by <code>render_chunk.rs</code>, and on each node a table or band cell paints. Reads only <code>milestone_prop.*</code> view-config keys plus persisted read-model rows, and of those only the milestone occurrences around the rendered range (see <a href="milestones.html">milestones.md</a> §6, "What a render reads").</td></tr>
+<tr><td><code>areas/access/datei/web/src/viewer/highlight.rs</code></td><td><code>HighlightSpec</code> — the per-request selection + intent, and the <code>datei-highlight</code> marker token. Parses from a query-param map; matching is <code>ir::query::list_highlight_matches</code>.</td></tr>
+<tr><td><code>areas/access/datei/web/src/viewer/hidden.rs</code></td><td><code>HiddenNames</code> — a per-request list of hidden names: the <code>?hide=</code> witnesses a <code>file_driven</code> window marks <code>hidden</code> and the <code>?hide-slot=</code> hideable grid slots left out of the grid, each with its canonical form.</td></tr>
+<tr><td><code>areas/access/datei/web/src/viewer/carried_query.rs</code></td><td><code>CarriedQuery</code> — the reading state (<code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code>) carried on links, with the view's hideable slots: <code>to_query_suffix</code>, <code>for_view</code>, and <code>with_panel</code>.</td></tr>
+<tr><td><code>areas/access/datei/web/src/viewer/column_control.rs</code></td><td><code>render_column_control</code> — the reader's per-witness column toggle forms.</td></tr>
+<tr><td><code>areas/access/datei/web/src/viewer/slot_toggles.rs</code></td><td>The show/hide controls: one button per hideable slot, in a form <code>#slot-toggles</code> that sets <code>?hide-slot=</code>.</td></tr>
+<tr><td><code>areas/access/datei/web/src/viewer/fonts_head.rs</code></td><td>Pure <code>&lt;head&gt;</code> font-<code>&lt;link&gt;</code> emitter (<code>render_font_head(&amp;[String], prefix)</code>).</td></tr>
+<tr><td><code>areas/access/datei/web/src/viewer/mod.rs</code></td><td>Curated public API (<code>datei_web::viewer::*</code>).</td></tr>
+</tbody></table>
+</div>
+<p>The HTML emitter itself is <code>processing::dom_generator_ir</code> (<code>datei-core</code>)
+(<code>RenderEvent[]</code> → <code>tei-{name} data-{attr}</code> HTML) — pure over slices, so
+it stays in <code>processing/</code>, as do the view-rule passes <code>whitespace.rs</code> and
+<code>text_from_attribute.rs</code>. Read-side query helpers stay in
+<code>ir::query</code> (<code>datei-store</code>, a shared read layer the build uses too);
+the viewer imports them.</p>
+<h2 id="what-the-viewer-reads--and-does-not"><a class="header" href="#what-the-viewer-reads--and-does-not">What the viewer reads — and does not</a></h2>
+<ul>
+<li><strong>Reads:</strong> only the persisted read-model tables via <code>&amp;Connection</code> — <code>route_map</code>,
+<code>chunk_orders</code> / <code>chunk_labels</code>, <code>driven_window</code> (a <code>file_driven</code> view's
+units; see <a href="display-units.html"><code>display-units.md</code></a>), <code>nodes</code>,
+<code>attributes</code>,
+<code>node_marker_classes</code>, <code>ref_edges</code>, page-setup
+tables, <code>view_config</code> (for the <code>milestone_prop.*</code> propagation keys
+read by <code>milestone_stamp.rs</code>, the <code>whitespace.rules</code> and <code>text.from_attribute</code> lists and the
+<code>links.entities</code> list, the <code>links.references</code> rows), <code>project_meta.registers_json</code> (the registers an
+entity link resolves through), and (for value-variants) the
+render-only
+<code>view_spec::materialize_value_variants</code> (<code>areas/access/datei/store/src/ir/view_spec.rs</code>).
+<strong>No source XML</strong> at render time (enforced by
+<code>areas/access/datei/store/tests/ir_no_xml_at_render.rs</code>).</li>
+<li><strong>Does not:</strong> invoke the Configurator's materializer, hold its editing
+state, or depend on <code>axum</code>. The presenter's handlers
+(<code>areas/access/datei/server/src/serve.rs</code>) and the Configurator's wrap the
+viewer's output — they never alter the chunk-body HTML.</li>
+</ul>
+<h2 id="highlighting"><a class="header" href="#highlighting">Highlighting</a></h2>
+<p>A request can name nodes to mark, via the highlight query params on either
+surface (<code>?elem=</code> / <code>?attr=</code> / <code>?attr-value=</code> / <code>?hi=</code>). Their reload and
+fallback rules are in <a href="architecture.html"><code>architecture.md</code></a>, "The URL surface"; this
+section owns what a match <em>means</em> and how it is applied.</p>
+<p><strong>Selection and intent are separate.</strong> <code>elem</code> / <code>attr</code> / <code>attr-value</code>
+say <em>what</em>; <code>hi</code> says <em>what to do with it</em>. <code>elem</code> carries the <strong>TEI</strong>
+local name, matched case-insensitively: <code>nodes.element_name</code> keeps the
+authored casing while the emitter lowercases irreversibly, so the TEI
+name is the addressable form and <code>tei-persname</code> is not.</p>
+<p><code>attr</code> and <code>attr-value</code> are a selection only <strong>as a pair</strong>. <code>xml:id</code> is
+not reachable through them — load stores it in <code>nodes.xml_id</code>, never in
+<code>attributes</code>.</p>
+<p><strong>It arrives as plain data.</strong> <code>HighlightSpec</code> is an ordinary struct
+passed alongside <code>value_variants</code>, so the seam above holds — the viewer
+still takes only <code>&amp;Connection</code> and knows nothing of <code>axum</code>. Each surface
+parses its own params (<code>HighlightSpec::from_query_map</code>) and passes the
+result in.</p>
+<p><strong>Matching is server-side and per-cell</strong>, over the cell's rendered
+<code>Open</code>s that lie in the picker subtree (one bulk read, not a walk of the
+whole subtree). A match falling outside every cell — a <code>teiHeader</code> target
+when the slot picks <code>text</code> — renders <strong>silently</strong>: no marker, no
+message.</p>
+<p><strong>The marker merges into the slot-marker map.</strong> The emitter takes a
+single extra-marker map, and <code>add_class</code> in <code>render_chunk.rs</code> has already filled
+it with the slot classes for every rendered element in the cell, so both writers append
+(<code>.entry(id).or_default().push(…)</code>). An insert-if-vacant merge would drop
+one of the two classes on every candidate node.
+<code>areas/access/datei/server/tests/renderer/highlight_query_params.rs</code> pins a node carrying both.</p>
+<p>The default style is a derived block in the composed stylesheet (the
+CSS layers are documented with the Configurator, dsp-incubator). It is a translucent fill with a thin edge
+(<code>--datei-hit</code> / <code>--datei-hit-edge</code>, with fallbacks outside the presenter)
+that fades to transparent after 2s and takes no space, so the layout never
+shifts. Highlighting is <strong>view state, not
+configuration</strong>: it never writes to <code>view_config</code> or any read-model table.</p>
+<h2 id="fonts"><a class="header" href="#fonts">Fonts</a></h2>
+<p>The adopted web-font list lives in the read model
+(<code>project_meta.adopted_fonts_json</code>, via <code>IrDb::get/set_adopted_fonts</code>): family
+names from the font catalog (<code>areas/access/datei/core/src/output/available_fonts_catalog.rs</code>).
+A catalogued family is one of two kinds:</p>
+<ul>
+<li><strong>Bundled</strong> — its woff2 faces are compiled into the binary
+(<code>areas/access/datei/core/src/output/bundled_fonts.rs</code>). The files, their
+SHA-256, sources and licences are in <code>areas/access/datei/core/resources/fonts/</code>
+and its <code>README.md</code>, which <code>areas/access/datei/core/tests/bundled_fonts_digests.rs</code>
+checks.</li>
+<li><strong>CDN</strong> — an entry of <code>areas/access/datei/core/resources/available_fonts.json</code>,
+linked from its stylesheet URL (mostly Google Fonts).</li>
+</ul>
+<p><code>render_font_head</code> (<code>areas/access/datei/web/src/viewer/fonts_head.rs</code>) emits one
+<code>&lt;link&gt;</code> per adopted family: a CDN family's URL, or a bundled family's
+stylesheet on the serving host, <code>{prefix}/fonts/{slug}.{hash}.css</code>, which
+declares one <code>@font-face</code> per face at <code>{prefix}/fonts/{face}.{hash}.woff2</code>. <code>{hash}</code> is the first 8 hex
+characters of the SHA-256 of the file served at that URL, so both are served
+with <code>Cache-Control: public, max-age=31536000, immutable</code>
+(<code>bundled_fonts::CACHE_CONTROL</code>); any other name under <code>fonts/</code> is a 404. The
+presenter's prefix is <code>{base}/_static</code> (<code>Base::statics</code>), with the route
+<code>{base}/_static/fonts/{file}</code>, answered through <code>bundled_fonts::asset</code>
+(<code>areas/access/datei/server/src/serve/statics.rs</code>). The Configurator serves
+the same files under a prefix of its own.</p>
+<p>The presenter splices these font <code>&lt;link&gt;</code>s into the <code>&lt;head&gt;</code> from the read
+model (<code>IrDb::get_adopted_fonts_in_conn</code> → <code>render_font_head</code>, in
+<code>areas/access/datei/server/src/serve.rs</code>), placed after the inline <code>&lt;style&gt;</code>
+that declares the cascade layers and imports the per-view edition CSS, and
+before the chrome stylesheet.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../datei/milestones.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../datei/toc.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../datei/milestones.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../datei/toc.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../mermaid.min.js"></script>
+        <script src="../mermaid-init.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

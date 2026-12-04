@@ -1,0 +1,533 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Architecture - DSP-Repository Developer Documentation</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="highlight-css" href="../highlight.css">
+        <link rel="stylesheet" id="tomorrow-night-css" href="../tomorrow-night.css">
+        <link rel="stylesheet" id="ayu-highlight-css" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">DSP-Repository Developer Documentation</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <i class="fa fa-spinner fa-spin"></i>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <style>
+.mdbook-alerts {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  border-left: 0.25em solid var(--mdbook-alerts-color);
+}
+
+.mdbook-alerts > *:first-child {
+  margin-top: 0;
+}
+
+.mdbook-alerts > *:last-child {
+  margin-bottom: 0;
+}
+
+.mdbook-alerts-title {
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  line-height: 1;
+  color: var(--mdbook-alerts-color);
+  text-transform: capitalize;
+}
+
+.mdbook-alerts-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  background-color: currentColor;
+  -webkit-mask: no-repeat center / 100%;
+  mask: no-repeat center / 100%;
+  -webkit-mask-image: var(--mdbook-alerts-icon);
+  mask-image: var(--mdbook-alerts-icon);
+}
+
+.mdbook-alerts-note {
+  --mdbook-alerts-color: rgb(9, 105, 218);
+  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-tip {
+  --mdbook-alerts-color: rgb(26, 127, 55);
+  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-important {
+  --mdbook-alerts-color: rgb(130, 80, 223);
+  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-warning {
+  --mdbook-alerts-color: rgb(154, 103, 0);
+  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-caution {
+  --mdbook-alerts-color: rgb(207, 34, 46);
+  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
+}
+
+</style>
+<h1 id="datei-architecture"><a class="header" href="#datei-architecture">DaTEI architecture</a></h1>
+<p>DaTEI presents TEI editions as the Access Area's third capability
+(ADR-0009): one project per route prefix under <code>{base}/{shortcode}</code>. This
+page is the overview of its engine and its presenter and links the
+documents that own each part. The vocabulary is in
+<code>areas/access/datei/CONTEXT.md</code>; running it is <a href="operations.html"><code>operations.md</code></a>.</p>
+<p>The Configurator, which authors a project's configuration (<code>datei.toml</code>),
+is not part of this repository: it lives in dsp-incubator and builds
+against the same engine crates.</p>
+<h2 id="the-crates"><a class="header" href="#the-crates">The crates</a></h2>
+<div class="table-wrapper"><table><thead><tr><th>Crate</th><th>Directory</th><th>Role</th></tr></thead><tbody>
+<tr><td><code>datei-ports</code></td><td><code>areas/access/datei/ports/</code></td><td>the two ports, <code>DateiFiles</code> (<code>media</code> implements it) and <code>ProjectNames</code> (DPE implements it), the logical path and the shortcode; std only</td></tr>
+<tr><td><code>datei-core</code></td><td><code>areas/access/datei/core/</code></td><td>pure engine: TEI element catalog, ODD parsing, the HTML emitter, configuration models, search tokenization, the chrome contract; no filesystem, no database crate</td></tr>
+<tr><td><code>datei-store</code></td><td><code>areas/access/datei/store/</code></td><td>the read model's schema and every read of it: queries, the read-side viewer, the search queries, the read-only handle (<code>ReadModel</code>)</td></tr>
+<tr><td><code>datei-store-build</code></td><td><code>areas/access/datei/store-build/</code></td><td>the Rebuild and every write to a read model: load, configuration apply, derived state, the search index and fields build, navigation preparation; no filesystem</td></tr>
+<tr><td><code>datei-web</code></td><td><code>areas/access/datei/web/</code></td><td>the viewer and the presenter's pages (Maud); it names no database crate and reads through <code>datei-store</code></td></tr>
+<tr><td><code>datei-server</code></td><td><code>areas/access/datei/server/</code></td><td>activation, the router and its handlers, the search service; what <code>access-server</code> mounts</td></tr>
+</tbody></table>
+</div>
+<p>A module path such as <code>ir::view_config</code> can exist in more than one crate:
+the read side in <code>datei-store</code>, the writer in <code>datei-store-build</code>, the pure
+model in <code>datei-core</code>. The documents name the file.</p>
+<p><code>just check</code> holds the crate boundaries: <code>check-datei-no-fs.sh</code> keeps
+<code>datei-ports</code>, <code>datei-core</code> and <code>datei-store-build</code> off the filesystem and
+lets only <code>IrDb</code> open a SQLite connection, and <code>check-capability-deps.sh</code>
+holds each crate to the third-party crates its role allows.</p>
+<h2 id="layer-separation"><a class="header" href="#layer-separation">Layer separation</a></h2>
+<p>Load, configure, derive, render and serve are distinct workflows, and each
+module tree owns its layer:</p>
+<ul>
+<li>the read model and its business logic (<code>ir</code>, <code>odd</code>, <code>core</code> modules) do
+not touch rendering or output;</li>
+<li>processing and output (<code>processing</code>, <code>output</code>) do not touch the read
+model or business logic;</li>
+<li>the presenter only reads: it serves read models and writes nothing. The
+Rebuild, in <code>datei-store-build</code>, is the read model's only writer.</li>
+</ul>
+<p>A change to one workflow must not reach into another. Code the Configurator
+and the presenter both use is the engine's and is changed here.</p>
+<p><strong>Configuration is the only authority on rendering.</strong> The ODD and the
+Project CSS are read only to gather information and to preset the
+configuration, in the Configurator; they never dictate how a document is
+processed into HTML or styled. A read model renders from its configuration
+alone.</p>
+<p><strong><code>data-behaviour</code> is always preserved.</strong> An ODD's <code>@behaviour</code> is TEI P5
+metadata (Guidelines §23.5.4.1), informative and carrying no rendering
+contract, but stamped into the DOM unconditionally. The engine does not
+reimplement any processing model.</p>
+<p><strong>If the engine cannot decide for certain, it emits nothing.</strong> No guessed
+CSS for a predicate it cannot evaluate, no blind fallback selector, no
+behaviour name projected onto an element "just in case".</p>
+<h2 id="from-files-to-pages"><a class="header" href="#from-files-to-pages">From files to pages</a></h2>
+<ol>
+<li><strong>Activation</strong> (<code>areas/access/datei/server/src/activation.rs</code>) lists the
+projects through <code>DateiFiles</code> once at start and builds each read model
+from empty, one at a time (<a href="operations.html"><code>operations.md</code></a>).</li>
+<li><strong>The Rebuild</strong> (<code>areas/access/datei/store-build/src/rebuild.rs</code>) runs six
+steps over the project's files (<a href="file-port.html"><code>file-port.md</code></a>) and its
+configuration document: load the edition files (with the ODD and Project
+CSS), apply the configuration, compute derived state, load the driving
+files and TOCs, build the search index and the fields, prepare the
+navigation. The read model is never shipped or prebuilt.</li>
+<li><strong>Load</strong> walks each edition file into rows (<code>nodes</code>, <code>attributes</code>,
+marker classes, whitespace gaps, durable ids); the ODD is read only for
+preset hints and stamped markers (<a href="whitespace.html"><code>whitespace.md</code></a>,
+<a href="corpus-shape.html"><code>corpus-shape.md</code></a>).</li>
+<li><strong>Render</strong> — the viewer (<a href="viewer.html"><code>viewer.md</code></a>) and the HTML emitter
+(<code>processing::dom_generator_ir</code>) turn read-model rows into HTML, never
+reading XML.</li>
+<li><strong>Serve</strong> — <code>datei-server</code> answers GET requests over a pooled read-only
+connection per project, and the host mounts its router at the base.</li>
+</ol>
+<h2 id="routes"><a class="header" href="#routes">Routes</a></h2>
+<p>Every route is a GET, registered without the base and nested at it by the
+host (<code>routes()</code> in <code>areas/access/datei/server/src/serve.rs</code>, the one place
+that lists them). <code>{shortcode}</code> names the project; the project name shown
+comes from the <code>ProjectNames</code> port.</p>
+<div class="table-wrapper"><table><thead><tr><th>Route</th><th>Answers</th></tr></thead><tbody>
+<tr><td><code>{base}/_static/{*path}</code></td><td>the chrome stylesheet (<code>style.css</code>), the Datastar client (<code>datastar.js</code>) and the bundled fonts (<code>fonts/{file}</code>), from a fixed table</td></tr>
+<tr><td><code>{base}/{shortcode}</code></td><td>the project page: its landing TOC, else its views (<a href="toc.html"><code>toc.md</code></a>)</td></tr>
+<tr><td><code>{base}/{shortcode}/theme.css</code></td><td>the project's theme stylesheet; 404 without a theme</td></tr>
+<tr><td><code>{base}/{shortcode}/logo.svg</code></td><td>the theme's logo; 404 without one</td></tr>
+<tr><td><code>{base}/{shortcode}/search</code></td><td>the reader search (<a href="search-index.html"><code>search-index.md</code></a>)</td></tr>
+<tr><td><code>{base}/{shortcode}/search/popover</code></td><td>a view-scoped search's results, as a fragment</td></tr>
+<tr><td><code>{base}/{shortcode}/index/{slug}</code></td><td>an index page (<a href="indexes.html"><code>indexes.md</code></a>)</td></tr>
+<tr><td><code>{base}/{shortcode}/index/{slug}/{id}</code></td><td>one entity's occurrences</td></tr>
+<tr><td><code>{base}/{shortcode}/{view}</code></td><td>a view, at its first unit, or at <code>?n=</code>, <code>?at=</code> or <code>?w=</code></td></tr>
+<tr><td><code>{base}/{shortcode}/{view}/css</code></td><td>the view's Applied CSS</td></tr>
+<tr><td><code>{base}/{shortcode}/{view}/units</code></td><td>the unit filter's list (<code>?n=</code>, <code>?q=</code>)</td></tr>
+<tr><td><code>{base}/{shortcode}/{view}/chunk/{n}</code></td><td>the unit at position <code>n</code> (<a href="display-units.html"><code>display-units.md</code></a>, "Routing")</td></tr>
+</tbody></table>
+</div>
+<p>There is no overview at <code>{base}/</code>. What matches no route gets DaTEI's 404,
+and the project gate answers a project that is not ready with 503 and an
+unknown shortcode with 404 (<a href="operations.html"><code>operations.md</code></a>).</p>
+<h2 id="understand-the-dom"><a class="header" href="#understand-the-dom">Understand the DOM</a></h2>
+<p>The rendered HTML is a faithful, styleable mirror of the source. These rules
+are the contract between it and the CSS an edition is styled with; the
+render contract in full is in <a href="viewer.html"><code>viewer.md</code></a>.</p>
+<h3 id="every-tei-element-becomes-tei-name"><a class="header" href="#every-tei-element-becomes-tei-name">Every TEI element becomes <code>&lt;tei-{name}&gt;</code></a></h3>
+<p>Each TEI element renders as a custom element named <code>tei-</code> + the lowercased
+element name, including elements with no visual role (<code>&lt;TEI&gt;</code> → <code>&lt;tei-tei&gt;</code>,
+<code>&lt;text&gt;</code> → <code>&lt;tei-text&gt;</code>). A foreign-namespace element is <code>&lt;tei-x-{name}&gt;</code>.
+Nothing is dropped. Names the edition emits are built in
+<code>areas/access/datei/core/src/prefix.rs</code>: <code>tei-</code> names TEI elements only, and
+everything DaTEI emits on its own account is <code>datei-{group}…</code>.</p>
+<h3 id="dom-equivalence"><a class="header" href="#dom-equivalence">DOM equivalence</a></h3>
+<p>The DOM stays structurally equivalent to the XML. A split chunk is the
+source tree reconstructed over its range: the elements open at the cut are
+reopened, every element sits under its source parent, so descendant CSS
+selectors still match across a split (<a href="milestones.html"><code>milestones.md</code></a>,
+§3).</p>
+<h3 id="every-tei-attribute-becomes-data-name"><a class="header" href="#every-tei-attribute-becomes-data-name">Every TEI attribute becomes <code>data-{name}</code></a></h3>
+<p>All attributes are kept verbatim as <code>data-</code> attributes, <code>:</code> written as <code>-</code>:</p>
+<pre><code class="language-xml">&lt;date when="1834-08-08" cert="high"&gt;8. August&lt;/date&gt;
+</code></pre>
+<pre><code class="language-html">&lt;tei-date data-when="1834-08-08" data-cert="high"&gt;8. August&lt;/tei-date&gt;
+</code></pre>
+<h3 id="odd-behaviours-become-data-behaviour"><a class="header" href="#odd-behaviours-become-data-behaviour">ODD behaviours become <code>data-behaviour</code></a></h3>
+<p>Processing-model behaviours from the ODD are kept as <code>data-behaviour="…"</code>
+(and, for a TEI-Publisher-derived ODD, <code>data-pb-level="…"</code>). They are
+styling hints only: the viewer never maps them to semantic HTML elements.
+Style them with attribute selectors: <code>tei-head[data-behaviour="heading"]</code>.</p>
+<h3 id="marker-classes"><a class="header" href="#marker-classes">Marker classes</a></h3>
+<p><code>data-*</code> attributes carry TEI semantics; most classes exist for CSS
+specificity, not meaning:</p>
+<ul>
+<li><code>datei-no-{attr}</code> — cascade-preservation markers. An ODD's <code>&lt;model&gt;</code>
+blocks are first-match-wins and CSS has no such gate, so load stamps these
+markers on nodes (<code>node_marker_classes</code>) and the generated CSS reproduces
+the order through specificity. The reserved marker prefixes
+<code>datei-behaviour-*</code> and <code>datei-level-*</code> are projected to <code>data-behaviour</code>
+and <code>data-pb-level</code> instead of a class.</li>
+<li><code>datei-grid*</code> and <code>datei-slot-*</code> — page-setup layout classes.</li>
+<li><code>datei-highlight</code> — the per-request highlight marker, never persisted.</li>
+</ul>
+<h3 id="grid-and-slot-naming"><a class="header" href="#grid-and-slot-naming">Grid and slot naming</a></h3>
+<div class="table-wrapper"><table><thead><tr><th>Class</th><th>Where</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>datei-grid</code></td><td>the grid's container <code>&lt;div&gt;</code></td><td>the grid itself (<code>display: grid</code>)</td></tr>
+<tr><td><code>datei-grid-cell</code></td><td>every cell <code>&lt;div&gt;</code></td><td>a handle for all cells</td></tr>
+<tr><td><code>datei-grid-cell-r{row}-c{col}</code></td><td>every cell <code>&lt;div&gt;</code></td><td>a per-cell styling handle, 1-based, matching the inline <code>grid-row</code> / <code>grid-column</code></td></tr>
+<tr><td><code>datei-slot-{token}</code></td><td>every element in a slot's subtree</td><td>which slot a subtree belongs to: <code>tei-p.datei-slot-lead</code></td></tr>
+</tbody></table>
+</div>
+<p>A slot name is its class token: lowercase ASCII letters and digits with
+single hyphens between them (<code>main-text</code>, <code>v2</code>), unique per view. The same
+rule holds for DaTEI Table names, Table row names and driven band names.</p>
+<h3 id="nothing-is-hidden"><a class="header" href="#nothing-is-hidden">Nothing is hidden</a></h3>
+<p>Elements a publisher would omit are kept and hidden with CSS rather than
+removed, so the DOM and its semantics stay whole.</p>
+<h3 id="every-element-carries-a-durable-id"><a class="header" href="#every-element-carries-a-durable-id">Every element carries a durable <code>id</code></a></h3>
+<p>The first occurrence of each node in an HTML page carries
+<code>id="{durable_id}"</code>. A durable id is <code>{file-token}~{body}</code>: the first 12 hex
+characters of the SHA-256 of the file's logical path, and the element's
+<code>@xml:id</code> when the edition named it, else an element ordinal
+(<code>areas/access/datei/core/src/ir/durable_id.rs</code>). It is computed once at
+load, stored in <code>nodes.durable_id</code> and read verbatim; its shape is never
+parsed by a consumer. It survives a rebuild from the same files, unlike a
+unit position, so it is what <code>?at=</code> resolves and what a citation holds. It
+is a plain HTML <code>id</code>, so a <code>#fragment</code> scrolls to it.</p>
+<h2 id="the-url-surface"><a class="header" href="#the-url-surface">The URL surface</a></h2>
+<p>What state a presenter URL carries. The Configurator's preview reads the
+same highlight and reading-state parameters through the same code
+(<code>HighlightSpec</code>, <code>CarriedQuery</code>), under routes of its own.</p>
+<div class="table-wrapper"><table><thead><tr><th>Parameter</th><th>Meaning</th><th>Missing or invalid</th></tr></thead><tbody>
+<tr><td><code>/chunk/{n}</code></td><td>the unit at position <code>n</code> in the view's display order</td><td>non-numeric → rejected by the path extractor; out of range → 404</td></tr>
+<tr><td><code>?n=</code></td><td>the unit at this position; what the unit filter submits to <code>{base}/{shortcode}/{view}</code>. Beats the path position, beaten by <code>?at=</code> and <code>?w=</code></td><td>not a number → ignored; out of range → 404</td></tr>
+<tr><td><code>?at=</code></td><td>the unit that renders this durable id; beats <code>?n=</code> and the path position. A relocation slot may place a node in another unit; the earliest of the positional and relocation units wins</td><td>a durable id that does not resolve falls back to <code>?n=</code>, else the path position; never a 404</td></tr>
+<tr><td><code>?w=</code></td><td>a <code>file_driven</code> view's window, by the <code>&lt;linkGrp xml:id&gt;</code> its driving file declares; beats <code>?at=</code> and <code>?n=</code></td><td>an id the view does not declare → 404: a window id names the unit itself</td></tr>
+<tr><td><code>?elem=</code></td><td>highlight selection: a TEI local name, case-insensitive</td><td>empty → no selection</td></tr>
+<tr><td><code>?attr=</code> + <code>?attr-value=</code></td><td>highlight selection as a pair (<code>xml:id</code> is not reachable this way)</td><td>one of the pair alone → no selection</td></tr>
+<tr><td><code>?hi=</code></td><td>whether to apply the selection: on only for the literal <code>true</code></td><td>any other value is off, never an error</td></tr>
+<tr><td><code>?hide=</code></td><td>comma-separated witness ids: a <code>file_driven</code> window marks their columns <code>hidden</code> (still painted)</td><td>unknown ids are inert; the value is canonicalised to the view axis's order</td></tr>
+<tr><td><code>?hide-slot=</code></td><td>comma-separated hideable slot names, left out of the grid; <code>div.datei-grid</code> carries <code>data-hidden-slots</code></td><td>unknown names ignored; canonicalised to the grid's order</td></tr>
+<tr><td><code>?panel=</code></td><td>the side panel: <code>finder</code>, <code>toc</code> or <code>none</code> (<a href="toc.html"><code>toc.md</code></a>, "The panel")</td><td>an unknown value is ignored</td></tr>
+<tr><td><code>?toc-open=</code></td><td>the TOC groups a reader opened, a comma list of group keys</td><td>—</td></tr>
+<tr><td><code>find.*</code></td><td>the finder's state (<a href="finder.html"><code>finder.md</code></a>)</td><td>see there</td></tr>
+<tr><td><code>?focus=</code></td><td>the id of the element the page autofocuses, compared only with the ids the page renders; carried only by the link or form that sets it</td><td>an id no rendered element has is ignored</td></tr>
+</tbody></table>
+</div>
+<p>Every parameter is read as a string and interpreted leniently, so a stale
+bookmark degrades to a usable page, never a 400 or a blank one. The
+highlight selection and <code>?at=</code> are portable between the presenter and the
+Configurator's preview: <code>HighlightSpec::to_query_suffix</code> and
+<code>CarriedQuery::to_query_suffix</code> are the single writers both use, and
+<code>CarriedQuery::for_view</code> puts <code>hide</code> and <code>hide-slot</code> in the view's order and
+drops names the view does not have.</p>
+<h2 id="chrome-and-themes"><a class="header" href="#chrome-and-themes">Chrome and themes</a></h2>
+<p>The presenter's own look — header, toolbars, panels, popovers, search and
+index pages — is <code>areas/access/datei/server/src/serve/chrome.css</code>, served
+as <code>{base}/_static/style.css</code>, apart from the edition's CSS. Every chrome
+rule reads the <code>--datei-*</code> tokens its <code>:root</code> defines and is scoped under
+<code>.chrome</code> (the global popover frame and backdrop excepted).
+<code>chrome_stylesheet_tests</code> in <code>serve.rs</code> hold <code>:root</code> equal to the chrome
+contract's <code>TOKENS</code> (names, order, defaults) and fail on a colour literal,
+font family or font size outside <code>:root</code>, or on a token <code>:root</code> does not
+define.</p>
+<p>Every page's head declares the cascade layers first, lowest first:
+<code>datei-content</code>, <code>datei-edition</code>, <code>datei-chrome</code>, <code>project</code>
+(<code>LAYERS</code> and <code>page_shell_with_head</code> in
+<code>areas/access/datei/web/src/presenter/mod.rs</code>). <code>chrome.css</code> is a
+<code>@layer datei-chrome</code> block followed by a <code>@layer datei-content</code> block
+(the defaults the edition's CSS overrides), and any stylesheet a page adds
+joins a layer, since an unlayered one outranks them all.</p>
+<p>A project's <code>[project.theme]</code> restyles the chrome through the chrome
+contract (<code>areas/access/datei/core/src/chrome_contract.rs</code>): its tokens,
+and the <code>data-datei-part</code> parts with their states, which the presenter
+writes only through <code>part_attr</code> and
+<code>areas/access/datei/server/tests/chrome_parts.rs</code> checks on rendered pages.
+Tokens and parts are a contract with every edition's theme: a part moved to
+another element changes what a theme styles, and a new, removed, renamed or
+retyped token or part changes the contract's fingerprint, which its insta
+snapshot and the theme fixtures (<code>areas/access/datei/core/tests/fixtures/themes/</code>)
+guard. <code>chrome_theme::validate</code> (<code>areas/access/datei/core/src/chrome_theme.rs</code>)
+checks a theme, keeping what is valid; the presenter serves it from
+<code>areas/access/datei/server/src/serve/theme.rs</code>. <code>chrome_contract::json_schema</code>
+gives the theme's JSON schema.</p>
+<h2 id="where-to-read-before-changing-code"><a class="header" href="#where-to-read-before-changing-code">Where to read before changing code</a></h2>
+<div class="table-wrapper"><table><thead><tr><th>Before touching</th><th>Read</th></tr></thead><tbody>
+<tr><td>the viewer, the render contract, entity and reference links, the edition header, fonts</td><td><a href="viewer.html"><code>viewer.md</code></a></td></tr>
+<tr><td><code>view_config</code>'s unit kind and chunking, <code>container</code>, a driven view's windows</td><td><a href="display-units.html"><code>display-units.md</code></a></td></tr>
+<tr><td><code>chunk_orders</code>, <code>chunk_labels</code>, <code>materialise</code>, <code>chunk_label_persist</code>, <code>repopulate_layer_b</code></td><td><a href="chunks-two-layer.html"><code>chunks-two-layer.md</code></a></td></tr>
+<tr><td>split routing, milestone stamping and carry-in, value variants</td><td><a href="milestones.html"><code>milestones.md</code></a></td></tr>
+<tr><td><code>ir::toc</code>, <code>toc_read</code>, the landing page and the panel</td><td><a href="toc.html"><code>toc.md</code></a></td></tr>
+<tr><td><code>ir::search_strings</code>, <code>ir::search_index</code>, <code>ir::search_query</code>, result sets, dimensions, the search service and pages</td><td><a href="search-index.html"><code>search-index.md</code></a></td></tr>
+<tr><td><code>ir::registers</code>, step C of <code>ir::resolve</code>, entity links</td><td><a href="registers.html"><code>registers.md</code></a></td></tr>
+<tr><td><code>ir::indexes</code>, <code>registers::occurrences_of</code>, <code>serve::index</code></td><td><a href="indexes.html"><code>indexes.md</code></a></td></tr>
+<tr><td><code>ir::fields</code>, <code>ir::fields_index</code>, the <code>finder.*</code> keys</td><td><a href="fields.html"><code>fields.md</code></a></td></tr>
+<tr><td><code>serve::finder</code>, <code>presenter::finder</code>, <code>reading_state</code></td><td><a href="finder.html"><code>finder.md</code></a></td></tr>
+<tr><td>load's whitespace handling, <code>content_model</code>, <code>spacing</code>, <code>processing::whitespace</code>, <code>query::element_text_run</code></td><td><a href="whitespace.html"><code>whitespace.md</code></a></td></tr>
+<tr><td><code>datei-ports</code>, <code>files</code>, the ODD chain</td><td><a href="file-port.html"><code>file-port.md</code></a></td></tr>
+<tr><td>a preset, a list size, or a per-file or per-element scan</td><td><a href="corpus-shape.html"><code>corpus-shape.md</code></a></td></tr>
+<tr><td>activation, the read-model directory, the Rebuild marker</td><td><a href="operations.html"><code>operations.md</code></a></td></tr>
+</tbody></table>
+</div>
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../cpe/operations.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../datei/file-port.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../cpe/operations.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../datei/file-port.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../mermaid.min.js"></script>
+        <script src="../mermaid-init.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

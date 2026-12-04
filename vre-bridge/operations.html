@@ -320,7 +320,7 @@ entries declare their sizes, and its error line names the declared total.</p>
 then <code>sync</code>'s, then replaces <code>media</code>'s token and then <code>sync</code>'s, and keeps the new generation and the previous one.
 Entries whose names are not shortcodes (<code>lost+found</code>, <code>PROVENANCE</code>) are never read or deleted. Directories are
 <code>0755</code> and files <code>0644</code>, so <code>access-server</code>'s user can read them.</p>
-<p><strong>DaTEI projects.</strong> A project whose shipped inputs hold <code>file-mapping.json</code> (<code>{"format":"file-mapping", "version":1,"files":[{"key":…,"iri":…}]}</code>, made with a DaTEI page) has its mapped files resolved after the lift:
+<p><strong>DaTEI projects.</strong> A project whose shipped inputs hold <code>file-mapping.json</code> (<code>{"format":"file-mapping", "version":1,"files":[{"key":…,"iri":…}]}</code>, made by hand when a project's DaTEI presentation is set up) has its mapped files resolved after the lift:
 each IRI must be a resource the snapshot holds, with one current file value. A text file is downloaded without
 credentials from <code>&lt;IIIF base&gt;/&lt;SHORTCODE&gt;/&lt;internal name&gt;/file</code>, within <code>EDITOR_VRE_BRIDGE_MAX_FILE_BYTES</code> and
 <code>EDITOR_VRE_BRIDGE_FILE_TIMEOUT_SECS</code>, and stored under its internal name; a still image is recorded by its IIIF

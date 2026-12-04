@@ -1,0 +1,838 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Milestones - DSP-Repository Developer Documentation</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="highlight-css" href="../highlight.css">
+        <link rel="stylesheet" id="tomorrow-night-css" href="../tomorrow-night.css">
+        <link rel="stylesheet" id="ayu-highlight-css" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">DSP-Repository Developer Documentation</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <i class="fa fa-spinner fa-spin"></i>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <style>
+.mdbook-alerts {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  border-left: 0.25em solid var(--mdbook-alerts-color);
+}
+
+.mdbook-alerts > *:first-child {
+  margin-top: 0;
+}
+
+.mdbook-alerts > *:last-child {
+  margin-bottom: 0;
+}
+
+.mdbook-alerts-title {
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  line-height: 1;
+  color: var(--mdbook-alerts-color);
+  text-transform: capitalize;
+}
+
+.mdbook-alerts-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  background-color: currentColor;
+  -webkit-mask: no-repeat center / 100%;
+  mask: no-repeat center / 100%;
+  -webkit-mask-image: var(--mdbook-alerts-icon);
+  mask-image: var(--mdbook-alerts-icon);
+}
+
+.mdbook-alerts-note {
+  --mdbook-alerts-color: rgb(9, 105, 218);
+  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-tip {
+  --mdbook-alerts-color: rgb(26, 127, 55);
+  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-important {
+  --mdbook-alerts-color: rgb(130, 80, 223);
+  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-warning {
+  --mdbook-alerts-color: rgb(154, 103, 0);
+  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-caution {
+  --mdbook-alerts-color: rgb(207, 34, 46);
+  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
+}
+
+</style>
+<h1 id="milestone-handling"><a class="header" href="#milestone-handling">Milestone handling</a></h1>
+<p>How the viewer treats TEI milestone elements — self-closing elements
+that carry attributes but no text or children (<code>&lt;pb/&gt;</code>, <code>&lt;lb/&gt;</code>,
+<code>&lt;handShift/&gt;</code>, <code>&lt;milestone/&gt;</code>, …).</p>
+<p><strong>TL;DR.</strong> A milestone element itself always emits as an ordinary empty
+<code>&lt;tei-{name}&gt;…&lt;/tei-{name}&gt;</code> pair with only its own source attributes
+preserved as <code>data-*</code> — never <code>data-ms-*</code>. What is milestone-specific
+happens <em>around</em> it: (1) chunk <strong>routing</strong> — an <code>is_milestone</code> flag
+on the P5 element definition permits splitting on the element with a
+bare or single-segment split path, and the split rule places the milestone at the <strong>start</strong>
+of the chunk it opens; (2) render-time <strong>attribute propagation</strong> — a
+per-kind config surfaces a milestone's attributes as <code>data-ms-{kind}-{attr}</code>
+on the content that <em>follows</em> the milestone (never on any milestone
+itself), with optional <strong>carry-in</strong> across chunk boundaries; (3) optional
+<strong>value-variant injection</strong> — a per-node config that renders selected
+attribute values as a <code>&lt;datei-label&gt;</code> child inside the milestone.
+Milestones never wrap surrounding siblings.</p>
+<p><strong>Both (1) and (2) follow document order in the bound files.</strong> Routing
+applies to a split view; propagation and carry-in apply to every
+<code>file_based</code> view — split, container or with no chunking — seeded from
+the last occurrence before where the rendered text starts, in its file.
+A <code>file_driven</code> view paints declared windows instead, so milestone
+handling does not apply to it. See <a href="display-units.html"><code>display-units.md</code></a>.</p>
+<h2 id="invariant-milestones-never-carry-data-ms-"><a class="header" href="#invariant-milestones-never-carry-data-ms-">Invariant: milestones never carry <code>data-ms-*</code></a></h2>
+<p>One rule, invariant across every code path (render, configuration, the
+attribute lists the Configurator offers):</p>
+<blockquote>
+<p>A milestone element carries only its own source XML attributes as
+<code>data-{attr}</code>. It never carries <code>data-ms-*</code>, from its own kind or
+from any other kind, regardless of any propagation or carry-in
+configuration setting.</p>
+</blockquote>
+<p>The rationale is semantic: milestones are indicators / context carriers,
+not text phenomena. The phenomenon a milestone marks (a page turn, a
+hand shift, a column break) belongs to the <em>content</em> it governs, not
+to a sibling indicator. So the <code>data-ms-*</code> axis is always downstream:
+the milestone updates the active set; the following non-milestone
+content receives the stamps.</p>
+<p>Enforcement points:</p>
+<ul>
+<li>Render — the stamping walk in
+<code>areas/access/datei/store/src/viewer/milestone_stamp.rs</code>
+gates on <code>crate::tei::get_element_def(name).is_milestone</code> and stamps
+only when it is <code>false</code>.</li>
+<li>The attribute list the Configurator's variant picker reads —
+<code>areas/access/datei/store/src/ir/query.rs::list_attributes_for_element_in_view</code>
+returns only the element's own observed attributes when the target
+is a milestone (same <code>is_milestone</code> gate), never <code>ms-*</code> options.</li>
+<li>Carry-in element re-emission —
+<code>areas/access/datei/store/src/viewer/milestone_stamp.rs::carry_in_element_events</code>
+emits the carried-in milestone with its own raw attributes as
+<code>data-{attr}</code> (it <em>is</em> a milestone; the shape stays the same as any
+other occurrence of that kind).</li>
+</ul>
+<p>Tested by <code>areas/access/datei/server/tests/renderer/milestone_propagation.rs::milestone_elements_receive_no_propagation</code>
+and <code>areas/access/datei/store-build/tests/milestone_elements_tab_surfacing.rs::ms_options_not_offered_on_milestone_elements</code>.</p>
+<h2 id="1-what-counts-as-a-milestone"><a class="header" href="#1-what-counts-as-a-milestone">1. What counts as a milestone</a></h2>
+<p>There are two related concepts. Do not confuse them.</p>
+<h3 id="1a-the-p5-registry-flag"><a class="header" href="#1a-the-p5-registry-flag">1a. The P5 registry flag</a></h3>
+<p><code>TeiElementDef.is_milestone</code> in
+<code>areas/access/datei/core/src/tei/elements.rs</code> is set on
+every TEI P5 element that is defined as an empty milestone in the
+Guidelines. The doc-comment on the field is authoritative:</p>
+<blockquote>
+<p>Whether this is a milestone element (pb, lb, cb, milestone, fw)</p>
+</blockquote>
+<p>Grepping <code>is_milestone: true</code> yields <strong>30 entries</strong>, notably:</p>
+<p><code>pb</code>, <code>lb</code>, <code>cb</code>, <code>gb</code>, <code>milestone</code>, <code>fw</code>, <code>pause</code>, <code>shift</code>,
+<code>handShift</code>, <code>anchor</code>, <code>ptr</code>, <code>gap</code>, <code>space</code>, <code>caesura</code>, <code>index</code>,
+<code>media</code>, <code>graphic</code>, <code>catRef</code>, <code>move</code>, <code>witStart</code>, <code>witEnd</code>,
+<code>lacunaStart</code>, <code>lacunaEnd</code>, <code>damageSpan</code>, <code>substJoin</code>, <code>addSpan</code>,
+<code>delSpan</code>, <code>link</code>, <code>join</code>, <code>alt</code>.</p>
+<p>This flag is read by:</p>
+<ul>
+<li><code>areas/access/datei/store/src/ir/query.rs::list_milestone_elements_in_view</code>
+— filters a view's element names to milestones; the Configurator lists
+a view's kinds with it.</li>
+<li><code>areas/access/datei/store/src/ir/query.rs::list_milestone_elements_in_file</code>
+— the milestone element names of one file, as it spells them; read by
+the milestone stamping of a rendered file and by the milestone lookup of
+table and file-driven cells.</li>
+<li><code>areas/access/datei/store/src/viewer/milestone_stamp.rs</code>
+<code>FilePlans::stamp</code> — stamps <code>data-ms-*</code> onto non-milestone elements only.</li>
+<li>Split routing (<code>areas/access/datei/store/src/ir/route.rs</code>) — a bare
+<code>split_element</code> or a single-segment <code>split_path</code> is a milestone-style
+split at every match; a multi-segment <code>split_path</code> is a structural
+split. The Configurator's split-config validation requires a
+multi-segment path for a non-milestone split element.</li>
+</ul>
+<h2 id="2-html-dom-emission--milestones-are-ordinary-empty-elements"><a class="header" href="#2-html-dom-emission--milestones-are-ordinary-empty-elements">2. HTML DOM emission — milestones are ordinary empty elements</a></h2>
+<p>The renderer emits every TEI element identically. The milestone's own
+<code>&lt;tei-{name}&gt;</code> open/close pair is produced by the same event stream as
+any other element; a milestone-specific pass then runs <em>around</em> those
+events to stamp propagated attributes on the surrounding non-milestone
+content (see §6).</p>
+<h3 id="event-pipeline"><a class="header" href="#event-pipeline">Event pipeline</a></h3>
+<ol>
+<li><code>render_unit_range</code> (<code>areas/access/datei/store/src/viewer/render.rs</code>) loads the unit's
+nodes in document order from SQLite. <strong>XML is never re-read at render
+time</strong> (enforced by <code>areas/access/datei/store/tests/ir_no_xml_at_render.rs</code>).</li>
+<li><code>emit_events</code> in the same file seeds its stack with the reopened chain,
+then walks the node list, which holds only the nodes present in the range
+(<code>ir::presence</code>, <code>areas/access/datei/store/src/ir/presence.rs</code>). A <code>keep_only_*</code>
+slot passes the set of elements it keeps: an element outside it is skipped with
+its subtree, after its leading <code>Space</code>, and its attributes are not read. For every present
+<code>NodeKind::Element</code> it emits <code>RenderEvent::Open { name, namespace, xml_id, durable_id, attrs }</code> followed later by a matching
+<code>RenderEvent::Close</code>.
+Text nodes emit <code>RenderEvent::Text</code>. Nothing on this path
+inspects <code>is_milestone</code> — the emission of the milestone element
+itself is uniform.</li>
+<li>Because load stores <code>&lt;handShift/&gt;</code> as a single element node with
+<code>subtree_end == doc_order</code> (no children), the walk emits <code>Open</code>
+immediately followed by <code>Close</code> — the stack push is popped by the
+next <code>while top.subtree_end &lt; n.doc_order</code> iteration.</li>
+<li><code>stamp_and_carry_in</code> (<code>areas/access/datei/store/src/viewer/milestone_stamp.rs</code>) mutates
+the event vec in place — appending <code>data-ms-*</code> pairs to the <code>attrs</code>
+of every non-milestone <code>Open</code> following a propagating milestone,
+and (when carry-in is enabled) prepending a synthetic milestone
+<code>Open</code>/<code>Close</code> pair at the chunk body. See §6.</li>
+<li><code>render_events_to_html_dedup</code> (<code>areas/access/datei/core/src/processing/dom_generator_ir.rs</code>)
+serialises each event verbatim (including any <code>data-ms-*</code> pairs the
+stamp pass added).</li>
+</ol>
+<h3 id="concrete-output-for-handshift-newh2"><a class="header" href="#concrete-output-for-handshift-newh2">Concrete output for <code>&lt;handShift new="#h2"/&gt;</code></a></h3>
+<pre><code class="language-html">&lt;tei-handshift data-new="#h2"&gt;&lt;/tei-handshift&gt;
+</code></pre>
+<ul>
+<li>Prefix <code>tei-</code> comes from <code>tag_prefix()</code> for the TEI default
+namespace.
+Foreign-namespace elements would use <code>tei-x-</code>.</li>
+<li>Tag name is lowercased on both <code>Open</code> and <code>Close</code>.</li>
+<li>Each attribute is emitted as <code>data-{name}</code> — <code>attr_name_to_data</code>
+lowercases and replaces <code>:</code> with <code>-</code> (so <code>xml:lang</code> →
+<code>data-xml-lang</code>). Values are HTML-attribute-escaped.</li>
+<li><code>xml:id</code> is projected from the dedicated <code>nodes.xml_id</code> column as
+<code>data-xml-id="…"</code>.</li>
+<li>Marker classes from <code>node_marker_classes</code> become a <code>class="…"</code>
+attribute; the reserved prefixes <code>datei-behaviour-*</code> and <code>datei-level-*</code>
+are projected to <code>data-behaviour</code> / <code>data-pb-level</code> instead (see
+"Marker classes" in <a href="architecture.html"><code>architecture.md</code></a>).</li>
+</ul>
+<h3 id="it-is-not-an-html-void-element"><a class="header" href="#it-is-not-an-html-void-element">It is NOT an HTML void element</a></h3>
+<p>Milestones are always emitted as a paired <code>&lt;tei-x&gt;&lt;/tei-x&gt;</code>, never as
+a self-closing HTML tag. This matters for anyone consuming the
+rendered DOM: the closing tag is always present. See the empty-element
+test in <code>areas/access/datei/core/src/processing/dom_generator_ir.rs</code>
+which produces <code>&lt;tei-p data-xml-lang="de"&gt;&lt;/tei-p&gt;</code> for an empty
+<code>&lt;p&gt;</code>.</p>
+<h3 id="the-milestone-does-not-wrap-surrounding-content"><a class="header" href="#the-milestone-does-not-wrap-surrounding-content">The milestone does NOT wrap surrounding content</a></h3>
+<p>A milestone that sits inline among text runs remains a <strong>sibling</strong> of
+the surrounding text and other elements. The renderer never uses a
+milestone as an implicit range boundary that captures neighbours into
+a wrapper. Sibling order in the source XML is preserved in the DOM
+one-to-one.</p>
+<h2 id="3-chunking--splitting-on-milestones"><a class="header" href="#3-chunking--splitting-on-milestones">3. Chunking / splitting on milestones</a></h2>
+<p>Owned by <code>ir::route</code> (<code>areas/access/datei/store/src/ir/route.rs</code>, and its
+writer in <code>areas/access/datei/store-build/src/ir/route.rs</code>). Splitting is the
+<code>split</code> chunking's rule, per file. A <code>container</code> view's chunks are
+matched nodes, which a milestone cannot be the container of — it has no
+content — so there a milestone only propagates; a view with no chunking
+is not split at all.</p>
+<p><code>split_rule_from_granularity</code> resolves a <code>GranularityConfig</code> into a
+<code>SplitRule</code>:</p>
+<ul>
+<li><code>PerElement</code> with a <strong>multi-segment <code>split_path</code></strong> → <code>SplitRule::PerElementStructural { path }</code></li>
+<li><code>PerElement</code> with a <strong>bare element / single-segment path</strong> → <code>SplitRule::PerElementMilestone { element_name, attributes }</code></li>
+</ul>
+<p>Both boundary-based rules tile the file through the same helper
+(<code>tile_from_boundaries</code>). Each rule collects its boundaries in document
+order — milestones by name (<code>milestones_in_file</code>) or structural nodes
+matching the containment path (<code>structural_boundaries_by_path</code>, which
+selects nodes matching the path's last segment whose ancestor chain
+matches the preceding segments), both optionally filtered by attribute
+predicates that reuse the Page-Setup slot-picker machinery — as a list
+of <code>(id, doc_order)</code> at each element's <strong>opening</strong> position. Given
+boundaries <code>b₀ … bₙ</code>:</p>
+<ul>
+<li><strong>Middle chunks.</strong> For each <code>bᵢ</code>, the chunk root is <code>bᵢ</code>, ending at
+<code>bᵢ₊₁.doc_order - 1</code>. Content between one boundary element's close and
+the next's open therefore stays with the earlier chunk.</li>
+<li><strong>Final chunk.</strong> Last boundary → file root's <code>subtree_end</code>, so
+trailing siblings of the boundaries' container (e.g. <code>&lt;back&gt;</code> after
+<code>&lt;/body&gt;</code>) ride in the last chunk.</li>
+<li><strong>Pre-boundary content.</strong> Content before <code>b₀</code> merges into the first
+chunk by default (the first chunk is rooted at the file root and runs
+to just before <code>b₁</code>). Setting
+<code>granularity.preamble_as_separate_chunk</code> (a view configuration key)
+instead gives it a chunk of its own (<code>[file_root .. b₀ - 1]</code>). Either
+way the content is kept, never dropped.</li>
+</ul>
+<p>With no boundaries, the whole file is one chunk.</p>
+<p>Two consequences:</p>
+<ul>
+<li>
+<p><strong>The milestone element leads the chunk it opens</strong> — it is the
+first thing rendered in that chunk, not the last thing rendered in
+the previous chunk. <code>&lt;pb n="42"/&gt;</code> is the ROOT of chunk <code>n+1</code>.</p>
+</li>
+<li>
+<p><strong>Each chunk is the source tree reconstructed over its range.</strong>
+Because chunk roots are typically deep in the tree,
+<code>render::render_unit_range</code> (<code>areas/access/datei/store/src/viewer/render.rs</code>) seeds its walk
+with the chain of elements still open at the chunk's start (the
+<em>reopened chain</em>, from the slot's picker root down) and then:</p>
+<ul>
+<li>closes every element — reopened or not — where the source closes it
+(at its <code>subtree_end</code>), continuing at the parent's level after it;</li>
+<li>closes the elements still open at the chunk's end;</li>
+<li>emits an element only where it is <strong>present</strong>: a <em>leaf</em> of its
+subtree (a text run or an empty element, <code>subtree_end = doc_order</code>)
+lies in the chunk's range (<code>ir::presence</code>, <code>areas/access/datei/store/src/ir/presence.rs</code>).</li>
+</ul>
+<p>So the source structure is cut at the milestone and nothing else: in
+<code>&lt;head&gt;&lt;pb n="2"/&gt;Poem B&lt;/head&gt;&lt;p&gt;…&lt;/p&gt;</code> the chunk opened by the <code>pb</code>
+holds <code>head(pb, "Poem B")</code> with the <code>p</code> as its sibling, and the
+previous chunk holds no part of that <code>head</code>. An element that straddles
+a cut (its content on both sides) appears in every chunk it has a leaf
+in, each holding its own part. A chunk with no leaf in its range
+renders empty. This is <strong>DOM equivalence</strong> (<a href="architecture.html"><code>architecture.md</code></a>):
+the parent chain between the slot's picker root and the chunk root
+(e.g. <code>&lt;tei-text&gt;&lt;tei-body&gt;…</code> for the default <code>text</code> picker) is present
+in every chunk, and every element sits under its source parent.
+Sibling counters (the value-variant <code>Counter</code>) count
+the elements emitted in the unit.</p>
+</li>
+<li>
+<p><strong>Placement follows presence.</strong> <code>?at=</code> and a table's <code>unit_link</code>
+resolve a node to the first chunk (in display order) it is present in
+(<a href="display-units.html"><code>display-units.md</code></a>, "Routing").</p>
+</li>
+</ul>
+<p>The attribute-filter form (<code>PerElementMilestone.attributes</code>) lets you
+split only at milestones matching an attribute predicate — e.g. only
+at <code>&lt;pb type="page"&gt;</code> while ignoring <code>&lt;pb type="col"&gt;</code>.</p>
+<h2 id="4-displaying-attribute-values"><a class="header" href="#4-displaying-attribute-values">4. Displaying attribute values</a></h2>
+<p>Two independent mechanisms. They both address "surface the value of
+a milestone attribute somewhere visible", but they do it in different
+places.</p>
+<h3 id="4a-chunk-labels-navigation-level"><a class="header" href="#4a-chunk-labels-navigation-level">4a. Chunk labels (navigation-level)</a></h3>
+<p>A <code>LabelGenerator</code> is stored on the view (or its display unit) and
+evaluated at chunk enumeration time; the produced string is the
+human-readable chunk title in the chunk navigation (e.g. "Page 42").</p>
+<p><code>LabelGenerator</code> parts are defined in
+<code>areas/access/datei/core/src/config/mod.rs</code> (<code>Text</code>,
+<code>AttributeRef { target, attribute, mode, regex }</code>, <code>ElementText</code>,
+<code>Counter</code>). An <code>AttributeRef</code> on the split element's <code>@n</code> yields the
+label. A part's target is the in-scope element, an element in the unit by
+occurrence, or an enclosing element (<code>ancestor</code>, read from the node the
+unit opens at — <a href="chunks-two-layer.html"><code>chunks-two-layer.md</code></a>).</p>
+<p>An <code>ElementText</code> part (and an <code>ElementText</code> sort key) reads the element's
+text with whitespace collapsed and trimmed. When the view has whitespace
+rules (<code>whitespace.rules</code>, <a href="viewer.html"><code>viewer.md</code></a>), the element's subtree
+runs through the same <code>apply_whitespace_rules</code> pass as the reading text
+first, so a label is spaced exactly as the reading text is.</p>
+<p>This is <strong>not</strong> a DOM injection — it labels the chunk in the UI, not
+inside the rendered HTML.</p>
+<h3 id="4b-value-variant-injection-dom-level"><a class="header" href="#4b-value-variant-injection-dom-level">4b. Value-variant injection (DOM-level)</a></h3>
+<p>Configured per-node as rows on the view spec (<code>value_variants</code> in
+<code>areas/access/datei/store/src/ir/view_spec.rs</code>). Each variant
+carries its own <code>LabelGenerator</code>.</p>
+<p>Injection applies to any matched element, not only milestones — a
+<code>&lt;persName&gt;</code> variant injects into <code>&lt;persName&gt;</code> just as a <code>&lt;pb&gt;</code> variant
+injects into <code>&lt;pb&gt;</code>. The value source is the element's own attributes,
+a literal string, or a counter; injecting one element's text into
+another has no data source at render time and is not offered by the
+Configurator's injection editor (it remains available for chunk-label generation).</p>
+<p>Each <code>LabelGenerator</code> carries an <code>inject_at</code> (<code>start</code> | <code>end</code>, default
+<code>start</code>). Emission path —
+<code>render::render_unit_range</code> (<code>areas/access/datei/store/src/viewer/render.rs</code>)
+walks nodes with an extra per-chunk counter map. On each <code>Open</code>, it
+picks the highest-<code>order_idx</code> matching variant and emits a
+<code>RenderEvent::LabelInsert { text }</code> <strong>immediately after</strong> the <code>Open</code>
+(<code>inject_at = start</code>) or <strong>immediately before</strong> the matching <code>Close</code>
+(<code>inject_at = end</code>). The element's own content is left untouched.</p>
+<p>The DOM emitter
+serialises <code>LabelInsert</code> as:</p>
+<pre><code class="language-html">&lt;datei-label class="datei-label"&gt;42&lt;/datei-label&gt;
+</code></pre>
+<p>So <code>&lt;pb n="42"/&gt;</code> with a value-variant that references <code>@n</code> renders
+as:</p>
+<pre><code class="language-html">&lt;tei-pb data-n="42"&gt;&lt;datei-label class="datei-label"&gt;42&lt;/datei-label&gt;&lt;/tei-pb&gt;
+</code></pre>
+<p>The injected text is a <strong>child</strong> of the milestone element. The
+milestone is not wrapping surrounding content — it is gaining a
+child. CSS can key against <code>tei-pb</code>, <code>tei-pb[data-n]</code>, or
+<code>tei-pb &gt; datei-label</code>.</p>
+<h2 id="5-worked-example"><a class="header" href="#5-worked-example">5. Worked example</a></h2>
+<p>Source:</p>
+<pre><code class="language-xml">&lt;p&gt;Hello &lt;handShift new="#h2"/&gt; world &lt;pb n="42"/&gt; end&lt;/p&gt;
+</code></pre>
+<h3 id="without-value-variants-no-split"><a class="header" href="#without-value-variants-no-split">Without value variants, no split</a></h3>
+<pre><code class="language-html">&lt;tei-p&gt;Hello &lt;tei-handshift data-new="#h2"&gt;&lt;/tei-handshift&gt; world &lt;tei-pb data-n="42"&gt;&lt;/tei-pb&gt; end&lt;/tei-p&gt;
+</code></pre>
+<p>Both milestones sit inline as empty custom elements next to the
+surrounding text. Sibling order is preserved.</p>
+<h3 id="with-a-milestone-split-on-pb"><a class="header" href="#with-a-milestone-split-on-pb">With a milestone split on <code>&lt;pb&gt;</code></a></h3>
+<p>The paragraph is torn between two chunks. <code>&lt;pb n="42"/&gt;</code> becomes the
+<strong>root</strong> of chunk N+1. Both chunks hold the elements open at the cut so
+the DOM stays intact ("DOM equivalence" in <a href="architecture.html"><code>architecture.md</code></a>):</p>
+<p>Chunk N (ends before the <code>&lt;pb&gt;</code>):</p>
+<pre><code class="language-html">&lt;tei-tei&gt;&lt;tei-text&gt;&lt;tei-body&gt;…&lt;tei-p&gt;Hello &lt;tei-handshift data-new="#h2"&gt;&lt;/tei-handshift&gt; world &lt;/tei-p&gt;…&lt;/tei-body&gt;&lt;/tei-text&gt;&lt;/tei-tei&gt;
+</code></pre>
+<p>Chunk N+1 (starts at the <code>&lt;pb&gt;</code>):</p>
+<pre><code class="language-html">&lt;tei-tei&gt;&lt;tei-text&gt;&lt;tei-body&gt;…&lt;tei-p&gt;&lt;tei-pb data-n="42"&gt;&lt;/tei-pb&gt; end&lt;/tei-p&gt;…&lt;/tei-body&gt;&lt;/tei-text&gt;&lt;/tei-tei&gt;
+</code></pre>
+<h3 id="with-value-variants-matching-both-milestones"><a class="header" href="#with-value-variants-matching-both-milestones">With value variants matching both milestones</a></h3>
+<p><code>&lt;pb&gt;</code> matches a variant of <code>Text("Page ") + AttributeRef(@n) + Counter</code>;
+<code>&lt;handShift&gt;</code> matches a variant of <code>AttributeRef(@new)</code>:</p>
+<pre><code class="language-html">&lt;tei-p&gt;Hello &lt;tei-handshift data-new="#h2"&gt;&lt;datei-label class="datei-label"&gt;#h2&lt;/datei-label&gt;&lt;/tei-handshift&gt; world &lt;tei-pb data-n="42"&gt;&lt;datei-label class="datei-label"&gt;Page 421&lt;/datei-label&gt;&lt;/tei-pb&gt; end&lt;/tei-p&gt;
+</code></pre>
+<p>(<code>421</code> = <code>n="42"</code> + counter value <code>1</code> because <code>&lt;pb&gt;</code> is the first
+<code>pb</code> in the chunk.)</p>
+<h2 id="6-attribute-propagation-data-ms--and-carry-in"><a class="header" href="#6-attribute-propagation-data-ms--and-carry-in">6. Attribute propagation (<code>data-ms-*</code>) and carry-in</a></h2>
+<p>Configurable per milestone kind (in the Configurator, dsp-incubator).
+Stored in the view-config <code>milestone_prop.{kind}.{mode|attrs|carry_in}</code>
+key family
+(<code>areas/access/datei/store/src/ir/view_config.rs</code>). Applied at
+render time by the stamping pass in
+<code>areas/access/datei/store/src/viewer/milestone_stamp.rs</code>.</p>
+<h3 id="kinds"><a class="header" href="#kinds">Kinds</a></h3>
+<p>A propagation <em>kind</em> is:</p>
+<ul>
+<li>The lowercase element name for a bare milestone element (<code>pb</code>, <code>cb</code>,
+<code>handshift</code>, …).</li>
+<li><code>milestone-{unit}</code> for the generic <code>&lt;milestone&gt;</code> element, one kind
+per <code>@unit</code> value (<code>milestone-chapter</code>, <code>milestone-verse</code>, …).
+Missing <code>@unit</code> folds to the bare kind <code>milestone</code>. The <code>{unit}</code>
+segment is normalised to <code>[a-z0-9-]</code> via
+<code>tei::normalise_milestone_unit_token</code> (<code>areas/access/datei/core/src/tei/milestone_presets.rs</code>)
+so any source-provided string produces a <code>validate_element_name</code>-safe
+token.</li>
+</ul>
+<h3 id="config-surface"><a class="header" href="#config-surface">Config surface</a></h3>
+<p>Each kind has three fields (all optional, all view-scoped):</p>
+<ul>
+<li><code>mode</code>: <code>none</code> (default), <code>some</code>, or <code>all</code>.
+<ul>
+<li><code>none</code> — nothing propagates for this kind.</li>
+<li><code>all</code> — every source attribute of every occurrence propagates.</li>
+<li><code>some</code> — only the attributes listed in <code>attrs</code> propagate.</li>
+</ul>
+</li>
+<li><code>attrs</code>: <code>Vec&lt;String&gt;</code> of raw source attribute names (<code>n</code>, <code>facs</code>,
+<code>xml:id</code>, …). Ignored unless <code>mode == some</code>.</li>
+<li><code>carry_in</code>: <code>bool</code>. When true, the last upstream occurrence of this
+kind (before the chunk boundary) is <em>also</em> re-emitted as an
+element at the top of the chunk body — additive to any in-chunk
+occurrences (see §4a below for the <code>Open</code>/<code>Close</code> synthesis).</li>
+</ul>
+<p>Default: <strong>every kind opts in explicitly</strong>. The configuration chooses which
+kinds propagate; there are no baked-in "always on"
+kinds.</p>
+<h3 id="what-gets-stamped-where"><a class="header" href="#what-gets-stamped-where">What gets stamped, where</a></h3>
+<p>For every propagating kind <code>k</code>, the pass walks
+the unit's event stream, chain opens first, and, for every
+non-milestone <code>Open</code>, appends one pair per active attribute:</p>
+<pre><code class="language-text">attrs.push((format!("ms-{k}-{lower_attr}"), value));
+</code></pre>
+<p><code>lower_attr</code> follows the emitter's own normalisation
+(<code>attr_name_to_data</code> in <code>dom_generator_ir.rs</code>): lowercase, <code>:</code> → <code>-</code>.
+So <code>xml:id</code> becomes <code>xml-id</code>; <code>handShift</code> becomes <code>handshift</code>.
+Values are HTML-escaped by the emitter.</p>
+<p>The pass <strong>never stamps <code>data-ms-*</code> on a milestone <code>Open</code></strong> — the
+invariant at the top of this doc. A milestone occurrence still
+updates the kind's active set, which takes effect on the <em>next</em>
+non-milestone element.</p>
+<h3 id="carry-in-across-chunks"><a class="header" href="#carry-in-across-chunks">Carry-in (across chunks)</a></h3>
+<p>When a chunk starts mid-document, the pass looks up the last
+occurrence of each propagating kind in the chunk's file whose
+<code>doc_order &lt; chunk_start</code> and seeds the "active set" from it. A
+container chunk starts at its matched node, so a <code>&lt;pb&gt;</code> between two
+chapters carries into the next. In a view with no chunking, the start
+is the rendered node itself. Every reopened ancestor <code>Open</code>
+(the ancestor chain) and every body event before the first in-chunk
+occurrence therefore carries the upstream kind's <code>data-ms-*</code>.</p>
+<h3 id="in-table-and-band-cells"><a class="header" href="#in-table-and-band-cells">In table and band cells</a></h3>
+<p>A <code>node</code> value part — in a DaTEI table cell or a driven band cell —
+paints its matched element's subtree through the same pass, seeded
+strictly before the matched node, in its file: a verse carries the page
+it starts on, and a <code>&lt;pb&gt;</code> inside the verse replaces it for what
+follows. Each file's plan is kept for the whole cell render and every
+painted node seeds by binary search on <code>doc_order</code>
+(<code>milestone_stamp::NodeStamper</code>), reading only what the render asks
+about (below). The same split-axis suppression applies.</p>
+<p>With <code>carry_in == true</code>, a table narrowed to the current chunk also
+matches each carried-in occurrence — the last one of the kind strictly
+before the chunk, which a text slot re-emits at the chunk's top. It is
+a candidate like any node of the chunk, placed before all of them, so a
+<code>pb</code> row fires first for the page the chunk opens on, and the row's
+filter and condition still decide. A table that ignores chunk
+boundaries sees that occurrence anyway, so nothing is carried into it.</p>
+<p>A cell can also <em>print</em> where its node sits: the <code>milestone</code> value part
+emits one attribute of the last occurrence of one kind strictly before
+the matched node (<code>{"type":"milestone","kind":"pb","attribute":"n"}</code> —
+the page a verse starts on), and <code>milestone("pb", "n")</code> reads the same
+in a row or cell condition. Nothing, or <code>""</code>, when no occurrence
+precedes the node. This reads every source attribute, whatever the configuration
+propagates, and a page turn inside the node does not change it —
+that is the stamping's business. Both arguments of <code>milestone(…)</code> are
+quoted literals, so the kinds a table looks up are known before it
+renders (<code>milestone_stamp::MilestoneLookup</code>), which reads through the
+same covered range as the stamping (see "What a render reads").</p>
+<h3 id="what-a-render-reads"><a class="header" href="#what-a-render-reads">What a render reads</a></h3>
+<p>A render reads the occurrences around the positions it renders. Per
+file it holds a <strong>covered range</strong> of <code>doc_order</code>, half-open
+<code>[lo, hi)</code>, and per kind:</p>
+<ul>
+<li>the <strong>seed</strong>, the last occurrence strictly before <code>lo</code>;</li>
+<li>the <strong>rows</strong>, every occurrence inside <code>[lo, hi)</code>, in document order.</li>
+</ul>
+<p>Each request names a start and an end. A chunk text slot requests its
+rendered span. A painted node requests its span, from its <code>doc_order</code>
+to its <code>subtree_end</code> (to the unit's end when the paint is clipped). A
+carry-in requests its start alone. A <code>milestone</code> lookup at a position
+<code>x</code> requests <code>[x, x)</code>: the seed before <code>x</code> and the rows below it.
+A table covers the span of each scope range, and a driven window the
+spans of its cell nodes, before the first is painted. A cover is
+recorded per file as the hull of its spans and read at the file's first
+use, so a file nothing is rendered from costs nothing.
+A request below <code>lo</code> reads the occurrences down
+to its start and re-reads the seed before it, which replaces the old seed. A
+request past <code>hi</code> reads the occurrences up to its end. A request
+inside the range reads nothing. Each read's bounds are disjoint from
+the rows already held, so its rows are placed in front of or after them
+as read. The occurrence-by-node map that stamping uses holds exactly
+the rows. The lookup keeps its own range per file, holding the source
+attributes of each looked-up kind's occurrences.</p>
+<p>Each read is a seek on <code>idx_nodes_source_element_doc_order</code>. The
+exception is the generic <code>&lt;milestone&gt;</code> seed, which takes the last
+occurrence of each <code>@unit</code> and reads every earlier <code>&lt;milestone&gt;</code> of the
+file.</p>
+<p>There is one range per file, so it grows to the <strong>hull</strong> of the
+render's requests. Two requests far apart in one file read everything
+between them. A whole-file table, a carried ancestor far above the
+unit, or a painted container that spans a chapter therefore costs
+about what reading the whole file costs, never more than one seed read
+per downward growth on top of that.</p>
+<p>Kinds are resolved once per file, from the file's milestone element
+names, the split axis and the view's <code>milestone_prop.*</code> configuration.
+A kind with nothing in the current range stays in the plan, since it
+may have occurrences outside it. <code>&lt;milestone&gt;</code> unit kinds are added as
+reads return their units. Carry-in elements are emitted in the order
+of the file's element names, byte order, with the <code>&lt;milestone&gt;</code> unit
+kinds sorted at its place.</p>
+<h3 id="carry-in-element-re-emission-at-chunk-top"><a class="header" href="#carry-in-element-re-emission-at-chunk-top">Carry-in element (re-emission at chunk top)</a></h3>
+<p>Separate from the <code>data-ms-*</code> seeding, when <code>carry_in == true</code> the
+pass synthesises a fresh milestone <code>Open</code>/<code>Close</code> pair from the same
+upstream occurrence and splices it after the reopened ancestor chain
+— so the chunk visibly shows <em>which</em> page (or column, or hand) is
+active at its top. The synthesised element carries only its own
+source attributes as <code>data-{attr}</code> (never <code>data-ms-*</code> — it is itself
+a milestone).</p>
+<h3 id="split-axis-suppression"><a class="header" href="#split-axis-suppression">Split-axis suppression</a></h3>
+<p>If the file is split at kind <code>k</code>, propagation for <code>k</code> is redundant
+(every chunk is already scoped to a single <code>k</code>-value). The pass
+detects this via <code>resolve_granularity</code> and skips <code>k</code> entirely for
+that file. Other kinds propagate normally.</p>
+<h3 id="determinism"><a class="header" href="#determinism">Determinism</a></h3>
+<p>The render is byte-deterministic. Propagation preserves this by using
+<code>BTreeMap</code> for the active-set (kinds are stamped in sorted order)
+and by grouping <code>&lt;milestone&gt;</code> per-unit kinds through a <code>BTreeMap</code>
+before resolving carry-in.</p>
+<h2 id="7-edge-cases-and-gotchas"><a class="header" href="#7-edge-cases-and-gotchas">7. Edge cases and gotchas</a></h2>
+<ul>
+<li><strong>Never HTML-void.</strong> A milestone always renders as a paired
+<code>&lt;tei-x&gt;&lt;/tei-x&gt;</code>. Do not assume self-closing when consuming the
+DOM.</li>
+<li><strong>Milestone attrs → <code>data-*</code>, standard rules.</strong> <code>@rend</code> →
+<code>data-rend</code>, <code>xml:lang</code> → <code>data-xml-lang</code>, and <code>xml:id</code> is
+projected from the dedicated <code>nodes.xml_id</code> column as
+<code>data-xml-id</code>.</li>
+<li><strong>Only <code>is_milestone: true</code> names may split on a bare or
+single-segment path.</strong> The Configurator's validation rejects the
+configuration otherwise; the routing reads any bare element as a
+milestone-style split. So splitting at <code>&lt;div&gt;</code> requires a multi-segment
+<code>split_path</code>; splitting at <code>&lt;pb&gt;</code> or <code>&lt;handShift&gt;</code> does not.</li>
+<li><strong>Attribute-filtered milestone splits.</strong> <code>PerElementMilestone</code>
+carries an optional <code>attributes</code> predicate list (reused from
+Page-Setup slot picking) — split only at milestones matching the
+predicate.</li>
+<li><strong><code>preamble_as_separate_chunk</code>.</strong> Content before the first boundary
+merges into the first chunk by default;
+<code>granularity.preamble_as_separate_chunk</code> gives it a chunk of its own
+instead. Never dropped either way.</li>
+<li><strong>Value-variant injection is additive.</strong> The <code>&lt;datei-label&gt;</code> child
+is inserted <strong>after</strong> the <code>Open</code> event, so the milestone still
+carries its original <code>data-*</code> attributes. Two independent selectors
+work: <code>tei-pb[data-n="42"]</code> (attribute-based) or
+<code>tei-pb &gt; datei-label</code> (child-based).</li>
+<li><strong>Marker classes are orthogonal to milestone status.</strong> If a
+milestone's ODD element-spec references attributes for
+cascade-preservation, <code>datei-no-*</code> classes are stamped on the
+milestone node exactly the same way as on any other element (see
+"Marker classes" in <a href="architecture.html"><code>architecture.md</code></a>).</li>
+<li><strong>CSS handles.</strong> Milestones are styled purely via CSS — no
+behaviour-driven HTML rewrite ("The render contract" in
+<a href="viewer.html"><code>viewer.md</code></a>). Useful selectors:
+<code>tei-pb</code>, <code>tei-pb[data-n]</code>, <code>tei-pb[data-n="42"]</code>,
+<code>tei-handshift[data-new]</code>, <code>tei-pb &gt; datei-label</code>.</li>
+<li><strong>Foreign namespaces.</strong> A milestone element in a non-TEI namespace
+would render as <code>&lt;tei-x-{name} data-ns="…"&gt;…&lt;/tei-x-{name}&gt;</code> — no
+TEI P5 milestone is in a foreign namespace by construction.</li>
+<li><strong>Propagation never touches milestone elements.</strong> The <code>data-ms-*</code>
+axis appears only on non-milestone content following a milestone;
+the milestone itself carries only its own source attributes. See
+the invariant at the top of this doc.</li>
+<li><strong>Split-kind propagation is suppressed.</strong> A file split at <code>&lt;pb&gt;</code> will
+never carry <code>data-ms-pb-*</code> on any element in that file — each chunk
+is already scoped to a single <code>&lt;pb&gt;</code> value, so the axis is
+redundant. Configure it as usual; the render pass detects the
+redundancy.</li>
+<li><strong><code>data-ms-milestone-{unit}-{attr}</code>.</strong> The generic <code>&lt;milestone&gt;</code>
+element propagates per <code>@unit</code>. Two occurrences with different
+<code>@unit</code>s carry independent axes on the same following content.
+Empty/missing <code>@unit</code> folds to the bare kind <code>milestone</code>.</li>
+</ul>
+<h2 id="summary"><a class="header" href="#summary">Summary</a></h2>
+<p>Milestones are handled by:</p>
+<ol>
+<li><strong>A P5 flag</strong> (<code>is_milestone</code>) that gates a chunk-routing shortcut
+(split on a bare or single-segment path).</li>
+<li><strong>A routing rule</strong> (<code>SplitRule::PerElementMilestone</code>) that places
+the milestone at the START of the chunk it opens; the chunk is the
+source tree reconstructed over its range.</li>
+<li><strong>The renderer's uniform empty-element emission</strong> —
+<code>&lt;tei-{name} data-…&gt;&lt;/tei-{name}&gt;</code>, no wrapping, no self-closing.</li>
+<li><strong>A render-time propagation pass</strong>
+(<code>viewer::milestone_stamp</code>, <code>areas/access/datei/store/src/viewer/milestone_stamp.rs</code>)
+that stamps <code>data-ms-{kind}-{attr}</code> on the content <em>following</em> each
+propagating milestone kind (never on milestone elements themselves),
+with optional carry-in across chunk boundaries and optional
+re-emission of the carried-in milestone at chunk top. Configured
+per kind (<code>milestone_prop.*</code>); opt-in per kind, defaults to none.</li>
+<li><strong>An optional value-variant</strong> that injects a <code>&lt;datei-label&gt;</code>
+child carrying an attribute-derived label.</li>
+</ol>
+<p>The one invariant across all five: a milestone element's own emission
+is always its own source attributes as <code>data-{attr}</code>, and only those —
+never <code>data-ms-*</code>.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../datei/chunks-two-layer.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../datei/viewer.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../datei/chunks-two-layer.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../datei/viewer.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../mermaid.min.js"></script>
+        <script src="../mermaid-init.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

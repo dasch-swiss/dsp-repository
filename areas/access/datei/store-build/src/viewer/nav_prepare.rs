@@ -22,6 +22,7 @@ use std::sync::Arc;
 
 use rusqlite::Connection;
 
+use crate::ir::cancel::Cancel;
 use crate::ir::db::published_views_in_conn;
 use crate::ir::dt_tables::{self, DtTableDef};
 use crate::ir::lifecycle::IrDbLifecycle;
@@ -48,6 +49,12 @@ pub struct PrepareReport {
 /// Replace the prepared navigation with one prepared from the current inputs, in one transaction:
 /// a failure keeps the previous one.
 pub fn prepare(db: &mut IrDb) -> Result<PrepareReport, IrError> {
+    prepare_with(db, Cancel::NEVER)
+}
+
+/// [`prepare`], asking `cancel` before each table and each unit of a table prepared per unit; a
+/// cancel is [`IrError::BuildCancelled`].
+pub fn prepare_with(db: &mut IrDb, cancel: Cancel<'_>) -> Result<PrepareReport, IrError> {
     db.with_lifecycle_tx(|tx| {
         let conn = tx.conn();
         nav_prepared::clear(conn)?;
@@ -67,6 +74,7 @@ pub fn prepare(db: &mut IrDb) -> Result<PrepareReport, IrError> {
             let reference_rows = resolve_reference_rows(conn, view)?;
             let paged_chunks = resolve_unit_model(conn, view)? == UnitModel::Chunks;
             for table in dt_tables::list_tables(conn, view)? {
+                cancel.check()?;
                 let Some(def) = dt_tables::get_definition(conn, table.id)? else {
                     continue;
                 };
@@ -79,6 +87,7 @@ pub fn prepare(db: &mut IrDb) -> Result<PrepareReport, IrError> {
                 };
                 if def.restrict_to_current_chunk {
                     for (position, chunk) in list_route_map_ordered(conn, view)?.iter().enumerate() {
+                        cancel.check()?;
                         let painted = paint(Some((position, chunk.root_node_id)))?;
                         report.rows += painted.rows.len();
                         report.tables += 1;

@@ -21,4 +21,4 @@ pub fn clear(conn: &Connection) -> Result<(), IrError> {
     Ok(())
 }
 
-pub use build::build;
+pub use build::{build, build_with};

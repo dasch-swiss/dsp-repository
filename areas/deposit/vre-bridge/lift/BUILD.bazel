@@ -16,6 +16,7 @@ rust_library(
     ],
     deps = [
         "@crates//:oxigraph",
+        "@crates//:oxsdatatypes",
         "@crates//:thiserror",
     ],
 )

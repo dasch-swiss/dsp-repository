@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 
 use oxigraph::model::Literal;
 
-use super::index::Index;
 use super::list::LiveLists;
 use super::tests::{Fixture, ZEBRA, boolean, build_public, onto, output, report, resource_lines};
 use super::value::{self, ValueKind};
@@ -453,7 +452,7 @@ fn a_uuid_that_is_empty_or_not_base64url_is_a_violation_and_mints_no_node() {
     );
 
     let mut violations = Violations::default();
-    let index = Index::build(&dump, &mut violations).unwrap();
+    let index = &dump.data;
     let mut snapshot = Snapshot::new(nn("urn:dsp:project:0803"));
     for v in [&empty, &hash] {
         let entry = index.get(v).unwrap();

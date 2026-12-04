@@ -62,11 +62,11 @@ bridge inactive with the variable named, and never stops `deposit-server`. A bla
 
 The time limits and the caps must be greater than 0.
 
-**The caps bound memory as well as disk.** The lift reads a project's unpacked RDF into an in-memory store and
-holds about 5 to 6 times the unpacked size in memory at its peak, inside `deposit-server`'s process, or inside the
+**The caps bound memory as well as disk.** The lift reads a project's unpacked RDF into memory and
+holds about 2 to 3 times the unpacked size at its peak (closer to 3 for small projects), inside `deposit-server`'s process, or inside the
 operator's refresh, a second process in the same container whose memory adds to the server's. The defaults are
 provisional. To raise them, set `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES` (and `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES`
-with it) in the deployment's environment, and only together with the container's memory limit (6 times the
+with it) in the deployment's environment, and only together with the container's memory limit (3 times the
 unpacked cap, plus what the server needs) and with room in `WORK_DIR` for the zip and its extracted entries at
 once. A project over a cap fails with reason `dump`; the `refresh ended` line's `dump_bytes` shows how close each
 project is to `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES`, and its `unpacked_bytes` how close it is to

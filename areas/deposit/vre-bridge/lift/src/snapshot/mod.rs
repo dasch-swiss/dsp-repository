@@ -3,7 +3,7 @@
 //! Every `§N` in this module tree is a section of that file, which is normative:
 //! where code and `FORMAT.md` disagree, the code is wrong.
 //!
-//! [`Read::of`] reads the store once into an [`index::Index`] and classifies every
+//! [`Read::of`] takes the dump's data graph as an [`index::Index`] and classifies every
 //! subject; [`build`] writes the selection, checking every predicate against the
 //! closed list (§11), and fails once with every violation before any line is returned.
 //!
@@ -69,11 +69,13 @@ pub(crate) struct Read {
 }
 
 impl Read {
-    pub(crate) fn of(dump: &Dump) -> Result<Read, LiftError> {
+    /// Takes the dump's index; the dump's store is dropped once the ontology is read from it.
+    pub(crate) fn of(dump: Dump) -> Result<Read, LiftError> {
         let graph = mint::project_graph(&dump.data_graph).map_err(LiftError::Dump)?;
         let mut violations = Violations::default();
-        let ontology = Ontology::build(dump).map_err(|e| LiftError::Dump(e.to_string()))?;
-        let index = Index::build(dump, &mut violations).map_err(|e| LiftError::Dump(e.to_string()))?;
+        let ontology = Ontology::build(&dump).map_err(|e| LiftError::Dump(e.to_string()))?;
+        let index: Index = dump.data;
+        index.report_blank_nodes(&mut violations);
         let subjects = kinds::classify_subjects(&index, &ontology, &mut violations);
         Ok(Read { graph, ontology, index, subjects, violations })
     }

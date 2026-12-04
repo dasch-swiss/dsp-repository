@@ -400,7 +400,7 @@ fn retyped(value: &Entry, source: &str, from: &str, to: &str, violations: &mut V
 }
 
 /// `"<lexical>"^^datatype` from the value's one `source` literal, which the dump
-/// must already type `datatype` with a lexical `valid` accepts. The store has
+/// must already type `datatype` with a lexical `valid` accepts. The index has
 /// already put an integer, decimal or boolean lexical in canonical form (§1).
 fn typed(
     value: &Entry,

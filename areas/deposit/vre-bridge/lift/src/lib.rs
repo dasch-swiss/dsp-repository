@@ -55,11 +55,11 @@ pub struct Lifted {
 /// `ontology-*.nq`. Blocks, and holds the whole dump in memory.
 pub fn lift(dump_dir: &Path) -> Result<Lifted, LiftError> {
     let dump = Dump::load(dump_dir).map_err(|e| LiftError::Dump(e.to_string()))?;
-    lift_dump(&dump)
+    lift_dump(dump)
 }
 
 /// Select, guard, then build: the snapshot holds exactly the selection the guard passed.
-fn lift_dump(dump: &Dump) -> Result<Lifted, LiftError> {
+fn lift_dump(dump: Dump) -> Result<Lifted, LiftError> {
     let read = snapshot::Read::of(dump)?;
     let selection = selection::select(&read.index, &read.subjects);
     let (rights, violations) = guard::check(&read.index, &read.subjects, &selection);

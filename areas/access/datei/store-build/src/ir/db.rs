@@ -6,6 +6,7 @@ use datei_ports::Shortcode;
 pub use datei_store::ir::db::*;
 use rusqlite::{params, Connection, OptionalExtension};
 
+use super::cancel::Cancel;
 use super::error::IrError;
 use super::schema::init_schema;
 use super::types::{PointerConfig, SourceFileId, ViewId, WhitespaceConfig};
@@ -45,8 +46,48 @@ use crate::files::LogicalPath;
 /// route maps in the same transaction and so needs current statistics
 /// before that loop runs.
 pub fn optimize(conn: &Connection) -> Result<(), IrError> {
-    conn.execute_batch("PRAGMA optimize(0x10002);")?;
+    optimize_with(conn, Cancel::NEVER)
+}
+
+/// [`optimize`], asking `cancel` before each index it analyses.
+///
+/// The debug bit (`0x00001`) makes `PRAGMA optimize` list the `ANALYZE "main"."<table>"`
+/// statements it would run instead of running them. Each listed table is analysed one index at a
+/// time, which writes the same `sqlite_stat1` rows as analysing the table; a table without an
+/// index, or a statement of another shape, runs as listed.
+pub fn optimize_with(conn: &Connection, cancel: Cancel<'_>) -> Result<(), IrError> {
+    let planned: Vec<String> = conn
+        .prepare("PRAGMA optimize(0x10003)")?
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    for statement in planned {
+        let indexes: Vec<String> = match analysed_table(&statement) {
+            Some(table) => conn
+                .prepare("SELECT name FROM pragma_index_list(?1)")?
+                .query_map([&table], |r| r.get(0))?
+                .collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        };
+        if indexes.is_empty() {
+            cancel.check()?;
+            conn.execute_batch(&statement)?;
+        }
+        for index in indexes {
+            cancel.check()?;
+            conn.execute_batch(&format!("ANALYZE \"main\".{}", quoted(&index)))?;
+        }
+    }
     Ok(())
+}
+
+/// The table of an `ANALYZE "main"."<table>"` statement.
+fn analysed_table(statement: &str) -> Option<String> {
+    let quoted = statement.strip_prefix("ANALYZE \"main\".\"")?.strip_suffix('"')?;
+    Some(quoted.replace("\"\"", "\""))
+}
+
+fn quoted(identifier: &str) -> String {
+    format!("\"{}\"", identifier.replace('"', "\"\""))
 }
 
 /// Bring an existing IR database's indexes in line with the current

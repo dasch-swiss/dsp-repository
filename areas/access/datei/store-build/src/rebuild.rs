@@ -7,12 +7,14 @@
 //! Six steps run in order. Steps 1 to 4 share one lifecycle transaction;
 //! step 5 builds the search index and the fields in a transaction each,
 //! and step 6 prepares the navigation in one. [`rebuild_with`] asks its
-//! [`Control`] before each step and before each file a step reads, so a
-//! caller can stop a build between them.
+//! [`Control`] before each step and between the units of work inside it
+//! (each file, view, chunk, index or batch of rows), so a caller can stop a
+//! build within a step; the step's transaction is rolled back.
 
 use std::fmt;
 
 use crate::files::{ContentHash, FileRole, LogicalPath, ProjectFiles};
+use crate::ir::cancel::Cancel;
 use crate::ir::config_doc::{ConfigDoc, DroppedArtefact, ProjectDoc};
 use crate::ir::db::register_source_file_in_conn;
 use crate::ir::lifecycle::{IrDbLifecycle, LifecycleTx};
@@ -24,7 +26,7 @@ use crate::pipeline::{self, ChunkStateReport};
 use crate::viewer::nav_prepare;
 
 /// One step of the Rebuild.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RebuildStep {
     LoadEditions,
     ApplyConfiguration,
@@ -65,8 +67,9 @@ pub enum RebuildError {
     /// The database held rows before the Rebuild wrote anything.
     #[error("the database is not empty: it holds source files or views")]
     NotEmpty,
-    /// [`Control::cancelled`] answered `true` before `step` or one of its files. What the steps
-    /// wrote is left as it was; the caller discards the database.
+    /// [`Control::cancelled`] answered `true` before `step` or inside it. The transaction `step`
+    /// was writing in is rolled back; what earlier steps committed is left as it was, and the
+    /// caller discards the database.
     #[error("the rebuild was cancelled at \"{step}\"")]
     Cancelled { step: RebuildStep },
     #[error("the rebuild failed at \"{step}\": {cause}")]
@@ -153,8 +156,8 @@ pub struct RebuildReport {
 /// How a caller steers a Rebuild run by [`rebuild_with`].
 #[derive(Default)]
 pub struct Control<'a> {
-    /// Asked before each step and before each file a step reads; `true` stops the Rebuild with
-    /// [`RebuildError::Cancelled`].
+    /// Asked before each step and between the units of work inside it; `true` stops the Rebuild
+    /// with [`RebuildError::Cancelled`]. Called often, so it must be cheap.
     pub cancelled: Option<&'a (dyn Fn() -> bool + 'a)>,
     /// Test seam: from the start of this step on, the build's connection refuses every write
     /// (`PRAGMA query_only`), so the step fails with SQLite's own write error.
@@ -162,13 +165,15 @@ pub struct Control<'a> {
     pub fail_writes_at: Option<RebuildStep>,
 }
 
-impl Control<'_> {
+impl<'a> Control<'a> {
+    /// The check a step asks inside its work.
+    fn cancel(&self) -> Cancel<'a> {
+        Cancel::new(self.cancelled)
+    }
+
     /// Stops the Rebuild when cancelled.
     fn check(&self) -> Result<(), StepFailure> {
-        match self.cancelled {
-            Some(cancelled) if cancelled() => Err(StepFailure::Cancelled),
-            _ => Ok(()),
-        }
+        self.cancel().check().map_err(|_| StepFailure::Cancelled)
     }
 
     /// At the start of `step`: cancellation, then the injected write failure.
@@ -195,7 +200,7 @@ pub fn rebuild(
     rebuild_with(db, files, doc, progress, &Control::default())
 }
 
-/// [`rebuild`], asking `control` before each step and before each file a step reads.
+/// [`rebuild`], asking `control` before each step and between the units of work inside it.
 pub fn rebuild_with(
     db: &mut IrDb,
     files: &ProjectFiles,
@@ -229,8 +234,8 @@ pub fn rebuild_with(
         if let Err(f) = control_step(&mut progress, control, step, tx.conn()) {
             return Err(set_aside(&mut failure, f));
         }
-        pipeline::rebuild_project_derived(tx)?;
-        let chunk_state = pipeline::reapply_chunk_state(tx, doc)?;
+        pipeline::rebuild_project_derived_with(tx, control.cancel())?;
+        let chunk_state = pipeline::reapply_chunk_state_with(tx, doc, control.cancel())?;
 
         step = RebuildStep::LoadArtefacts;
         if let Err(f) = control_step(&mut progress, control, step, tx.conn()) {
@@ -252,15 +257,17 @@ pub fn rebuild_with(
     control_step(&mut progress, control, step, db.conn()).map_err(|f| step_error(step, f))?;
     let searched = search_index::has_searched_view(db.conn()).map_err(at_step)?;
     let search = if searched {
-        Some(search_index::build(db, |p| progress(RebuildProgress::Search(p))).map_err(at_step)?)
+        let progress = |p| progress(RebuildProgress::Search(p));
+        Some(search_index::build_with(db, progress, control.cancel()).map_err(at_step)?)
     } else {
         None
     };
-    let fields = fields_index::build(db, |_| {}).map_err(at_step)?;
+    let fields = fields_index::build_with(db, |_| {}, control.cancel()).map_err(at_step)?;
 
     step = RebuildStep::PrepareNavigation;
     control_step(&mut progress, control, step, db.conn()).map_err(|f| step_error(step, f))?;
-    let navigation = nav_prepare::prepare(db).map_err(|e| step_error(step, StepFailure::Ir(e)))?;
+    let navigation =
+        nav_prepare::prepare_with(db, control.cancel()).map_err(|e| step_error(step, StepFailure::Ir(e)))?;
 
     Ok(RebuildReport {
         dropped,
@@ -286,7 +293,7 @@ fn control_step(
 
 fn step_error(step: RebuildStep, failure: StepFailure) -> RebuildError {
     match failure {
-        StepFailure::Cancelled => RebuildError::Cancelled { step },
+        StepFailure::Cancelled | StepFailure::Ir(IrError::BuildCancelled) => RebuildError::Cancelled { step },
         failure => RebuildError::Step { step, cause: Box::new(failure) },
     }
 }
@@ -360,11 +367,14 @@ fn load_editions(
                     &conflict_map,
                     processing_model.as_ref(),
                     &extractors,
+                    control.cancel(),
                 )?;
                 Ok(())
             });
-            if let Err(error) = loaded {
-                failed.push(FailedEdition { path: path.clone(), error });
+            match loaded {
+                Err(IrError::BuildCancelled) => return Err(StepFailure::Cancelled),
+                Err(error) => failed.push(FailedEdition { path: path.clone(), error }),
+                Ok(()) => {}
             }
             done += 1;
             progress(RebuildProgress::EditionsLoaded { done, total });

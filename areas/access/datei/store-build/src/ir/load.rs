@@ -28,6 +28,7 @@ use quick_xml::events::Event;
 use rusqlite::{params, Connection};
 use sha2::{Digest, Sha256};
 
+use super::cancel::Cancel;
 use super::durable_id::{self, IdBody};
 use super::error::IrError;
 use super::node_marker_classes::write_markers;
@@ -65,7 +66,17 @@ pub fn load_in_conn(
     whitespace_config: &WhitespaceConfig,
     conflict_map: &ConflictMap,
 ) -> Result<LoadStats, IrError> {
-    load_in_conn_ex(conn, sf, xml, pointer_config, whitespace_config, conflict_map, None, &[])
+    load_in_conn_ex(
+        conn,
+        sf,
+        xml,
+        pointer_config,
+        whitespace_config,
+        conflict_map,
+        None,
+        &[],
+        Cancel::NEVER,
+    )
 }
 
 /// Extended form of [`load_in_conn`] that additionally accepts an
@@ -73,7 +84,7 @@ pub fn load_in_conn(
 /// [`SourceModelExtractor`]s. When both are provided, every extractor whose
 /// `applies_to()` returns true contributes marker classes to matching
 /// elements alongside the existing `datei-no-*` markers from
-/// [`ConflictMap`].
+/// [`ConflictMap`]. `cancel` is asked between the XML events of the walk.
 #[allow(clippy::too_many_arguments)]
 pub fn load_in_conn_ex(
     conn: &Connection,
@@ -84,6 +95,7 @@ pub fn load_in_conn_ex(
     conflict_map: &ConflictMap,
     processing_model: Option<&ProcessingModel>,
     extractors: &[Box<dyn SourceModelExtractor>],
+    cancel: Cancel<'_>,
 ) -> Result<LoadStats, IrError> {
     let sf_id = sf.0;
 
@@ -223,7 +235,8 @@ pub fn load_in_conn_ex(
     )?;
     let mut close_element = conn.prepare_cached("UPDATE nodes SET subtree_end = ?1, ws_trailing = ?2 WHERE id = ?3")?;
 
-    loop {
+    for event_idx in 0.. {
+        cancel.check_row(event_idx)?;
         let event = reader.read_event_into(&mut buf).map_err(|e| {
             IrError::Tei(crate::core::TeiParseError::XmlParse { position: doc_order as usize, message: e.to_string() })
         })?;

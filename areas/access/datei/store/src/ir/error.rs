@@ -139,6 +139,11 @@ pub enum IrError {
     #[error("a read of the read model was cancelled")]
     ReadCancelled,
 
+    /// A build's cancellation check answered `true` between two units of its work. The
+    /// transaction the build was writing in is rolled back.
+    #[error("the build was cancelled")]
+    BuildCancelled,
+
     /// A read model's `PRAGMA user_version` does not equal the current
     /// [`crate::ir::schema::SCHEMA_VERSION`]; `path` is the offending
     /// file. Raised by [`crate::ir::db::IrDb::open`] and

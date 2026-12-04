@@ -46,9 +46,9 @@ pub enum Indexing {
 /// — the `<image-viewer>` custom-element registration, emitted globally on
 /// every page.
 ///
-/// Every full page calls this (`render_page`, the overview, the two not-found renderers)
-/// so the design-system contract lives in one place — no `<head>` drift. The
-/// host's 503 page is the exception: it loads no file at all.
+/// Every full page calls this (`render_page`, the overview, the two not-found renderers,
+/// the offline page) so the design-system contract lives in one place — no `<head>` drift.
+/// The host's 503 page before activation is the exception: it loads no file at all.
 ///
 /// `view_transitions`: when `true`, the head also
 /// opts the document into cross-document View Transitions, under
@@ -615,7 +615,31 @@ pub fn render_not_found_site(base: &cpe_core::url::Base, lang: &Lang, appearance
         Some((ChromeMsg::NfAllProjects.text(lang), &home)),
         None,
     );
-    site_page(base, lang, appearance, body)
+    site_page(base, lang, appearance, SITE_TITLE, body)
+}
+
+/// Render a failed project's offline page: the 503 body for every path under
+/// that project's segment.
+///
+/// The not-found page's anatomy and bare chrome ([`render_not_found_site`]):
+/// the project failed to activate, so its own configuration is not there to
+/// dress the page. It names neither the project nor the cause and echoes
+/// nothing from the request; its one exit is the overview. Its `<title>` names
+/// the state. It loads only the base's static files, which the activated
+/// router serves; the project's own would answer 503.
+pub fn render_unavailable_site(base: &cpe_core::url::Base, lang: &Lang, appearance: Appearance) -> Markup {
+    use cpe_components::chrome::ChromeMsg;
+    let home = base.home();
+    let title = ChromeMsg::UnavailableTitle.text(lang);
+    let body = resource_detail::render_notfound_shell(
+        false,
+        ChromeMsg::UnavailableCode.text(lang),
+        title,
+        Some(ChromeMsg::UnavailableMsg.text(lang)),
+        Some((ChromeMsg::NfAllProjects.text(lang), &home)),
+        None,
+    );
+    site_page(base, lang, appearance, &format!("{title} — CPE"), body)
 }
 
 /// One project on the overview ([`render_site_index`]), its texts already in
@@ -708,10 +732,11 @@ pub fn render_site_index(
             }
         }
     };
-    site_page(base, lang, appearance, main)
+    site_page(base, lang, appearance, SITE_TITLE, main)
 }
 
-/// The `<title>` of a page without a project, and the overview's heading.
+/// The `<title>` of the overview and of CPE's not-found page, and the
+/// overview's heading.
 const SITE_TITLE: &str = "CPE — Configurable Presentation Environment";
 
 /// A full page without a project: bare chrome around `main`, with the
@@ -723,7 +748,7 @@ const SITE_TITLE: &str = "CPE — Configurable Presentation Environment";
 /// here by hand. The header is the brand mark and the appearance toggle only.
 /// The toggle links to the overview, which is the page that takes
 /// `?appearance=`.
-fn site_page(base: &cpe_core::url::Base, lang: &Lang, appearance: Appearance, main: Markup) -> Markup {
+fn site_page(base: &cpe_core::url::Base, lang: &Lang, appearance: Appearance, title: &str, main: Markup) -> Markup {
     use cpe_components::chrome::ChromeMsg;
     let home = base.home();
     let statics = &base.static_dir();
@@ -747,7 +772,7 @@ fn site_page(base: &cpe_core::url::Base, lang: &Lang, appearance: Appearance, ma
             data-bg=(data_bg)
             data-pick=(data_pick)
         {
-            (document_head(SITE_TITLE, false, None, statics, Indexing::Indexable))
+            (document_head(title, false, None, statics, Indexing::Indexable))
             body {
                 a class="skip-link" href="#main" { (ChromeMsg::SkipToContent.text(lang)) }
                 div class="shell" {
@@ -1511,8 +1536,9 @@ fn raw_query_value(current_query: Option<&str>, key: &str) -> Option<String> {
 
 /// The skip-to-content link: `a.skip-link[href="#main"]`. Must be the first
 /// child of `<body>` on every full-page renderer — `render_page` (here),
-/// the project's `render_not_found_project`, and `render_not_found_site`.
-/// The host's 503 page has none: it has no header to skip.
+/// the project's `render_not_found_project`, `render_not_found_site` and
+/// `render_unavailable_site`. The host's 503 page before activation has none:
+/// it has no header to skip.
 /// Its target is `id="main" tabindex="-1"` on `main.shell__main` — `main` is
 /// never a fragment-swap region of
 /// `dsp-incubator cpe/docs/adr/0007-fragment-swaps-are-transient.md`, so a `tabindex="-1"` focus
@@ -6072,6 +6098,52 @@ mod tests {
         let n2 = render_not_found_site(&cpe_core::url::ROOT, &lang, Appearance::Light).into_string();
         assert!(html_tag(&n2).contains("data-accent"), "{n2}");
         assert!(!n2.contains("data-align"), "{n2}");
+    }
+
+    /// A failed project's offline page under a base that is not the root:
+    /// every URL it holds is the base's own (its home, the theme toggle, its
+    /// static files) or external, so it names no project and loads nothing a
+    /// failed project would answer 503 for.
+    #[test]
+    fn test_render_unavailable_site_names_no_project_and_titles_its_state() {
+        use cpe_components::chrome::ChromeMsg;
+        let base = cpe_core::url::Base::parse("/cpe").expect("a valid base");
+        for code in ["en", "de"] {
+            let lang = cpe_core::lang::resolve_builtin(&[code.to_owned()]);
+            let out = render_unavailable_site(&base, &lang, Appearance::Light).into_string();
+            let title = ChromeMsg::UnavailableTitle.text(&lang);
+            assert_eq!(out.matches("<h1").count(), 1, "{code}: {out}");
+            assert!(out.contains(&format!(">{title}</h1>")), "{code}: {out}");
+            assert!(out.contains(&format!("<title>{title} — CPE</title>")), "{code}: {out}");
+            assert!(out.contains(r#"href="/cpe/""#), "{code}: the way out is the overview");
+            assert!(out.contains(r#"<link rel="stylesheet" href="/cpe/_static/"#), "{code}: {out}");
+            for attr in [r#"href=""#, r#"src=""#] {
+                for url in out.split(attr).skip(1).filter_map(|rest| rest.split('"').next()) {
+                    assert!(
+                        url == "/cpe/"
+                            || url.starts_with("/cpe/?")
+                            || url.starts_with("/cpe/_static/")
+                            || url.starts_with('#')
+                            || url.starts_with("https://"),
+                        "{code}: {url} is neither the base's nor external"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn snapshot_render_unavailable_site_en() {
+        let lang = cpe_core::lang::resolve_builtin(&["en".to_owned()]);
+        let out = render_unavailable_site(&cpe_core::url::ROOT, &lang, Appearance::Light).into_string();
+        insta::assert_snapshot!(out);
+    }
+
+    #[test]
+    fn snapshot_render_unavailable_site_fr() {
+        let lang = cpe_core::lang::resolve_builtin(&["fr".to_owned()]);
+        let out = render_unavailable_site(&cpe_core::url::ROOT, &lang, Appearance::Dark).into_string();
+        insta::assert_snapshot!(out);
     }
 
     /// The stylesheets select on the attribute `project_html` writes; a

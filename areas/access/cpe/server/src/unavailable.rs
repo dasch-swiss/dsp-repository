@@ -5,6 +5,12 @@
 //! `Cache-Control: no-store`, so that no client and no cache takes the answer
 //! for a missing page. 404 is kept for a path that names no project, and for
 //! a project with no Ready token, which is not there.
+//!
+//! Two pages carry the answer. Before activation every path gets this
+//! module's plain page, which loads no file ([`response`]). Once CPE is
+//! activated, a failed project's paths get the offline page in CPE's bare
+//! chrome (`cpe_web::page::render_unavailable_site`, through
+//! [`response_with`]), whose shared files the activated router serves.
 
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -15,13 +21,19 @@ const RETRY_AFTER: &str = "30";
 
 const TITLE: &str = "CPE — temporarily unavailable";
 
-/// The 503 response. It takes nothing from the request, so it can echo
-/// nothing.
+/// The 503 response before activation, with the plain page. It takes
+/// nothing from the request, so it can echo nothing.
 pub(crate) fn response() -> Response {
+    response_with(page())
+}
+
+/// The 503 response with `page` as its body: the status and headers every
+/// 503 of CPE carries. `page` must echo nothing from the request.
+pub(crate) fn response_with(page: Markup) -> Response {
     (
         StatusCode::SERVICE_UNAVAILABLE,
         [(header::RETRY_AFTER, RETRY_AFTER), (header::CACHE_CONTROL, "no-store")],
-        page(),
+        page,
     )
         .into_response()
 }

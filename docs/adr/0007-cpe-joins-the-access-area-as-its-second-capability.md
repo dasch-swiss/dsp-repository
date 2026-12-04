@@ -124,7 +124,7 @@ repository. The decision, phrased so a violation is describable in code:
 - **A strict mode for development, CI and tests is the area binary's `validate` verb, the same verb as
   DPE's**: it loads every project once without serving, prints every project's report, and fails when any
   project fails to load or a folder's `SHORTCODE` or name is refused. `serve` has no strict mode. The page a project
-  answers while offline is a designed page.
+  answers while offline is a designed page in CPE's bare chrome, the shell of CPE's not-found page.
 
 **The component library and the seam**
 
@@ -175,8 +175,9 @@ repository. The decision, phrased so a violation is describable in code:
   `<base>/<project id>/_static/…` and a project's own at `<base>/<project id>/_assets/…`; the same engine file
   is then fetched once per project, which content-hashed names and long cache lifetimes make negligible, and
   the layout holds on a project's own hostname too. A page without a project (the overview, CPE's not-found)
-  loads the shared files from `<base>/_static/…`, which serves the same table. The 503 page loads no file:
-  while it is the answer, every path under the base is answered by it. Whether a project's assets keep a path
+  loads the shared files from `<base>/_static/…`, which serves the same table; so does the page of an
+  offline project, which is answered only while CPE is activated. The 503 page before activation loads no
+  file: while it is the answer, every path under the base is answered by it. Whether a project's assets keep a path
   under its prefix once `media` serves them is not decided.
 - **The base is the overview of the projects CPE serves.** `/cpe` and `/cpe/` are the same page, and neither
   redirects to the other. It has one teaser per loaded project that is not hidden (a Hidden project,
@@ -326,7 +327,6 @@ one project it names (ADR-0012, DEV-7989).
 Not yet in code: `media` announces no project whose Ready token changed (ADR-0012, DEV-7938).
 Not yet in code: CPE serves Incunabula alone; the incubator's `alice-in-daschland` and `hdm` have not moved in
 (not scheduled).
-Not yet in code: the page of an offline project is a plain 503 page, not a designed one (DEV-8027).
 Not yet in code: CPE's record pages carry no ADR-0005 metadata, and no adapter feeds `shared-fair` from CPE's
 store (DEV-7409).
 Not yet in code: CPE's glossary is `dsp-incubator cpe/CONTEXT.md`, not `areas/access/cpe/CONTEXT.md` (not

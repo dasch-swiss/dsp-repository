@@ -36,7 +36,7 @@
 //! ones. The server's OS user must have write permission on the
 //! directory holding the DB file. A `ro` bind-mount would break
 //! the readers. A file the caller passes as [`JournalMode::Rollback`] (a
-//! published snapshot) is opened `immutable=1`: no lock, no sidecar
+//! finished read model) is opened `immutable=1`: no lock, no sidecar
 //! file, so neither applies.
 //!
 //! ## Async seam

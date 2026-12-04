@@ -9,6 +9,7 @@ filegroup(
     visibility = [
         "//areas/access/dpe/api-oai:__pkg__",
         "//areas/access/dpe/core:__pkg__",
+        "//areas/access/dpe/store:__pkg__",
         "//areas/access/dpe/web:__pkg__",
         "//areas/access/server:__pkg__",
         "//areas/deposit/editor/core:__pkg__",
@@ -26,6 +27,7 @@ _SRCS = glob(["src/**/*.rs"])
 _DEPS = [
     "//areas/access/dpe/api-oai:dpe_api_oai",
     "//areas/access/dpe/core:dpe_core",
+    "//areas/access/dpe/store:dpe_store",
     "//areas/access/dpe/web:dpe_web",
     "//modules/mosaic/tiles:mosaic_tiles",
     "//shared/fair:shared_fair",

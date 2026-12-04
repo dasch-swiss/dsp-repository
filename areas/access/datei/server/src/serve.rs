@@ -369,9 +369,9 @@ impl ServeState {
     }
 }
 
-/// Opens every prebuilt read model `<SHORTCODE>.sqlite` in `dir` and loads its [`Project`], for
-/// the tests and `tei-compare`, which serve models built beforehand. A model that cannot be opened
-/// or loaded is logged and left out. A file whose name is not a Shortcode with `.sqlite` is
+/// Opens every read model `<SHORTCODE>.sqlite` in `dir` and loads its [`Project`], for the tests
+/// and `tei_compare`, which serve the read models already in a directory. A model that cannot be
+/// opened or loaded is logged and left out. A file whose name is not a Shortcode with `.sqlite` is
 /// ignored.
 #[cfg(feature = "reproduction")]
 pub async fn build_readonly_state(

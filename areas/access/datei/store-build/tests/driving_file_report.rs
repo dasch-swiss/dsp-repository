@@ -295,7 +295,7 @@ fn a_witness_reports_the_column_the_grid_actually_paints() {
 }
 
 /// A driving file may declare what kind of thing each alignment is.
-/// da-tei defines no types and enforces none — the file is a produced
+/// DaTEI defines no types and enforces none — the file is a produced
 /// blueprint, and naming what it built is the generator's job. What
 /// the report owes the operator is the inventory, because a band
 /// definition selects on exactly these.

@@ -11,9 +11,10 @@ use datei_ports::Shortcode;
 use datei_server::serve::{build_readonly_state, serve_router, Base, ServeState};
 pub use datei_server_testing::shortcode;
 use datei_server_testing::Names;
-use datei_store_build::ir::db::{backup_loaded_snapshot, list_views_with_slug_and_label_in_conn};
+use datei_store_build::ir::db::list_views_with_slug_and_label_in_conn;
 use datei_store_build::ir::writes::*;
 use datei_store_build::ir::IrDb;
+use datei_store_build_testing::support::copy_read_model;
 use rusqlite::Connection;
 
 /// The state serving every model in `dir` at `base`, named by `names` (a project without a name
@@ -98,6 +99,6 @@ fn publish_with(live: &Path, shortcode: &Shortcode, mark: impl FnOnce(&mut IrDb)
     mark(&mut db);
     db.close().expect("close live db");
     let dir = tempfile::TempDir::new().expect("tempdir");
-    backup_loaded_snapshot(&live_db, &dir.path().join(format!("{shortcode}.sqlite"))).expect("snapshot");
+    copy_read_model(&live_db, &dir.path().join(format!("{shortcode}.sqlite"))).expect("snapshot");
     dir
 }

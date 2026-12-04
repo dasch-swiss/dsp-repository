@@ -3,7 +3,7 @@
 DaTEI, a viewer for TEI-based digital editions, exists as a prototype in `dsp-incubator/da-tei`: a configurator
 GUI that loads TEI, ODD and CSS into a SQLite read model and lets a person configure how an edition renders, and
 a read-only presenter that serves it. It is wanted here as the presentation of edition projects that need a
-custom one, in place of a CPE page: first the Gottfried Keller edition (eHKKA, 083C), then the Sephardic Bible
+custom one, in place of a CPE page: the Gottfried Keller edition (eHKKA, 083C) and the Sephardic Bible
 edition of *Mapping the Scriptures in Western Sephardic Literature* (086A). DaTEI is close to what CPE does,
 tailored to digital editions rather than generic projects, and it is meant to become fully configuration-based,
 so that a project's files plus a configuration are turned into what the presenter serves, and edition pages are
@@ -77,10 +77,10 @@ decision, phrased so a violation is describable in code:
 - **`media`'s adapter maps logical paths to stored names.** It reads the pinned generation's
   `file-manifest.json`, which the VRE bridge writes and which maps each logical path to the stored name under
   which `media` holds the file, and holds stored names to its own name rule; how it refuses a manifest that does
-  not fit is in `areas/access/media/CONTEXT.md` (*Serve DaTEI*). Stored names and the manifest are `media`'s,
+  not fit is in `areas/access/media/CONTEXT.md` (`LiveDateiFiles`). Stored names and the manifest are `media`'s,
   never DaTEI's.
 - **The file mapping and logical paths are DaTEI's contract with the VRE bridge.** The mapping, made by hand
-  with a DaTEI page, maps each logical path to the IRI of the VRE resource that holds the file. The VRE bridge
+  when a project's DaTEI presentation is set up, maps each logical path to the IRI of the VRE resource that holds the file. The VRE bridge
   (P-DEV-301) resolves each IRI, writes the file under its stored name, and writes `media`'s file manifest from
   the mapping; DaTEI does not read the mapping. `datei.toml`, `file-layout.xml` and the mapping are among the
   bridge's shipped inputs, and the bridge writes them into the project's directory; DaTEI reads the first two.
@@ -138,16 +138,16 @@ decision, phrased so a violation is describable in code:
 - **DaTEI honours a Hidden project** with the four obligations `areas/access/CONTEXT.md` lists, for the set
   `access-server` hands it.
 
-**Where DaTEI deviates for now**
+**Where DaTEI deviates**
 
-Each of these is accepted for the first projects. Where its end is known, it is named.
+Each of these is accepted for the two projects above. Where its end is known, it is named.
 
 - **No rights per file.** DaTEI's read model stores no rights and the presenter does not filter on them, against
   the rights clauses of ADR-0008, ADR-0012 and ADR-0013. The bridge downloads
   only what the VRE serves publicly, so the anonymous consumer may see every file DaTEI reads. Ends when `media`'s
   port serves the rights the VRE bridge records (ADR-0013).
-- **Only the current configuration format.** DaTEI reads `datei.toml` in the format the configurator writes
-  today, not version N and N-1 as ADR-0012 asks. Ends with a second DaTEI project, or a configuration DaSCH does
+- **Only the current configuration format.** DaTEI reads `datei.toml` in the format the Configurator writes,
+  not version N and N-1 as ADR-0012 asks. Ends with a second DaTEI project, or a configuration DaSCH does
   not maintain.
 - **Data refreshed by restart.** New or changed files reach DaTEI at the next restart, not through a change its
   port announces (ADR-0012). Ends with DEV-7938, which also decides how DaTEI learns of a change through its
@@ -169,8 +169,8 @@ Each of these is accepted for the first projects. Where its end is known, it is 
 - **DaTEI as a project kind inside CPE** — rejected: either CPE's engine grows a TEI branch in its shared roots,
   or DaTEI's engine is bolted onto CPE's project convention; both are the branches-in-shared-roots shape that
   isolated files exist to avoid.
-- **The SQLite snapshot as the deployed artifact, as the incubator's showcase does, or a rebuild before the
-  bind** — rejected: a shipped snapshot is a read model with a second feed, which ADR-0008 rules out, and a
+- **A built read model as the deployed artifact, or a rebuild before the bind** — rejected: a shipped read
+  model is one with a second feed, which ADR-0008 rules out, and a
   rebuild before the bind would hold up DPE and CPE for minutes.
 - **`sync` as the byte provider** — rejected: file bytes would flow through a capability built for the archive
   projection's RDF facts, and `sync` would become a second thing for every reader that needs a file.
@@ -209,16 +209,14 @@ Each of these is accepted for the first projects. Where its end is known, it is 
 
 Not yet in code: the incubator's configurator builds against its own `datei-engine`, not a vendored copy of
 DaTEI's crates here (DEV-7937).
-Not yet in code: `media-store` implements no DaTEI port, and `access-server` neither mounts DaTEI nor starts its
-activation (DEV-7574).
-Not yet in code: there is no `dpe-store`, and nothing answers DaTEI's `ProjectNames` (DEV-7574).
-Not yet in code: `access-server` compresses no response (DEV-7574).
 Not yet in code: the image sets no `DATEI_BASE` or `DATEI_READ_MODEL_DIR`, and no deployment gives DaTEI a
 read-model directory (DEV-7935).
 Not yet in code: no model is kept across a restart, and none is served during its rebuild (DEV-7938).
 
-Enforced by: review. The target is Bazel `visibility` per ADR-0001 for the capability and port seams and the
-edges above (**structure**); `check-capability-deps.sh`'s ban on database crates in the `web` role, and a gate
-script refusing filesystem calls in `datei-ports`, `datei-core` and `datei-store-build` (**static-analysis**);
-and one test per read model that rebuilds it from empty against a `Fake<Port>` and asserts what the presenter
-serves is unchanged (**static-analysis**).
+Enforced by: Bazel `visibility` per ADR-0001 for the capability and port seams and the edges above: only
+`access-server` sees `datei-server`, and `media-store` and `dpe-store` reach DaTEI through `datei-ports` alone
+(**structure**); `check-capability-deps.sh`'s ban on database crates in the `web` role, and
+`check-datei-no-fs.sh`, refusing filesystem calls in `datei-ports`, `datei-core` and `datei-store-build`, both in
+`just check` (**static-analysis**); `datei-store-build`'s test that rebuilds a read model twice from empty against
+`datei_ports_fake` and compares them, and the port contract in `datei_ports_fake` that `media`'s adapter and
+`dpe-store`'s name port pass (**static-analysis**).

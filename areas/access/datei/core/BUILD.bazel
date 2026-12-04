@@ -98,7 +98,11 @@ rust_library(
     srcs = glob(["testing/**/*.rs"]),
     crate_name = "datei_core_testing",
     crate_root = "testing/lib.rs",
-    visibility = ["//areas/access/datei:__subpackages__"],
+    visibility = [
+        "//areas/access/datei:__subpackages__",
+        "//areas/access/server:__pkg__",
+        "//areas/access/server/testing:__pkg__",
+    ],
     deps = [
         ":datei_core",
         "//areas/access/datei/ports:datei_ports",

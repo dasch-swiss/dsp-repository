@@ -1,0 +1,158 @@
+# DaTEI Operations
+
+DaTEI presents TEI editions under `DATEI_BASE` (`/datei`): a project's pages at `/datei/<shortcode>`, its theme
+at `/datei/<shortcode>/theme.css` and `/datei/<shortcode>/logo.svg`, static files and the bundled fonts at
+`/datei/_static/…`. There is no overview at `/datei/`. `access-server` mounts it beside DPE and CPE
+(`areas/access/server/CLAUDE.md`); the decisions are ADR-0009's, the vocabulary is in
+`areas/access/datei/CONTEXT.md`.
+
+## The two directories
+
+| Variable | Read or written | What it holds |
+|---|---|---|
+| `MEDIA_DATA_DIR` | read only | `media`'s subtree, which the VRE bridge writes: per project `<shortcode>/.ready` naming the current generation, which holds the edition's files under their stored names, `file-manifest.json`, `file-layout.xml` and `datei.toml` (`areas/access/media/CONTEXT.md`). CPE reads the same directory. |
+| `DATEI_READ_MODEL_DIR` | written | One read model per project, `<shortcode>.sqlite`, built at every start. While a project builds: `<shortcode>.building.sqlite` (and its `-wal`/`-shm`) and the Rebuild marker `<shortcode>.rebuilding`. DaTEI creates the directory if it is missing and checks it is writable. |
+
+An empty or unset `DATEI_BASE` leaves DaTEI unmounted; so does a base equal to or under `/dpe`, `/healthz`,
+`/telemetry`, `/ark:` or `CPE_BASE`, or an unset `DATEI_READ_MODEL_DIR`. Each is logged at start and none stops
+the binary.
+
+## Start-up
+
+`access-server` binds and answers `/healthz` at once. DaTEI's activation starts on a blocking thread once CPE's
+first activation has ended (at once when CPE is not mounted):
+
+1. It checks `DATEI_READ_MODEL_DIR` by writing and removing a probe file.
+2. It deletes every top-level file matching `^[0-9A-F]{4}\.(sqlite|building\.sqlite)(-wal|-shm|-journal)?$`
+   (regular files only; nothing else in the directory is touched).
+3. It lists the projects once: every project whose current generation in `MEDIA_DATA_DIR` holds `datei.toml`.
+4. It builds each project's read model from empty, one at a time, and serves it once built.
+
+Until step 3 every path under `/datei` answers 503 with `Retry-After: 30` and `Cache-Control: no-store`. After
+it, a listed project answers 503 until its model is ready, and a project whose build failed answers 503 alone; a
+shortcode that was not listed is an *Unknown project* and answers 404 with `no-store`, until the next start.
+New or changed data reaches DaTEI only through a restart (DEV-7938 ends that).
+
+On shutdown (SIGTERM, Ctrl-C) the build in progress stops at its next cancellation check, deletes its files and
+its marker, and the process exits. Some stretches of a build have no check (applying the configuration, the
+derived search and field data, navigation, the finishing checkpoint and `fsync`); the stop grace period must
+cover the longest of them.
+
+## The Rebuild marker, and how to clear it
+
+A build writes `<shortcode>.rebuilding` before it starts, holding an attempt count and its start time, and
+removes it when the build ends, fails or is cancelled. A marker survives only when the process is killed
+mid-build (out of memory, `SIGKILL` after the stop grace). At the next start one surviving marker is counted and
+the project built again; a marker that shows two interrupted builds in a row marks the project failed without
+building it, so a crash loop ends. The log line names the project:
+
+```
+the project's last builds were interrupted; it is not built until its marker is deleted and DaTEI restarted
+```
+
+To clear it, delete `DATEI_READ_MODEL_DIR/<shortcode>.rebuilding` and restart `access-server`, after giving the
+container the memory the build needs.
+
+## What an operator reads in the logs
+
+Every line about a project carries `project_id` (its shortcode):
+
+- `DaTEI listed its projects` (`project_count`), then per project `DaTEI builds the project's read model`
+  (`attempt`), one `Rebuild step` line per step, and `the project is ready` with `elapsed_ms`.
+- A failed project logs an error naming it and the cause; it answers 503 until a restart builds it.
+- `theme: …` reports what the theme validation kept and dropped; a break (a theme written for another chrome
+  contract) is a warning, anything else info. A theme never fails a project: its valid part is served.
+- `DATEI_READ_MODEL_DIR cannot be used` or `DaTEI's port cannot list projects`: every DaTEI path answers 503
+  until the next start.
+- At start, `access-server` says whether DaTEI is mounted: `DaTEI is mounted and activates in the background,
+  after CPE's first activation` (with `datei_base`), or, leaving it unmounted, `DATEI_BASE is not set` (a
+  warning), `DATEI_BASE is refused` or `DaTEI's configuration is refused` (errors, with `reason`). A base the
+  router cannot be built with logs `the router's build with a capability at DATEI_BASE panicked`, after the
+  panic hook's own line for the same panic. `MEDIA_DATA_DIR names no directory: DaTEI lists no project` warns of
+  a mount that will list nothing.
+- A project left out of the listing is logged with its `project_id`: `a project's Ready token cannot be read`,
+  `a project's Ready token names no generation directory` or `a project's datei.toml cannot be looked at`.
+
+## How a project gets DaTEI pages
+
+A project gets pages when its `datei.toml` reaches `media`; no code change is needed. The first time takes the
+steps of *Updating a project* below, with `datei.toml`, `file-layout.xml` and `file-mapping.json` made for the
+first time and the project added to the VRE bridge's allowlist for its server
+([VRE bridge operations](../vre-bridge/operations.md)).
+
+## Updating a project
+
+Each step says where it happens.
+
+1. **The edition files changed.** The project uploads them to its VRE server (DSP), outside this repository.
+   The VRE bridge's nightly run (02:00 Europe/Zurich by default,
+   [VRE bridge operations](../vre-bridge/operations.md)) sees the changed resources and writes a new
+   generation; an operator refreshes at once with `deposit-server vre-bridge-refresh <shortcode>` in the
+   running `deposit-server` container. A file replaced on the same resource needs nothing more: continue at
+   step 5. A file added, removed or renamed changes the file layout and the file mapping too: step 2.
+2. **The configuration changed, or DaTEI's configuration format changed.** The configuration is made locally
+   with the Configurator (dsp-incubator), built against the DaTEI of the release being deployed (through a
+   vendored copy of DaTEI's crates, DEV-7937): rebuild the project and check it there, export `datei.toml`
+   with `da-tei backup`, and rewrite `file-layout.xml`, and `file-mapping.json` when files are added or renamed
+   or the upload gave resources new IRIs. A theme is written against the chrome contract
+   (`areas/access/datei/core/src/chrome_contract.rs`) and loads only the bundled fonts
+   (`areas/access/datei/core/resources/fonts/README.md`). DaTEI reads `datei.toml` only in its own format
+   (`[meta]` `schema_version` and `config_format_version`): one of another format is refused and the project
+   answers 503. A DaTEI change that changes the format therefore ships with the re-exported `datei.toml` of
+   every DaTEI project.
+3. **Ship the inputs.** In this repository: a PR that updates
+   `areas/deposit/vre-bridge/inputs/<shortcode>/`, then a release, which carries them in `deposit-server`'s
+   image.
+4. **Deploy the release** through ops-deploy, as [Deployment](../deployment.md) describes. The changed inputs
+   digest makes the bridge's next nightly run refresh the project; the operator's refresh of step 1 does it at
+   once.
+5. **Restart `access-server`** once the bridge has written the new generation, so DaTEI builds it: DaTEI reads
+   new data only at start (DEV-7938 ends that). The project answers 503 while it builds.
+6. **Check** `/datei/<shortcode>`, the log lines for the project (`the project is ready`, the `theme: …`
+   reports; see *What an operator reads in the logs*), and that no Rebuild marker
+   `<shortcode>.rebuilding` is left in `DATEI_READ_MODEL_DIR`.
+
+## Hiding a project
+
+`ACCESS_HIDDEN_PROJECTS` (a comma-separated list of shortcodes, read once at start) hides a project from search
+engines in CPE and DaTEI alike: every answer under `/datei/<shortcode>` carries `X-Robots-Tag: noindex, nofollow`
+and every page the robots meta tag. Hidden is not access control: the pages are served to anyone with the link.
+An Unknown project's 404 and the 503 before discovery carry no robots header.
+
+## Sizing
+
+A deployment's `DATEI_READ_MODEL_DIR` needs room for a model and its WAL together during the build (about twice
+the model), the container needs the memory of one build beside DPE and CPE, and the stop grace period must be
+longer than the longest stretch of a build without a cancellation check: a shutdown that outlasts it is an
+interrupted build, which the Rebuild marker counts.
+
+An example measurement, from a release build of `access-server` on a developer laptop, each project alone in a
+`MEDIA_DATA_DIR` in the VRE bridge's layout, CPE not mounted:
+
+| Project | Files | Build | Peak memory (RSS) | Peak WAL | Read model | Longest stretch without a cancellation check |
+|---|---|---|---|---|---|---|
+| Sephardic Bibles (086A) | 8 | 23 s | 0.56 GB | 0.26 GB | 0.49 GB | 12.4 s (the search index and fields) |
+| Gottfried Keller (083C) | 4,519 | 6 min 19 s | 1.76 GB | 2.24 GB | 2.64 GB | 2 min 29 s (the derived state) |
+
+In that Keller build the other long stretches were the search index and fields (57 s) and the navigation with
+the finishing checkpoint, `fsync` and rename (24 s); loading the edition files (2 min 21 s) checks before each
+file.
+
+## Trying it locally
+
+`just datei-fixture` writes the reproduction fixture, with a theme, in the VRE bridge's layout into a scratch
+`MEDIA_DATA_DIR`, and serves it through a release build of `access-server` at
+`http://127.0.0.1:4000/datei/0ABC`, its read models in a scratch `DATEI_READ_MODEL_DIR`.
+`just datei-fixture <dir> <port>` serves a directory already in that layout instead.
+
+`tei_compare` reports what one read-model directory serves differently from another, for one project over the
+union of their routes. It is a `testonly` tool, run by hand and never in CI, with absolute paths:
+
+```sh
+bazel run //areas/access/datei/server:tei_compare -- --baseline <dir> --candidate <dir> --shortcode <shortcode>
+```
+
+Each directory holds `<shortcode>.sqlite`, as `DATEI_READ_MODEL_DIR` does after a build. With
+`--data <dir> --baseline-url <url> --candidate-url <url>` it compares two running servers serving the same
+directory (`--timings` times each unit route at the candidate); `--query` adds a search whose results are
+compared. It exits 0 when nothing differs, 1 when something does, and 2 when it cannot compare.

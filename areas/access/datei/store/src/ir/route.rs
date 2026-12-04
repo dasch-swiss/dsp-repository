@@ -5,7 +5,8 @@
 //! [`view_config::resolve_granularity`] (per-file overrides shadow the
 //! view-level keys field-by-field) and concatenates the per-source
 //! chunks in `view_files.sort_index` order. `chunk_idx` is dense and
-//! monotonically increasing across the entire view.//!
+//! monotonically increasing across the entire view.
+//!
 //! A row's `root_node_id` is a hard reference to `nodes(id)`, so a file
 //! whose nodes are being replaced has the rows rooted in them dropped
 //! first (see [`crate::ir::load`]) — in every view that binds the
@@ -13,7 +14,7 @@
 //!
 //! A unit that spans files — the one unit of a view with no chunking, or
 //! a driven window — is no row here, so the rebuild leaves this table
-//! empty for those views. `/view/{slug}/chunk/{n}` therefore takes `n`
+//! empty for those views. `{base}/{shortcode}/{view}/chunk/{n}` therefore takes `n`
 //! as a position in the view's display order, not as a `chunk_idx`: the
 //! render entry resolves it against whichever unit model the view has.
 //!
@@ -50,11 +51,6 @@ use crate::config::{GranularityConfig, GranularityMode};
 /// path) → `PerElementMilestone`.
 /// `PerElement` with no split target → degrade to `PerFile` rather than
 /// produce zero chunks.
-///
-/// Mirrors the bin-private `pipeline::ir_split_rule_from_granularity`,
-/// reproduced here because the router lives in the `da_tei`
-/// library and cannot reach into the `pipeline` module owned by the
-/// binary.
 fn split_rule_from_granularity(g: &GranularityConfig) -> SplitRule {
     if g.mode == GranularityMode::PerFile {
         return SplitRule::PerFile;

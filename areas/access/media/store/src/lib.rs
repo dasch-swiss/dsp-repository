@@ -1,5 +1,6 @@
 //! The Access Area's `media` capability at its minimum: [`LiveDepositedFiles`] serves CPE's bytes
-//! port, [`DepositedFiles`] (ADR-0012), from the `media` stand-in subtree, re-read on every call.
+//! port, [`DepositedFiles`] (ADR-0012), from the `media` stand-in subtree, re-read on every call,
+//! and [`LiveDateiFiles`] serves DaTEI's, `datei_ports::DateiFiles`, from the same subtree.
 //!
 //! The subtree stands in for the Access bucket, and its only writer is the VRE bridge. A project is
 //! known exactly when its Ready token exists, `<root>/<shortcode>/.ready`, read through
@@ -27,6 +28,10 @@ use cpe_ports::{DepositedFiles, FilesError, Provenance};
 use shared_names::{is_file_name, is_shortcode};
 use shared_stand_in::{generation_dir, read_token, ReadyToken, TokenError, TOKEN_FILE};
 
+mod datei;
+
+pub use datei::LiveDateiFiles;
+
 /// `media`'s adapter for CPE's bytes port: `<root>/<shortcode>/<generation>/<name>`, the generation
 /// the project's Ready token names, read whole on every call.
 ///
@@ -47,14 +52,20 @@ impl LiveDepositedFiles {
 
     /// The project's token; `Ok(None)` for an unknown project.
     fn token(&self, shortcode: &str) -> Result<Option<ReadyToken>, FilesError> {
-        read_token(&self.root, shortcode).map_err(|error| {
-            let kind = match error {
-                TokenError::Unreadable(kind) => kind,
-                TokenError::Invalid(_) => io::ErrorKind::InvalidData,
-            };
-            unavailable(&self.root.join(shortcode).join(TOKEN_FILE), io::Error::new(kind, error))
-        })
+        project_token(&self.root, shortcode).map_err(FilesError::unavailable)
     }
+}
+
+/// The Ready token of `shortcode` below `root`; `Ok(None)` for an unknown project. A token that
+/// cannot be read or parsed is an error naming its path.
+fn project_token(root: &Path, shortcode: &str) -> Result<Option<ReadyToken>, io::Error> {
+    read_token(root, shortcode).map_err(|error| {
+        let kind = match error {
+            TokenError::Unreadable(kind) => kind,
+            TokenError::Invalid(_) => io::ErrorKind::InvalidData,
+        };
+        with_path(&root.join(shortcode).join(TOKEN_FILE), io::Error::new(kind, error))
+    })
 }
 
 impl DepositedFiles for LiveDepositedFiles {
@@ -72,28 +83,14 @@ impl DepositedFiles for LiveDepositedFiles {
         let Some(token) = self.token(shortcode)? else {
             return Err(unknown_project());
         };
-        let Some(mut path) = generation_dir(&self.root, shortcode, &token.provenance.generation) else {
+        let Some(generation) = generation_dir(&self.root, shortcode, &token.provenance.generation) else {
             return Err(unknown_project());
         };
-        if entry(&path)? != Entry::Directory {
-            return Err(unavailable(
-                &path,
-                io::Error::other("the generation the Ready token names is not a directory"),
-            ));
-        }
-        let mut segments = name.split('/');
-        let file = segments.next_back().unwrap_or(name);
-        for segment in segments {
-            path.push(segment);
-            if entry(&path)? != Entry::Directory {
-                return Err(unknown_file());
-            }
-        }
-        path.push(file);
-        match entry(&path)? {
-            Entry::File => fs::read(&path).map_err(|error| unavailable(&path, error)),
-            Entry::Directory => Err(unavailable(&path, io::ErrorKind::IsADirectory.into())),
-            Entry::Neither => Err(unknown_file()),
+        check_generation(&generation).map_err(FilesError::unavailable)?;
+        match read_below(&generation, name) {
+            Read::Bytes(bytes) => Ok(bytes),
+            Read::Absent => Err(unknown_file()),
+            Read::Failed(error) => Err(FilesError::unavailable(error)),
         }
     }
 
@@ -126,9 +123,9 @@ enum Entry {
     Neither,
 }
 
-/// The entry at `path`. An error other than absence is `Unavailable`, so a directory the adapter
-/// may not search is never taken for one that does not exist.
-fn entry(path: &Path) -> Result<Entry, FilesError> {
+/// The entry at `path`. An error other than absence is an error, so a directory the adapter may
+/// not search is never taken for one that does not exist.
+fn entry(path: &Path) -> io::Result<Entry> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.is_dir() => Ok(Entry::Directory),
         Ok(metadata) if metadata.is_file() => Ok(Entry::File),
@@ -136,13 +133,60 @@ fn entry(path: &Path) -> Result<Entry, FilesError> {
         Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
             Ok(Entry::Neither)
         }
-        Err(error) => Err(unavailable(path, error)),
+        Err(error) => Err(error),
     }
 }
 
-/// An `Unavailable` whose source names the path, since it is logged and never served.
-fn unavailable(path: &Path, error: io::Error) -> FilesError {
-    FilesError::unavailable(io::Error::new(error.kind(), format!("cannot read {}: {error}", path.display())))
+/// `Ok` when `generation`, the directory a Ready token names, is a real directory; else an error
+/// naming it.
+fn check_generation(generation: &Path) -> Result<(), io::Error> {
+    match entry(generation) {
+        Ok(Entry::Directory) => Ok(()),
+        Ok(_) => Err(with_path(
+            generation,
+            io::Error::other("the generation the Ready token names is not a directory"),
+        )),
+        Err(error) => Err(with_path(generation, error)),
+    }
+}
+
+/// What reading a name below a generation directory found.
+enum Read {
+    Bytes(Vec<u8>),
+    /// No regular file under the name: nothing, a symlink at or above it, or a special file.
+    Absent,
+    /// The name may hold a file that could not be read. The error names the path: logged, never
+    /// served.
+    Failed(io::Error),
+}
+
+/// The regular file `name` names below `generation`, whose `/`-separated segments must already
+/// have passed [`is_file_name`]. Every directory of the name must be a real directory and the file
+/// a regular file, each checked without following a symlink.
+fn read_below(generation: &Path, name: &str) -> Read {
+    let mut path = generation.to_path_buf();
+    let mut segments = name.split('/');
+    let file = segments.next_back().unwrap_or(name);
+    for segment in segments {
+        path.push(segment);
+        match entry(&path) {
+            Ok(Entry::Directory) => {}
+            Ok(_) => return Read::Absent,
+            Err(error) => return Read::Failed(with_path(&path, error)),
+        }
+    }
+    path.push(file);
+    match entry(&path) {
+        Ok(Entry::File) => fs::read(&path).map_or_else(|error| Read::Failed(with_path(&path, error)), Read::Bytes),
+        Ok(Entry::Directory) => Read::Failed(with_path(&path, io::ErrorKind::IsADirectory.into())),
+        Ok(Entry::Neither) => Read::Absent,
+        Err(error) => Read::Failed(with_path(&path, error)),
+    }
+}
+
+/// `error` with a message naming `path`, since it is logged and never served.
+fn with_path(path: &Path, error: io::Error) -> io::Error {
+    io::Error::new(error.kind(), format!("cannot read {}: {error}", path.display()))
 }
 
 #[cfg(test)]

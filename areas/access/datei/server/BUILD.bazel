@@ -33,7 +33,7 @@ rust_library(
     deps = SERVER_DEPS,
 )
 
-# The library with the reproduction comparison (`serve::reproduction`, `tei-compare`'s engine),
+# The library with the reproduction comparison (`serve::reproduction`, `tei_compare`'s engine),
 # which fetches over HTTP with `ureq`: for tests and the comparison tool only.
 rust_library(
     name = "datei_server_reproduction",
@@ -48,7 +48,7 @@ rust_library(
     ],
 )
 
-# `tei-compare`: what one read model directory serves differently from another, or two running
+# `tei_compare`: what one read model directory serves differently from another, or two running
 # servers from each other (R9). Run outside CI: `bazel run //areas/access/datei/server:tei_compare -- …`.
 rust_binary(
     name = "tei_compare",
@@ -102,7 +102,7 @@ rust_test(
         "//areas/access/datei/web:srcs",
     ],
     rustc_env = {
-        "CARGO_BIN_EXE_tei-compare": "$(rootpath :tei_compare)",
+        "CARGO_BIN_EXE_tei_compare": "$(rootpath :tei_compare)",
         "CARGO_MANIFEST_DIR": "areas/access/datei/server",
     },
     deps = [
@@ -131,4 +131,11 @@ rust_test(
         "@crates//:url",
         "@crates//:urlencoding",
     ],
+)
+
+# The golden crawl's configuration, a project with a theme (tokens, the bundled Jost, a logo):
+# access-server's tests serve it through the host.
+exports_files(
+    ["tests/golden/datei.toml"],
+    visibility = ["//areas/access/server:__pkg__"],
 )

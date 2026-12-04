@@ -22,15 +22,19 @@ use datei_store_build::files::ProjectFiles;
 use datei_store_build::ir::config_doc::ConfigDoc;
 use datei_store_build::ir::readonly::{JournalMode, ReadModel};
 use datei_store_build::ir::{IrDb, IrError};
-use datei_store_build::rebuild::{rebuild_with, Control, RebuildError, RebuildProgress, RebuildStep};
+#[cfg(feature = "reproduction")]
+use datei_store_build::rebuild::RebuildStep;
+use datei_store_build::rebuild::{rebuild_with, Control, RebuildError, RebuildProgress};
 use tokio::runtime::Handle;
 
 use crate::serve::{load_project, Project, ProjectState, ServeState};
 
-/// Failures a test injects into the activation. [`Faults::default`] injects none.
+/// Failures a test injects into the activation. [`Faults::default`] injects none; outside the
+/// `reproduction` variant it holds nothing.
 #[derive(Debug, Clone, Default)]
 pub struct Faults {
     /// From the start of this Rebuild step on, the build's writes fail.
+    #[cfg(feature = "reproduction")]
     pub fail_writes_at: Option<RebuildStep>,
     /// The finished model is deleted before its read-only pool opens.
     #[cfg(feature = "reproduction")]
@@ -44,6 +48,10 @@ pub(crate) struct Activation<'a> {
     pub(crate) files: &'a dyn DateiFiles,
     pub(crate) names: &'a dyn ProjectNames,
     pub(crate) shutdown: &'a AtomicBool,
+    #[cfg_attr(
+        not(feature = "reproduction"),
+        expect(dead_code, reason = "the faults' fields exist only in the `reproduction` variant")
+    )]
     pub(crate) faults: &'a Faults,
 }
 
@@ -169,7 +177,8 @@ impl Activation<'_> {
     fn build(&self, shortcode: &Shortcode, marker: &Marker, attempt: u32) -> Result<(), BuildError> {
         marker.write(attempt)?;
         let source = self.files.project(shortcode)?;
-        let text = String::from_utf8(source.configuration()?).map_err(|_| BuildError::ConfigurationNotUtf8)?;
+        let bytes = source.configuration().map_err(BuildError::ConfigurationUnreadable)?;
+        let text = String::from_utf8(bytes).map_err(|_| BuildError::ConfigurationNotUtf8)?;
         let doc = ConfigDoc::parse(&text).map_err(BuildError::Configuration)?;
         if let Some(declared) = &doc.meta.shortcode {
             if declared.parse::<Shortcode>().ok().as_ref() != Some(shortcode) {
@@ -185,10 +194,9 @@ impl Activation<'_> {
         let mut guard = BuildFiles { path: &building, armed: true };
         let mut db = IrDb::open(&building)?;
         let cancelled = || self.shutdown.load(Ordering::Relaxed);
-        let control = Control {
-            cancelled: Some(&cancelled),
-            fail_writes_at: self.faults.fail_writes_at,
-        };
+        let control = Control { cancelled: Some(&cancelled), ..Control::default() };
+        #[cfg(feature = "reproduction")]
+        let control = Control { fail_writes_at: self.faults.fail_writes_at, ..control };
         rebuild_with(&mut db, &files, &doc, |p| log_progress(shortcode, &p), &control)?;
         db.finish()?;
         if let Some(sidecar) = sidecars(&building).into_iter().find(|p| p.exists()) {
@@ -226,6 +234,8 @@ impl Activation<'_> {
 enum BuildError {
     #[error("the port")]
     Port(#[from] datei_ports::PortError),
+    #[error("datei.toml could not be read")]
+    ConfigurationUnreadable(#[source] datei_ports::PortError),
     #[error("datei.toml is not UTF-8")]
     ConfigurationNotUtf8,
     #[error("datei.toml")]
@@ -350,7 +360,7 @@ impl Marker {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => {
-                tracing::warn!(marker = %self.path.display(), error = %e, "the build marker could not be deleted")
+                tracing::warn!(marker = %self.path.display(), error = %e, "the Rebuild marker could not be deleted")
             }
         }
     }
@@ -441,6 +451,8 @@ fn elapsed_ms(since: Instant) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use datei_store_build::rebuild::RebuildStep;
+
     use super::*;
 
     #[test]

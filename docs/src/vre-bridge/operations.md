@@ -91,7 +91,7 @@ Entries whose names are not shortcodes (`lost+found`, `PROVENANCE`) are never re
 `0755` and files `0644`, so `access-server`'s user can read them.
 
 **DaTEI projects.** A project whose shipped inputs hold `file-mapping.json` (`{"format":"file-mapping",
-"version":1,"files":[{"key":…,"iri":…}]}`, made with a DaTEI page) has its mapped files resolved after the lift:
+"version":1,"files":[{"key":…,"iri":…}]}`, made by hand when a project's DaTEI presentation is set up) has its mapped files resolved after the lift:
 each IRI must be a resource the snapshot holds, with one current file value. A text file is downloaded without
 credentials from `<IIIF base>/<SHORTCODE>/<internal name>/file`, within `EDITOR_VRE_BRIDGE_MAX_FILE_BYTES` and
 `EDITOR_VRE_BRIDGE_FILE_TIMEOUT_SECS`, and stored under its internal name; a still image is recorded by its IIIF

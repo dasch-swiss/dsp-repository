@@ -1,0 +1,25 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# DPE's store: its answers to another capability's ports. Today `datei_ports::ProjectNames` from
+# DPE's project metadata, the one capability-to-capability edge ADR-0003 permits (a store
+# implementing a sibling's port). `dpe-server` hands it to the composition root.
+rust_library(
+    name = "dpe_store",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "dpe_store",
+    # The tests read the corpus through `CARGO_MANIFEST_DIR`; relative, it resolves from the
+    # runfiles root.
+    rustc_env = {"CARGO_MANIFEST_DIR": "areas/access/dpe/store"},
+    visibility = ["//areas/access/dpe/server:__pkg__"],
+    deps = [
+        "//areas/access/datei/ports:datei_ports",
+        "//areas/access/dpe/core:dpe_core",
+    ],
+)
+
+rust_test(
+    name = "dpe_store_test",
+    crate = ":dpe_store",
+    data = ["//areas/access/dpe/server:corpus"],
+    deps = ["//areas/access/datei/ports:datei_ports_fake"],
+)

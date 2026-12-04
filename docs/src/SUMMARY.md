@@ -38,6 +38,10 @@
 - [Component Library](./cpe/component-library.md)
 - [Operations](./cpe/operations.md)
 
+## DaTEI
+
+- [Operations](./datei/operations.md)
+
 ## Editor
 
 - [Architecture](./editor/architecture.md)

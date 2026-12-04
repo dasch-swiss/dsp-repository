@@ -1,9 +1,9 @@
-//! What a published read model serves, and how it compares: the routes a
+//! What a finished read model serves, and how it compares: the routes a
 //! project serves, derived from its read model and configuration, and
 //!
-//! - the differences between two bundles over them ([`compare`]);
-//! - the differences between two running servers over a bundle's route set, and the time each unit
-//!   route takes ([`compare_urls`], [`time_routes`]);
+//! - the differences between two directories of read models over them ([`compare`]);
+//! - the differences between two running servers over a read model's route set, and the time each
+//!   unit route takes ([`compare_urls`], [`time_routes`]);
 //! - the fragment the configurator preview renders for every unit, written to files
 //!   ([`dump_preview`]).
 
@@ -42,12 +42,12 @@ const HUNK_LINES: usize = 20;
 /// The changed routes the report shows with their hunks, at most.
 const SHOWN_CHANGES: usize = 50;
 
-/// Why two bundles could not be compared.
+/// Why two read-model directories could not be compared.
 #[derive(Debug, thiserror::Error)]
 pub enum CompareError {
     #[error("`{}` cannot be served: {error}", .dir.display())]
     Serve { dir: std::path::PathBuf, error: String },
-    #[error("neither bundle serves the Shortcode {0}")]
+    #[error("neither directory serves the Shortcode {0}")]
     NotServed(String),
     #[error("{url} cannot be fetched: {error}")]
     Fetch { url: String, error: String },
@@ -59,7 +59,7 @@ pub enum CompareError {
     Ir(#[from] IrError),
 }
 
-/// What differs between two bundles over the union of their route sets.
+/// What differs between two read-model directories over the union of their route sets.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct DifferenceReport {
     /// Routes in the candidate's route set only.
@@ -70,7 +70,7 @@ pub struct DifferenceReport {
     pub changed: Vec<Changed>,
 }
 
-/// One route both bundles serve differently.
+/// One route both directories serve differently.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Changed {
     pub route: String,
@@ -218,7 +218,7 @@ fn toc_targets(c: &rusqlite::Connection, root: &ProjectRoot, toc: i64) -> Result
     Ok(out)
 }
 
-/// Serves the bundle directories `baseline` and `candidate` (each holding
+/// Serves the read-model directories `baseline` and `candidate` (each holding
 /// `{SHORTCODE}.sqlite`, as `DATEI_READ_MODEL_DIR` does) and compares what they answer for
 /// `shortcode` over the union of their route sets, one route at a time.
 /// Status, content type and body are compared as served.
@@ -259,7 +259,7 @@ pub async fn compare(
     Ok(report)
 }
 
-/// The state serving the bundle `data` and the key of `shortcode`, which it
+/// The state serving the read-model directory `data` and the key of `shortcode`, which it
 /// serves.
 async fn open_served(data: &Path, shortcode: &str) -> Result<(ServeState, Shortcode), CompareError> {
     let state = build_readonly_state(data, Base::default(), &BTreeSet::new(), &Unnamed)
@@ -271,7 +271,7 @@ async fn open_served(data: &Path, shortcode: &str) -> Result<(ServeState, Shortc
     }
 }
 
-/// The routes of `shortcode` in the bundle `data` as [`routes`] lists them,
+/// The routes of `shortcode` in the read-model directory `data` as [`routes`] lists them,
 /// each unit route also with `panel=none`.
 pub async fn url_routes(data: &Path, shortcode: &str, queries: &[String]) -> Result<BTreeSet<String>, CompareError> {
     let (state, key) = open_served(data, shortcode).await?;
@@ -285,7 +285,7 @@ pub async fn url_routes(data: &Path, shortcode: &str, queries: &[String]) -> Res
     Ok(out)
 }
 
-/// Writes, for every published view of `shortcode` in the bundle `data`
+/// Writes, for every published view of `shortcode` in the read-model directory `data`
 /// with units, one file `{out}/{view slug}/{n}.html` per unit holding the
 /// fragment the configurator preview renders for it with no query: the
 /// engine's output without the page shell. Returns the number of files

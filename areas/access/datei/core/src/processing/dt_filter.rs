@@ -24,9 +24,7 @@
 //! [`compile`] error the printer treats as "row matches nothing" —
 //! errors never surface to the reader.
 //!
-//! Phase-2 standing: `pub` in the lib and exercised by
-//! `tests/dt_filter_eval.rs`; the production caller is the printer
-//! (next phase).
+//! The production caller is the band painter, [`crate::viewer::dt_paint`].
 
 use std::collections::HashMap;
 

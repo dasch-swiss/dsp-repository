@@ -756,7 +756,7 @@ const SCHEMA_DDL: &str = r##"
     -- of any one window's `@domains` subset. `decl_json` is the
     -- `<witness>` element as standalone XML: its own source text,
     -- wrapped in the namespace bindings an ancestor made when it needs
-    -- them. da-tei mandates no particular label element inside
+    -- them. DaTEI mandates no particular label element inside
     -- `<witness>` (a project may use `<abbr>`, `<bibl>`, plain text, or
     -- nothing at all), so the loader stores it whole and the view's
     -- heading generator decides which part of it names the column.
@@ -800,7 +800,7 @@ const SCHEMA_DDL: &str = r##"
     -- `kind` is what the file *wrote*; `type` is what the generator says
     -- it *means*. Two questions, two columns:
     --
-    --   * `kind` is closed and da-tei's own, derived from the element
+    --   * `kind` is closed and DaTEI's own, derived from the element
     --     name. `'link'` is the assertion that N nodes correspond —
     --     positional, 1:1 with `@domains`. `'ptr'` is a single node
     --     assembled into the window, corresponding to nothing: a shared
@@ -811,7 +811,7 @@ const SCHEMA_DDL: &str = r##"
     -- `type="header"` on both kinds and stay distinguishable.
     --
     -- `type` is the `<link @type>` verbatim, or NULL when the file
-    -- declares none. da-tei defines no types and enforces none — the
+    -- declares none. DaTEI defines no types and enforces none — the
     -- driving file is a produced blueprint, and naming what it built
     -- is the generator's job. A band definition reads this to decide
     -- which alignments it paints; an untyped file simply has one kind

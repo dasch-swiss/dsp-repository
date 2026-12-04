@@ -190,7 +190,6 @@ a second copy of the projection (ADR-0008).
 
 Not yet in code: the data-model creator, data creation, `profile`, the SPARQL endpoint, the admin view and
 Spycherli have no crate (not scheduled).
-Not yet in code: `access-server` does not mount DaTEI (DEV-7574).
 Not yet in code: the Deposit Area has no `media` capability (not scheduled).
 Not yet in code: the Access Area's `media` is its stand-in, `media-store` over the directory `MEDIA_DATA_DIR`
 names (ADR-0012), with no routes and no authorisation check (not scheduled).

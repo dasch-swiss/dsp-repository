@@ -6,8 +6,8 @@
 //! its class from the latest release that defines it, so an element a later
 //! release removed keeps its class; each entry also names that release and
 //! every release that defines the element, which only the generator and the
-//! tests read. The table is written by
-//! `testcorpora/generators/tei-content-models.py`. It is data for the
+//! tests read. The table is written by a generator that lives with the
+//! Configurator in dsp-incubator. It is data for the
 //! whitespace defaults at load (`docs/architecture/whitespace.md`); an
 //! edition that uses an element against its class is loaded by the class all
 //! the same.

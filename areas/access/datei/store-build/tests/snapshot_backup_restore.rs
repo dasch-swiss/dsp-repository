@@ -7,9 +7,10 @@
 //! Uses raw `rusqlite::Connection` to read back rows independently of
 //! `IrDb`.
 
-use datei_store_build::ir::db::{self as ir_db, backup_loaded_snapshot, insert_view_in_conn};
+use datei_store_build::ir::db::{self as ir_db, insert_view_in_conn};
 use datei_store_build::ir::writes::*;
 use datei_store_build::ir::IrDb;
+use datei_store_build_testing::support::copy_read_model;
 use rusqlite::Connection;
 use tempfile::TempDir;
 
@@ -42,7 +43,7 @@ fn snapshot_is_valid_db_at_current_schema_version() {
     seed_project(&db_path);
 
     let snap = dir.path().join("snapshot.sqlite");
-    backup_loaded_snapshot(&db_path, &snap).expect("backup");
+    copy_read_model(&db_path, &snap).expect("backup");
 
     // The snapshot opens cleanly and reports the current schema version.
     let conn = Connection::open(&snap).expect("open snapshot");
@@ -73,7 +74,7 @@ fn backup_captures_only_committed_state() {
     // tx is still open (not committed) while we take the snapshot.
 
     let snap = dir.path().join("snapshot.sqlite");
-    backup_loaded_snapshot(&db_path, &snap).expect("backup");
+    copy_read_model(&db_path, &snap).expect("backup");
 
     drop(tx); // rolls back the uncommitted write
     holder.close().unwrap();

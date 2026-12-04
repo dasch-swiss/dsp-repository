@@ -12,9 +12,7 @@ Do not edit these files directly. See update process below.
 
 The Datastar URL is jsdelivr's **`gh/`** (GitHub) route, not `npm/`. The npm package `@starfederation/datastar` is stale: its latest published version is `1.0.0-beta.11`, so an `npm/` URL for any 1.0.x tag returns 404. Bundles are published only as repository files.
 
-DPE vendors the same package in `areas/access/dpe/public/vendor/datastar.js`. Each service keeps its own copy; update the two together.
-
-DaTEI shares this file: `areas/access/cpe/BUILD.bazel`'s `datastar_js` filegroup grants it to `datei-server`, which serves it and pins its SHA-256 in a test. Updating it updates DaTEI's client too.
+Three services use the package: DPE, CPE and DaTEI. DPE vendors its own copy in `areas/access/dpe/public/vendor/datastar.js`; DaTEI shares this file, which `areas/access/cpe/BUILD.bazel`'s `datastar_js` filegroup grants to `datei-server`, which serves it and pins its SHA-256 in a test. Update the copies together, and DaTEI's pinned digest with them.
 
 ## Update process
 

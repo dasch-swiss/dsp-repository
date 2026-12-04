@@ -1,20 +1,13 @@
 //! Processing pipeline for TEI editions.
 //!
-//! Owns the derived-state and CSS regeneration entry points that
-//! lifecycle handlers call after a view config change (route map,
-//! chunk labels, seeded per-file split rules, four-layer view CSS
-//! upserted into `output_assets`), plus `rebuild_project_derived` — the
-//! project-wide recompute chained after a configuration document is
-//! applied.
+//! Owns the derived-state and CSS regeneration entry points a view's
+//! configuration needs (route map, chunk labels, seeded per-file split
+//! rules, four-layer view CSS upserted into `output_assets`), plus
+//! `rebuild_project_derived` — the project-wide recompute chained after
+//! a configuration document is applied.
 //!
-//! Config-change re-renders don't go through a dedicated
-//! `reprocess_display_unit` shim — the per-tab save handlers
-//! (`view_file_config_handler` for per-file overrides;
-//! `display_unit_save_handler` for view-level granularity;
-//! `general_save_handler` for the view's General tab) each call
-//! `rebuild_view_derived` directly inside their own lifecycle tx,
-//! and the preview iframe re-renders against the new chunks on its
-//! next request via the cache_generation bump.
+//! `rebuild_view_derived` recomputes one view's derived state inside the
+//! caller's lifecycle transaction.
 
 use rusqlite::Connection;
 
@@ -640,8 +633,7 @@ pub fn after_grid_write(
 /// Load a driving file into a `file_driven` view, with everything a
 /// load owes the view: the stored artefact, the seeded layout rows
 /// sized to its axis, the recomposed stylesheet, and an advanced cache
-/// generation. The one path both the configurator's upload and the CLI
-/// take.
+/// generation. The only path that loads a driving file.
 pub fn load_driving_file(
     tx: &mut LifecycleTx<'_>,
     view_id: ViewId,

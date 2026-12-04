@@ -30,7 +30,8 @@ autonomy: decide
 | dsp-repository (2) | 34467d2e | feat/datei-integration-2, stacked on 1b | rebase | in-progress | dasch-swiss/dsp-repository#669 |
 | dsp-repository (3) | 9390d065 | feat/datei-integration-3, stacked on 2 | rebase | in-progress | dasch-swiss/dsp-repository#670 |
 | dsp-incubator (3b) | dfa37550 | feat/dev-7937-datei-vendored | squash | in-progress (draft, pin provisional) | dasch-swiss/dsp-incubator#678 |
-| dsp-repository (4) | 2a7dced3 | feat/datei-integration-4, stacked on 3 | rebase | in-progress | — |
+| dsp-repository (4) | 2a7dced3 | feat/datei-integration-4, stacked on 3 | rebase | in-progress | dasch-swiss/dsp-repository#673 |
+| dsp-repository (5) | 3e1a9b9e | feat/datei-integration-5, stacked on 4 | rebase | in-progress | — |
 
 ## Phases
 
@@ -44,6 +45,7 @@ autonomy: decide
 | 3 | reviewed | dsp-repository@9390d065 | 2 |
 | 3b | reviewed | dsp-incubator@dfa37550 (vendors dsp-repository@2a7dced3) | 2 |
 | 4 | reviewed | dsp-repository@2a7dced3 | 2 |
+| 5 | reviewed | dsp-repository@3e1a9b9e | 2 |
 
 ## Archived phases
 
@@ -129,6 +131,22 @@ Phase 4: paths relative to the dsp-repository root (worktree datei-4), on feat/d
 | 4.7 | dsp-repository | — | all | just check; just test | both pass | — | — |
 | 4.8 | dsp-repository | areas/access/datei/server/**, store/src/ir/readonly.rs | 4.1 | the checkboxes of 4.3, 4.4 and 4.5 | one commit: the state alone left dead code (strict clippy) | as 4.3-4.5 | 4.3, 4.4, 4.5 |
 
+Phase 5: paths relative to the dsp-repository root (worktree datei-5), on feat/datei-integration-5.
+
+| id | repo | files | depends_on | checkboxes | acceptance | context | replaces |
+|----|------|-------|------------|------------|------------|---------|----------|
+| 5.1 | dsp-repository | areas/access/media/store/** | — | media-store adapter (projects, project, FileSource, refusals); media/store BUILD; three media-store tests | contract passes incl. pin; manifest cases; projects() cases; `bazel test //areas/access/media/store/...` | media/CONTEXT.md *Serve DaTEI*; vre-bridge core datei.rs manifest_bytes | — |
+| 5.2 | dsp-repository | areas/deposit/vre-bridge/core/src/datei.rs | — | vre-bridge datei.rs module comment | comment only | — | — |
+| 5.3 | dsp-repository | areas/access/dpe/store/**, areas/access/dpe/server/{src/lib.rs,BUILD.bazel}, areas/access/datei/ports/{BUILD.bazel,fake/contract.rs} | — | dpe_store (minus ARCH-MAP, 5.10) | name contract passes | dpe-core project_repository.rs | — |
+| 5.4 | dsp-repository | areas/access/server/{src/serve.rs,BUILD.bazel}, MODULE.bazel (+locks) | — | CompressionLayer | DPE/CPE page compressed and not; fonts excluded | serve.rs assemble | — |
+| 5.5 | dsp-repository | areas/access/server/** | 5.3, 5.4 | mount at DATEI_BASE; separate catch_unwind; base refusal; span names; `/datei` literal test; DaTEI 404 test; activation/shutdown; activation tests; held-activation test | `bazel test //areas/access/server/...` | serve.rs app/assemble/mount_cpe/activate_in_background | — |
+| 5.6 | dsp-repository | areas/access/server/src/serve.rs | 5.5 | hidden robots test; theme/logo/fonts headers test; DaTEI compressed | tests pass | — | — |
+| 5.7 | dsp-repository | justfile, areas/access/datei/server/** (fixture writer), serve.rs | 5.1, 5.5 | just recipe; bridge-layout same-page test | recipe serves; test passes | datei_server_testing reproduction | — |
+| 5.8 | dsp-repository | areas/access/media/CONTEXT.md, areas/access/CONTEXT.md, areas/access/datei/CONTEXT.md, docs/adr/0003-*, docs/adr/0009-*, docs/src/datei/operations.md, docs/src/SUMMARY.md, docs/src/repo_structure.md, areas/access/server/CLAUDE.md | 5.1-5.7 | media CONTEXT; operations.md; repo_structure; access CONTEXT; ADR lines | check-adr-refs passes | — | — |
+| 5.9 | dsp-repository | ARCH-MAP.md | 5.8 | ARCH-MAP (dune-map) | dune-map refresh | dune:dune-map | — |
+| 5.10 | dsp-repository | (scratch; numbers into journal + operations.md) | 5.5 | Measure | numbers recorded | brief inputs | — |
+| 5.11 | dsp-repository | — | all | just check; just test | both pass | — | — |
+
 ## Chunks
 
 | id | repo | status | commit(s) | summary | blocker |
@@ -198,6 +216,25 @@ Phase 4: paths relative to the dsp-repository root (worktree datei-4), on feat/d
 | 4.7 | dsp-repository | done | — (808e5746) | full `just check` and `just test` (114/114 Bazel targets) pass at 808e5746 | — |
 | 4-review-1 | dsp-repository | done | 91d2df5a, 9caea1fb (fixup!) | reviewers rust, consistency, simplicity, dune, security, performance, observability, ivan (sonnet); verified by reading the code: load panic failed every pending project (now its own catch_unwind), marker written late, dir-fsync failure left a model behind, `chain` repeated `RebuildError::Step`'s cause, shortcode rule copied in cleanup, `project` log field leftovers, `lose_model_before_load` in prod builds, latch without timeout, stale "prebuilt" docs, ADR line silent on starting the activation, no Rebuild marker term; `just check` passes after | — |
 | 4-review-2 | dsp-repository | done | 9217a44d, 3419e378 (fixup!) | re-review (consistency, simplicity, dune) of the fix diff: no Critical/Warning code defects; `activate_project` doc names the load panic, `chain` unit test, CONTEXT Rebuild marker wording (written before the build starts; deletion plus restart clears it; Project state uses the term). Cap reached; `just check` passes after; full `just test` last run at 808e5746 (114/114) | — |
+| 5.1 | dsp-repository | done | b0396905 | `media_store::LiveDateiFiles`: projects() over known_projects + regular `datei.toml`; project() pins generation + manifest; FileSource by manifest with the shared `read_below` walk; manifest refusals; contract (pin incl.), manifest cases, projects() cases; canary | — |
+| 5.2 | dsp-repository | done | 2196cd43 | vre-bridge `datei.rs` module comment: mapping DaTEI's contract, manifest `media`'s (comment only) | — |
+| 5.3 | dsp-repository | done | 23165037 | `dpe_store::DpeProjectNames<R: ProjectRepository>` (name trimmed, empty = None); `Dpe::project_names()`; `contract::check_names` in datei_ports_fake; grants; canary. Plan item split: ARCH-MAP part left for 5.9 | — |
+| 5.4 | dsp-repository | done | 6ef42b2c | `CompressionLayer` innermost in `assemble()` (default predicate + not `font/`); tower-http compression-br/gzip; repin; DPE+CPE test, canary. Checkbox stays open for the DaTEI page and font parts (5.6) | — |
+| 5.5 | dsp-repository | done | d32f2fe2 | access-server: `datei_config`/`datei_base_refusal`; `mount` shared by CPE and DaTEI; `App` + `try_mount` (own catch_unwind per mount); `activate_datei_in_background` waits on CPE's JoinHandle; graceful shutdown sets the flag; 9 tests (log capture by a thread-local fmt subscriber: tracing-test's global init collides with init_test_otel); canaries | — |
+| 5.6 | dsp-repository | done | c2c908ca | host tests over a real themed hidden build (083C, golden datei.toml exported to access/server): robots on page/`/`/theme.css/unmatched; theme.css immutable + weak ETag + 304; logo CSP equal to CPE's SVG; font immutable, nosniff, never compressed; DaTEI page compressed (closes the CompressionLayer item); canary | — |
+| 5.7 | dsp-repository | done | 6ac37939 | `//areas/access/server:datei_bridge_fixture` (testonly lib) + `datei_bridge_fixture_writer` bin; `datei_store_build_testing::logical_paths()`; `shared_stand_in` granted to access/server; bridge-layout vs logical-path same pages test (canary); `just datei-fixture [media] [port]` (release build) run: 0ABC built in 379 ms, pages/theme/logo 200, unlisted 404 | — |
+| 5.8 | dsp-repository | done | 3137a1f1 | docs: `docs/src/datei/operations.md` + SUMMARY; repo_structure crates; media CONTEXT `LiveDateiFiles` term; access + datei CONTEXT Not-yet; ADR-0009 three Not-yet lines + Enforced by; ADR-0003 line; access-server CLAUDE.md. Plan items split: ARCH-MAP media part (5.9), measured numbers in operations.md (5.10) | — |
+| 5.11 | dsp-repository | done | — (3137a1f1) | full `just check` and `just test` (115/115 Bazel targets) pass at 3137a1f1; to re-run after ARCH-MAP, Measure and review fixes | — |
+| 5.9 | dsp-repository | done | 66d07624 | ARCH-MAP via `/dune:dune-map update` (written without the skill's overwrite confirmation: the plan checkbox is the owner's ask): datei active (6 crates, kit 7, boundary rules, durable state, fp 4bf08d1ec27a), media `LiveDateiFiles`, dpe `dpe-store` + edge to datei-ports, server mount/compression/activation; overview; date 2026-12-04. Other components stale before this phase (names, stand-in, datastar, cpe, sync, vre-bridge, deposit/server, mosaic, dsp-cli) left as they were | — |
+| 5.10 | dsp-repository | done | b074ef4b | Measure: Bibles at dfa37550 (`just da-tei demo-bibles`, `da-tei backup` → datei.toml, shortcode 086A) and Keller (H10 staged, backup TOML 083C) laid out in the bridge layout by a scratch script (flat `fNNNNN.bin`, manifest, `.ready`); release `access-server` (CPE off) under `/usr/bin/time -l`, WAL sampled every 0.1 s: Bibles 23.0 s / RSS 562 MB / WAL 258 MB / longest stretch 12.4 s (search index); Keller 6 min 19 s / 1.76 GB / 2.24 GB / 2 min 29 s (derived state); incubator Keller baseline 4 min 29 s / 1.66 GB. Numbers in operations.md (in the review-fix commit) | — |
+| 5-review-1 | dsp-repository | done | b074ef4b | reviewers rust, consistency, simplicity, dune, security, performance, observability, devops, ivan (sonnet; `eng:review:reference-reviewer` from eng.yaml unavailable); verified by reading code/tool source: fixture to own testonly package (stand-in grant), projects() entry check + warn, project_id span field, MEDIA_DATA_DIR warn for DaTEI, recipe trap + release writer, stale *Serve DaTEI* pointers, CLAUDE.md/ADR-0008/root CONTEXT, operations log lines, ARCH-MAP stand-in/conventions/fingerprints. `just check` passed; `just test` 115/115 Bazel, one transient segfault (exit 139) in `check-stand-in-fixture.test.sh` that passed 22/22 on rerun | — |
+| 5-review-2 | dsp-repository | done | ca37c5c9 | re-review (consistency, simplicity, dune) of b074ef4b: no Critical; Warning media CONTEXT `LiveDateiFiles` silent on the datei.toml warning → fixed; suggestions taken: one `configuration` path, datei Used-by names `server/testing`, root CONTEXT media blurb; media fingerprint renewed. Cap reached. Full `just check` and `just test` (115/115) pass on the tree of ca37c5c9 | — |
+| final-review-fix-1 | dsp-repository | done | f0d13b32 | owner finding: a `configuration()` port error was `BuildError::Port` ("the port: the project's document is missing"); now `BuildError::ConfigurationUnreadable` ("datei.toml could not be read", `PortError` as source). Table test (Unavailable) and NotFound test assert the logged chain names datei.toml; canary: both fail without the fix. `bazel test //areas/access/datei/...` 12/12 and `just check` pass; sonnet rust + consistency review clean | — |
+| final-review-fix-2a | dsp-repository | done | 10fed48e | media `RESERVED` += datei.toml, file-layout.xml (case-insensitive; test + canary); `projects()` runs `check_generation` and logs a token naming no real generation (test + canary); datei-server `Faults::fail_writes_at` gated behind `reproduction` (store-build's `Control::fail_writes_at` left public: a feature variant of `datei_store_build` would sit beside the plain one under one crate name) | — |
+| final-review-fix-2b | dsp-repository | done | a47fb81b | CPE `cpe.js` ETag weak (`W/`), test updated (canary) | — |
+| final-review-fix-2c | dsp-repository | done | b584363b | stale incubator doc comments (route, snapshot/bundle/prebuilt, configurator handlers, Phases C–F, dt_filter caller, schema error text); `backup_loaded_snapshot` → testing `copy_read_model`; `tei_compare` one spelling; server CLAUDE.md `{base}/`; ADR-0012 Not-yet scoped to KDL; vendor README three users | — |
+| final-review-fix-2d | dsp-repository | done | 646d9d1a | datei CONTEXT without incubator history + display glossary (View, Display unit, Chunk, File-driven view, Window, Witness, Band); "DaTEI page" wording; media CONTEXT Stored name / File manifest; point-in-time wording in ADR-0004/0008/0009/0012, ARCH-MAP; operations.md: Updating a project, Sizing (example measurement), tei_compare, contract/fonts links; workflows.md datei-fixture | — |
+| final-review-fix-2e | dsp-repository | done | 79a5c15b | review (consistency + rust, sonnet): Rebuild marker log wording, media Reserved name entry, test comment, cpe CONTEXT weak ETag; full `just test`, `just check`, ADR refs, commit-lint green | — |
 
 ## Deferrals
 
@@ -242,6 +279,20 @@ Phase 4: paths relative to the dsp-repository root (worktree datei-4), on feat/d
   or per-project deadline; security). (d) planted symlinks at a sidecar name (`<SC>.sqlite-wal` etc.) survive the
   start-up cleanup, which the plan restricts to regular files (security; directory is server-owned). (e) no test
   for a panic while loading, a failed directory fsync, or a shutdown between build and load (consistency).
+- Phase 5 (from Phase 0's deferral): `media_store::LiveDateiFiles` refuses symlinks and special files at and below the
+  generation (regular files only), but caps no file size, as `LiveDepositedFiles` caps none; a huge deposited file is
+  read whole into memory during a build. Open for the session's final review (`scope`: a cap is a new limit the plan
+  does not set).
+
+- Phase 5 (review, refuted or out of this phase): `read_below`'s check-then-read symlink race (security; CPE's
+  reader since DEV-7985, exploitable only by a writer of the stand-in, the bridge's trust domain): open with
+  `O_NOFOLLOW` and read from the handle, for `media`'s owner. Interrupted builds: a stop grace shorter than the
+  longest stretch without a cancellation check (Keller 2 min 29 s in the derived state, Bibles 12.4 s in the
+  search index) turns every redeploy during a build into an interrupted build the marker counts (performance) ->
+  Phase 6 sizes the grace period (or a check per batch in those steps, a store-build change). The file manifest's
+  name, format and version are written out in the bridge, in `media-store` and in the access-server fixture
+  (dune): a shared home (`shared-stand-in`) or one golden both sides read would pin it; a design change for the
+  owners of the contract (`vre-bridge/core/src/datei.rs` says changes are agreed between them).
 
 ## Deviations
 
@@ -270,17 +321,26 @@ Phase 4: paths relative to the dsp-repository root (worktree datei-4), on feat/d
   stay, reworded: quick-xml 0.37.5 remains in Cargo.Bazel.lock through oxigraph (`oxrdfxml`, `sparesults`, vre-bridge-lift's
   dependency, added after the plan was written), and `cargo audit` fails on it without them (checked). vre-bridge-lift loads
   N-Quads only. Alternative: none short of dropping oxigraph. e57d1140.
-- Phase 2: provisional: `PortError::NotFound`'s path is `Option<LogicalPath>` (plan: `NotFound { path }`), as
+- Phase 2: decided (Dominique, final review, accepted, with a wording fix: a missing `datei.toml` is logged naming it, as the layout is): `PortError::NotFound`'s path is `Option<LogicalPath>` (plan: `NotFound { path }`), as
   `Unavailable`'s is: `None` is a missing layout or configuration, which have no logical path (R16). Alternative: a fourth
   variant naming the document. 51db59c0.
-- Phase 2: provisional: `ProjectFilesError`'s `Display` no longer prints its source (plan's one convention for both error
+- Phase 2: decided (Dominique, final review, accepted): `ProjectFilesError`'s `Display` no longer prints its source (plan's one convention for both error
   types); callers that log with `%error` lose the cause unless they walk `source()`. c822818f.
-- Phase 2: provisional: the core/store error split maps each `CoreError` variant onto the store `IrError` variant of the same
+- Phase 2: decided (Dominique, final review, accepted): the core/store error split maps each `CoreError` variant onto the store `IrError` variant of the same
   name (to come with datei-store) instead of an `IrError::Core(CoreError)` wrapper, so existing matches keep working.
 - Phase 2: committed: the plan says the gate allows `open_in_memory` in test code; `check-datei-no-fs.sh` now leaves
   test code out of both rules (filesystem and `Connection::open`), since the moved integration tests keep models in
   temporary directories, read the engine's sources and open raw connections to inspect or corrupt a model.
   Production code is held as before. Alternative: rewrite ~50 tests to inspect through `IrDb`. 80cbc69b.
+
+- Phase 5: decided (Dominique, final review, accepted): the plan refuses "two entries with the same stored name"; `LiveDateiFiles` refuses a stored
+  name shared by keys of *different* IRIs only (ASCII case-insensitive), because the bridge's `plan_files` gives two keys
+  of one IRI one download and so one stored name; refusing those would fail valid bridge output. b0396905.
+- Phase 5: decided (Dominique, final review, accepted): the plan's font URL `/datei/_static/fonts/jost-regular.woff2` does not exist: bundled face files
+  carry a digest (`jost-regular.<sha8>.woff2`, `bundled_fonts::face_file_name`); the host test finds the face through the
+  family stylesheet the page links. c2c908ca.
+- Phase 5: decided (Dominique, final review, accepted): the `media/store/BUILD.bazel` item's "fixtures copied with `copy_to_directory`" has no object: the
+  adapter's tests write every fixture into a temporary directory (no committed fixture, no runfiles symlink). b0396905.
 
 ## Side findings
 
@@ -487,6 +547,47 @@ Phase 4: paths relative to the dsp-repository root (worktree datei-4), on feat/d
 - Phase 4: the "Remove the ADR-0009 Not yet in code lines" checkbox was ticked before this round while ADR-0009's
   line "no activation in the background, no marker and no 503 per project" was still there; removed in 808e5746.
 
+- Phase 5: `just datei-fixture` builds `access-server` with `--config=release`; alternating it with a fastbuild
+  `bazel test` discards Bazel's analysis cache each time (minutes per switch). The Measure item needs the release
+  build; for a quick look, `bazel run //areas/access/server:access_server` with the same environment works too.
+- Phase 5: `tracing-test`'s `#[traced_test]` cannot run in `access_server_test`: its one-time global subscriber
+  collides with `init_test_otel`'s, and the poisoned `Once` fails every later traced test. The DaTEI log-line tests
+  use a thread-local fmt subscriber (`logs_of`).
+- Phase 5: `dpe-core`'s corpus holds several projects under one shortcode (`0801_*.json`); `project_by_shortcode`
+  answers one of them, so `DpeProjectNames` names a shared shortcode after whichever the index kept.
+
+- Phase 5 review suggestions not taken: `mount` takes two routers and DaTEI passes `datei.router()` twice;
+  `Manifest::parse` deserializes twice (`Head` first, so a wrong format/version wins over a malformed `files`);
+  the fixture's hand-rolled `json_string` could be `serde_json`; the `access-server` tests that park a blocking
+  thread on `recv_timeout(30 s)` hang that long when an earlier assertion fails; `datei_hidden`'s
+  `filter_map(parse().ok())` relies on `parse_hidden_projects` and `Shortcode` sharing `is_shortcode`; tower-http
+  passes a strong `ETag` through on a compressed answer (DaTEI's theme ETag is weak); `X-Frame-Options` /
+  `frame-ancestors` is in no baseline header; the `media_store_for_tests` grant to `datei-server` (a plan item) has
+  no consumer yet; `media/CONTEXT.md`'s `LiveDateiFiles` and `access-server/CLAUDE.md`'s DaTEI section restate
+  code at length. Refuted by measurement: brotli runs at tower-http's quality 4 by default, and the layer adds
+  `Vary: Accept-Encoding` (tower-http 0.6.11 source); a `DATEI_BASE` above CPE's base is routed by static-prefix
+  priority (shortcodes are four hex digits, so no project collides with `cpe`).
+- Phase 5: measured with the release `access-server` over the bridge layout (scratch): Bibles 086A 23.0 s, RSS
+  562 MB, peak WAL 258 MB, model 486 MB, steps load 7.0 s / config 0.005 s / derived 1.45 s / artefacts 2.0 s /
+  search 12.4 s / navigation+finish 0.5 s; Keller 083C 378.9 s, RSS 1.76 GB, peak WAL 2.24 GB, model 2.64 GB,
+  steps load 141.3 s / config 0.65 s / derived 148.6 s / artefacts 7.5 s / search 56.5 s / navigation+finish
+  24.3 s. Incubator baseline (dfa37550, `da-tei rebuild`): Keller 269.1 s, RSS 1.66 GB. The Keller build in
+  `access-server` is about 40 % slower than the incubator's; not investigated.
+
 ## Owner decisions
 
 - none
+
+## Final review decisions
+
+Dominique, one at a time:
+- RUSTSEC-2026-0194/0195 ignores stay while oxigraph pulls quick-xml 0.37: accepted.
+- The no-fs gate leaves test code out: accepted.
+- `PortError::NotFound { path: Option<LogicalPath> }`: accepted. Wording fix: a missing or unreadable `datei.toml` is logged naming it, as `file-layout.xml` is.
+- `ProjectFilesError`'s `Display` leaves its source to `source()`: accepted.
+- The store error repeats the core variants by name: accepted.
+- `ProjectState::Failed` without a stored reason: accepted.
+- Two keys of one IRI share a stored name; across IRIs it is refused: accepted. The bridge stays as it is.
+- Digested bundled font names: accepted.
+- media-store's tests generate their fixtures, none committed: accepted.
+- The incubator showcase's plain landing list at `/`: kept for now; DaTEI stays without an overview. A styled host page is follow-up DEV-8204.

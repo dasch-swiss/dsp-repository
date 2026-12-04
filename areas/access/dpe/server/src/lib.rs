@@ -100,6 +100,12 @@ impl Dpe {
     pub fn warm(&self) {
         self.state.corpus.warm();
     }
+
+    /// DPE's answer to DaTEI's name port, over this corpus, for the composition root to hand to
+    /// DaTEI. Its first question loads the project records, so ask it off the async runtime.
+    pub fn project_names(&self) -> dpe_store::DpeProjectNames<dpe_core::FsProjectRepository> {
+        dpe_store::DpeProjectNames::new(dpe_core::FsProjectRepository::new(self.state.corpus))
+    }
 }
 
 /// DPE's part of the `validate` subcommand: checks every data file under `data_dir`, prints

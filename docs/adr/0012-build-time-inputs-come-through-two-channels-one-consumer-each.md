@@ -107,11 +107,11 @@ phrased so a violation is describable in code:
   `sync`'s `SYNC_DATA_DIR`; both name a subtree of the directory the VRE bridge writes.
 - ADR-0013 records the authorisation decision behind the presentation clause: the archive owns the policy
   data, one shared function decides, and each capability enforces in its own query layer.
-- DaTEI deviates for now from the clauses on rights, configuration versions, change subscription, provenance
+- DaTEI deviates from the clauses on rights, configuration versions, change subscription, provenance
   and asset serving; ADR-0009 lists each deviation with its end.
 
-Not yet in code: a configuration carries no format identifier or schema version, and no capability reads
-version N and N-1 (not scheduled).
+Not yet in code: CPE's KDL configuration carries no format identifier or schema version, and no capability
+reads version N and N-1 (not scheduled).
 Not yet in code: no port serves rights, no read model stores them per row, and no presenter filters on
 them; the port against `sync` and CPE's store carry no rights (not scheduled).
 Not yet in code: CPE re-activates every project instead of rebuilding the one `sync` announces (DEV-7989).

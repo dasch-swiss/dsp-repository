@@ -285,7 +285,7 @@ async fn availability_follows_the_index_and_the_searched_published_views() {
     let state = crate::support::state(no_index.path(), project_labels(), Default::default())
         .await
         .expect("state");
-    assert!(state.projects.contains_key(&support::shortcode("0001")));
+    assert!(state.ready(&support::shortcode("0001")).is_some());
     assert!(state.search("0001").is_none());
 
     // Every view excluded after the build.
@@ -305,7 +305,7 @@ async fn availability_follows_the_index_and_the_searched_published_views() {
     let state = crate::support::state(all_excluded.path(), project_labels(), Default::default())
         .await
         .expect("state");
-    assert!(state.projects.contains_key(&support::shortcode("0001")));
+    assert!(state.ready(&support::shortcode("0001")).is_some());
     assert!(state.search("0001").is_none());
 
     let assets = published(TWO, true);
@@ -387,7 +387,7 @@ async fn an_index_of_another_engine_version_leaves_the_project_without_search() 
     let state = crate::support::state(assets.path(), project_labels(), Default::default())
         .await
         .expect("state");
-    assert!(state.projects.contains_key(&support::shortcode("0001")));
+    assert!(state.ready(&support::shortcode("0001")).is_some());
     assert!(state.search("0001").is_none());
 }
 

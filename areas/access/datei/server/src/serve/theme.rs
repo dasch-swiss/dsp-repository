@@ -1,6 +1,7 @@
-//! A project's chrome theme as the presenter serves it: validated once at
-//! start, its stylesheet composed into the `project` cascade layer, its
-//! logo sanitised. A changed theme takes effect on the next start.
+//! A project's chrome theme as the presenter serves it: validated once when
+//! the project is loaded after its build, its stylesheet composed into the
+//! `project` cascade layer, its logo sanitised. A changed theme takes effect
+//! on the project's next build.
 
 use axum::body::Bytes;
 use axum::http::{header, HeaderMap, StatusCode};
@@ -37,20 +38,24 @@ pub(crate) async fn load(db: &ReadModel, key: &Shortcode, root: &ProjectRoot) ->
     let stored = match db.with_read_conn(IrDb::get_theme_toml_in_conn).await {
         Ok(stored) => stored?,
         Err(e) => {
-            tracing::warn!(project = %key, error = %e, "project stays with the default chrome");
+            tracing::warn!(project_id = %key, error = %e, "project stays with the default chrome");
             return None;
         }
     };
     let table: toml::Table = match toml::from_str(&stored) {
         Ok(table) => table,
         Err(e) => {
-            tracing::warn!(project = %key, error = %e, "stored theme does not parse; project stays with the default chrome");
+            tracing::warn!(project_id = %key, error = %e, "stored theme does not parse; project stays with the default chrome");
             return None;
         }
     };
     let (valid, reports) = chrome_theme::validate(&table);
     for report in reports {
-        tracing::warn!(project = %key, "theme: {report}");
+        if report.is_break() {
+            tracing::warn!(project_id = %key, "theme: {report}");
+        } else {
+            tracing::info!(project_id = %key, "theme: {report}");
+        }
     }
     Some(compose(valid, root))
 }

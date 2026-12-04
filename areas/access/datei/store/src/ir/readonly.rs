@@ -124,6 +124,8 @@ pub trait ReadDb: Send + Sync + 'static {
 pub struct ReadModel {
     pool: Pool,
     immutable: bool,
+    /// Test seam: the next read panics inside the pool's `interact`.
+    panic_next: std::sync::atomic::AtomicBool,
 }
 
 /// The journal kind of the database file a [`ReadModel`] opens, as its
@@ -233,7 +235,11 @@ impl ReadModel {
             }))
             .build()
             .map_err(|e| IrError::Pool(format!("pool build: {e}")))?;
-        let db = Self { pool, immutable };
+        let db = Self {
+            pool,
+            immutable,
+            panic_next: std::sync::atomic::AtomicBool::new(false),
+        };
         let found = db
             .with_conn(|c| c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)))
             .await?
@@ -254,7 +260,7 @@ impl ReadModel {
     ) -> Result<Option<R>, IrError> {
         let timeouts = Timeouts { wait: Some(timeout), create: None, recycle: None };
         match self.pool.timeout_get(&timeouts).await {
-            Ok(conn) => Self::run(conn, f).await.map(Some),
+            Ok(conn) => self.run(conn, f).await.map(Some),
             Err(PoolError::Timeout(_)) if self.pool.status().size > 0 => {
                 tracing::warn!("no pooled connection within the search budget");
                 Ok(None)
@@ -269,14 +275,30 @@ impl ReadModel {
         self.immutable
     }
 
+    /// Test seam: the next read through this handle panics inside the pool's `interact`, as a
+    /// read with a bug would.
+    #[doc(hidden)]
+    pub fn panic_on_next_read(&self) {
+        self.panic_next.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
     /// Run `f` on `conn` via the blocking pool.
     async fn run<R: Send + 'static>(
+        &self,
         conn: deadpool_sqlite::Connection,
         f: impl FnOnce(&Connection) -> R + Send + 'static,
     ) -> Result<R, IrError> {
+        // A plain load first keeps the shared cache line read-only on every production read.
+        let panic = self.panic_next.load(std::sync::atomic::Ordering::Relaxed)
+            && self.panic_next.swap(false, std::sync::atomic::Ordering::SeqCst);
         // A panic inside `f` becomes an error like any other, so the caller
         // answers it (a 500 for a request) instead of unwinding.
-        conn.interact(move |c| f(c)).await.map_err(|e| match e {
+        conn.interact(move |c| {
+            assert!(!panic, "a read panics, as the test asked");
+            f(c)
+        })
+        .await
+        .map_err(|e| match e {
             deadpool_sqlite::InteractError::Panic(payload) => IrError::ReadPanicked(panic_message(&*payload)),
             deadpool_sqlite::InteractError::Cancelled => IrError::ReadCancelled,
         })
@@ -288,7 +310,7 @@ impl ReadModel {
         f: impl FnOnce(&Connection) -> R + Send + 'static,
     ) -> Result<R, IrError> {
         let conn = self.pool.get().await.map_err(pool_error)?;
-        Self::run(conn, f).await
+        self.run(conn, f).await
     }
 
     /// Test-only escape hatch: hand a raw `&Connection` to a

@@ -41,6 +41,8 @@ mod value_tests;
 mod violations;
 pub(crate) mod vocab;
 mod writer;
+#[cfg(test)]
+mod writer_tests;
 
 use std::collections::BTreeMap;
 
@@ -112,6 +114,7 @@ pub(crate) fn build(
         &mut violations,
     )?;
 
+    snapshot.finish();
     stats.violations = violations.len();
     stats.lines = snapshot.len();
     violations.into_result()?;

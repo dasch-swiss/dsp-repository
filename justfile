@@ -286,6 +286,9 @@ audit:
         # deadpool-sqlite 0.14 requires (MODULE.bazel). The servers open only database files they
         # create in their own data directories.
         --ignore RUSTSEC-2026-0459
+        # curve25519-dalek 4 AVX-512 backend, built on nightly only; DKIM is RSA-only (DEV-8197).
+        # Remove together with the osv-scanner.toml entry, which expires on 2027-01-01.
+        --ignore RUSTSEC-2026-0620
     )
     # `Cargo.Bazel.lock` is what Bazel builds; `dsp-cli/Cargo.lock` is what `cargo install dsp-cli` gets.
     cargo audit --file Cargo.Bazel.lock "${ignores[@]}"

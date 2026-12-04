@@ -28,6 +28,11 @@ id = "RUSTSEC-2026-0459"
 reason = "Bundled SQLite before 3.54.0 reading a database with a crafted -wal file. Fixed in libsqlite3-sys 0.39 (rusqlite 0.41), held back by the rusqlite 0.40 pin that deadpool-sqlite 0.14 requires (MODULE.bazel). The servers open only database files they create in their own data directories."
 
 [[IgnoredVulns]]
+id = "RUSTSEC-2026-0620"
+ignoreUntil = 2027-01-01T00:00:00Z
+reason = "curve25519-dalek 4.x AVX-512 backend is only compiled on nightly; we build on stable. DKIM is RSA-only, so lettre's Ed25519 code is unused. Kept until lettre takes ed25519-dalek 3 (DEV-8197), which removes the entry from both places."
+
+[[IgnoredVulns]]
 id = "GHSA-w9wp-h8wv-79jx"
 reason = "opentelemetry_sdk 0.31 W3C Baggage parser allocates without bound on an oversized baggage header; fixed in 0.32.1, which needs the opentelemetry crates moved together. Unreachable: both servers install the W3C Trace Context propagator alone after the subscriber init (observability.rs, with a test), so no baggage header is parsed."
 

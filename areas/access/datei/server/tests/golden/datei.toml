@@ -1,0 +1,113 @@
+# The reproduction fixture's configuration, every view published, with a theme that sets
+# tokens, loads a bundled font and shows a logo. The golden crawl (`crawl.json`) was
+# recorded from it with the incubator's presenter; `golden_crawl.rs` serves it again.
+
+[meta]
+schema_version = 69
+config_format_version = 12
+project_id = "rebuild-fixture"
+
+[project]
+publisher_levels = true
+view_filter_label = "Korpus"
+
+[project.pointer_config]
+mode = "positive_list"
+attributes = ["target", "ref", "from", "to"]
+
+[project.whitespace_config]
+honour_xml_space = true
+
+[project.theme]
+fingerprint = "2e325f0ce0f94a6d1a43fa33f0b3d58f6708822f462997109b5a64a71b3c255f"
+fonts = ["Jost"]
+home_url = "https://example.org/edition"
+logo_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4" fill="#7a3b2e"/></svg>'
+css = """
+[data-datei-part~="menu"] [data-datei-part~="toc-heading"] { letter-spacing: 0.02em }
+"""
+
+[project.theme.tokens]
+primary = "rgb(122, 59, 46)"
+font-ui = '"Jost", sans-serif'
+
+[[project.registers]]
+file = "registers/persons.xml"
+view = "main"
+
+[[project.indexes]]
+id = "persons"
+name = "Persons"
+slug = "persons"
+register = "registers/persons.xml"
+entity = { element = "person" }
+label = { parts = [{ child = "persName" }] }
+collation = "und"
+page_size = 25
+initials = true
+
+[[project.tocs]]
+name = "books"
+role = "panel"
+path = "toc.xml"
+
+[[project.tocs]]
+name = "contents"
+role = "landing"
+path = "contents.xml"
+
+[[views]]
+name = "main"
+label = "Main"
+
+[[views.config]]
+key = "view.published"
+value = "true"
+
+[[views.config]]
+key = "view.chunking"
+value = "split"
+
+[[views.config]]
+key = "finder.label"
+value = "Find"
+
+[[views.config]]
+key = "finder.page_size"
+value = "10"
+
+[[views.config]]
+key = "finder.fields"
+value = '''[{"id":"title","name":"Title","type":"text","element":"title","value":"text","collation":"und","filterable":false,"sortable":true,"shown":true}]'''
+
+[[views.files]]
+original_path = "a/one.xml"
+kind = "tei"
+sort_index = 0
+
+[[views.files]]
+original_path = "b/two.xml"
+kind = "tei"
+sort_index = 1
+
+[[views.files]]
+original_path = "registers/persons.xml"
+kind = "tei"
+sort_index = 2
+
+[[views]]
+name = "driven"
+label = "Driven"
+driving_file = "driving.xml"
+
+[[views.config]]
+key = "view.published"
+value = "true"
+
+[[views.config]]
+key = "view.chunking"
+value = "split"
+
+[[views.config]]
+key = "view.display_unit_kind"
+value = "file_driven"

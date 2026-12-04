@@ -39,6 +39,7 @@ use crate::viewer::milestone_stamp::{MilestoneLookup, NodeStamper};
 use crate::viewer::relation_facts;
 use crate::viewer::render::{render_subtree, render_unit_range};
 use crate::viewer::render_chunk::{unit_range, Reopen};
+use crate::Reads;
 
 /// What a painting of one table for one unit is painted from, read once; and the state its node
 /// reads carry.
@@ -52,6 +53,12 @@ pub struct TableReads {
     pub unit_positions: HashMap<NodeId, usize>,
     /// The unit of a restricted table in a split view.
     pub clip: Option<UnitClip>,
+    nodes: NodeReads,
+}
+
+/// What answers a painting's reads of nodes: the milestones in force, and the view's text rules.
+/// A [`TableReads`] holds one; a painting outside a table (a file-driven grid's) makes its own.
+pub struct NodeReads {
     stamper: NodeStamper,
     regex_cache: RegexCache,
     whitespace: WhitespaceRules,
@@ -63,13 +70,14 @@ impl TableReads {
     /// view pages chunks, `None` when it does not; `params` are the request's query parameters a
     /// `param(…)` condition reads.
     pub fn read(
-        conn: &Connection,
+        conn: &impl Reads,
         view_id: ViewId,
         def: &DtTableDef,
         chunk_root: Option<NodeId>,
         position: usize,
         params: Arc<HashMap<String, String>>,
     ) -> Result<Self, IrError> {
+        let conn = crate::handle::conn(conn);
         // Both are chunk facts, so both are absent when the cell is rendered for a unit rather
         // than a chunk: a condition naming either then evaluates as it does anywhere the fact is
         // missing.
@@ -88,10 +96,12 @@ impl TableReads {
             firings: Vec::new(),
             unit_positions: HashMap::new(),
             clip: None,
-            stamper: NodeStamper::new(view_id),
-            regex_cache: RegexCache::new(),
-            whitespace: WhitespaceRules::default(),
-            text_from_attribute: Vec::new(),
+            nodes: NodeReads {
+                stamper: NodeStamper::new(view_id),
+                regex_cache: RegexCache::new(),
+                whitespace: WhitespaceRules::default(),
+                text_from_attribute: Vec::new(),
+            },
         };
         let scope = resolve_scope(
             conn,
@@ -139,7 +149,7 @@ impl TableReads {
         let mut lookup = MilestoneLookup::new(reads.compiled.milestone_kinds.iter().cloned());
         let carried = match carry_from {
             Some((source_file_id, start)) => {
-                Some((source_file_id, reads.stamper.carried_before(conn, source_file_id, start)?))
+                Some((source_file_id, reads.nodes.stamper.carried_before(conn, source_file_id, start)?))
             }
             None => None,
         };
@@ -153,7 +163,7 @@ impl TableReads {
         let firings = collect_firings(conn, &scope, carried, reads.clip.as_ref(), &reads.compiled, &mut lookup)?;
         // Painting walks the firings in document order; covering their spans once keeps each
         // painted node from extending the covered range.
-        reads.stamper.cover(
+        reads.nodes.stamper.cover(
             firings
                 .iter()
                 .map(|f| (f.target.source_file_id, f.target.doc_order, f.target.subtree_end + 1)),
@@ -166,8 +176,8 @@ impl TableReads {
             reads.unit_positions = unit_positions_for_nodes(conn, view_id, &targets)?;
         }
         reads.firings = firings;
-        reads.whitespace = resolve_whitespace_rules(conn, view_id)?;
-        reads.text_from_attribute = resolve_text_from_attribute(conn, view_id)?;
+        reads.nodes.whitespace = resolve_whitespace_rules(conn, view_id)?;
+        reads.nodes.text_from_attribute = resolve_text_from_attribute(conn, view_id)?;
         Ok(reads)
     }
 
@@ -175,10 +185,35 @@ impl TableReads {
     /// read with `links` carries the page's entity links when it claims its ids.
     pub fn answer(
         &mut self,
-        conn: &Connection,
+        conn: &impl Reads,
         reads: Vec<Read>,
         links: Option<&EntityLinkCtx<'_>>,
     ) -> Result<Vec<(Read, ReadResult)>, IrError> {
+        self.nodes.answer(conn, reads, links)
+    }
+}
+
+impl NodeReads {
+    /// The node reads of `view`, with `stamper` for the milestones in force.
+    pub fn new(conn: &impl Reads, view_id: ViewId, stamper: NodeStamper) -> Result<Self, IrError> {
+        let conn = crate::handle::conn(conn);
+        Ok(Self {
+            stamper,
+            regex_cache: RegexCache::new(),
+            whitespace: resolve_whitespace_rules(conn, view_id)?,
+            text_from_attribute: resolve_text_from_attribute(conn, view_id)?,
+        })
+    }
+
+    /// The answers to `reads`, recorded by a painting, in their order. A node read with `links`
+    /// carries the page's entity links when it claims its ids.
+    pub fn answer(
+        &mut self,
+        conn: &impl Reads,
+        reads: Vec<Read>,
+        links: Option<&EntityLinkCtx<'_>>,
+    ) -> Result<Vec<(Read, ReadResult)>, IrError> {
+        let conn = crate::handle::conn(conn);
         let mut out = Vec::with_capacity(reads.len());
         for read in reads {
             let answer = match &read {
@@ -416,7 +451,8 @@ fn collect_firings(
 }
 
 /// The `original_path` of the file owning `node_id`, for `file.name`.
-pub fn file_name_of(conn: &Connection, node_id: NodeId) -> Result<String, IrError> {
+pub fn file_name_of(conn: &impl crate::Reads, node_id: NodeId) -> Result<String, IrError> {
+    let conn = crate::handle::conn(conn);
     let path: Option<String> = conn
         .query_row(
             "SELECT sf.original_path FROM nodes n \

@@ -341,43 +341,43 @@ A move: the presenter as a library, serving at a base, with its incubator activa
 
 ### dsp-repository
 
-- [ ] Golden crawl: at the Phase 2 pin, a recorded command serves the reproduction fixture, with a theme that sets tokens, a bundled font and a logo, with the incubator presenter at base `/datei`, sending `Accept-Encoding: identity`, and writes every route's status, headers (`content-type`, `datastar-*`, `cache-control`, `etag`, `location`, `x-content-type-options`, `content-security-policy`) and body to a committed fixture; fragment URLs are taken from the pages' `@get` attributes and requested with `Datastar-Request: true`; the command is in the commit body (`dsp-incubator/cpe/docs/learnings/best-practices/proving-a-move-only-refactor-byte-identical-takes-more-than-snapshots.md`)
-- [ ] `eng.yaml`: security reviewer on `areas/access/datei/server/**` (moved from Phase 2: `eng_yaml.py validate` refuses a glob that matches no tracked file)
-- [ ] `areas/access/datei/web`: `datei_web` with the viewer and the presenter's page rendering, Maud only, no axum or tower
-- [ ] The presenter's own SQL (`search_service.rs` with its query deadline, `serve.rs`, `serve/finder.rs` and `serve/finder/` with `chips.rs`, `serve/index.rs`, `serve/unit_list.rs`, `serve/theme.rs`) stays in `datei-server`, calling `datei-store`'s `IrDb` accessors where it used `IrDb::*_in_conn`
-- [ ] Phase 3's server reads prebuilt models from `DATEI_READ_MODEL_DIR/<shortcode>.sqlite`, the layout Phase 4 builds into; its tests build the models with `datei-store-build` into a temporary directory
-- [ ] `datei-store`: the handle type for `datei-web`, over which the viewer's reads run (moved from Phase 2: its shape follows the renderer this phase moves)
-- [ ] The 15 viewer files that take `&Connection` (`viewer/{back_links,carried_query,column_control,destinations,driven_printer,dt_printer,entity_links,milestone_stamp,mod,reference_links,relation_facts,render,render_chunk,slot_render}.rs`, and `link_report.rs`, which only the configurator calls) call `datei-store` functions over its handle type; their raw SQL moves into `datei-store`
-- [ ] `areas/access/datei/server`: `datei_server` with routes, configuration (`DATEI_BASE`, `DATEI_READ_MODEL_DIR`, the hidden set), search, index pages, finders, the unit list, the theme (`serve/theme.rs`), the header links and the facade `Datei`
-- [ ] The routes `<base>/`, `<base>/style.css`, `<base>/datastar.js` and `<base>/fonts/{file}` are gone; `landing_view` is deleted
-- [ ] `<base>/_static/{*path}` serves `style.css` (the chrome stylesheet, `serve/chrome.css`), `datastar.js` and `fonts/{file}` from a fixed table, with a completeness test over the resources (every bundled font, Jost's included), `X-Content-Type-Options: nosniff` and the asset policy; fonts keep their immutable cache policy, the other two do not
-- [ ] The project routes `<base>/{shortcode}/theme.css` and `<base>/{shortcode}/logo.svg` move with the presenter: `theme.css` linked with its digest as `?v=`, `immutable` for the current digest and `no-cache` for another, a weak ETag answering a matching `If-None-Match` (lists, `W/`, `*`) with 304 carrying `ETag` and `Cache-Control`; `logo.svg` with `nosniff` and the asset policy
-- [ ] The prefix the presenter passes to `bundled_fonts::asset` and `stylesheet_href` (`serve.rs`, `serve/theme.rs`), the font stylesheets a view's and a theme's `fonts` load, the page shell's stylesheet and script links and the reproduction list point at `<base>/_static`
-- [ ] Project names: the presenter's `--labels` file and its `std::fs` read are not moved; the page shell and every heading that names the project take the name from the project-name port, falling back to the shortcode, with the port's fake in tests
-- [ ] The presenter's `CompressionLayer` is not moved; `access-server` compresses (Phase 5)
-- [ ] ADR-0007's seam rule 1 (no other CPE target grants a package outside the capability) is reworded to allow the shared vendored client; the commit body records the rule's old text
-- [ ] The Datastar client is CPE's vendored file, shared through a filegroup in `areas/access/cpe/BUILD.bazel` (no new package under `cpe/public`, which would empty CPE's `public` glob) with visibility to `datei/server`; a test pins its SHA-256 (as the incubator's `tei_serve_boot.rs` does); `cpe/public/vendor/README.md` and `ARCH-MAP.md` record the shared file
-- [ ] `datastar.rs`'s five actions are built with `shared_datastar`: `get` and `unit_list` (with `Get::plus_js`) from what exists; `shared_datastar` gains builders for `option_switch` and `scoped_submit`, and for `submit_with_focus` only if a stable `id` does not keep focus through the morph (checked against the vendored client first); each with tests; its encoded path encodes `\n` and `\r` (`%0A`, `%0D`), with a test of a URL holding a newline that stays inside its string literal
-- [ ] `shared/datastar/BUILD.bazel` grants `datei/web` and `datei/server`
-- [ ] `@match` scrutinees in `html!` are bound with `@let`, and `html!` call arguments move into a `let` or helper, before `just fmt`
-- [ ] Hidden projects: a layer on DaTEI's router adds `X-Robots-Tag: noindex, nofollow` to every response under a hidden project's prefix, comparing against upper-case shortcodes, as `cpe-server`'s `robots_for_hidden_projects`
-- [ ] Unknown projects: a shortcode without a model answers 404 with `Cache-Control: no-store` and no robots header, as `cpe-server` answers one
-- [ ] DaTEI's router registers its routes without the base and ends in a fallback answering DaTEI's 404; the hidden-project and 503 layers wrap the fallback as well
-- [ ] Hidden projects: the page shell renders `<meta name="robots" content="noindex, nofollow">` for a hidden project
-- [ ] `tei-serve` and `presenter.toml` remnants are not moved; the rule of `tei_serve_type_safety.rs` becomes a text test on `datei-server`: request handlers name only `ReadModel`, and `IrDb::open` appears only in the activation module
-- [ ] A text test, as `no_pub_item_names_another_cpe_crate`, fails when a `pub` item of `datei-server` names another DaTEI crate
-- [ ] The reproduction comparison (`serve/reproduction.rs`, `tei-compare`) moves as a `testonly` helper of `datei-server`
-- [ ] The presenter's tests move (`tei_serve_boot.rs`, `presenter_base.rs`, `presenter_urls_from_project_root.rs` among them, including the `data-ignore` container checks in `page_width.rs` and `presenter_finder.rs`), as one test binary; the commit body lists moved, rewritten and dropped tests with counts
-- [ ] Test: `datei-server` serving the fixture at `/datei` matches the golden crawl, except for the changes listed in the test: the removed routes, `_static` paths, `nosniff` and the asset policy, Datastar action markup, the robots header and meta tag for a hidden fixture project, the project name from the port, and no `content-encoding`
-- [ ] Test: a hidden project's pages, fragments, `theme.css`, `logo.svg` and 404s carry `X-Robots-Tag`, and its pages the meta tag; a project not hidden carries neither; an Unknown project's 404 carries neither and `no-store`
-- [ ] Test: a project whose theme has a break serves the theme's valid part; one whose theme names a font family outside the bundled catalog loads none for it and reports it; one without a theme links no `theme.css` and answers 404 for it
-- [ ] Test: deposited `<script>`, `on*` attributes and `javascript:` in `@target` and `@ref` render inert
-- [ ] Test: path traversal (`..%2f`, encoded and doubled) under `<base>/_static/` (including `fonts/`) and `<base>/<shortcode>/…` is refused, and a deep `_static` path never reaches a project route
-- [ ] Check (R9): `tei-compare` of Keller (from H10) and the Bibles, the incubator presenter at the pin against `datei-server` at `/datei` over the Phase 2 models, with the listed changes allowed; run outside CI (it takes over an hour for Keller); its result recorded in the pull request, each difference with its cause; a difference whose cause is not found stops the phase and is reported
-- [ ] Remove the ADR-0009 `Not yet in code` lines this phase closes
-- [ ] Run `just check`; it passes
-- [ ] Run `just test`; it passes
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] Golden crawl: at the Phase 2 pin, a recorded command serves the reproduction fixture, with a theme that sets tokens, a bundled font and a logo, with the incubator presenter at base `/datei`, sending `Accept-Encoding: identity`, and writes every route's status, headers (`content-type`, `datastar-*`, `cache-control`, `etag`, `location`, `x-content-type-options`, `content-security-policy`) and body to a committed fixture; fragment URLs are taken from the pages' `@get` attributes and requested with `Datastar-Request: true`; the command is in the commit body (`dsp-incubator/cpe/docs/learnings/best-practices/proving-a-move-only-refactor-byte-identical-takes-more-than-snapshots.md`)
+- [x] `eng.yaml`: security reviewer on `areas/access/datei/server/**` (moved from Phase 2: `eng_yaml.py validate` refuses a glob that matches no tracked file)
+- [x] `areas/access/datei/web`: `datei_web` with the viewer and the presenter's page rendering, Maud only, no axum or tower
+- [x] The presenter's own SQL (`search_service.rs` with its query deadline, `serve.rs`, `serve/finder.rs` and `serve/finder/` with `chips.rs`, `serve/index.rs`, `serve/unit_list.rs`, `serve/theme.rs`) stays in `datei-server`, calling `datei-store`'s `IrDb` accessors where it used `IrDb::*_in_conn`
+- [x] Phase 3's server reads prebuilt models from `DATEI_READ_MODEL_DIR/<shortcode>.sqlite`, the layout Phase 4 builds into; its tests build the models with `datei-store-build` into a temporary directory
+- [x] `datei-store`: the handle type for `datei-web`, over which the viewer's reads run (moved from Phase 2: its shape follows the renderer this phase moves)
+- [x] The 15 viewer files that take `&Connection` (`viewer/{back_links,carried_query,column_control,destinations,driven_printer,dt_printer,entity_links,milestone_stamp,mod,reference_links,relation_facts,render,render_chunk,slot_render}.rs`, and `link_report.rs`, which only the configurator calls) call `datei-store` functions over its handle type; their raw SQL moves into `datei-store`
+- [x] `areas/access/datei/server`: `datei_server` with routes, configuration (`DATEI_BASE`, `DATEI_READ_MODEL_DIR`, the hidden set), search, index pages, finders, the unit list, the theme (`serve/theme.rs`), the header links and the facade `Datei`
+- [x] The routes `<base>/`, `<base>/style.css`, `<base>/datastar.js` and `<base>/fonts/{file}` are gone; `landing_view` is deleted
+- [x] `<base>/_static/{*path}` serves `style.css` (the chrome stylesheet, `serve/chrome.css`), `datastar.js` and `fonts/{file}` from a fixed table, with a completeness test over the resources (every bundled font, Jost's included), `X-Content-Type-Options: nosniff` and the asset policy; fonts keep their immutable cache policy, the other two do not
+- [x] The project routes `<base>/{shortcode}/theme.css` and `<base>/{shortcode}/logo.svg` move with the presenter: `theme.css` linked with its digest as `?v=`, `immutable` for the current digest and `no-cache` for another, a weak ETag answering a matching `If-None-Match` (lists, `W/`, `*`) with 304 carrying `ETag` and `Cache-Control`; `logo.svg` with `nosniff` and the asset policy
+- [x] The prefix the presenter passes to `bundled_fonts::asset` and `stylesheet_href` (`serve.rs`, `serve/theme.rs`), the font stylesheets a view's and a theme's `fonts` load, the page shell's stylesheet and script links and the reproduction list point at `<base>/_static`
+- [x] Project names: the presenter's `--labels` file and its `std::fs` read are not moved; the page shell and every heading that names the project take the name from the project-name port, falling back to the shortcode, with the port's fake in tests
+- [x] The presenter's `CompressionLayer` is not moved; `access-server` compresses (Phase 5)
+- [x] ADR-0007's seam rule 1 (no other CPE target grants a package outside the capability) is reworded to allow the shared vendored client; the commit body records the rule's old text
+- [x] The Datastar client is CPE's vendored file, shared through a filegroup in `areas/access/cpe/BUILD.bazel` (no new package under `cpe/public`, which would empty CPE's `public` glob) with visibility to `datei/server`; a test pins its SHA-256 (as the incubator's `tei_serve_boot.rs` does); `cpe/public/vendor/README.md` and `ARCH-MAP.md` record the shared file
+- [x] `datastar.rs`'s five actions are built with `shared_datastar`: `get` and `unit_list` (with `Get::plus_js`) from what exists; `shared_datastar` gains builders for `option_switch` and `scoped_submit`, and for `submit_with_focus` only if a stable `id` does not keep focus through the morph (checked against the vendored client first); each with tests; its encoded path encodes `\n` and `\r` (`%0A`, `%0D`), with a test of a URL holding a newline that stays inside its string literal
+- [x] `shared/datastar/BUILD.bazel` grants `datei/web` and `datei/server`
+- [x] `@match` scrutinees in `html!` are bound with `@let`, and `html!` call arguments move into a `let` or helper, before `just fmt`
+- [x] Hidden projects: a layer on DaTEI's router adds `X-Robots-Tag: noindex, nofollow` to every response under a hidden project's prefix, comparing against upper-case shortcodes, as `cpe-server`'s `robots_for_hidden_projects`
+- [x] Unknown projects: a shortcode without a model answers 404 with `Cache-Control: no-store` and no robots header, as `cpe-server` answers one
+- [x] DaTEI's router registers its routes without the base and ends in a fallback answering DaTEI's 404; the hidden-project and 503 layers wrap the fallback as well
+- [x] Hidden projects: the page shell renders `<meta name="robots" content="noindex, nofollow">` for a hidden project
+- [x] `tei-serve` and `presenter.toml` remnants are not moved; the rule of `tei_serve_type_safety.rs` becomes a text test on `datei-server`: request handlers name only `ReadModel`, and `IrDb::open` appears only in the activation module
+- [x] A text test, as `no_pub_item_names_another_cpe_crate`, fails when a `pub` item of `datei-server` names another DaTEI crate
+- [x] The reproduction comparison (`serve/reproduction.rs`, `tei-compare`) moves as a `testonly` helper of `datei-server`
+- [x] The presenter's tests move (`tei_serve_boot.rs`, `presenter_base.rs`, `presenter_urls_from_project_root.rs` among them, including the `data-ignore` container checks in `page_width.rs` and `presenter_finder.rs`), as one test binary; the commit body lists moved, rewritten and dropped tests with counts
+- [x] Test: `datei-server` serving the fixture at `/datei` matches the golden crawl, except for the changes listed in the test: the removed routes, `_static` paths, `nosniff` and the asset policy, Datastar action markup, the robots header and meta tag for a hidden fixture project, the project name from the port, and no `content-encoding`
+- [x] Test: a hidden project's pages, fragments, `theme.css`, `logo.svg` and 404s carry `X-Robots-Tag`, and its pages the meta tag; a project not hidden carries neither; an Unknown project's 404 carries neither and `no-store`
+- [x] Test: a project whose theme has a break serves the theme's valid part; one whose theme names a font family outside the bundled catalog loads none for it and reports it; one without a theme links no `theme.css` and answers 404 for it
+- [x] Test: deposited `<script>`, `on*` attributes and `javascript:` in `@target` and `@ref` render inert
+- [x] Test: path traversal (`..%2f`, encoded and doubled) under `<base>/_static/` (including `fonts/`) and `<base>/<shortcode>/…` is refused, and a deep `_static` path never reaches a project route
+- [x] Check (R9): `tei-compare` of Keller (from H10) and the Bibles, the incubator presenter at the pin against `datei-server` at `/datei` over the Phase 2 models, with the listed changes allowed; run outside CI (it takes over an hour for Keller); its result recorded in the pull request, each difference with its cause; a difference whose cause is not found stops the phase and is reported
+- [x] Remove the ADR-0009 `Not yet in code` lines this phase closes
+- [x] Run `just check`; it passes
+- [x] Run `just test`; it passes
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 3b: the configurator builds against the vendored DaTEI crates (dsp-incubator)
 
@@ -440,7 +440,7 @@ One pull request in dsp-incubator. From its merge on, DaTEI's engine has one cop
 - [ ] Test (table): a `datei.toml` that is `NotFound`, not UTF-8, unparseable, of an older format, or for another shortcode, and a `project()` answering `UnknownProject`, each fail the project alone
 - [ ] Test: a listed project whose `file-layout.xml` is `NotFound` fails alone
 - [ ] Test: a project built from a fake `FileSource` whose `datei.toml` holds a theme with a logo and a bundled font serves that `theme.css`, `logo.svg` and font; one whose theme has a break builds, serves the theme's valid part and logs the report with its `project_id`
-- [ ] Remove the ADR-0009 `Not yet in code` lines this phase closes
+- [x] Remove the ADR-0009 `Not yet in code` lines this phase closes
 - [ ] Run `just check`; it passes
 - [ ] Run `just test`; it passes
 - [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts

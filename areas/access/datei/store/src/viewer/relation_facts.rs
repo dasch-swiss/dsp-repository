@@ -17,7 +17,8 @@ pub type Spellings = HashMap<String, Vec<String>>;
 
 /// The stored spellings the IR holds for every element `calls` name,
 /// from one pass over the element names.
-pub fn resolve_spellings(conn: &rusqlite::Connection, calls: &[RelationCall]) -> Result<Spellings, IrError> {
+pub fn resolve_spellings(conn: &impl crate::Reads, calls: &[RelationCall]) -> Result<Spellings, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut out: Spellings = HashMap::new();
     if calls.is_empty() {
         return Ok(out);
@@ -39,11 +40,12 @@ pub fn resolve_spellings(conn: &rusqlite::Connection, calls: &[RelationCall]) ->
 /// For each of `subjects`, the attribute values every call finds on its
 /// relatives. One bulk query per call; none when `calls` is empty.
 pub fn gather(
-    conn: &rusqlite::Connection,
+    conn: &impl crate::Reads,
     calls: &[RelationCall],
     spellings: &Spellings,
     subjects: &[NodeId],
 ) -> Result<HashMap<NodeId, HashMap<RelationCall, Vec<String>>>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut out: HashMap<NodeId, HashMap<RelationCall, Vec<String>>> = HashMap::new();
     if subjects.is_empty() {
         return Ok(out);

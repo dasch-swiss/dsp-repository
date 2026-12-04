@@ -14,6 +14,8 @@ The Datastar URL is jsdelivr's **`gh/`** (GitHub) route, not `npm/`. The npm pac
 
 DPE vendors the same package in `areas/access/dpe/public/vendor/datastar.js`. Each service keeps its own copy; update the two together.
 
+DaTEI shares this file: `areas/access/cpe/BUILD.bazel`'s `datastar_js` filegroup grants it to `datei-server`, which serves it and pins its SHA-256 in a test. Updating it updates DaTEI's client too.
+
 ## Update process
 
 1. Download the new version from the source URL
@@ -21,4 +23,4 @@ DPE vendors the same package in `areas/access/dpe/public/vendor/datastar.js`. Ea
 3. Update the version and SHA-256 in the table above: `shasum -a 256 <file>`
 4. Confirm the table matches the files: `just verify-checksums` (also run by `just check`)
 5. Run `bazel test //areas/access/cpe/web/... //areas/access/cpe/server/...`: the page assembly's tests read this file, and the host embeds it
-   and compares the bytes it serves with it
+   and compares the bytes it serves with it; then `bazel test //areas/access/datei/server/...`, whose test pins the digest, updated with it

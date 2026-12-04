@@ -1,0 +1,39 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# DaTEI's views: the renderer and the presenter's pages, as Maud. It reads the read model through
+# `datei_store`'s functions over a `ReadHandle`, and names no database crate and no web framework
+# (ADR-0009); `datei-store-build` reaches its tests only, to seed models.
+rust_library(
+    name = "datei_web",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "datei_web",
+    visibility = ["//areas/access/datei:__subpackages__"],
+    deps = [
+        "//areas/access/datei/store:datei_store",
+        "//shared/datastar:shared_datastar",
+        "@crates//:icu_collator",
+        "@crates//:icu_locale_core",
+        "@crates//:maud",
+        "@crates//:thiserror",
+        "@crates//:url",
+        "@crates//:urlencoding",
+    ],
+)
+
+rust_test(
+    name = "datei_web_test",
+    crate = ":datei_web",
+    deps = [
+        "//areas/access/datei/store-build:datei_store_build",
+        "@crates//:tempfile",
+    ],
+)
+
+# This crate's sources, for the tests that read the engine's sources across the DaTEI crates
+# (`datei_core_testing::engine_source`).
+filegroup(
+    name = "srcs",
+    testonly = True,
+    srcs = glob(["src/**/*.rs"]),
+    visibility = ["//areas/access/datei:__subpackages__"],
+)

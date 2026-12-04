@@ -78,12 +78,13 @@ pub const EVERY_UNIT: i64 = -1;
 /// sees the table's header (its `rows` empty) before any row is read, so a
 /// refused table costs one query.
 pub fn load_table(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     view: ViewId,
     table_id: DtTableId,
     unit: usize,
     accepts: impl FnOnce(&PreparedTable) -> bool,
 ) -> Result<Option<PreparedTable>, IrError> {
+    let conn = crate::handle::conn(conn);
     let Some((key, name, guard, reference_bound, claimed)) = conn
         .prepare_cached(
             "SELECT unit_pos, name, guard, reference_bound, claimed_ids FROM nav_prepared_tables \

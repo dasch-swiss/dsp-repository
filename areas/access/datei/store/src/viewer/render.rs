@@ -119,7 +119,7 @@ pub fn render_subtree(conn: &Connection, root: NodeId) -> Result<Vec<RenderEvent
 /// the sibling counters still count the skipped elements. The chain is always
 /// rendered, whatever `set` holds.
 pub fn render_unit_range(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     chain: &[RenderNode],
     range_start: NodeId,
     range_end: i64,
@@ -127,6 +127,7 @@ pub fn render_unit_range(
     regex_cache: &mut RegexCache,
     keep: Option<&HashSet<NodeId>>,
 ) -> Result<UnitEvents, IrError> {
+    let conn = crate::handle::conn(conn);
     let (nodes, skipped_counts) = match keep {
         None => {
             let nodes = fetch_range_nodes(conn, range_start, range_end)?;

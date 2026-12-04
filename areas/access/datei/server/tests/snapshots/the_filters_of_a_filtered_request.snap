@@ -1,0 +1,92 @@
+---
+source: tests/presenter_search_page.rs
+expression: "filters.replace(\"><\", \">\\n<\")"
+---
+<section class="filters" id="filters" aria-labelledby="filters-heading">
+<h2 id="filters-heading">Filters</h2>
+<div class="filter" id="filter-view">
+<h3>
+<a id="filter-view-summary" href="/0001/search?v=1&amp;q=ojo&amp;closed=view&amp;f.book=EXO&amp;f.wit=1726#filter-view" aria-expanded="true" aria-controls="filter-view-body">
+<span class="filter-name">View</span>
+</a>
+</h3>
+<div id="filter-view-body">
+<div class="filter-body">
+<ul class="options" role="group" aria-label="View">
+<li>
+<span class="opt unavailable" id="search-opt-view-view%2D1" aria-disabled="true">
+<span class="box" aria-hidden="true">
+</span>
+<span>Reading text<span class="sr-only"> (not available)</span>
+</span>
+</span>
+</li>
+<li>
+<span class="opt unavailable" id="search-opt-view-view%2D2" aria-disabled="true">
+<span class="box" aria-hidden="true">
+</span>
+<span>Notes<span class="sr-only"> (not available)</span>
+</span>
+</span>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="filter" id="filter-wit">
+<h3>
+<a id="filter-wit-summary" href="/0001/search?v=1&amp;q=ojo&amp;closed=wit&amp;f.book=EXO&amp;f.wit=1726#filter-wit" aria-expanded="true" aria-controls="filter-wit-body">
+<span class="filter-name">Witness</span>
+</a>
+</h3>
+<div id="filter-wit-body">
+<div class="filter-body">
+<ul class="options" role="group" aria-label="Witness">
+<li>
+<a class="opt" id="search-opt-wit-1553" href="/0001/search?v=1&amp;q=ojo&amp;f.book=EXO&amp;f.wit=1553&amp;f.wit=1726&amp;focus=search-opt-wit-1553">
+<span class="box" aria-hidden="true">
+</span>
+<span>1553</span>
+</a>
+</li>
+<li>
+<a class="opt selected" id="search-opt-wit-1726" href="/0001/search?v=1&amp;q=ojo&amp;f.book=EXO&amp;focus=search-opt-wit-1726">
+<span class="box" aria-hidden="true">✓</span>
+<span>1726<span class="sr-only"> (selected)</span>
+</span>
+</a>
+</li>
+</ul>
+<a class="clear" href="/0001/search?v=1&amp;q=ojo&amp;f.book=EXO&amp;focus=filter-wit-summary">Clear Witness</a>
+</div>
+</div>
+</div>
+<div class="filter" id="filter-book">
+<h3>
+<a id="filter-book-summary" href="/0001/search?v=1&amp;q=ojo&amp;closed=book&amp;f.book=EXO&amp;f.wit=1726#filter-book" aria-expanded="true" aria-controls="filter-book-body">
+<span class="filter-name">Book</span>
+</a>
+</h3>
+<div id="filter-book-body">
+<div class="filter-body">
+<ul class="options" role="group" aria-label="Book">
+<li>
+<a class="opt" id="search-opt-book-GEN" href="/0001/search?v=1&amp;q=ojo&amp;f.book=EXO&amp;f.book=GEN&amp;f.wit=1726&amp;focus=search-opt-book-GEN">
+<span class="box" aria-hidden="true">
+</span>
+<span>GEN</span>
+</a>
+</li>
+<li>
+<a class="opt selected" id="search-opt-book-EXO" href="/0001/search?v=1&amp;q=ojo&amp;f.wit=1726&amp;focus=search-opt-book-EXO">
+<span class="box" aria-hidden="true">✓</span>
+<span>EXO<span class="sr-only"> (selected)</span>
+</span>
+</a>
+</li>
+</ul>
+<a class="clear" href="/0001/search?v=1&amp;q=ojo&amp;f.wit=1726&amp;focus=filter-book-summary">Clear Book</a>
+</div>
+</div>
+</div>
+</section>

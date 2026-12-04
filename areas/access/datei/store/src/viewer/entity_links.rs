@@ -137,7 +137,8 @@ pub struct EntityLinkCtx<'s> {
 impl<'s> EntityLinkCtx<'s> {
     /// `None` when the painted view names no element or the project
     /// declares no register.
-    pub fn build(conn: &Connection, surface: &'s LinkSurface) -> Result<Option<Self>, IrError> {
+    pub fn build(conn: &impl crate::Reads, surface: &'s LinkSurface) -> Result<Option<Self>, IrError> {
+        let conn = crate::handle::conn(conn);
         let elements: HashSet<String> = resolve_entity_link_elements(conn, surface.view_id)?.into_iter().collect();
         if elements.is_empty() {
             return Ok(None);
@@ -165,7 +166,8 @@ impl<'s> EntityLinkCtx<'s> {
     }
 
     /// The link of every declared element among `events`' opens.
-    pub fn link_map(&self, conn: &Connection, events: &[RenderEvent]) -> Result<ElementLinkMap, IrError> {
+    pub fn link_map(&self, conn: &impl crate::Reads, events: &[RenderEvent]) -> Result<ElementLinkMap, IrError> {
+        let conn = crate::handle::conn(conn);
         let mut sources: Vec<NodeId> = Vec::new();
         let mut seen = HashSet::new();
         for ev in events {

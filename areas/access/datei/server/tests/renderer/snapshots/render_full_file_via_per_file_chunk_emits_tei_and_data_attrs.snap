@@ -1,0 +1,6 @@
+---
+source: crates/datei-engine/tests/ir_roundtrip_html.rs
+assertion_line: 79
+expression: html
+---
+<tei-tei id="f924bada8084~1"><tei-teiheader id="f924bada8084~2"><tei-filedesc id="f924bada8084~3"><tei-titlestmt id="f924bada8084~4"><tei-title id="f924bada8084~5">Roundtrip Fixture</tei-title></tei-titlestmt><tei-publicationstmt id="f924bada8084~6"><tei-p id="f924bada8084~7">For test #2a.</tei-p></tei-publicationstmt><tei-sourcedesc id="f924bada8084~8"><tei-p id="f924bada8084~9">Inline source.</tei-p></tei-sourcedesc></tei-filedesc></tei-teiheader><tei-text id="f924bada8084~10"><tei-body id="f924bada8084~11"><tei-p id="f924bada8084~p1" data-xml-id="p1">On <tei-date id="f924bada8084~13" data-cert="high" data-when="1834-08-08">8 August 1834</tei-date> <tei-persname id="f924bada8084~14" data-type="historical">Jeremias Gotthelf</tei-persname> wrote.</tei-p><tei-list id="f924bada8084~15" data-type="bullet"><tei-item id="f924bada8084~16">first</tei-item><tei-item id="f924bada8084~17">second</tei-item></tei-list></tei-body></tei-text></tei-tei>

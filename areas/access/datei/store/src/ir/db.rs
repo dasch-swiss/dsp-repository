@@ -1255,7 +1255,8 @@ pub fn find_view_id_by_name_in_conn(conn: &Connection, name: &str) -> Result<Opt
 }
 
 /// The label of the view `view_id`.
-pub fn view_label_in_conn(conn: &Connection, view_id: ViewId) -> Result<String, IrError> {
+pub fn view_label_in_conn(conn: &impl crate::Reads, view_id: ViewId) -> Result<String, IrError> {
+    let conn = crate::handle::conn(conn);
     Ok(conn.query_row("SELECT label FROM views WHERE id = ?1", params![view_id.0], |r| r.get(0))?)
 }
 

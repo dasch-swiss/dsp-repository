@@ -1,0 +1,131 @@
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+
+SERVER_DEPS = [
+    "//areas/access/datei/ports:datei_ports",
+    "//areas/access/datei/web:datei_web",
+    "@crates//:axum",
+    "@crates//:rusqlite",
+    "@crates//:serde",
+    "@crates//:sha2",
+    "@crates//:thiserror",
+    "@crates//:tokio",
+    "@crates//:toml",
+    "@crates//:tracing",
+    "@crates//:url",
+]
+
+SERVER_DATA = [
+    "src/serve/chrome.css",
+    "//areas/access/cpe:datastar_js",
+]
+
+# DaTEI's host crate: the presenter's routes over prebuilt read models, the project gate, the
+# presenter's own SQL until DEV-7939, and the facade `Datei` that `access-server` mounts (ADR-0009).
+# It may name `rusqlite` for that SQL; `datei-web` may not.
+rust_library(
+    name = "datei_server",
+    srcs = glob(["src/**/*.rs"]),
+    compile_data = SERVER_DATA,
+    crate_name = "datei_server",
+    visibility = ["//areas/access/server:__pkg__"],
+    deps = SERVER_DEPS,
+)
+
+# The library with the reproduction comparison (`serve::reproduction`, `tei-compare`'s engine),
+# which fetches over HTTP with `ureq`: for tests and the comparison tool only.
+rust_library(
+    name = "datei_server_reproduction",
+    testonly = True,
+    srcs = glob(["src/**/*.rs"]),
+    compile_data = SERVER_DATA,
+    crate_features = ["reproduction"],
+    crate_name = "datei_server",
+    deps = SERVER_DEPS + [
+        "@crates//:tower",
+        "@crates//:ureq",
+    ],
+)
+
+# `tei-compare`: what one read model directory serves differently from another, or two running
+# servers from each other (R9). Run outside CI: `bazel run //areas/access/datei/server:tei_compare -- …`.
+rust_binary(
+    name = "tei_compare",
+    testonly = True,
+    srcs = ["tools/tei_compare.rs"],
+    deps = [
+        ":datei_server_reproduction",
+        "@crates//:clap",
+        "@crates//:tokio",
+    ],
+)
+
+rust_test(
+    name = "datei_server_test",
+    crate = ":datei_server_reproduction",
+    deps = [
+        ":datei_server_testing",
+        "@crates//:regex",
+        "@crates//:tempfile",
+    ],
+)
+
+# Read models for the tests: a project rebuilt and finished as `<dir>/<SHORTCODE>.sqlite`, and a
+# name port.
+rust_library(
+    name = "datei_server_testing",
+    testonly = True,
+    srcs = glob(["testing/**/*.rs"]),
+    crate_name = "datei_server_testing",
+    crate_root = "testing/lib.rs",
+    deps = [
+        "//areas/access/datei/ports:datei_ports",
+        "//areas/access/datei/store-build:datei_store_build",
+        "//areas/access/datei/store-build:datei_store_build_testing",
+    ],
+)
+
+# `CARGO_MANIFEST_DIR` is the package's repository path: the tests read `tests/golden/` from the
+# runfiles root, their working directory. The renderer's tests live here, not in `datei-web`, as
+# they seed models over `rusqlite`, which no web-role target may name (`check-capability-deps`).
+rust_test(
+    name = "datei_server_integration_test",
+    srcs = glob(["tests/**/*.rs"]),
+    crate_root = "tests/main.rs",
+    data = glob(["tests/golden/**"]) + glob(["tests/**/snapshots/**"]) + glob(["src/**/*.rs"]) + [
+        ":tei_compare",
+        "//areas/access/datei/core:srcs",
+        "//areas/access/datei/core:tests/fixtures/themes/wiborada-like.toml",
+        "//areas/access/datei/store:srcs",
+        "//areas/access/datei/store-build:srcs",
+        "//areas/access/datei/web:srcs",
+    ],
+    rustc_env = {
+        "CARGO_BIN_EXE_tei-compare": "$(rootpath :tei_compare)",
+        "CARGO_MANIFEST_DIR": "areas/access/datei/server",
+    },
+    deps = [
+        ":datei_server_reproduction",
+        ":datei_server_testing",
+        "//areas/access/datei/core:datei_core_testing",
+        "//areas/access/datei/ports:datei_ports",
+        "//areas/access/datei/store-build:datei_store_build",
+        "//areas/access/datei/store-build:datei_store_build_testing",
+        "//areas/access/datei/web:datei_web",
+        "@crates//:axum",
+        "@crates//:insta",
+        "@crates//:regex",
+        "@crates//:rusqlite",
+        "@crates//:scraper",
+        "@crates//:serde_json",
+        "@crates//:sha2",
+        "@crates//:tempfile",
+        "@crates//:tokio",
+        "@crates//:toml",
+        "@crates//:tower",
+        "@crates//:tracing",
+        "@crates//:tracing-test",
+        "@crates//:ureq",
+        "@crates//:url",
+        "@crates//:urlencoding",
+    ],
+)

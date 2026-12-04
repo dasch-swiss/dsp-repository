@@ -36,7 +36,8 @@ use super::types::{SourceFileId, ViewId};
 /// `ViewSpec`. Ordering is stable across runs: same `(kind, sort_index)`
 /// always returns the same row order, with `source_file_id` breaking
 /// ties for deterministic test output.
-pub fn list_bindings(conn: &Connection, view_id: ViewId) -> Result<Vec<ViewFileBinding>, IrError> {
+pub fn list_bindings(conn: &impl crate::Reads, view_id: ViewId) -> Result<Vec<ViewFileBinding>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut stmt = conn.prepare(
         "SELECT source_file_id, kind, sort_index FROM view_files \
          WHERE view_id = ?1 \
@@ -111,7 +112,8 @@ pub fn view_ids_bound_to_filename(conn: &Connection, filename: &str) -> Result<V
 }
 
 /// Every view binding any of `files` as TEI, by view id.
-pub fn views_bound_to_files(conn: &Connection, files: &[SourceFileId]) -> Result<Vec<BoundView>, IrError> {
+pub fn views_bound_to_files(conn: &impl crate::Reads, files: &[SourceFileId]) -> Result<Vec<BoundView>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut out: std::collections::BTreeMap<i64, BoundView> = Default::default();
     for batch in files.chunks(super::query::IN_CLAUSE_CHUNK) {
         let sql = format!(

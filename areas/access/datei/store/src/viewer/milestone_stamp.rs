@@ -493,13 +493,14 @@ impl FilePlans {
 /// `events` come from the `doc_order` span `rendered` (inclusive):
 /// milestones inside it update the stamped state as the walk passes them.
 pub fn stamp_and_carry_in(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     view_id: ViewId,
     source_file_id: crate::ir::types::SourceFileId,
     chunk_start: i64,
     rendered: RangeInclusive<i64>,
     events: &mut [RenderEvent],
 ) -> Result<Vec<RenderEvent>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut file = FilePlans::build(conn, view_id, source_file_id)?;
     file.stamp(conn, chunk_start, rendered, events)?;
     let mut carry_events: Vec<RenderEvent> = Vec::new();
@@ -742,10 +743,11 @@ impl MilestoneLookup {
     #[allow(clippy::type_complexity)]
     pub fn before(
         &mut self,
-        conn: &Connection,
+        conn: &impl crate::Reads,
         source_file_id: crate::ir::types::SourceFileId,
         doc_order: i64,
     ) -> Result<std::sync::Arc<HashMap<String, HashMap<String, String>>>, IrError> {
+        let conn = crate::handle::conn(conn);
         if self.kinds.is_empty() {
             return Ok(std::sync::Arc::clone(&self.empty));
         }

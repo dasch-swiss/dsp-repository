@@ -372,6 +372,7 @@ crate.spec(package = "proptest", version = "1")
 # identity-store's tests generate DKIM keys with `rsa` 0.9, which takes `rand_core` 0.6: rand 0.8,
 # not identity-core's 0.9. Referenced as `@crates//:rand08`.
 crate.spec(package = "rand", package_alias = "rand08", version = "0.8")
+crate.spec(package = "scraper", version = "0.27")
 crate.spec(package = "sha2", version = "0.10")
 crate.spec(package = "tempfile", version = "3")
 

@@ -207,15 +207,11 @@ Each of these is accepted for the first projects. Where its end is known, it is 
   read-only copy of them, with Cargo manifests the incubator owns, as its CPE does, so a configuration or theme
   it previews renders the same here. Engine changes are made here first.
 
-Not yet in code: there is no `datei-web` or `datei-server`; the presenter is the incubator's `tei-serve`, which
-serves a prebuilt database, compresses its own responses and keeps no hidden-project obligation (DEV-7549).
 Not yet in code: the incubator's configurator builds against its own `datei-engine`, not a vendored copy of
 DaTEI's crates here (DEV-7937).
-Not yet in code: no activation in the background, no `DATEI_READ_MODEL_DIR`, no marker and no 503 per project
-(DEV-7574).
+Not yet in code: no activation in the background, no marker and no 503 per project; `datei-server` serves the
+models already in `DATEI_READ_MODEL_DIR`, opened before it serves (DEV-7574).
 Not yet in code: `media-store` implements no DaTEI port, and `access-server` does not mount DaTEI (DEV-7574).
-Not yet in code: DaTEI serves no theme routes (DEV-7549).
-Not yet in code: DaTEI answers no Unknown project with 404 and `no-store` (DEV-7549).
 Not yet in code: there is no `dpe-store`, and nothing answers DaTEI's `ProjectNames` (DEV-7574).
 Not yet in code: `access-server` compresses no response (DEV-7574).
 Not yet in code: the image sets no `DATEI_BASE` or `DATEI_READ_MODEL_DIR`, and no deployment gives DaTEI a

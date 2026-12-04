@@ -112,7 +112,8 @@ pub fn get_table(conn: &Connection, table_id: DtTableId) -> Result<Option<DtTabl
 
 /// Read a table's full definition, or `None` when the table does not
 /// exist. Returns exactly what [`save_definition`] persisted.
-pub fn get_definition(conn: &Connection, table_id: DtTableId) -> Result<Option<DtTableDef>, IrError> {
+pub fn get_definition(conn: &impl crate::Reads, table_id: DtTableId) -> Result<Option<DtTableDef>, IrError> {
+    let conn = crate::handle::conn(conn);
     let Some(table) = get_table(conn, table_id)? else {
         return Ok(None);
     };

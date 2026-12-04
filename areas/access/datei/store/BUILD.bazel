@@ -54,6 +54,7 @@ rust_test(
     data = [
         "//areas/access/datei/core:srcs",
         "//areas/access/datei/store-build:srcs",
+        "//areas/access/datei/web:srcs",
         ":srcs",
     ],
     deps = [

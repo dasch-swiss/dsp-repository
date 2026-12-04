@@ -1,8 +1,6 @@
 //! The reads of the chunk renderer the DaTEI Table painting shares: the range a node renders
 //! within a unit, with the chain of elements reopened around it.
 
-use rusqlite::Connection;
-
 use crate::ir::error::IrError;
 use crate::ir::query::{ancestor_chain, fetch_node, RenderNode};
 use crate::ir::types::NodeId;
@@ -19,7 +17,8 @@ use crate::ir::types::NodeId;
 /// descendant CSS selectors continue to apply.
 ///
 /// Errors if `top` is not on the ancestor path of `node`.
-pub fn reopened_chain(conn: &Connection, node: NodeId, top: Option<NodeId>) -> Result<Vec<RenderNode>, IrError> {
+pub fn reopened_chain(conn: &impl crate::Reads, node: NodeId, top: Option<NodeId>) -> Result<Vec<RenderNode>, IrError> {
+    let conn = crate::handle::conn(conn);
     let mut ancestors = ancestor_chain(conn, node)?;
     if let Some(top) = top {
         let start = ancestors
@@ -69,12 +68,13 @@ pub struct UnitRange {
 ///
 /// `None` when the scope and the chunk are disjoint.
 pub fn unit_range(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     chunk_root: NodeId,
     chunk_end: i64,
     scope: NodeId,
     reopen: Reopen,
 ) -> Result<Option<UnitRange>, IrError> {
+    let conn = crate::handle::conn(conn);
     let scope_node = fetch_node(conn, scope)?;
     let chunk_root_doc_order = fetch_node(conn, chunk_root)?.doc_order;
     let range_end = scope_node.subtree_end.min(chunk_end);

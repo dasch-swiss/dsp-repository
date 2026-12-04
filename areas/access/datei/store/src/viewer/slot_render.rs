@@ -55,11 +55,12 @@ use crate::ir::types::{NodeId, PageSetupSlot, SlotPickerAttribute, SlotPickerAtt
 /// JSON shape is simpler (attr + op + optional value) than the parsed
 /// CSS selector.
 pub fn resolve_slot_root(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     slot: &PageSetupSlot,
     view_id: ViewId,
     chunk_root: Option<NodeId>,
 ) -> Result<Option<NodeId>, IrError> {
+    let conn = crate::handle::conn(conn);
     // Deserialise attribute filters once per resolve call.
     let filters = parse_picker_attributes(slot.picker_attributes_json.as_deref())?;
     let element_name = slot.picker_element.to_lowercase();
@@ -280,12 +281,13 @@ pub struct RefFilter {
 /// Empty `Some(set)` means the slot renders empty (the flag is set
 /// but no matched nodes fell inside the subtree).
 pub fn apply_ref_filters(
-    conn: &Connection,
+    conn: &impl crate::Reads,
     slot: &PageSetupSlot,
     resolved_root: NodeId,
     view_id: ViewId,
     chunk_root: NodeId,
 ) -> Result<Option<RefFilter>, IrError> {
+    let conn = crate::handle::conn(conn);
     if !slot.keep_only_targets_of_chunk_refs && !slot.keep_only_sources_linking_to_chunk {
         return Ok(None);
     }

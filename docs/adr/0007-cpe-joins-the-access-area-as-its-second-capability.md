@@ -136,8 +136,10 @@ repository. The decision, phrased so a violation is describable in code:
 - **The seam is one-directional and mechanical.** It is the `visibility` of CPE's Bazel targets: each lists
   the packages that may depend on it, and an edge outside the lists fails analysis.
   1. No crate outside `areas/access/cpe/` depends on a CPE crate except `cpe-ports`, which `sync-store` and
-     `media-store` implement, and `cpe-server`, which the composition root mounts: no other CPE target
-     grants a package outside the capability.
+     `media-store` implement, and `cpe-server`, which the composition root mounts: no other CPE crate
+     grants a package outside the capability. The one other CPE target that does is the filegroup of the
+     vendored Datastar client, `public/vendor/datastar.js`, which `datei-server` serves as DaTEI's
+     (ADR-0009): a file, not a crate, so no CPE code crosses with it.
   2. No CPE crate depends on a Mosaic crate: no `modules/mosaic/` target grants a CPE package.
   3. `cpe-core` depends on no CPE crate: no CPE library grants `areas/access/cpe/core`.
   4. `cpe-store` depends on no CPE crate but `cpe-core`, `cpe-store-build` on none but `cpe-core`

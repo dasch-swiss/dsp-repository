@@ -173,6 +173,14 @@ pub fn builder_where(keep: impl Fn(&str) -> bool) -> ProjectBuilder {
     project
 }
 
+/// The logical path of every file of the fixture.
+pub fn logical_paths() -> Vec<LogicalPath> {
+    FILES
+        .iter()
+        .map(|(path, _, _)| LogicalPath::new(path).expect("a logical path"))
+        .collect()
+}
+
 /// The fixture: every file, and its configuration.
 pub fn fixture() -> (ProjectFiles, ConfigDoc) {
     (project_files_where(|_| true), config())

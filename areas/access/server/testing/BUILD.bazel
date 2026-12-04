@@ -1,0 +1,26 @@
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
+
+# A DaTEI project in the VRE bridge's layout, for access-server's tests and `just datei-fixture`.
+# A package of its own, as it writes the stand-in layout and the Ready token: `shared_stand_in`
+# grants this package, never `access_server`'s, so the binary cannot write the bridge's subtree.
+rust_library(
+    name = "datei_bridge_fixture",
+    testonly = True,
+    srcs = ["datei_bridge_fixture.rs"],
+    crate_name = "datei_bridge_fixture",
+    visibility = ["//areas/access/server:__pkg__"],
+    deps = [
+        "//areas/access/datei/core:datei_core_testing",
+        "//areas/access/datei/ports:datei_ports",
+        "//areas/access/datei/ports:datei_ports_fake",
+        "//areas/access/datei/store-build:datei_store_build_testing",
+        "//shared/stand-in:shared_stand_in",
+    ],
+)
+
+rust_binary(
+    name = "datei_bridge_fixture_writer",
+    testonly = True,
+    srcs = ["datei_bridge_fixture_main.rs"],
+    deps = [":datei_bridge_fixture"],
+)

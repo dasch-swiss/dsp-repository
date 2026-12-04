@@ -7,7 +7,7 @@
 //! it pinned after the project's files are replaced. It returns every failure, named; an empty
 //! list is a pass.
 
-use datei_ports::{DateiFiles, FileSource, LogicalPath, PortError, Shortcode};
+use datei_ports::{DateiFiles, FileSource, LogicalPath, PortError, ProjectNames, Shortcode};
 
 /// One generation of a project's files, as the contract publishes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,6 +123,20 @@ pub fn check(harness: &mut dyn Harness) -> Vec<String> {
     failures
 }
 
+/// What every [`ProjectNames`] adapter must do: `named` answers `name`, and `unnamed`, a shortcode
+/// the answering side holds nothing for, answers `None`. Returns the failures.
+pub fn check_names(names: &dyn ProjectNames, named: &Shortcode, name: &str, unnamed: &Shortcode) -> Vec<String> {
+    let mut failures = Vec::new();
+    match names.name(named) {
+        Some(got) if got == name => {}
+        other => failures.push(format!("name({named}) is {name:?}: {other:?}")),
+    }
+    if let Some(got) = names.name(unnamed) {
+        failures.push(format!("name({unnamed}) is None: {got:?}"));
+    }
+    failures
+}
+
 fn serves(source: &dyn FileSource, generation: &Generation, what: &str, failures: &mut Vec<String>) {
     if source.layout().ok().as_ref() != Some(&generation.layout) {
         failures.push(format!("{what} serves the layout it pinned"));
@@ -140,7 +154,18 @@ fn serves(source: &dyn FileSource, generation: &Generation, what: &str, failures
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::{FakeDateiFiles, FakeFile, FakeProject};
+    use crate::{FakeDateiFiles, FakeFile, FakeProject, FakeProjectNames};
+
+    #[test]
+    fn test_the_fake_names_pass_the_name_contract() {
+        let names = FakeProjectNames::new().with(sc("083C"), "Gottfried Keller");
+
+        assert_eq!(
+            check_names(&names, &sc("083C"), "Gottfried Keller", &sc("086A")),
+            Vec::<String>::new()
+        );
+        assert_eq!(check_names(&names, &sc("086A"), "Gottfried Keller", &sc("083C")).len(), 2);
+    }
 
     /// The contract's harness over [`FakeDateiFiles`].
     #[derive(Default)]

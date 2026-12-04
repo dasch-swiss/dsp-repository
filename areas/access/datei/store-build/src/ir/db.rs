@@ -116,29 +116,6 @@ pub fn optimize_at(db_path: &Path) -> Result<(), IrError> {
     db.close()
 }
 
-/// Write a binary snapshot of the project IR to `out_path` via
-/// `VACUUM INTO` — a single statement producing a standalone,
-/// immediately-usable SQLite file (no parse step on restore).
-///
-/// This copies the **whole** database (configuration and derived rows
-/// included); only the loaded tables are treated as authoritative on
-/// restore — the rest is recomputed. The name reflects that authority
-/// scope, not a filtered capture.
-///
-/// The WAL is checkpointed first so the snapshot reflects all committed
-/// writes. `out_path` must not already exist (SQLite's `VACUUM INTO`
-/// refuses to overwrite). `VACUUM INTO` takes a string literal rather
-/// than a bound parameter, so the path is embedded in the SQL with its
-/// single quotes doubled (SQLite's literal escape) — an apostrophe in a
-/// backup label can therefore never terminate the literal or inject SQL.
-pub fn backup_loaded_snapshot(db_path: &Path, out_path: &Path) -> Result<(), IrError> {
-    checkpoint_wal(db_path)?;
-    let db = IrDb::open(db_path)?;
-    let escaped = out_path.display().to_string().replace('\'', "''");
-    db.conn().execute_batch(&format!("VACUUM INTO '{escaped}';"))?;
-    db.close()
-}
-
 // ===== In-conn helpers for lifecycle hooks =============================
 //
 // These mirror the existing `&mut self` methods on `IrDb` (above) but

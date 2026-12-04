@@ -6,6 +6,8 @@ rust_library(
     crate_name = "shared_stand_in",
     visibility = [
         "//areas/access/media/store:__pkg__",
+        # The `testonly` DaTEI bridge fixture of access-server's tests.
+        "//areas/access/server/testing:__pkg__",
         "//areas/access/sync/store:__pkg__",
         "//areas/deposit/vre-bridge/core:__pkg__",
         "//areas/deposit/vre-bridge/server:__pkg__",

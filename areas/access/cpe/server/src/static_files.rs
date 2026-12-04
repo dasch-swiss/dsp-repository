@@ -64,8 +64,9 @@ static FILES: &[(&str, &[u8], Caching)] = &[
     ("datastar.js", include_bytes!("../../public/vendor/datastar.js"), Heuristic),
 ];
 
-/// The `ETag` of each [`Revalidate`] file, computed from its embedded bytes on first use: the
-/// first 16 bytes of their SHA-256 in hex, quoted (a strong validator).
+/// The opaque tag of each [`Revalidate`] file's `ETag`, computed from its embedded bytes on first
+/// use: the first 16 bytes of their SHA-256 in hex, quoted. Sent weak (`W/`): the compression
+/// layer serves identity, gzip and br under the one tag, which a strong validator may not do.
 static ETAGS: LazyLock<HashMap<&str, String>> = LazyLock::new(|| {
     FILES
         .iter()
@@ -104,7 +105,8 @@ pub(crate) fn serve(path: &str, request: &HeaderMap) -> Response {
         Heuristic => (StatusCode::OK, headers, *bytes).into_response(),
         Revalidate => {
             let tag = ETAGS[name].as_str();
-            let validators = [(header::CACHE_CONTROL, "no-cache"), (header::ETAG, tag)];
+            let etag = format!("W/{tag}");
+            let validators = [(header::CACHE_CONTROL, "no-cache"), (header::ETAG, etag.as_str())];
             if if_none_match_hits(request, tag) {
                 (StatusCode::NOT_MODIFIED, validators).into_response()
             } else {
@@ -291,18 +293,14 @@ mod tests {
         let response = get("/_static/cpe/cpe.js").await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(header_value(&response, header::CACHE_CONTROL), "no-cache");
-        let tag = header_value(&response, header::ETAG).to_owned();
-        assert!(tag.starts_with('"') && tag.ends_with('"') && tag.len() > 2, "{tag}");
+        let etag = header_value(&response, header::ETAG).to_owned();
+        let tag = etag.strip_prefix("W/").expect("a weak ETag").to_owned();
+        assert!(tag.starts_with('"') && tag.ends_with('"') && tag.len() > 2, "{etag}");
 
-        for matching in [
-            tag.clone(),
-            format!("W/{tag}"),
-            format!("\"other\", {tag}"),
-            "*".to_owned(),
-        ] {
+        for matching in [tag.clone(), etag.clone(), format!("\"other\", {tag}"), "*".to_owned()] {
             let response = get_with("/_static/cpe/cpe.js", Some(&matching)).await;
             assert_eq!(response.status(), StatusCode::NOT_MODIFIED, "{matching}");
-            assert_eq!(header_value(&response, header::ETAG), tag, "{matching}");
+            assert_eq!(header_value(&response, header::ETAG), etag, "{matching}");
             assert_eq!(header_value(&response, header::CACHE_CONTROL), "no-cache", "{matching}");
             let body = axum::body::to_bytes(response.into_body(), usize::MAX)
                 .await

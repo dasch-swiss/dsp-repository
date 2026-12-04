@@ -3,11 +3,10 @@
 The Access Area's `media` capability: the Access bucket's only consumer, as `sync` is the projection stream's, and
 the implementer of the bytes ports through which a sibling capability reads a project's deposited files at build
 time (ADR-0012). It exists so far at its minimum, the crate `media-store` in `store/`, which serves CPE's bytes
-port from a **Stand-in directory**. `access-server` constructs it over the directory
-`MEDIA_DATA_DIR` names (default `areas/access/media/data`; an empty value is unset) and hands it to CPE's
-activation; a directory that does not exist is logged when the binary starts, and every CPE project then fails to
-load and answers 503. Its adapter of DaTEI's port, not yet in code, will read the same directory (*Serve DaTEI*,
-below). The terms of CPE's port (Bytes port, Curation) are in [`../cpe/CONTEXT.md`](../cpe/CONTEXT.md), the media
+port and DaTEI's port from a **Stand-in directory**. `access-server` constructs both adapters over the directory
+`MEDIA_DATA_DIR` names (default `areas/access/media/data`; an empty value is unset) and hands them to CPE's and
+DaTEI's activations; a directory that does not exist is logged when the binary starts, and every CPE project then
+fails to load and answers 503, while DaTEI lists no project (`LiveDateiFiles`, below). The terms of CPE's port (Bytes port, Curation) are in [`../cpe/CONTEXT.md`](../cpe/CONTEXT.md), the media
 engine's (Media capability, Access bucket, Byte source, Authorisation check) in
 [`../../../vitrinli/CONTEXT.md`](../../../vitrinli/CONTEXT.md), the Access Area's in
 [`../CONTEXT.md`](../CONTEXT.md), the contract terms (Project, Shortcode) and the file vocabulary (Service File)
@@ -48,9 +47,21 @@ _Avoid_: known by directory.
 A name in a generation that is not a project's deposited file: `.ready` (the token, outside every generation and
 refused by `is_file_name` as dot-named), `access-rights.json` and `file-manifest.json`, both written by the VRE
 bridge into a generation. A shipped input of either name is a configuration error of the bridge. `LiveDepositedFiles`
-serves either like any other name, so a project's configuration must not name them (**review**). A Reserved
+serves either like any other name, so a project's configuration must not name them (**review**). `LiveDateiFiles` also refuses
+`datei.toml` and `file-layout.xml`, in any case, as a DaTEI project's Stored name. A Reserved
 name constrains the names in a generation, never a DaTEI Logical path.
 _Avoid_: hidden file.
+
+**Stored name**:
+The name under which a generation holds one of a DaTEI project's files, flat, as the VRE bridge wrote it; defined
+in `areas/access/datei/CONTEXT.md`. Only `media` maps a Logical path to it.
+_Avoid_: file name, original file name.
+
+**File manifest**:
+`file-manifest.json` in a generation, written by the VRE bridge: each Logical path of a DaTEI project to its
+Stored name, or to an IIIF reference for an image; defined in `areas/access/datei/CONTEXT.md`. `LiveDateiFiles`
+reads it; DaTEI does not.
+_Avoid_: File layout, File mapping (DaTEI's and the bridge's).
 
 **`LiveDepositedFiles`**:
 `media-store`'s adapter for CPE's bytes port, `cpe_ports::DepositedFiles`. Each call reads the project's Ready
@@ -66,6 +77,25 @@ The window between that check and the read is accepted, since only the stand-in'
 writes it; nothing a reader does may write there or rely on file notifications, since the subtree may be NFS.
 _Avoid_: the media port (CPE declares the port; `media` implements it), cache (it holds nothing between calls),
 `FakeDepositedFiles` (CPE's in-memory adapter for its own tests).
+
+**`LiveDateiFiles`**:
+`media-store`'s adapter for DaTEI's port, `datei_ports::DateiFiles`, over the same Stand-in directory.
+`projects()` lists the projects `shared_stand_in::known_projects` returns whose token's generation holds a regular
+`datei.toml`; a directory that does not exist lists none, and a project whose token cannot be read, whose token
+names no real directory, or whose `datei.toml` cannot be looked at, is logged and left out. `project(shortcode)` resolves the project's generation with `read_token` and `generation_dir` once,
+reads its `file-manifest.json` once, and returns a file source pinned to both, which reads only below that
+generation, so the generation does not change under a Rebuild while the bridge replaces it: DaTEI has no
+provenance comparison as CPE has. A project without a token is `UnknownProject`. The file source's `layout()`
+and `configuration()` read the generation's `file-layout.xml` and `datei.toml`. Its `file()` takes a Logical
+path, maps it to its Stored name through the manifest, and reads `<dir>/<shortcode>/<generation>/<stored name>`
+with `LiveDepositedFiles`' walk: no symbolic link at or below the generation, regular files only. A path the
+manifest does not hold is `NotFound`, and an `iiif` entry where a file is expected `Unavailable`, each naming
+the path. A manifest that is missing, does not parse, is of a format or version other than `file-manifest`,
+version 1, has a key that is no Logical path, gives a key twice, gives a Stored name `is_file_name` refuses, a
+Reserved name, `datei.toml` or `file-layout.xml` (in any case), or gives one Stored name to keys of two resources refuses the project; two keys of one resource
+share its Stored name, as the bridge downloads it once. No Logical path is reserved. DaTEI reads neither the
+manifest nor a Stored name. No file size is capped.
+_Avoid_: DaTEI's media port (DaTEI declares the port; `media` implements it).
 
 **Anonymous consumer**:
 The principal a reader decides for until an authorisation mechanism exists (ADR-0012, ADR-0013). A bytes port
@@ -92,26 +122,13 @@ _Avoid_: public user, guest (a request's viewer; a bytes port has no request).
   Ready-token poll, which reads each project's Ready token in its subtree at a fixed interval and
   makes its adapter announce, and a reader rebuilds the one project named and grows no endpoint of its own
   (ADR-0012).
-- **Serve DaTEI.** `media-store` implements DaTEI's port, `datei_ports::DateiFiles`, beside
-  `LiveDepositedFiles`: `projects()` lists the projects `shared_stand_in::known_projects` returns whose token's
-  generation holds `datei.toml`. `project(shortcode)` resolves the project's generation with `read_token` and
-  `generation_dir` once and returns a file source pinned to it, which reads only below that generation, so the
-  generation does not change under a Rebuild while the bridge replaces it: DaTEI has no provenance comparison as
-  CPE has. The file source's `layout()` and `configuration()` read the generation's `file-layout.xml` and
-  `datei.toml`. Its `file()` takes a Logical path, maps it to its Stored name through the generation's
-  `file-manifest.json`, read once, and reads `<dir>/<shortcode>/<generation>/<stored name>` with CPE's name
-  check. The adapter refuses a layout entry the manifest does not hold, an `iiif` entry where a file is
-  expected, a duplicate key or Stored name, and a manifest format or version other than `file-manifest`,
-  version 1. No Stored name may be a Reserved name; no Logical path is reserved. DaTEI reads neither the
-  manifest nor a Stored name. Not yet in code: that adapter, and `media-store`'s dependency on `datei_ports`
-  (DEV-7574).
 - **Read the Access bucket.** The adapter that replaces `LiveDepositedFiles` there resolves a name without
   following a symbolic link (`openat2`, `cap-std`) rather than checking first.
 
-`media-store` depends on `cpe-ports`, `shared-names` and `shared-stand-in` alone of this repository's crates, and on `datei-ports` too once it
-implements DaTEI's port. Bazel `visibility` holds both sides: `media_store` is granted to the composition root
+`media-store` depends on `cpe-ports`, `datei-ports`, `shared-names` and `shared-stand-in` alone of this
+repository's crates. Bazel `visibility` holds both sides: `media_store` is granted to the composition root
 alone and a reader's tests use `media_store_for_tests`, which is `testonly`; and no `sync` or sibling target
-but `cpe_ports`, and `datei_ports` once it exists, grants `media-store`.
+but `cpe_ports` and `datei_ports` grants `media-store`.
 
 A new consumer of `media` declares its own bytes port in its own ports crate, as DaTEI does with `datei-ports`,
 and `media-store` implements it beside `LiveDepositedFiles`. `is_shortcode` and `is_file_name` live in

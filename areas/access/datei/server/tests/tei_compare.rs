@@ -1,6 +1,6 @@
-//! `tei-compare` prints what a bundle serves differently from another and
-//! exits 0 when nothing differs, 1 when something does, 2 when the bundles
-//! cannot be compared.
+//! `tei_compare` prints what a read-model directory serves differently from
+//! another and exits 0 when nothing differs, 1 when something does, 2 when
+//! the directories cannot be compared.
 
 #![allow(clippy::disallowed_methods)]
 
@@ -17,14 +17,14 @@ fn bundle() -> TempDir {
 }
 
 fn tei_compare(baseline: &Path, candidate: &Path, sc: &str) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_tei-compare"))
+    Command::new(env!("CARGO_BIN_EXE_tei_compare"))
         .arg("--baseline")
         .arg(baseline)
         .arg("--candidate")
         .arg(candidate)
         .args(["--shortcode", sc, "--query", "Hello"])
         .output()
-        .expect("run tei-compare")
+        .expect("run tei_compare")
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn bundles_without_the_shortcode_exit_2() {
     let out = tei_compare(a.path(), a.path(), "FFFF");
     assert_eq!(out.status.code(), Some(2));
     assert!(
-        String::from_utf8_lossy(&out.stderr).contains("neither bundle serves the Shortcode FFFF"),
+        String::from_utf8_lossy(&out.stderr).contains("neither directory serves the Shortcode FFFF"),
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );

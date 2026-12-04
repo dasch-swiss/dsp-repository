@@ -175,6 +175,23 @@ build *FLAGS:
 run *FLAGS: css-release
     CPE_BASE=/cpe bazel run --config=release --run_in_cwd {{ FLAGS }} //areas/access/server:access_server -- serve
 
+# Serve DaTEI through access-server at /datei, built in release mode: over `media` when given (a directory in the VRE bridge's layout), else over the reproduction fixture, themed, written in that layout as 0ABC into a scratch MEDIA_DATA_DIR. Read models go to a scratch DATEI_READ_MODEL_DIR. (DEV-7574)
+datei-fixture media="" port="4000":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    scratch="$(mktemp -d "${TMPDIR:-/tmp}/datei-fixture.XXXXXX")"
+    trap 'rm -rf "$scratch"' EXIT
+    media="{{ media }}"
+    if [ -z "$media" ]; then
+        media="$scratch/media"
+        # Absolute arguments: the writer does not run in the working directory. Release, as the server
+        # below, so the two builds share Bazel's analysis cache.
+        bazel run --config=release //areas/access/server/testing:datei_bridge_fixture_writer -- "$media" 0ABC "$PWD/areas/access/datei/server/tests/golden/datei.toml"
+    fi
+    echo "MEDIA_DATA_DIR=$media DATEI_READ_MODEL_DIR=$scratch/models; the fixture: http://127.0.0.1:{{ port }}/datei/0ABC"
+    CPE_BASE=/cpe DATEI_BASE=/datei MEDIA_DATA_DIR="$media" DATEI_READ_MODEL_DIR="$scratch/models" DPE_SITE_ADDR="127.0.0.1:{{ port }}" \
+        bazel run --config=release --run_in_cwd //areas/access/server:access_server -- serve
+
 # Validate all data files in the default data directory
 validate-data:
     bazel run --run_in_cwd //areas/access/server:access_server -- validate {{ DPE_DATA_DIR }}

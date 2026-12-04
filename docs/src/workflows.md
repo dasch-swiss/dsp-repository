@@ -17,6 +17,7 @@ For any interaction or coding-related workflow, the justfile is the primary sour
 | `just fmt` | Format all code (`maudfmt` for `maud::html!` macro contents, then the pinned nightly `rustfmt`) |
 | `just run` | Run the server from the repository root, a release build with the release stylesheet |
 | `just dev` | Run DPE with hot reload |
+| `just datei-fixture [media] [port]` | Serve DaTEI through a release build of `access-server` at `http://127.0.0.1:<port>/datei` (port 4000 by default): over `media`, a directory in the VRE bridge's layout, or else over the reproduction fixture as `0ABC`; read models go to a scratch directory ([DaTEI Operations](./datei/operations.md#trying-it-locally)) |
 | `just dev-editor` | Run the metadata editor with hot reload (binds 4100, so it can run alongside `just dev`) |
 | `just watch-mosaic-playground` | Run Mosaic playground with hot reload |
 | `just snap-accept <target>` | Rewrite the changed `insta` snapshots of one test target; review with `git diff` |

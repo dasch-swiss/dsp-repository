@@ -77,7 +77,7 @@ Not yet in code: DPE's suite (`areas/access/dpe/web-e2e-tests`) disables JavaScr
 for every journey (not scheduled).
 Not yet in code: DaTEI's two fragment endpoints in `datei-server`, the search popover
 (`{base}/{shortcode}/search/popover`) and the unit list (`{base}/{shortcode}/{view}/units`), answer `text/html`
-with Datastar headers, not server-sent events, and DaTEI has no end-to-end suite; ADR-0009 accepts both for now
+with Datastar headers, not server-sent events, and DaTEI has no end-to-end suite; ADR-0009 accepts both
 (not scheduled).
 
 Enforced by: `check-datastar-attributes.sh` (static-analysis); the no-JavaScript Playwright passes of the

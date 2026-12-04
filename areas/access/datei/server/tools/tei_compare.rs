@@ -1,4 +1,4 @@
-//! `tei-compare` — what a read model directory serves differently from another.
+//! `tei_compare` — what a read model directory serves differently from another.
 //!
 //! With `--baseline` and `--candidate` (read model directories, each holding
 //! `{SHORTCODE}.sqlite`, as `DATEI_READ_MODEL_DIR` does) it serves
@@ -33,7 +33,7 @@ use datei_server::serve::reproduction::{
 };
 
 #[derive(Parser)]
-#[command(name = "tei-compare")]
+#[command(name = "tei_compare")]
 #[command(about = "Report what a read model directory serves differently from another")]
 #[command(group(ArgGroup::new("mode").required(true).args(["baseline", "baseline_url", "dump_preview"])))]
 struct Args {

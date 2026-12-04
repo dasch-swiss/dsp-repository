@@ -112,7 +112,7 @@ pub enum SkipReason {
     /// could not name a column.
     NoXmlId,
     /// A `<linkGrp>` child this loader does not read. The driving
-    /// file's shape is da-tei's own: `<link>` and `<ptr>` are what a
+    /// file's shape is DaTEI's own: `<link>` and `<ptr>` are what a
     /// window is built from, and anything else contributes nothing.
     /// Reported rather than dropped because the enclosing `<linkGrp>`
     /// is stored before its children are walked, so a window whose

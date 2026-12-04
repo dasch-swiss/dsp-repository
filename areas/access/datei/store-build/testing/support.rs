@@ -1,9 +1,24 @@
 //! Helpers the engine's integration tests share: a page setup that paints the body, the entries a
-//! search listing shows, and a view's slug.
+//! search listing shows, a view's slug, and a copy of a read model.
 
+use std::path::Path;
+
+use datei_store_build::ir::db::checkpoint_wal;
 use datei_store_build::ir::search_query::{Content, Entry, Listing, ListingResults, Target};
-use datei_store_build::ir::{page_setup, IrError, SlotKind, ViewId};
+use datei_store_build::ir::{page_setup, IrDb, IrError, SlotKind, ViewId};
 use rusqlite::Connection;
+
+/// Copies the read model at `db_path` to `out_path` with `VACUUM INTO`: one standalone SQLite
+/// file holding the whole database, after a WAL checkpoint so it holds every committed write.
+/// `out_path` must not exist. `VACUUM INTO` takes a string literal, not a bound parameter, so the
+/// path is embedded with its single quotes doubled: an apostrophe in it cannot end the literal.
+pub fn copy_read_model(db_path: &Path, out_path: &Path) -> Result<(), IrError> {
+    checkpoint_wal(db_path)?;
+    let db = IrDb::open(db_path)?;
+    let escaped = out_path.display().to_string().replace('\'', "''");
+    db.conn().execute_batch(&format!("VACUUM INTO '{escaped}';"))?;
+    db.close()
+}
 
 /// Seeds a view's page setup with one full-width grid item bound to a `main` text slot picking
 /// the root `<text>` element, from inside a lifecycle transaction. `seed_default` seeds only an

@@ -339,7 +339,7 @@ crate.spec(package = "thiserror", version = "2.0.12")
 crate.spec(package = "tokio", version = "1", features = ["full"])
 crate.spec(package = "toml", version = "0.8")
 crate.spec(package = "tower", version = "0.5.3", features = ["util"])
-crate.spec(package = "tower-http", version = "0.6.11", features = ["cors", "fs", "set-header", "trace"])
+crate.spec(package = "tower-http", version = "0.6.11", features = ["compression-br", "compression-gzip", "cors", "fs", "set-header", "trace"])
 crate.spec(package = "tower_governor", version = "0.6")
 crate.spec(package = "tracing", version = "0.1.44")
 # `json`: deposit-server's operator's refresh logs JSON lines without `init-tracing-opentelemetry`.

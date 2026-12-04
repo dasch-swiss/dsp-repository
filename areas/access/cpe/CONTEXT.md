@@ -217,7 +217,7 @@ holds the vendored `datastar.js` with a `README.md` that records its checksum, w
 recomputes. `cpe-server` embeds these files and the seven stylesheets and serves them under each project's
 `_static/` and, for the **Overview** and CPE's own not-found page, under CPE's own; a
 test there fails when a file of the three directories has no row in its table. A row also says how the file
-is cached: `cpe.js` is answered with `Cache-Control: no-cache` and an `ETag`, and `304` to a matching
+is cached: `cpe.js` is answered with `Cache-Control: no-cache` and a weak `ETag`, and `304` to a matching
 `If-None-Match`, because the HTML calls its functions; the other files carry no caching header. `cpe-web`'s tests read
 `datastar.js`, `cpe.js` and four of the stylesheets to hold the markup's attributes, breakpoints, class
 names and called functions against them.

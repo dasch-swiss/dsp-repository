@@ -32,17 +32,25 @@ areas/
 │   │   ├── store-build/       # Builds a project's store from the port's snapshot (crate: cpe-store-build)
 │   │   ├── web/               # CPE's page assembly: a loaded project, its pages and fragments (crate: cpe-web)
 │   │   └── web-e2e-tests/     # Playwright E2E tests on Incunabula, with and without JavaScript
+│   ├── datei/                 # DaTEI, the TEI edition presenter (ADR-0009)
+│   │   ├── ports/             # DaTEI's two ports, `DateiFiles` and `ProjectNames`, a fake and the contract (crate: datei-ports)
+│   │   ├── core/              # DaTEI's pure engine: layout, configuration, theme, painting (crate: datei-core)
+│   │   ├── store/             # The read model's database type and read-only pool, and its reads (crate: datei-store)
+│   │   ├── store-build/       # The Rebuild: a project's read model from its files (crate: datei-store-build)
+│   │   ├── web/               # The presenter's views and the renderer, Maud only (crate: datei-web)
+│   │   └── server/            # DaTEI's host crate: activation, routes, project gate, the `Datei` facade (crate: datei-server)
 │   ├── sync/                  # sync, the archive projection's writer (at its minimum so far)
 │   │   ├── store/             # Serves each project's Interim snapshot, by Ready token, behind CPE's archive projection port (crate: sync-store)
 │   │   └── data/              # Committed fixture of project 0803 in the stand-in layout (Ready token, generation) and its PROVENANCE
 │   ├── media/                 # media, the Access bucket's consumer (at its minimum so far)
-│   │   ├── store/             # Serves each project's deposited files, by Ready token, behind CPE's bytes port (crate: media-store)
+│   │   ├── store/             # Serves each project's deposited files, by Ready token, behind CPE's bytes port and DaTEI's port (crate: media-store)
 │   │   └── data/              # Committed fixture of the stand-in for the Access bucket: one directory per shortcode (Ready token, generation), and the PROVENANCE
 │   └── dpe/                   # Discovery and Presentation Environment
 │       ├── core/              # DPE's view model, caches, repositories (crate: dpe-core)
 │       ├── api-oai/           # OAI-PMH 2.0 API (crate: dpe-api-oai)
 │       ├── web/               # Web layer: Maud pages and components (crate: dpe-web)
 │       ├── server/            # DPE's router, config and validate logic, a library (crate: dpe-server)
+│       ├── store/             # DPE's answer to DaTEI's name port (crate: dpe-store)
 │       ├── web-e2e-tests/     # Playwright E2E tests
 │       ├── public/            # Static assets
 │       └── style/             # CSS / Tailwind
@@ -95,11 +103,18 @@ grafana-dashboards/            # Grafana dashboards as JSON, pulled into Grafana
 | Crate | Folder | Role |
 |-------|--------|------|
 | `dsp-cli` | `dsp-cli` | Command-line client for the DaSCH Service Platform — a root peer of the areas, not a service (ADR-0002) |
-| `access-server` | `areas/access/server` | The Access Area's composition root (ADR-0003) — CLI, observability, route mounting (DPE's router, and CPE's nested at its base and activated over `sync-store`'s and `media-store`'s adapters); no business logic |
+| `access-server` | `areas/access/server` | The Access Area's composition root (ADR-0003) — CLI, observability, route mounting (DPE's router; CPE's nested at its base and activated over `sync-store`'s and `media-store`'s adapters; DaTEI's nested at its base and activated after CPE over `media-store`'s and `dpe-store`'s); one compression layer; no business logic |
 | `dpe-core` | `areas/access/dpe/core` | DPE's view model, caches and repositories over the shared contract (zero framework deps) |
 | `dpe-api-oai` | `areas/access/dpe/api-oai` | OAI-PMH 2.0 API (depends on `dpe-core`, `shared-metadata` and `shared-fair` only) |
 | `dpe-web` | `areas/access/dpe/web` | Maud pages and components (`fn -> Markup`) |
 | `dpe-server` | `areas/access/dpe/server` | A library — DPE's router, config and validate logic; no binary |
+| `dpe-store` | `areas/access/dpe/store` | DPE's answers to another capability's port: `DpeProjectNames`, DaTEI's `ProjectNames` over `dpe-core`'s `ProjectRepository` (ADR-0003, ADR-0009); depends on `dpe-core` and `datei-ports` |
+| `datei-ports` | `areas/access/datei/ports` | DaTEI's two ports (ADR-0009): `DateiFiles` and its `FileSource`, `ProjectNames`, `Shortcode`, `LogicalPath` and `PortError`; `std` and `shared-names` only. Its `testonly` `datei_ports_fake` holds the fakes and the contracts every adapter passes |
+| `datei-core` | `areas/access/datei/core` | DaTEI's pure engine: the file layout, the configuration document, the chrome contract and theme validation, SVG sanitising, the bundled fonts and the table painting; no filesystem, no process, no `rusqlite` |
+| `datei-store` | `areas/access/datei/store` | The read model (ADR-0008): `IrDb` (opening, schema, reads, the write that finishes a model) and `ReadModel`, the read-only pool whose reads run in `interact` |
+| `datei-store-build` | `areas/access/datei/store-build` | The Rebuild: a project's read model from empty, from a `FileSource`, through `IrDb`; no filesystem, no process |
+| `datei-web` | `areas/access/datei/web` | The presenter's views and the TEI renderer, reading through `datei-store`'s `ReadHandle`; Maud, no `axum` or `rusqlite` |
+| `datei-server` | `areas/access/datei/server` | DaTEI's host crate: `Datei` and `DateiConfig`, the activation that builds each project's read model into `DATEI_READ_MODEL_DIR`, the routes, the project gate and the presenter's own SQL (until DEV-7939); only `access-server` links it |
 | `cpe-ports` | `areas/access/cpe/ports` | CPE's two ports (ADR-0007, ADR-0008, ADR-0012): the `ArchiveProjection` trait with its DTOs (archive-shaped facts), an in-memory fake and the contract every adapter satisfies; the bytes port `DepositedFiles` with `FilesError`, an in-memory fake and the name rules `is_shortcode` and `is_file_name`, re-exported from `shared-names`; depends on `std` and `shared-names` alone |
 | `cpe-core` | `areas/access/cpe/core` | CPE's domain (ADR-0007): the KDL config language and its validation, the IR, diagnostics, labels, language, theme and the per-request view data; depends on `kdl`, `pulldown-cmark`, `percent-encoding` and `thiserror`, on no CPE crate, and on no `maud`, `axum` or `rusqlite` |
 | `cpe-components` | `areas/access/cpe/components` | CPE's component library (ADR-0007): the Maud components a page is assembled from, the chrome message catalogue and the per-project components with their registry; its seven stylesheets are plain files in `style/`, which the crate neither embeds nor serves; depends on `cpe-core`, `cpe-image-viewer`, `shared-datastar`, `maud`, `pulldown-cmark` and `tracing`, and on no `mosaic-tiles`, `axum` or `rusqlite` |
@@ -109,7 +124,7 @@ grafana-dashboards/            # Grafana dashboards as JSON, pulled into Grafana
 | `cpe-web` | `areas/access/cpe/web` | CPE's page assembly (ADR-0007): `project::Project`, a project loaded from its KDL, its store's SQL text and its narrative, and validated; `page`, which renders a page, the compound viewer's fragment, the overview of the projects and the not-found pages from `cpe-components`' parts; `share_link`, the canonical URL of a view; it holds no routes; depends on `cpe-core`, `cpe-store`, `cpe-components`, `cpe-image-viewer`, `maud` and `thiserror`, and on no `axum` or `rusqlite`; `cpe-server` is its consumer |
 | `cpe-server` | `areas/access/cpe/server` | CPE's host crate, a facade in the shape of `dpe-server` (ADR-0007): `CpeConfig` (`cpe.toml`, `CPE_*`), `Cpe` with `router()`, `base()`, `activate()` and `projects()`, `MatchedRoute`, discovery of the project folders on disk by their `SHORTCODE`, each project's configuration, narrative and curation read at activation through `cpe-ports`' `DepositedFiles` and its store built from the snapshot `ArchiveProjection` serves (through `cpe-store-build`; `sync-store` and `media-store` for its tests only), the shared static files compiled in, each project's assets served from an inventory, the overview of the projects at the router's root, and one route per configured page closed by CPE's own fallback. No `pub` signature names a type of another CPE crate. It answers 503 until it is activated and for a project that failed to activate, and 404 for one with no Ready token. `access-server` mounts it at `Cpe::base()` |
 | `sync-store` | `areas/access/sync/store` | `sync` at its minimum (ADR-0007): `LiveArchiveProjection`, CPE's `ArchiveProjection` served from the stand-in subtree `SYNC_DATA_DIR` names (default the committed fixture `areas/access/sync/data/`): a project is known by its Ready token, and its Interim snapshot is read from the generation the token names, in an interim format version it reads; depends on `cpe-ports`, `shared-names`, `shared-stand-in` and no other CPE or DPE crate |
-| `media-store` | `areas/access/media/store` | `media` at its minimum (ADR-0012): `LiveDepositedFiles`, CPE's `DepositedFiles` served from the stand-in directory `MEDIA_DATA_DIR` names (default the committed fixture `areas/access/media/data/`), a project known by its Ready token and its files read from the generation the token names, every file it holds, with no file refused for want of a right; depends on `cpe-ports`, `shared-names`, `shared-stand-in` and `tracing`, and on no other CPE or DPE crate |
+| `media-store` | `areas/access/media/store` | `media` at its minimum (ADR-0012): `LiveDateiFiles`, DaTEI's `DateiFiles` over the same directory, by file manifest; `LiveDepositedFiles`, CPE's `DepositedFiles` served from the stand-in directory `MEDIA_DATA_DIR` names (default the committed fixture `areas/access/media/data/`), a project known by its Ready token and its files read from the generation the token names, every file it holds, with no file refused for want of a right; depends on `cpe-ports`, `shared-names`, `shared-stand-in` and `tracing`, and on no other CPE or DPE crate |
 | `shared-datastar` | `shared/datastar` | A typed builder for Datastar action expressions (`@get(…)`, `@post(…)`), spliced into Maud attribute values (attribute names stay Maud literals); depends on nothing but `std` — used by DPE, CPE and the editor |
 | `shared-fair` | `shared/fair` | The FAIR exposure engine: one resolved graph per published object and one writer per representation over it (ADR-0005) — `dpe-api-oai` is its only consumer today |
 | `shared-metadata` | `shared/metadata` | The research-metadata wire contract and the rules for reading a value out of it — shared by DPE and the editor |

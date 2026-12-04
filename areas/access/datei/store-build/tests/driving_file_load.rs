@@ -801,7 +801,7 @@ fn a_ptr_target_is_not_split_on_whitespace() {
 
 /// `#nil` on a `<ptr>` is a pointer like any other.
 ///
-/// da-tei interprets no absence model on a project's behalf: the file
+/// DaTEI interprets no absence model on a project's behalf: the file
 /// says what it says, and the resolver treats it by the same rules as
 /// any other same-document pointer.
 #[test]
@@ -832,7 +832,7 @@ fn a_ptr_at_nil_is_stored_like_any_other_pointer() {
 /// TEI makes `@target` optional on `<ptr>` (`att.pointing`), with
 /// `@cRef` the mutually-exclusive alternative, so a bare `<ptr/>` is
 /// valid — it simply resolves to nothing and paints nothing. `@cRef`
-/// needs the `refsDecl` algorithm, which da-tei does not run, so it
+/// needs the `refsDecl` algorithm, which DaTEI does not run, so it
 /// lands the same way.
 #[test]
 fn a_ptr_with_no_usable_target_loads_and_paints_nothing() {

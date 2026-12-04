@@ -2,7 +2,7 @@
 //!
 //! A TOC is a TEI artefact that states which units to offer a reader,
 //! in what nesting, under what headings. A project generates it with
-//! its own script and loads it; da-tei stores what it declares and
+//! its own script and loads it; DaTEI stores what it declares and
 //! never derives it. Like a driving file it is a *loaded artefact*
 //! (`docs/architecture/state-model.md`): not the loaded state, not
 //! configuration, not derived.

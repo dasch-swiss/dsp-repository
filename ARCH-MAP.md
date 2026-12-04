@@ -1,7 +1,7 @@
 ---
 dune_map: true
 schema_version: 2
-date: 2026-11-19
+date: 2026-12-04
 ---
 
 # Architecture Map
@@ -12,7 +12,8 @@ date: 2026-11-19
 server-rendered hypermedia services on Axum + Maud + Datastar, plus the crates they share.
 Two deployables exist, one per area composition root, each on its own origin: `access-server`
 (`areas/access/server`) serves **DPE**, the public read-only Discovery and Presentation
-Environment, and **CPE**, the project-specific presentations under `/cpe` (ADR-0007);
+Environment, **CPE**, the project-specific presentations under `/cpe` (ADR-0007), and **DaTEI**, the TEI
+editions under `/datei` (ADR-0009);
 `deposit-server` (`areas/deposit/server`) serves the authenticated **metadata editor** and
 **identity** (`areas/deposit/ADR-0004`). The capabilities share `shared-metadata` (the research-metadata contract), `shared-names` (the shortcode and file-name rules), `shared-stand-in` (the stand-in layout and the Ready token, reading side), `shared-rate-limit` (the rate
 limiters' client-IP key), `shared-telemetry` (the
@@ -24,7 +25,9 @@ still lives under `modules/`; `areas/access/sync` exists at its minimum, the cra
 the committed 0803 fixture it serves; `areas/access/media` exists at its minimum, the crate `media-store` and the
 stand-in directory of deposited files it serves; `areas/access/cpe` holds its `CONTEXT.md`, the port crate
 `cpe-ports`, the domain crate `cpe-core`, the component library `cpe-components`, the interim image viewer
-`cpe-image-viewer`, the read-side store `cpe-store`, the store builder `cpe-store-build`, the page assembly `cpe-web`, the host crate `cpe-server`, Incunabula's project folder and CPE's shared static files, and `access-server` mounts it under its base; the four planned components
+`cpe-image-viewer`, the read-side store `cpe-store`, the store builder `cpe-store-build`, the page assembly `cpe-web`, the host crate `cpe-server`, Incunabula's project folder and CPE's shared static files, and `access-server` mounts it under its base; `areas/access/datei`
+holds DaTEI's six crates (`datei-ports`, `datei-core`, `datei-store`, `datei-store-build`, `datei-web`,
+`datei-server`), which `access-server` mounts at `DATEI_BASE`; the three planned components
 hold only a `CONTEXT.md` at their target path. ADR-0002 places Mosaic at `mosaic/` at the root,
 beside `shared/`, `vitrinli/` and `chischtli/` (not yet in code), so read the globs here as current state.
 `dsp-cli/` is a sixth root, outside the `services → shared, mosaic` arrow entirely (ADR-0002): it is a client of every area rather than a member of one, no area depends on it, and it depends on no area
@@ -43,9 +46,10 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Paths:** `:(glob)areas/access/dpe/**`, `:(glob)areas/access/CONTEXT.md` (the Access Area's
   vocabulary, DPE's until it is split; CPE's own terms are in `areas/access/cpe/CONTEXT.md`)
 - **Purpose:** The Discovery and Presentation Environment — the Access Area's first service.
-  Four crates: `dpe-core` (view model, the `Corpus` value that owns the lazily-loaded caches,
+  Five crates: `dpe-core` (view model, the `Corpus` value that owns the lazily-loaded caches,
   filesystem repositories, the reader of the committed record dumps), `dpe-api-oai` (OAI-PMH 2.0), `dpe-web` (Maud pages
-  and components), `dpe-server` (a library: routes, page shell, Datastar SSE fragments, config,
+  and components), `dpe-store` (DPE's answers to another capability's ports: today DaTEI's `ProjectNames`
+  over DPE's project metadata), `dpe-server` (a library: routes, page shell, Datastar SSE fragments, config,
   the `validate` logic; the binary is areas/access/server's). Also owns the published **corpus** under `server/data/` (projects, persons and
   organizations, whose sizes `corpus-manifest.json` records; plus 5 clusters, 3 record
   dumps, two lookup tables) and the cover images under `public/assets/images/`.
@@ -55,16 +59,18 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `OaiRecord`, `CachedContributorLookup`, `resolve_inputs`, `records_for_shortcode`,
   `project_oai_identifier`, `oai_handler`, `OaiState`, `RenderContext`, `build_router`,
   `tab_fragment_handler`, `search_fragment_handler`, `record_file_handler`, `HeadExtras`,
-  `landing_page` / `LandingPage` / `render`, `Corpus` / `CorpusSettings`, `Dpe`, `DpeConfig`
+  `landing_page` / `LandingPage` / `render`, `Corpus` / `CorpusSettings`, `Dpe`, `DpeConfig`,
+  `DpeProjectNames`, `Dpe::project_names`
 - **Public interface:** the HTTP routes of `dpe-server` (`/dpe/projects`, `/dpe/projects/{id}`,
   `/dpe/projects/{id}/metadata.jsonld` and `/dpe/projects/{id}/metadata.datacite.json`,
   `/dpe/projects/{id}/tab/{tab}` and `/dpe/projects/search` as SSE, `/dpe/records/{shortcode}/{record_id}/file`,
   `/dpe/oai`, `/dpe/api/v2/projects[/{id}]`, `/dpe/about`, the permanent redirects from `/` and `/dpe`
   to `/dpe/projects`, `/ark:/72163/1/{shortcode}` when `ark_resolver_base_url` is set, and a `ServeDir`
   fallback for static assets: DPE answers every path outside `CPE_BASE`, `/` included); to areas/access/server only,
-  `dpe-server`'s library surface `DpeConfig`, `Dpe::{new, router, warm}`, `validate`,
+  `dpe-server`'s library surface `DpeConfig`, `Dpe::{new, router, warm, project_names}`, `validate`,
   `normalize_page_url`, which names no `dpe-core`/`dpe-web`/`dpe-api-oai`
-  type; and the corpus files under `server/data/`, which the editor consumes as an image-baked
+  type except through `project_names`, whose `DpeProjectNames` the root sees only as DaTEI's
+  `datei_ports::ProjectNames`; and the corpus files under `server/data/`, which the editor consumes as an image-baked
   snapshot through `EDITOR_DATA_DIR`. No `dpe-*` crate other than `dpe-server` is depended on by
   any crate outside this component, and `dpe-server` only by areas/access/server (**structure**: `visibility`).
   The corpus is the `//areas/access/dpe/server:corpus` filegroup, granted to DPE's crates, `areas/access/server`,
@@ -76,7 +82,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   shared/metadata's own kit). The kit is at its seven-file budget, so
   `areas/access/dpe/server/src/lib.rs` (the `Dpe` surface the composition root mounts, and the
   one production `Box::leak` of the corpus) is named here rather than added.
-- **Depends on:** shared/metadata (all four crates), shared/fair (`dpe-api-oai`, `dpe-server`), shared/rate-limit
+- **Depends on:** areas/access/datei (`dpe-store` only, `datei-ports` to implement `ProjectNames`: the one
+  permitted capability-to-capability edge, ADR-0003), shared/metadata (`dpe-core`, `dpe-api-oai`, `dpe-web`, `dpe-server`), shared/fair (`dpe-api-oai`, `dpe-server`), shared/rate-limit
   (`dpe-server`), shared/telemetry
   (`dpe-server`, `traceparent.rs`), shared/datastar (`dpe-web`), modules/mosaic (`dpe-web`, `dpe-server`); third-party: axum, tokio,
   tower / tower-http / tower_governor, maud, datastar, figment, serde / serde_json, quick-xml,
@@ -84,8 +91,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   (`dpe-web`, the project search's accent folding), opentelemetry /
   tracing-opentelemetry, tower-livereload and notify (`dpe-server`'s `dev` feature, which
   `access-server`'s `dev` feature turns on); dev: insta (`dpe-server`)
-- **Used by:** areas/access/server (`dpe-server`'s library surface only: `serve.rs::assemble` merges
-  `Dpe::router()` and nests CPE's router beside it under `CPE_BASE`; `validate.rs` calls
+- **Used by:** areas/access/datei (through `ProjectNames`, which `dpe-store` implements; `Dpe::project_names()`
+  hands it to the root, which passes it to `Datei::activate`); areas/access/server (`dpe-server`'s library
+  surface only: `serve.rs::assemble` merges `Dpe::router()` and nests CPE's and DaTEI's routers beside it; `validate.rs` calls
   `dpe_server::validate`; its image `//areas/access/server:image` packs `//areas/access/dpe:public`,
   `//areas/access/dpe:css` and the corpus); the fuzz targets in `server/fuzz/` inside the component
   (`cc_fuzz_test` over `testonly` shims) read `dpe-core`; areas/deposit/editor and areas/deposit/server — data
@@ -102,8 +110,10 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - areas/access/server depends on `dpe-server` only, never on `dpe-core`, `dpe-web` or
     `dpe-api-oai` (**structure**: none of those grants `//areas/access/server`; ADR-0007).
   - DPE's router ends in a `ServeDir` fallback, so another capability's router is nested under its
-    base, never merged with DPE's (`access-server`'s `serve.rs::mount_cpe`; **static-analysis** via
+    base, never merged with DPE's (`access-server`'s `serve.rs::mount`; **static-analysis** via
     its unit tests).
+  - `dpe-store` depends on `dpe-core` and `datei-ports` only and is granted to `dpe-server` alone
+    (**structure**: `visibility`).
   - `dpe-api-oai` depends on `dpe-core` and `shared-*` crates only — never on `dpe-web` or
     another API crate (**structure**: `dpe_web` grants `dpe-server` alone).
   - `dpe-web` holds views only and uses no web framework: the handlers are `dpe-server`'s
@@ -146,48 +156,57 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   bundled picker options, so a new reference needs that regeneration (**static-analysis** — the editor's drift tests,
   which also run on `editor-pull-requests`' pull requests: one publishing a place or period a depositor typed outside
   the lists stays red until the bundles are regenerated on its branch).
-- **Fingerprint:** `5e4a0bb163e4`
+- **Fingerprint:** `32cccb9a0523`
 
 ### areas/access/server
 
 - **Paths:** `:(glob)areas/access/server/**`
 - **Purpose:** The Access Area's composition root (ADR-0003, ADR-0007): the one binary,
   `access-server`, holding wiring only — CLI, config loading, OTel and Pyroscope init, the OTel
-  layers, the baseline response headers, the untraced routes, and mounting each capability's router. It merges DPE's router and
-  nests CPE's at CPE's base (ADR-0007), constructs `sync`'s and `media`'s
-  adapters of CPE's two ports over `SYNC_DATA_DIR` and `MEDIA_DATA_DIR` and has CPE activate over them in the
-  background, after the listener is bound.
-- **Key entities:** `app`, `assemble`, `mount_cpe`, `name_span_by_cpe_route`, `activate_in_background`, `serve`,
+  layers, the baseline response headers, the Access Area's one compression layer, the untraced routes, and mounting
+  each capability's router. It merges DPE's router and nests CPE's at CPE's base (ADR-0007) and DaTEI's at
+  `DATEI_BASE` (ADR-0009), constructs `sync`'s and `media`'s adapters of CPE's two ports over `SYNC_DATA_DIR` and
+  `MEDIA_DATA_DIR`, `media`'s adapter of DaTEI's file port and DPE's of its name port, and has CPE and then DaTEI
+  activate over them in the background, after the listener is bound.
+- **Key entities:** `app`, `App`, `try_mount`, `assemble`, `mount`, `mount_cpe`, `name_span_by_cpe_route`,
+  `activate_in_background`, `activate_datei_in_background`, `datei_config`, `datei_base_refusal`, `NOT_DATEIS`,
+  `datei_hidden`, `serve`,
   `cpe_setup_from_env` (CPE's configuration and data directories, for both verbs), `validate` (the verb), `DEFAULT_SYNC_DATA_DIR`, `DEFAULT_MEDIA_DATA_DIR`, `data_dir`, `sync_poll_interval`, `parse_hidden_projects`, `shutdown_signal`,
-  `init_otel`, `init_pyroscope`, `TELEMETRY_NAME`, `is_allowed_healthcheck_url`
+  `init_otel`, `init_pyroscope`, `TELEMETRY_NAME`, `is_allowed_healthcheck_url`; `datei_bridge_fixture` (in the `testonly` package
+  `testing/`, a library and its writer binary: a DaTEI project in the VRE bridge's layout, for the tests and
+  `just datei-fixture`)
 - **Public interface:** the `access-server serve | validate <data_dir> [--inputs <dir>] [--must-serve <shortcode>] | healthcheck <url>` CLI;
   `/healthz` and `POST /telemetry/collect` (untraced), every route DPE's router carries, and every
-  path under `Cpe::base()` (`CPE_BASE`, `/cpe` in the image), which is CPE's. `DPE_SITE_ADDR`,
+  path under `Cpe::base()` (`CPE_BASE`, `/cpe` in the image), which is CPE's, and every path under
+  `Datei::base()` (`DATEI_BASE`), which is DaTEI's. `DPE_SITE_ADDR`,
   `SYNC_DATA_DIR`, `SYNC_POLL_SECS`, `MEDIA_DATA_DIR` and `ACCESS_HIDDEN_PROJECTS` are read here (an empty data directory variable is unset;
-  the Hidden projects' shortcodes are handed to each capability that presents projects, today CPE's
-  `CpeConfig::hidden_shortcodes`); `DPE_*` and `CPE_*` by the capabilities' own configurations. The
+  the Hidden projects' shortcodes are handed to each capability that presents projects, CPE's
+  `CpeConfig::hidden_shortcodes` and DaTEI's `DateiConfig`); `DPE_*`, `CPE_*` and `DATEI_*` by the capabilities'
+  own configurations. The
   Docker image stays `daschswiss/dpe`.
 - **Local-context kit:** `areas/access/server/CLAUDE.md`, `areas/access/server/src/serve.rs`,
   `areas/access/server/src/observability.rs`, `areas/access/server/src/validate.rs`, `areas/access/server/BUILD.bazel` (its `deps`, the
   image's data layer and `env`), `areas/access/dpe/server/src/lib.rs`, `areas/access/cpe/server/src/lib.rs`,
   `docs/adr/0003-one-modulith-per-area.md`
-- **Depends on:** areas/access/dpe (`dpe-server` only), areas/access/cpe (`cpe-server`, and
-  `cpe-ports` for the trait of the adapter it hands over; never `cpe-store`), areas/access/sync
-  (`sync-store`, to construct `LiveArchiveProjection`), areas/access/media (`media-store`, to construct
-  `LiveDepositedFiles`), shared/rate-limit (`RightmostXffKeyExtractor`), shared/telemetry; expected, as each arrives: areas/access/datei (its `server` crate,
-  plus its `store` / `ports` crates only to construct `Live<Port>` adapters) and `media`'s `server` crate once
-  it has routes;
-  third-party:
-  axum, tokio, tower, tower-http, clap, ureq, rustls, tower_governor, the OpenTelemetry stack, pyroscope, tracing-subscriber
+- **Depends on:** areas/access/dpe (`dpe-server` only, its `project_names()` among it), areas/access/cpe
+  (`cpe-server`, and `cpe-ports` for the trait of the adapter it hands over; never `cpe-store`), areas/access/datei
+  (`datei-server`, and `datei-ports` for the traits of the adapters it hands over; its tests also
+  `datei-ports-fake`, `datei-core-testing` and `datei-store-build-testing`), areas/access/sync (`sync-store`, to
+  construct `LiveArchiveProjection`), areas/access/media (`media-store`, to construct `LiveDepositedFiles` and
+  `LiveDateiFiles`), shared/rate-limit (`RightmostXffKeyExtractor`), shared/telemetry, shared/stand-in
+  (the `testing/` package only, `testonly`, to write the Ready token); expected: `media`'s `server` crate once
+  it has routes; third-party:
+  axum, tokio, tower, tower-http (its compression with gzip and brotli among it), clap, ureq, rustls,
+  tower_governor, the OpenTelemetry stack, pyroscope, tracing-subscriber
 - **Used by:** — (deployment: the image `//areas/access/server:image`, built by `app_image` in
   `tools/image/defs.bzl`, published by `dpe-docker-publish.yml` and scanned through `.github/actions/build-dpe/`)
 - **Boundary rules:**
   - `ACCESS_HIDDEN_PROJECTS` is read here and nowhere else (normalised and validated here, and upper-cased
     again by each capability as a guard), and handed to every
-    capability that presents projects as a value in its config: CPE and DaTEI (not yet in code, DEV-7549); not DPE, whose
+    capability that presents projects as a value in its config: CPE and DaTEI; not DPE, whose
     metadata record is public by design; each such capability keeps the four obligations of a Hidden project
-    (`areas/access/CONTEXT.md`). CPE's are pinned by `serve.rs`'s and `cpe-server`'s tests; a new
-    capability's are **review** until it has tests of its own (DaTEI: `datei/CONTEXT.md`, DEV-7549).
+    (`areas/access/CONTEXT.md`). CPE's and DaTEI's are pinned by `serve.rs`'s tests through the host and by
+    `cpe-server`'s and `datei-server`'s own (**static-analysis**).
   - The image carries DPE's corpus and CPE's project folders (`server/data`, `cpe/projects`): the `image_data`
     layer in `BUILD.bazel` and the `env` of `app_image` (`DPE_DATA_DIR`, `CPE_PROJECTS_DIR`) have to agree
     (**review**; see `areas/access/server/CLAUDE.md`; `just image-smoke` only checks that the image starts and
@@ -204,32 +223,41 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     (**static-analysis**: `serve.rs` tests assert the traceparent split).
   - The baseline headers (`nosniff`, `base-uri 'self'; object-src 'none'`) are layered once, in `assemble`, with the
     OTel layers, and with `if_not_present`: a capability overrides one only by setting that header on its answer,
-    as CPE's SVGs do (**static-analysis**: `serve.rs` tests pin every answer kind and `/healthz` without them).
+    as CPE's SVGs and DaTEI's `logo.svg` do (**static-analysis**: `serve.rs` tests pin every answer kind and
+    `/healthz` without them).
+  - Compression (gzip and brotli) is layered once, in `assemble`, inside the OTel layers, for DPE, CPE and DaTEI
+    alike, never for a `font/*` answer, `/healthz` or `/telemetry/collect`; no capability compresses its own answers
+    (**static-analysis**: `serve.rs` tests for a DPE, a CPE and a DaTEI page and a DaTEI font).
   - No adapter or domain logic: wiring only (**review**).
   - Sets no router fallback: DPE's router carries the `ServeDir` fallback, and axum panics when
     merging two (**review**). CPE's router has a fallback too, so it is nested and never merged; a
     path outside the base is answered as with no CPE in the binary (**static-analysis**: `serve.rs`
     tests).
-  - Writes no path of CPE's: the mount is `Cpe::base()`, and without a base (`CPE_BASE` unset or
-    refused) CPE is not mounted and DPE is served alone (**static-analysis**: `serve.rs` tests, one of
-    them a search of every file of this crate's `src/` for a `"/cpe` literal outside a test module).
-  - CPE never stops or delays the binary: nothing of CPE's is awaited or unwrapped in `serve`,
-    activation runs on the blocking pool after the bind, and `app` builds the router with CPE inside
-    `catch_unwind`: a base the router cannot be built with leaves DPE served alone, with one error that
-    names `CPE_BASE`. No base under a path of DPE's or of the binary's does that (the route keeps its
+  - Writes no path of CPE's or DaTEI's: the mounts are `Cpe::base()` and `Datei::base()`, and without a base
+    (`CPE_BASE` unset or refused; `DATEI_BASE` empty, or equal to or under `/dpe`, `/healthz`, `/telemetry`,
+    `/ark:` or CPE's base) the capability is not mounted, with a log line (**static-analysis**: `serve.rs` tests,
+    one of them a search of every file of this crate's `src/` for a `"/cpe` or `"/datei` literal outside a test
+    module).
+  - Neither CPE nor DaTEI stops or delays the binary: nothing of theirs is awaited or unwrapped in `serve`,
+    activation runs on the blocking pool after the bind (DaTEI's once CPE's first activation has ended, or
+    panicked, and at once without CPE), and `app` tries each mount inside its own `catch_unwind` on a clone of
+    the router before it: a base the router cannot be built with leaves the others served, with one error that
+    names `CPE_BASE` or `DATEI_BASE`. The shutdown signal sets DaTEI's cancellation flag before the graceful
+    shutdown completes. No base under a path of DPE's or of the binary's does that (the route keeps its
     answer); the one build known to panic is a second any-method route at exactly `<base>/`
     (**static-analysis** for the router: `serve.rs` tests hold an activation open, take the data
     directory away, mount CPE at bases that are routes and at one whose mount panics; **review** for
     `serve` itself, which no test runs).
-  - Depends on `cpe-server` and `cpe-ports` and on no other CPE crate (**structure**: only those two CPE
-    targets grant this package). `sync-store` and `media-store` grant it as the composition root; other
+  - Depends on `cpe-server` and `cpe-ports` and on no other CPE crate, and on `datei-server` and `datei-ports`
+    and, in tests only, DaTEI's `testonly` libraries (**structure**: only those targets grant this package). `sync-store` and `media-store` grant it as the composition root; other
     capabilities see only their `testonly` variants (**structure**).
   - The OTel tracer name and Pyroscope application stay `dpe-server`, the `service.namespace` and
-    collector scope `dpe`: DPE's telemetry identity, not this crate's name (**review**). CPE's
-    requests are traced under it, each span named by the route CPE reports (**static-analysis**:
-    `serve.rs` tests), never by a path that matched no route.
+    collector scope `dpe`: DPE's telemetry identity, not this crate's name (**review**). CPE's and DaTEI's
+    requests are traced under it, each span named by the route template (CPE's as CPE reports it, DaTEI's as
+    axum matched it, `GET /datei/{project}/{view}`; **static-analysis**: `serve.rs` tests), never by a path
+    that matched no route.
 - **Durable state:** none.
-- **Fingerprint:** `3ed3718180be`
+- **Fingerprint:** `dc3462efd8fc`
 
 ### areas/deposit/editor
 
@@ -1028,12 +1056,16 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `tempfile` in tests only
 - **Used by:** areas/access/sync (`sync-store`) and areas/access/media (`media-store`), which resolve a
   project through its token; areas/deposit/vre-bridge (`vre-bridge-store`, the writing side;
-  `vre-bridge-core`, the token's type and `is_server_id`; `vre-bridge-server`, the token it builds)
+  `vre-bridge-core`, the token's type and `is_server_id`; `vre-bridge-server`, the token it builds);
+  areas/access/server's `testonly` package `//areas/access/server/testing` (`datei_bridge_fixture`, which
+  writes a DaTEI project and its token as the bridge does, for `access-server`'s tests and `just datei-fixture`)
 - **Boundary rules:**
   - Depends on no service crate; holds no path into one (**structure** + **static-analysis**:
     `check-shared-paths.sh`, as for `shared-metadata`).
   - Reading side only: writing a generation or a token, replacing or removing one, lives only in
-    `vre-bridge-*`, so no reader holds the code to write the subtrees (**review**; not yet in code:
+    `vre-bridge-*`, so no reader holds the code to write the subtrees; the one exception is
+    `access-server`'s `testonly` bridge fixture, in a package of its own that alone of `access-server`'s is
+    granted (**structure**: `testonly` and `visibility`; **review** for the rest; not yet in code:
     a `just check` grep for write calls on the subtrees outside `vre-bridge-*`, not scheduled).
   - A symlinked project directory or token is refused (**static-analysis**: the crate's tests);
     `generation_dir` is a path only, so a reader refuses a symlink at and below it itself
@@ -1041,7 +1073,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - Nothing assumes more of the file system than an atomic rename within one directory: no
     file-system notifications, no directory exchange, since the subtrees may be NFS (**review**).
 - **Durable state:** none; it reads the stand-in subtrees, which the VRE bridge owns.
-- **Fingerprint:** `f98b59a7b536`
+- **Fingerprint:** `067504289621`
 
 ### shared/telemetry
 
@@ -1526,49 +1558,75 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 
 ### areas/access/datei
 
-- **status: planned**
-- **Paths:** `:(glob)areas/access/datei/**` (today only `areas/access/datei/CONTEXT.md`; the code is
-  `dsp-incubator/da-tei`, of which only the presenter and the rebuild move)
+- **Paths:** `:(glob)areas/access/datei/**` — `ports/` (crate `datei-ports`, and `datei-ports-fake` with the
+  port's contract check under `fake/`), `core/` (`datei-core`, and `datei-core-testing`), `store/`
+  (`datei-store`), `store-build/` (`datei-store-build`, the Rebuild, and `datei-store-build-testing`), `web/`
+  (`datei-web`), `server/` (`datei-server`, its `reproduction` variant and the `tei_compare` binary), and
+  `CONTEXT.md`
 - **Purpose:** DaTEI, the Access Area's third capability (ADR-0009): a hypermedia server presenting
   TEI-based digital editions, one project per route prefix, used instead of a CPE presentation where
-  an edition project wants a custom one. Its store is a derived read model (ADR-0008), rebuilt from
-  empty at project activation from the files its port serves, the project's deposited TOML
-  configuration among them. For now it stores no rights and filters on none, a deviation from ADR-0008,
-  ADR-0012 and ADR-0013 that ADR-0009 records and ends when `media`'s port serves the rights the VRE bridge records. First
-  projects: eHKKA (083C), then MSSL (086A). It is mounted at `DATEI_BASE` (`/datei`), a project's pages
-  under `/datei/<shortcode>`, and keeps its own CSS (ADR-0009).
-- **Key entities:** (design vocabulary, `areas/access/datei/CONTEXT.md`) Presenter, Rebuild, Read
-  model, Configuration, Edition file, ODD / Project CSS, Driving file, Table of contents; in the
-  incubator `tei-serve`, `rebuild`, `config_doc`, `viewer`
-- **Public interface:** its router (planned), mounted by areas/access/server on the area's origin.
-  `datei/ports` is not an interface DaTEI offers but the port it consumes, `DateiFiles` (ADR-0009):
-  `projects()` and `file(shortcode, name)`, which areas/access/media implements. Not yet in code: the port,
-  its crates, `media`'s adapter and the mount (DEV-7549, DEV-7574).
+  an edition project wants a custom one. Its store is a derived read model (ADR-0008), one SQLite file per
+  project under `DATEI_READ_MODEL_DIR`, rebuilt from empty at activation, after the bind, from the files its
+  port serves, the project's `datei.toml` Configuration among them. It stores no rights and filters on none, a
+  deviation from ADR-0008, ADR-0012 and ADR-0013 that ADR-0009 records. Its projects: eHKKA (083C) and
+  MSSL (086A). Mounted by `access-server` at `DATEI_BASE` (`/datei`): a project's pages under
+  `/datei/<shortcode>`, its Theme at `/datei/<shortcode>/theme.css` and `logo.svg`, static files and fonts
+  under `/datei/_static/`, no overview at `/datei/`; it keeps its own CSS.
+- **Key entities:** `DateiFiles`, `FileSource`, `ProjectNames`, `PortError`, `LogicalPath`, `Shortcode`
+  (`datei-ports`); `contract::check`, `contract::check_names`, `FakeDateiFiles` (`datei-ports-fake`);
+  `rebuild`, `rebuild_with`, `RebuildError` (`datei-store-build`); `ReadModel`, `IrDb` (`datei-store`);
+  `Datei::{new, base, router, activate}`, `DateiConfig::from_env`, `Base`, `ServeState`, `Discovery`,
+  `ProjectState`, `serve_router`, `route_patterns`, `Faults` (`datei-server`); (design vocabulary,
+  `CONTEXT.md`) Presenter, Rebuild, Read model, Rebuild marker, Configuration, Theme, Edition file, Driving
+  file, Table of contents
+- **Public interface:** to `access-server` only, `datei-server`'s `DateiConfig`, `Datei` and `Base`: its router
+  (nested at `Datei::base()`; every path under the base is DaTEI's, a project not ready answers 503 with
+  `Retry-After`, an unknown one 404 `no-store`, a Hidden one `X-Robots-Tag` on every answer under its
+  prefix) and `Datei::activate`, run once on the blocking pool with the two ports and the shutdown flag.
+  `datei-ports` is not an interface DaTEI offers but the two ports it consumes: `DateiFiles` (`projects()`,
+  `project(shortcode)` pinning a `FileSource` with `layout()`, `configuration()`, `file(logical path)`),
+  which areas/access/media implements, and `ProjectNames`, which areas/access/dpe's `dpe-store` implements.
+  `DATEI_BASE` and `DATEI_READ_MODEL_DIR` are read by `DateiConfig::from_env`.
 - **Local-context kit:** `areas/access/datei/CONTEXT.md`,
-  `docs/adr/0009-datei-joins-the-access-area-as-its-third-capability.md`,
-  `docs/adr/0012-build-time-inputs-come-through-two-channels-one-consumer-each.md`,
-  `docs/adr/0013-authorisation-is-decided-centrally-and-enforced-locally.md`,
-  `docs/adr/0008-a-reading-capability-may-keep-a-derived-read-model.md`,
-  `docs/adr/0003-one-modulith-per-area.md`, `areas/access/cpe/ports/src/lib.rs` (the port shape to
-  copy: CPE's bytes port), `areas/access/media/CONTEXT.md` (its provider),
-  `areas/access/server/src/serve.rs` (where it is mounted), `areas/access/CONTEXT.md`
-- **Depends on:** areas/access/media through `datei/ports` (DaTEI declares the port, `media`
-  implements it); shared/telemetry (expected); never DPE's, CPE's or `sync`'s crates, never
-  Chischtli. Third-party, from the incubator: axum, maud, rusqlite (reconciled with the
-  workspace's one pin on entry), quick-xml, roxmltree, toml, lightningcss, cel
-- **Used by:** areas/access/server (expected: `datei-server` mounted beside DPE and CPE;
-  `datei/ports` only where the root constructs the `Live<Port>` adapter)
-- **Boundary rules:** a capability of the Access Area's modulith (ADR-0003): its own tables, one
-  consumer-defined port, no shared shape, and the platform-wide style commitment in `## Conventions`.
-  The read model is fed by the port only, the configuration included: nothing under `areas/access/datei/`
-  is a configuration, an Edition file, ODD, CSS, driving file or table of contents (ADR-0012). The
-  presenter never writes the read model; it filters on no rights until `media`'s port serves the
-  rights the VRE bridge records (ADR-0009's deviation from ADR-0012 and ADR-0013; **review**). A project fails alone (ADR-0007). The incubator renders elements as `<tei-{name}>` and calls its build the Rebuild (**docs-only** until code exists; then
-  **static-analysis** for one rebuild-from-empty test against a `Fake<Port>`, and **structure** via
-  Bazel visibility after ADR-0001).
-- **Durable state:** one read model per project (SQLite), single writer the Rebuild, disposable and
-  rebuilt from empty (ADR-0008, ADR-0009). Nothing committed.
-- **Fingerprint:** none
+  `docs/adr/0009-datei-joins-the-access-area-as-its-third-capability.md`, `areas/access/datei/ports/src/lib.rs`,
+  `areas/access/datei/server/src/lib.rs`, `areas/access/datei/server/src/activation.rs`,
+  `areas/access/datei/server/src/serve.rs`, `areas/access/datei/store-build/src/rebuild.rs`
+- **Depends on:** shared/names (`datei-ports`: the shortcode and file-name rules), shared/datastar
+  (`datei-web`); areas/access/cpe for data only (`datei-server` embeds `//areas/access/cpe:datastar_js`, the one
+  vendored Datastar script); never DPE's, `sync`'s or `media`'s crates, never Chischtli. Third-party: axum,
+  tokio, maud, rusqlite and deadpool-sqlite, quick-xml, roxmltree, toml / toml_edit, lightningcss,
+  parcel_selectors, cel, fst and levenshtein_automata, icu_collator, regex, sha2, serde / serde_json,
+  thiserror, tracing; `datei-server`'s `reproduction` variant also tower and ureq
+- **Used by:** areas/access/server (`datei-server`, and `datei-ports` to hand over the adapters; its tests and
+  its `testonly` package `//areas/access/server/testing` also `datei-core-testing`, `datei-store-build-testing`
+  and `datei-ports-fake`); areas/access/media
+  (`media-store` implements `DateiFiles`; its tests run `datei-ports-fake`'s contract); areas/access/dpe
+  (`dpe-store` implements `ProjectNames`; its tests run `check_names`)
+- **Boundary rules:**
+  - Only `access-server` sees `datei-server`; `media-store` and `dpe-store` reach DaTEI through `datei-ports`
+    and `datei-ports-fake` alone; `datei-core`, `datei-store` and `datei-web` are private to the capability
+    (**structure**: Bazel `visibility`, ADR-0009).
+  - The read model is fed by the port only, the Configuration included: no filesystem call in `datei-ports`,
+    `datei-core` or `datei-store-build` outside test code, and nothing under `areas/access/datei/` is a
+    project's Configuration or Edition file (**static-analysis**: `check-datei-no-fs.sh` in `just check`;
+    ADR-0012).
+  - `datei-web` holds views only, on no web framework or database crate (**static-analysis**:
+    `check-capability-deps.sh`).
+  - The Rebuild is from empty and deterministic (**static-analysis**: `datei-store-build`'s test that rebuilds
+    twice against `datei_ports_fake` and compares); an adapter of either port passes the contract in
+    `datei_ports_fake` (**static-analysis**: `media-store`'s and `dpe-store`'s tests).
+  - The Presenter never writes the read model; a project fails alone, before, during or after its build
+    (ADR-0007; **static-analysis**: `datei-server`'s activation tests, panics included).
+  - It filters on no rights until `media`'s port serves the rights the VRE bridge records (ADR-0009's
+    deviation; **review**).
+  - DaTEI's router compresses nothing and sets no baseline headers: `access-server` does both (**review**;
+    `access-server`'s tests pin the answers through the host).
+- **Durable state:** one read model per project, `<DATEI_READ_MODEL_DIR>/<SC>.sqlite`, single writer the
+  Rebuild (built under another name and renamed into place; `datei-store` only finishes it), disposable and
+  rebuilt from empty at every start (ADR-0008, ADR-0009); beside it the project's Rebuild marker
+  `<SC>.rebuilding`, single writer `datei-server`'s activation, which survives a restart only when a build was
+  interrupted and is cleared by an operator deleting it. Nothing committed.
+- **Fingerprint:** `4c53dac6de84`
 
 ### areas/access/sync
 
@@ -1681,16 +1739,19 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   decision. It exists at its minimum
   (ADR-0009, DEV-7512): `media-store` serves CPE's bytes port from the `media` stand-in subtree,
   `MEDIA_DATA_DIR` (default the committed fixture `areas/access/media/data`): a project known by its Ready
-  token, its files read from the generation the token names. The Access bucket will later stand behind the
-  same port. Not built: Vitrinli, the tables, the routes (so CPE serves a project's `assets/` from its
-  folder until then), and the adapter of DaTEI's port `DateiFiles` (DEV-7574).
+  token, its files read from the generation the token names. It serves DaTEI's port `DateiFiles` from the same
+  subtree (`LiveDateiFiles`): it lists the projects whose current generation holds `datei.toml`, pins a
+  project's generation and its `file-manifest.json` at `project()`, and maps each of DaTEI's Logical paths to
+  its Stored name through that manifest. The Access bucket will later stand behind both ports. Not built:
+  Vitrinli, the tables, the routes (so CPE serves a project's `assets/` from its folder until then).
 - **Key entities:** `LiveDepositedFiles` (in `media-store`, CPE's `DepositedFiles` over the stand-in
-  directory, its provenance the Ready token's); (design vocabulary) Stand-in directory, Anonymous consumer (`areas/access/media/CONTEXT.md`),
-  Media capability, Access bucket, Byte source, Authorisation check (Vitrinli's traits); later the
-  `Live<Port>` adapter for `datei/ports`
+  directory, its provenance the Ready token's); `LiveDateiFiles` (in `media-store`, DaTEI's `DateiFiles` over
+  the same directory, through the File manifest, a term `areas/access/datei/CONTEXT.md` defines with Stored
+  name); (design vocabulary) Stand-in directory, Anonymous consumer (`areas/access/media/CONTEXT.md`),
+  Media capability, Access bucket, Byte source, Authorisation check (Vitrinli's traits)
 - **Public interface:** nothing to a browser yet. `media-store`'s `LiveDepositedFiles` for CPE's bytes
-  port; planned: its routes for Service Files (the IIIF and download surface that CPE's IIIF URLs and DPE's
-  record files will resolve to) and the adapter of DaTEI's bytes port.
+  port and `LiveDateiFiles` for DaTEI's; planned: its routes for Service Files (the IIIF and download surface
+  that CPE's IIIF URLs and DPE's record files will resolve to).
 - **Local-context kit:** `areas/access/media/CONTEXT.md`, `areas/access/media/store/src/lib.rs`,
   `areas/access/media/data/PROVENANCE`, `areas/deposit/vre-bridge/inputs/PROVENANCE` (the fixture's authoritative
   copy), `shared/stand-in/src/lib.rs` (the token), `areas/access/cpe/ports/src/lib.rs` (the port it implements),
@@ -1700,33 +1761,39 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `docs/adr/0009-datei-joins-the-access-area-as-its-third-capability.md`,
   `docs/adr/0003-one-modulith-per-area.md`, `areas/archive/CONTEXT.md` (where Service Files come
   from), `CONTEXT.md` (the file vocabulary under Shared), `areas/access/server/src/serve.rs`
-- **Depends on:** areas/access/cpe (`cpe-ports` only, to implement `DepositedFiles`: the one permitted
-  capability-to-capability edge, ADR-0003); shared/names (`is_shortcode`, `is_file_name`); shared/stand-in
-  (the layout and the Ready token); third-party `tracing`; planned: vitrinli, areas/access/datei
-  (`datei/ports` only, once it exists) and shared/telemetry (ADR-0002). Never `sync`'s store, never Chischtli, never a
+- **Depends on:** areas/access/cpe (`cpe-ports` only, to implement `DepositedFiles`) and areas/access/datei
+  (`datei-ports` only, to implement `DateiFiles`): the one permitted capability-to-capability edge, ADR-0003;
+  shared/names (`is_shortcode`, `is_file_name`); shared/stand-in (the layout and the Ready token); third-party
+  `tracing`, serde / serde_json (the manifest); planned: vitrinli and shared/telemetry (ADR-0002). Never `sync`'s store, never Chischtli, never a
   sibling's domain or web crate
 - **Used by:** areas/access/cpe (through `DepositedFiles` in `cpe-ports`; `cpe-server`'s tests link
   `media_store_for_tests`, a `testonly` library, and read the committed data through the `//areas/access/media:data`
-  filegroup, which `cpe-store-build` and `sync-store`'s tests also read); areas/access/server (links `media_store`, the only target it grants,
-  constructs `LiveDepositedFiles` over `MEDIA_DATA_DIR` and hands it to `Cpe::follow`); expected later:
-  areas/access/datei (through `datei/ports`), areas/access/cpe and areas/access/dpe for IIIF and downloads
+  filegroup, which `cpe-store-build` and `sync-store`'s tests also read); areas/access/datei (through
+  `DateiFiles` in `datei-ports`; `datei-server` is granted `media_store_for_tests`); areas/access/server (links
+  `media_store`, the only target it grants, constructs `LiveDepositedFiles` and `LiveDateiFiles` over
+  `MEDIA_DATA_DIR` and hands them to `Cpe::follow` and `Datei::activate`); expected later: areas/access/cpe and
+  areas/access/dpe for IIIF and downloads
 - **Boundary rules:** reads only the Access bucket, and until it exists only the directory
   `MEDIA_DATA_DIR` names (its committed `data/` by default); never the sealed store, Preservation Files or Originals; never derives, because the archive
   already did; implements consumer-declared ports beside its data and never serves a consumer's shape
-  (`vitrinli/CONTEXT.md` → Boundary commitments; **review**). `media-store` depends on `cpe-ports` and on no
+  (`vitrinli/CONTEXT.md` → Boundary commitments; **review**). `media-store` depends on `cpe-ports` and `datei-ports` and on no
   `sync` or other sibling crate (**structure**: no other sibling target grants it). Only the composition root
   links `media_store` (**structure**: it grants `//areas/access/server` alone); another capability sees only
-  `media_store_for_tests`, `testonly` and granted to `cpe-server` alone, so a reader names it in its tests
+  `media_store_for_tests`, `testonly` and granted to `cpe-server` and `datei-server` alone, so a reader names it in its tests
   only (ADR-0008, ADR-0012). The `data` filegroup is visible to `cpe-server`, `cpe-store-build`,
   `sync-store` and `access-server` only, and `testonly`, so no image carries it (**structure**). A caller's shortcode and name reach the file system
   only after `is_shortcode` and `is_file_name` accept them; a project is known exactly when its Ready token
   exists, only files of the generation it names are served, the token never, and no component at or below the
   generation directory may be a symbolic link; a broken token or a missing or linked generation is
-  `Unavailable`, never `UnknownProject` (**static-analysis**: `media-store`'s tests). It never writes the
+  `Unavailable`, never `UnknownProject` (**static-analysis**: `media-store`'s tests). DaTEI's adapter reads a
+  file only through the generation's File manifest, which it refuses whole when it does not parse, is of another
+  format or version, gives a key twice or one Stored name to two resources; it answers a path the manifest lacks
+  `NotFound` and an `iiif` entry where a file is expected `Unavailable`, each naming the path; a source stays on the generation it pinned at `project()`
+  (**static-analysis**: `media-store`'s tests, `datei_ports_fake`'s contract among them). It never writes the
   subtree and uses no file-notification crate (**static-analysis**: `check-capability-deps.sh`; writing,
   **review**; not yet in code: a `just check` grep for write calls, not scheduled). It is the Access bucket's only consumer and never reads
   the projection stream (ADR-0003); a bytes port serves every file with its rights attached and never
-  pre-filters (DaTEI's serves none for now, ADR-0009); change reaches a reader only through its port, which
+  pre-filters (DaTEI's serves none, ADR-0009); change reaches a reader only through its port, which
   `media` announces, and until the bucket exists `media` owns the Ready-token poll (a poll of each project's
   Ready token in its subtree, triggered by the VRE bridge) that makes its adapter announce; a reader grows no
   endpoint of its own (ADR-0012; **review**). Not yet in code: the announcement and the Ready-token poll;
@@ -1746,7 +1813,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   the curation file is the only curation of Incunabula; it reaches the incubator when it re-vendors
   (**review**). `media-store` reads it on every call and holds nothing in between; an edit to the curation
   file changes the committed-data tests of `cpe-store-build` in the same commit (**review**).
-- **Fingerprint:** `02d68646f68e`
+- **Fingerprint:** `a49215a18d7c`
 
 ## Conventions
 
@@ -1793,7 +1860,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Composition root:** an area's `server` crate (`areas/<area>/server`) owns the CLI,
   observability and mounting; each capability owns its routes and config; the root depends on a
   capability's `server` crate, and on its `store` and `ports` crates only to construct and inject
-  `Live<Port>` adapters (ADR-0003), never on its `core` or `api-*` crates, and on its `web`
+  `Live<Port>` adapters (ADR-0003), or through the capability's `server` crate where the adapter answers
+  from that capability's own state (`Dpe::project_names()` hands over `dpe-store`'s `ProjectNames`, and
+  `dpe_store` grants `dpe-server` alone); never on its `core` or `api-*` crates, and on its `web`
   crate only when the capability has no `server` crate (the Deposit Area mounts `identity` and
   `editor` through their web facades, `areas/deposit/ADR-0004`; DPE and CPE keep theirs); views are
   `fn(...) -> Markup` in the `web` crate; the domain / contract crate has no framework

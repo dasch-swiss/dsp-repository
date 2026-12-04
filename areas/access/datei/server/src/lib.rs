@@ -5,7 +5,7 @@
 
 // The modules are private: a host reaches DaTEI through `Datei` and `DateiConfig` alone. The
 // `testonly` variant (`datei_server_reproduction`, feature `reproduction`) opens them to the
-// crate's integration tests and `tei-compare`.
+// crate's integration tests and `tei_compare`.
 #[cfg(not(feature = "reproduction"))]
 mod activation;
 #[cfg(feature = "reproduction")]

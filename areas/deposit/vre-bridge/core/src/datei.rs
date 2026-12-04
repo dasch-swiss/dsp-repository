@@ -1,6 +1,8 @@
 //! DaTEI's files: the file mapping a project ships, its resolution against the dump's file values,
-//! and the file manifest the bridge writes into the project's `media` generation. Both shapes are
-//! DaTEI's (ADR-0009); a change to either is agreed with DaTEI first.
+//! and the file manifest the bridge writes into the project's `media` generation. The file mapping
+//! is DaTEI's contract with the bridge (ADR-0009); the manifest is `media`'s, whose adapter of
+//! DaTEI's port reads it (`media-store`'s `LiveDateiFiles`). A change to either is agreed with its
+//! owner first.
 
 use std::collections::{BTreeMap, BTreeSet};
 

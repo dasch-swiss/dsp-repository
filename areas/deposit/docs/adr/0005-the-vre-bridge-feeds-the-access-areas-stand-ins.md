@@ -81,7 +81,7 @@ decision, phrased so a violation is describable in code:
 The file mapping and logical paths are DaTEI's contract with the bridge (ADR-0009; **File mapping** and
 **Logical path** in `areas/access/datei/CONTEXT.md`). The file manifest the bridge writes from the mapping is
 `media`'s: `media`'s adapter reads it to map a logical path to the stored name of a file, and DaTEI does not read
-it (**File manifest** there, and *Serve DaTEI* in `areas/access/media/CONTEXT.md`).
+it (**File manifest** there, and `LiveDateiFiles` in `areas/access/media/CONTEXT.md`).
 
 The allowlist and the servers are `deposit-server`'s environment, and each signing key is a file mounted into its
 container, whose path that environment names; all are set per deployment. The
@@ -117,7 +117,7 @@ DSP-API service identity's contract (DEV-7936) is provisional until dsp-api merg
   but both are uncommon, and neither is expected in the projects synchronised first. It comes back when a project
   on the allowlist shows the gap; until then an operator's refresh closes it per project.
 - **A generated file mapping** (from `dsp-tools`' id2iri file or an upload) — *deferred*: the mapping is made by
-  hand while a DaTEI page is created, and no `dsp-tools` format is adopted. It comes back when hand-made mappings
+  hand when a project's DaTEI presentation is set up, and no `dsp-tools` format is adopted. It comes back when hand-made mappings
   become the bottleneck.
 
 ## Consequences

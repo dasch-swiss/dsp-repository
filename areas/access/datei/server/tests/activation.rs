@@ -1,6 +1,6 @@
 //! DaTEI's activation: projects listed by the port, built one at a time into the read-model
 //! directory, each answering 503 until ready and failing alone; the directory's start-up cleanup,
-//! the build marker, cancellation and the gate's 503 before discovery.
+//! the Rebuild marker, cancellation and the gate's 503 before discovery.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -518,6 +518,7 @@ async fn a_second_activation_is_refused_and_logged() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[traced_test]
 async fn each_broken_configuration_and_an_unknown_project_fail_that_project_alone() {
     let doc = |edit: &dyn Fn(&mut toml::Table)| {
         let mut table: toml::Table = toml::from_str(&configuration()).unwrap();
@@ -557,9 +558,13 @@ async fn each_broken_configuration_and_an_unknown_project_fail_that_project_alon
     for sc in ["0002", "0003", "0004", "0005", "0006", "0007"] {
         assert_unavailable(&router, &format!("/datei/{sc}")).await;
     }
+    assert!(logs_contain(
+        "datei.toml could not be read: the project's files could not be read: gone"
+    ));
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[traced_test]
 async fn a_configuration_the_source_does_not_find_fails_the_project_alone() {
     let fake = port(vec![("0001", fixture_project())]);
     // Listed, but its source holds no `datei.toml`: a new generation without one.
@@ -572,6 +577,7 @@ async fn a_configuration_the_source_does_not_find_fails_the_project_alone() {
     let router = router(&datei);
     assert_eq!(status(&router, "/datei/0001").await, 200);
     assert_unavailable(&router, "/datei/0002").await;
+    assert!(logs_contain("datei.toml could not be read: the project's document is missing"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

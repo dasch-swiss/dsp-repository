@@ -35,7 +35,7 @@ code:
   change incrementally, from the changes a port announces, is an optimisation a capability may add on top of
   the rebuild, never a substitute for it.
 - **A read model stores rights per row.** A rebuild reads on no one's behalf. Every port serves what it serves
-  with its rights attached and never pre-filters (DaTEI deviates for now, ADR-0009); the read model stores the
+  with its rights attached and never pre-filters (DaTEI deviates, ADR-0009); the read model stores the
   rights per row, and the presenter filters at request time, as the anonymous consumer until an authorisation
   mechanism exists (ADR-0012, ADR-0013).
 - **Change reaches a reader only through its port, and the port announces it.** The provider owns the
@@ -94,8 +94,8 @@ code:
 Not yet in code: DPE reads its corpus from disk, not through a port against `sync` (not scheduled).
 Not yet in code: CPE re-activates every project on a change the port against `sync` announces, and rebuilds
 no single named project (DEV-7989).
-Not yet in code: the bytes port against `media` announces no change, and DaTEI, which has no code yet, rebuilds
-nothing (DEV-7938).
+Not yet in code: the bytes ports against `media` announce no change, so DaTEI rebuilds its read models only at a
+restart (DEV-7938).
 Not yet in code: no port serves rights, no read model stores them per row, and no presenter filters on
 them (not scheduled).
 

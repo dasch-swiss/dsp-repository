@@ -50,6 +50,8 @@ rust_library(
     visibility = [
         "//areas/access/datei/server:__pkg__",
         "//areas/access/datei/web:__pkg__",
+        "//areas/access/server:__pkg__",
+        "//areas/access/server/testing:__pkg__",
     ],
     deps = [
         ":datei_store_build",

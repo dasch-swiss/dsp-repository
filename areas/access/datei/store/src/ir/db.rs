@@ -160,9 +160,9 @@ impl IrDb {
     /// so callers don't have to reach into `crate::ir::schema`.
     pub const SCHEMA_VERSION: u32 = SCHEMA_VERSION;
 
-    /// Borrow the underlying connection. Phases C–F use this for prepared
-    /// statements and transactions. Crate-internal: external callers must
-    /// go through the typed query API in `query.rs`.
+    /// Borrow the underlying connection, for prepared statements and
+    /// transactions. Crate-internal: external callers must go through the
+    /// typed query API in `query.rs`.
     pub fn conn(&self) -> &Connection {
         &self.conn
     }

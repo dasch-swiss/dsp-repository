@@ -3,8 +3,8 @@
 //! Pure string manipulation over `view_edited_styles.selector`, a value
 //! the IR stores.
 //!
-//! **Why it lives here and not in a web crate.** Both the configurator's
-//! GUI (dsp-incubator) and the Rebuild's slot-lifecycle step
+//! **Why it lives here and not in a web crate.** Both the Configurator and
+//! the Rebuild's slot-lifecycle step
 //! (`datei-store-build`'s `pipeline`) read and rewrite these selectors,
 //! so the shared code sits in `datei-core`.
 //!

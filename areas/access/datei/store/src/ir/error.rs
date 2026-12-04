@@ -142,12 +142,10 @@ pub enum IrError {
     /// A read model's `PRAGMA user_version` does not equal the current
     /// [`crate::ir::schema::SCHEMA_VERSION`]; `path` is the offending
     /// file. Raised by [`crate::ir::db::IrDb::open`] and
-    /// [`crate::ir::readonly::ReadModel::open`], and when the configurator
-    /// restores a snapshot of another version. The recovery is to rebuild the read model.
+    /// [`crate::ir::readonly::ReadModel::open`]. The recovery is to rebuild the read model.
     #[error(
         "read model {} is schema v{found}; this build reads v{expected}. \
-         Rebuild it from its files and configuration: create the project again, \
-         then apply its configuration.",
+         Rebuild it from its files and configuration.",
         path.display()
     )]
     SchemaVersionMismatch { path: PathBuf, found: i64, expected: u32 },

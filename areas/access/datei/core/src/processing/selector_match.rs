@@ -20,7 +20,7 @@
 //! - `tei-{name}.datei-no-{a}.datei-no-{b}...` — marker-class, chained
 //!
 //! Selectors outside this subset are rejected at save time
-//! (the configurator's `src/web/handlers.rs`, dsp-incubator) with a `SelectorError`, so the
+//! (by the Configurator) with a `SelectorError`, so the
 //! render-time matcher never sees them. No render-time fallback is needed because
 //! the v14 → v15 schema bump wipes all pre-existing value-variant rows.
 //!
@@ -174,7 +174,7 @@ impl ParsedSelector {
 /// Parse errors raised by [`parse`].
 ///
 /// Each variant carries enough context for the save-time handler in
-/// the configurator's `src/web/handlers.rs` (dsp-incubator) to surface a specific, actionable
+/// the Configurator to surface a specific, actionable
 /// message to the UI without leaking internal parser state. The variants are
 /// deliberately narrow: unrecognised shapes collapse into
 /// [`SelectorError::UnsupportedShape`] with the offending fragment
@@ -245,7 +245,7 @@ impl std::error::Error for SelectorError {}
 
 /// Parse a value-variant selector into its structured form.
 ///
-/// Called at save time from the configurator's `src/web/handlers.rs` (dsp-incubator) when a
+/// Called at save time by the Configurator when a
 /// `kind='value'` row is added or updated. Rejection with a `SelectorError` short-
 /// circuits the CRUD and is surfaced verbatim to the UI. No
 /// I/O, no allocation past the returned enum + its owned strings.

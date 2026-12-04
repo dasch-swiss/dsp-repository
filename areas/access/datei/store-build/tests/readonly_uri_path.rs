@@ -1,11 +1,11 @@
 //! A rollback-journal snapshot is opened `immutable=1` through a `file:`
 //! URI; a path with a space, `?`, `#` and `%` must reach SQLite intact.
 
-use datei_store_build::ir::db::backup_loaded_snapshot;
 use datei_store_build::ir::output::upsert_output_asset_in_conn;
 use datei_store_build::ir::readonly::{JournalMode, ReadDb, ReadModel};
 use datei_store_build::ir::writes::*;
 use datei_store_build::ir::IrDb;
+use datei_store_build_testing::support::copy_read_model;
 use tempfile::TempDir;
 
 #[tokio::test]
@@ -20,7 +20,7 @@ async fn a_snapshot_in_a_directory_with_reserved_characters_opens_immutable_and_
     let dir = tmp.path().join("a snapshot? dir#%41");
     std::fs::create_dir_all(&dir).expect("mkdir");
     let snapshot = dir.join(".tei-ir.sqlite");
-    backup_loaded_snapshot(&live, &snapshot).expect("snapshot");
+    copy_read_model(&live, &snapshot).expect("snapshot");
 
     let ro = ReadModel::open(&snapshot, JournalMode::Rollback).await.expect("open");
     assert!(ro.is_immutable());

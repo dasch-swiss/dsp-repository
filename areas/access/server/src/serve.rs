@@ -2,11 +2,13 @@
 
 use std::collections::BTreeSet;
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
 use cpe_server::Cpe;
+use datei_server::{Datei, DateiConfig};
 use dpe_server::Dpe;
 
 /// The directory of `sync`'s data when `SYNC_DATA_DIR` is not set: the
@@ -87,7 +89,7 @@ fn parse_hidden_projects(value: Option<&str>) -> (BTreeSet<String>, Vec<String>)
 }
 
 /// The Access Area's one list of Hidden projects, from `ACCESS_HIDDEN_PROJECTS`, for each
-/// capability that presents projects: CPE, and DaTEI once it has code; not DPE, whose
+/// capability that presents projects: CPE and DaTEI; not DPE, whose
 /// metadata record is public by design. A bad entry, or a value that is not UTF-8, is
 /// ignored and logged, and never stops the binary.
 fn hidden_projects_from_env() -> BTreeSet<String> {
@@ -115,24 +117,55 @@ fn hidden_projects_from_env() -> BTreeSet<String> {
     hidden
 }
 
-/// The app the composition root serves over DPE's router, and whether CPE is
-/// in it.
+/// The app the composition root serves, and which presenting capabilities are in it.
+pub(crate) struct App {
+    pub(crate) router: Router,
+    pub(crate) cpe: bool,
+    pub(crate) datei: bool,
+}
+
+/// The app the composition root serves over DPE's router, with CPE and DaTEI each mounted at its
+/// base when it can be.
 ///
-/// CPE is left out, and DPE served alone, without a base (`CPE_BASE` unset, or
-/// refused by CPE): `nest` panics on an empty path, and CPE at the root would
-/// answer DPE's paths. It is left out too when the app cannot be built with
-/// CPE at its base: axum panics on two handlers for one path and method, and
-/// no value of `CPE_BASE` may stop the binary. The whole build with CPE is
-/// inside `catch_unwind`, as a route declared after the mount can be the one
-/// that collides; a panic of the build without CPE is the binary's own.
-fn app(dpe: Router, cpe: &Cpe) -> (Router, bool) {
+/// A capability is left out without a base (`CPE_BASE` unset or refused by CPE; DaTEI not
+/// given): `nest` panics on an empty path, and a capability at the root would answer DPE's
+/// paths. It is left out too when the app cannot be built with it at its base: axum panics on
+/// two handlers for one path and method, and no base may stop the binary. Each mount is tried
+/// inside its own `catch_unwind` on a clone of the router before it, with the whole app built
+/// once over it, as a route declared after the mount can be the one that collides; so a mount
+/// that panics leaves the others serving. A panic of the build with neither is the binary's own.
+fn app(dpe: Router, cpe: &Cpe, datei: Option<&Datei>) -> App {
+    let mut capabilities = Router::new().merge(dpe);
+    let cpe_is_mounted =
+        !cpe.base().is_empty() && try_mount("CPE_BASE", cpe.base(), &mut capabilities, |router| mount_cpe(router, cpe));
+    let datei_is_mounted = datei.is_some_and(|datei| {
+        try_mount("DATEI_BASE", datei.base().as_str(), &mut capabilities, |router| {
+            mount(router, datei.base().as_str(), datei.router(), datei.router())
+        })
+    });
+    App {
+        router: assemble(capabilities),
+        cpe: cpe_is_mounted,
+        datei: datei_is_mounted,
+    }
+}
+
+/// Replaces `capabilities` with `mount` of it when the app builds over the result, and says
+/// whether it did; a panic is logged naming `variable` and `base`, and leaves `capabilities` as
+/// it was.
+fn try_mount(variable: &str, base: &str, capabilities: &mut Router, mount: impl FnOnce(Router) -> Router) -> bool {
     use std::panic::{catch_unwind, AssertUnwindSafe};
 
-    if cpe.base().is_empty() {
-        return (assemble(dpe, None), false);
-    }
-    match catch_unwind(AssertUnwindSafe(|| assemble(dpe.clone(), Some(cpe)))) {
-        Ok(app) => (app, true),
+    let before = capabilities.clone();
+    match catch_unwind(AssertUnwindSafe(|| {
+        let mounted = mount(before);
+        let _ = assemble(mounted.clone());
+        mounted
+    })) {
+        Ok(mounted) => {
+            *capabilities = mounted;
+            true
+        }
         Err(panic) => {
             let reason = panic
                 .downcast_ref::<String>()
@@ -140,34 +173,38 @@ fn app(dpe: Router, cpe: &Cpe) -> (Router, bool) {
                 .or_else(|| panic.downcast_ref::<&str>().copied())
                 .unwrap_or("the router's build panicked");
             tracing::error!(
-                cpe_base = cpe.base(),
+                variable,
+                base,
                 reason,
-                "the router's build with CPE at CPE_BASE panicked: CPE is not mounted, and DPE is served alone"
+                "the router's build with a capability at {variable} panicked: it is not mounted, and the others are served"
             );
-            (assemble(dpe, None), false)
+            false
         }
     }
 }
 
-/// Assembles the app: DPE's router and, when given, CPE's at its base, then
-/// the OTel layers and the baseline headers, then the untraced routes. Panics where
-/// [`mount_cpe`] does.
+/// Assembles the app over the capabilities' routes: compression, the OTel layers and the
+/// baseline headers, then the untraced routes. Panics where a route collides.
 ///
 /// Kept separate from `serve()` (which does I/O and process-global setup) so
 /// the traced/untraced route order — routes declared after `.layer()` are not
 /// wrapped by it — is unit-testable.
-fn assemble(dpe: Router, cpe: Option<&Cpe>) -> Router {
+fn assemble(capabilities: Router) -> Router {
     use axum::http::{header, HeaderValue, StatusCode};
     use axum::routing::get;
     use axum_tracing_opentelemetry::middleware::{OtelAxumLayer, OtelInResponseLayer};
+    use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
+    use tower_http::compression::CompressionLayer;
     use tower_http::set_header::SetResponseHeaderLayer;
 
-    let capabilities = Router::new().merge(dpe);
-    let capabilities = match cpe {
-        Some(cpe) => mount_cpe(capabilities, cpe),
-        None => capabilities,
-    };
     capabilities
+        // --- Compression ---
+        // The Access Area's one compression layer: no capability compresses its own answers.
+        // gzip and brotli, as the client accepts; fonts are compressed already, and the default
+        // predicate leaves out images, server-sent events and tiny bodies.
+        .layer(
+            CompressionLayer::new().compress_when(DefaultPredicate::new().and(NotForContentType::const_new("font/"))),
+        )
         // --- OTel layers ---
         // Axum layers wrap in reverse declaration order:
         // - OtelInResponseLayer (declared first) runs INNER — injects traceparent into response headers
@@ -209,39 +246,44 @@ fn assemble(dpe: Router, cpe: Option<&Cpe>) -> Router {
         )
 }
 
-/// `router` with CPE's routes under [`Cpe::base`], the one source of that
-/// path: CPE writes it in front of every link it renders.
-///
-/// Nested, never merged: CPE's router ends in a fallback of its own, as DPE's
-/// does, and two routers with a fallback each cannot be merged. A fallback
-/// is no route, so nesting it collides with none, and a route `router` has
-/// under the base still answers.
-///
-/// Panics on an empty base, and when `router` has a route for `<base>/` that
-/// answers every method, as the one declared here does.
+/// `router` with CPE's routes under [`Cpe::base`], the one source of that path: CPE writes it
+/// in front of every link it renders. CPE's request spans are named by its route (CPE's router
+/// is one fallback, so the OTel layer sees no route of its own).
 fn mount_cpe(router: Router, cpe: &Cpe) -> Router {
+    let root = cpe.router();
+    let traced = root.clone().layer(axum::middleware::from_fn(name_span_by_cpe_route));
+    mount(router, cpe.base(), root, traced)
+}
+
+/// `router` with a capability's router nested at `base`, `traced` answering below it and
+/// `root`, the same router without request-naming layers, answering `<base>/`.
+///
+/// Nested, never merged: a capability's router ends in a fallback of its own, as DPE's does,
+/// and two routers with a fallback each cannot be merged. A fallback is no route, so nesting it
+/// collides with none, and a route `router` has under the base still answers.
+///
+/// Panics on an empty base, and when `router` has a route for `<base>/` that answers every
+/// method, as the one declared here does.
+fn mount(router: Router, base: &str, root: Router, traced: Router) -> Router {
     use axum::extract::{MatchedPath, Request};
     use axum::http::Uri;
 
-    let base = cpe.base();
-    let cpe_root = cpe.router();
-    let traced = cpe_root.clone().layer(axum::middleware::from_fn(name_span_by_cpe_route));
     router.nest(base, traced).route(
         // `nest` matches the base and what follows `<base>/`, and not
         // `<base>/` itself, which would fall through to DPE.
         &format!("{base}/"),
         axum::routing::any(move |mut request: Request| {
-            let cpe_root = cpe_root.clone();
+            let root = root.clone();
             async move {
-                // CPE's router takes the path below the base, as from `nest`:
+                // The capability's router takes the path below the base, as from `nest`:
                 // here its root, with the request's query. A query that a
                 // URI was parsed with parses again, so `None` is no query.
                 let below = request.uri().query().and_then(|query| format!("/?{query}").parse().ok());
                 *request.uri_mut() = below.unwrap_or(Uri::from_static("/"));
-                // This route's own match, which CPE would report as a route of its own.
+                // This route's own match, which the capability would report as a route of its own.
                 request.extensions_mut().remove::<MatchedPath>();
                 // A router's error type is `Infallible`.
-                let Ok(response) = tower::ServiceExt::oneshot(cpe_root, request).await;
+                let Ok(response) = tower::ServiceExt::oneshot(root, request).await;
                 response
             }
         }),
@@ -287,6 +329,81 @@ fn activate_in_background(
     tokio::task::spawn_blocking(move || cpe.follow(Arc::new(projection), Arc::new(files), retry_after))
 }
 
+/// The paths DaTEI's base may neither be nor sit under: DPE's, the binary's own routes and the ARK
+/// resolver's.
+const NOT_DATEIS: [&str; 4] = ["/dpe", "/healthz", "/telemetry", "/ark:"];
+
+/// Why DaTEI may not be mounted at `base` beside CPE at `cpe_base` (empty: no CPE), or `None`.
+fn datei_base_refusal(base: &str, cpe_base: &str) -> Option<String> {
+    let at_or_under = |path: &str| {
+        base.strip_prefix(path)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    NOT_DATEIS
+        .iter()
+        .copied()
+        .chain((!cpe_base.is_empty()).then_some(cpe_base))
+        .find(|path| at_or_under(path))
+        .map(|path| format!("DATEI_BASE is {path} or a path under it"))
+}
+
+/// DaTEI's configuration, or `None` when DaTEI is not to be mounted: `DATEI_BASE` unset or empty,
+/// a configuration DaTEI refuses, or a base [`datei_base_refusal`] refuses. Each is logged; none
+/// stops the binary.
+fn datei_config(from_env: Result<Option<DateiConfig>, String>, cpe_base: &str) -> Option<DateiConfig> {
+    match from_env {
+        Ok(None) => {
+            tracing::warn!("DATEI_BASE is not set: DaTEI is not mounted");
+            None
+        }
+        Err(reason) => {
+            tracing::error!(reason, "DaTEI's configuration is refused: DaTEI is not mounted");
+            None
+        }
+        Ok(Some(config)) => match datei_base_refusal(config.base.as_str(), cpe_base) {
+            Some(reason) => {
+                tracing::error!(
+                    datei_base = config.base.as_str(),
+                    reason,
+                    "DATEI_BASE is refused: DaTEI is not mounted"
+                );
+                None
+            }
+            None => Some(config),
+        },
+    }
+}
+
+/// The hidden set as DaTEI takes it. [`parse_hidden_projects`] keeps only shortcodes, so every
+/// entry parses.
+fn datei_hidden(hidden: &BTreeSet<String>) -> BTreeSet<datei_ports::Shortcode> {
+    hidden.iter().filter_map(|shortcode| shortcode.parse().ok()).collect()
+}
+
+/// Starts DaTEI's activation and returns at once: once `cpe_activation`, CPE's first activation,
+/// has ended (at once without one, and also when it panicked), `Datei::activate` runs on the
+/// blocking pool, so a rebuild never competes with CPE's for memory. `shutdown` stops it at its
+/// next cancellation check; the runtime waits for it at exit.
+fn activate_datei_in_background(
+    datei: Arc<Datei>,
+    cpe_activation: Option<tokio::task::JoinHandle<()>>,
+    files: Arc<dyn datei_ports::DateiFiles>,
+    names: Arc<dyn datei_ports::ProjectNames>,
+    shutdown: Arc<AtomicBool>,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        if let Some(cpe_activation) = cpe_activation {
+            if let Err(error) = cpe_activation.await {
+                tracing::error!(%error, "CPE's first activation did not end normally; DaTEI activates now");
+            }
+        }
+        let activation = tokio::task::spawn_blocking(move || datei.activate(files, names, shutdown));
+        if let Err(error) = activation.await {
+            tracing::error!(%error, "DaTEI's activation did not end normally");
+        }
+    })
+}
+
 #[tokio::main]
 pub(crate) async fn serve() -> ExitCode {
     // Before OTel init, so a panic during init is captured.
@@ -320,10 +437,14 @@ pub(crate) async fn serve() -> ExitCode {
         move || dpe.warm()
     });
 
-    // Neither call can fail: a CPE that cannot be served must not stop DPE.
+    // None of these calls can fail: a CPE or a DaTEI that cannot be served must not stop DPE.
     let CpeSetup { config: mut cpe_config, sync_data_dir, media_data_dir } = cpe_setup_from_env();
-    cpe_config.hidden_shortcodes = hidden_projects_from_env();
+    let hidden = hidden_projects_from_env();
+    let datei_hidden = datei_hidden(&hidden);
+    cpe_config.hidden_shortcodes = hidden;
     let cpe = Cpe::new(&cpe_config);
+    let datei =
+        datei_config(DateiConfig::from_env(datei_hidden), cpe.base()).map(|config| Arc::new(Datei::new(&config)));
 
     let addr: std::net::SocketAddr = std::env::var("DPE_SITE_ADDR")
         .unwrap_or_else(|_| "127.0.0.1:4000".to_string())
@@ -331,14 +452,17 @@ pub(crate) async fn serve() -> ExitCode {
         .expect("invalid site address (DPE_SITE_ADDR)");
     let sync_poll = sync_poll_interval(std::env::var("SYNC_POLL_SECS").ok().as_deref());
 
-    let (app, cpe_is_mounted) = app(dpe.router(), &cpe);
+    let App { router: app, cpe: cpe_is_mounted, datei: datei_is_mounted } = app(dpe.router(), &cpe, datei.as_deref());
+    let shutdown = Arc::new(AtomicBool::new(false));
 
     tracing::info!("listening on http://{}", &addr);
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
         .unwrap_or_else(|e| panic!("failed to bind to {addr}: {e}"));
 
-    // After the bind: the port takes connections before CPE reads anything.
+    // After the bind: the port takes connections before CPE or DaTEI reads anything.
+    let datei_files = media_store::LiveDateiFiles::new(&media_data_dir);
+    let mut cpe_activation = None;
     if !cpe_is_mounted {
         // A base that CPE refused is logged by CPE, and one that cannot be
         // mounted by `app`, each with the reason.
@@ -365,16 +489,41 @@ pub(crate) async fn serve() -> ExitCode {
             media_data_dir = media_data_dir.as_str(),
             "CPE is mounted and activates in the background"
         );
-        activate_in_background(
+        cpe_activation = Some(activate_in_background(
             &cpe,
             sync_store::LiveArchiveProjection::new(sync_data_dir).with_poll_interval(sync_poll),
-            media_store::LiveDepositedFiles::new(media_data_dir),
+            media_store::LiveDepositedFiles::new(&media_data_dir),
             sync_poll.saturating_mul(RETRY_AFTER_POLLS),
+        ));
+    }
+    if let Some(datei) = datei.filter(|_| datei_is_mounted) {
+        if !std::path::Path::new(&media_data_dir).is_dir() {
+            tracing::warn!(
+                media_data_dir = media_data_dir.as_str(),
+                "MEDIA_DATA_DIR names no directory: DaTEI lists no project"
+            );
+        }
+        tracing::info!(
+            datei_base = datei.base().as_str(),
+            media_data_dir = media_data_dir.as_str(),
+            "DaTEI is mounted and activates in the background, after CPE's first activation"
+        );
+        activate_datei_in_background(
+            datei,
+            cpe_activation,
+            Arc::new(datei_files),
+            Arc::new(dpe.project_names()),
+            shutdown.clone(),
         );
     }
 
     axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
-        .with_graceful_shutdown(shutdown_signal())
+        // DaTEI's flag is set as the signal arrives, so a build in progress stops at its next
+        // cancellation check while the connections drain; the runtime waits for it at exit.
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            shutdown.store(true, Ordering::SeqCst);
+        })
         .await
         .expect("server exited with error");
 
@@ -428,24 +577,29 @@ async fn shutdown_signal() {
 pub(crate) mod tests {
     use std::collections::BTreeSet;
     use std::path::{Path, PathBuf};
-    use std::sync::{mpsc, Mutex, OnceLock, PoisonError};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{mpsc, Arc, Mutex, OnceLock, PoisonError};
     use std::time::Duration;
 
     use axum::body::Body;
     use axum::extract::Request;
     use axum::http::{header, HeaderMap, StatusCode};
+    use axum::Router;
     use cpe_ports::{
         ArchiveProjection, ClassIri, DataArk, DepositedFiles, FakeArchiveProjection, FakeDepositedFiles,
         ProjectSnapshot, ProjectionError, PropertyIri, Resource, ResourceIri, Value, ValueKind, DATA_ARK_PREFIX,
     };
     use cpe_server::{Cpe, CpeConfig};
+    use datei_ports::{DateiFiles, FileSource, LogicalPath, PortError, ProjectNames, Shortcode};
+    use datei_ports_fake::{FakeDateiFiles, FakeProjectNames};
+    use datei_server::{Datei, DateiConfig};
     use media_store::LiveDepositedFiles;
     use sync_store::LiveArchiveProjection;
     use tower::ServiceExt;
 
     use super::{
-        activate_in_background, data_dir, parse_hidden_projects, sync_poll_interval, DEFAULT_MEDIA_DATA_DIR,
-        DEFAULT_SYNC_DATA_DIR,
+        activate_datei_in_background, activate_in_background, data_dir, datei_base_refusal, datei_config,
+        parse_hidden_projects, sync_poll_interval, DEFAULT_MEDIA_DATA_DIR, DEFAULT_SYNC_DATA_DIR,
     };
 
     const BASE: &str = "/cpe";
@@ -469,7 +623,7 @@ pub(crate) mod tests {
     }
 
     fn app(dpe: &dpe_server::Dpe, cpe: &Cpe) -> axum::Router {
-        super::app(dpe.router(), cpe).0
+        super::app(dpe.router(), cpe, None).router
     }
 
     fn repository_root() -> PathBuf {
@@ -879,6 +1033,35 @@ remodel {
         assert_eq!(status, StatusCode::OK);
         assert!(!headers.contains_key(header::CONTENT_SECURITY_POLICY), "{headers:?}");
         assert!(!headers.contains_key(header::X_CONTENT_TYPE_OPTIONS), "{headers:?}");
+    }
+
+    /// The `Content-Encoding` of the answer to `uri` for a client sending `accept_encoding`, and
+    /// its status.
+    async fn encoding_of(app: &axum::Router, uri: &str, accept_encoding: Option<&str>) -> (StatusCode, Option<String>) {
+        let mut req = request_with_peer(uri);
+        if let Some(accept) = accept_encoding {
+            req.headers_mut()
+                .insert(header::ACCEPT_ENCODING, accept.parse().expect("a header value"));
+        }
+        let response = app.clone().oneshot(req).await.unwrap();
+        let encoding = response
+            .headers()
+            .get(header::CONTENT_ENCODING)
+            .map(|value| value.to_str().unwrap().to_owned());
+        (response.status(), encoding)
+    }
+
+    #[tokio::test]
+    async fn a_dpe_page_and_a_cpe_page_answer_compressed_to_a_client_that_accepts_it_and_not_otherwise() {
+        let (_folder, cpe) = things_and_offline(BASE);
+        let router = app(&dpe(), &cpe);
+        for uri in ["/dpe/projects", "/cpe/things/"] {
+            for (accept, expected) in [(Some("gzip"), Some("gzip")), (Some("br"), Some("br")), (None, None)] {
+                let (status, encoding) = encoding_of(&router, uri, accept).await;
+                assert_eq!(status, StatusCode::OK, "{uri}");
+                assert_eq!(encoding.as_deref(), expected, "{uri} for {accept:?}");
+            }
+        }
     }
 
     #[tokio::test]
@@ -1435,7 +1618,7 @@ remodel {
     /// A path written here would be a second source of the base, and the
     /// links CPE renders would leave a mount made from it.
     #[test]
-    fn no_source_outside_the_tests_writes_cpes_base() {
+    fn no_source_outside_the_tests_writes_cpes_or_dateis_base() {
         fn sources_under(dir: &Path, found: &mut Vec<PathBuf>) {
             for entry in std::fs::read_dir(dir).unwrap() {
                 let path = entry.unwrap().path();
@@ -1453,11 +1636,13 @@ remodel {
         for path in &sources {
             let source = std::fs::read_to_string(path).unwrap();
             let (production, tests) = source.split_once("#[cfg(test)]").unwrap_or((&source, ""));
-            assert!(!production.contains("\"/cpe"), "{} writes a path of CPE's", path.display());
-            found_in_tests |= tests.contains("\"/cpe");
+            for base in ["\"/cpe", "\"/datei"] {
+                assert!(!production.contains(base), "{} writes {base}", path.display());
+            }
+            found_in_tests |= tests.contains("\"/cpe") && tests.contains("\"/datei");
         }
-        // This file is one of them, and its tests name the base.
-        assert!(found_in_tests, "the search reads the sources and finds the tests' constant");
+        // This file is one of them, and its tests name both bases.
+        assert!(found_in_tests, "the search reads the sources and finds the tests' constants");
     }
 
     /// A route of the binary's own or of DPE's is declared for one path, and
@@ -1479,7 +1664,7 @@ remodel {
                 &FakeArchiveProjection::default().with_project(things_snapshot("0001")),
                 &things_files(),
             );
-            let (router, cpe_is_mounted) = super::app(dpe().router(), &cpe);
+            let super::App { router, cpe: cpe_is_mounted, .. } = super::app(dpe().router(), &cpe, None);
             assert!(cpe_is_mounted, "{base}");
 
             for uri in [
@@ -1516,11 +1701,11 @@ remodel {
         let taken = || dpe().router().route("/cpe/", axum::routing::any(|| async { "taken" }));
 
         assert!(
-            catch_unwind(AssertUnwindSafe(|| super::assemble(taken(), Some(&cpe)))).is_err(),
+            catch_unwind(AssertUnwindSafe(|| super::assemble(super::mount_cpe(taken(), &cpe)))).is_err(),
             "the mount panics on a second handler for every method of one path"
         );
 
-        let (router, cpe_is_mounted) = super::app(taken(), &cpe);
+        let super::App { router, cpe: cpe_is_mounted, .. } = super::app(taken(), &cpe, None);
         assert!(!cpe_is_mounted);
         for uri in ["/healthz", "/dpe/projects", "/favicon.ico"] {
             assert_eq!(status_of(router.clone(), uri).await, StatusCode::OK, "{uri}");
@@ -1770,6 +1955,541 @@ remodel {
             for uri in ["/healthz", "/dpe/projects", "/favicon.ico"] {
                 assert_eq!(status_of(router.clone(), uri).await, StatusCode::OK, "{what}: {uri}");
             }
+        }
+    }
+
+    // --- DaTEI ---
+
+    const DATEI_BASE: &str = "/datei";
+
+    /// What DaTEI's own not-found answer says, and no page of DPE.
+    const DATEI_NOT_FOUND: &str = "not found";
+
+    /// DaTEI at [`DATEI_BASE`] over a read-model directory the caller keeps, `hidden` its Hidden
+    /// projects; not activated, so every route answers 503.
+    fn datei(read_model_dir: &Path, hidden: &[&str]) -> Arc<Datei> {
+        Arc::new(Datei::new(&DateiConfig {
+            base: DATEI_BASE.parse().unwrap(),
+            read_model_dir: read_model_dir.to_owned(),
+            hidden: hidden.iter().map(|shortcode| shortcode.parse().unwrap()).collect(),
+        }))
+    }
+
+    fn app_with_datei(dpe: Router, cpe: &Cpe, datei: &Datei) -> super::App {
+        super::app(dpe, cpe, Some(datei))
+    }
+
+    /// A `DateiFiles` that says when `projects()` is asked, and serves `inner`.
+    struct Observed {
+        inner: FakeDateiFiles,
+        asked: Mutex<mpsc::Sender<()>>,
+    }
+
+    impl DateiFiles for Observed {
+        fn projects(&self) -> Result<Vec<Shortcode>, PortError> {
+            let _ = self.asked.lock().unwrap().send(());
+            self.inner.projects()
+        }
+
+        fn project(&self, shortcode: &Shortcode) -> Result<Box<dyn FileSource>, PortError> {
+            self.inner.project(shortcode)
+        }
+    }
+
+    fn observed(inner: FakeDateiFiles) -> (Arc<dyn DateiFiles>, mpsc::Receiver<()>) {
+        let (asked, was_asked) = mpsc::channel();
+        (Arc::new(Observed { inner, asked: Mutex::new(asked) }), was_asked)
+    }
+
+    fn no_names() -> Arc<dyn ProjectNames> {
+        Arc::new(FakeProjectNames::new())
+    }
+
+    /// Activates `datei` over no project, after nothing, and waits for it.
+    async fn discovered(datei: &Arc<Datei>) {
+        let (files, _) = observed(FakeDateiFiles::new());
+        activate_datei_in_background(datei.clone(), None, files, no_names(), Arc::default())
+            .await
+            .expect("DaTEI's activation ends");
+    }
+
+    /// What `f` logs, as the formatter writes it, beside what it returns. A subscriber of the
+    /// calling thread's own: the test process's global one is the OTel exporter's.
+    fn logs_of<T>(f: impl FnOnce() -> T) -> (T, String) {
+        #[derive(Clone, Default)]
+        struct Buffer(Arc<Mutex<Vec<u8>>>);
+        impl std::io::Write for Buffer {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let buffer = Buffer::default();
+        let writer = buffer.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        let value = tracing::subscriber::with_default(subscriber, f);
+        let logs = String::from_utf8_lossy(&buffer.0.lock().unwrap()).into_owned();
+        (value, logs)
+    }
+
+    /// `page` without its `traceparent` meta tag, which names the request's own span.
+    fn without_traceparent(page: &str) -> String {
+        match page.find("<meta name=\"traceparent\"") {
+            Some(start) => {
+                let end = start + page[start..].find('>').expect("the tag ends");
+                format!("{}{}", &page[..start], &page[end + 1..])
+            }
+            None => page.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_datei_base_that_is_unset_or_another_capabilitys_leaves_datei_unmounted_with_a_log_line() {
+        let config = |base: &str| DateiConfig {
+            base: base.parse().unwrap(),
+            read_model_dir: PathBuf::from("/nowhere"),
+            hidden: BTreeSet::new(),
+        };
+        let (config_of_none, logs) = logs_of(|| datei_config(Ok(None), BASE));
+        assert!(config_of_none.is_none());
+        assert!(logs.contains("DATEI_BASE is not set: DaTEI is not mounted"), "{logs}");
+        let (refused, logs) = logs_of(|| datei_config(Err("DATEI_READ_MODEL_DIR is not set".to_owned()), BASE));
+        assert!(refused.is_none());
+        assert!(logs.contains("DaTEI's configuration is refused"), "{logs}");
+        for base in [
+            "/dpe",
+            "/dpe/datei",
+            "/healthz",
+            "/telemetry",
+            "/telemetry/collect",
+            "/cpe",
+            "/cpe/datei",
+        ] {
+            let (refused, logs) = logs_of(|| datei_config(Ok(Some(config(base))), BASE));
+            assert!(refused.is_none(), "{base}");
+            assert!(logs.contains("DATEI_BASE is refused") && logs.contains(base), "{base}: {logs}");
+        }
+        assert!(datei_base_refusal("/ark:", BASE).is_some());
+        for base in ["/datei", "/dpex", "/cpe-datei", "/editions/datei"] {
+            assert_eq!(
+                datei_config(Ok(Some(config(base))), BASE).map(|c| c.base),
+                Some(config(base).base),
+                "{base}"
+            );
+        }
+        assert!(
+            datei_config(Ok(Some(config("/cpe"))), "").is_some(),
+            "no CPE, no CPE base to avoid"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_dateis_span_is_named_by_its_route_and_never_by_an_unmatched_path() {
+        init_test_otel();
+        let dir = tempfile::tempdir().unwrap();
+        let (_folder, cpe) = things_and_offline(BASE);
+        let router = app_with_datei(dpe().router(), &cpe, &datei(dir.path(), &[])).router;
+
+        let view = "/datei/0ABC/span-view-k2m4";
+        assert_eq!(status_of(router.clone(), view).await, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(span_of(view).name, "GET /datei/{project}/{view}");
+        let unmatched = "/datei/0ABC/a/b/c/span-n5p6";
+        assert_eq!(status_of(router.clone(), unmatched).await, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(span_of(unmatched).name, "GET");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_path_under_dateis_base_that_matches_no_route_is_dateis_404_and_not_dpes() {
+        let dir = tempfile::tempdir().unwrap();
+        let datei = datei(dir.path(), &[]);
+        let (_folder, cpe) = things_and_offline(BASE);
+        let router = app_with_datei(dpe().router(), &cpe, &datei).router;
+        discovered(&datei).await;
+
+        for uri in [
+            "/datei",
+            "/datei/",
+            "/datei/0ABC",
+            "/datei/0ABC/a/b/c/d",
+            "/datei/nope/x/y/z",
+        ] {
+            let (status, headers, body) = get(&router, uri).await;
+            assert_eq!((status, body.as_str()), (StatusCode::NOT_FOUND, DATEI_NOT_FOUND), "{uri}");
+            assert_baseline(&headers, PAGE_CSP, uri);
+        }
+    }
+
+    /// The answers DPE and CPE give with and without DaTEI beside them are the same, while DaTEI
+    /// has not activated.
+    #[tokio::test]
+    async fn with_datei_mounted_and_its_activation_held_dpe_and_cpe_answer_as_without_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_folder, cpe) = things_and_offline(BASE);
+        let with_datei = app_with_datei(dpe().router(), &cpe, &datei(dir.path(), &[]));
+        assert!(with_datei.cpe && with_datei.datei);
+        let without = app(&dpe(), &cpe);
+
+        for uri in [
+            "/healthz",
+            "/dpe/projects",
+            "/dpe/projects/0803",
+            "/favicon.ico",
+            "/cpe/",
+            "/cpe/things/",
+            "/cpe/nope",
+            "/cpe/offline/",
+            "/nope",
+        ] {
+            let (status, _, body) = get(&with_datei.router, uri).await;
+            let (expected_status, _, expected) = get(&without, uri).await;
+            assert_eq!(
+                (status, without_traceparent(&body)),
+                (expected_status, without_traceparent(&expected)),
+                "{uri}"
+            );
+        }
+        for uri in [
+            "/datei",
+            "/datei/",
+            "/datei/0ABC",
+            "/datei/0ABC/theme.css",
+            "/datei/_static/style.css",
+        ] {
+            let (status, headers, _) = get(&with_datei.router, uri).await;
+            assert_unavailable(status, &headers, uri);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_mount_that_panics_leaves_the_other_capabilities_serving() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_folder, cpe) = things_and_offline(BASE);
+        let datei = datei(dir.path(), &[]);
+
+        let taken = dpe().router().route("/datei/", axum::routing::any(|| async { "taken" }));
+        let (assembled, logs) = logs_of(|| app_with_datei(taken, &cpe, &datei));
+        assert!(assembled.cpe && !assembled.datei);
+        assert!(logs.contains("DATEI_BASE") && logs.contains("it is not mounted"), "{logs}");
+        assert_eq!(status_of(assembled.router.clone(), "/cpe/things/").await, StatusCode::OK);
+        assert_eq!(status_of(assembled.router.clone(), "/dpe/projects").await, StatusCode::OK);
+        assert_eq!(status_of(assembled.router, "/datei/0ABC").await, StatusCode::NOT_FOUND);
+
+        let taken = dpe().router().route("/cpe/", axum::routing::any(|| async { "taken" }));
+        let (assembled, logs) = logs_of(|| app_with_datei(taken, &cpe, &datei));
+        assert!(!assembled.cpe && assembled.datei);
+        assert!(logs.contains("CPE_BASE") && logs.contains("it is not mounted"), "{logs}");
+        assert_eq!(
+            status_of(assembled.router.clone(), "/datei/0ABC").await,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(status_of(assembled.router, "/dpe/projects").await, StatusCode::OK);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn datei_activates_when_cpe_is_not_mounted() {
+        let dir = tempfile::tempdir().unwrap();
+        let datei = datei(dir.path(), &[]);
+        let router = app_with_datei(dpe().router(), &Cpe::new(&CpeConfig::default()), &datei).router;
+        let (files, was_asked) = observed(FakeDateiFiles::new());
+
+        activate_datei_in_background(datei, None, files, no_names(), Arc::default())
+            .await
+            .expect("DaTEI's activation ends");
+
+        was_asked.try_recv().expect("DaTEI asked its port for projects");
+        assert_eq!(status_of(router, "/datei/0ABC").await, StatusCode::NOT_FOUND, "discovery ran");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn datei_activates_once_cpes_first_activation_has_ended() {
+        let folder = projects_folder(&[("things", "0001")]);
+        let cpe = Cpe::new(&cpe_config(folder.path(), BASE));
+        let (cpe_asked, cpe_was_asked) = mpsc::channel();
+        let (release, released) = mpsc::channel();
+        let cpe_activation = activate_in_background(
+            &cpe,
+            HeldProjection { asked: Mutex::new(cpe_asked), release: Mutex::new(released) },
+            things_files(),
+            Duration::from_secs(60),
+        );
+        tokio::task::spawn_blocking(move || cpe_was_asked.recv_timeout(Duration::from_secs(30)))
+            .await
+            .unwrap()
+            .expect("CPE's activation asks the projection");
+        let dir = tempfile::tempdir().unwrap();
+        let (files, was_asked) = observed(FakeDateiFiles::new());
+
+        let activation = activate_datei_in_background(
+            datei(dir.path(), &[]),
+            Some(cpe_activation),
+            files,
+            no_names(),
+            Arc::default(),
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(was_asked.try_recv().is_err(), "DaTEI waits for CPE's first activation");
+        assert!(!activation.is_finished());
+
+        release.send(()).expect("CPE's activation is waiting");
+        activation.await.expect("DaTEI's activation ends");
+        was_asked.try_recv().expect("DaTEI asked its port for projects");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn datei_activates_when_cpes_activation_panics() {
+        let cpe_activation = tokio::task::spawn_blocking(|| panic!("CPE's activation panics"));
+        let dir = tempfile::tempdir().unwrap();
+        let (files, was_asked) = observed(FakeDateiFiles::new());
+
+        activate_datei_in_background(datei(dir.path(), &[]), Some(cpe_activation), files, no_names(), Arc::default())
+            .await
+            .expect("DaTEI's activation ends");
+
+        was_asked.try_recv().expect("DaTEI asked its port for projects");
+    }
+
+    /// A file source whose first file read says so and returns once the test lets it.
+    struct HeldSource {
+        inner: Box<dyn FileSource>,
+        asked: Mutex<Option<mpsc::Sender<()>>>,
+        release: Mutex<mpsc::Receiver<()>>,
+    }
+
+    impl FileSource for HeldSource {
+        fn layout(&self) -> Result<Vec<u8>, PortError> {
+            self.inner.layout()
+        }
+
+        fn configuration(&self) -> Result<Vec<u8>, PortError> {
+            self.inner.configuration()
+        }
+
+        fn file(&self, path: &LogicalPath) -> Result<Vec<u8>, PortError> {
+            if let Some(asked) = self.asked.lock().unwrap().take() {
+                let _ = asked.send(());
+                let _ = self.release.lock().unwrap().recv_timeout(Duration::from_secs(30));
+            }
+            self.inner.file(path)
+        }
+    }
+
+    /// One project, `0ABC`, whose first file read is held.
+    struct HeldFiles {
+        inner: FakeDateiFiles,
+        source: Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>>,
+    }
+
+    impl DateiFiles for HeldFiles {
+        fn projects(&self) -> Result<Vec<Shortcode>, PortError> {
+            self.inner.projects()
+        }
+
+        fn project(&self, shortcode: &Shortcode) -> Result<Box<dyn FileSource>, PortError> {
+            let (asked, release) = self.source.lock().unwrap().take().expect("one project, asked once");
+            Ok(Box::new(HeldSource {
+                inner: self.inner.project(shortcode)?,
+                asked: Mutex::new(Some(asked)),
+                release: Mutex::new(release),
+            }))
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_shutdown_during_a_datei_build_ends_the_activation_and_leaves_no_marker() {
+        let dir = tempfile::tempdir().unwrap();
+        let inner = FakeDateiFiles::new();
+        inner.put(
+            "0ABC".parse().unwrap(),
+            datei_store_build_testing::builder_where(|_| true).build(),
+        );
+        let (asked, was_asked) = mpsc::channel();
+        let (release, released) = mpsc::channel();
+        let files = Arc::new(HeldFiles { inner, source: Mutex::new(Some((asked, released))) });
+        let shutdown = Arc::new(AtomicBool::new(false));
+
+        let activation =
+            activate_datei_in_background(datei(dir.path(), &[]), None, files, no_names(), shutdown.clone());
+        tokio::task::spawn_blocking(move || was_asked.recv_timeout(Duration::from_secs(60)))
+            .await
+            .unwrap()
+            .expect("the build reads a file");
+        assert!(
+            std::fs::read_dir(dir.path())
+                .unwrap()
+                .any(|entry| entry.unwrap().file_name() == "0ABC.rebuilding"),
+            "the build is under way"
+        );
+        shutdown.store(true, Ordering::SeqCst);
+        release.send(()).expect("the read is waiting");
+
+        tokio::time::timeout(Duration::from_secs(60), activation)
+            .await
+            .expect("the activation ends at its next cancellation check")
+            .expect("DaTEI's activation ends");
+        let left: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert!(left.is_empty(), "no marker, no build files: {left:?}");
+    }
+
+    /// DaTEI at [`DATEI_BASE`] with one project, `083C`, hidden: the reproduction fixture under
+    /// the golden crawl's configuration, whose theme has tokens, the bundled Jost and a logo,
+    /// built and ready; and CPE beside it.
+    async fn themed_and_hidden() -> (tempfile::TempDir, tempfile::TempDir, axum::Router) {
+        let dir = tempfile::tempdir().unwrap();
+        let datei = datei(dir.path(), &["083C"]);
+        let configuration =
+            std::fs::read(repository_root().join("areas/access/datei/server/tests/golden/datei.toml")).unwrap();
+        let mut project = datei_store_build_testing::builder_where(|_| true);
+        project.configuration(configuration);
+        let files = FakeDateiFiles::new();
+        files.put("083C".parse().unwrap(), project.build());
+        let (folder, cpe) = things_and_offline(BASE);
+        let router = app_with_datei(dpe().router(), &cpe, &datei).router;
+        activate_datei_in_background(datei, None, Arc::new(files), no_names(), Arc::default())
+            .await
+            .expect("DaTEI's activation ends");
+        (dir, folder, router)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_hidden_datei_project_carries_x_robots_tag_through_the_host_on_every_answer_under_its_prefix() {
+        let (_dir, _folder, router) = themed_and_hidden().await;
+
+        let (status, headers, page) = get(&router, "/datei/083C").await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(
+            values_of(&headers, header::HeaderName::from_static("x-robots-tag")),
+            ["noindex, nofollow"]
+        );
+        assert!(page.contains(ROBOTS_META), "the page carries the robots meta tag");
+        for (uri, expected) in [
+            ("/datei/083C/", StatusCode::NOT_FOUND),
+            ("/datei/083C/theme.css", StatusCode::OK),
+            ("/datei/083C/a/b/c/d", StatusCode::NOT_FOUND),
+        ] {
+            let (status, headers, body) = get(&router, uri).await;
+            assert_eq!(status, expected, "{uri}: {body}");
+            assert_eq!(
+                values_of(&headers, header::HeaderName::from_static("x-robots-tag")),
+                ["noindex, nofollow"],
+                "{uri}"
+            );
+            if status == StatusCode::NOT_FOUND {
+                assert_eq!(body, DATEI_NOT_FOUND, "{uri} is answered by DaTEI");
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_themed_datei_projects_theme_logo_and_font_keep_their_headers_under_the_host() {
+        let (_dir, _folder, router) = themed_and_hidden().await;
+
+        let (status, headers, page) = get(&router, "/datei/083C").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_baseline(&headers, PAGE_CSP, "a DaTEI page");
+        let start = page.find("/datei/083C/theme.css?v=").expect("the page links theme.css");
+        let theme = &page[start..start + page[start..].find('"').expect("the link ends")];
+
+        let (status, headers, _) = get(&router, theme).await;
+        assert_eq!(status, StatusCode::OK, "{theme}");
+        assert!(
+            headers[header::CACHE_CONTROL].to_str().unwrap().contains("immutable"),
+            "{headers:?}"
+        );
+        let etag = headers[header::ETAG].to_str().unwrap().to_owned();
+        assert!(etag.starts_with("W/\""), "{etag}");
+        let mut req = request_with_peer(theme);
+        req.headers_mut().insert(header::IF_NONE_MATCH, etag.parse().unwrap());
+        let held = router.clone().oneshot(req).await.unwrap();
+        assert_eq!(held.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(held.headers()[header::ETAG], etag.as_str());
+        assert!(held.headers()[header::CACHE_CONTROL].to_str().unwrap().contains("immutable"));
+
+        let (status, logo, _) = get(&router, "/datei/083C/logo.svg").await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, cpes, _) = get(&router, "/cpe/_static/cpe/dasch-logo-colour.svg").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            values_of(&logo, header::CONTENT_SECURITY_POLICY),
+            values_of(&cpes, header::CONTENT_SECURITY_POLICY),
+            "DaTEI's logo keeps the policy CPE sends on an SVG"
+        );
+        assert_baseline(&logo, SVG_CSP, "DaTEI's logo");
+
+        // The page links the family's stylesheet, which names each face by its digest.
+        let start = page.find("/datei/_static/fonts/").expect("the page links the theme's font");
+        let stylesheet = &page[start..start + page[start..].find('"').expect("the link ends")];
+        let (status, _, css) = get(&router, stylesheet).await;
+        assert_eq!(status, StatusCode::OK, "{stylesheet}");
+        let start = css
+            .find("/datei/_static/fonts/jost-regular.")
+            .expect("the stylesheet names Jost's regular face");
+        let font = &css[start..start + css[start..].find(".woff2").expect("a woff2") + ".woff2".len()];
+        let (status, encoding) = encoding_of(&router, font, Some("gzip, br")).await;
+        assert_eq!((status, encoding), (StatusCode::OK, None), "a font is never compressed");
+        let (_, headers, _) = get(&router, font).await;
+        assert!(
+            headers[header::CACHE_CONTROL].to_str().unwrap().contains("immutable"),
+            "{headers:?}"
+        );
+        assert_eq!(values_of(&headers, header::X_CONTENT_TYPE_OPTIONS), ["nosniff"]);
+
+        for (accept, expected) in [(Some("gzip"), Some("gzip")), (Some("br"), Some("br")), (None, None)] {
+            let (status, encoding) = encoding_of(&router, "/datei/083C", accept).await;
+            assert_eq!(
+                (status, encoding.as_deref()),
+                (StatusCode::OK, expected),
+                "a DaTEI page for {accept:?}"
+            );
+        }
+    }
+
+    /// The reproduction fixture under the golden crawl's configuration, delivered by the bridge
+    /// (flat stored names and a manifest, read by `media`'s adapter) and under its logical paths
+    /// (the port's fake), each built by its own DaTEI behind the host.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_project_in_the_bridges_layout_renders_the_same_pages_as_under_its_logical_paths() {
+        let configuration =
+            std::fs::read(repository_root().join("areas/access/datei/server/tests/golden/datei.toml")).unwrap();
+        let media = tempfile::tempdir().unwrap();
+        let (delivered, paths) = datei_bridge_fixture::fixture(configuration.clone());
+        datei_bridge_fixture::write_project(media.path(), "0ABC", &*datei_bridge_fixture::source_of(delivered), &paths);
+        let logical = FakeDateiFiles::new();
+        logical.put("0ABC".parse().unwrap(), datei_bridge_fixture::fixture(configuration).0);
+
+        let ports: [Arc<dyn DateiFiles>; 2] = [
+            Arc::new(media_store::LiveDateiFiles::new(media.path())),
+            Arc::new(logical),
+        ];
+        let mut served = Vec::new();
+        for files in ports {
+            let dir = tempfile::tempdir().unwrap();
+            let datei = datei(dir.path(), &[]);
+            let router = app_with_datei(dpe().router(), &Cpe::new(&CpeConfig::default()), &datei).router;
+            activate_datei_in_background(datei, None, files, no_names(), Arc::default())
+                .await
+                .expect("DaTEI's activation ends");
+            served.push((dir, router));
+        }
+
+        for uri in [
+            "/datei/0ABC",
+            "/datei/0ABC/main",
+            "/datei/0ABC/driven",
+            "/datei/0ABC/theme.css",
+        ] {
+            let (status, _, bridge) = get(&served[0].1, uri).await;
+            let (expected_status, _, logical) = get(&served[1].1, uri).await;
+            assert_eq!((status, expected_status), (StatusCode::OK, StatusCode::OK), "{uri}: {bridge}");
+            assert_eq!(without_traceparent(&bridge), without_traceparent(&logical), "{uri}");
         }
     }
 }

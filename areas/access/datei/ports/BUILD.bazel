@@ -9,8 +9,10 @@ rust_library(
     crate_name = "datei_ports",
     visibility = [
         "//areas/access/datei:__subpackages__",
+        "//areas/access/dpe/store:__pkg__",
         "//areas/access/media/store:__pkg__",
         "//areas/access/server:__pkg__",
+        "//areas/access/server/testing:__pkg__",
     ],
     deps = ["//shared/names:shared_names"],
 )
@@ -20,7 +22,8 @@ rust_test(
     crate = ":datei_ports",
 )
 
-# The fakes and the contract every `DateiFiles` adapter passes. `testonly`, so no production target
+# The fakes, the contract every `DateiFiles` adapter passes (`contract::check`) and the one every
+# `ProjectNames` adapter passes (`contract::check_names`). `testonly`, so no production target
 # can serve fake files.
 rust_library(
     name = "datei_ports_fake",
@@ -30,7 +33,10 @@ rust_library(
     crate_root = "fake/lib.rs",
     visibility = [
         "//areas/access/datei:__subpackages__",
+        "//areas/access/dpe/store:__pkg__",
         "//areas/access/media/store:__pkg__",
+        "//areas/access/server:__pkg__",
+        "//areas/access/server/testing:__pkg__",
     ],
     deps = [":datei_ports"],
 )

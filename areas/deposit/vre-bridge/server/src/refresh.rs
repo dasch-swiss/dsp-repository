@@ -19,7 +19,7 @@ use vre_bridge_core::{
     FailureReason, FileMapping, FileValue, Outcome, RefusalReason, Running, ServerId, Settings, FILE_MANIFEST,
     FILE_MAPPING,
 };
-use vre_bridge_lift::{LiftError, Lifted, SelectedFiles, Violation};
+use vre_bridge_lift::{LiftError, Lifted, SelectedFiles, Snapshot, Violation};
 use vre_bridge_store::{new_generation_name, Lock, StoreError, Subtree, Subtrees, TokenState};
 
 use crate::withhold::withheld;
@@ -495,21 +495,12 @@ impl Refresher {
         }
     }
 
-    /// Lifts the unpacked dump and renders the snapshot; returns it with the lift's selected file
-    /// values. A refusal is logged without a value: each guard violation names an IRI, a class and
-    /// a reason, a closed-world refusal only its rules and counts.
-    async fn lift(&self, dump_dir: PathBuf) -> Result<(Vec<u8>, SelectedFiles), Stop> {
+    /// Lifts the unpacked dump; returns the snapshot with the lift's selected file values. A
+    /// refusal is logged without a value: each guard violation names an IRI, a class and a reason,
+    /// a closed-world refusal only its rules and counts.
+    async fn lift(&self, dump_dir: PathBuf) -> Result<(Snapshot, SelectedFiles), Stop> {
         let lift = self.lift;
-        let lifted = spawn_blocking(move || {
-            let lifted = lift(&dump_dir)?;
-            let mut bytes = Vec::new();
-            lifted
-                .snapshot
-                .write_to(&mut bytes)
-                .map_err(|_| LiftError::Internal { what: "rendering the snapshot", subject: String::new() })?;
-            Ok::<_, LiftError>((bytes, lifted.files))
-        })
-        .await;
+        let lifted = spawn_blocking(move || lift(&dump_dir).map(|lifted| (lifted.snapshot, lifted.files))).await;
         match lifted {
             Ok(Ok(lifted)) => Ok(lifted),
             Ok(Err(LiftError::Refused { violations })) => {
@@ -591,12 +582,12 @@ fn read_mapping(inputs: &Path) -> Result<Option<(FileMapping, Vec<String>)>, Str
 
 /// Writes the new generation into both subtrees and makes it current: shipped inputs, the
 /// rights record, the downloaded files and the file manifest into `media`, the snapshot into
-/// `sync`.
+/// `sync`, streamed from its lines.
 fn write_generation(
     subtrees: &Subtrees,
     shortcode: &str,
     t: DateTime<Utc>,
-    snapshot: &[u8],
+    snapshot: &Snapshot,
     inputs: &Path,
     files: Option<&Files>,
     token: Token,
@@ -618,7 +609,7 @@ fn write_generation(
         }
         writer.write(Subtree::Media, FILE_MANIFEST, &files.manifest)?;
     }
-    writer.write(Subtree::Sync, SNAPSHOT_FILE, snapshot)?;
+    writer.write_from(Subtree::Sync, SNAPSHOT_FILE, &mut snapshot.reader())?;
     let sizes = writer.sizes();
     let ready = ReadyToken {
         provenance: Provenance {

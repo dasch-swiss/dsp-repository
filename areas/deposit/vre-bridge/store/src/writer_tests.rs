@@ -337,6 +337,36 @@ fn test_write_existing_file_refused() {
 }
 
 #[test]
+fn test_write_from_streams_the_content_and_counts_its_size() {
+    let (_dir, subtrees) = subtrees();
+    let mut writer = subtrees.begin(SC, generation(GEN_A)).expect("begin");
+    let content = b"<a> <b> <c> <g> .\n".repeat(1_000);
+
+    writer
+        .write_from(Subtree::Sync, "snapshot.nq", &mut &content[..])
+        .expect("write");
+
+    let written = fs::read(subtrees.root(Subtree::Sync).join(SC).join(GEN_A).join("snapshot.nq")).expect("written");
+    assert_eq!(written, content);
+    assert_eq!(writer.sizes().sync, content.len() as u64);
+    assert_eq!(writer.sizes().media, 0);
+}
+
+#[test]
+fn test_write_from_a_failing_content_is_an_error() {
+    struct Failing;
+    impl io::Read for Failing {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::Error::other("the content failed"))
+        }
+    }
+    let (_dir, subtrees) = subtrees();
+    let mut writer = subtrees.begin(SC, generation(GEN_A)).expect("begin");
+
+    assert!(writer.write_from(Subtree::Sync, "snapshot.nq", &mut Failing).is_err());
+}
+
+#[test]
 fn test_copy_tree_copies_nested_files_and_counts_sizes() {
     let (dir, subtrees) = subtrees();
     let src = dir.path().join("inputs");

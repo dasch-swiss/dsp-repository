@@ -129,6 +129,16 @@ impl GenerationWriter {
         self.add_file(subtree, name, &mut &*bytes)
     }
 
+    /// Writes a new file `name` from everything `content` yields, streaming it, as
+    /// [`write`](Self::write) does from bytes in memory.
+    ///
+    /// # Errors
+    ///
+    /// As [`write`](Self::write), and when `content` fails.
+    pub fn write_from(&mut self, subtree: Subtree, name: &str, content: &mut dyn Read) -> Result<()> {
+        self.add_file(subtree, name, content)
+    }
+
     fn add_file(&mut self, subtree: Subtree, name: &str, content: &mut dyn Read) -> Result<()> {
         if !is_file_name(name) {
             return Err(StoreError::FileName(name.to_owned()));

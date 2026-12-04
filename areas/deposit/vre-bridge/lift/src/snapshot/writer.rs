@@ -75,4 +75,42 @@ impl Snapshot {
     pub fn write_to(&self, w: &mut dyn Write) -> io::Result<()> {
         self.lines.iter().try_for_each(|l| writeln!(w, "{l}"))
     }
+
+    /// The bytes [`write_to`](Self::write_to) writes, as a [`Read`](io::Read) that
+    /// copies them out of the lines as it is read, so that they are never all in
+    /// memory a second time.
+    pub fn reader(&self) -> impl io::Read + '_ {
+        Reader { lines: self.lines.iter(), rest: &[], newline: false }
+    }
+}
+
+/// [`Snapshot::reader`]: the rest of the current line, then its `\n`, then the next line.
+struct Reader<'a> {
+    lines: std::slice::Iter<'a, Box<str>>,
+    rest: &'a [u8],
+    newline: bool,
+}
+
+impl io::Read for Reader<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let mut n = 0;
+        while n < buf.len() {
+            if !self.rest.is_empty() {
+                let k = self.rest.len().min(buf.len() - n);
+                buf[n..n + k].copy_from_slice(&self.rest[..k]);
+                self.rest = &self.rest[k..];
+                n += k;
+            } else if self.newline {
+                buf[n] = b'\n';
+                self.newline = false;
+                n += 1;
+            } else if let Some(line) = self.lines.next() {
+                self.rest = line.as_bytes();
+                self.newline = true;
+            } else {
+                break;
+            }
+        }
+        Ok(n)
+    }
 }

@@ -264,6 +264,9 @@ crate.spec(package = "oxttl", version = "0.2.4", default_features = False)
 # hub resolves one oxrdf, and oxigraph pins it exactly. Without default features: they add RocksDB and
 # its C toolchain.
 crate.spec(package = "oxigraph", version = "=0.5.11", default_features = False)
+# vre-bridge-lift: the XSD types the store canonicalised literals with, for the data graph it streams past the
+# store. Pinned to the release oxigraph above takes.
+crate.spec(package = "oxsdatatypes", version = "=0.2.3")
 crate.spec(package = "percent-encoding", version = "2")
 
 # DaTEI's engine (`datei-core`, `datei-store`, `datei-store-build`), as the incubator built it.

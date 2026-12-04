@@ -1,66 +1,143 @@
-//! The one read of the store: the data graph as a sorted per-subject index, and
-//! the ontology facts the rules need. Every later step reads these, never the
-//! store, so no output or "first X" choice depends on Oxigraph's iteration order.
+//! The data graph as a sorted per-subject index, filled while the dump loads, and
+//! the ontology facts the rules need, read once from the dump's store. Every later
+//! step reads these, never the store, so no output or "first X" choice depends on
+//! Oxigraph's iteration order.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 
-use oxigraph::model::{GraphNameRef, NamedNode, NamedOrBlankNode, Term};
+use oxigraph::model::{GraphNameRef, Literal, NamedNode, NamedOrBlankNode, Term};
 
 use super::violations::{Rule, Violations};
 use crate::dump::Dump;
 use crate::model::{self, kb, nn};
 
 /// One data-graph subject and its `(predicate, object)` pairs, sorted.
+#[cfg_attr(test, derive(Clone))]
 pub(crate) struct Entry {
     pub(crate) node: NamedNode,
     pub(crate) triples: Vec<(NamedNode, Term)>,
 }
 
-/// The data graph keyed by subject IRI. Blank nodes are recorded as violations
-/// and left out (§1).
-pub(crate) struct Index(BTreeMap<String, Entry>);
+/// The data graph keyed by subject IRI. Blank nodes are left out and kept as
+/// findings, which [`Index::report_blank_nodes`] records as violations (§1).
+#[cfg_attr(test, derive(Clone))]
+pub(crate) struct Index {
+    subjects: BTreeMap<String, Entry>,
+    /// `(subject, predicate)` of each quad left out for a blank node.
+    blank_nodes: BTreeSet<(String, String)>,
+}
 
 impl Index {
-    pub(crate) fn build(dump: &Dump, violations: &mut Violations) -> Result<Index, Box<dyn Error>> {
-        let mut subjects: BTreeMap<String, Entry> = BTreeMap::new();
-        let graph = GraphNameRef::NamedNode(dump.data_graph.as_ref());
-        for quad in dump.store.quads_for_pattern(None, None, None, Some(graph)) {
-            let quad = quad?;
-            let subject = match quad.subject {
-                NamedOrBlankNode::NamedNode(n) => n,
-                // Loading renames blank nodes at random, so a blank node's id is never
-                // written into the report: that would make it differ from run to run.
-                NamedOrBlankNode::BlankNode(_) => {
-                    violations.record(Rule::BlankNode, "_:", quad.predicate.as_str());
-                    continue;
-                }
-            };
-            if let Term::BlankNode(_) = &quad.object {
-                violations.record(Rule::BlankNode, subject.as_str(), quad.predicate.as_str());
-                continue;
+    /// An empty index for [`Index::add`]; [`Index::finish`] makes it ready to read.
+    pub(crate) fn builder() -> Index {
+        Index { subjects: BTreeMap::new(), blank_nodes: BTreeSet::new() }
+    }
+
+    pub(crate) fn add(&mut self, subject: NamedOrBlankNode, predicate: NamedNode, object: Term) {
+        let subject = match subject {
+            NamedOrBlankNode::NamedNode(n) => n,
+            // Loading renames blank nodes at random, so a blank node's id is never
+            // written into the report: that would make it differ from run to run.
+            NamedOrBlankNode::BlankNode(_) => {
+                self.blank_nodes.insert(("_:".to_owned(), predicate.into_string()));
+                return;
             }
-            subjects
-                .entry(subject.as_str().to_string())
-                .or_insert_with(|| Entry { node: subject, triples: Vec::new() })
-                .triples
-                .push((quad.predicate, quad.object));
+        };
+        if let Term::BlankNode(_) = &object {
+            self.blank_nodes.insert((subject.into_string(), predicate.into_string()));
+            return;
         }
-        for entry in subjects.values_mut() {
+        let object = canonical(object);
+        match self.subjects.get_mut(subject.as_str()) {
+            Some(entry) => entry.triples.push((predicate, object)),
+            None => {
+                let entry = Entry { node: subject.clone(), triples: vec![(predicate, object)] };
+                self.subjects.insert(subject.into_string(), entry);
+            }
+        }
+    }
+
+    /// Sorts each subject's pairs and drops repeated ones, as a store holds a quad once.
+    pub(crate) fn finish(mut self) -> Index {
+        for entry in self.subjects.values_mut() {
             entry
                 .triples
                 .sort_by_cached_key(|(p, o)| (p.as_str().to_string(), o.to_string()));
+            entry.triples.dedup();
+            entry.triples.shrink_to_fit();
         }
-        Ok(Index(subjects))
+        self
+    }
+
+    pub(crate) fn report_blank_nodes(&self, violations: &mut Violations) {
+        for (subject, predicate) in &self.blank_nodes {
+            violations.record(Rule::BlankNode, subject, predicate);
+        }
     }
 
     pub(crate) fn entries(&self) -> impl Iterator<Item = &Entry> {
-        self.0.values()
+        self.subjects.values()
     }
 
     pub(crate) fn get(&self, iri: &str) -> Option<&Entry> {
-        self.0.get(iri)
+        self.subjects.get(iri)
     }
+}
+
+/// A literal as Oxigraph's store would hold it: one of the XSD datatypes below with a
+/// valid lexical, in its canonical form (§1), an integer subtype as `xsd:integer`;
+/// anything else as it is. The list is the store's (`oxigraph` 0.5,
+/// `storage/numeric_encoder.rs`).
+fn canonical(term: Term) -> Term {
+    use oxsdatatypes::{
+        Boolean, Date, DateTime, DayTimeDuration, Decimal, Double, Duration, Float, GDay, GMonth, GMonthDay, GYear,
+        GYearMonth, Integer, Time, YearMonthDuration,
+    };
+    fn to<T: std::str::FromStr>(lexical: &str) -> Option<Literal>
+    where
+        Literal: From<T>,
+    {
+        lexical.parse::<T>().ok().map(Literal::from)
+    }
+    let Term::Literal(literal) = &term else {
+        return term;
+    };
+    let lexical = literal.value();
+    let canonical = match literal.datatype().as_str() {
+        "http://www.w3.org/2001/XMLSchema#boolean" => to::<Boolean>(lexical),
+        "http://www.w3.org/2001/XMLSchema#float" => to::<Float>(lexical),
+        "http://www.w3.org/2001/XMLSchema#double" => to::<Double>(lexical),
+        "http://www.w3.org/2001/XMLSchema#integer"
+        | "http://www.w3.org/2001/XMLSchema#byte"
+        | "http://www.w3.org/2001/XMLSchema#short"
+        | "http://www.w3.org/2001/XMLSchema#int"
+        | "http://www.w3.org/2001/XMLSchema#long"
+        | "http://www.w3.org/2001/XMLSchema#unsignedByte"
+        | "http://www.w3.org/2001/XMLSchema#unsignedShort"
+        | "http://www.w3.org/2001/XMLSchema#unsignedInt"
+        | "http://www.w3.org/2001/XMLSchema#unsignedLong"
+        | "http://www.w3.org/2001/XMLSchema#positiveInteger"
+        | "http://www.w3.org/2001/XMLSchema#negativeInteger"
+        | "http://www.w3.org/2001/XMLSchema#nonPositiveInteger"
+        | "http://www.w3.org/2001/XMLSchema#nonNegativeInteger" => to::<Integer>(lexical),
+        "http://www.w3.org/2001/XMLSchema#decimal" => to::<Decimal>(lexical),
+        "http://www.w3.org/2001/XMLSchema#dateTime" | "http://www.w3.org/2001/XMLSchema#dateTimeStamp" => {
+            to::<DateTime>(lexical)
+        }
+        "http://www.w3.org/2001/XMLSchema#time" => to::<Time>(lexical),
+        "http://www.w3.org/2001/XMLSchema#date" => to::<Date>(lexical),
+        "http://www.w3.org/2001/XMLSchema#gYearMonth" => to::<GYearMonth>(lexical),
+        "http://www.w3.org/2001/XMLSchema#gYear" => to::<GYear>(lexical),
+        "http://www.w3.org/2001/XMLSchema#gMonthDay" => to::<GMonthDay>(lexical),
+        "http://www.w3.org/2001/XMLSchema#gDay" => to::<GDay>(lexical),
+        "http://www.w3.org/2001/XMLSchema#gMonth" => to::<GMonth>(lexical),
+        "http://www.w3.org/2001/XMLSchema#duration" => to::<Duration>(lexical),
+        "http://www.w3.org/2001/XMLSchema#yearMonthDuration" => to::<YearMonthDuration>(lexical),
+        "http://www.w3.org/2001/XMLSchema#dayTimeDuration" => to::<DayTimeDuration>(lexical),
+        _ => None,
+    };
+    canonical.map_or(term, Term::from)
 }
 
 /// A reflexive `*` closure (§6, §10) over one ontology relation, computed once for a

@@ -1119,6 +1119,7 @@ dependencies = [
  "opentelemetry_sdk",
  "oxigraph",
  "oxrdf",
+ "oxsdatatypes",
  "oxttl",
  "parcel_selectors",
  "percent-encoding",

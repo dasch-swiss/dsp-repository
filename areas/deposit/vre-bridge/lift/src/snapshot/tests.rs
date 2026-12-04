@@ -6,7 +6,7 @@ use oxigraph::io::RdfFormat;
 use oxigraph::model::{GraphName, Literal, NamedOrBlankNode, Quad, Term};
 use oxigraph::store::Store;
 
-use super::index::{Index, Ontology};
+use super::index::Ontology;
 use super::violations::{Rule, Violations};
 use super::*;
 use crate::LiftError;
@@ -105,7 +105,7 @@ pub(crate) fn integer(v: &str) -> Literal {
 /// The snapshot of the dump's selection, without the guard: fixtures carry no
 /// `kb:hasPermissions`, so every resource and representation is written public.
 pub(crate) fn build_public(dump: &Dump, stats: &mut Stats) -> Result<Snapshot, LiftError> {
-    let read = Read::of(dump)?;
+    let read = Read::of(dump.clone())?;
     let selection = crate::selection::select(&read.index, &read.subjects);
     let rights = crate::guard::Rights::all_public(&selection);
     build(read, &selection, &rights, stats)
@@ -611,7 +611,7 @@ fn a_language_tag_is_lowercased_and_an_invalid_one_is_a_violation() {
     f.add(ZEBRA, &onto("hasLabel"), upper);
     let dump = f.dump();
     let mut violations = Violations::default();
-    let index = Index::build(&dump, &mut violations).unwrap();
+    let index = &dump.data;
     let entry = index.entries().next().expect("the fixture subject");
     let Term::Literal(stored) = &entry.triples[0].1 else {
         panic!("a literal object");
@@ -644,7 +644,7 @@ fn a_selected_resource_without_rights_from_the_guard_is_an_internal_error_not_pu
     let mut f = Fixture::new();
     f.resource(ZEBRA, "Page", "b7v");
     let dump = f.dump();
-    let read = Read::of(&dump).unwrap();
+    let read = Read::of(dump).unwrap();
     let selection = crate::selection::select(&read.index, &read.subjects);
     let (no_rights, violations) = crate::guard::check(&read.index, &read.subjects, &selection);
     assert_eq!(violations.len(), 1, "the fixture's resource has no permissions");

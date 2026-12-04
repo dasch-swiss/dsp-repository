@@ -133,6 +133,10 @@ impl ProjectFacts for LiveProjectFacts<'_> {
         Ok(compound_member_classes(&self.store.lock(), parent_id)?)
     }
 
+    fn compound_parent_classes_of(&self, member_class: &str) -> Result<Vec<String>, FactsError> {
+        Ok(compound_parent_classes_of(&self.store.lock(), member_class)?)
+    }
+
     fn property_exists_anywhere(&self, name: &str) -> Result<bool, FactsError> {
         Ok(property_exists_anywhere(&self.store.lock(), name)?)
     }
@@ -1282,6 +1286,35 @@ pub(crate) fn compound_member_classes(conn: &Connection, parent_id: Option<&str>
     Ok(classes)
 }
 
+/// Return the distinct classes of the compound parents that resources of
+/// `member_class` belong to, sorted.
+///
+/// A member with several parents counts only its lowest `parent_id`, the one
+/// the incoming-links row query links it to (`incoming_links`); keep the
+/// two picks the same, or the `IncomingLinksParentWithoutReader` check judges
+/// a parent the rows never link to.
+pub(crate) fn compound_parent_classes_of(conn: &Connection, member_class: &str) -> Result<Vec<String>, QueryError> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT DISTINCT rp.class \
+             FROM (SELECT child_id, MIN(parent_id) AS parent_id \
+                   FROM compound_parts GROUP BY child_id) pp \
+             JOIN resources rc ON rc.id = pp.child_id \
+             JOIN resources rp ON rp.id = pp.parent_id \
+             WHERE rc.class = ? \
+             ORDER BY rp.class",
+        )
+        .map_err(QueryError::query)?;
+
+    let classes = stmt
+        .query_map([member_class], |row| row.get(0))
+        .map_err(QueryError::query)?
+        .collect::<Result<Vec<String>, _>>()
+        .map_err(QueryError::query)?;
+
+    Ok(classes)
+}
+
 /// Return one `MemberHeader` per member of a compound Resource, in
 /// `compound_parts.seq, child_id` order.
 ///
@@ -1422,7 +1455,8 @@ const INCOMING_LIST_SEQ_PICK: &str = "(SELECT ln.seq FROM properties p \
 ///   `idx_properties_target` seek.
 /// - One parent per source: the inner subquery picks the first `parent_id` and the outer `LEFT JOIN
 ///   compound_parts` fetches THAT pair's `seq`; two independent `MIN()`s would not guarantee the
-///   pairing.
+///   pairing. `compound_parent_classes_of` makes the same pick for the boot check
+///   `IncomingLinksParentWithoutReader`; change both together.
 /// - `total` is a `COUNT(*) OVER ()` window on the outer query, evaluated before `LIMIT ?`, so one
 ///   query yields the uncapped count and the capped rows. The limit is `spec.limit` verbatim (the
 ///   grouped default is resolved at lowering).
@@ -2721,10 +2755,10 @@ mod tests {
 
     use super::{
         build_where, class_exists, class_has_representations, class_of, compound_has_parts, compound_member_classes,
-        compound_part_headers, count_resources, count_resources_sql, dangling_link_targets, data_arks,
-        get_representations, get_resource, incoming_links, incoming_links_statement, link_target_classes_on_class,
-        linking_resource_lacks_property, list_facet_values, list_nodes_for_property, list_resource_ids,
-        malformed_data_ark_rows, malformed_property_rows, media_item_ids, media_thumb_uris,
+        compound_parent_classes_of, compound_part_headers, count_resources, count_resources_sql, dangling_link_targets,
+        data_arks, get_representations, get_resource, incoming_links, incoming_links_statement,
+        link_target_classes_on_class, linking_resource_lacks_property, list_facet_values, list_nodes_for_property,
+        list_resource_ids, malformed_data_ark_rows, malformed_property_rows, media_item_ids, media_thumb_uris,
         properties_present_on_class, properties_present_on_class_of, property_exists_anywhere,
         property_value_types_on_class, resource_exists, search_index_name,
     };
@@ -4781,6 +4815,33 @@ mod tests {
         assert!(
             compound_member_classes(&conn, Some("SCH_001")).expect("no error").is_empty(),
             "a parent with no compound_parts rows yields no classes"
+        );
+    }
+
+    #[test]
+    fn compound_parent_classes_of_picks_the_lowest_parent_per_member() {
+        let conn = setup_compound_db();
+        // SCH_001 also sits under a Volume whose id sorts above ST_001, so the
+        // rows link it to ST_001 and the Volume is never reported. SCH_002
+        // sits under a Book whose id sorts below ST_001, so Book is reported.
+        conn.execute_batch(
+            "
+            INSERT INTO resources (id, class) VALUES ('VOL_001', 'Volume'), ('BK_001', 'Book');
+            INSERT INTO compound_parts (parent_id, child_id, seq) VALUES
+                ('VOL_001', 'SCH_001', 0),
+                ('BK_001', 'SCH_002', 0);
+            ",
+        )
+        .expect("extra compound fixture should load");
+
+        assert_eq!(
+            compound_parent_classes_of(&conn, "StoryChapter").expect("no error"),
+            vec!["Book".to_owned(), "Story".to_owned()],
+            "each member counts only its lowest parent_id; classes sorted and distinct"
+        );
+        assert!(
+            compound_parent_classes_of(&conn, "Story").expect("no error").is_empty(),
+            "a class that is no compound member yields no parent classes"
         );
     }
 

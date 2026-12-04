@@ -669,6 +669,23 @@ pub enum DiagnosticKind {
         host_class: String,
         page: String,
     },
+    /// An `incoming-links` row whose source is a compound member links to its
+    /// parent's detail page with `?page=<member>`, and that page has no
+    /// `compound-viewer` whose `source` is the route's parameter, so `?page=`
+    /// is ignored. Only a source class with no detail page of its own is
+    /// checked, against the parent the rows pick (the lowest `parent_id`).
+    /// Advisory (`Severity::Warning`): the row still links to the parent.
+    /// Data-dependent: checked in both `validate_with_data` arms.
+    ///
+    /// `route` is the incoming-links page; `source_class` the rows' class;
+    /// `parent_class` the compound parent's class; `parent_route` the page
+    /// bound to `parent_class`.
+    IncomingLinksParentWithoutReader {
+        route: String,
+        source_class: String,
+        parent_class: String,
+        parent_route: String,
+    },
     /// An `incoming-links note-label="…"` names a chrome id that is not a
     /// declared `chrome { string }` of this project. The list
     /// still renders, without its note, so advisory (`Severity::Warning`) —
@@ -1231,6 +1248,7 @@ impl DiagnosticKind {
             | DiagnosticKind::UnknownIncomingLinksLabel { .. }
             | DiagnosticKind::SparseIncomingLinksProperty { .. }
             | DiagnosticKind::IncomingLinksPropertyMissesHost { .. }
+            | DiagnosticKind::IncomingLinksParentWithoutReader { .. }
             | DiagnosticKind::UnknownIncomingLinksNoteLabel { .. }
             | DiagnosticKind::SparseIncomingLinksRowProperty { .. }
             | DiagnosticKind::SparseMediaProperty { .. }
@@ -1675,7 +1693,18 @@ mod tests {
                 class: c.clone(),
                 page: pg.clone(),
             },
-            DiagnosticKind::IncomingLinksPropertyMissesHost { property: p, class: c.clone(), host_class: c, page: pg },
+            DiagnosticKind::IncomingLinksPropertyMissesHost {
+                property: p,
+                class: c.clone(),
+                host_class: c.clone(),
+                page: pg.clone(),
+            },
+            DiagnosticKind::IncomingLinksParentWithoutReader {
+                route: pg,
+                source_class: c,
+                parent_class: "Book".to_owned(),
+                parent_route: "/books/:id".to_owned(),
+            },
         ] {
             assert_eq!(
                 kind.severity(),

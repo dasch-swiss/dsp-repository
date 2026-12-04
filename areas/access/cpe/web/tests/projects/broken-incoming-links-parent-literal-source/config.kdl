@@ -1,0 +1,23 @@
+// broken-incoming-links-parent-literal-source — the Book page's compound-viewer has the literal source
+// "b1", which is not the bound resource's reader. Fires IncomingLinksParentWithoutReader.
+site {
+    title "Parent literal source"
+    languages "de" "en"
+    chrome {
+        string "pages-depicting" {
+            de "Abgebildet auf"
+            en "Depicted on"
+        }
+    }
+}
+
+page id="woodcut" route="/woodcuts/:id" {
+    resource-detail id="$id" class="Woodcut" {
+        incoming-links label="pages-depicting" class="Page" "depicts"
+    }
+}
+
+page id="book" route="/books/:id" {
+    resource-detail id="$id" class="Book"
+    compound-viewer source="b1" layout="contents" index="rail"
+}

@@ -1,0 +1,22 @@
+// broken-incoming-links-parent-without-reader — fires IncomingLinksParentWithoutReader (Warning): the Page rows on the
+// woodcut page are Book members, and the Book page has no compound-viewer.
+site {
+    title "Parent without reader"
+    languages "de" "en"
+    chrome {
+        string "pages-depicting" {
+            de "Abgebildet auf"
+            en "Depicted on"
+        }
+    }
+}
+
+page id="woodcut" route="/woodcuts/:id" {
+    resource-detail id="$id" class="Woodcut" {
+        incoming-links label="pages-depicting" class="Page" "depicts"
+    }
+}
+
+page id="book" route="/books/:id" {
+    resource-detail id="$id" class="Book"
+}

@@ -1,0 +1,27 @@
+// broken-incoming-links-two-parents — p1 is a member of the Book b1 (no reader) and of the
+// Volume v1 (reader). The rows pick the lowest parent_id, b1, so the warning names Book only.
+site {
+    title "Two parents"
+    languages "de" "en"
+    chrome {
+        string "pages-depicting" {
+            de "Abgebildet auf"
+            en "Depicted on"
+        }
+    }
+}
+
+page id="woodcut" route="/woodcuts/:id" {
+    resource-detail id="$id" class="Woodcut" {
+        incoming-links label="pages-depicting" class="Page" "depicts"
+    }
+}
+
+page id="book" route="/books/:id" {
+    resource-detail id="$id" class="Book"
+}
+
+page id="volume" route="/volumes/:id" {
+    resource-detail id="$id" class="Volume"
+    compound-viewer source="$id" layout="contents" index="rail"
+}

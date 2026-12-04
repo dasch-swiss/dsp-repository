@@ -899,7 +899,8 @@ fn render_incoming_row(
 }
 
 /// The three-rung href of one incoming-links row — see
-/// [`render_incoming_links`].
+/// [`render_incoming_links`]. `cpe-core`'s boot check
+/// `IncomingLinksParentWithoutReader` assumes this rung order; change both.
 fn incoming_row_href(row: &IncomingLink, links: Option<&LinkResolver<'_>>) -> Option<String> {
     let links = links?;
     links

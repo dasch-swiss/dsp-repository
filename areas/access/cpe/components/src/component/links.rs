@@ -76,9 +76,10 @@ impl<'a> LinkResolver<'a> {
     /// Built from a FRESH query (`member_href_for` with no base query) —
     /// never the linking page's own, whose `lang=`/`img=` belong to a
     /// different page. **Assumes** the parent class's bound detail page also
-    /// hosts a `compound-viewer source="$id"`; nothing checks that pairing
-    /// (on a parent page with no reader, `?page=` is ignored and the link
-    /// lands on the plain record — wrong, not broken).
+    /// hosts a `compound-viewer source="$id"`: on a parent page with no reader,
+    /// `?page=` is ignored and the link lands on the plain record (wrong, not
+    /// broken). Activation checks that pairing for incoming-links rows only,
+    /// as the warning `IncomingLinksParentWithoutReader`.
     pub(crate) fn member_href(&self, parent_id: &str, parent_class: &str, member_id: &str) -> Option<String> {
         if member_id.is_empty() {
             return None;

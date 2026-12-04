@@ -51,6 +51,11 @@ pub trait ProjectFacts {
 
     fn compound_member_classes(&self, parent_id: Option<&str>) -> Result<Vec<String>, FactsError>;
 
+    /// The distinct classes of the compound parents that resources of
+    /// `member_class` belong to, sorted. A member with several parents counts
+    /// only the one the incoming-links rows link to: the lowest `parent_id`.
+    fn compound_parent_classes_of(&self, member_class: &str) -> Result<Vec<String>, FactsError>;
+
     fn property_exists_anywhere(&self, name: &str) -> Result<bool, FactsError>;
 
     fn properties_present_on_class(&self, class: &str) -> Result<HashSet<String>, FactsError>;

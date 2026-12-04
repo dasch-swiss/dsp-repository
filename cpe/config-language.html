@@ -1684,9 +1684,10 @@ own bound detail page: a link into that parent's reader at
 2026-09-29) — a <strong>fresh</strong> query (the linking
 page's own <code>lang=</code>/<code>img=</code>/etc. never leak into it), built by
 <code>links::member_href_for</code>, the same builder the reader's own
-rail/pager and page picker use. This rung's
-assumption — that the parent's detail page actually hosts a reader — is
-not itself validated (DEV-8085).</li>
+rail/pager and page picker use. This rung assumes that the parent's
+detail page hosts a <code>compound-viewer source="$id"</code>; where it does not,
+activation warns with <code>IncomingLinksParentWithoutReader</code> (see
+<em>Validation surface (boot-time)</em> below).</li>
 <li>Else a plain <code>span.incoming__name</code> — no link at all.</li>
 </ol>
 <p><strong>Validation:</strong> see the validation table below.</p>
@@ -2293,7 +2294,8 @@ from member count or from whether <code>media=</code> is set — see <code>CONTE
 "Layout" entry.</li>
 <li><code>index</code> — <code>"rail"</code> | <code>"collapsed"</code> | <code>"none"</code>. Same required/closed
 treatment as <code>layout</code>. <code>"rail"</code> is the sticky contents rail beside the
-reader; <code>"collapsed"</code> is a closed <code>details.cv-index</code> under the pager;
+reader (at 860px and below, a closed disclosure above it);
+<code>"collapsed"</code> is a closed <code>details.cv-index</code> under the pager;
 <code>"none"</code> shows no member list at all. See <code>CONTEXT.md</code>'s "Page index"
 entry.</li>
 <li>Both are declared independently of each other and of <code>media</code> — a
@@ -2769,6 +2771,17 @@ attribute in a <code>lower_*</code> fn now reports a present-but-wrong-typed val
 <code>media</code>/<code>picker</code>, <code>search-bar</code>'s <code>placeholder</code>/<code>scope</code>, <code>sort</code>'s
 <code>direction</code>) — previously these degraded silently to "absent", the way
 <code>get_bool_attr</code> never did for <code>grid=</code>. <em>(engine-hygiene-3 — implemented.)</em></li>
+<li>An <code>incoming-links</code> source class with no detail page of its own, whose
+resources are compound members, links its rows into the parent's detail
+page with <code>?page=&lt;member-id&gt;</code>. When that page has no <code>compound-viewer</code>
+whose <code>source</code> is the route's parameter (<code>$id</code> for <code>:id</code>; a literal
+<code>source</code> does not count), it produces <code>IncomingLinksParentWithoutReader</code>
+(<strong>warning</strong>, data-dependent, both arms — the link opens the parent's
+record, not the member). One warning per <code>incoming-links</code> and parent
+class; a member with several parents is checked against the lowest
+<code>parent_id</code>, the one the rows link to, and a parent class bound to no page
+is skipped. Every member of the class counts, whether or not it links to
+the page. <em>(DEV-8085 — implemented.)</em></li>
 <li><code>order-by</code> (Incunabula Slice 8 / G9) on a <code>resource-list</code>: an absent
 <code>key</code>/<code>property</code>/<code>label</code> is <code>MissingRequiredAttribute</code>, a wrong-typed one
 (or a <code>direction</code> outside <code>asc</code>/<code>desc</code>) <code>InvalidAttributeType</code>; a key
@@ -2989,8 +3002,12 @@ values are out of scope. If a project needs computed binding, it
 uses the custom-component escape hatch.</li>
 <li><strong>Per-page CSS</strong> — all CSS comes from the token-CSS system at
 <code>&lt;base&gt;/&lt;project-id&gt;/_static/cpe/*.css</code>. No <code>style="..."</code> inline declarations in config.
-Per-project theming uses the <code>theme {}</code> knob; a <code>style.css</code> override
-is possible but deferred (DEV-8086).</li>
+The <a href="#theme"><code>theme {}</code></a> block is the only way to theme a project.
+A per-project stylesheet (<code>style.css</code>) is not supported yet. It needs
+first a documented, stable public set of tokens and selectors (CPE's
+classes are internal today), delivery through the VRE bridge (which
+does not ship a project's <code>assets/</code>), cache headers, and a boot check.
+Tracked in DEV-8187.</li>
 <li><strong>Per-component layout primitives</strong> — CSS handles layout; the
 config language doesn't have a grid or flex vocabulary.</li>
 </ul>

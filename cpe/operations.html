@@ -276,8 +276,8 @@ Not yet in code: <code>media</code>'s
 port announces nothing (DEV-7938), and CPE re-activates every project instead of rebuilding the one named
 (DEV-7989).</li>
 <li><strong>Static files</strong>: CPE's stylesheets, scripts and logos are compiled into the binary and served at
-<code>/cpe/&lt;project id&gt;/_static/…</code>, and at <code>/cpe/_static/…</code> for the overview and CPE's not-found page; a
-project's own files at <code>/cpe/&lt;project id&gt;/_assets/…</code>. <code>cpe/cpe.js</code> is answered with
+<code>/cpe/&lt;project id&gt;/_static/…</code>, and at <code>/cpe/_static/…</code> for the overview, CPE's not-found page and the
+offline page of a failed project; a project's own files at <code>/cpe/&lt;project id&gt;/_assets/…</code>. <code>cpe/cpe.js</code> is answered with
 <code>Cache-Control: no-cache</code> and an <code>ETag</code> from its bytes, so a browser revalidates it on every page load
 (a <code>304</code> while it is unchanged) and never pairs a deployment's HTML with another deployment's script. The
 other static files carry no <code>Cache-Control</code> and no validator; the browser's heuristics decide.</li>
@@ -361,9 +361,9 @@ answer <code>503</code> for each.</p>
 <h2 id="start-up-and-what-cpe-answers-when-something-is-missing"><a class="header" href="#start-up-and-what-cpe-answers-when-something-is-missing">Start-up, and what CPE answers when something is missing</a></h2>
 <p>The port is bound first, and CPE's projects are loaded afterwards, in the background. Until they are, every
 path under <code>/cpe</code> answers <code>503</code> with <code>Retry-After: 30</code> and <code>Cache-Control: no-store</code>. That <code>503</code>, and the one
-a refused configuration answers, carries no <code>X-Robots-Tag</code>, since no project id is known yet. CPE's
-not-found, <code>404</code>, also carries <code>Cache-Control: no-store</code>, since the next re-activation may serve what it
-answers for. DPE and <code>/healthz</code> answer throughout. Nothing of CPE's stops the binary or delays its start.</p>
+a refused configuration answers, carries no <code>X-Robots-Tag</code>, since no project id is known yet. Every <code>404</code> of
+CPE, its not-found page and a missing page, fragment or file alike, also carries <code>Cache-Control: no-store</code>,
+since the next re-activation may serve what it answers for. DPE and <code>/healthz</code> answer throughout. Nothing of CPE's stops the binary or delays its start.</p>
 <div class="table-wrapper"><table><thead><tr><th>Situation</th><th>Under <code>/cpe</code></th><th>Logged</th><th>DPE</th></tr></thead><tbody>
 <tr><td>Projects are still loading</td><td><code>503</code>, every path</td><td><code>CPE is mounted and activates in the background</code> (info)</td><td>serves</td></tr>
 <tr><td>A project is loaded</td><td>its pages, and its entry in the overview, unless it is a Hidden project</td><td><code>project loaded</code>, then <code>CPE's projects are loaded</code> with the counts (info)</td><td>serves</td></tr>

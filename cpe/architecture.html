@@ -331,7 +331,7 @@ with one status:</p>
 <div class="table-wrapper"><table><thead><tr><th>Status</th><th>When</th><th>Its paths answer</th><th>On the overview</th></tr></thead><tbody>
 <tr><td><code>Loaded</code></td><td>It loads</td><td>its pages</td><td>yes, unless it is a Hidden project</td></tr>
 <tr><td><code>Unknown</code></td><td><code>sync</code> holds no Ready token for it while its location is there: it is not released on this deployment</td><td>CPE's not-found, 404 with <code>Cache-Control: no-store</code>, as a path that names no project</td><td>no</td></tr>
-<tr><td><code>Failed</code> (an Unavailable project)</td><td>Anything else goes wrong: a port, a file, the build, validation, a panic</td><td>503 with <code>Retry-After</code> and <code>Cache-Control: no-store</code></td><td>no</td></tr>
+<tr><td><code>Failed</code> (an Unavailable project)</td><td>Anything else goes wrong: a port, a file, the build, validation, a panic</td><td>503 with <code>Retry-After</code> and <code>Cache-Control: no-store</code>, and the offline page in CPE's bare chrome</td><td>no</td></tr>
 </tbody></table>
 </div>
 <p>A project fails alone: the others are served, and DPE is never stopped or delayed. A re-activation loads every
@@ -355,7 +355,8 @@ translated to axum's syntax (<code>axum_route</code>);</li>
 <code>cpe-components</code> (<code>FACET_FRAGMENT_SEGMENT</code>, <code>SORT_FRAGMENT_SEGMENT</code>, <code>SEARCH_FRAGMENT_SEGMENT</code>,
 <code>COMPOUND_FRAGMENT_SEGMENT</code>); the <code>_</code> namespace is the engine's, and a page whose route's first segment starts
 with <code>_</code> is refused (<code>ReservedRoute</code>);</li>
-<li>a <strong>fallback</strong>: the project's not-found page under a loaded project, 503 under a failed one, CPE's own
+<li>a <strong>fallback</strong>: the project's not-found page under a loaded project, the offline page (503, in CPE's bare
+chrome and a built-in language, naming neither the project nor the cause) under a failed one, CPE's own
 not-found page otherwise. It never redirects and never writes the request path into the answer.</li>
 </ul>
 <p>A page request is answered in three steps. The handler reads the language and appearance preferences from the
@@ -363,7 +364,10 @@ query and cookies (<code>request.rs</code>); <code>Project::page_data</code> rea
 the store's lock, on the request's thread; and <code>page::render_page</code> renders the document from <code>cpe-components</code>'
 functions. Every URL in it is built by <code>cpe_core::url</code> from the base. Each response carries the route's template
 as <code>MatchedRoute</code> in its extensions, from which <code>access-server</code> names the request's span, and a Hidden project's
-responses carry <code>X-Robots-Tag</code> (<code>request::robots_for_hidden_projects</code>).</p>
+responses carry <code>X-Robots-Tag</code> (<code>request::robots_for_hidden_projects</code>). Every 404 of the activated router, from
+the fallback, a page, a fragment endpoint or a file route, carries <code>Cache-Control: no-store</code> unless it sets its
+own: one layer over the whole router adds it (<code>request::no_store_on_not_found</code>), so a cache does not keep a 404
+that the next activation may answer.</p>
 <h2 id="decisions"><a class="header" href="#decisions">Decisions</a></h2>
 <p>CPE's decisions in this repository are root ADRs: ADR-0007 (CPE joins the Access Area, its crates, the seam,
 "a project fails alone"), ADR-0008 (the derived read model), ADR-0012 (the two input channels and their ports) and

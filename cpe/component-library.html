@@ -298,8 +298,12 @@ the window narrows.</li>
 </ul>
 <p>The contents rail of the book reader (<code>.cv-toc</code> in <code>record.css</code>) is a grid of <code>minmax(12rem, 16rem) minmax(0, 1fr)</code>:
 <code>minmax(0, …)</code> lets the reader shrink below its widest content, so the page never scrolls sideways. At 860px and below
-it is one column, with the rail first in the markup and shown under the reader. When a rail follows a narrative intro, the
-intro starts at the frame's edge with the rail (<code>editorial.css</code>). <code>rail-layout.spec.ts</code> measures both at eight widths.</p>
+it is one column: above the reader, a closed disclosure (<code>details.cv-toc__disclosure</code>, holding only its summary) names
+the part count and the current entry, and the list, the disclosure's next sibling, is hidden until the summary opens it.
+The list sits outside the <code>details</code> so that the rail above 860px needs no <code>::details-content</code> support and looks the
+same in every engine. A chapter turn renders the disclosure closed again. When a rail follows a narrative intro, the
+intro starts at the frame's edge with the rail (<code>editorial.css</code>). <code>rail-layout.spec.ts</code> measures both, and where the
+list sits, at eight widths.</p>
 <h2 id="the-seam-to-mosaic"><a class="header" href="#the-seam-to-mosaic">The Seam to Mosaic</a></h2>
 <p>Mosaic (<code>mosaic-tiles</code>) is the design system DPE and the editor use. CPE does not use it: its editorial register is
 its own (ADR-0007). No CPE crate depends on a Mosaic crate, and no <code>modules/mosaic/</code> target grants a CPE package, so
@@ -315,17 +319,27 @@ interactions. The rule for JavaScript in the Rust code:</p>
 <li><strong>A long one goes to <code>public/cpe.js</code></strong>, CPE's own script, as a function on <code>window.cpe</code>. A function there sees
 neither DataStar's signals nor its actions: it takes <code>el</code> or <code>evt</code>, and the ids it needs, and returns values; the
 attribute keeps the signal writes and the action. Today it holds the annotation arrival (<code>cpe.arrival</code>), the page
-picker (<code>cpe.pickerToggle</code>, <code>cpe.pickerTarget</code>) and the reader's arrow keys (<code>cpe.pageKey</code>). Its header lists the
+picker (<code>cpe.pickerToggle</code>, <code>cpe.pickerTarget</code>) and the reader's arrow keys (<code>cpe.pageKey</code>), which turn the page in
+the <code>pages</code> layout and the chapter in the <code>contents</code> layout while focus is in the reader, by clicking its
+<code>a[rel=prev]</code> or <code>a[rel=next]</code>; the <code>contents</code> chapter head repeats the steps in a compact <code>.pg--head</code> without
+<code>rel</code>, so each article keeps one of each. The pagers' step links carry <code>aria-keyshortcuts</code>, and a keycap beside each arrow
+(<code>.pg__key</code>, <code>aria-hidden</code>) shows only while the reader holds focus, on a fine pointer, and not while the image
+viewer or the page picker holds it, which keep the arrows. The viewer's error state
+uses three: <code>cpe.viewerErrorStatus</code> reads the HTTP status, a number or <code>0</code>, from the image viewer's <code>viewer-error</code>
+event; <code>cpe.viewerFailedStatus</code> reads it, at hydration, from the marks the image viewer leaves on its element when
+it failed before DataStar listened (<code>-1</code> when it has not failed); and <code>cpe.viewerRetry</code>, Try again on the stage
+message, moves focus to the canvas and reopens the image. Its header lists the
 classes and attributes it reads, which the Rust markup writes; <code>cpe_js_header_selectors_occur_in_a_reader_page</code> in
 <code>cpe-web</code> holds the list to a rendered reader page. <code>document_head</code> loads it with <code>defer</code> before
 DataStar's module script, so <code>window.cpe</code> exists when a <code>data-init</code> runs. Biome lints it (<code>just lint-e2e</code>).</li>
 <li><strong>The listed exceptions stay inline</strong>, short behaviour DataStar cannot express: the clipboard copy
 (<code>breadcrumb.rs</code>, <code>data_links.rs</code>), Escape, outside-click and focus-out on disclosures (<code>dom.rs</code>), clearing the
-search field (<code>search_bar.rs</code>, <code>facet_panel.rs</code>), the header menu and the crop-error marks (<code>web/src/page.rs</code>,
-<code>dom.rs</code>, <code>showcase.rs</code>), and the order control (<code>resource_list.rs</code>).</li>
+search field (<code>search_bar.rs</code>, <code>facet_panel.rs</code>), the header menu, the crop-error marks and the record viewer's
+thumbnail-error marks (<code>web/src/page.rs</code>, <code>dom.rs</code>, <code>showcase.rs</code>, <code>media.rs</code>), and the order control
+(<code>resource_list.rs</code>).</li>
 </ul>
-<p>Two places do not follow the rule yet: the viewer controls in <code>media.rs</code> call into the image viewer from their
-attributes, and <code>cpe-server</code>'s <code>router.rs</code> sends an <code>ExecuteScript</code> with the compound viewer's fragment, which waits
+<p>Two places do not follow the rule yet: the viewer's bar and rail controls in <code>media.rs</code> call into the image viewer
+from their attributes (its error state goes through <code>cpe.js</code>, above), and <code>cpe-server</code>'s <code>router.rs</code> sends an <code>ExecuteScript</code> with the compound viewer's fragment, which waits
 for #582.</p>
 <p>Rendered Markdown, and nothing else, reaches the markup through <code>PreEscaped</code>. The number of call sites per file is pinned by
 <code>pre_escaped_call_sites_match_the_pinned_table</code> in <code>components/src/lib.rs</code>, so a new one is a reviewed change to

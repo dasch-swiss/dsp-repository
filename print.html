@@ -5309,7 +5309,7 @@ with one status:</p>
 <div class="table-wrapper"><table><thead><tr><th>Status</th><th>When</th><th>Its paths answer</th><th>On the overview</th></tr></thead><tbody>
 <tr><td><code>Loaded</code></td><td>It loads</td><td>its pages</td><td>yes, unless it is a Hidden project</td></tr>
 <tr><td><code>Unknown</code></td><td><code>sync</code> holds no Ready token for it while its location is there: it is not released on this deployment</td><td>CPE's not-found, 404 with <code>Cache-Control: no-store</code>, as a path that names no project</td><td>no</td></tr>
-<tr><td><code>Failed</code> (an Unavailable project)</td><td>Anything else goes wrong: a port, a file, the build, validation, a panic</td><td>503 with <code>Retry-After</code> and <code>Cache-Control: no-store</code></td><td>no</td></tr>
+<tr><td><code>Failed</code> (an Unavailable project)</td><td>Anything else goes wrong: a port, a file, the build, validation, a panic</td><td>503 with <code>Retry-After</code> and <code>Cache-Control: no-store</code>, and the offline page in CPE's bare chrome</td><td>no</td></tr>
 </tbody></table>
 </div>
 <p>A project fails alone: the others are served, and DPE is never stopped or delayed. A re-activation loads every
@@ -5333,7 +5333,8 @@ translated to axum's syntax (<code>axum_route</code>);</li>
 <code>cpe-components</code> (<code>FACET_FRAGMENT_SEGMENT</code>, <code>SORT_FRAGMENT_SEGMENT</code>, <code>SEARCH_FRAGMENT_SEGMENT</code>,
 <code>COMPOUND_FRAGMENT_SEGMENT</code>); the <code>_</code> namespace is the engine's, and a page whose route's first segment starts
 with <code>_</code> is refused (<code>ReservedRoute</code>);</li>
-<li>a <strong>fallback</strong>: the project's not-found page under a loaded project, 503 under a failed one, CPE's own
+<li>a <strong>fallback</strong>: the project's not-found page under a loaded project, the offline page (503, in CPE's bare
+chrome and a built-in language, naming neither the project nor the cause) under a failed one, CPE's own
 not-found page otherwise. It never redirects and never writes the request path into the answer.</li>
 </ul>
 <p>A page request is answered in three steps. The handler reads the language and appearance preferences from the
@@ -5341,7 +5342,10 @@ query and cookies (<code>request.rs</code>); <code>Project::page_data</code> rea
 the store's lock, on the request's thread; and <code>page::render_page</code> renders the document from <code>cpe-components</code>'
 functions. Every URL in it is built by <code>cpe_core::url</code> from the base. Each response carries the route's template
 as <code>MatchedRoute</code> in its extensions, from which <code>access-server</code> names the request's span, and a Hidden project's
-responses carry <code>X-Robots-Tag</code> (<code>request::robots_for_hidden_projects</code>).</p>
+responses carry <code>X-Robots-Tag</code> (<code>request::robots_for_hidden_projects</code>). Every 404 of the activated router, from
+the fallback, a page, a fragment endpoint or a file route, carries <code>Cache-Control: no-store</code> unless it sets its
+own: one layer over the whole router adds it (<code>request::no_store_on_not_found</code>), so a cache does not keep a 404
+that the next activation may answer.</p>
 <h2 id="decisions"><a class="header" href="#decisions">Decisions</a></h2>
 <p>CPE's decisions in this repository are root ADRs: ADR-0007 (CPE joins the Access Area, its crates, the seam,
 "a project fails alone"), ADR-0008 (the derived read model), ADR-0012 (the two input channels and their ports) and
@@ -6857,9 +6861,10 @@ own bound detail page: a link into that parent's reader at
 2026-09-29) — a <strong>fresh</strong> query (the linking
 page's own <code>lang=</code>/<code>img=</code>/etc. never leak into it), built by
 <code>links::member_href_for</code>, the same builder the reader's own
-rail/pager and page picker use. This rung's
-assumption — that the parent's detail page actually hosts a reader — is
-not itself validated (DEV-8085).</li>
+rail/pager and page picker use. This rung assumes that the parent's
+detail page hosts a <code>compound-viewer source="$id"</code>; where it does not,
+activation warns with <code>IncomingLinksParentWithoutReader</code> (see
+<em>Validation surface (boot-time)</em> below).</li>
 <li>Else a plain <code>span.incoming__name</code> — no link at all.</li>
 </ol>
 <p><strong>Validation:</strong> see the validation table below.</p>
@@ -7466,7 +7471,8 @@ from member count or from whether <code>media=</code> is set — see <code>CONTE
 "Layout" entry.</li>
 <li><code>index</code> — <code>"rail"</code> | <code>"collapsed"</code> | <code>"none"</code>. Same required/closed
 treatment as <code>layout</code>. <code>"rail"</code> is the sticky contents rail beside the
-reader; <code>"collapsed"</code> is a closed <code>details.cv-index</code> under the pager;
+reader (at 860px and below, a closed disclosure above it);
+<code>"collapsed"</code> is a closed <code>details.cv-index</code> under the pager;
 <code>"none"</code> shows no member list at all. See <code>CONTEXT.md</code>'s "Page index"
 entry.</li>
 <li>Both are declared independently of each other and of <code>media</code> — a
@@ -7942,6 +7948,17 @@ attribute in a <code>lower_*</code> fn now reports a present-but-wrong-typed val
 <code>media</code>/<code>picker</code>, <code>search-bar</code>'s <code>placeholder</code>/<code>scope</code>, <code>sort</code>'s
 <code>direction</code>) — previously these degraded silently to "absent", the way
 <code>get_bool_attr</code> never did for <code>grid=</code>. <em>(engine-hygiene-3 — implemented.)</em></li>
+<li>An <code>incoming-links</code> source class with no detail page of its own, whose
+resources are compound members, links its rows into the parent's detail
+page with <code>?page=&lt;member-id&gt;</code>. When that page has no <code>compound-viewer</code>
+whose <code>source</code> is the route's parameter (<code>$id</code> for <code>:id</code>; a literal
+<code>source</code> does not count), it produces <code>IncomingLinksParentWithoutReader</code>
+(<strong>warning</strong>, data-dependent, both arms — the link opens the parent's
+record, not the member). One warning per <code>incoming-links</code> and parent
+class; a member with several parents is checked against the lowest
+<code>parent_id</code>, the one the rows link to, and a parent class bound to no page
+is skipped. Every member of the class counts, whether or not it links to
+the page. <em>(DEV-8085 — implemented.)</em></li>
 <li><code>order-by</code> (Incunabula Slice 8 / G9) on a <code>resource-list</code>: an absent
 <code>key</code>/<code>property</code>/<code>label</code> is <code>MissingRequiredAttribute</code>, a wrong-typed one
 (or a <code>direction</code> outside <code>asc</code>/<code>desc</code>) <code>InvalidAttributeType</code>; a key
@@ -8162,8 +8179,12 @@ values are out of scope. If a project needs computed binding, it
 uses the custom-component escape hatch.</li>
 <li><strong>Per-page CSS</strong> — all CSS comes from the token-CSS system at
 <code>&lt;base&gt;/&lt;project-id&gt;/_static/cpe/*.css</code>. No <code>style="..."</code> inline declarations in config.
-Per-project theming uses the <code>theme {}</code> knob; a <code>style.css</code> override
-is possible but deferred (DEV-8086).</li>
+The <a href="cpe/config-language.html#theme"><code>theme {}</code></a> block is the only way to theme a project.
+A per-project stylesheet (<code>style.css</code>) is not supported yet. It needs
+first a documented, stable public set of tokens and selectors (CPE's
+classes are internal today), delivery through the VRE bridge (which
+does not ship a project's <code>assets/</code>), cache headers, and a boot check.
+Tracked in DEV-8187.</li>
 <li><strong>Per-component layout primitives</strong> — CSS handles layout; the
 config language doesn't have a grid or flex vocabulary.</li>
 </ul>
@@ -8290,8 +8311,12 @@ the window narrows.</li>
 </ul>
 <p>The contents rail of the book reader (<code>.cv-toc</code> in <code>record.css</code>) is a grid of <code>minmax(12rem, 16rem) minmax(0, 1fr)</code>:
 <code>minmax(0, …)</code> lets the reader shrink below its widest content, so the page never scrolls sideways. At 860px and below
-it is one column, with the rail first in the markup and shown under the reader. When a rail follows a narrative intro, the
-intro starts at the frame's edge with the rail (<code>editorial.css</code>). <code>rail-layout.spec.ts</code> measures both at eight widths.</p>
+it is one column: above the reader, a closed disclosure (<code>details.cv-toc__disclosure</code>, holding only its summary) names
+the part count and the current entry, and the list, the disclosure's next sibling, is hidden until the summary opens it.
+The list sits outside the <code>details</code> so that the rail above 860px needs no <code>::details-content</code> support and looks the
+same in every engine. A chapter turn renders the disclosure closed again. When a rail follows a narrative intro, the
+intro starts at the frame's edge with the rail (<code>editorial.css</code>). <code>rail-layout.spec.ts</code> measures both, and where the
+list sits, at eight widths.</p>
 <h2 id="the-seam-to-mosaic"><a class="header" href="#the-seam-to-mosaic">The Seam to Mosaic</a></h2>
 <p>Mosaic (<code>mosaic-tiles</code>) is the design system DPE and the editor use. CPE does not use it: its editorial register is
 its own (ADR-0007). No CPE crate depends on a Mosaic crate, and no <code>modules/mosaic/</code> target grants a CPE package, so
@@ -8307,17 +8332,27 @@ interactions. The rule for JavaScript in the Rust code:</p>
 <li><strong>A long one goes to <code>public/cpe.js</code></strong>, CPE's own script, as a function on <code>window.cpe</code>. A function there sees
 neither DataStar's signals nor its actions: it takes <code>el</code> or <code>evt</code>, and the ids it needs, and returns values; the
 attribute keeps the signal writes and the action. Today it holds the annotation arrival (<code>cpe.arrival</code>), the page
-picker (<code>cpe.pickerToggle</code>, <code>cpe.pickerTarget</code>) and the reader's arrow keys (<code>cpe.pageKey</code>). Its header lists the
+picker (<code>cpe.pickerToggle</code>, <code>cpe.pickerTarget</code>) and the reader's arrow keys (<code>cpe.pageKey</code>), which turn the page in
+the <code>pages</code> layout and the chapter in the <code>contents</code> layout while focus is in the reader, by clicking its
+<code>a[rel=prev]</code> or <code>a[rel=next]</code>; the <code>contents</code> chapter head repeats the steps in a compact <code>.pg--head</code> without
+<code>rel</code>, so each article keeps one of each. The pagers' step links carry <code>aria-keyshortcuts</code>, and a keycap beside each arrow
+(<code>.pg__key</code>, <code>aria-hidden</code>) shows only while the reader holds focus, on a fine pointer, and not while the image
+viewer or the page picker holds it, which keep the arrows. The viewer's error state
+uses three: <code>cpe.viewerErrorStatus</code> reads the HTTP status, a number or <code>0</code>, from the image viewer's <code>viewer-error</code>
+event; <code>cpe.viewerFailedStatus</code> reads it, at hydration, from the marks the image viewer leaves on its element when
+it failed before DataStar listened (<code>-1</code> when it has not failed); and <code>cpe.viewerRetry</code>, Try again on the stage
+message, moves focus to the canvas and reopens the image. Its header lists the
 classes and attributes it reads, which the Rust markup writes; <code>cpe_js_header_selectors_occur_in_a_reader_page</code> in
 <code>cpe-web</code> holds the list to a rendered reader page. <code>document_head</code> loads it with <code>defer</code> before
 DataStar's module script, so <code>window.cpe</code> exists when a <code>data-init</code> runs. Biome lints it (<code>just lint-e2e</code>).</li>
 <li><strong>The listed exceptions stay inline</strong>, short behaviour DataStar cannot express: the clipboard copy
 (<code>breadcrumb.rs</code>, <code>data_links.rs</code>), Escape, outside-click and focus-out on disclosures (<code>dom.rs</code>), clearing the
-search field (<code>search_bar.rs</code>, <code>facet_panel.rs</code>), the header menu and the crop-error marks (<code>web/src/page.rs</code>,
-<code>dom.rs</code>, <code>showcase.rs</code>), and the order control (<code>resource_list.rs</code>).</li>
+search field (<code>search_bar.rs</code>, <code>facet_panel.rs</code>), the header menu, the crop-error marks and the record viewer's
+thumbnail-error marks (<code>web/src/page.rs</code>, <code>dom.rs</code>, <code>showcase.rs</code>, <code>media.rs</code>), and the order control
+(<code>resource_list.rs</code>).</li>
 </ul>
-<p>Two places do not follow the rule yet: the viewer controls in <code>media.rs</code> call into the image viewer from their
-attributes, and <code>cpe-server</code>'s <code>router.rs</code> sends an <code>ExecuteScript</code> with the compound viewer's fragment, which waits
+<p>Two places do not follow the rule yet: the viewer's bar and rail controls in <code>media.rs</code> call into the image viewer
+from their attributes (its error state goes through <code>cpe.js</code>, above), and <code>cpe-server</code>'s <code>router.rs</code> sends an <code>ExecuteScript</code> with the compound viewer's fragment, which waits
 for #582.</p>
 <p>Rendered Markdown, and nothing else, reaches the markup through <code>PreEscaped</code>. The number of call sites per file is pinned by
 <code>pre_escaped_call_sites_match_the_pinned_table</code> in <code>components/src/lib.rs</code>, so a new one is a reviewed change to
@@ -8423,8 +8458,8 @@ Not yet in code: <code>media</code>'s
 port announces nothing (DEV-7938), and CPE re-activates every project instead of rebuilding the one named
 (DEV-7989).</li>
 <li><strong>Static files</strong>: CPE's stylesheets, scripts and logos are compiled into the binary and served at
-<code>/cpe/&lt;project id&gt;/_static/…</code>, and at <code>/cpe/_static/…</code> for the overview and CPE's not-found page; a
-project's own files at <code>/cpe/&lt;project id&gt;/_assets/…</code>. <code>cpe/cpe.js</code> is answered with
+<code>/cpe/&lt;project id&gt;/_static/…</code>, and at <code>/cpe/_static/…</code> for the overview, CPE's not-found page and the
+offline page of a failed project; a project's own files at <code>/cpe/&lt;project id&gt;/_assets/…</code>. <code>cpe/cpe.js</code> is answered with
 <code>Cache-Control: no-cache</code> and an <code>ETag</code> from its bytes, so a browser revalidates it on every page load
 (a <code>304</code> while it is unchanged) and never pairs a deployment's HTML with another deployment's script. The
 other static files carry no <code>Cache-Control</code> and no validator; the browser's heuristics decide.</li>
@@ -8508,9 +8543,9 @@ answer <code>503</code> for each.</p>
 <h2 id="start-up-and-what-cpe-answers-when-something-is-missing"><a class="header" href="#start-up-and-what-cpe-answers-when-something-is-missing">Start-up, and what CPE answers when something is missing</a></h2>
 <p>The port is bound first, and CPE's projects are loaded afterwards, in the background. Until they are, every
 path under <code>/cpe</code> answers <code>503</code> with <code>Retry-After: 30</code> and <code>Cache-Control: no-store</code>. That <code>503</code>, and the one
-a refused configuration answers, carries no <code>X-Robots-Tag</code>, since no project id is known yet. CPE's
-not-found, <code>404</code>, also carries <code>Cache-Control: no-store</code>, since the next re-activation may serve what it
-answers for. DPE and <code>/healthz</code> answer throughout. Nothing of CPE's stops the binary or delays its start.</p>
+a refused configuration answers, carries no <code>X-Robots-Tag</code>, since no project id is known yet. Every <code>404</code> of
+CPE, its not-found page and a missing page, fragment or file alike, also carries <code>Cache-Control: no-store</code>,
+since the next re-activation may serve what it answers for. DPE and <code>/healthz</code> answer throughout. Nothing of CPE's stops the binary or delays its start.</p>
 <div class="table-wrapper"><table><thead><tr><th>Situation</th><th>Under <code>/cpe</code></th><th>Logged</th><th>DPE</th></tr></thead><tbody>
 <tr><td>Projects are still loading</td><td><code>503</code>, every path</td><td><code>CPE is mounted and activates in the background</code> (info)</td><td>serves</td></tr>
 <tr><td>A project is loaded</td><td>its pages, and its entry in the overview, unless it is a Hidden project</td><td><code>project loaded</code>, then <code>CPE's projects are loaded</code> with the counts (info)</td><td>serves</td></tr>
@@ -16947,13 +16982,19 @@ bridge inactive with the variable named, and never stops <code>deposit-server</c
 </tbody></table>
 </div>
 <p>The time limits and the caps must be greater than 0.</p>
-<p><strong>The caps bound memory as well as disk.</strong> The lift reads a project's unpacked RDF into an in-memory store and
-holds about 5 to 6 times the unpacked size in memory at its peak, inside <code>deposit-server</code>'s process, or inside the
-operator's refresh, a second process in the same container whose memory adds to the server's. The defaults are
-provisional. To raise them, set <code>EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES</code> (and <code>EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES</code>
-with it) in the deployment's environment, and only together with the container's memory limit (6 times the
-unpacked cap, plus what the server needs) and with room in <code>WORK_DIR</code> for the zip and its extracted entries at
-once. A project over a cap fails with reason <code>dump</code>; the <code>refresh ended</code> line's <code>dump_bytes</code> shows how close each
+<p><strong>The caps bound memory as well as disk.</strong> The lift reads a project's unpacked RDF into memory. Measured on
+macOS over 12 projects, its peak is 1.3 to 2.1 times the unpacked size, and only projects under 100 MB go above
+about 1.75 times. On Linux with the glibc allocator it is assumed to be up to about 2 times; this is not measured.
+The lift runs inside <code>deposit-server</code>'s process, or inside the operator's refresh, a second process in the same
+container. A lock covers all refreshes, so only one lift runs at a time: the nightly run refreshes its projects one
+after another, and the operator's refresh exits with <code>75</code> while the lock is held.</p>
+<p>The bridge shares its process with the rest of <code>deposit-server</code>, so a lift that runs out of memory gets the whole
+server killed by the kernel. A container memory limit does not isolate the bridge, since it would kill the same
+process: the protection is <code>EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES</code>. Size it so that the cap times about 2, plus
+about 1 GiB for the rest of the host, fits in the memory the host has free at rest. Size
+<code>EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES</code> for dumps that zip to roughly 4 to 6 percent of their unpacked size, with margin.</p>
+<p>The defaults are provisional. To raise the caps, set both variables in the deployment's environment, with room in
+<code>WORK_DIR</code> for the zip and its extracted entries at once. A project over a cap fails with reason <code>dump</code>; the <code>refresh ended</code> line's <code>dump_bytes</code> shows how close each
 project is to <code>EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES</code>, and its <code>unpacked_bytes</code> how close it is to
 <code>EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES</code> (both on the dashboard below). A dump over the unpacked cap fails before anything is extracted when its
 entries declare their sizes, and its error line names the declared total.</p>

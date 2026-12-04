@@ -1335,7 +1335,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   the `remodel {}` block of the project's KDL into the store's rows, with the project's hook where the block
   declares one, and renders them as that SQL text. `cpe-web` is the page assembly: `Project`, a project loaded
   from its KDL, its store's SQL text and its narrative, and the functions that render a page, the compound
-  viewer's fragment, the overview of the projects and the not-found pages from `cpe-components`' parts; it
+  viewer's fragment, the overview of the projects, the not-found pages and the offline page of a failed project
+  from `cpe-components`' parts; it
   holds no routes. `public/` holds
   the files every CPE page refers to (two logos, the fingerprint, Datastar, and `cpe.js`, CPE's own script for
   the longer logic its DataStar attributes call). `cpe-server` is the host crate, a
@@ -1343,7 +1344,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   root, which is the base with and without a trailing slash, is the overview of the loaded projects that are not hidden (ADR-0007). Activation
   loads every project folder that holds a `SHORTCODE`, from the files the bytes port serves for that
   shortcode and a store built from the archive projection port's snapshot, and a project that fails to
-  activate answers 503 on its own prefix, and one with no Ready token 404, while the others are served (ADR-0007); the crate also serves the stylesheets and `public/` from a
+  activate answers 503 on its own prefix with the offline page in CPE's bare chrome, and one with no Ready token 404,
+  while the others are served (ADR-0007); before activation every path answers a plain 503 page that loads no file.
+  One response layer over the activated router gives every 404 `Cache-Control: no-store`. The crate also serves the stylesheets and `public/` from a
   compiled-in table, `cpe.js` with `Cache-Control: no-cache` and an `ETag`. A project's folder under `projects/` holds its `SHORTCODE` and the documents describing its
   data, and no code; until `media` serves assets at request time, it also holds its `assets/`. A
   hook is a module of the builder and a `HOOKS` row, a project component a `PROJECT_RENDERERS` row (ADR-0007).
@@ -1554,7 +1557,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   the project's developers (**review**); the process reads it at activation and never writes it. Its
   configuration, narrative and curation are `media`'s (areas/access/media). `cpe-ports`, `cpe-core`,
   `cpe-components`, `cpe-image-viewer` and `cpe-store-build` hold none; `cpe-web`'s `Project` holds a project's store in memory, and `cpe-server` keeps the loaded projects until the next activation replaces them.
-- **Fingerprint:** `51315f81fc50`
+- **Fingerprint:** `ee9405bd667a`
 
 ### areas/access/datei
 

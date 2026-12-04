@@ -254,6 +254,8 @@ fn load_all(
         &base,
         &hidden_ids,
     )
+    // Innermost, so that every route and the fallback answer through it.
+    .layer(axum::middleware::map_response(request::no_store_on_not_found))
     .layer(axum::middleware::from_fn_with_state(
         Arc::clone(&hidden_ids),
         request::robots_for_hidden_projects,
@@ -1029,15 +1031,54 @@ pub(crate) mod tests {
         }
     }
 
-    /// Catches a 404 a cache may keep: a project that is unknown now may be served after the next
-    /// re-activation, and a served project's path may name a page then.
+    /// CPE serving `things` (0001), whose home page holds a list without an id.
+    fn served_with_an_unnamed_list() -> (tempfile::TempDir, Cpe) {
+        let root = projects(&[("things", "0001")]);
+        let cpe = Cpe::new(&config_for(root.path()));
+        cpe.activate(
+            &FakeArchiveProjection::default().with_project(snapshot("0001", "Brass lamp")),
+            &configs(&[("0001", &things_with_home("0001", "    resource-list class=\"Thing\""))]),
+        );
+        (root, cpe)
+    }
+
+    /// Catches a 404 a cache may keep: a served project's path may name a page after the next
+    /// re-activation. One per kind of 404 site, so that a layer dropped, or moved inside one
+    /// route's router, fails here.
     #[tokio::test]
     async fn a_served_projects_404_is_not_stored_either() {
-        let (_root, cpe) = served_unknown_and_failed(&[]);
+        let (_root, cpe) = served_with_an_unnamed_list();
 
-        let (status, headers, _) = get(&cpe, "/things/no-such-page").await;
-        assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+        for uri in [
+            "/things/no-such-page",
+            "/things/things/no-such-thing",
+            "/things/_sort",
+            "/things/_assets/assets/no-such-file.webp",
+            "/_static/cpe/no-such-file.css",
+            "/things/_static/cpe/no-such-file.css",
+            "/_static/image-viewer/no-such-file.js",
+        ] {
+            let (status, headers, body) = get(&cpe, uri).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{uri}: {body}");
+            assert_eq!(headers[header::CACHE_CONTROL], "no-store", "{uri}");
+        }
+    }
+
+    /// Catches a layer that touches more than a 404: a served file keeps its own caching.
+    #[tokio::test]
+    async fn a_served_projects_files_keep_their_own_cache_headers() {
+        let (_root, cpe) = served_with_an_unnamed_list();
+
+        let (status, headers, _) = get(&cpe, "/_static/cpe/cpe.js").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CACHE_CONTROL], "no-cache");
+        assert!(headers.contains_key(header::ETAG));
+        for uri in ["/_static/cpe/shell.css", "/things/_static/cpe/shell.css"] {
+            let (status, headers, _) = get(&cpe, uri).await;
+            assert_eq!(status, StatusCode::OK, "{uri}");
+            assert!(!headers.contains_key(header::CACHE_CONTROL), "{uri}");
+            assert!(!headers.contains_key(header::ETAG), "{uri}");
+        }
     }
 
     /// Catches a failed project answered with the plain pre-activation page, and an offline page

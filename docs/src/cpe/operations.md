@@ -136,9 +136,9 @@ answer `503` for each.
 
 The port is bound first, and CPE's projects are loaded afterwards, in the background. Until they are, every
 path under `/cpe` answers `503` with `Retry-After: 30` and `Cache-Control: no-store`. That `503`, and the one
-a refused configuration answers, carries no `X-Robots-Tag`, since no project id is known yet. CPE's
-not-found, `404`, also carries `Cache-Control: no-store`, since the next re-activation may serve what it
-answers for. DPE and `/healthz` answer throughout. Nothing of CPE's stops the binary or delays its start.
+a refused configuration answers, carries no `X-Robots-Tag`, since no project id is known yet. Every `404` of
+CPE, its not-found page and a missing page, fragment or file alike, also carries `Cache-Control: no-store`,
+since the next re-activation may serve what it answers for. DPE and `/healthz` answer throughout. Nothing of CPE's stops the binary or delays its start.
 
 | Situation | Under `/cpe` | Logged | DPE |
 |-----------|--------------|--------|-----|

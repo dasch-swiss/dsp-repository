@@ -162,6 +162,20 @@ to open. A host can react with DataStar, e.g.
 `data-on:viewer-error="@post('/…')"`. Keep the contract narrow: attributes in,
 events out. Do not wire OpenSeadragon state into DataStar signals.
 
+- `viewer-error`'s `detail` is `{ message, status }`: `message` is the failure's
+  text, `status` the HTTP status as a number when the message names one, and
+  absent otherwise (a blocked or aborted request has none). Only a failed open
+  raises it: a single tile that fails to load leaves a blank area and raises
+  nothing.
+- While failed, the element carries the attribute `data-iv-error`, and
+  `data-iv-error-status` when the status is known. A host whose listener was
+  bound after the event fired reads the state from them. Neither is an observed
+  attribute; both are removed by the next successful open and by a rebuild.
+- `viewer-opened` (bubbling, no `detail`) fires on every successful open, a
+  sequence page turn included: the signal that an error state is over.
+- The element's own error message is the `error` part (`role="alert"`); a host
+  that renders its own can hide it with `image-viewer::part(error) { display: none }`.
+
 ## Public JS control surface (host-rendered chrome)
 
 This section is for a host that renders its **own** chrome (a paging strip, zoom
@@ -201,7 +215,8 @@ handler wired at render time may run before `_init` finishes. `zoomIn`,
 | `zoomIn()` | Step the OSD viewport zoom in. |
 | `zoomOut()` | Step the OSD viewport zoom out. |
 | `goHome()` | Reset pan and zoom to the home view. |
-| `goToPage(n)` | Page a multi-source sequence to page `n` (1-based), through OSD's own `sequenceMode`, never by mutating `tile-sources`. Queues until `open` if called early; does nothing on a single-image viewer. |
+| `goToPage(n)` | Page a multi-source sequence to page `n` (1-based), through OSD's own `sequenceMode`, never by mutating `tile-sources`. Queues until `open` if called early; does nothing on a single-image viewer. After a failed open it opens page `n` directly. |
+| `retry()` | Rebuild the viewer after a failure and reopen the page that failed, or the page a `goToPage` call queued before the first open. A new failure raises `viewer-error` again. |
 | `setBrightness(v)` / `setContrast(v)` / `setSaturation(v)` | Set one of the three percentage CSS-filter operators (clamped `0..=200`). |
 | `setExposure(v)` | Set the exposure operator (clamped `-1..=1`, default `0`). **Approximated** as a CSS filter, which has no native equivalent: folded into `brightness()`. |
 | `setGamma(v)` | Set the gamma operator (clamped `0.5..=2`, default `1`). **Approximated** as a CSS filter, which has no native equivalent: folded into `brightness()`. |

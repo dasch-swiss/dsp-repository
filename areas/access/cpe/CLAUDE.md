@@ -88,9 +88,11 @@ No inline `<script>` and no `ExecuteScript`. A short expression stays in its `da
 `public/cpe.js` as a function on `window.cpe` that takes `el` or `evt` and returns values, while the attribute keeps
 the signal writes and the `@get`, which `shared-datastar` builds. The listed exceptions stay inline: the clipboard copy
 (`breadcrumb.rs`, `data_links.rs`), Escape, outside-click and focus-out on disclosures (`dom.rs`), clearing the search
-field (`search_bar.rs`, `facet_panel.rs`), the header menu and the crop-error marks (`web/src/page.rs`, `dom.rs`,
-`showcase.rs`), and the order control (`resource_list.rs`). Two places do not follow the rule yet: the viewer controls
-in `media.rs`, and the `ExecuteScript` in `server/src/router.rs`, which waits for #582.
+field (`search_bar.rs`, `facet_panel.rs`), the header menu and the crop-error and thumbnail-error marks
+(`web/src/page.rs`, `dom.rs`, `showcase.rs`, `media.rs`), and the order control (`resource_list.rs`). Two places do
+not follow the rule yet: the viewer's bar and rail controls in `media.rs`, which call into the image viewer from their
+attributes (its error state goes through `cpe.js`), and the `ExecuteScript` in `server/src/router.rs`, which waits
+for #582.
 `docs/src/cpe/component-library.md`, *JavaScript*, has the detail; `CONTEXT.md`, *Inline expression*, the term.
 
 A class or attribute `cpe.js` reads is listed in its header, one selector per line. `cpe-web`'s

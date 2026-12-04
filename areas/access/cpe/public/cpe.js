@@ -1,6 +1,7 @@
 // CPE's own script: the longer logic its DataStar attributes call (`cpe-components`'
-// `annotation::arrival_init_expr`, and `PICKER_TOGGLE_EXPR`, `picker_click_expr` and
-// `READER_KEYS_EXPR` in `compound_viewer`), which consume the return values. A function here
+// `annotation::arrival_init_expr`, `PICKER_TOGGLE_EXPR`, `picker_click_expr` and
+// `READER_KEYS_EXPR` in `compound_viewer`, and the `VIEWER_*_EXPR`s in `media`), which consume
+// the return values. A function here
 // sees neither DataStar's signals nor its actions, so it takes `el` and `evt` and returns
 // values.
 //
@@ -25,6 +26,7 @@
 //   a[rel=next]
 //   .rv
 //   image-viewer
+//   .rv__canvas
 //
 // Loaded with `defer` before DataStar's module script, so `window.cpe` exists when `data-init`
 // runs. A `data-init` calls through `window.cpe?.`: one that throws stops the page's other
@@ -168,5 +170,36 @@ window.cpe = {
     el.querySelector(
       evt.key === "ArrowLeft" ? "a[rel=prev]" : "a[rel=next]",
     )?.click();
+  },
+
+  /**
+   * The HTTP status of the image viewer's `viewer-error` event `evt`, or `0` when it names none.
+   * Only a number leaves here: the event's message is raw technical text.
+   */
+  viewerErrorStatus(evt) {
+    const status = evt?.detail?.status;
+    return Number.isInteger(status) ? status : 0;
+  },
+
+  /**
+   * For the viewer's canvas `el` at hydration: the status of a failure the image viewer marked on
+   * its element (`data-iv-error`, `data-iv-error-status`) before DataStar listened, `0` when it
+   * names none, or `-1` when the image has not failed.
+   */
+  viewerFailedStatus(el) {
+    const viewer = el.querySelector("image-viewer");
+    if (!viewer?.hasAttribute("data-iv-error")) return -1;
+    const status = Number(viewer.getAttribute("data-iv-error-status"));
+    return Number.isInteger(status) && status > 0 ? status : 0;
+  },
+
+  /**
+   * Try again, the button `el`: focus moves to the viewer's canvas before the button hides, so it
+   * is not lost, and the image viewer reopens the image that failed.
+   */
+  viewerRetry(el) {
+    const canvas = el.closest(".rv__canvas");
+    canvas?.focus({ preventScroll: true });
+    canvas?.querySelector("image-viewer")?.retry();
   },
 };

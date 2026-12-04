@@ -310,13 +310,19 @@ pub enum ChromeMsg {
     /// (`data-viewer-zoom="home"`). New — fr/it
     /// are unreviewed drafts pending native-speaker review.
     RvZoomHomeLabel,
-    /// The quiet mono line shown in `.rv__bar` when the crate's
-    /// `viewer-error` event fires ("not a dialog"). Deliberately a
-    /// translated, generic sentence, not the raw
-    /// JS error text — see `VIEWER_ERROR_EXPR`'s doc comment in
-    /// `component/media.rs`. New — fr/it are unreviewed drafts pending
-    /// native-speaker review.
+    /// The message on the viewer's stage when the crate's `viewer-error`
+    /// event fires. A translated, generic sentence, never the raw JS error
+    /// text — see `VIEWER_ERROR_EXPR`'s doc comment in `component/media.rs`.
+    /// fr/it are unreviewed drafts pending native-speaker review.
     RvViewerErrorLabel,
+    /// The text button under [`ChromeMsg::RvViewerErrorLabel`] that reopens
+    /// the failed image. fr/it are unreviewed drafts pending native-speaker
+    /// review.
+    RvViewerRetry,
+    /// The label of a record-viewer thumbnail whose image failed to load
+    /// (`span.em-thumb__none`, `aria-hidden`: the link keeps its own name).
+    /// fr/it are unreviewed drafts pending native-speaker review.
+    ThumbNoImage,
 
     // ── `component/media.rs` — the record viewer's drawers ────────────────
     /// The bar's "Details" drawer toggle — mono label, deliberately no icon.
@@ -1089,10 +1095,22 @@ impl ChromeMsg {
                 it: "Adatta alla vista",
             },
             RvViewerErrorLabel => L4 {
-                en: "The zoomable image couldn't load.",
-                de: "Das zoombare Bild konnte nicht geladen werden.",
-                fr: "L'image zoomable n'a pas pu être chargée.",
-                it: "Impossibile caricare l'immagine zoomabile.",
+                en: "This image couldn't be loaded.",
+                de: "Dieses Bild konnte nicht geladen werden.",
+                fr: "Cette image n'a pas pu être chargée.",
+                it: "Impossibile caricare questa immagine.",
+            },
+            RvViewerRetry => L4 {
+                en: "Try again",
+                de: "Erneut versuchen",
+                fr: "Réessayer",
+                it: "Riprova",
+            },
+            ThumbNoImage => L4 {
+                en: "No image",
+                de: "Kein Bild",
+                fr: "Pas d'image",
+                it: "Nessuna immagine",
             },
 
             RvDetailsToggleLabel => L4 {
@@ -3081,6 +3099,36 @@ mod tests {
         assert_eq!(date_long_text("1491", "février", Some(1), &lang("fr")), "1er février 1491");
         assert_eq!(date_long_text("1491", "febbraio", Some(19), &lang("it")), "19 febbraio 1491");
         assert_eq!(date_long_text("1491", "Februar", None, &lang("de")), "Februar 1491");
+    }
+
+    // ── the record viewer's error state ─────────
+
+    #[test]
+    fn viewer_error_strings_in_four_languages() {
+        let cases = [
+            (
+                ChromeMsg::RvViewerErrorLabel,
+                [
+                    "This image couldn't be loaded.",
+                    "Dieses Bild konnte nicht geladen werden.",
+                    "Cette image n'a pas pu être chargée.",
+                    "Impossibile caricare questa immagine.",
+                ],
+            ),
+            (
+                ChromeMsg::RvViewerRetry,
+                ["Try again", "Erneut versuchen", "Réessayer", "Riprova"],
+            ),
+            (
+                ChromeMsg::ThumbNoImage,
+                ["No image", "Kein Bild", "Pas d'image", "Nessuna immagine"],
+            ),
+        ];
+        for (msg, texts) in cases {
+            for (code, text) in ["en", "de", "fr", "it"].into_iter().zip(texts) {
+                assert_eq!(msg.text(&lang(code)), text, "{code}");
+            }
+        }
     }
 
     // ── Timeline ────────────────────────────────

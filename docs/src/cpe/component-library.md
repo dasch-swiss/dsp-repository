@@ -90,7 +90,11 @@ interactions. The rule for JavaScript in the Rust code:
 - **A long one goes to `public/cpe.js`**, CPE's own script, as a function on `window.cpe`. A function there sees
   neither DataStar's signals nor its actions: it takes `el` or `evt`, and the ids it needs, and returns values; the
   attribute keeps the signal writes and the action. Today it holds the annotation arrival (`cpe.arrival`), the page
-  picker (`cpe.pickerToggle`, `cpe.pickerTarget`) and the reader's arrow keys (`cpe.pageKey`). Its header lists the
+  picker (`cpe.pickerToggle`, `cpe.pickerTarget`) and the reader's arrow keys (`cpe.pageKey`), which turn the page in
+  the `pages` layout and the chapter in the `contents` layout while focus is in the reader, by clicking its
+  `a[rel=prev]` or `a[rel=next]`; the `contents` chapter head repeats the steps in a compact `.pg--head` without
+  `rel`, so each article keeps one of each. The pagers' step links carry `aria-keyshortcuts`, and a keycap beside each arrow
+  (`.pg__key`, `aria-hidden`) shows only while the reader holds focus, on a fine pointer. Its header lists the
   classes and attributes it reads, which the Rust markup writes; `cpe_js_header_selectors_occur_in_a_reader_page` in
   `cpe-web` holds the list to a rendered reader page. `document_head` loads it with `defer` before
   DataStar's module script, so `window.cpe` exists when a `data-init` runs. Biome lints it (`just lint-e2e`).

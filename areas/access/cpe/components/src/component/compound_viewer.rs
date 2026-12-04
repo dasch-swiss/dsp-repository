@@ -7,10 +7,12 @@
 //!   `<nav>`").
 //! - `total >= 2`, `index="rail"` (the `Contents` layout's default): a two-column `div.cv-toc` — a
 //!   sticky `nav.cv-toc__contents` listing every member (current one marked `aria-current="page"`)
-//!   beside `div.cv-toc__reader` (member head + properties + the prev/next `.pg` pager, shared with
-//!   `component::media`'s plate — see below — at the foot). At ≤860px the rail stacks above the
-//!   reader behind a closed `details.cv-toc__disclosure`, whose summary names the current entry.
-//!   `index="collapsed"`/`"none"` skip the two-column `div.cv-toc` entirely.
+//!   beside `div.cv-toc__reader` (member head with a compact `.pg--head` pager + properties + the
+//!   prev/next `.pg` pager, shared with `component::media`'s plate — see below — at the foot). At
+//!   ≤860px the rail stacks above the reader behind a closed `details.cv-toc__disclosure`, whose
+//!   summary names the current entry. `index="collapsed"`/`"none"` skip the two-column `div.cv-toc`
+//!   entirely and keep the rest. In every index mode ←/→ turn the chapter while focus is in the
+//!   article.
 //! - `layout="pages"` (the book reader): an identity head (no member properties), the stage, and
 //!   the `.pg--reader` pager row — see `render_pages_head` and `render_reader_pager`. Paired with a
 //!   `resource-detail`, it renders inside that record's article (`component::render_body`).
@@ -321,18 +323,11 @@ const READER_URL_SEED_EXPR: &str = "window.__cpeReaderUrl = location.pathname + 
 /// seed in `data-init`, so the seed then reads the corrected `location` —
 /// see [`stale_url_correction`].
 ///
-/// `pages_keys` is the `pages` variant's `keydown` expression, from
-/// [`pages_keydown`].
-fn render_cv_root(
-    pages_keys: Option<&str>,
-    wide: Option<&str>,
-    stale: bool,
-    url_fix: Option<String>,
-    body: Markup,
-) -> Markup {
+/// `root` picks the variant and its `keydown`, see [`CvRoot`].
+fn render_cv_root(root: CvRoot<'_>, wide: Option<&str>, stale: bool, url_fix: Option<String>, body: Markup) -> Markup {
     let init = format!("{}{READER_URL_SEED_EXPR}", url_fix.unwrap_or_default());
     let popstate = POPSTATE_RELOAD_EXPR;
-    if let Some(keys) = pages_keys {
+    if let CvRoot::Pages { keys } = root {
         html! {
             article
                 .compound-viewer
@@ -349,6 +344,7 @@ fn render_cv_root(
             { (body) }
         }
     } else {
+        let keys = matches!(root, CvRoot::Contents { keys: true }).then_some(READER_KEYS_EXPR);
         html! {
             article
                 .compound-viewer
@@ -357,20 +353,32 @@ fn render_cv_root(
                 tabindex="-1"
                 data-on:popstate__window=(popstate)
                 data-init=(init)
+                data-on:keydown=[keys]
             { (body) }
         }
     }
 }
 
+/// The reader article's variant.
+#[derive(Clone, Copy)]
+enum CvRoot<'a> {
+    /// The `pages` reader: its class, its label, the WIDER binding, and its
+    /// `keydown` ([`pages_keydown`]).
+    Pages { keys: &'a str },
+    /// The `contents` reader; `keys` binds [`READER_KEYS_EXPR`], which a
+    /// one-member compound, with nothing to turn to, goes without.
+    Contents { keys: bool },
+}
+
 /// The `pages` reader's `keydown`: on a page that draws annotation shapes,
-/// Esc (unpin and fit) goes in front of [`PAGES_KEYS_EXPR`], which returns
+/// Esc (unpin and fit) goes in front of [`READER_KEYS_EXPR`], which returns
 /// on any other key and on targets inside the viewer. Any other page keeps
-/// exactly [`PAGES_KEYS_EXPR`].
+/// exactly [`READER_KEYS_EXPR`].
 fn pages_keydown(page: &CompoundPage) -> std::borrow::Cow<'static, str> {
     if annotation::has_shapes(&page.annotations) {
-        format!("{} {PAGES_KEYS_EXPR}", annotation::esc_unpin_expr()).into()
+        format!("{} {READER_KEYS_EXPR}", annotation::esc_unpin_expr()).into()
     } else {
-        PAGES_KEYS_EXPR.into()
+        READER_KEYS_EXPR.into()
     }
 }
 
@@ -493,17 +501,23 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
     // labels, so this eyebrow and the empty branch's parent eyebrow
     // resolve identically.
     let member_class_label = cpe_core::labels::resolve_class_label(cfg.class_labels, &member.class, lang);
-    let head_markup = match cfg.layout {
-        CompoundLayout::Contents => html! {
+    // The `contents` head, with the compact pager between eyebrow and title
+    // once the compound has more than one member.
+    let contents_head = |pager: Option<Markup>| {
+        html! {
             header.cv-member__head {
                 p.eyebrow.cv-member__eyebrow { (format!("{member_class_label} · {:02}", page.index)) }
+                @if let Some(pager) = pager { (pager) }
                 h2.cv-member__title {
                     @if let Some(ref href) = title_href {
                         a href=(href) { (title) }
                     } @else { (title) }
                 }
             }
-        },
+        }
+    };
+    let head_markup = || match cfg.layout {
+        CompoundLayout::Contents => contents_head(None),
         CompoundLayout::Pages => render_pages_head(member, page, &member_class_label, title_href.as_deref(), lang),
     };
 
@@ -545,12 +559,12 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
         let stage = render_pages_stage(page, title, lang);
         let wide = stage.is_some().then_some(PAGES_WIDE_CLASS_ATTR);
         let body = html! {
-            (head_markup)
+            (head_markup())
             (render_pages_status(page, member, lang))
             @if let Some(stage) = stage { (stage) }
         };
         return render_cv_root(
-            Some(&pages_keydown(page)),
+            CvRoot::Pages { keys: &pages_keydown(page) },
             wide,
             page.stale_page.is_some(),
             stale_url_correction(page, cfg),
@@ -561,11 +575,11 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
     // ── total == 1: member head + props only — no rail, no nav ───────────────
     if page.total == 1 {
         let body = html! {
-            (head_markup)
+            (head_markup())
             (scan_markup())
             div.cv-member__props { (properties_markup()) }
         };
-        return render_cv_root(None, None, false, None, body);
+        return render_cv_root(CvRoot::Contents { keys: false }, None, false, None, body);
     }
 
     // ── total >= 2: two-column reader (contents rail + foot nav) ────────
@@ -723,7 +737,7 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
         // when the stage (and so the `$expand` signal) renders.
         let wide = stage.is_some().then_some(PAGES_WIDE_CLASS_ATTR);
         let body = html! {
-            (head_markup)
+            (head_markup())
             (render_pages_status(page, member, lang))
             @if let Some(stage) = stage { (stage) }
             (nav_markup)
@@ -736,7 +750,7 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
             body
         };
         return render_cv_root(
-            Some(&pages_keydown(page)),
+            CvRoot::Pages { keys: &pages_keydown(page) },
             wide,
             page.stale_page.is_some(),
             stale_url_correction(page, cfg),
@@ -753,14 +767,10 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
     // links address members by id, `?page=<id>`) via this module's
     // own `render_compound_pager`. At
     // the foot of `.cv-toc__reader`.
-    let nav_markup = render_compound_pager(
-        &nav_aria,
-        prev_label,
-        next_label,
-        &count_text,
-        prev_href.as_deref().zip(prev_get.as_ref()),
-        next_href.as_deref().zip(next_get.as_ref()),
-    );
+    let prev = prev_href.as_deref().zip(prev_get.as_ref());
+    let next = next_href.as_deref().zip(next_get.as_ref());
+    let nav_markup = render_compound_pager(&nav_aria, prev_label, next_label, &count_text, prev, next);
+    let head = contents_head(Some(render_head_pager(prev_label, next_label, index, total, prev, next)));
 
     // ── Collapsed / no index ──────────────────────────────
     // No `div.cv-toc`: the reader's blocks sit directly in the article, then
@@ -768,7 +778,7 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
     // its summary.
     if cfg.index != MemberIndex::Rail {
         let body = html! {
-            (head_markup)
+            (head)
             (scan_markup())
             div.cv-member__props { (properties_markup()) }
             (nav_markup)
@@ -779,17 +789,17 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
                 }
             }
         };
-        return render_cv_root(None, None, false, None, body);
+        return render_cv_root(CvRoot::Contents { keys: true }, None, false, None, body);
     }
 
     // ── Member container ──────────────────────────────────────────────────────
     let reader = html! {
-        (head_markup)
+        (head)
         (scan_markup())
         div.cv-member__props { (properties_markup()) }
         (nav_markup)
     };
-    render_cv_root(None, None, false, None, rail(reader))
+    render_cv_root(CvRoot::Contents { keys: true }, None, false, None, rail(reader))
 }
 
 // ── Page picker ────────────────
@@ -1119,10 +1129,10 @@ fn member_scan_img(image: Option<&Resource>, member_title: &str) -> Option<Marku
 const PAGES_WIDE_CLASS_ATTR: &str = "{'is-wide': $expand}";
 
 /// Keyboard paging (`dsp-incubator cpe/docs/adr/0007-fragment-swaps-are-transient.md`'s
-/// sub-item 3): ←/→ page the `pages` reader while focus is inside it (the article's own `keydown`,
-/// not `__window`, so the scoping is free), by clicking the steps' own links (`cpe.pageKey`,
-/// `public/cpe.js`).
-const PAGES_KEYS_EXPR: &str = "cpe.pageKey(evt, el)";
+/// sub-item 3, for the `pages` reader): ←/→ turn the reader while focus is inside it (the
+/// article's own `keydown`, not `__window`, so the scoping is free), by clicking the steps' own
+/// links (`cpe.pageKey`, `public/cpe.js`). The `contents` reader binds the same expression.
+const READER_KEYS_EXPR: &str = "cpe.pageKey(evt, el)";
 
 /// The id of the `pages` reader's status region, which the reader is
 /// `aria-describedby` when the address is stale. Fixed, like
@@ -1394,7 +1404,7 @@ struct ReaderStep {
 ///   width, and is NOT `aria-hidden`: a screen reader reads it as unavailable, like the browse
 ///   pager's inert step.
 /// - Active steps are `rel="prev"`/`rel="next"` links that also carry the `_compound` swap, exactly
-///   as [`render_compound_pager`]'s.
+///   as [`render_compound_pager`]'s, with the same `aria-keyshortcuts` and keycap.
 /// - **Annotated neighbour.** The accent dot sits at the step's end nearer the centre and stays
 ///   when the name is hidden; the fact is the visually hidden [`anno_marked_suffix`] at the end of
 ///   the step's name, never an `aria-label` on the dot.
@@ -1410,11 +1420,13 @@ fn render_reader_pager(prev: Option<ReaderStep>, next: Option<ReaderStep>, centr
                 // `cpe.pageKey` (`public/cpe.js`) clicks `a[rel=prev]` and `a[rel=next]`.
                 a   .pg__step
                     href=(step.href)
-                    rel="prev"
+                    rel=(Step::Prev.rel())
                     title=[(!step.target.is_empty()).then_some(&step.target)]
                     data-on:click__prevent=(step.get)
+                    aria-keyshortcuts=(Step::Prev.key())
                 {
-                    span aria-hidden="true" { "←" }
+                    span aria-hidden="true" { (Step::Prev.arrow()) }
+                    (keycap(Step::Prev))
                     " "
                     span.pg__word { (prev_word) }
                     @if short(step) {
@@ -1431,7 +1443,7 @@ fn render_reader_pager(prev: Option<ReaderStep>, next: Option<ReaderStep>, centr
                 }
             } @else {
                 span.pg__step aria-disabled="true" {
-                    span aria-hidden="true" { "←" }
+                    span aria-hidden="true" { (Step::Prev.arrow()) }
                     " "
                     span.pg__word { (prev_word) }
                 }
@@ -1441,9 +1453,10 @@ fn render_reader_pager(prev: Option<ReaderStep>, next: Option<ReaderStep>, centr
                 // Read by `cpe.pageKey`, as `rel="prev"` above.
                 a   .pg__step
                     href=(step.href)
-                    rel="next"
+                    rel=(Step::Next.rel())
                     title=[(!step.target.is_empty()).then_some(&step.target)]
                     data-on:click__prevent=(step.get)
+                    aria-keyshortcuts=(Step::Next.key())
                 {
                     @if step.annotated { (anno_dot()) }
                     @if short(step) {
@@ -1458,13 +1471,14 @@ fn render_reader_pager(prev: Option<ReaderStep>, next: Option<ReaderStep>, centr
                         span.visually-hidden { (anno_marked_suffix(lang)) }
                     }
                     " "
-                    span aria-hidden="true" { "→" }
+                    span aria-hidden="true" { (Step::Next.arrow()) }
+                    (keycap(Step::Next))
                 }
             } @else {
                 span.pg__step aria-disabled="true" {
                     span.pg__word { (next_word) }
                     " "
-                    span aria-hidden="true" { "→" }
+                    span aria-hidden="true" { (Step::Next.arrow()) }
                 }
             }
         }
@@ -1484,6 +1498,10 @@ fn render_reader_pager(prev: Option<ReaderStep>, next: Option<ReaderStep>, centr
 /// `data-on:click__prevent`. `None` renders the inert boundary
 /// `span.pg__step[aria-disabled][aria-hidden]` — carrying neither `href`
 /// nor `data-on`, since there is nothing to enhance.
+///
+/// The active steps are the article's one `a[rel=prev]` and `a[rel=next]`,
+/// which `cpe.pageKey` (`public/cpe.js`) clicks; the head pager
+/// ([`render_head_pager`]) repeats them without `rel`.
 fn render_compound_pager(
     nav_aria: &str,
     prev_label: &str,
@@ -1494,17 +1512,97 @@ fn render_compound_pager(
 ) -> Markup {
     html! {
         nav.pg aria-label=(nav_aria) {
-            @if let Some((h, get)) = prev {
-                a.pg__step href=(h) data-on:click__prevent=(get) aria-label=(prev_label) { "←" }
-            } @else {
-                span.pg__step aria-disabled="true" aria-hidden="true" { "←" }
-            }
+            (compound_step(Step::Prev, prev_label, prev, PagerRole::Main))
             span.pg__count aria-live="polite" aria-atomic="true" { (count_text) }
-            @if let Some((h, get)) = next {
-                a.pg__step href=(h) data-on:click__prevent=(get) aria-label=(next_label) { "→" }
-            } @else {
-                span.pg__step aria-disabled="true" aria-hidden="true" { "→" }
-            }
+            (compound_step(Step::Next, next_label, next, PagerRole::Main))
+        }
+    }
+}
+
+/// The compact pager in the `contents` chapter head: the main pager's two
+/// steps around a zero-padded "02 / 13". A plain `div`, not a second `nav`,
+/// and its count is not live: the main pager's announces the position.
+fn render_head_pager(
+    prev_label: &str,
+    next_label: &str,
+    index: u32,
+    total: usize,
+    prev: Option<(&str, &Get)>,
+    next: Option<(&str, &Get)>,
+) -> Markup {
+    html! {
+        div.pg.pg--head {
+            (compound_step(Step::Prev, prev_label, prev, PagerRole::Head))
+            span.pg__count { (format!("{index:02} / {total:02}")) }
+            (compound_step(Step::Next, next_label, next, PagerRole::Head))
+        }
+    }
+}
+
+/// A pager direction: its arrow, its `rel` and the key that takes it.
+#[derive(Clone, Copy)]
+enum Step {
+    Prev,
+    Next,
+}
+
+impl Step {
+    fn arrow(self) -> &'static str {
+        match self {
+            Step::Prev => "←",
+            Step::Next => "→",
+        }
+    }
+
+    fn rel(self) -> &'static str {
+        match self {
+            Step::Prev => "prev",
+            Step::Next => "next",
+        }
+    }
+
+    /// The `aria-keyshortcuts` value: the key `cpe.pageKey` turns this way on.
+    fn key(self) -> &'static str {
+        match self {
+            Step::Prev => "ArrowLeft",
+            Step::Next => "ArrowRight",
+        }
+    }
+}
+
+/// The keycap beside an active step's arrow. Decoration: media.css shows it
+/// only while the reader holds focus, on a fine pointer.
+fn keycap(step: Step) -> Markup {
+    html! {
+        kbd.pg__key aria-hidden="true" { (step.arrow()) }
+    }
+}
+
+/// Which `contents` pager a step belongs to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PagerRole {
+    /// The foot pager: its steps carry `rel`, so they are the `contents`
+    /// article's one `a[rel=prev]` and `a[rel=next]`, the links `cpe.pageKey`
+    /// clicks (the `pages` row, [`render_reader_pager`], writes its own).
+    Main,
+    /// The head pager: the same steps without `rel`.
+    Head,
+}
+
+/// One step of a `contents` pager: an arrow-only link named by `label`, or
+/// the inert `aria-hidden` end.
+fn compound_step(step: Step, label: &str, target: Option<(&str, &Get)>, role: PagerRole) -> Markup {
+    html! {
+        @if let Some((href, get)) = target {
+            a   .pg__step
+                href=(href)
+                rel=[(role == PagerRole::Main).then_some(step.rel())]
+                data-on:click__prevent=(get)
+                aria-label=(label)
+                aria-keyshortcuts=(step.key())
+            { (step.arrow()) (keycap(step)) }
+        } @else {
+            span.pg__step aria-disabled="true" aria-hidden="true" { (step.arrow()) }
         }
     }
 }
@@ -2560,7 +2658,8 @@ mod tests {
         insta::assert_snapshot!(out);
     }
 
-    /// (b) Middle member — both prev and next active.
+    /// (b) Middle member — both prev and next active. `contents-keys.spec.ts` serves this snapshot;
+    /// a rename breaks it.
     #[test]
     fn snapshot_compound_viewer_middle_member() {
         let routes = make_routes();
@@ -2580,7 +2679,32 @@ mod tests {
         insta::assert_snapshot!(out);
     }
 
-    /// (c) Last member — next inert, prev active.
+    /// The middle member with `index="collapsed"`. `contents-keys.spec.ts`
+    /// serves this snapshot; a rename breaks it.
+    #[test]
+    fn snapshot_compound_viewer_contents_collapsed() {
+        let routes = make_routes();
+        let page = make_compound_page(
+            Some(make_chapter_resource_with_desc(
+                "SCH_007",
+                "A Mad Tea-Party",
+                "The famous tea-party scene.",
+            )),
+            7,
+            13,
+            make_story_headers(),
+        );
+        let lang = make_lang("en");
+        let cfg = CompoundViewerCfg {
+            index: MemberIndex::Collapsed,
+            ..make_cfg(Some(&routes), "/alice-in-daschland/story", Some("lang=en"))
+        };
+        let out = render_compound_viewer(&page, &cfg, &lang).into_string();
+        insta::assert_snapshot!(out);
+    }
+
+    /// (c) Last member — next inert, prev active. `contents-keys.spec.ts` serves this snapshot; a
+    /// rename breaks it.
     #[test]
     fn snapshot_compound_viewer_last_member() {
         let routes = make_routes();
@@ -3034,10 +3158,12 @@ mod tests {
     /// The `pages` article's open tag, WIDER host wiring included.
     const PAGES_ROOT_OPEN: &str = r#"<article class="compound-viewer compound-viewer--pages page" id="compound-viewer" tabindex="-1" aria-labelledby="cv-title" data-class="{'is-wide': $expand}" data-on:popstate__window="if (location.pathname + location.search !== window.__cpeReaderUrl) { location.reload(); }""#;
 
-    /// The ←/→ handler sits on the `pages` article only (focus-scoped, not
-    /// `__window`) and hands the event to `cpe.pageKey`.
+    /// The ←/→ handler sits on the reader's article in both layouts
+    /// (focus-scoped, not `__window`) and hands the event to `cpe.pageKey`.
+    /// The `contents` article keeps its plain class and gains only the
+    /// handler, and only with more than one member.
     #[test]
-    fn pages_root_binds_the_arrow_keys_to_cpe_page_key() {
+    fn reader_roots_bind_the_arrow_keys_to_cpe_page_key() {
         let out = render_pages_mode(MemberIndex::Off);
         let open = &out[..out.find('>').expect("open tag")];
         assert_eq!(open.matches("data-on:keydown").count(), 1, "got: {open}");
@@ -3049,7 +3175,23 @@ mod tests {
             &make_lang("en"),
         )
         .into_string();
-        assert!(!contents.contains("data-on:keydown="), "contents layout: {contents}");
+        let open = &contents[..contents.find('>').expect("open tag")];
+        assert!(
+            open.starts_with(
+                r#"<article class="compound-viewer page" id="compound-viewer" tabindex="-1" data-on:popstate__window=""#
+            ),
+            "got: {open}"
+        );
+        assert!(open.ends_with(r#" data-on:keydown="cpe.pageKey(evt, el)""#), "got: {open}");
+        assert!(!contents.contains("keydown__window"), "got: {contents}");
+        // One member: nothing to turn to, so no handler.
+        let single = render_compound_viewer(
+            &make_scan_page(1, None),
+            &make_cfg(None, "/incunabula/books/B1", None),
+            &make_lang("en"),
+        )
+        .into_string();
+        assert!(!single.contains("data-on:keydown"), "got: {single}");
     }
 
     /// `annotation::READER_VIEWER_EXPR` finds the reader's viewer by the
@@ -3071,6 +3213,7 @@ mod tests {
         assert!(arrival.contains(&format!("reader: '{id}'")), "{arrival}");
     }
 
+    /// `contents-keys.spec.ts` serves this snapshot; a rename breaks it.
     #[test]
     fn snapshot_compound_viewer_pages_off() {
         let out = render_pages_mode(MemberIndex::Off);
@@ -3114,6 +3257,7 @@ mod tests {
         insta::assert_snapshot!(out);
     }
 
+    /// `contents-keys.spec.ts` and `rail-layout.spec.ts` serve this snapshot; a rename breaks them.
     #[test]
     fn snapshot_compound_viewer_pages_rail() {
         let out = render_pages_mode(MemberIndex::Rail);
@@ -3271,7 +3415,7 @@ mod tests {
     /// effect (naming its own viewer), the two overlay events and the
     /// zoom-away note clear, and the reader's keydown handles Esc in front of
     /// ←/→. Without annotations the stage is plain and the keydown is exactly
-    /// [`PAGES_KEYS_EXPR`].
+    /// [`READER_KEYS_EXPR`].
     #[test]
     fn pages_stage_and_keydown_wire_the_annotation_directives() {
         let out = render_pages_scan(MemberIndex::Off, make_legal_scan_image(), one_rectangle());
@@ -3289,12 +3433,12 @@ mod tests {
         );
         // Maud's own attribute escaping, not a hand-rolled copy.
         let attr = |expr: String| format!(r#"data-on:keydown="{}""#, html! { (expr) }.into_string());
-        let keydown = attr(format!("{} {PAGES_KEYS_EXPR}", annotation::esc_unpin_expr()));
+        let keydown = attr(format!("{} {READER_KEYS_EXPR}", annotation::esc_unpin_expr()));
         assert!(out.contains(&keydown), "got: {out}");
 
         let plain = render_pages_mode(MemberIndex::Off);
         assert!(!plain.contains("_annoShow") && !plain.contains("_annoPin"), "got: {plain}");
-        assert!(plain.contains(&attr(PAGES_KEYS_EXPR.to_owned())), "got: {plain}");
+        assert!(plain.contains(&attr(READER_KEYS_EXPR.to_owned())), "got: {plain}");
     }
 
     /// The head is followed by the status region then the stage, the pager row is the
@@ -3831,6 +3975,7 @@ mod tests {
         );
     }
 
+    /// `contents-keys.spec.ts` serves this snapshot; a rename breaks it.
     #[test]
     fn snapshot_compound_viewer_pages_picker_numbered() {
         let out = render_picker_book(&["1 recto", "1 verso", "2 recto"], 3, PickerMode::Signatures, "en");
@@ -4043,12 +4188,13 @@ mod tests {
         );
         assert!(
             pager.contains(r#"rel="prev" title="a1r" data-on:click__prevent="#)
-                && pager.contains(r#"<span aria-hidden="true">←</span> <span class="pg__word">Zurück</span> <span class="pg__name"><span aria-hidden="true">· </span>a1r</span></a>"#),
+                && pager.contains(r#" aria-keyshortcuts="ArrowLeft"><span aria-hidden="true">←</span><kbd class="pg__key" aria-hidden="true">←</kbd> <span class="pg__word">Zurück</span> <span class="pg__name"><span aria-hidden="true">· </span>a1r</span></a>"#),
             "got: {pager}"
         );
         assert!(
             pager.contains(r#"rel="next" title="a2r" data-on:click__prevent="#)
-                && pager.contains(r#"<span class="pg__name">a2r<span aria-hidden="true"> ·</span></span> <span class="pg__word">Weiter</span> <span aria-hidden="true">→</span></a>"#),
+                && pager.contains(r#"<span class="pg__name">a2r<span aria-hidden="true"> ·</span></span> <span class="pg__word">Weiter</span> <span aria-hidden="true">→</span><kbd class="pg__key" aria-hidden="true">→</kbd></a>"#)
+                && pager.contains(r#" aria-keyshortcuts="ArrowRight"><span class="pg__name">a2r"#),
             "got: {pager}"
         );
         assert!(
@@ -4093,10 +4239,11 @@ mod tests {
         assert!(!pager.contains(r#"aria-disabled="true" aria-hidden"#), "got: {pager}");
     }
 
-    /// The `contents` layout keeps the plain `.pg` pager: no `pg--reader`,
-    /// arrow-only steps named by `aria-label`, an `aria-hidden` inert end.
+    /// The `contents` foot pager keeps its arrow-only shape: no `pg--reader`,
+    /// steps named by `aria-label`, an `aria-hidden` inert end without a
+    /// shortcut or keycap.
     #[test]
-    fn contents_pager_is_unchanged() {
+    fn contents_pager_keeps_the_plain_pg_shape() {
         let page = make_compound_page(Some(make_chapter_resource("SCH_001", "Chapter 1")), 1, 3, vec![]);
         let cfg = make_cfg(None, "/alice-in-daschland/wonderland", None);
         let out = render_compound_viewer(&page, &cfg, &make_lang("en")).into_string();
@@ -4104,8 +4251,145 @@ mod tests {
         assert!(!out.contains("pg--reader") && !out.contains("cv-title"), "got: {out}");
         assert!(
             pager.contains(r#"<span class="pg__step" aria-disabled="true" aria-hidden="true">←</span>"#)
-                && pager.contains(r#"aria-label="Next">→</a>"#),
+                && pager.contains(
+                    r#"aria-label="Next" aria-keyshortcuts="ArrowRight">→<kbd class="pg__key" aria-hidden="true">→</kbd></a>"#
+                ),
             "got: {pager}"
         );
+        assert!(!out.contains(r#"rel="prev""#) && !out.contains("ArrowLeft"), "got: {out}");
+    }
+
+    /// The `contents` pager's steps are what `cpe.pageKey` clicks: one
+    /// `a[rel=prev]` and one `a[rel=next]` in the article, the head pager's
+    /// links carrying no `rel`.
+    #[test]
+    fn contents_pager_steps_carry_rel_and_key_shortcuts() {
+        let out = render_index_mode(MemberIndex::Rail);
+        let pager = pager(&out);
+        assert!(
+            pager.contains(r#"rel="prev" data-on:click__prevent="#)
+                && pager.contains(
+                    r#"aria-label="Previous" aria-keyshortcuts="ArrowLeft">←<kbd class="pg__key" aria-hidden="true">←</kbd></a>"#
+                ),
+            "got: {pager}"
+        );
+        assert!(
+            pager.contains(r#"rel="next" data-on:click__prevent="#)
+                && pager.contains(
+                    r#"aria-label="Next" aria-keyshortcuts="ArrowRight">→<kbd class="pg__key" aria-hidden="true">→</kbd></a>"#
+                ),
+            "got: {pager}"
+        );
+        assert_eq!(
+            out.matches(r#"<a class="pg__step" href=""#).count(),
+            4,
+            "two pagers, got: {out}"
+        );
+    }
+
+    /// `cpe.pageKey` clicks the first `a[rel=prev]`/`a[rel=next]` in the
+    /// article, so every layout and index mode renders one of each.
+    #[test]
+    fn every_reader_holds_one_rel_prev_and_one_rel_next() {
+        for index in [MemberIndex::Rail, MemberIndex::Collapsed, MemberIndex::Off] {
+            for out in [render_index_mode(index), render_pages_mode(index)] {
+                assert_eq!(out.matches(r#"rel="prev""#).count(), 1, "{index:?}, got: {out}");
+                assert_eq!(out.matches(r#"rel="next""#).count(), 1, "{index:?}, got: {out}");
+            }
+        }
+    }
+
+    /// The `contents` chapter head's pager (`div.pg.pg--head`).
+    fn head_pager(out: &str) -> &str {
+        element(out, r#"<div class="pg pg--head">"#, "</div>")
+    }
+
+    /// The step links of a pager, with their `rel` removed.
+    fn step_links(pager: &str) -> Vec<String> {
+        pager
+            .split(r#"<a class="pg__step""#)
+            .skip(1)
+            .map(|rest| {
+                rest[..rest.find("</a>").expect("closed link")]
+                    .replace(r#" rel="prev""#, "")
+                    .replace(r#" rel="next""#, "")
+            })
+            .collect()
+    }
+
+    /// Between the eyebrow and the title: the zero-padded position between
+    /// the main pager's two links, minus `rel`; no landmark, no live region.
+    #[test]
+    fn contents_head_pager_repeats_the_steps_around_a_padded_count() {
+        let out = render_index_mode(MemberIndex::Rail);
+        let head = element(&out, r#"<header class="cv-member__head">"#, "</header>");
+        let pager_at = head.find(r#"<div class="pg pg--head">"#).expect("head pager");
+        assert!(head[..pager_at].ends_with("</p>"), "after the eyebrow, got: {head}");
+        assert!(
+            head[pager_at..].contains("</div><h2 class=\"cv-member__title\">"),
+            "before the title, got: {head}"
+        );
+        let head_pager = head_pager(&out);
+        assert!(
+            head_pager.contains(r#"<span class="pg__count">02 / 03</span>"#),
+            "got: {head_pager}"
+        );
+        assert!(
+            !head_pager.contains("rel=") && !head_pager.contains("aria-live"),
+            "got: {head_pager}"
+        );
+        assert!(!head_pager.contains("<nav"), "got: {head_pager}");
+        assert!(head_pager.contains(r#"aria-keyshortcuts="ArrowLeft""#), "got: {head_pager}");
+        assert!(head_pager.contains(r#"aria-keyshortcuts="ArrowRight""#), "got: {head_pager}");
+        let links = step_links(head_pager);
+        assert_eq!(links.len(), 2, "got: {head_pager}");
+        assert_eq!(links, step_links(pager(&out)), "same targets as the main pager");
+    }
+
+    #[test]
+    fn contents_head_pager_has_inert_ends_at_the_first_and_last_chapter() {
+        let render_at = |index: u32| {
+            let page = make_compound_page(Some(make_chapter_resource("SCH_001", "Chapter")), index, 3, vec![]);
+            let cfg = make_cfg(None, "/alice-in-daschland/wonderland", None);
+            render_compound_viewer(&page, &cfg, &make_lang("en")).into_string()
+        };
+        let first = render_at(1);
+        let head = head_pager(&first);
+        assert!(
+            head.starts_with(r#"<div class="pg pg--head"><span class="pg__step" aria-disabled="true" aria-hidden="true">←</span><span class="pg__count">01 / 03</span><a class="pg__step""#),
+            "got: {head}"
+        );
+        let last = render_at(3);
+        let head = head_pager(&last);
+        assert!(
+            head.ends_with(r#"<span class="pg__count">03 / 03</span><span class="pg__step" aria-disabled="true" aria-hidden="true">→</span></div>"#),
+            "got: {head}"
+        );
+    }
+
+    #[test]
+    fn contents_head_pager_renders_for_every_index_and_not_for_one_member() {
+        for index in [MemberIndex::Rail, MemberIndex::Collapsed, MemberIndex::Off] {
+            let out = render_index_mode(index);
+            assert_eq!(out.matches("pg--head").count(), 1, "{index:?}, got: {out}");
+        }
+        let page = make_compound_page(Some(make_chapter_resource("SCH_001", "Chapter 1")), 1, 1, vec![]);
+        let cfg = make_cfg(None, "/alice-in-daschland/wonderland", None);
+        let single = render_compound_viewer(&page, &cfg, &make_lang("en")).into_string();
+        assert!(!single.contains("pg--head") && !single.contains("01 / 01"), "got: {single}");
+    }
+
+    /// The keycaps are decoration: hidden from assistive technology in both
+    /// `contents` pagers and in the `pages` pager row.
+    #[test]
+    fn keycaps_are_aria_hidden_in_every_pager() {
+        let hidden = r#"<kbd class="pg__key" aria-hidden="true">"#;
+        let contents = render_index_mode(MemberIndex::Rail);
+        assert_eq!(contents.matches("<kbd").count(), 4, "got: {contents}");
+        assert_eq!(contents.matches(hidden).count(), 4, "got: {contents}");
+        let pages = render_pages_at(&["a1r", "a1v", "a2r"], 2, None, "en");
+        let row = reader_pager(&pages);
+        assert_eq!(pages.matches("<kbd").count(), 2, "got: {pages}");
+        assert_eq!(row.matches(hidden).count(), 2, "got: {row}");
     }
 }

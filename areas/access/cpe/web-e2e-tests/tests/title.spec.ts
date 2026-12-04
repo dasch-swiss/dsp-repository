@@ -1,21 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
+import { STYLESHEETS } from "./support/markup";
 import { expect, test } from "./support/test";
 
 // The page title's size and hyphenation: a narrative's `h1` and a plain record's `.record__title`
 // (a record head outside a reader, as `resource_detail` renders it). The fixture project has no
 // title long enough to overflow a phone's column, so the page is built here, inside the shell
 // `cpe-web`'s `page.rs` renders; keep the two in step. No script runs; layout needs none.
-
-// CPE's stylesheets, in the order `document_head` links them.
-const STYLESHEETS = [
-  "tokens",
-  "shell",
-  "editorial",
-  "record",
-  "grid",
-  "media",
-  "incunabula",
-];
 
 const TITLE = "Alice's Adventures in Wonderland";
 

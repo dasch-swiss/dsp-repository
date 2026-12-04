@@ -1,6 +1,5 @@
-import * as fs from "node:fs";
-import * as path from "node:path";
 import type { Page } from "@playwright/test";
+import { compoundViewerSnapshot, STYLESHEETS } from "./support/markup";
 import { expect, test } from "./support/test";
 
 // The compound viewer's contents rail (`.cv-toc`) beside its reader (at 860px and below, a
@@ -9,33 +8,7 @@ import { expect, test } from "./support/test";
 // `cpe-web`'s `page.rs` puts around a narrative and the viewer after it; keep the two in step. No
 // script runs; layout needs none.
 
-const SNAPSHOT = path.resolve(
-  __dirname,
-  "../../components/src/component/snapshots/cpe_components__component__compound_viewer__tests__snapshot_compound_viewer_pages_rail.snap",
-);
-
-// CPE's stylesheets, in the order `document_head` links them.
-const STYLESHEETS = [
-  "tokens",
-  "shell",
-  "editorial",
-  "record",
-  "grid",
-  "media",
-  "incunabula",
-];
-
 const WIDTHS = [320, 768, 861, 1024, 1180, 1280, 1440, 2200];
-
-// The snapshot's markup, without the YAML header insta writes above it.
-function viewerMarkup(): string {
-  const snapshot = fs.readFileSync(SNAPSHOT, "utf8");
-  const body = snapshot.replace(/^---\n[\s\S]*?\n---\n/, "");
-  expect(body, "the snapshot holds the viewer's article").toMatch(
-    /^<article class="compound-viewer[^"]*page"/,
-  );
-  return body;
-}
 
 function pageMarkup(baseURL: string): string {
   const links = STYLESHEETS.map(
@@ -51,7 +24,7 @@ function pageMarkup(baseURL: string): string {
 <body><div class="shell"><main class="shell__main" id="main" tabindex="-1">
 <article class="editorial page"><div class="narr"><header class="editorial__head"><h1>A book</h1></header>
 <div class="prose editorial__intro"><p class="editorial__lede"><em>Read it part by part.</em></p><p class="editorial__open">${intro}</p></div></div></article>
-${viewerMarkup()}
+${compoundViewerSnapshot("pages_rail")}
 </main></div></body></html>`;
 }
 

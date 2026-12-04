@@ -697,22 +697,25 @@ html[data-align="justify"] .record__intro .prose > p {
 /* The rail sits at the frame's edge, so the head and intro right above it
    must too (editorial.css, THE COMPOSITION). Breakouts keep their axis. */
 .editorial.page:has(+ .compound-viewer.page > .cv-toc) > .narr:not(.narr-wide) { margin-inline: 0; }
-/* At ≤860px the rail stacks BELOW the reader
-   by CSS `order`, so a page step shows the member head rather
-   than on up to a viewport of chapter list. The markup keeps its order (rail
-   first). Known trade-off: at ≤860px the DOM / focus order (rail first) does
-   not match the visual order (reader first) — WCAG 1.3.2 Meaningful
-   Sequence / 2.4.3 Focus Order territory. The
-   ≤860px separating margin is on the rail, not on `.cv-toc__reader`: the rail
-   is the second block. `align-items: stretch` (and the rail's
-   `align-self: stretch` below) keep both blocks full-width, as `display:
-   block` had them; the base `start` would shrink-wrap them in a column. */
+/* At ≤860px a closed disclosure above the reader hides the list. Keep the
+   list outside the `details`, as its next sibling: the sibling selector needs
+   no `::details-content`, so the desktop rail is the same in every engine
+   (docs/src/cpe/component-library.md). DOM, focus and visual order agree
+   (WCAG 1.3.2, 2.4.3): do not reorder with `order`. The gap is the reader's
+   margin, so it holds while the list is closed. `align-items: stretch` keeps
+   the blocks full-width; the base `start` would shrink-wrap them. */
+.cv-toc__disclosure { display: none; }
 @media (max-width: 860px) {
   .cv-toc { display: flex; flex-direction: column; align-items: stretch; }
-  .cv-toc__contents { order: 1; margin-top: var(--space-6); }
+  .cv-toc__disclosure { display: block; }
+  .cv-toc__disclosure:not([open]) + .cv-toc__contents { display: none; }
+  .cv-toc__cap { display: none; }
+  .cv-toc__reader { margin-top: var(--space-4); }
 }
 .cv-toc__contents { position: sticky; top: var(--header-clear); align-self: start; }
 @media (max-width: 860px) { .cv-toc__contents { position: static; align-self: stretch; } }
+/* The current entry under the caption, in the list's type. */
+.cv-toc__now { display: block; margin-top: var(--space-1); font-family: var(--font-text); font-size: var(--size-3); letter-spacing: normal; text-transform: none; color: var(--ink); }
 .cv-toc__cap { font-family: var(--font-meta); font-size: var(--size-1); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-faint); margin: 0 0 var(--space-3); padding-inline-start: var(--space-2); }
 /* Cap the sticky rail at the viewport (below its sticky top, less 2rem) so a very
    long Story keeps a compact, on-screen rail; shorter contents lists (e.g. Alice's

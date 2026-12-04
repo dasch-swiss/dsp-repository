@@ -2268,7 +2268,8 @@ compound-viewer source="ST_001" layout="contents" index="rail"
   "Layout" entry.
 - `index` — `"rail"` | `"collapsed"` | `"none"`. Same required/closed
   treatment as `layout`. `"rail"` is the sticky contents rail beside the
-  reader; `"collapsed"` is a closed `details.cv-index` under the pager;
+  reader (at 860px and below, a closed disclosure above it);
+  `"collapsed"` is a closed `details.cv-index` under the pager;
   `"none"` shows no member list at all. See `CONTEXT.md`'s "Page index"
   entry.
 - Both are declared independently of each other and of `media` — a

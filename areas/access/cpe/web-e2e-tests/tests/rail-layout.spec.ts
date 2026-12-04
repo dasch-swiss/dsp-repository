@@ -3,10 +3,11 @@ import * as path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./support/test";
 
-// The compound viewer's contents rail (`.cv-toc`) beside its reader, under a narrative, at every
-// width from phone to wide desktop. The fixture project has no such page, so the page is the
-// `pages_rail` snapshot in the shell `cpe-web`'s `page.rs` puts around a narrative and the viewer
-// after it; keep the two in step. No script runs; layout needs none.
+// The compound viewer's contents rail (`.cv-toc`) beside its reader (at 860px and below, a
+// closed disclosure above it), under a narrative, at every width from phone to wide desktop. The
+// fixture project has no such page, so the page is the `pages_rail` snapshot in the shell
+// `cpe-web`'s `page.rs` puts around a narrative and the viewer after it; keep the two in step. No
+// script runs; layout needs none.
 
 const SNAPSHOT = path.resolve(
   __dirname,
@@ -64,10 +65,17 @@ function sidewaysScroll(page: Page): Promise<number> {
   );
 }
 
+async function box(
+  page: Page,
+  selector: string,
+): Promise<{ x: number; y: number; width: number; height: number }> {
+  const b = await page.locator(selector).boundingBox();
+  expect(b, `${selector} is laid out`).not.toBeNull();
+  return b ?? { x: Number.NaN, y: Number.NaN, width: 0, height: 0 };
+}
+
 async function left(page: Page, selector: string): Promise<number> {
-  const box = await page.locator(selector).boundingBox();
-  expect(box, `${selector} is laid out`).not.toBeNull();
-  return box?.x ?? Number.NaN;
+  return (await box(page, selector)).x;
 }
 
 test.beforeEach(async ({ page, baseURL }) => {
@@ -130,4 +138,54 @@ for (const width of WIDTHS) {
     const rail = await left(page, ".cv-toc");
     expect(Math.abs(intro - rail)).toBeLessThanOrEqual(1);
   });
+
+  // At 860px and below the list waits behind a closed disclosure above the reader; above, the
+  // rail is beside the reader and always shown.
+  test(`at ${width}px the contents list is where the width puts it`, async ({
+    page,
+  }) => {
+    const height = 900;
+    await page.setViewportSize({ width, height });
+    const toggle = page.locator(".cv-toc__toggle");
+    const list = page.locator(".cv-toc__list");
+    const reader = await box(page, ".cv-toc__reader");
+    if (width <= 860) {
+      const summary = await box(page, ".cv-toc__toggle");
+      expect(summary.y).toBeLessThan(reader.y);
+      expect(summary.y).toBeLessThan(height);
+      await expect(list).toBeHidden();
+      await toggle.click();
+      await expect(list).toBeVisible();
+      expect((await box(page, ".cv-toc__list")).y).toBeLessThan(
+        (await box(page, ".cv-toc__reader")).y,
+      );
+    } else {
+      await expect(toggle).toBeHidden();
+      await expect(list).toBeVisible();
+      const rail = await box(page, ".cv-toc__contents");
+      expect(rail.x + rail.width).toBeLessThanOrEqual(reader.x);
+    }
+  });
 }
+
+test("at 320px the closed list's links are out of the tab order, and opened come before the reader's", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name === "chromium-nojs",
+    "The tab order needs no script; one project covers it.",
+  );
+  await page.setViewportSize({ width: 320, height: 900 });
+  const toggle = page.locator(".cv-toc__toggle");
+  const focusedIn = (selector: string) =>
+    page.evaluate((s) => document.activeElement?.closest(s) != null, selector);
+
+  await toggle.focus();
+  await page.keyboard.press("Tab");
+  expect(await focusedIn(".cv-toc__reader")).toBe(true);
+
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  expect(await focusedIn(".cv-toc__list")).toBe(true);
+});

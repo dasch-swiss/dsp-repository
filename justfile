@@ -267,13 +267,10 @@ audit:
     #!/usr/bin/env bash
     set -euo pipefail
     ignores=(
-        # rsa Marvin timing side channel, no fixed release. The private-key operation is the DKIM
-        # signature of outgoing mail (identity-store), whose timing no attacker observes;
-        # jsonwebtoken's RSA support is unused (dsp-cli decodes without verifying).
+        # rsa 0.9 Marvin timing side channel, fixed in 0.10, which lettre 0.11's `dkim` does not
+        # take. The private-key operation is the DKIM signature of outgoing mail (identity-store),
+        # whose timing no attacker observes.
         --ignore RUSTSEC-2023-0071
-        # crypto-bigint 0.5 timing; the fix needs elliptic-curve 0.14, which jsonwebtoken 10 does not
-        # take. Reached only through jsonwebtoken's p256/p384; dsp-cli uses no ECDSA algorithm.
-        --ignore RUSTSEC-2026-0387
         # quick-xml 0.37 reader issues, fixed in 0.41, a breaking upgrade of its own. dpe-api-oai
         # only writes XML with `quick_xml::Writer`; nothing here reads XML with quick-xml.
         --ignore RUSTSEC-2026-0194
@@ -286,6 +283,9 @@ audit:
         # deadpool-sqlite 0.14 requires (MODULE.bazel). The servers open only database files they
         # create in their own data directories.
         --ignore RUSTSEC-2026-0459
+        # curve25519-dalek 4 AVX-512 backend, built on nightly only; DKIM is RSA-only (DEV-8197).
+        # Remove together with the osv-scanner.toml entry, which expires on 2027-01-01.
+        --ignore RUSTSEC-2026-0620
     )
     # `Cargo.Bazel.lock` is what Bazel builds; `dsp-cli/Cargo.lock` is what `cargo install dsp-cli` gets.
     cargo audit --file Cargo.Bazel.lock "${ignores[@]}"

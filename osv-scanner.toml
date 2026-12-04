@@ -5,11 +5,7 @@
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2023-0071"
-reason = "rsa Marvin timing side channel, no fixed release. The private-key operation is the DKIM signature of outgoing mail (identity-store), whose timing no attacker observes; jsonwebtoken's RSA support is unused (dsp-cli decodes without verifying)."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0387"
-reason = "crypto-bigint 0.5 timing; the fix needs elliptic-curve 0.14, which jsonwebtoken 10 does not take. Reached only through jsonwebtoken's p256/p384; dsp-cli uses no ECDSA algorithm."
+reason = "rsa 0.9 Marvin timing side channel, fixed in 0.10, which lettre 0.11's dkim does not take. The private-key operation is the DKIM signature of outgoing mail (identity-store), whose timing no attacker observes."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0194"
@@ -26,6 +22,11 @@ reason = "ruzstd decompression bomb, fixed in 0.9. Reached through pyroscope's u
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0459"
 reason = "Bundled SQLite before 3.54.0 reading a database with a crafted -wal file. Fixed in libsqlite3-sys 0.39 (rusqlite 0.41), held back by the rusqlite 0.40 pin that deadpool-sqlite 0.14 requires (MODULE.bazel). The servers open only database files they create in their own data directories."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0620"
+ignoreUntil = 2027-01-01T00:00:00Z
+reason = "curve25519-dalek 4.x AVX-512 backend is only compiled on nightly; we build on stable. DKIM is RSA-only, so lettre's Ed25519 code is unused. Kept until lettre takes ed25519-dalek 3 (DEV-8197), which removes the entry from both places."
 
 [[IgnoredVulns]]
 id = "GHSA-w9wp-h8wv-79jx"

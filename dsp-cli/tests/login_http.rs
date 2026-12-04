@@ -19,8 +19,12 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 /// Produce a minimal JWT with the given JSON payload.
 /// The secret is arbitrary — `extract_exp` disables signature validation.
 fn make_jwt(payload: &serde_json::Value) -> String {
-    encode(&Header::new(Algorithm::HS256), payload, &EncodingKey::from_secret(b"unused"))
-        .expect("test JWT encoding should not fail")
+    encode(
+        &Header::new(Algorithm::HS256),
+        payload,
+        &EncodingKey::from_secret(b"unused").unwrap(),
+    )
+    .expect("test JWT encoding should not fail")
 }
 
 /// A JWT with an `exp` claim set to Unix timestamp 4_000_000_000 (year 2096

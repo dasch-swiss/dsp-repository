@@ -2998,7 +2998,11 @@ a user-facing guide.)
   uses the custom-component escape hatch.
 - **Per-page CSS** — all CSS comes from the token-CSS system at
   `<base>/<project-id>/_static/cpe/*.css`. No `style="..."` inline declarations in config.
-  Per-project theming uses the `theme {}` knob; a `style.css` override
-  is possible but deferred (DEV-8086).
+  The [`theme {}`](#theme) block is the only way to theme a project.
+  A per-project stylesheet (`style.css`) is not supported yet. It needs
+  first a documented, stable public set of tokens and selectors (CPE's
+  classes are internal today), delivery through the VRE bridge (which
+  does not ship a project's `assets/`), cache headers, and a boot check.
+  Tracked in DEV-8187.
 - **Per-component layout primitives** — CSS handles layout; the
   config language doesn't have a grid or flex vocabulary.

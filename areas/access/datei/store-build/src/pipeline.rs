@@ -11,6 +11,7 @@
 
 use rusqlite::Connection;
 
+use crate::ir::cancel::Cancel;
 use crate::ir::route::rebuild_route_map_in_conn;
 use crate::ir::{IrError, LifecycleTx, SourceFileId, ViewId, ViewSpec};
 use crate::processing::css_writer::compose_styles_css;
@@ -150,22 +151,31 @@ pub fn repopulate_layer_b(tx: &mut LifecycleTx<'_>, spec: &ViewSpec) -> Result<(
 /// isolates each view in a savepoint and downgrades a CSS failure to a
 /// warning; do not "align" the two.
 pub fn rebuild_project_derived(tx: &mut LifecycleTx<'_>) -> Result<(), IrError> {
+    rebuild_project_derived_with(tx, Cancel::NEVER)
+}
+
+/// [`rebuild_project_derived`], asking `cancel` before each pass of each view and between the
+/// units of the long passes.
+pub fn rebuild_project_derived_with(tx: &mut LifecycleTx<'_>, cancel: Cancel<'_>) -> Result<(), IrError> {
     use crate::ir::db::list_views_with_names_in_conn;
-    use crate::ir::resolve::rebuild_after_pointer_config_change_in_conn;
+    use crate::ir::resolve::rebuild_after_pointer_config_change_with;
     use crate::ir::view_spec;
 
-    rebuild_after_pointer_config_change_in_conn(tx.conn())?;
+    rebuild_after_pointer_config_change_with(tx.conn(), cancel)?;
 
     // In-transaction here, unlike the load handlers: the per-view loop
     // below rebuilds every route map in this same transaction, and that
     // is the chunk path which mis-plans on statistics describing a
     // different population — restore swaps in a whole loaded database.
     // The statistics must be current before the loop reads them.
-    crate::ir::db::optimize(tx.conn())?;
+    crate::ir::db::optimize_with(tx.conn(), cancel)?;
 
     for (view_id, slug) in list_views_with_names_in_conn(tx.conn())? {
+        cancel.check()?;
         rebuild_route_map_in_conn(tx.conn(), view_id)?;
+        cancel.check()?;
         crate::ir::query::rebuild_element_section_membership_in_conn(tx.conn(), view_id)?;
+        cancel.check()?;
         // Re-resolve the view's driving-file cells (if any) against the
         // just-rebuilt `nodes` snapshot — a reload can change which
         // `xml_id`s/ordinals exist, so a driving file loaded before this
@@ -176,11 +186,13 @@ pub fn rebuild_project_derived(tx: &mut LifecycleTx<'_>) -> Result<(), IrError> 
         if resolved.changed {
             tx.bump_view_cache_generation(view_id)?;
         }
+        cancel.check()?;
         let spec = view_spec::materialize(tx.conn(), view_id)?;
         repopulate_layer_b(tx, &spec)?;
         // After `repopulate_layer_b` has written `chunk_orders` (the
         // relocation rebuild records chunks by `order_index`).
-        crate::viewer::slot_render::rebuild_slot_relocation_membership_in_conn(tx.conn(), view_id)?;
+        crate::viewer::slot_render::rebuild_slot_relocation_membership_with(tx.conn(), view_id, cancel)?;
+        cancel.check()?;
         recompose_view_css(tx.conn(), &slug, view_id)?;
     }
     Ok(())
@@ -209,6 +221,16 @@ pub fn reapply_chunk_state(
     tx: &mut LifecycleTx<'_>,
     doc: &crate::ir::config_doc::ConfigDoc,
 ) -> Result<ChunkStateReport, IrError> {
+    reapply_chunk_state_with(tx, doc, Cancel::NEVER)
+}
+
+/// [`reapply_chunk_state`], asking `cancel` before each view and each chunk the relocation table
+/// is rebuilt for.
+pub fn reapply_chunk_state_with(
+    tx: &mut LifecycleTx<'_>,
+    doc: &crate::ir::config_doc::ConfigDoc,
+    cancel: Cancel<'_>,
+) -> Result<ChunkStateReport, IrError> {
     use std::collections::HashMap;
 
     use rusqlite::OptionalExtension;
@@ -220,6 +242,7 @@ pub fn reapply_chunk_state(
         if view.chunks.is_empty() {
             continue;
         }
+        cancel.check()?;
         let Some(view_id) = crate::ir::db::find_view_id_by_name_in_conn(tx.conn(), &view.name)? else {
             continue;
         };
@@ -261,7 +284,7 @@ pub fn reapply_chunk_state(
                 chunk_orders::upsert_order(conn, view_id, NodeId(node), dense as i64)?;
             }
         }
-        crate::viewer::slot_render::rebuild_slot_relocation_membership_in_conn(tx.conn(), view_id)?;
+        crate::viewer::slot_render::rebuild_slot_relocation_membership_with(tx.conn(), view_id, cancel)?;
         tx.bump_view_cache_generation(view_id)?;
     }
     Ok(report)

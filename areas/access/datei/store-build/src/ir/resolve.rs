@@ -5,6 +5,7 @@ use std::collections::HashMap;
 pub use datei_store::ir::resolve::*;
 use rusqlite::{params, Connection};
 
+use super::cancel::Cancel;
 use super::error::IrError;
 use super::types::{PointerConfig, ResolveStats, SourceFileId};
 use super::IrDb;
@@ -16,13 +17,21 @@ use super::IrDb;
 /// `repopulate_pending_pointers + resolve_in_conn` pipeline directly
 /// on the caller's connection.
 pub fn rebuild_after_pointer_config_change_in_conn(conn: &Connection) -> Result<ResolveStats, IrError> {
+    rebuild_after_pointer_config_change_with(conn, Cancel::NEVER)
+}
+
+/// [`rebuild_after_pointer_config_change_in_conn`], asking `cancel` between rows.
+pub fn rebuild_after_pointer_config_change_with(
+    conn: &Connection,
+    cancel: Cancel<'_>,
+) -> Result<ResolveStats, IrError> {
     let cfg = crate::ir::IrDb::get_pointer_config_in_conn(conn)?;
-    repopulate_pending_pointers(conn, &cfg)?;
-    let stats = resolve_in_conn(conn, None)?;
+    repopulate_pending_pointers(conn, &cfg, cancel)?;
+    let stats = resolve_in_conn(conn, None, cancel)?;
     Ok(stats)
 }
 
-fn repopulate_pending_pointers(tx: &Connection, cfg: &PointerConfig) -> Result<(), IrError> {
+fn repopulate_pending_pointers(tx: &Connection, cfg: &PointerConfig, cancel: Cancel<'_>) -> Result<(), IrError> {
     tx.execute("DELETE FROM ref_edges", [])?;
     tx.execute("DELETE FROM pending_pointers", [])?;
 
@@ -46,7 +55,8 @@ fn repopulate_pending_pointers(tx: &Connection, cfg: &PointerConfig) -> Result<(
          VALUES(?1, ?2, ?3, ?4, ?5)",
     )?;
 
-    for (node_id, attr_name, value, element_name, source_file_id) in rows {
+    for (n, (node_id, attr_name, value, element_name, source_file_id)) in rows.into_iter().enumerate() {
+        cancel.check_row(n)?;
         if !cfg.matches(&attr_name, &element_name) {
             continue;
         }
@@ -58,7 +68,11 @@ fn repopulate_pending_pointers(tx: &Connection, cfg: &PointerConfig) -> Result<(
     Ok(())
 }
 
-pub fn resolve_in_conn(tx: &Connection, only_source_files: Option<&[i64]>) -> Result<ResolveStats, IrError> {
+pub fn resolve_in_conn(
+    tx: &Connection,
+    only_source_files: Option<&[i64]>,
+    cancel: Cancel<'_>,
+) -> Result<ResolveStats, IrError> {
     // Build path -> SourceMeta once for cross-file lookups.
     let mut paths: HashMap<String, SourceMeta> = HashMap::new();
     {
@@ -130,7 +144,8 @@ pub fn resolve_in_conn(tx: &Connection, only_source_files: Option<&[i64]>) -> Re
          VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
     )?;
 
-    for (source_node_id, source_file_id, attr_name, position, raw_token) in &pendings {
+    for (n, (source_node_id, source_file_id, attr_name, position, raw_token)) in pendings.iter().enumerate() {
+        cancel.check_row(n)?;
         let classification = classify_token(tx, *source_file_id, raw_token, &paths, &registers, &mut prefix_cache)?;
 
         match classification {
@@ -257,7 +272,7 @@ impl IrDbResolve for IrDb {
     fn resolve_references(&mut self) -> Result<ResolveStats, IrError> {
         let conn = self.conn_mut();
         let tx = conn.transaction()?;
-        let stats = resolve_in_conn(&tx, None)?;
+        let stats = resolve_in_conn(&tx, None, Cancel::NEVER)?;
         tx.commit()?;
         Ok(stats)
     }
@@ -272,7 +287,7 @@ impl IrDbResolve for IrDb {
         let conn = self.conn_mut();
         let tx = conn.transaction()?;
         let ids: Vec<i64> = sfs.iter().map(|s| s.0).collect();
-        let stats = resolve_in_conn(&tx, Some(&ids))?;
+        let stats = resolve_in_conn(&tx, Some(&ids), Cancel::NEVER)?;
         tx.commit()?;
         Ok(stats)
     }
@@ -290,8 +305,8 @@ impl IrDbResolve for IrDb {
         let cfg = self.get_pointer_config()?;
         let conn = self.conn_mut();
         let tx = conn.transaction()?;
-        repopulate_pending_pointers(&tx, &cfg)?;
-        let stats = resolve_in_conn(&tx, None)?;
+        repopulate_pending_pointers(&tx, &cfg, Cancel::NEVER)?;
+        let stats = resolve_in_conn(&tx, None, Cancel::NEVER)?;
         tx.commit()?;
         Ok(stats)
     }

@@ -48,7 +48,7 @@ fn clear_content(conn: &Connection) -> Result<(), IrError> {
     Ok(())
 }
 
-pub use build::build;
+pub use build::{build, build_with};
 pub use status::{publish_dimension_problems, report};
 
 #[cfg(test)]

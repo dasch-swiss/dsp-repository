@@ -6,6 +6,7 @@ use datei_ports::Shortcode;
 pub use datei_store::ir::db::*;
 use rusqlite::{params, Connection, OptionalExtension};
 
+use super::cancel::Cancel;
 use super::error::IrError;
 use super::schema::init_schema;
 use super::types::{PointerConfig, SourceFileId, ViewId, WhitespaceConfig};
@@ -19,12 +20,13 @@ use crate::files::LogicalPath;
 /// a file through `idx_nodes_source_doc_order` filtering `element_name`
 /// per row, rather than seeking `idx_nodes_source_element_name`.
 ///
-/// The `0x10002` mask is `ANALYZE`-if-needed (`0x00002`) plus
-/// "disregard the row-count heuristic" (`0x10000`). Bare
-/// `PRAGMA optimize` re-analyses a table only after its row count
-/// changes about tenfold, which an incremental load never does — so
-/// the default mask would leave stale statistics in place on every path
-/// this is called from except the first load.
+/// The `0x10002` mask is `ANALYZE` the tables that need it (`0x00002`) plus
+/// "check every table" (`0x10000`). A table needs it when it or one of
+/// its indexes has no `sqlite_stat1` row, or its row count changed about
+/// tenfold since its last analysis; without `0x10000` only the tables
+/// this connection has queried are checked, and the connections this is
+/// called on have queried none. The mask leaves out `0x00010`, so no
+/// `analysis_limit` bounds the analysis (below).
 ///
 /// ⚠️ Only correct alongside `idx_nodes_file_root` (`schema.rs`).
 /// Statistics without that index make `file_root` / `file_root_full`
@@ -45,8 +47,77 @@ use crate::files::LogicalPath;
 /// route maps in the same transaction and so needs current statistics
 /// before that loop runs.
 pub fn optimize(conn: &Connection) -> Result<(), IrError> {
-    conn.execute_batch("PRAGMA optimize(0x10002);")?;
+    optimize_with(conn, Cancel::NEVER)
+}
+
+/// [`optimize`], asking `cancel` before each index it analyses.
+///
+/// The debug bit (`0x00001`) makes `PRAGMA optimize` list the `ANALYZE "main"."<table>"`
+/// statements it would run instead of running them; [`analyse_table`] runs each listed table, and
+/// a statement of another shape runs as listed.
+pub fn optimize_with(conn: &Connection, cancel: Cancel<'_>) -> Result<(), IrError> {
+    for statement in planned_analyses(conn)? {
+        match analysed_table(&statement) {
+            Some(table) => analyse_table(conn, &table, cancel)?,
+            None => {
+                cancel.check()?;
+                conn.execute_batch(&statement)?;
+            }
+        }
+    }
     Ok(())
+}
+
+/// The statements `PRAGMA optimize` with the [`optimize`] mask would run.
+fn planned_analyses(conn: &Connection) -> Result<Vec<String>, IrError> {
+    Ok(conn
+        .prepare("PRAGMA optimize(0x10003)")?
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?)
+}
+
+/// Writes the statistics `ANALYZE "main"."<table>"` writes, one index at a time, asking `cancel`
+/// before each.
+///
+/// Analysing one index replaces only that index's rows, so the table's rows in `sqlite_stat1` and
+/// `sqlite_stat4` are deleted first. Analysing the table also writes a row without an index when no
+/// index covers every row, which analysing its indexes never does: such a table, without an index
+/// or with partial ones only, is analysed whole.
+fn analyse_table(conn: &Connection, table: &str, cancel: Cancel<'_>) -> Result<(), IrError> {
+    let indexes: Vec<(String, bool)> = conn
+        .prepare("SELECT name, partial FROM pragma_index_list(?1)")?
+        .query_map([table], |r| r.get(0).and_then(|name| Ok((name, r.get(1)?))))?
+        .collect::<Result<_, _>>()?;
+    if indexes.iter().all(|(_, partial)| *partial) {
+        cancel.check()?;
+        conn.execute_batch(&format!("ANALYZE \"main\".{}", quoted(table)))?;
+        return Ok(());
+    }
+    for stat in ["sqlite_stat1", "sqlite_stat4"] {
+        let exists: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = ?1)",
+            [stat],
+            |r| r.get(0),
+        )?;
+        if exists {
+            conn.execute(&format!("DELETE FROM \"main\".{stat} WHERE tbl = ?1"), [table])?;
+        }
+    }
+    for (index, _) in indexes {
+        cancel.check()?;
+        conn.execute_batch(&format!("ANALYZE \"main\".{}", quoted(&index)))?;
+    }
+    Ok(())
+}
+
+/// The table of an `ANALYZE "main"."<table>"` statement.
+fn analysed_table(statement: &str) -> Option<String> {
+    let quoted = statement.strip_prefix("ANALYZE \"main\".\"")?.strip_suffix('"')?;
+    Some(quoted.replace("\"\"", "\""))
+}
+
+fn quoted(identifier: &str) -> String {
+    format!("\"{}\"", identifier.replace('"', "\"\""))
 }
 
 /// Bring an existing IR database's indexes in line with the current
@@ -775,5 +846,156 @@ impl IrDbWrites for IrDb {
             params![view_id.0, source_file_id.0, kind.as_sql(), sort_index],
         )?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    /// Tables of every shape `ANALYZE` treats apart. With `stale`, the database already carries
+    /// statistics: `later` was analysed before it had an index, `dropped` before its index was
+    /// replaced.
+    fn shapes(stale: bool) -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE plain (x, y);
+             CREATE INDEX plain_x ON plain (x);
+             CREATE INDEX plain_xy ON plain (x, y);
+             CREATE TABLE uniq (k TEXT, v, UNIQUE (k));
+             CREATE TABLE keyed (k TEXT PRIMARY KEY, v) WITHOUT ROWID;
+             CREATE TABLE bare (x);
+             CREATE TABLE partial (x);
+             CREATE INDEX partial_x ON partial (x) WHERE x > 5;
+             CREATE TABLE mixed (x);
+             CREATE INDEX mixed_x ON mixed (x);
+             CREATE INDEX mixed_part ON mixed (x) WHERE x > 5;
+             CREATE TABLE empty (x);
+             CREATE INDEX empty_x ON empty (x);
+             CREATE TABLE later (x);
+             CREATE TABLE dropped (x, y);
+             CREATE INDEX dropped_x ON dropped (x);
+             WITH RECURSIVE s (value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM s WHERE value < 1000) INSERT INTO plain SELECT value % 7, value FROM s;
+             WITH RECURSIVE s (value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM s WHERE value < 500) INSERT INTO uniq SELECT 'k' || value, value FROM s;
+             WITH RECURSIVE s (value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM s WHERE value < 300) INSERT INTO keyed SELECT 'k' || value, value FROM s;
+             WITH RECURSIVE s (value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM s WHERE value < 200) INSERT INTO bare SELECT value FROM s;
+             WITH RECURSIVE s (value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM s WHERE value < 100) INSERT INTO partial SELECT value FROM s;
+             WITH RECURSIVE s (value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM s WHERE value < 400) INSERT INTO mixed SELECT value % 13 FROM s;
+             WITH RECURSIVE s (value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM s WHERE value < 90) INSERT INTO later SELECT value % 3 FROM s;
+             WITH RECURSIVE s (value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM s WHERE value < 80) INSERT INTO dropped SELECT value % 5, value FROM s;",
+        )
+        .unwrap();
+        if stale {
+            conn.execute_batch(
+                "ANALYZE later;
+                 ANALYZE dropped;
+                 CREATE INDEX later_x ON later (x);
+                 DROP INDEX dropped_x;
+                 CREATE INDEX dropped_y ON dropped (y);",
+            )
+            .unwrap();
+        } else {
+            conn.execute_batch("CREATE INDEX later_x ON later (x); CREATE INDEX dropped_y ON dropped (y);")
+                .unwrap();
+        }
+        conn
+    }
+
+    const TABLES: [&str; 9] = [
+        "plain", "uniq", "keyed", "bare", "partial", "mixed", "empty", "later", "dropped",
+    ];
+
+    /// Every statistics table's rows, as text.
+    fn statistics(conn: &Connection) -> BTreeSet<(String, String)> {
+        let mut rows = BTreeSet::new();
+        for stat in ["sqlite_stat1", "sqlite_stat4"] {
+            let exists: bool = conn
+                .query_row("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = ?1)", [stat], |r| {
+                    r.get(0)
+                })
+                .unwrap();
+            if !exists {
+                continue;
+            }
+            let columns = if stat == "sqlite_stat1" {
+                "quote(tbl) || ',' || quote(idx) || ',' || quote(stat)"
+            } else {
+                "quote(tbl) || ',' || quote(idx) || ',' || quote(neq) || ',' || quote(nlt) || ',' || \
+                 quote(ndlt) || ',' || quote(sample)"
+            };
+            let mut statement = conn.prepare(&format!("SELECT {columns} FROM {stat}")).unwrap();
+            for row in statement.query_map([], |r| r.get::<_, String>(0)).unwrap() {
+                rows.insert((stat.to_owned(), row.unwrap()));
+            }
+        }
+        rows
+    }
+
+    #[test]
+    fn test_analyse_table_writes_what_analysing_the_whole_table_writes() {
+        for stale in [false, true] {
+            let whole = shapes(stale);
+            let by_index = shapes(stale);
+            assert_eq!(statistics(&whole), statistics(&by_index), "stale {stale}: the same start");
+            for table in TABLES {
+                whole.execute_batch(&format!("ANALYZE \"main\".{}", quoted(table))).unwrap();
+                analyse_table(&by_index, table, Cancel::NEVER).unwrap();
+            }
+            let expected = statistics(&whole);
+            assert!(
+                expected.iter().any(|(_, row)| row.starts_with("'bare',NULL,")),
+                "stale {stale}: a table without an index has a row without one: {expected:?}"
+            );
+            assert!(
+                !expected.iter().any(|(_, row)| row.starts_with("'later',NULL,")),
+                "stale {stale}: {expected:?}"
+            );
+            assert_eq!(statistics(&by_index), expected, "stale {stale}");
+        }
+    }
+
+    #[test]
+    fn test_planned_analyses_lists_each_table_needing_statistics_as_analysed_table_reads_it() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE t (x);
+             CREATE INDEX t_x ON t (x);
+             CREATE TABLE \"we\"\"ird\" (y);
+             CREATE INDEX w_y ON \"we\"\"ird\" (y);
+             WITH RECURSIVE s (value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM s WHERE value < 50) INSERT INTO t SELECT value FROM s;
+             WITH RECURSIVE s (value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM s WHERE value < 50) INSERT INTO \"we\"\"ird\" SELECT value FROM s;",
+        )
+        .unwrap();
+        let planned: BTreeSet<String> = planned_analyses(&conn).unwrap().into_iter().collect();
+        assert_eq!(
+            planned,
+            BTreeSet::from([
+                "ANALYZE \"main\".\"t\"".to_owned(),
+                "ANALYZE \"main\".\"we\"\"ird\"".to_owned()
+            ])
+        );
+        let tables: BTreeSet<String> = planned.iter().map(|s| analysed_table(s).unwrap()).collect();
+        assert_eq!(tables, BTreeSet::from(["t".to_owned(), "we\"ird".to_owned()]));
+        assert_eq!(analysed_table("PRAGMA analysis_limit=400"), None);
+    }
+
+    #[test]
+    fn test_optimize_with_cancelled_stops_before_the_first_index() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE t (x); CREATE INDEX t_x ON t (x); INSERT INTO t VALUES (1), (2);")
+            .unwrap();
+        let cancelled = || true;
+        let result = optimize_with(&conn, Cancel::new(Some(&cancelled)));
+        assert!(matches!(result, Err(IrError::BuildCancelled)), "{result:?}");
+        let analysed: bool = conn
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'sqlite_stat1')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(!analysed);
     }
 }

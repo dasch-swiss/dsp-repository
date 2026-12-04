@@ -5,6 +5,7 @@ use rusqlite::{params, Connection, ErrorCode};
 
 use super::extract::{cap_problems, extract_view};
 use super::{clear, field_views, fingerprint};
+use crate::ir::cancel::Cancel;
 use crate::ir::db::IrDb;
 use crate::ir::error::IrError;
 use crate::ir::lifecycle::IrDbLifecycle;
@@ -17,12 +18,18 @@ use crate::ir::lifecycle::IrDbLifecycle;
 /// `content_hash` ([`IrError::FieldsSourceNotLoaded`]); another writer
 /// holding the project is [`IrError::FieldsBusy`]. Values that do not parse
 /// are left out and reported, never an error.
-pub fn build(db: &mut IrDb, mut progress: impl FnMut(&str)) -> Result<BuildReport, IrError> {
+pub fn build(db: &mut IrDb, progress: impl FnMut(&str)) -> Result<BuildReport, IrError> {
+    build_with(db, progress, Cancel::NEVER)
+}
+
+/// [`build`], asking `cancel` before each view and between its rows; a cancel is
+/// [`IrError::BuildCancelled`].
+pub fn build_with(db: &mut IrDb, mut progress: impl FnMut(&str), cancel: Cancel<'_>) -> Result<BuildReport, IrError> {
     // Set once `BEGIN IMMEDIATE` succeeded: only a busy error before it is the lock.
     let mut began = false;
     let result = db.with_lifecycle_tx(|tx| {
         began = true;
-        build_in_tx(tx.conn(), &mut progress)
+        build_in_tx(tx.conn(), &mut progress, cancel)
     });
     match result {
         Err(IrError::Sqlite(rusqlite::Error::SqliteFailure(e, _))) if !began && e.code == ErrorCode::DatabaseBusy => {
@@ -32,7 +39,7 @@ pub fn build(db: &mut IrDb, mut progress: impl FnMut(&str)) -> Result<BuildRepor
     }
 }
 
-fn build_in_tx(conn: &Connection, progress: &mut impl FnMut(&str)) -> Result<BuildReport, IrError> {
+fn build_in_tx(conn: &Connection, progress: &mut impl FnMut(&str), cancel: Cancel<'_>) -> Result<BuildReport, IrError> {
     let views = field_views(conn)?;
     let fingerprint = fingerprint(conn)?;
     clear(conn)?;
@@ -44,9 +51,11 @@ fn build_in_tx(conn: &Connection, progress: &mut impl FnMut(&str)) -> Result<Bui
     let mut rows = 0;
     let mut problems = Vec::new();
     for view in &views {
+        cancel.check()?;
         progress(&view.name);
         let (view_rows, view_problems) = extract_view(conn, view.id, &view.fields)?;
-        for row in &view_rows {
+        for (n, row) in view_rows.iter().enumerate() {
+            cancel.check_row(n)?;
             insert.execute(params![
                 row.view_id.0,
                 row.root_node_id.0,

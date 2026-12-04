@@ -49,7 +49,7 @@ pub(super) async fn units_handler(
         Ok(Some(read)) => read,
         Ok(None) => return not_found_response(),
         Err(e) => {
-            tracing::error!(error = %e, project = %gated.shortcode, view = %view, "read unit list");
+            tracing::error!(error = %e, project_id = %gated.shortcode, view = %view, "read unit list");
             return (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response();
         }
     };

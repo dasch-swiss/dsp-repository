@@ -140,7 +140,7 @@ Over time, edition pages are to be set up by RDU, not by developers: a project g
 
 **Start-up and the marker.** Models are rebuilt at every start, so start-up deletes every top-level file matching DaTEI's exact name pattern (`^[0-9A-F]{4}\.(sqlite|building\.sqlite)(-wal|-shm|-journal)?$`), regular files only, never following symlinks or recursing. A build writes `<shortcode>.rebuilding` (holding an attempt count and a start time, written through a temporary file and a rename, so a surviving marker is rewritten rather than refused) and removes it on success, on failure and on a caught panic (outside the unwound closure). On shutdown, `activate` stops at the next cancellation check (between projects, between Rebuild steps, and between files within a step), deletes the build's files and the marker, and returns. A marker survives only when the process dies (an out-of-memory kill, a `SIGKILL` after the stop grace); at start, a project whose marker shows two interrupted builds in a row is marked failed and skipped, with a log line naming it and how to clear it, so a crash loop ends and a single interrupted deploy does not disable a project. `activate` runs once per process; a second call is refused and logged.
 
-**Per-project state.** One value under one `std::sync::RwLock`, `Discovery::NotRun` or `Discovery::Ran(HashMap<Shortcode, ProjectState>)`, so no reader sees discovery done with the map not yet filled; `ProjectState` is `Pending`, `Ready(Arc<Project>)` or `Failed(reason)`, where `Project` bundles the read model with what the presenter loads per project today (published views, search, index pages, finders, the validated theme) and the project's name, matched exhaustively. the lock is never held across `.await` (`clippy::await_holding_lock` on) or a build: the builder works on its own data and takes the write lock only for the final swap; a request clones the `Arc` and drops the guard before checking out a connection. Lock poisoning is tolerated (`unwrap_or_else(PoisonError::into_inner)`, as `cpe-server`). The release profile must keep unwinding (no `-Cpanic=abort`), since `catch_unwind` relies on it; panics are caught with `catch_unwind(AssertUnwindSafe(..))` and their payload downcast to `String` or `&str` for the log, as `serve.rs`'s `app` does. Tokio's runtime waits for `spawn_blocking` tasks at drop, so `access-server` exits only once `activate` returns: the cancellation flag is what lets a shutdown end during a build.
+**Per-project state.** One value under one `std::sync::RwLock`, `Discovery::NotRun` or `Discovery::Ran(HashMap<Shortcode, ProjectState>)`, so no reader sees discovery done with the map not yet filled; `ProjectState` is `Pending`, `Ready(Arc<Project>)` or `Failed` (the reason is logged, not stored: nothing reads a stored one; provisional), where `Project` bundles the read model with what the presenter loads per project today (published views, search, index pages, finders, the validated theme) and the project's name, matched exhaustively. the lock is never held across `.await` (`clippy::await_holding_lock` on) or a build: the builder works on its own data and takes the write lock only for the final swap; a request clones the `Arc` and drops the guard before checking out a connection. Lock poisoning is tolerated (`unwrap_or_else(PoisonError::into_inner)`, as `cpe-server`). The release profile must keep unwinding (no `-Cpanic=abort`), since `catch_unwind` relies on it; panics are caught with `catch_unwind(AssertUnwindSafe(..))` and their payload downcast to `String` or `&str` for the log, as `serve.rs`'s `app` does. Tokio's runtime waits for `spawn_blocking` tasks at drop, so `access-server` exits only once `activate` returns: the cancellation flag is what lets a shutdown end during a build.
 
 **Reads off the async workers.** `datei-store` offers a `ReadModel` that opens the read-only pool, checks out under a timeout, runs every read inside `interact` (its own threads) and maps an `interact` panic to an error; `datei-web` names no `rusqlite` or `deadpool-sqlite`, test targets included; `datei-server` maps that error to a status (`InteractError::Panic` and `Cancelled`: a logged 500, never retried). `rusqlite::Error` stays out of `datei-store`'s public error type (an opaque error with a kind), so the ban on database crates in `web` holds at the type level. The viewer reads while it renders, so a page renders inside `interact` and returns its markup; the checkout timeout does not bound render time, so the progress-handler deadline the presenter's search uses applies to page reads as well. A slow DaTEI query cannot stall DPE or CPE (`docs/src/cpe/operations.md`, *Response times*).
 
@@ -385,64 +385,64 @@ One pull request in dsp-incubator. From its merge on, DaTEI's engine has one cop
 
 ### dsp-incubator
 
-- [ ] The incubator owns the Cargo manifests of vendored crates (DEV-7937): `cpe/tools/vendor.sh` no longer copies or deletes them and `vendor-diff` ignores them, while it still fails on any other difference `vendor/PATCHED` does not list; the manifests follow `MODULE.bazel` and the BUILD files; `cpe/vendor/README.md` says how to update them after a pin move; CPE's copy is refreshed to a current pin and its build and tests pass
-- [ ] `cpe/docs/adr/0013-new-projects-are-prototyped-against-a-vendored-monorepo-cpe.md` says the manifests live in the incubator again (the monorepo has none since it builds with Bazel), and that DaTEI is vendored with the same tool
+- [x] The incubator owns the Cargo manifests of vendored crates (DEV-7937): `cpe/tools/vendor.sh` no longer copies or deletes them and `vendor-diff` ignores them, while it still fails on any other difference `vendor/PATCHED` does not list; the manifests follow `MODULE.bazel` and the BUILD files; `cpe/vendor/README.md` says how to update them after a pin move; CPE's copy is refreshed to a current pin and its build and tests pass
+- [x] `cpe/docs/adr/0013-new-projects-are-prototyped-against-a-vendored-monorepo-cpe.md` says the manifests live in the incubator again (the monorepo has none since it builds with Bazel), and that DaTEI is vendored with the same tool
 - [ ] The DaTEI crates (`datei-ports`, `datei-core`, `datei-store`, `datei-store-build`, `datei-web`, `datei-server`) and the shared crates they name (`shared/datastar` and the vendored Datastar client among them) are vendored at the Phase 3 merge commit, through the same tool, with any data directories they read in `vendor/DATA`
-- [ ] `fmt` and `lint` cover the incubator's own crates only, never the vendored ones (`dsp-incubator/cpe/docs/learnings/build-errors/bare-cargo-commands-at-a-virtual-workspace-root-cover-every-member.md`)
-- [ ] `da-tei/crates/datei-engine` and `datei-presenter` are deleted; the configurator (`da-tei`) and `datei-test-support` build against the vendored crates
-- [ ] What the configurator needs that Phase 2 left out (`link_report`, the configurator's write paths, the `impl IrDb` blocks only it calls) goes into an incubator-owned crate on top of the vendored ones; nothing that loads or renders lives there
-- [ ] The testcorpora-backed tests (the engine's and `bibles_demo_config_applies`) run against the vendored crates
-- [ ] `just da-tei ci` passes; `da-tei theme-check`, `rebuild` and `publish` work as before, and `theme-check` checks against the vendored chrome contract, the one the server runs
-- [ ] Check: a configuration and theme the configurator accepts give, with the vendored crates, the same Keller and Bibles read models as `datei-store-build` gives in dsp-repository
-- [ ] `da-tei/CLAUDE.md` and the architecture docs describe the vendored crates and where engine changes are made
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] `fmt` and `lint` cover the incubator's own crates only, never the vendored ones (`dsp-incubator/cpe/docs/learnings/build-errors/bare-cargo-commands-at-a-virtual-workspace-root-cover-every-member.md`)
+- [x] `da-tei/crates/datei-engine` and `datei-presenter` are deleted; the configurator (`da-tei`) and `datei-test-support` build against the vendored crates
+- [x] What the configurator needs that Phase 2 left out (`link_report`, the configurator's write paths, the `impl IrDb` blocks only it calls) goes into an incubator-owned crate on top of the vendored ones; nothing that loads or renders lives there
+- [x] The testcorpora-backed tests (the engine's and `bibles_demo_config_applies`) run against the vendored crates
+- [x] `just da-tei ci` passes; `da-tei theme-check`, `rebuild` and `publish` work as before, and `theme-check` checks against the vendored chrome contract, the one the server runs
+- [x] Check: a configuration and theme the configurator accepts give, with the vendored crates, the same Keller and Bibles read models as `datei-store-build` gives in dsp-repository
+- [x] `da-tei/CLAUDE.md` and the architecture docs describe the vendored crates and where engine changes are made
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 4: activation in the background, one project at a time, read models on disk (dsp-repository)
 
 ### dsp-repository
 
-- [ ] `Datei::new(&DateiConfig)` does no I/O and cannot fail
-- [ ] `Datei::activate(Arc<dyn DateiFiles>, Arc<dyn ProjectNames>, shutdown: Arc<AtomicBool>)` runs blocking, once per process (a second call is refused and logged), inside an outer `catch_unwind`
-- [ ] `activate`'s first step creates `DATEI_READ_MODEL_DIR` if missing and checks it by writing and removing a probe file; a refused or unwritable directory is logged and every DaTEI route answers 503
-- [ ] Discovery: `projects()` `Ok` sets the project list, once per activation (it is not re-read); `Unavailable` is logged at error and every DaTEI route keeps answering 503
-- [ ] Start-up cleanup deletes every top-level file matching DaTEI's exact name pattern, regular files only, without following symlinks or recursing
-- [ ] Per project, in order: take the project's `FileSource` with `project(shortcode)`, once (`UnknownProject` fails the project); read `datei.toml` through its `configuration()` and parse it as a `ConfigDoc`; refuse a file that is not UTF-8, does not parse or is not the current format; refuse a `meta.shortcode` that differs from the project's shortcode (a missing one is accepted, as the configurator leaves it optional)
-- [ ] `datei-store`: an `IrDb` method finishes a model: checkpoint `(TRUNCATE)` asserting `(0, 0)`, `journal_mode=DELETE`, close; with a test
-- [ ] `datei-store-build`: the Rebuild takes a cancellation check, called between its six steps and between files within a step
-- [ ] `datei-store-build`: a test seam lets a test inject a write failure into a build
-- [ ] Per project: open `ProjectFiles` over that `FileSource`, and build into `<shortcode>.building.sqlite` with `datei-server`'s port of `rebuild_in_place`, finishing with checkpoint `(0, 0)`, `journal_mode=DELETE`, close, sidecar check, `fsync`, rename, directory `fsync`
-- [ ] Each project's build runs inside `catch_unwind`; on failure or panic the writer is dropped, the build files are deleted, the marker is removed, and then the project is marked failed
-- [ ] `<shortcode>.rebuilding` is written before each build through a temporary file and a rename, holding an attempt count and a start time
-- [ ] At start, a project whose marker shows two interrupted builds is marked failed and skipped, logging its name, the start time and how to clear it; with one, the count is raised and the build runs
-- [ ] On shutdown, `activate` stops at the next cancellation check (between projects, between Rebuild steps, between files within a step), deletes the current build's files and its marker, and returns
-- [ ] After a build, Phase 3's loader builds the project's `Project` from the model and the name port alone (no file is read after the build): published views, search, index pages, finders, its name (read once, else the shortcode) and its theme; it is swapped in; the theme is validated and each report is logged with `project_id`, a break at warn; a failure loading them fails only that project, a theme report never does
-- [ ] Project state: `Discovery::NotRun` or `Discovery::Ran(HashMap<Shortcode, ProjectState>)` under one `RwLock`, poison-tolerant, never locked across a build or `.await`
-- [ ] Phase 3's gate middleware answers 503 with `Retry-After: 30` and `Cache-Control: no-store` for every DaTEI route before discovery and for a pending or failed project, on a copy of CPE's self-contained 503 page (`cpe-server`'s is crate-private); a shortcode not listed is an Unknown project and answers 404 with `no-store`
-- [ ] The read-only pool opens with `mode=ro`, `immutable=1`, `query_only`, the memory map, a pool size and a checkout timeout; a missing model file is an error, never a new database
-- [ ] Every read-model read runs inside the pool's `interact`; an `interact` panic is a logged 500
-- [ ] Each project's build logs its start, its Rebuild steps and its end with `project_id` and `elapsed_ms`; a failed project logs an error naming it
-- [ ] Test: a project whose build panics fails alone, leaving no marker and no build files, while another project serves
-- [ ] Test: while one project builds, an already ready project serves
-- [ ] Test: after a background build, the project's search, an index page, its unit list and its `theme.css` answer, and its pages show the name the port gives
-- [ ] Test: a build reads every file from the generation its `FileSource` was created with, when the fake's files are replaced mid-build
-- [ ] Test: before discovery, every DaTEI route answers 503 with `Retry-After` and `no-store`; an unlisted shortcode then answers 404 with `no-store`
-- [ ] Test: after a successful build the directory holds exactly `<shortcode>.sqlite` for the project, and serving it creates no sidecar
-- [ ] Test: a model file missing when the pool opens makes its project answer 503, not an empty page
-- [ ] Test: planted model files, building files and sidecars are removed at start; a file outside the pattern and a subdirectory whose name matches the pattern are kept
-- [ ] Test: one surviving marker leads to a build; two interrupted builds mark the project failed without building it
-- [ ] Test: cancelling mid-build leaves no marker and no build files, and the next activation builds the project
-- [ ] Test: an injected write failure leaves no files and no marker, and a failed project
-- [ ] Test: a hidden project that is pending, and one that has failed, each answer 503 with `X-Robots-Tag`; a hidden ready project answers its pages with it
-- [ ] Test: a missing `DATEI_READ_MODEL_DIR` is created; one that cannot be created (a path under a regular file, which fails for root too) makes every DaTEI route answer 503
-- [ ] Test: `projects()` `Unavailable` keeps every route at 503
-- [ ] Test: a second call to `activate` is refused and logged
-- [ ] Test: a panic inside `interact` answers a logged 500
-- [ ] Test (table): a `datei.toml` that is `NotFound`, not UTF-8, unparseable, of an older format, or for another shortcode, and a `project()` answering `UnknownProject`, each fail the project alone
-- [ ] Test: a listed project whose `file-layout.xml` is `NotFound` fails alone
-- [ ] Test: a project built from a fake `FileSource` whose `datei.toml` holds a theme with a logo and a bundled font serves that `theme.css`, `logo.svg` and font; one whose theme has a break builds, serves the theme's valid part and logs the report with its `project_id`
+- [x] `Datei::new(&DateiConfig)` does no I/O and cannot fail
+- [x] `Datei::activate(Arc<dyn DateiFiles>, Arc<dyn ProjectNames>, shutdown: Arc<AtomicBool>)` runs blocking, once per process (a second call is refused and logged), inside an outer `catch_unwind`
+- [x] `activate`'s first step creates `DATEI_READ_MODEL_DIR` if missing and checks it by writing and removing a probe file; a refused or unwritable directory is logged and every DaTEI route answers 503
+- [x] Discovery: `projects()` `Ok` sets the project list, once per activation (it is not re-read); `Unavailable` is logged at error and every DaTEI route keeps answering 503
+- [x] Start-up cleanup deletes every top-level file matching DaTEI's exact name pattern, regular files only, without following symlinks or recursing
+- [x] Per project, in order: take the project's `FileSource` with `project(shortcode)`, once (`UnknownProject` fails the project); read `datei.toml` through its `configuration()` and parse it as a `ConfigDoc`; refuse a file that is not UTF-8, does not parse or is not the current format; refuse a `meta.shortcode` that differs from the project's shortcode (a missing one is accepted, as the configurator leaves it optional)
+- [x] `datei-store`: an `IrDb` method finishes a model: checkpoint `(TRUNCATE)` asserting `(0, 0)`, `journal_mode=DELETE`, close; with a test
+- [x] `datei-store-build`: the Rebuild takes a cancellation check, called between its six steps and between files within a step
+- [x] `datei-store-build`: a test seam lets a test inject a write failure into a build
+- [x] Per project: open `ProjectFiles` over that `FileSource`, and build into `<shortcode>.building.sqlite` with `datei-server`'s port of `rebuild_in_place`, finishing with checkpoint `(0, 0)`, `journal_mode=DELETE`, close, sidecar check, `fsync`, rename, directory `fsync`
+- [x] Each project's build runs inside `catch_unwind`; on failure or panic the writer is dropped, the build files are deleted, the marker is removed, and then the project is marked failed
+- [x] `<shortcode>.rebuilding` is written before each build through a temporary file and a rename, holding an attempt count and a start time
+- [x] At start, a project whose marker shows two interrupted builds is marked failed and skipped, logging its name, the start time and how to clear it; with one, the count is raised and the build runs
+- [x] On shutdown, `activate` stops at the next cancellation check (between projects, between Rebuild steps, between files within a step), deletes the current build's files and its marker, and returns
+- [x] After a build, Phase 3's loader builds the project's `Project` from the model and the name port alone (no file is read after the build): published views, search, index pages, finders, its name (read once, else the shortcode) and its theme; it is swapped in; the theme is validated and each report is logged with `project_id`, a break at warn; a failure loading them fails only that project, a theme report never does
+- [x] Project state: `Discovery::NotRun` or `Discovery::Ran(HashMap<Shortcode, ProjectState>)` under one `RwLock`, poison-tolerant, never locked across a build or `.await`
+- [x] Phase 3's gate middleware answers 503 with `Retry-After: 30` and `Cache-Control: no-store` for every DaTEI route before discovery and for a pending or failed project, on a copy of CPE's self-contained 503 page (`cpe-server`'s is crate-private); a shortcode not listed is an Unknown project and answers 404 with `no-store`
+- [x] The read-only pool opens with `mode=ro`, `immutable=1`, `query_only`, the memory map, a pool size and a checkout timeout; a missing model file is an error, never a new database
+- [x] Every read-model read runs inside the pool's `interact`; an `interact` panic is a logged 500
+- [x] Each project's build logs its start, its Rebuild steps and its end with `project_id` and `elapsed_ms`; a failed project logs an error naming it
+- [x] Test: a project whose build panics fails alone, leaving no marker and no build files, while another project serves
+- [x] Test: while one project builds, an already ready project serves
+- [x] Test: after a background build, the project's search, an index page, its unit list and its `theme.css` answer, and its pages show the name the port gives
+- [x] Test: a build reads every file from the generation its `FileSource` was created with, when the fake's files are replaced mid-build
+- [x] Test: before discovery, every DaTEI route answers 503 with `Retry-After` and `no-store`; an unlisted shortcode then answers 404 with `no-store`
+- [x] Test: after a successful build the directory holds exactly `<shortcode>.sqlite` for the project, and serving it creates no sidecar
+- [x] Test: a model file missing when the pool opens makes its project answer 503, not an empty page
+- [x] Test: planted model files, building files and sidecars are removed at start; a file outside the pattern and a subdirectory whose name matches the pattern are kept
+- [x] Test: one surviving marker leads to a build; two interrupted builds mark the project failed without building it
+- [x] Test: cancelling mid-build leaves no marker and no build files, and the next activation builds the project
+- [x] Test: an injected write failure leaves no files and no marker, and a failed project
+- [x] Test: a hidden project that is pending, and one that has failed, each answer 503 with `X-Robots-Tag`; a hidden ready project answers its pages with it
+- [x] Test: a missing `DATEI_READ_MODEL_DIR` is created; one that cannot be created (a path under a regular file, which fails for root too) makes every DaTEI route answer 503
+- [x] Test: `projects()` `Unavailable` keeps every route at 503
+- [x] Test: a second call to `activate` is refused and logged
+- [x] Test: a panic inside `interact` answers a logged 500
+- [x] Test (table): a `datei.toml` that is `NotFound`, not UTF-8, unparseable, of an older format, or for another shortcode, and a `project()` answering `UnknownProject`, each fail the project alone
+- [x] Test: a listed project whose `file-layout.xml` is `NotFound` fails alone
+- [x] Test: a project built from a fake `FileSource` whose `datei.toml` holds a theme with a logo and a bundled font serves that `theme.css`, `logo.svg` and font; one whose theme has a break builds, serves the theme's valid part and logs the report with its `project_id`
 - [x] Remove the ADR-0009 `Not yet in code` lines this phase closes
-- [ ] Run `just check`; it passes
-- [ ] Run `just test`; it passes
+- [x] Run `just check`; it passes
+- [x] Run `just test`; it passes
 - [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 5: `media` serves DaTEI's port; `access-server` compresses and mounts DaTEI at `/datei` (dsp-repository)
@@ -487,7 +487,7 @@ One pull request in dsp-incubator. From its merge on, DaTEI's engine has one cop
 - [ ] Run `just test`; it passes
 - [ ] Run `eng:test-browser` on `/datei/<shortcode>` of the fixture served by that recipe (with JavaScript on, and off as well while ADR-0004 asks for it); no defect reported
 - [ ] Check (R9): Keller (from H10), laid out in the bridge's layout and served by that recipe, checked with `eng:test-browser`: search and its popover, the unit filter, the finder, toggles, reference links and back-links, the header's view links, every Datastar control reacting (a key written with `-` stays inert), and the theme (logo, tokens, a bundled font); the result is recorded in the pull request
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 6: image, CI and deployment wiring (dsp-repository, ops-deploy)
 

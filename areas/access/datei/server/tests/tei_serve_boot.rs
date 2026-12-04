@@ -81,7 +81,7 @@ fn labels_for(ids: &[&str]) -> HashMap<datei_ports::Shortcode, String> {
 }
 
 fn registered(state: &ServeState, id: &str) -> bool {
-    state.projects.contains_key(&support::shortcode(id))
+    state.ready(&support::shortcode(id)).is_some()
 }
 
 #[tokio::test]
@@ -114,7 +114,7 @@ async fn a_model_not_named_by_a_shortcode_is_not_served() {
     let state = crate::support::state(assets.path(), HashMap::new(), Default::default())
         .await
         .expect("state");
-    assert_eq!(state.projects.len(), 1);
+    assert_eq!(state.ready_projects().len(), 1);
     let app = crate::support::mount(Arc::new(state));
     for dir in ["beta", "00ab", "86A", "0801A"] {
         let (status, _) = get_body(app.clone(), &format!("/{dir}")).await;

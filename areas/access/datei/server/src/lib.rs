@@ -1,10 +1,15 @@
-//! DaTEI's host crate: the presenter's routes over prebuilt read models, the project gate (the
-//! hidden set, Unknown projects), the presenter's own SQL until DEV-7939, and the facade `Datei`
-//! that `access-server` mounts (ADR-0009).
+//! DaTEI's host crate: the activation that builds each project's read model, the presenter's
+//! routes over those models, the project gate (the hidden set, Unknown projects, 503 until a
+//! project is ready), the presenter's own SQL until DEV-7939, and the facade `Datei` that
+//! `access-server` mounts (ADR-0009).
 
 // The modules are private: a host reaches DaTEI through `Datei` and `DateiConfig` alone. The
 // `testonly` variant (`datei_server_reproduction`, feature `reproduction`) opens them to the
 // crate's integration tests and `tei-compare`.
+#[cfg(not(feature = "reproduction"))]
+mod activation;
+#[cfg(feature = "reproduction")]
+pub mod activation;
 #[cfg(not(feature = "reproduction"))]
 mod search_service;
 #[cfg(feature = "reproduction")]
@@ -15,17 +20,20 @@ mod serve;
 pub mod serve;
 
 use std::collections::BTreeSet;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use activation::{Activation, Faults};
 use axum::Router;
-use datei_ports::{ProjectNames, Shortcode};
-use serve::{build_readonly_state, serve_router, ServeState};
+use datei_ports::{DateiFiles, ProjectNames, Shortcode};
+use serve::{serve_router, ProjectState, ServeState};
 pub use serve::{Base, BaseError};
 
-/// What DaTEI is configured with: the base it is mounted at (`DATEI_BASE`), the directory of its
-/// read models (`DATEI_READ_MODEL_DIR`, one `<SHORTCODE>.sqlite` each), and the hidden set the
-/// host hands every presenting capability.
+/// What DaTEI is configured with: the base it is mounted at (`DATEI_BASE`), the directory it
+/// builds its read models in (`DATEI_READ_MODEL_DIR`, one `<SHORTCODE>.sqlite` each), and the
+/// hidden set the host hands every presenting capability.
 #[derive(Debug, Clone)]
 pub struct DateiConfig {
     pub base: Base,
@@ -49,19 +57,22 @@ impl DateiConfig {
     }
 }
 
-/// DaTEI as a host mounts it: its router, nested at [`Datei::base`].
+/// DaTEI as a host mounts it: its router, nested at [`Datei::base`], answering 503 until
+/// [`Datei::activate`] has listed and built its projects.
 pub struct Datei {
     state: Arc<ServeState>,
+    read_model_dir: PathBuf,
+    activated: AtomicBool,
 }
 
 impl Datei {
-    /// Opens every read model in the configured directory and loads its project, each named
-    /// through `names`. A model that cannot be served is logged and left out; its shortcode then
-    /// answers as an Unknown project.
-    pub async fn open(config: &DateiConfig, names: &dyn ProjectNames) -> Result<Self, String> {
-        let state = build_readonly_state(&config.read_model_dir, config.base.clone(), &config.hidden, names).await?;
-        tracing::info!(project_count = state.projects.len(), "DaTEI serves its read models");
-        Ok(Self { state: Arc::new(state) })
+    /// DaTEI before its activation. Does no I/O.
+    pub fn new(config: &DateiConfig) -> Self {
+        Self {
+            state: Arc::new(ServeState::new(config.base.clone(), config.hidden.clone())),
+            read_model_dir: config.read_model_dir.clone(),
+            activated: AtomicBool::new(false),
+        }
     }
 
     /// The base the router is to be nested at.
@@ -73,6 +84,59 @@ impl Datei {
     pub fn router<S: Clone + Send + Sync + 'static>(&self) -> Router<S> {
         serve_router(self.state.clone())
     }
+
+    /// Lists DaTEI's projects through `files` and builds each read model from empty, one at a
+    /// time, naming each through `names`; a project serves once its model is built and loaded.
+    /// Blocking: the host runs it on a blocking thread of its Tokio runtime after binding its
+    /// port. Returns when every project is built or failed, or at the first cancellation check
+    /// after `shutdown` is set. Runs once per process: a second call is refused and logged.
+    pub fn activate(&self, files: Arc<dyn DateiFiles>, names: Arc<dyn ProjectNames>, shutdown: Arc<AtomicBool>) {
+        self.activate_with_faults(files, names, shutdown, &Faults::default());
+    }
+
+    /// [`Datei::activate`], with `faults` injected.
+    #[cfg(feature = "reproduction")]
+    pub fn activate_with(
+        &self,
+        files: Arc<dyn DateiFiles>,
+        names: Arc<dyn ProjectNames>,
+        shutdown: Arc<AtomicBool>,
+        faults: &Faults,
+    ) {
+        self.activate_with_faults(files, names, shutdown, faults);
+    }
+
+    fn activate_with_faults(
+        &self,
+        files: Arc<dyn DateiFiles>,
+        names: Arc<dyn ProjectNames>,
+        shutdown: Arc<AtomicBool>,
+        faults: &Faults,
+    ) {
+        if self.activated.swap(true, Ordering::SeqCst) {
+            tracing::error!("DaTEI's activation runs once per process; a second call is refused");
+            return;
+        }
+        let activation = Activation {
+            state: &self.state,
+            dir: &self.read_model_dir,
+            files: files.as_ref(),
+            names: names.as_ref(),
+            shutdown: &shutdown,
+            faults,
+        };
+        if let Err(payload) = catch_unwind(AssertUnwindSafe(|| activation.run())) {
+            let pending = self.state.pending();
+            tracing::error!(
+                panic = %activation::panic_message(&*payload),
+                projects = ?pending.iter().map(Shortcode::as_str).collect::<Vec<_>>(),
+                "DaTEI's activation panicked; its projects not yet built fail and answer 503"
+            );
+            for shortcode in pending {
+                self.state.set(&shortcode, ProjectState::Failed);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -80,7 +144,7 @@ mod api_tests {
     /// The other DaTEI crates' names and the types of theirs a host must not reach through
     /// `datei-server`: the host mounts DaTEI through `Datei` and `DateiConfig`, and the port
     /// (`datei_ports`) is the one DaTEI crate it may name.
-    const FORBIDDEN: [&str; 8] = [
+    const FORBIDDEN: [&str; 9] = [
         "datei_core",
         "datei_store",
         "datei_store_build",
@@ -89,6 +153,7 @@ mod api_tests {
         "ReadHandle",
         "IrDb",
         "ServeState",
+        "RebuildStep",
     ];
 
     /// `lib.rs` without its tests and comments.

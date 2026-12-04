@@ -6,7 +6,9 @@
 //!
 //! Six steps run in order. Steps 1 to 4 share one lifecycle transaction;
 //! step 5 builds the search index and the fields in a transaction each,
-//! and step 6 prepares the navigation in one.
+//! and step 6 prepares the navigation in one. [`rebuild_with`] asks its
+//! [`Control`] before each step and before each file a step reads, so a
+//! caller can stop a build between them.
 
 use std::fmt;
 
@@ -63,6 +65,10 @@ pub enum RebuildError {
     /// The database held rows before the Rebuild wrote anything.
     #[error("the database is not empty: it holds source files or views")]
     NotEmpty,
+    /// [`Control::cancelled`] answered `true` before `step` or one of its files. What the steps
+    /// wrote is left as it was; the caller discards the database.
+    #[error("the rebuild was cancelled at \"{step}\"")]
+    Cancelled { step: RebuildStep },
     #[error("the rebuild failed at \"{step}\": {cause}")]
     Step {
         step: RebuildStep,
@@ -86,6 +92,10 @@ pub enum StepFailure {
     /// A searched file-driven view that names no driving file.
     #[error("the view \"{view}\" is searched and file-driven, but names no driving file")]
     SearchedViewWithoutDrivingFile { view: String },
+    /// [`Control::cancelled`] answered `true`; [`rebuild_with`] reports it as
+    /// [`RebuildError::Cancelled`].
+    #[error("cancelled")]
+    Cancelled,
 }
 
 fn failed_editions(failed: &[FailedEdition]) -> String {
@@ -140,6 +150,37 @@ pub struct RebuildReport {
     pub navigation: nav_prepare::PrepareReport,
 }
 
+/// How a caller steers a Rebuild run by [`rebuild_with`].
+#[derive(Default)]
+pub struct Control<'a> {
+    /// Asked before each step and before each file a step reads; `true` stops the Rebuild with
+    /// [`RebuildError::Cancelled`].
+    pub cancelled: Option<&'a (dyn Fn() -> bool + 'a)>,
+    /// Test seam: from the start of this step on, the build's connection refuses every write
+    /// (`PRAGMA query_only`), so the step fails with SQLite's own write error.
+    #[doc(hidden)]
+    pub fail_writes_at: Option<RebuildStep>,
+}
+
+impl Control<'_> {
+    /// Stops the Rebuild when cancelled.
+    fn check(&self) -> Result<(), StepFailure> {
+        match self.cancelled {
+            Some(cancelled) if cancelled() => Err(StepFailure::Cancelled),
+            _ => Ok(()),
+        }
+    }
+
+    /// At the start of `step`: cancellation, then the injected write failure.
+    fn enter(&self, step: RebuildStep, conn: &rusqlite::Connection) -> Result<(), StepFailure> {
+        self.check()?;
+        if self.fail_writes_at == Some(step) {
+            conn.execute_batch("PRAGMA query_only = ON").map_err(IrError::from)?;
+        }
+        Ok(())
+    }
+}
+
 /// Builds the read model in `db` from the files `files` lists and the
 /// configuration `doc`.
 ///
@@ -149,7 +190,18 @@ pub fn rebuild(
     db: &mut IrDb,
     files: &ProjectFiles,
     doc: &ConfigDoc,
+    progress: impl FnMut(RebuildProgress),
+) -> Result<RebuildReport, RebuildError> {
+    rebuild_with(db, files, doc, progress, &Control::default())
+}
+
+/// [`rebuild`], asking `control` before each step and before each file a step reads.
+pub fn rebuild_with(
+    db: &mut IrDb,
+    files: &ProjectFiles,
+    doc: &ConfigDoc,
     mut progress: impl FnMut(RebuildProgress),
+    control: &Control<'_>,
 ) -> Result<RebuildReport, RebuildError> {
     refuse_if_not_empty(db)?;
 
@@ -160,23 +212,31 @@ pub fn rebuild(
     let mut failure: Option<StepFailure> = None;
 
     let result = db.with_lifecycle_tx(|tx| {
-        progress(RebuildProgress::StepStarted(step));
-        if let Err(f) = load_editions(tx, files, &doc.project, &mut progress) {
+        if let Err(f) = control_step(&mut progress, control, step, tx.conn()) {
+            return Err(set_aside(&mut failure, f));
+        }
+        if let Err(f) = load_editions(tx, files, &doc.project, &mut progress, control) {
             return Err(set_aside(&mut failure, f));
         }
 
         step = RebuildStep::ApplyConfiguration;
-        progress(RebuildProgress::StepStarted(step));
+        if let Err(f) = control_step(&mut progress, control, step, tx.conn()) {
+            return Err(set_aside(&mut failure, f));
+        }
         let dropped = config_doc::apply_config(tx, &doc.meta.project_id, doc)?;
 
         step = RebuildStep::ComputeDerived;
-        progress(RebuildProgress::StepStarted(step));
+        if let Err(f) = control_step(&mut progress, control, step, tx.conn()) {
+            return Err(set_aside(&mut failure, f));
+        }
         pipeline::rebuild_project_derived(tx)?;
         let chunk_state = pipeline::reapply_chunk_state(tx, doc)?;
 
         step = RebuildStep::LoadArtefacts;
-        progress(RebuildProgress::StepStarted(step));
-        let (driving_files, tocs) = match load_artefacts(tx, files, doc) {
+        if let Err(f) = control_step(&mut progress, control, step, tx.conn()) {
+            return Err(set_aside(&mut failure, f));
+        }
+        let (driving_files, tocs) = match load_artefacts(tx, files, doc, control) {
             Ok(artefacts) => artefacts,
             Err(f) => return Err(set_aside(&mut failure, f)),
         };
@@ -184,14 +244,12 @@ pub fn rebuild(
     });
     let (dropped, chunk_state, driving_files, tocs) = match result {
         Ok(done) => done,
-        Err(e) => return Err(RebuildError::Step { step, cause: Box::new(failure.unwrap_or(StepFailure::Ir(e))) }),
+        Err(e) => return Err(step_error(step, failure.unwrap_or(StepFailure::Ir(e)))),
     };
 
-    let at_step = |e: IrError| RebuildError::Step {
-        step: RebuildStep::BuildIndexes,
-        cause: Box::new(StepFailure::Ir(e)),
-    };
-    progress(RebuildProgress::StepStarted(RebuildStep::BuildIndexes));
+    step = RebuildStep::BuildIndexes;
+    let at_step = |e: IrError| step_error(RebuildStep::BuildIndexes, StepFailure::Ir(e));
+    control_step(&mut progress, control, step, db.conn()).map_err(|f| step_error(step, f))?;
     let searched = search_index::has_searched_view(db.conn()).map_err(at_step)?;
     let search = if searched {
         Some(search_index::build(db, |p| progress(RebuildProgress::Search(p))).map_err(at_step)?)
@@ -200,11 +258,9 @@ pub fn rebuild(
     };
     let fields = fields_index::build(db, |_| {}).map_err(at_step)?;
 
-    progress(RebuildProgress::StepStarted(RebuildStep::PrepareNavigation));
-    let navigation = nav_prepare::prepare(db).map_err(|e| RebuildError::Step {
-        step: RebuildStep::PrepareNavigation,
-        cause: Box::new(StepFailure::Ir(e)),
-    })?;
+    step = RebuildStep::PrepareNavigation;
+    control_step(&mut progress, control, step, db.conn()).map_err(|f| step_error(step, f))?;
+    let navigation = nav_prepare::prepare(db).map_err(|e| step_error(step, StepFailure::Ir(e)))?;
 
     Ok(RebuildReport {
         dropped,
@@ -215,6 +271,24 @@ pub fn rebuild(
         fields,
         navigation,
     })
+}
+
+/// Reports `step` as started and asks `control` whether it may run.
+fn control_step(
+    progress: &mut impl FnMut(RebuildProgress),
+    control: &Control<'_>,
+    step: RebuildStep,
+    conn: &rusqlite::Connection,
+) -> Result<(), StepFailure> {
+    progress(RebuildProgress::StepStarted(step));
+    control.enter(step, conn)
+}
+
+fn step_error(step: RebuildStep, failure: StepFailure) -> RebuildError {
+    match failure {
+        StepFailure::Cancelled => RebuildError::Cancelled { step },
+        failure => RebuildError::Step { step, cause: Box::new(failure) },
+    }
 }
 
 fn set_aside(slot: &mut Option<StepFailure>, failure: StepFailure) -> IrError {
@@ -247,6 +321,7 @@ fn load_editions(
     files: &ProjectFiles,
     project: &ProjectDoc,
     progress: &mut impl FnMut(RebuildProgress),
+    control: &Control<'_>,
 ) -> Result<(), StepFailure> {
     let mut entries: Vec<_> = files
         .layout()
@@ -270,6 +345,7 @@ fn load_editions(
     let mut done = 0;
     let mut failed = Vec::new();
     for entry in entries {
+        control.check()?;
         let path = &entry.path;
         if entry.role == FileRole::Edition {
             let xml = files.read_text(path).map_err(IrError::from)?;
@@ -323,6 +399,7 @@ fn load_artefacts(
     tx: &mut LifecycleTx<'_>,
     files: &ProjectFiles,
     doc: &ConfigDoc,
+    control: &Control<'_>,
 ) -> Result<
     (
         Vec<(String, LogicalPath, driving_file::LoadReport)>,
@@ -339,6 +416,7 @@ fn load_artefacts(
     };
 
     for view in &doc.views {
+        control.check()?;
         let view_id = crate::ir::db::find_view_id_by_name_in_conn(tx.conn(), &view.name)?
             .expect("apply_config created every view of the document");
         let file_driven = view_config::resolve_display_unit_kind(tx.conn(), view_id)? == DisplayUnitKind::FileDriven;
@@ -358,6 +436,7 @@ fn load_artefacts(
 
     let (landing, panel): (Vec<_>, Vec<_>) = doc.project.tocs.iter().partition(|t| t.role == toc::TocRole::Landing);
     for t in panel.into_iter().chain(landing) {
+        control.check()?;
         let at = |problem| StepFailure::Toc { name: t.name.clone(), path: t.path.clone(), problem };
         check(&t.path, FileRole::Toc).map_err(&at)?;
         let xml = files.read_text(&t.path).map_err(IrError::from)?;

@@ -2,6 +2,7 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 SERVER_DEPS = [
     "//areas/access/datei/ports:datei_ports",
+    "//areas/access/datei/store-build:datei_store_build",
     "//areas/access/datei/web:datei_web",
     "@crates//:axum",
     "@crates//:rusqlite",
@@ -19,8 +20,9 @@ SERVER_DATA = [
     "//areas/access/cpe:datastar_js",
 ]
 
-# DaTEI's host crate: the presenter's routes over prebuilt read models, the project gate, the
-# presenter's own SQL until DEV-7939, and the facade `Datei` that `access-server` mounts (ADR-0009).
+# DaTEI's host crate: the activation that builds the read models, the presenter's routes over them,
+# the project gate, the presenter's own SQL until DEV-7939, and the facade `Datei` that
+# `access-server` mounts (ADR-0009).
 # It may name `rusqlite` for that SQL; `datei-web` may not.
 rust_library(
     name = "datei_server",
@@ -108,6 +110,7 @@ rust_test(
         ":datei_server_testing",
         "//areas/access/datei/core:datei_core_testing",
         "//areas/access/datei/ports:datei_ports",
+        "//areas/access/datei/ports:datei_ports_fake",
         "//areas/access/datei/store-build:datei_store_build",
         "//areas/access/datei/store-build:datei_store_build_testing",
         "//areas/access/datei/web:datei_web",

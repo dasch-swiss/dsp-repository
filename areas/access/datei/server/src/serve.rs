@@ -1,11 +1,10 @@
-//! The presenter: DaTEI's read-only public surface over prebuilt read models. It renders through
-//! `datei-web`'s viewer, the same render path the configurator previews with, and is GET-only.
-//! Every URL a page writes starts with the [`Base`] a host nests the router at; the router's own
-//! routes are relative to it.
+//! The presenter: DaTEI's read-only public surface over the read models its activation builds. It
+//! renders through `datei-web`'s viewer, the same render path the configurator previews with, and
+//! is GET-only. Every URL a page writes starts with the [`Base`] a host nests the router at; the
+//! router's own routes are relative to it.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::Path;
-use std::sync::Arc;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Instant;
 
 use axum::extract::{Query, RawQuery, State};
@@ -15,7 +14,7 @@ use axum::routing::{get, MethodRouter};
 use axum::{Extension, Router};
 use datei_ports::{ProjectNames, Shortcode};
 use datei_web::ir::output::view_css_asset_name;
-use datei_web::ir::readonly::{JournalMode, ReadDb, ReadModel};
+use datei_web::ir::readonly::{ReadDb, ReadModel};
 use datei_web::ir::search_query::SearchError;
 use datei_web::ir::IrError;
 pub use datei_web::presenter::base::{Base, BaseError};
@@ -40,6 +39,7 @@ pub mod reproduction;
 mod search;
 mod statics;
 mod theme;
+mod unavailable;
 mod unit_list;
 
 // ===== Read-only application state =====================================
@@ -67,12 +67,47 @@ pub struct Project {
     theme: Option<Arc<theme::ServedTheme>>,
 }
 
-/// Read-only application state for the presenter: the projects it serves, keyed by [`Shortcode`].
+/// The presenter's state: the base, the hidden set, and what DaTEI knows of its projects.
 pub struct ServeState {
     /// The path prefix the host mounts the router at; every URL a page writes starts with it.
     base: Base,
-    pub projects: BTreeMap<Shortcode, Arc<Project>>,
+    hidden: BTreeSet<Shortcode>,
+    /// Written by the activation, read once per request by the gate. Never held across an
+    /// `.await` or a build: a reader clones what it needs and drops the guard.
+    discovery: RwLock<Discovery>,
     search_service: SearchService,
+}
+
+/// Whether DaTEI has asked its port for projects, and what it knows of each one listed.
+pub enum Discovery {
+    /// Every route answers 503.
+    NotRun,
+    /// A shortcode not in the map is an Unknown project.
+    Ran(HashMap<Shortcode, ProjectState>),
+}
+
+/// What DaTEI knows of a listed project.
+pub enum ProjectState {
+    /// Its read model is not built yet: 503.
+    Pending,
+    Ready(Arc<Project>),
+    /// Its build or its loading failed, or its marker shows two interrupted builds: 503. Why is
+    /// logged when it fails.
+    Failed,
+}
+
+/// What the gate does with a request, from the first segment of its path.
+pub(crate) enum Admission {
+    /// Discovery has not run: 503 for every route.
+    NotDiscovered,
+    /// The base itself or `_static`: no project.
+    NoProject,
+    Unknown,
+    /// A listed project that is pending or failed: 503.
+    Unavailable {
+        hidden: bool,
+    },
+    Ready(Arc<Project>),
 }
 
 /// What a search of a published project runs on.
@@ -164,21 +199,21 @@ pub async fn load_project(
     let search = match load_search(&db, listed.clone()).await {
         Ok(search) => search.map(Arc::new),
         Err(e) => {
-            tracing::warn!(project = %key, error = %e, "project stays without search");
+            tracing::warn!(project_id = %key, error = %e, "project stays without search");
             None
         }
     };
     let indexes = match index::load(&db, listed.clone()).await {
         Ok(loaded) => loaded.map(Arc::new),
         Err(e) => {
-            tracing::warn!(project = %key, error = %e, "project stays without index pages");
+            tracing::warn!(project_id = %key, error = %e, "project stays without index pages");
             None
         }
     };
     let entries = match db.with_read_conn(datei_web::ir::header::read).await {
         Ok(entries) => entries,
         Err(e) => {
-            tracing::warn!(project = %key, error = %e, "project keeps the default header");
+            tracing::warn!(project_id = %key, error = %e, "project keeps the default header");
             Vec::new()
         }
     };
@@ -190,7 +225,7 @@ pub async fn load_project(
         match db.with_read_conn(move |c| finder::load(c, &listed)).await {
             Ok(loaded) => loaded.map(Arc::new),
             Err(e) => {
-                tracing::warn!(project = %key, error = %e, "project stays without finders");
+                tracing::warn!(project_id = %key, error = %e, "project stays without finders");
                 None
             }
         }
@@ -213,13 +248,26 @@ pub async fn load_project(
 }
 
 impl ServeState {
-    /// A state serving `projects` at `base`.
-    pub fn new(base: Base, projects: impl IntoIterator<Item = Project>) -> Self {
+    /// A state at `base` before discovery: every route answers 503.
+    pub fn new(base: Base, hidden: BTreeSet<Shortcode>) -> Self {
         ServeState {
             base,
-            projects: projects.into_iter().map(|p| (p.shortcode.clone(), Arc::new(p))).collect(),
+            hidden,
+            discovery: RwLock::new(Discovery::NotRun),
             search_service: SearchService::new(),
         }
+    }
+
+    /// A state at `base` whose discovery listed exactly `projects`, each ready.
+    #[cfg(feature = "reproduction")]
+    pub fn serving(base: Base, hidden: BTreeSet<Shortcode>, projects: impl IntoIterator<Item = Project>) -> Self {
+        let state = Self::new(base, hidden);
+        let ready = projects
+            .into_iter()
+            .map(|p| (p.shortcode.clone(), ProjectState::Ready(Arc::new(p))))
+            .collect();
+        *state.write() = Discovery::Ran(ready);
+        state
     }
 
     /// The base the host mounts the router at.
@@ -227,21 +275,107 @@ impl ServeState {
         &self.base
     }
 
+    /// Whether `shortcode` is in the hidden set.
+    pub fn is_hidden(&self, shortcode: &Shortcode) -> bool {
+        self.hidden.contains(shortcode)
+    }
+
+    /// Records discovery: every project of `listed` is pending, every other shortcode Unknown.
+    pub(crate) fn discovered(&self, listed: &[Shortcode]) {
+        let pending = listed.iter().map(|sc| (sc.clone(), ProjectState::Pending)).collect();
+        *self.write() = Discovery::Ran(pending);
+    }
+
+    /// Sets the state of the listed project `shortcode`; a project discovery did not list stays
+    /// Unknown.
+    pub(crate) fn set(&self, shortcode: &Shortcode, state: ProjectState) {
+        if let Discovery::Ran(projects) = &mut *self.write() {
+            if let Some(slot) = projects.get_mut(shortcode) {
+                *slot = state;
+            }
+        }
+    }
+
+    /// The listed projects still pending.
+    pub(crate) fn pending(&self) -> Vec<Shortcode> {
+        match &*self.read() {
+            Discovery::NotRun => Vec::new(),
+            Discovery::Ran(projects) => projects
+                .iter()
+                .filter(|(_, state)| matches!(state, ProjectState::Pending))
+                .map(|(sc, _)| sc.clone())
+                .collect(),
+        }
+    }
+
+    /// What the gate does with a path whose first segment is `first`, read under one lock.
+    pub(crate) fn admit(&self, first: &str) -> Admission {
+        let discovery = self.read();
+        let Discovery::Ran(projects) = &*discovery else {
+            return Admission::NotDiscovered;
+        };
+        if first.is_empty() || first == "_static" {
+            return Admission::NoProject;
+        }
+        match projects.get_key_value(first) {
+            None => Admission::Unknown,
+            Some((_, ProjectState::Ready(project))) => Admission::Ready(project.clone()),
+            Some((shortcode, ProjectState::Pending | ProjectState::Failed)) => {
+                Admission::Unavailable { hidden: self.is_hidden(shortcode) }
+            }
+        }
+    }
+
+    /// The ready projects, by Shortcode.
+    #[cfg(feature = "reproduction")]
+    pub fn ready_projects(&self) -> std::collections::BTreeMap<Shortcode, Arc<Project>> {
+        match &*self.read() {
+            Discovery::NotRun => std::collections::BTreeMap::new(),
+            Discovery::Ran(projects) => projects
+                .iter()
+                .filter_map(|(sc, state)| match state {
+                    ProjectState::Ready(project) => Some((sc.clone(), project.clone())),
+                    ProjectState::Pending | ProjectState::Failed => None,
+                })
+                .collect(),
+        }
+    }
+
+    /// The project `shortcode` when it is ready.
+    #[cfg(feature = "reproduction")]
+    pub fn ready(&self, shortcode: &Shortcode) -> Option<Arc<Project>> {
+        match &*self.read() {
+            Discovery::Ran(projects) => match projects.get(shortcode) {
+                Some(ProjectState::Ready(project)) => Some(project.clone()),
+                _ => None,
+            },
+            Discovery::NotRun => None,
+        }
+    }
+
+    fn read(&self) -> RwLockReadGuard<'_, Discovery> {
+        self.discovery.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn write(&self) -> RwLockWriteGuard<'_, Discovery> {
+        self.discovery.write().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The search of the project `shortcode` on this state's search service, for tests that
     /// search without a request; `None` for an Unknown project or one without search.
     #[cfg(feature = "reproduction")]
     pub fn search(&self, shortcode: &str) -> Option<SearchTarget> {
-        self.projects
-            .get(&shortcode.parse::<Shortcode>().ok()?)?
-            .search(&self.search_service)
+        self.ready(&shortcode.parse::<Shortcode>().ok()?)?.search(&self.search_service)
     }
 }
 
-/// Opens every prebuilt read model `<SHORTCODE>.sqlite` in `dir` and loads its [`Project`]. A
-/// model that cannot be opened or loaded is logged and left out: one bad project never takes the
-/// presenter down. A file whose name is not a Shortcode with `.sqlite` is ignored.
+/// Opens every prebuilt read model `<SHORTCODE>.sqlite` in `dir` and loads its [`Project`], for
+/// the tests and `tei-compare`, which serve models built beforehand. A model that cannot be opened
+/// or loaded is logged and left out. A file whose name is not a Shortcode with `.sqlite` is
+/// ignored.
+#[cfg(feature = "reproduction")]
 pub async fn build_readonly_state(
-    dir: &Path,
+    dir: &std::path::Path,
     base: Base,
     hidden: &BTreeSet<Shortcode>,
     names: &dyn ProjectNames,
@@ -271,23 +405,23 @@ pub async fn build_readonly_state(
     models.sort();
     let mut projects = Vec::new();
     for (shortcode, path) in models {
-        let db = match ReadModel::open(&path, JournalMode::Rollback).await {
+        let db = match ReadModel::open(&path, datei_web::ir::readonly::JournalMode::Rollback).await {
             Ok(db) => db,
             Err(e) => {
-                tracing::warn!(project = %shortcode, error = %e, "skipping project — read model not served");
+                tracing::warn!(project_id = %shortcode, error = %e, "skipping project — read model not served");
                 continue;
             }
         };
         let is_hidden = hidden.contains(&shortcode);
         match load_project(db, shortcode.clone(), &base, is_hidden, names).await {
             Ok(project) => {
-                tracing::info!(project = %shortcode, "serving read model");
+                tracing::info!(project_id = %shortcode, "serving read model");
                 projects.push(project);
             }
-            Err(e) => tracing::warn!(project = %shortcode, error = %e, "skipping project — not loaded"),
+            Err(e) => tracing::warn!(project_id = %shortcode, error = %e, "skipping project — not loaded"),
         }
     }
-    Ok(ServeState::new(base, projects))
+    Ok(ServeState::serving(base, hidden.clone(), projects))
 }
 
 /// The search of a project's DB, on one pooled connection.
@@ -469,7 +603,7 @@ async fn project_handler(Extension(gated): Extension<Arc<Project>>) -> Response 
             Html(page.into_string()).into_response()
         }
         Err(e) => {
-            tracing::error!(error = %e, project = %gated.shortcode, "list project views");
+            tracing::error!(error = %e, project_id = %gated.shortcode, "list project views");
             internal_error_response()
         }
     }
@@ -508,7 +642,7 @@ async fn view_css_handler(
         )
             .into_response(),
         Err(e) => {
-            tracing::error!(error = %e, project = %gated.shortcode, view = %view, "read css asset");
+            tracing::error!(error = %e, project_id = %gated.shortcode, view = %view, "read css asset");
             internal_error_response()
         }
     }
@@ -1004,7 +1138,7 @@ async fn serve_view_chunk(
         }
         Ok(None) => not_found_response(),
         Err(e) => {
-            tracing::error!(error = %e, project = %gated.shortcode, view = %view, unit = %addressed, "render view chunk");
+            tracing::error!(error = %e, project_id = %gated.shortcode, view = %view, unit = %addressed, "render view chunk");
             internal_error_response()
         }
     }

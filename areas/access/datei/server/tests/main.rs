@@ -1,5 +1,6 @@
 //! `datei-server`'s integration tests, built as one test binary.
 
+mod activation;
 mod chrome_parts;
 mod column_control_route;
 mod entity_links;

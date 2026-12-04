@@ -73,6 +73,7 @@ mod project_fonts_roundtrip;
 mod project_metadata_roundtrip;
 mod readonly_uri_path;
 mod rebuild;
+mod rebuild_control;
 mod rebuild_from_the_port;
 mod rebuild_project_derived;
 mod recompose_is_asset_free;

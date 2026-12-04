@@ -28,7 +28,9 @@ autonomy: decide
 | dsp-repository (revision) | 30e4b16b | docs/datei-integration-plan-update | rebase | in-progress | dasch-swiss/dsp-repository#667 |
 | dsp-repository (1b) | f2345240 | docs/datei-integration-1b, stacked on the revision branch | rebase | in-progress | dasch-swiss/dsp-repository#668 |
 | dsp-repository (2) | 34467d2e | feat/datei-integration-2, stacked on 1b | rebase | in-progress | dasch-swiss/dsp-repository#669 |
-| dsp-repository (3) | 9390d065 | feat/datei-integration-3, stacked on 2 | rebase | in-progress | — |
+| dsp-repository (3) | 9390d065 | feat/datei-integration-3, stacked on 2 | rebase | in-progress | dasch-swiss/dsp-repository#670 |
+| dsp-incubator (3b) | dfa37550 | feat/dev-7937-datei-vendored | squash | in-progress (draft, pin provisional) | dasch-swiss/dsp-incubator#678 |
+| dsp-repository (4) | 2a7dced3 | feat/datei-integration-4, stacked on 3 | rebase | in-progress | — |
 
 ## Phases
 
@@ -40,6 +42,8 @@ autonomy: decide
 | 1b | reviewed | dsp-repository@f2345240 | 2 |
 | 2 | reviewed | dsp-repository@34467d2e (copied from dsp-incubator@dfa37550) | 2 |
 | 3 | reviewed | dsp-repository@9390d065 | 2 |
+| 3b | reviewed | dsp-incubator@dfa37550 (vendors dsp-repository@2a7dced3) | 2 |
+| 4 | reviewed | dsp-repository@2a7dced3 | 2 |
 
 ## Archived phases
 
@@ -100,6 +104,31 @@ Phase 3: paths relative to the dsp-repository root; presenter and viewer sources
 | 3.8c | dsp-repository | areas/access/datei/server/tests/** | 3.7b | theme test; inert test | theme break / font outside catalog / no theme; deposited script, on*, javascript: inert | plan Phase 3 tests | — |
 | 3.12 | dsp-repository | — | all | just check; just test | both pass | — | — |
 
+Phase 3b: paths relative to the dsp-incubator root; vendors dsp-repository@2a7dced3 (provisional pin, Phase 3 PR tip; re-pin to the merge commit when the stack lands).
+
+| id | repo | files | depends_on | checkboxes | acceptance | context | replaces |
+|----|------|-------|------------|------------|------------|---------|----------|
+| 3b.1 | dsp-incubator | cpe/tools/vendor.sh, cpe/vendor/README.md, cpe/justfile | — | manifests owned (tool part) | copy keeps the incubator's Cargo.toml files, never requires one at the pin; diff ignores Cargo.toml; tool takes a prototype directory so da-tei uses it; self-test cases for both; `just cpe vendor-selftest` + `vendor-diff` pass | plan Phase 3b item 1 | — |
+| 3b.2 | dsp-incubator | da-tei/vendor/**, da-tei/Cargo.toml, da-tei/Cargo.lock, da-tei/justfile, da-tei/crates/** | 3b.1 | DaTEI vendored; engine+presenter deleted; configurator and test-support on vendored crates; incubator-owned crate on top; testcorpora tests; fmt/lint own crates | `just da-tei ci` passes | plan items 3-8 | — |
+| 3b.3 | dsp-incubator | da-tei/Dockerfile*, .github/workflows/da-tei-presenter.yml, da-tei/justfile | 3b.2 | presenter showcase decision | showcase image builds or stays pinned, stated | brief Notes | — |
+| 3b.4 | dsp-incubator | cpe/vendor/**, cpe/Cargo.toml, cpe/Cargo.lock, cpe/bin/** | 3b.1 | CPE refreshed to a current pin (manifests follow MODULE.bazel + BUILD) | `just cpe ci` passes | plan item 1 | — |
+| 3b.5 | dsp-incubator | cpe/docs/adr/0013-*.md, cpe/vendor/README.md | 3b.2, 3b.4 | ADR-0013 | manifests live in the incubator; DaTEI vendored with the same tool | plan item 2 | — |
+| 3b.6 | dsp-incubator | da-tei/CLAUDE.md, da-tei/docs/architecture/** | 3b.2 | docs describe vendored crates | where engine changes are made | plan item 10 | — |
+| 3b.7 | dsp-incubator | (scratch; result in journal + commit body of an empty commit) | 3b.2 | read-model check | Keller + Bibles tables equal vs pre-vendoring build | plan item 9 | — |
+
+Phase 4: paths relative to the dsp-repository root (worktree datei-4), on feat/datei-integration-4.
+
+| id | repo | files | depends_on | checkboxes | acceptance | context | replaces |
+|----|------|-------|------------|------------|------------|---------|----------|
+| 4.1 | dsp-repository | areas/access/datei/store-build/src/rebuild.rs, store-build/tests/** | — | Rebuild cancellation check; write-failure test seam | cancelled between steps/files returns `Cancelled`; injected write failure fails the step with SQLite's own error; store-build tests pass | store-build/src/rebuild.rs § rebuild | — |
+| 4.2 | dsp-repository | — (5efb7fdd) | — | IrDb finishes a model; read-only pool flags | `IrDb::finish` + `a_finished_model_leaves_no_log_beside_it`; `ReadModel::open` mode=ro/immutable/query_only/mmap/pool size/timeout, missing file an error | store/src/ir/{db,readonly}.rs | — |
+| 4.3 | dsp-repository | areas/access/datei/server/src/{lib,serve,serve/gate,serve/theme,unavailable}.rs, tests/support/** | — | Datei::new; project state; gate 503 | `Discovery`/`ProjectState` under one RwLock; gate answers 503 (Retry-After 30, no-store, robots when hidden) before discovery and for pending/failed; existing tests green | server/src/serve.rs § ServeState, gate.rs | — |
+| 4.4 | dsp-repository | areas/access/datei/server/src/activation.rs, lib.rs, BUILD.bazel | 4.1, 4.3 | activate; dir probe; discovery; cleanup; per project; building/finish/fsync/rename; catch_unwind; marker; shutdown; loader; logs | `Datei::activate` builds every listed project into `<SC>.sqlite` and swaps it in | plan § Technical Considerations (Read model on disk, Start-up and the marker, Per-project state) | — |
+| 4.5 | dsp-repository | areas/access/datei/server/tests/activation*.rs, tests/main.rs, BUILD.bazel | 4.4 | every Phase 4 `Test:` item; interact panic 500 | all pass under Bazel | plan Phase 4 tests | — |
+| 4.6 | dsp-repository | docs/adr/0009-*, areas/access/datei/CONTEXT.md, areas/access/CONTEXT.md | 4.4 | (ADR-0009 Not-yet line, ticked earlier but still present) | Phase 4's Not-yet lines gone; check-adr-refs passes | — | — |
+| 4.7 | dsp-repository | — | all | just check; just test | both pass | — | — |
+| 4.8 | dsp-repository | areas/access/datei/server/**, store/src/ir/readonly.rs | 4.1 | the checkboxes of 4.3, 4.4 and 4.5 | one commit: the state alone left dead code (strict clippy) | as 4.3-4.5 | 4.3, 4.4, 4.5 |
+
 ## Chunks
 
 | id | repo | status | commit(s) | summary | blocker |
@@ -151,8 +180,29 @@ Phase 3: paths relative to the dsp-repository root; presenter and viewer sources
 | 3.12 | dsp-repository | done | — (281fc049) | full `just check` and `just test` (114 targets) pass at 281fc049 | — |
 | 3-review-1 | dsp-repository | done | 0379e45c, e43d379e, 272f4aa2 | review fixes: bare `{base}/_static` answered 500 naming `Arc<Project>` (axum Extension rejection) -> DaTEI's 404 (canary: 500 without the fix); an unreadable model dir entry no longer fails startup; core/store/store-build source scans get `web:srcs` (passed vacuously for the renderer); stray `.snap.new` removed, `*.snap.new` ignored; incubator `docs/architecture` pointers in 3 server modules and two doc lines fixed | — |
 | 3-review-2 | dsp-repository | done | 738e804d | re-review: gate's `_static` handling in one `match`; `{base}/_static/` in the traversal test. Cap reached. Full `just check` passes; `just test` 114/114 Bazel targets pass, `test-scripts` had a transient exit-139 in `check-stand-in-fixture.test.sh` (22/22 on rerun, untouched by this phase) | — |
+| 3b.1 | dsp-incubator | done | 5c506a45 | vendor.sh: copy keeps the incubator's Cargo.toml files and takes none from the pin; diff ignores every Cargo.toml (3 self-test cases, canary: fail without the drop); `--host <dir>` for da-tei; README "Cargo manifests". Checkbox 1 stays open until CPE is refreshed (3b.4) | — |
+| 3b.2a | dsp-incubator | done | a66cfdc4 | DaTEI vendored into `da-tei/vendor` at 2a7dced3 (provisional: Phase 3 PR tip, not on main; re-pin to the merge commit): 8 CRATES (6 datei + shared/datastar, shared/names), DATA `areas/access/cpe/public/vendor`; 12 incubator-owned manifests from the BUILD files (testing/fake as packages, `reproduction` feature, `tei-compare` bin); `just da-tei vendor`/`vendor-diff` (in `ci`); not yet workspace members. Built once as members: all 12 compile | — |
+| 3b.2b | dsp-incubator | done | d96a9068 | configurator + datei-test-support on the vendored crates; engine/presenter deleted; `datei-configurator-store` = module overlay + `MemoryFiles` (link_report and write paths turned out vendored); presenter tests through `datei_server::Datei` (`datei_test_support::presenter`); engine-source tests via `read_source`; testcorpora/Parzival/link_report tests in `tests/engine_corpus` (9 ignored pass with --release --ignored); vocabulary_guard + chrome_theme_doc moved; fmt/lint/boundary own crates (`own-crates.sh --host`); `test-vendored` runs vendored test binaries from `vendor/dsp-repository`; icu_locale_core +alloc; `just da-tei ci` passes (4544 tests) | — |
+| 3b.3 | dsp-incubator | done | aa3aacbd | presenter showcase kept deployable: `crates/tei-serve` host over `datei_server::Datei` (symlinks `{SC}.sqlite` → bundle `data/{SC}/.tei-ir.sqlite`, labels → ProjectNames, own plain landing list); Dockerfiles' dep layer stubs all 16 members; all 3 images build, presenter image serves Bibles; `just repro` uses datei-server's tei-compare (Bibles: 0 changed); ci.yml re-tests prototypes running cpe/tools on change (side finding) | — |
+| 3b.6 | dsp-incubator | done | 75c7e621 | CLAUDE.md: engine = vendored DaTEI crates, changes made in dsp-repository, manifests ours, own crates and what fmt/lint/boundary/test cover; 289 engine/presenter paths in CLAUDE/README/REVIEW/docs rewritten to `datei/<path>` (vendored module notation) | — |
+| 3b.5 | dsp-incubator | done | 6c638910 | ADR-0013 amendment: manifests live in the incubator again (supersedes the 2026-10-02/10-08 copy rules), features Bazel unifies written into workspace entries, DaTEI vendored via `vendor.sh --host`, `own-crates.sh --host`; vendor/README.md likewise | — |
+| 3b.4 | dsp-incubator | done | b22c18f8 | CPE pin e9d6261b → 2a7dced3 (provisional, as da-tei's); every PATCHED patch upstream → PATCHED removed, vendor-diff empty; CRATES + shared/{names,datastar,stand-in}; manifests per BUILD (shared-names, shared-datastar, shared-stand-in, sha2); .gitignore covers `sync/data/**/*.nq`; host compiles unchanged; tests follow Ready-token layout, host.rs drops the bare-instance check (DEV-7786 404); `just cpe test` links `test_files` for 3 crates; `just cpe ci` passes | — |
+| 3b.4b | dsp-incubator | done | 8e99db32 | cpe/CLAUDE.md: the DEV-7627..7630 patch entries say upstream, PATCHED gone (resolves the 3b.4 deferral) | — |
+| 3b.7 | dsp-incubator | done | 41ceb849 (empty) | Keller + Bibles read models at dfa37550 vs vendored: 68 tables each equal except project_meta.created_at (build time); repro Bibles 0 changed | — |
+| 3b-review-1 | dsp-incubator | done | 1f3ed0ee | review fixes (rust, consistency, simplicity, dune, devops): datei-demo built the deleted crates (Critical) → stubs every member, -p tei-serve, image builds; `dockerfile-members` ci gate (canary); tei-serve logs unreadable entries / empty assets; da-tei/vendor/README.md read-only notice; ci.yml rule over known prototypes; cpe test_files gitignored; stale clippy.toml/generator/Dockerfile/.dockerignore/Cargo.toml wording; nested-backtick doc phrase | — |
+| 3b-review-2 | dsp-incubator | done | ef58e793 | re-review fixes: broken doc link + grammar from the path rewrite, stale test comments; dockerfile-members discovers Dockerfiles and C-sorts (canary). Cap reached; remaining re-review Suggestions (gate in Python+sed, stub `lib.rs` comment, PATCHED note in two places) in Side findings | — |
+| 4.1 | dsp-repository | done | dd471804 | `rebuild_with(.., &Control)`: `cancelled` asked before each step and each file of steps 1 and 4 (`RebuildError::Cancelled { step }`); hidden `fail_writes_at` sets `query_only` at a step (test seam); `rebuild` = default control; 4 tests, canary | — |
+| 4.2 | dsp-repository | done | 5efb7fdd (Phase 2) | `IrDb::finish` (TRUNCATE checkpoint asserting (0,0), `journal_mode=DELETE`, close) and its test `a_finished_model_leaves_no_log_beside_it` landed with datei-store; nothing new | — |
+| 4.8 | dsp-repository | done | 973ca509 | `Datei::new` (no I/O) + `activate` (once, outer catch_unwind); `activation.rs`: dir probe, start-up cleanup, discovery once, per project marker/source/config/ProjectFiles/build into `<SC>.building.sqlite`/finish/fsync/rename/dir fsync, guard, catch_unwind, load with name port; `RwLock<Discovery>`; gate 503 (Retry-After 30, no-store, robots when hidden); `Faults` + `ReadModel::panic_on_next_read` seams; 21 activation tests; canaries; `Datei::open` removed (incubator `tei-serve` used it) | — |
+| 4.6 | dsp-repository | done | 808e5746 | ADR-0009's "no activation in the background, no marker and no 503 per project" Not-yet line removed (the checkbox was ticked before this round but the line was still there); datei/CONTEXT summary and access/CONTEXT Unknown-project Not-yet narrowed; Configuration entry names the current format's `[meta]` versions; check-adr-refs passes | — |
+| 4.7 | dsp-repository | done | — (808e5746) | full `just check` and `just test` (114/114 Bazel targets) pass at 808e5746 | — |
+| 4-review-1 | dsp-repository | done | 91d2df5a, 9caea1fb (fixup!) | reviewers rust, consistency, simplicity, dune, security, performance, observability, ivan (sonnet); verified by reading the code: load panic failed every pending project (now its own catch_unwind), marker written late, dir-fsync failure left a model behind, `chain` repeated `RebuildError::Step`'s cause, shortcode rule copied in cleanup, `project` log field leftovers, `lose_model_before_load` in prod builds, latch without timeout, stale "prebuilt" docs, ADR line silent on starting the activation, no Rebuild marker term; `just check` passes after | — |
+| 4-review-2 | dsp-repository | done | 9217a44d, 3419e378 (fixup!) | re-review (consistency, simplicity, dune) of the fix diff: no Critical/Warning code defects; `activate_project` doc names the load panic, `chain` unit test, CONTEXT Rebuild marker wording (written before the build starts; deletion plus restart clears it; Project state uses the term). Cap reached; `just check` passes after; full `just test` last run at 808e5746 (114/114) | — |
 
 ## Deferrals
+
+- Phase 4 -> dsp-incubator re-pin: `Datei::open` is gone; the incubator's `tei-serve` (Phase 3b) calls it. Moving the vendor pin past Phase 4 moves `tei-serve` to `Datei::new` + `activate` (or `serve::build_readonly_state`, feature `reproduction`).
+- Phase 4 -> Phase 5: `access-server` runs `Datei::activate` in `spawn_blocking` on a multi-thread runtime; measure the longest stretch with no cancellation check.
 
 - Phase 0: scope (Warning): `DirectoryFiles::file` follows symlinks under `files/` and reads without a size or file-type limit
   (security review). A symlink, FIFO or huge file delivered into a project directory would be read. Not fixed: the incubator
@@ -178,6 +228,20 @@ Phase 3: paths relative to the dsp-repository root; presenter and viewer sources
   request path in `web/src/presenter/search_page.rs` (moved code, documented invariants) and no `CatchPanicLayer`
   (rust). (f) Static routes `/{project}/{search,theme.css,logo.svg,index}` shadow a view of that slug; no slug
   reservation (rust).
+- Phase 3b (3b.4): `cpe/CLAUDE.md` (the `draft-project-seams` and later entries, ~lines 3505-3650) still describes the DEV-7627..7630 patches as listed in `vendor/PATCHED` and pending upstream; after the pin move they are upstream and PATCHED is gone. `vendor/README.md` is updated; CLAUDE.md's entries are not (docs-only, for the next round or the final review).
+- Phase 3b: checkbox 3 (DaTEI crates vendored at the Phase 3 merge commit) stays open: both da-tei/vendor and cpe/vendor are pinned to 2a7dced3 (Phase 3 PR tip, provisional by owner decision). When the dsp-repository stack merges: `just da-tei vendor <merge sha>` and `just cpe vendor <merge sha>`, compare BUILD.bazel/MODULE.bazel against the manifests, `just da-tei ci`, `just cpe ci`, then tick.
+
+- Phase 4 review (cap reached, for the session's final review): (a) `scope`: test seams compiled into production
+  types: `datei_store::ReadModel::panic_on_next_read` (an `AtomicBool` load per read) and
+  `datei_store_build::rebuild::Control::fail_writes_at` are `#[doc(hidden)] pub`, not feature-gated; gating them needs
+  testonly crate variants of store and store-build whose two copies would meet in datei-server's test graph
+  (dune, rust, security, simplicity). (b) `scope`: cancellation is checked between projects, steps and files of
+  steps 1 and 4 only; `apply_config`, derived state, the search/fields builders, `nav_prepare` and the final
+  checkpoint/fsync are uninterruptible (performance; Phase 5 measures the longest stretch, Phase 6 sizes the stop
+  grace). (c) `scope`: a slow or huge deposit holds every later project pending (builds are sequential, no size cap
+  or per-project deadline; security). (d) planted symlinks at a sidecar name (`<SC>.sqlite-wal` etc.) survive the
+  start-up cleanup, which the plan restricts to regular files (security; directory is server-owned). (e) no test
+  for a panic while loading, a failed directory fsync, or a shutdown between build and load (consistency).
 
 ## Deviations
 
@@ -374,6 +438,54 @@ Phase 3: paths relative to the dsp-repository root; presenter and viewer sources
   (reproduction feature). The fixture's views paint an empty grid: a test reading unit text needs a text slot
   (`tests/inert.rs` `paint_text`). Counts (moved / rewritten / dropped) go in the commit body. (2) full `just
   check` and `just test`, tick both. (3) phase review (cap 2). (4) remove `p3/inc-pin` and scratch databases.
+
+- Phase 3b (resume notes, round 1): 3b.2 split: 3b.2a landed (vendored tree, not members); 3b.2b is the
+  configurator switch, saved uncommitted as `git apply`-able patch
+  `/private/tmp/claude-501/-Users-dominiquesteinbach-repos-dasch-swiss-dsp-incubator/226d1b1d-854f-477f-86d1-5d72e156183d/scratchpad/p3b/3b2-wip.patch`
+  (apply at the incubator root on a66cfdc4). It: adds the 12 vendored manifests as workspace members and sets
+  `[workspace.dependencies]` to MODULE.bazel's versions/features (serde_json preserve_order+float_roundtrip,
+  lightningcss without default features, jsonschema 0.56, rusqlite +chrono, url +serde, clap +env, ureq
+  defaults, insta filters/yaml, axum macros/ws); deletes crates/datei-engine and datei-presenter; adds
+  `crates/datei-configurator-store` (lib `datei_configurator_store`: `pub use datei_store_build::*`, a `viewer`
+  module joining store-build's and web's (2 ambiguous-glob warnings, `slot_render`/`render_chunk`, to resolve),
+  a `files` module with `LogicalPathError` and `MemoryFiles` moved from the engine (configurator production code,
+  `configuration()` answers NotFound)); renames `datei_engine` to `datei_configurator_store` in da-tei and
+  datei-test-support; adapts `DirectoryFiles` to the vendored port (configuration() NotFound, `Option<LogicalPath>`
+  paths, `PortError::unavailable`, `ProjectFiles::open(Box::new(..))`); imports `ir::writes::*` where IrDb write
+  methods are used. `cargo check -p da-tei --lib` passes with it. Left (from `cargo check -p da-tei -p
+  datei-test-support --all-targets`): `shortcode::Shortcode` (9 uses; now `datei_ports::Shortcode`: add a
+  `shortcode` module to the overlay or rewrite the paths); `ir::readonly::ReadOnlyDb` -> `ReadModel` (7, main.rs);
+  `IrDb::carried_query`/`view_toggles`/`column_control_html`/`render_preview_fragment` (handlers.rs) are free
+  functions/`CarriedQuery::for_view` over `&ReadHandle` in `datei_web::viewer` now; `BuiltIndex`/`Entries` by
+  reference (main.rs 690/697/2268); `&Connection` -> `&ReadHandle::new(..)` (main.rs 1635);
+  `PortError::NotUtf8` gone (handlers.rs 10176); a `CoreError` -> `IrError` (handlers.rs 11378); three tests use
+  `datei_presenter::serve::{build_readonly_state, serve_router}` (cli_rebuild.rs, rebuild_matches_chain.rs,
+  web/unit_link_tests.rs): serve through `datei_server::Datei` over `<dir>/<SC>.sqlite` instead, or drop with a
+  reason. Then: testcorpora tests (engine's corpus tests and the 5 Parzival `tei_corpus` tests, listed in Phase 2's
+  b0b3fa1a body) into da-tei's tests; `fmt`/`lint`/`boundary` over own crates only (cpe/tools/own-crates.sh
+  pattern, clippy `--no-deps`); `theme-check` against the vendored chrome contract. The engine at dfa37550 is
+  extracted read-only at `.../scratchpad/p3b/pin/da-tei/crates/` for reference.
+- Phase 3b review Suggestions, not fixed: test-vendored runs no doctests and stops at the first failing binary, and its --all-features build differs from `test`'s; `own=` preamble repeated in 4 recipes; `repro`'s models() duplicates tei-serve's link_models; tei-serve's read_labels and base nesting untested (`/edition/` answers 404, `/edition` the landing); a `datei/<path>` → crate directory map or recipe would help agents (dune); datei-configurator-store's "nothing that loads or renders" is doc-only (dune: a gate or a rename); presenter workflow's PR path filter does not cover crates/vendor (pre-existing; now guarded by dockerfile-members only for manifests); .dockerignore could drop vendored tests/BUILD files; vocabulary_guard dead `end` binding.
+
+- Phase 4: `Datei::open` is gone (activation replaces it); the incubator's `tei-serve` host (3b.3) calls it and must
+  move to `Datei::new` + `activate` over a port, or to `serve::build_readonly_state` (feature `reproduction`), at the
+  next vendor pin. The incubator's configurator keeps `rebuild` (unchanged signature).
+- Phase 4: `ProjectState::Failed` carries no reason (plan Technical Considerations: `Failed(reason)`): the reason is
+  logged and nothing reads it, which strict clippy refuses as dead code.
+- Phase 4: the Rebuild marker works only where `DATEI_READ_MODEL_DIR` survives a restart (stage's mount does;
+  previews' `/tmp` does not); the 503 page does not tell a failed project from a pending one (ivan, Phase 1 note).
+- Phase 4 review Suggestions, not fixed: observability: a per-project span and a closing "activation finished" line
+  with counts, stable step ids, metrics for project state and build duration, error chains (toml excerpts, panic text)
+  logged unsanitised; simplicity: `activate`/`activate_with`/`activate_with_faults` layers, `_static` decided in gate
+  and `admit`, `panic_message` copied from datei-store, `Discovery` as `Option`, sidecar suffix list twice; ivan:
+  build order is Shortcode order; dune: a test that only `activation.rs` names `IrDb::open` exists already
+  (`text_rules.rs`), a DaTEI/CPE 503 parity test; rust: `Handle::block_on` needs a multi-thread runtime (documented by
+  the host's `spawn_blocking` only), a typed load error, BuildError labels for marker vs building file. Missing lens:
+  `eng:review:reference-reviewer` (eng.yaml resolves it; no such agent type).
+- Phase 4: the brief asked to commit the uncommitted plan and journal with the first chunk; the executor never stages
+  them (its rules), so they remain uncommitted for the session's spec-state commit.
+- Phase 4: the "Remove the ADR-0009 Not yet in code lines" checkbox was ticked before this round while ADR-0009's
+  line "no activation in the background, no marker and no 503 per project" was still there; removed in 808e5746.
 
 ## Owner decisions
 

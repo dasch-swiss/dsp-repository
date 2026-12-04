@@ -129,7 +129,7 @@ pub async fn routes(
     queries: &[String],
 ) -> Result<BTreeSet<String>, IrError> {
     let mut out = BTreeSet::new();
-    let Some(project) = state.projects.get(shortcode) else {
+    let Some(project) = state.ready(shortcode) else {
         return Ok(out);
     };
     let db = &project.db;
@@ -237,7 +237,7 @@ pub async fn compare(
         }
     };
     let (old, new) = (load(baseline).await?, load(candidate).await?);
-    let served = |state: &ServeState| state.projects.keys().any(|k| k.as_str() == shortcode);
+    let served = |state: &ServeState| state.ready_projects().keys().any(|k| k.as_str() == shortcode);
     let key: Shortcode = match shortcode.parse() {
         Ok(key) if served(&old) || served(&new) => key,
         _ => return Err(CompareError::NotServed(shortcode.to_string())),
@@ -266,7 +266,7 @@ async fn open_served(data: &Path, shortcode: &str) -> Result<(ServeState, Shortc
         .await
         .map_err(|error| CompareError::Serve { dir: data.to_path_buf(), error })?;
     match shortcode.parse() {
-        Ok(key) if state.projects.contains_key(&key) => Ok((state, key)),
+        Ok(key) if state.ready(&key).is_some() => Ok((state, key)),
         _ => Err(CompareError::NotServed(shortcode.to_string())),
     }
 }
@@ -296,8 +296,9 @@ pub async fn dump_preview(data: &Path, shortcode: &str, out: &Path) -> Result<us
         return Err(CompareError::OutNotEmpty(out.to_path_buf()));
     }
     let (state, key) = open_served(data, shortcode).await?;
-    let db = &state.projects[&key].db;
-    let published = state.projects[&key].published.clone();
+    let project = state.ready(&key).expect("open_served returns a ready project");
+    let db = &project.db;
+    let published = project.published.clone();
     let (shortcode, out) = (shortcode.to_string(), out.to_path_buf());
     db.with_read_conn(move |c| Ok(dump_views(c, &published, &shortcode, &out)))
         .await?

@@ -721,7 +721,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `RefreshReport`, `RefreshSizes`, `Clock`, `SystemClock`; internal: `Active`, `OtelReport`, `Files`
   (`vre-bridge-server`)
 - **Public interface:** the `vre_bridge_lift` library: `lift(dump_dir) -> Result<Lifted, LiftError>`,
-  `Lifted { snapshot, stats, files }`, `SelectedFiles::of`, `SelectedFile`, `Snapshot::write_to`, `Stats` and the key types of its counts,
+  `Lifted { snapshot, stats, files }`, `SelectedFiles::of`, `SelectedFile`, `Snapshot::{write_to, reader}`, `Stats` and the key types of its counts,
   `LiftError::{Dump, Refused, ClosedWorld, Internal}`, `ViolationReport::counts`, the two version constants.
   The `vre_bridge_core`
   library: `Settings::parse(RawSettings) -> Result<Option<Settings>, SettingsError>` (`None`: no output
@@ -731,7 +731,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Outcome::{exit_code, as_str, reason}`, `FileMapping::{parse, entries, iris}`, `plan_files`, `manifest_bytes`,
   `FILE_MAPPING`, `FILE_MANIFEST`.
   The `vre_bridge_store` library: `new_generation_name`, `Subtrees::{new, root, begin, read_tokens, recover, recover_project,
-  remove_unlisted, tokenless_projects}`, `GenerationWriter::{generation, write, copy_tree, copy_file,
+  remove_unlisted, tokenless_projects}`, `GenerationWriter::{generation, write, write_from, copy_tree, copy_file,
   write_rights_record, sizes, commit, abort}`, `Lock::{try_acquire, nightly_done_on, record_nightly}`, `sweep_work_dir`, `is_swept`,
   `RIGHTS_RECORD`, `RIGHTS_RECORD_FILE`, `Result`; synchronous `std::fs`. The `vre_bridge_client` library:
   `ServiceIdentity::{new, token}`; `Server::{new, with_file_base, project_iri, changes, export, export_status,

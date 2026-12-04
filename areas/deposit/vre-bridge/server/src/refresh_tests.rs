@@ -531,12 +531,23 @@ async fn test_changed_project_is_refreshed_into_both_subtrees_and_its_export_del
     assert_eq!(sizes.media, (rights.len() + config.len()) as u64);
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
     let mut extracted = 0;
+    let dump_dir = temp();
+    std::fs::create_dir_all(dump_dir.path().join("data/rdf")).unwrap();
     for name in ["data/rdf/data.nq", "data/rdf/ontology-0.nq"] {
         let mut content = Vec::new();
         archive.by_name(name).unwrap().read_to_end(&mut content).unwrap();
         extracted += content.len() as u64;
+        std::fs::write(dump_dir.path().join(name), content).unwrap();
     }
     assert_eq!(sizes.unpacked, extracted);
+    // The file streamed into the generation holds exactly the bytes the snapshot writes.
+    let mut written = Vec::new();
+    vre_bridge_lift::lift(dump_dir.path())
+        .unwrap()
+        .snapshot
+        .write_to(&mut written)
+        .unwrap();
+    assert_eq!(snapshot, written);
 }
 
 // ---------------------------------------------------------------- refusal and failure

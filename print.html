@@ -14852,9 +14852,11 @@ it, a listed project answers 503 until its model is ready, and a project whose b
 shortcode that was not listed is an <em>Unknown project</em> and answers 404 with <code>no-store</code>, until the next start.
 New or changed data reaches DaTEI only through a restart (DEV-7938 ends that).</p>
 <p>On shutdown (SIGTERM, Ctrl-C) the build in progress stops at its next cancellation check, deletes its files and
-its marker, and the process exits. Some stretches of a build have no check (applying the configuration, the
-derived search and field data, navigation, the finishing checkpoint and <code>fsync</code>); the stop grace period must
-cover the longest of them.</p>
+its marker, and the process exits. Every step of the Rebuild asks between its units of work: the XML events of an
+edition, each file, view, chunk, table and analysed index, and each batch of rows. What runs between two checks
+is one unit, a single database statement, the commit that ends the first four steps, or the finishing checkpoint,
+<code>fsync</code> and rename, none of which can be cut; the stop grace period must cover the longest of them
+(<a href="datei/operations.html#sizing">Sizing</a>).</p>
 <h2 id="the-rebuild-marker-and-how-to-clear-it"><a class="header" href="#the-rebuild-marker-and-how-to-clear-it">The Rebuild marker, and how to clear it</a></h2>
 <p>A build writes <code>&lt;shortcode&gt;.rebuilding</code> before it starts, holding an attempt count and its start time, and
 removes it when the build ends, fails or is cancelled. A marker survives only when the process is killed
@@ -14932,13 +14934,13 @@ interrupted build, which the Rebuild marker counts.</p>
 <p>An example measurement, from a release build of <code>access-server</code> on a developer laptop, each project alone in a
 <code>MEDIA_DATA_DIR</code> in the VRE bridge's layout, CPE not mounted:</p>
 <div class="table-wrapper"><table><thead><tr><th>Project</th><th>Files</th><th>Build</th><th>Peak memory (RSS)</th><th>Peak WAL</th><th>Read model</th><th>Longest stretch without a cancellation check</th></tr></thead><tbody>
-<tr><td>Sephardic Bibles (086A)</td><td>8</td><td>23 s</td><td>0.56 GB</td><td>0.26 GB</td><td>0.49 GB</td><td>12.4 s (the search index and fields)</td></tr>
-<tr><td>Gottfried Keller (083C)</td><td>4,519</td><td>6 min 19 s</td><td>1.76 GB</td><td>2.24 GB</td><td>2.64 GB</td><td>2 min 29 s (the derived state)</td></tr>
+<tr><td>Sephardic Bibles (086A)</td><td>8</td><td>23 s</td><td>0.56 GB</td><td>0.26 GB</td><td>0.49 GB</td><td>1.4 s (loading a driving file)</td></tr>
+<tr><td>Gottfried Keller (083C)</td><td>4,519</td><td>6 min 19 s</td><td>1.76 GB</td><td>2.24 GB</td><td>2.64 GB</td><td>6.7 s (the commit that ends the first four steps)</td></tr>
 </tbody></table>
 </div>
-<p>In that Keller build the other long stretches were the search index and fields (57 s) and the navigation with
-the finishing checkpoint, <code>fsync</code> and rename (24 s); loading the edition files (2 min 21 s) checks before each
-file.</p>
+<p>Inside a step, Keller's longest stretch was 2.7 s (one view's section membership, in the derived state); the
+finishing checkpoint, <code>fsync</code> and rename took 0.1 s. A shutdown therefore ends a build within about 7 s, and
+Docker's default stop grace period of 10 s covers it; a deployment with a larger project measures it again.</p>
 <h2 id="trying-it-locally"><a class="header" href="#trying-it-locally">Trying it locally</a></h2>
 <p><code>just datei-fixture</code> writes the reproduction fixture, with a theme, in the VRE bridge's layout into a scratch
 <code>MEDIA_DATA_DIR</code>, and serves it through a release build of <code>access-server</code> at

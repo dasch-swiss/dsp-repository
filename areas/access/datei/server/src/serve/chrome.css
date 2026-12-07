@@ -785,7 +785,7 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
 /* Room for the drawer's handle between the drawer and the text. */
 .chrome .reading-body > .panel-drawer { margin-right: 24px; }
 .chrome .edition { --edition-pad-top: 24px; --edition-pad-bottom: 60px; flex: 1; min-width: 0;
-    padding: var(--edition-pad-top) 24px var(--edition-pad-bottom); }
+    padding: var(--edition-pad-top) 24px var(--edition-pad-bottom) 48px; }
 /* A page-width view sets the edition on a page-like measure, centred in
    the space beside the panel; a narrow viewport (below) keeps it full. */
 .chrome .edition[data-page-width="page"] { flex: 0 1 var(--datei-page-measure); margin-inline: auto; }

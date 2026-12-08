@@ -3,13 +3,13 @@
 # Vendor OpenSeadragon into assets/vendor/ at a pinned version.
 #
 # This is the ONLY place the OpenSeadragon version is chosen. Bumping it is a
-# deliberate PR: change OSD_VERSION, re-run `areas/access/cpe/image-viewer/scripts/vendor-osd.sh`, review
+# deliberate PR: change OSD_VERSION, re-run `shared/image-viewer/scripts/vendor-osd.sh`, review
 # the regenerated VENDOR.lock manifest, and commit. The vendored files are
 # committed to git (deterministic builds, offline demos) — see
 # dsp-incubator cpe/docs/adr/0010-openseadragon-integration.md and this crate's README.
 #
 # A file this script adds under assets/vendor/ needs a row in the `ASSETS` table
-# in src/lib.rs: `bazel test //areas/access/cpe/image-viewer/...` fails for a file that has none.
+# in src/lib.rs: `bazel test //shared/image-viewer/...` fails for a file that has none.
 #
 # Provenance: files come from the official npm package mirrored by jsDelivr.
 # Every downloaded file's SHA-256 is written to assets/vendor/VENDOR.lock so a

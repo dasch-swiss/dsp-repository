@@ -538,7 +538,7 @@ pub(crate) fn shape_word(shape: AnnotationShape) -> ChromeMsg {
 const OFF_CLASS_EXPR: &str = "{'anno-off': !$_annoShow}";
 
 /// The page's drawn shapes and their number tags, in the overlay markup
-/// contract of `cpe-image-viewer`'s README ("Overlay layer"): one
+/// contract of `shared-image-viewer`'s README ("Overlay layer"): one
 /// `svg[data-iv-overlay]` in a `0 0 100 100` box, then one tag per shape.
 /// Shapes follow register order, so a nested smaller shape (numbered later)
 /// paints on top and wins the hit. The tags carry `left`/`top` too, which

@@ -8,7 +8,7 @@
 //! host→image "media property", named per-class in
 //! `Project::media_properties()`). The store pre-fetches those Image resources
 //! (`PageData.media_items`, threaded as `RenderContext.media_items`) and this module
-//! mounts `cpe-image-viewer`'s `<image-viewer>` in `.rv` —
+//! mounts `shared-image-viewer`'s `<image-viewer>` in `.rv` —
 //! banner / canvas / bar — with Details/Adjust drawers, WIDER, sequence
 //! paging (`.pg` + strip), and host rights rendered elsewhere (`.pgroup` in
 //! `resource_detail`).
@@ -34,7 +34,7 @@ use crate::component::pager::override_query_param;
 
 /// Render the record viewer (`.rv-col`) for a host resource-detail page.
 ///
-/// Mounts the `cpe-image-viewer` crate's `<image-viewer>` custom element.
+/// Mounts the `shared-image-viewer` crate's `<image-viewer>` custom element.
 ///
 /// Emits the `.rv-unit`/`.rv`/`.rv__bar` frame
 /// with the picture's legal run (author · copyright · licence,
@@ -735,11 +735,11 @@ fn render_viewer_canvas(
         // Sequence mode auto-enables for >1 source; `.page(sel0+1)` opens on the
         // server-selected image (1-based). `.chrome(false)` opts out of OSD's
         // own stock sequence/nav controls — CPE provides the `.pg` pager + strip.
-        let viewer = cpe_image_viewer::Viewer::new(viewer_id.to_owned(), sources.to_vec())
+        let viewer = shared_image_viewer::Viewer::new(viewer_id.to_owned(), sources.to_vec())
             .sequence(true)
             .page((sel0 + 1) as u32)
             .chrome(false)
-            .auth(cpe_image_viewer::Auth::None)
+            .auth(shared_image_viewer::Auth::None)
             .label(alt)
             .fallback(fallback_img);
         return html! {
@@ -771,9 +771,9 @@ fn render_viewer_canvas(
                 },
                 _ => fallback_img,
             };
-            let viewer = cpe_image_viewer::Viewer::new(viewer_id.to_owned(), vec![info_json])
+            let viewer = shared_image_viewer::Viewer::new(viewer_id.to_owned(), vec![info_json])
                 .chrome(false)
-                .auth(cpe_image_viewer::Auth::None)
+                .auth(shared_image_viewer::Auth::None)
                 .label(alt)
                 .fallback(fallback);
             html! {

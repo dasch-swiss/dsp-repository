@@ -1,5 +1,6 @@
-//! `{base}/_static/`: a fixed table of the chrome stylesheet, the Datastar client and every
-//! bundled font, each with `nosniff` and the asset policy; nothing else, and no path escapes it.
+//! `{base}/_static/`: a fixed table of the chrome stylesheet, the Datastar client, every bundled
+//! font and the image viewer's files, each with `nosniff` and the asset policy; nothing else, and
+//! no path escapes it.
 
 use datei_server_testing::Names;
 use datei_web::output::bundled_fonts;
@@ -38,7 +39,13 @@ async fn every_static_file_and_every_bundled_font_is_served_with_nosniff_and_the
         assert_eq!(headers["x-content-type-options"], "nosniff", "{uri}");
         assert_eq!(headers["content-security-policy"], ASSET_CSP, "{uri}");
     }
-    for uri in ["/datei/_static/style.css", "/datei/_static/datastar.js"] {
+    for uri in [
+        "/datei/_static/style.css",
+        "/datei/_static/datastar.js",
+        "/datei/_static/image-viewer/image-viewer.js",
+        "/datei/_static/image-viewer/vendor/openseadragon.min.js",
+        "/datei/_static/image-viewer/vendor/images/home_rest.png",
+    ] {
         let (status, headers, _) = get(&router, uri).await;
         assert_eq!(status, 200, "{uri}");
         assert!(headers.get("cache-control").is_none(), "{uri} is not cached as immutable");
@@ -55,6 +62,22 @@ async fn the_datastar_client_is_cpes_vendored_file() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_image_viewer_files_are_the_shared_crates_with_their_content_types() {
+    let (_dir, router) = fixture_router(&["0001"], &[], Names::default()).await;
+    for (file, content_type) in [
+        ("image-viewer.js", "text/javascript; charset=utf-8"),
+        ("vendor/openseadragon.min.js", "text/javascript; charset=utf-8"),
+        ("vendor/images/home_rest.png", "image/png"),
+    ] {
+        let asset = shared_image_viewer::asset(file).expect("a file of the viewer");
+        let (status, headers, body) = get(&router, &format!("/datei/_static/image-viewer/{file}")).await;
+        assert_eq!(status, 200, "{file}");
+        assert_eq!(headers["content-type"], content_type, "{file}");
+        assert_eq!(body, asset.bytes, "{file}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_path_escaping_static_or_a_project_is_refused_and_never_echoed() {
     let (_dir, router) = fixture_router(&["0001"], &[], Names::default()).await;
     for uri in [
@@ -63,6 +86,13 @@ async fn a_path_escaping_static_or_a_project_is_refused_and_never_echoed() {
         "/datei/_static/fonts/%2e%2e/%2e%2e/style.css",
         "/datei/_static/%252e%252e%252fstyle.css",
         "/datei/_static/fonts/..%252f..%252fCargo.toml",
+        "/datei/_static/image-viewer/..%2fstyle.css",
+        "/datei/_static/image-viewer/vendor/..%2f..%2fstyle.css",
+        "/datei/_static/image-viewer/%2e%2e/datastar.js",
+        "/datei/_static/image-viewer/./image-viewer.js",
+        "/datei/_static/image-viewer/vendor//openseadragon.min.js",
+        "/datei/_static/image-viewer/",
+        "/datei/_static/image-viewer/no-such-file.js",
         "/datei/_static",
         "/datei/_static/",
         "/datei/_static/0001/main",

@@ -5,8 +5,8 @@
 //! as expected, source URLs are safely encoded, and the asset lookup is present
 //! and traversal-proof.
 
-use cpe_image_viewer::{asset, head_tag, Auth, Viewer, ASSET_PREFIX};
 use maud::{html, Render};
+use shared_image_viewer::{asset, head_tag, Auth, Viewer, ASSET_PREFIX};
 
 fn render(v: &Viewer) -> String {
     v.render().into_string()

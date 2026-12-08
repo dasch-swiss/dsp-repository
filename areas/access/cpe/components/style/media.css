@@ -895,7 +895,7 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
    rules style only the light-DOM copy; the viewer's adopted clone is styled
    in its shadow root and reads the `--iv-*` tokens set on the host here.
    Twin of the "Overlay layer" rules in the shadow stylesheet of
-   areas/access/cpe/image-viewer/assets/image-viewer.js: a change to a stroke,
+   shared/image-viewer/assets/image-viewer.js: a change to a stroke,
    tag box or colour here needs the same change there.
    ============================================================================ */
 .rv image-viewer:has(> .anno-fit) {

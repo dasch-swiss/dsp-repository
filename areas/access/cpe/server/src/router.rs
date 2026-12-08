@@ -2609,13 +2609,13 @@ fn make_search_fragment_handler(
     }
 }
 
-/// Serve an embedded `cpe-image-viewer` asset (the module, vendored
+/// Serve an embedded `shared-image-viewer` asset (the module, vendored
 /// OpenSeadragon, control sprites). `path` is the wildcard-captured suffix
-/// from `static_routes`' `image-viewer/*path`; `cpe_image_viewer::asset` is traversal-proof
+/// from `static_routes`' `image-viewer/*path`; `shared_image_viewer::asset` is traversal-proof
 /// (rejects empty/dot/`..` segments), so the untrusted request tail can be
 /// forwarded straight in without a separate check.
 async fn serve_viewer_asset(Path(path): Path<String>) -> Response {
-    match cpe_image_viewer::asset(&path) {
+    match shared_image_viewer::asset(&path) {
         Some(a) => (
             [
                 (header::CONTENT_TYPE, a.content_type),

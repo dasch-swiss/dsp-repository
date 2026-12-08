@@ -1,6 +1,6 @@
 # CPE
 
-The Configurable Presentation Environment: the Access Area's second capability, a hypermedia server for project-specific presentations over the archive's data (ADR-0007). Its eight crates are here: its two ports, onto the archive projection and for bytes, `cpe-ports` in `ports/`, its domain crate, `cpe-core` in `core/`, its component library, `cpe-components` in `components/`, its image viewer, `cpe-image-viewer` in `image-viewer/`, its store, `cpe-store` in `store/`, the builder that fills the store, `cpe-store-build` in `store-build/`, its page assembly, `cpe-web` in `web/`, and its host crate, `cpe-server` in `server/`. Its one project so far, Incunabula, is the folder `projects/incunabula/`, and its shared static files are in `public/`. A project's KDL, narrative, curation and assets are deposited files: CPE reads the first three at activation through a second port, for bytes, against `media`, and `media` is to serve the assets at request time (ADR-0012). A project's folder holds no code (ADR-0007). Incunabula's KDL, narrative and curation are in `media`'s stand-in directory, `areas/access/media/data/0803/` ([`../media/CONTEXT.md`](../media/CONTEXT.md)); until `media` serves assets, its assets are in the project folder, which holds nothing else of it. `access-server` mounts the host crate's router at the base. CPE's store is a derived read model, rebuilt from empty from what its two ports serve and fed by nothing else (ADR-0008); in the target both ports serve it with rights attached, it stores each row's rights and CPE filters every request on them, as the anonymous consumer until an authorisation mechanism exists (ADR-0012, ADR-0013). The Access Area's own terms (DPE, CPE, DIP shape, Landing page) are in [`../CONTEXT.md`](../CONTEXT.md), the contract terms (Project, Shortcode) in the root [`CONTEXT.md`](../../../CONTEXT.md) `## Shared`.
+The Configurable Presentation Environment: the Access Area's second capability, a hypermedia server for project-specific presentations over the archive's data (ADR-0007). Its seven crates are here: its two ports, onto the archive projection and for bytes, `cpe-ports` in `ports/`, its domain crate, `cpe-core` in `core/`, its component library, `cpe-components` in `components/`, its store, `cpe-store` in `store/`, the builder that fills the store, `cpe-store-build` in `store-build/`, its page assembly, `cpe-web` in `web/`, and its host crate, `cpe-server` in `server/`. Its one project so far, Incunabula, is the folder `projects/incunabula/`, and its shared static files are in `public/`. A project's KDL, narrative, curation and assets are deposited files: CPE reads the first three at activation through a second port, for bytes, against `media`, and `media` is to serve the assets at request time (ADR-0012). A project's folder holds no code (ADR-0007). Incunabula's KDL, narrative and curation are in `media`'s stand-in directory, `areas/access/media/data/0803/` ([`../media/CONTEXT.md`](../media/CONTEXT.md)); until `media` serves assets, its assets are in the project folder, which holds nothing else of it. `access-server` mounts the host crate's router at the base. CPE's store is a derived read model, rebuilt from empty from what its two ports serve and fed by nothing else (ADR-0008); in the target both ports serve it with rights attached, it stores each row's rights and CPE filters every request on them, as the anonymous consumer until an authorisation mechanism exists (ADR-0012, ADR-0013). The Access Area's own terms (DPE, CPE, DIP shape, Landing page) are in [`../CONTEXT.md`](../CONTEXT.md), the contract terms (Project, Shortcode) in the root [`CONTEXT.md`](../../../CONTEXT.md) `## Shared`.
 
 ## Language
 
@@ -98,7 +98,7 @@ the header budget in `validate/header_budget.rs` matches `tokens.css` in `compon
 - the seven stylesheets the markup is written against, as plain files in `components/style/`: `tokens`,
   `shell`, `editorial`, `record`, `grid`, `media` and `incunabula`.
 
-It depends on `cpe-core` and `cpe-image-viewer`, and on no `axum`, no `rusqlite` and no Mosaic crate
+It depends on `cpe-core`, `shared-datastar` and `shared-image-viewer`, and on no `axum`, no `rusqlite` and no Mosaic crate
 (ADR-0007). The crate neither embeds nor serves the stylesheets: `cpe-server` does, from a compiled-in
 table. `shell.css` refers to `dasch-fingerprint.svg` by a URL relative to itself, so that file, which is in
 `public/`, is served from the same directory of URLs. No playground shows the components here; the crate's
@@ -112,14 +112,15 @@ this repository's.
 
 ## The image viewer
 
-`cpe-image-viewer` in `image-viewer/` is the `<image-viewer>` web component, an IIIF deep-zoom viewer on a
-vendored OpenSeadragon, with the `Viewer` Maud builder that renders the element and `asset()`, which serves
-the element's files to a host. It depends on `maud` alone and on no other CPE crate.
+CPE's image viewer is `shared-image-viewer`, in `shared/image-viewer/` outside the capability, since DaTEI
+uses it too (ADR-0007): the `<image-viewer>` web component, an IIIF deep-zoom viewer on a vendored
+OpenSeadragon, with the `Viewer` Maud builder that renders the element and `asset()`, which serves the
+element's files to a host. `cpe-components` and `cpe-web` render it and `cpe-server` serves its files. It
+depends on `maud` alone and on no crate of CPE or DaTEI.
 
-It is interim: a cut-down copy of `dsp-incubator shared/dasch-image-viewer`, reduced to the one engine CPE
-uses (ADR-0007). The full viewer, with its other engines, stays in the
-incubator, which chooses the final engine; the result replaces this crate. Until then a viewer fix lands here
-and is applied by hand there. Its README says what was removed.
+It derives from `dsp-incubator shared/dasch-image-viewer`, reduced to the one engine CPE uses (ADR-0007).
+The full viewer, with its other engines, stays in the incubator; which engine is final is open. A viewer fix
+lands here and is applied by hand there. Its README says what was removed.
 
 ## The store
 

@@ -1,11 +1,12 @@
 # Shared
 
-Crates that exist only to be depended on by more than one area. A crate lands here as soon as a second area depends on it, and is named `shared-{role}`; see `docs/src/repo_structure.md` → *Shared Crates* for the rule and why the directory, not just the crate name, is what matters. Until the areas of ADR-0002 land, the areas are today's two services, DPE and the metadata editor.
+Crates that exist only to be depended on by more than one area, or by more than one capability of an area (ADR-0002). A crate lands here as soon as a second area or capability depends on it, and is named `shared-{role}`; see `docs/src/repo_structure.md` → *Shared Crates* for the rule and why the directory, not just the crate name, is what matters. Until the areas of ADR-0002 land, the areas are today's two services, DPE and the metadata editor.
 
 ```txt
 shared/
 ├── datastar/          # Typed builder for Datastar actions (crate: shared-datastar)
 ├── fair/              # FAIR exposure engine: resolved graphs + representation writers (crate: shared-fair)
+├── image-viewer/      # The `<image-viewer>` IIIF deep-zoom web component and its Maud builder (crate: shared-image-viewer)
 ├── metadata/          # Research-metadata wire contract (crate: shared-metadata)
 ├── names/             # The shortcode and file-name rules of stand-in data (crate: shared-names)
 ├── rate-limit/        # Per-client-IP key extractor for the rate limiters (crate: shared-rate-limit)
@@ -52,6 +53,21 @@ Maud HTML-escapes the value when it is spliced in (`&` becomes `&amp;`, which th
 Used by `dpe-web`, `editor-web`, `cpe-components` and `datei-web`.
 
 Dependencies: none (`maud` in the test target only).
+
+## `shared-image-viewer` (image-viewer/)
+
+The `<image-viewer>` web component, an IIIF deep-zoom viewer on a vendored OpenSeadragon running in a shadow root, with a thin Maud helper. Contains:
+
+- **`Viewer`**: the builder that renders the element, a `maud::Render`; it carries attributes only, and every behaviour is in the bundled `image-viewer.js`
+- **`asset`** and **`ASSET_PREFIX`**: the element's files (its module, OpenSeadragon, the control sprites, the licence and `VENDOR.lock`), compiled in through an enumerated `include_bytes!` table, looked up by path; a path with an empty, `.` or `..` segment is refused, so a host forwards a request tail straight in
+- **`head_tag`**: the `<script type="module">` tag that registers the element, given the prefix the host serves the files under
+- **`Auth`**: whether the browser sends credentials with its IIIF requests
+
+Each host serves the files itself under its own prefix, with `nosniff`: `cpe-server` under `_static/image-viewer/` at its base and under each project, `datei-server` under `{base}/_static/image-viewer/`. The crate serves no route and knows neither host's URLs.
+
+Two consumers: CPE (`cpe-components`, `cpe-web`, `cpe-server`) and DaTEI (`datei-server`, with `datei-web` granted). It keeps the third-party bans of the `image-viewer` role, no web framework and no database crate, which `check-capability-deps.sh` applies to `shared/image-viewer` by name (ADR-0007). Its README is the element's contract: attributes, events, the JS control surface, the overlay layer and the OpenSeadragon update procedure.
+
+Dependencies: `maud`.
 
 ## `shared-fair` (fair/)
 

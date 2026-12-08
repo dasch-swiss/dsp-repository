@@ -67,6 +67,7 @@ new_ws() {
   build areas/deposit/shell 'rust_library(name = "shell", deps = ["@crates//:maud"])'
   build areas/deposit/server 'rust_binary(name = "server", deps = ["@crates//:axum"])'
   build shared/metadata 'rust_library(name = "metadata", visibility = ["//areas:__subpackages__"])'
+  build shared/image-viewer 'rust_library(name = "image-viewer", deps = ["@crates//:maud"])'
 }
 
 # run_gate: run the gate in $WS, remove it; echo its exit status, then its
@@ -108,6 +109,16 @@ fails_with "a components crate on a web framework fails" "areas/deposit/alpha/co
 new_ws
 build areas/deposit/alpha/image-viewer 'rust_library(name = "x", deps = ["@crates//:tower"])'
 fails_with "an image-viewer crate on a web framework fails" "areas/deposit/alpha/image-viewer/BUILD.bazel uses tower (third-party), a crate its role may not use"
+
+new_ws
+build shared/image-viewer 'rust_test(name = "t", deps = ["@crates//:axum"])'
+fails_with "the shared image-viewer crate on a web framework fails" "shared/image-viewer/BUILD.bazel uses axum (third-party), a crate its role may not use"
+new_ws
+build shared/image-viewer 'rust_library(name = "x", deps = ["@crates//:rusqlite"])'
+fails_with "the shared image-viewer crate on a database crate fails" "shared/image-viewer/BUILD.bazel uses rusqlite (third-party), a crate its role may not use"
+new_ws
+rm -r "$WS/shared/image-viewer"
+fails_with "a shared crate SHARED_ROLES names that is missing fails" "shared/image-viewer/BUILD.bazel is missing: SHARED_ROLES names it"
 
 new_ws
 build areas/deposit/alpha/server 'rust_library(name = "server")'

@@ -748,6 +748,13 @@ Three things differ, all following from the grid being a grid:
   `.nav-info` (the popover slots' buttons, each leading with an
   information sign).
 
+  With `view.unit_nav` = `hidden` (`shown`, the default when absent) the
+  `.nav-units` group stays empty: the view's reading pages show no Prev,
+  no Next and neither the unit's label nor the unit filter; the TOC, the
+  panel and the finder still reach every unit. Any other value is refused
+  when the configuration is applied (`apply_view` through
+  `resolve_unit_nav`) and when the key is set.
+
   With `view.unit_select_label` set and at least two units, the
   presenter's unit navigation shows, between Prev and Next in place of
   the unit's label, the unit filter: a GET form to `{base}/{shortcode}/{view}`

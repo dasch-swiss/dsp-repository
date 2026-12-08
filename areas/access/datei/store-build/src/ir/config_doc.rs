@@ -280,6 +280,8 @@ fn apply_view(tx: &mut LifecycleTx<'_>, view: &ViewDoc) -> Result<Vec<DroppedArt
             }
         }
     }
+    // A `view.unit_nav` other than `shown` or `hidden` is refused.
+    super::view_config::resolve_unit_nav(tx.conn(), view_id)?;
     if super::view_config::resolve_search_scoped_label(tx.conn(), view_id)?.is_none()
         && super::view_config::resolve_search_scoped_result_name(tx.conn(), view_id)?.is_some()
     {

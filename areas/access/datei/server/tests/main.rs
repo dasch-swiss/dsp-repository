@@ -42,4 +42,5 @@ mod toc_landing;
 mod toc_render;
 mod toc_route;
 mod toggles_carry;
+mod unit_nav;
 mod view_toc_end_to_end;

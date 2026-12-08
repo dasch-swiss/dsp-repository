@@ -149,6 +149,11 @@ pub enum ViewConfigKey {
     /// the view has no filter. See [`resolve_unit_select_label`].
     ViewUnitSelectLabel,
 
+    /// `view.unit_nav` — whether the reading page shows the unit
+    /// navigation's Prev, unit label or filter and Next. Scalar `shown`
+    /// (default when absent) or `hidden`. See [`resolve_unit_nav`].
+    ViewUnitNav,
+
     /// `view.heading` — the heading of the view's reading pages. Scalar
     /// string; absent (or whitespace-only) means the heading is the view's
     /// label. See [`resolve_view_heading`].
@@ -579,6 +584,7 @@ impl ViewConfigKey {
             ViewConfigKey::ViewColumnControlLabel => "view.column_control_label".into(),
             ViewConfigKey::ViewColumnControlCss => "view.column_control_css".into(),
             ViewConfigKey::ViewUnitSelectLabel => "view.unit_select_label".into(),
+            ViewConfigKey::ViewUnitNav => "view.unit_nav".into(),
             ViewConfigKey::ViewHeading => "view.heading".into(),
             ViewConfigKey::ViewPageWidth => "view.page_width".into(),
             ViewConfigKey::ViewPublished => "view.published".into(),
@@ -752,6 +758,7 @@ impl ViewConfigKey {
                 ["view", "column_axis"] => Ok(ViewConfigKey::ViewColumnAxis),
                 ["view", "column_control_label"] => Ok(ViewConfigKey::ViewColumnControlLabel),
                 ["view", "unit_select_label"] => Ok(ViewConfigKey::ViewUnitSelectLabel),
+                ["view", "unit_nav"] => Ok(ViewConfigKey::ViewUnitNav),
                 ["view", "heading"] => Ok(ViewConfigKey::ViewHeading),
                 ["view", "page_width"] => Ok(ViewConfigKey::ViewPageWidth),
                 ["view", "published"] => Ok(ViewConfigKey::ViewPublished),
@@ -1168,6 +1175,28 @@ impl PageWidth {
                 PageWidth::Full
             }
         }
+    }
+}
+
+/// Whether a reading page shows its unit navigation (Prev, the unit's
+/// label or the unit filter, Next).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum UnitNav {
+    /// Shown.
+    #[default]
+    Shown,
+    /// Left out.
+    Hidden,
+}
+
+/// A stored `view.unit_nav`: `shown` or `hidden`.
+pub fn parse_unit_nav(view: &str, raw: &str) -> Result<UnitNav, CoreError> {
+    match raw {
+        "shown" => Ok(UnitNav::Shown),
+        "hidden" => Ok(UnitNav::Hidden),
+        _ => Err(CoreError::InvalidConfig(format!(
+            "view {view:?}: view.unit_nav must be \"shown\" or \"hidden\", got {raw:?}"
+        ))),
     }
 }
 

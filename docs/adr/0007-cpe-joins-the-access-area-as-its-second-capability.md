@@ -22,10 +22,10 @@ repository. The decision, phrased so a violation is describable in code:
 - **CPE has three crate roles that ADR-0003's anatomy does not list.** `cpe-store-build` is the library that
   turns the port's snapshot and a project's `remodel {}` block into the rows of CPE's store; it depends on
   `cpe-core` and `cpe-ports` and not on `cpe-store`, whose schema it includes as a file. `cpe-components` is
-  CPE's component library, and `cpe-image-viewer` its image viewer (both below). `cpe-components` depends on
-  no crate of this repository but CPE's crates and the `shared-*` crates, and on no web framework or database
-  crate; `cpe-image-viewer` depends on no crate of this repository but the `shared-*` crates, and on no web
-  framework or database crate.
+  CPE's component library, and `image-viewer` the role of its image viewer, `shared-image-viewer`, which
+  lives outside the capability (both below). `cpe-components` depends on no crate of this repository but
+  CPE's crates and the `shared-*` crates, and on no web framework or database crate; `shared-image-viewer`
+  depends on no crate of this repository, and on no web framework or database crate.
 
 **The port and the store**
 
@@ -148,15 +148,21 @@ repository. The decision, phrased so a violation is describable in code:
 
   The edges CPE's crates have by their roles (ADR-0003 and the roles above) are held the same way; the `sync`
   and `media` stores are visible to CPE only as `testonly` variants, so only CPE's tests reach them (ADR-0008,
-  ADR-0012). The third-party bans of the `components` and `image-viewer` roles are `check-capability-deps.sh`'s.
-- **The image viewer is `cpe-image-viewer`, at `areas/access/cpe/image-viewer`**: a copy of the incubator's
-  `shared/dasch-image-viewer`, reduced to the one engine CPE uses (OpenSeadragon in a shadow root). It is not
-  in `shared/`, because it has one consumer, and it is not part of the component library; a consumer outside
-  the capability changes the seam check and this record together. Its files (its JavaScript, the vendored
-  OpenSeadragon and its sprites) are compiled in through an enumerated `include_bytes!` table, and the
-  workspace has no `include_dir`. Which engine is final is open: the incubator keeps developing its viewer,
-  what it chooses replaces this crate, and a viewer fix CPE needs lands here and is applied by hand in the
-  incubator.
+  ADR-0012). The third-party bans of the `components` and `image-viewer` roles are `check-capability-deps.sh`'s,
+  which applies the `image-viewer` role to `shared/image-viewer` by name.
+- **The image viewer is `shared-image-viewer`, at `shared/image-viewer`, shared by CPE and DaTEI**: a copy of
+  the incubator's `shared/dasch-image-viewer`, reduced to the one engine CPE uses (OpenSeadragon in a shadow
+  root). It is in `shared/` because it has two consumers: CPE's `cpe-components`, `cpe-web` and `cpe-server`,
+  and DaTEI's `datei-server`, which serves its files, with `datei-web` granted it to render the viewer
+  (ADR-0009). Its `visibility` grants exactly these packages, so a further consumer changes that list and this
+  record together. It is not part of CPE's component library and
+  depends on no crate of either capability; each host serves its files under its own prefix. CPE's rendered
+  viewer markup and behaviour do not change for another consumer: what a second consumer needs is opt-in,
+  and with none of it set the element renders and behaves as CPE has it. Its files (its JavaScript, the
+  vendored OpenSeadragon and its sprites) are compiled in through an enumerated `include_bytes!` table, and
+  the workspace has no `include_dir`. Which engine is final is open: the incubator keeps developing its
+  viewer, what it chooses replaces this crate for both consumers, and a viewer fix lands here and is applied
+  by hand in the incubator.
 
 **URLs**
 
@@ -246,8 +252,8 @@ normaliser per process, so it changes when they do).
   followed by a pin move in the incubator that vendors the crate back with an empty `just vendor-diff`, also
   while the incubator's own work on that crate is busy. CPE's crates stay copyable: what they depend on inside
   this repository is a small, known closure, `shared-names` (ADR-0002) among it, since `cpe-ports` takes
-  `is_shortcode` and `is_file_name` from it, and `shared-stand-in` through `sync-store`, which reads the Ready
-  tokens.
+  `is_shortcode` and `is_file_name` from it, `shared-image-viewer`, CPE's image viewer, and `shared-stand-in`
+  through `sync-store`, which reads the Ready tokens.
 - **No second engine is maintained.** The vendored copy takes the place of the prototype's own engine in the
   incubator.
 
@@ -332,14 +338,16 @@ store (DEV-7409).
 Not yet in code: CPE's glossary is `dsp-incubator cpe/CONTEXT.md`, not `areas/access/cpe/CONTEXT.md` (not
 scheduled).
 Not yet in code: `dsp-incubator/cpe` keeps its own engine (`engine/`, `store/`, `store-build/`, `web/`, `bin/`)
-and vendors only `cpe-components`, `cpe-core`, `cpe-image-viewer`, `cpe-ports` and `sync-store`, not
+and vendors only `cpe-components`, `cpe-core`, `cpe-ports`, `sync-store` and the image viewer, not
 `shared-datastar`, which `cpe-components` depends on (DEV-7408).
+Not yet in code: `dsp-incubator/cpe` vendors the image viewer from `areas/access/cpe/image-viewer`, not from
+`shared/image-viewer` (not scheduled).
 Not yet in code: `dsp-incubator/cpe` does not vendor `shared-names`, which `cpe-ports` depends on (DEV-7994).
 
 Enforced by: Bazel `visibility` per ADR-0001 for the seam, CPE's crates by their roles and the composition
 root's dependencies, and `testonly` on `sync`'s and `media`'s `data` filegroups, which keeps them out of
 `access-server`'s image layers (**structure**); `check-capability-deps.sh`, run by `just check`, for the third-party bans
-of CPE's roles and for no target being public (**static-analysis**); `cpe-server`'s tests for the facade (`no_pub_item_names_another_cpe_crate`,
+of CPE's roles, `shared/image-viewer`'s among them, and for no target being public (**static-analysis**); `cpe-server`'s tests for the facade (`no_pub_item_names_another_cpe_crate`,
 `the_boundary_exception_is_the_hooks_parameter_alone`), for
 the 503 and 404 behaviour (its `activation` module, over `FakeArchiveProjection`), for Incunabula's store text
 (length and SHA-256, below its header and whole, in its `activation` module), for the `SHORTCODE` rules (its

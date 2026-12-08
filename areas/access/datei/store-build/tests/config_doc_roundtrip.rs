@@ -2593,6 +2593,41 @@ fn finder_unavailable_is_validated_and_needs_a_label() {
 }
 
 #[test]
+fn view_unit_nav_is_validated_on_apply_and_on_set() {
+    use datei_store_build::ir::view_config::{self, UnitNav, ViewConfigKey};
+
+    let dir = TempDir::new().expect("tempdir");
+    let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
+    seed_config(&mut db);
+    let before = export(&mut db);
+    let view = before.views[0].name.clone();
+
+    let mut doc = before.clone();
+    doc.views[0].config.push(finder_entry("view.unit_nav", "gone"));
+    let message = assert_apply_refused(&mut db, &doc, "invalid unit_nav");
+    assert!(message.contains("view.unit_nav"), "{message}");
+    assert!(message.contains(&format!("{view:?}")), "{message}");
+
+    let view_id = db
+        .with_lifecycle_tx(|tx| datei_store_build::ir::db::find_view_id_by_name_in_conn(tx.conn(), &view))
+        .expect("lookup")
+        .expect("view exists");
+    let read = |db: &mut IrDb| {
+        db.with_lifecycle_tx(|tx| view_config::resolve_unit_nav(tx.conn(), view_id))
+            .expect("resolve")
+    };
+    assert_eq!(read(&mut db), UnitNav::Shown);
+    db.with_lifecycle_tx(|tx| view_config::set(tx, view_id, &ViewConfigKey::ViewUnitNav, &"hidden".to_string()))
+        .expect("set hidden");
+    assert_eq!(read(&mut db), UnitNav::Hidden);
+    let refused =
+        db.with_lifecycle_tx(|tx| view_config::set(tx, view_id, &ViewConfigKey::ViewUnitNav, &"gone".to_string()));
+    assert!(refused.is_err(), "an unknown view.unit_nav is refused");
+    assert_eq!(read(&mut db), UnitNav::Hidden);
+    db.close().unwrap();
+}
+
+#[test]
 fn finder_layout_is_validated_and_needs_a_label() {
     use datei_store_build::ir::view_config::{self, ViewConfigKey};
 

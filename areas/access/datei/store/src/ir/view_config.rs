@@ -161,6 +161,16 @@ pub fn resolve_unit_select_label(conn: &Connection, view_id: ViewId) -> Result<O
     Ok(raw.filter(|s| !s.trim().is_empty()))
 }
 
+/// Whether the view's reading pages show the unit navigation,
+/// [`Shown`](UnitNav::Shown) when the row is absent; a stored value other
+/// than `shown` / `hidden` is an error.
+pub fn resolve_unit_nav(conn: &Connection, view_id: ViewId) -> Result<UnitNav, IrError> {
+    match get::<String>(conn, view_id, &ViewConfigKey::ViewUnitNav)? {
+        Some(raw) => Ok(parse_unit_nav(&view_name(conn, view_id)?, &raw)?),
+        None => Ok(UnitNav::Shown),
+    }
+}
+
 /// The view's reading-page heading, `None` when the row is absent or the
 /// text is whitespace-only; otherwise the stored text as-is.
 pub fn resolve_view_heading(conn: &Connection, view_id: ViewId) -> Result<Option<String>, IrError> {

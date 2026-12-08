@@ -81,6 +81,9 @@ pub struct ViewPage {
     pub next_window_id: Option<String>,
     /// The label of the view's unit filter, when it has one.
     pub unit_select_label: Option<String>,
+    /// Whether the unit navigation's Prev, unit and Next show:
+    /// `view.unit_nav`.
+    pub unit_nav: crate::ir::view_config::UnitNav,
     /// The reading page's `h1`: `view.heading`, else the view's label.
     pub heading: String,
     /// How wide the edition is set: `view.page_width`.
@@ -775,7 +778,8 @@ fn panel_drawer(root: &ProjectRoot, view: &str, page: &ViewPage, panel: Markup) 
 /// hides (the slots' show/hide form), the units
 /// (prev/next links around the unit's label or the unit filter), the
 /// reader's choices (the column control and the toggles), and the buttons
-/// that open a popover slot. A single-unit view shows just its label.
+/// that open a popover slot. A single-unit view shows just its label; a
+/// view whose `view.unit_nav` is hidden leaves the units' group empty.
 /// Every step link stays in the view, so each carries the reading state;
 /// the forms work without script.
 fn chunk_nav(root: &ProjectRoot, view: &str, page: &ViewPage) -> Markup {
@@ -803,24 +807,26 @@ fn chunk_nav(root: &ProjectRoot, view: &str, page: &ViewPage) -> Markup {
                 }
             }
             div.nav-units {
-                @if total > 1 {
-                    @if n > 0 {
-                        a.navlink href=(step(n - 1, &page.prev_window_id)) { "← Prev" }
+                @if page.unit_nav == crate::ir::view_config::UnitNav::Shown {
+                    @if total > 1 {
+                        @if n > 0 {
+                            a.navlink href=(step(n - 1, &page.prev_window_id)) { "← Prev" }
+                        } @else {
+                            span.navlink.disabled { "← Prev" }
+                        }
+                        @let unit_select = &page.unit_select_label;
+                        @match unit_select {
+                            Some(select_label) => (unit_filter(root, view, page, select_label))
+                            None => span.navpos { (label) }
+                        }
+                        @if n + 1 < total {
+                            a.navlink href=(step(n + 1, &page.next_window_id)) { "Next →" }
+                        } @else {
+                            span.navlink.disabled { "Next →" }
+                        }
                     } @else {
-                        span.navlink.disabled { "← Prev" }
+                        span.navpos { (label) }
                     }
-                    @let unit_select = &page.unit_select_label;
-                    @match unit_select {
-                        Some(select_label) => (unit_filter(root, view, page, select_label))
-                        None => span.navpos { (label) }
-                    }
-                    @if n + 1 < total {
-                        a.navlink href=(step(n + 1, &page.next_window_id)) { "Next →" }
-                    } @else {
-                        span.navlink.disabled { "Next →" }
-                    }
-                } @else {
-                    span.navpos { (label) }
                 }
             }
             div.nav-choices {

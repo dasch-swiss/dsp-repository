@@ -76,6 +76,9 @@ pub fn set<T: ToConfigValue>(
         ViewConfigKey::FinderLayout => {
             parse_finder_layout(&view_name(tx.conn(), view_id)?, &encoded)?;
         }
+        ViewConfigKey::ViewUnitNav => {
+            parse_unit_nav(&view_name(tx.conn(), view_id)?, &encoded)?;
+        }
         ViewConfigKey::OccurrencesIndex => {
             check_occurrences_index(tx.conn(), view_id, &encoded)?;
         }
@@ -212,6 +215,7 @@ mod tests {
             ViewConfigKey::ViewColumnControlLabel,
             ViewConfigKey::ViewColumnControlCss,
             ViewConfigKey::ViewUnitSelectLabel,
+            ViewConfigKey::ViewUnitNav,
             ViewConfigKey::ViewHeading,
             ViewConfigKey::ViewPageWidth,
             ViewConfigKey::ViewPublished,

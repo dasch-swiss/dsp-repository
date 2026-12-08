@@ -836,6 +836,7 @@ async fn read_view_page(
 
         let fonts = datei_web::ir::IrDb::get_adopted_fonts_in_conn(c)?;
         let unit_select_label = datei_web::ir::view_config::resolve_unit_select_label(c, view_id)?;
+        let unit_nav = datei_web::ir::view_config::resolve_unit_nav(c, view_id)?;
         let page_width = datei_web::ir::view_config::resolve_page_width(c, view_id)?;
         let heading = match datei_web::ir::view_config::resolve_view_heading(c, view_id)? {
             Some(heading) => heading,
@@ -955,6 +956,7 @@ async fn read_view_page(
             prev_window_id,
             next_window_id,
             unit_select_label,
+            unit_nav,
             heading,
             page_width,
             finder_label,

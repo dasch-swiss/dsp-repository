@@ -907,6 +907,7 @@ async fn read_view_page(
                     table_id,
                     n,
                     params,
+                    &carried,
                     links,
                     &|key, open| toggle_state.group_href(&root, view_slug, key, open),
                 )?)

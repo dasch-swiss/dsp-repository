@@ -193,8 +193,8 @@ async fn the_label_names_the_panel_and_its_tabs() {
     assert_eq!(
         tabs(&html),
         [
-            ("/0003/Tafel/chunk/0?panel=finder".into(), "Finden".into(), false),
             ("/0003/Tafel/chunk/0?panel=toc".into(), "Verzeichnis".into(), true),
+            ("/0003/Tafel/chunk/0?panel=finder".into(), "Finden".into(), false),
         ]
     );
     assert!(html.contains(
@@ -203,7 +203,7 @@ async fn the_label_names_the_panel_and_its_tabs() {
 }
 
 #[tokio::test]
-async fn the_finder_is_the_default_and_the_table_is_chosen_by_panel_toc() {
+async fn the_table_is_the_default_and_the_finder_is_chosen_by_panel_finder() {
     let (_assets, state) = fixture().await;
     // The one panel beside the text: the reading body opens with it.
     let panel = |html: &str| {
@@ -213,7 +213,7 @@ async fn the_finder_is_the_default_and_the_table_is_chosen_by_panel_toc() {
     };
     let default = page(&state, "/0003/Tafel/chunk/0").await;
     assert!(
-        panel(&default).starts_with(r#"<details class="finder-panel""#),
+        panel(&default).starts_with(r#"<details class="toc-panel""#),
         "{}",
         panel(&default)
     );
@@ -222,6 +222,20 @@ async fn the_finder_is_the_default_and_the_table_is_chosen_by_panel_toc() {
     let toc = page(&state, "/0003/Tafel/chunk/0?panel=toc").await;
     assert!(panel(&toc).starts_with(r#"<details class="toc-panel""#));
     assert!(toc.contains("<summary>Verzeichnis</summary>"));
+}
+
+#[tokio::test]
+async fn the_table_links_keep_the_panel_the_reader_chose() {
+    let (_assets, state) = fixture().await;
+    let html = page(&state, "/0003/Tafel/chunk/0?panel=toc").await;
+    let panel = toc_panel(&html);
+    let hrefs: Vec<&str> = panel
+        .split(r#"<a href=""#)
+        .skip(1)
+        .map(|a| &a[..a.find('"').unwrap()])
+        .collect();
+    assert!(!hrefs.is_empty(), "{panel}");
+    assert!(hrefs.iter().all(|href| href.contains("panel=toc")), "{hrefs:?}");
 }
 
 #[tokio::test]

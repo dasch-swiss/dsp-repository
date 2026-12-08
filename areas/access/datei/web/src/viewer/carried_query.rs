@@ -151,12 +151,12 @@ impl PanelSet {
     }
 
     /// The panel shown when the reader chose `chosen`; with no choice,
-    /// the finder, else the TOC.
+    /// the TOC, else the finder.
     pub fn shown(self, chosen: Option<Panel>) -> Panel {
-        chosen.unwrap_or(if self.finder {
-            Panel::Finder
-        } else if self.toc {
+        chosen.unwrap_or(if self.toc {
             Panel::Toc
+        } else if self.finder {
+            Panel::Finder
         } else {
             Panel::None
         })
@@ -499,11 +499,13 @@ mod tests {
     }
 
     #[test]
-    fn the_shown_panel_defaults_to_the_finder_then_the_toc() {
-        assert_eq!(FINDER_AND_TOC.shown(None), Panel::Finder);
+    fn the_shown_panel_defaults_to_the_toc_then_the_finder() {
+        assert_eq!(FINDER_AND_TOC.shown(None), Panel::Toc);
         assert_eq!(TOC_ONLY.shown(None), Panel::Toc);
+        let finder_only = PanelSet { finder: true, toc: false, toc_own: false };
+        assert_eq!(finder_only.shown(None), Panel::Finder);
         assert_eq!(PanelSet::default().shown(None), Panel::None);
-        assert_eq!(FINDER_AND_TOC.shown(Some(Panel::Toc)), Panel::Toc);
+        assert_eq!(FINDER_AND_TOC.shown(Some(Panel::Finder)), Panel::Finder);
     }
 
     #[test]

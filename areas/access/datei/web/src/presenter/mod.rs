@@ -719,7 +719,8 @@ fn table_panel(name: &str, table: &str) -> Markup {
 }
 
 /// The panel as a drawer. While a panel is shown it is wrapped in
-/// `.panel-drawer` with, when the view has two panels, a tab per panel and,
+/// `.panel-drawer` with, when the view has two panels, a tab per panel (the
+/// TOC first) and,
 /// when the panel can be switched off, a handle on its right border that
 /// links to the same page with `panel=none`. While collapsed, a narrow rail
 /// holds the one link back. Every link carries the reading state.
@@ -731,7 +732,7 @@ fn panel_drawer(root: &ProjectRoot, view: &str, page: &ViewPage, panel: Markup) 
     let switchable = page.panels.switchable();
     match shown {
         Panel::None if switchable => {
-            let back = if page.panels.finder { Panel::Finder } else { Panel::Toc };
+            let back = page.panels.shown(None);
             html! {
                 a.panel-rail href=(href(back)) title="Open side panel" aria-label="Open side panel" {
                     "\u{2630}"
@@ -744,7 +745,7 @@ fn panel_drawer(root: &ProjectRoot, view: &str, page: &ViewPage, panel: Markup) 
                 @if let (Some(finder), Some(toc)) = (finder, toc) {
                     @if page.panels.toc_switchable() {
                         nav.panel-tabs {
-                            @for (tab, label) in [(Panel::Finder, finder), (Panel::Toc, toc)] {
+                            @for (tab, label) in [(Panel::Toc, toc), (Panel::Finder, finder)] {
                                 a href=(href(tab)) aria-current=[(tab == shown).then_some("true")] {
                                     (label)
                                 }

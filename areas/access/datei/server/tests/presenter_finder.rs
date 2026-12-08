@@ -78,18 +78,30 @@ async fn fixture(built: bool) -> (TempDir, Arc<ServeState>) {
     fixture_with(built, "disable").await
 }
 
+/// The edition with a panel TOC beside the finder, which the reader then
+/// sees first.
+async fn fixture_with_toc(built: bool) -> (TempDir, Arc<ServeState>) {
+    fixture_opts(built, "disable", false, true, true).await
+}
+
 /// The same edition with `finder.unavailable` of `Briefe` set to `unavailable`.
 async fn fixture_with(built: bool, unavailable: &str) -> (TempDir, Arc<ServeState>) {
-    fixture_opts(built, unavailable, false, true).await
+    fixture_opts(built, unavailable, false, true, false).await
 }
 
 /// The edition with `Briefe` offering free-text chips and its search index
 /// built or left out.
 async fn fixture_chips(indexed: bool) -> (TempDir, Arc<ServeState>) {
-    fixture_opts(true, "disable", true, indexed).await
+    fixture_opts(true, "disable", true, indexed, false).await
 }
 
-async fn fixture_opts(built: bool, unavailable: &str, free_text: bool, indexed: bool) -> (TempDir, Arc<ServeState>) {
+async fn fixture_opts(
+    built: bool,
+    unavailable: &str,
+    free_text: bool,
+    indexed: bool,
+    toc: bool,
+) -> (TempDir, Arc<ServeState>) {
     let work = TempDir::new().expect("tempdir");
     let mut db = IrDb::open(&work.path().join(".tei-ir.sqlite")).expect("open");
     let mut files = Vec::new();
@@ -145,16 +157,18 @@ async fn fixture_opts(built: bool, unavailable: &str, free_text: bool, indexed: 
         })
         .expect("config");
     }
-    db.with_lifecycle_tx(|tx| {
-        datei_store_build::ir::toc::load(
-            tx.conn(),
-            "Verzeichnis",
-            datei_store_build::ir::toc::TocRole::Panel,
-            "toc.xml",
-            TOC,
-        )
-    })
-    .expect("toc");
+    if toc {
+        db.with_lifecycle_tx(|tx| {
+            datei_store_build::ir::toc::load(
+                tx.conn(),
+                "Verzeichnis",
+                datei_store_build::ir::toc::TocRole::Panel,
+                "toc.xml",
+                TOC,
+            )
+        })
+        .expect("toc");
+    }
     if built {
         fields_index::build(&mut db, |_| {}).expect("fields");
     }
@@ -294,7 +308,7 @@ async fn the_panel_shows_beside_the_text_of_a_reading_page_a_landing_and_a_landi
 
 #[tokio::test]
 async fn a_view_without_a_finder_has_no_panel() {
-    let (_assets, state) = fixture(true).await;
+    let (_assets, state) = fixture_with_toc(true).await;
     let html = page(&state, "/0002/Plain").await;
     assert!(!html.contains("finder-panel"));
     assert!(html.contains(r#"<nav class="toc" data-datei-part="panel-toc">"#));
@@ -378,7 +392,7 @@ async fn a_unit_link_keeps_the_state_and_the_flags() {
 
 #[tokio::test]
 async fn prev_next_the_unit_select_and_the_toc_links_keep_the_finder_state() {
-    let (_assets, state) = fixture(true).await;
+    let (_assets, state) = fixture_with_toc(true).await;
     let html = page(&state, &format!("{READING}?panel=toc&find.f.ort=Basel")).await;
     assert!(html.contains(r#"href="/0002/Briefe/chunk/0?panel=toc&amp;find.f.ort=Basel""#));
     assert!(html.contains(r#"href="/0002/Briefe/chunk/2?panel=toc&amp;find.f.ort=Basel""#));
@@ -736,7 +750,7 @@ async fn the_inputs_are_labelled_and_every_id_carries_the_panel_prefix() {
 
 #[tokio::test]
 async fn the_toc_panel_is_a_closed_disclosure_like_the_finder() {
-    let (_assets, state) = fixture(true).await;
+    let (_assets, state) = fixture_with_toc(true).await;
     let html = page(&state, &format!("{READING}?panel=toc")).await;
     assert!(html.contains(
         r#"<details class="toc-panel"><summary>Verzeichnis</summary><nav class="toc" data-datei-part="panel-toc">"#
@@ -761,59 +775,53 @@ fn panel_tabs(html: &str) -> Vec<(String, String, bool)> {
 }
 
 #[tokio::test]
-async fn a_view_with_a_finder_and_a_toc_offers_both_panels_finder_first() {
-    let (_assets, state) = fixture(true).await;
+async fn a_view_with_a_finder_and_a_toc_offers_both_panels_toc_first_and_shown() {
+    let (_assets, state) = fixture_with_toc(true).await;
     let html = page(&state, "/0002/Briefe/chunk/1").await;
     assert_eq!(
         panel_tabs(&html),
         [
-            ("/0002/Briefe/chunk/1?panel=finder".into(), "Briefe finden".into(), true),
-            ("/0002/Briefe/chunk/1?panel=toc".into(), "Verzeichnis".into(), false),
+            ("/0002/Briefe/chunk/1?panel=toc".into(), "Verzeichnis".into(), true),
+            ("/0002/Briefe/chunk/1?panel=finder".into(), "Briefe finden".into(), false),
         ]
     );
     assert!(html.contains(
         r#"<a class="panel-handle" href="/0002/Briefe/chunk/1?panel=none" title="Close side panel" aria-label="Close side panel">"#
     ));
-    assert!(
-        !html.contains(r#"<nav class="toc" data-datei-part="panel-toc">"#),
-        "the finder is the default"
-    );
+    assert!(html.contains(r#"<nav class="toc" data-datei-part="panel-toc">"#));
 }
 
 #[tokio::test]
-async fn the_toc_is_one_choice_away_and_the_choice_is_carried() {
-    let (_assets, state) = fixture(true).await;
-    let html = page(&state, "/0002/Briefe/chunk/1?panel=toc").await;
-    assert!(html.contains(r#"<nav class="toc" data-datei-part="panel-toc">"#));
+async fn the_finder_is_one_choice_away_and_the_choice_is_carried() {
+    let (_assets, state) = fixture_with_toc(true).await;
+    let html = page(&state, "/0002/Briefe/chunk/1?panel=finder").await;
+    assert!(html.contains(r#"<details class="finder-panel""#));
     assert_eq!(
         panel_tabs(&html),
         [
-            ("/0002/Briefe/chunk/1?panel=finder".into(), "Briefe finden".into(), false),
-            ("/0002/Briefe/chunk/1?panel=toc".into(), "Verzeichnis".into(), true),
+            ("/0002/Briefe/chunk/1?panel=toc".into(), "Verzeichnis".into(), false),
+            ("/0002/Briefe/chunk/1?panel=finder".into(), "Briefe finden".into(), true),
         ]
     );
-    assert!(html.contains(
-        r#"<a class="panel-handle" href="/0002/Briefe/chunk/1?panel=none" title="Close side panel" aria-label="Close side panel">"#
-    ));
-    assert!(html.contains(r#"href="/0002/Briefe/chunk/2?panel=toc""#));
-    assert!(html.contains(r#"href="/0002/Briefe/chunk/0?panel=toc""#));
+    assert!(html.contains(r#"href="/0002/Briefe/chunk/2?panel=finder""#));
+    assert!(html.contains(r#"href="/0002/Briefe/chunk/0?panel=finder""#));
 }
 
 #[tokio::test]
-async fn no_panel_shows_neither_and_a_rail_leads_back_to_the_finder() {
-    let (_assets, state) = fixture(true).await;
+async fn no_panel_shows_neither_and_a_rail_leads_back_to_the_toc() {
+    let (_assets, state) = fixture_with_toc(true).await;
     let html = page(&state, "/0002/Briefe/chunk/1?panel=none").await;
     assert!(!html.contains(r#"<nav class="toc" data-datei-part="panel-toc">"#));
     assert!(panel_tabs(&html).is_empty());
     assert!(html.contains(
-        r#"<a class="panel-rail" href="/0002/Briefe/chunk/1?panel=finder" title="Open side panel" aria-label="Open side panel">"#
+        r#"<a class="panel-rail" href="/0002/Briefe/chunk/1?panel=toc" title="Open side panel" aria-label="Open side panel">"#
     ));
     assert!(html.contains(r#"href="/0002/Briefe/chunk/2?panel=none""#));
 }
 
 #[tokio::test]
 async fn a_view_without_a_finder_shows_its_toc_always_and_drops_the_panel() {
-    let (_assets, state) = fixture(true).await;
+    let (_assets, state) = fixture_with_toc(true).await;
     for query in ["", "?panel=none", "?panel=finder", "?panel=toc"] {
         let html = page(&state, &format!("/0002/Plain{query}")).await;
         assert!(html.contains(r#"<nav class="toc" data-datei-part="panel-toc">"#), "{query}");
@@ -824,7 +832,7 @@ async fn a_view_without_a_finder_shows_its_toc_always_and_drops_the_panel() {
 
 #[tokio::test]
 async fn an_unknown_panel_value_is_ignored() {
-    let (_assets, state) = fixture(true).await;
+    let (_assets, state) = fixture_with_toc(true).await;
     let html = page(&state, "/0002/Briefe/chunk/1?panel=sidebar").await;
     assert!(!html.contains("panel=sidebar"));
     assert_eq!(panel_tabs(&html).len(), 2);
@@ -832,7 +840,7 @@ async fn an_unknown_panel_value_is_ignored() {
 
 #[tokio::test]
 async fn the_unit_select_and_the_slot_forms_carry_the_panel() {
-    let (_assets, state) = fixture(true).await;
+    let (_assets, state) = fixture_with_toc(true).await;
     let html = page(&state, "/0002/Briefe/chunk/1?panel=toc").await;
     let select = &html[html.find(r#"<form class="unit-select""#).expect("select")..];
     let select = &select[..select.find("</form>").unwrap()];
@@ -1264,6 +1272,7 @@ async fn hidden_filters_are_carried_by_every_link_and_form() {
     assert!(html.contains(r#"<a class="panel-handle" href="/0002/Briefe/chunk/1?panel=none&amp;find.filters=hide""#));
     let none = page(&state, "/0002/Briefe/chunk/1?panel=none&find.filters=hide").await;
     assert!(none.contains(r#"<a class="panel-rail" href="/0002/Briefe/chunk/1?panel=finder&amp;find.filters=hide""#));
+    let (_assets, state) = fixture_with_toc(true).await;
     let toc = page(&state, "/0002/Briefe/chunk/1?panel=toc&find.filters=hide").await;
     assert!(panel_tabs(&toc).iter().any(|(href, label, _)| {
         label == "Briefe finden" && href == "/0002/Briefe/chunk/1?panel=finder&amp;find.filters=hide"

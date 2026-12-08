@@ -27,10 +27,12 @@ use crate::chrome_contract::Part;
 use crate::ir::toc_read::{LinkTarget, ResolvedEntry, ResolvedKind, ResolvedLink, ResolvedPart, Unresolved};
 use crate::prefix::{POPOVER_CLOSE_CLASS, POPOVER_HEAD_CLASS, POPOVER_LABEL_CLASS};
 use crate::presenter::search_url::encode;
-use crate::viewer::carried_query::{Panel, PanelSet};
-use crate::viewer::render_font_head;
+use crate::viewer::carried_query::{Panel, PanelSet, GROUP_FILTER_PARAM};
+use crate::viewer::focus::{href_with, FOCUS_PARAM};
 use crate::viewer::slot_toggles::{popover_buttons, slot_toggles_form};
+use crate::viewer::toc_filter::{narrow_outline, outline_parents, Narrowed, TocFilter};
 use crate::viewer::toggle_controls::with_toggle_state;
+use crate::viewer::{render_font_head, PanelTable};
 
 /// A view listed on a project page: its slug (URL segment) and display label.
 pub struct ListedView {
@@ -72,7 +74,10 @@ pub struct ViewPage {
     pub toc_name: Option<String>,
     /// The painted table filling the navigation panel (`panel.table`);
     /// `toc` is then empty.
-    pub panel_table: Option<String>,
+    pub panel_table: Option<PanelTable>,
+    /// The navigation panel's fast filter, when the view gives it one
+    /// (`panel.filter_label`).
+    pub panel_filter: Option<PanelFilter>,
     /// The panels the view has.
     pub panels: PanelSet,
     /// The windows either side of it, so prev/next address by the same
@@ -93,6 +98,15 @@ pub struct ViewPage {
     /// The occurrences of the unit's root entity, when the view names an
     /// index (`occurrences.index`) and the root is one of its entities.
     pub occurrences: Option<index::UnitOccurrences>,
+}
+
+/// The navigation panel's fast filter: an input that narrows the panel's
+/// entries by typed text.
+pub struct PanelFilter {
+    /// The input's accessible name and placeholder (`panel.filter_label`).
+    pub label: String,
+    /// The term the request narrows by (`toc-q`); `None` when it sets none.
+    pub filter: Option<TocFilter>,
 }
 
 /// Page shell: DOCTYPE + head (cascade layer order, chrome stylesheet link,
@@ -524,8 +538,28 @@ pub fn view_reading_page(
             }
             Panel::Toc => {
                 @if let Some(name) = &page.toc_name {
-                    @if let Some(table) = &page.panel_table { (table_panel(name, table)) } @else {
-                        (toc_panel(root, view, name, &page.toc, &page.state))
+                    @if let Some(table) = &page.panel_table {
+                        ({
+                            table_panel(
+                                root,
+                                view,
+                                name,
+                                table,
+                                &page.state,
+                                page.panel_filter.as_ref(),
+                            )
+                        })
+                    } @else {
+                        ({
+                            toc_panel(
+                                root,
+                                view,
+                                name,
+                                &page.toc,
+                                &page.state,
+                                page.panel_filter.as_ref(),
+                            )
+                        })
                     }
                 }
             }
@@ -584,24 +618,37 @@ pub fn view_reading_page(
 ///
 /// A link into the view being read (`view`) carries the reader's carried
 /// query in its href. Links into another view carry nothing.
+///
+/// With a fast filter (`filter`), its form opens the panel; with a term,
+/// only the entries [`narrow_outline`] keeps are shown, matched by their
+/// [`entry_label`], and a group holding a match is open.
 fn toc_panel(
     root: &ProjectRoot,
     current_view: &str,
     name: &str,
     entries: &[ResolvedEntry],
     state: &ReadingState,
+    filter: Option<&PanelFilter>,
 ) -> Markup {
     let here = state.window_id.as_deref();
     if entries.is_empty() {
         return html! {};
     }
     let mut holds_current = vec![false; entries.len()];
+    let narrowed = match filter.and_then(|f| f.filter.as_ref()) {
+        Some(filter) => {
+            let matches: Vec<bool> = entries.iter().map(|e| filter.keeps(&entry_label(&e.kind))).collect();
+            narrow_outline(&outline_parents(entries.iter().map(|e| e.depth)), &matches)
+        }
+        None => vec![Narrowed::Shown; entries.len()],
+    };
     let mut panel = TocPanel {
         root,
         current_view,
         here,
         entries,
         open: vec![false; entries.len()],
+        shown: narrowed.iter().map(|n| n.shown()).collect(),
         carried_suffix: state.suffix(),
         state,
     };
@@ -619,14 +666,72 @@ fn toc_panel(
         }
     }
     for (i, open) in panel.open.iter_mut().enumerate() {
-        *open = state.carried.groups().shown_open(&i.to_string(), holds_current[i]);
+        *open = narrowed[i].open(state.carried.groups(), &i.to_string(), holds_current[i]);
     }
+    let matched = panel.shown.contains(&true);
     html! {
         details.toc-panel {
             summary { (name) }
+            @if let Some(filter) = filter {
+                (panel_filter_form(root, current_view, state, filter, matched))
+            }
             nav.toc data-datei-part=(part_attr(&[Part::PanelToc])) {
                 (panel.entries(0, entries.len()))
             }
+        }
+    }
+}
+
+/// The id of the fast filter's input, the focus of the page its Enter and
+/// its clear link lead to.
+const PANEL_FILTER_INPUT: &str = "toc-filter-q";
+/// The id of the fast filter's "no match" notice.
+const PANEL_FILTER_NOTICE: &str = "toc-filter-notice";
+
+/// The panel's fast filter: a GET form to this unit whose search input
+/// sets the term (`toc-q`), keeping the reading state; Enter submits. With
+/// a term, a link clears it, and when no entry matches (`matched` false) a
+/// notice says so.
+fn panel_filter_form(
+    root: &ProjectRoot,
+    view: &str,
+    state: &ReadingState,
+    filter: &PanelFilter,
+    matched: bool,
+) -> Markup {
+    let (action, position) = state.form_target(root, view);
+    let inputs = state.hidden_inputs(position, Some(GROUP_FILTER_PARAM));
+    let term = state.carried.groups().filter();
+    let no_match = filter.filter.is_some() && !matched;
+    let clear = (!term.is_empty()).then(|| {
+        let cleared = ReadingState { carried: state.carried.without_filter(), ..state.clone() };
+        href_with(
+            &cleared.href(root, view, state.n, state.window_id.as_deref()),
+            PANEL_FILTER_INPUT,
+        )
+    });
+    html! {
+        form.toc-filter method="get" action=(action) role="search" {
+            input
+                #(PANEL_FILTER_INPUT)
+                type="search"
+                name=(GROUP_FILTER_PARAM)
+                value=(term)
+                aria-label=(filter.label)
+                placeholder=(filter.label)
+                autocomplete="off"
+                autofocus[state.focus.is(PANEL_FILTER_INPUT)]
+                aria-describedby=[no_match.then_some(PANEL_FILTER_NOTICE)];
+            @if let Some(href) = clear {
+                a.toc-filter-clear href=(href) aria-label="Clear filter" { "\u{d7}" }
+            }
+            @if no_match {
+                p #(PANEL_FILTER_NOTICE).notice { "no match" }
+            }
+            @for (key, value) in &inputs {
+                input type="hidden" name=(key) value=(value);
+            }
+            input type="hidden" name=(FOCUS_PARAM) value=(PANEL_FILTER_INPUT);
         }
     }
 }
@@ -639,6 +744,8 @@ struct TocPanel<'a> {
     entries: &'a [ResolvedEntry],
     /// Per entry: whether its group is open.
     open: Vec<bool>,
+    /// Per entry: whether the panel's filter leaves it shown.
+    shown: Vec<bool>,
     carried_suffix: String,
     state: &'a ReadingState,
 }
@@ -706,12 +813,23 @@ fn toc_link(root: &ProjectRoot, link: &ResolvedLink, carry: Option<&str>, curren
 
 /// The panel filled from one of the view's tables: a closed disclosure
 /// above the text on a narrow screen, beside it on a wide one, like the
-/// TOC panel. `table` is the painted table.
-fn table_panel(name: &str, table: &str) -> Markup {
+/// TOC panel. `table` is the painted table; with a fast filter, its form
+/// opens the panel.
+fn table_panel(
+    root: &ProjectRoot,
+    view: &str,
+    name: &str,
+    table: &PanelTable,
+    state: &ReadingState,
+    filter: Option<&PanelFilter>,
+) -> Markup {
     html! {
         details.toc-panel {
             summary { (name) }
-            div.panel-table { (PreEscaped(table)) }
+            @if let Some(filter) = filter {
+                (panel_filter_form(root, view, state, filter, table.matched))
+            }
+            div.panel-table { (PreEscaped(&table.html)) }
         }
     }
 }
@@ -950,6 +1068,11 @@ impl TocPanel<'_> {
         while i < to {
             let entry = &self.entries[i];
             let end = (i + 1..to).find(|&k| self.entries[k].depth <= entry.depth).unwrap_or(to);
+            // A hidden entry's own entries are hidden with it.
+            if !self.shown[i] {
+                i = end;
+                continue;
+            }
             let own = match &entry.kind {
                 ResolvedKind::Branch { heading } => html! {
                     (heading)

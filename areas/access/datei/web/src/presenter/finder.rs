@@ -14,7 +14,7 @@ use icu_locale_core::Locale;
 
 use crate::ir::fields::FieldType;
 use crate::ir::fields_index::{FieldRow, FinderField, ViewRows};
-use crate::ir::indexes::NameFolder;
+use crate::ir::indexes::{NameFolder, Narrowing};
 use crate::ir::search_profile::SearchProfile;
 use crate::ir::view_config::FinderSettings;
 use crate::ir::IrError;
@@ -246,11 +246,11 @@ impl Finder {
     /// `term` prefixes a token of, in collation order; every value when the
     /// term folds to no tokens.
     pub fn narrow_values(&self, id: &str, term: &str) -> Vec<usize> {
-        let words = self.folder.fold(term);
+        let narrowing = Narrowing::new(&self.folder, term);
         self.value_list(id)
             .iter()
             .enumerate()
-            .filter(|(_, v)| prefixes_all(&words, &v.tokens))
+            .filter(|(_, v)| narrowing.keeps(&v.tokens))
             .map(|(i, _)| i)
             .collect()
     }
@@ -325,11 +325,6 @@ impl Finder {
 /// The units of `order` that are in `found`.
 fn keep(order: &[usize], found: &UnitSet) -> Vec<usize> {
     order.iter().copied().filter(|u| found.contains(*u)).collect()
-}
-
-/// Every word prefixes some token.
-fn prefixes_all(words: &[String], tokens: &[String]) -> bool {
-    words.iter().all(|w| tokens.iter().any(|t| t.starts_with(w.as_str())))
 }
 
 impl FieldModel {

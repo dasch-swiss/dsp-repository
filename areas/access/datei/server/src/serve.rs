@@ -899,6 +899,22 @@ async fn read_view_page(
             toc_own,
         };
         let carried = carried.with_panel(panels, &params.0);
+        // The panel's fast filter, and the term narrowing it; the carried
+        // query holds a term only for a view with the filter.
+        let panel_filter = match datei_web::ir::view_config::resolve_panel_filter_label(c, view_id)? {
+            Some(label) => {
+                let filter = match carried.groups().filter() {
+                    "" => None,
+                    term => {
+                        let profile = datei_web::ir::IrDb::get_search_profile_in_conn(c)?;
+                        let folder = datei_web::ir::indexes::NameFolder::new(&profile);
+                        datei_web::viewer::toc_filter::TocFilter::new(folder, term)
+                    }
+                };
+                Some(datei_web::presenter::PanelFilter { label, filter })
+            }
+            None => None,
+        };
         // The table is painted only for the panel that shows it.
         let panel_table = match ready_table {
             Some(table_id) if panels.shown(carried.panel()) == Panel::Toc => {
@@ -911,6 +927,7 @@ async fn read_view_page(
                     &carried,
                     links,
                     &|key, open| toggle_state.group_href(&root, view_slug, key, open),
+                    panel_filter.as_ref().and_then(|f| f.filter.as_ref()),
                 )?)
             }
             _ => None,
@@ -952,6 +969,7 @@ async fn read_view_page(
             toc,
             toc_name,
             panel_table,
+            panel_filter,
             panels,
             prev_window_id,
             next_window_id,

@@ -18,6 +18,7 @@ pub mod link_report;
 pub mod reference_links;
 pub mod render_chunk;
 pub mod slot_toggles;
+pub mod toc_filter;
 pub mod toggle_controls;
 
 pub use dt_printer::RequestParams;
@@ -25,5 +26,5 @@ pub use fonts_head::render_font_head;
 pub use highlight::{HighlightSpec, HIGHLIGHT_CLASS};
 pub use render_chunk::{
     render_html_for_chunk, render_html_for_chunk_with_links, render_html_for_chunk_with_variants, render_panel_table,
-    render_preview_fragment, reopened_chain,
+    render_preview_fragment, reopened_chain, PanelTable,
 };

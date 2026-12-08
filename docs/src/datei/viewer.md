@@ -534,7 +534,11 @@ The printer's own contract:
   `toc-open` is its row's node durable id (stable across units), else
   `r{index}`, which counts painted rows and so can shift in a table
   restricted to the unit. A branch holding
-  a current entry is open with no toggle.
+  a current entry is open with no toggle. With the panel's fast filter
+  (`panel.filter_label`, `toc-q`, see [`toc.md`](toc.md)), a row is
+  matched by its painted cells' text, tags dropped and character
+  references decoded, after the rows are applied, so a prepared table and
+  a live one narrow alike.
 - **Prepared rows.** Painting a table runs in two steps: preparing its rows
   (the scope, the firings, each row's cells and its unit position) and
   applying the page's current entry, carried reading state and panel groups

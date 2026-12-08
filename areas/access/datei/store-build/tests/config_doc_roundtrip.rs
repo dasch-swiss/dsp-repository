@@ -2343,6 +2343,7 @@ fn panel_keys_round_trip_through_the_config_document() {
                 .expect("reading view exists");
             put_view_config(tx.conn(), vid, "panel.table", "register");
             put_view_config(tx.conn(), vid, "panel.label", "Verzeichnis");
+            put_view_config(tx.conn(), vid, "panel.filter_label", "Namen filtern");
             Ok(vid)
         })
         .expect("write");
@@ -2352,6 +2353,7 @@ fn panel_keys_round_trip_through_the_config_document() {
         for key in [
             view_config::ViewConfigKey::PanelTable,
             view_config::ViewConfigKey::PanelLabel,
+            view_config::ViewConfigKey::PanelFilterLabel,
         ] {
             view_config::delete(tx, view_id, &key)?;
         }
@@ -2369,6 +2371,10 @@ fn panel_keys_round_trip_through_the_config_document() {
         assert_eq!(
             view_config::resolve_panel_label(tx.conn(), view_id)?.as_deref(),
             Some("Verzeichnis")
+        );
+        assert_eq!(
+            view_config::resolve_panel_filter_label(tx.conn(), view_id)?.as_deref(),
+            Some("Namen filtern")
         );
         Ok(())
     })

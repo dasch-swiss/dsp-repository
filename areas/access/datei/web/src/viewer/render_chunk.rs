@@ -30,6 +30,7 @@ use super::highlight::{HighlightSpec, HIGHLIGHT_CLASS};
 use super::render::{render_unit_range, UnitEvents};
 use super::slot_render;
 use super::slot_toggles::popover_id;
+use super::toc_filter::TocFilter;
 use crate::config::TextFromAttributeRule;
 use crate::ir::error::IrError;
 use crate::ir::page_setup;
@@ -163,7 +164,7 @@ pub fn render_preview_fragment(
 /// links carry `carried`, the page's reading state with the panel shown, so
 /// a click keeps the panel. An outline's groups open and close by link:
 /// `toggle_href` is the reading URL with the group `key` opened (`true`) or
-/// closed.
+/// closed. With `filter`, only the rows it keeps are painted.
 #[allow(clippy::too_many_arguments)]
 pub fn render_panel_table(
     conn: &ReadHandle<'_>,
@@ -174,7 +175,8 @@ pub fn render_panel_table(
     carried: &CarriedQuery,
     links: &EntityLinks,
     toggle_href: &dyn Fn(&str, bool) -> String,
-) -> Result<String, IrError> {
+    filter: Option<&TocFilter>,
+) -> Result<PanelTable, IrError> {
     let position = resolve_position(conn, view_id, position_idx)?;
     let carried_suffix = carried.to_query_suffix();
     let surface = LinkSurface::new(links, view_id, &carried_suffix);
@@ -197,12 +199,21 @@ pub fn render_panel_table(
         position: position_idx,
         carried_suffix: &carried_suffix,
     };
-    let groups = dt_printer::PanelGroups { states: carried.groups(), toggle_href };
-    if links.reads_prepared_navigation() {
-        dt_printer::render_panel_table_cell_prepared(conn, table_id, &mut ctx, &groups)
+    let groups = dt_printer::PanelGroups::new(carried.groups(), toggle_href, filter);
+    let html = if links.reads_prepared_navigation() {
+        dt_printer::render_panel_table_cell_prepared(conn, table_id, &mut ctx, &groups)?
     } else {
-        dt_printer::render_panel_table_cell(conn, table_id, &mut ctx, &groups)
-    }
+        dt_printer::render_panel_table_cell(conn, table_id, &mut ctx, &groups)?
+    };
+    Ok(PanelTable { html, matched: groups.matched() })
+}
+
+/// A table painted for the panel ([`render_panel_table`]).
+pub struct PanelTable {
+    pub html: String,
+    /// Whether it shows a row: always without a filter, else when the
+    /// filter kept one.
+    pub matched: bool,
 }
 
 /// Where a grid cell reads from — the view's reading position.

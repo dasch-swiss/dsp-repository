@@ -48,6 +48,11 @@ fn driving_file(windows: &[(&str, &str)]) -> String {
 
 /// A published project with one driven view and, optionally, a TOC.
 fn seed(windows: &[(&str, &str)], toc_xml: Option<&str>) -> (TempDir, String) {
+    seed_with(windows, toc_xml, None)
+}
+
+/// [`seed`], the view's panel given a fast filter labelled `filter_label`.
+fn seed_with(windows: &[(&str, &str)], toc_xml: Option<&str>, filter_label: Option<&str>) -> (TempDir, String) {
     let assets = TempDir::new().expect("tempdir");
     let project_dir = assets.path().join("0001");
     std::fs::create_dir_all(&project_dir).expect("mkdir");
@@ -64,6 +69,9 @@ fn seed(windows: &[(&str, &str)], toc_xml: Option<&str>) -> (TempDir, String) {
             )?;
             datei_store_build::ir::driving_file::load(tx.conn(), view, "f.xml", &driving_file(windows))?;
             datei_store_build::ir::page_setup::seed_default(tx.conn(), view)?;
+            if let Some(label) = filter_label {
+                view_config::set::<String>(tx, view, &ViewConfigKey::PanelFilterLabel, &label.into())?;
+            }
             let slug: String = tx
                 .conn()
                 .query_row("SELECT name FROM views WHERE id = ?", [view.0], |r| r.get(0))?;
@@ -439,5 +447,119 @@ async fn the_panel_handle_carries_the_opened_groups() {
             r#"<a class="panel-handle" href="/0001/{slug}?w=GEN.1&amp;panel=none&amp;toc-open=4""#
         )),
         "{body}"
+    );
+}
+
+/// The panel's `<nav class="toc">`, to its end.
+fn toc_nav(body: &str) -> &str {
+    let from = body.find(r#"<nav class="toc" data-datei-part="panel-toc">"#).expect("toc");
+    &body[from..from + body[from..].find("</nav>").unwrap()]
+}
+
+/// The panel's fast-filter form, to its end.
+fn filter_form(body: &str) -> &str {
+    let from = body.find(r#"<form class="toc-filter""#).expect("filter form");
+    &body[from..from + body[from..].find("</form>").unwrap()]
+}
+
+/// The labels of the entry links the panel shows, in order.
+fn entries(body: &str) -> Vec<String> {
+    toc_nav(body)
+        .split(r#"<a class="toc-entry"#)
+        .skip(1)
+        .map(|a| a[a.find('>').unwrap() + 1..a.find("</a>").unwrap()].to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn without_a_filter_label_the_panel_has_no_filter_and_ignores_a_term() {
+    let (assets, slug) = seed(WINDOWS, Some(TOC));
+    let (_, body) = get(&assets, &format!("/0001/{slug}?w=GEN.1&toc-q=exo")).await;
+    assert!(!body.contains("toc-filter"), "{body}");
+    assert_eq!(entries(&body), ["Génesis 1", "Génesis 2"]);
+    assert!(
+        body.contains(&format!(r#"href="/0001/{slug}?w=GEN.2""#)),
+        "the term is not carried"
+    );
+}
+
+#[tokio::test]
+async fn a_filter_label_puts_a_search_form_after_the_panel_s_summary() {
+    let (assets, slug) = seed_with(WINDOWS, Some(TOC), Some("Filtrar"));
+    let (_, body) = get(&assets, &format!("/0001/{slug}?w=GEN.1&hide=w1")).await;
+    assert!(body.contains(&format!(
+        r#"<summary>books</summary><form class="toc-filter" method="get" action="/0001/{slug}" role="search">"#
+    )));
+    let form = filter_form(&body);
+    assert!(
+        form.contains(r#"<input id="toc-filter-q" type="search" name="toc-q" value="" aria-label="Filtrar" placeholder="Filtrar" autocomplete="off">"#),
+        "{form}"
+    );
+    assert!(form.contains(r#"<input type="hidden" name="w" value="GEN.1">"#), "{form}");
+    assert!(form.contains(r#"<input type="hidden" name="hide" value="w1">"#), "{form}");
+    assert!(
+        form.contains(r#"<input type="hidden" name="focus" value="toc-filter-q">"#),
+        "{form}"
+    );
+}
+
+#[tokio::test]
+async fn a_term_keeps_the_matching_entries_and_opens_the_groups_holding_them() {
+    let (assets, slug) = seed_with(WINDOWS, Some(TOC), Some("Filtrar"));
+    // The reader closed the outer group; it holds a match, so it opens. The
+    // entry on screen does not match and is hidden.
+    let (_, body) = get(&assets, &format!("/0001/{slug}?w=GEN.1&toc-closed=0&toc-q=exo")).await;
+    let toc = toc_nav(&body);
+    assert_eq!(entries(&body), ["Éxodo 1"], "{toc}");
+    assert!(toc.contains(r#"aria-expanded="true">Antiguo Testamento</a>"#), "{toc}");
+    assert!(toc.contains(r#"aria-expanded="true">Éxodo</a>"#), "{toc}");
+    assert!(!toc.contains("Génesis"), "a group without a match is hidden: {toc}");
+    // Entry links, group toggles and Next keep the term.
+    assert!(toc.contains(&format!(r#"href="/0001/{slug}?w=EXO.1&amp;toc-closed=0&amp;toc-q=exo""#)));
+    assert_eq!(
+        toggle_href(&body, "Éxodo"),
+        format!("/0001/{slug}?w=GEN.1&toc-closed=0,4&toc-q=exo#toc-g4")
+    );
+    assert!(body.contains(&format!(r#"href="/0001/{slug}?w=GEN.2&amp;toc-closed=0&amp;toc-q=exo""#)));
+    let form = filter_form(&body);
+    assert!(form.contains(r#"value="exo""#), "{form}");
+    assert!(
+        form.contains(&format!(
+            r#"<a class="toc-filter-clear" href="/0001/{slug}?w=GEN.1&amp;toc-closed=0&amp;focus=toc-filter-q" aria-label="Clear filter">×</a>"#
+        )),
+        "{form}"
+    );
+}
+
+#[tokio::test]
+async fn every_word_prefixes_a_word_of_the_entry_folded_for_case_and_marks() {
+    let (assets, slug) = seed_with(WINDOWS, Some(TOC), Some("Filtrar"));
+    let (_, body) = get(&assets, &format!("/0001/{slug}?w=EXO.1&toc-q=GEN%202")).await;
+    assert_eq!(entries(&body), ["Génesis 2"]);
+    let (_, body) = get(&assets, &format!("/0001/{slug}?w=EXO.1&toc-q=EXODO")).await;
+    assert_eq!(entries(&body), ["Éxodo 1"]);
+}
+
+#[tokio::test]
+async fn a_matching_group_shows_its_entries_as_without_a_filter() {
+    let (assets, slug) = seed_with(WINDOWS, Some(TOC), Some("Filtrar"));
+    let (_, body) = get(&assets, &format!("/0001/{slug}?w=EXO.1&toc-q=antiguo")).await;
+    let toc = toc_nav(&body);
+    assert!(toc.contains(r#"aria-expanded="true">Éxodo</a>"#), "{toc}");
+    assert!(toc.contains(r#"aria-expanded="false">Génesis</a>"#), "{toc}");
+    assert_eq!(entries(&body), ["Éxodo 1"]);
+}
+
+#[tokio::test]
+async fn a_term_matching_nothing_says_so() {
+    let (assets, slug) = seed_with(WINDOWS, Some(TOC), Some("Filtrar"));
+    // Inside a word is no prefix.
+    let (_, body) = get(&assets, &format!("/0001/{slug}?w=GEN.1&toc-q=xodo")).await;
+    assert_eq!(entries(&body), Vec::<String>::new());
+    let form = filter_form(&body);
+    assert!(form.contains(r#"aria-describedby="toc-filter-notice""#), "{form}");
+    assert!(
+        form.contains(r#"<p class="notice" id="toc-filter-notice">no match</p>"#),
+        "{form}"
     );
 }

@@ -202,7 +202,7 @@ impl Fixture {
         if panel {
             let states = GroupStates::default();
             let href = |key: &str, open: bool| format!("?g={key}{open}");
-            let groups = PanelGroups { states: &states, toggle_href: &href };
+            let groups = PanelGroups::new(&states, &href, None);
             render_panel_table_cell(&datei_web::ReadHandle::new(&conn), table, &mut ctx, &groups).unwrap()
         } else {
             render_table_cell(&datei_web::ReadHandle::new(&conn), table, &mut ctx).unwrap()
@@ -214,7 +214,7 @@ impl Fixture {
         let mut ids = HashSet::new();
         let states = GroupStates::default();
         let href = |key: &str, open: bool| format!("?g={key}{open}");
-        let groups = PanelGroups { states: &states, toggle_href: &href };
+        let groups = PanelGroups::new(&states, &href, None);
         apply_prepared_table(&loaded, position, suffix, panel.then_some(&groups), &mut ids, None, None)
     }
 }

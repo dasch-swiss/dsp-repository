@@ -30,8 +30,8 @@
 //! `finder.unavailable` (`disable` or `hide`), `finder.layout` (`columns` or
 //! `stacked`), `finder.free_text` (a string),
 //! `finder.view_order_label` (a string), `finder.count_label` (a string),
-//! `panel.table` (a table name) and `panel.label` (a string) are scalar
-//! rows beside it.
+//! `panel.table` (a table name), `panel.label` (a string) and
+//! `panel.filter_label` (a string) are scalar rows beside it.
 //!
 //! All other keys decompose scalar fields one-per-row so per-field
 //! updates do not require read-modify-write.
@@ -254,6 +254,11 @@ pub enum ViewConfigKey {
     /// (or whitespace-only) means the table's or TOC's name. Read it
     /// through [`resolve_panel_label`].
     PanelLabel,
+    /// `panel.filter_label` — the label and placeholder of the input that
+    /// narrows the panel's entries by typed text; its presence gives the
+    /// panel that input. Scalar string; absent (or whitespace-only) means
+    /// no input. Read it through [`resolve_panel_filter_label`].
+    PanelFilterLabel,
     /// `occurrences.index` — the id of the index whose entity's
     /// occurrences a unit of this `container` view shows, when the unit's
     /// container root is one of its entities. Scalar string; absent means
@@ -607,6 +612,7 @@ impl ViewConfigKey {
             ViewConfigKey::FinderFields => "finder.fields".into(),
             ViewConfigKey::PanelTable => "panel.table".into(),
             ViewConfigKey::PanelLabel => "panel.label".into(),
+            ViewConfigKey::PanelFilterLabel => "panel.filter_label".into(),
             ViewConfigKey::OccurrencesIndex => "occurrences.index".into(),
             ViewConfigKey::SearchUnitListing => "search.unit_listing".into(),
             ViewConfigKey::SearchScopedLabel => "search.scoped_label".into(),
@@ -686,6 +692,7 @@ impl ViewConfigKey {
             "panel" => match parts.as_slice() {
                 ["panel", "table"] => Ok(ViewConfigKey::PanelTable),
                 ["panel", "label"] => Ok(ViewConfigKey::PanelLabel),
+                ["panel", "filter_label"] => Ok(ViewConfigKey::PanelFilterLabel),
                 _ => Err(ParseKeyError::UnknownLeaf(dotted.to_string())),
             },
             "occurrences" => match parts.as_slice() {

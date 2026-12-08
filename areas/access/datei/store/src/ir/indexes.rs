@@ -249,8 +249,38 @@ impl LoadedIndex {
         self.entities
             .iter()
             .filter(|e| group.is_none() || e.group == group)
-            .filter(|e| name.iter().all(|n| e.tokens.iter().any(|t| t.starts_with(n.as_str()))))
+            .filter(|e| prefixes_all(name, &e.tokens))
             .collect()
+    }
+}
+
+/// Whether every word prefixes some token: the rule by which a typed term
+/// keeps an item of a list, both folded by a [`NameFolder`]. No words keep
+/// every item.
+pub fn prefixes_all(words: &[String], tokens: &[String]) -> bool {
+    words.iter().all(|w| tokens.iter().any(|t| t.starts_with(w.as_str())))
+}
+
+/// A typed term as the words that narrow a list ([`prefixes_all`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Narrowing {
+    words: Vec<String>,
+}
+
+impl Narrowing {
+    /// `term` folded by `folder`.
+    pub fn new(folder: &NameFolder, term: &str) -> Self {
+        Narrowing { words: folder.fold(term) }
+    }
+
+    /// Whether the term folds to no words, and so keeps every item.
+    pub fn is_empty(&self) -> bool {
+        self.words.is_empty()
+    }
+
+    /// Whether the item folded to `tokens` is kept.
+    pub fn keeps(&self, tokens: &[String]) -> bool {
+        prefixes_all(&self.words, tokens)
     }
 }
 

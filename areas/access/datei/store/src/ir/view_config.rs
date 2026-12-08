@@ -30,8 +30,8 @@
 //! `finder.unavailable` (`disable` or `hide`), `finder.layout` (`columns` or
 //! `stacked`), `finder.free_text` (a string),
 //! `finder.view_order_label` (a string), `finder.count_label` (a string),
-//! `panel.table` (a table name) and `panel.label` (a string) are scalar
-//! rows beside it.
+//! `panel.table` (a table name), `panel.label` (a string) and
+//! `panel.filter_label` (a string) are scalar rows beside it.
 //!
 //! All other keys decompose scalar fields one-per-row so per-field
 //! updates do not require read-modify-write.
@@ -417,6 +417,12 @@ pub fn resolve_panel_table(conn: &Connection, view_id: ViewId) -> Result<Option<
 /// The panel's name (`panel.label`); absent or blank reads as none.
 pub fn resolve_panel_label(conn: &Connection, view_id: ViewId) -> Result<Option<String>, IrError> {
     get_nonblank(conn, view_id, &ViewConfigKey::PanelLabel)
+}
+
+/// The label of the panel's fast filter (`panel.filter_label`); absent or
+/// blank reads as none, and the panel has no filter.
+pub fn resolve_panel_filter_label(conn: &impl crate::Reads, view_id: ViewId) -> Result<Option<String>, IrError> {
+    get_nonblank(crate::handle::conn(conn), view_id, &ViewConfigKey::PanelFilterLabel)
 }
 
 /// Whether the view's table `name` can fill the panel; the one place that

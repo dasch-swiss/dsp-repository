@@ -507,8 +507,9 @@ fn claim_unique_id(base: String, emitted_ids: &mut HashSet<String>) -> String {
 ///
 /// With `groups` (the panel), the disclosure is a link instead: it holds
 /// the reading URL with the branch opened or closed, landing on the branch,
-/// and only an open branch paints its children. A branch is open when the
-/// reader opened it or it holds the current entry. Its key is its node's
+/// and only an open branch paints its children. A branch is open, unless
+/// the reader closed it, when they opened it or it holds the current entry;
+/// every branch has its toggle. Its key is its node's
 /// durable id (stable across units even when a restricted table paints
 /// different rows per unit), else its row's position among the painted rows.
 fn outline_html(
@@ -588,13 +589,6 @@ fn outline_html(
             let ids = BranchIds { row: row_id, cells };
             let row_html = row.html(Some(&ids));
             match groups {
-                // The group holding the current row is open with nothing
-                // to toggle.
-                Some(_) if holds_current[i] => {
-                    out.push_str(&format!("<div class=\"{TABLE_PREFIX}branch\">{row_html}"));
-                    out.push_str(&format!("<div class=\"{TABLE_PREFIX}children\">"));
-                    open_branches.push(i);
-                }
                 Some(groups) => {
                     let href = (groups.toggle_href)(&group_key(i), !open[i]);
                     // The toggle's name, "Entries of" and the row's cells,

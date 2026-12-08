@@ -177,7 +177,7 @@ async fn a_panel_shows_beside_the_view_it_names_and_marks_it_current() {
     assert!(
         html.contains(r#"aria-current="page""#)
             && html.contains(
-                r#"<span class="toc-heading" data-datei-part="toc-heading" data-depth="0">Werke</span></div><div class="toc-children" data-datei-part="toc-children">"#
+                r#"aria-expanded="true">Werke</a></div><div class="toc-children" data-datei-part="toc-children">"#
             ),
         "the view's own link is current and its branch open: {html}"
     );

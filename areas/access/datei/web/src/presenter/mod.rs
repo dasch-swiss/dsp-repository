@@ -599,7 +599,6 @@ fn toc_panel(
         here,
         entries,
         open: vec![false; entries.len()],
-        holds_current: Vec::new(),
         carried_suffix: state.suffix(),
         state,
     };
@@ -619,7 +618,6 @@ fn toc_panel(
     for (i, open) in panel.open.iter_mut().enumerate() {
         *open = state.carried.groups().shown_open(&i.to_string(), holds_current[i]);
     }
-    panel.holds_current = holds_current;
     html! {
         details.toc-panel {
             summary { (name) }
@@ -638,9 +636,6 @@ struct TocPanel<'a> {
     entries: &'a [ResolvedEntry],
     /// Per entry: whether its group is open.
     open: Vec<bool>,
-    /// Per entry: whether its group holds the displayed unit, and so is
-    /// open with nothing to toggle.
-    holds_current: Vec<bool>,
     carried_suffix: String,
     state: &'a ReadingState,
 }
@@ -973,15 +968,7 @@ impl TocPanel<'_> {
                         id=(format!("toc-g{i}"))
                     {
                         div.toc-summary {
-                            @if self.holds_current[i] {
-                                @if let ResolvedKind::Branch { heading } = &entry.kind {
-                                    span
-                                        .toc-heading
-                                        data-datei-part=(part_attr(&[Part::TocHeading]))
-                                        data-depth=(entry.depth)
-                                    { (heading) }
-                                } @else { (own) }
-                            } @else if let ResolvedKind::Branch { heading } = &entry.kind {
+                            @if let ResolvedKind::Branch { heading } = &entry.kind {
                                 a   .toc-toggle
                                     data-datei-part=(part_attr(&[Part::TocToggle, Part::TocHeading]))
                                     data-depth=(entry.depth)

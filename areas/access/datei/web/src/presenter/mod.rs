@@ -630,10 +630,23 @@ fn toc_panel(
     state: &ReadingState,
     filter: Option<&PanelFilter>,
 ) -> Markup {
-    let here = state.window_id.as_deref();
     if entries.is_empty() {
         return html! {};
     }
+    let (nav, matched) = toc_nav(root, current_view, entries, state, filter);
+    panel_frame(root, current_view, name, state, filter, matched, nav)
+}
+
+/// The TOC panel's entries, as [`toc_panel`] shows them, and whether the
+/// filter leaves one shown.
+fn toc_nav(
+    root: &ProjectRoot,
+    current_view: &str,
+    entries: &[ResolvedEntry],
+    state: &ReadingState,
+    filter: Option<&PanelFilter>,
+) -> (Markup, bool) {
+    let here = state.window_id.as_deref();
     let mut holds_current = vec![false; entries.len()];
     let narrowed = match filter.and_then(|f| f.filter.as_ref()) {
         Some(filter) => {
@@ -669,16 +682,71 @@ fn toc_panel(
         *open = narrowed[i].open(state.carried.groups(), &i.to_string(), holds_current[i]);
     }
     let matched = panel.shown.contains(&true);
+    let nav = html! {
+        nav.toc data-datei-part=(part_attr(&[Part::PanelToc])) { (panel.entries(0, entries.len())) }
+    };
+    (nav, matched)
+}
+
+/// The navigation panel's disclosure, named `name`, around its entries
+/// (`entries`). With a fast filter, its form opens the panel and the
+/// entries sit in the region its typing replaces ([`PANEL_FILTER_RESULTS`]),
+/// after a notice when no entry matches (`matched` false).
+fn panel_frame(
+    root: &ProjectRoot,
+    view: &str,
+    name: &str,
+    state: &ReadingState,
+    filter: Option<&PanelFilter>,
+    matched: bool,
+    entries: Markup,
+) -> Markup {
     html! {
         details.toc-panel {
             summary { (name) }
             @if let Some(filter) = filter {
-                (panel_filter_form(root, current_view, state, filter, matched))
-            }
-            nav.toc data-datei-part=(part_attr(&[Part::PanelToc])) {
-                (panel.entries(0, entries.len()))
-            }
+                (panel_filter_form(root, view, state, filter))
+                div #(PANEL_FILTER_RESULTS) { (filter_results(filter, matched, entries)) }
+            } @else { (entries) }
         }
+    }
+}
+
+/// What a navigation panel shows: a TOC's entries or a painted table.
+pub enum PanelBody<'a> {
+    Toc(&'a [ResolvedEntry]),
+    Table(&'a PanelTable),
+}
+
+/// The content of the fast filter's region ([`PANEL_FILTER_RESULTS`]) for
+/// the term `state` carries: the panel's entries narrowed as the page
+/// narrows them, after the "no match" notice when none is left. The
+/// fragment the filter's input requests as the reader types.
+pub fn panel_filter_results(
+    root: &ProjectRoot,
+    view: &str,
+    body: PanelBody<'_>,
+    state: &ReadingState,
+    filter: &PanelFilter,
+) -> Markup {
+    match body {
+        PanelBody::Toc([]) => html! {},
+        PanelBody::Toc(entries) => {
+            let (nav, matched) = toc_nav(root, view, entries, state, Some(filter));
+            filter_results(filter, matched, nav)
+        }
+        PanelBody::Table(table) => filter_results(filter, table.matched, table_entries(table)),
+    }
+}
+
+/// `entries`, after the "no match" notice when a term leaves none
+/// (`matched` false).
+fn filter_results(filter: &PanelFilter, matched: bool, entries: Markup) -> Markup {
+    html! {
+        @if filter.filter.is_some() && !matched {
+            p #(PANEL_FILTER_NOTICE).notice { "no match" }
+        }
+        (entries)
     }
 }
 
@@ -687,46 +755,72 @@ fn toc_panel(
 const PANEL_FILTER_INPUT: &str = "toc-filter-q";
 /// The id of the fast filter's "no match" notice.
 const PANEL_FILTER_NOTICE: &str = "toc-filter-notice";
+/// The id of the region holding the panel's entries under a fast filter,
+/// which the filter's fragment replaces.
+pub const PANEL_FILTER_RESULTS: &str = "toc-filter-results";
+/// The path segment of the fast filter's fragment, after the view's.
+pub const PANEL_FILTER_FRAGMENT: &str = "toc";
+
+/// Sets the page's address to carry the typed term (`toc-q`), or none for
+/// an empty input, so a reload or a copied address keeps it.
+const PANEL_FILTER_ADDRESS: &str = "history.replaceState(history.state, '', \
+     (u => (el.value ? u.searchParams.set('toc-q', el.value) : u.searchParams.delete('toc-q'), u))\
+     (new URL(location.href)))";
+
+/// The fast filter's clear button with script: empties the input, keeps
+/// the focus in it and narrows the entries as typing does.
+const PANEL_FILTER_CLEAR: &str = "(i => (i.value = '', i.focus(), \
+     i.dispatchEvent(new Event('input'))))(document.getElementById('toc-filter-q'))";
 
 /// The panel's fast filter: a GET form to this unit whose search input
 /// sets the term (`toc-q`), keeping the reading state; Enter submits. With
-/// a term, a link clears it, and when no entry matches (`matched` false) a
-/// notice says so.
-fn panel_filter_form(
-    root: &ProjectRoot,
-    view: &str,
-    state: &ReadingState,
-    filter: &PanelFilter,
-    matched: bool,
-) -> Markup {
+/// script, typing requests the narrowed entries ([`panel_filter_results`])
+/// for the region holding them and sets the term in the page's address.
+/// One clear button sits inside the input's end, shown while it holds
+/// text: a link to this unit without the term, which with script empties
+/// the input instead. The input is described by the "no match" notice
+/// while there is one.
+fn panel_filter_form(root: &ProjectRoot, view: &str, state: &ReadingState, filter: &PanelFilter) -> Markup {
     let (action, position) = state.form_target(root, view);
     let inputs = state.hidden_inputs(position, Some(GROUP_FILTER_PARAM));
     let term = state.carried.groups().filter();
-    let no_match = filter.filter.is_some() && !matched;
-    let clear = (!term.is_empty()).then(|| {
-        let cleared = ReadingState { carried: state.carried.without_filter(), ..state.clone() };
-        href_with(
-            &cleared.href(root, view, state.n, state.window_id.as_deref()),
-            PANEL_FILTER_INPUT,
-        )
-    });
+    let cleared = ReadingState { carried: state.carried.without_filter(), ..state.clone() };
+    let clear = href_with(
+        &cleared.href(root, view, state.n, state.window_id.as_deref()),
+        PANEL_FILTER_INPUT,
+    );
+    let unit = match &state.window_id {
+        Some(id) => format!("w={}", encode(id)),
+        None => format!("n={}", state.n),
+    };
+    let narrow = shared_datastar::get(format!(
+        "{}/{PANEL_FILTER_FRAGMENT}?{unit}{}{}&{GROUP_FILTER_PARAM}=",
+        root.view(view),
+        state.highlight.to_query_suffix(),
+        cleared.suffix()
+    ))
+    .plus_js("encodeURIComponent(el.value)")
+    .retry_never()
+    .after(PANEL_FILTER_ADDRESS);
     html! {
         form.toc-filter method="get" action=(action) role="search" {
-            input
-                #(PANEL_FILTER_INPUT)
-                type="search"
-                name=(GROUP_FILTER_PARAM)
-                value=(term)
-                aria-label=(filter.label)
-                placeholder=(filter.label)
-                autocomplete="off"
-                autofocus[state.focus.is(PANEL_FILTER_INPUT)]
-                aria-describedby=[no_match.then_some(PANEL_FILTER_NOTICE)];
-            @if let Some(href) = clear {
-                a.toc-filter-clear href=(href) aria-label="Clear filter" { "\u{d7}" }
-            }
-            @if no_match {
-                p #(PANEL_FILTER_NOTICE).notice { "no match" }
+            div.toc-filter-field {
+                input
+                    #(PANEL_FILTER_INPUT)
+                    type="search"
+                    name=(GROUP_FILTER_PARAM)
+                    value=(term)
+                    aria-label=(filter.label)
+                    placeholder=(filter.label)
+                    autocomplete="off"
+                    autofocus[state.focus.is(PANEL_FILTER_INPUT)]
+                    aria-describedby=(PANEL_FILTER_NOTICE)
+                    "data-on:input__debounce.200ms"=(narrow);
+                a   .toc-filter-clear
+                    href=(clear)
+                    aria-label="Clear filter"
+                    data-on:click__prevent=(PANEL_FILTER_CLEAR)
+                { "\u{d7}" }
             }
             @for (key, value) in &inputs {
                 input type="hidden" name=(key) value=(value);
@@ -823,14 +917,13 @@ fn table_panel(
     state: &ReadingState,
     filter: Option<&PanelFilter>,
 ) -> Markup {
+    panel_frame(root, view, name, state, filter, table.matched, table_entries(table))
+}
+
+/// The painted table of a table panel.
+fn table_entries(table: &PanelTable) -> Markup {
     html! {
-        details.toc-panel {
-            summary { (name) }
-            @if let Some(filter) = filter {
-                (panel_filter_form(root, view, state, filter, table.matched))
-            }
-            div.panel-table { (PreEscaped(&table.html)) }
-        }
+        div.panel-table { (PreEscaped(&table.html)) }
     }
 }
 
@@ -1235,5 +1328,16 @@ mod scoped_search_help_tests {
         )
         .into_string();
         assert!(html.contains(r#"<input type="hidden" name="form" value="norm">"#));
+    }
+}
+
+#[cfg(test)]
+mod panel_filter_tests {
+    use super::*;
+
+    #[test]
+    fn the_filter_scripts_name_the_term_parameter_and_the_input() {
+        assert!(PANEL_FILTER_ADDRESS.contains(&format!("'{GROUP_FILTER_PARAM}'")));
+        assert!(PANEL_FILTER_CLEAR.contains(&format!("getElementById('{PANEL_FILTER_INPUT}')")));
     }
 }

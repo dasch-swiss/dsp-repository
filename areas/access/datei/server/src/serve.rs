@@ -34,6 +34,7 @@ use crate::search_service::{ProjectSearch, SearchService};
 mod finder;
 mod gate;
 mod index;
+mod panel_filter;
 #[cfg(feature = "reproduction")]
 pub mod reproduction;
 mod search;
@@ -471,6 +472,7 @@ fn routes() -> Vec<(&'static str, MethodRouter<Arc<ServeState>>)> {
         ("/{project}/{view}", get(view_root_handler)),
         ("/{project}/{view}/css", get(view_css_handler)),
         ("/{project}/{view}/units", get(unit_list::units_handler)),
+        ("/{project}/{view}/toc", get(panel_filter::results_handler)),
         ("/{project}/{view}/chunk/{n}", get(chunk_handler)),
     ]
 }
@@ -851,88 +853,7 @@ async fn read_view_page(
             None => None,
         };
 
-        // The navigation panel: the view's `panel.table` painted for this
-        // unit, else the panel TOC naming this view, resolved now rather
-        // than captured: the headings it shows belong to the windows, which
-        // a driving-file reload replaces. A view with neither has no panel,
-        // and a `panel.table` that cannot be painted leaves it without one.
-        // A table, or a TOC whose every link names this view, is the view's
-        // own, and the reader can hide it.
-        let panel_label = datei_web::ir::view_config::resolve_panel_label(c, view_id)?;
-        // The state a group's toggle link starts from: the panel the
-        // request chose, a table's panel being the TOC the reader can
-        // switch.
-        let toggle_state = ReadingState {
-            carried: carried
-                .clone()
-                .with_panel(PanelSet { finder: finder_label.is_some(), toc: true, toc_own: true }, &params.0),
-            highlight: highlight.clone(),
-            find: find.clone(),
-            focus: focus.clone(),
-            n,
-            window_id: window_id.clone(),
-        };
-        let (toc, toc_name, toc_own, ready_table) = match datei_web::ir::view_config::resolve_panel_table(c, view_id)? {
-            Some(table) => {
-                let ready = match datei_web::ir::view_config::panel_table_state(c, view_id, &table)? {
-                    datei_web::ir::view_config::PanelTableState::Ready(id) => Some(id),
-                    _ => None,
-                };
-                let name = ready.map(|_| panel_label.unwrap_or(table));
-                (Vec::new(), name, true, ready)
-            }
-            None => match datei_web::ir::toc::panel_toc_for_view(c, view_slug)? {
-                Some((toc_id, name)) => {
-                    let toc = datei_web::ir::toc_read::resolve_toc(c, toc_id)?;
-                    let own = toc
-                        .iter()
-                        .flat_map(|e| e.links())
-                        .all(|l| l.view_name.as_deref() == Some(view_slug));
-                    (toc, Some(panel_label.unwrap_or(name)), own, None)
-                }
-                None => (Vec::new(), None, false, None),
-            },
-        };
-        let panels = PanelSet {
-            finder: finder_label.is_some(),
-            toc: toc_name.is_some(),
-            toc_own,
-        };
-        let carried = carried.with_panel(panels, &params.0);
-        // The panel's fast filter, and the term narrowing it; the carried
-        // query holds a term only for a view with the filter.
-        let panel_filter = match datei_web::ir::view_config::resolve_panel_filter_label(c, view_id)? {
-            Some(label) => {
-                let filter = match carried.groups().filter() {
-                    "" => None,
-                    term => {
-                        let profile = datei_web::ir::IrDb::get_search_profile_in_conn(c)?;
-                        let folder = datei_web::ir::indexes::NameFolder::new(&profile);
-                        datei_web::viewer::toc_filter::TocFilter::new(folder, term)
-                    }
-                };
-                Some(datei_web::presenter::PanelFilter { label, filter })
-            }
-            None => None,
-        };
-        // The table is painted only for the panel that shows it.
-        let panel_table = match ready_table {
-            Some(table_id) if panels.shown(carried.panel()) == Panel::Toc => {
-                Some(datei_web::viewer::render_panel_table(
-                    &datei_web::ReadHandle::new(c),
-                    view_id,
-                    table_id,
-                    n,
-                    params,
-                    &carried,
-                    links,
-                    &|key, open| toggle_state.group_href(&root, view_slug, key, open),
-                    panel_filter.as_ref().and_then(|f| f.filter.as_ref()),
-                )?)
-            }
-            _ => None,
-        };
-        let state = ReadingState {
+        let base = ReadingState {
             carried,
             highlight: highlight.clone(),
             find,
@@ -940,6 +861,9 @@ async fn read_view_page(
             n,
             window_id,
         };
+        let ReadPanel { toc, toc_name, panels, carried, panel_table, panel_filter } =
+            read_panel(c, view_id, view_slug, &root, &base, finder_label.is_some(), params, links)?;
+        let state = ReadingState { carried, ..base };
         let (action, position) = state.form_target(&root, view_slug);
         let column_control = datei_web::viewer::column_control::render_column_control(
             &datei_web::ReadHandle::new(c),
@@ -982,6 +906,107 @@ async fn read_view_page(
         }))
     })
     .await
+}
+
+/// A unit's navigation panel, as [`read_panel`] reads it.
+struct ReadPanel {
+    /// The panel TOC's entries; empty for a table's panel.
+    toc: Vec<datei_web::ir::toc_read::ResolvedEntry>,
+    /// The panel's name; `None` when the view has no panel.
+    toc_name: Option<String>,
+    panels: PanelSet,
+    /// The request's carried query with the panel it chose.
+    carried: CarriedQuery,
+    /// The painted table, when the panel shows one.
+    panel_table: Option<datei_web::viewer::PanelTable>,
+    panel_filter: Option<PanelFilter>,
+}
+
+/// The navigation panel of the unit `base` reads, `base.carried` holding
+/// the request's carried query without its panel: the view's `panel.table`
+/// painted for this unit, else the panel TOC naming this view, resolved
+/// now rather than captured: the headings it shows belong to the windows,
+/// which a driving-file reload replaces. A view with neither has no panel,
+/// and a `panel.table` that cannot be painted leaves it without one. A
+/// table, or a TOC whose every link names this view, is the view's own,
+/// and the reader can hide it. `finder` says whether the view has a finder
+/// panel; `params` are the request's parameters with the toggles overlaid.
+#[allow(clippy::too_many_arguments)]
+fn read_panel(
+    c: &rusqlite::Connection,
+    view_id: datei_web::ir::ViewId,
+    view_slug: &str,
+    root: &ProjectRoot,
+    base: &ReadingState,
+    finder: bool,
+    params: &RequestParams,
+    links: &datei_web::viewer::entity_links::EntityLinks,
+) -> Result<ReadPanel, IrError> {
+    let panel_label = datei_web::ir::view_config::resolve_panel_label(c, view_id)?;
+    // The state a group's toggle link starts from: the panel the request
+    // chose, a table's panel being the TOC the reader can switch.
+    let toggle_state = ReadingState {
+        carried: base
+            .carried
+            .clone()
+            .with_panel(PanelSet { finder, toc: true, toc_own: true }, &params.0),
+        ..base.clone()
+    };
+    let (toc, toc_name, toc_own, ready_table) = match datei_web::ir::view_config::resolve_panel_table(c, view_id)? {
+        Some(table) => {
+            let ready = match datei_web::ir::view_config::panel_table_state(c, view_id, &table)? {
+                datei_web::ir::view_config::PanelTableState::Ready(id) => Some(id),
+                _ => None,
+            };
+            let name = ready.map(|_| panel_label.unwrap_or(table));
+            (Vec::new(), name, true, ready)
+        }
+        None => match datei_web::ir::toc::panel_toc_for_view(c, view_slug)? {
+            Some((toc_id, name)) => {
+                let toc = datei_web::ir::toc_read::resolve_toc(c, toc_id)?;
+                let own = toc
+                    .iter()
+                    .flat_map(|e| e.links())
+                    .all(|l| l.view_name.as_deref() == Some(view_slug));
+                (toc, Some(panel_label.unwrap_or(name)), own, None)
+            }
+            None => (Vec::new(), None, false, None),
+        },
+    };
+    let panels = PanelSet { finder, toc: toc_name.is_some(), toc_own };
+    let carried = base.carried.clone().with_panel(panels, &params.0);
+    // The panel's fast filter, and the term narrowing it; the carried
+    // query holds a term only for a view with the filter.
+    let panel_filter = match datei_web::ir::view_config::resolve_panel_filter_label(c, view_id)? {
+        Some(label) => {
+            let filter = match carried.groups().filter() {
+                "" => None,
+                term => {
+                    let profile = datei_web::ir::IrDb::get_search_profile_in_conn(c)?;
+                    let folder = datei_web::ir::indexes::NameFolder::new(&profile);
+                    datei_web::viewer::toc_filter::TocFilter::new(folder, term)
+                }
+            };
+            Some(PanelFilter { label, filter })
+        }
+        None => None,
+    };
+    // The table is painted only for the panel that shows it.
+    let panel_table = match ready_table {
+        Some(table_id) if panels.shown(carried.panel()) == Panel::Toc => Some(datei_web::viewer::render_panel_table(
+            &datei_web::ReadHandle::new(c),
+            view_id,
+            table_id,
+            base.n,
+            params,
+            &carried,
+            links,
+            &|key, open| toggle_state.group_href(root, view_slug, key, open),
+            panel_filter.as_ref().and_then(|f| f.filter.as_ref()),
+        )?),
+        _ => None,
+    };
+    Ok(ReadPanel { toc, toc_name, panels, carried, panel_table, panel_filter })
 }
 
 /// What a reading route's query asks of its unit.

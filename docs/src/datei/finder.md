@@ -130,7 +130,7 @@ carries the carried query alone, not the finder state.
 The finder state is written by the server alone, beside the carried
 query. The reserved `focus` parameter (see "Keeping the place")
 is carried by the value toggles, the "Clear" links, the form's "+" button,
-hidden default button and sort selects and the chips' remove links alone: each sets it, none
+hidden default button and sort selects and the chips' and range chips' remove links alone: each sets it, none
 copies it on.
 
 ## The panel
@@ -153,13 +153,13 @@ When the edition has a search, a "?" button follows (`aria-label` "Help on
 {label}", `popovertarget` `finder-panel-text-help`), opening a popover in the
 search help's frame with the chips, wildcards, normalization (linking the search
 of the whole edition), limits and not-searchable sections. The chips follow
-(below); the selected values and the chips travel as hidden inputs. It submits to the toggles' action with the toggles' position inputs
+(below); the selected values, the applied ranges and the chips travel as hidden inputs. It submits to the toggles' action with the toggles' position inputs
 (the unit's `w`, or `/chunk/{n}`) and the rest of the reading state as hidden
 inputs; it carries neither `find.page` nor any `find.p.<id>`, so a submission
 reopens the list on the page holding the displayed unit (the first page when it
 is not in the result) and every value list on its first page. The filters'
 narrowing (`find.q.<id>`) and range (`find.from.<id>`, `find.to.<id>`) inputs
-belong to it by `form`; Enter in them submits through the default button.
+of a field without an applied range belong to it by `form`; Enter in them submits through the default button.
 
 **The chips**, with `finder.free_text`, are a list `ul.finder-chips` of the
 request's chips in the order added, inside the form after the "+" button,
@@ -173,9 +173,10 @@ with the focus on the next chip's remove link, or on `#finder-panel-add`
 after the last chip. The focus ids are `finder-panel-add`,
 `finder-panel-apply` (both autofocus the free-text input; without the setting the sort field select),
 `finder-panel-sort` and `finder-panel-dir` (each autofocuses itself), the chips'
-remove links (each autofocuses itself) and `finder-panel-filters-toggle`
-(autofocuses itself); the panel `details` is open when
-the focus names any of them. The notices, the refusal of a chip among them,
+remove links (each autofocuses itself), `finder-panel-from-{field}`
+(autofocuses a range filter's `from` input and opens its filter) and
+`finder-panel-filters-toggle` (autofocuses itself); the panel `details` is
+open when the focus names any of them. The notices, the refusal of a chip among them,
 render in a `role="status"` region like the count.
 
 **Filters**, one disclosure per filterable field
@@ -188,8 +189,16 @@ focused value, else closed; compact for more than 8 values
 of at most 12 characters; a "Clear" link drops the field's selections; a
 value page past the last resolves to the last with a notice. A date or
 number field with at least one value in the view shows a `from` and a `to`
-input, open when a bound (`find.from.<id>` or `find.to.<id>`) is set, else
-closed. Below them, `p.range-span` gives the lowest and highest bound the
+input, never pre-filled, open when a bound (`find.from.<id>` or
+`find.to.<id>`) is set, else closed. With a bound set, the range is applied
+and the filter holds, in place of the inputs, their span and help, one chip
+in the free-text chips' markup (`ul.finder-chips`): "{name}: {from} – {to}",
+"{name}: from {from}" or "{name}: up to {to}", each bound as typed, and a
+remove link "×" (`#finder-panel-range-remove-{field}`, `aria-label`
+"Remove {chip}"). The link leads to the state without both bounds, on the
+first page, with the focus on the field's `from` input
+(`finder-panel-from-{field}`); a field holds one range at a time. Below the
+inputs, `p.range-span` gives the lowest and highest bound the
 units hold (`Finder::span`; for a date its years, `fields_index::year_of_day`)
 and "Press Enter to apply."; the inputs are described by it. A date field's
 inputs carry a placeholder, an HTML `pattern` of the accepted forms

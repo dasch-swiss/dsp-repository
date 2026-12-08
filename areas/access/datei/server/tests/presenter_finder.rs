@@ -574,7 +574,7 @@ async fn ranges_narrow_dates_and_numbers_by_overlap() {
     assert_eq!(names(&year), ["Clara", "Gerda"]);
     let until = page(&state, &format!("{READING}?find.to.datum=1855")).await;
     assert_eq!(status(&until), "5");
-    assert!(until.contains(r#"name="find.to.datum" type="text" form="finder-panel-form" value="1855""#));
+    assert_eq!(range_chip(&until, "datum"), "Datum: up to 1855");
     // Bounds the wrong way round are swapped; undated Hans is out.
     let swapped = page(&state, &format!("{READING}?find.from.datum=1856&find.to.datum=1850")).await;
     assert!(notices(&swapped).is_empty());
@@ -907,6 +907,75 @@ async fn a_date_range_shows_its_forms_its_span_and_a_help() {
     assert!(filter.contains(r#"aria-label="Help on Datum">?</button>"#));
     assert!(filter.contains(r#"id="finder-panel-range-help-datum""#));
     assert!(filter.contains("in this edition. Press Enter to apply."));
+}
+
+/// The body of the range filter `id`, from its tag to its end.
+fn range_body<'a>(html: &'a str, id: &str) -> &'a str {
+    let html = panel(html);
+    let from = html.find(&format!(r#"id="finder-panel-filter-{id}""#)).expect("filter");
+    let from = from + html[from..].find(r#"<div class="filter-body">"#).unwrap();
+    &html[from..from + html[from..].find("</details>").unwrap()]
+}
+
+/// The text of the chip of the range filter `id`, whose body holds the chip
+/// alone.
+fn range_chip(html: &str, id: &str) -> String {
+    const OPEN: &str = r#"<div class="filter-body"><ul class="finder-chips" role="list"><li><span class="chip-text">"#;
+    let body = range_body(html, id);
+    assert!(body.starts_with(OPEN), "{body}");
+    assert!(body.ends_with(">×</a></li></ul></div>"), "{body}");
+    let text = &body[OPEN.len()..];
+    text[..text.find("</span>").unwrap()].to_string()
+}
+
+#[tokio::test]
+async fn an_applied_range_shows_as_a_chip_in_place_of_its_inputs() {
+    let (_assets, state) = fixture(true).await;
+    let both = page(&state, &format!("{READING}?find.from.datum=1850&find.to.datum=1860")).await;
+    assert_eq!(range_chip(&both, "datum"), "Datum: 1850 – 1860");
+    assert!(range_body(&both, "datum").contains(r#"aria-label="Remove Datum: 1850 – 1860">×</a>"#));
+    let from = page(&state, &format!("{READING}?find.from.datum=185X")).await;
+    assert_eq!(range_chip(&from, "datum"), "Datum: from 185X");
+    let numbers = page(&state, &format!("{READING}?find.from.zahl=4&find.to.zahl=9")).await;
+    assert_eq!(range_chip(&numbers, "zahl"), "Zahl: 4 – 9");
+}
+
+#[tokio::test]
+async fn the_form_carries_an_applied_range_whose_inputs_a_chip_replaces() {
+    let (_assets, state) = fixture(true).await;
+    let html = page(&state, &format!("{READING}?find.from.datum=1850&find.to.datum=1860")).await;
+    assert!(form(&html).contains(r#"<input type="hidden" name="find.from.datum" value="1850">"#));
+    assert!(form(&html).contains(r#"<input type="hidden" name="find.to.datum" value="1860">"#));
+}
+
+#[tokio::test]
+async fn a_followed_range_chip_removal_clears_both_bounds_and_focuses_the_from_input() {
+    let (_assets, state) = fixture(true).await;
+    let html = page(
+        &state,
+        &format!("{READING}?find.from.datum=1850&find.to.datum=1860&find.f.ort=Basel&find.page=2"),
+    )
+    .await;
+    let target = support::follow::link_target(&html, "#finder-panel-filter-datum a.chip-remove");
+    assert_eq!(target, "/0002/Briefe/chunk/1?find.f.ort=Basel&focus=finder-panel-from-datum");
+    let cleared = page(&state, &target).await;
+    assert!(cleared.contains(r#"<details class="finder-panel" id="finder-panel-root" open>"#));
+    assert!(cleared.contains(r#"id="finder-panel-filter-datum" open>"#));
+    let body = range_body(&cleared, "datum");
+    assert!(
+        body.starts_with(r#"<div class="filter-body"><fieldset class="range">"#),
+        "{body}"
+    );
+    assert!(
+        body.contains(
+            r#"<input id="finder-panel-from-datum" name="find.from.datum" type="text" form="finder-panel-form""#
+        ),
+        "{body}"
+    );
+    assert!(
+        body.contains(r#"aria-describedby="finder-panel-range-span-datum" autofocus>"#),
+        "{body}"
+    );
 }
 
 #[tokio::test]

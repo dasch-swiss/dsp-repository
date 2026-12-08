@@ -345,6 +345,16 @@ fn clearing_a_field_drops_its_selections_and_the_page() {
 }
 
 #[test]
+fn clearing_a_range_drops_both_bounds_and_the_page_and_keeps_the_rest() {
+    let request =
+        clean("find.page=2&find.from.date=1850&find.to.date=1860&find.from.num=3&find.text=a&find.f.who=Anna");
+    assert_eq!(
+        request.clear_range("date").to_query(),
+        "find.from.num=3&find.text=a&find.f.who=Anna"
+    );
+}
+
+#[test]
 fn names_without_the_prefix_are_not_read_and_raise_no_notice() {
     let request = clean("q=a&sort=nobody&dir=up&page=0&f.who=Anna&from.num=x&hide=w1&panel=toc&w=W1");
     assert_eq!(request, FinderRequest::default());

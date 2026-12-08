@@ -437,6 +437,15 @@ impl FinderRequest {
         next.page = None;
         next
     }
+
+    /// The same state without the range of field `id`, both bounds; the
+    /// first page.
+    pub fn clear_range(&self, id: &str) -> Self {
+        let mut next = self.clone();
+        next.ranges.remove(id);
+        next.page = None;
+        next
+    }
 }
 
 fn invalid(notices: &mut Vec<FinderNotice>, param: &'static str, value: &str) {

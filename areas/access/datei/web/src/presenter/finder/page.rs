@@ -36,6 +36,9 @@ const DIR: &str = "finder-panel-dir";
 const ADD: &str = "finder-panel-add";
 /// The prefix of the ids of the chips' remove links.
 const CHIP_REMOVE: &str = "finder-panel-chip";
+/// The prefix of the ids of the range filters' `from` inputs, where a range
+/// chip's removal ends.
+const RANGE_FROM: &str = "finder-panel-from-";
 /// The id of the notices of the panel, which the free-text input is described by.
 const NOTICES: &str = "finder-panel-notices";
 /// The id of the link that hides or shows the filters region.
@@ -129,12 +132,15 @@ pub fn finder_panel(
         .filter(|f| f.filterable)
         .filter_map(|f| match f.kind {
             FieldType::Text => text_filter(finder, request, &query, focus, f, &href),
-            FieldType::Date | FieldType::Number => range_filter(finder, request, f),
+            FieldType::Date | FieldType::Number => range_filter(finder, request, focus, f, &href),
         })
         .collect();
     let shown: Vec<&FinderField> = finder.fields().filter(|f| f.shown).collect();
-    let panel_open =
-        focus.is(ADD) || focus.is(APPLY) || focus.is(TOGGLE_ID) || focus.within(&format!("{CHIP_REMOVE}-"));
+    let panel_open = focus.is(ADD)
+        || focus.is(APPLY)
+        || focus.is(TOGGLE_ID)
+        || focus.within(&format!("{CHIP_REMOVE}-"))
+        || focus.within(RANGE_FROM);
     let has_filters_region = has_form(finder) || !filters.is_empty();
     let filters_shown = has_filters_region && !request.filters_hidden;
     let notice_list = (!notices.is_empty()).then(|| {
@@ -373,7 +379,9 @@ fn chip_list(
 /// inputs, the filters' narrowing and range inputs join it by `form` and
 /// Enter in them submits by the hidden default button. It submits where the
 /// toggles do, with the reading state, and carries neither a page of units
-/// nor of values, so a submission starts the list again.
+/// nor of values, so a submission starts the list again. The applied ranges
+/// travel as hidden inputs too, since their filters show a chip in place of
+/// the range inputs.
 fn finder_form(
     root: &ProjectRoot,
     view: &str,
@@ -393,6 +401,7 @@ fn finder_form(
     // needs no `filters_hidden`.
     let kept = state.with_find(FinderRequest {
         values: request.values.clone(),
+        ranges: request.ranges.clone(),
         chips: request.chips.clone(),
         ..FinderRequest::default()
     });
@@ -608,15 +617,23 @@ fn text_filter(
     Some(filter)
 }
 
-/// A date or number field's filter: a range, open when it has a bound.
-/// `None` when no unit has a value of the field.
-fn range_filter(finder: &Finder, request: &FinderRequest, field: &FinderField) -> Option<Markup> {
+/// A date or number field's filter: a range, open when it has a bound or
+/// its `from` input is the focus. With a bound applied, the filter holds the
+/// range as a chip, whose remove link clears both bounds and leads to the
+/// focus of the `from` input, in place of the range inputs. `None` when no
+/// unit has a value of the field.
+fn range_filter(
+    finder: &Finder,
+    request: &FinderRequest,
+    focus: &Focus,
+    field: &FinderField,
+    href: &impl Fn(&FinderRequest) -> String,
+) -> Option<Markup> {
     let id = &field.id;
     if (0..finder.units().len()).all(|unit| finder.values(id, unit).is_empty()) {
         return None;
     }
-    let range = request.ranges.get(id);
-    let text = |bound: Option<&super::request::Bound>| bound.map_or(String::new(), |b| b.text.clone());
+    let applied = request.ranges.get(id).filter(|r| r.from.is_some() || r.to.is_some());
     let date = field.kind == FieldType::Date;
     let span = finder.span(id).map(|(low, high)| {
         if date {
@@ -627,68 +644,95 @@ fn range_filter(finder: &Finder, request: &FinderRequest, field: &FinderField) -
     });
     let help = format!("finder-panel-range-help-{}", enc(id));
     let span_id = format!("finder-panel-range-span-{}", enc(id));
-    let input = |which: &str, param: &str, value: String| {
+    let from_id = format!("{RANGE_FROM}{}", enc(id));
+    let input = |which: &str, param: &str| {
+        let input_id = format!("finder-panel-{which}-{}", enc(id));
         html! {
             input
-                id=(format!("finder-panel-{which}-{}", enc(id)))
+                id=(input_id)
                 name=(format!("{param}.{id}"))
                 type="text"
                 form=(FORM)
-                value=(value)
                 placeholder=[date.then_some(DATE_PLACEHOLDER)]
                 pattern=[date.then_some(DATE_PATTERN)]
                 title=[date.then_some(DATE_TITLE)]
-                aria-describedby=[span.is_some().then_some(span_id.as_str())];
+                aria-describedby=[span.is_some().then_some(span_id.as_str())]
+                autofocus[focus.is(&input_id)];
         }
+    };
+    let body = match applied {
+        Some(range) => {
+            let text = range_chip_text(&field.name, range);
+            html! {
+                ul.finder-chips role="list" {
+                    li {
+                        span.chip-text { (text) }
+                        " "
+                        a   .chip-remove
+                            id=(format!("finder-panel-range-remove-{}", enc(id)))
+                            href=(href_with(&href(&request.clear_range(id)), &from_id))
+                            aria-label=(format!("Remove {text}"))
+                        { "×" }
+                    }
+                }
+            }
+        }
+        None => html! {
+            fieldset.range {
+                legend.sr-only { (field.name) }
+                label for=(from_id) { "from" }
+                (input("from", "find.from"))
+                label for=(format!("finder-panel-to-{}", enc(id))) { "to" }
+                (input("to", "find.to"))
+            }
+            @if span.is_some() || date {
+                div.range-foot {
+                    @if let Some((low, high)) = &span {
+                        p.range-span id=(span_id) {
+                            (low)
+                            " – "
+                            (high)
+                            " in this edition. Press Enter to apply."
+                        }
+                    }
+                    @if date {
+                        button
+                            .help-button
+                            type="button"
+                            popovertarget=(help)
+                            aria-label=(format!("Help on {}", field.name))
+                        { "?" }
+                    }
+                }
+            }
+            @if date { (date_help(&help, &field.name, span.as_ref())) }
+        },
     };
     let filter = html! {
         details
             .filter
             id=(format!("finder-panel-filter-{}", enc(id)))
-            open[range.is_some_and(|r| r.from.is_some() || r.to.is_some())]
+            open[applied.is_some() || focus.is(&from_id)]
         {
             summary {
                 span.filter-name { (field.name) }
             }
-            div.filter-body {
-                fieldset.range {
-                    legend.sr-only { (field.name) }
-                    label for=(format!("finder-panel-from-{}", enc(id))) { "from" }
-                    ({
-                        input(
-                            "from",
-                            "find.from",
-                            text(range.and_then(|r| r.from.as_ref())),
-                        )
-                    })
-                    label for=(format!("finder-panel-to-{}", enc(id))) { "to" }
-                    (input("to", "find.to", text(range.and_then(|r| r.to.as_ref()))))
-                }
-                @if span.is_some() || date {
-                    div.range-foot {
-                        @if let Some((low, high)) = &span {
-                            p.range-span id=(span_id) {
-                                (low)
-                                " – "
-                                (high)
-                                " in this edition. Press Enter to apply."
-                            }
-                        }
-                        @if date {
-                            button
-                                .help-button
-                                type="button"
-                                popovertarget=(help)
-                                aria-label=(format!("Help on {}", field.name))
-                            { "?" }
-                        }
-                    }
-                }
-                @if date { (date_help(&help, &field.name, span.as_ref())) }
-            }
+            div.filter-body { (body) }
         }
     };
     Some(filter)
+}
+
+/// The text of an applied range's chip: the field's name, then both bounds
+/// as typed (`Born: 1850 – 1860`), or the one set (`Born: from 1850`,
+/// `Born: up to 1860`).
+fn range_chip_text(name: &str, range: &super::request::Range) -> String {
+    match (&range.from, &range.to) {
+        (Some(from), Some(to)) => format!("{name}: {} – {}", from.text, to.text),
+        (Some(from), None) => format!("{name}: from {}", from.text),
+        (None, Some(to)) => format!("{name}: up to {}", to.text),
+        (None, None) => name.to_string(),
+    }
 }
 
 /// What a date range input shows while empty.
@@ -749,6 +793,21 @@ fn date_help(id: &str, name: &str, span: Option<&(String, String)>) -> Markup {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_range_chip_reads_both_bounds_or_the_one_set() {
+        let bound = |text: &str| Some(super::super::request::Bound { text: text.into(), value: 0.0 });
+        let range = |from, to| super::super::request::Range { from, to };
+        assert_eq!(
+            range_chip_text("Born", &range(bound("1850"), bound("1860"))),
+            "Born: 1850 – 1860"
+        );
+        assert_eq!(range_chip_text("Born", &range(bound("185X"), None)), "Born: from 185X");
+        assert_eq!(
+            range_chip_text("Born", &range(None, bound("21.10.1860"))),
+            "Born: up to 21.10.1860"
+        );
+    }
 
     #[test]
     fn a_marked_chip_shows_its_mark() {

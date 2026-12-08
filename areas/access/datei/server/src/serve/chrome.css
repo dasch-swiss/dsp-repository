@@ -438,8 +438,7 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
 .chrome .filter-body fieldset.range input { width: 100%; box-sizing: border-box; }
 .chrome .range-foot { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-top: 6px; }
 .chrome .range-span { margin: 0; font-size: var(--datei-size-small); color: var(--datei-ink-3); }
-.chrome .unit-field { display: block; }
-.chrome .unit-value + .unit-value { margin-left: 0.75em; }
+.chrome .unit-field { display: flex; flex-wrap: wrap; column-gap: 0.75em; }
 .chrome .search-results { flex: 999 1 30rem; min-width: 0; display: grid; gap: 32px; }
 .chrome .message {
     display: grid;

@@ -11,7 +11,7 @@ use crate::presenter::index::resolve_page;
 use crate::presenter::project_root::ProjectRoot;
 use crate::presenter::reading_state::ReadingState;
 use crate::presenter::search::help::{chip_help_popover, help_frame, FINDER_TEXT_HELP_ID};
-use crate::presenter::search::results::{paging, resolved_notice};
+use crate::presenter::search::results::{paging_at, resolved_notice};
 use crate::presenter::search::{
     filter_focus, filter_option, notice_texts, option_id, option_prefix, thousands, Place, COMPACT_LABEL_CHARS,
 };
@@ -21,6 +21,8 @@ use crate::viewer::focus::{href_with, Focus, FOCUS_PARAM};
 
 /// The id of the panel, the element that scrolls on its own.
 const PANEL: &str = "finder-panel-root";
+/// The id prefix of the results' paging links.
+const RESULTS_PAGE: &str = "finder-panel-page-";
 /// The id of the panel's form, which the filters' inputs join by `form=`.
 const FORM: &str = "finder-panel-form";
 /// The prefix of the ids of the panel's options.
@@ -140,7 +142,9 @@ pub fn finder_panel(
         || focus.is(APPLY)
         || focus.is(TOGGLE_ID)
         || focus.within(&format!("{CHIP_REMOVE}-"))
-        || focus.within(RANGE_FROM);
+        || focus.within(RANGE_FROM)
+        || focus.within(RESULTS_PAGE)
+        || focus.within("finder-panel-filter-");
     let has_filters_region = has_form(finder) || !filters.is_empty();
     let filters_shown = has_filters_region && !request.filters_hidden;
     let notice_list = (!notices.is_empty()).then(|| {
@@ -201,7 +205,7 @@ pub fn finder_panel(
         Some(count_label) => format!("{} {count_label}", thousands(found.len())),
         None => thousands(found.len()),
     };
-    let head = results_head(&count, chips.any_unanswered(), &links, label);
+    let head = results_head(&count, chips.any_unanswered(), &links, label, focus);
     let list = if found.is_empty() {
         html! {
             p.no-results { "Nothing found." }
@@ -299,7 +303,7 @@ fn filters_region(form: Option<Markup>, notices: Option<&Markup>, filters: &[Mar
 
 /// The sticky header of the results: the count and the chips notice in one
 /// live region; then the page notice and the paging.
-fn results_head(count: &str, chips_unanswered: bool, links: &PageLinks, label: &str) -> Markup {
+fn results_head(count: &str, chips_unanswered: bool, links: &PageLinks, label: &str, focus: &Focus) -> Markup {
     html! {
         header.results-head {
             div.results-status role="status" {
@@ -311,10 +315,11 @@ fn results_head(count: &str, chips_unanswered: bool, links: &PageLinks, label: &
             (resolved_notice(links))
             @if links.count > 1 {
                 ({
-                    paging(
+                    paging_at(
                         links,
                         label,
                         &format!("Page {} of {}", links.number, links.count),
+                        Some((RESULTS_PAGE, focus)),
                     )
                 })
             }
@@ -558,7 +563,10 @@ fn text_filter(
             .filter(|o| o.toggle_href.is_some())
             .map(|o| option_id(FINDER_OPTION, id, &o.value)),
     );
-    let open = request.narrow.contains_key(id) || selected_any || held.open;
+    // The value list's paging links name themselves as the focus of the
+    // page they lead to, which keeps the filter open there.
+    let paging_prefix = format!("finder-panel-filter-{}-page-", enc(id));
+    let open = request.narrow.contains_key(id) || selected_any || held.open || focus.within(&paging_prefix);
     let compact =
         options.len() > COMPACT_OPTIONS && options.iter().all(|o| o.label.chars().count() <= COMPACT_LABEL_CHARS);
     let narrow_id = format!("finder-panel-narrow-{}", enc(id));
@@ -604,7 +612,16 @@ fn text_filter(
                         }
                     }
                 }
-                @if count > 1 { (paging(&links, &field.name, &format!("Page {number} of {count}"))) }
+                @if count > 1 {
+                    ({
+                        paging_at(
+                            &links,
+                            &field.name,
+                            &format!("Page {number} of {count}"),
+                            Some((&paging_prefix, focus)),
+                        )
+                    })
+                }
                 @if !selected.is_empty() {
                     a.clear href=(href_with(&href(&request.clear_values(id)), &summary_id)) {
                         "Clear "

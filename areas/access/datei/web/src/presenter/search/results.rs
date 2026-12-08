@@ -8,6 +8,7 @@ use crate::ir::search_query::{Mark, Snippet, GROUPS_PER_PAGE};
 use crate::presenter::search_page::{
     ContentModel, EntriesModel, EntriesPage, EntryModel, GroupModel, GroupsModel, ListingModel, PageLinks, ViewModel,
 };
+use crate::viewer::focus::{href_with, Focus};
 
 /// The results of `views`: the entries shown on their own when the page
 /// shows a listing's or a group's, else every view.
@@ -292,14 +293,48 @@ pub fn resolved_notice(page: &PageLinks) -> Markup {
 /// The previous and next links around `position`, the page's place among
 /// the pages of `title`.
 pub fn paging(page: &PageLinks, title: &str, position: &str) -> Markup {
+    paging_at(page, title, position, None)
+}
+
+/// [`paging`] inside a region the reader can collapse. With a `place`, the
+/// links have the ids `{prefix}prev` and `{prefix}next`, each names as the
+/// focus of the page it leads to the same link there, or the other one when
+/// that page has no such link (the first has no "Previous", the last no
+/// "Next"), and the one the request names is autofocused, so the region that
+/// holds it stays open on that page.
+pub fn paging_at(page: &PageLinks, title: &str, position: &str, place: Option<(&str, &Focus)>) -> Markup {
+    let link = |href: &str, side: &str| -> (String, Option<String>, bool) {
+        match place {
+            Some((prefix, focus)) => {
+                let id = format!("{prefix}{side}");
+                let lands = match side {
+                    "prev" if page.number == 2 => "next",
+                    "next" if page.number + 1 == page.count => "prev",
+                    side => side,
+                };
+                (href_with(href, &format!("{prefix}{lands}")), Some(id.clone()), focus.is(&id))
+            }
+            None => (href.to_string(), None, false),
+        }
+    };
     html! {
         nav.paging aria-label=(format!("Pages of {title}")) {
             @if let Some(href) = &page.prev_href {
-                a href=(href) aria-label=(format!("Previous page of {title}")) { "← Previous" }
+                @let (href, id, autofocus) = link(href, "prev");
+                a   id=[id]
+                    href=(href)
+                    autofocus[autofocus]
+                    aria-label=(format!("Previous page of {title}"))
+                { "← Previous" }
             }
             span aria-current="page" { (position) }
             @if let Some(href) = &page.next_href {
-                a href=(href) aria-label=(format!("Next page of {title}")) { "Next →" }
+                @let (href, id, autofocus) = link(href, "next");
+                a   id=[id]
+                    href=(href)
+                    autofocus[autofocus]
+                    aria-label=(format!("Next page of {title}"))
+                { "Next →" }
             }
         }
     }

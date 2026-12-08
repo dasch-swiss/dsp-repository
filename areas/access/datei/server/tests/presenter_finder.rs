@@ -322,7 +322,7 @@ async fn the_panel_lists_its_units_with_their_shown_fields_in_pages() {
     assert!(panel(&html).contains(r#"</a><div class="unit-fields"><span class="unit-field">"#));
     assert!(panel(&html)
         .contains(r#"<span class="unit-field"><span class="unit-value">Anna</span></span><span class="unit-field"><span class="unit-value">Basel</span></span>"#));
-    assert!(panel(&html).contains(r#"href="/0002/Briefe/chunk/1?find.page=2""#));
+    assert!(panel(&html).contains(r#"href="/0002/Briefe/chunk/1?find.page=2&amp;focus=finder-panel-page-next""#));
     let two = page(&state, &format!("{READING}?find.page=3")).await;
     assert_eq!(names(&two), ["Gerda", "Hans"]);
     assert!(panel(&two).contains(r#"href="/0002/Briefe/chunk/7?find.page=3""#));
@@ -486,6 +486,56 @@ async fn selected_values_come_first_on_every_value_page() {
     assert!(second.contains(r#"aria-label="Previous page of Person""#));
     // A link of the list keeps its page.
     assert!(option_href(&second, "person", "Dora").contains("find.p.person=2"));
+}
+
+/// The start tag of the element with the id `id`.
+fn tag_of_id<'a>(html: &'a str, id: &str) -> &'a str {
+    let at = html.find(&format!(r#"id="{id}""#)).unwrap_or_else(|| panic!("no {id}"));
+    let tag = &html[html[..at].rfind('<').unwrap()..];
+    &tag[..tag.find('>').unwrap()]
+}
+
+/// The `href` of the link with the id `id`, unescaped.
+fn href_of_id(html: &str, id: &str) -> String {
+    tag_of_id(html, id)
+        .split(r#"href=""#)
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap()
+        .replace("&amp;", "&")
+}
+
+#[tokio::test]
+async fn paging_a_filters_values_keeps_the_filter_open_and_focuses_the_link() {
+    let (_assets, state) = fixture(true).await;
+    let first = page(&state, READING).await;
+    assert!(first.contains(r#"<details class="filter" id="finder-panel-filter-person">"#));
+    let next = href_of_id(&first, "finder-panel-filter-person-page-next");
+    assert!(next.contains("find.p.person=2") && next.contains("focus=finder-panel-filter-person-page-next"));
+
+    let second = page(&state, &next).await;
+    assert!(second.contains(r#"<details class="filter" id="finder-panel-filter-person" open>"#));
+    assert!(second.contains(r#"<details class="finder-panel" id="finder-panel-root" open>"#));
+    assert!(tag_of_id(&second, "finder-panel-filter-person-page-next").contains("autofocus"));
+    // "Previous" leads to the first page, which has no "Previous": it lands
+    // on "Next" there, and the filter, with no page param left, stays open.
+    let prev = href_of_id(&second, "finder-panel-filter-person-page-prev");
+    assert!(prev.contains("focus=finder-panel-filter-person-page-next"));
+    let back = page(&state, &prev).await;
+    assert!(back.contains(r#"<details class="filter" id="finder-panel-filter-person" open>"#));
+    assert!(tag_of_id(&back, "finder-panel-filter-person-page-next").contains("autofocus"));
+}
+
+#[tokio::test]
+async fn paging_the_results_keeps_the_panel_open() {
+    let (_assets, state) = fixture(true).await;
+    let first = page(&state, READING).await;
+    let next = href_of_id(&first, "finder-panel-page-next");
+    assert!(next.contains("find.page=2") && next.contains("focus=finder-panel-page-next"));
+    let second = page(&state, &next).await;
+    assert!(second.contains(r#"<details class="finder-panel" id="finder-panel-root" open>"#));
 }
 
 #[tokio::test]
@@ -1333,7 +1383,8 @@ async fn hidden_filters_are_carried_by_every_link_and_form() {
     let (_assets, state) = fixture(true).await;
     let html = page(&state, &format!("{READING}?find.filters=hide")).await;
     assert!(units(&html).contains(r#"href="/0002/Briefe/chunk/0?find.filters=hide""#));
-    assert!(panel(&html).contains(r#"href="/0002/Briefe/chunk/1?find.page=2&amp;find.filters=hide""#));
+    assert!(panel(&html)
+        .contains(r#"href="/0002/Briefe/chunk/1?find.page=2&amp;find.filters=hide&amp;focus=finder-panel-page-next""#));
     assert!(html.contains(r#"href="/0002/Briefe/chunk/2?find.filters=hide""#));
     let select = &html[html.find(r#"<form class="unit-select""#).expect("select")..];
     let select = &select[..select.find("</form>").unwrap()];

@@ -435,6 +435,10 @@ pub(crate) async fn remove(
 
 /// The registration `shortcode` names, or the response that ends the request: a 404 for a path
 /// that is not a shortcode or names no created project.
+#[expect(
+    clippy::result_large_err,
+    reason = "the Err is the response the handler returns as-is, once per request"
+)]
 async fn registration(
     state: &EditorState,
     user: &crate::handlers::auth::Account,

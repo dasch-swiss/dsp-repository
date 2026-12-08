@@ -364,6 +364,10 @@ impl Context<'_> {
 /// authorization, then anything that reads state. A 404 for an unpublished
 /// shortcode and a 403 for a published one would make the pair an oracle for
 /// which projects exist, to a reader who is not allowed to know.
+#[expect(
+    clippy::result_large_err,
+    reason = "the Err is the response the handler returns as-is, once per request"
+)]
 async fn context<'a>(
     state: &'a EditorState,
     user: &Account,
@@ -1080,6 +1084,10 @@ fn apply_posted(context: &mut Context<'_>, body: &FormBody) -> usize {
 /// A submit that stored only the submission would lose whatever was typed in the
 /// same post if validation then refused it — and the draft is what the depositor
 /// comes back to when RDU returns the project.
+#[expect(
+    clippy::result_large_err,
+    reason = "the Err is the response the handler returns as-is, once per request"
+)]
 async fn apply_and_store(
     state: &EditorState,
     user: &Account,

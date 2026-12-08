@@ -1,3 +1,4 @@
+# Bazel builds with `RUST_VERSION` in MODULE.bazel; bump both together.
 [toolchain]
-channel = "1.95.0"
+channel = "1.98.0"
 components = ["rustfmt", "clippy", "rust-src", "rust-analyzer"]

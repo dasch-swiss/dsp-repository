@@ -66,6 +66,10 @@ struct Context<'a> {
 }
 
 /// Resolve a request, or the response that refuses it. See the module docs for the ordering.
+#[expect(
+    clippy::result_large_err,
+    reason = "the Err is the response the handler returns as-is, once per request"
+)]
 async fn context<'a>(
     state: &'a EditorState,
     user: &Account,

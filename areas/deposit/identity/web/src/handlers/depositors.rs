@@ -444,6 +444,10 @@ pub(crate) async fn remove(State(state): State<IdentityState>, Rdu(viewer): Rdu,
 /// Three refusals in one place, because every route that changes an account
 /// needs all three and one route forgetting one is how an RDU row gets edited
 /// through a URL typed by hand.
+#[expect(
+    clippy::result_large_err,
+    reason = "the Err is the response the handler returns as-is, once per request"
+)]
 async fn manageable(state: &IdentityState, viewer: &SignedIn, id: &str) -> Result<User, Response> {
     // The id is a path segment, so it is whatever was typed. Parsed here rather
     // than by `Path<Uuid>`: a value that is not an id at all should be the same

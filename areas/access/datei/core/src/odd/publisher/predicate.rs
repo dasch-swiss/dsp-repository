@@ -192,10 +192,8 @@ fn parse_count_ancestor_compare(expr: &str) -> Option<(&str, Op, u32)> {
         (Op::Gt, r)
     } else if let Some(r) = after.strip_prefix('<') {
         (Op::Lt, r)
-    } else if let Some(r) = after.strip_prefix('=') {
-        (Op::Eq, r)
     } else {
-        return None;
+        (Op::Eq, after.strip_prefix('=')?)
     };
     let n_str = rest.trim();
     let n: u32 = n_str.parse().ok()?;

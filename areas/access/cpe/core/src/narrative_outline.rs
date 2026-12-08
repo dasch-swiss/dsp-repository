@@ -83,15 +83,12 @@ fn parse_invite_item(events: &[Event<'_>]) -> Option<InviteItem> {
                 let text = t.as_ref();
                 // Must start with " — " (space + em-dash + space)
                 let em_dash = "\u{2014}";
-                if let Some(after_dash) = text
+                // Trailing text without the dash: the whole line is not an invite item.
+                let after_dash = text
                     .strip_prefix(&format!(" {em_dash} "))
                     .or_else(|| text.strip_prefix(&format!("{em_dash} ")))
-                    .or_else(|| text.strip_prefix(&format!(" {em_dash}")))
-                {
-                    Some(after_dash.to_owned())
-                } else {
-                    return None; // malformed trailing text, don't render as invite item
-                }
+                    .or_else(|| text.strip_prefix(&format!(" {em_dash}")))?;
+                Some(after_dash.to_owned())
             }
             Event::SoftBreak | Event::HardBreak => None,
             _ => return None,

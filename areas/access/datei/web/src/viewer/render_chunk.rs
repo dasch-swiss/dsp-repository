@@ -159,20 +159,23 @@ pub fn render_preview_fragment(
 }
 
 /// The table `table_id` of the view, painted for the unit at
-/// `position_idx` as a grid slot paints it, for the start-edge panel. An
-/// outline's groups open and close by link: `toggle_href` is the reading URL
-/// with the group `key` opened (`true`) or closed.
+/// `position_idx` as a grid slot paints it, for the start-edge panel. Its
+/// links carry `carried`, the page's reading state with the panel shown, so
+/// a click keeps the panel. An outline's groups open and close by link:
+/// `toggle_href` is the reading URL with the group `key` opened (`true`) or
+/// closed.
+#[allow(clippy::too_many_arguments)]
 pub fn render_panel_table(
     conn: &ReadHandle<'_>,
     view_id: ViewId,
     table_id: DtTableId,
     position_idx: usize,
     params: &RequestParams,
+    carried: &CarriedQuery,
     links: &EntityLinks,
     toggle_href: &dyn Fn(&str, bool) -> String,
 ) -> Result<String, IrError> {
     let position = resolve_position(conn, view_id, position_idx)?;
-    let carried = CarriedQuery::for_view(conn, view_id, &params.0)?;
     let carried_suffix = carried.to_query_suffix();
     let surface = LinkSurface::new(links, view_id, &carried_suffix);
     let link_ctx = match &surface {

@@ -18,7 +18,7 @@ use crate::ir::search_dimensions::{normalise_value, DimensionId, MAX_FILTER_DIME
 use crate::ir::search_query::{Case, Form, GroupKey, Switches, Target, FILTER_VALUE_LIMIT, MAX_QUERY_CHARS};
 use crate::prefix::TOGGLE_PARAM_PREFIX;
 use crate::presenter::project_root::ProjectRoot;
-use crate::viewer::carried_query::{GROUP_OPEN_PARAM, HIDE_PARAM, HIDE_SLOT_PARAM, PANEL_PARAM};
+use crate::viewer::carried_query::{GROUP_CLOSED_PARAM, GROUP_OPEN_PARAM, HIDE_PARAM, HIDE_SLOT_PARAM, PANEL_PARAM};
 
 /// The contract version every search URL carries as `v`.
 pub const CONTRACT_VERSION: u32 = 1;
@@ -50,7 +50,13 @@ pub const SEARCH_PARAMS: [&str; 15] = [
 /// The unit parameters a view-scoped search carries besides the toggles
 /// (`datei-{name}`): the reading state of the page it started from, in
 /// the names `CarriedQuery` writes.
-pub const CARRIED_PARAMS: [&str; 4] = [HIDE_PARAM, HIDE_SLOT_PARAM, PANEL_PARAM, GROUP_OPEN_PARAM];
+pub const CARRIED_PARAMS: [&str; 5] = [
+    HIDE_PARAM,
+    HIDE_SLOT_PARAM,
+    PANEL_PARAM,
+    GROUP_CLOSED_PARAM,
+    GROUP_OPEN_PARAM,
+];
 
 /// The most carried pairs read. [`CARRIED_PARAMS`] are read first, so
 /// toggles only fill what is left of the budget; a toggle past it is not
@@ -1057,7 +1063,9 @@ mod tests {
     #[test]
     fn the_carried_pairs_are_bounded() {
         let toggles: String = (0..MAX_CARRIED + 5).map(|n| format!("&{TOGGLE_PARAM_PREFIX}t{n}=x")).collect();
-        let request = parse(&format!("q=a&scope=b{toggles}&hide=wB&hide-slot=s&panel=toc&toc-open=2"));
+        let request = parse(&format!(
+            "q=a&scope=b{toggles}&hide=wB&hide-slot=s&panel=toc&toc-open=2&toc-closed=3"
+        ));
         assert_eq!(request.carried.len(), MAX_CARRIED);
         for name in CARRIED_PARAMS {
             assert!(request.carried.contains_key(name), "{name} survives");

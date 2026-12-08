@@ -161,9 +161,9 @@ async fn nesting_beyond_two_levels_renders() {
     let from = body.find(r#"<nav class="toc" data-datei-part="panel-toc">"#).expect("toc");
     let body = &body[from..from + body[from..].find("</nav>").unwrap()];
     assert_eq!(
-        body.matches(r#"<span class="toc-heading""#).count(),
+        body.matches(r#"aria-expanded="true""#).count(),
         2,
-        "the two branches holding the reader are open headings"
+        "the two branches holding the reader are open toggles"
     );
     assert!(
         body.contains(r#"aria-expanded="false">Éxodo</a>"#),
@@ -209,10 +209,8 @@ async fn the_branch_holding_the_reader_is_open() {
     let toc = &body[body.find(r#"<nav class="toc" data-datei-part="panel-toc">"#).expect("panel")..];
     // The enclosing branch and the one holding EXO.1 are open; the
     // sibling holding GEN.* is a closed toggle.
-    assert!(toc.contains(
-        r#"<span class="toc-heading" data-datei-part="toc-heading" data-depth="0">Antiguo Testamento</span>"#
-    ));
-    assert!(toc.contains(r#"<span class="toc-heading" data-datei-part="toc-heading" data-depth="1">Éxodo</span>"#));
+    assert!(toc.contains(r#"aria-expanded="true">Antiguo Testamento</a>"#));
+    assert!(toc.contains(r#"aria-expanded="true">Éxodo</a>"#));
     assert!(
         toc.contains(r#"aria-expanded="false">Génesis</a>"#),
         "a branch not holding the reader stays closed"
@@ -242,7 +240,26 @@ async fn a_toggle_link_flips_only_its_group() {
     // Next and the entries of the other groups carry the state; closing
     // the group takes it back out of the open ones.
     assert!(after.contains(&format!(r#"href="/0001/{slug}?w=GEN.2&amp;toc-open=4""#)));
-    assert_eq!(toggle_href(&after, "Éxodo"), format!("/0001/{slug}?w=GEN.1#toc-g4"));
+    assert_eq!(
+        toggle_href(&after, "Éxodo"),
+        format!("/0001/{slug}?w=GEN.1&toc-closed=4#toc-g4")
+    );
+}
+
+/// The group holding the unit on screen has a toggle too: closing it keeps
+/// it closed although it holds the unit, and opening it again lists it as
+/// opened.
+#[tokio::test]
+async fn the_group_holding_the_reader_closes_by_its_toggle() {
+    let (assets, slug) = seed(WINDOWS, Some(TOC));
+    let (_, body) = get(&assets, &format!("/0001/{slug}?w=GEN.1")).await;
+    let close = toggle_href(&body, "Génesis");
+    assert_eq!(close, format!("/0001/{slug}?w=GEN.1&toc-closed=1#toc-g1"));
+
+    let (_, after) = get(&assets, &close).await;
+    assert!(after.contains(r#"aria-expanded="false">Génesis</a>"#));
+    assert!(!after.contains(">Génesis 2</a>"), "its entries are not painted");
+    assert_eq!(toggle_href(&after, "Génesis"), format!("/0001/{slug}?w=GEN.1&toc-open=1#toc-g1"));
 }
 
 /// A group stays closed from unit to unit unless it holds the unit on
@@ -330,7 +347,7 @@ async fn a_grid_branch_lays_its_entries_out_as_a_grid() {
     let (_, body) = get(&assets, &format!("/0001/{slug}?w=GEN.1")).await;
     assert!(
         body.contains(
-            r#"<span class="toc-heading" data-datei-part="toc-heading" data-depth="0">Génesis</span></div><div class="toc-children toc-grid" data-datei-part="toc-children toc-grid">"#
+            r#"aria-expanded="true">Génesis</a></div><div class="toc-children toc-grid" data-datei-part="toc-children toc-grid">"#
         ),
         "{body}"
     );
@@ -376,9 +393,9 @@ async fn a_linked_entry_with_children_is_a_group_open_on_itself() {
     let toc = &body[body.find(r#"<nav class="toc" data-datei-part="panel-toc">"#).expect("panel")..];
     assert!(
         toc.contains(&format!(
-            r#"<div class="toc-group" data-datei-part="toc-group" data-depth="0" id="toc-g0"><div class="toc-summary"><a class="toc-entry toc-current" data-datei-part="toc-entry" data-depth="0" aria-current="page" href="/0001/{slug}?w=GEN.1">Génesis</a></div><div class="toc-children toc-grid" data-datei-part="toc-children toc-grid">"#
+            r#"<div class="toc-group" data-datei-part="toc-group" data-depth="0" id="toc-g0"><div class="toc-summary"><a class="toc-toggle" data-datei-part="toc-toggle" href="/0001/{slug}?w=GEN.1&amp;toc-closed=0#toc-g0" aria-expanded="true" aria-label="Entries of Génesis"></a><a class="toc-entry toc-current" data-datei-part="toc-entry" data-depth="0" aria-current="page" href="/0001/{slug}?w=GEN.1">Génesis</a></div><div class="toc-children toc-grid" data-datei-part="toc-children toc-grid">"#
         )),
-        "the entry itself is current: group open, its link with no toggle: {toc}"
+        "the entry itself is current: group open, with its toggle and link: {toc}"
     );
     assert!(
         toc.contains(
@@ -403,7 +420,7 @@ async fn a_linked_group_is_open_on_a_current_child() {
     let toc = &body[body.find(r#"<nav class="toc" data-datei-part="panel-toc">"#).expect("panel")..];
     assert!(
         toc.contains(&format!(
-            r#"<div class="toc-group" data-datei-part="toc-group" data-depth="0" id="toc-g2"><div class="toc-summary"><a class="toc-entry" data-datei-part="toc-entry" data-depth="0" href="/0001/{slug}?w=EXO.1">Éxodo</a></div><div class="toc-children" data-datei-part="toc-children"><a class="toc-entry toc-current" data-datei-part="toc-entry" data-depth="1""#
+            r#"aria-expanded="true" aria-label="Entries of Éxodo"></a><a class="toc-entry" data-datei-part="toc-entry" data-depth="0" href="/0001/{slug}?w=EXO.1">Éxodo</a></div><div class="toc-children" data-datei-part="toc-children"><a class="toc-entry toc-current" data-datei-part="toc-entry" data-depth="1""#
         )),
         "the group of the current child is open: {toc}"
     );

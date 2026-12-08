@@ -25,35 +25,44 @@ pub const HIDE_SLOT_PARAM: &str = "hide-slot";
 pub const PANEL_PARAM: &str = "panel";
 /// The keys of the panel's groups a reader opened.
 pub const GROUP_OPEN_PARAM: &str = "toc-open";
+/// The keys of the panel's groups a reader closed.
+pub const GROUP_CLOSED_PARAM: &str = "toc-closed";
 
-/// The panel's groups the reader opened. A key is stable for the same TOC
-/// or table across units. The list is written sorted, without repeats.
+/// The panel's groups the reader opened and those they closed. A key is
+/// stable for the same TOC or table across units. Each list is written
+/// sorted, without repeats, and a key is in at most one.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct GroupStates {
     open: HiddenNames,
+    closed: HiddenNames,
 }
 
 impl GroupStates {
     fn from_query_map(query: &HashMap<String, String>) -> Self {
         Self {
             open: HiddenNames::from_query_map(query, GROUP_OPEN_PARAM).sorted(),
+            closed: HiddenNames::from_query_map(query, GROUP_CLOSED_PARAM).sorted(),
         }
     }
 
-    /// Whether the group `key` shows its children: when the reader opened
-    /// it, or it holds the entry on screen, which is always open.
+    /// Whether the group `key` shows its children: unless the reader
+    /// closed it, when they opened it or it holds the entry on screen.
     pub fn shown_open(&self, key: &str, holds_current: bool) -> bool {
-        holds_current || self.open.contains(key)
+        !self.closed.contains(key) && (holds_current || self.open.contains(key))
     }
 
-    /// These states with the group `key` listed as opened, or not.
+    /// These states with the group `key` listed as opened, or as closed.
     fn with(&self, key: &str, open: bool) -> Self {
-        Self {
-            open: if open {
-                self.open.with(key).sorted()
-            } else {
-                self.open.without(key)
-            },
+        if open {
+            Self {
+                open: self.open.with(key).sorted(),
+                closed: self.closed.without(key),
+            }
+        } else {
+            Self {
+                open: self.open.without(key),
+                closed: self.closed.with(key).sorted(),
+            }
         }
     }
 }
@@ -303,7 +312,7 @@ impl CarriedQuery {
     }
 
     /// The non-empty carried params, in the fixed order `hide`, `hide-slot`,
-    /// `panel`, `toc-open`, then the non-default toggles as `datei-{name}`,
+    /// `panel`, `toc-open`, `toc-closed`, then the non-default toggles as `datei-{name}`,
     /// with their values as the comma-joined raw names.
     pub fn pairs(&self) -> Vec<(Cow<'static, str>, String)> {
         let mut pairs = Vec::new();
@@ -320,6 +329,9 @@ impl CarriedQuery {
         }
         if !self.groups.open.is_empty() {
             pairs.push((Cow::Borrowed(GROUP_OPEN_PARAM), self.groups.open.to_value()));
+        }
+        if !self.groups.closed.is_empty() {
+            pairs.push((Cow::Borrowed(GROUP_CLOSED_PARAM), self.groups.closed.to_value()));
         }
         for toggle in self.toggles.iter().filter(|t| !t.is_default()) {
             pairs.push((Cow::Owned(crate::prefix::toggle_param(&toggle.name)), toggle.state.clone()));
@@ -341,6 +353,9 @@ impl CarriedQuery {
         }
         if !self.groups.open.is_empty() {
             suffix.push_str(&format!("&{GROUP_OPEN_PARAM}={}", self.groups.open.to_query_value()));
+        }
+        if !self.groups.closed.is_empty() {
+            suffix.push_str(&format!("&{GROUP_CLOSED_PARAM}={}", self.groups.closed.to_query_value()));
         }
         for toggle in self.toggles.iter().filter(|t| !t.is_default()) {
             suffix.push_str(&format!(
@@ -605,20 +620,23 @@ mod tests {
     }
 
     #[test]
-    fn a_group_is_listed_when_opened_and_unlisted_when_closed() {
+    fn a_group_is_listed_as_opened_or_as_closed() {
         let c = with_groups("2");
         let opened = c.with_group("7", true);
         assert_eq!(opened.to_query_suffix(), "&hide=w1&toc-open=2,7");
         let closed = opened.with_group("2", false);
-        assert_eq!(closed.to_query_suffix(), "&hide=w1&toc-open=7");
-        assert_eq!(closed.with_group("7", false).to_query_suffix(), "&hide=w1");
+        assert_eq!(closed.to_query_suffix(), "&hide=w1&toc-open=7&toc-closed=2");
+        let reopened = closed.with_group("2", true);
+        assert_eq!(reopened.to_query_suffix(), "&hide=w1&toc-open=2,7");
     }
 
     #[test]
-    fn a_group_is_open_when_listed_or_holding_the_current_entry() {
+    fn a_group_is_open_when_listed_or_holding_the_current_entry_unless_closed() {
         let c = with_groups("2");
         assert!(c.groups().shown_open("2", false));
         assert!(!c.groups().shown_open("7", false));
         assert!(c.groups().shown_open("7", true));
+        let closed = c.with_group("7", false);
+        assert!(!closed.groups().shown_open("7", true));
     }
 }

@@ -532,13 +532,20 @@ fn in_the_panel_a_branch_opens_by_a_link_and_paints_its_children_only_open() {
 }
 
 #[test]
-fn in_the_panel_the_group_holding_the_current_entry_is_open_with_no_toggle() {
+fn in_the_panel_the_group_holding_the_current_entry_is_open_and_closes_by_its_toggle() {
     let mut f = gaps("true");
+    let key = href_of(&f.render(0), "h1")["?at=".len()..].to_string();
     // Unit 1 holds h1, s1 and s2.
     let html = f.render_in_panel(1, &[]);
     let t = table(&html);
     assert!(t.contains(">s1</a>") && t.contains(">s2</a>"), "{t}");
-    // Only h3, which holds no current entry, has a toggle.
-    assert_eq!(t.matches("datei-table-toggle").count(), 1, "{t}");
+    // Every branch has a toggle; h1's is open.
+    assert_eq!(t.matches("datei-table-toggle").count(), 2, "{t}");
     assert_eq!(t.matches(r#"aria-expanded="false""#).count(), 1, "{t}");
+    assert!(t.contains(&format!("href=\"/u?key={key}&amp;open=false#")), "{t}");
+
+    let closed = f.render_in_panel(1, &[("toc-closed", &key)]);
+    let t = table(&closed);
+    assert!(!t.contains(">s1</a>"), "a closed group paints no children: {t}");
+    assert_eq!(t.matches(r#"aria-expanded="false""#).count(), 2, "{t}");
 }

@@ -12,6 +12,9 @@ common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
 # `build:macos`, `build:linux` lines below apply on the matching host.
 common --enable_platform_specific_config
 
+# Mirrors for upstreams that go down: bazel/downloader.cfg.
+common --downloader_config=bazel/downloader.cfg
+
 # rules_fuzzing pulls a rules_python sdist build that calls `xcrun`, which the Nix dev shell's
 # apple-sdk stub cannot answer; the Command Line Tools path makes rules_python skip that call.
 # Repository rules only: compile actions use the SDK the toolchain fetches.

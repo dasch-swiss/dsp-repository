@@ -116,6 +116,10 @@ Only `deposit_shell` is stamped. Under `--stamp`, `rules_rust` makes Bazel's vol
 
 In CI, the `bazel-setup` action adds the remote cache and executor flags for DaSCH's NativeLink endpoint. Without the secrets (a pull request from a fork, Dependabot) the flags are empty and the build runs cold and local. So does every pull request while the endpoint is down. Pull requests write to the same cache instance as `main`, and a pull request's workflow holds the client certificate, so it can write any result. A build that publishes an image therefore takes no action result from the cache: the `docker-publish` action adds `--noremote_accept_cached`, Bazel sends `skip_cache_lookup`, and NativeLink neither reads the cache for the action nor joins a run of the same action already in flight, so every action runs again on the executor. The executors themselves are shared: a pull request's actions run on the same workers. Only a pull request's own preview takes cached results. The action also builds before it logs in to Docker Hub, so the build's code never runs beside the token. The `check` and `test / ubuntu / stable` timeouts are twice the slowest warm run of their Bazel steps; a cold run (a fork, Dependabot, the endpoint down) takes longer.
 
+## Downloads and mirrors
+
+External archives are fetched from their upstream URLs unless `bazel/downloader.cfg`, read through `--downloader_config` in `.bazelrc`, lists a mirror for the host; each archive's `integrity` hash rejects a mirror that serves other bytes. The musl source the `llvm` toolchain builds the images against comes from Bazel's mirror first, because musl.libc.org is unreachable at times. A download that times out in CI with the upstream down gets a `rewrite` line there.
+
 ## IDE setup
 
 rust-analyzer reads `rust-project.json`, which `just rust-project` generates from the Bazel graph (git-ignored, it holds absolute paths). Re-run it after adding or moving a target. Under `dsp-cli/`, rust-analyzer finds `dsp-cli/Cargo.toml` first and uses it unless `rust-analyzer.linkedProjects` points at `rust-project.json`.

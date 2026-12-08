@@ -492,7 +492,20 @@ fn a_range_input_reads_dotted_dates_and_x_for_digits() {
     span("185X", "1850", "1859");
     span("18xx", "1800", "1899");
     span("1XXX", "1000", "1999");
-    for refused in ["XXXX", "18X5", "32.1.1854", "1854.10", "18"] {
+    for refused in ["XXXX", "18X5", "32.1.1854", "1854.10", "", "-"] {
         assert_eq!(query_date(refused), None, "{refused}");
     }
+}
+
+#[test]
+fn a_range_input_reads_a_year_of_fewer_than_four_digits() {
+    let same = |a: &str, b: &str| assert_eq!(query_date(a), parse_date(b), "{a}");
+    same("536", "0536");
+    same("18", "0018");
+    same("7", "0007");
+    same("-44", "-0044");
+    same("536-03", "0536-03");
+    same("536-03-15", "0536-03-15");
+    same("3.536", "0536-03");
+    same("15.3.536", "0536-03-15");
 }

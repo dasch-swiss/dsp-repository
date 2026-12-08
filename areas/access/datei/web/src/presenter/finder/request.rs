@@ -444,15 +444,17 @@ fn invalid(notices: &mut Vec<FinderNotice>, param: &'static str, value: &str) {
 }
 
 /// The forms a date range input accepts, as an HTML `pattern`: the field's
-/// own date forms ([`parse_date`] without a time), `D.M.YYYY` and `M.YYYY`,
-/// and a year whose last one to three digits are `X`.
+/// own date forms ([`parse_date`] without a time) with a year of any number
+/// of digits, `D.M.Y` and `M.Y`, and a year whose last one to three digits
+/// are `X`.
 pub const DATE_PATTERN: &str =
-    r"-?\d{4,9}(-\d{2}(-\d{2})?)?|\d{1,2}\.\d{1,2}\.\d{4}|\d{1,2}\.\d{4}|\d{3}[Xx]|\d{2}[Xx]{2}|\d[Xx]{3}";
+    r"-?\d{1,9}(-\d{2}(-\d{2})?)?|\d{1,2}\.\d{1,2}\.\d{1,4}|\d{1,2}\.\d{1,4}|\d{3}[Xx]|\d{2}[Xx]{2}|\d[Xx]{3}";
 
 /// The first and last day of a date as a reader types it into a range
-/// input: the field's own forms ([`parse_date`]), `D.M.YYYY` and `M.YYYY`
-/// (day and month of one or two digits), and a year whose last one to three
-/// digits are `X` (`185X` the 1850s, `18XX` the 1800s, `X` or `x`).
+/// input: the field's own forms ([`parse_date`]), `D.M.Y` and `M.Y` (day and
+/// month of one or two digits), and a year whose last one to three digits
+/// are `X` (`185X` the 1850s, `18XX` the 1800s, `X` or `x`). A year may have
+/// fewer than four digits: `536` is the year 536, as `0536` is.
 pub fn query_date(text: &str) -> Option<(i64, i64)> {
     let text = text.trim();
     let digits = |s: &str, lengths: std::ops::RangeInclusive<usize>| {
@@ -460,10 +462,10 @@ pub fn query_date(text: &str) -> Option<(i64, i64)> {
     };
     let pieces: Vec<&str> = text.split('.').collect();
     match pieces.as_slice() {
-        [d, m, y] if digits(d, 1..=2) && digits(m, 1..=2) && digits(y, 4..=4) => {
-            parse_date(&format!("{y}-{m:0>2}-{d:0>2}"))
+        [d, m, y] if digits(d, 1..=2) && digits(m, 1..=2) && digits(y, 1..=4) => {
+            parse_date(&format!("{y:0>4}-{m:0>2}-{d:0>2}"))
         }
-        [m, y] if digits(m, 1..=2) && digits(y, 4..=4) => parse_date(&format!("{y}-{m:0>2}")),
+        [m, y] if digits(m, 1..=2) && digits(y, 1..=4) => parse_date(&format!("{y:0>4}-{m:0>2}")),
         _ => {
             let xs = text.len() - text.trim_end_matches(['X', 'x']).len();
             if text.len() == 4 && (1..=3).contains(&xs) && digits(&text[..4 - xs], 1..=3) {
@@ -471,9 +473,21 @@ pub fn query_date(text: &str) -> Option<(i64, i64)> {
                 let (_, last) = parse_date(&text.replace(['X', 'x'], "9"))?;
                 Some((first, last))
             } else {
-                parse_date(text)
+                parse_date(&four_digit_year(text))
             }
         }
+    }
+}
+
+/// `text` with a year of one to three digits padded to four, the form
+/// [`parse_date`] reads: `536` → `0536`, `-44-03` → `-0044-03`.
+fn four_digit_year(text: &str) -> String {
+    let (sign, rest) = text.strip_prefix('-').map_or(("", text), |rest| ("-", rest));
+    let (year, tail) = rest.find('-').map_or((rest, ""), |at| rest.split_at(at));
+    if (1..=3).contains(&year.len()) && year.bytes().all(|b| b.is_ascii_digit()) {
+        format!("{sign}{year:0>4}{tail}")
+    } else {
+        text.to_string()
     }
 }
 

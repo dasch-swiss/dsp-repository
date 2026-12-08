@@ -751,6 +751,10 @@ impl Context<'_> {
 /// Shape, then the record — the same order as everywhere else in this service.
 /// There is no authorization step between them here: [`Rdu`] already decided,
 /// and role-based access leaves nothing per-project to check.
+#[expect(
+    clippy::result_large_err,
+    reason = "the Err is the response the handler returns as-is, once per request"
+)]
 async fn context<'a>(state: &'a EditorState, user: &Account, shortcode: &'a str) -> Result<Context<'a>, Response> {
     if !is_valid_shortcode(shortcode) {
         return Err(crate::shell::not_found(State(state.clone())).await);

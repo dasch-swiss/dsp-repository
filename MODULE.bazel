@@ -86,12 +86,14 @@ register_toolchains("@llvm_toolchains//:all")
 # `rust` extension, or crate build scripts (`ring`, `libsqlite3-sys`) silently use the host `cc`.
 bazel_dep(name = "rules_rust", version = "0.74.0")
 
+# The version `rust-toolchain.toml` holds, so the compiler does not change together with the build
+# system. Bump both together.
+RUST_VERSION = "1.98.0"
+
 rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
 rust.toolchain(
     edition = "2021",
-    # The version `rust-toolchain.toml` holds, so the compiler does not change together with the
-    # build system. Bump both together.
-    versions = ["1.95.0"],
+    versions = [RUST_VERSION],
 )
 
 # The toolchains of the two exec platforms, each with every target it builds for. A set named like
@@ -108,7 +110,7 @@ rust.repository_set(
         "@platforms//cpu:aarch64",
     ],
     target_triple = "aarch64-apple-darwin",
-    versions = ["1.95.0"],
+    versions = [RUST_VERSION],
 )
 rust.repository_set(
     name = "rust_macos_aarch64",
@@ -137,7 +139,7 @@ rust.repository_set(
         "@platforms//cpu:aarch64",
     ],
     target_triple = "aarch64-apple-darwin",
-    versions = ["1.95.0"],
+    versions = [RUST_VERSION],
 )
 rust.repository_set(
     name = "rust_linux_x86_64",
@@ -198,7 +200,7 @@ crate.spec(package = "rusqlite", version = "0.40", features = ["bundled", "cache
 
 # Async pool wrapping each `rusqlite::Connection` in a thread of its own, so every call reaches it
 # through `interact()` and the `!Sync` connection is never held across an `.await`. 0.14 declares
-# Rust 1.95, the floor of the toolchain above.
+# Rust 1.95, so the toolchain above stays at or above it.
 crate.spec(package = "deadpool-sqlite", version = "0.14")
 crate.spec(package = "dirs", version = "5")
 crate.spec(package = "dotenvy", version = "0.15")

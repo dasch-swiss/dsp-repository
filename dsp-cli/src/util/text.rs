@@ -285,10 +285,8 @@ fn extract_href(inner: &str) -> Option<&str> {
     // Expect a quote.
     let (quote_char, value_start) = if let Some(s) = rest.strip_prefix('"') {
         ('"', s)
-    } else if let Some(s) = rest.strip_prefix('\'') {
-        ('\'', s)
     } else {
-        return None;
+        ('\'', rest.strip_prefix('\'')?)
     };
     let end = value_start.find(quote_char)?;
     Some(&value_start[..end])

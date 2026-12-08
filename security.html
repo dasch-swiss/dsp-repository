@@ -294,7 +294,7 @@ alerts.</p>
 scan reports vulnerabilities:</p>
 <ul>
 <li><strong>Critical/High in base image</strong> — check if a newer base image version is available
-that patches the issue. All three images use distroless <code>static-debian12:nonroot</code>, pinned
+that patches the issue. All three images use distroless <code>static</code>, <code>nonroot</code> tag, pinned
 by digest in <code>MODULE.bazel</code>, where such issues are rare; a move means a new digest there.</li>
 <li><strong>Critical/High in dependencies</strong> — check if a dependency update resolves the issue.
 Run <code>just repin &lt;crate&gt;</code> and re-test.</li>

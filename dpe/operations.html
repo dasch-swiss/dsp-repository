@@ -249,7 +249,7 @@ CPE (start-up, what it answers when something is missing, measurements) is in <a
 the settings of both are in the table below.</p>
 <h2 id="docker-image"><a class="header" href="#docker-image">Docker Image</a></h2>
 <ul>
-<li><strong>Base</strong>: <code>gcr.io/distroless/static-debian12:nonroot</code></li>
+<li><strong>Base</strong>: distroless <code>static</code>, <code>nonroot</code> tag, pinned by digest in <code>MODULE.bazel</code> (see <a href="../bazel.html#images">Images</a>)</li>
 <li><strong>User</strong>: uid <strong>65532</strong> — distroless <code>NONROOT</code>. Not 65534, which is <code>nobody</code>; verified in <a href="https://github.com/GoogleContainerTools/distroless/blob/main/common/variables.bzl"><code>common/variables.bzl</code></a>.</li>
 <li><strong>Shell</strong>: None (distroless — no SSH possible)</li>
 <li><strong>Binary</strong>: Static musl-linked <code>access-server</code> (CLI with subcommands).</li>

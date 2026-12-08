@@ -492,7 +492,7 @@ async fn a_filter_label_puts_a_search_form_after_the_panel_s_summary() {
     )));
     let form = filter_form(&body);
     assert!(
-        form.contains(r#"<input id="toc-filter-q" type="search" name="toc-q" value="" aria-label="Filtrar" placeholder="Filtrar" autocomplete="off">"#),
+        form.contains(r#"<input id="toc-filter-q" type="search" name="toc-q" value="" aria-label="Filtrar" placeholder="Filtrar" autocomplete="off" aria-describedby="toc-filter-notice" "#),
         "{form}"
     );
     assert!(form.contains(r#"<input type="hidden" name="w" value="GEN.1">"#), "{form}");
@@ -525,7 +525,7 @@ async fn a_term_keeps_the_matching_entries_and_opens_the_groups_holding_them() {
     assert!(form.contains(r#"value="exo""#), "{form}");
     assert!(
         form.contains(&format!(
-            r#"<a class="toc-filter-clear" href="/0001/{slug}?w=GEN.1&amp;toc-closed=0&amp;focus=toc-filter-q" aria-label="Clear filter">×</a>"#
+            r#"<a class="toc-filter-clear" href="/0001/{slug}?w=GEN.1&amp;toc-closed=0&amp;focus=toc-filter-q" aria-label="Clear filter" "#
         )),
         "{form}"
     );
@@ -559,7 +559,123 @@ async fn a_term_matching_nothing_says_so() {
     let form = filter_form(&body);
     assert!(form.contains(r#"aria-describedby="toc-filter-notice""#), "{form}");
     assert!(
-        form.contains(r#"<p class="notice" id="toc-filter-notice">no match</p>"#),
+        body.contains(
+            r#"<div id="toc-filter-results"><p class="notice" id="toc-filter-notice">no match</p><nav class="toc""#
+        ),
+        "{body}"
+    );
+}
+
+/// The inner markup of the fast filter's region on a page.
+fn results_region(body: &str) -> &str {
+    let open = r#"<div id="toc-filter-results">"#;
+    let from = body.find(open).expect("results region") + open.len();
+    let to = from + body[from..].find("</details>").expect("panel end") - "</div>".len();
+    &body[from..to]
+}
+
+/// The response to a fragment request: status, Datastar target and mode, body.
+async fn fragment(assets: &TempDir, uri: &str) -> (StatusCode, Option<(String, String)>, String) {
+    let state = crate::support::state(assets.path(), labels(), Default::default())
+        .await
+        .expect("state");
+    let resp = crate::support::mount(Arc::new(state))
+        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .await
+        .expect("oneshot");
+    let status = resp.status();
+    let header = |name: &str| resp.headers().get(name).map(|v| v.to_str().unwrap().to_string());
+    let target = header("datastar-selector").zip(header("datastar-mode"));
+    let body = axum::body::to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
+    (status, target, String::from_utf8_lossy(&body).to_string())
+}
+
+#[tokio::test]
+async fn typing_in_the_filter_requests_the_entries_of_this_unit_with_its_reading_state() {
+    let (assets, slug) = seed_with(WINDOWS, Some(TOC), Some("Filtrar"));
+    let (_, body) = get(&assets, &format!("/0001/{slug}?w=GEN.1&hide=w1&toc-closed=0&toc-q=exo")).await;
+    let form = filter_form(&body);
+    assert!(
+        form.contains(r#"data-on:input__debounce.200ms="(history.replaceState("#),
         "{form}"
     );
+    assert!(
+        form.contains(&format!(
+            r#"@get('/0001/{slug}/toc?w=GEN.1&amp;hide=w1&amp;toc-closed=0&amp;toc-q=' + encodeURIComponent(el.value), {{retry: 'never', retryMaxCount: 0}}))""#
+        )),
+        "the request carries the reading state without the term: {form}"
+    );
+}
+
+#[tokio::test]
+async fn the_filter_has_one_clear_button_inside_its_field() {
+    let (assets, slug) = seed_with(WINDOWS, Some(TOC), Some("Filtrar"));
+    for query in ["", "&toc-q=exo"] {
+        let (_, body) = get(&assets, &format!("/0001/{slug}?w=GEN.1{query}")).await;
+        assert_eq!(body.matches("toc-filter-clear").count(), 1, "{body}");
+        let form = filter_form(&body);
+        let field = &form[form.find(r#"<div class="toc-filter-field">"#).expect("field")..];
+        let field = &field[..field.find("</div>").unwrap()];
+        assert!(
+            field.starts_with(r#"<div class="toc-filter-field"><input id="toc-filter-q""#),
+            "{field}"
+        );
+        assert!(
+            field.ends_with(&format!(
+                r#"<a class="toc-filter-clear" href="/0001/{slug}?w=GEN.1&amp;focus=toc-filter-q" aria-label="Clear filter" data-on:click__prevent="(i =&gt; (i.value = '', i.focus(), i.dispatchEvent(new Event('input'))))(document.getElementById('toc-filter-q'))">×</a>"#
+            )),
+            "{field}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_fragment_holds_the_entries_the_page_shows_for_the_term() {
+    let (assets, slug) = seed_with(WINDOWS, Some(TOC), Some("Filtrar"));
+    let query = "w=GEN.1&toc-closed=0&toc-q=exo";
+    let (status, target, fragment_body) = fragment(&assets, &format!("/0001/{slug}/toc?{query}")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(target, Some(("#toc-filter-results".into(), "inner".into())));
+    let (_, page) = get(&assets, &format!("/0001/{slug}?{query}")).await;
+    assert_eq!(fragment_body, results_region(&page));
+    assert_eq!(entries(&fragment_body), ["Éxodo 1"]);
+    assert!(
+        fragment_body.contains(&format!(r#"href="/0001/{slug}?w=EXO.1&amp;toc-closed=0&amp;toc-q=exo""#)),
+        "the links carry the term: {fragment_body}"
+    );
+    // Without a term, every entry the page shows.
+    let (_, _, all) = fragment(&assets, &format!("/0001/{slug}/toc?w=GEN.1&toc-q=")).await;
+    assert_eq!(entries(&all), ["Génesis 1", "Génesis 2"]);
+    assert!(!all.contains("toc-filter-notice"), "{all}");
+}
+
+#[tokio::test]
+async fn the_fragment_says_when_nothing_matches() {
+    let (assets, slug) = seed_with(WINDOWS, Some(TOC), Some("Filtrar"));
+    let (status, _, body) = fragment(&assets, &format!("/0001/{slug}/toc?w=GEN.1&toc-q=xodo")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        body.starts_with(r#"<p class="notice" id="toc-filter-notice">no match</p><nav class="toc""#),
+        "{body}"
+    );
+    assert_eq!(entries(&body), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn the_fragment_is_not_found_without_a_filter_a_unit_or_a_published_view() {
+    let (assets, slug) = seed(WINDOWS, Some(TOC));
+    let (status, _, _) = fragment(&assets, &format!("/0001/{slug}/toc?w=GEN.1&toc-q=exo")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "no filter");
+    let (assets, slug) = seed_with(WINDOWS, Some(TOC), Some("Filtrar"));
+    for uri in [
+        format!("/0001/{slug}/toc?w=NOPE&toc-q=exo"),
+        "/0001/nowhere/toc?w=GEN.1&toc-q=exo".to_string(),
+        format!("/9999/{slug}/toc?w=GEN.1&toc-q=exo"),
+    ] {
+        let (status, _, _) = fragment(&assets, &uri).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+    }
+    support::set_published_views(&assets.path().join("0001.sqlite"), &[]);
+    let (status, _, _) = fragment(&assets, &format!("/0001/{slug}/toc?w=GEN.1&toc-q=exo")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "an unpublished view");
 }

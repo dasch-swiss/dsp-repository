@@ -230,10 +230,29 @@ each word must begin a word of the entry's text — a TOC entry's label, a
 table row's text without its markup. With a term, an entry that matches
 is shown, a group whose own text matches shows its entries as without a
 term, and a group holding a match is shown open even when the reader
-closed it; any other entry, the one on screen included, is hidden. A
-link (`a.toc-filter-clear`, "Clear filter") leads to the unit without
-the term, and when nothing matches a `p.notice` reading "no match"
-describes the input.
+closed it; any other entry, the one on screen included, is hidden. When
+nothing matches, a `p.notice` reading "no match" (`#toc-filter-notice`)
+leads the entries and describes the input.
+
+With script the panel narrows while the reader types: 200 ms after the
+last keystroke the input requests
+`/{project}/{view}/toc?w=…|n=…&…&toc-q=…`, the unit and its reading state
+as the page carries them with the typed term, and the server answers
+with the panel's entries narrowed as a page with that term shows them,
+the notice included, its links carrying `toc-q`. The answer replaces the
+entries' region (`#toc-filter-results`, `datastar-selector`, mode
+`inner`), so the input, its focus and caret stay as they are. Only the
+server matches. The page's address takes the term (`history.replaceState`),
+so a reload or a copied address keeps it; Prev/Next and the panel's
+other controls keep the term the page loaded with until the next load.
+The route answers 404 for a project or view that is not published, a
+unit the view does not have, and a view whose panel has no fast filter.
+
+One clear button (`a.toc-filter-clear`, "×", "Clear filter") sits inside
+the input's end, shown while the input holds text; the browser's own
+cancel button is hidden. Without script it is a link to the unit without
+the term; with script it empties the input, keeps the focus in it and
+narrows the entries as typing does.
 
 The TOC is a `details.toc-panel` in `.reading-body`, before the edition
 text, holding the panel's name (`panel.label`, else the TOC's or the table's

@@ -312,7 +312,7 @@ async fn a_table_panel_has_no_fast_filter_unless_the_view_gives_it_one() {
     assert!(!toc_panel(&html).contains("toc-filter"));
     let html = page(&state, "/0003/Namen/chunk/1").await;
     assert!(toc_panel(&html).contains(
-        r#"<summary>named</summary><form class="toc-filter" method="get" action="/0003/Namen/chunk/1" role="search"><input id="toc-filter-q" type="search" name="toc-q" value="" aria-label="Namen filtern" placeholder="Namen filtern" autocomplete="off">"#
+        r#"<summary>named</summary><form class="toc-filter" method="get" action="/0003/Namen/chunk/1" role="search"><div class="toc-filter-field"><input id="toc-filter-q" type="search" name="toc-q" value="" aria-label="Namen filtern" placeholder="Namen filtern" autocomplete="off" aria-describedby="toc-filter-notice" "#
     ));
     assert_eq!(table_links(&html), ["letter 0", "letter 1", "letter 2"]);
 }
@@ -340,13 +340,52 @@ async fn a_term_matching_no_table_row_says_so() {
     assert_eq!(table_links(&html), Vec::<String>::new());
     let panel = toc_panel(&html);
     assert!(
-        panel.contains(r#"<p class="notice" id="toc-filter-notice">no match</p>"#),
+        panel.contains(r#"<div id="toc-filter-results"><p class="notice" id="toc-filter-notice">no match</p><div class="panel-table">"#),
         "{panel}"
     );
     assert!(
         panel.contains(
-            r#"<a class="toc-filter-clear" href="/0003/Namen/chunk/0?focus=toc-filter-q" aria-label="Clear filter">"#
+            r#"<a class="toc-filter-clear" href="/0003/Namen/chunk/0?focus=toc-filter-q" aria-label="Clear filter" "#
         ),
         "{panel}"
     );
+}
+
+/// The response to a fragment request: status, Datastar target, body.
+async fn fragment(state: &Arc<ServeState>, uri: &str) -> (StatusCode, Option<String>, String) {
+    let resp = crate::support::mount(state.clone())
+        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .await
+        .expect("oneshot");
+    let status = resp.status();
+    let target = resp.headers().get("datastar-selector").map(|v| v.to_str().unwrap().to_string());
+    let body = axum::body::to_bytes(resp.into_body(), 4 * 1024 * 1024).await.unwrap();
+    (status, target, String::from_utf8_lossy(&body).to_string())
+}
+
+#[tokio::test]
+async fn the_fragment_holds_the_table_rows_the_page_shows_for_the_term() {
+    let (_assets, state) = fixture().await;
+    let (status, target, body) = fragment(&state, "/0003/Namen/toc?n=0&toc-q=LETT%202").await;
+    assert_eq!((status, target.as_deref()), (StatusCode::OK, Some("#toc-filter-results")));
+    let html = page(&state, "/0003/Namen/chunk/0?toc-q=LETT%202").await;
+    let panel = toc_panel(&html);
+    let open = r#"<div id="toc-filter-results">"#;
+    let region = &panel[panel.find(open).expect("region") + open.len()..panel.len() - "</div>".len()];
+    assert_eq!(body, region);
+    let wrapped = format!(r#"<details class="toc-panel">{body}</details>"#);
+    assert_eq!(table_links(&wrapped), ["letter 2"]);
+    assert!(body.contains("toc-q=LETT%202"), "the links carry the term: {body}");
+    let (_, _, none) = fragment(&state, "/0003/Namen/toc?n=0&toc-q=etter").await;
+    assert!(
+        none.starts_with(r#"<p class="notice" id="toc-filter-notice">no match</p><div class="panel-table">"#),
+        "{none}"
+    );
+}
+
+#[tokio::test]
+async fn a_table_panel_without_a_fast_filter_has_no_fragment() {
+    let (_assets, state) = fixture().await;
+    let (status, _, _) = fragment(&state, "/0003/Nur/toc?n=0&toc-q=letter").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

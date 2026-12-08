@@ -242,6 +242,7 @@ fn seed_toggles(assets: &Path) {
         view_config::set::<String>(tx, chapters, &ViewConfigKey::SearchScopedLabel, &"Kapitel suchen".into())?;
         view_config::set::<String>(tx, chapters, &ViewConfigKey::ViewUnitSelectLabel, &"Kapitel".into())?;
         view_config::set::<String>(tx, driven, &ViewConfigKey::ViewUnitSelectLabel, &"Fenster".into())?;
+        view_config::set::<String>(tx, driven, &ViewConfigKey::PanelFilterLabel, &"Filtern".into())?;
         let conn = tx.conn();
         page_setup::seed_default(conn, chapters)?;
         page_setup::add_row_below(conn, chapters, 0)?;
@@ -577,15 +578,20 @@ fn page_references(page: &Url, html: &str) -> Vec<String> {
     for e in doc.select(&style) {
         raw.extend(stylesheet_references(&e.text().collect::<String>()));
     }
-    // A Datastar request an element makes is a reference of the page.
-    let requests = Selector::parse("[data-on\\:focus]").unwrap();
+    // A Datastar request an element makes as it is focused or typed in is a
+    // reference of the page.
+    let elements = Selector::parse("*").unwrap();
     // `shared_datastar` writes the URL as a single-quoted JavaScript string, `\` escaping.
     let request = Regex::new(r"@get\('((?:[^'\\]|\\.)*)'").unwrap();
     let escaped = Regex::new(r"\\(.)").unwrap();
-    for e in doc.select(&requests) {
-        let action = e.value().attr("data-on:focus").unwrap_or("");
-        if let Some(c) = request.captures(action) {
-            raw.push(escaped.replace_all(&c[1], "$1").into_owned());
+    for e in doc.select(&elements) {
+        for (name, action) in e.value().attrs() {
+            if !(name.starts_with("data-on:focus") || name.starts_with("data-on:input")) {
+                continue;
+            }
+            if let Some(c) = request.captures(action) {
+                raw.push(escaped.replace_all(&c[1], "$1").into_owned());
+            }
         }
     }
     let form = Selector::parse("form").unwrap();
@@ -760,6 +766,7 @@ fn assert_crawl_complete(report: &Report, base: &str) {
         "/search?",
         "/popover",
         "/units?",
+        "/toc?",
         "scope=",
         "build=",
         "hit=",

@@ -360,7 +360,7 @@ carries the carried query alone, not the finder state.</p>
 <p>The finder state is written by the server alone, beside the carried
 query. The reserved <code>focus</code> parameter (see "Keeping the place")
 is carried by the value toggles, the "Clear" links, the form's "+" button,
-hidden default button and sort selects and the chips' remove links alone: each sets it, none
+hidden default button and sort selects and the chips' and range chips' remove links alone: each sets it, none
 copies it on.</p>
 <h2 id="the-panel"><a class="header" href="#the-panel">The panel</a></h2>
 <p><strong>The form</strong> <code>#finder-panel-form</code> (GET), shown when <code>finder.free_text</code> is
@@ -381,13 +381,13 @@ When the edition has a search, a "?" button follows (<code>aria-label</code> "He
 {label}", <code>popovertarget</code> <code>finder-panel-text-help</code>), opening a popover in the
 search help's frame with the chips, wildcards, normalization (linking the search
 of the whole edition), limits and not-searchable sections. The chips follow
-(below); the selected values and the chips travel as hidden inputs. It submits to the toggles' action with the toggles' position inputs
+(below); the selected values, the applied ranges and the chips travel as hidden inputs. It submits to the toggles' action with the toggles' position inputs
 (the unit's <code>w</code>, or <code>/chunk/{n}</code>) and the rest of the reading state as hidden
 inputs; it carries neither <code>find.page</code> nor any <code>find.p.&lt;id&gt;</code>, so a submission
 reopens the list on the page holding the displayed unit (the first page when it
 is not in the result) and every value list on its first page. The filters'
 narrowing (<code>find.q.&lt;id&gt;</code>) and range (<code>find.from.&lt;id&gt;</code>, <code>find.to.&lt;id&gt;</code>) inputs
-belong to it by <code>form</code>; Enter in them submits through the default button.</p>
+of a field without an applied range belong to it by <code>form</code>; Enter in them submits through the default button.</p>
 <p><strong>The chips</strong>, with <code>finder.free_text</code>, are a list <code>ul.finder-chips</code> of the
 request's chips in the order added, inside the form after the "+" button,
 so the tab order is the sort selects, the input, "+" and the chips' remove
@@ -400,9 +400,16 @@ with the focus on the next chip's remove link, or on <code>#finder-panel-add</co
 after the last chip. The focus ids are <code>finder-panel-add</code>,
 <code>finder-panel-apply</code> (both autofocus the free-text input; without the setting the sort field select),
 <code>finder-panel-sort</code> and <code>finder-panel-dir</code> (each autofocuses itself), the chips'
-remove links (each autofocuses itself) and <code>finder-panel-filters-toggle</code>
-(autofocuses itself); the panel <code>details</code> is open when
-the focus names any of them. The notices, the refusal of a chip among them,
+remove links (each autofocuses itself), <code>finder-panel-from-{field}</code>
+(autofocuses a range filter's <code>from</code> input and opens its filter) and
+<code>finder-panel-filters-toggle</code> (autofocuses itself), and the paging links of
+the results (<code>finder-panel-page-prev</code>, <code>finder-panel-page-next</code>) and of a
+filter's values (<code>finder-panel-filter-{id}-page-prev</code>, <code>…-next</code>): each names
+as the focus of the page it leads to the same link there, or the other one
+when that page lacks it (the first page has no "Previous", the last no
+"Next"), and autofocuses it; a filter is open while the focus names one of
+its paging links. The panel <code>details</code> is open when the focus names any of
+them or any element of a filter. The notices, the refusal of a chip among them,
 render in a <code>role="status"</code> region like the count.</p>
 <p><strong>Filters</strong>, one disclosure per filterable field
 (<code>details#finder-panel-filter-{id}</code>). A text field with values lists them
@@ -414,8 +421,16 @@ focused value, else closed; compact for more than 8 values
 of at most 12 characters; a "Clear" link drops the field's selections; a
 value page past the last resolves to the last with a notice. A date or
 number field with at least one value in the view shows a <code>from</code> and a <code>to</code>
-input, open when a bound (<code>find.from.&lt;id&gt;</code> or <code>find.to.&lt;id&gt;</code>) is set, else
-closed. Below them, <code>p.range-span</code> gives the lowest and highest bound the
+input, never pre-filled, open when a bound (<code>find.from.&lt;id&gt;</code> or
+<code>find.to.&lt;id&gt;</code>) is set, else closed. With a bound set, the range is applied
+and the filter holds, in place of the inputs, their span and help, one chip
+in the free-text chips' markup (<code>ul.finder-chips</code>): "{name}: {from} – {to}",
+"{name}: from {from}" or "{name}: up to {to}", each bound as typed, and a
+remove link "×" (<code>#finder-panel-range-remove-{field}</code>, <code>aria-label</code>
+"Remove {chip}"). The link leads to the state without both bounds, on the
+first page, with the focus on the field's <code>from</code> input
+(<code>finder-panel-from-{field}</code>); a field holds one range at a time. Below the
+inputs, <code>p.range-span</code> gives the lowest and highest bound the
 units hold (<code>Finder::span</code>; for a date its years, <code>fields_index::year_of_day</code>)
 and "Press Enter to apply."; the inputs are described by it. A date field's
 inputs carry a placeholder, an HTML <code>pattern</code> of the accepted forms

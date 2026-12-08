@@ -731,7 +731,11 @@ branch opened or closed, its children only when open; a branch's key in
 <code>toc-open</code> is its row's node durable id (stable across units), else
 <code>r{index}</code>, which counts painted rows and so can shift in a table
 restricted to the unit. A branch holding
-a current entry is open with no toggle.</p>
+a current entry is open with no toggle. With the panel's fast filter
+(<code>panel.filter_label</code>, <code>toc-q</code>, see <a href="toc.html"><code>toc.md</code></a>), a row is
+matched by its painted cells' text, tags dropped and character
+references decoded, after the rows are applied, so a prepared table and
+a live one narrow alike.</p>
 </li>
 <li>
 <p><strong>Prepared rows.</strong> Painting a table runs in two steps: preparing its rows
@@ -947,6 +951,12 @@ navigation has four groups, each a <code>div</code> that takes no place when emp
 <code>.nav-choices</code> (the column control and the reader toggles) and
 <code>.nav-info</code> (the popover slots' buttons, each leading with an
 information sign).</p>
+<p>With <code>view.unit_nav</code> = <code>hidden</code> (<code>shown</code>, the default when absent) the
+<code>.nav-units</code> group stays empty: the view's reading pages show no Prev,
+no Next and neither the unit's label nor the unit filter; the TOC, the
+panel and the finder still reach every unit. Any other value is refused
+when the configuration is applied (<code>apply_view</code> through
+<code>resolve_unit_nav</code>) and when the key is set.</p>
 <p>With <code>view.unit_select_label</code> set and at least two units, the
 presenter's unit navigation shows, between Prev and Next in place of
 the unit's label, the unit filter: a GET form to <code>{base}/{shortcode}/{view}</code>

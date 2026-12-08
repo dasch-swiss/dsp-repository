@@ -417,6 +417,40 @@ it the panel reads the table's or the TOC's name. A <code>panel.table</code> nam
 no table of the view, or a table with no rows, leaves the view without a
 panel. A table may also sit
 in a grid slot, where it renders and toggles with its slot.</p>
+<p><code>panel.filter_label</code> gives the panel, a table or a TOC, a fast filter:
+an input, labelled and with the placeholder the key holds, that narrows
+the panel's entries by typed text. Without the key, or with a blank one,
+the panel has none. The input sits in a GET form (<code>form.toc-filter</code>)
+right after the panel's summary and submits on Enter, to this unit with
+the rest of the reading state; it sets <code>toc-q</code>, carried like <code>toc-open</code>,
+so entry links, group toggles and Prev/Next keep the term, and a view
+without the key drops it. The term matches as the finder narrows a
+filter's options (<a href="finder.html"><code>finder.md</code></a>): folded by the search profile,
+each word must begin a word of the entry's text — a TOC entry's label, a
+table row's text without its markup. With a term, an entry that matches
+is shown, a group whose own text matches shows its entries as without a
+term, and a group holding a match is shown open even when the reader
+closed it; any other entry, the one on screen included, is hidden. When
+nothing matches, a <code>p.notice</code> reading "no match" (<code>#toc-filter-notice</code>)
+leads the entries and describes the input.</p>
+<p>With script the panel narrows while the reader types: 200 ms after the
+last keystroke the input requests
+<code>/{project}/{view}/toc?w=…|n=…&amp;…&amp;toc-q=…</code>, the unit and its reading state
+as the page carries them with the typed term, and the server answers
+with the panel's entries narrowed as a page with that term shows them,
+the notice included, its links carrying <code>toc-q</code>. The answer replaces the
+entries' region (<code>#toc-filter-results</code>, <code>datastar-selector</code>, mode
+<code>inner</code>), so the input, its focus and caret stay as they are. Only the
+server matches. The page's address takes the term (<code>history.replaceState</code>),
+so a reload or a copied address keeps it; Prev/Next and the panel's
+other controls keep the term the page loaded with until the next load.
+The route answers 404 for a project or view that is not published, a
+unit the view does not have, and a view whose panel has no fast filter.</p>
+<p>One clear button (<code>a.toc-filter-clear</code>, "×", "Clear filter") sits inside
+the input's end, shown while the input holds text; the browser's own
+cancel button is hidden. Without script it is a link to the unit without
+the term; with script it empties the input, keeps the focus in it and
+narrows the entries as typing does.</p>
 <p>The TOC is a <code>details.toc-panel</code> in <code>.reading-body</code>, before the edition
 text, holding the panel's name (<code>panel.label</code>, else the TOC's or the table's
 name) as its <code>summary</code> and the tree as <code>nav.toc</code>. Like the finder panel (<a href="finder.html"><code>finder.md</code></a>),
@@ -444,7 +478,7 @@ navigation panel shows them as two tabs at the drawer's top
 switched off has neither handle nor rail. On a narrow screen the handle
 is hidden and the rail shows above the text.</p>
 <p>An entry into the view being read carries the finder state beside <code>hide</code>,
-<code>hide-slot</code>, <code>panel</code> and <code>toc-open</code>.</p>
+<code>hide-slot</code>, <code>panel</code>, <code>toc-open</code>, <code>toc-closed</code> and <code>toc-q</code>.</p>
 <p>A branch, and a leaf or line with children, is a group (<code>div.toc-group</code>)
 over every entry after it that is deeper than itself, rendered recursively
 with Maud, which owns both escaping and tag balance. Its heading is a link

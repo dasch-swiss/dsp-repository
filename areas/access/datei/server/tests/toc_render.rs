@@ -259,7 +259,10 @@ async fn the_group_holding_the_reader_closes_by_its_toggle() {
     let (_, after) = get(&assets, &close).await;
     assert!(after.contains(r#"aria-expanded="false">Génesis</a>"#));
     assert!(!after.contains(">Génesis 2</a>"), "its entries are not painted");
-    assert_eq!(toggle_href(&after, "Génesis"), format!("/0001/{slug}?w=GEN.1&toc-open=1#toc-g1"));
+    assert_eq!(
+        toggle_href(&after, "Génesis"),
+        format!("/0001/{slug}?w=GEN.1&toc-open=1#toc-g1")
+    );
 }
 
 /// A group stays closed from unit to unit unless it holds the unit on

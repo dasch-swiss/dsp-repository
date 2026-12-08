@@ -694,7 +694,7 @@ fn range_filter(finder: &Finder, request: &FinderRequest, field: &FinderField) -
 /// What a date range input shows while empty.
 const DATE_PLACEHOLDER: &str = "1854 or 21.10.1854";
 /// The browser's message on a date the range input does not accept.
-const DATE_TITLE: &str = "A year, month or day: 1854, 1854-10, 1854-10-21, 10.1854, 21.10.1854 or 185X";
+const DATE_TITLE: &str = "A year, month or day: 1854, 536, 1854-10, 1854-10-21, 10.1854, 21.10.1854 or 185X";
 
 /// The help popover of a date range filter: the forms accepted, how a
 /// bound and an entry's date are compared, and the edition's span.
@@ -713,6 +713,11 @@ fn date_help(id: &str, name: &str, span: Option<&(String, String)>) -> Markup {
                 " or "
                 code.example { "21.10.1854" }
                 "."
+            }
+            li {
+                "A year may have fewer digits: "
+                code.example { "536" }
+                " is the year 536."
             }
             li {
                 "“from” starts on the first day of what you type, “to” ends on the last: "

@@ -54,7 +54,7 @@ Scout results are currently **informational** — they do not block merging. Whe
 scan reports vulnerabilities:
 
 - **Critical/High in base image** — check if a newer base image version is available
-  that patches the issue. All three images use distroless `static-debian12:nonroot`, pinned
+  that patches the issue. All three images use distroless `static`, `nonroot` tag, pinned
   by digest in `MODULE.bazel`, where such issues are rare; a move means a new digest there.
 - **Critical/High in dependencies** — check if a dependency update resolves the issue.
   Run `just repin <crate>` and re-test.

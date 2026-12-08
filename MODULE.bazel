@@ -444,13 +444,12 @@ bazel_dep(name = "tar.bzl", version = "0.10.4")
 
 oci = use_extension("@rules_oci//oci:extensions.bzl", "oci")
 
-# The base the images run on, pinned by the digest `nonroot` resolved to on 2026-11-17 (the
-# index; `platforms` picks the manifest). distroless no longer updates `-debian12` tags: the move
-# to `-debian13` is a change of its own. Single architecture, as the published images are.
+# The base the images run on, pinned by the digest of the `nonroot` tag (the index; `platforms`
+# picks the manifest). Single architecture, as the published images are.
 oci.pull(
     name = "distroless_static",
-    digest = "sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab",
-    image = "gcr.io/distroless/static-debian12",
+    digest = "sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+    image = "gcr.io/distroless/static-debian13",
     platforms = ["linux/amd64"],
 )
 use_repo(oci, "distroless_static", "distroless_static_linux_amd64")

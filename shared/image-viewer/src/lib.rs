@@ -1,7 +1,7 @@
-//! `cpe-image-viewer` — an IIIF deep-zoom image viewer, packaged as an
+//! `shared-image-viewer` — an IIIF deep-zoom image viewer, packaged as an
 //! `<image-viewer>` web component with a [`maud`] helper. The deep-zoom engine
 //! is a vendored OpenSeadragon, the only one: the element always renders with
-//! it. CPE's component library is the one consumer.
+//! it. CPE and DaTEI consume it.
 //!
 //! The crate is "Layer 1" of
 //! dsp-incubator cpe/docs/adr/0010-openseadragon-integration.md: a thin
@@ -25,7 +25,7 @@
 //!
 //! Compiled and rendered by the test `documented_example_renders`.
 //! ```ignore
-//! use cpe_image_viewer::{Viewer, Auth};
+//! use shared_image_viewer::{Viewer, Auth};
 //! use maud::html;
 //!
 //! let viewer = Viewer::new("page-viewer", vec![
@@ -236,10 +236,10 @@ pub struct Asset {
 /// Returns `None` for unknown or rejected paths.
 ///
 /// ```ignore
-/// assert!(cpe_image_viewer::asset("image-viewer.js").is_some());
-/// assert!(cpe_image_viewer::asset("vendor/openseadragon.min.js").is_some());
-/// assert!(cpe_image_viewer::asset("../Cargo.toml").is_none());
-/// assert!(cpe_image_viewer::asset("nope.js").is_none());
+/// assert!(shared_image_viewer::asset("image-viewer.js").is_some());
+/// assert!(shared_image_viewer::asset("vendor/openseadragon.min.js").is_some());
+/// assert!(shared_image_viewer::asset("../Cargo.toml").is_none());
+/// assert!(shared_image_viewer::asset("nope.js").is_none());
 /// ```
 pub fn asset(path: &str) -> Option<Asset> {
     let unsafe_segment = path.split('/').any(|seg| seg.is_empty() || seg == "." || seg == "..");

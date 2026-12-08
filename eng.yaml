@@ -60,9 +60,6 @@ overrides:
     reviewers: [eng:review:accessibility-reviewer, eng:review:ivan-reviewer, eng:review:security-reviewer]
   - when: "areas/access/cpe/**"
     conventions: [areas/access/cpe/CLAUDE.md]
-  # CPE's image viewer renders HTML and its JS builds its own controls, outside a `web/` crate.
-  - when: "areas/access/cpe/image-viewer/**"
-    reviewers: [eng:review:accessibility-reviewer, eng:review:ivan-reviewer]
   # CPE's component library renders HTML outside a `web/` crate. Its stylesheets, in
   # `components/style/`, are not matched by the browser check of `areas/*/*/style/*.css` below.
   - when: "areas/access/cpe/components/**"
@@ -92,6 +89,10 @@ overrides:
     reviewers: [eng:review:ivan-reviewer]
   - when: "areas/*/server/src/**"
     reviewers: [eng:review:ivan-reviewer]
+  # The image viewer CPE and DaTEI share renders HTML and its JS builds its own controls, outside a
+  # `web/` crate.
+  - when: "shared/image-viewer/**"
+    reviewers: [eng:review:accessibility-reviewer, eng:review:ivan-reviewer]
   - when: "shared/telemetry/**"
     reviewers: [eng:review:observability-reviewer]
   - when: "shared/rate-limit/**"

@@ -9,8 +9,8 @@ rust_library(
     deps = [
         "//areas/access/cpe/components:cpe_components",
         "//areas/access/cpe/core:cpe_core",
-        "//areas/access/cpe/image-viewer:cpe_image_viewer",
         "//areas/access/cpe/store:cpe_store",
+        "//shared/image-viewer:shared_image_viewer",
         "@crates//:maud",
         "@crates//:thiserror",
     ],

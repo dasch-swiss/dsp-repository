@@ -1,26 +1,27 @@
-# cpe-image-viewer
+# shared-image-viewer
 
-An IIIF deep-zoom image viewer for CPE, packaged as an `<image-viewer>` **web
+An IIIF deep-zoom image viewer, packaged as an `<image-viewer>` **web
 component** with a thin [Maud](https://maud.lambda.xyz/) helper. The engine is a
 vendored [OpenSeadragon](https://openseadragon.github.io/), running in a shadow
 root.
 
-## An interim, cut-down copy
+## Consumers and origin
 
-This crate is a cut-down copy of `shared/dasch-image-viewer` in
-`dasch-swiss/dsp-incubator`, taken at commit
-`4b1cb8201648157abb502a9b0f3bf1c1e25745c2`. It exists so that CPE's component
-library can render a viewer from this repository. The incubator keeps developing
-its viewer and chooses the final engine there; the result then replaces this
-crate. The decision is recorded in
-[`docs/adr/0007-cpe-joins-the-access-area-as-its-second-capability.md`](../../../../docs/adr/0007-cpe-joins-the-access-area-as-its-second-capability.md).
+CPE and DaTEI consume it: `cpe-components`, `cpe-web` and `cpe-server` render
+and serve it, `datei-server` serves its files, and `datei-web` is granted it to render it.
+Its Bazel `visibility` lists exactly these packages. The crate depends on
+`maud` alone and on no crate of either capability; a host passes it what it
+needs (the asset prefix, the tile sources) as parameters. The decision is
+recorded in
+[`docs/adr/0007-cpe-joins-the-access-area-as-its-second-capability.md`](../../docs/adr/0007-cpe-joins-the-access-area-as-its-second-capability.md).
 
-Until then:
-
-- **A fix lands here first** and is applied by hand to the incubator's crate.
-  The two copies are not kept in step by any tool.
-- **CPE is the only consumer.** The crate depends on `maud` alone and on no
-  other crate of the capability.
+The crate derives from `shared/dasch-image-viewer` in
+`dasch-swiss/dsp-incubator` at commit
+`4b1cb8201648157abb502a9b0f3bf1c1e25745c2`, reduced to the one engine (see
+[What was removed](#what-was-removed)). Which engine is final is open: the
+incubator keeps developing its viewer there. A fix lands here first and is
+applied by hand to the incubator's crate; the two copies are not kept in step by
+any tool.
 
 ### What was removed
 
@@ -88,7 +89,7 @@ decisions, and only the shadow root costs the workarounds in
 use axum::{extract::Path, http::{header, StatusCode}, response::{IntoResponse, Response}, routing::get};
 
 async fn serve_viewer_asset(Path(path): Path<String>) -> Response {
-    match cpe_image_viewer::asset(&path) {
+    match shared_image_viewer::asset(&path) {
         Some(a) => (
             [
                 (header::CONTENT_TYPE, a.content_type),
@@ -100,7 +101,7 @@ async fn serve_viewer_asset(Path(path): Path<String>) -> Response {
     }
 }
 
-// cpe_image_viewer::ASSET_PREFIX is "/_static/image-viewer"
+// shared_image_viewer::ASSET_PREFIX is "/_static/image-viewer"
 let app = app.route("/_static/image-viewer/{*path}", get(serve_viewer_asset));
 ```
 
@@ -122,7 +123,7 @@ included.
 html! {
     head {
         // … your other head tags …
-        (cpe_image_viewer::head_tag(cpe_image_viewer::ASSET_PREFIX))
+        (shared_image_viewer::head_tag(shared_image_viewer::ASSET_PREFIX))
     }
 }
 ```
@@ -130,7 +131,7 @@ html! {
 **4. Render a viewer** wherever you need one:
 
 ```rust
-use cpe_image_viewer::{Viewer, Auth};
+use shared_image_viewer::{Viewer, Auth};
 use maud::html;
 
 Viewer::new("page-viewer", vec![info_json_url])
@@ -404,7 +405,7 @@ The version is pinned in one place: `OSD_VERSION` in
 `OSD_VERSION` and run the script:
 
 ```bash
-areas/access/cpe/image-viewer/scripts/vendor-osd.sh
+shared/image-viewer/scripts/vendor-osd.sh
 ```
 
 It downloads the JS and the sprites from the official npm package (through
@@ -418,7 +419,7 @@ new version, and commit.
 JavaScript under a module's `public/vendor/`. To check:
 
 ```bash
-cd areas/access/cpe/image-viewer/assets/vendor
+cd shared/image-viewer/assets/vendor
 grep -E '^[0-9a-f]{64}  ' VENDOR.lock | shasum -a 256 -c -
 ```
 
@@ -433,8 +434,8 @@ tag (`BSD-3-Clause`).
 ## Testing
 
 ```bash
-bazel test //areas/access/cpe/image-viewer/...   # this crate's tests
-just test                                         # every test; Bazel runs no doc test
+bazel test //shared/image-viewer/...   # this crate's tests
+just test                              # every test; Bazel runs no doc test
 ```
 
 The tests pin the Rust contract (attribute rendering, safe URL encoding, asset

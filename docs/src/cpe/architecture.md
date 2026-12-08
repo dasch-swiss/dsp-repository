@@ -10,7 +10,8 @@ CPE's vocabulary is `areas/access/cpe/CONTEXT.md`.
 
 ## Crate Structure
 
-The eight crates are in `areas/access/cpe/`, one directory each.
+The seven crates are in `areas/access/cpe/`, one directory each; the image viewer they render is
+`shared-image-viewer`, in `shared/image-viewer/`, which DaTEI uses too.
 
 ```
  cpe-ports          cpe-core
@@ -18,7 +19,7 @@ The eight crates are in `areas/access/cpe/`, one directory each.
      │                  │
      │       ┌──────────┼──────────────┬─────────────────┐
      │       │          │              │                 │
-     ├── cpe-store-build│          cpe-store       cpe-components ── cpe-image-viewer
+     ├── cpe-store-build│          cpe-store       cpe-components ── shared-image-viewer
      │   the remodel:   │          in-memory       Maud components,     <image-viewer>,
      │   snapshot →     │          SQLite store    seven stylesheets     OpenSeadragon
      │   SQL text       │          and queries          │
@@ -46,8 +47,8 @@ The eight crates are in `areas/access/cpe/`, one directory each.
 - **cpe-components** (`components/`): the components a page is assembled from, as Maud functions, the
   interface's message catalogue (`chrome::ChromeMsg`), the per-project components behind `PROJECT_RENDERERS`,
   and the seven stylesheets in `components/style/`.
-- **cpe-image-viewer** (`image-viewer/`): the `<image-viewer>` web component on a vendored OpenSeadragon, with
-  its `Viewer` builder.
+- **shared-image-viewer** (`shared/image-viewer/`, outside the capability): the `<image-viewer>` web component on a
+  vendored OpenSeadragon, with its `Viewer` builder; CPE and DaTEI share it.
 - **cpe-web** (`web/`): the page assembly. `project::Project` is a loaded project (`Project::load` opens the store
   and validates the configuration against it); `page` renders a page, the compound viewer's fragment, the
   overview and the not-found pages. It holds no routes.

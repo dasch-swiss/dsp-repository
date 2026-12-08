@@ -42,7 +42,7 @@ pub enum Indexing {
 /// `<link>`, the 7 CSS `<link>`s in load order:
 /// `tokens.css` → `shell.css` → `editorial.css` → `record.css` → `grid.css`
 /// → `media.css` → `incunabula.css`, the deferred `cpe.js` then DataStar's
-/// module, and `cpe_image_viewer::head_tag`
+/// module, and `shared_image_viewer::head_tag`
 /// — the `<image-viewer>` custom-element registration, emitted globally on
 /// every page.
 ///
@@ -113,7 +113,7 @@ pub fn document_head(
             // contract stays in this one function — the module itself is
             // tiny and the heavy OpenSeadragon bundle stays lazy-loaded by
             // the element only on pages that actually contain one.
-            (cpe_image_viewer::head_tag(&statics.file("image-viewer")))
+            (shared_image_viewer::head_tag(&statics.file("image-viewer")))
             @if view_transitions {
                 style { (VIEW_TRANSITION_STYLE) }
             }

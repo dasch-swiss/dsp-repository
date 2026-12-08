@@ -20,7 +20,9 @@
 #    since a store may sit on NFS (areas/deposit/ADR-0005); a client crate no
 #    web framework, Maud or database crate; the shell no web framework. Other
 #    roles, the composition root areas/<area>/server among them, are not
-#    restricted.
+#    restricted. A shared crate that keeps a role's bans is listed in
+#    SHARED_ROLES: shared/<role>/BUILD.bazel is checked as that role, and its
+#    absence fails, so a rename cannot drop the bans unnoticed.
 #
 # 2. No public first-party target: no `//visibility:public` in any BUILD.bazel
 #    under areas/, shared/, modules/ or dsp-cli/. Widening a target to public
@@ -31,6 +33,7 @@
 
 CHECKED_AREAS="deposit access"
 PUBLIC_CHECKED_DIRS="areas shared modules dsp-cli"
+SHARED_ROLES="image-viewer"
 # Glob patterns, matched against a crate name.
 WEB_FRAMEWORK="axum axum-* hyper hyper-* tower tower-* tower_governor"
 DATABASE="rusqlite deadpool-sqlite libsqlite3-sys sqlx"
@@ -98,6 +101,19 @@ main() {
           || problems="${problems}$file uses $name (third-party), a crate its role may not use"$'\n'
       done < <(crates_of "$file")
     done
+  done
+
+  for role in $SHARED_ROLES; do
+    file="shared/$role/BUILD.bazel"
+    if [ ! -f "$file" ]; then
+      problems="${problems}$file is missing: SHARED_ROLES names it"$'\n'
+      continue
+    fi
+    while IFS= read -r name; do
+      [ -n "$name" ] || continue
+      third_party_allowed "$role" "$name" no \
+        || problems="${problems}$file uses $name (third-party), a crate its role may not use"$'\n'
+    done < <(crates_of "$file")
   done
 
   for dir in $PUBLIC_CHECKED_DIRS; do

@@ -20,8 +20,8 @@ rust_library(
     ],
     deps = [
         "//areas/access/cpe/core:cpe_core",
-        "//areas/access/cpe/image-viewer:cpe_image_viewer",
         "//shared/datastar:shared_datastar",
+        "//shared/image-viewer:shared_image_viewer",
         "@crates//:maud",
         "@crates//:pulldown-cmark",
         "@crates//:tracing",

@@ -17,15 +17,14 @@ editions under `/datei` (ADR-0009);
 `deposit-server` (`areas/deposit/server`) serves the authenticated **metadata editor** and
 **identity** (`areas/deposit/ADR-0004`). The capabilities share `shared-metadata` (the research-metadata contract), `shared-names` (the shortcode and file-name rules), `shared-stand-in` (the stand-in layout and the Ready token, reading side), `shared-rate-limit` (the rate
 limiters' client-IP key), `shared-telemetry` (the
-browser-beacon collector), `shared-datastar` (typed Datastar actions) and `mosaic-tiles` (the design system), and nothing else. The
+browser-beacon collector), `shared-datastar` (typed Datastar actions), `shared-image-viewer` (the IIIF deep-zoom viewer CPE and DaTEI render) and `mosaic-tiles` (the design system), and nothing else. The
 dependency arrow is one-way: `services → shared, mosaic`, and a service never imports
 another service. The shared root has moved to `shared/` at the repository root, the
 metadata editor to `areas/deposit/editor/` with its area's composition root `deposit-server` at `areas/deposit/server/`, and DPE to `areas/access/dpe/` (ADR-0002); Mosaic
 still lives under `modules/`; `areas/access/sync` exists at its minimum, the crate `sync-store` and
 the committed 0803 fixture it serves; `areas/access/media` exists at its minimum, the crate `media-store` and the
 stand-in directory of deposited files it serves; `areas/access/cpe` holds its `CONTEXT.md`, the port crate
-`cpe-ports`, the domain crate `cpe-core`, the component library `cpe-components`, the interim image viewer
-`cpe-image-viewer`, the read-side store `cpe-store`, the store builder `cpe-store-build`, the page assembly `cpe-web`, the host crate `cpe-server`, Incunabula's project folder and CPE's shared static files, and `access-server` mounts it under its base; `areas/access/datei`
+`cpe-ports`, the domain crate `cpe-core`, the component library `cpe-components`, the read-side store `cpe-store`, the store builder `cpe-store-build`, the page assembly `cpe-web`, the host crate `cpe-server`, Incunabula's project folder and CPE's shared static files, and `access-server` mounts it under its base; `areas/access/datei`
 holds DaTEI's six crates (`datei-ports`, `datei-core`, `datei-store`, `datei-store-build`, `datei-web`,
 `datei-server`), which `access-server` mounts at `DATEI_BASE`; the three planned components
 hold only a `CONTEXT.md` at their target path. ADR-0002 places Mosaic at `mosaic/` at the root,
@@ -1135,7 +1134,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `.github/scripts/check-datastar-attributes.sh` (the attribute-name grammar, no raw actions)
 - **Depends on:** nothing; dev: maud
 - **Used by:** areas/access/dpe (`dpe-web`), areas/deposit/editor (`editor-web`),
-  areas/access/cpe (`cpe-components`), areas/access/datei (`datei-web`)
+  areas/access/cpe (`cpe-components`), areas/access/datei (`datei-server`, `datei-web`)
 - **Boundary rules:**
   - Depends on no service crate; holds no path into one (**structure** + **static-analysis**,
     as for `shared-metadata`).
@@ -1149,6 +1148,43 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     test).
 - **Durable state:** none.
 - **Fingerprint:** `0d9eb9bb5f43`
+
+### shared/image-viewer
+
+- **Paths:** `:(glob)shared/image-viewer/**`
+- **Purpose:** `shared-image-viewer` — the `<image-viewer>` web component, an IIIF deep-zoom viewer on a
+  vendored OpenSeadragon running in a shadow root, with a thin Maud builder. The Rust side renders attributes
+  and serves bytes; every behaviour is in the bundled `assets/image-viewer.js`. Derived from `dsp-incubator
+  shared/dasch-image-viewer`, reduced to the one engine; which engine is final is open (ADR-0007).
+- **Key entities:** `Viewer`, `Auth`, `Asset`, `asset`, `head_tag`, `ASSET_PREFIX`, `ImageViewer` (the JS
+  element class)
+- **Public interface:** `Viewer::new(id, tile_sources)` with `auth`, `navigator`, `sequence`, `adjust`,
+  `label`, `fallback`, `chrome` and `page`, rendered through `maud::Render`; `asset(path) -> Option<Asset>`,
+  traversal-proof (an empty, `.` or `..` segment is refused), over an enumerated `include_bytes!` table;
+  `head_tag(prefix)`, the module tag at the prefix the host serves the files under. The element's
+  attributes, events and JS methods are its README's contract.
+- **Local-context kit:** `shared/image-viewer/README.md`, `shared/image-viewer/src/lib.rs`,
+  `shared/image-viewer/assets/image-viewer.js`, `shared/README.md`,
+  `docs/adr/0007-cpe-joins-the-access-area-as-its-second-capability.md`,
+  `.github/scripts/check-capability-deps.sh` (the `image-viewer` role and `SHARED_ROLES`)
+- **Depends on:** maud
+- **Used by:** areas/access/cpe (`cpe-components`, `cpe-web`, `cpe-server`, which serves the files under
+  `_static/image-viewer/`), areas/access/datei (`datei-server`, which serves the files under
+  `{base}/_static/image-viewer/`; `datei-web` is granted it)
+- **Boundary rules:**
+  - Depends on no crate of this repository (**structure**: no first-party target grants it), and on no
+    web framework or database crate (**static-analysis**: `check-capability-deps.sh`, the `image-viewer`
+    role applied to `shared/image-viewer` by name, a missing package failing); that it depends on `maud`
+    alone is **review**.
+  - Holds no route and no host's URL: each host serves `asset` with `nosniff` under its own prefix and
+    passes that prefix to `head_tag` (**review**; the hosts' tests pin the served files).
+  - Every file under `assets/` has a row in `ASSETS` (**static-analysis**: the crate's tests); the vendored
+    OpenSeadragon files are checked against `assets/vendor/VENDOR.lock` by hand, not by
+    `just verify-checksums` (**review**).
+  - Its markup with none of the optional builders set is what CPE renders, so a change to it is a change to
+    CPE (**static-analysis**: the crate's render tests and CPE's snapshots).
+- **Durable state:** none.
+- **Fingerprint:** `e48839b8fbbc`
 
 ### dsp-cli
 
@@ -1313,7 +1349,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 
 - **Paths:** `:(glob)areas/access/cpe/**` — today `ports/` (crate `cpe-ports`), `core/` (crate
   `cpe-core`), `components/` (crate `cpe-components`, with its stylesheets in `components/style/`),
-  `image-viewer/` (crate `cpe-image-viewer`), `store/` (crate `cpe-store`, with its schema in
+  `store/` (crate `cpe-store`, with its schema in
   `store/schema.sql`), `store-build/` (crate `cpe-store-build`), `web/` (crate `cpe-web`), `server/` (crate `cpe-server`), `projects/` (one folder per project,
   `projects/incunabula/` so far), `public/` (CPE's shared static files and its own `cpe.js`, with the vendored `datastar.js` in
   `public/vendor/`), `web-e2e-tests/` (the Playwright suite on Incunabula,
@@ -1325,11 +1361,10 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   store keeps them per row and CPE filters every request on them, as the anonymous consumer until an
   authorisation mechanism exists (ADR-0012, ADR-0013; not yet in code). Incunabula's are in `media`'s stand-in directory,
   `areas/access/media/data/0803/`. `ports/`, the domain crate `core/`, the component library
-  `components/`, the image viewer `image-viewer/`, the read-side store `store/`, its builder `store-build/`, the page assembly `web/`
+  `components/`, the read-side store `store/`, its builder `store-build/`, the page assembly `web/`
   and the host crate `server/` are here, and areas/access/server mounts the host crate's router
-  under `CPE_BASE`. CPE's crates are changed here and vendored back by the incubator (ADR-0007). `cpe-image-viewer` is the `<image-viewer>` web component on a vendored
-  OpenSeadragon with its Maud builder: an interim, cut-down copy of `dsp-incubator
-  shared/dasch-image-viewer` that the incubator's final viewer replaces. `cpe-components` renders what `cpe-core`'s IR describes, as
+  under `CPE_BASE`. CPE's crates are changed here and vendored back by the incubator (ADR-0007). Its image viewer is
+  shared/image-viewer (`shared-image-viewer`), which `cpe-components`, `cpe-web` and `cpe-server` use. `cpe-components` renders what `cpe-core`'s IR describes, as
   Maud functions; its seven stylesheets are plain files that the crate neither embeds nor serves: `cpe-server` does. `cpe-store` is the derived read model (ADR-0008):
   one in-memory SQLite database per project, opened from SQL text over `schema.sql`, and the query layer
   over it. `cpe-store-build` is the remodelling (ADR-0007): a pure library that turns a project snapshot and
@@ -1368,8 +1403,6 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   CPE's presentation types (`ir::Resource`, `ir::Property`, which are not `cpe_ports::Resource`) and
   the diagnostics a broken one produces (`Diagnostic`, `DiagnosticKind`, `ValidationReport`), and the URLs
   CPE writes (`url::Base`, `url::ProjectUrls`, `url::StaticDir`). In
-  `cpe-image-viewer`: `Viewer` (the builder that renders the element), `Auth`, `asset` (an embedded
-  file by request path, traversal-proof), `head_tag`, `ASSET_PREFIX`. In
   `cpe-components`: the component modules under `component` (`editorial`, `narrative`, `markdown`,
   `resource_list`, `facet_panel`, `search_bar`, `resource_detail`, `media`, `compound_viewer`, `annotation`,
   `data_links`, `breadcrumb`, `values`, `links`, with `context::RenderContext` as what a renderer is given),
@@ -1410,7 +1443,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Local-context kit:** `areas/access/cpe/CLAUDE.md` (the agent runbook), `areas/access/cpe/CONTEXT.md`,
   `docs/src/cpe/architecture.md`, `docs/src/cpe/component-library.md`, `areas/access/cpe/ports/src/lib.rs`,
   `areas/access/cpe/core/src/lib.rs`, `areas/access/cpe/components/src/lib.rs`,
-  `areas/access/cpe/image-viewer/src/lib.rs`, `areas/access/cpe/store/src/lib.rs`,
+  `shared/image-viewer/src/lib.rs`, `areas/access/cpe/store/src/lib.rs`,
   `areas/access/cpe/server/src/lib.rs`, `areas/access/cpe/server/src/activation.rs`,
   `areas/access/cpe/ports/src/snapshot.rs`, `docs/adr/0007-cpe-joins-the-access-area-as-its-second-capability.md`,
   `docs/adr/0008-a-reading-capability-may-keep-a-derived-read-model.md`,
@@ -1422,15 +1455,15 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `docs/src/mosaic/component-api-conventions.md`, `docs/adr/0003-one-modulith-per-area.md`
 - **Depends on:** `cpe-ports` depends on `std` and `shared-names` alone. `cpe-core` depends on `kdl`,
   `pulldown-cmark`, `percent-encoding` and `thiserror`, and on no CPE crate, `cpe-ports`
-  included. `cpe-image-viewer` depends on `maud` alone and on no CPE crate. `cpe-components` depends on
-  `cpe-core`, `cpe-image-viewer` and `shared-datastar`, and on `maud`, `pulldown-cmark` and `tracing`. `cpe-store` depends on
+  included. `cpe-components` depends on
+  `cpe-core`, `shared-datastar` and `shared-image-viewer`, and on `maud`, `pulldown-cmark` and `tracing`. `cpe-store` depends on
   `cpe-core`, and on `rusqlite`, `thiserror` and `tracing`. `cpe-store-build` depends on `cpe-core` and
   `cpe-ports`, and on `serde_json`, `thiserror` and `unicode-normalization`; it does not depend on `cpe-store`
   and reads `store/schema.sql` with `include_str!`; its tests alone depend on `sync-store` and `rusqlite`.
-  `cpe-web` depends on `cpe-core`, `cpe-store`, `cpe-components` and `cpe-image-viewer`, and on `maud`
+  `cpe-web` depends on `cpe-core`, `cpe-store`, `cpe-components` and `shared-image-viewer`, and on `maud`
   and `thiserror`; its tests read `components/style/` and `public/vendor/datastar.js` with
   `include_str!`. `cpe-server` depends on `cpe-core`, `cpe-ports`, `cpe-store-build`, `cpe-web`, `cpe-components`
-  and `cpe-image-viewer` (on `cpe-store` through `cpe-web` only; **structure**: `cpe_store` grants `cpe-web`
+  and `shared-image-viewer` (on `cpe-store` through `cpe-web` only; **structure**: `cpe_store` grants `cpe-web`
   alone), and on `axum`, `tower`, `datastar`, `figment`,
   `maud`, `serde`, `futures-util`, `percent-encoding`, `thiserror` and `tracing`; it reads `components/style/` and
   `public/` with `include_bytes!`; its tests alone depend on `sync_store_for_tests`, `media_store_for_tests` (the
@@ -1448,7 +1481,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   in `shared/`; a shape never does
 - **Used by:** areas/access/sync (`sync-store`, the provider, depending on `cpe-ports` to
   implement `ArchiveProjection` as `LiveArchiveProjection`); areas/access/media (`media-store`, the provider,
-  depending on `cpe-ports` to implement `DepositedFiles` as `LiveDepositedFiles`); `cpe-components` is the consumer of `cpe-core` and of `cpe-image-viewer`, and `cpe-web` and `cpe-server` are its consumers; `cpe-store` is a consumer of `cpe-core`, and `cpe-web` is its consumer; `cpe-web` is a consumer of `cpe-core`, `cpe-store`, `cpe-components` and `cpe-image-viewer`, and `cpe-server` is its consumer; `cpe-store-build` is a consumer of `cpe-core` and `cpe-ports`, and `cpe-server` is its consumer; areas/access/server (`cpe-server`, mounted beside DPE, and `cpe-ports` for the traits of the adapters it constructs from `sync-store` and `media-store`; **structure**: only `cpe_server` and `cpe_ports` grant `//areas/access/server`, so `core`, `web`, `api-*` and `cpe-store` stay out of reach)
+  depending on `cpe-ports` to implement `DepositedFiles` as `LiveDepositedFiles`); `cpe-components` is the consumer of `cpe-core`, and `cpe-web` and `cpe-server` are its consumers; `cpe-store` is a consumer of `cpe-core`, and `cpe-web` is its consumer; `cpe-web` is a consumer of `cpe-core`, `cpe-store` and `cpe-components`, and `cpe-server` is its consumer; `cpe-store-build` is a consumer of `cpe-core` and `cpe-ports`, and `cpe-server` is its consumer; areas/access/server (`cpe-server`, mounted beside DPE, and `cpe-ports` for the traits of the adapters it constructs from `sync-store` and `media-store`; **structure**: only `cpe_server` and `cpe_ports` grant `//areas/access/server`, so `core`, `web`, `api-*` and `cpe-store` stay out of reach)
 - **Boundary rules:** a capability of the Access Area's modulith (ADR-0003) — its own tables,
   ports as described under Depends on, no shared shape; and the platform-wide style commitment
   in `## Conventions`, a hypermedia server serving the browser directly, no BFF, no SPA.
@@ -1459,13 +1492,12 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `areas/access/server`, `sync/store` and `media/store`) and `cpe-server` (granted to `areas/access/server`) are
   reachable; no `modules/mosaic/` target grants a CPE package; no CPE library grants `cpe-core`, so it stays a
   leaf; `cpe-store` is granted to `cpe-web` alone, `cpe-store-build` and `cpe-web` to `cpe-server` alone,
-  `cpe-ports` inside CPE to `cpe-server` and `cpe-store-build`, `cpe-image-viewer` to `cpe-components`,
-  `cpe-server` and `cpe-web`. A new CPE crate is private until a consumer is added to its `visibility`, and a
+  `cpe-ports` inside CPE to `cpe-server` and `cpe-store-build`. A new CPE crate is private until a consumer is added to its `visibility`, and a
   store that comes to answer a CPE port adds its package to `cpe_ports`' list. `sync-store` and `media-store`
   reach CPE only as `testonly` variants (ADR-0008, ADR-0012). Files cross the seam the same way, by
   `exports_files` and `filegroup` grants. The third-party rules every capability shares are **static-analysis**
   (`check-capability-deps.sh`, by role, read from `BUILD.bazel`; ADR-0003, ADR-0007): `cpe-core` names no web
-  framework, Maud or database crate, `cpe-components` and `cpe-image-viewer` no web framework or database crate,
+  framework, Maud or database crate, `cpe-components` no web framework or database crate,
   and `cpe-web`, which holds no routes, no web framework. **Review**: `cpe-store`'s own dependency list (no
   `maud`, no `axum`).
   `cpe-store`'s `ProjectStore` owns a project's connection in a `Mutex`, and no `pub` item hands out the
@@ -1519,13 +1551,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `X-Forwarded-Proto` under the rule the configured origin is held to (**static-analysis**: its tests). `cpe-core` is
   framework-free: that its `BUILD.bazel` names no web framework, Maud or database crate is **static-analysis**
   (`check-capability-deps.sh`, the `core` role), and the incubator's `just cpe crate-deps-check` checks it at
-  each pin move. That `cpe-image-viewer` depends on no crate of this repository but `shared-*` is **structure**
-  (no first-party target grants it), on no web framework or database crate **static-analysis** (the same
-  script, its `image-viewer` role); that it
-  depends on `maud` alone is **review**. Its vendored OpenSeadragon files
-  are checked against `areas/access/cpe/image-viewer/assets/vendor/VENDOR.lock` by hand, not by
-  `just verify-checksums` (**review**); a file under its `assets/` without a row in its `ASSETS`
-  table fails the crate's tests (**static-analysis**).
+  each pin move.
   The markup `cpe-components` renders is pinned by its snapshot tests (**static-analysis**); that a
   stylesheet in `components/style/` still matches that markup is **review**, with no browser check here.
   A third `.record` variant (`record--reader`, `record--viewer`, `record--document`) joins every
@@ -1562,8 +1588,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   committed code and documents (`SHORTCODE`, `assets/` and the four documents about its data), **single writer**
   the project's developers (**review**); the process reads it at activation and never writes it. Its
   configuration, narrative and curation are `media`'s (areas/access/media). `cpe-ports`, `cpe-core`,
-  `cpe-components`, `cpe-image-viewer` and `cpe-store-build` hold none; `cpe-web`'s `Project` holds a project's store in memory, and `cpe-server` keeps the loaded projects until the next activation replaces them.
-- **Fingerprint:** `6da188037752`
+  `cpe-components` and `cpe-store-build` hold none; `cpe-web`'s `Project` holds a project's store in memory, and `cpe-server` keeps the loaded projects until the next activation replaces them.
+- **Fingerprint:** `ee9405bd667a`
 
 ### areas/access/datei
 
@@ -1579,8 +1605,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   port serves, the project's `datei.toml` Configuration among them. It stores no rights and filters on none, a
   deviation from ADR-0008, ADR-0012 and ADR-0013 that ADR-0009 records. Its projects: eHKKA (083C) and
   MSSL (086A). Mounted by `access-server` at `DATEI_BASE` (`/datei`): a project's pages under
-  `/datei/<shortcode>`, its Theme at `/datei/<shortcode>/theme.css` and `logo.svg`, static files and fonts
-  under `/datei/_static/`, no overview at `/datei/`; it keeps its own CSS.
+  `/datei/<shortcode>`, its Theme at `/datei/<shortcode>/theme.css` and `logo.svg`, static files, fonts and the
+  image viewer's files under `/datei/_static/`, no overview at `/datei/`; it keeps its own CSS.
 - **Key entities:** `DateiFiles`, `FileSource`, `ProjectNames`, `PortError`, `LogicalPath`, `Shortcode`
   (`datei-ports`); `contract::check`, `contract::check_names`, `FakeDateiFiles` (`datei-ports-fake`);
   `rebuild`, `rebuild_with`, `RebuildError` (`datei-store-build`); `ReadModel`, `IrDb` (`datei-store`);
@@ -1601,7 +1627,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `areas/access/datei/server/src/lib.rs`, `areas/access/datei/server/src/activation.rs`,
   `areas/access/datei/server/src/serve.rs`, `areas/access/datei/store-build/src/rebuild.rs`
 - **Depends on:** shared/names (`datei-ports`: the shortcode and file-name rules), shared/datastar
-  (`datei-web`); areas/access/cpe for data only (`datei-server` embeds `//areas/access/cpe:datastar_js`, the one
+  (`datei-web`), shared/image-viewer (`datei-server`: it serves the viewer's files under `_static/image-viewer/`;
+  `datei-web` is granted it); areas/access/cpe for data only (`datei-server` embeds `//areas/access/cpe:datastar_js`, the one
   vendored Datastar script); never DPE's, `sync`'s or `media`'s crates, never Chischtli. Third-party: axum,
   tokio, maud, rusqlite and deadpool-sqlite, quick-xml, roxmltree, toml / toml_edit, lightningcss,
   parcel_selectors, cel, fst and levenshtein_automata, icu_collator, regex, sha2, serde / serde_json,
@@ -1854,17 +1881,17 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   *Enforcement:* **structure** for the crate edges inside the Deposit and Access Areas: each
   first-party target is private and lists its consumers in `visibility`, so a capability's crates
   reach only their own capability and `shared-*`, a `store` crate also another capability's `ports`,
-  a `web` or `server` crate also the shell and `mosaic-tiles`, a `ports` or `image-viewer` crate
+  a `web` or `server` crate also the shell and `mosaic-tiles`, a `ports` crate
   `shared-*` alone, an `api-*` crate its capability's `core` and `shared-*` alone. A `ports` crate is
   visible to its named consumers and providers, not area-wide; `sync-store` and `media-store` grant
   only the composition root, and other capabilities' tests see their `testonly` variants (ADR-0008).
   **static-analysis** for the third-party bans per role (`check-capability-deps.sh`, `just check`,
   reading each role's `BUILD.bazel`: a `ports` crate on none, a `core` crate on no web framework,
   Maud or database crate, a `components` or `image-viewer` crate on no web framework or database
-  crate, a `web` crate beside a `server` crate and the shell on no web framework), since `@crates`
+  crate (`shared/image-viewer` checked by name), a `web` crate beside a `server` crate and the shell on no web framework), since `@crates`
   targets are public. **review** for the rest.
 - **Shared code lives under `shared/` as `shared-{role}`** the moment a second
-  service depends on it; the directory is what CI path filters, `bacon.toml` watch lists and
+  area, or a second capability of an area, depends on it (ADR-0002); the directory is what CI path filters, `bacon.toml` watch lists and
   directory-scoped `CLAUDE.md` files key on. One crate is there ahead of its second consumer:
   `shared-fair`, because ADR-0005 names the consumers to come. *Enforcement:* **review** (the
   rule), **static-analysis** (the path grep).

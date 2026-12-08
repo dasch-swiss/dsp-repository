@@ -5,7 +5,7 @@
 //! [`Cpe::activate`] to load once. [`validate`] loads every project once and
 //! serves none, for a host's strict check.
 //! Nothing here may name a type of `cpe-core`, `cpe-store`, `cpe-store-build`,
-//! `cpe-web`, `cpe-components` or `cpe-image-viewer` in a `pub` signature:
+//! `cpe-web` or `cpe-components` in a `pub` signature:
 //! that boundary is what lets a host depend on this crate and `cpe-ports`
 //! alone. `tests::no_pub_item_names_another_cpe_crate` holds it, and relies on
 //! this file and `config.rs` importing no CPE crate with `use`. It has one
@@ -988,14 +988,7 @@ mod tests {
 
     /// The names of the other CPE crates. `cpe_ports` is not among them: its
     /// types are the one thing of CPE a host may see beside this crate's own.
-    const OTHER_CPE_CRATES: &[&str] = &[
-        "cpe_core",
-        "cpe_store",
-        "cpe_store_build",
-        "cpe_web",
-        "cpe_components",
-        "cpe_image_viewer",
-    ];
+    const OTHER_CPE_CRATES: &[&str] = &["cpe_core", "cpe_store", "cpe_store_build", "cpe_web", "cpe_components"];
 
     /// The one parameter a `pub` signature may name another CPE crate in, and the signatures that
     /// may hold it (see the crate doc).

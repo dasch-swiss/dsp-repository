@@ -25,15 +25,16 @@ contexts, and what they share or what serves them.
 - `areas/access/` — the consumer side, OAIS Access: the services that produce dissemination packages for
   consumers. Today DPE, the Discovery and Presentation Environment, `sync`, `media` and CPE, the Configurable
   Presentation Environment; the further read-side capabilities are listed in ADR-0003.
-- `shared/` — `shared-{role}` crates used by more than one area, or decided to be: the record that creates a
-  shared crate with one consuming area names the second. Today `shared-metadata` (the research-metadata
-  contract), `shared-telemetry` (the browser-beacon collector), `shared-rate-limit` (the client-IP key
+- `shared/` — `shared-{role}` crates used by more than one area or by more than one capability of an area,
+  or decided to be: the record that creates a shared crate with one consumer names the second. Today
+  `shared-metadata` (the research-metadata contract), `shared-telemetry` (the browser-beacon collector), `shared-rate-limit` (the client-IP key
   every per-IP rate limit buckets on), `shared-fair` (the FAIR exposure engine, whose Deposit-Area
   consumer ADR-0005 names), `shared-datastar` (typed Datastar actions), `shared-names` (the name rules
   `is_shortcode` and `is_file_name`, by which the VRE bridge writes and `sync`, `media` and CPE read; they
-  outlive the stand-ins) and `shared-stand-in` (the stand-in directory below: its layout and the Ready token's
+  outlive the stand-ins), `shared-stand-in` (the stand-in directory below: its layout and the Ready token's
   types, which the VRE bridge and the readers both depend on, while only the write and replace code lives in
-  `vre-bridge-*`; it ends with the stand-ins).
+  `vre-bridge-*`; it ends with the stand-ins) and `shared-image-viewer` (the IIIF image viewer CPE and DaTEI
+  share, ADR-0007).
 - `mosaic/` — the design system, a component library plus its playground, used by the hypermedia servers of
   both areas (CPE keeps its own component library, ADR-0007).
 - `vitrinli/` — the media engine (IIIF Image API rendering, range-served downloads, derivation of Service

@@ -8,7 +8,7 @@ the settings of both are in the table below.
 
 ## Docker Image
 
-- **Base**: `gcr.io/distroless/static-debian12:nonroot`
+- **Base**: distroless `static`, `nonroot` tag, pinned by digest in `MODULE.bazel` (see [Images](../bazel.md#images))
 - **User**: uid **65532** — distroless `NONROOT`. Not 65534, which is `nobody`; verified in [`common/variables.bzl`](https://github.com/GoogleContainerTools/distroless/blob/main/common/variables.bzl).
 - **Shell**: None (distroless — no SSH possible)
 - **Binary**: Static musl-linked `access-server` (CLI with subcommands).

@@ -916,6 +916,14 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
     .chrome .edition > .datei-grid { min-height: 0; }
     .chrome .panel-drawer-finder { scroll-padding-top: var(--finder-results-head); }
 }
+/* The panel's fast filter: the input and its clear link on one row, the
+   notice below them. */
+.chrome .toc-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; padding: 8px 10px; }
+.chrome .toc-filter input[type="search"] { flex: 1 1 0; min-width: 0; font: inherit; }
+.chrome .toc-filter-clear { flex: none; padding: 2px 6px; color: var(--datei-primary); text-decoration: none;
+    border-radius: var(--datei-radius-2); }
+.chrome .toc-filter-clear:hover { background: var(--datei-primary-tint); }
+.chrome .toc-filter .notice { flex-basis: 100%; }
 .chrome .toc-summary { display: flex; align-items: baseline; padding: 6px 10px; border-radius: var(--datei-radius-2);
     font: 500 var(--datei-size-ui)/1.4 var(--datei-font-ui); color: var(--datei-ink); }
 /* A group's toggle is a link; its marker follows the state it shows. */

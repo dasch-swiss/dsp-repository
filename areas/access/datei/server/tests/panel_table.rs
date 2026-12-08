@@ -1,5 +1,5 @@
 //! A view's start-edge panel filled from one of its tables
-//! (`panel.table`, `panel.label`).
+//! (`panel.table`, `panel.label`, `panel.filter_label`).
 
 #![allow(clippy::disallowed_methods)]
 
@@ -53,6 +53,16 @@ fn register() -> DtTableDef {
     }
 }
 
+/// A table listing every `<p>` of the view as a unit link texted by the
+/// paragraph.
+fn named() -> DtTableDef {
+    let mut def = register();
+    def.name = "named".into();
+    def.rows[0].cells[0].value_json =
+        Some(r#"[{"type":"link","href":[{"type":"unit_link"}],"text":[{"type":"node"}]}]"#.into());
+    def
+}
+
 fn empty_table(name: &str) -> DtTableDef {
     DtTableDef { rows: Vec::new(), name: name.into(), ..register() }
 }
@@ -60,7 +70,8 @@ fn empty_table(name: &str) -> DtTableDef {
 /// The edition `0003` with three letters, one per unit, and these views:
 /// `Tafel` (a finder and `panel.table`, labelled "Verzeichnis", the table
 /// also in a grid slot), `Nur` (`panel.table`, no label, no finder),
-/// `Fehlt` (`panel.table` naming no table), `leer` (a table with no rows).
+/// `Fehlt` (`panel.table` naming no table), `leer` (a table with no rows),
+/// `Namen` (`panel.table` texted by the paragraphs, with a fast filter).
 async fn fixture() -> (TempDir, Arc<ServeState>) {
     let work = TempDir::new().expect("tempdir");
     let mut db = IrDb::open(&work.path().join(".tei-ir.sqlite")).expect("open");
@@ -82,6 +93,7 @@ async fn fixture() -> (TempDir, Arc<ServeState>) {
         ("Nur", false, Some("register"), None),
         ("Fehlt", false, Some("nirgends"), None),
         ("leer", false, Some("leer"), None),
+        ("Namen", false, Some("named"), None),
     ] {
         let view = db
             .with_lifecycle_tx(|tx| datei_store_build::ir::db::ensure_view_with_name_in_conn(tx.conn(), name, name))
@@ -93,7 +105,7 @@ async fn fixture() -> (TempDir, Arc<ServeState>) {
         db.materialise_layer_b_identity(view).expect("layer b");
         db.with_lifecycle_tx(|tx| {
             support::seed_default_with_main_text_slot(tx.conn(), view)?;
-            for def in [register(), empty_table("leer")] {
+            for def in [register(), named(), empty_table("leer")] {
                 let id = dt_tables::create_table(tx.conn(), view, &def.name)?;
                 dt_tables::save_definition(tx.conn(), id, &def)?;
             }
@@ -123,12 +135,19 @@ async fn fixture() -> (TempDir, Arc<ServeState>) {
             if let Some(label) = label {
                 view_config::set::<String>(tx, view, &ViewConfigKey::PanelLabel, &label.into())?;
             }
+            if name == "Namen" {
+                view_config::set::<String>(tx, view, &ViewConfigKey::PanelFilterLabel, &"Namen filtern".into())?;
+            }
             Ok(())
         })
         .expect("config");
     }
     db.close().expect("close");
-    let assets = support::publish(work.path(), &support::shortcode("0003"), &["Tafel", "Nur", "Fehlt", "leer"]);
+    let assets = support::publish(
+        work.path(),
+        &support::shortcode("0003"),
+        &["Tafel", "Nur", "Fehlt", "leer", "Namen"],
+    );
     let config = HashMap::from([(support::shortcode("0003"), "Panel".into())]);
     let state = Arc::new(
         crate::support::state(assets.path(), config, Default::default())
@@ -259,4 +278,75 @@ async fn a_table_that_cannot_be_painted_leaves_the_view_without_a_panel() {
         );
         assert!(body[edition..].contains("letter"), "{view}");
     }
+}
+
+/// The texts of the links of a page's panel table, in order.
+fn table_links(html: &str) -> Vec<String> {
+    let panel = toc_panel(html);
+    let table = &panel[panel.find(r#"<div class="panel-table">"#).expect("table")..];
+    table
+        .split("<a ")
+        .skip(1)
+        .map(|a| {
+            let text = &a[a.find('>').unwrap() + 1..a.find("</a>").unwrap()];
+            // The painted node's own markup around its text.
+            let mut plain = String::new();
+            let mut in_tag = false;
+            for c in text.chars() {
+                match c {
+                    '<' => in_tag = true,
+                    '>' => in_tag = false,
+                    c if !in_tag => plain.push(c),
+                    _ => {}
+                }
+            }
+            plain
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_table_panel_has_no_fast_filter_unless_the_view_gives_it_one() {
+    let (_assets, state) = fixture().await;
+    let html = page(&state, "/0003/Nur/chunk/1?toc-q=x").await;
+    assert!(!toc_panel(&html).contains("toc-filter"));
+    let html = page(&state, "/0003/Namen/chunk/1").await;
+    assert!(toc_panel(&html).contains(
+        r#"<summary>named</summary><form class="toc-filter" method="get" action="/0003/Namen/chunk/1" role="search"><input id="toc-filter-q" type="search" name="toc-q" value="" aria-label="Namen filtern" placeholder="Namen filtern" autocomplete="off">"#
+    ));
+    assert_eq!(table_links(&html), ["letter 0", "letter 1", "letter 2"]);
+}
+
+#[tokio::test]
+async fn a_term_keeps_the_table_rows_whose_text_it_prefixes() {
+    let (_assets, state) = fixture().await;
+    let html = page(&state, "/0003/Namen/chunk/0?toc-q=LETT%202").await;
+    assert_eq!(table_links(&html), ["letter 2"]);
+    let panel = toc_panel(&html);
+    let table = &panel[panel.find(r#"<div class="panel-table">"#).unwrap()..];
+    let hrefs: Vec<&str> = table
+        .split(r#"<a href=""#)
+        .skip(1)
+        .map(|a| &a[..a.find('"').unwrap()])
+        .collect();
+    assert_eq!(hrefs.len(), 1, "{table}");
+    assert!(hrefs[0].contains("toc-q=LETT%202"), "the entry link keeps the term: {hrefs:?}");
+}
+
+#[tokio::test]
+async fn a_term_matching_no_table_row_says_so() {
+    let (_assets, state) = fixture().await;
+    let html = page(&state, "/0003/Namen/chunk/0?toc-q=etter").await;
+    assert_eq!(table_links(&html), Vec::<String>::new());
+    let panel = toc_panel(&html);
+    assert!(
+        panel.contains(r#"<p class="notice" id="toc-filter-notice">no match</p>"#),
+        "{panel}"
+    );
+    assert!(
+        panel.contains(
+            r#"<a class="toc-filter-clear" href="/0003/Namen/chunk/0?focus=toc-filter-q" aria-label="Clear filter">"#
+        ),
+        "{panel}"
+    );
 }

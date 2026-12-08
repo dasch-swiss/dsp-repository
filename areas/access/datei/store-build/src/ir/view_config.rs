@@ -244,6 +244,7 @@ mod tests {
             ViewConfigKey::FinderFields,
             ViewConfigKey::PanelTable,
             ViewConfigKey::PanelLabel,
+            ViewConfigKey::PanelFilterLabel,
             ViewConfigKey::OccurrencesIndex,
         ];
         for c in cases {
@@ -290,6 +291,7 @@ mod tests {
         assert!(!ViewConfigKey::FinderLabel.is_json_at_leaf());
         assert!(!ViewConfigKey::PanelTable.is_json_at_leaf());
         assert!(!ViewConfigKey::PanelLabel.is_json_at_leaf());
+        assert!(!ViewConfigKey::PanelFilterLabel.is_json_at_leaf());
         assert!(!ViewConfigKey::FinderPageSize.is_json_at_leaf());
         assert!(!ViewConfigKey::FinderUnavailable.is_json_at_leaf());
         assert!(!ViewConfigKey::FinderLayout.is_json_at_leaf());

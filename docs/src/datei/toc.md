@@ -217,6 +217,24 @@ no table of the view, or a table with no rows, leaves the view without a
 panel. A table may also sit
 in a grid slot, where it renders and toggles with its slot.
 
+`panel.filter_label` gives the panel, a table or a TOC, a fast filter:
+an input, labelled and with the placeholder the key holds, that narrows
+the panel's entries by typed text. Without the key, or with a blank one,
+the panel has none. The input sits in a GET form (`form.toc-filter`)
+right after the panel's summary and submits on Enter, to this unit with
+the rest of the reading state; it sets `toc-q`, carried like `toc-open`,
+so entry links, group toggles and Prev/Next keep the term, and a view
+without the key drops it. The term matches as the finder narrows a
+filter's options ([`finder.md`](finder.md)): folded by the search profile,
+each word must begin a word of the entry's text — a TOC entry's label, a
+table row's text without its markup. With a term, an entry that matches
+is shown, a group whose own text matches shows its entries as without a
+term, and a group holding a match is shown open even when the reader
+closed it; any other entry, the one on screen included, is hidden. A
+link (`a.toc-filter-clear`, "Clear filter") leads to the unit without
+the term, and when nothing matches a `p.notice` reading "no match"
+describes the input.
+
 The TOC is a `details.toc-panel` in `.reading-body`, before the edition
 text, holding the panel's name (`panel.label`, else the TOC's or the table's
 name) as its `summary` and the tree as `nav.toc`. Like the finder panel ([`finder.md`](finder.md)),
@@ -247,7 +265,7 @@ switched off has neither handle nor rail. On a narrow screen the handle
 is hidden and the rail shows above the text.
 
 An entry into the view being read carries the finder state beside `hide`,
-`hide-slot`, `panel` and `toc-open`.
+`hide-slot`, `panel`, `toc-open`, `toc-closed` and `toc-q`.
 
 A branch, and a leaf or line with children, is a group (`div.toc-group`)
 over every entry after it that is deeper than itself, rendered recursively

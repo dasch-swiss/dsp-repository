@@ -58,10 +58,12 @@
 //! reconstructed over the chunk's range, stamped from the milestones in
 //! force at the painting's start; a carried-in milestone paints whole.
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::carried_query::GroupStates;
+use super::toc_filter::{html_text, narrow_outline, outline_parents, Narrowed, TocFilter};
 use crate::ir::dt_tables::{self, DtTableDef};
 use crate::ir::error::IrError;
 use crate::ir::nav_prepared::{self, PreparedRow, PreparedTable, ARIA_MARK, CLASS_MARK, ROOT_MARK, SUFFIX_MARK};
@@ -124,12 +126,33 @@ pub struct DtRenderCtx<'a> {
 }
 
 /// How the panel paints an outline table's groups: each branch's disclosure
-/// is a link, and only an open branch paints its children.
+/// is a link, and only an open branch paints its children. With a filter,
+/// only the rows it keeps are painted.
 pub struct PanelGroups<'a> {
     pub states: &'a GroupStates,
     /// The reading URL, without a fragment, with the group `key` opened
     /// (`true`) or closed.
     pub toggle_href: &'a dyn Fn(&str, bool) -> String,
+    /// The term narrowing the rows, when the reader set one.
+    pub filter: Option<&'a TocFilter>,
+    /// Whether the filter kept a row of the painted table.
+    matched: Cell<bool>,
+}
+
+impl<'a> PanelGroups<'a> {
+    pub fn new(
+        states: &'a GroupStates,
+        toggle_href: &'a dyn Fn(&str, bool) -> String,
+        filter: Option<&'a TocFilter>,
+    ) -> Self {
+        PanelGroups { states, toggle_href, filter, matched: Cell::new(true) }
+    }
+
+    /// Whether the table painted with these groups showed a row: always
+    /// without a filter, else when the filter kept one.
+    pub fn matched(&self) -> bool {
+        self.matched.get()
+    }
 }
 
 /// Render a `Table`-kind slot's cell body. Returns the HTML that goes
@@ -395,12 +418,19 @@ pub(crate) fn apply_table(
     let name = &table.name;
     let table_class = TABLE_CLASS;
     let mut out = format!("<div class=\"{table_class} {table_class}-{name}\">");
+    let filter = groups.and_then(|groups| groups.filter);
+    let matches: Option<Vec<bool>> = filter.map(|filter| rows.iter().map(|row| filter.keeps(&row.text())).collect());
     if rows.iter().any(|row| row.level.is_some()) {
-        out.push_str(&outline_html(name, &rows, emitted_ids, groups));
+        out.push_str(&outline_html(name, &rows, emitted_ids, groups, matches.as_deref()));
     } else {
-        for row in &rows {
-            out.push_str(&row.html(None));
+        for (i, row) in rows.iter().enumerate() {
+            if matches.as_ref().is_none_or(|matches| matches[i]) {
+                out.push_str(&row.html(None));
+            }
         }
+    }
+    if let (Some(groups), Some(matches)) = (groups, &matches) {
+        groups.matched.set(matches.contains(&true));
     }
     // Case (c): guard passed, scope resolved, but nothing matched here.
     // An inert marker, hidden by default and revealed only under the
@@ -462,6 +492,11 @@ struct BranchIds {
 }
 
 impl PaintedRow {
+    /// The text a reader sees of the row's cells.
+    fn text(&self) -> String {
+        self.cells.iter().map(|(_, body)| html_text(body)).collect::<Vec<_>>().join(" ")
+    }
+
     /// The row's `<div>`; `ids` is given for a branch row.
     fn html(&self, ids: Option<&BranchIds>) -> String {
         let id_attr = |id: Option<&String>| id.map_or(String::new(), |id| format!(" id=\"{id}\""));
@@ -512,22 +547,22 @@ fn claim_unique_id(base: String, emitted_ids: &mut HashSet<String>) -> String {
 /// every branch has its toggle. Its key is its node's
 /// durable id (stable across units even when a restricted table paints
 /// different rows per unit), else its row's position among the painted rows.
+///
+/// With `matches` (each row's text against the panel's filter), a row is
+/// painted only as [`narrow_outline`] keeps it, and a branch holding a match
+/// is open ([`Narrowed::open`]).
 fn outline_html(
     token: &str,
     rows: &[PaintedRow],
     emitted_ids: &mut HashSet<String>,
     groups: Option<&PanelGroups<'_>>,
+    matches: Option<&[bool]>,
 ) -> String {
-    let level = |i: usize| rows[i].level.unwrap_or(0);
-    let mut parent: Vec<Option<usize>> = Vec::with_capacity(rows.len());
-    let mut ancestors: Vec<usize> = Vec::new();
-    for i in 0..rows.len() {
-        while ancestors.last().is_some_and(|&top| level(top) >= level(i)) {
-            ancestors.pop();
-        }
-        parent.push(ancestors.last().copied());
-        ancestors.push(i);
-    }
+    let parent = outline_parents(rows.iter().map(|row| row.level.unwrap_or(0)));
+    let narrowed = match matches {
+        Some(matches) => narrow_outline(&parent, matches),
+        None => vec![Narrowed::Shown; rows.len()],
+    };
     let mut has_children = vec![false; rows.len()];
     let mut holds_current: Vec<bool> = rows.iter().map(|row| row.current).collect();
     for i in (0..rows.len()).rev() {
@@ -549,10 +584,11 @@ fn outline_html(
     let mut shown = vec![true; rows.len()];
     for i in 0..rows.len() {
         if let Some(groups) = groups {
-            open[i] = groups.states.shown_open(&group_key(i), holds_current[i]);
+            open[i] = narrowed[i].open(groups.states, &group_key(i), holds_current[i]);
         }
+        shown[i] = narrowed[i].shown();
         if let Some(p) = parent[i] {
-            shown[i] = shown[p] && open[p];
+            shown[i] &= shown[p] && open[p];
         }
     }
 

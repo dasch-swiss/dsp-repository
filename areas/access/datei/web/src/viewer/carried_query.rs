@@ -1,7 +1,8 @@
 //! The reading state a link carries from one page of a view to the next:
 //! the hidden columns (`hide`), the hidden slots (`hide-slot`), each in
 //! the canonical form of the view, and the presenter's side panel the reader
-//! chose (`panel`) with the groups of it the reader opened (`toc-open`).
+//! chose (`panel`) with the groups of it the reader opened (`toc-open`)
+//! or closed (`toc-closed`) and the term narrowing its entries (`toc-q`).
 //! Built once per request; every link and
 //! control writes it from here. `pairs` hands out the raw values (a form's
 //! hidden input is encoded by the browser on submit); `to_query_suffix`
@@ -27,22 +28,33 @@ pub const PANEL_PARAM: &str = "panel";
 pub const GROUP_OPEN_PARAM: &str = "toc-open";
 /// The keys of the panel's groups a reader closed.
 pub const GROUP_CLOSED_PARAM: &str = "toc-closed";
+/// The term a reader narrows the panel's entries by.
+pub const GROUP_FILTER_PARAM: &str = "toc-q";
 
-/// The panel's groups the reader opened and those they closed. A key is
-/// stable for the same TOC or table across units. Each list is written
-/// sorted, without repeats, and a key is in at most one.
+/// The panel's groups the reader opened and those they closed, and the
+/// term they narrow its entries by. A key is stable for the same TOC or
+/// table across units. Each list is written sorted, without repeats, and a
+/// key is in at most one.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct GroupStates {
     open: HiddenNames,
     closed: HiddenNames,
+    /// The term, trimmed; empty when none is set.
+    filter: String,
 }
 
 impl GroupStates {
-    fn from_query_map(query: &HashMap<String, String>) -> Self {
+    pub(crate) fn from_query_map(query: &HashMap<String, String>) -> Self {
         Self {
             open: HiddenNames::from_query_map(query, GROUP_OPEN_PARAM).sorted(),
             closed: HiddenNames::from_query_map(query, GROUP_CLOSED_PARAM).sorted(),
+            filter: query.get(GROUP_FILTER_PARAM).map(|t| t.trim().to_string()).unwrap_or_default(),
         }
+    }
+
+    /// The term narrowing the panel's entries; empty when none is set.
+    pub fn filter(&self) -> &str {
+        &self.filter
     }
 
     /// Whether the group `key` shows its children: unless the reader
@@ -57,11 +69,13 @@ impl GroupStates {
             Self {
                 open: self.open.with(key).sorted(),
                 closed: self.closed.without(key),
+                filter: self.filter.clone(),
             }
         } else {
             Self {
                 open: self.open.without(key),
                 closed: self.closed.with(key).sorted(),
+                filter: self.filter.clone(),
             }
         }
     }
@@ -191,7 +205,9 @@ pub struct CarriedQuery {
 impl CarriedQuery {
     /// The request's `hide` and `hide-slot`, canonical for `view_id`:
     /// `hide` against the union column axis, `hide-slot` against the
-    /// hideable slots; each reader toggle from its `datei-{name}` value.
+    /// hideable slots; each reader toggle from its `datei-{name}` value; the
+    /// panel's groups, with `toc-q` only when the view's panel has a fast
+    /// filter (`panel.filter_label`).
     pub fn for_view(conn: &ReadHandle<'_>, view_id: ViewId, query: &HashMap<String, String>) -> Result<Self, IrError> {
         let toggles = resolve_toggle_states(&crate::ir::view_config::resolve_toggles(conn, view_id)?, |key| {
             query.get(key).cloned()
@@ -199,13 +215,17 @@ impl CarriedQuery {
         let axis = crate::ir::driven_grid_read::union_axis(conn, view_id)?;
         let hideable = crate::ir::page_setup::list_hideable_slots(conn, view_id)?;
         let slot_names: Vec<String> = hideable.iter().map(|slot| slot.name.clone()).collect();
+        let mut groups = GroupStates::from_query_map(query);
+        if crate::ir::view_config::resolve_panel_filter_label(conn, view_id)?.is_none() {
+            groups.filter.clear();
+        }
         Ok(Self {
             columns: HiddenNames::from_query_map(query, HIDE_PARAM).canonical(&axis),
             slots: HiddenNames::from_query_map(query, HIDE_SLOT_PARAM).canonical(&slot_names),
             hideable,
             popover: crate::ir::view_config::resolve_popover_slots(conn, view_id)?,
             panel: None,
-            groups: GroupStates::from_query_map(query),
+            groups,
             toggles,
         })
     }
@@ -311,8 +331,14 @@ impl CarriedQuery {
         Self { groups: self.groups.with(key, open), ..self.clone() }
     }
 
+    /// This query with no term narrowing the panel.
+    pub fn without_filter(&self) -> Self {
+        let groups = GroupStates { filter: String::new(), ..self.groups.clone() };
+        Self { groups, ..self.clone() }
+    }
+
     /// The non-empty carried params, in the fixed order `hide`, `hide-slot`,
-    /// `panel`, `toc-open`, `toc-closed`, then the non-default toggles as `datei-{name}`,
+    /// `panel`, `toc-open`, `toc-closed`, `toc-q`, then the non-default toggles as `datei-{name}`,
     /// with their values as the comma-joined raw names.
     pub fn pairs(&self) -> Vec<(Cow<'static, str>, String)> {
         let mut pairs = Vec::new();
@@ -332,6 +358,9 @@ impl CarriedQuery {
         }
         if !self.groups.closed.is_empty() {
             pairs.push((Cow::Borrowed(GROUP_CLOSED_PARAM), self.groups.closed.to_value()));
+        }
+        if !self.groups.filter.is_empty() {
+            pairs.push((Cow::Borrowed(GROUP_FILTER_PARAM), self.groups.filter.clone()));
         }
         for toggle in self.toggles.iter().filter(|t| !t.is_default()) {
             pairs.push((Cow::Owned(crate::prefix::toggle_param(&toggle.name)), toggle.state.clone()));
@@ -356,6 +385,9 @@ impl CarriedQuery {
         }
         if !self.groups.closed.is_empty() {
             suffix.push_str(&format!("&{GROUP_CLOSED_PARAM}={}", self.groups.closed.to_query_value()));
+        }
+        if !self.groups.filter.is_empty() {
+            suffix.push_str(&format!("&{GROUP_FILTER_PARAM}={}", urlencoding::encode(&self.groups.filter)));
         }
         for toggle in self.toggles.iter().filter(|t| !t.is_default()) {
             suffix.push_str(&format!(
@@ -617,6 +649,41 @@ mod tests {
         );
         assert_eq!(c.to_query_suffix(), "&hide=w1&toc-open=2,10");
         assert_eq!(carried("w1", "").to_query_suffix(), "&hide=w1");
+    }
+
+    #[test]
+    fn the_filter_term_rides_after_the_groups_trimmed_and_encoded() {
+        let c = CarriedQuery {
+            groups: GroupStates::from_query_map(&map(&[("toc-closed", "3"), ("toc-q", "  Mei & Sö ")])),
+            ..carried("w1", "")
+        };
+        assert_eq!(c.groups().filter(), "Mei & Sö");
+        assert_eq!(
+            plain(&c),
+            vec![
+                ("hide".to_string(), "w1".to_string()),
+                ("toc-closed".to_string(), "3".to_string()),
+                ("toc-q".to_string(), "Mei & Sö".to_string()),
+            ]
+        );
+        assert_eq!(c.to_query_suffix(), "&hide=w1&toc-closed=3&toc-q=Mei%20%26%20S%C3%B6");
+    }
+
+    #[test]
+    fn a_group_toggle_keeps_the_term_and_clearing_drops_only_it() {
+        let c = CarriedQuery {
+            groups: GroupStates::from_query_map(&map(&[("toc-q", "mei")])),
+            ..carried("", "")
+        };
+        assert_eq!(c.with_group("2", true).to_query_suffix(), "&toc-open=2&toc-q=mei");
+        assert_eq!(c.with_group("2", true).without_filter().to_query_suffix(), "&toc-open=2");
+    }
+
+    #[test]
+    fn a_blank_term_is_none() {
+        let groups = GroupStates::from_query_map(&map(&[("toc-q", "   ")]));
+        assert_eq!(groups.filter(), "");
+        assert_eq!(CarriedQuery { groups, ..carried("", "") }.to_query_suffix(), "");
     }
 
     #[test]

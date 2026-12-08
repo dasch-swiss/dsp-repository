@@ -470,8 +470,10 @@ impl Fixture {
     /// The table painted for the panel at `position`, the request holding
     /// `query`; a group's toggle is `/u?key=<key>&open=<state>`.
     fn render_in_panel(&mut self, position: usize, query: &[(&str, &str)]) -> String {
+        use datei_web::ir::indexes::NameFolder;
         use datei_web::viewer::carried_query::CarriedQuery;
         use datei_web::viewer::dt_printer::{render_panel_table_cell, DtRenderCtx, PanelGroups, RequestParams};
+        use datei_web::viewer::toc_filter::TocFilter;
         let query: std::collections::HashMap<String, String> =
             query.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         let view = self.view;
@@ -494,7 +496,9 @@ impl Fixture {
                     carried_suffix: "",
                 };
                 let href = |key: &str, open: bool| format!("/u?key={key}&open={open}");
-                let groups = PanelGroups { states: carried.groups(), toggle_href: &href };
+                let profile = datei_web::ir::IrDb::get_search_profile_in_conn(tx.conn())?;
+                let filter = TocFilter::new(NameFolder::new(&profile), carried.groups().filter());
+                let groups = PanelGroups::new(carried.groups(), &href, filter.as_ref());
                 render_panel_table_cell(&datei_web::ReadHandle::new(tx.conn()), table, &mut ctx, &groups)
             })
             .expect("paint")
@@ -547,5 +551,65 @@ fn in_the_panel_the_group_holding_the_current_entry_is_open_and_closes_by_its_to
     let closed = f.render_in_panel(1, &[("toc-closed", &key)]);
     let t = table(&closed);
     assert!(!t.contains(">s1</a>"), "a closed group paints no children: {t}");
+    assert_eq!(t.matches(r#"aria-expanded="false""#).count(), 2, "{t}");
+}
+
+impl Fixture {
+    /// Gives the view's panel a fast filter.
+    fn with_panel_filter(mut self) -> Self {
+        let view = self.view;
+        self.db
+            .with_lifecycle_tx(|tx| {
+                view_config::set::<String>(tx, view, &ViewConfigKey::PanelFilterLabel, &"Filter".into())
+            })
+            .unwrap();
+        self
+    }
+}
+
+/// The texts of the links the table paints, in order, without the groups'
+/// toggles.
+fn shown(html: &str) -> Vec<String> {
+    link_texts(html).into_iter().filter(|text| !text.is_empty()).collect()
+}
+
+#[test]
+fn in_the_panel_a_term_keeps_the_matching_rows_and_opens_the_group_holding_one() {
+    let mut f = gaps("true").with_panel_filter();
+    let key = href_of(&f.render(0), "h1")["?at=".len()..].to_string();
+    // The reader closed h1; it holds the match, so it opens.
+    let html = f.render_in_panel(0, &[("toc-q", "s2"), ("toc-closed", &key)]);
+    let t = table(&html);
+    assert_eq!(shown(t), ["h1", "s2"], "{t}");
+    assert!(t.contains(r#"aria-expanded="true""#), "{t}");
+    assert_eq!(t.matches("</div>").count(), t.matches("<div").count(), "{t}");
+}
+
+#[test]
+fn in_the_panel_a_matching_group_shows_all_its_rows() {
+    let mut f = gaps("true").with_panel_filter();
+    let t = f.render_in_panel(0, &[("toc-q", "H3")]);
+    assert_eq!(shown(table(&t)), ["h3", "s4"], "{t}");
+}
+
+#[test]
+fn in_the_panel_a_term_is_a_prefix_of_a_word_and_finds_nothing_else() {
+    let mut f = gaps("true").with_panel_filter();
+    let t = f.render_in_panel(0, &[("toc-q", "s")]);
+    assert_eq!(shown(table(&t)), ["h1", "s1", "s2", "h3", "s4"], "{t}");
+    let t = f.render_in_panel(0, &[("toc-q", "1")]);
+    assert_eq!(
+        shown(table(&t)),
+        Vec::<String>::new(),
+        "a term inside a word finds nothing: {t}"
+    );
+}
+
+#[test]
+fn without_a_fast_filter_the_term_is_ignored() {
+    let mut f = gaps("true");
+    let t = f.render_in_panel(0, &[("toc-q", "s2")]);
+    let t = table(&t);
+    assert_eq!(shown(t), ["h1", "h3"], "{t}");
     assert_eq!(t.matches(r#"aria-expanded="false""#).count(), 2, "{t}");
 }

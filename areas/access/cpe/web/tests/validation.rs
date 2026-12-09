@@ -2065,6 +2065,99 @@ fn broken_document_unresolvable_class_hard_fails() {
     );
 }
 
+// ── document-property= on resource-detail ─────────────────────────────────────
+
+#[test]
+fn good_document_property_validates_clean() {
+    assert_clean("good-document-property", "good-document-property");
+}
+
+#[test]
+fn broken_document_property_without_document_hard_fails() {
+    assert_exact_kinds(
+        "broken-document-property-without-document",
+        "broken-document-property-without-document",
+        &[DiagnosticKind::DocumentPropertyWithoutDocument { page: "/chapters/:id".to_owned() }],
+    );
+}
+
+#[test]
+fn broken_document_property_unknown_hard_fails() {
+    assert_exact_kinds(
+        "broken-document-property-unknown",
+        "broken-document-property-unknown",
+        &[DiagnosticKind::UnknownDocumentProperty {
+            property: "datei".to_owned(),
+            class: "Kapitel".to_owned(),
+            page: "/chapters/:id".to_owned(),
+        }],
+    );
+}
+
+#[test]
+fn broken_document_property_not_link_hard_fails() {
+    assert_exact_kinds(
+        "broken-document-property-not-link",
+        "broken-document-property-not-link",
+        &[DiagnosticKind::IncompatibleDocumentProperty {
+            property: "name".to_owned(),
+            class: "Kapitel".to_owned(),
+            value_type: "text".to_owned(),
+            page: "/chapters/:id".to_owned(),
+        }],
+    );
+}
+
+/// The check is on the linked class: Kapitel carries no document of its own, and no
+/// `DocumentClassWithoutDocuments` is reported for it.
+#[test]
+fn broken_document_property_target_without_documents_hard_fails() {
+    assert_exact_kinds(
+        "broken-document-property-target-without-documents",
+        "broken-document-property-target-without-documents",
+        &[DiagnosticKind::DocumentPropertyTargetWithoutDocuments {
+            property: "file".to_owned(),
+            class: "Kapitel".to_owned(),
+            target_class: "File".to_owned(),
+            page: "/chapters/:id".to_owned(),
+        }],
+    );
+}
+
+#[test]
+fn broken_document_property_target_without_documents_raw_branch_surfaces_error() {
+    let fixture = "broken-document-property-target-without-documents-raw";
+    let diagnostics = load_fixture_diagnostics(fixture, fixture)
+        .unwrap_err_or_else(|| panic!("{fixture} should fail validation but validated clean"));
+
+    assert!(
+        diagnostics.iter().any(|d| matches!(&d.kind, DiagnosticKind::MissingSiteTitle)),
+        "the config-internal error that forces the raw branch: {diagnostics:?}"
+    );
+    let target_errors = diagnostics
+        .iter()
+        .filter(|d| {
+            d.kind
+                == DiagnosticKind::DocumentPropertyTargetWithoutDocuments {
+                    property: "file".to_owned(),
+                    class: "Kapitel".to_owned(),
+                    target_class: "File".to_owned(),
+                    page: "/chapters/:id".to_owned(),
+                }
+        })
+        .count();
+    assert_eq!(
+        target_errors, 1,
+        "the raw branch reports the target class once: {diagnostics:?}"
+    );
+    assert!(
+        !diagnostics
+            .iter()
+            .any(|d| matches!(&d.kind, DiagnosticKind::DocumentClassWithoutDocuments { .. })),
+        "the raw branch checks the linked class, not the record's own: {diagnostics:?}"
+    );
+}
+
 #[test]
 fn broken_media_unresolvable_class_hard_fails() {
     assert_exact_kinds(

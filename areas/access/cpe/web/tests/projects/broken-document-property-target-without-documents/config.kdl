@@ -1,0 +1,11 @@
+// broken-document-property-target-without-documents — fires
+// DocumentPropertyTargetWithoutDocuments (hard-fail). 'file' links Kapitel to
+// File, but no File carries a `document` representation: f1 has an image one only.
+site {
+    title "Broken Document Property Target Without Documents"
+    languages "de" "en"
+}
+
+page id="chapter" route="/chapters/:id" {
+    resource-detail id="$id" class="Kapitel" document="frame" document-property="file"
+}

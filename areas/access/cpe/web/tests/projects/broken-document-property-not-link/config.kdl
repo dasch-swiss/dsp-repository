@@ -1,0 +1,10 @@
+// broken-document-property-not-link — fires IncompatibleDocumentProperty
+// (hard-fail). 'name' is a text property of Kapitel: it links to no resource.
+site {
+    title "Broken Document Property Not Link"
+    languages "de" "en"
+}
+
+page id="chapter" route="/chapters/:id" {
+    resource-detail id="$id" class="Kapitel" document="link" document-property="name"
+}

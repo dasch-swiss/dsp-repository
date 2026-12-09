@@ -1,0 +1,11 @@
+// good-document-property — a clean `document-property="…"` on a resource-detail: each
+// Kapitel links through 'file' to a File, and the File carries the PDF as its
+// `document` representation.
+site {
+    title "Good Document Property"
+    languages "de" "en"
+}
+
+page id="chapter" route="/chapters/:id" {
+    resource-detail id="$id" class="Kapitel" document="frame" document-property="file"
+}

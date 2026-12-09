@@ -1,0 +1,11 @@
+// broken-document-property-without-document — fires DocumentPropertyWithoutDocument
+// (hard-fail). The resource-detail names where the document comes from
+// (`document-property`) but not how it shows (`document`).
+site {
+    title "Broken Document Property Without Document"
+    languages "de" "en"
+}
+
+page id="chapter" route="/chapters/:id" {
+    resource-detail id="$id" class="Kapitel" document-property="file"
+}

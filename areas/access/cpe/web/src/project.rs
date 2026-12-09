@@ -1950,7 +1950,7 @@ page id="home" route="/"
             .pages
             .iter()
             .find(|p| p.id == page_id)
-            .expect("good-media declares the page");
+            .expect("the project declares the page");
         let lang = cpe_core::lang::resolve(&[], &project.config().site);
         [PageScope::Page, PageScope::CompoundFragment, PageScope::ListFragment].map(|scope| {
             let request = PageRequest { route_params, params: &NoQuery, scope };
@@ -1986,5 +1986,58 @@ page id="home" route="/"
             assert_eq!(other.status, page.status);
         }
         assert_eq!(page.status, cpe_core::view_data::PageStatus::Ok);
+    }
+
+    // ── page_data: the linked document (`document-property="…"`) ──────────────
+
+    const LINKED_DOCUMENT_CONFIG: &str = r#"
+site {
+    title "Linked Document"
+    languages "de" "en"
+}
+
+page id="chapter" route="/chapters/:id" {
+    resource-detail id="$id" class="Kapitel" document="frame" document-property="file"
+}
+
+page id="file" route="/files/:id" {
+    resource-detail id="$id" class="File" document="frame"
+}
+"#;
+
+    /// k1 links through `file` to f0 (no document) and then f1 (a PDF); k2 links to nothing.
+    const LINKED_DOCUMENT_DATA: &str = "
+INSERT INTO resources (id, class) VALUES ('k1', 'Kapitel'), ('k2', 'Kapitel'), ('f0', 'File'), ('f1', 'File');
+INSERT INTO properties (resource_id, name, seq, value_type, target_id)
+    VALUES ('k1', 'file', 0, 'link', 'f0'), ('k1', 'file', 1, 'link', 'f1');
+INSERT INTO representations (resource_id, kind, uri, seq)
+    VALUES ('f1', 'document', 'https://iiif.example.org/082B/f1.pdf/file', 0);
+";
+
+    #[test]
+    fn page_data_resolves_the_first_linked_resource_that_carries_a_document() {
+        let ctx = ValidationContext::for_tests("linked-document");
+        let project = Project::load(&ctx, LINKED_DOCUMENT_CONFIG, LINKED_DOCUMENT_DATA, &[])
+            .expect("the linked-document project should load");
+        let uri = |data: &PageData| data.linked_document.as_ref().map(|r| r.uri.clone());
+
+        let k1 = std::collections::HashMap::from([("id".to_owned(), "k1".to_owned())]);
+        let [page, compound, list] = page_data_by_scope(&project, "chapter", &k1);
+        let f1 = Some("https://iiif.example.org/082B/f1.pdf/file".to_owned());
+        assert_eq!(uri(&page), f1, "Page fills linked_document, skipping f0");
+        assert_eq!(uri(&compound), f1, "CompoundFragment fills linked_document");
+        assert_eq!(uri(&list), None, "ListFragment leaves linked_document None");
+
+        let k2 = std::collections::HashMap::from([("id".to_owned(), "k2".to_owned())]);
+        let [page, ..] = page_data_by_scope(&project, "chapter", &k2);
+        assert_eq!(uri(&page), None, "a record linking to nothing has no linked document");
+
+        let f1_params = std::collections::HashMap::from([("id".to_owned(), "f1".to_owned())]);
+        let [page, ..] = page_data_by_scope(&project, "file", &f1_params);
+        assert_eq!(
+            uri(&page),
+            None,
+            "without document-property the record's own document is not looked up"
+        );
     }
 }

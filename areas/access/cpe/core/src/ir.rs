@@ -1309,6 +1309,13 @@ pub enum Component {
         /// (`DocumentClassWithoutDocuments`, `UnresolvableDocumentClass`, `DocumentBesideMedia`,
         /// `DocumentBesideReader`).
         document: Option<DocumentMode>,
+        /// The `link` property whose target carries the document shown (`document-property="…"`),
+        /// in place of the resource's own: the first target in value order that has a `document`
+        /// representation. `None` ⇒ the resource's own document. Requires `document`
+        /// (`DocumentPropertyWithoutDocument`); boot-validated against the data
+        /// (`UnknownDocumentProperty`, `IncompatibleDocumentProperty`,
+        /// `DocumentPropertyTargetWithoutDocuments`).
+        document_property: Option<String>,
         /// Captioned property groups (`group label="…" "a" "b" …` children), in declaration
         /// order. Each renders as a `section.pgroup` after the flat `div.props`.
         /// Empty ⇒ no group renders. When non-empty and `show_properties` is

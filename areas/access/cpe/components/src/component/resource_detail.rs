@@ -27,7 +27,7 @@
 use std::collections::HashMap;
 
 use cpe_core::ir::{
-    DatePrecision, DocumentMode, IncomingLink, IncomingLinks, MemberHeader, Property, PropertyValue,
+    DatePrecision, DocumentMode, IncomingLink, IncomingLinks, MemberHeader, Property, PropertyValue, Representation,
     RepresentationKind, Resource, ResourceLink, SiteConfig,
 };
 use cpe_core::lang::Lang;
@@ -90,6 +90,18 @@ impl ResolvedHead<'_> {
     }
 }
 
+/// Whose PDF a record with `document="…"` shows.
+#[derive(Debug, Clone, Copy, Default)]
+pub enum DocumentSource<'a> {
+    /// The resource's own `document` representation.
+    #[default]
+    Own,
+    /// A linked resource's (`document-property="…"`), as the store resolved it
+    /// (`PageData.linked_document`); `None` when no linked resource carries one. The resource's
+    /// own document is then not shown either.
+    Linked(Option<&'a Representation>),
+}
+
 /// Borrowed slice of the IR fields needed by `render_resource_detail`.
 ///
 /// Holds references into the validated `Component::ResourceDetail` variant,
@@ -113,6 +125,9 @@ pub struct ResourceDetailCfg<'a> {
     /// document; nor is one shown when the resource has none, or when `media_items` or `reader`
     /// holds the figure column.
     pub document: Option<DocumentMode>,
+    /// Whose `document` representation `document` shows: the resource's own, or a linked
+    /// resource's (`document-property="…"`).
+    pub document_source: DocumentSource<'a>,
     /// Selected image index (from `?img=<index>`, **1-based**). Renderer clamps
     /// to valid range.
     pub selected_image: usize,
@@ -294,7 +309,8 @@ fn render_head_slots(resource: &Resource, head: &ResolvedHead<'_>, calendar_mark
 /// (`component::media`), not a `.record__figure` on this component — a
 /// resource with no `media` declared gets `.record__body--noimg` and no
 /// figure slot at all. A `document` representation renders as `.doc` in the
-/// figure column when `cfg.document` asks for it (`render_document`); audio and
+/// figure column when `cfg.document` asks for it, the resource's own or a linked one's
+/// (`cfg.document_source`, `render_document`); audio and
 /// video representations are silently skipped.
 pub fn render_resource_detail(resource: &Resource, cfg: ResourceDetailCfg<'_>, lang: &Lang) -> Markup {
     let title = resolve_title_str(resource, cfg.title_property, lang);
@@ -380,10 +396,13 @@ pub fn render_resource_detail(resource: &Resource, cfg: ResourceDetailCfg<'_>, l
 
     let has_media = !cfg.media_items.is_empty();
     let document = cfg.document.filter(|_| !has_media && cfg.reader.is_none()).and_then(|mode| {
-        let representation = resource
-            .representations
-            .iter()
-            .find(|r| r.kind == RepresentationKind::Document)?;
+        let representation = match cfg.document_source {
+            DocumentSource::Own => resource
+                .representations
+                .iter()
+                .find(|r| r.kind == RepresentationKind::Document)?,
+            DocumentSource::Linked(linked) => linked?,
+        };
         Some((mode, representation.uri.as_str()))
     });
 
@@ -2579,6 +2598,7 @@ mod tests {
             show_properties: &show,
             media_property: None,
             document: None,
+            document_source: DocumentSource::Own,
             media_items: &[],
             selected_image: 0,
             strip_open: true,
@@ -2649,6 +2669,7 @@ mod tests {
             show_properties: &show,
             media_property: None,
             document: None,
+            document_source: DocumentSource::Own,
             media_items: &[],
             selected_image: 0,
             strip_open: true,
@@ -2711,6 +2732,7 @@ mod tests {
             show_properties: &[],
             media_property: None,
             document: None,
+            document_source: DocumentSource::Own,
             media_items: &[],
             selected_image: 0,
             strip_open: true,
@@ -2767,6 +2789,7 @@ mod tests {
             show_properties: &[],
             media_property: Some("image"),
             document: None,
+            document_source: DocumentSource::Own,
             media_items: &media_items,
             selected_image: 1,
             strip_open: true,
@@ -2843,6 +2866,7 @@ mod tests {
             show_properties: &[],
             media_property: Some("image"),
             document: None,
+            document_source: DocumentSource::Own,
             media_items: &media_items,
             selected_image: 1,
             strip_open: true,
@@ -2900,6 +2924,7 @@ mod tests {
             show_properties: &[],
             media_property: None,
             document: None,
+            document_source: DocumentSource::Own,
             media_items: &[],
             selected_image: 0,
             strip_open: false,
@@ -3120,6 +3145,7 @@ mod tests {
             show_properties,
             media_property: (!media_items.is_empty()).then_some("image"),
             document: None,
+            document_source: DocumentSource::Own,
             media_items,
             selected_image: 1,
             strip_open: true,
@@ -3288,6 +3314,7 @@ mod tests {
             show_properties: &show_props,
             media_property: None,
             document: None,
+            document_source: DocumentSource::Own,
             media_items: &[],
             selected_image: 0,
             strip_open: true,
@@ -4139,6 +4166,7 @@ mod tests {
             show_properties: &show_props,
             media_property: None,
             document: None,
+            document_source: DocumentSource::Own,
             media_items: &[],
             selected_image: 0,
             strip_open: true,
@@ -4891,6 +4919,58 @@ mod tests {
 
         assert!(out.contains("record--viewer"), "{out}");
         assert!(!out.contains(r#"class="doc"#), "{out}");
+    }
+
+    // ── A linked resource's document: `document-property="…"` ───────────────
+
+    const LINKED_PDF_URI: &str = "https://iiif.example.org/082B/file-1.pdf/file";
+
+    /// The Alice record `resource` rendered with `document="frame"` from `source`.
+    fn render_with_document_source(resource: &Resource, source: DocumentSource<'_>) -> String {
+        let cfg = ResourceDetailCfg {
+            document: Some(cpe_core::ir::DocumentMode::Frame),
+            document_source: source,
+            ..make_alice_cfg("CH_001", Some("name"), &[], &[])
+        };
+        render_resource_detail(resource, cfg, &make_lang("en")).into_string()
+    }
+
+    /// The linked document takes the record's own place: same markup, its URI, the iframe
+    /// titled by the rendered record.
+    #[test]
+    fn document_from_a_linked_resource_renders_its_pdf_titled_by_the_record() {
+        let linked = Representation {
+            kind: RepresentationKind::Document,
+            uri: LINKED_PDF_URI.to_owned(),
+            width: None,
+            height: None,
+            alt: None,
+            attribution: None,
+            seq: 0,
+        };
+        let out = render_with_document_source(&make_alice_resource(), DocumentSource::Linked(Some(&linked)));
+
+        assert!(out.contains(r#"<article class="record page record--document">"#), "{out}");
+        assert!(
+            out.contains(&format!(
+                r#"<figure class="doc"><iframe class="doc__frame" src="{LINKED_PDF_URI}" title="Alice (PDF)" loading="lazy"></iframe>"#
+            )),
+            "{out}"
+        );
+        assert!(
+            out.contains(&format!(r#"href="{LINKED_PDF_URI}" target="_blank" rel="noopener""#)),
+            "{out}"
+        );
+    }
+
+    /// With `document-property`, the record's own PDF is never the fallback.
+    #[test]
+    fn document_from_a_link_that_resolved_none_renders_nothing_even_beside_an_own_pdf() {
+        let out = render_with_document_source(&with_document(make_alice_resource()), DocumentSource::Linked(None));
+
+        assert!(!out.contains(r#"class="doc"#), "{out}");
+        assert!(!out.contains(PDF_URI), "{out}");
+        assert!(!out.contains("record--document"), "{out}");
     }
 
     // ── The incoming-links list ──────────────────────────

@@ -456,9 +456,9 @@ pub enum DiagnosticKind {
     ///
     /// `page` is the page route.
     UnresolvableMediaClass { page: String },
-    /// A `resource-detail`'s `document` attribute names a class (its own `class=`, or the class
-    /// of its literal `id`) none of whose resources carries a `document` representation: the
-    /// record would show nothing. Hard-fail.
+    /// A `resource-detail`'s `document` attribute, without `document-property`, names a class
+    /// (its own `class=`, or the class of its literal `id`) none of whose resources carries a
+    /// `document` representation: the record would show nothing. Hard-fail.
     ///
     /// `class` is the resolved class; `page` is the page route.
     DocumentClassWithoutDocuments { class: String, page: String },
@@ -472,6 +472,38 @@ pub enum DiagnosticKind {
     ///
     /// `page` is the page route.
     DocumentBesideMedia { page: String },
+    /// A `resource-detail` declares `document-property` without `document`: the property names
+    /// where the document comes from, `document` how it shows, and without it none shows.
+    /// Config-internal. Hard-fail.
+    ///
+    /// `page` is the page route.
+    DocumentPropertyWithoutDocument { page: String },
+    /// A `resource-detail`'s `document-property` names a property no resource of the resolved
+    /// class has. Hard-fail.
+    ///
+    /// `property` is the attribute's value; `class` the resolved class; `page` the page route.
+    UnknownDocumentProperty { property: String, class: String, page: String },
+    /// A `resource-detail`'s `document-property` names a property of the resolved class that is
+    /// not `link`-typed: it points at no resource. Hard-fail.
+    ///
+    /// `value_type` is the property's (alphabetically first) value type on the class.
+    IncompatibleDocumentProperty {
+        property: String,
+        class: String,
+        value_type: String,
+        page: String,
+    },
+    /// A `resource-detail`'s `document-property` links to a class none of whose resources
+    /// carries a `document` representation: the record would show nothing. One per such target
+    /// class. Hard-fail.
+    ///
+    /// `class` is the resolved class; `target_class` the linked class.
+    DocumentPropertyTargetWithoutDocuments {
+        property: String,
+        class: String,
+        target_class: String,
+        page: String,
+    },
     /// A `resource-detail` declares `document` and shows the compound a `layout="pages"` reader
     /// on its page navigates: the reader nests in the record and takes its figure column, so the
     /// document would never show. Hard-fail.
@@ -1190,6 +1222,10 @@ impl DiagnosticKind {
             | DiagnosticKind::DocumentClassWithoutDocuments { .. }
             | DiagnosticKind::UnresolvableDocumentClass { .. }
             | DiagnosticKind::DocumentBesideMedia { .. }
+            | DiagnosticKind::DocumentPropertyWithoutDocument { .. }
+            | DiagnosticKind::UnknownDocumentProperty { .. }
+            | DiagnosticKind::IncompatibleDocumentProperty { .. }
+            | DiagnosticKind::DocumentPropertyTargetWithoutDocuments { .. }
             | DiagnosticKind::DocumentBesideReader { .. }
             | DiagnosticKind::ConflictingMediaProperty { .. }
             | DiagnosticKind::GridWithoutMedia { .. }

@@ -2255,6 +2255,32 @@ resource-detail id="$id" class="Report" title-property="name" document="frame"
   `DocumentBesideReader`: the reader nests in the record and takes that
   column.
 
+`document-property="…"` shows a linked resource's PDF instead of the
+resource's own. It names a `link` property of the class; the document shown
+is that of the first resource the property links to, in value order, that
+has one. A record whose links reach no document shows nothing, even if the
+resource has a PDF of its own. The markup is the same, and the frame's title
+names the record shown:
+
+```kdl
+page id="chapter" route="/chapters/:id" {
+    resource-detail id="$id" class="Kapitel" title-property="name" document="frame" document-property="file" {
+        show-properties "name" "author" "date"
+    }
+}
+```
+
+- `document-property` without `document` is
+  `DocumentPropertyWithoutDocument`.
+- **Validation** against the store, on both paths, in place of
+  `DocumentClassWithoutDocuments`: a property no resource of the class has is
+  `UnknownDocumentProperty`; a property that is not `link`-typed is
+  `IncompatibleDocumentProperty`; each class the property links to with no
+  `document` representation is `DocumentPropertyTargetWithoutDocuments`. The
+  class must be resolvable (`UnresolvableDocumentClass`), and
+  `DocumentBesideMedia` and `DocumentBesideReader` apply as without the
+  property.
+
 ### `grid` (grid-mode plan)
 
 A single-value KDL boolean attribute on `resource-list` only, opting the

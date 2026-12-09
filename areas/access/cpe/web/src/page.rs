@@ -2880,6 +2880,7 @@ fn render_detail_component(
         incoming_links,
         head,
         document,
+        document_property,
         ..
     } = c
     else {
@@ -2998,6 +2999,10 @@ fn render_detail_component(
                 current_path: ctx.current_path,
                 current_query: ctx.current_query,
                 media_items: ctx.media_items,
+                document_source: match document_property {
+                    Some(_) => resource_detail::DocumentSource::Linked(ctx.linked_document),
+                    None => resource_detail::DocumentSource::Own,
+                },
                 compound_members: ctx.compound_members,
                 links: Some(resolver),
                 property_labels: &site.property_labels,
@@ -3940,6 +3945,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -3988,6 +3994,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -4318,6 +4325,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -4351,6 +4359,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -4391,6 +4400,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -4430,6 +4440,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -4495,6 +4506,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -4537,6 +4549,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -4579,6 +4592,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -4615,6 +4629,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -4655,6 +4670,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -4698,6 +4714,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -4739,6 +4756,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -4786,6 +4804,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -4834,6 +4853,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -5024,6 +5044,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -5074,6 +5095,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -5130,6 +5152,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -5181,6 +5204,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -5252,6 +5276,7 @@ mod tests {
             class: None,
             media: None,
             document: None,
+            document_property: None,
             groups: vec![cpe_core::ir::PropertyGroup {
                 label: label.to_owned(),
                 properties: vec!["description".to_owned()],
@@ -5275,6 +5300,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -5368,6 +5394,7 @@ mod tests {
                     class: None,
                     media: None,
                     document: None,
+                    document_property: None,
                     groups: vec![],
                     narrative_for: vec![],
                     incoming_links: None,
@@ -5429,6 +5456,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -5731,6 +5759,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -5803,6 +5832,7 @@ mod tests {
                 link_routes: &EMPTY_ROUTES,
                 media_properties: &EMPTY_ROUTES,
                 media_items: &EMPTY_MEDIA,
+                linked_document: None,
                 strip_open: true,
                 media_thumbs: &EMPTY_MEDIA_THUMBS,
                 compound_members: &[],
@@ -6349,6 +6379,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -6539,6 +6570,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -6656,6 +6688,7 @@ mod tests {
             class: None,
             media: None,
             document: None,
+            document_property: None,
             groups: vec![],
             narrative_for: vec![],
             incoming_links: Some(cpe_core::ir::IncomingLinksSpec {
@@ -6683,6 +6716,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -6793,6 +6827,7 @@ mod tests {
             class: None,
             media: None,
             document: None,
+            document_property: None,
             groups: vec![],
             narrative_for,
             incoming_links: None,
@@ -6811,6 +6846,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -6825,25 +6861,27 @@ mod tests {
         render_component(&component, &ctx, &make_intro_narrative(), &data, &default_lang, &site).into_string()
     }
 
-    /// `render_component` hands the lowered `document=` to the record: a resource with a PDF
-    /// renders it in the frame, and without `document=` it does not.
+    /// `render_component` hands the lowered `document=` and `document-property=` to the record:
+    /// without `document-property` the resource's own PDF shows, with it the linked one from
+    /// `ctx.linked_document` (and never the own), and without `document=` none.
     #[test]
     fn resource_detail_document_reaches_the_record() {
+        const OWN: &str = "https://iiif.example.org/0123/alice.pdf/file";
+        const LINKED: &str = "https://iiif.example.org/0123/file-1.pdf/file";
         let site = make_alice_site();
-        let alice_with_pdf = || {
-            let mut resource = make_alice_resource();
-            resource.representations.push(Representation {
-                kind: RepresentationKind::Document,
-                uri: "https://iiif.example.org/0123/alice.pdf/file".to_owned(),
-                width: None,
-                height: None,
-                alt: None,
-                attribution: None,
-                seq: 1,
-            });
-            resource
+        let pdf = |uri: &str| Representation {
+            kind: RepresentationKind::Document,
+            uri: uri.to_owned(),
+            width: None,
+            height: None,
+            alt: None,
+            attribution: None,
+            seq: 1,
         };
-        let render = |document: Option<cpe_core::ir::DocumentMode>| {
+        let linked_pdf = pdf(LINKED);
+        let render = |document: Option<cpe_core::ir::DocumentMode>,
+                      document_property: Option<&str>,
+                      linked_document: Option<&Representation>| {
             let component = Component::ResourceDetail {
                 id: Some("$id".to_owned()),
                 show_properties: None,
@@ -6851,6 +6889,7 @@ mod tests {
                 class: None,
                 media: None,
                 document,
+                document_property: document_property.map(str::to_owned),
                 groups: vec![],
                 narrative_for: vec![],
                 incoming_links: None,
@@ -6869,6 +6908,7 @@ mod tests {
                 link_routes: &EMPTY_ROUTES,
                 media_properties: &EMPTY_ROUTES,
                 media_items: &EMPTY_MEDIA,
+                linked_document,
                 strip_open: true,
                 media_thumbs: &EMPTY_MEDIA_THUMBS,
                 compound_members: &[],
@@ -6879,17 +6919,23 @@ mod tests {
                 resource_links: &[],
             };
             let default_lang = resolve(&["en".to_owned()], &site);
-            let data = ComponentData::Detail(Some(alice_with_pdf()));
+            let mut alice = make_alice_resource();
+            alice.representations.push(pdf(OWN));
+            let data = ComponentData::Detail(Some(alice));
             render_component(&component, &ctx, &make_intro_narrative(), &data, &default_lang, &site).into_string()
         };
+        let frame_of = |uri: &str| format!(r#"<iframe class="doc__frame" src="{uri}""#);
+        let frame = Some(cpe_core::ir::DocumentMode::Frame);
 
-        let framed = render(Some(cpe_core::ir::DocumentMode::Frame));
-        let plain = render(None);
+        let own = render(frame, None, None);
+        let linked = render(frame, Some("file"), Some(&linked_pdf));
+        let linked_none = render(frame, Some("file"), None);
+        let plain = render(None, None, None);
 
-        assert!(
-            framed.contains(r#"<iframe class="doc__frame" src="https://iiif.example.org/0123/alice.pdf/file""#),
-            "{framed}"
-        );
+        assert!(own.contains(&frame_of(OWN)), "{own}");
+        assert!(linked.contains(&frame_of(LINKED)), "{linked}");
+        assert!(!linked.contains(OWN), "the linked document replaces the own: {linked}");
+        assert!(!linked_none.contains("doc__frame"), "{linked_none}");
         assert!(!plain.contains("doc__frame"), "{plain}");
     }
 
@@ -6996,6 +7042,7 @@ mod tests {
                 class: Some("Character".to_owned()),
                 media: None,
                 document: None,
+                document_property: None,
                 groups: vec![],
                 narrative_for: vec![],
                 incoming_links: None,
@@ -7020,6 +7067,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -7098,6 +7146,7 @@ mod tests {
                 class: Some("Character".to_owned()),
                 media: None,
                 document: None,
+                document_property: None,
                 groups: vec![],
                 narrative_for: vec![],
                 incoming_links: None,
@@ -7121,6 +7170,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -7173,6 +7223,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -7263,6 +7314,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &media_items,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -7407,6 +7459,7 @@ mod tests {
                 link_routes: &EMPTY_ROUTES,
                 media_properties: &EMPTY_ROUTES,
                 media_items: &media_items,
+                linked_document: None,
                 strip_open: true,
                 media_thumbs: &EMPTY_MEDIA_THUMBS,
                 compound_members: &[],
@@ -7480,6 +7533,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -7533,6 +7587,7 @@ mod tests {
                 class: Some("Character".to_owned()),
                 media: None,
                 document: None,
+                document_property: None,
                 groups: vec![],
                 narrative_for: vec![],
                 incoming_links: None,
@@ -7556,6 +7611,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -7670,6 +7726,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -8218,6 +8275,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -8257,6 +8315,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -8296,6 +8355,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -8345,6 +8405,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -8410,6 +8471,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -8462,6 +8524,7 @@ mod tests {
                 class: None,
                 media: None,
                 document: None,
+                document_property: None,
                 groups: vec![],
                 narrative_for: vec![],
                 incoming_links: None,
@@ -8539,6 +8602,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -8584,6 +8648,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -8652,6 +8717,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &media,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -8694,6 +8760,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -8737,6 +8804,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -8824,6 +8892,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -8935,6 +9004,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -9026,6 +9096,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -9166,6 +9237,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -9286,6 +9358,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -9489,6 +9562,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -9557,6 +9631,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -9627,6 +9702,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -9700,6 +9776,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -9772,6 +9849,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -9874,6 +9952,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -9965,6 +10044,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -10064,6 +10144,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -10259,6 +10340,7 @@ mod tests {
             link_routes: &EMPTY_ROUTES,
             media_properties: &EMPTY_ROUTES,
             media_items: &EMPTY_MEDIA,
+            linked_document: None,
             strip_open: true,
             media_thumbs: &EMPTY_MEDIA_THUMBS,
             compound_members: &[],
@@ -10279,6 +10361,7 @@ mod tests {
             class: Some(class.to_owned()),
             media: None,
             document: None,
+            document_property: None,
             groups: vec![],
             narrative_for: vec![],
             incoming_links: None,

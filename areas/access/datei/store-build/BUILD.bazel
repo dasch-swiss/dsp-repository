@@ -40,7 +40,8 @@ rust_test(
 )
 
 # The reproduction fixture, written into the ports fake: two directories with a cross-file pointer,
-# an ODD chain, CSS, a register with an index, a file-based and a file-driven view, two TOCs.
+# an ODD chain, CSS, a register with an index, a file-based and a file-driven view, two TOCs,
+# an image map with a table.
 rust_library(
     name = "datei_store_build_testing",
     testonly = True,

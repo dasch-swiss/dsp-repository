@@ -698,7 +698,10 @@ fn format_11_at_schema_66_with_a_current_whitespace_configuration_is_only_stampe
             assert_eq!(
                 out,
                 text.replace("schema_version = 66", &format!("schema_version = {SCHEMA_VERSION}"))
-                    .replace("config_format_version = 11", "config_format_version = 12")
+                    .replace(
+                        "config_format_version = 11",
+                        &format!("config_format_version = {CONFIG_FORMAT_VERSION}")
+                    )
             );
             assert_eq!(rewritten, 0);
             assert_eq!(stripped_paths, 0);
@@ -718,9 +721,12 @@ fn a_format_11_whitespace_configuration_becomes_honouring_xml_space() {
         Conversion::Rewritten { text: out, .. } => {
             assert_eq!(
                 out,
-                text.replace("config_format_version = 11", "config_format_version = 12")
-                    .replace("schema_version = 67", &format!("schema_version = {SCHEMA_VERSION}"))
-                    .replace("mode = \"preserve_inter_element\"", "honour_xml_space = true")
+                text.replace(
+                    "config_format_version = 11",
+                    &format!("config_format_version = {CONFIG_FORMAT_VERSION}")
+                )
+                .replace("schema_version = 67", &format!("schema_version = {SCHEMA_VERSION}"))
+                .replace("mode = \"preserve_inter_element\"", "honour_xml_space = true")
             );
             assert!(parse(&out).project.whitespace_config.honour_xml_space);
         }
@@ -810,8 +816,11 @@ fn a_format_9_document_is_only_stamped_and_keeps_a_shared_leading_folder() {
         Conversion::Rewritten { text: out, rewritten, stripped, stripped_paths, leftovers } => {
             assert_eq!(
                 out,
-                text.replace("config_format_version = 9", "config_format_version = 12")
-                    .replace("schema_version = 66", &format!("schema_version = {SCHEMA_VERSION}"))
+                text.replace(
+                    "config_format_version = 9",
+                    &format!("config_format_version = {CONFIG_FORMAT_VERSION}")
+                )
+                .replace("schema_version = 66", &format!("schema_version = {SCHEMA_VERSION}"))
             );
             assert_eq!(rewritten, 0);
             assert_eq!(stripped, None);
@@ -894,6 +903,26 @@ fn format_12_at_schema_67_is_only_stamped() {
         Conversion::Rewritten { text: out, .. } => assert_eq!(
             out,
             text.replace("schema_version = 67", &format!("schema_version = {SCHEMA_VERSION}"))
+                .replace(
+                    "config_format_version = 12",
+                    &format!("config_format_version = {CONFIG_FORMAT_VERSION}")
+                )
+        ),
+        other => panic!("got {other:?}"),
+    }
+}
+
+#[test]
+fn format_12_at_schema_69_is_only_stamped() {
+    let text = doc_text(12, 69, vec![view_of(&["a.xml"])]);
+    match convert_config(&text, None).unwrap() {
+        Conversion::Rewritten { text: out, .. } => assert_eq!(
+            out,
+            text.replace("schema_version = 69", &format!("schema_version = {SCHEMA_VERSION}"))
+                .replace(
+                    "config_format_version = 12",
+                    &format!("config_format_version = {CONFIG_FORMAT_VERSION}")
+                )
         ),
         other => panic!("got {other:?}"),
     }
@@ -906,6 +935,10 @@ fn format_12_at_schema_68_is_only_stamped() {
         Conversion::Rewritten { text: out, .. } => assert_eq!(
             out,
             text.replace("schema_version = 68", &format!("schema_version = {SCHEMA_VERSION}"))
+                .replace(
+                    "config_format_version = 12",
+                    &format!("config_format_version = {CONFIG_FORMAT_VERSION}")
+                )
         ),
         other => panic!("got {other:?}"),
     }

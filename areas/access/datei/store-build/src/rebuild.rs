@@ -20,7 +20,7 @@ use crate::ir::db::register_source_file_in_conn;
 use crate::ir::lifecycle::{IrDbLifecycle, LifecycleTx};
 use crate::ir::view_config::{self, DisplayUnitKind};
 use crate::ir::view_files::ViewFileKind;
-use crate::ir::{config_doc, driving_file, fields_index, search_index, toc, IrDb, IrError};
+use crate::ir::{config_doc, driving_file, fields_index, image_map, search_index, toc, IrDb, IrError};
 use crate::odd::conflict::ConflictMap;
 use crate::pipeline::{self, ChunkStateReport};
 use crate::viewer::nav_prepare;
@@ -54,7 +54,7 @@ impl fmt::Display for RebuildStep {
             RebuildStep::LoadEditions => "load the edition files",
             RebuildStep::ApplyConfiguration => "apply the configuration",
             RebuildStep::ComputeDerived => "compute derived state",
-            RebuildStep::LoadArtefacts => "load the driving files and TOCs",
+            RebuildStep::LoadArtefacts => "load the driving files, TOCs and image maps",
             RebuildStep::BuildIndexes => "build the search index and fields",
             RebuildStep::PrepareNavigation => "prepare the navigation",
         })
@@ -92,6 +92,13 @@ pub enum StepFailure {
     DrivingFile { view: String, path: LogicalPath, problem: ArtefactRefProblem },
     #[error("the TOC \"{name}\" (`{path}`): {problem}")]
     Toc { name: String, path: LogicalPath, problem: ArtefactRefProblem },
+    #[error("the image map \"{name}\" (`{path}`): {problem}")]
+    ImageMap {
+        name: String,
+        path: LogicalPath,
+        #[source]
+        problem: ArtefactRefProblem,
+    },
     /// A searched file-driven view that names no driving file.
     #[error("the view \"{view}\" is searched and file-driven, but names no driving file")]
     SearchedViewWithoutDrivingFile { view: String },
@@ -147,6 +154,8 @@ pub struct RebuildReport {
     pub driving_files: Vec<(String, LogicalPath, driving_file::LoadReport)>,
     /// Each loaded TOC: its name and its path.
     pub tocs: Vec<(String, LogicalPath, toc::LoadReport)>,
+    /// Each loaded image map: its name and its path.
+    pub image_maps: Vec<(String, LogicalPath, image_map::LoadReport)>,
     /// `None` when no view is searched, so the build was skipped.
     pub search: Option<search_index::BuildReport>,
     pub fields: fields_index::BuildReport,
@@ -241,13 +250,13 @@ pub fn rebuild_with(
         if let Err(f) = control_step(&mut progress, control, step, tx.conn()) {
             return Err(set_aside(&mut failure, f));
         }
-        let (driving_files, tocs) = match load_artefacts(tx, files, doc, control) {
+        let artefacts = match load_artefacts(tx, files, doc, control) {
             Ok(artefacts) => artefacts,
             Err(f) => return Err(set_aside(&mut failure, f)),
         };
-        Ok((dropped, chunk_state, driving_files, tocs))
+        Ok((dropped, chunk_state, artefacts))
     });
-    let (dropped, chunk_state, driving_files, tocs) = match result {
+    let (dropped, chunk_state, LoadedArtefacts { driving_files, tocs, image_maps }) = match result {
         Ok(done) => done,
         Err(e) => return Err(step_error(step, failure.unwrap_or(StepFailure::Ir(e)))),
     };
@@ -274,6 +283,7 @@ pub fn rebuild_with(
         chunk_state,
         driving_files,
         tocs,
+        image_maps,
         search,
         fields,
         navigation,
@@ -402,23 +412,24 @@ fn load_editions(
     }
 }
 
+/// What step 4 loaded, each artefact with its name and path.
+struct LoadedArtefacts {
+    driving_files: Vec<(String, LogicalPath, driving_file::LoadReport)>,
+    tocs: Vec<(String, LogicalPath, toc::LoadReport)>,
+    image_maps: Vec<(String, LogicalPath, image_map::LoadReport)>,
+}
+
 /// Step 4: loads each view's driving file, then the panel TOCs and the
-/// landing TOC last.
-#[allow(clippy::type_complexity)]
+/// landing TOC, then the image maps.
 fn load_artefacts(
     tx: &mut LifecycleTx<'_>,
     files: &ProjectFiles,
     doc: &ConfigDoc,
     control: &Control<'_>,
-) -> Result<
-    (
-        Vec<(String, LogicalPath, driving_file::LoadReport)>,
-        Vec<(String, LogicalPath, toc::LoadReport)>,
-    ),
-    StepFailure,
-> {
+) -> Result<LoadedArtefacts, StepFailure> {
     let mut driving_files = Vec::new();
     let mut tocs = Vec::new();
+    let mut image_maps = Vec::new();
     let check = |path: &LogicalPath, role: FileRole| match files.layout().by_path(path) {
         None => Err(ArtefactRefProblem::NotInLayout),
         Some(e) if e.role != role => Err(ArtefactRefProblem::WrongRole(e.role)),
@@ -454,5 +465,14 @@ fn load_artefacts(
             .map_err(|e| at(ArtefactRefProblem::Load(Box::new(e))))?;
         tocs.push((t.name.clone(), t.path.clone(), report));
     }
-    Ok((driving_files, tocs))
+
+    for m in &doc.project.image_maps {
+        control.check()?;
+        let at = |problem| StepFailure::ImageMap { name: m.name.clone(), path: m.path.clone(), problem };
+        check(&m.path, FileRole::ImageMap).map_err(&at)?;
+        let report = image_map::load(tx.conn(), files, &m.name, &m.path)
+            .map_err(|e| at(ArtefactRefProblem::Load(Box::new(e))))?;
+        image_maps.push((m.name.clone(), m.path.clone(), report));
+    }
+    Ok(LoadedArtefacts { driving_files, tocs, image_maps })
 }

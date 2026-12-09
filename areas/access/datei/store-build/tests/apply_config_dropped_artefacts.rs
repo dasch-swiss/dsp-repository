@@ -1,6 +1,7 @@
 //! What an apply tells the operator about the loaded artefacts it drops.
 //!
-//! The configuration document names driving files and TOCs by path;
+//! The configuration document names driving files and TOCs by path (image
+//! maps too; `image_map_load.rs` covers their drop);
 //! `apply_config` — the one step every configuration apply runs — takes
 //! the loaded ones with the views it wipes. It returns each one as its registry row
 //! recorded it, read just before the wipe, so the CLI can name what to load

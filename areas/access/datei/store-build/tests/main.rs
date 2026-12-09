@@ -40,6 +40,7 @@ mod file_driven_slot_renders;
 mod file_driven_units;
 mod header;
 mod hide_slot_route;
+mod image_map_load;
 mod indexes;
 mod ir_cross_file;
 mod ir_db_open;

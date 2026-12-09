@@ -197,7 +197,7 @@ fn view_edited_styles_has_no_origin_column() {
 fn schema_version_matches_constant() {
     // Compile-time type assertion.
     let _: u32 = IrDb::SCHEMA_VERSION;
-    assert_eq!(IrDb::SCHEMA_VERSION, 69_u32);
+    assert_eq!(IrDb::SCHEMA_VERSION, 70_u32);
 
     // Runtime: a fresh DB reports the current version via PRAGMA user_version.
     let tmp = NamedTempFile::new().expect("tempfile");

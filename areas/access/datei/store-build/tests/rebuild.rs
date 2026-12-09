@@ -128,6 +128,8 @@ fn the_fixture_rebuilds_and_every_source_file_has_its_layout_hash() {
 
     assert_eq!(report.driving_files.len(), 1);
     assert_eq!(report.tocs.len(), 2);
+    let (name, _, images) = &report.image_maps[0];
+    assert_eq!((name.as_str(), images.rules, images.table_rows), ("images", 1, 1));
     assert!(report.search.is_some());
 }
 
@@ -346,6 +348,43 @@ fn a_toc_listed_under_another_role_fails_loading_the_artefacts() {
     };
     assert_eq!(name, "books");
     assert!(matches!(problem, ArtefactRefProblem::WrongRole(FileRole::Edition)));
+}
+
+#[test]
+fn an_image_map_listed_under_another_role_fails_loading_the_artefacts() {
+    let mut files = builder_where(|p| p != "images/map.toml");
+    files
+        .insert(
+            path("images/map.toml"),
+            FileRole::Toc,
+            rebuild_fixture::IMAGE_MAP.as_bytes().to_vec(),
+        )
+        .expect("insert");
+    let files = ProjectFiles::open(files.into_source()).expect("the project opens");
+    let (step, cause) = step_failure(rebuild_into_new_db(&files, &rebuild_fixture::config()));
+    assert_eq!(step, RebuildStep::LoadArtefacts);
+    let StepFailure::ImageMap { name, problem, .. } = cause else {
+        panic!("expected ImageMap, got {cause:?}");
+    };
+    assert_eq!(name, "images");
+    assert!(matches!(problem, ArtefactRefProblem::WrongRole(FileRole::Toc)));
+}
+
+#[test]
+fn a_malformed_image_table_fails_loading_the_artefacts_naming_its_line() {
+    let mut files = builder_where(|p| p != "images/pages.csv");
+    files
+        .insert(path("images/pages.csv"), FileRole::ImageTable, b"key,value,label\nx\n".to_vec())
+        .expect("insert");
+    let files = ProjectFiles::open(files.into_source()).expect("the project opens");
+    let (_, cause) = step_failure(rebuild_into_new_db(&files, &rebuild_fixture::config()));
+    let StepFailure::ImageMap { problem: ArtefactRefProblem::Load(e), .. } = cause else {
+        panic!("expected an image map load failure, got {cause:?}");
+    };
+    assert_eq!(
+        e.to_string(),
+        "images/pages.csv, line 2: the record has 1 fields; the header has 3"
+    );
 }
 
 #[test]

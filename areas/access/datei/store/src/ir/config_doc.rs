@@ -47,16 +47,16 @@ use crate::processing::definition_validate;
 
 /// Layout version of the TOML document itself, independent of the DB
 /// `SCHEMA_VERSION`. Bump when the document structure changes in a way
-/// the DB schema does not. In format 12 every file path a document holds
+/// the DB schema does not. In format 13 every file path a document holds
 /// is logical, relative to the edition's root; its selectors use the
 /// `tei-` and `datei-` names of the rendered edition; a view may name its
-/// driving file and the project its TOCs, by logical path; a whitespace
-/// rule's `unless_next` is a list of conditions; the project's whitespace
-/// configuration holds `honour_xml_space`, `content_model` and `override`
-/// entries.
+/// driving file and the project its TOCs and image maps, by logical path;
+/// a whitespace rule's `unless_next` is a list of conditions; the
+/// project's whitespace configuration holds `honour_xml_space`,
+/// `content_model` and `override` entries.
 ///
 /// [`ConfigDoc::parse`] enforces it.
-pub const CONFIG_FORMAT_VERSION: u32 = 12;
+pub const CONFIG_FORMAT_VERSION: u32 = 13;
 
 // ===== Document DTOs ===================================================
 
@@ -168,6 +168,10 @@ pub struct ProjectDoc {
     /// of its file, a loaded artefact under the project's `files/`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tocs: Vec<TocDoc>,
+    /// The project's image maps; absent means none. Each names the logical
+    /// path of its map file, a loaded artefact like a TOC.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub image_maps: Vec<ImageMapDoc>,
     /// The project's chrome theme (`[project.theme]`), kept as a raw table
     /// so a malformed field never fails the parse of the whole
     /// configuration; `chrome_theme::validate` checks it field by field.
@@ -182,6 +186,16 @@ pub struct ProjectDoc {
 pub struct TocDoc {
     pub name: String,
     pub role: TocRole,
+    #[serde(with = "crate::files::logical_path_serde")]
+    pub path: LogicalPath,
+}
+
+/// One image map the project names: its handle and the logical path of
+/// its file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImageMapDoc {
+    pub name: String,
     #[serde(with = "crate::files::logical_path_serde")]
     pub path: LogicalPath,
 }
@@ -440,6 +454,10 @@ pub fn export_config(conn: &Connection, project_id: &str) -> Result<ConfigDoc, I
         indexes: super::indexes::read(conn)?,
         header: super::header::read(conn)?,
         tocs: export_tocs(conn)?,
+        image_maps: super::image_map::list(conn)?
+            .into_iter()
+            .map(|m| Ok(ImageMapDoc { name: m.name, path: LogicalPath::new(&m.original_path)? }))
+            .collect::<Result<_, IrError>>()?,
         theme: IrDb::get_theme_toml_in_conn(conn)?
             .map(|theme| toml::from_str(&theme))
             .transpose()?,
@@ -737,6 +755,15 @@ pub fn validate_definitions(doc: &ConfigDoc) -> Result<(), IrError> {
             landing = Some(toc.name.as_str());
         }
     }
+    let mut image_map_names = std::collections::HashSet::new();
+    for map in &doc.project.image_maps {
+        if !image_map_names.insert(map.name.as_str()) {
+            return Err(IrError::InvalidConfig(format!(
+                "image map `{}`: two image maps share this name",
+                map.name
+            )));
+        }
+    }
     for view in &doc.views {
         if view.driving_file.is_some() {
             let file_driven = view.config.iter().any(|e| {
@@ -881,6 +908,9 @@ pub enum DroppedArtefact {
         original_path: String,
         content_hash: String,
     },
+    /// An image map, under the name it was loaded as. `original_path` is
+    /// its logical path; `content_hash` covers it and its tables.
+    ImageMap { name: String, original_path: String, content_hash: String },
     /// A search dimension whose element, or whose attribute on that element,
     /// occurs in none of the project's loaded nodes.
     Dimension { id: String, element: String, attribute: Option<String> },
@@ -896,12 +926,19 @@ impl DroppedArtefact {
     /// Whether the operator loads this artefact again, as opposed to
     /// configuring the project anew.
     pub fn needs_loading(&self) -> bool {
-        matches!(self, DroppedArtefact::DrivingFile { .. } | DroppedArtefact::Toc { .. })
+        match self {
+            DroppedArtefact::DrivingFile { .. } | DroppedArtefact::Toc { .. } | DroppedArtefact::ImageMap { .. } => {
+                true
+            }
+            DroppedArtefact::Dimension { .. }
+            | DroppedArtefact::Grouping { .. }
+            | DroppedArtefact::ScopedFilter { .. } => false,
+        }
     }
 }
 
 /// Every loaded artefact the project holds, driving files in view
-/// order, then TOCs by name.
+/// order, then TOCs by name, then image maps by name.
 pub fn loaded_artefacts(conn: &Connection) -> Result<Vec<DroppedArtefact>, IrError> {
     let mut out = Vec::new();
     let mut stmt = conn.prepare(
@@ -929,6 +966,11 @@ pub fn loaded_artefacts(conn: &Connection) -> Result<Vec<DroppedArtefact>, IrErr
     })? {
         out.push(row?);
     }
+    out.extend(super::image_map::list(conn)?.into_iter().map(|m| DroppedArtefact::ImageMap {
+        name: m.name,
+        original_path: m.original_path,
+        content_hash: m.content_hash,
+    }));
     Ok(out)
 }
 

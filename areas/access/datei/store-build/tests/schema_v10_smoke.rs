@@ -68,7 +68,7 @@ fn schema_version_matches_the_ddl() {
         SCHEMA_VERSION,
         "PRAGMA user_version must be stamped by init_schema"
     );
-    assert_eq!(SCHEMA_VERSION, 69, "schema version must match the current DDL");
+    assert_eq!(SCHEMA_VERSION, 70, "schema version must match the current DDL");
 }
 
 #[test]

@@ -294,6 +294,19 @@ fn test_viewer_options_validate_every_option_is_accepted() {
     assert_eq!(every_option().validate(), Ok(()));
 }
 
+#[test]
+fn test_theme_hooks_are_read_with_their_defaults() {
+    let js = script();
+    for hook in [
+        "var(--iv-stage, #111)",
+        "var(--iv-control, #fff)",
+        "var(--iv-control-bg, rgba(20,20,22,.82))",
+        "var(--iv-focus)",
+    ] {
+        assert!(js.contains(hook), "image-viewer.js should read {hook}");
+    }
+}
+
 // ── Engine seam ─────────────────────────────────────────────────────────────
 // The point of these two is the *non-breaking* guarantee: a consumer that
 // never mentions an engine keeps getting a working viewer, and the engine slug

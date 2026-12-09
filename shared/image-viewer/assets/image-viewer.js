@@ -512,7 +512,10 @@ class ImageViewer extends HTMLElement {
     this._root = this.attachShadow({ mode: "open" });
     this._root.innerHTML = `
       <style>
-        :host { display: block; position: relative; min-height: 240px; background: #111; }
+        /* Theme hooks a host may set on <image-viewer>: --iv-stage (the stage
+           background), --iv-control and --iv-control-bg (the text and background
+           of the Adjust and Layers toggles and panels) and --iv-focus (below). */
+        :host { display: block; position: relative; min-height: 240px; background: var(--iv-stage, #111); }
         .stage { position: absolute; inset: 0; }
         .stage[hidden] { display: none; }
         ::slotted(img) { width: 100%; height: 100%; object-fit: contain; }
@@ -528,8 +531,8 @@ class ImageViewer extends HTMLElement {
            navigator (top-right) and the zoom/nav controls (top-left). */
         .adjust-toggle {
           position: absolute; bottom: .5rem; left: .5rem; z-index: 3;
-          font: 12px/1 system-ui, sans-serif; color: #fff;
-          background: rgba(20,20,22,.82); backdrop-filter: blur(3px);
+          font: 12px/1 system-ui, sans-serif; color: var(--iv-control, #fff);
+          background: var(--iv-control-bg, rgba(20,20,22,.82)); backdrop-filter: blur(3px);
           border: 1px solid rgba(255,255,255,.6); border-radius: 6px;
           padding: .35rem .6rem; min-height: 28px; cursor: pointer;
         }
@@ -541,8 +544,8 @@ class ImageViewer extends HTMLElement {
           position: absolute; bottom: calc(.5rem + 34px); left: .5rem; z-index: 2;
           display: grid; grid-template-columns: auto 1fr; gap: .25rem .5rem;
           align-items: center; padding: .6rem .7rem;
-          font: 12px/1.3 system-ui, sans-serif; color: #fff;
-          background: rgba(20,20,22,.82); border-radius: 6px;
+          font: 12px/1.3 system-ui, sans-serif; color: var(--iv-control, #fff);
+          background: var(--iv-control-bg, rgba(20,20,22,.82)); border-radius: 6px;
           backdrop-filter: blur(3px); max-width: 15rem;
         }
         .adjust[hidden] { display: none; }
@@ -558,15 +561,15 @@ class ImageViewer extends HTMLElement {
         .adjust label { white-space: nowrap; }
         .adjust input[type=range] { width: 100%; }
         .adjust__foot { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; margin-top: .15rem; }
-        .adjust button { font: inherit; color: #fff; background: transparent; border: 1px solid rgba(255,255,255,.6); border-radius: 4px; padding: .1rem .5rem; min-height: 24px; cursor: pointer; }
+        .adjust button { font: inherit; color: var(--iv-control, #fff); background: transparent; border: 1px solid rgba(255,255,255,.6); border-radius: 4px; padding: .1rem .5rem; min-height: 24px; cursor: pointer; }
         .adjust__invert { display: flex; align-items: center; gap: .3rem; min-height: 24px; }
         .adjust input[type=checkbox] { width: 16px; height: 16px; }
         /* Layers (multispectral) — bottom-RIGHT corner + panel above it, mirroring
            the Adjust affordance. Used only by a layers stack. */
         .layers-toggle {
           position: absolute; bottom: .5rem; right: .5rem; z-index: 3;
-          font: 12px/1 system-ui, sans-serif; color: #fff;
-          background: rgba(20,20,22,.82); backdrop-filter: blur(3px);
+          font: 12px/1 system-ui, sans-serif; color: var(--iv-control, #fff);
+          background: var(--iv-control-bg, rgba(20,20,22,.82)); backdrop-filter: blur(3px);
           border: 1px solid rgba(255,255,255,.6); border-radius: 6px;
           padding: .35rem .6rem; min-height: 28px; cursor: pointer;
         }
@@ -576,20 +579,20 @@ class ImageViewer extends HTMLElement {
         .layers {
           position: absolute; bottom: calc(.5rem + 34px); right: .5rem; z-index: 2;
           padding: .5rem .6rem; max-width: 19rem;
-          font: 12px/1.3 system-ui, sans-serif; color: #fff;
-          background: rgba(20,20,22,.82); border-radius: 6px; backdrop-filter: blur(3px);
+          font: 12px/1.3 system-ui, sans-serif; color: var(--iv-control, #fff);
+          background: var(--iv-control-bg, rgba(20,20,22,.82)); border-radius: 6px; backdrop-filter: blur(3px);
         }
         .layers[hidden] { display: none; }
         .layers__presets { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .5rem; padding-bottom: .5rem; border-bottom: 1px solid rgba(255,255,255,.2); }
-        .layers__presets button { font: 11px/1 system-ui, sans-serif; color: #fff; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.5); border-radius: 4px; padding: .25rem .45rem; cursor: pointer; }
+        .layers__presets button { font: 11px/1 system-ui, sans-serif; color: var(--iv-control, #fff); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.5); border-radius: 4px; padding: .25rem .45rem; cursor: pointer; }
         .layers__presets button:hover { background: rgba(255,255,255,.18); }
         .layers__rows { display: flex; flex-direction: column; gap: .3rem; }
         .layers__row { display: flex; align-items: center; gap: .35rem; min-height: 24px; }
         .layers__row.is-failed { opacity: .5; }
         .layers__name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 7rem; }
         .layers__opacity { width: 4rem; }
-        .layers select { font: inherit; color: #fff; background: rgba(0,0,0,.3); border: 1px solid rgba(255,255,255,.5); border-radius: 4px; }
-        .layers__reorder button { font: inherit; color: #fff; background: transparent; border: 1px solid rgba(255,255,255,.6); border-radius: 4px; width: 22px; height: 22px; cursor: pointer; line-height: 1; padding: 0; }
+        .layers select { font: inherit; color: var(--iv-control, #fff); background: rgba(0,0,0,.3); border: 1px solid rgba(255,255,255,.5); border-radius: 4px; }
+        .layers__reorder button { font: inherit; color: var(--iv-control, #fff); background: transparent; border: 1px solid rgba(255,255,255,.6); border-radius: 4px; width: 22px; height: 22px; cursor: pointer; line-height: 1; padding: 0; }
         .layers__reorder button:disabled { opacity: .35; cursor: default; }
         .layers input[type=checkbox] { width: 16px; height: 16px; }
         /* Overlay layer (crate README, "Overlay layer"). The clones live in this
@@ -632,6 +635,12 @@ class ImageViewer extends HTMLElement {
         }
         [data-iv-tag][data-iv-off] { visibility: hidden; }
       </style>
+      <!-- Enabled by _init only while --iv-focus is a colour: otherwise the browser's
+           own focus ring stays, which no var() fallback can name, and an invalid
+           value would compute the outline to none. Inset, so no edge clips it. -->
+      <style class="focus-hook" media="not all">
+        :focus-visible { outline: 2px solid var(--iv-focus); outline-offset: -2px; }
+      </style>
       <div class="stage" part="stage"></div>
       <div class="overzoom" part="overzoom" hidden></div>
       <button class="adjust-toggle" part="adjust-toggle" type="button" aria-expanded="false" hidden>Adjust</button>
@@ -661,6 +670,7 @@ class ImageViewer extends HTMLElement {
       this._layersToggle.setAttribute("aria-expanded", String(open));
     });
     this._slot = this._root.querySelector("slot");
+    this._focusHook = this._root.querySelector(".focus-hook");
     // Fallback visible until the viewer successfully opens.
     this._stage.hidden = true;
   }
@@ -1286,6 +1296,8 @@ class ImageViewer extends HTMLElement {
 
     // Attach the OSD shadow root on first use (lazily, not in the constructor).
     this._ensureOsdShadow();
+    const focus = getComputedStyle(this).getPropertyValue("--iv-focus").trim();
+    this._focusHook.media = focus && CSS.supports("color", focus) ? "all" : "not all";
     // A layers stack uses the modality URLs as OSD tile sources but stacks them
     // (all at once, sequenceMode off) rather than paging — see _initOsd.
     if (layers.length > 0) {

@@ -340,6 +340,10 @@ pub enum ChromeMsg {
     /// so the label itself stays constant).
     /// New — fr/it are unreviewed drafts pending native-speaker review.
     RvWiderToggleLabel,
+    // ── `component::resource_detail` — the document view ──────────────────
+    /// The link under a record's PDF that opens the file in a new tab.
+    /// New — fr/it are unreviewed drafts pending native-speaker review.
+    DocumentOpenInNewTab,
     /// `title`/`aria-label` on each rail's `x` close control.
     /// New — fr/it are unreviewed drafts pending
     /// native-speaker review.
@@ -1130,6 +1134,12 @@ impl ChromeMsg {
                 de: "Breitere Ansicht",
                 fr: "Vue élargie",
                 it: "Vista più ampia",
+            },
+            DocumentOpenInNewTab => L4 {
+                en: "Open in new tab",
+                de: "In neuem Tab öffnen",
+                fr: "Ouvrir dans un nouvel onglet",
+                it: "Apri in una nuova scheda",
             },
             RvDrawerCloseLabel => L4 {
                 en: "Close",

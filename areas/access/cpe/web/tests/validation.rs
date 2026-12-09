@@ -1957,6 +1957,20 @@ fn broken_media_sparse_succeeds_with_warnings_only() {
 }
 
 #[test]
+fn broken_media_target_documents_hard_fails() {
+    assert_exact_kinds(
+        "broken-media-target-documents",
+        "broken-media-target-documents",
+        &[DiagnosticKind::MediaPropertyTargetNotImagelike {
+            property: "report".to_owned(),
+            class: "Character".to_owned(),
+            target_class: "Report".to_owned(),
+            page: "/characters/:id".to_owned(),
+        }],
+    );
+}
+
+#[test]
 fn broken_media_target_not_imagelike_hard_fails() {
     assert_exact_kinds(
         "broken-media-target-not-imagelike",
@@ -1967,6 +1981,87 @@ fn broken_media_target_not_imagelike_hard_fails() {
             target_class: "Character".to_owned(),
             page: "/characters/:id".to_owned(),
         }],
+    );
+}
+
+// ── document= on resource-detail ──────────────────────────────────────────────
+
+#[test]
+fn good_document_validates_clean() {
+    assert_clean("good-document", "good-document");
+}
+
+#[test]
+fn broken_document_without_documents_hard_fails() {
+    assert_exact_kinds(
+        "broken-document-without-documents",
+        "broken-document-without-documents",
+        &[DiagnosticKind::DocumentClassWithoutDocuments {
+            class: "Report".to_owned(),
+            page: "/reports/:id".to_owned(),
+        }],
+    );
+}
+
+#[test]
+fn broken_document_without_documents_raw_branch_surfaces_error() {
+    let diagnostics =
+        load_fixture_diagnostics("broken-document-without-documents-raw", "broken-document-without-documents-raw")
+            .unwrap_err_or_else(|| {
+                panic!("broken-document-without-documents-raw should fail validation but validated clean")
+            });
+
+    assert!(
+        diagnostics.iter().any(|d| matches!(&d.kind, DiagnosticKind::MissingSiteTitle)),
+        "the config-internal error that forces the raw branch: {diagnostics:?}"
+    );
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|d| d.kind
+                == DiagnosticKind::DocumentClassWithoutDocuments {
+                    class: "Report".to_owned(),
+                    page: "/reports/:id".to_owned(),
+                })
+            .count(),
+        1,
+        "the raw branch reports the class without documents once: {diagnostics:?}"
+    );
+}
+
+#[test]
+fn broken_resource_detail_unknown_class_with_document_reports_the_class_alone() {
+    assert_exact_kinds(
+        "broken-resource-detail-unknown-class-document",
+        "broken-resource-detail-unknown-class-document",
+        &[DiagnosticKind::UnknownResourceDetailClass { class: "Raport".to_owned(), page: "/reports/:id".to_owned() }],
+    );
+}
+
+#[test]
+fn broken_document_beside_media_hard_fails() {
+    assert_exact_kinds(
+        "broken-document-beside-media",
+        "broken-document-beside-media",
+        &[DiagnosticKind::DocumentBesideMedia { page: "/characters/:id".to_owned() }],
+    );
+}
+
+#[test]
+fn broken_document_beside_reader_hard_fails() {
+    assert_exact_kinds(
+        "broken-document-beside-reader",
+        "broken-document-beside-reader",
+        &[DiagnosticKind::DocumentBesideReader { page: "/books/:id".to_owned() }],
+    );
+}
+
+#[test]
+fn broken_document_unresolvable_class_hard_fails() {
+    assert_exact_kinds(
+        "broken-document-unresolvable-class",
+        "broken-document-unresolvable-class",
+        &[DiagnosticKind::UnresolvableDocumentClass { page: "/reports/:id".to_owned() }],
     );
 }
 

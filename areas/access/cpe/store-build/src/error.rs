@@ -90,6 +90,10 @@ rules! {
     NotJp2 => "not-jp2",
     /// A still image is zero pixels wide or high.
     ZeroDimension => "zero-dimension",
+    /// A resource of the documents class has no file, or one that is not a document.
+    NotDocument => "not-document",
+    /// A document's name does not end in `.pdf`.
+    NotPdf => "not-pdf",
     /// An Image's id is also the id of a resource, or resources of two classes have the same
     /// file.
     ImageIdTaken => "image-id-taken",

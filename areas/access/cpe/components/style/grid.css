@@ -120,9 +120,9 @@
    `narrative-for` intro they sit one level down, in `.record__apparat`
    (media.css stacks that body). The intro's cap is on its inner `.prose`
    (record.css), so the margin goes there. */
-.record:not(.record--reader, .record--viewer) > .record__head { max-width: var(--read); width: 100%; margin-inline: auto; }
-.record:not(.record--reader, .record--viewer) :is(.record__body--noimg, .record__apparat) > :is(.props, .pgroup:not(.incoming--grouped)) { margin-inline: auto; }
-.record:not(.record--reader, .record--viewer) .record__intro .prose { margin-inline: auto; }
+.record:not(.record--reader, .record--viewer, .record--document) > .record__head { max-width: var(--read); width: 100%; margin-inline: auto; }
+.record:not(.record--reader, .record--viewer, .record--document) :is(.record__body--noimg, .record__apparat) > :is(.props, .pgroup:not(.incoming--grouped)) { margin-inline: auto; }
+.record:not(.record--reader, .record--viewer, .record--document) .record__intro .prose { margin-inline: auto; }
 
 /* ---- Project footer (per-project) -------------------------------------- */
 /* Row 1: CPE chip | DaSCH lockup; row 2: description | attribution. The lockup

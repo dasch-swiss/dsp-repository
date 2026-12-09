@@ -327,7 +327,7 @@ pub(super) fn declare_name(seen: &mut ClassSeen, name: &str, span: Span, report:
             report,
             DiagnosticKind::ReservedRemodelName,
             span,
-            format!("the property name '{name}' is reserved here: the 'images' node has it written"),
+            format!("the property name '{name}' is reserved here: the builder writes it for the 'images' or 'documents' node"),
         );
     }
     let message = || format!("the class already has a property named '{name}'");

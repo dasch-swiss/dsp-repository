@@ -1,0 +1,10 @@
+// good-document — a clean `document="…"` declaration on a resource-detail
+// whose class (Report) carries a `document` representation.
+site {
+    title "Good Document"
+    languages "de" "en"
+}
+
+page id="report" route="/reports/:id" {
+    resource-detail id="$id" class="Report" document="frame"
+}

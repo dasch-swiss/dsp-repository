@@ -1,0 +1,12 @@
+// broken-document-beside-media — fires DocumentBesideMedia (hard-fail) alone.
+// The resource-detail declares both `media` and `document`: the record viewer
+// and the document would share the record's one figure column. The data
+// satisfies both attributes on their own, so no other diagnostic fires.
+site {
+    title "Broken Document Beside Media"
+    languages "de" "en"
+}
+
+page id="character" route="/characters/:id" {
+    resource-detail id="$id" class="Character" media="portrait" document="frame"
+}

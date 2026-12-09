@@ -29,8 +29,13 @@ use crate::diagnostic::{DiagnosticKind, ValidationReport};
 use crate::ir::Value;
 use crate::remodel::{
     ClassIndex, CpeProperty, CuratedKey, IdPolicy, IdSource, ImageRule, Membership, PropertyIndex,
-    RemodelIncomingCount, RemodelMemberCount, RemodelMembers, IMAGE_LINK, IMAGE_RIGHTS,
+    RemodelIncomingCount, RemodelMemberCount, RemodelMembers, IMAGE_AUTHORSHIP, IMAGE_COPYRIGHT, IMAGE_LICENSE,
+    IMAGE_LINK, IMAGE_RIGHTS,
 };
+
+/// The names reserved on the documents class in a block whose images are Images of files: the
+/// image link, as on every class there, and the rights.
+const LINK_AND_RIGHTS: [&str; 4] = [IMAGE_LINK, IMAGE_AUTHORSHIP, IMAGE_COPYRIGHT, IMAGE_LICENSE];
 
 // ── The outline ───────────────────────────────────────────────────────────────
 
@@ -40,6 +45,8 @@ pub(super) struct Outline<'a> {
     has_images: bool,
     /// The position of the class the `images` node names, when it names a declared one.
     declared_images: Option<usize>,
+    /// The position of the class the `documents` node names, when it names a declared one.
+    declared_documents: Option<usize>,
     /// Each `class` node's name in declared order (`None` where unreadable).
     class_names: &'a [Option<String>],
     /// Each `class` node in declared order.
@@ -84,6 +91,10 @@ impl<'a> Outline<'a> {
             has_images: images.is_some(),
             declared_images: images
                 .and_then(|images| get_string_attr(images, "class"))
+                .and_then(|class| position_of(class_names, &class)),
+            declared_documents: children_named(raw, "documents")
+                .next()
+                .and_then(|documents| get_string_attr(documents, "class"))
                 .and_then(|class| position_of(class_names, &class)),
             class_names,
             classes: children_named(raw, "class").collect(),
@@ -227,13 +238,16 @@ impl<'a> ClassStructure<'a> {
     }
 
     /// The property names no node of the class may take, because the builder writes them: the
-    /// image link in a block whose `images` node names no declared class, and an image's rights
-    /// on the class it names.
+    /// image link in a block whose `images` node names no declared class, and the rights on the
+    /// class an `images` or a `documents` node names.
     pub(super) fn reserved_names(&self) -> &'static [&'static str] {
+        let documents = self.outline.declared_documents == Some(self.index);
         match self.outline.declared_images {
-            Some(images) if images == self.index => &IMAGE_RIGHTS,
+            Some(images) if images == self.index || documents => &IMAGE_RIGHTS,
             Some(_) => &[],
+            None if self.outline.has_images && documents => &LINK_AND_RIGHTS,
             None if self.outline.has_images => &[IMAGE_LINK],
+            None if documents => &IMAGE_RIGHTS,
             None => &[],
         }
     }
@@ -697,5 +711,16 @@ impl ClassStructure<'_> {
         }
         let consistent = conflicts(node, &found, report);
         key.ok().flatten().filter(|_| consistent)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn link_and_rights_are_the_image_link_then_the_image_rights() {
+        let expected: Vec<&str> = std::iter::once(IMAGE_LINK).chain(IMAGE_RIGHTS).collect();
+        assert_eq!(LINK_AND_RIGHTS.to_vec(), expected);
     }
 }

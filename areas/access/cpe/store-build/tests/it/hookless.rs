@@ -869,6 +869,7 @@ const FEATURE_RULES: &[(&str, &[Rule])] = &[
         ],
     ),
     ("annotations", &[Rule::RegionTarget, Rule::LinkTarget]),
+    ("documents", &[Rule::NotDocument, Rule::NotPdf, Rule::EmptyStem]),
 ];
 
 /// Every refusal a feature gives has a case, and no case is of a feature or a refusal the
@@ -879,7 +880,11 @@ fn test_cases_are_the_refusals_of_every_feature() {
         .iter()
         .flat_map(|(feature, rules)| rules.iter().map(move |&rule| (*feature, rule)))
         .collect();
-    let cased: BTreeSet<(&str, Rule)> = CASES.iter().map(|case| (case.feature, case.rule)).collect();
+    let cased: BTreeSet<(&str, Rule)> = CASES
+        .iter()
+        .chain(DOCUMENT_CASES)
+        .map(|case| (case.feature, case.rule))
+        .collect();
 
     let without_a_case: Vec<_> = listed.difference(&cased).collect();
     let unlisted: Vec<_> = cased.difference(&listed).collect();
@@ -908,7 +913,10 @@ fn test_fixture_directories_hold_only_their_config() {
 /// The rules the cases' snapshots are refused by, for the test that every rule has a case.
 pub fn produced_rules() -> BTreeSet<Rule> {
     let refusals = CASES.iter().flat_map(|case| refused(&(case.snapshot)()));
-    refusals.map(|(rule, _)| rule).collect()
+    let documents = DOCUMENT_CASES
+        .iter()
+        .flat_map(|case| refused_under(&(case.snapshot)(), &REPORTS));
+    refusals.chain(documents).map(|(rule, _)| rule).collect()
 }
 
 #[test]
@@ -2993,4 +3001,223 @@ fn test_build_cover_of_a_via_member_is_its_linking_parents_alone() {
             (Rule::CoverNotOwnPage, iri("wonder"))
         ]
     );
+}
+
+// ── documents ────────────────────────────────────────────────────────────────
+
+/// A mapping whose `documents` node names the class `Report`: each Report is a document, its PDF
+/// its representation.
+const REPORTS_CONFIG: &str = r#"
+site {
+    languages "en"
+}
+
+remodel {
+    shortcode "0123"
+    class "Report" iri="http://www.knora.org/ontology/0123/plain#Report" {
+        id from="iri"
+        property "name" from="label"
+    }
+    documents class="Report" file-base="https://iiif.example.org/0123/" {
+        authorship "Stadtarchiv Musterstadt"
+        license "CC BY 4.0"
+    }
+}
+"#;
+
+/// The mapping of [`REPORTS_CONFIG`].
+static REPORTS: LazyLock<Remodel> = LazyLock::new(|| lowered(REPORTS_CONFIG));
+
+const REPORT_CLASS: &str = "http://www.knora.org/ontology/0123/plain#Report";
+/// A Report whose file names an author and a copyright holder.
+const ANNUAL: &str = "http://rdfh.ch/0123/annual-report";
+/// A Report whose file names neither.
+const MINUTES: &str = "http://rdfh.ch/0123/minutes";
+
+/// A PDF named `asset` that names no author and no copyright holder.
+fn pdf(asset: &str) -> File {
+    File::Document { asset: asset.to_string(), legal: FileLegal::default() }
+}
+
+/// A snapshot of [`REPORTS`]: [`ANNUAL`] and [`MINUTES`], each with its PDF, listed against the
+/// order of their ids.
+fn reports() -> Fixture {
+    let report = |iri: &str, label: &str, file: File| Resource {
+        file: Some(file),
+        ..fixture_resource(iri, REPORT_CLASS, label)
+    };
+    let annual = File::Document {
+        asset: "annual-1489.pdf".to_string(),
+        legal: FileLegal {
+            authorship: vec!["Anna Muster".to_string()],
+            copyright_holder: Some("Stadtarchiv".to_string()),
+        },
+    };
+    let snapshot = Fixture {
+        facts: ProjectSnapshot {
+            shortcode: SHORTCODE.to_string(),
+            resources: vec![
+                report(MINUTES, "Protokoll", pdf("minutes.pdf")),
+                report(ANNUAL, "Jahresbericht 1489", annual),
+            ],
+            list_nodes: Vec::new(),
+        },
+        curation: Vec::new(),
+    };
+    assert_eq!(violations(SHORTCODE, &snapshot.facts), []);
+    snapshot
+}
+
+/// [`reports`] with the file of [`MINUTES`] replaced by `file`.
+fn refiled_minutes(file: Option<File>) -> Fixture {
+    changed(reports(), MINUTES, |minutes| minutes.file = file)
+}
+
+/// One refusal of the documents build: [`reports`] with one defect, refused under [`REPORTS`] by
+/// `rule` alone. They stand apart from [`CASES`], which are refused under the mapping of `plain`.
+pub const DOCUMENT_CASES: &[Case] = &[
+    Case {
+        feature: "documents",
+        rule: Rule::NotDocument,
+        snapshot: || refiled_minutes(None),
+        subject: MINUTES,
+    },
+    Case {
+        feature: "documents",
+        rule: Rule::NotDocument,
+        snapshot: || refiled_minutes(Some(still_image("minutes.jp2"))),
+        subject: MINUTES,
+    },
+    Case {
+        feature: "documents",
+        rule: Rule::NotPdf,
+        snapshot: || refiled_minutes(Some(pdf("minutes.docx"))),
+        subject: MINUTES,
+    },
+    Case {
+        feature: "documents",
+        rule: Rule::EmptyStem,
+        snapshot: || refiled_minutes(Some(pdf(".pdf"))),
+        subject: MINUTES,
+    },
+];
+
+#[test]
+fn test_build_each_document_case_is_refused_by_its_rule_alone_naming_its_subject() {
+    assert!(build_with(&reports(), &REPORTS, None).is_ok(), "the control builds");
+    for case in DOCUMENT_CASES {
+        assert_eq!(
+            refused_under(&(case.snapshot)(), &REPORTS),
+            [(case.rule, case.subject.to_string())],
+            "{}: {}",
+            case.feature,
+            case.rule.name()
+        );
+    }
+}
+
+/// Each resource of the documents class keeps its own row and gets one `document`
+/// representation: sipi's file route under the `file-base`, no size, its label as the
+/// alternative text, and the rights written as an image's are.
+#[test]
+fn test_build_documents_class_gives_each_resource_its_pdf_as_its_representation() {
+    let store = built_under(&reports(), &REPORTS);
+
+    assert_eq!(resources(&store), [("annual-report", "Report"), ("minutes", "Report")]);
+    let found: Vec<_> = store
+        .representations
+        .iter()
+        .map(|row| {
+            (
+                row.resource_id.as_str(),
+                row.kind.as_str(),
+                row.uri.as_str(),
+                (row.width, row.height),
+                row.alt.as_deref(),
+                row.attribution.as_deref(),
+                row.seq,
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (
+                "annual-report",
+                "document",
+                "https://iiif.example.org/0123/annual-1489.pdf/file",
+                (None, None),
+                Some("Jahresbericht 1489"),
+                Some("Anna Muster · CC BY 4.0"),
+                0,
+            ),
+            (
+                "minutes",
+                "document",
+                "https://iiif.example.org/0123/minutes.pdf/file",
+                (None, None),
+                Some("Protokoll"),
+                Some("Stadtarchiv Musterstadt · CC BY 4.0"),
+                0,
+            ),
+        ]
+    );
+    let rights: Vec<_> = properties(&store)
+        .into_iter()
+        .filter(|(_, name, _, _)| ["authorship", "copyright", "license"].contains(name))
+        .collect();
+    assert_eq!(
+        rights,
+        [
+            ("annual-report", "authorship", 0, "Anna Muster@-".to_string()),
+            ("annual-report", "copyright", 0, "Stadtarchiv@-".to_string()),
+            ("annual-report", "license", 0, "CC BY 4.0@-".to_string()),
+            ("minutes", "authorship", 0, "Stadtarchiv Musterstadt@-".to_string()),
+            ("minutes", "license", 0, "CC BY 4.0@-".to_string()),
+        ]
+    );
+}
+
+/// A document's asset goes into its URL, so its stem is held to what a URL carries unchanged,
+/// as a declared images class's is; the subject is the resource's id.
+#[test]
+fn test_build_documents_class_refuses_a_file_a_url_does_not_carry() {
+    for asset in [
+        "minutes/../x.pdf",
+        "minutes report.pdf",
+        "minutes?x=1.pdf",
+        "minutes#a.pdf",
+    ] {
+        let odd = refiled_minutes(Some(pdf(asset)));
+
+        assert_eq!(
+            refused_under(&odd, &REPORTS),
+            [(Rule::IdNotUrlSafe, "minutes".to_string())],
+            "{asset}"
+        );
+    }
+}
+
+/// Without a `documents` node no class has documents: a PDF on a resource is neither written
+/// nor refused.
+#[test]
+fn test_build_mapping_without_documents_writes_no_document_whatever_files_resources_have() {
+    let filed = changed(snapshot(), PERSON, |person| person.file = Some(pdf("anna.pdf")));
+
+    let store = built(&filed);
+
+    let kinds: BTreeSet<&str> = store.representations.iter().map(|row| row.kind.as_str()).collect();
+    assert_eq!(kinds, BTreeSet::from(["image"]));
+}
+
+/// A mapping with a `documents` node has the block that fills `representations`, so a store
+/// without a representation is refused under it.
+#[test]
+fn test_to_sql_without_a_representation_is_refused_under_a_documents_node() {
+    let mut store = built_under(&reports(), &REPORTS);
+    store.representations.clear();
+
+    let file = sql::to_sql(&store, &REPORTS, &sql::header("reports", &REPORTS));
+
+    assert_eq!(file, Err(sql::EmptyTable(Table::Representations)));
 }

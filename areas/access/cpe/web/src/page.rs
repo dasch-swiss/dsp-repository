@@ -2879,6 +2879,7 @@ fn render_detail_component(
         navigator,
         incoming_links,
         head,
+        document,
         ..
     } = c
     else {
@@ -2991,6 +2992,7 @@ fn render_detail_component(
                 title_property: title_property.as_deref(),
                 show_properties: show_properties.as_deref().unwrap_or(&[]),
                 media_property,
+                document: *document,
                 selected_image: ctx.selected_image,
                 strip_open: ctx.strip_open,
                 current_path: ctx.current_path,
@@ -5249,6 +5251,7 @@ mod tests {
             title_property: Some("name".to_owned()),
             class: None,
             media: None,
+            document: None,
             groups: vec![cpe_core::ir::PropertyGroup {
                 label: label.to_owned(),
                 properties: vec!["description".to_owned()],
@@ -5364,6 +5367,7 @@ mod tests {
                     title_property: Some("name".to_owned()),
                     class: None,
                     media: None,
+                    document: None,
                     groups: vec![],
                     narrative_for: vec![],
                     incoming_links: None,
@@ -6651,6 +6655,7 @@ mod tests {
             title_property: Some("name".to_owned()),
             class: None,
             media: None,
+            document: None,
             groups: vec![],
             narrative_for: vec![],
             incoming_links: Some(cpe_core::ir::IncomingLinksSpec {
@@ -6787,6 +6792,7 @@ mod tests {
             title_property: Some("name".to_owned()),
             class: None,
             media: None,
+            document: None,
             groups: vec![],
             narrative_for,
             incoming_links: None,
@@ -6817,6 +6823,74 @@ mod tests {
         let default_lang = resolve(&["en".to_owned()], &site);
         let data = ComponentData::Detail(Some(make_alice_resource()));
         render_component(&component, &ctx, &make_intro_narrative(), &data, &default_lang, &site).into_string()
+    }
+
+    /// `render_component` hands the lowered `document=` to the record: a resource with a PDF
+    /// renders it in the frame, and without `document=` it does not.
+    #[test]
+    fn resource_detail_document_reaches_the_record() {
+        let site = make_alice_site();
+        let alice_with_pdf = || {
+            let mut resource = make_alice_resource();
+            resource.representations.push(Representation {
+                kind: RepresentationKind::Document,
+                uri: "https://iiif.example.org/0123/alice.pdf/file".to_owned(),
+                width: None,
+                height: None,
+                alt: None,
+                attribution: None,
+                seq: 1,
+            });
+            resource
+        };
+        let render = |document: Option<cpe_core::ir::DocumentMode>| {
+            let component = Component::ResourceDetail {
+                id: Some("$id".to_owned()),
+                show_properties: None,
+                title_property: Some("name".to_owned()),
+                class: None,
+                media: None,
+                document,
+                groups: vec![],
+                narrative_for: vec![],
+                incoming_links: None,
+                head: None,
+                navigator: false,
+            };
+            let ctx = RenderContext {
+                base: &cpe_core::url::ROOT,
+                lang: resolve(&["en".to_owned()], &site),
+                project_id: "alice-in-daschland",
+                current_path: "/alice-in-daschland/characters/CH_001",
+                route_params: &[],
+                current_query: None,
+                appearance: Appearance::Light,
+                selected_image: 0,
+                link_routes: &EMPTY_ROUTES,
+                media_properties: &EMPTY_ROUTES,
+                media_items: &EMPTY_MEDIA,
+                strip_open: true,
+                media_thumbs: &EMPTY_MEDIA_THUMBS,
+                compound_members: &[],
+                compound_parents: &EMPTY_PARENTS,
+                class_list_routes: &EMPTY_ROUTES,
+                public_origin: "http://localhost:8080",
+                incoming_links: None,
+                resource_links: &[],
+            };
+            let default_lang = resolve(&["en".to_owned()], &site);
+            let data = ComponentData::Detail(Some(alice_with_pdf()));
+            render_component(&component, &ctx, &make_intro_narrative(), &data, &default_lang, &site).into_string()
+        };
+
+        let framed = render(Some(cpe_core::ir::DocumentMode::Frame));
+        let plain = render(None);
+
+        assert!(
+            framed.contains(r#"<iframe class="doc__frame" src="https://iiif.example.org/0123/alice.pdf/file""#),
+            "{framed}"
+        );
+        assert!(!plain.contains("doc__frame"), "{plain}");
     }
 
     fn intro_for(resource_id: &str, file: &str) -> cpe_core::ir::NarrativeFor {
@@ -6921,6 +6995,7 @@ mod tests {
                 title_property: Some("name".to_owned()),
                 class: Some("Character".to_owned()),
                 media: None,
+                document: None,
                 groups: vec![],
                 narrative_for: vec![],
                 incoming_links: None,
@@ -7022,6 +7097,7 @@ mod tests {
                 title_property: Some("name".to_owned()),
                 class: Some("Character".to_owned()),
                 media: None,
+                document: None,
                 groups: vec![],
                 narrative_for: vec![],
                 incoming_links: None,
@@ -7456,6 +7532,7 @@ mod tests {
                 title_property: Some("name".to_owned()),
                 class: Some("Character".to_owned()),
                 media: None,
+                document: None,
                 groups: vec![],
                 narrative_for: vec![],
                 incoming_links: None,
@@ -8384,6 +8461,7 @@ mod tests {
                 title_property: Some("name".to_owned()),
                 class: None,
                 media: None,
+                document: None,
                 groups: vec![],
                 narrative_for: vec![],
                 incoming_links: None,
@@ -10200,6 +10278,7 @@ mod tests {
             title_property: Some("name".to_owned()),
             class: Some(class.to_owned()),
             media: None,
+            document: None,
             groups: vec![],
             narrative_for: vec![],
             incoming_links: None,

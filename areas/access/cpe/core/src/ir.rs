@@ -1304,6 +1304,11 @@ pub enum Component {
         /// resource — a class-less `$param` page with no `class=` hard-fails
         /// (`UnresolvableMediaClass`).
         media: Option<String>,
+        /// How the resource's `document` representation (a PDF) is shown: `document="frame"`,
+        /// `"frame-plain"` or `"link"`. `None` ⇒ no document is shown. Boot-validated
+        /// (`DocumentClassWithoutDocuments`, `UnresolvableDocumentClass`, `DocumentBesideMedia`,
+        /// `DocumentBesideReader`).
+        document: Option<DocumentMode>,
         /// Captioned property groups (`group label="…" "a" "b" …` children), in declaration
         /// order. Each renders as a `section.pgroup` after the flat `div.props`.
         /// Empty ⇒ no group renders. When non-empty and `show_properties` is
@@ -1769,6 +1774,34 @@ pub enum MemberIndex {
     Collapsed,
     /// `index="none"` — no member list at all.
     Off,
+}
+
+/// How a `resource-detail` shows its resource's PDF (`document="…"`). Absent ⇒ no document.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocumentMode {
+    /// `document="frame"` — the browser's own PDF viewer in an `<iframe>`, with a link under it
+    /// that opens the file in a new tab.
+    Frame,
+    /// `document="frame-plain"` — as `Frame`, asking the viewer for no toolbar and no side
+    /// panel (`#toolbar=0&navpanes=0`; a browser may ignore it).
+    FramePlain,
+    /// `document="link"` — no frame: a card with the link.
+    Link,
+}
+
+impl DocumentMode {
+    /// The vocabulary of `document="…"`, as a message names it.
+    pub const WORDS: &'static str = r#""frame", "frame-plain" or "link""#;
+
+    /// The mode a `document="…"` value names, or `None` for a word outside [`Self::WORDS`].
+    pub fn parse(word: &str) -> Option<Self> {
+        match word {
+            "frame" => Some(Self::Frame),
+            "frame-plain" => Some(Self::FramePlain),
+            "link" => Some(Self::Link),
+            _ => None,
+        }
+    }
 }
 
 /// How the `pages` reader's page picker groups a book's pages

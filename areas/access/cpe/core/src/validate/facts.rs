@@ -66,7 +66,12 @@ pub trait ProjectFacts {
 
     fn link_target_classes_on_class(&self, class: &str, property: &str) -> Result<HashSet<String>, FactsError>;
 
+    /// Whether some resource of `class` carries an `image` representation: whether the class
+    /// is image-like for `media=`.
     fn class_has_representations(&self, class: &str) -> Result<bool, FactsError>;
+
+    /// Whether some resource of `class` carries a `document` representation.
+    fn class_has_document_representations(&self, class: &str) -> Result<bool, FactsError>;
 
     fn linking_resource_lacks_property(
         &self,

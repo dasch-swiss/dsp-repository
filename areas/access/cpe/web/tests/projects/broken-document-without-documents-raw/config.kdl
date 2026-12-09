@@ -1,0 +1,18 @@
+// broken-document-without-documents-raw — the raw-fallback twin of
+// broken-document-without-documents.
+//
+// The site block is deliberately broken (missing 'title') so that validate()
+// returns Err and validate_with_data takes the Err/raw branch. The
+// resource-detail still declares `document="frame"` on a class with no
+// `document` representation, so the raw sibling appends
+// DocumentClassWithoutDocuments to the already-failing report.
+//
+// Expected diagnostics: MissingSiteTitle (Error) + DocumentClassWithoutDocuments (Error).
+site {
+    // title intentionally omitted → MissingSiteTitle (config-internal, hard-fail)
+    languages "de" "en"
+}
+
+page id="report" route="/reports/:id" {
+    resource-detail id="$id" class="Report" document="frame"
+}

@@ -746,6 +746,7 @@ an error.
 | `cover` | 0..1 per class | no argument; `curated-key=` | `MissingRequiredAttribute` for an absent `curated-key=`; `ConflictingRemodelAttributes` in a block without an `images` node or whose `images` node names a declared class, on a class no class is `member-of`, and beside the class's `image`; `DuplicateRemodelEntry` for a curated key the class already declares |
 | `ignore-class` | 0..n | no argument; `iri=` (an archive class the project does not present) | `DuplicateRemodelEntry` for an `iri` a `class` declares or another `ignore-class` names. A resource of the class gets no entry, no id, no row and no refusal; what points at it is refused ("What the block leaves out"). An annotation is told by its `annotation` field, never by its class, so `ignore-class` never reaches one; an annotation or annotation link that points at a resource of the class is dropped silently, as one pointing at any resource that has no row |
 | `images` | 0..1 | `class=` (the CPE name of the image class: a declared `class`, each of whose resources is an image, or a name no `class` takes, under which each file is stored as an Image of its own); `iiif-base=`; children `authorship` 1 (the authorship of an image whose file names no author) and `license` 1 (the licence of every image), each one string | `InvalidRemodelValue` for a base that is not `https://`, a host and `/` |
+| `documents` | 0..1 | `class=` (a declared `class`, each of whose resources is a document); `file-base=`; children `authorship` 1 (the authorship of a document whose file names no author) and `license` 1 (the licence of every document), each one string | `UnknownRemodelReference` for a class no `class` declares; `ConflictingRemodelAttributes` for the `images` class and for a class with `image=#true`; `InvalidRemodelValue` for a base that is not `https://`, a host and `/` |
 | `annotations` | 0..1 | children `on` 0..1 and `link-targets` 0..1, each one or more class names | `UnknownRemodelReference` for a name no `class` declares; `DuplicateRemodelEntry` for a name repeated within one `on` or `link-targets` |
 
 Which `property` attribute goes with which of its eight forms. An attribute
@@ -900,8 +901,11 @@ Readings of the table, as built:
   resource to its image, which is the mapping's own to write. When the node
   names a declared class, that class's `authorship`, `copyright` and
   `license` are taken instead: they hold each image's rights, which the
-  mapping writes, and `image` is free. Any node that takes a reserved name
-  is `ReservedRemodelName`. A block without `images` may use every name.
+  mapping writes, and `image` is free. The class the `documents` node
+  names has `authorship`, `copyright` and `license` taken the same way, for
+  each document's rights. Any node that takes a reserved name
+  is `ReservedRemodelName`. A block without `images` or `documents` may use
+  every name.
 - **Curated keys are per class.** A curated key is declared wherever it is
   read: `curated-key=` of an `id`, a `cover` or a `property`, `display-key=`
   of a `property`, `key=` of a `curated`, and a `key` of the `hook` node,
@@ -1145,6 +1149,14 @@ is the rule a refusal is reported under.
   a hook drops too; a dropped resource gets no Image. The Image rows stand
   in `resources` where the `images` node stands among the `class` nodes, by
   id.
+- **Documents.** Each kept resource of the class the `documents` node names
+  is a document: it keeps its own id and row, and its PDF is its one
+  representation. The file must be a document (`not-document`) with a stem
+  (`empty-stem`) and a name ending in `.pdf` (`not-pdf`); a resource whose
+  file is refused is refused with it, as for an image. The stem goes into a
+  URL and is checked like an id (`id-not-url-safe`, with the resource's id
+  as the subject). A class other than the named one gets no document,
+  whatever files its resources have.
 - **Cover.** `cover` writes the resource's `image` as the Image of the
   member its curated key names. The values are counted as served: exactly
   one (`cover-count`); it holds no sentinel (`missing-in-value`). Then, on
@@ -1190,6 +1202,12 @@ This is what the store builder writes from these declarations.
   `authorship`; `copyright`, the copyright holder its file names, only
   where it names one; and `license`, the block's. An Image of a file's
   owner links to it under `image`, `seq` 0.
+- A document's `representations` row has `kind` `document`, `uri` the
+  `file-base`, the asset and `/file` (sipi's route for the file itself),
+  no width or height, `alt` the resource's label, `attribution`
+  `<authorship> · <license>` and `seq` 0. Its rights are written as an
+  image's are, from the `documents` node's `authorship` and `license`.
+  The SQL file's header names the base in a `-- Documents:` line.
 - A `flag` is a `boolean` row, `value_int` 1, `seq` 0. A `from="class"`
   property is a `list_value` row, the node's id in `target_id`, `seq` 0.
 
@@ -1222,7 +1240,9 @@ What the store builder does with what the block does not declare.
 What the store builder writes when the block has no node of a kind.
 
 - **No `list`:** the three list tables are empty.
-- **No `images`:** files are not modelled and `representations` is empty.
+- **No `images`:** image files are not modelled.
+- **No `documents`:** document files are not modelled. With neither node,
+  `representations` is empty.
 - **No `member-of` anywhere:** `compound_parts` is empty.
 - **No `annotations`:** the three annotation tables are empty, and a
   snapshot that serves an annotation is refused (`unmapped-class`), as is
@@ -2199,6 +2219,41 @@ resource-list id="character-list" class="Character" media="image" {
   `q`/`sort`/`member`/… pattern. (An earlier `i` reservation, for the
   since-rejected-and-removed deep-zoom takeover's sequence index, no
   longer exists.)
+
+### `document` (resource-detail)
+
+A single-value attribute on `resource-detail` that shows the resource's PDF
+(its `document` representation, written by the `documents` node). A frame
+takes the record's figure column, with the properties beside it at desk
+widths; below that, and for `link` at every width, the document stands
+between the record's head and its properties:
+
+```kdl
+resource-detail id="$id" class="Report" title-property="name" document="frame"
+```
+
+- `frame` shows the PDF in the browser's own viewer, an `<iframe>` (the
+  content security policy forbids `<object>` and `<embed>`), with a link that
+  opens the file in a new tab. There is no download link: sipi's `/file`
+  route does not ask the browser to save the file, and a browser ignores
+  `download` on a link to another origin.
+- `frame-plain` is `frame` with `#toolbar=0&navpanes=0` on the address,
+  which asks the viewer for no toolbar and no side panel; a browser may
+  ignore it.
+- `link` shows the link alone, in a bordered card as wide as it is.
+- A resource without a `document` representation shows nothing. A browser
+  that cannot show a PDF inline shows its own fallback in the frame; the
+  link stays.
+- **Validation:** a value outside the three is `InvalidAttributeType`. The
+  class must be resolvable as for `media` (`UnresolvableDocumentClass`).
+  A class with no `document` representation in the store is
+  `DocumentClassWithoutDocuments`, a hard failure (an error on the raw
+  path). `document` beside `media` on one `resource-detail` is
+  `DocumentBesideMedia`: the record viewer and the document would share one
+  column. `document` on a `resource-detail` whose `id` is the `source` of a
+  `compound-viewer layout="pages"` on the same page is
+  `DocumentBesideReader`: the reader nests in the record and takes that
+  column.
 
 ### `grid` (grid-mode plan)
 

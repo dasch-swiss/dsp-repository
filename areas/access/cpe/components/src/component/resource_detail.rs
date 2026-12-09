@@ -27,8 +27,8 @@
 use std::collections::HashMap;
 
 use cpe_core::ir::{
-    DatePrecision, IncomingLink, IncomingLinks, MemberHeader, Property, PropertyValue, Resource, ResourceLink,
-    SiteConfig,
+    DatePrecision, DocumentMode, IncomingLink, IncomingLinks, MemberHeader, Property, PropertyValue,
+    RepresentationKind, Resource, ResourceLink, SiteConfig,
 };
 use cpe_core::lang::Lang;
 use cpe_core::util::is_safe_external_url;
@@ -109,6 +109,10 @@ pub struct ResourceDetailCfg<'a> {
     /// the property has no values — the record viewer (`record--viewer`) is
     /// only rendered when non-empty.
     pub media_items: &'a [Resource],
+    /// How the resource's `document` representation is shown (`document="…"`). `None` ⇒ no
+    /// document; nor is one shown when the resource has none, or when `media_items` or `reader`
+    /// holds the figure column.
+    pub document: Option<DocumentMode>,
     /// Selected image index (from `?img=<index>`, **1-based**). Renderer clamps
     /// to valid range.
     pub selected_image: usize,
@@ -289,8 +293,9 @@ fn render_head_slots(resource: &Resource, head: &ResolvedHead<'_>, calendar_mark
 /// Image representations render via the inline record viewer
 /// (`component::media`), not a `.record__figure` on this component — a
 /// resource with no `media` declared gets `.record__body--noimg` and no
-/// figure slot at all. Audio, video, and document representations are
-/// silently skipped.
+/// figure slot at all. A `document` representation renders as `.doc` in the
+/// figure column when `cfg.document` asks for it (`render_document`); audio and
+/// video representations are silently skipped.
 pub fn render_resource_detail(resource: &Resource, cfg: ResourceDetailCfg<'_>, lang: &Lang) -> Markup {
     let title = resolve_title_str(resource, cfg.title_property, lang);
 
@@ -374,8 +379,15 @@ pub fn render_resource_detail(resource: &Resource, cfg: ResourceDetailCfg<'_>, l
     let emit_flat_props = cfg.groups.is_empty() || !ordered.is_empty();
 
     let has_media = !cfg.media_items.is_empty();
+    let document = cfg.document.filter(|_| !has_media && cfg.reader.is_none()).and_then(|mode| {
+        let representation = resource
+            .representations
+            .iter()
+            .find(|r| r.kind == RepresentationKind::Document)?;
+        Some((mode, representation.uri.as_str()))
+    });
 
-    let body_class = if has_media {
+    let body_class = if has_media || document.is_some() {
         "record__body"
     } else {
         "record__body record__body--noimg"
@@ -388,13 +400,17 @@ pub fn render_resource_detail(resource: &Resource, cfg: ResourceDetailCfg<'_>, l
     // A pages reader forbids `media=` on the same record
     // (`MultipleImageViewers`), so `record--reader` never meets
     // `record--viewer`.
-    // The bare `record page` is the plain record: `grid.css` and `media.css`
-    // select it as `.record:not(.record--reader, .record--viewer)`, so a
-    // third variant must join that list or it is laid out as plain.
+    // `record--document` holds a PDF in the figure column (`render_document`).
+    // The bare `record page` is the plain record: `grid.css`, `media.css` and
+    // `record.css` select it as
+    // `.record:not(.record--reader, .record--viewer, .record--document)`, so a
+    // further variant must join that list or it is laid out as plain.
     let article_class = if cfg.reader.is_some() {
         "record page record--reader"
     } else if has_media {
         "record page record--viewer"
+    } else if document.is_some() {
+        "record page record--document"
     } else {
         "record page"
     };
@@ -431,6 +447,8 @@ pub fn render_resource_detail(resource: &Resource, cfg: ResourceDetailCfg<'_>, l
             cfg.strip_open,
             lang,
         )
+    } else if let Some((mode, uri)) = document {
+        render_document(mode, uri, title, lang)
     } else {
         html! {}
     };
@@ -572,6 +590,34 @@ pub fn render_resource_detail(resource: &Resource, cfg: ResourceDetailCfg<'_>, l
                 (viewer_markup)
                 (body_markup)
             }
+        }
+    }
+}
+
+/// The record's PDF, a direct child of `article.record--document` (record.css places it). The
+/// frame is an `<iframe>` because the CSP forbids `<object>` and `<embed>`. Why there is no
+/// download link: `docs/src/cpe/config-language.md`, *`document` (resource-detail)*.
+fn render_document(mode: DocumentMode, uri: &str, title: &str, lang: &Lang) -> Markup {
+    let bar = html! {
+        p.doc__bar {
+            a href=(uri) target="_blank" rel="noopener" {
+                (ChromeMsg::DocumentOpenInNewTab.text(lang))
+            }
+        }
+    };
+    let src = match mode {
+        DocumentMode::Frame => uri.to_owned(),
+        DocumentMode::FramePlain => format!("{uri}#toolbar=0&navpanes=0"),
+        DocumentMode::Link => {
+            return html! {
+                div.doc.doc--link { (bar) }
+            }
+        }
+    };
+    html! {
+        figure.doc {
+            iframe.doc__frame src=(src) title=(format!("{title} (PDF)")) loading="lazy" {}
+            (bar)
         }
     }
 }
@@ -2532,6 +2578,7 @@ mod tests {
             title_property: Some("name"),
             show_properties: &show,
             media_property: None,
+            document: None,
             media_items: &[],
             selected_image: 0,
             strip_open: true,
@@ -2601,6 +2648,7 @@ mod tests {
             title_property: Some("name"),
             show_properties: &show,
             media_property: None,
+            document: None,
             media_items: &[],
             selected_image: 0,
             strip_open: true,
@@ -2662,6 +2710,7 @@ mod tests {
             title_property: Some("name"),
             show_properties: &[],
             media_property: None,
+            document: None,
             media_items: &[],
             selected_image: 0,
             strip_open: true,
@@ -2717,6 +2766,7 @@ mod tests {
             title_property: None,
             show_properties: &[],
             media_property: Some("image"),
+            document: None,
             media_items: &media_items,
             selected_image: 1,
             strip_open: true,
@@ -2792,6 +2842,7 @@ mod tests {
             title_property: None,
             show_properties: &[],
             media_property: Some("image"),
+            document: None,
             media_items: &media_items,
             selected_image: 1,
             strip_open: true,
@@ -2848,6 +2899,7 @@ mod tests {
             title_property: None,
             show_properties: &[],
             media_property: None,
+            document: None,
             media_items: &[],
             selected_image: 0,
             strip_open: false,
@@ -3067,6 +3119,7 @@ mod tests {
             title_property,
             show_properties,
             media_property: (!media_items.is_empty()).then_some("image"),
+            document: None,
             media_items,
             selected_image: 1,
             strip_open: true,
@@ -3234,6 +3287,7 @@ mod tests {
             title_property: Some("name"),
             show_properties: &show_props,
             media_property: None,
+            document: None,
             media_items: &[],
             selected_image: 0,
             strip_open: true,
@@ -4084,6 +4138,7 @@ mod tests {
             title_property: Some("name"),
             show_properties: &show_props,
             media_property: None,
+            document: None,
             media_items: &[],
             selected_image: 0,
             strip_open: true,
@@ -4690,6 +4745,152 @@ mod tests {
     #[test]
     fn a_record_without_an_image_is_no_viewer_record_and_has_no_frame() {
         assert_eq!(article_tag(&[]), r#"<article class="record page">"#);
+    }
+
+    // ── The document view: `document="frame" | "frame-plain" | "link"` ────────
+
+    const PDF_URI: &str = "https://iiif.example.org/0123/annual-1489.pdf/file";
+
+    /// `resource` with a PDF as its `document` representation.
+    fn with_document(mut resource: Resource) -> Resource {
+        resource.representations.push(Representation {
+            kind: RepresentationKind::Document,
+            uri: PDF_URI.to_owned(),
+            width: None,
+            height: None,
+            alt: Some("Alice".to_owned()),
+            attribution: Some("Anna Muster · CC BY 4.0".to_owned()),
+            seq: 0,
+        });
+        resource
+    }
+
+    /// The Alice record `resource` rendered in `lang` with `document=` set to `document`
+    /// and the record viewer over `media_items`.
+    fn render_with_document(
+        resource: &Resource,
+        document: Option<cpe_core::ir::DocumentMode>,
+        media_items: &[Resource],
+        lang: &str,
+    ) -> String {
+        let cfg = ResourceDetailCfg {
+            document,
+            ..make_alice_cfg("CH_001", Some("name"), &[], media_items)
+        };
+        render_resource_detail(resource, cfg, &make_lang(lang)).into_string()
+    }
+
+    /// The one link of every document: it opens the PDF itself in a new tab, never with the
+    /// viewer parameters `frame-plain` adds. No download link.
+    fn assert_document_link(out: &str, lang: &str) {
+        let lang = make_lang(lang);
+        let open = format!(r#"href="{PDF_URI}" target="_blank" rel="noopener""#);
+        assert!(out.contains(&open), "the open-in-new-tab link: {out}");
+        assert!(out.contains(ChromeMsg::DocumentOpenInNewTab.text(&lang)), "{out}");
+        assert!(!out.contains(" download"), "no download link: {out}");
+        assert_eq!(out.matches(&format!(r#"href="{PDF_URI}""#)).count(), 1, "one link: {out}");
+    }
+
+    #[test]
+    fn document_frame_renders_the_pdf_in_a_lazy_titled_iframe_with_its_links_under_it() {
+        let out = render_with_document(
+            &with_document(make_alice_resource()),
+            Some(cpe_core::ir::DocumentMode::Frame),
+            &[],
+            "en",
+        );
+
+        let frame = format!(
+            r#"<figure class="doc"><iframe class="doc__frame" src="{PDF_URI}" title="Alice (PDF)" loading="lazy"></iframe>"#
+        );
+        let frame_at = out
+            .find(&frame)
+            .unwrap_or_else(|| panic!("the figure opens with the iframe: {out}"));
+        let bar_at = out.find(r#"<p class="doc__bar">"#).expect("the link bar");
+        assert!(frame_at < bar_at, "the link stands under the frame: {out}");
+        assert_document_link(&out, "en");
+        assert_eq!(out.matches("<iframe").count(), 1, "{out}");
+    }
+
+    #[test]
+    fn document_frame_plain_asks_the_browser_for_no_toolbar_and_no_side_panel() {
+        let out = render_with_document(
+            &with_document(make_alice_resource()),
+            Some(cpe_core::ir::DocumentMode::FramePlain),
+            &[],
+            "en",
+        );
+
+        let frame = format!(
+            r#"<figure class="doc"><iframe class="doc__frame" src="{PDF_URI}#toolbar=0&amp;navpanes=0" title="Alice (PDF)" loading="lazy"></iframe>"#
+        );
+        assert!(out.contains(&frame), "{out}");
+        assert!(out.contains(r#"<p class="doc__bar">"#), "{out}");
+        assert_document_link(&out, "en");
+    }
+
+    #[test]
+    fn document_link_renders_the_links_in_a_card_and_no_iframe() {
+        let out = render_with_document(
+            &with_document(make_alice_resource()),
+            Some(cpe_core::ir::DocumentMode::Link),
+            &[],
+            "en",
+        );
+
+        assert!(out.contains(r#"class="doc doc--link""#), "{out}");
+        assert!(!out.contains("<iframe"), "{out}");
+        assert!(!out.contains("doc__frame"), "{out}");
+        assert_document_link(&out, "en");
+    }
+
+    #[test]
+    fn document_links_are_in_the_request_language() {
+        let out = render_with_document(
+            &with_document(make_alice_resource()),
+            Some(cpe_core::ir::DocumentMode::Frame),
+            &[],
+            "de",
+        );
+
+        assert_document_link(&out, "de");
+    }
+
+    /// `document=` is opt-in: without it a resource with a PDF renders exactly as one without.
+    #[test]
+    fn without_document_a_record_with_a_pdf_renders_as_one_without() {
+        let with_pdf = render_with_document(&with_document(make_alice_resource()), None, &[], "en");
+        let without = render_with_document(&make_alice_resource(), None, &[], "en");
+
+        assert_eq!(with_pdf, without);
+        assert!(!with_pdf.contains(r#"class="doc"#), "{with_pdf}");
+    }
+
+    #[test]
+    fn document_on_a_resource_without_a_pdf_renders_nothing() {
+        for mode in [
+            cpe_core::ir::DocumentMode::Frame,
+            cpe_core::ir::DocumentMode::FramePlain,
+            cpe_core::ir::DocumentMode::Link,
+        ] {
+            let out = render_with_document(&make_alice_resource(), Some(mode), &[], "en");
+
+            assert!(!out.contains(r#"class="doc"#), "{mode:?}: {out}");
+        }
+    }
+
+    #[test]
+    fn document_beside_the_record_viewer_yields_to_the_viewer() {
+        let items = [sized_image("I_1", Some(1000), Some(1200))];
+        let out = render_with_document(
+            &with_document(make_alice_resource()),
+            Some(cpe_core::ir::DocumentMode::Frame),
+            &items,
+            "en",
+        );
+
+        assert!(out.contains("record--viewer"), "{out}");
+        assert!(!out.contains(r#"class="doc"#), "{out}");
     }
 
     // ── The incoming-links list ──────────────────────────

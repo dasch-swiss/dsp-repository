@@ -14,7 +14,7 @@ use crate::diagnostic::{Diagnostic, DiagnosticKind, Severity, ValidationReport};
 /// 2. `IncompatibleMediaProperty` (Error) — present on the class but not `link`-typed.
 /// 3. `SparseMediaProperty` (Warning) — present somewhere, absent on this class.
 /// 4. `MediaPropertyTargetNotImagelike` (Error) — `link`-typed and present, but its resolvable
-///    targets belong to a class with no `representations` rows.
+///    targets belong to a class with no `representations` rows of kind `image`.
 ///
 /// Appends to `report`. Checks 1–3 are mutually exclusive (stop after the
 /// first fires); check 4 only runs when the property is confirmed present
@@ -130,7 +130,8 @@ pub(super) fn check_single_media_property(
     }
 
     // Check 4: the property's resolvable link targets must belong to a class
-    // whose resources carry `representations` rows (image-like). Only
+    // whose resources carry `image` representations (image-like; a class of
+    // documents is not). Only
     // meaningful once we know the property is actually present and
     // `link`-typed on this class (checks 1–3 passed).
     let target_classes = match data.link_target_classes_on_class(class, property) {
@@ -179,7 +180,7 @@ pub(super) fn check_single_media_property(
                 },
                 message: format!(
                     "page '{page_route}': media property '{property}' on class '{class}' \
-                     targets class '{target_class}', which has no 'representations' rows on \
+                     targets class '{target_class}', which has no image 'representations' rows on \
                      any of its resources — 'media' requires an image-like target class"
                 ),
                 span: None,

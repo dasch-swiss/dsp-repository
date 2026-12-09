@@ -70,7 +70,7 @@
    child's margin inside; a plain record drops that margin, which otherwise
    adds to the intro's own (media.css, the same `:not()` list). */
 html[data-align="justify"] .record__intro { container: prose / inline-size; width: 100%; }
-html[data-align="justify"] .record:not(.record--reader, .record--viewer) .record__intro .prose > :last-child { margin-bottom: 0; }
+html[data-align="justify"] .record:not(.record--reader, .record--viewer, .record--document) .record__intro .prose > :last-child { margin-bottom: 0; }
 html[data-align="justify"] .record__intro .prose > p {
   hyphens: auto;
   -webkit-hyphens: auto;
@@ -1209,3 +1209,38 @@ a.anno__partner:hover, a.prop__rel-to:hover { border-bottom-color: currentColor;
 .pk__entry.pk__entry--anno { color: var(--accent-strong); }
 .pk__entry .anno-dot, .pk__mark .anno-dot, .pk__headmark .anno-dot { margin-inline-start: 3px; }
 .pk__headmark .anno-dot { vertical-align: middle; }
+
+/* THE DOCUMENT COLUMN -- BEGIN
+   `article.record--document` (`render_document`). From 1180px a frame takes
+   the right column, as media.css places the record viewer; narrower, and for
+   `document="link"`, the record stacks in DOM order: head, document, body. */
+.record--document { display: block; }
+@media (min-width: 1180px) {
+  .record--document:has(> figure.doc) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); column-gap: var(--space-8); align-items: start; }
+  .record--document > .record__head { grid-column: 1; grid-row: 1; }
+  .record--document > .record__body { grid-column: 1; grid-row: 2; }
+  .record--document > figure.doc { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media (max-width: 1179px) { .record--document > figure.doc { margin-block: var(--space-7); } }
+/* The link card takes its link's width, not the column's. */
+.record--document > .doc--link { width: fit-content; max-width: 100%; margin-block: var(--space-6) var(--space-7); }
+.doc { margin: 0; }
+.doc__frame {
+  display: block;
+  width: 100%;
+  height: 80vh;
+  min-height: 30rem;
+  border: 1px solid var(--rule-strong);
+}
+.doc__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  margin: var(--space-3) 0 0;
+  font-family: var(--font-meta);
+  font-size: var(--size-1);
+  color: var(--ink-muted);
+}
+.doc--link { border: 1px solid var(--rule-strong); padding: var(--space-4) var(--space-5); }
+.doc--link > .doc__bar { margin-top: 0; }
+/* THE DOCUMENT COLUMN -- END */

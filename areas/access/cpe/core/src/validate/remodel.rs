@@ -51,14 +51,14 @@ use nodes::{
 use structure::{ClassStructure, Outline, Structure};
 use values::{lower_curated, lower_property, Scope};
 
-use super::attrs::{get_bool_attr, get_string_attr, optional_string_attr, require_string_attr};
+use super::attrs::{get_bool_attr, get_string_attr, has_attr, optional_string_attr, require_string_attr};
 use crate::config::Component as RawNode;
 use crate::diagnostic::{DiagnosticKind, Severity, ValidationReport};
 use crate::ir::Value;
 use crate::remodel::{
     is_strip_space, ArchiveClassIri, ArchiveListNodeIri, ClassIndex, CpeClass, CpeProperty, Remodel,
-    RemodelAnnotations, RemodelClass, RemodelCurated, RemodelFlag, RemodelImages, RemodelLabel, RemodelList,
-    RemodelListNode, RemodelProperty, Shortcode,
+    RemodelAnnotations, RemodelClass, RemodelCurated, RemodelDocuments, RemodelFlag, RemodelImages, RemodelLabel,
+    RemodelList, RemodelListNode, RemodelProperty, Shortcode,
 };
 
 /// Lower the top-level `remodel` node `raw`.
@@ -84,6 +84,7 @@ pub(crate) fn lower(raw: &RawNode, languages: &[&str], report: &mut ValidationRe
             "class",
             "ignore-class",
             "images",
+            "documents",
             "annotations",
         ],
         report,
@@ -94,6 +95,7 @@ pub(crate) fn lower(raw: &RawNode, languages: &[&str], report: &mut ValidationRe
     let lists = lower_lists(raw, languages, report);
     let class_names = declared_names(raw, "class");
     let images = at_most_one(raw, "images", report).and_then(|n| lower_images(n, &class_names, raw, report));
+    let documents = at_most_one(raw, "documents", report).and_then(|n| lower_documents(n, &class_names, raw, report));
     let list_names = declared_names(raw, "list");
     let scope = Scope {
         has_sentinel: children_named(raw, "sentinel").next().is_some(),
@@ -119,6 +121,7 @@ pub(crate) fn lower(raw: &RawNode, languages: &[&str], report: &mut ValidationRe
         classes: classes?,
         ignored: ignored?,
         images,
+        documents,
         annotations,
         hook,
     })
@@ -555,17 +558,7 @@ fn lower_images(
         require_string_attr(node, "class", report).and_then(|c| non_empty(c, "the images class", node.span, report));
     let base = require_string_attr(node, "iiif-base", report);
     if let Some(base) = &base {
-        let host_present = base
-            .strip_prefix("https://")
-            .is_some_and(|rest| !rest.is_empty() && !rest.starts_with('/'));
-        if !(host_present && base.ends_with('/')) {
-            push(
-                report,
-                DiagnosticKind::InvalidRemodelValue,
-                node.span,
-                format!("iiif-base '{base}' must be 'https://', a host and '/'"),
-            );
-        }
+        check_base(node, "iiif-base", base, report);
     }
     let authorship = exactly_one(node, "authorship", report).and_then(|n| lower_nonempty_leaf(n, report));
     let license = exactly_one(node, "license", report).and_then(|n| lower_nonempty_leaf(n, report));
@@ -577,6 +570,79 @@ fn lower_images(
         authorship: authorship?,
         license: license?,
         classes_before: classes_before(raw, node),
+    })
+}
+
+/// Refuses a base address `base`, read from `node`'s attribute `attr`, that is not `https://`, a
+/// host and `/`.
+fn check_base(node: &RawNode, attr: &str, base: &str, report: &mut ValidationReport) {
+    let host_present = base
+        .strip_prefix("https://")
+        .is_some_and(|rest| !rest.is_empty() && !rest.starts_with('/'));
+    if !(host_present && base.ends_with('/')) {
+        push(
+            report,
+            DiagnosticKind::InvalidRemodelValue,
+            node.span,
+            format!("{attr} '{base}' must be 'https://', a host and '/'"),
+        );
+    }
+}
+
+/// Lowers the `documents` child `node` of `raw`, whose `class` nodes have the names
+/// `class_names`. Its `class=` names one of them, which is neither the class the `images` node
+/// names nor a class with `image`: a resource's file is its image or its document.
+fn lower_documents(
+    node: &RawNode,
+    class_names: &[Option<String>],
+    raw: &RawNode,
+    report: &mut ValidationReport,
+) -> Option<RemodelDocuments> {
+    check_attrs(node, &["class", "file-base"], report);
+    check_children(node, &["authorship", "license"], report);
+
+    check_no_args(node, report);
+    let class =
+        require_string_attr(node, "class", report).and_then(|c| non_empty(c, "the documents class", node.span, report));
+    let index = class.as_ref().and_then(|class| {
+        let index = position_of(class_names, class);
+        if index.is_none() {
+            push(
+                report,
+                DiagnosticKind::UnknownRemodelReference,
+                node.span,
+                format!("'documents' names '{class}', which is no declared class"),
+            );
+        }
+        index
+    });
+    if let (Some(index), Some(class)) = (index, class.as_ref()) {
+        let is_images_class = children_named(raw, "images")
+            .next()
+            .and_then(|images| get_string_attr(images, "class"))
+            .is_some_and(|images| &images == class);
+        let has_image = children_named(raw, "class").nth(index).is_some_and(|c| has_attr(c, "image"));
+        if is_images_class || has_image {
+            push(
+                report,
+                DiagnosticKind::ConflictingRemodelAttributes,
+                node.span,
+                format!("'documents' names '{class}', whose resources' files are images"),
+            );
+        }
+    }
+    let base = require_string_attr(node, "file-base", report);
+    if let Some(base) = &base {
+        check_base(node, "file-base", base, report);
+    }
+    let authorship = exactly_one(node, "authorship", report).and_then(|n| lower_nonempty_leaf(n, report));
+    let license = exactly_one(node, "license", report).and_then(|n| lower_nonempty_leaf(n, report));
+
+    Some(RemodelDocuments {
+        class: ClassIndex(index?),
+        file_base: base?,
+        authorship: authorship?,
+        license: license?,
     })
 }
 
@@ -646,8 +712,8 @@ mod tests {
     use crate::remodel::{
         ArchivePropertyIri, CpeProperty, CuratedForm, CuratedKey, EmptyText, HookKey, HookOverrides, HookProvides,
         IdPolicy, IdSource, ImageRule, ListIndex, Membership, MixedPrecision, PropertyIndex, PropertySource,
-        RemodelHook, RemodelIncomingCount, RemodelMemberCount, RemodelMembers, SentinelWhole, SentinelWithin, TextRule,
-        ValueCount,
+        RemodelDocuments, RemodelHook, RemodelIncomingCount, RemodelMemberCount, RemodelMembers, SentinelWhole,
+        SentinelWithin, TextRule, ValueCount,
     };
 
     /// A block holding every node of the grammar, with two languages.
@@ -693,6 +759,13 @@ remodel {
         also iri="http://example.org/onto#Leaf"
         property "kind" from="class" list="side"
         flag "loose" iri="http://example.org/onto#Leaf"
+    }
+    class "Report" iri="http://example.org/onto#Report" {
+        id from="iri"
+    }
+    documents class="Report" file-base="https://iiif.example.org/0803/" {
+        authorship "Stadtarchiv Musterstadt"
+        license "CC BY 4.0"
     }
     annotations {
         on "Page"
@@ -879,6 +952,21 @@ remodel {
                     member_counts: vec![],
                     incoming_counts: vec![],
                 },
+                RemodelClass {
+                    name: CpeClass::new("Report"),
+                    iri: ArchiveClassIri::new("http://example.org/onto#Report"),
+                    also: vec![],
+                    no_addresses: false,
+                    image: ImageRule::Optional,
+                    id: from_iri(),
+                    member_of: None,
+                    properties: vec![],
+                    curated: vec![],
+                    flags: vec![],
+                    members: vec![],
+                    member_counts: vec![],
+                    incoming_counts: vec![],
+                },
             ],
             ignored: vec![ArchiveClassIri::new("http://example.org/onto#Index")],
             images: Some(RemodelImages {
@@ -888,6 +976,12 @@ remodel {
                 authorship: "Universitaetsbibliothek Basel".to_owned(),
                 license: "CC BY 4.0".to_owned(),
                 classes_before: 1,
+            }),
+            documents: Some(RemodelDocuments {
+                class: ClassIndex(2),
+                file_base: "https://iiif.example.org/0803/".to_owned(),
+                authorship: "Stadtarchiv Musterstadt".to_owned(),
+                license: "CC BY 4.0".to_owned(),
             }),
             annotations: Some(RemodelAnnotations {
                 on: vec![ClassIndex(1)],
@@ -3953,5 +4047,214 @@ remodel {
 
         assert_eq!(out.count(), 0, "{}", out.dump());
         assert_eq!(out.remodel.map(|remodel| remodel.hook), Some(None));
+    }
+
+    // ── documents ─────────────────────────────────────────────────────────────
+
+    /// A block of `nodes`, one per line, after the shortcode.
+    fn documents_block(nodes: &[&str]) -> String {
+        let nodes: String = nodes.iter().map(|node| format!("    {node}\n")).collect();
+        format!("\nremodel {{\n    shortcode \"0803\"\n{nodes}}}\n")
+    }
+
+    const REPORT: &str = r#"class "Report" iri="http://e/o#Report" { id from="iri"; }"#;
+    const DOCUMENTS: &str =
+        r#"documents class="Report" file-base="https://h/" { authorship "Stadtarchiv"; license "CC BY 4.0"; }"#;
+
+    #[test]
+    fn a_documents_node_naming_a_declared_class_lowers_to_its_class_base_and_rights() {
+        let src = documents_block(&[
+            r#"class "Book" iri="http://e/o#Book" { id from="iri"; }"#,
+            r#"documents class="Report" file-base="https://iiif.example.org/0803/" {"#,
+            r#"    authorship "Stadtarchiv Musterstadt""#,
+            r#"    license "CC BY 4.0""#,
+            "}",
+            REPORT,
+        ]);
+
+        let out = lower_src(&src, &[]);
+
+        assert_eq!(out.count(), 0, "{}", out.dump());
+        assert_eq!(
+            out.remodel.and_then(|remodel| remodel.documents),
+            Some(RemodelDocuments {
+                class: ClassIndex(1),
+                file_base: "https://iiif.example.org/0803/".to_owned(),
+                authorship: "Stadtarchiv Musterstadt".to_owned(),
+                license: "CC BY 4.0".to_owned(),
+            })
+        );
+    }
+
+    #[test]
+    fn a_block_without_a_documents_node_lowers_to_no_documents() {
+        let out = lower_src(&documents_block(&[REPORT]), &[]);
+
+        assert_eq!(out.count(), 0, "{}", out.dump());
+        assert_eq!(out.remodel.map(|remodel| remodel.documents), Some(None));
+    }
+
+    #[test]
+    fn a_documents_node_reports_every_error_the_grammar_gives_it() {
+        use DiagnosticKind as K;
+        let block = |documents: &str| documents_block(&[REPORT, documents]);
+        assert_fixtures(vec![
+            (
+                "a class no class declares",
+                block(r#"documents class="Ghost" file-base="https://h/" { authorship "A"; license "L"; }"#),
+                vec![(K::UnknownRemodelReference, "documents class=\"Ghost\"")],
+            ),
+            (
+                "an empty class",
+                block(r#"documents class="" file-base="https://h/" { authorship "A"; license "L"; }"#),
+                vec![(K::InvalidRemodelValue, "documents class=\"\"")],
+            ),
+            (
+                "no class",
+                block(r#"documents file-base="https://h/" { authorship "A"; license "L"; }"#),
+                vec![(K::MissingRequiredAttribute, "documents file-base=")],
+            ),
+            (
+                "no file-base",
+                block(r#"documents class="Report" { authorship "A"; license "L"; }"#),
+                vec![(K::MissingRequiredAttribute, "documents class=\"Report\" {")],
+            ),
+            (
+                "a file-base that is not https",
+                block(r#"documents class="Report" file-base="http://h/" { authorship "A"; license "L"; }"#),
+                vec![(K::InvalidRemodelValue, "documents class=\"Report\"")],
+            ),
+            (
+                "a file-base without a host",
+                block(r#"documents class="Report" file-base="https:///" { authorship "A"; license "L"; }"#),
+                vec![(K::InvalidRemodelValue, "documents class=\"Report\"")],
+            ),
+            (
+                "a file-base without its closing slash",
+                block(r#"documents class="Report" file-base="https://h" { authorship "A"; license "L"; }"#),
+                vec![(K::InvalidRemodelValue, "documents class=\"Report\"")],
+            ),
+            (
+                "no authorship",
+                block(r#"documents class="Report" file-base="https://h/" { license "L"; }"#),
+                vec![(K::MissingRequiredAttribute, "documents class=\"Report\"")],
+            ),
+            (
+                "no license",
+                block(r#"documents class="Report" file-base="https://h/" { authorship "A"; }"#),
+                vec![(K::MissingRequiredAttribute, "documents class=\"Report\"")],
+            ),
+            (
+                "an empty authorship and license",
+                block(r#"documents class="Report" file-base="https://h/" { authorship ""; license ""; }"#),
+                vec![
+                    (K::InvalidRemodelValue, "authorship \"\""),
+                    (K::InvalidRemodelValue, "license \"\""),
+                ],
+            ),
+            (
+                "a second documents node",
+                documents_block(&[
+                    REPORT,
+                    DOCUMENTS,
+                    r#"documents class="Report" file-base="https://j/" { authorship "A"; license "L"; }"#,
+                ]),
+                vec![(K::DuplicateRemodelEntry, "documents class=\"Report\" file-base=\"https://j/\"")],
+            ),
+            (
+                "an argument",
+                block(r#"documents "x" class="Report" file-base="https://h/" { authorship "A"; license "L"; }"#),
+                vec![(K::InvalidRemodelValue, "documents \"x\"")],
+            ),
+            (
+                "an unknown attribute",
+                block(
+                    r#"documents class="Report" file-base="https://h/" iiif-base="https://h/" { authorship "A"; license "L"; }"#,
+                ),
+                vec![(K::UnknownRemodelAttribute, "documents class=\"Report\"")],
+            ),
+            (
+                "an unknown child",
+                block(
+                    r#"documents class="Report" file-base="https://h/" { authorship "A"; license "L"; copyright "C"; }"#,
+                ),
+                vec![(unknown_child("documents", "copyright"), "copyright")],
+            ),
+        ]);
+    }
+
+    /// A resource's file is either its image or its document, never both: the class the
+    /// `documents` node names is neither the declared images class nor a class with `image`.
+    #[test]
+    fn the_documents_class_is_no_images_class() {
+        use DiagnosticKind as K;
+        let conflict = vec![(K::ConflictingRemodelAttributes, "documents class=\"Report\"")];
+        assert_fixtures(vec![
+            (
+                "the class the images node names",
+                documents_block(&[
+                    REPORT,
+                    r#"images class="Report" iiif-base="https://h/" { authorship "A"; license "L"; }"#,
+                    DOCUMENTS,
+                ]),
+                conflict.clone(),
+            ),
+            (
+                "a class with image",
+                documents_block(&[
+                    r#"class "Report" iri="http://e/o#Report" image=#true { id from="iri"; }"#,
+                    r#"images class="Image" iiif-base="https://h/" { authorship "A"; license "L"; }"#,
+                    DOCUMENTS,
+                ]),
+                conflict,
+            ),
+        ]);
+
+        let beside = documents_block(&[
+            REPORT,
+            r#"class "Picture" iri="http://e/o#Picture" { id from="iri"; }"#,
+            r#"images class="Picture" iiif-base="https://h/" { authorship "A"; license "L"; }"#,
+            DOCUMENTS,
+        ]);
+        assert_lowers("a documents class beside a declared images class", &beside);
+    }
+
+    /// The builder writes each document's rights on the resource of the documents class, as on a
+    /// declared images class: no node of that class takes their names, and other classes may.
+    #[test]
+    fn the_rights_names_are_reserved_on_the_documents_class() {
+        use DiagnosticKind as K;
+        let on_report = |node: &str| {
+            let report = format!(r#"class "Report" iri="http://e/o#Report" {{ id from="iri"; {node}; }}"#);
+            documents_block(&[&report, DOCUMENTS])
+        };
+        assert_fixtures(vec![
+            (
+                "authorship",
+                on_report(r#"property "authorship" iri="http://e/o#a" type="text""#),
+                vec![(K::ReservedRemodelName, "property")],
+            ),
+            (
+                "copyright",
+                on_report(r#"curated "copyright" key="k" type="text""#),
+                vec![(K::ReservedRemodelName, "curated")],
+            ),
+            (
+                "license as a second name",
+                on_report(r#"property "terms" "license" iri="http://e/o#l" type="text""#),
+                vec![(K::ReservedRemodelName, "property")],
+            ),
+        ]);
+
+        let elsewhere = documents_block(&[
+            REPORT,
+            DOCUMENTS,
+            r#"class "Book" iri="http://e/o#Book" { id from="iri"; property "license" iri="http://e/o#l" type="text"; }"#,
+        ]);
+        assert_lowers("license on another class", &elsewhere);
+        assert_lowers(
+            "image on the documents class in a block without images",
+            &on_report(r#"property "image" iri="http://e/o#i" type="text""#),
+        );
     }
 }

@@ -1,7 +1,7 @@
 ---
 dune_map: true
 schema_version: 2
-date: 2026-12-04
+date: 2026-12-09
 ---
 
 # Architecture Map
@@ -1361,8 +1361,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   names, for activation to ask the bytes port for, and the data-free check of shipped inputs), `validate::check_site`
   (the site-block checks that need no data and no assets, for the data-free check), `ConfigLoadError`, `ConfigError`),
   its validation against a project's facts (`ValidationContext`, `validate::facts::ProjectFacts`),
-  the IR a valid configuration lowers to (`ir::SiteConfig`, `ir::Component`, `remodel::Remodel`, with
-  `Remodel::reads_curation`),
+  the IR a valid configuration lowers to (`ir::SiteConfig`, `ir::Component`, `ir::DocumentMode` (how
+  `resource-detail document=` shows a resource's PDF), `remodel::Remodel`, with `Remodel::reads_curation`,
+  and `remodel::RemodelDocuments`, the documents class with its file base and rights),
   CPE's presentation types (`ir::Resource`, `ir::Property`, which are not `cpe_ports::Resource`) and
   the diagnostics a broken one produces (`Diagnostic`, `DiagnosticKind`, `ValidationReport`), and the URLs
   CPE writes (`url::Base`, `url::ProjectUrls`, `url::StaticDir`). In
@@ -1526,6 +1527,10 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   table fails the crate's tests (**static-analysis**).
   The markup `cpe-components` renders is pinned by its snapshot tests (**static-analysis**); that a
   stylesheet in `components/style/` still matches that markup is **review**, with no browser check here.
+  A third `.record` variant (`record--reader`, `record--viewer`, `record--document`) joins every
+  `.record:not(…)` list in `grid.css`, `media.css` and `record.css`, or it is laid out as a plain record
+  (**review**). A resource's PDF reaches the browser by URL, framed from sipi's `/file` route in the
+  browser's own viewer: CPE ships no PDF viewer and no document's bytes pass through it (**review**).
   `sync-store` also runs
   `contract::violations` on every snapshot it serves, so a new contract invariant can take a
   project offline. No code of `cpe-ports`, `sync` or `media` gives a curation key a meaning: a key's
@@ -1557,7 +1562,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   the project's developers (**review**); the process reads it at activation and never writes it. Its
   configuration, narrative and curation are `media`'s (areas/access/media). `cpe-ports`, `cpe-core`,
   `cpe-components`, `cpe-image-viewer` and `cpe-store-build` hold none; `cpe-web`'s `Project` holds a project's store in memory, and `cpe-server` keeps the loaded projects until the next activation replaces them.
-- **Fingerprint:** `ee9405bd667a`
+- **Fingerprint:** `6da188037752`
 
 ### areas/access/datei
 

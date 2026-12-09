@@ -65,9 +65,12 @@ decision, phrased so a violation is describable in code:
   `ProjectFiles` in `datei-core` reads the layout through the `FileSource`, so the Rebuild asks for files by
   logical path.
 - **Every input of an edition is deposited and comes through the port.** The configuration, the Edition files,
-  the ODD, the Project CSS, the Driving files and the Tables of contents reach DaTEI through its port against
-  `media` (ADR-0012), whoever authored them. Nothing under `areas/access/datei/` is one of them, and DaTEI never
-  reads `media`'s directory itself.
+  the ODD, the Project CSS, the Driving files, the Tables of contents, the Image maps and the Image tables reach
+  DaTEI through its port against `media` (ADR-0012), whoever authored them. Nothing under `areas/access/datei/`
+  is one of them, and DaTEI never reads `media`'s directory itself.
+- **An edition's images are stored IIIF addresses.** The Rebuild forms each image's address on its own IIIF
+  host from the Image map and its Image tables, and the reader's browser fetches the image from that host.
+  DaTEI serves no image and authorises none, the exception ADR-0012 makes for DaTEI's images.
 - **DaTEI learns a project's files from its layout and knows them by logical path.** `file-layout.xml` lists
   every file of the edition by logical path (its path in the edition's own directory tree) and role; its SHA-256
   values are advisory, and a mismatch is a warning naming the file. Logical paths are DaTEI's identity for files,
@@ -155,7 +158,6 @@ Each of these is accepted for the two projects above. Where its end is known, it
 - **A pinned generation in place of provenance.** ADR-0012 asks both ports to serve a project's provenance with
   its data, so a reader can tell that a refresh happened during its rebuild. DaTEI's port serves none; instead
   `project(shortcode)` pins one generation, so a Rebuild reads one refresh whole. Ends with DEV-7938.
-- **Images served by the VRE's Sipi**, as IIIF, not by `media` (ADR-0012). Ends when `media` serves assets.
 - **Fragments as `text/html` responses**, with `datastar-selector` and `datastar-mode` headers, not server-sent
   events as ADR-0004 describes, for DaTEI's two fragment endpoints, the search popover
   (`{base}/{shortcode}/search/popover`) and the unit list (`{base}/{shortcode}/{view}/units`). No end is

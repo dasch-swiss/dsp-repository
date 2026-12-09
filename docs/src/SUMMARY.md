@@ -51,7 +51,6 @@
 - [Tables of Contents](./datei/toc.md)
 - [Images](./datei/images.md)
 - [Registers](./datei/registers.md)
-- [Index Pages](./datei/indexes.md)
 - [Fields](./datei/fields.md)
 - [The Finder](./datei/finder.md)
 - [Search](./datei/search-index.md)

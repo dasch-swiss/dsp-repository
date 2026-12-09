@@ -14,8 +14,6 @@ rust_library(
         "@crates//:caseless",
         "@crates//:deadpool-sqlite",
         "@crates//:fst",
-        "@crates//:icu_collator",
-        "@crates//:icu_locale_core",
         "@crates//:levenshtein_automata",
         "@crates//:num_cpus",
         "@crates//:once_cell",

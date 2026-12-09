@@ -119,9 +119,8 @@ impl fmt::Display for DifferenceReport {
 /// pages, each listed view's stylesheet and units, the unit list of each view with a unit filter,
 /// the target of every resolved link of the landing TOC and of each view's panel TOC, the
 /// search help and the results and popover of each of `queries` when the
-/// project has a search, each index page and entity page, and each listed
-/// view's first unit ordered by each sortable finder field, and the theme's
-/// stylesheet and logo when the project has them. Empty when the state does
+/// project has a search, and each listed view's first unit ordered by each sortable finder field,
+/// and the theme's stylesheet and logo when the project has them. Empty when the state does
 /// not serve `shortcode`.
 pub async fn routes(
     state: &ServeState,
@@ -176,14 +175,6 @@ pub async fn routes(
         for q in queries {
             out.insert(format!("{}?q={}", root.search(), encode(q)));
             out.insert(format!("{}/popover?q={}", root.search(), encode(q)));
-        }
-    }
-    if let Some(indexes) = &project.indexes {
-        for loaded in &indexes.indexes {
-            out.insert(root.index(&loaded.index.slug));
-            for entity in &loaded.entities {
-                out.insert(root.entity(&loaded.index.slug, &entity.xml_id));
-            }
         }
     }
     if let Some(theme) = &project.theme {
@@ -585,8 +576,6 @@ mod tests {
             "/0001/driven?w=W.1",
             "/0001/search?q=Hello",
             "/0001/search/popover?q=zzzz",
-            "/0001/index/persons",
-            "/0001/index/persons/p1",
             "/0001/main/chunk/0?find.sort=title",
         ] {
             assert!(routes.contains(route), "{route} missing from {routes:?}");
@@ -616,12 +605,16 @@ mod tests {
     #[tokio::test]
     async fn a_route_served_on_one_side_only_is_added_or_removed() {
         let (old, new) = (bundle(), bundle());
-        edit(new.path(), "DELETE FROM project_meta WHERE key = 'indexes_json';");
-        let entity = "/0001/index/persons/p1".to_string();
+        edit(
+            new.path(),
+            "DELETE FROM view_config WHERE key = 'view.published' \
+             AND view_id = (SELECT id FROM views WHERE name = 'driven');",
+        );
+        let unit = "/0001/driven/chunk/0".to_string();
         let report = compare(old.path(), new.path(), "0001", &queries()).await.expect("compare");
-        assert!(report.removed.contains(&entity), "{report}");
+        assert!(report.removed.contains(&unit), "{report}");
         let report = compare(new.path(), old.path(), "0001", &queries()).await.expect("compare");
-        assert!(report.added.contains(&entity), "{report}");
+        assert!(report.added.contains(&unit), "{report}");
     }
 
     #[test]

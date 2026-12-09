@@ -1,8 +1,8 @@
 //! Source gate: the TOC panel (with its fast filter) and the finder are
-//! self-contained. Neither names the index pages' modules (`indexes`,
-//! `index`) nor the other's: each owns its matching rule and shares only
-//! the search profile's folding (`ir::search_strings::TextFolder`), so
-//! either can change or go without touching the others.
+//! self-contained. Neither names the other's modules: each owns its
+//! matching rule and shares only the search profile's folding
+//! (`ir::search_strings::TextFolder`), so either can change or go without
+//! touching the other.
 //!
 //! They meet in two places outside these sources, both by design: the
 //! reading page shell (`web/src/presenter/mod.rs`) lays out both panels,
@@ -23,7 +23,6 @@ const FINDER: &[&str] = &[
     "web/src/presenter/finder",
     "server/src/serve/finder.rs",
 ];
-const INDEX_PAGES: &[&str] = &["indexes", "index"];
 
 fn rust_files(rel: &str) -> Vec<String> {
     let path = Path::new(ROOT).join(rel);
@@ -104,16 +103,14 @@ fn offenders(sources: &[&str], forbidden: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn toc_names_neither_the_index_pages_nor_the_finder() {
-    let forbidden: Vec<&str> = INDEX_PAGES.iter().copied().chain(["finder"]).collect();
-    let found = offenders(TOC, &forbidden);
+fn toc_does_not_name_the_finder() {
+    let found = offenders(TOC, &["finder"]);
     assert!(found.is_empty(), "the TOC must be self-contained:\n{}", found.join("\n"));
 }
 
 #[test]
-fn finder_names_neither_the_index_pages_nor_the_toc() {
-    let forbidden: Vec<&str> = INDEX_PAGES.iter().copied().chain(["toc_filter", "panel_filter"]).collect();
-    let found = offenders(FINDER, &forbidden);
+fn finder_does_not_name_the_toc() {
+    let found = offenders(FINDER, &["toc_filter", "panel_filter"]);
     assert!(found.is_empty(), "the finder must be self-contained:\n{}", found.join("\n"));
 }
 
@@ -129,5 +126,5 @@ fn the_gate_sees_grouped_imports_and_paths() {
 fn the_gate_ignores_fields_comments_and_longer_names() {
     assert!(!names(&code("struct PanelSet { finder: bool }"), "finder"));
     assert!(!names(&code("use crate::serve::finders; // finder::x"), "finder"));
-    assert!(!names(&code("let n = search_index::open();"), "index"));
+    assert!(!names(&code("let n = search_finder::open();"), "finder"));
 }

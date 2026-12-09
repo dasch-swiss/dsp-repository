@@ -122,9 +122,6 @@ fn apply_project_meta(conn: &Connection, project: &ProjectDoc) -> Result<Vec<Dro
     if !project.registers.is_empty() {
         super::registers::write(conn, &project.registers)?;
     }
-    if !project.indexes.is_empty() {
-        super::indexes::write(conn, &project.indexes)?;
-    }
     if !project.header.is_empty() {
         super::header::write(conn, &project.header)?;
     }
@@ -309,7 +306,6 @@ fn apply_view(tx: &mut LifecycleTx<'_>, view: &ViewDoc) -> Result<Vec<DroppedArt
     super::view_config::resolve_reference_rows(tx.conn(), view_id)?;
     super::view_config::resolve_toggles(tx.conn(), view_id)?;
     super::image_viewer::resolve_image_viewers(tx.conn(), view_id)?;
-    super::view_config::resolve_occurrences_index(tx.conn(), view_id)?;
 
     // File bindings.
     for f in &view.files {

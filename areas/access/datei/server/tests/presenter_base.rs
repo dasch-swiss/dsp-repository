@@ -14,11 +14,9 @@ use axum::http::{header, Request, StatusCode};
 use axum::routing::get;
 use axum::Router;
 use datei_server::serve::{route_patterns, serve_router, Base};
-use datei_store_build::ir::indexes::{self, Index, LabelPart, LabelSpec};
 use datei_store_build::ir::output::{upsert_output_asset_in_conn, view_css_asset_name};
 use datei_store_build::ir::page_setup::{self, InsertPosition};
 use datei_store_build::ir::registers::{self, Register};
-use datei_store_build::ir::search_result_sets::EntityCondition;
 use datei_store_build::ir::toc::{self, TocRole};
 use datei_store_build::ir::types::{SlotKind, SlotPickerAttribute, SlotPickerAttributeOp};
 use datei_store_build::ir::view_config::{self, DisplayUnitKind, ViewConfigKey};
@@ -329,9 +327,8 @@ fn letter(body: &str) -> String {
     format!(r#"<TEI xmlns="http://www.tei-c.org/ns/1.0"><teiHeader/><text><body><p>{body}</p></body></text></TEI>"#)
 }
 
-/// `0002`: a persons register with an index (one id needs percent-encoding),
-/// letters whose person names link to it, a view per person, a scoped
-/// search.
+/// `0002`: a persons register (one id needs percent-encoding), letters
+/// whose person names link to it, a view per person, a scoped search.
 fn seed_index(assets: &Path) {
     let mut db = project_db(assets, "0002");
     let mut load = |path: &str, tei: &str| {
@@ -346,7 +343,7 @@ fn seed_index(assets: &Path) {
         sf
     };
     let persons = load(REGISTER, PERSONS);
-    // Six units mention one person: more than an index page shows.
+    // Six units mention one person.
     let letters: Vec<_> = (1..=6)
         .map(|n| {
             load(
@@ -383,29 +380,6 @@ fn seed_index(assets: &Path) {
     db.rebuild_route_map(einzeln).expect("route map");
     db.materialise_layer_b_identity(einzeln).expect("layer b");
     let briefe = views[1].0;
-    let index = Index {
-        id: "personen".into(),
-        name: "Personen".into(),
-        slug: "personen".into(),
-        register: REGISTER.into(),
-        entity: EntityCondition {
-            element: "person".into(),
-            attr: None,
-            ancestor: None,
-            ancestor_attr: None,
-            label: None,
-        },
-        label: LabelSpec {
-            parts: vec![
-                LabelPart::Child("persName/surname".into()),
-                LabelPart::Child("persName/forename".into()),
-            ],
-            separator: ", ".into(),
-        },
-        collation: "de".into(),
-        page_size: 2,
-        initials: true,
-    };
     let register = Register {
         file: REGISTER.into(),
         view: views[0].1.clone(),
@@ -413,8 +387,6 @@ fn seed_index(assets: &Path) {
     };
     db.with_lifecycle_tx(|tx| {
         registers::write(tx.conn(), &[register])?;
-        indexes::write(tx.conn(), &[index])?;
-        view_config::set::<String>(tx, einzeln, &ViewConfigKey::OccurrencesIndex, &"personen".into())?;
         view_config::set::<String>(tx, briefe, &ViewConfigKey::LinksEntities, &r#"["persName"]"#.into())?;
         view_config::set::<String>(tx, briefe, &ViewConfigKey::SearchScopedLabel, &"Briefe suchen".into())
     })
@@ -774,8 +746,6 @@ fn assert_crawl_complete(report: &Report, base: &str) {
         "hide-slot=",
         "find.",
         "?at=",
-        "/index/personen?initial=",
-        "/index/personen/%C3%9Cnal",
         "?w=%C3%84",
     ] {
         assert!(visited(report, surface), "no page visited has {surface}");

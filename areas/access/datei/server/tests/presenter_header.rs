@@ -132,7 +132,6 @@ async fn a_declared_view_link_without_a_label_shows_the_view_s_label() {
 fn view_entry(slug: &str, label: Option<&str>) -> HeaderEntry {
     HeaderEntry {
         view: Some(slug.into()),
-        index: None,
         search: false,
         label: label.map(Into::into),
     }

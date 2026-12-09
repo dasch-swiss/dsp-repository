@@ -23,7 +23,6 @@ mod prepared_navigation_links;
 mod presenter_base;
 mod presenter_finder;
 mod presenter_header;
-mod presenter_index_page;
 mod presenter_search_driven;
 mod presenter_search_page;
 mod presenter_urls_from_project_root;

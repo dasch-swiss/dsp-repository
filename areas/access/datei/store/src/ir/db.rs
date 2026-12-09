@@ -1228,11 +1228,10 @@ pub fn is_valid_view_slug(s: &str) -> bool {
 }
 
 /// View names a view may not take: the presenter's own routes
-/// (`/{project}/search`, `/{project}/index/…`, `/{project}/theme.css`,
-/// `/{project}/logo.svg`), and the path dot-segments `.` and `..`, which a
-/// browser collapses, so a view under either would be addressed outside
+/// (`/{project}/search`, `/{project}/theme.css`, `/{project}/logo.svg`), and the path dot-segments
+/// `.` and `..`, which a browser collapses, so a view under either would be addressed outside
 /// its project.
-const RESERVED_VIEW_NAMES: [&str; 6] = ["search", "index", "theme.css", "logo.svg", ".", ".."];
+const RESERVED_VIEW_NAMES: [&str; 5] = ["search", "theme.css", "logo.svg", ".", ".."];
 
 /// Whether `name` is a reserved view name, in any ASCII case.
 pub fn is_reserved_view_name(name: &str) -> bool {

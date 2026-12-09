@@ -146,17 +146,16 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
     border-color: var(--datei-rule);
     background: transparent;
 }
-.chrome .search-row button[type=submit], .chrome #finder-panel-apply, .chrome .index-name button {
+.chrome .search-row button[type=submit], .chrome #finder-panel-apply {
     background: var(--datei-primary);
     border-color: var(--datei-primary);
     color: var(--datei-on-primary);
 }
-.chrome .search-row button[type=submit]:hover:not(:disabled), .chrome #finder-panel-apply:hover:not(:disabled),
-.chrome .index-name button:hover:not(:disabled) {
+.chrome .search-row button[type=submit]:hover:not(:disabled), .chrome #finder-panel-apply:hover:not(:disabled) {
     background: var(--datei-primary-hover);
     border-color: var(--datei-primary-hover);
 }
-.chrome .search-row button[type=submit]:disabled, .chrome #finder-panel-apply:disabled, .chrome .index-name button:disabled {
+.chrome .search-row button[type=submit]:disabled, .chrome #finder-panel-apply:disabled {
     color: var(--datei-disabled-ink);
     background: transparent;
     border-color: var(--datei-rule);
@@ -239,7 +238,7 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
 }
 /* Rows keep their content's height (`align-content: start`): a page with
    no results yet must not stretch its first row into the empty height. */
-.chrome .search, .chrome .index {
+.chrome .search {
     display: grid;
     align-content: start;
     gap: 12px;
@@ -273,7 +272,7 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
 /* The meta voice: small mono capitals for labels, option names, panel
    headings and the landing's headings. */
 .chrome .search-field > label, .chrome .option legend, .chrome .option-name, .chrome .filters h2,
-.chrome .index-name label, .chrome .views-heading,
+.chrome .views-heading,
 .chrome .chunknav .datei-toggle legend, .chrome .chunknav .datei-toggle label,
 .chrome .finder-panel-body h2, .chrome .finder-panel-body h3,
 .chrome details.finder-panel > summary, .chrome details.toc-panel > summary {
@@ -285,20 +284,18 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
     color: var(--datei-ink-3);
 }
 .chrome .search-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
-.chrome .search-row input, .chrome .index-name input {
+.chrome .search-row input {
     flex: 1 1 16rem;
     min-width: 0;
     font: inherit;
 }
 /* Ghost links: primary text, no underline until hovered. */
-.chrome .back, .chrome .show-all,
-.chrome .occurrences a, .chrome .all-occurrences, .chrome .viewlink {
+.chrome .back, .chrome .show-all, .chrome .viewlink {
     color: var(--datei-primary);
     text-decoration: none;
 }
 .chrome .back, .chrome .show-all { font-size: var(--datei-size-small); }
-.chrome .back:hover, .chrome .show-all:hover,
-.chrome .occurrences a:hover, .chrome .all-occurrences:hover, .chrome .viewlink:hover { text-decoration: underline; }
+.chrome .back:hover, .chrome .show-all:hover, .chrome .viewlink:hover { text-decoration: underline; }
 .chrome .datei-popover.search-help { width: min(44rem, calc(100vw - 32px)); max-width: none; max-height: 80vh;
     font-size: var(--datei-size-results); line-height: 1.55; }
 .chrome .search-help section + section { margin-top: 18px; }
@@ -521,36 +518,10 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
 .chrome .other-passages { font-weight: 600; padding: 6px 0 2px; }
 .chrome .kicker { font-weight: 500; }
 .chrome .show-all { justify-self: start; font-weight: 600; padding: 8px 0; }
-.chrome .index-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.chrome .index-name label { flex-basis: 100%; }
-.chrome .initials { display: flex; flex-wrap: wrap; gap: 4px; }
-.chrome .initials a {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 32px;
-    height: 32px;
-    box-sizing: border-box;
-    border-radius: var(--datei-radius-2);
-    color: var(--datei-primary);
-    text-decoration: none;
-}
-.chrome .initials a:hover { background: var(--datei-primary-tint); }
-.chrome .initials a[aria-current="page"] {
-    background: var(--datei-current);
-    color: var(--datei-primary-strong);
-    font-weight: 600;
-    box-shadow: inset 0 -2px 0 var(--datei-primary);
-}
-.chrome .entities, .chrome .units { list-style: none; margin: 0; padding: 0; display: grid; }
-.chrome .entities > li { padding: 12px 0; border-bottom: 1px solid var(--datei-rule); }
+.chrome .units { list-style: none; margin: 0; padding: 0; display: grid; }
 .chrome .entity-label { font-weight: 600; color: var(--datei-ink); }
 .chrome a.entity-label { color: var(--datei-primary); }
-.chrome .occurrences { margin: 4px 0 0; padding-left: 1.2em; display: grid; gap: 2px;
-    font-size: var(--datei-size-small); color: var(--datei-ink-2); }
 .chrome .site-heading a { color: var(--datei-primary); text-decoration: underline; text-underline-offset: 3px; }
-.chrome .unit-occurrences { max-width: 920px; margin: 0 auto; padding: 0 40px 32px; }
-.chrome .all-occurrences { display: inline-block; margin: 4px 0 0 1.2em; font-size: var(--datei-size-small); }
 .chrome .paging { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: var(--datei-size-ui); }
 .chrome .paging a, .chrome .paging [aria-current] {
     display: inline-flex;

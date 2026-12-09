@@ -43,7 +43,6 @@ async fn every_route_of_the_fixture_serves_a_page() {
         "/0001/main/chunk/2",
         "/0001/driven/chunk/0",
         "/0001/search?q=Hello",
-        "/0001/index/persons/p1",
         "/0001/main/chunk/0?find.sort=title",
     ] {
         assert!(routes.contains(route), "{route} missing from {routes:?}");

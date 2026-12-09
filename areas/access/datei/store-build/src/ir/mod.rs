@@ -18,7 +18,6 @@ pub mod header;
 pub mod image_map;
 pub mod image_resolve;
 pub mod image_viewer;
-pub mod indexes;
 pub mod lifecycle;
 pub mod load;
 pub mod materialise;

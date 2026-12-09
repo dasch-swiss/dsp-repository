@@ -16,7 +16,6 @@ async fn a_hidden_project_carries_the_robots_header_on_every_answer_and_the_meta
         ("/datei/0001/main/chunk/0", 200),
         ("/datei/0001/search?q=Hello", 200),
         ("/datei/0001/search/popover?q=Hello", 200),
-        ("/datei/0001/index/persons", 200),
         ("/datei/0001/theme.css", 200),
         ("/datei/0001/logo.svg", 404),
         ("/datei/0001/", 404),

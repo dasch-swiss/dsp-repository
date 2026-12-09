@@ -96,8 +96,6 @@ comes from the `ProjectNames` port.
 | `{base}/{shortcode}/logo.svg` | the theme's logo; 404 without one |
 | `{base}/{shortcode}/search` | the reader search ([`search-index.md`](search-index.md)) |
 | `{base}/{shortcode}/search/popover` | a view-scoped search's results, as a fragment |
-| `{base}/{shortcode}/index/{slug}` | an index page ([`indexes.md`](indexes.md)) |
-| `{base}/{shortcode}/index/{slug}/{id}` | one entity's occurrences |
 | `{base}/{shortcode}/{view}` | a view, at its first unit, or at `?n=`, `?at=` or `?w=` |
 | `{base}/{shortcode}/{view}/css` | the view's Applied CSS |
 | `{base}/{shortcode}/{view}/units` | the unit filter's list (`?n=`, `?q=`) |
@@ -224,8 +222,8 @@ drops names the view does not have.
 
 ## Chrome and themes
 
-The presenter's own look — header, toolbars, panels, popovers, search and
-index pages — is `areas/access/datei/server/src/serve/chrome.css`, served
+The presenter's own look — header, toolbars, panels, popovers and
+search — is `areas/access/datei/server/src/serve/chrome.css`, served
 as `{base}/_static/style.css`, apart from the edition's CSS. Every chrome
 rule reads the `--datei-*` tokens its `:root` defines and is scoped under
 `.chrome` (the global popover frame and backdrop excepted).
@@ -268,7 +266,6 @@ gives the theme's JSON schema.
 | `ir::image_map`, `ir::image_table`, `ir::image_resolve`, `ir::image_query` | [`images.md`](images.md) |
 | `ir::search_strings`, `ir::search_index`, `ir::search_query`, result sets, dimensions, the search service and pages | [`search-index.md`](search-index.md) |
 | `ir::registers`, step C of `ir::resolve`, entity links | [`registers.md`](registers.md) |
-| `ir::indexes`, `registers::occurrences_of`, `serve::index` | [`indexes.md`](indexes.md) |
 | `ir::fields`, `ir::fields_index`, the `finder.*` keys | [`fields.md`](fields.md) |
 | `serve::finder`, `presenter::finder`, `reading_state` | [`finder.md`](finder.md) |
 | load's whitespace handling, `content_model`, `spacing`, `processing::whitespace`, `query::element_text_run` | [`whitespace.md`](whitespace.md) |

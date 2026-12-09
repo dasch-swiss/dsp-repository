@@ -381,8 +381,8 @@ The pass runs on the event stream before the whitespace rules, in
 `finish_cell` (text slots and grid cells) and in the part rendering of
 `dt_printer` (table slots, band cells and file-driven cells), so every cell
 kind shows the value. Parts that read the source text
-keep it: labels and sort keys from element text, fields, the finder, index
-pages and link values.
+keep it: labels and sort keys from element text, fields, the finder and
+link values.
 
 **Whitespace rules.** Text is printed as the read model holds it, with one space
 at each gap load recorded as a space ([`whitespace.md`](whitespace.md)); a
@@ -700,20 +700,17 @@ Three things differ, all following from the grid being a grid:
   `h1` where the page sets it there, then the header's links in a
   `nav`. A project's `[[project.header]]` list (`ir::header`) gives the
   links in order. An entry names exactly one target, `view` (a
-  published view's name), `index` (a declared index's slug) or
-  `search = true`, and may carry a `label`, else the link shows the
-  view's label, the index's name or "Search". The configuration check
-  refuses an entry naming no target or two, an unknown or unpublished
-  view, an undeclared index, a blank label and a repeated target, naming
+  published view's name) or `search = true`, and may carry a `label`,
+  else the link shows the view's label or "Search". The configuration
+  check refuses an entry naming no target or two, an unknown or
+  unpublished view, a blank label and a repeated target, naming
   the entry by position and target (`header entry 2: view "briefe"`).
   The presenter resolves the list once, when the project is loaded
   (`areas/access/datei/web/src/presenter/header_links.rs`), against what it serves: an entry whose view
-  is not published, whose index did not load or which names a search
-  the edition lacks is left out. With no list the links are the search,
-  when the edition has one, then every index page in declared order. A
+  is not published or which names a search the edition lacks is left
+  out. With no list the link is the search, when the edition has one. A
   link is `aria-current="page"` on the pages it stands for: a view link
-  on the view's reading pages, an index link on its index and entity
-  pages, the search link on the search pages. A header with no link has
+  on the view's reading pages, the search link on the search pages. A header with no link has
   no `nav` and no menu button.
 
   The links are one `nav#datei-site-nav`, a native popover, behind a
@@ -1016,8 +1013,8 @@ nests the router beside routes of its own.
 
 ## Chrome tokens
 
-The presenter's own look (header, toolbars, panels, popovers, search and
-index pages) is `areas/access/datei/server/src/serve/chrome.css`, served as
+The presenter's own look (header, toolbars, panels, popovers and
+search) is `areas/access/datei/server/src/serve/chrome.css`, served as
 `{base}/_static/style.css`. Every chrome rule is scoped under `.chrome` (except the global
 `[popover]` frame and its `::backdrop`, which the edition's popovers need as
 well) and reads the `--datei-*` tokens its `:root` defines. The tokens, the

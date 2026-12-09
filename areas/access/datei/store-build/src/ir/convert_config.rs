@@ -1,11 +1,16 @@
-//! Configuration converter: brings a configuration document to format 13
-//! in up to four steps, run in order in one call. The whitespace rule step
+//! Configuration converter: brings a configuration document to format 14
+//! in up to five steps, run in order in one call. The whitespace rule step
 //! changes nothing in a format 11 document, and the whitespace
 //! configuration step nothing in a format 12 one. At schema 66 a format 9
 //! or 10 document gets both whitespace steps and the stamp; at schema 66
 //! or 67 a format 11 document gets the whitespace configuration step and
-//! the stamp; at schema 67 to 69 a format 12 document gets the stamp.
-//! Format 13 adds `project.image_maps`, which no older document holds.
+//! the stamp; at schema 67 to 69 a format 12 document, and at schema 70
+//! a format 13 one, gets the stamp.
+//!
+//! **Index-page keys (every format below 14).** The step drops
+//! `project.indexes`, every `project.header` entry naming an `index`, and
+//! every `views[].config` entry with the key `occurrences.index`; format 14
+//! has none of them. A header left with no entry is the default header.
 //!
 //! **Whitespace configuration (every format below 12).**
 //! `project.whitespace_config` loses its `mode` and gets
@@ -33,9 +38,8 @@
 //! logical, relative to the edition's root, by dropping one leading
 //! directory name from these fields: `views[].files[].original_path`,
 //! `views[].split[].original_path`, `views[].chunks[].original_path`,
-//! `views[].tables[].files.paths[]`, `project.registers[].file` and
-//! `project.indexes[].register`. The name is the first segment every path
-//! shares, or the one the caller gives. A path that is not a
+//! `views[].tables[].files.paths[]` and `project.registers[].file`. The name is the first segment
+//! every path shares, or the one the caller gives. A path that is not a
 //! [`LogicalPath`] afterwards is refused. Each `views[].chunks[].durable_id`
 //! gets the file token of its chunk's path; its body is kept.
 //!
@@ -580,16 +584,43 @@ fn visit_paths(doc: &mut DocumentMut, f: &mut dyn FnMut(&str, &mut Value)) {
     let Some(project) = doc.get_mut("project") else {
         return;
     };
-    for (list, field) in [("registers", "file"), ("indexes", "register")] {
-        let Some(entries) = project.get_mut(list) else {
-            continue;
-        };
-        for (j, entry) in tables_mut(entries).into_iter().enumerate() {
-            let label = str_of(entry, "id").unwrap_or_else(|| j.to_string());
-            if let Some(v) = entry.get_mut(field).and_then(Item::as_value_mut) {
-                f(&format!("project.{list}[{label}].{field}"), v);
+    let Some(entries) = project.get_mut("registers") else {
+        return;
+    };
+    for (j, entry) in tables_mut(entries).into_iter().enumerate() {
+        let label = str_of(entry, "id").unwrap_or_else(|| j.to_string());
+        if let Some(v) = entry.get_mut("file").and_then(Item::as_value_mut) {
+            f(&format!("project.registers[{label}].file"), v);
+        }
+    }
+}
+
+// ===== Index-page keys =================================================
+
+/// Drop `project.indexes`, the header entries naming an index, and the
+/// `occurrences.index` view entries.
+fn drop_index_page_keys(doc: &mut DocumentMut) {
+    if let Some(project) = doc.get_mut("project").and_then(Item::as_table_like_mut) {
+        project.remove("indexes");
+        if let Some(header) = project.get_mut("header") {
+            retain_tables(header, |t| t.get("index").is_none());
+        }
+    }
+    if let Some(views) = doc.get_mut("views") {
+        for view in tables_mut(views) {
+            if let Some(config) = view.get_mut("config") {
+                retain_tables(config, |t| str_of(t, "key").as_deref() != Some("occurrences.index"));
             }
         }
+    }
+}
+
+/// Keep the tables of the list `item` that `keep` accepts.
+fn retain_tables(item: &mut Item, keep: impl Fn(&dyn TableLike) -> bool) {
+    match item {
+        Item::ArrayOfTables(a) => a.retain(|t| keep(t)),
+        Item::Value(Value::Array(a)) => a.retain(|v| v.as_inline_table().is_none_or(|t| keep(t))),
+        _ => {}
     }
 }
 
@@ -723,13 +754,14 @@ fn meta_u32(doc: &DocumentMut, key: &str) -> Result<u32, IrError> {
 
 /// Convert a configuration document to the current format.
 ///
-/// Every document first gets each whitespace rule's `unless_next` as a
+/// A document below format 14 first loses its index-page keys. Every
+/// document then gets each whitespace rule's `unless_next` as a
 /// list of conditions (format 11 documents already hold lists) and its
 /// whitespace configuration without `mode`. Formats 6 and 7 at schema 63
 /// or 64 then get the new names, then logical paths; format 8 at schema 65
 /// gets logical paths; formats 9 to 11 at schema 66, formats 11 and 12
-/// at schema 67, and format 12 at schema 68 or 69 have logical paths
-/// already and get the stamp. `strip_prefix` names the
+/// at schema 67, format 12 at schema 68 or 69, and format 13 at schema 70
+/// have logical paths already and get the stamp. `strip_prefix` names the
 /// directory to drop from the front of every path; `Some("")` drops
 /// nothing, and `None` drops the first segment all paths share, refusing
 /// paths that do not agree on one. Either way the result is stamped with
@@ -753,10 +785,13 @@ pub fn convert_config(text: &str, strip_prefix: Option<&str>) -> Result<Conversi
     let (names, paths) = match (format, schema) {
         (6 | 7, 63 | 64) => (true, true),
         (8, 65) => (false, true),
-        (9..=11, 66) | (11 | 12, 67) | (12, 68 | 69) => (false, false),
+        (9..=11, 66) | (11 | 12, 67) | (12, 68 | 69) | (13, 70) => (false, false),
         _ => return Err(IrError::ConfigConvertUnsupported { found_format: format, found_schema: schema }),
     };
 
+    if format < 14 {
+        drop_index_page_keys(&mut doc);
+    }
     wrap_unless_next(&mut doc)?;
     replace_whitespace_mode(&mut doc);
     let rewritten = if names {

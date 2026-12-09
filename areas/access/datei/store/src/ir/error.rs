@@ -240,7 +240,8 @@ pub enum IrError {
         "cannot convert configuration: document is format v{found_format} \
          at schema v{found_schema}; only formats 6 and 7 at schemas 63 and 64, \
          format 8 at schema 65, formats 9 to 11 at schema 66, \
-         formats 11 and 12 at schema 67, and format 12 at schemas 68 and 69, convert"
+         formats 11 and 12 at schema 67, format 12 at schemas 68 and 69, \
+         and format 13 at schema 70, convert"
     )]
     ConfigConvertUnsupported { found_format: u32, found_schema: u32 },
 

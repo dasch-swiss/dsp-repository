@@ -9,10 +9,8 @@ use datei_store_build::ir::config_doc::{
 };
 use datei_store_build::ir::convert_config::{convert_config, Conversion, Leftover};
 use datei_store_build::ir::durable_id::file_token;
-use datei_store_build::ir::indexes::{Index, LabelPart, LabelSpec};
 use datei_store_build::ir::registers::Register;
 use datei_store_build::ir::schema::SCHEMA_VERSION;
-use datei_store_build::ir::search_result_sets::EntityCondition;
 use datei_store_build::ir::writes::*;
 use datei_store_build::ir::{IrDb, IrError};
 use tempfile::TempDir;
@@ -482,29 +480,6 @@ fn register(file: &str) -> Register {
     Register { file: file.into(), view: "reading".into(), copies: vec![] }
 }
 
-fn index(register: &str) -> Index {
-    Index {
-        id: "persons".into(),
-        name: "Persons".into(),
-        slug: "persons".into(),
-        register: register.into(),
-        entity: EntityCondition {
-            element: "person".into(),
-            attr: None,
-            ancestor: None,
-            ancestor_attr: None,
-            label: None,
-        },
-        label: LabelSpec {
-            parts: vec![LabelPart::Child("persName".into())],
-            separator: String::new(),
-        },
-        collation: "de".into(),
-        page_size: 25,
-        initials: false,
-    }
-}
-
 #[test]
 fn file_bindings_are_rewritten() {
     let text = doc_text(8, 65, vec![view_of(&["bibles/1553.xml", "bibles/1726.xml"])]);
@@ -563,13 +538,82 @@ fn register_files_are_rewritten() {
     assert_eq!(doc.project.registers[0].file, "persons.xml");
 }
 
+/// The text of `doc_text(12, 69, …)` with an index declaration and the
+/// project's header entries `header` appended.
+fn with_index_declarations(header: &str) -> String {
+    let mut text = doc_text(
+        12,
+        69,
+        vec![view(
+            &[],
+            &[("occurrences.index", "personen"), ("view.heading", "Personen")],
+        )],
+    );
+    text.push_str(
+        "\n[[project.indexes]]\nid = \"personen\"\nname = \"Personen\"\nslug = \"personen\"\n\
+         register = \"persons.xml\"\n",
+    );
+    text.push_str(header);
+    text
+}
+
+fn converted_doc(text: &str) -> ConfigDoc {
+    match convert_config(text, Some("")).expect("convert") {
+        Conversion::Rewritten { text: out, .. } => parse(&out),
+        Conversion::Unchanged => panic!("expected a rewrite"),
+    }
+}
+
 #[test]
-fn index_registers_are_rewritten() {
-    let text = doc_with(8, 65, |doc| {
-        doc.project.indexes = vec![index("reg/persons.xml")];
-    });
-    let (doc, _, _) = converted(&text, None);
-    assert_eq!(doc.project.indexes[0].register, "persons.xml");
+fn index_page_keys_are_dropped() {
+    let doc = converted_doc(&with_index_declarations(
+        "\n[[project.header]]\nsearch = true\n\n[[project.header]]\nindex = \"personen\"\n",
+    ));
+    assert_eq!(doc.meta.config_format_version, CONFIG_FORMAT_VERSION);
+    assert_eq!(doc.project.header.len(), 1);
+    assert!(doc.project.header[0].search);
+    let keys: Vec<&str> = doc.views[0].config.iter().map(|e| e.key.as_str()).collect();
+    assert_eq!(keys, ["view.heading"]);
+}
+
+#[test]
+fn a_format_13_document_loses_its_index_page_keys() {
+    let text = with_index_declarations("\n[[project.header]]\nindex = \"personen\"\n")
+        .replace("schema_version = 69", "schema_version = 70")
+        .replace("config_format_version = 12", "config_format_version = 13");
+    let doc = converted_doc(&text);
+    assert!(doc.project.header.is_empty());
+    let keys: Vec<&str> = doc.views[0].config.iter().map(|e| e.key.as_str()).collect();
+    assert_eq!(keys, ["view.heading"]);
+}
+
+#[test]
+fn an_inline_header_loses_its_index_entries() {
+    let text = with_index_declarations("").replacen(
+        "[project]\n",
+        "[project]\nheader = [{ index = \"personen\" }, { search = true }]\n",
+        1,
+    );
+    let doc = converted_doc(&text);
+    assert_eq!(doc.project.header.len(), 1);
+    assert!(doc.project.header[0].search);
+}
+
+#[test]
+fn a_header_of_index_entries_only_becomes_the_default_header() {
+    let doc = converted_doc(&with_index_declarations("\n[[project.header]]\nindex = \"personen\"\n"));
+    assert!(doc.project.header.is_empty());
+}
+
+#[test]
+fn a_current_document_declaring_an_index_page_is_refused() {
+    let text = with_index_declarations("")
+        .replace("schema_version = 69", &format!("schema_version = {SCHEMA_VERSION}"))
+        .replace(
+            "config_format_version = 12",
+            &format!("config_format_version = {CONFIG_FORMAT_VERSION}"),
+        );
+    assert!(ConfigDoc::parse(&text).is_err());
 }
 
 #[test]
@@ -921,6 +965,22 @@ fn format_12_at_schema_69_is_only_stamped() {
             text.replace("schema_version = 69", &format!("schema_version = {SCHEMA_VERSION}"))
                 .replace(
                     "config_format_version = 12",
+                    &format!("config_format_version = {CONFIG_FORMAT_VERSION}")
+                )
+        ),
+        other => panic!("got {other:?}"),
+    }
+}
+
+#[test]
+fn format_13_at_schema_70_is_only_stamped() {
+    let text = doc_text(13, 70, vec![view_of(&["a.xml"])]);
+    match convert_config(&text, None).unwrap() {
+        Conversion::Rewritten { text: out, .. } => assert_eq!(
+            out,
+            text.replace("schema_version = 70", &format!("schema_version = {SCHEMA_VERSION}"))
+                .replace(
+                    "config_format_version = 13",
                     &format!("config_format_version = {CONFIG_FORMAT_VERSION}")
                 )
         ),

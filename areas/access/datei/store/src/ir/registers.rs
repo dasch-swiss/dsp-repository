@@ -10,7 +10,7 @@
 //! the register entity. An id held twice, in one register or across
 //! registers, identifies no entity. See `docs/src/datei/registers.md`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -220,60 +220,6 @@ pub(crate) fn within(conn: &Connection, node: NodeId, ancestor: Option<&str>) ->
         )
         .optional()?
         .is_some())
-}
-
-/// The occurrences of each of `entities`: the source elements of every
-/// resolved pointer whose target is the entity or a local copy of it, in
-/// file and document order. An entity without one is absent.
-pub fn occurrences_of(
-    conn: &Connection,
-    registers: &Registers,
-    entities: &[NodeId],
-) -> Result<HashMap<NodeId, Vec<NodeId>>, IrError> {
-    let ids = serde_json::to_string(&entities.iter().map(|e| e.0).collect::<Vec<_>>())?;
-    // Every element carrying an entity's id: the entity and its candidate
-    // copies; a candidate counts when it stands for its entity.
-    let mut stmt = conn.prepare_cached(
-        "SELECT e.id, c.id FROM json_each(?1) j \
-         JOIN nodes e ON e.id = j.value \
-         JOIN nodes c ON c.xml_id = e.xml_id",
-    )?;
-    let candidates = stmt
-        .query_map(params![ids], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut target_of: HashMap<i64, NodeId> = HashMap::new();
-    for (entity, candidate) in candidates {
-        if registers.entity_of(conn, NodeId(candidate))? == Some(NodeId(entity)) {
-            target_of.insert(candidate, NodeId(entity));
-        }
-    }
-    let targets = serde_json::to_string(&target_of.keys().collect::<Vec<_>>())?;
-    let mut edges = conn.prepare_cached(
-        "SELECT e.target_node_id, n.source_file_id, n.doc_order, n.id \
-         FROM json_each(?1) j \
-         JOIN ref_edges e ON e.target_node_id = j.value \
-         JOIN nodes n ON n.id = e.source_node_id",
-    )?;
-    let mut sources: HashMap<NodeId, Vec<(i64, i64, i64)>> = HashMap::new();
-    for row in edges.query_map(params![targets], |r| {
-        Ok((
-            r.get::<_, i64>(0)?,
-            r.get::<_, i64>(1)?,
-            r.get::<_, i64>(2)?,
-            r.get::<_, i64>(3)?,
-        ))
-    })? {
-        let (target, file, doc_order, source) = row?;
-        sources.entry(target_of[&target]).or_default().push((file, doc_order, source));
-    }
-    Ok(sources
-        .into_iter()
-        .map(|(entity, mut found)| {
-            found.sort_unstable();
-            found.dedup();
-            (entity, found.into_iter().map(|(_, _, id)| NodeId(id)).collect())
-        })
-        .collect())
 }
 
 /// What the declared registers resolve, for the operator.

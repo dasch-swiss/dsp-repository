@@ -34,7 +34,7 @@ decision, phrased so a violation is describable in code:
 
   `datei-web` reads through `datei-store`, the edge `cpe-web` has on `cpe-store`: the viewer's SQL lives in
   `datei-store` functions over a handle type, and neither `datei-web` nor `datei-core` names a database crate.
-  The presenter's own SQL (search with its query deadline, index pages, finders, the unit list) lives in
+  The presenter's own SQL (search with its query deadline, finders, the unit list) lives in
   `datei-server`, which may name `rusqlite` for it; moving it into `datei-store` is DEV-7939. Filesystem work
   (the read-model directory, the marker, start-up cleanup) lives in `datei-server`, the host crate;
   `datei-ports`, `datei-core` and `datei-store-build` do none.

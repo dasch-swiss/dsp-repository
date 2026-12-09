@@ -519,34 +519,6 @@ pub fn resolve_finder_fields(conn: &Connection, view_id: ViewId) -> Result<Vec<s
     }
 }
 
-/// The index whose entity's occurrences the view's units show
-/// (`occurrences.index`); absent or blank reads as none. An id that names
-/// no index of the project, or a view without `container` chunking, is an
-/// error.
-pub fn resolve_occurrences_index(conn: &Connection, view_id: ViewId) -> Result<Option<String>, IrError> {
-    let raw: Option<String> = get(conn, view_id, &ViewConfigKey::OccurrencesIndex)?;
-    match raw.filter(|s| !s.trim().is_empty()) {
-        Some(id) => check_occurrences_index(conn, view_id, &id).map(|()| Some(id)),
-        None => Ok(None),
-    }
-}
-
-pub fn check_occurrences_index(conn: &Connection, view_id: ViewId, id: &str) -> Result<(), IrError> {
-    let invalid = |problem: String| -> Result<(), IrError> {
-        Err(IrError::InvalidConfig(format!(
-            "view {:?}: occurrences.index: {problem}",
-            view_name(conn, view_id)?
-        )))
-    };
-    if !super::indexes::read(conn)?.iter().any(|i| i.id == id) {
-        return invalid(format!("{id:?} is no index of the project"));
-    }
-    if !matches!(resolve_chunking(conn, view_id)?, Chunking::Container(_)) {
-        return invalid("the view does not chunk by container".into());
-    }
-    Ok(())
-}
-
 /// The view's stored `whitespace.rules` as authored (not compiled); absent
 /// reads as an empty list.
 pub fn get_whitespace_rules(conn: &Connection, view_id: ViewId) -> Result<Vec<crate::config::WhitespaceRule>, IrError> {

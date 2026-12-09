@@ -58,7 +58,7 @@ type and three flags. Model and checks in `ir::fields`.
 | `id` | `[a-z0-9-]+`, unique in the view; the same id in two views of a project has the same type |
 | `name` | shown to readers; not blank, unique in the view |
 | `type` | `text`, `date` or `number` |
-| `element`, `attr`, `ancestor` | the entity condition, spelled as for result sets, dimensions and index pages |
+| `element`, `attr`, `ancestor` | the entity condition, spelled as for result sets and dimensions |
 | `ancestor_attr` | `{name, equals?}`: an attribute predicate on the `ancestor` element; only with `ancestor` |
 | `value` | `{"attribute": name}` (an attribute of the matched element), `"text"` (its text), or, for a date field only, `{"attributes": [name, …]}` (several attributes, see "Dates") |
 | `regex` | optional; applied to the value: capture group 1, else the whole match; a non-match leaves the value out |
@@ -66,8 +66,8 @@ type and three flags. Model and checks in `ir::fields`.
 | `filterable`, `sortable`, `shown` | booleans, all required |
 
 `ancestor_attr` is a member of `ir::search_result_sets::EntityCondition`
-and is accepted only by field definitions. The wires of result sets,
-dimensions and index pages are `deny_unknown_fields` and refuse it. A
+and is accepted only by field definitions. The wires of result sets
+and dimensions are `deny_unknown_fields` and refuse it. A
 field's condition has no `label`.
 
 A date field's `value` must be one or more attributes; `attributes` is

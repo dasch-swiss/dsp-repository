@@ -268,11 +268,6 @@ pub enum ViewConfigKey {
     /// panel that input. Scalar string; absent (or whitespace-only) means
     /// no input. Read it through [`resolve_panel_filter_label`].
     PanelFilterLabel,
-    /// `occurrences.index` — the id of the index whose entity's
-    /// occurrences a unit of this `container` view shows, when the unit's
-    /// container root is one of its entities. Scalar string; absent means
-    /// none. Read it through [`resolve_occurrences_index`].
-    OccurrencesIndex,
     /// `search.result_sets` — the view's reader-search result sets.
     /// JSON-at-leaf: the list of [`ResultSet`](super::search_result_sets::ResultSet)s.
     /// Absent reads as the empty list. Read it through
@@ -623,7 +618,6 @@ impl ViewConfigKey {
             ViewConfigKey::PanelTable => "panel.table".into(),
             ViewConfigKey::PanelLabel => "panel.label".into(),
             ViewConfigKey::PanelFilterLabel => "panel.filter_label".into(),
-            ViewConfigKey::OccurrencesIndex => "occurrences.index".into(),
             ViewConfigKey::SearchUnitListing => "search.unit_listing".into(),
             ViewConfigKey::SearchScopedLabel => "search.scoped_label".into(),
             ViewConfigKey::SearchScopedResultName => "search.scoped_result_name".into(),
@@ -703,10 +697,6 @@ impl ViewConfigKey {
                 ["panel", "table"] => Ok(ViewConfigKey::PanelTable),
                 ["panel", "label"] => Ok(ViewConfigKey::PanelLabel),
                 ["panel", "filter_label"] => Ok(ViewConfigKey::PanelFilterLabel),
-                _ => Err(ParseKeyError::UnknownLeaf(dotted.to_string())),
-            },
-            "occurrences" => match parts.as_slice() {
-                ["occurrences", "index"] => Ok(ViewConfigKey::OccurrencesIndex),
                 _ => Err(ParseKeyError::UnknownLeaf(dotted.to_string())),
             },
             "container" => match parts.as_slice() {

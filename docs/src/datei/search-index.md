@@ -1621,8 +1621,8 @@ stale build, a busy server) it still links back.
 `areas/access/datei/server/src/serve/search.rs` renders the page model in the presenter.
 
 - **Edition header.** Every page of a project names the edition
-  (its title, linking to `{base}/{shortcode}`), followed on a reading, search,
-  index or entity page by that page's heading as its one `h1`, then the
+  (its title, linking to `{base}/{shortcode}`), followed on a reading or search
+  page by that page's heading as its one `h1`, then the
   header's links; a search link, when the header has one, goes to
   `{base}/{shortcode}/search` and is `aria-current="page"` on the search pages
   (see "Edition header" in [`viewer.md`](viewer.md)).

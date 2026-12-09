@@ -139,51 +139,37 @@ fn an_id_held_more_than_once_is_ambiguous() {
     assert_eq!(edges(&mut db, "letter.xml", "m4"), [(None, ambiguous)]);
 }
 
+/// The register entity `node` stands for.
+fn entity_of(db: &mut IrDb, node: i64) -> Option<NodeId> {
+    db.with_lifecycle_tx(|tx| registers::Registers::load(tx.conn())?.entity_of(tx.conn(), NodeId(node)))
+        .expect("entity")
+}
+
 #[test]
-fn a_pointer_to_a_declared_copy_is_an_occurrence_of_the_register_entity() {
+fn a_declared_copy_stands_for_the_register_entity() {
     let (_dir, mut db) = project(&both());
     let entity = NodeId(node(&mut db, "reg/persons.xml", "FOLLEN"));
-    let m1 = NodeId(node(&mut db, "letter.xml", "m1"));
-    let m5 = NodeId(node(&mut db, "letter.xml", "m5"));
-    let occurrences = db
-        .with_lifecycle_tx(|tx| {
-            registers::occurrences_of(tx.conn(), &registers::Registers::load(tx.conn())?, &[entity])
-                .map(|mut o| o.remove(&entity).unwrap_or_default())
-        })
-        .expect("occurrences");
-    // `other.xml`'s person carries the id outside a `particDesc`: no copy,
-    // so its pointer `o1` is no occurrence.
-    assert_eq!(occurrences, [m1, m5]);
+    let copy = node(&mut db, "letter.xml", "FOLLEN");
+    assert_eq!(entity_of(&mut db, copy), Some(entity));
+    // `other.xml`'s person carries the id outside a `particDesc`: no copy.
+    let other = node(&mut db, "other.xml", "FOLLEN");
+    assert_eq!(entity_of(&mut db, other), None);
 }
 
 #[test]
 fn a_copy_kind_without_within_takes_every_such_element() {
     let (_dir, mut db) = project(&[("reg/persons.xml", vec![CopyKind { element: "person".into(), within: None }])]);
     let entity = NodeId(node(&mut db, "reg/persons.xml", "FOLLEN"));
-    let o1 = NodeId(node(&mut db, "other.xml", "o1"));
-    let occurrences = db
-        .with_lifecycle_tx(|tx| {
-            registers::occurrences_of(tx.conn(), &registers::Registers::load(tx.conn())?, &[entity])
-                .map(|mut o| o.remove(&entity).unwrap_or_default())
-        })
-        .expect("occurrences");
-    assert!(occurrences.contains(&o1));
+    let other = node(&mut db, "other.xml", "FOLLEN");
+    assert_eq!(entity_of(&mut db, other), Some(entity));
 }
 
 #[test]
-fn a_pointer_with_two_tokens_is_an_occurrence_of_each() {
+fn a_pointer_with_two_tokens_resolves_each() {
     let (_dir, mut db) = project(&both());
-    let m5 = NodeId(node(&mut db, "letter.xml", "m5"));
-    for id in ["FOLLEN", "ONLYREG"] {
-        let entity = NodeId(node(&mut db, "reg/persons.xml", id));
-        let occurrences = db
-            .with_lifecycle_tx(|tx| {
-                registers::occurrences_of(tx.conn(), &registers::Registers::load(tx.conn())?, &[entity])
-                    .map(|mut o| o.remove(&entity).unwrap_or_default())
-            })
-            .expect("occurrences");
-        assert!(occurrences.contains(&m5), "{id}");
-    }
+    let copy = node(&mut db, "letter.xml", "FOLLEN");
+    let onlyreg = node(&mut db, "reg/persons.xml", "ONLYREG");
+    assert_eq!(edges(&mut db, "letter.xml", "m5"), [(Some(copy), None), (Some(onlyreg), None)]);
 }
 
 #[test]

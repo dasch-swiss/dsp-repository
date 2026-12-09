@@ -22,7 +22,7 @@ use super::error::IrError;
 /// - `IrDb::schema_version()` can be asserted in tests as the acceptance gate for a schema bump.
 /// - A file of another version is detected in one cheap PRAGMA read and refused by
 ///   [`ensure_schema_version`].
-pub const SCHEMA_VERSION: u32 = 69;
+pub const SCHEMA_VERSION: u32 = 70;
 
 /// Refuse a database whose `PRAGMA user_version` (`on_disk`) is not
 /// [`SCHEMA_VERSION`]. The single place a version comparison is made.
@@ -978,6 +978,69 @@ const SCHEMA_DDL: &str = r##"
         element   TEXT    NOT NULL,
         reason    TEXT    NOT NULL,
         PRIMARY KEY (toc_id, skip_idx)
+    ) STRICT, WITHOUT ROWID;
+
+    -- ----- Image maps (loaded artefact) ------------------------------
+    -- What each loaded image map says (`ir::image_map`), written only by
+    -- its loader, which replaces a map's rows wholesale. Project-scoped
+    -- like a TOC, so `config_doc::apply_config` clears them explicitly.
+    -- `content_hash` covers the map's bytes and, in source order, each
+    -- table's path and bytes.
+    CREATE TABLE IF NOT EXISTS image_map (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        name          TEXT    NOT NULL UNIQUE,
+        original_path TEXT    NOT NULL,
+        content_hash  TEXT    NOT NULL
+    ) STRICT;
+
+    -- A map's sources in declaration order. `template` and `permalink`
+    -- are URL templates; `table_path` is the logical path of its table.
+    CREATE TABLE IF NOT EXISTS image_map_source (
+        map_id        INTEGER NOT NULL REFERENCES image_map(id) ON DELETE CASCADE,
+        source_idx    INTEGER NOT NULL,
+        name          TEXT    NOT NULL,
+        kind          TEXT    NOT NULL CHECK (kind IN ('iiif_image')),
+        iiif_version  INTEGER NOT NULL CHECK (iiif_version IN (2, 3)),
+        template      TEXT    NOT NULL,
+        table_path    TEXT,
+        label         TEXT,
+        licence       TEXT,
+        permalink     TEXT,
+        PRIMARY KEY (map_id, source_idx),
+        UNIQUE (map_id, name)
+    ) STRICT, WITHOUT ROWID;
+
+    -- A map's rules in declaration order, the order an anchor's images
+    -- are bound in. `key_parts` is the JSON of `image_map::KeyPart`s,
+    -- `streams` a JSON list of element names; `source` and `fallback`
+    -- name a source and a rule of the same map.
+    CREATE TABLE IF NOT EXISTS image_map_rule (
+        map_id     INTEGER NOT NULL REFERENCES image_map(id) ON DELETE CASCADE,
+        rule_idx   INTEGER NOT NULL,
+        name       TEXT    NOT NULL,
+        selector   TEXT    NOT NULL,
+        key_parts  TEXT    NOT NULL,
+        source     TEXT    NOT NULL,
+        role       TEXT    NOT NULL,
+        scope      TEXT    NOT NULL CHECK (scope IN ('milestone', 'element')),
+        streams    TEXT    NOT NULL,
+        label      TEXT,
+        fallback   TEXT,
+        PRIMARY KEY (map_id, rule_idx),
+        UNIQUE (map_id, name)
+    ) STRICT, WITHOUT ROWID;
+
+    -- The rows of each source's table, in file order (`row_idx`); `line`
+    -- is where the record starts, for reports.
+    CREATE TABLE IF NOT EXISTS image_map_table_row (
+        map_id      INTEGER NOT NULL REFERENCES image_map(id) ON DELETE CASCADE,
+        source_idx  INTEGER NOT NULL,
+        row_idx     INTEGER NOT NULL,
+        line        INTEGER NOT NULL,
+        key         TEXT    NOT NULL,
+        value       TEXT    NOT NULL,
+        label       TEXT,
+        PRIMARY KEY (map_id, source_idx, row_idx)
     ) STRICT, WITHOUT ROWID;
 
     -- ----- Search index (derived) -----------------------------------

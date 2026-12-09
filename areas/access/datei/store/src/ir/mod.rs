@@ -19,6 +19,7 @@ pub mod edited_css_seed;
 pub mod error;
 pub mod fields_index;
 pub mod header;
+pub mod image_map;
 pub mod indexes;
 pub mod nav_prepared;
 pub mod node_marker_classes;

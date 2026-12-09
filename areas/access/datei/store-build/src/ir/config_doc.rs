@@ -28,8 +28,8 @@ use crate::ir::db::IrDbWrites;
 /// apply leaves the pre-apply state intact. The caller recomputes
 /// derived state afterwards.
 ///
-/// The wipe also removes every loaded artefact — driving files and
-/// TOCs, which load from their files. They are returned, read
+/// The wipe also removes every loaded artefact — driving files, TOCs
+/// and image maps, which load from their files. They are returned, read
 /// in this transaction just before the wipe, so the caller can say
 /// what has to be loaded again. Search dimensions and groupings the
 /// project cannot hold are left out and returned after them.
@@ -85,6 +85,9 @@ fn wipe_config_and_derived(conn: &Connection) -> Result<(), IrError> {
     // entry pointing at nothing. Re-loading it is part of restoring a
     // project that has one, exactly as re-loading a driving file is.
     conn.execute("DELETE FROM toc", [])?;
+    // An image map is project-scoped too, and goes for the same reason:
+    // it is loaded from its files, never from the document.
+    conn.execute("DELETE FROM image_map", [])?;
     conn.execute(
         "DELETE FROM project_meta WHERE key IN \
          ('pointer_config_json', 'whitespace_config_json', 'adopted_fonts_json', 'publisher_levels_enabled', \

@@ -15,6 +15,7 @@ pub mod dt_tables;
 pub mod edited_css_seed;
 pub mod fields_index;
 pub mod header;
+pub mod image_map;
 pub mod indexes;
 pub mod lifecycle;
 pub mod load;

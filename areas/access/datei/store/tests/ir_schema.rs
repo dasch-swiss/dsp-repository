@@ -40,6 +40,10 @@ const EXPECTED_TABLES: &[&str] = &[
     "driven_column",
     "driven_column_meta",
     "driven_cell",
+    "image_map",
+    "image_map_source",
+    "image_map_rule",
+    "image_map_table_row",
 ];
 
 #[test]
@@ -243,7 +247,7 @@ fn schema_version_matches_ddl() {
         v as u32, SCHEMA_VERSION,
         "PRAGMA user_version must match SCHEMA_VERSION constant"
     );
-    assert_eq!(SCHEMA_VERSION, 69, "schema version must match the current DDL");
+    assert_eq!(SCHEMA_VERSION, 70, "schema version must match the current DDL");
 }
 
 /// `nodes.durable_id` and its two indexes. The composite UNIQUE index

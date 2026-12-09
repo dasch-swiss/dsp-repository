@@ -3,8 +3,8 @@
 # recorded from it with the incubator's presenter; `golden_crawl.rs` serves it again.
 
 [meta]
-schema_version = 69
-config_format_version = 12
+schema_version = 70
+config_format_version = 13
 project_id = "rebuild-fixture"
 
 [project]

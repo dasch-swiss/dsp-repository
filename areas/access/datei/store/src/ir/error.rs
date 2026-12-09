@@ -180,6 +180,11 @@ pub enum IrError {
     #[error(transparent)]
     Files(#[from] crate::files::ProjectFilesError),
 
+    /// An image map or one of its tables breaks the format; every problem
+    /// is listed with its file and line.
+    #[error(transparent)]
+    ImageMap(#[from] crate::ir::image_map::ImageMapErrors),
+
     /// A configuration document (TOML) failed to deserialise.
     #[error("config toml parse error: {0}")]
     TomlParse(#[from] toml::de::Error),
@@ -235,7 +240,7 @@ pub enum IrError {
         "cannot convert configuration: document is format v{found_format} \
          at schema v{found_schema}; only formats 6 and 7 at schemas 63 and 64, \
          format 8 at schema 65, formats 9 to 11 at schema 66, \
-         formats 11 and 12 at schema 67, and format 12 at schema 68, convert"
+         formats 11 and 12 at schema 67, and format 12 at schemas 68 and 69, convert"
     )]
     ConfigConvertUnsupported { found_format: u32, found_schema: u32 },
 

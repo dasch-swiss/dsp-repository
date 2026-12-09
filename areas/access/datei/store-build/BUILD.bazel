@@ -19,6 +19,7 @@ rust_library(
         "@crates//:fst",
         "@crates//:indexmap",
         "@crates//:quick-xml",
+        "@crates//:regex",
         "@crates//:roxmltree",
         "@crates//:rusqlite",
         "@crates//:serde_json",

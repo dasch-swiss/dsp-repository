@@ -136,6 +136,9 @@ pub fn load_in_conn_ex(
     // load replaces.
     super::db::clear_built_indexes(conn)?;
 
+    // The images this file's anchors bind, which go with its nodes below.
+    let images_before = super::image_resolve::images_of_file(conn, sf)?;
+
     // --- 1. Pre-flight: clear dependent rows for this source file -------
     // Order matters because of FK constraints, even though we do not rely
     // on cascades through nodes.parent_id.
@@ -775,6 +778,9 @@ pub fn load_in_conn_ex(
          WHERE id = ?3",
         params![hash, serde_json::to_string(whitespace_config)?, sf_id],
     )?;
+
+    // --- 6. Bind the loaded image maps' images to this file ------------
+    super::image_resolve::resolve_file(conn, sf, &images_before)?;
 
     Ok(stats)
 }

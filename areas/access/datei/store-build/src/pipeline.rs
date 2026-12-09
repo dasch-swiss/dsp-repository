@@ -144,6 +144,7 @@ pub fn repopulate_layer_b(tx: &mut LifecycleTx<'_>, spec: &ViewSpec) -> Result<(
 ///   2. Per view: route map → destructive Layer B rewrite → CSS recompose. Uses the destructive
 ///      `repopulate_layer_b` (not the additive `rebuild_view_derived`) so chunk labels/order
 ///      reflect the current config even if stale rows persisted.
+///   3. Project-scoped: re-bind the loaded image maps' images (`ir::image_resolve`).
 ///
 /// A per-view `recompose_view_css` failure aborts the whole rebuild
 /// (propagated, not swallowed) — applying a configuration is all-or-nothing.
@@ -195,6 +196,9 @@ pub fn rebuild_project_derived_with(tx: &mut LifecycleTx<'_>, cancel: Cancel<'_>
         cancel.check()?;
         recompose_view_css(tx.conn(), &slug, view_id)?;
     }
+    cancel.check()?;
+    // Bound to `nodes` as they are now, like the driving-file cells.
+    crate::ir::image_resolve::resolve_all(tx.conn())?;
     Ok(())
 }
 

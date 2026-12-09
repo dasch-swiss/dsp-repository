@@ -146,6 +146,7 @@ fn rebuilding_the_fixture_twice_gives_the_same_rows() {
     }
     assert!(!rows(&mut first, "nodes").is_empty());
     assert!(!rows(&mut first, "search_rows").is_empty());
+    assert!(!rows(&mut first, "image_anchor").is_empty());
 }
 
 #[test]

@@ -726,16 +726,7 @@ fn key_part(raw: &Spanned<RawKeyPart>, problems: &mut Problems<'_>) -> Option<Ke
         }
     };
     if let Some(pattern) = &part.regex {
-        let compiled = if pattern.len() > MAX_REGEX_LEN {
-            Err(format!("it is longer than {MAX_REGEX_LEN} bytes"))
-        } else {
-            regex::RegexBuilder::new(pattern)
-                .size_limit(REGEX_SIZE_LIMIT)
-                .dfa_size_limit(REGEX_SIZE_LIMIT)
-                .build()
-                .map_err(|e| e.to_string())
-        };
-        match compiled {
+        match key_regex(pattern) {
             Err(reason) => problems.at(span.clone(), Problem::Regex { regex: pattern.clone(), reason }),
             Ok(re) if re.captures_len() != 2 => problems.at(
                 span,
@@ -748,6 +739,18 @@ fn key_part(raw: &Spanned<RawKeyPart>, problems: &mut Problems<'_>) -> Option<Ke
         return None;
     }
     built
+}
+
+/// A key part's `regex`, compiled with the limits [`parse`] holds it to.
+pub fn key_regex(pattern: &str) -> Result<regex::Regex, String> {
+    if pattern.len() > MAX_REGEX_LEN {
+        return Err(format!("it is longer than {MAX_REGEX_LEN} bytes"));
+    }
+    regex::RegexBuilder::new(pattern)
+        .size_limit(REGEX_SIZE_LIMIT)
+        .dfa_size_limit(REGEX_SIZE_LIMIT)
+        .build()
+        .map_err(|e| e.to_string())
 }
 
 /// Reports each fallback cycle once, at the first of its rules.

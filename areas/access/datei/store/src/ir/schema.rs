@@ -1077,7 +1077,8 @@ const SCHEMA_DDL: &str = r##"
     -- which the image's own label takes precedence over. `number` is the
     -- anchor's place (1-based) among its file's anchors of its role, in
     -- the read order (`governs_from`, map name, `ordinal`): the number an
-    -- unlabelled image is named by, set by the resolve after every write.
+    -- unlabelled image is named by, set by the resolve after every write
+    -- and when a map is cleared (`ir::image_resolve::number_anchors`).
     --
     -- Keyed by node so that deleting a file's nodes finds their anchors
     -- through the key: a `nodes` delete checks this table once per row.

@@ -366,7 +366,8 @@ pub fn set_view_label_in_conn(conn: &Connection, view_id: ViewId, new_label: &st
 ///
 /// All are built from the loaded rows, so every writer of loaded rows
 /// calls this: the file load, the deletion of a source file, the project
-/// wipe and the configuration apply. A change to the loaded rows therefore
+/// wipe, the configuration apply, and the image map load, clear and
+/// resolve (`ir::image_map`, `ir::image_resolve`). A change to the loaded rows therefore
 /// leaves all missing; for the prepared navigation that also keeps the
 /// presenter, which trusts a bundle's preparation, from serving rows of
 /// changed content.
@@ -389,17 +390,19 @@ pub fn clear_built_indexes(conn: &Connection) -> Result<(), IrError> {
 /// Hard-delete a `source_files` row.
 ///
 /// FK cascade clears dependent rows in this order: `nodes` (→
-/// cascade to `attributes`, `ref_edges`), `pending_pointers`,
-/// `prefix_defs`. Cascade only fires when the connection has
-/// `foreign_keys = ON`, which `IrDb::open`'s `CONNECTION_PRAGMAS`
-/// guarantees.
+/// cascade to `attributes`, `ref_edges`, `image_anchor`), `pending_pointers`,
+/// `prefix_defs`; the images no other file's anchors bind are removed
+/// after. Cascade only fires when the connection has `foreign_keys = ON`,
+/// which `IrDb::open`'s `CONNECTION_PRAGMAS` guarantees.
 ///
 /// It empties the search index and the field values first
 /// ([`clear_built_indexes`]), whether or not the row exists. Returns the
 /// number of source_files rows deleted (0 or 1) so callers can log.
 pub fn delete_source_file(conn: &Connection, sf_id: SourceFileId) -> Result<usize, IrError> {
     clear_built_indexes(conn)?;
+    let images = super::image_resolve::images_of_file(conn, sf_id)?;
     let deleted = conn.execute("DELETE FROM source_files WHERE id = ?1", params![sf_id.0])?;
+    super::image_resolve::remove_unbound(conn, &images)?;
     Ok(deleted)
 }
 
@@ -448,7 +451,7 @@ pub fn wipe_project_derived_data_in_conn(conn: &Connection) -> Result<(), IrErro
     // - the search index and the field values hold node ids.
     // - `image` is derived from `nodes` and the image maps, whose rows stay; its anchors cascade.
     clear_built_indexes(conn)?;
-    conn.execute("DELETE FROM image", [])?;
+    super::image_resolve::remove_all(conn)?;
     conn.execute("DELETE FROM route_map", [])?;
     conn.execute("DELETE FROM ref_edges", [])?;
     conn.execute("DELETE FROM pending_pointers", [])?;

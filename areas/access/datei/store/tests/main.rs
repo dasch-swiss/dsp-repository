@@ -1,5 +1,6 @@
 //! `datei-store`'s integration tests: one test binary.
 
+mod image_query_plan;
 mod ir_no_xml_at_render;
 mod ir_schema;
 mod ir_schema_v13;

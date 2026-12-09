@@ -1,0 +1,15 @@
+// broken-document-beside-reader — fires DocumentBesideReader (hard-fail)
+// alone. The resource-detail with `document` shows the compound its page's
+// `layout="pages"` reader navigates (the same `$id`), so the reader nests in
+// the record and takes its figure column: the document would never show.
+// The compound-viewer's own `media` is set so PagesLayoutWithoutMedia does
+// not also fire.
+site {
+    title "Broken Document Beside Reader"
+    languages "de" "en"
+}
+
+page id="book" route="/books/:id" {
+    resource-detail id="$id" class="Book" document="frame"
+    compound-viewer source="$id" layout="pages" index="rail" media="image"
+}

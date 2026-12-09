@@ -160,6 +160,13 @@ archive classes and properties become which of CPE's, how a resource gets its id
 shortcode, the curated keys. The builder's `mapping` and `generic` modules apply it and name no project.
 _Avoid_: schema (the store's tables), configuration (the whole `config.kdl`).
 
+**Document**:
+A resource of the class the **Mapping**'s `documents` node names. It keeps its own id and row, and its PDF is
+its one representation, of kind `document`, whose URI is `<file-base><asset>/file`: sipi's route for the file
+itself. A page shows it with `resource-detail document="…"`, in an `<iframe>` or as a link. The port's
+`File::Document` is the archive's file of any resource; it is a Document only on the named class.
+_Avoid_: attachment, PDF viewer (the browser's own viewer shows it; CPE ships none).
+
 **Hook**:
 What one project needs and its mapping cannot say, as code: a module under `store-build/src/projects/` and
 one row of the const table `hooks::HOOKS`, looked up by the **Project id**. The
@@ -202,7 +209,7 @@ the document head and the chrome around them. `share_link` composes the canonica
 same link.
 
 Every URL the crate writes is built by `cpe_core::url` from the **Base** its caller hands it.
-Its markup is pinned by 30 snapshots in `web/src/snapshots/`, and `web/tests/projects/` holds 234 fixture
+Its markup is pinned by 30 snapshots in `web/src/snapshots/`, and `web/tests/projects/` holds 251 fixture
 projects, one per validation rule or page shape; `tests/validation.rs` loads each through `Project::load`.
 What the snapshots cannot show, a page that works in a browser with and without JavaScript, is held by the
 Playwright suite in `web-e2e-tests/` on Incunabula (`just test-e2e-cpe`, axe included).
@@ -389,7 +396,7 @@ them (ADR-0012).
 | One file per resource: still image (asset and dimensions), audio, moving image, document; each with its legal information (authors and copyright holder, `FileLegal`) | Other file kinds (archive, text, external and vector still images), file bytes, original filename, MIME types, checksums | CPE builds IIIF URLs from the asset name; the rest is not presented |
 | — | Per-resource curation, project-wide configuration (vocabularies with their labels and order, rights constants) | Configuration and curation are deposited files that come through the **Bytes port** against `media` (ADR-0012) |
 | — | Access rights and data classification | Its own follow-up, needed before CPE serves ADR-0005 landing pages (ADR-0007's ARK clause) |
-| — | A file's license | Not carried (`FORMAT.md` D14); an image's license is the `images` block's (`store-build`'s README) |
+| — | A file's license | Not carried (`FORMAT.md` D14); an image's license is the `images` block's, a document's the `documents` block's (`store-build`'s README) |
 | — | Permissions, creation and deletion metadata | Not presented yet; in the target the port serves every resource with its rights attached (ADR-0012, ADR-0013) |
 | — | Deleted resources and values, superseded value versions | Not current facts |
 | — | A snapshot revision | The port announces a changed project beside the snapshot (`subscribe`); CPE re-activates every project on it, not the one named (ADR-0008, DEV-7989) |

@@ -1,0 +1,12 @@
+// broken-document-unresolvable-class — fires UnresolvableDocumentClass
+// (hard-fail). The resource-detail declares `document` but has no 'class'
+// attribute and its id is a $param reference — no way to resolve at boot
+// which class must carry document representations.
+site {
+    title "Broken Document Unresolvable Class"
+    languages "de" "en"
+}
+
+page id="report" route="/reports/:id" {
+    resource-detail id="$id" document="frame"
+}

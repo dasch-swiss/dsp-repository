@@ -37,7 +37,7 @@ and no build step. `cpe-server` compiles them into the binary and serves them un
 | `tokens.css` | The design tokens: the primitive scales, the semantic roles the components use, and the few a project may set (accent, typeface) with the light and dark appearance |
 | `shell.css` | Base typography and the page shell: header, header menu, main, footer, the language switcher, the skip link |
 | `editorial.css` | The narrative pages and the overview |
-| `record.css` | The record, the compound viewer and its contents rail |
+| `record.css` | The record and its document, the compound viewer and its contents rail |
 | `grid.css` | The layout grid and the layout contract below |
 | `media.css` | The record viewer and the image strip, and `.pg`, the one-at-a-time pager |
 | `incunabula.css` | Incunabula's per-project components, one block each |

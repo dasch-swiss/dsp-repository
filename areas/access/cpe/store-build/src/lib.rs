@@ -99,6 +99,7 @@ pub fn build(
     curation::refuse_misplaced_keys(&curation, &draft, mapping, &mut errors);
     generic::membership::read(&mut draft, mapping, &mut errors);
     generic::images::read(&mut draft, mapping, &mut errors);
+    generic::documents::read(&mut draft, mapping, &mut errors);
     crate::mapping::ids::mint(&mut draft, &curation, mapping, &mut errors);
     generic::images::refuse_shared(&draft, mapping, &mut errors);
     crate::mapping::values::map(&mut draft, &curation, mapping, &mut errors);
@@ -200,6 +201,11 @@ fn refuse_mapping_nuls(mapping: &Remodel, errors: &mut Vec<BuildError>) {
         check(&images.iiif_base, "images");
         check(&images.authorship, "authorship");
         check(&images.license, "license");
+    }
+    if let Some(documents) = &mapping.documents {
+        check(&documents.file_base, "documents");
+        check(&documents.authorship, "authorship");
+        check(&documents.license, "license");
     }
     let provides = mapping.hook.iter().flat_map(|hook| &hook.provides);
     for provided in provides {

@@ -161,6 +161,10 @@ impl ProjectFacts for LiveProjectFacts<'_> {
         Ok(class_has_representations(&self.store.lock(), class)?)
     }
 
+    fn class_has_document_representations(&self, class: &str) -> Result<bool, FactsError> {
+        Ok(class_has_document_representations(&self.store.lock(), class)?)
+    }
+
     fn linking_resource_lacks_property(
         &self,
         class: &str,
@@ -2710,16 +2714,33 @@ pub(crate) fn linking_resource_lacks_property(
     Ok(lacks)
 }
 
-/// Return `true` when at least one resource of `class` has at least one
-/// `representations` row — i.e. `class` is "image-like" for the purposes of
-/// the `media="…"` boot validator.
+/// Whether some resource of `class` carries a representation of kind `document`.
+pub(crate) fn class_has_document_representations(conn: &Connection, class: &str) -> Result<bool, QueryError> {
+    let exists: bool = conn
+        .query_row(
+            "SELECT EXISTS( \
+                 SELECT 1 FROM representations rep \
+                 JOIN resources r ON r.id = rep.resource_id \
+                 WHERE r.class = ?1 AND rep.kind = 'document' \
+             )",
+            [class],
+            |row| row.get(0),
+        )
+        .map_err(QueryError::query)?;
+    Ok(exists)
+}
+
+/// Return `true` when at least one resource of `class` has a `representations`
+/// row of kind `image` — i.e. `class` is "image-like" for the purposes of the
+/// `media="…"` boot validator. A class whose resources carry only documents is
+/// not: the record viewer shows images.
 pub(crate) fn class_has_representations(conn: &Connection, class: &str) -> Result<bool, QueryError> {
     let exists: bool = conn
         .query_row(
             "SELECT EXISTS( \
                  SELECT 1 FROM representations rep \
                  JOIN resources r ON r.id = rep.resource_id \
-                 WHERE r.class = ?1 \
+                 WHERE r.class = ?1 AND rep.kind = 'image' \
              )",
             [class],
             |row| row.get(0),
@@ -2754,13 +2775,14 @@ mod tests {
     use rusqlite::Connection;
 
     use super::{
-        build_where, class_exists, class_has_representations, class_of, compound_has_parts, compound_member_classes,
-        compound_parent_classes_of, compound_part_headers, count_resources, count_resources_sql, dangling_link_targets,
-        data_arks, get_representations, get_resource, incoming_links, incoming_links_statement,
-        link_target_classes_on_class, linking_resource_lacks_property, list_facet_values, list_nodes_for_property,
-        list_resource_ids, malformed_data_ark_rows, malformed_property_rows, media_item_ids, media_thumb_uris,
-        properties_present_on_class, properties_present_on_class_of, property_exists_anywhere,
-        property_value_types_on_class, resource_exists, search_index_name,
+        build_where, class_exists, class_has_document_representations, class_has_representations, class_of,
+        compound_has_parts, compound_member_classes, compound_parent_classes_of, compound_part_headers,
+        count_resources, count_resources_sql, dangling_link_targets, data_arks, get_representations, get_resource,
+        incoming_links, incoming_links_statement, link_target_classes_on_class, linking_resource_lacks_property,
+        list_facet_values, list_nodes_for_property, list_resource_ids, malformed_data_ark_rows,
+        malformed_property_rows, media_item_ids, media_thumb_uris, properties_present_on_class,
+        properties_present_on_class_of, property_exists_anywhere, property_value_types_on_class, resource_exists,
+        search_index_name,
     };
 
     // ── Schema DDL ────────────────────────────────────────────────────────────
@@ -6279,6 +6301,20 @@ mod tests {
     }
 
     #[test]
+    fn class_has_document_representations_counts_document_rows_only() {
+        let conn = setup_clean_db();
+        conn.execute_batch(
+            "INSERT INTO resources (id, class) VALUES ('img1', 'Image'), ('doc1', 'Report');
+             INSERT INTO representations (resource_id, kind, uri, seq)
+                 VALUES ('img1', 'image', 'https://example.org/full/max/0/default.jpg', 0),
+                        ('doc1', 'document', 'https://example.org/doc1.pdf/file', 0);",
+        )
+        .expect("the rows insert");
+        assert!(!class_has_document_representations(&conn, "Image").expect("no error"));
+        assert!(class_has_document_representations(&conn, "Report").expect("no error"));
+    }
+
+    #[test]
     fn class_has_representations_true_when_a_resource_carries_one() {
         let conn = setup_clean_db();
         conn.execute_batch(
@@ -6289,6 +6325,19 @@ mod tests {
         .expect("fixture should load");
         assert!(class_has_representations(&conn, "Image").expect("no error"));
         assert!(!class_has_representations(&conn, "Character").expect("no error"));
+    }
+
+    /// A documents class is no media target: the record viewer shows images.
+    #[test]
+    fn class_has_representations_false_when_a_class_carries_only_documents() {
+        let conn = setup_clean_db();
+        conn.execute_batch(
+            "INSERT INTO resources (id, class) VALUES ('doc1', 'Report');
+             INSERT INTO representations (resource_id, kind, uri, seq)
+                 VALUES ('doc1', 'document', 'https://example.org/doc1.pdf/file', 0);",
+        )
+        .expect("the rows insert");
+        assert!(!class_has_representations(&conn, "Report").expect("no error"));
     }
 
     // ── Annotations ───────────────────────────────────────────────────────────

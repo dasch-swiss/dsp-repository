@@ -829,8 +829,8 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
    in the one centred column (grid.css); side by side, each would be centred
    in its own track. The bottom margin stands in for the grid's gap;
    record.css's justified-text rule for the same records counts on it. */
-.record:not(.record--reader, .record--viewer) > .record__body--noimg.record__body--intro { display: block; }
-.record:not(.record--reader, .record--viewer) .record__intro { margin-bottom: var(--space-7); }
+.record:not(.record--reader, .record--viewer, .record--document) > .record__body--noimg.record__body--intro { display: block; }
+.record:not(.record--reader, .record--viewer, .record--document) .record__intro { margin-bottom: var(--space-7); }
 
 /* GROUPED INCOMING LINKS -- BEGIN
    `section.pgroup.incoming.incoming--grouped.incoming--{cards|columns}`

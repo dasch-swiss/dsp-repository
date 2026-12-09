@@ -456,6 +456,28 @@ pub enum DiagnosticKind {
     ///
     /// `page` is the page route.
     UnresolvableMediaClass { page: String },
+    /// A `resource-detail`'s `document` attribute names a class (its own `class=`, or the class
+    /// of its literal `id`) none of whose resources carries a `document` representation: the
+    /// record would show nothing. Hard-fail.
+    ///
+    /// `class` is the resolved class; `page` is the page route.
+    DocumentClassWithoutDocuments { class: String, page: String },
+    /// A `resource-detail`'s `document` attribute was declared without a resolvable class: no
+    /// `class="…"` attribute, and an absent or `$param` `id`. Hard-fail.
+    ///
+    /// `page` is the page route.
+    UnresolvableDocumentClass { page: String },
+    /// A `resource-detail` declares both `media` and `document`: the record viewer and the
+    /// document would share the record's one figure column. Hard-fail.
+    ///
+    /// `page` is the page route.
+    DocumentBesideMedia { page: String },
+    /// A `resource-detail` declares `document` and shows the compound a `layout="pages"` reader
+    /// on its page navigates: the reader nests in the record and takes its figure column, so the
+    /// document would never show. Hard-fail.
+    ///
+    /// `page` is the page route.
+    DocumentBesideReader { page: String },
     /// A `media` declaration conflicts with the class→media-property map
     /// entry already registered for the same class (registration order:
     /// `resource-detail`, then `compound-viewer`, then `resource-list`, which
@@ -1165,6 +1187,10 @@ impl DiagnosticKind {
             | DiagnosticKind::IncompatibleMediaProperty { .. }
             | DiagnosticKind::MediaPropertyTargetNotImagelike { .. }
             | DiagnosticKind::UnresolvableMediaClass { .. }
+            | DiagnosticKind::DocumentClassWithoutDocuments { .. }
+            | DiagnosticKind::UnresolvableDocumentClass { .. }
+            | DiagnosticKind::DocumentBesideMedia { .. }
+            | DiagnosticKind::DocumentBesideReader { .. }
             | DiagnosticKind::ConflictingMediaProperty { .. }
             | DiagnosticKind::GridWithoutMedia { .. }
             | DiagnosticKind::TileRatioWithoutGrid { .. }

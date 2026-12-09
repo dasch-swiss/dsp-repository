@@ -94,9 +94,9 @@ pub struct PropertyIndex(pub(crate) usize);
 pub const IMAGE_LINK: &str = "image";
 
 /// The names an image's rights are written under, in CPE's store: who made it, who holds its
-/// copyright, and its licence. On a declared images class ([`RemodelImages::declared`]) the
-/// builder writes them on the class's resources, so lowering lets no node of that class take
-/// them.
+/// copyright, and its licence. On a declared images class ([`RemodelImages::declared`]) and on
+/// the documents class ([`RemodelDocuments::class`]) the builder writes them on the class's
+/// resources, so lowering lets no node of that class take them.
 pub const IMAGE_RIGHTS: [&str; 3] = [IMAGE_AUTHORSHIP, IMAGE_COPYRIGHT, IMAGE_LICENSE];
 /// See [`IMAGE_RIGHTS`].
 pub const IMAGE_AUTHORSHIP: &str = "authorship";
@@ -124,6 +124,8 @@ pub struct Remodel {
     pub ignored: Vec<ArchiveClassIri>,
     /// The `images` block, when the project models files.
     pub images: Option<RemodelImages>,
+    /// The `documents` node, when the project presents a class's files as documents.
+    pub documents: Option<RemodelDocuments>,
     /// The `annotations` block, when the project models annotations.
     pub annotations: Option<RemodelAnnotations>,
     /// The `hook` node, when the project has a hook: code that runs over what the mapping
@@ -652,6 +654,22 @@ pub struct RemodelImages {
     /// How many `class` nodes are written before the block. The images of files are stored at
     /// this place among the classes: after the resources of that many classes.
     pub classes_before: usize,
+}
+
+/// The `documents` node: each resource of a declared class is a document, its PDF its
+/// representation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemodelDocuments {
+    /// The declared class whose resources are documents. It is neither the declared images class
+    /// nor a class with `image`.
+    pub class: ClassIndex,
+    /// The base every document URI starts with: sipi's file route is the base, the asset and
+    /// `/file`.
+    pub file_base: String,
+    /// The authorship of a document whose file names no author.
+    pub authorship: String,
+    /// The licence every document carries.
+    pub license: String,
 }
 
 /// The `annotations` block: which classes can be annotated and which can be

@@ -6,6 +6,7 @@ pub(crate) mod classes;
 pub(crate) mod counts;
 pub(crate) mod curation;
 pub(crate) mod dates;
+pub(crate) mod documents;
 pub(crate) mod geometry;
 pub(crate) mod iiif;
 pub(crate) mod images;

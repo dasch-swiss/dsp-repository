@@ -838,6 +838,7 @@ mod tests {
                     title_property: Some("name".to_owned()),
                     class: Some("Book".to_owned()),
                     media: None,
+                    document: None,
                     groups: vec![],
                     narrative_for: vec![],
                     incoming_links: None,

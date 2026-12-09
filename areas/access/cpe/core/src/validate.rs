@@ -18,8 +18,8 @@
 use crate::config::{ConfigError, RawConfig, RawLabelTarget};
 use crate::diagnostic::{Diagnostic, DiagnosticKind, LabelTarget, Severity, Span, ValidationReport};
 use crate::ir::{
-    AnnotationShape, ChipKind, ChipSpec, ChromeString, ClassLabel, Component, CompoundLayout, Facet, FacetKind,
-    FigureMore, FigureSlot, Gloss, GlossPart, HeadSlots, IncomingGroupBy, IncomingGrouping, IncomingLayout,
+    AnnotationShape, ChipKind, ChipSpec, ChromeString, ClassLabel, Component, CompoundLayout, DocumentMode, Facet,
+    FacetKind, FigureMore, FigureSlot, Gloss, GlossPart, HeadSlots, IncomingGroupBy, IncomingGrouping, IncomingLayout,
     IncomingLinksSpec, IncomingOrder, MemberIndex, MemberLinks, NarrativeCompanion, NarrativeFor, NarrativeSide,
     NavItem, NotFoundBrowse, OrderOption, Page, Pagination, PickerMode, PropertyGroup, PropertyLabel, ResourceListId,
     SiteConfig, Sort, SortDir, SortKey, TextAlign, TileRatio, ValidatedConfig, Value, WhereClause,
@@ -399,6 +399,7 @@ pub(crate) fn validate_with_data(
             let mut media_map = check_resource_detail_media(&config, data, &mut extra);
             check_compound_viewer_media(&config, data, &mut media_map, &mut extra);
             check_resource_list_media(&config, &media_map, data, &mut extra);
+            check_resource_detail_document(&config, data, &mut extra);
             check_compound_viewer_data(&config, data, &mut extra);
             check_facet_panel_data(&config, data, &mut extra);
             check_search_bar_data(&config, data, &mut extra);
@@ -459,6 +460,7 @@ pub(crate) fn validate_with_data(
             let mut media_map = check_resource_detail_media_into_raw(raw, data, &mut report);
             check_compound_viewer_media_into_raw(raw, data, &mut media_map, &mut report);
             check_resource_list_media_into_raw(raw, &media_map, data, &mut report);
+            check_resource_detail_document_into_raw(raw, data, &mut report);
             check_compound_viewer_data_into_raw(raw, data, &mut report);
             check_facet_panel_data_into_raw(raw, data, &mut report);
             check_search_bar_data_into_raw(raw, data, &mut report);
@@ -4661,6 +4663,44 @@ fn check_and_lower_pages(
             ));
         }
 
+        // DocumentBesideMedia — config-internal ⇒ before the success/raw fork.
+        if body
+            .iter()
+            .any(|c| matches!(c, Component::ResourceDetail { media: Some(_), document: Some(_), .. }))
+        {
+            report.push(Diagnostic::error_spanless(
+                DiagnosticKind::DocumentBesideMedia { page: route.clone() },
+                format!(
+                    "page '{route}' declares a 'resource-detail' with both 'media' and 'document'; \
+                     the record viewer and the document share the record's figure column — \
+                     drop one of them"
+                ),
+            ));
+        }
+
+        // DocumentBesideReader — the reader nests in the record (`nested_reader`
+        // in cpe-web). Config-internal ⇒ before the success/raw fork.
+        let document_beside_reader = body.iter().any(|c| match c {
+            Component::ResourceDetail { id: Some(id), document: Some(_), .. } => body.iter().any(|other| {
+                matches!(
+                    other,
+                    Component::CompoundViewer { source, layout: CompoundLayout::Pages, .. } if source == id
+                )
+            }),
+            _ => false,
+        });
+        if document_beside_reader {
+            report.push(Diagnostic::error_spanless(
+                DiagnosticKind::DocumentBesideReader { page: route.clone() },
+                format!(
+                    "page '{route}' declares a 'resource-detail' with 'document' on the compound its \
+                     'compound-viewer' with layout=\"pages\" navigates; the reader takes the \
+                     record's figure column, so the document would not show — drop 'document' or \
+                     show the document on a page of its own"
+                ),
+            ));
+        }
+
         // MultipleImageViewers (dsp-incubator
         // cpe/docs/adr/0012-one-member-navigator-declared-layout.md) — a `pages` reader
         // mounts the record viewer's unit, and so does any `resource-detail` with `media=`;
@@ -5519,6 +5559,107 @@ fn check_resource_detail_media(
     }
 
     map
+}
+
+/// Check one `resource-detail document="…"` against the data: its class, resolved as `media`'s
+/// is (`resolved_detail_class`), carries a `document` representation on some resource. A
+/// declared class that does not exist is `UnknownResourceDetailClass`'s and is skipped; a
+/// literal `id` absent from the data is `UnknownResource`'s and is skipped; a class-less `$param`
+/// page is `UnresolvableDocumentClass`.
+fn check_single_document(
+    id: Option<&str>,
+    class: Option<&str>,
+    page_route: &str,
+    data: &dyn ProjectFacts,
+    report: &mut ValidationReport,
+) {
+    let id = id.map(str::to_owned);
+    let class_attr = class.map(str::to_owned);
+    match resolved_detail_class(&id, &class_attr, data) {
+        Some(resolved) => {
+            if class.is_some_and(|c| matches!(data.class_exists(c), Ok(false))) {
+                return;
+            }
+            match data.class_has_document_representations(&resolved) {
+                Ok(true) => {}
+                Ok(false) => report.push(Diagnostic {
+                    kind: DiagnosticKind::DocumentClassWithoutDocuments {
+                        class: resolved.clone(),
+                        page: page_route.to_owned(),
+                    },
+                    message: format!(
+                        "page '{page_route}': resource-detail declares 'document' but no resource \
+                         of class '{resolved}' carries a 'document' representation"
+                    ),
+                    span: None,
+                    severity: Severity::Error,
+                }),
+                Err(e) => push_internal_query_error(
+                    report,
+                    "document representations",
+                    format!(
+                        "page '{page_route}': could not check document representations for class \
+                         '{resolved}': {e}"
+                    ),
+                ),
+            }
+        }
+        None => {
+            let literal_id_missing = id.as_deref().is_some_and(|s| !s.starts_with('$'));
+            if !literal_id_missing {
+                report.push(Diagnostic {
+                    kind: DiagnosticKind::UnresolvableDocumentClass { page: page_route.to_owned() },
+                    message: format!(
+                        "page '{page_route}': resource-detail declares 'document' but has no \
+                         resolvable class — add a 'class=\"…\"' attribute (a class-less $param \
+                         page cannot be validated)"
+                    ),
+                    span: None,
+                    severity: Severity::Error,
+                });
+            }
+        }
+    }
+}
+
+/// Run the `resource-detail document="…"` data check across all pages of an already-validated
+/// config (`check_single_document`).
+fn check_resource_detail_document(config: &ValidatedConfig, data: &dyn ProjectFacts, report: &mut ValidationReport) {
+    for page in &config.pages {
+        for component in &page.body {
+            if let Component::ResourceDetail { id, class, document: Some(_), .. } = component {
+                check_single_document(id.as_deref(), class.as_deref(), &page.route, data, report);
+            }
+        }
+    }
+}
+
+/// Raw-fallback sibling of `check_resource_detail_document`, under the `*_into_raw` contract: a
+/// `document` that lowering refuses (wrong type or an unknown word) is lowering's, and so is a
+/// wrong-typed `class` or `id`.
+fn check_resource_detail_document_into_raw(raw: &RawConfig, data: &dyn ProjectFacts, report: &mut ValidationReport) {
+    for raw_page in &raw.pages {
+        let page_route = raw_page.route.as_deref().unwrap_or("<unknown page>");
+        for raw_comp in &raw_page.body {
+            if raw_comp.name != "resource-detail" {
+                continue;
+            }
+            let Some(document) = get_string_attr(raw_comp, "document") else {
+                continue;
+            };
+            if DocumentMode::parse(&document).is_none() {
+                continue;
+            }
+            if get_attr(raw_comp, "class").is_some_and(|v| !matches!(v, Value::String(_)))
+                || get_attr(raw_comp, "id").is_some_and(|v| !matches!(v, Value::String(_)))
+            {
+                continue;
+            }
+            let id = get_string_attr(raw_comp, "id");
+            let class = get_string_attr(raw_comp, "class");
+            check_single_document(id.as_deref(), class.as_deref(), page_route, data, report);
+        }
+    }
 }
 
 /// Raw-fallback sibling of `check_resource_detail_media`: run the same
@@ -6591,6 +6732,20 @@ fn lower_resource_detail(
     // (`get_typed_string_attr`), never silently absent.
     let media = get_typed_string_attr(raw, "media", report);
 
+    // `document` — a closed vocabulary: a wrong type or an unknown word is
+    // `InvalidAttributeType`, and the component lowers without a document.
+    let document = get_typed_string_attr(raw, "document", report).and_then(|word| {
+        let mode = DocumentMode::parse(&word);
+        if mode.is_none() {
+            report.push(Diagnostic::error(
+                DiagnosticKind::InvalidAttributeType,
+                format!("resource-detail 'document' must be {}, got \"{word}\"", DocumentMode::WORDS),
+                raw.span,
+            ));
+        }
+        mode
+    });
+
     // `group` — repeatable child node, in declaration order: a required
     // `label=` chrome-string id plus positional string property names (the
     // `show-properties` shape). A missing or wrong-typed `label` is reported by
@@ -6650,6 +6805,7 @@ fn lower_resource_detail(
         title_property,
         class,
         media,
+        document,
         groups,
         narrative_for,
         incoming_links,
@@ -9422,7 +9578,7 @@ page id="home" route="/" {{
 
     #[test]
     fn resource_detail_wrong_typed_optional_strings_are_invalid_attribute_type() {
-        for attr in ["id=1", "title-property=#true", "class=42", "media=7"] {
+        for attr in ["id=1", "title-property=#true", "class=42", "media=7", "document=7"] {
             let src = format!(
                 r#"{}
 page id="home" route="/" {{
@@ -9471,6 +9627,66 @@ page id="home" route="/" {{
             .unwrap_or_else(|| panic!("expected InvalidAttributeType, got: {:?}", kinds(&err)));
         assert!(
             d.message.contains(r#""numbered" or "signatures", got "gatherings""#),
+            "{}",
+            d.message
+        );
+    }
+
+    /// The `resource-detail` page `/reports/:id` with the attribute `attr`.
+    fn report_detail_src(attr: &str) -> String {
+        format!(
+            r#"{GOOD_SITE}
+page id="report" route="/reports/:id" {{
+    resource-detail id="$id" class="Report" {attr}
+}}
+"#
+        )
+    }
+
+    #[test]
+    fn resource_detail_lowers_each_document_mode() {
+        for (value, mode) in [
+            ("frame", DocumentMode::Frame),
+            ("frame-plain", DocumentMode::FramePlain),
+            ("link", DocumentMode::Link),
+        ] {
+            let ctx = ValidationContext::for_tests("my-project");
+            let result = run(&report_detail_src(&format!(r#"document="{value}""#)), &ctx)
+                .unwrap_or_else(|e| panic!("document={value} should lower, got: {:?}", kinds(&e)));
+            assert!(
+                matches!(
+                    result.pages[0].body[0],
+                    Component::ResourceDetail { document: Some(lowered), .. } if lowered == mode
+                ),
+                "document={value}: {:?}",
+                result.pages[0].body[0]
+            );
+        }
+    }
+
+    /// A document is opt-in: without `document=` the record shows none.
+    #[test]
+    fn resource_detail_without_document_lowers_none() {
+        let ctx = ValidationContext::for_tests("my-project");
+        let result = run(&report_detail_src(""), &ctx).expect("resource-detail without document should pass");
+        assert!(matches!(
+            result.pages[0].body[0],
+            Component::ResourceDetail { document: None, .. }
+        ));
+    }
+
+    #[test]
+    fn resource_detail_unknown_document_mode_names_the_vocabulary() {
+        let ctx = ValidationContext::for_tests("my-project");
+        let err =
+            run(&report_detail_src(r#"document="embed""#), &ctx).expect_err("an unknown document mode should fail");
+        assert_only_invalid_attribute_type(&err);
+        let d = err
+            .iter()
+            .find(|d| d.kind == DiagnosticKind::InvalidAttributeType)
+            .unwrap_or_else(|| panic!("expected InvalidAttributeType, got: {:?}", kinds(&err)));
+        assert!(
+            d.message.contains(r#""frame", "frame-plain" or "link", got "embed""#),
             "{}",
             d.message
         );
@@ -10766,6 +10982,7 @@ page id="detail" route="/items/:id" {{
                 title_property: None,
                 class: None,
                 media: None,
+                document: None,
                 groups: vec![],
                 narrative_for: vec![],
                 incoming_links: None,
@@ -11484,6 +11701,7 @@ page id="chars" route="/chars/:id" {{
                 title_property: None,
                 class: Some("Character".to_owned()),
                 media: None,
+                document: None,
                 groups: vec![],
                 narrative_for: vec![],
                 incoming_links: None,
@@ -11516,6 +11734,7 @@ page id="items" route="/items/:id" {{
                 title_property: None,
                 class: None,
                 media: None,
+                document: None,
                 groups: vec![],
                 narrative_for: vec![],
                 incoming_links: None,

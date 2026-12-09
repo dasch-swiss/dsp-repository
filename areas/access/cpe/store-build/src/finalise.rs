@@ -8,7 +8,7 @@ use cpe_core::remodel::Remodel;
 use crate::draft::{Draft, Entry, EntryClass, Value};
 use crate::error::{refuse_shared_keys, BuildError, Rule};
 use crate::generic::order::sort_positional;
-use crate::generic::{images, membership, rows, slug, text};
+use crate::generic::{documents, images, membership, rows, slug, text};
 use crate::store::{CompoundPartRow, PropertyRow, ResourceRow, Store};
 
 /// Fills `resources`, `properties`, `representations` and `compound_parts` of `store` from
@@ -24,6 +24,10 @@ pub(crate) fn fill(draft: &Draft<'_>, mapping: &Remodel, store: &mut Store, erro
     store.properties = properties(draft, mapping);
     if let Some(block) = &mapping.images {
         store.representations = images::representations(draft, block);
+    }
+    if let Some(block) = &mapping.documents {
+        store.representations.append(&mut documents::representations(draft, block));
+        store.representations.sort_by(|a, b| a.resource_id.cmp(&b.resource_id));
     }
     store.compound_parts = compound_parts(draft);
 }
@@ -70,6 +74,9 @@ fn refuse_unsafe_ids(draft: &Draft<'_>, mapping: &Remodel, errors: &mut Vec<Buil
     if let Some(block) = &mapping.images {
         images::refuse_unsafe_ids(draft, block, errors);
     }
+    if let Some(block) = &mapping.documents {
+        documents::refuse_unsafe_ids(draft, block, errors);
+    }
 }
 
 /// One row per resource the build kept and per Image: the classes in the order the mapping
@@ -109,6 +116,9 @@ fn properties(draft: &Draft<'_>, mapping: &Remodel) -> Vec<PropertyRow> {
     let mut found = Vec::new();
     if let Some(block) = &mapping.images {
         found = images::properties(draft, block);
+    }
+    if let Some(block) = &mapping.documents {
+        found.append(&mut documents::properties(draft, block));
     }
     for entry in draft.entries() {
         let Some(id) = entry.kept_id() else {

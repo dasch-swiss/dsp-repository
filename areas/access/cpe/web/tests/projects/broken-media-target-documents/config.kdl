@@ -1,0 +1,12 @@
+// broken-media-target-documents — fires MediaPropertyTargetNotImagelike
+// (hard-fail). 'report' is a link property whose target class (Report)
+// carries document representations only: the record viewer shows images,
+// so a class of documents is no media target.
+site {
+    title "Broken Media Target Documents"
+    languages "de" "en"
+}
+
+page id="character" route="/characters/:id" {
+    resource-detail id="$id" class="Character" media="report"
+}

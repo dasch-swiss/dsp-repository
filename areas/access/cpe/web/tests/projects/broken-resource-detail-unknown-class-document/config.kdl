@@ -1,0 +1,12 @@
+// broken-resource-detail-unknown-class-document — fires UnknownResourceDetailClass
+// (Error) only. The declared class 'Raport' does not exist (typo for 'Report'), so
+// the document check must be skipped: DocumentClassWithoutDocuments against a
+// nonexistent class would be a second diagnostic for the same root cause.
+site {
+    title "Broken Resource Detail unknown-class (document)"
+    languages "de" "en"
+}
+
+page id="report" route="/reports/:id" {
+    resource-detail id="$id" class="Raport" document="frame"
+}

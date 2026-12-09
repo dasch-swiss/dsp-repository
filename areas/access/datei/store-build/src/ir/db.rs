@@ -408,7 +408,7 @@ pub fn delete_source_file(conn: &Connection, sf_id: SourceFileId) -> Result<usiz
 /// Deletes every row in the project's derived tables — `nodes`,
 /// `attributes`, `route_map`, `element_section_membership`,
 /// `slot_relocation_membership`, `output_assets`, `pending_pointers`,
-/// `ref_edges`, `prefix_defs` — and clears the `loaded_at` /
+/// `ref_edges`, `prefix_defs`, `image` — and clears the `loaded_at` /
 /// `content_hash` columns on `source_files`. The
 /// `source_files` rows themselves are PRESERVED so the bindings in
 /// `view_files` continue to resolve.
@@ -446,7 +446,9 @@ pub fn wipe_project_derived_data_in_conn(conn: &Connection) -> Result<(), IrErro
     //   whose reload fails would keep pre-reload section rows while its `nodes` are gone.
     // - `prefix_defs` cascades from `source_files`; same reason.
     // - the search index and the field values hold node ids.
+    // - `image` is derived from `nodes` and the image maps, whose rows stay; its anchors cascade.
     clear_built_indexes(conn)?;
+    conn.execute("DELETE FROM image", [])?;
     conn.execute("DELETE FROM route_map", [])?;
     conn.execute("DELETE FROM ref_edges", [])?;
     conn.execute("DELETE FROM pending_pointers", [])?;

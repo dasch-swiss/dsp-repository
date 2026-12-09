@@ -1,0 +1,5 @@
+---
+source: shared/image-viewer/tests/render.rs
+expression: render(&viewer)
+---
+<image-viewer id="page-viewer" engine="osd-wc" tile-sources="[&quot;https://iiif.example/a/info.json&quot;,&quot;https://iiif.example/b/info.json&quot;]" auth-mode="cookie" navigator sequence="true" adjust label="Page 1 recto" chrome="false" page="2"><img src="https://iiif.example/a/full/,240/0/default.jpg" alt="Page 1 recto"></image-viewer>

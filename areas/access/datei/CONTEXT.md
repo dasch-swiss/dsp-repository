@@ -36,6 +36,14 @@ _Avoid_: mapping (the **File mapping**), config.
 A TEI artefact declaring how a project's units are navigated: a tree of entries whose leaves name a window of a view. Deposited and read through the port (ADR-0012). Editorial pages are planned as an extension of it.
 _Avoid_: navigation file, index (a Full-text index is Chischtli's).
 
+**Image map**:
+A TOML file in a format DaTEI defines, naming where an edition's IIIF images live (sources, each with a URL template on a fixed `https` host and a IIIF Image API version) and which elements anchor them, by selector, with how each anchor's key is formed, a role, a scope and fallbacks. Deposited, whoever authored it, and read through the port (ADR-0012); a loaded artefact like a Driving file, never derived. One that breaks the format is refused with every problem by file and line. DaTEI stores the images' resolved addresses, never their bytes, and writes nothing of them to the loaded nodes. `docs/src/datei/images.md`.
+_Avoid_: facsimile file, image config, manifest (a IIIF manifest, or `media`'s **File manifest**).
+
+**Image table**:
+A CSV file (`key,value[,label]`, RFC 4180, no blank line) that an Image map's source names: each row is one image of the key, so a key may have several. Exports from other systems are converted into one by a project's script; DaTEI reads no other format.
+_Avoid_: lookup, export.
+
 **Editorial page** (planned):
 A page of the edition's own prose, an introduction or an about page, declared through a Table of contents.
 _Avoid_: narrative (CPE's Markdown), landing page (ADR-0005's term; no persistent identifier resolves to DaTEI yet).
@@ -59,11 +67,11 @@ The name under which `media` holds a file in a project's generation, `<shortcode
 _Avoid_: original file name (the name the file had when uploaded to the VRE, which DaTEI never uses), logical path.
 
 **File layout**:
-`file-layout.xml`, read through the File source's `layout()`: every file of the edition by Logical path and role (edition, odd, css, driving-file, toc). Its SHA-256 values are advisory: a mismatch is a warning naming the file, never a refusal. Made with the Configurator. It is not a file of the edition, so its name is not reserved for one.
+`file-layout.xml`, read through the File source's `layout()`: every file of the edition by Logical path and role (edition, odd, css, driving-file, toc, image-map, image-table). Its SHA-256 values are advisory: a mismatch is a warning naming the file, never a refusal. Made with the Configurator. It is not a file of the edition, so its name is not reserved for one.
 _Avoid_: manifest (the **File manifest**), index.
 
 **File manifest** (`media`'s):
-`file-manifest.json` in a project's generation, written by the VRE bridge (`file-manifest`, version 1): for each Logical path, either the Stored name of the downloaded file or the IIIF reference of an image, with the IRI of the VRE resource it came from. `media`'s adapter reads it to map a Logical path to its Stored name, and refuses what does not fit (`../media/CONTEXT.md`, `LiveDateiFiles`). DaTEI does not read it, and nothing in DaTEI depends on it.
+`file-manifest.json` in a project's generation, written by the VRE bridge (`file-manifest`, version 1): for each Logical path, either the Stored name of the downloaded file or the IIIF reference of an image, with the IRI of the VRE resource it came from. `media`'s adapter reads it to map a Logical path to its Stored name, and refuses what does not fit (`../media/CONTEXT.md`, `LiveDateiFiles`). DaTEI does not read it, and nothing in DaTEI depends on it: its IIIF references are no input of an Image map.
 _Avoid_: layout, mapping (the **File mapping**, which the bridge reads and DaTEI does not).
 
 **File mapping**:
@@ -170,12 +178,12 @@ _Avoid_: search config.
 
 ## What the port serves
 
-The files of one project, from the one generation its File source pinned: the Configuration and the File layout through their own methods, and the Edition files, ODD, Project CSS, Driving files and Tables of contents by Logical path; and the list of projects whose current generation holds a Configuration. DaTEI needs none of the archive-shaped facts CPE's port serves and declares no port against `sync`. The provider is the Access Area's `media` capability, the Access bucket's only consumer; a TEI file's or a TOML document's Service File is the file itself (ADR-0003, ADR-0012). Until the bucket exists, `media` serves the stand-in directory `MEDIA_DATA_DIR`, into which the VRE bridge (P-DEV-301) writes a project's text files (TEI, ODD, CSS) from the VRE, the Configuration, File layout and File manifest beside them, and the Ready token with them; each refresh is a new generation that the bridge makes current by replacing the Ready token. `media`'s adapter maps each Logical path to its Stored name through the generation's File manifest. Images stay in the VRE and are served as IIIF by its Sipi. DaTEI never reads that directory itself, and knows nothing of the bridge. The port serves no rights: DaTEI's Read model stores none and the Presenter filters on none until `media`'s port serves the rights the VRE bridge records (ADR-0013), which ADR-0009 accepts because the bridge downloads only what the VRE serves publicly.
+The files of one project, from the one generation its File source pinned: the Configuration and the File layout through their own methods, and the Edition files, ODD, Project CSS, Driving files, Tables of contents, Image maps and Image tables by Logical path; and the list of projects whose current generation holds a Configuration. DaTEI needs none of the archive-shaped facts CPE's port serves and declares no port against `sync`. The provider is the Access Area's `media` capability, the Access bucket's only consumer; a TEI file's or a TOML document's Service File is the file itself (ADR-0003, ADR-0012). Until the bucket exists, `media` serves the stand-in directory `MEDIA_DATA_DIR`, into which the VRE bridge (P-DEV-301) writes a project's text files (TEI, ODD, CSS) from the VRE, the Configuration, File layout and File manifest beside them, and the Ready token with them; each refresh is a new generation that the bridge makes current by replacing the Ready token. `media`'s adapter maps each Logical path to its Stored name through the generation's File manifest. An edition's images stay on their IIIF hosts, the VRE's among them, and the reader's browser fetches them from there at the addresses the Image map resolves to (ADR-0012). DaTEI never reads that directory itself, and knows nothing of the bridge. The port serves no rights: DaTEI's Read model stores none and the Presenter filters on none until `media`'s port serves the rights the VRE bridge records (ADR-0013), which ADR-0009 accepts because the bridge downloads only what the VRE serves publicly.
 
 ## Relationships
 
 - One DaTEI project presents exactly one contract **Project**, keyed by its **Shortcode**, under its own route prefix.
-- A project has one **Configuration** (with zero or one **Theme**), one **File layout**, one or more **Edition files**, zero or one **ODD**, zero or more **Project CSS** files, zero or more **Driving files** (one per file-driven view) and zero or more **Tables of contents** (one per view is possible); all of them deposited.
+- A project has one **Configuration** (with zero or one **Theme**), one **File layout**, one or more **Edition files**, zero or one **ODD**, zero or more **Project CSS** files, zero or more **Driving files** (one per file-driven view), zero or more **Tables of contents** (one per view is possible) and zero or more **Image maps**, each with zero or more **Image tables**; all of them deposited.
 - Every file of a project has one **Logical path**; in `media` it also has a **Stored name**, which `media`'s **File manifest** joins to it. The **File mapping** is what the bridge builds the manifest from.
 - A **Rebuild** produces exactly one **Read model** per project from those, through a **File source**; the **Presenter** reads it and nothing else.
 - Each listed project has one **Project state**.
@@ -183,7 +191,7 @@ The files of one project, from the one generation its File source pinned: the Co
 
 ## Boundary commitments
 
-- The Read model is fed by the port only, the Configuration included. Nothing under DaTEI's directory is a Configuration, an Edition file, an ODD, a Project CSS, a Driving file or a Table of contents, and DaTEI has no project folders (ADR-0009). Target enforcement: one test that rebuilds from empty against a `Fake<Port>` and asserts what the Presenter serves is unchanged (ADR-0008); review until then.
+- The Read model is fed by the port only, the Configuration included. Nothing under DaTEI's directory is a Configuration, an Edition file, an ODD, a Project CSS, a Driving file, a Table of contents, an Image map or an Image table, and DaTEI has no project folders (ADR-0009). Target enforcement: one test that rebuilds from empty against a `Fake<Port>` and asserts what the Presenter serves is unchanged (ADR-0008); review until then.
 - The Presenter never writes the Read model. The Rebuild, in `datei-store-build`, is its only writer, apart from the step in `datei-store` that finishes a built model (checkpoint, journal mode, close), which `datei-server` calls after the Rebuild and which adds no rows.
 - `datei-web` and `datei-core` name no database crate; `datei-ports`, `datei-core` and `datei-store-build` do no filesystem work (ADR-0009).
 - DaTEI reads nothing from `sync` and never opens Chischtli.

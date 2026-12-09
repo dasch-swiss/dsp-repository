@@ -69,8 +69,8 @@ behaviour name projected onto an element "just in case".
    steps over the project's files ([`file-port.md`](file-port.md)) and its
    configuration document: load the edition files (with the ODD and Project
    CSS), apply the configuration, compute derived state, load the driving
-   files and TOCs, build the search index and the fields, prepare the
-   navigation. The read model is never shipped or prebuilt.
+   files, TOCs and image maps, build the search index and the fields,
+   prepare the navigation. The read model is never shipped or prebuilt.
 3. **Load** walks each edition file into rows (`nodes`, `attributes`,
    marker classes, whitespace gaps, durable ids); the ODD is read only for
    preset hints and stamped markers ([`whitespace.md`](whitespace.md),
@@ -265,6 +265,7 @@ gives the theme's JSON schema.
 | `chunk_orders`, `chunk_labels`, `materialise`, `chunk_label_persist`, `repopulate_layer_b` | [`chunks-two-layer.md`](chunks-two-layer.md) |
 | split routing, milestone stamping and carry-in, value variants | [`milestones.md`](milestones.md) |
 | `ir::toc`, `toc_read`, the landing page and the panel | [`toc.md`](toc.md) |
+| `ir::image_map`, `ir::image_table` | [`images.md`](images.md) |
 | `ir::search_strings`, `ir::search_index`, `ir::search_query`, result sets, dimensions, the search service and pages | [`search-index.md`](search-index.md) |
 | `ir::registers`, step C of `ir::resolve`, entity links | [`registers.md`](registers.md) |
 | `ir::indexes`, `registers::occurrences_of`, `serve::index` | [`indexes.md`](indexes.md) |

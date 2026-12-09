@@ -279,7 +279,7 @@ crate.spec(package = "unicode-general-category", version = "1.1.0")
 crate.spec(package = "fst", version = "0.4.7")
 crate.spec(package = "levenshtein_automata", version = "0.2.1", features = ["fst_automaton"])
 
-# Index pages: the declared collation of an index's order and initial groups.
+# The finder: the declared collation of a text field's values.
 crate.spec(package = "icu_collator", version = "2.2")
 crate.spec(package = "icu_locale_core", version = "2.2")
 crate.spec(package = "indexmap", version = "2", features = ["serde"])

@@ -22,7 +22,6 @@ pub mod header;
 pub mod image_map;
 pub mod image_query;
 pub mod image_viewer;
-pub mod indexes;
 pub mod nav_prepared;
 pub mod node_marker_classes;
 pub mod output;

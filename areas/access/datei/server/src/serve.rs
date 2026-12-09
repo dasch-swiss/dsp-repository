@@ -33,7 +33,6 @@ use crate::search_service::{ProjectSearch, SearchService};
 
 mod finder;
 mod gate;
-mod index;
 mod panel_filter;
 #[cfg(feature = "reproduction")]
 pub mod reproduction;
@@ -61,7 +60,6 @@ pub struct Project {
     /// The published views, in document order.
     published: Vec<String>,
     search: Option<Arc<ProjectSearch>>,
-    indexes: Option<Arc<index::ProjectIndexes>>,
     finders: Option<Arc<finder::ProjectFinders>>,
     /// The edition header's links.
     headers: Vec<header_links::HeaderLink>,
@@ -136,15 +134,6 @@ impl Project {
         })
     }
 
-    /// The project's index pages, when it declares some.
-    fn indexes(&self) -> Option<index::IndexTarget> {
-        Some(index::IndexTarget {
-            title: self.name.clone(),
-            db: self.db.clone(),
-            indexes: self.indexes.clone()?,
-        })
-    }
-
     /// The project's chrome theme, when it has one.
     fn theme(&self) -> Option<&theme::ServedTheme> {
         self.theme.as_deref()
@@ -167,7 +156,6 @@ impl Project {
             title: self.name.clone(),
             views: self.published.clone(),
             db: self.db.clone(),
-            indexes: self.indexes.clone(),
             finders: self.finders.clone(),
         }
     }
@@ -179,13 +167,12 @@ struct ProjectTarget {
     title: String,
     views: Vec<String>,
     db: Arc<ReadModel>,
-    indexes: Option<Arc<index::ProjectIndexes>>,
     finders: Option<Arc<finder::ProjectFinders>>,
 }
 
-/// Builds a [`Project`] from its read model `db`: its published views, search, index pages,
-/// finders, header links and theme, and its name from `names`, else its Shortcode. A search,
-/// index pages or finders that cannot be loaded leave the project without them, logged; published
+/// Builds a [`Project`] from its read model `db`: its published views, search, finders, header
+/// links and theme, and its name from `names`, else its Shortcode. A search or finders that
+/// cannot be loaded leave the project without them, logged; published
 /// views that cannot be read fail the project.
 pub async fn load_project(
     db: ReadModel,
@@ -204,13 +191,6 @@ pub async fn load_project(
             None
         }
     };
-    let indexes = match index::load(&db, listed.clone()).await {
-        Ok(loaded) => loaded.map(Arc::new),
-        Err(e) => {
-            tracing::warn!(project_id = %key, error = %e, "project stays without index pages");
-            None
-        }
-    };
     let entries = match db.with_read_conn(datei_web::ir::header::read).await {
         Ok(entries) => entries,
         Err(e) => {
@@ -219,8 +199,7 @@ pub async fn load_project(
         }
     };
     let root = ProjectRoot::new(base, key.as_str()).with_hidden(hidden);
-    let index_links = indexes.as_ref().map(|i| i.links()).unwrap_or_default();
-    let headers = header_links::resolve(&entries, &root, &listed, search.is_some(), &index_links);
+    let headers = header_links::resolve(&entries, &root, &listed, search.is_some());
     let finders = {
         let listed = listed.clone();
         match db.with_read_conn(move |c| finder::load(c, &listed)).await {
@@ -241,7 +220,6 @@ pub async fn load_project(
         root,
         published,
         search,
-        indexes,
         finders,
         headers,
         theme,
@@ -467,8 +445,6 @@ fn routes() -> Vec<(&'static str, MethodRouter<Arc<ServeState>>)> {
         ("/{project}/logo.svg", get(logo_handler)),
         ("/{project}/search", get(search::search_handler)),
         ("/{project}/search/popover", get(search::popover_handler)),
-        ("/{project}/index/{slug}", get(index::index_handler)),
-        ("/{project}/index/{slug}/{id}", get(index::entity_handler)),
         ("/{project}/{view}", get(view_root_handler)),
         ("/{project}/{view}/css", get(view_css_handler)),
         ("/{project}/{view}/units", get(unit_list::units_handler)),
@@ -788,14 +764,12 @@ async fn read_view_page(
     params: RequestParams,
     marks: Option<MarkMap>,
     links: datei_web::viewer::entity_links::EntityLinks,
-    indexes: Option<Arc<index::ProjectIndexes>>,
     finder_label: Option<String>,
     find: finder::FinderRequest,
 ) -> Result<Option<ViewPage>, IrError> {
     db.with_read_conn(move |c| {
         let (view_slug, address) = (view_slug.as_str(), &address);
         let (highlight, marks, links) = (&highlight, marks.as_ref(), &links);
-        let indexes = indexes.as_deref();
         let Some(view_id) = datei_web::ir::db::find_view_id_by_name_in_conn(c, view_slug)? else {
             return Ok(None); // unknown view slug → 404
         };
@@ -833,10 +807,6 @@ async fn read_view_page(
                 .find(|(id, _, _)| *id == view_id)
                 .map(|(_, _, label)| label)
                 .unwrap_or_default(),
-        };
-        let occurrences = match indexes {
-            Some(indexes) => index::unit_occurrences(c, indexes, view_id, n)?,
-            None => None,
         };
 
         let base = ReadingState {
@@ -911,7 +881,6 @@ async fn read_view_page(
             heading,
             page_width,
             finder_label,
-            occurrences,
             viewers,
         }))
     })
@@ -1086,7 +1055,7 @@ async fn serve_view_chunk(
     arrived: Instant,
 ) -> Response {
     let target = gated.target();
-    let ProjectTarget { title, views, db, indexes, finders } = target;
+    let ProjectTarget { title, views, db, finders } = target;
     if let Some(response) = gated.not_found_unless_published(&view) {
         return response;
     }
@@ -1140,7 +1109,6 @@ async fn serve_view_chunk(
         params,
         marks,
         links,
-        indexes,
         finder_label,
         find,
     )

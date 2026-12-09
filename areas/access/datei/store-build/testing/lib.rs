@@ -104,17 +104,6 @@ primary = "rgb(122, 59, 46)"
 file = "registers/persons.xml"
 view = "main"
 
-[[project.indexes]]
-id = "persons"
-name = "Persons"
-slug = "persons"
-register = "registers/persons.xml"
-entity = {{ element = "person" }}
-label = {{ parts = [{{ child = "persName" }}] }}
-collation = "und"
-page_size = 25
-initials = true
-
 [[project.tocs]]
 name = "books"
 role = "panel"

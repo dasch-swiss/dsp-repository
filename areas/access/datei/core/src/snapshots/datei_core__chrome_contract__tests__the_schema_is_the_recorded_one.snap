@@ -12,7 +12,7 @@ expression: "serde_json::to_string_pretty(&json_schema()).unwrap()"
       },
       "header-heading": {
         "component": "header",
-        "description": "A reading, search or index page's heading in the header.",
+        "description": "A reading or search page's heading in the header.",
         "states": []
       },
       "header-logo": {
@@ -392,7 +392,7 @@ expression: "serde_json::to_string_pretty(&json_schema()).unwrap()"
           "type": "string"
         },
         "size-results": {
-          "description": "search and index pages: dimension; default 15px",
+          "description": "search pages: dimension; default 15px",
           "type": "string"
         },
         "size-sign": {

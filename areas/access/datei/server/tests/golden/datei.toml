@@ -4,7 +4,7 @@
 
 [meta]
 schema_version = 70
-config_format_version = 13
+config_format_version = 14
 project_id = "rebuild-fixture"
 
 [project]
@@ -34,17 +34,6 @@ font-ui = '"Jost", sans-serif'
 [[project.registers]]
 file = "registers/persons.xml"
 view = "main"
-
-[[project.indexes]]
-id = "persons"
-name = "Persons"
-slug = "persons"
-register = "registers/persons.xml"
-entity = { element = "person" }
-label = { parts = [{ child = "persName" }] }
-collation = "und"
-page_size = 25
-initials = true
 
 [[project.tocs]]
 name = "books"

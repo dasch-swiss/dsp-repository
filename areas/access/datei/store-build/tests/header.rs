@@ -4,59 +4,25 @@
 
 use datei_store_build::ir::config_doc::{self, ConfigDoc, ConfigEntryDoc};
 use datei_store_build::ir::header::{self, HeaderEntry};
-use datei_store_build::ir::indexes::{Index, LabelPart, LabelSpec};
 use datei_store_build::ir::registers::Register;
-use datei_store_build::ir::search_result_sets::EntityCondition;
 use datei_store_build::ir::writes::*;
 use datei_store_build::ir::{IrDb, IrError};
 use tempfile::TempDir;
 
-fn entry(view: Option<&str>, index: Option<&str>, search: bool) -> HeaderEntry {
-    HeaderEntry {
-        view: view.map(Into::into),
-        index: index.map(Into::into),
-        search,
-        label: None,
-    }
+fn entry(view: Option<&str>, search: bool) -> HeaderEntry {
+    HeaderEntry { view: view.map(Into::into), search, label: None }
 }
 
 fn view(name: &str) -> HeaderEntry {
-    entry(Some(name), None, false)
-}
-
-fn index_entry(slug: &str) -> HeaderEntry {
-    entry(None, Some(slug), false)
+    entry(Some(name), false)
 }
 
 fn search() -> HeaderEntry {
-    entry(None, None, true)
+    entry(None, true)
 }
 
-fn personen() -> Index {
-    Index {
-        id: "personen".into(),
-        name: "Personen".into(),
-        slug: "personen".into(),
-        register: "persons.xml".into(),
-        entity: EntityCondition {
-            element: "person".into(),
-            attr: None,
-            ancestor: None,
-            ancestor_attr: None,
-            label: None,
-        },
-        label: LabelSpec {
-            parts: vec![LabelPart::Child("persName".into())],
-            separator: String::new(),
-        },
-        collation: "de".into(),
-        page_size: 25,
-        initials: false,
-    }
-}
-
-/// A project with two views, `briefe` published and `entwurf` not, the
-/// register and index `personen`, exported as a document.
+/// A project with two views, `briefe` published and `entwurf` not, and a
+/// register, exported as a document.
 fn doc() -> (TempDir, IrDb, ConfigDoc) {
     let dir = TempDir::new().expect("tempdir");
     let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
@@ -74,7 +40,6 @@ fn doc() -> (TempDir, IrDb, ConfigDoc) {
         view: briefe.name.clone(),
         copies: Vec::new(),
     }];
-    doc.project.indexes = vec![personen()];
     (dir, db, doc)
 }
 
@@ -93,11 +58,7 @@ fn refusal(doc: &ConfigDoc) -> String {
 fn the_header_list_round_trips_through_the_document() {
     let (_dir, mut db, mut doc) = doc();
     let briefe = slug(&doc, "Briefe");
-    doc.project.header = vec![
-        search(),
-        HeaderEntry { label: Some("Letters".into()), ..view(&briefe) },
-        index_entry("personen"),
-    ];
+    doc.project.header = vec![search(), HeaderEntry { label: Some("Letters".into()), ..view(&briefe) }];
     let expected = doc.project.header.clone();
     db.with_lifecycle_tx(|tx| config_doc::apply_config(tx, "demo", &doc))
         .expect("apply");
@@ -136,18 +97,10 @@ fn an_unpublished_view_is_refused() {
 }
 
 #[test]
-fn an_unknown_index_is_refused() {
-    let (_dir, _db, mut doc) = doc();
-    doc.project.header = vec![index_entry("orte")];
-    let m = refusal(&doc);
-    assert!(m.contains("header entry 1: index \"orte\""), "{m}");
-}
-
-#[test]
 fn an_entry_with_no_target_or_two_targets_is_refused() {
     let (_dir, _db, mut doc) = doc();
     let briefe = slug(&doc, "Briefe");
-    for bad in [entry(None, None, false), entry(Some(&briefe), None, true)] {
+    for bad in [entry(None, false), entry(Some(&briefe), true)] {
         doc.project.header = vec![bad];
         let m = refusal(&doc);
         assert!(m.contains("header entry 1: names no target or more than one"), "{m}");
@@ -165,7 +118,8 @@ fn a_blank_label_is_refused() {
 #[test]
 fn a_repeated_target_is_refused() {
     let (_dir, _db, mut doc) = doc();
-    doc.project.header = vec![index_entry("personen"), search(), index_entry("personen")];
+    let briefe = slug(&doc, "Briefe");
+    doc.project.header = vec![view(&briefe), search(), view(&briefe)];
     let m = refusal(&doc);
-    assert!(m.contains("header entry 3: index \"personen\""), "{m}");
+    assert!(m.contains("header entry 3: view"), "{m}");
 }

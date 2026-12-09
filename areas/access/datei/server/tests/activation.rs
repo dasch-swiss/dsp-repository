@@ -248,7 +248,6 @@ async fn after_a_background_build_the_project_serves_its_search_index_units_them
     let router = router(&datei);
     for uri in [
         "/datei/0001/search?q=Hello",
-        "/datei/0001/index/persons",
         "/datei/0001/main/units?q=",
         "/datei/0001/theme.css",
     ] {

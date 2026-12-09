@@ -49,7 +49,7 @@ use crate::processing::dt_value::{parse_value_json, DtValuePart, IiifImageSpec};
 
 /// Layout version of the TOML document itself, independent of the DB
 /// `SCHEMA_VERSION`. Bump when the document structure changes in a way
-/// the DB schema does not. In format 13 every file path a document holds
+/// the DB schema does not. In format 14 every file path a document holds
 /// is logical, relative to the edition's root; its selectors use the
 /// `tei-` and `datei-` names of the rendered edition; a view may name its
 /// driving file and the project its TOCs and image maps, by logical path;
@@ -60,7 +60,7 @@ use crate::processing::dt_value::{parse_value_json, DtValuePart, IiifImageSpec};
 /// `[project.image_viewer]`.
 ///
 /// [`ConfigDoc::parse`] enforces it.
-pub const CONFIG_FORMAT_VERSION: u32 = 13;
+pub const CONFIG_FORMAT_VERSION: u32 = 14;
 
 // ===== Document DTOs ===================================================
 
@@ -161,9 +161,6 @@ pub struct ProjectDoc {
     /// The project's registers; absent means none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub registers: Vec<crate::ir::registers::Register>,
-    /// The project's index pages, in declared order; absent means none.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub indexes: Vec<crate::ir::indexes::Index>,
     /// The edition header's links, in order; absent means the presenter's
     /// default header.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -461,7 +458,6 @@ pub fn export_config(conn: &Connection, project_id: &str) -> Result<ConfigDoc, I
         search_profile: IrDb::get_stored_search_profile_in_conn(conn)?,
         search_dimensions: IrDb::get_search_dimensions_in_conn(conn)?,
         registers: super::registers::read(conn)?,
-        indexes: super::indexes::read(conn)?,
         header: super::header::read(conn)?,
         tocs: export_tocs(conn)?,
         image_maps: super::image_map::list(conn)?
@@ -737,7 +733,6 @@ pub fn validate_definitions(doc: &ConfigDoc) -> Result<(), IrError> {
     }
     let views: Vec<&str> = doc.views.iter().map(|v| v.name.as_str()).collect();
     super::registers::validate(&doc.project.registers, &views)?;
-    super::indexes::validate(&doc.project.indexes, &doc.project.registers)?;
     let header_views: Vec<(&str, bool)> = doc
         .views
         .iter()
@@ -749,7 +744,7 @@ pub fn validate_definitions(doc: &ConfigDoc) -> Result<(), IrError> {
             (v.name.as_str(), published)
         })
         .collect();
-    super::header::validate(&doc.project.header, &header_views, &doc.project.indexes)?;
+    super::header::validate(&doc.project.header, &header_views)?;
     // Each field id and the first view that gave it a type.
     let mut field_types: HashMap<String, (FieldType, &str)> = HashMap::new();
     let mut toc_names: std::collections::HashSet<&str> = std::collections::HashSet::new();

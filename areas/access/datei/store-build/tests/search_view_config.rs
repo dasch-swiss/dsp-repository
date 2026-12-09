@@ -1,5 +1,5 @@
 //! Per-view search configuration: `search.exclude`, `search.segment_elements`
-//! and the reserved view names `search` and `index`.
+//! and the reserved view name `search`.
 
 use datei_store_build::ir::writes::*;
 use datei_store_build::ir::{view_config, IrDb, IrError};
@@ -75,7 +75,7 @@ fn the_view_names_of_the_presenter_s_routes_are_reserved() {
             assert!(matches!(&err, IrError::ReservedViewName { name } if name == variant));
         }
         datei_store_build::ir::db::ensure_view_with_name_in_conn(tx.conn(), "searching", "Searching")?;
-        for name in ["index", "Index", "theme.css", "Theme.CSS", "logo.svg", ".", ".."] {
+        for name in ["theme.css", "Theme.CSS", "logo.svg", ".", ".."] {
             let err = datei_store_build::ir::db::ensure_view_with_name_in_conn(tx.conn(), name, name)
                 .expect_err("the presenter's routes and the dot-segments are reserved");
             assert!(matches!(&err, IrError::ReservedViewName { name: n } if n == name));

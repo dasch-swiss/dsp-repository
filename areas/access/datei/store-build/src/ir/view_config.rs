@@ -83,9 +83,6 @@ pub fn set<T: ToConfigValue>(
         ViewConfigKey::ViewUnitNav => {
             parse_unit_nav(&view_name(tx.conn(), view_id)?, &encoded)?;
         }
-        ViewConfigKey::OccurrencesIndex => {
-            check_occurrences_index(tx.conn(), view_id, &encoded)?;
-        }
         ViewConfigKey::ViewColumnControlCss => {
             crate::processing::css_root_url::ensure_none(&encoded)?;
         }
@@ -250,7 +247,6 @@ mod tests {
             ViewConfigKey::PanelTable,
             ViewConfigKey::PanelLabel,
             ViewConfigKey::PanelFilterLabel,
-            ViewConfigKey::OccurrencesIndex,
         ];
         for c in cases {
             let s = c.to_dotted();

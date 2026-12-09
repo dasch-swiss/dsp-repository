@@ -50,7 +50,6 @@ pub use results::{
     PAGE_ENTRIES, UNITS,
 };
 pub use search::{check_engine_version, search, SearchOutcome};
-pub use sets::element_label_text;
 pub use snippets::{LinkTarget, Mark, Snippet, ELLIPSIS, PLACES_PER_SNIPPET};
 
 #[cfg(test)]

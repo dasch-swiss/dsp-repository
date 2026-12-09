@@ -76,16 +76,6 @@ impl ProjectRoot {
     pub fn search(&self) -> String {
         format!("{}/search", self.root)
     }
-
-    /// An index's page.
-    pub fn index(&self, slug: &str) -> String {
-        format!("{}/index/{}", self.root, encode(slug))
-    }
-
-    /// One entity page of an index.
-    pub fn entity(&self, slug: &str, id: &str) -> String {
-        format!("{}/{}", self.index(slug), encode(id))
-    }
 }
 
 #[cfg(test)]
@@ -100,8 +90,6 @@ mod tests {
         assert_eq!(root.chunk("briefe", 3), "/0002/briefe/chunk/3");
         assert_eq!(root.view_css("briefe"), "/0002/briefe/css");
         assert_eq!(root.search(), "/0002/search");
-        assert_eq!(root.index("people"), "/0002/index/people");
-        assert_eq!(root.entity("people", "a b"), "/0002/index/people/a%20b");
     }
 
     #[test]

@@ -1686,7 +1686,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - DaTEI's router compresses nothing and sets no baseline headers: `access-server` does both (**review**;
     `access-server`'s tests pin the answers through the host).
   - The TOC panel (`web/src/viewer`, `serve/panel_filter.rs`) and the finder (`presenter/finder`,
-    `serve/finder.rs`) name neither each other's modules nor the index pages', and share only
+    `serve/finder.rs`) do not name each other's modules and share only
     `ir::search_strings::TextFolder`; they meet only in the reading page shell and in `carried_find`
     (**static-analysis**: `datei-server`'s `toc_finder_self_contained`).
 - **Durable state:** one read model per project, `<DATEI_READ_MODEL_DIR>/<SC>.sqlite`, single writer the
@@ -1694,7 +1694,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   rebuilt from empty at every start (ADR-0008, ADR-0009); beside it the project's Rebuild marker
   `<SC>.rebuilding`, single writer `datei-server`'s activation, which survives a restart only when a build was
   interrupted and is cleared by an operator deleting it. Nothing committed.
-- **Fingerprint:** `64617e0d2da4`
+- **Fingerprint:** `ab156d2e114c`
 
 ### areas/access/sync
 

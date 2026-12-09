@@ -1,5 +1,5 @@
 //! The presenter's pages: the page shell, the edition header, the landing, view list and reading
-//! pages, the search, finder, index and unit-list views, and the URLs they write, as Maud.
+//! pages, the search, finder and unit-list views, and the URLs they write, as Maud.
 //! `datei-server` holds their routes, loads what they show and answers with them (ADR-0009).
 //! Every URL a page writes starts with the [`Base`] a host nests the router at.
 
@@ -7,7 +7,6 @@ pub mod base;
 pub mod finder;
 pub mod header_links;
 pub mod image_viewers;
-pub mod index;
 pub mod project_root;
 pub mod reading_state;
 pub mod search;
@@ -96,9 +95,6 @@ pub struct ViewPage {
     pub page_width: crate::ir::view_config::PageWidth,
     /// The view's finder label, when it has a finder.
     pub finder_label: Option<String>,
-    /// The occurrences of the unit's root entity, when the view names an
-    /// index (`occurrences.index`) and the root is one of its entities.
-    pub occurrences: Option<index::UnitOccurrences>,
     /// The view's image viewers on this unit's screen; the screen loads the
     /// viewer's script only when it shows one.
     pub viewers: crate::viewer::iiif_image_viewer::UnitViewers,
@@ -184,8 +180,6 @@ pub struct Edition<'a> {
 pub enum Here<'a> {
     Elsewhere,
     Search,
-    /// An index page or one of its entity pages: the index's slug.
-    Index(&'a str),
     /// A reading page of a view: the view's name.
     View(&'a str),
 }
@@ -616,9 +610,6 @@ pub fn view_reading_page(
                 // entries in normal flow would push the edition off
                 // the first screen.
                 (reading_body)
-                @if let Some(occurrences) = &page.occurrences {
-                    (index::unit_occurrences_section(root, occurrences))
-                }
             }
             // Outside the scroller, whose size containment would hold a
             // fixed overlay inside it.

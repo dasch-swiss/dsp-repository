@@ -47,7 +47,7 @@ declared register file that is a registered TEI file of the project
 A pointer with several tokens is one edge per token, each resolved on
 its own.
 
-## Entities and occurrences
+## Entities
 
 `datei_store::ir::registers::Registers` reads the registers and their files once for a
 run of lookups; `Registers::entity_of` names the register entity a node
@@ -58,11 +58,7 @@ stands for:
   `xml:id`, stands for the register element with that id;
 - an id the registers hold more than once identifies no entity.
 
-`ir::registers::occurrences_of` lists the occurrences of several
-entities at once: the source elements of every resolved pointer whose
-target is the entity or a local copy of it, in file and document order.
-Index pages list and place them (see [`indexes.md`](indexes.md)). A copy's content is never
-read: the copy is identified by its id alone.
+A copy's content is never read: the copy is identified by its id alone.
 
 ## Links
 

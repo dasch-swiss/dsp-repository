@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use rusqlite::{Connection, ToSql};
 
 use super::dimensions::{first_children, DimensionValues};
-use super::error::{Clock, SearchError, Stop};
+use super::error::{Clock, Stop};
 use super::groups::{add_values, groups_of, ValueWords};
 use super::results::Routes;
 use super::text::{self as search_text, NodeRole};
@@ -17,7 +17,7 @@ use super::{matching, occurrences, Form, MatchedRow, WordMatch};
 use crate::ir::search_profile::{AttrPredicate, RuleKind, SearchProfile};
 use crate::ir::search_result_sets::{attr_clause, source_xml_id, EntityCondition, Label, ResultSet};
 use crate::ir::text_collapse::Collapsed;
-use crate::ir::{IrDb, IrError, ViewId};
+use crate::ir::{IrDb, ViewId};
 
 /// An entry of a configured result set before its route and label are
 /// resolved.
@@ -969,48 +969,6 @@ pub(super) fn open_above(conn: &Connection, node: i64) -> Result<Vec<String>, St
         )?
         .query_map([node], |r| r.get(0))?
         .collect::<Result<_, _>>()?)
-}
-
-/// The text of the element at `[start, end]` of `file`, read as a result
-/// set reads a child label ([`read_child`]), up to the label length: what
-/// an index page shows of a label part.
-pub fn element_label_text(
-    conn: &Connection,
-    profile: &SearchProfile,
-    file: i64,
-    start: i64,
-    end: i64,
-) -> Result<String, IrError> {
-    let read = || -> Result<String, Stop> {
-        let outer = match has_ancestor_rule(profile) {
-            true => match parent_of(conn, file, start)? {
-                Some(parent) => open_above(conn, parent)?,
-                None => Vec::new(),
-            },
-            false => Vec::new(),
-        };
-        let child = ChildRange { file, start, end };
-        Ok(read_child(conn, profile, &outer, &child, LABEL_CHARS)?.0)
-    };
-    match read() {
-        Ok(text) => Ok(text),
-        Err(Stop::Failed(SearchError::Ir(e))) => Err(e),
-        Err(Stop::Failed(SearchError::Sqlite(e))) => Err(IrError::Sqlite(e)),
-        Err(Stop::Failed(_) | Stop::Deadline) => {
-            unreachable!("reading a label without a deadline reads only the nodes")
-        }
-    }
-}
-
-/// The parent of the node at `doc_order` of `file`: the elements open above
-/// that node start from it.
-fn parent_of(conn: &Connection, file: i64, doc_order: i64) -> Result<Option<i64>, Stop> {
-    Ok(conn.query_row(
-        "SELECT parent_id FROM nodes INDEXED BY idx_nodes_source_doc_order \
-         WHERE source_file_id = ?1 AND doc_order = ?2",
-        rusqlite::params![file, doc_order],
-        |r| r.get(0),
-    )?)
 }
 
 /// A row's text, borrowed from the row.

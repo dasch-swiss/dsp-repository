@@ -125,7 +125,7 @@ The project's SQLite database, `<shortcode>.sqlite` in the directory `DATEI_READ
 _Avoid_: IR (fine inside the code; as a concept name it says nothing about ownership), IR database, snapshot, bundle.
 
 **Project state**:
-What DaTEI knows of a listed project, one of three: **pending**, until its Read model is built; **ready**, when the model and what the Presenter loads with it (views, search, index pages, finders, the Project name and the Theme) are swapped in; **failed**, when its Rebuild or that loading failed, or its **Rebuild marker** (`<shortcode>.rebuilding`) shows two interrupted builds in a row. A pending or failed project answers 503 with `Retry-After`; before DaTEI has asked its port for projects, every DaTEI route does. Projects are built one at a time, in the background, after `access-server` has bound its port.
+What DaTEI knows of a listed project, one of three: **pending**, until its Read model is built; **ready**, when the model and what the Presenter loads with it (views, search, finders, the Project name and the Theme) are swapped in; **failed**, when its Rebuild or that loading failed, or its **Rebuild marker** (`<shortcode>.rebuilding`) shows two interrupted builds in a row. A pending or failed project answers 503 with `Retry-After`; before DaTEI has asked its port for projects, every DaTEI route does. Projects are built one at a time, in the background, after `access-server` has bound its port.
 _Avoid_: loading, offline, disabled.
 
 **Rebuild marker**:

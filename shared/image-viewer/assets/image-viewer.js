@@ -3,7 +3,7 @@
 // The public surface is the <image-viewer> element, its attributes, its
 // methods and its `viewer-*` events; the deep-zoom engine is a vendored
 // OpenSeadragon, the only one. This is the one hand-written piece of the
-// cpe-image-viewer crate: deliberately plain, dependency-free, no-build
+// shared-image-viewer crate: deliberately plain, dependency-free, no-build
 // ES-module JavaScript so the checked-in file IS the source (mirrors CPE's
 // datastar.js vendoring discipline). See the crate README and
 // dsp-incubator cpe/docs/adr/0010-openseadragon-integration.md.
@@ -60,6 +60,11 @@
 //                 attribute (e.g. across a DataStar swap) must never tear the
 //                 viewer down — see `goToPage()` below, which is the reactive
 //                 sibling of this static initial value.
+//   options       JSON object of behaviour options, keys from `VIEWER_OPTIONS`
+//                 below. An unknown key or an invalid value raises `viewer-warning`
+//                 and is ignored; an absent key keeps the default. Present, it also
+//                 turns animation off for a reader who prefers reduced motion,
+//                 unless it sets `animation_time`.
 //
 // An `svg[data-iv-overlay]` plus `[data-iv-tag]` elements among the light-DOM
 // children are an annotation OVERLAY: drawn as-is before upgrade, and cloned onto
@@ -215,8 +220,69 @@ const ADJUST_DEFAULTS = {
 // gesture path is bound by OSD's `minZoomImageRatio` (which is what oscillates
 // below fit), so a twitch-free sub-fit floor is not achievable here. Used by
 // the OSD `minZoomImageRatio` option (wheel/gesture), the `zoomOut()` clamp
-// (button), and `_emitZoom`'s `atMin` edge — one shared floor.
+// (button), and `_emitZoom`'s `atMin` edge — one shared floor, `_minZoomRatio`,
+// which the `min_zoom_image_ratio` option replaces.
 const MIN_HOME_ZOOM_RATIO = 1.0;
+
+// The `options` attribute's allow-list: each key's value type and the
+// OpenSeadragon 6 option it sets. A `gesture` key sets its field in both
+// `gestureSettingsMouse` and `gestureSettingsTouch`; `home_fit` is applied per
+// image by `_applyHomeFit`. `ViewerOptions` in `src/lib.rs` has exactly these
+// fields with matching JSON kinds, which `tests/render.rs` checks: a key added here
+// is added there too, with its README row (one key per line, `key: [type, …]`).
+const VIEWER_OPTIONS = {
+  min_zoom_image_ratio: ["number", "minZoomImageRatio"],
+  max_zoom_pixel_ratio: ["number", "maxZoomPixelRatio"],
+  home_fit: ["fit", null],
+  scroll_to_zoom: ["gesture", "scrollToZoom"],
+  drag_to_pan: ["gesture", "dragToPan"],
+  dblclick_to_zoom: ["gesture", "dblClickToZoom"],
+  pinch_to_zoom: ["gesture", "pinchToZoom"],
+  navigator: ["boolean", "showNavigator"],
+  zoom_controls: ["boolean", "showZoomControl"],
+  home_control: ["boolean", "showHomeControl"],
+  fullscreen_control: ["boolean", "showFullPageControl"],
+  rotate_control: ["boolean", "showRotationControl"],
+  animation_time: ["number", "animationTime"],
+};
+
+function validOptionValue(type, v) {
+  switch (type) {
+    case "number":
+      return typeof v === "number" && Number.isFinite(v) && v >= 0;
+    case "fit":
+      return v === "height" || v === "width";
+    case "boolean":
+    case "gesture":
+      return typeof v === "boolean";
+    default:
+      return false;
+  }
+}
+
+// The allow-listed, well-typed entries of the `options` attribute; `warn` gets
+// one message per entry dropped.
+function parseViewerOptions(raw, warn) {
+  if (raw == null) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    parsed = null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    warn("options is not a JSON object; ignored");
+    return {};
+  }
+  const out = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    const spec = Object.hasOwn(VIEWER_OPTIONS, key) ? VIEWER_OPTIONS[key] : null;
+    if (!spec) warn(`unknown option "${key}" ignored`);
+    else if (!validOptionValue(spec[0], value)) warn(`option "${key}" has an invalid value; ignored`);
+    else out[key] = value;
+  }
+  return out;
+}
 
 // Clamp `n` into `[min, max]` rather than throwing —
 // a public setter must never hand OSD/CSS a
@@ -418,6 +484,7 @@ class ImageViewer extends HTMLElement {
       "adjust",
       "layers",
       "label",
+      "options",
     ];
   }
 
@@ -434,6 +501,8 @@ class ImageViewer extends HTMLElement {
     this._overlayState = { visible: true, focus: null };
     this._overlay = null;
     this._hoverId = null; // the last `viewer-overlay-hover` id sent
+    this._minZoomRatio = MIN_HOME_ZOOM_RATIO;
+    this._homeFit = null;
   }
 
   // Lazily attach the OSD shadow root + template on first init.
@@ -841,7 +910,7 @@ class ImageViewer extends HTMLElement {
 
   zoomOut() {
     if (!this._viewer) return;
-    // Clamp at the zoom-out floor (`MIN_HOME_ZOOM_RATIO` × fit). OSD's `zoomBy`
+    // Clamp at the zoom-out floor (`_minZoomRatio` × fit). OSD's `zoomBy`
     // does NOT apply the `minZoomImageRatio` constraint the way the wheel/
     // gesture path does, so an unclamped `zoomBy(1/1.5)` let the button shrink
     // the image far below the floor (to ~0.3× fit) and, spring-fighting the
@@ -849,7 +918,7 @@ class ImageViewer extends HTMLElement {
     // Clamping the target here (with `minZoomImageRatio` covering the wheel/
     // gesture path) makes the floor consistent for every zoom-out affordance.
     const vp = this._viewer.viewport;
-    const floor = vp.getHomeZoom() * MIN_HOME_ZOOM_RATIO;
+    const floor = vp.getHomeZoom() * this._minZoomRatio;
     vp.zoomTo(Math.max(floor, vp.getZoom() / 1.5));
   }
 
@@ -985,7 +1054,7 @@ class ImageViewer extends HTMLElement {
     // reading it freezes the host readout on `FIT` and mis-fires every
     // disabled-state edge below.
     const currentZoom = vp ? vp.getZoom(false) : null;
-    const minZoom = homeZoom * MIN_HOME_ZOOM_RATIO;
+    const minZoom = homeZoom * this._minZoomRatio;
     // Three distinct edges the host chrome disables its controls on:
     //   atHome — at fit (disables the fit/home reset button)
     //   atMin  — at the zoom-out floor (disables zoom-out)
@@ -1320,8 +1389,9 @@ class ImageViewer extends HTMLElement {
       // (barely any overstep); 4 lets you zoom to 4× native.
       maxZoomPixelRatio: 4,
       // Zoom-out floor for the wheel/gesture path, at `MIN_HOME_ZOOM_RATIO` ×
-      // fit (fit itself — see the constant's note on why not below fit).
-      // `zoomOut()` clamps the button path to the same floor.
+      // fit (fit itself — see the constant's note on why not below fit) unless
+      // `min_zoom_image_ratio` replaces it. `zoomOut()` clamps the button path
+      // to the same floor.
       minZoomImageRatio: MIN_HOME_ZOOM_RATIO,
       // Request tiles as CORS (`crossorigin="anonymous"` on the tile <img>) so a
       // Service Worker can cache them as inspectable, non-opaque responses (an
@@ -1336,9 +1406,40 @@ class ImageViewer extends HTMLElement {
       loadTilesWithAjax: authCookie,
       ajaxWithCredentials: authCookie,
     };
+    // Without the `options` attribute everything below leaves `options` as it
+    // is: CPE renders none, and its viewer must not change (ADR-0007).
+    const chosen = parseViewerOptions(this.getAttribute("options"), (m) => this._emitWarning(m));
+    for (const [key, value] of Object.entries(chosen)) {
+      const [type, osd] = VIEWER_OPTIONS[key];
+      if (type === "gesture") {
+        options.gestureSettingsMouse = { ...options.gestureSettingsMouse, [osd]: value };
+        options.gestureSettingsTouch = { ...options.gestureSettingsTouch, [osd]: value };
+      } else if (osd) {
+        options[osd] = value;
+      }
+    }
+    // Only with `options` present: what another consumer needs is opt-in, so a
+    // viewer without it keeps CPE's behaviour (ADR-0007).
+    if (
+      this.hasAttribute("options") &&
+      chosen.animation_time === undefined &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      options.animationTime = 0;
+    }
+    this._minZoomRatio = options.minZoomImageRatio ?? MIN_HOME_ZOOM_RATIO;
+    this._homeFit = chosen.home_fit ?? null;
 
     this._viewer = OpenSeadragon(options);
+    // With `scroll_to_zoom` off a wheel over the canvas scrolls the page or its
+    // scroller. OpenSeadragon 6.0.2 cancels every wheel event its canvas tracker
+    // handles, zoom or not, throttled ones before any `canvas-scroll` handler
+    // runs; a tracker without a scroll handler leaves the event alone.
+    if (chosen.scroll_to_zoom === false) this._viewer.innerTracker.scrollHandler = null;
     this._viewer.addHandler("open", () => this._onOpen(gen));
+    // OSD raises `resize` from `viewport.resize`, before it re-fits: `_onOpen`'s
+    // resize and every later container size change.
+    this._viewer.addHandler("resize", () => this._applyHomeFit());
     // Stack: a failed SEED modality must not be fatal — try the next one; only
     // when every modality has failed do we surface the error. For a non-stack
     // an open failure is fatal.
@@ -1396,6 +1497,22 @@ class ImageViewer extends HTMLElement {
       this._toggle.hidden = true;
       this._panel.hidden = true;
     }
+  }
+
+  // `home_fit` names the image side that spans the viewer at home. OSD knows
+  // only "whole image visible" (`homeFillsViewer` false) and "viewer filled"
+  // (true), so which of the two fits that side depends on the image's and the
+  // viewer's aspect ratios: the whole of an image wider than the viewer spans
+  // its width.
+  _applyHomeFit() {
+    const v = this._viewer;
+    const item = this._homeFit && v && v.world.getItemCount() ? v.world.getItemAt(0) : null;
+    if (!item) return;
+    const image = item.getContentSize();
+    const box = v.viewport.getContainerSize();
+    if (!image.x || !image.y || !box.x || !box.y) return;
+    const wider = image.x / image.y > box.x / box.y;
+    v.viewport.homeFillsViewer = this._homeFit === "width" ? !wider : wider;
   }
 
   // ── Image adjustment (CSS filters on the tiled-image canvas) ──────────────

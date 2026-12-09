@@ -1156,10 +1156,11 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   vendored OpenSeadragon running in a shadow root, with a thin Maud builder. The Rust side renders attributes
   and serves bytes; every behaviour is in the bundled `assets/image-viewer.js`. Derived from `dsp-incubator
   shared/dasch-image-viewer`, reduced to the one engine; which engine is final is open (ADR-0007).
-- **Key entities:** `Viewer`, `Auth`, `Asset`, `asset`, `head_tag`, `ASSET_PREFIX`, `ImageViewer` (the JS
-  element class)
+- **Key entities:** `Viewer`, `ViewerOptions`, `HomeFit`, `Auth`, `Asset`, `asset`, `head_tag`,
+  `ASSET_PREFIX`, `ImageViewer` (the JS element class), `VIEWER_OPTIONS` (the JS options allow-list)
 - **Public interface:** `Viewer::new(id, tile_sources)` with `auth`, `navigator`, `sequence`, `adjust`,
-  `label`, `fallback`, `chrome` and `page`, rendered through `maud::Render`; `asset(path) -> Option<Asset>`,
+  `label`, `fallback`, `chrome`, `page` and `options` (a `ViewerOptions`: serde, `merged`, `validate`),
+  rendered through `maud::Render`; `asset(path) -> Option<Asset>`,
   traversal-proof (an empty, `.` or `..` segment is refused), over an enumerated `include_bytes!` table;
   `head_tag(prefix)`, the module tag at the prefix the host serves the files under. The element's
   attributes, events and JS methods are its README's contract.
@@ -1167,15 +1168,18 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `shared/image-viewer/assets/image-viewer.js`, `shared/README.md`,
   `docs/adr/0007-cpe-joins-the-access-area-as-its-second-capability.md`,
   `.github/scripts/check-capability-deps.sh` (the `image-viewer` role and `SHARED_ROLES`)
-- **Depends on:** maud
+- **Depends on:** maud, serde, serde_json
 - **Used by:** areas/access/cpe (`cpe-components`, `cpe-web`, `cpe-server`, which serves the files under
   `_static/image-viewer/`), areas/access/datei (`datei-server`, which serves the files under
   `{base}/_static/image-viewer/`; `datei-web` is granted it)
 - **Boundary rules:**
   - Depends on no crate of this repository (**structure**: no first-party target grants it), and on no
     web framework or database crate (**static-analysis**: `check-capability-deps.sh`, the `image-viewer`
-    role applied to `shared/image-viewer` by name, a missing package failing); that it depends on `maud`
-    alone is **review**.
+    role applied to `shared/image-viewer` by name, a missing package failing); that it depends on `maud`,
+    `serde` and `serde_json` alone is **review**.
+  - `VIEWER_OPTIONS` in `image-viewer.js` and the fields of `ViewerOptions` are one list with matching
+    JSON kinds (**static-analysis**: `tests/render.rs`); a key's OpenSeadragon option, and whether it is a
+    gesture, is **review**.
   - Holds no route and no host's URL: each host serves `asset` with `nosniff` under its own prefix and
     passes that prefix to `head_tag` (**review**; the hosts' tests pin the served files).
   - Every file under `assets/` has a row in `ASSETS` (**static-analysis**: the crate's tests); the vendored

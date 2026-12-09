@@ -13,7 +13,8 @@
 //! 2. [`head_tag`] — the `<script type="module">` tag that registers the custom element; goes in
 //!    `<head>`.
 //! 3. [`Viewer`] — a builder that renders an `<image-viewer>` element. It implements
-//!    [`maud::Render`], so it drops straight into `html! { (viewer) }`.
+//!    [`maud::Render`], so it drops straight into `html! { (viewer) }`. Its behaviour options are a
+//!    [`ViewerOptions`].
 //!
 //! The Rust side carries **no viewer logic** — it only renders attributes and
 //! serves bytes. All behaviour lives in the bundled `image-viewer.js`. Keeping
@@ -38,7 +39,10 @@
 //! let _markup = html! { (viewer) };
 //! ```
 
+use std::fmt;
+
 use maud::{html, Markup, Render};
+use serde::{Deserialize, Serialize};
 
 /// The embedded bundle: `image-viewer.js`, `vendor/**` (OpenSeadragon, its control
 /// sprites, the `VENDOR.lock` manifest) and the OpenSeadragon licence text. Every
@@ -296,6 +300,135 @@ impl Auth {
     }
 }
 
+/// Which side of the image spans the viewer in the home (fit) view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HomeFit {
+    /// The image's height spans the viewer.
+    Height,
+    /// The image's width spans the viewer.
+    Width,
+}
+
+/// Behaviour options of one viewer, rendered as the element's `options` attribute. Each field
+/// sets one OpenSeadragon 6 option; an unset field keeps the element's own default. The element
+/// accepts exactly these keys (`VIEWER_OPTIONS` in `image-viewer.js`, checked by
+/// `tests/render.rs`) and ignores any other with a `viewer-warning`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
+pub struct ViewerOptions {
+    /// Zoom-out floor as a multiple of the home zoom (`minZoomImageRatio`; default 1, the fit).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_zoom_image_ratio: Option<f64>,
+    /// Zoom-in limit in screen pixels per image pixel (`maxZoomPixelRatio`; default 4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_zoom_pixel_ratio: Option<f64>,
+    /// The side that spans the viewer at home (sets `homeFillsViewer` per image; default: the
+    /// whole image is visible).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home_fit: Option<HomeFit>,
+    /// Wheel zoom (`scrollToZoom`, mouse and touch).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scroll_to_zoom: Option<bool>,
+    /// Drag to pan (`dragToPan`, mouse and touch).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drag_to_pan: Option<bool>,
+    /// Double-click zoom (`dblClickToZoom`, mouse and touch).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dblclick_to_zoom: Option<bool>,
+    /// Pinch zoom (`pinchToZoom`, mouse and touch).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pinch_to_zoom: Option<bool>,
+    /// The overview navigator (`showNavigator`); overrides [`Viewer::navigator`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub navigator: Option<bool>,
+    /// The zoom buttons (`showZoomControl`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zoom_controls: Option<bool>,
+    /// The home button (`showHomeControl`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home_control: Option<bool>,
+    /// The full-screen button (`showFullPageControl`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fullscreen_control: Option<bool>,
+    /// The rotate buttons (`showRotationControl`; default: as [`Viewer::chrome`]). `chrome(false)`
+    /// hides every control button, these included.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rotate_control: Option<bool>,
+    /// Seconds a zoom or pan animates (`animationTime`). Unset, it is 0 for a reader who prefers
+    /// reduced motion, else OpenSeadragon's default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub animation_time: Option<f64>,
+}
+
+impl ViewerOptions {
+    /// `self` with every field `over` sets replaced by `over`'s value.
+    pub fn merged(self, over: Self) -> Self {
+        Self {
+            min_zoom_image_ratio: over.min_zoom_image_ratio.or(self.min_zoom_image_ratio),
+            max_zoom_pixel_ratio: over.max_zoom_pixel_ratio.or(self.max_zoom_pixel_ratio),
+            home_fit: over.home_fit.or(self.home_fit),
+            scroll_to_zoom: over.scroll_to_zoom.or(self.scroll_to_zoom),
+            drag_to_pan: over.drag_to_pan.or(self.drag_to_pan),
+            dblclick_to_zoom: over.dblclick_to_zoom.or(self.dblclick_to_zoom),
+            pinch_to_zoom: over.pinch_to_zoom.or(self.pinch_to_zoom),
+            navigator: over.navigator.or(self.navigator),
+            zoom_controls: over.zoom_controls.or(self.zoom_controls),
+            home_control: over.home_control.or(self.home_control),
+            fullscreen_control: over.fullscreen_control.or(self.fullscreen_control),
+            rotate_control: over.rotate_control.or(self.rotate_control),
+            animation_time: over.animation_time.or(self.animation_time),
+        }
+    }
+
+    /// Rejects a number that is not finite or is negative, and a `min_zoom_image_ratio` above
+    /// `max_zoom_pixel_ratio`. The element itself only drops a value of the wrong type or a
+    /// non-finite or negative number, with a `viewer-warning`, so a host validates options where
+    /// it reads them.
+    pub fn validate(&self) -> Result<(), ViewerOptionsError> {
+        for (option, value) in [
+            ("min_zoom_image_ratio", self.min_zoom_image_ratio),
+            ("max_zoom_pixel_ratio", self.max_zoom_pixel_ratio),
+            ("animation_time", self.animation_time),
+        ] {
+            if let Some(value) = value.filter(|v| !v.is_finite() || *v < 0.0) {
+                return Err(ViewerOptionsError::InvalidNumber { option, value });
+            }
+        }
+        if let (Some(min), Some(max)) = (self.min_zoom_image_ratio, self.max_zoom_pixel_ratio) {
+            if min > max {
+                return Err(ViewerOptionsError::MinAboveMax { min, max });
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Why [`ViewerOptions::validate`] rejected a value.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ViewerOptionsError {
+    /// A number that is NaN, infinite or negative.
+    InvalidNumber { option: &'static str, value: f64 },
+    /// `min_zoom_image_ratio` above `max_zoom_pixel_ratio`.
+    MinAboveMax { min: f64, max: f64 },
+}
+
+impl fmt::Display for ViewerOptionsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidNumber { option, value } => {
+                write!(f, "viewer option `{option}` must be a finite number of at least 0, not {value}")
+            }
+            Self::MinAboveMax { min, max } => write!(
+                f,
+                "viewer option `min_zoom_image_ratio` ({min}) is above `max_zoom_pixel_ratio` ({max})"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ViewerOptionsError {}
+
 /// A builder for an `<image-viewer>` element. Implements [`maud::Render`].
 ///
 /// The element always renders with the OpenSeadragon engine.
@@ -315,6 +448,8 @@ pub struct Viewer {
     /// Initial page (1-based) to open a multi-source sequence on. See
     /// [`Viewer::page`].
     initial_page: Option<u32>,
+    /// See [`Viewer::options`].
+    options: Option<ViewerOptions>,
 }
 
 impl Viewer {
@@ -338,6 +473,7 @@ impl Viewer {
             fallback: None,
             chrome: true,
             initial_page: None,
+            options: None,
         }
     }
 
@@ -420,6 +556,19 @@ impl Viewer {
         self.initial_page = Some(n);
         self
     }
+
+    /// Behaviour options, rendered as the `options` attribute even when every field is unset.
+    /// A viewer with the attribute also gets the reduced-motion default of
+    /// [`ViewerOptions::animation_time`]; one without it keeps OpenSeadragon's animation for every
+    /// reader (ADR-0007: what another consumer needs is opt-in). The builder renders the options as
+    /// given: validate them first with [`ViewerOptions::validate`], which a debug build asserts.
+    pub fn options(mut self, options: ViewerOptions) -> Self {
+        if let Err(err) = options.validate() {
+            debug_assert!(false, "call ViewerOptions::validate where the host reads its options: {err}");
+        }
+        self.options = Some(options);
+        self
+    }
 }
 
 impl Render for Viewer {
@@ -430,6 +579,11 @@ impl Render for Viewer {
         // `.chrome()`/`.page()` gets no `chrome` or `page` attribute.
         let chrome_attr = if self.chrome { None } else { Some("false") };
         let page_str = self.initial_page.map(|n| n.to_string());
+        // A plain `String`, HTML-escaped by maud like `tile-sources` (see `json_string_array`).
+        let options_json = self
+            .options
+            .as_ref()
+            .map(|o| serde_json::to_string(o).expect("serde_json writes a non-finite number as null"));
         html! {
             image-viewer
                 id=(self.id)
@@ -442,6 +596,7 @@ impl Render for Viewer {
                 label=[self.label.as_deref()]
                 chrome=[chrome_attr]
                 page=[page_str.as_deref()]
+                options=[options_json.as_deref()]
             {
                 @if let Some(fallback) = &self.fallback { (fallback) }
             }

@@ -16,7 +16,11 @@ rust_library(
         "//areas/access/datei/server:__pkg__",
         "//areas/access/datei/web:__pkg__",
     ],
-    deps = ["@crates//:maud"],
+    deps = [
+        "@crates//:maud",
+        "@crates//:serde",
+        "@crates//:serde_json",
+    ],
 )
 
 rust_test(
@@ -37,5 +41,6 @@ rust_test_suite(
         ":shared_image_viewer",
         "@crates//:insta",
         "@crates//:maud",
+        "@crates//:serde_json",
     ],
 )

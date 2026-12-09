@@ -62,12 +62,13 @@ The `<image-viewer>` web component, an IIIF deep-zoom viewer on a vendored OpenS
 - **`asset`** and **`ASSET_PREFIX`**: the element's files (its module, OpenSeadragon, the control sprites, the licence and `VENDOR.lock`), compiled in through an enumerated `include_bytes!` table, looked up by path; a path with an empty, `.` or `..` segment is refused, so a host forwards a request tail straight in
 - **`head_tag`**: the `<script type="module">` tag that registers the element, given the prefix the host serves the files under
 - **`Auth`**: whether the browser sends credentials with its IIIF requests
+- **`ViewerOptions`**, **`HomeFit`** and **`ViewerOptionsError`**: the element's allow-listed behaviour options, read from a host's configuration (serde), layered with `merged` and checked with `validate`
 
 Each host serves the files itself under its own prefix, with `nosniff`: `cpe-server` under `_static/image-viewer/` at its base and under each project, `datei-server` under `{base}/_static/image-viewer/`. The crate serves no route and knows neither host's URLs.
 
 Two consumers: CPE (`cpe-components`, `cpe-web`, `cpe-server`) and DaTEI (`datei-server`, with `datei-web` granted). It keeps the third-party bans of the `image-viewer` role, no web framework and no database crate, which `check-capability-deps.sh` applies to `shared/image-viewer` by name (ADR-0007). Its README is the element's contract: attributes, events, the JS control surface, the overlay layer and the OpenSeadragon update procedure.
 
-Dependencies: `maud`.
+Dependencies: `maud`, `serde`, `serde_json`.
 
 ## `shared-fair` (fair/)
 

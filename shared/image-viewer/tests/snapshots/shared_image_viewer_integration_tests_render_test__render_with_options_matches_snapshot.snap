@@ -1,0 +1,5 @@
+---
+source: shared/image-viewer/tests/render.rs
+expression: render(&viewer)
+---
+<image-viewer id="page-viewer" engine="osd-wc" tile-sources="[&quot;https://iiif.example/abcd/info.json&quot;]" auth-mode="none" options="{&quot;min_zoom_image_ratio&quot;:0.8,&quot;max_zoom_pixel_ratio&quot;:2.5,&quot;home_fit&quot;:&quot;width&quot;,&quot;scroll_to_zoom&quot;:false,&quot;drag_to_pan&quot;:true,&quot;dblclick_to_zoom&quot;:false,&quot;pinch_to_zoom&quot;:true,&quot;navigator&quot;:true,&quot;zoom_controls&quot;:false,&quot;home_control&quot;:true,&quot;fullscreen_control&quot;:false,&quot;rotate_control&quot;:true,&quot;animation_time&quot;:0.5}"></image-viewer>

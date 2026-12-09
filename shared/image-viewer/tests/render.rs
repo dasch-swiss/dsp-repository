@@ -6,7 +6,7 @@
 //! and traversal-proof.
 
 use maud::{html, Render};
-use shared_image_viewer::{asset, head_tag, Auth, Viewer, ASSET_PREFIX};
+use shared_image_viewer::{asset, head_tag, Auth, HomeFit, Viewer, ViewerOptions, ViewerOptionsError, ASSET_PREFIX};
 
 fn render(v: &Viewer) -> String {
     v.render().into_string()
@@ -90,6 +90,208 @@ fn test_render_every_builder_matches_snapshot() {
         img src="https://iiif.example/a/full/,240/0/default.jpg" alt="Page 1 recto";
     });
     insta::assert_snapshot!(render(&viewer));
+}
+
+// ── Behaviour options ───────────────────────────────────────────────────────
+
+fn script() -> &'static str {
+    std::str::from_utf8(asset("image-viewer.js").expect("module embedded").bytes).expect("module is utf-8")
+}
+
+/// Every field set, written without `..Default::default()` so that a field added to
+/// `ViewerOptions` fails to compile here until the allow-list test below covers it.
+fn every_option() -> ViewerOptions {
+    ViewerOptions {
+        min_zoom_image_ratio: Some(0.8),
+        max_zoom_pixel_ratio: Some(2.5),
+        home_fit: Some(HomeFit::Width),
+        scroll_to_zoom: Some(false),
+        drag_to_pan: Some(true),
+        dblclick_to_zoom: Some(false),
+        pinch_to_zoom: Some(true),
+        navigator: Some(true),
+        zoom_controls: Some(false),
+        home_control: Some(true),
+        fullscreen_control: Some(false),
+        rotate_control: Some(true),
+        animation_time: Some(0.5),
+    }
+}
+
+/// `VIEWER_OPTIONS` as (key, type tag) pairs, one entry per line `key: ["type", …],`.
+fn script_allow_list() -> Vec<(String, String)> {
+    let block = script()
+        .split("const VIEWER_OPTIONS = {")
+        .nth(1)
+        .and_then(|s| s.split("\n};").next())
+        .expect("VIEWER_OPTIONS present");
+    block
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with("//"))
+        .map(|line| {
+            let (key, rest) = line
+                .split_once(": [\"")
+                .unwrap_or_else(|| panic!("not `key: [\"type\", …]`: {line}"));
+            let tag = rest.split('"').next().expect("a type tag");
+            (key.to_owned(), tag.to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn test_options_allow_list_in_script_equals_viewer_options_fields() {
+    let value = serde_json::to_value(every_option()).expect("options serialise");
+    let mut in_rust: Vec<(String, &str)> = value
+        .as_object()
+        .expect("an object")
+        .iter()
+        .map(|(key, v)| {
+            let kind = match v {
+                serde_json::Value::Number(_) => "number",
+                serde_json::Value::Bool(_) => "boolean",
+                _ => "string",
+            };
+            (key.clone(), kind)
+        })
+        .collect();
+    // The script's type tag, read as the JSON kind its values have.
+    let mut in_script: Vec<(String, &str)> = script_allow_list()
+        .into_iter()
+        .map(|(key, tag)| {
+            let kind = match tag.as_str() {
+                "number" => "number",
+                "boolean" | "gesture" => "boolean",
+                "fit" => "string",
+                other => panic!("VIEWER_OPTIONS key {key} has a type tag validOptionValue does not know: {other}"),
+            };
+            (key, kind)
+        })
+        .collect();
+    in_script.sort_unstable();
+    in_rust.sort_unstable();
+    assert_eq!(
+        in_script, in_rust,
+        "VIEWER_OPTIONS (image-viewer.js) and ViewerOptions (lib.rs) differ: a key is added to both, with \
+         merged(), every_option() and the README's Behaviour options table"
+    );
+}
+
+#[test]
+fn test_viewer_options_validate_negative_number_in_any_numeric_field_is_rejected() {
+    // Each numeric field, found from the serialised form, so that one `validate` skips fails here.
+    let value = serde_json::to_value(every_option()).expect("options serialise");
+    let numeric = value.as_object().expect("an object").iter().filter(|(_, v)| v.is_number());
+    for (key, _) in numeric {
+        let options: ViewerOptions =
+            serde_json::from_value(serde_json::json!({ key.as_str(): -1.0 })).expect("a numeric option");
+        assert!(options.validate().is_err(), "validate accepts a negative {key}");
+    }
+}
+
+#[test]
+fn test_observed_attributes_include_options() {
+    let observed = script()
+        .split("static get observedAttributes()")
+        .nth(1)
+        .and_then(|s| s.split("];").next())
+        .expect("observedAttributes getter present");
+    assert!(observed.contains("\"options\""));
+}
+
+#[test]
+fn test_render_with_options_matches_snapshot() {
+    let viewer =
+        Viewer::new("page-viewer", vec!["https://iiif.example/abcd/info.json".to_owned()]).options(every_option());
+    insta::assert_snapshot!(render(&viewer));
+}
+
+#[test]
+fn test_render_with_empty_options_renders_empty_object() {
+    let html = render(&Viewer::new("v", vec!["x".to_owned()]).options(ViewerOptions::default()));
+    assert!(html.contains(r#"options="{}""#), "{html}");
+}
+
+#[test]
+fn test_viewer_options_unknown_field_is_rejected() {
+    let parsed: Result<ViewerOptions, _> = serde_json::from_str(r#"{"zoom_per_scroll": 2}"#);
+    assert!(parsed.is_err());
+}
+
+#[test]
+fn test_viewer_options_merged_takes_set_fields_of_over() {
+    let base = ViewerOptions {
+        navigator: Some(true),
+        animation_time: Some(1.0),
+        ..Default::default()
+    };
+    let over = ViewerOptions {
+        animation_time: Some(0.0),
+        home_fit: Some(HomeFit::Height),
+        ..Default::default()
+    };
+    let merged = base.merged(over);
+    assert_eq!(
+        merged,
+        ViewerOptions {
+            navigator: Some(true),
+            animation_time: Some(0.0),
+            home_fit: Some(HomeFit::Height),
+            ..Default::default()
+        }
+    );
+}
+
+#[test]
+fn test_viewer_options_merged_with_every_field_set_keeps_every_field() {
+    // Over every field from either side, so that a field `merged` does not copy fails here.
+    assert_eq!(ViewerOptions::default().merged(every_option()), every_option());
+    assert_eq!(every_option().merged(ViewerOptions::default()), every_option());
+}
+
+#[test]
+fn test_viewer_options_validate_nan_is_rejected() {
+    let options = ViewerOptions { animation_time: Some(f64::NAN), ..Default::default() };
+    assert!(matches!(
+        options.validate(),
+        Err(ViewerOptionsError::InvalidNumber { option: "animation_time", .. })
+    ));
+}
+
+#[test]
+fn test_viewer_options_validate_infinity_is_rejected() {
+    let options = ViewerOptions {
+        max_zoom_pixel_ratio: Some(f64::INFINITY),
+        ..Default::default()
+    };
+    assert!(matches!(
+        options.validate(),
+        Err(ViewerOptionsError::InvalidNumber { option: "max_zoom_pixel_ratio", .. })
+    ));
+}
+
+#[test]
+fn test_viewer_options_validate_negative_is_rejected() {
+    let options = ViewerOptions { min_zoom_image_ratio: Some(-0.5), ..Default::default() };
+    assert!(matches!(
+        options.validate(),
+        Err(ViewerOptionsError::InvalidNumber { option: "min_zoom_image_ratio", .. })
+    ));
+}
+
+#[test]
+fn test_viewer_options_validate_min_above_max_is_rejected() {
+    let options = ViewerOptions {
+        min_zoom_image_ratio: Some(3.0),
+        max_zoom_pixel_ratio: Some(2.0),
+        ..Default::default()
+    };
+    assert_eq!(options.validate(), Err(ViewerOptionsError::MinAboveMax { min: 3.0, max: 2.0 }));
+}
+
+#[test]
+fn test_viewer_options_validate_every_option_is_accepted() {
+    assert_eq!(every_option().validate(), Ok(()));
 }
 
 // ── Engine seam ─────────────────────────────────────────────────────────────

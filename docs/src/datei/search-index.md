@@ -1704,7 +1704,7 @@ stale build, a busy server) it still links back.
   and `Retry-After` headers (the results page keeps its failure statuses).
 - **The popover.** A reading page with a view-scoped search places a
   native `popover` (`#scoped-search-results`) after its form, in the edition
-  header. The form is plain GET to the results page without script; with
+  header. The form's `method` and `action` name the results page; with
   Datastar (`{base}/_static/datastar.js`) its `data-on:submit`, for a
   non-blank `q`, shows the popover and runs a `@get` of
   `{base}/{shortcode}/search/popover` with the form's content type and no

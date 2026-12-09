@@ -771,7 +771,7 @@ Three things differ, all following from the grid being a grid:
   `panel`). The view route resolves `unit` to its unit below `w` and `at`
   and above `n`; a label the view does not have, or none, keeps `n`.
 
-  With script, focusing the input or typing in it (debounced) requests
+  Focusing the input or typing in it (debounced) requests
   `GET {base}/{shortcode}/{view}/units?n=…&q=…`, the carried reading state
   riding in the URL, built by the presenter as a Datastar action, and
   patches the response, the unit links, into the empty
@@ -821,7 +821,7 @@ Three things differ, all following from the grid being a grid:
   unit navigation: a checkbox for a single-option toggle, a select
   otherwise. The control submits its form on change; the form names the
   control as `focus` in a hidden input, so the answering page autofocuses
-  it. Without script, an Apply button in `<noscript>` submits the form. The form submits to the unit (`/chunk/{n}`, or the
+  it. The form submits to the unit (`/chunk/{n}`, or the
   view root with `w` on a windowed view) and keeps the rest of the reading
   state, except the toggle's own param, in hidden inputs; an unchecked
   checkbox sends no param and so resolves to `off`. The edition wrapper

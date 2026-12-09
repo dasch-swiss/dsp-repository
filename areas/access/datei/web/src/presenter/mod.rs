@@ -767,19 +767,18 @@ const PANEL_FILTER_ADDRESS: &str = "history.replaceState(history.state, '', \
      (u => (el.value ? u.searchParams.set('toc-q', el.value) : u.searchParams.delete('toc-q'), u))\
      (new URL(location.href)))";
 
-/// The fast filter's clear button with script: empties the input, keeps
+/// The fast filter's clear button: empties the input, keeps
 /// the focus in it and narrows the entries as typing does.
 const PANEL_FILTER_CLEAR: &str = "(i => (i.value = '', i.focus(), \
      i.dispatchEvent(new Event('input'))))(document.getElementById('toc-filter-q'))";
 
 /// The panel's fast filter: a GET form to this unit whose search input
-/// sets the term (`toc-q`), keeping the reading state; Enter submits. With
-/// script, typing requests the narrowed entries ([`panel_filter_results`])
-/// for the region holding them and sets the term in the page's address.
-/// One clear button sits inside the input's end, shown while it holds
-/// text: a link to this unit without the term, which with script empties
-/// the input instead. The input is described by the "no match" notice
-/// while there is one.
+/// sets the term (`toc-q`), keeping the reading state; Enter submits.
+/// Typing requests the narrowed entries ([`panel_filter_results`]) for the
+/// region holding them and sets the term in the page's address. One clear
+/// button sits inside the input's end, shown while it holds text: a link to
+/// this unit without the term, whose click empties the input instead. The
+/// input is described by the "no match" notice while there is one.
 fn panel_filter_form(root: &ProjectRoot, view: &str, state: &ReadingState, filter: &PanelFilter) -> Markup {
     let (action, position) = state.form_target(root, view);
     let inputs = state.hidden_inputs(position, Some(GROUP_FILTER_PARAM));
@@ -991,8 +990,7 @@ fn panel_drawer(root: &ProjectRoot, view: &str, page: &ViewPage, panel: Markup) 
 /// reader's choices (the column control and the toggles), and the buttons
 /// that open a popover slot. A single-unit view shows just its label; a
 /// view whose `view.unit_nav` is hidden leaves the units' group empty.
-/// Every step link stays in the view, so each carries the reading state;
-/// the forms work without script.
+/// Every step link stays in the view, so each carries the reading state.
 fn chunk_nav(root: &ProjectRoot, view: &str, page: &ViewPage) -> Markup {
     let state = &page.state;
     let n = state.n;
@@ -1054,9 +1052,9 @@ fn chunk_nav(root: &ProjectRoot, view: &str, page: &ViewPage) -> Markup {
 /// label until the reader types, is labelled by `label` for assistive
 /// technology, and keeps the reading state. It also carries the current
 /// position as `n`, which `unit` beats: a label the view does not have, or
-/// none, stays on the current unit. With script, focusing or typing in the
-/// input requests the list of units containing the text, which fills the
-/// list under it ([`unit_list`]); without, Enter submits the typed label.
+/// none, stays on the current unit. Focusing or typing in the input
+/// requests the list of units containing the text, which fills the list
+/// under it ([`unit_list`]); Enter submits the typed label.
 fn unit_filter(root: &ProjectRoot, view: &str, page: &ViewPage, label: &str) -> Markup {
     let action = root.view(view);
     let inputs = page.state.hidden_inputs(vec![("n", page.state.n.to_string())], None);

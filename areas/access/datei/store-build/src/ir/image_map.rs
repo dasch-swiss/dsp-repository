@@ -7,6 +7,7 @@ use rusqlite::{params, Connection};
 use sha2::{Digest, Sha256};
 
 use super::error::IrError;
+use super::image_resolve::{self, ImageMapReport};
 use super::image_table;
 use crate::files::{FileRole, LogicalPath, ProjectFiles};
 
@@ -18,6 +19,8 @@ pub struct LoadReport {
     pub rules: usize,
     /// Rows of every table together.
     pub table_rows: usize,
+    /// What resolving the map over every file found.
+    pub resolve: ImageMapReport,
 }
 
 /// Loads the image map at `path` and every table its sources name, through
@@ -25,7 +28,8 @@ pub struct LoadReport {
 /// transaction. A map that breaks the format, or names a table the layout
 /// does not list as an `image-table`, is refused with every problem it has
 /// ([`IrError::ImageMap`]); a sound map's tables are then refused with
-/// every problem they have. Either way nothing is written.
+/// every problem they have. Either way nothing is written. A loaded map
+/// is resolved over every file ([`image_resolve::resolve_map`]).
 pub fn load(conn: &Connection, files: &ProjectFiles, name: &str, path: &LogicalPath) -> Result<LoadReport, IrError> {
     let text = files.read_text(path)?;
     let map = parse(path.as_str(), &text, |table| match files.layout().by_path(table) {
@@ -133,11 +137,27 @@ pub fn load(conn: &Connection, files: &ProjectFiles, name: &str, path: &LogicalP
         sources: map.sources.len(),
         rules: map.rules.len(),
         table_rows,
+        resolve: image_resolve::resolve_map(conn, map_id)?,
     })
 }
 
-/// Removes the image map `name` and everything loaded with it; whether
-/// there was one.
+/// Removes the image map `name`, everything loaded with it and the images
+/// it bound; whether there was one.
 pub fn clear(conn: &Connection, name: &str) -> Result<bool, IrError> {
-    Ok(conn.execute("DELETE FROM image_map WHERE name = ?1", params![name])? > 0)
+    let mut stmt = conn.prepare(
+        "SELECT DISTINCT a.source_file_id FROM image_anchor a \
+         JOIN image i ON i.id = a.image_id JOIN image_map m ON m.id = i.map_id WHERE m.name = ?1",
+    )?;
+    let files = stmt
+        .query_map(params![name], |r| r.get(0).map(super::types::SourceFileId))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let cleared = conn.execute("DELETE FROM image_map WHERE name = ?1", params![name])? > 0;
+    if cleared {
+        // The other maps' anchors in those files close the gaps.
+        for sf in files {
+            image_resolve::number_anchors(conn, sf)?;
+        }
+        super::db::clear_built_indexes(conn)?;
+    }
+    Ok(cleared)
 }

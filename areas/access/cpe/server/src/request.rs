@@ -289,7 +289,7 @@ pub(crate) fn query_img(query: Option<&str>) -> usize {
 /// Open-on-load is the default. The record-viewer's own strip fold is a
 /// client-side `$stripOpen` signal (never a URL write,
 /// `dsp-incubator cpe/docs/adr/0007-fragment-swaps-are-transient.md`);
-/// `?strip=` is only the initial-load / zero-JS full-reload condition read here.
+/// `?strip=` is only the condition a full page load reads here.
 pub(crate) fn query_strip(query: Option<&str>) -> bool {
     query_pairs(query)
         .find(|(k, _)| *k == "strip")

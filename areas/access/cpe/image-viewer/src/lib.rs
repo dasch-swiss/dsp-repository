@@ -381,8 +381,8 @@ impl Viewer {
     }
 
     /// Light-DOM fallback shown until the viewer opens — typically a plain IIIF
-    /// thumbnail `<img>` for the no-JS and pre-upgrade paths. Progressive
-    /// enhancement. It is NOT shown again when the viewer fails to open: the
+    /// thumbnail `<img>`, which is what the first response and a client without
+    /// script (a crawler) show. It is NOT shown again when the viewer fails to open: the
     /// element hides it, shows an error message (`role="alert"`, the `error`
     /// part), marks itself `data-iv-error` and emits `viewer-error`, so that a
     /// still image is not taken for a working viewer (crate README, "Client →

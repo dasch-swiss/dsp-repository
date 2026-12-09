@@ -37,11 +37,9 @@
 //! four `<button type="submit" name="sort">` rows: As curated / Name A–Z /
 //! Name Z–A / Identifier) + a dedicated `aria-live` status span outside the
 //! `<details>`. When `cfg.list_id` is `Some`, the `<form>` carries
-//! `data-on:submit__prevent`: a submitter-initiated submit closes the panel,
-//! refocuses the summary, and fires a DataStar `@get` against the `_sort`
-//! fragment endpoint (`SORT_FRAGMENT_SEGMENT`) with the clicked row's value;
-//! a submitter-less submit falls back to `el.submit()` (a never-a-dead-
-//! control floor — see the renderer's doc comment). When `cfg.list_id` is
+//! `data-on:submit__prevent`: a submit closes the panel, refocuses the
+//! summary, and fires a DataStar `@get` against the `_sort` fragment
+//! endpoint (`SORT_FRAGMENT_SEGMENT`) with the clicked row's value. When `cfg.list_id` is
 //! `None`, no `data-on:submit__prevent` is emitted and the form is a plain
 //! GET. The `<details>` always renders without `open` (server-closed on
 //! every render).
@@ -1149,17 +1147,12 @@ fn preserved_query_dropping_sort_and_page(current_query: Option<&str>) -> String
 /// `submitter` — no implicit-submission ambiguity to guard against.
 ///
 /// When `cfg.list_id` is `Some`, the `<form>` carries
-/// `data-on:submit__prevent`: a submitter-initiated submit
-/// closes the panel, refocuses the summary (both at click time, before the
-/// fetch — the user's own dismissal act, `dsp-incubator
-/// cpe/docs/adr/0007-fragment-swaps-are-transient.md`'s disclosure-widget exception), and fires the
-/// `_sort` fragment `@get` with the clicked row's value; a submitter-less submit (unreachable on
-/// any engine running the v1 DataStar bundle, since `SubmitEvent.submitter` ships in Chrome
-/// 81/Firefox 75/Safari 15.4) falls back to `el.submit()` — a never-a-dead-control
-/// floor, NOT a working degrade: it carries no submitter, so the GET lands
-/// on the default order and the visitor's pick is lost. When
-/// `cfg.list_id` is `None`, no `data-on:submit__prevent` is emitted and the
-/// form is a plain GET.
+/// `data-on:submit__prevent`: a submit closes the panel, refocuses the
+/// summary (both at click time, before the fetch — the user's own dismissal
+/// act, `dsp-incubator cpe/docs/adr/0007-fragment-swaps-are-transient.md`'s
+/// disclosure-widget exception), and fires the `_sort` fragment `@get` with
+/// the clicked row's value (`evt.submitter.value`). When `cfg.list_id` is
+/// `None`, no `data-on:submit__prevent` is emitted and the form is a plain GET.
 ///
 /// Only the interpolated `@get` PREFIX goes through `shared-datastar`, never
 /// the composed expression — the static `querySelector('details')`-style
@@ -1218,7 +1211,7 @@ fn render_order_control(cfg: &ResourceListCfg<'_>, current_sort: Option<&str>, l
         };
         let sort_get = datastar::get(format!("{prefix}sort=")).plus_js("evt.submitter.value");
         format!(
-            "evt.submitter ? (document.getElementById('orderctl').open = false, document.getElementById('orderctl').querySelector('summary').focus({{preventScroll: true}}), {sort_get}) : el.submit()"
+            "(document.getElementById('orderctl').open = false, document.getElementById('orderctl').querySelector('summary').focus({{preventScroll: true}}), {sort_get})"
         )
     });
 
@@ -2008,7 +2001,7 @@ mod tests {
 
     /// `list_id: Some` → `data-on:submit__prevent` present, targets `/_sort?`,
     /// reads `evt.submitter.value`, closes the panel and refocuses the
-    /// summary, and carries the `el.submit()` fallback.
+    /// summary.
     #[test]
     fn order_control_data_on_submit_present_with_list_id() {
         let cfg = make_sort_cfg("/alice-in-daschland/characters", Some("lang=en"), Some("character-list"));
@@ -2034,11 +2027,6 @@ mod tests {
         assert!(
             out.contains("querySelector('summary').focus"),
             "the expression must refocus the summary at click time, got: {out}"
-        );
-        assert!(
-            out.contains("el.submit()"),
-            "the expression must carry the el.submit() never-a-dead-control \
-             fallback, got: {out}"
         );
     }
 
@@ -2198,15 +2186,13 @@ mod tests {
         );
     }
 
-    /// No `<select>`/`<noscript>` anywhere in the rendered control — the
-    /// native `<select>` is dropped entirely.
+    /// No native `<select>` anywhere in the rendered control.
     #[test]
-    fn order_control_has_no_select_or_noscript() {
+    fn order_control_has_no_select() {
         let cfg = make_sort_cfg("/alice/characters", None, Some("character-list"));
         let lang = make_lang("en");
         let out = render_order_control(&cfg, None, &lang).into_string();
         assert!(!out.contains("<select"), "must contain no <select>, got: {out}");
-        assert!(!out.contains("<noscript"), "must contain no <noscript>, got: {out}");
     }
 
     /// The `<details>` carries the keydown/outside/focusout dismissal
@@ -3106,12 +3092,6 @@ mod tests {
             "data-on:submit__prevent must read the live-picked sort value \
              via evt.submitter.value, got: {out}"
         );
-        assert!(
-            !out.contains("<noscript>") && !out.contains("sort-form__go"),
-            "the ordering control must not emit the retired <noscript>/sort-form__go \
-             markup, got: {out}"
-        );
-
         insta::assert_snapshot!(out);
     }
 

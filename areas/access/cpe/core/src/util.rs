@@ -326,8 +326,8 @@ pub fn variant_filename(file: &str, lang: &str) -> Option<String> {
 /// bar's free-text value) is the first genuinely free-text value the engine
 /// renders — it must be decoded to display correctly (the input's `value=`
 /// attribute, the query chip's text, the no-match message) since a real
-/// multi-word query arrives escaped: `+` from the zero-JS
-/// `<form method=get>` fallback's `application/x-www-form-urlencoded`
+/// multi-word query arrives escaped: `+` from the search
+/// row's `<form method=get>` submit (`application/x-www-form-urlencoded`)
 /// submission, or `%20` from the DataStar debounced-live path's
 /// `encodeURIComponent`. Mirrors `read_search_query_param`
 /// (`dsp-incubator cpe/bin/src/router.rs`) exactly (same `+`-then-percent
@@ -346,7 +346,7 @@ pub fn decode_query_value(raw: &str) -> String {
         .unwrap_or(plus_decoded)
 }
 
-/// Build the carry-over hidden `(key, value)` pairs for a zero-JS
+/// Build the carry-over hidden `(key, value)` pairs for a
 /// `<form method="get">`: every PAIR of `current_query` (split on `&` and the
 /// first `=`, pair-based not a deduped map so a repeated facet key like
 /// `role=R_01&role=R_02` round-trips both values) whose decoded key is NOT in

@@ -755,7 +755,7 @@ fn query_param_one<'q>(query: Option<&'q str>, key: &str) -> Option<&'q str> {
 /// legitimately contains a space or a reserved URL character. `q` is free
 /// text: a search term routinely contains a space (`"quantum cat"`), and
 /// BOTH of `search-bar`'s two input paths produce escaped bytes for that
-/// space — the zero-JS `<form method=get>` fallback submits
+/// space — the `<form method=get>` submit sends
 /// `application/x-www-form-urlencoded` (space → `+`), and the DataStar
 /// debounced-live path's `encodeURIComponent` escapes it as `%20` — so `q`
 /// needs BOTH percent-decoding and `+`→space handling. Call THIS everywhere
@@ -4705,7 +4705,7 @@ mod tests {
 
     #[test]
     fn zeta_multi_word_query_plus_encoded_space_matches() {
-        // The zero-JS `<form method=get>` fallback submits
+        // The search row's `<form method=get>` submit sends
         // `application/x-www-form-urlencoded`, which escapes a space as a
         // literal `+`, not `%20`. `read_search_query_param` must handle BOTH
         // conventions.
@@ -4734,7 +4734,7 @@ mod tests {
         assert_eq!(list_page.items[0].id, "thing-02");
     }
 
-    /// GET `/zeta/things?q=rab` → 200 + narrowed list content (zero-JS `?q=`
+    /// GET `/zeta/things?q=rab` → 200 + narrowed list content (full-page `?q=`
     /// narrowing end-to-end).
     #[tokio::test]
     async fn zeta_http_get_things_with_query_narrows_response_body() {
@@ -5345,7 +5345,7 @@ INSERT INTO compound_parts (parent_id, child_id, seq) VALUES ('bk1', 'p2', 1);
 
     /// Member paging on a parameterised reader is a real page load AND
     /// progressively enhanced: `?page=<id>` and the legacy `?member=N` both
-    /// land on the same member of a full page (the no-JS path), and every
+    /// land on the same member of a full page, and every
     /// active pager step / rail link ALSO carries `data-on:click__prevent`.
     #[tokio::test]
     async fn param_compound_paging_is_real_navigation() {

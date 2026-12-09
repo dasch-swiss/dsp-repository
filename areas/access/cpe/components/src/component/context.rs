@@ -83,7 +83,7 @@ pub struct RenderContext<'a> {
     /// default open/`true`). The record viewer's own strip fold is a
     /// client-side `$stripOpen` signal (never a URL write, `dsp-incubator
     /// cpe/docs/adr/0007-fragment-swaps-are-transient.md`); `?strip=` stays only the
-    /// initial-load / zero-JS full-reload condition.
+    /// condition read on a full page load.
     pub strip_open: bool,
     /// Id → thumb (raw representation-URI + stored width) map for the page's
     /// `resource-list` browse-row thumbnails,

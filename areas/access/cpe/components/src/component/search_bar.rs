@@ -49,7 +49,7 @@ pub const SEARCH_FRAGMENT_SEGMENT: &str = "_search";
 /// `ResourceListCfg`'s `with_links` factory pattern).
 pub struct SearchBarCfg<'a> {
     /// URI path of the current request (e.g. `/alice-in-daschland/characters`).
-    /// Used as the no-JS form `action` and as the prefix of the DataStar
+    /// Used as the form `action` and as the prefix of the DataStar
     /// `@get` fragment URL.
     pub action_path: &'a str,
     /// Raw query string of the current request (everything after `?`, no
@@ -71,7 +71,7 @@ pub struct SearchBarCfg<'a> {
 }
 
 /// Build the preserved query string for the search row's DataStar `@get`
-/// prefix and the no-JS carry-over hidden inputs: every param from
+/// prefix and the form's carry-over hidden inputs: every param from
 /// `current_query` EXCEPT `q`, `page`, and `datastar` (a search change always
 /// resets to page 1; `datastar` is the reserved DataStar-fetch marker key —
 /// see `validate.rs`'s `RESERVED_FACET_PROPERTIES` / `dsp-incubator cpe/bin/src/router.rs`'s
@@ -98,14 +98,10 @@ pub(crate) fn preserved_query_dropping_q_and_page(current_query: Option<&str>) -
         .join("&")
 }
 
-/// The keys a search-row (or query-chip) no-JS form must NOT carry over as
-/// hidden inputs — the same drop-set as
-/// [`preserved_query_dropping_q_and_page`], for
+/// The keys the search row's form must NOT carry over as hidden inputs —
+/// the same drop-set as [`preserved_query_dropping_q_and_page`], for
 /// [`cpe_core::util::hidden_pairs_dropping`].
-///
-/// `pub(crate)` — shared with `facet_panel::render_query_chip`'s mini no-JS
-/// form.
-pub(crate) const SEARCH_HIDDEN_DROP: &[&str] = &["q", "page", "datastar"];
+const SEARCH_HIDDEN_DROP: &[&str] = &["q", "page", "datastar"];
 
 /// Build the `_search` fragment endpoint URL prefix:
 /// `{action_path}/{SEARCH_FRAGMENT_SEGMENT}?{preserved_qs}&q=` — or, when
@@ -131,23 +127,21 @@ pub(crate) fn search_fragment_prefix(action_path: &str, preserved_qs: &str) -> S
 /// composite (input + conditional `×` clear + `→` submit).
 ///
 /// - **Carry-over hidden inputs** — every current-query PAIR except `q`/`page`/`datastar` (facets,
-///   sort, lang, appearance, …), so the no-JS `<form method=get>` round trip preserves the rest of
-///   the request. Reflected-input safety: emitted only via Maud's `name=(k)`/`value=(v)`
-///   interpolation (auto-escaped) — never hand-built.
+///   sort, lang, appearance, …), so the `<form method=get>` round trip (the `→`, or Enter)
+///   preserves the rest of the request. Reflected-input safety: emitted only via Maud's
+///   `name=(k)`/`value=(v)` interpolation (auto-escaped) — never hand-built.
 /// - **Live debounced fetch** — `data-on:input__debounce.250ms` GETs a static `@get` prefix
 ///   (`{action_path}/{SEARCH_FRAGMENT_SEGMENT}?{preserved}&q=`, passed raw; `shared-datastar`
 ///   escapes it for the DataStar string-literal context) with the TYPED value appended
 ///   `encodeURIComponent`-wrapped at the JS layer — unlike the ordering control's per-row
 ///   `<button>` submits (a closed vocabulary, safe with the path encoding alone), free text with a
 ///   space/`&`/`+`/`#` would corrupt the fragment URL without the additional URL-encoding.
-/// - **Clear `×`** — a real `type="submit" name="q" value=""` control (works with no JS); under
-///   DataStar it ALSO fires the same static prefix (no value appended = `q=` empty) via
-///   `data-on:click__prevent`, so a JS visitor gets the in-place swap too. The SAME click handler
-///   also blanks the input's own `.value` directly (`el.form.querySelector('#q')` —
-///   element-relative to the clicked button's form, and matched by the unique `id="q"` rather than
-///   the `name="q"` the input SHARES with this clear button (so a `form.q` name-lookup would
-///   ambiguously return both); `id="q"` is a boot-enforced page singleton, see
-///   `DiagnosticKind::DuplicateSingletonComponent`), since `#q` sits OUTSIDE the `_search`
+/// - **Clear `×`** — a `type="button"` that fires the same static prefix (no value appended = `q=`
+///   empty) via `data-on:click`. Not a submit button, so the `→` is the form's default button and
+///   Enter in the field submits rather than clearing. The SAME click handler also blanks the
+///   input's own `.value` directly (`el.form.querySelector('#q')` — element-relative to the clicked
+///   button's form, and matched by the unique `id="q"`; `id="q"` is a boot-enforced page singleton,
+///   see `DiagnosticKind::DuplicateSingletonComponent`), since `#q` sits OUTSIDE the `_search`
 ///   fragment's swapped region (only `#<list-id>` — and, on a faceted page, `#filters-<list-id>` —
 ///   get patched) and would otherwise keep showing the stale typed text after the results reset.
 ///   This is a click-time DOM write, not part of the morph, and writes no URL/focus (`dsp-incubator
@@ -216,17 +210,13 @@ pub fn render_search_bar(cfg: &SearchBarCfg<'_>, lang: &Lang) -> Markup {
             // (`dsp-incubator cpe/docs/adr/0007-fragment-swaps-are-transient.md`),
             // so a server `@if active` gate
             // could never make the × appear during live typing — CSS visibility
-            // does. (Empty + JS-hidden `display:none` keeps it out of the a11y
-            // tree; the no-JS submit is unaffected since a display:none submit
-            // button can't be the activating control.)
+            // does. (Empty + `display:none` keeps it out of the a11y tree.)
             button
                 .search-bar__clear
-                type="submit"
-                name="q"
-                value=""
+                type="button"
                 title=(ChromeMsg::SearchClear.text(lang))
                 aria-label=(ChromeMsg::SearchClear.text(lang))
-                data-on:click__prevent=(clear_click_expr)
+                data-on:click=(clear_click_expr)
             { "×" }
             button
                 .search-bar__go
@@ -392,6 +382,27 @@ mod tests {
         assert!(
             out.contains("/alice-in-daschland/characters/_search?q="),
             "the clear button must still fire the _search fragment fetch, got: {out}"
+        );
+    }
+
+    /// The `×` is a plain `type="button"`, so the `→` is the form's first
+    /// submit button: Enter in the field submits the search instead of
+    /// firing a click on the `×` and clearing it.
+    #[test]
+    fn clear_button_is_not_a_submit_button() {
+        let cfg = SearchBarCfg {
+            action_path: "/alice-in-daschland/characters",
+            current_query: Some("q=rab"),
+            placeholder: None,
+            standalone: false,
+        };
+        let out = render_search_bar(&cfg, &lang_en()).into_string();
+        let clear = out.find("search-bar__clear").expect("the × renders");
+        let go = out.find("search-bar__go").expect("the → renders");
+        let first_submit = out.find(r#"type="submit""#).expect("the → is a submit button");
+        assert!(
+            first_submit > clear && first_submit > go,
+            "the first submit button must be the →, not the ×, got: {out}"
         );
     }
 

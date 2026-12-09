@@ -27,7 +27,7 @@ use std::borrow::Cow;
 pub(crate) const THUMB_WIDTH: u32 = 384;
 
 /// Width (px) requested, via the IIIF Image API `size` parameter, for a
-/// viewer's zero-JS fallback image and for the compound reader's member scan.
+/// viewer's fallback (pre-upgrade) image and for the compound reader's member scan.
 ///
 /// Its CSS boxes (see the "display-size CSS box needs a paired fetch-size
 /// constant" Non-obvious constraint in `dsp-incubator cpe/CLAUDE.md`):

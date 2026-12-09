@@ -137,7 +137,7 @@ Viewer::new("page-viewer", vec![info_json_url])
     .auth(Auth::Cookie)              // credentialed IIIF (SIPI); default None
     .navigator(true)                 // overview thumbnail
     .label("Page 1 recto")
-    .fallback(html! {                // no-JS / pre-upgrade
+    .fallback(html! {                // first response / pre-upgrade
         img src=(thumb_url) alt="Page 1 recto";
     })
 ```
@@ -282,7 +282,7 @@ track pan and zoom.
 
 The host renders the overlay as ordinary light-DOM children of the element,
 typically inside the `.fallback()` beside the plain image, so the same markup is
-the no-JS rendering:
+what the first response shows before the element upgrades:
 
 ```html
 <image-viewer id="v" tile-sources="[…]">
@@ -312,8 +312,8 @@ the no-JS rendering:
   percentages; `data-iv-align="start"` (its left edge on the anchor, the
   default) or `"center"`; `data-iv-place="above"` (default, 3px above the
   anchor) or `"below"` (3px below it, for a shape at the image's top edge). Any
-  `style` positioning the host adds for its no-JS copy is neutralised in the
-  viewer.
+  `style` positioning the host adds for its pre-upgrade copy is neutralised in
+  the viewer.
 
 On every `open` (including a sequence `goToPage`) the element clones that
 structure into its shadow root: the SVG becomes one overlay over the full image

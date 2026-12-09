@@ -62,12 +62,12 @@
 //                 sibling of this static initial value.
 //
 // An `svg[data-iv-overlay]` plus `[data-iv-tag]` elements among the light-DOM
-// children are an annotation OVERLAY: drawn as-is without JS, and cloned onto
+// children are an annotation OVERLAY: drawn as-is before upgrade, and cloned onto
 // the deep-zoom canvas on every `open` (osd-wc only; crate README, "Overlay
 // layer").
 //
-// Light-DOM children (e.g. a <img> IIIF thumbnail) are the no-JS / pre-upgrade
-// FALLBACK: shown until the viewer opens. On a LOAD FAILURE they are NOT
+// Light-DOM children (e.g. a <img> IIIF thumbnail) are the first-response /
+// pre-upgrade FALLBACK: shown until the viewer opens. On a LOAD FAILURE they are NOT
 // revealed — a static image that mimics a working deep-zoom viewer would hide
 // the failure. Instead a visible error state is shown and `viewer-error` is
 // emitted. (A fallback is optional; the builder supports
@@ -544,7 +544,7 @@ class ImageViewer extends HTMLElement {
         [data-iv-focused] [data-iv-shape]:not([data-iv-em]) > [data-iv-part=halo] { stroke-width: 3.5px; }
         [data-iv-off] [data-iv-shape]:not([data-iv-em]) { display: none; }
         /* OSD positions a tag through a wrapper of its own and writes
-           display:block onto the tag on every draw, so the host's zero-JS
+           display:block onto the tag on every draw, so the host's pre-upgrade
            positioning is neutralised here and a hidden tag uses visibility. */
         [data-iv-tag] {
           position: static !important; transform: none !important; margin: 0 0 3px !important;

@@ -68,8 +68,8 @@
    while the hit area grows. */
 .pg__step { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 44px; min-height: 44px; font-family: var(--font-meta); font-size: var(--size-2); line-height: 1; padding: 0.15em 0.5em; text-decoration: none; color: var(--ink-muted); background: transparent; border: 0; cursor: pointer; transition: color var(--dur) var(--ease); }
 button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
-/* `pointer-events: none` makes a disabled boundary end truly inert for BOTH
-   the JS and zero-JS paths — the record viewer's pager keeps both arrows as
+/* `pointer-events: none` makes a disabled boundary end truly inert, before
+   and after Datastar starts — the record viewer's pager keeps both arrows as
    real `<a>` elements and toggles `aria-disabled` reactively from `$plate`
    (media.rs `render_rv_pager`), so the end must be un-clickable by CSS, not by
    swapping in an inert `<span>`. */
@@ -110,8 +110,8 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
    ========================================================================== */
 .em-strip { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
 /* `display: inline-block` is REQUIRED here and is not just a stylistic
-   choice — `.em-thumb` renders on an `<a href>` (the no-JS anchor
-   contract; a `<button>` would be
+   choice — `.em-thumb` renders on an `<a href>` (a full-page
+   link; a `<button>` would be
    `inline-block` by default in the UA stylesheet). A bare `<a>` is
    `display: inline`, and `width`/`height` are no-ops on non-replaced
    inline elements — without this line the thumb box never gets its
@@ -140,7 +140,7 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
 .em-thumb.is-failed .em-thumb__none { display: block; font-family: var(--font-meta); font-size: var(--size-1); line-height: 1.1; text-align: center; color: var(--ink-muted); }
 
 .em-col__meta { display: flex; flex-direction: column; gap: var(--space-2); }
-/* The `hidden` attribute (zero-JS static + DataStar reactive) is the
+/* The `hidden` attribute (static in the first response + DataStar reactive) is the
    per-image toggle for the record viewer's caption, bar-legal, and thumb-strip
    blocks. A class that sets an explicit `display` (flex/block)
    OVERRIDES the UA stylesheet's `[hidden] { display: none }`, silently defeating
@@ -207,8 +207,8 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
         here. The one remaining need is more room: `maximize`, a width change
         within the page, not a modal.
 
-   Zero-JS: when the stored URI IS IIIF-shaped, `<image-viewer>` mounts and
-   its zero-JS / pre-upgrade view is the crate's OWN light-DOM fallback `<img>`
+   First response: when the stored URI IS IIIF-shaped, `<image-viewer>` mounts and
+   its pre-upgrade view is the crate's OWN light-DOM fallback `<img>`
    inside the host element (`.rv image-viewer > img`; on an annotated reader
    page, the `.anno-fit` box holding that `<img>` and the overlay — see the
    ANNOTATIONS block at the end); once JS loads, the same
@@ -454,7 +454,7 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
    reactive `.is-restricted` class (keyed on a per-image flag array indexed by
    `$plate`, media.rs) — a class, never a reactive `data-restricted` write
    (that would hit DataStar's `data-*` collision). The static `data-restricted`
-   above still carries the SELECTED image's state for the zero-JS/initial paint. */
+   above still carries the SELECTED image's state for the first paint. */
 .rv-unit.is-restricted { border-color: var(--ink-faint); }
 
 /* ============================================================================
@@ -495,8 +495,7 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
 .rv image-viewer { min-height: 0; }
 /* The crate's `<image-viewer>` host is sized above, but its own light-DOM
    `.fallback()` `<img>` (rendered inside the host before the crate's
-   shadow-DOM `::slotted(img)` style takes effect, or permanently with JS
-   off) is not — the host's sizing does not cascade to a slotted child. On an
+   shadow-DOM `::slotted(img)` style takes effect) is not — the host's sizing does not cascade to a slotted child. On an
    annotated reader page the `<img>` sits inside `.anno-fit` instead, which
    takes the image's own ratio and sizes it (the ANNOTATIONS block at the end). */
 .rv image-viewer > img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -592,7 +591,7 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
 @media (forced-colors: active) { .vctl[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: 1px; } }
 .vctl[aria-disabled="true"], .vctl:disabled { color: var(--rule-strong); background: transparent; border-color: var(--rule); cursor: default; pointer-events: none; }
 /* `display` above defeats the UA `[hidden]` rule; a JS-revealed `.vctl`
-   (the annotation register's toggle) needs this to stay hidden without JS. */
+   (the annotation register's toggle) needs this to stay hidden until Datastar starts. */
 .vctl[hidden] { display: none; }
 .vgroup { display: inline-flex; border: var(--rule-weight) solid var(--rule); border-radius: var(--radius-2); }
 .vgroup .vctl { border: 0; border-left: var(--rule-weight) solid var(--rule); border-radius: 0; }
@@ -887,7 +886,7 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
 /* GROUP EMPTY -- END */
 
 /* ============================================================================
-   ANNOTATIONS — the zero-JS overlay.
+   ANNOTATIONS — the fallback overlay.
    An annotated page's viewer fallback is `div.anno-fit`: the plate plus the
    overlay markup (crate README, "Overlay layer"), sized to the image's own
    ratio `--r` and fitted on BOTH axes, so the SVG lines up with the image at

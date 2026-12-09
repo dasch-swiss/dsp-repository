@@ -458,8 +458,8 @@ fn render_numbered_entry(number: u32, annotation: &Annotation, lines: &Markup, l
             data-on:focusin=(enter)
             data-on:focusout=(leave)
         {
-            // A button with or without JS: the number stays visible; with JS
-            // it pins and zooms. Inert without JS.
+            // The number is visible from the first paint; the button pins
+            // and zooms.
             button
                 .anno__chip
                 type="button"
@@ -533,7 +533,7 @@ pub(crate) fn shape_word(shape: AnnotationShape) -> ChromeMsg {
 
 // ── Overlay ───────────────────────────────────────────────────────────────────
 
-/// The zero-JS overlay's hide-while-off binding (media.css `.anno-off`): a
+/// The fallback overlay's hide-while-off binding (media.css `.anno-off`): a
 /// class, never a reactively written `data-*` attribute.
 const OFF_CLASS_EXPR: &str = "{'anno-off': !$_annoShow}";
 
@@ -542,7 +542,7 @@ const OFF_CLASS_EXPR: &str = "{'anno-off': !$_annoShow}";
 /// `svg[data-iv-overlay]` in a `0 0 100 100` box, then one tag per shape.
 /// Shapes follow register order, so a nested smaller shape (numbered later)
 /// paints on top and wins the hit. The tags carry `left`/`top` too, which
-/// only the zero-JS copy reads. `None` when the page has no numbered entry.
+/// only the fallback copy reads. `None` when the page has no numbered entry.
 pub(crate) fn render_overlay(entries: &[AnnotationEntry]) -> Option<Markup> {
     let shapes: Vec<(u32, &Annotation)> = entries
         .iter()

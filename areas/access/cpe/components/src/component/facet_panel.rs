@@ -7,9 +7,10 @@
 //! ## Toggle links
 //!
 //! Each option renders as `<a class="facet-option__toggle" href="…"
-//! data-on:click__prevent="@get('…')">`. The `href` is the no-JS fallback: a full-page reload with
-//! the toggled query string. The `@get` URL is the DataStar fragment URL (`{path}/_facets?{qs}`),
-//! built with `shared_datastar::get`, which keeps it inside the `@get('…')` JS string.
+//! data-on:click__prevent="@get('…')">`. The `href` is the full-page URL with the toggled query
+//! string, which a new tab or a copied link opens. The `@get` URL is the DataStar fragment URL
+//! (`{path}/_facets?{qs}`), built with `shared_datastar::get`, which keeps it inside the
+//! `@get('…')` JS string.
 //!
 //! ## URL encoding
 //!
@@ -66,12 +67,8 @@
 //! narrowing itself). When `Some`, a `.filterchip--query` chip renders
 //! **before** the facet chips, and the filterbar
 //! is non-empty even when no facet is selected. Unlike the facet chips (plain
-//! `<a href>`), the query chip's no-JS fallback is a real `<form method=get>`
-//! wrapping a `type="submit" name="q" value=""` button,
-//! since a link alone cannot post an empty `q` — `.filterchip-form { display:
-//! contents; }` (record.css) makes the wrapper invisible to the `.filterbar`
-//! flex layout. Clearing it hits the *same* `_search` fragment endpoint (2-event
-//! swap: filterbar + list) the search row's own `×` uses — facet counts stay
+//! `<a href>`), the query chip is a `type="button"`. Clearing it hits the *same* `_search` fragment
+//! endpoint (2-event swap: filterbar + list) the search row's own `×` uses — facet counts stay
 //! static, so the panel is never re-rendered by this action.
 
 use cpe_core::ir::{any_facet_selected, FacetGroup, FacetOption};
@@ -215,7 +212,7 @@ pub fn render_facet_panel(groups: &[FacetGroup], cfg: &FacetPanelCfg<'_>, lang: 
     html! {
         // `.page` must appear on EVERY branch root (LAYOUT CONTRACT, grid.css).
         section.facet-panel.page id=(panel_id) aria-label=(panel_label) {
-            // Native `<details>` disclosure — zero-JS, keyboard-accessible for
+            // Native `<details>` disclosure — keyboard-accessible for
             // free, no new interaction code. Rendered ALWAYS `open`: above the
             // 860px browse breakpoint the `<summary>` is hidden by CSS and this
             // reads exactly as the flat panel it has always been. Below 860px
@@ -250,7 +247,7 @@ pub fn render_facet_panel(groups: &[FacetGroup], cfg: &FacetPanelCfg<'_>, lang: 
                             // Per-group clear — only when THIS group has ≥1 selected
                             // option. Clears only this group's params (+ page), leaving
                             // other groups' selections and unrelated params (lang,
-                            // appearance) intact. Same no-JS href + `@get` enhancement
+                            // appearance) intact. Same plain href + `@get` enhancement
                             // idiom as the option toggles below — revealed on
                             // `:hover`/`:focus-within` (record.css).
                             @if group_has_selection {
@@ -369,10 +366,10 @@ fn render_facet_option(cfg: &FacetPanelCfg<'_>, property: &str, opt: &FacetOptio
 ///   `.filterbar__clear` "Clear all" `<a>` that drops every facet param (+ `page` + `q`) via
 ///   `clear_filters_query`.
 ///
-/// Zero-JS: every facet-chip/Clear-all control here is a plain `<a href=…>`;
-/// `data-on:click__prevent` only enhances it through the shared `_facets`
-/// fragment `@get`, built with `shared_datastar::get`. The query chip is the one exception
-/// — see the module doc comment.
+/// Every facet-chip/Clear-all control here is a plain `<a href=…>`;
+/// `data-on:click__prevent` swaps it in place through the shared `_facets`
+/// fragment `@get`, built with `shared_datastar::get`. The query chip is a button
+/// instead — see the module doc comment.
 ///
 /// **No `.page` class (deliberate, unlike every other component root):** the
 /// LAYOUT CONTRACT's `.page` marker exists so `grid.css`'s `.page > *` blanket
@@ -453,18 +450,15 @@ pub fn render_active_filters(
     }
 }
 
-/// Render the query chip: `<form method=get>` (a mini no-JS form — the chip
-/// button needs `name="q" value=""`, unlike the facet chips' plain `<a
-/// href>`, which cannot post an empty value) wrapping a `button.filterchip
-/// .filterchip--query` (the query is quoted in straight ASCII `"…"`, a fixed
+/// Render the query chip: a `button.filterchip.filterchip--query`
+/// (`type="button"`; the query is quoted in straight ASCII `"…"`, a fixed
 /// typographic treatment set by CSS italics — not a per-language quote glyph
 /// like `search_no_match_text`'s DE „…"/FR «…»).
 ///
 /// Rendered **before** the facet chips (see [`render_active_filters`]).
 /// Clearing it is functionally identical to the search-bar's own `×` clear
 /// button: same preserved-query rule (drops `q`/`page`/`datastar` via
-/// [`search_bar::preserved_query_dropping_q_and_page`] /
-/// [`cpe_core::util::hidden_pairs_dropping`] + [`search_bar::SEARCH_HIDDEN_DROP`]) and the same
+/// [`search_bar::preserved_query_dropping_q_and_page`]) and the same
 /// `SEARCH_FRAGMENT_SEGMENT` fragment endpoint (a 2-event swap: filterbar +
 /// list — facet counts stay static, so this action never
 /// re-renders the facet panel). The aria-label reuses `ChromeMsg::SearchClear`
@@ -474,7 +468,6 @@ pub fn render_active_filters(
 /// **Reflected-input safety:** `q` renders via Maud's `(q)` interpolation
 /// (auto-escaped) inside `span.q` — never `PreEscaped`/`format!`.
 fn render_query_chip(cfg: &FacetPanelCfg<'_>, q: &str, lang: &Lang) -> Markup {
-    let hidden_pairs = cpe_core::util::hidden_pairs_dropping(cfg.current_query, search_bar::SEARCH_HIDDEN_DROP);
     let preserved_qs = search_bar::preserved_query_dropping_q_and_page(cfg.current_query);
     // `search_fragment_prefix` only prepends `&` before `q=` when
     // `preserved_qs` is non-empty — shared with `search_bar::render_search_bar`
@@ -484,27 +477,20 @@ fn render_query_chip(cfg: &FacetPanelCfg<'_>, q: &str, lang: &Lang) -> Markup {
     let clear_label = ChromeMsg::SearchClear.text(lang);
 
     html! {
-        form.filterchip-form method="get" action=(cfg.current_path) {
-            @for (k, v) in &hidden_pairs {
-                input type="hidden" name=(k) value=(v);
-            }
-            button
-                .filterchip
-                .filterchip--query
-                type="submit"
-                name="q"
-                value=""
-                data-on:click__prevent=({
-                    format!(
-                        "document.getElementById('q').value = ''; {}",
-                        datastar::get(frag),
-                    )
-                })
-                aria-label=(clear_label)
-            {
-                span.q { "\"" (q) "\"" }
-                span.filterchip__x aria-hidden="true" { "×" }
-            }
+        button
+            .filterchip
+            .filterchip--query
+            type="button"
+            data-on:click=({
+                format!(
+                    "document.getElementById('q').value = ''; {}",
+                    datastar::get(frag),
+                )
+            })
+            aria-label=(clear_label)
+        {
+            span.q { "\"" (q) "\"" }
+            span.filterchip__x aria-hidden="true" { "×" }
         }
     }
 }
@@ -631,7 +617,7 @@ fn facet_href(path: &str, fragment: bool, qs: Option<&str>) -> String {
     }
 }
 
-/// Build the no-JS fallback href for toggling a facet option.
+/// Build the full-page href for toggling a facet option.
 ///
 /// Returns `{current_path}?{post-toggle query}`. The toggle direction (add or
 /// remove) is computed inside `toggle_query_param` from `current_query` —
@@ -656,7 +642,7 @@ fn fragment_href(cfg: &FacetPanelCfg<'_>, property: &str, value: &str) -> String
     facet_href(cfg.current_path, true, qs)
 }
 
-/// Build the no-JS fallback href for a per-group "clear" link.
+/// Build the full-page href for a per-group "clear" link.
 ///
 /// Returns `{current_path}?{query with only `property` + `page` dropped}`.
 #[must_use]
@@ -675,7 +661,7 @@ fn group_clear_fragment_href(cfg: &FacetPanelCfg<'_>, property: &str) -> String 
 /// Build the DataStar `@get` fragment URL for the filterbar's "Clear all" link.
 ///
 /// Drops every facet param in `facet_keys` (+ `page`) — same query as the
-/// no-JS `clear_all_href`, just under `FACET_FRAGMENT_SEGMENT`.
+/// full-page `clear_all_href`, just under `FACET_FRAGMENT_SEGMENT`.
 #[must_use]
 fn clear_all_fragment_href(cfg: &FacetPanelCfg<'_>, facet_keys: &[&str]) -> String {
     let qs = clear_filters_query(cfg.current_query, facet_keys);
@@ -1491,7 +1477,7 @@ mod tests {
     }
 
     /// `query: None` (no active search) preserves the pre-step-9 empty-bar
-    /// behaviour exactly — no query chip, no `<form>` wrapper.
+    /// behaviour exactly — no query chip.
     #[test]
     fn active_filters_no_query_chip_when_query_none() {
         let groups = vec![make_group("role", "Role", vec![make_option("R_01", "Main", 12, true)])];
@@ -1499,7 +1485,7 @@ mod tests {
         let lang = make_lang("en");
         let out = render_active_filters(&groups, &cfg, &lang, None).into_string();
         assert!(
-            !out.contains("filterchip--query") && !out.contains("filterchip-form"),
+            !out.contains("filterchip--query"),
             "query: None must render no query chip at all, got: {out}"
         );
     }
@@ -1522,25 +1508,6 @@ mod tests {
         assert!(
             query_chip_pos < facet_chip_pos,
             "the query chip must render before the facet chips, got: {out}"
-        );
-    }
-
-    /// The query chip's no-JS fallback is a real `<form method=get>` (not a
-    /// plain `<a>`, unlike the facet chips) wrapping a `type="submit"
-    /// name="q" value=""` button — a link alone cannot post an empty value.
-    #[test]
-    fn active_filters_query_chip_is_a_form_with_submit_button() {
-        let groups: Vec<FacetGroup> = vec![];
-        let cfg = make_cfg("character-list", "/alice-in-daschland/characters", Some("q=rab"));
-        let lang = make_lang("en");
-        let out = render_active_filters(&groups, &cfg, &lang, Some("rab")).into_string();
-        assert!(
-            out.contains(r#"<form class="filterchip-form" method="get" action="/alice-in-daschland/characters">"#),
-            "the query chip must be wrapped in its own mini no-JS form, got: {out}"
-        );
-        assert!(
-            out.contains(r#"type="submit" name="q" value="""#),
-            "the query chip button must be a submit posting an empty q, got: {out}"
         );
     }
 

@@ -113,7 +113,7 @@ pub(crate) const COPIED_CLASS_EXPR: &str = "{'is-copied': $_dataCopied === el.id
 pub(crate) const LIVE_TEXT_EXPR: &str =
     "$_dataCopied && document.getElementById($_dataCopied)?.querySelector('.crumb-data__live-text')?.textContent || ''";
 
-/// Reveals the copy button, rendered `hidden` so no-JS has no dead control.
+/// Reveals the copy button, rendered `hidden` until Datastar starts.
 pub(crate) const REVEAL_EXPR: &str = "{hidden: false}";
 
 /// Render the crumb line's dataset row: `details#crumb-data`, closed (the

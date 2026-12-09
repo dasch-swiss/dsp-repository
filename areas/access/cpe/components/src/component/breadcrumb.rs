@@ -66,8 +66,8 @@ pub struct ShareControl<'a> {
     /// one IIIF-sequenceable linked image, i.e. the record-viewer's
     /// `$plate` pager is present) ever sets this — every other surface
     /// passes `None`, keeping a plain static `href` with no reactive
-    /// override. The static `href` field above always stays the no-JS /
-    /// initial-load value; this expression only overrides it once JS runs.
+    /// override. The static `href` field above always stays the
+    /// first response's value; this expression only overrides it once Datastar starts.
     ///
     /// **Unverified in-browser**: whether
     /// the vendored DataStar bundle accepts a `data-attr` object

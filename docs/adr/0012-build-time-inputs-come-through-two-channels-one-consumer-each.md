@@ -2,12 +2,12 @@
 
 A reading capability of the Access Area needs input that is not an RDF fact of the archive: a CPE project's
 KDL configuration, its narrative, its per-resource curation and its assets; DaTEI's TOML configuration and an
-edition's TEI, ODD, CSS, Driving files and Tables of contents. It also needs a rule for what its read model
-holds when the archive holds restricted data, and for how a change reaches it. The archive publishes on two
-channels, the projection stream that `sync` alone consumes and the Access bucket of Service Files that `media`
-alone consumes (ADR-0003). This record says how the other inputs reach a reader over those channels, what a
-presentation serves, how change arrives, and what a capability does before the archive exists. The decision,
-phrased so a violation is describable in code:
+edition's TEI, ODD, CSS, Driving files, Tables of contents, Image maps and Image tables. It also needs a rule
+for what its read model holds when the archive holds restricted data, and for how a change reaches it. The
+archive publishes on two channels, the projection stream that `sync` alone consumes and the Access bucket of
+Service Files that `media` alone consumes (ADR-0003). This record says how the other inputs reach a reader over
+those channels, what a presentation serves, how change arrives, and what a capability does before the archive
+exists. The decision, phrased so a violation is describable in code:
 
 - **A deposited file reaches a reader as bytes through a port against `media`.** A project's configuration
   (CPE's KDL, DaTEI's TOML), its curation, its narrative, its assets and an edition's files are files the
@@ -42,9 +42,15 @@ phrased so a violation is describable in code:
   URL and every other file a download, both served by `media` over Vitrinli when the request comes, so that
   the authorisation check (ADR-0013) runs then. A reader stores a file's identity and builds its URL; it never
   copies, embeds or parses an asset's bytes into its read model. DaTEI's Edition files, ODD, Project CSS,
-  Driving files and Tables of contents are build-time inputs, not assets: the Rebuild parses them into the read
-  model and the Presenter serves rendered text. The rights a rebuild stores with each row are what make that
-  consistent: a rendered text is filtered as the file it came from would be.
+  Driving files, Tables of contents, Image maps and Image tables are build-time inputs, not assets: the Rebuild
+  parses them into the read model and the Presenter serves rendered text. The rights a rebuild stores with each
+  row are what make that consistent: a rendered text is filtered as the file it came from would be.
+- **DaTEI's images are the exception: DaTEI stores each image's resolved IIIF address, for every host, DaSCH's
+  included, and authorises no image per request.** A DaTEI edition is published as a whole or not at all, and
+  in public, so there is no per-request decision about one of its images to make, and the reader's browser
+  fetches each image from its IIIF host directly. The Rebuild forms each address from the edition's Image map
+  and Image tables, both deposited build-time inputs, and DaTEI requests nothing over the network for an image
+  at build or render time. It never copies, embeds or parses an image's bytes.
 - **Change reaches a reader only through its port, never by watching the provider's directory, and the port
   announces it.** A port carries a change subscription, and the trigger lives on the provider's side. In the
   target, `sync`'s stream consumer announces a project's new sequence through the port, and `media` does the
@@ -96,6 +102,9 @@ phrased so a violation is describable in code:
   beside the port, to be removed once the port carries change. The stand-ins' Ready-token poll lives with the
   provider and makes the port announce, so it is the trigger the target keeps. A scheduled restart of `access-server`
   after the VRE bridge's nightly run is rejected for the same reason.
+- **DaTEI's images served by `media` at request time, as other assets are** — rejected for DaTEI: an edition's
+  images live on several IIIF hosts, most of them outside DaSCH, and a published edition is public as a whole,
+  so a request-time check through `media` would decide nothing and add a hop to every image request.
 - **Stand-ins fed by hand, committed to this repository** — rejected: every change to a project needs a person,
   a commit and a release, and a project that is still edited in the VRE cannot follow.
 
@@ -107,8 +116,8 @@ phrased so a violation is describable in code:
   `sync`'s `SYNC_DATA_DIR`; both name a subtree of the directory the VRE bridge writes.
 - ADR-0013 records the authorisation decision behind the presentation clause: the archive owns the policy
   data, one shared function decides, and each capability enforces in its own query layer.
-- DaTEI deviates from the clauses on rights, configuration versions, change subscription, provenance
-  and asset serving; ADR-0009 lists each deviation with its end.
+- DaTEI deviates from the clauses on rights, configuration versions, change subscription and provenance;
+  ADR-0009 lists each deviation with its end.
 
 Not yet in code: CPE's KDL configuration carries no format identifier or schema version, and no capability
 reads version N and N-1 (not scheduled).
@@ -125,13 +134,11 @@ Not yet in code: CPE reads Incunabula's `assets/` from `areas/access/cpe/project
 and serves them from memory; `media` does not serve assets at request time (not scheduled).
 Not yet in code: CPE's images are served by DSP's IIIF server (`iiif-base` in a project's KDL), not by the
 Access Area's `media` over Vitrinli (not scheduled).
-Not yet in code: the VRE bridge's file manifest points a DaTEI project's images at the VRE's IIIF server, not at
-`media` over Vitrinli (not scheduled).
 
 Enforced by: Bazel `visibility` per ADR-0001 for "a reader reaches `media` only through its bytes port", as for
 the `sync` edge: `media-store` grants only the composition root, and another capability sees only its `testonly`
 variant, from its tests (**structure**); one test per read model that rebuilds it from empty against a `Fake<Port>` for
 each of its ports (**static-analysis**; for CPE's port against `sync`,
 `areas/access/cpe/store-build/tests/it/rebuild.rs`). "No port pre-filters", "the presenter filters at request
-time", "no reader grows a trigger of its own" and "an asset is never consumed at build time" stay with
-**review**.
+time", "no reader grows a trigger of its own", "an asset is never consumed at build time" and "DaTEI requests
+nothing over the network for an image" stay with **review**.

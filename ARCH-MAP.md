@@ -1618,8 +1618,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Datei::{new, base, router, activate}`, `DateiConfig::from_env`, `Base`, `ServeState`, `Discovery`,
   `ProjectState`, `serve_router`, `route_patterns`, `Faults` (`datei-server`); (design vocabulary,
   `CONTEXT.md`) Presenter, Rebuild, Read model, Rebuild marker, Configuration, Theme, Edition file, Driving
-  file, Table of contents, Image map, Image table; `ir::image_map`, `ir::image_table` (`datei-core`: the image
-  map's format)
+  file, Table of contents, Image map, Image table, Governed range; `ir::image_map`, `ir::image_table`
+  (`datei-core`: the image map's format), `ir::image_resolve` (`datei-store-build`: binds the images and their governed ranges),
+  `ir::image_query` (`datei-store`: a unit's and a node's images)
 - **Public interface:** to `access-server` only, `datei-server`'s `DateiConfig`, `Datei` and `Base`: its router
   (nested at `Datei::base()`; every path under the base is DaTEI's, a project not ready answers 503 with
   `Retry-After`, an unknown one 404 `no-store`, a Hidden one `X-Robots-Tag` on every answer under its
@@ -1663,7 +1664,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - It filters on no rights until `media`'s port serves the rights the VRE bridge records (ADR-0009's
     deviation; **review**).
   - Image data lives in the image-map tables, written and dropped only in `datei-store-build` (`ir::image_map`'s
-    `load` and `clear`, and the configuration apply's wipe), never on `nodes` or `attributes`; DaTEI stores
+    `load` and `clear`, and the configuration apply's wipe), and in the derived `image` and `image_anchor`,
+    written only by `ir::image_resolve`, never on `nodes` or `attributes`; DaTEI stores
     resolved IIIF addresses, serves no image and requests nothing over the network for one at build or render
     time (ADR-0012; **review**).
   - DaTEI's router compresses nothing and sets no baseline headers: `access-server` does both (**review**;

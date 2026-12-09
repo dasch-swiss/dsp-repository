@@ -44,6 +44,10 @@ _Avoid_: facsimile file, image config, manifest (a IIIF manifest, or `media`'s *
 A CSV file (`key,value[,label]`, RFC 4180, no blank line) that an Image map's source names: each row is one image of the key, so a key may have several. Exports from other systems are converted into one by a project's script; DaTEI reads no other format.
 _Avoid_: lookup, export.
 
+**Governed range**:
+The part of its file an image's anchor gives its images to, derived from the Read model's nodes: for a milestone such as `<pb>`, up to just before the next element of its name in its stream (the content of a stream container such as `<note>`, or the file's main text); for any other anchor, its subtree. Independent of a view's units: a unit shows the images of the main-text ranges it overlaps, a node those of the ranges containing it. `docs/src/datei/images.md`.
+_Avoid_: page range, facsimile range.
+
 **Editorial page** (planned):
 A page of the edition's own prose, an introduction or an about page, declared through a Table of contents.
 _Avoid_: narrative (CPE's Markdown), landing page (ADR-0005's term; no persistent identifier resolves to DaTEI yet).

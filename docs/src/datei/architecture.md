@@ -265,7 +265,7 @@ gives the theme's JSON schema.
 | `chunk_orders`, `chunk_labels`, `materialise`, `chunk_label_persist`, `repopulate_layer_b` | [`chunks-two-layer.md`](chunks-two-layer.md) |
 | split routing, milestone stamping and carry-in, value variants | [`milestones.md`](milestones.md) |
 | `ir::toc`, `toc_read`, the landing page and the panel | [`toc.md`](toc.md) |
-| `ir::image_map`, `ir::image_table` | [`images.md`](images.md) |
+| `ir::image_map`, `ir::image_table`, `ir::image_resolve`, `ir::image_query` | [`images.md`](images.md) |
 | `ir::search_strings`, `ir::search_index`, `ir::search_query`, result sets, dimensions, the search service and pages | [`search-index.md`](search-index.md) |
 | `ir::registers`, step C of `ir::resolve`, entity links | [`registers.md`](registers.md) |
 | `ir::indexes`, `registers::occurrences_of`, `serve::index` | [`indexes.md`](indexes.md) |

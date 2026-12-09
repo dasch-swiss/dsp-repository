@@ -25,6 +25,10 @@ the last occurrence before where the rendered text starts, in its file.
 A `file_driven` view paints declared windows instead, so milestone
 handling does not apply to it. See [`display-units.md`](display-units.md).
 
+Images an image map binds to milestones are not this mechanism: each
+anchor governs a range of its own, independent of chunking and of
+propagation. See [Governed ranges](images.md#governed-ranges).
+
 ## Invariant: milestones never carry `data-ms-*`
 
 One rule, invariant across every code path (render, configuration, the

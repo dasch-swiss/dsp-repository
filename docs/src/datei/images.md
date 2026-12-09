@@ -128,7 +128,7 @@ they are empty; every other element defaults to `element`.
 A **stream container** holds a stream of text of its own: a milestone
 inside a `<note>` belongs to the note, not to the main text around it.
 `streams` names the containers; an empty list makes the whole file one
-stream.
+stream. The exact ranges are under [Governed ranges](#governed-ranges).
 
 ### Companions and fallbacks
 
@@ -172,3 +172,95 @@ A loaded map's rows are in `image_map`, `image_map_source`,
 `image_map_rule` and `image_map_table_row`; loading a map again replaces
 them. Applying a configuration removes every image map, like a TOC, and
 reports each as `DroppedArtefact::ImageMap`, to be loaded again.
+
+## Resolving
+
+The images a map yields are derived state: `ir::image_resolve` binds them
+to their anchors from the loaded nodes and the map's rows, into the
+tables `image` and `image_anchor`, and writes nothing to the nodes or
+their attributes. It runs over every file when a map is loaded and when
+derived state is rebuilt, and over one file when that file is loaded,
+for every loaded map; without a map, loading a file resolves nothing.
+Every write clears the search index, the fields and the prepared
+navigation, which read these rows; the prepared navigation's fingerprint
+also has an `images` part. Loading a file again, or deleting it, removes
+the images only that file's anchors bound; an image another file binds
+stays. Image ids are assigned in the order below; a later resolve may
+renumber an image, so an id is no address.
+
+For each rule and file, the anchors are the elements of the selector's
+name, in any letter case, that the selector matches. A rule forms an
+anchor's key from its parts; the `xml_id` part reads the `xml:id` as
+the TEI gives it, even where a duplicate is stored with a suffix. A
+source without a table yields one image per key; a source with a table
+yields one per row of the key. An image is one address of one source of
+one map, so two anchors with the same key bind the same image.
+
+An anchor's images come in rule order, then table-row order. An image's
+label is its table row's, else its rule's. Each anchor is numbered by its
+place among its file's anchors of its role, in the order the images are
+read (below), every stream and map included: the number an unlabelled
+image is named by, `Image n`, wherever it is shown. Removing a map
+numbers the other maps' anchors again. The number is per file, so a unit
+over several files can show two unlabelled images of one number.
+
+### Governed ranges
+
+Each anchor governs a closed range `[from, to]` of positions in its own
+file, independent of how a view chunks the file:
+
+- An `element`-scoped anchor governs its subtree.
+- A `milestone`-scoped anchor governs from itself up to just before the
+  next element of the same name **in the same stream**, whether or not
+  that element anchors an image. Without one, it governs to the end of
+  its stream: the end of its stream container, or of the file for the
+  main stream. A range never crosses the end of its file.
+
+An anchor's **stream** is the innermost enclosing element its rule names
+as a stream container, or the file's main stream when none encloses it.
+So a `<pb>` inside a `<note>` neither ends the main text's page nor is
+ended by it, and a `<pb>` in the `teiHeader` stays in the header.
+
+### Reading the images
+
+`ir::image_query` reads the bound images through `image_anchor`'s own
+range index, never through the nodes:
+
+- `unit_ranges` gives the ranges a unit covers: a chunk's range (with
+  the content before the first boundary when the first chunk absorbs
+  it), each bound file whole for a view with no chunking, and for a
+  driven window the subtree of each cell node, merged per file, in the
+  files' order in the view. It reaches the unit at its display position
+  through the view's order index.
+- `images_in_range` gives the images whose range **overlaps** one of
+  them: of anchors in the main stream only, each image once. A unit
+  therefore shows the page it begins on even when it holds no `<pb>`,
+  and every page it crosses; an anchor in a note stream does not join a
+  unit's images.
+- `images_for_nodes` gives, for each of a set of nodes, the images whose
+  range **contains** it, of anchors in any stream: a node inside a note
+  gets the main text's page and the note's own, an enclosing range
+  first. It reads each file's anchors once, over the span of that file's
+  nodes.
+
+Both order the images by their ranges' order (for a unit, the files'
+order in the view), the anchors' document order, the map's name, then
+rule and table-row order.
+
+### The report
+
+A map's load reports what the resolve found, without failing:
+
+| Category | |
+|---|---|
+| rules that matched nothing | rules whose selector matches no element of any file |
+| anchors whose key has no table row | the anchor and its key |
+| table rows nobody used | the table, line, key and value |
+| empty keys | anchors where a part read no value, or the key is empty |
+| regexes that did not match | the anchor and the value |
+| keys of only dots | the anchor and its key, which binds no image |
+
+Each category lists its first 20 entries, in file and document order,
+and counts them all (`ImageMapReport`, in the map's `LoadReport` and so in
+the Rebuild's report). A rule naming a source its map does not have is
+no entry: the map is refused when it is loaded.

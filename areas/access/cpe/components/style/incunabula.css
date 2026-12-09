@@ -31,7 +31,7 @@
 .editorial.page + .tl.page { padding-top: var(--space-6); }
 .editorial + .tl > * { margin-top: 0; }
 
-/* Both variants are always in the markup (zero JS); exactly one
+/* Both variants are always in the markup (no script involved); exactly one
    is visible at a time via `display`, never the `hidden` attribute (defeated
    by any explicit `display` on the same element — see
    dsp-incubator cpe/CLAUDE.md). Lanes are

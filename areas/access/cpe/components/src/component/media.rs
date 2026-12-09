@@ -20,8 +20,8 @@
 //! (`style/media.css`)
 //! — `.rv*`, `.em-*` strip/caption leftovers, `.pg*`. Interactive chrome is
 //! DataStar signal state (no URL write per `dsp-incubator
-//! cpe/docs/adr/0007-fragment-swaps-are-transient.md`); zero-JS falls back to real `?img=` /
-//! `?strip=` navigation.
+//! cpe/docs/adr/0007-fragment-swaps-are-transient.md`); the hrefs stay real `?img=` /
+//! `?strip=` URLs, for a new tab, a copied link and the first response.
 
 use cpe_core::iiif::{iiif_plate_url, iiif_strip_thumb_url};
 use cpe_core::ir::{PropertyValue, RepresentationKind, Resource};
@@ -53,7 +53,7 @@ use crate::component::pager::override_query_param;
 /// (see the `.rv` element's inline note). The WIDER chip (`data-expand`)
 /// must use the same class-toggle idiom, not a reactive `data-expand`
 /// attribute. There is no whole-column fallback component — the
-/// zero-JS/pre-upgrade path is the crate's own `.fallback()` markup (a plain
+/// pre-upgrade view is the crate's own `.fallback()` markup (a plain
 /// `<img>`) rendered per-image inside the canvas.
 pub fn render_media_viewer(
     items: &[Resource],
@@ -115,7 +115,7 @@ pub fn render_media_viewer(
             // Pager + caption + strip live in `.rv-col`, OUTSIDE the frame
             // (the pager outside the frame; the strip in the viewer column).
             // All three page via the `$plate` signal + `goToPage()` (JS) or a
-            // real `?img=N` full reload (zero-JS) — NEVER a URL write and
+            // real `?img=N` href (new tab, copied link) — NEVER a URL write and
             // NEVER the `_plate` `@get` fragment endpoint (the record viewer's
             // model is pre-render + toggle).
             @if can_sequence { (render_rv_pager(sel0, n, &viewer_id, host_path, host_query, lang)) }
@@ -189,8 +189,8 @@ pub(crate) fn render_viewer_unit(
     // image is IIIF-viewable, so `goToPage(n)`'s page index stays aligned 1:1
     // with the pre-rendered per-image blocks and the `?img=` selection. A set
     // with any non-IIIF image (no current Alice host — the demo is all IIIF)
-    // degrades to the single selected image with no paging; the zero-JS `?img=`
-    // reload still selects any image server-side. `n == 1` is the trivial
+    // degrades to the single selected image with no paging; a full-page `?img=`
+    // load still selects any image server-side. `n == 1` is the trivial
     // single-source case (no pager/strip either).
     let sources: Vec<String> = items.iter().filter_map(iiif_source_for).collect();
     let can_sequence = n > 1 && sources.len() == n;
@@ -198,7 +198,7 @@ pub(crate) fn render_viewer_unit(
     let selected = &items[sel0];
     // `data-restricted` is a STATIC data-* CSS hook (DataStar skips unknown
     // static `data-*`); it carries the SELECTED image's restriction for the
-    // initial-load / zero-JS reload paint. In sequence mode the border tint
+    // first paint. In sequence mode the border tint
     // also tracks JS paging via a reactive `.is-restricted` CLASS keyed on a
     // per-image flag array indexed by `$plate` (a class, never a reactive
     // `data-restricted` write — that would hit the `data-*` collision).
@@ -237,10 +237,10 @@ pub(crate) fn render_viewer_unit(
 
     // The `plate` signal defaults to `sel0` so the reactive `$plate != i`
     // bindings agree with the server-emitted static `hidden` (rendered on every
-    // block where `i != sel0`) — no flash-of-wrong-block on hydration.
+    // block where `i != sel0`) — no flash-of-wrong-block when Datastar starts.
     // `stripOpen` defaults to the server's `?strip=` state for the same reason
-    // (the thumb strip's fold is transient client-side state; `?strip=` is the
-    // zero-JS full-reload fallback only, never written back — `dsp-incubator
+    // (the thumb strip's fold is transient client-side state; `?strip=` is read
+    // on a full page load only, never written back — `dsp-incubator
     // cpe/docs/adr/0007-fragment-swaps-are-transient.md`).
     let strip_open_js = if strip_open { "true" } else { "false" };
     let signals = format!(
@@ -277,9 +277,9 @@ pub(crate) fn render_viewer_unit(
             // `aria-*` bindings are fine — `aria-*` is not `data-*`. Only
             // reactively-WRITTEN `data-*` attributes collide; a STATIC
             // `data-*` CSS hook like `data-restricted` is an unknown plugin
-            // DataStar simply skips.) There is no zero-JS drawer state:
-            // drawers are transient client-side enhancement,
-            // so closed-by-default with no JS is correct.
+            // DataStar simply skips.) There is no server-side drawer state:
+            // drawers are transient client-side state,
+            // so they render closed.
             // `expand` (WIDER) is declared here alongside `rail`
             // and the adjust values so all viewer signals live in one
             // block. It is read by an ANCESTOR — `article.record--viewer`
@@ -326,12 +326,12 @@ pub(crate) fn render_viewer_unit(
 /// The per-image show/hide wiring as a reactive `data-attr`
 /// expression: block `i` is visible iff it is the selected `$plate`. The
 /// caller pairs this with a STATIC maud `hidden[i != sel0]` boolean attribute
-/// (the zero-JS path — with no JS only the server-selected block shows, so the
-/// N legal records are never simultaneously visible). Object form
+/// (the first paint — before Datastar starts only the server-selected block
+/// shows, so the N legal records are never simultaneously visible). Object form
 /// ONLY — NEVER the `data-attr-hidden` hyphen suffix (the vendored bundle
 /// splits plugin from arg on a COLON and silently ignores hyphen args), and
-/// NEVER `data-show` (JS-only `display` toggle — leaves all N visible with JS
-/// off). `hidden` is a plain HTML attribute, not `data-*`, so writing it
+/// NEVER `data-show` (a script-set `display` — leaves all N visible until
+/// Datastar starts). `hidden` is a plain HTML attribute, not `data-*`, so writing it
 /// reactively does not hit the `data-*` MutationObserver collision.
 fn plate_hidden_attr(i: usize) -> String {
     format!("{{'hidden': $plate != {i}}}")
@@ -595,7 +595,7 @@ const THUMB_INIT_EXPR: &str = "el.complete && !el.naturalWidth && el.closest('.e
 /// one is announced unreliably, while a change of its text is. Its spans are
 /// written only while `$viewerError`. The wrapper (icon and Try again) carries
 /// a static `hidden` plus a reactive `data-attr`, never `data-show`, so nothing
-/// shows before hydration or without script.
+/// shows before Datastar starts.
 fn render_stage_message(lang: &Lang) -> Markup {
     let message = escape_js_string_literal(ChromeMsg::RvViewerErrorLabel.text(lang));
     let retry = ChromeMsg::RvViewerRetry.text(lang);
@@ -722,7 +722,7 @@ fn render_viewer_canvas(
     // immediately (~60ms cold), and OSD reuses the SAME sized-derivative URL so
     // its own fetch hits cache. (Contrast the row/strip thumbnails, which stay
     // lazy — they are genuinely below-the-fold secondary content.) In sequence
-    // mode this fallback is the SELECTED image's plate only — one pre-hydration
+    // mode this fallback is the SELECTED image's plate only — one pre-upgrade
     // preview, matching `?img=`/`.page(sel0+1)`.
     let fallback_img = html! {
         img src=(plate_src) alt=(alt) decoding="async" loading="eager" fetchpriority="high";
@@ -762,7 +762,7 @@ fn render_viewer_canvas(
     // Single selected image (n == 1, or a set that isn't uniformly IIIF).
     match cpe_core::iiif::iiif_info_json_url(&repr_sel.uri) {
         Some(info_json) => {
-            // The fit box takes the image's own ratio, so the zero-JS overlay
+            // The fit box takes the image's own ratio, so the fallback overlay
             // lines up with the image rather than the canvas; without both
             // dimensions there is no ratio, and so no overlay.
             let fallback = match (overlay, fit_dims(repr_sel)) {
@@ -1190,7 +1190,7 @@ fn render_legal_block(image: &Resource, lang: &Lang) -> Markup {
 ///
 /// In sequence mode every image's legal block is pre-rendered and toggled by
 /// `$plate` (static `hidden` + reactive `data-attr`, so the N legal
-/// records are never simultaneously visible with JS off); otherwise
+/// records are never simultaneously visible before Datastar starts); otherwise
 /// only the selected image's block. `min-height: var(--bar-h)` (shared with
 /// the bar) is only a FLOOR — the banner's content varies per image (an
 /// ACCESS line when restricted, a licence run that wraps differently per
@@ -1383,8 +1383,8 @@ fn render_viewer_bar(viewer_id: &str, has_viewer: bool, has_details: bool, lang:
 //
 // The record viewer pages a SINGLE multi-source `<image-viewer>` client-side:
 // the `.pg` pager and the thumb strip set the `$plate` signal and call
-// `goToPage(n)` on the element, while a real `?img=N` href is the zero-JS
-// full-reload fallback. This is the pre-render+toggle model — NEVER the
+// `goToPage(n)` on the element, while a real `?img=N` href is the
+// full-page URL a new tab or a copied link opens. This is the pre-render+toggle model — NEVER the
 // plate's `_plate` `@get` fragment swap (which would re-init the viewer and
 // lose zoom/adjust state), and NEVER a URL write / `pushState` (`dsp-incubator
 // cpe/docs/adr/0007-fragment-swaps-are-transient.md`).
@@ -1413,10 +1413,10 @@ fn rv_page_click(target1: usize, viewer_id: &str) -> String {
 ///
 /// Both ends are always an `<a>` (never swapped for an inert `<span>`), so the
 /// reactive `data-attr` can re-enable them as `$plate` moves off a boundary; the
-/// server-rendered static `aria-disabled` carries the zero-JS/initial end-state.
+/// server-rendered static `aria-disabled` carries the first paint's end-state.
 /// `.pg__step[aria-disabled="true"]` is `pointer-events:none` in CSS, so a
-/// disabled end is inert for BOTH the JS and zero-JS paths. The `href` stays a
-/// real `?img=N` full-reload link (zero-JS), suppressed by `__prevent` under JS.
+/// disabled end is inert, before and after Datastar starts. The `href` stays a
+/// real `?img=N` full-page link, suppressed by `__prevent` on a click.
 /// Only called when `n > 1`.
 fn render_rv_pager(
     sel0: usize,
@@ -1434,7 +1434,7 @@ fn render_rv_pager(
     let nav_aria = ChromeMsg::PlatePagerNavLabel.text(lang);
     let count_text = format!("{} / {}", sel0 + 1, n);
     let last = n - 1; // last 0-based index
-                      // Zero-JS full-reload targets (1-based, clamped): the neighbour image, or
+                      // Full-page targets (1-based, clamped): the neighbour image, or
                       // self at a boundary (the end is `aria-disabled` + `pointer-events:none`
                       // anyway, so a boundary href is never actually followed).
     let prev_href = build_plate_href(host_path, host_query, if sel0 > 0 { sel0 } else { 1 });
@@ -1461,7 +1461,7 @@ fn render_rv_pager(
             { "←" }
             // `.pg__count` reflects the LIVE plate (`$plate + 1 / n`) so the
             // readout tracks JS paging, with the server-rendered `sel0+1 / n`
-            // as the zero-JS/pre-hydration value.
+            // as the first paint's value.
             span
                 .pg__count
                 aria-live="polite"
@@ -1485,7 +1485,7 @@ fn render_rv_pager(
 /// server's `?strip=`): the `ul.em-strip` is ALWAYS rendered (so the JS toggle
 /// needs no re-render) and shown/hidden by `$stripOpen` — static `hidden` when
 /// the server state is closed, reactive `data-attr` for the JS path. The toggle
-/// is a real `?strip=` link (zero-JS full reload) with `__prevent` + a
+/// is a real `?strip=` link (a full-page URL) with `__prevent` + a
 /// `$stripOpen` flip for JS. Only called when `n > 1`.
 fn render_rv_strip(
     items: &[Resource],
@@ -1499,7 +1499,7 @@ fn render_rv_strip(
     let n = items.len();
     let collapse_label = ChromeMsg::PlateStripCollapseLabel.text(lang).to_owned();
     let expand_label = format!("{} ({n})", ChromeMsg::PlateStripExpandLabel.text(lang));
-    // The toggle's zero-JS href flips to the OPPOSITE server state; the visible
+    // The toggle's href flips to the OPPOSITE server state; the visible
     // label + `aria-expanded` reflect the CURRENT state, reactively bound so the
     // JS path (which never reloads) stays in sync with `$stripOpen`.
     let toggle_target = if open { "0" } else { "1" };
@@ -1551,7 +1551,7 @@ fn render_rv_strip(
     }
 }
 
-/// Render one `.em-thumb` in the record-viewer strip: a zero-JS `<a>` to the
+/// Render one `.em-thumb` in the record-viewer strip: a plain `<a>` to the
 /// target image, enhanced with the `$plate`/`goToPage` action. `k` is the
 /// thumb's 0-based position; `sel0` the server-selected index. `aria-current`
 /// (the selected-thumb highlight, `media.css` `.em-thumb[aria-current="true"]`)
@@ -1672,7 +1672,7 @@ pub(crate) fn image_dimensions(repr: &cpe_core::ir::Representation) -> Option<St
     }
 }
 
-/// Build the no-JS full-page-reload href for a plate navigation to the
+/// Build the full-page href for a plate navigation to the
 /// 1-based `target` image, preserving every other query param.
 fn build_plate_href(host_path: &str, host_query: Option<&str>, target: usize) -> String {
     let qs = override_query_param(host_query, "img", &target.to_string());
@@ -2473,10 +2473,10 @@ mod tests {
             !out.contains("pushState") && !out.contains("replaceState"),
             "must not write the URL/history, got: {out}"
         );
-        // The zero-JS fallback is still a real `?img=N` full-reload href.
+        // The step is still a real `?img=N` full-page href.
         assert!(
             out.contains("?img=2#record-figure"),
-            "the pager must carry a real ?img= zero-JS href, got: {out}"
+            "the pager must carry a real ?img= href, got: {out}"
         );
     }
 
@@ -2498,8 +2498,8 @@ mod tests {
             !out.contains("data-attr-hidden") && !out.contains("data-show"),
             "must use object-form data-attr, not the ignored hyphen/`data-show` forms, got: {out}"
         );
-        // Zero-JS: the NON-selected blocks carry a static `hidden`; the selected
-        // one (sel0 = 1) does not — so with JS off only image 2 shows.
+        // First paint: the NON-selected blocks carry a static `hidden`; the
+        // selected one (sel0 = 1) does not — so before Datastar starts only image 2 shows.
         assert!(
             out.contains("plate 1 of 3") && out.contains("plate 2 of 3") && out.contains("plate 3 of 3"),
             "each image's Details must carry its `plate i of n` identifier, got: {out}"
@@ -2531,8 +2531,8 @@ mod tests {
     fn render_media_viewer_strip_toggle_is_client_side_stripopen_signal() {
         let items = three_iiif_images();
         let out = render_media_viewer(&items, "Alice", 1, "/p/CH_001", None, false, &lang()).into_string();
-        // The strip fold is a client-side `$stripOpen` toggle (zero-JS `?strip=`
-        // href fallback), never a `_plate`/`@get` reload.
+        // The strip fold is a client-side `$stripOpen` toggle (with a plain `?strip=`
+        // href), never a `_plate`/`@get` reload.
         assert!(
             out.contains("$stripOpen = !$stripOpen"),
             "the strip toggle must flip the $stripOpen signal, got: {out}"

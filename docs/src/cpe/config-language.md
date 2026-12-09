@@ -2396,7 +2396,7 @@ compound-viewer source="$id" layout="pages" index="none" media="image" picker="s
 - The picker's strings are engine chrome (`ChromeMsg::Picker*`).
 
 **Retired: `jump-to-member` and `jump-placeholder`** (book-page redesign,
-2026-09-30). The page picker replaced the zero-JS jump form. Both
+2026-09-30). The page picker replaced the jump form. Both
 attributes are gone from the IR; a config that still sets them is not an
 error (CPE has no unknown-attribute check) — they are simply ignored.
 

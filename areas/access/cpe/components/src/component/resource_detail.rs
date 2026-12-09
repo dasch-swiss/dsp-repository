@@ -415,7 +415,7 @@ pub fn render_resource_detail(resource: &Resource, cfg: ResourceDetailCfg<'_>, l
     // media column, no config attribute — every resource-detail with
     // media renders `record--viewer` (the deep-zoom viewer) unconditionally.
     // The viewer's own per-image `.fallback` markup (component::media) is the
-    // sole zero-JS/pre-upgrade path.
+    // sole pre-upgrade view.
     // A pages reader forbids `media=` on the same record
     // (`MultipleImageViewers`), so `record--reader` never meets
     // `record--viewer`.

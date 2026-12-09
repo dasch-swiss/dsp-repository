@@ -303,7 +303,7 @@ html[data-align="justify"] .record__intro .prose > p {
    rather than the 12-col grid. Only the nav row and its controls carry the
    `.compound-*` class names. */
 .compound-viewer.page { display: block; }
-/* NOTE: `#compound-viewer`'s real no-JS focus path is documented in
+/* NOTE: `#compound-viewer`'s focus path is documented in
    compound_viewer.rs; its (suppressed) focus ring is set further down. The
    nav markup is the shared `.pg`
    primitive (styled in media.css), used by both the plate and the
@@ -648,11 +648,6 @@ html[data-align="justify"] .record__intro .prose > p {
 .filterchip:hover .filterchip__x { opacity: 1; }
 .filterchip--query { padding-left: 0.55em; }
 .filterchip--query .q { font-family: var(--font-text); font-style: italic; font-size: 1.15em; letter-spacing: 0; }
-/* The query chip's no-JS fallback is a real <form><button> (needs name="q"
-   value=""), unlike the facet chips' plain <a>. `display: contents` makes the
-   wrapper invisible to `.filterbar`'s flex layout, so the button lays out as
-   if it were a direct flex child. */
-.filterchip-form { display: contents; }
 .filterbar__clear { font-family: var(--font-meta); font-size: var(--size-1); color: var(--ink-faint); text-decoration: underline; text-underline-offset: 0.15em; cursor: pointer; background: transparent; border: 0; }
 .filterbar__clear:hover { color: var(--accent-strong); }
 .facet-group__titlerow { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-3); }
@@ -677,7 +672,7 @@ html[data-align="justify"] .record__intro .prose > p {
    fragment (see `links.rs`'s `member_href_for` and
    `compound_viewer.rs`'s `build_compound_href`), so there is no anchor-landing
    scroll left to correct for. The element still receives focus — via the
-   no-JS `tabindex="-1"` container landing after ordinary same-document
+   `tabindex="-1"` container landing after ordinary same-document
    navigation, and via the fragment-swap's programmatic focus-restore call
    (`preventScroll: true`, so that path never scrolls either) — but neither
    path is a browser anchor jump. The register's `#annotations` and
@@ -1049,7 +1044,7 @@ a.cv-anno-count, .cv-aside__more > summary, .filterbar__clear, .facet-group__cle
    over the stage, anchored to the pager row (`.pg--reader` is its
    positioned ancestor), at most 85% of the stage frame, and scrolls on its
    own. Its jump-mark band is sticky at the panel's top;
-   `scroll-padding-top` keeps a zero-JS fragment jump's heading below it (the
+   `scroll-padding-top` keeps a plain fragment jump's heading below it (the
    delegated handler measures the band instead). Every scroll is instant.
    The panel floats over the viewer: it overhangs the
    row by `--space-4` on each side and stops `--space-2` above it. The
@@ -1152,8 +1147,8 @@ a.cv-anno-count, .cv-aside__more > summary, .filterbar__clear, .facet-group__cle
    same focus the viewer draws) and pinned (`aria-pressed`) read alike. */
 .anno__entry.is-em { background: var(--hover-fill); }
 .anno__chip[aria-pressed="true"], .anno__entry.is-em .anno__chip { color: var(--surface); background: var(--ink); border-color: var(--ink); }
-/* A partner link's landing (`#annotation-<id>`) pins its entry with
-   no JS, as an emphasis does. */
+/* A partner link's landing (`#annotation-<id>`) pins its entry by
+   CSS alone, as an emphasis does. */
 .anno__entry:target { background: var(--hover-fill); box-shadow: inset 2px 0 0 var(--ink); }
 .anno__entry:target .anno__chip { color: var(--surface); background: var(--ink); border-color: var(--ink); }
 @media (forced-colors: active) { .anno__entry:target { outline: 2px solid Highlight; outline-offset: -2px; } }

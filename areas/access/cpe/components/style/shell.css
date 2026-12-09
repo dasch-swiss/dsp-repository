@@ -974,7 +974,7 @@ p { margin: 0 0 var(--space-5); text-wrap: pretty; }
   display: flex;
   border-left: 1px solid var(--rule);
 }
-/* Without JS the button stays hidden; its cell goes with it. */
+/* Until Datastar reveals the button its cell stays hidden with it. */
 .crumb-data__copy-wrap:has(> .crumb-data__copy[hidden]) { display: none; }
 .crumb-data__copy {
   display: grid;

@@ -88,7 +88,7 @@
 .record__head { grid-column: 1 / -1; }
 /* The record viewer (`.rv-col`, media.css) owns its own layout, and nothing emits a
    `record__figure` class (only the `#record-figure` anchor id
-   exists, for the no-JS focus contract). */
+   exists, as the plate links' fragment target). */
 .record__body:not(.record__body--noimg) { display: block; }
 /* `.pgroup` (host-rights, Apparat, incoming-links — every `.pgroup` section
    inside `.record__body` is a SIBLING of `div.props`, never a descendant;
@@ -182,8 +182,8 @@
 /* Active look = the field has text. Driven reactively off the input's content
    (`:has(:not(:placeholder-shown))`) so it also applies during live JS typing,
    when the row is NOT re-rendered (`dsp-incubator cpe/docs/adr/0007-fragment-swaps-are-transient.md`) and so the server `data-active`
-   attribute never updates. `[data-active="true"]` is kept as the no-JS/server
-   branch. Relies on a placeholder being present (all Alice search-bars have one). */
+   attribute never updates. `[data-active="true"]` is kept as the server-rendered
+   state of the first response. Relies on a placeholder being present (all Alice search-bars have one). */
 .search-bar[data-active="true"],
 .search-bar:has(.search-bar__input:not(:placeholder-shown)) { border-bottom-width: 2px; border-bottom-color: var(--ink); padding-bottom: calc(0.3em - 1px); }
 .search-bar__input { flex: 1; min-width: 0; appearance: none; background: transparent; border: 0; outline: 0; padding: 0; font-family: var(--font-text); font-size: var(--size-4); line-height: var(--leading-snug); color: var(--ink); }
@@ -389,7 +389,7 @@ a.pager__num:hover { color: var(--accent-strong); }
 /* ---- the view toggle ------------------------------------------------------
    Sits in .surf-head beside the sort control, in the mono meta face, showing
    the current mode with the system's established ink-fill current-choice
-   idiom. Real <a> links carrying ?view= — so it works zero-JS; aria-current
+   idiom. Real <a> links carrying ?view= (full-page URLs); aria-current
    announces the state. No icon: the two words are the mark. */
 .viewtoggle { display: inline-flex; align-items: baseline; gap: var(--space-3); font-family: var(--font-meta); font-size: var(--size-1); }
 /* surf-head's right side carries two controls: view, then sort */

@@ -24,13 +24,13 @@
 //! `?member=N` is still READ, so old links land on the
 //! same member; see `ProjectReads::compound_parts` for the `page` resolver); the
 //! `article` receives `tabindex="-1"` as the forward-click swap's focus target (see
-//! `render_cv_root`): no focus lands on the member block after a no-JS reload (mirrors
+//! `render_cv_root`): no focus lands on the member block after a full page load (mirrors
 //! `#record-figure`). Contents-rail links use the same `?page=<id>` href (via
 //! `build_compound_href`) — clicking a rail entry navigates like a prev/next
 //! step, just to an arbitrary member.
 //!
 //! Every active (non-inert) rail link and pager step is a plain `<a href>`
-//! navigation (the no-JS/initial-load path)
+//! navigation (what a crawler, a new tab or a copied link follows)
 //! that ALSO carries `data-on:click__prevent="@get(…)"`
 //! (the `_compound` fragment
 //! swap): the member shown is URL-bearing state, so a JS-enhanced
@@ -38,7 +38,7 @@
 //! emitted href/action, see below) in place AND
 //! updates the address bar via `history.pushState`, while the plain `href`
 //! remains the byte-identical
-//! no-JS fallback (a full page load, still tracked by Back/reload). Inert
+//! full-page URL (a full page load, still tracked by Back/reload). Inert
 //! boundary spans carry neither `href` nor `data-on` — nothing to enhance.
 //! The `pages` reader's page picker entries are plain links too, with no
 //! per-entry `data-on`: one delegated handler on the panel makes the same
@@ -296,8 +296,8 @@ const READER_URL_SEED_EXPR: &str = "window.__cpeReaderUrl = location.pathname + 
 ///
 /// `id="compound-viewer" tabindex="-1"` is a real focus target, but no
 /// emitted href/action carries a `#compound-viewer` fragment,
-/// so a plain real navigation (a no-JS page
-/// step, Back/Forward, an incoming-links row) does
+/// so a plain real navigation (a page step
+/// opened in a new tab, Back/Forward, an incoming-links row) does
 /// not land focus here; the only mechanism that does is the
 /// JS-enhanced forward-click swap's programmatic focus-restore call
 /// (`dsp-incubator cpe/bin/src/router.rs`'s `compound_fragment_response`, `preventScroll:
@@ -953,7 +953,7 @@ fn render_picker_body(group: &PickerGroup, page: &CompoundPage, cfg: &CompoundVi
 /// meta) and its body. Beside it, a visually hidden `span.pg__count` live
 /// region announces the page a swap lands on (the `aria-live` constraint).
 ///
-/// Zero-JS it is a native disclosure of plain links; the DataStar
+/// It is a native disclosure of plain links; the DataStar
 /// directives add Escape, click-away and focus-out closing (the `.orderctl`
 /// idiom), the open-at-current scroll, and the one delegated click handler
 /// (see [`picker_click_expr`]).
@@ -1339,7 +1339,7 @@ fn render_member_links(member: &Resource, cfg: &CompoundViewerCfg<'_>, lang: &La
 /// record page.
 ///
 /// The page's drawn annotations ride in the unit's fallback as the overlay
-/// layer, so the zero-JS copy and the viewer's adopted copy are one markup;
+/// layer, so the fallback copy and the viewer's adopted copy are one markup;
 /// the unit draws them only when its `<image-viewer>` mounts and the image
 /// has both dimensions.
 ///
@@ -1493,7 +1493,7 @@ fn render_reader_pager(prev: Option<ReaderStep>, next: Option<ReaderStep>, centr
 /// (`component::media` hand-rolls its own `.pg` markup too — see `pager.rs`'s module doc).
 ///
 /// Each `Some((href, get))` pair is one active step: `href` is the plain
-/// no-JS/initial-load `<a href>` (unchanged), `get` is the ALREADY-BUILT
+/// full-page `<a href>` (unchanged), `get` is the ALREADY-BUILT
 /// `@get(...)` expression (see [`compound_fragment_get`]) for
 /// `data-on:click__prevent`. `None` renders the inert boundary
 /// `span.pg__step[aria-disabled][aria-hidden]` — carrying neither `href`
@@ -2026,8 +2026,8 @@ mod tests {
     // ── Layer-1: real navigation + fragment-swap enhancement ──────────────────
 
     /// Member paging is a real page load (every active pager step / rail
-    /// link carries a plain `href` — the byte-identical no-JS/initial-load
-    /// path, unchanged) AND is progressively enhanced: every active step
+    /// link carries a plain `href` — the byte-identical full-page
+    /// URL, unchanged) AND is progressively enhanced: every active step
     /// ALSO carries `data-on:click__prevent="@get(…/_compound?…)"`, while
     /// inert boundary spans carry neither.
     #[test]
@@ -2215,7 +2215,7 @@ mod tests {
             !out.contains("<article"),
             "empty compound must not have an article container, got: {out}"
         );
-        // The empty branch's root carries the SAME no-JS focus anchor as the
+        // The empty branch's root carries the SAME focus anchor as the
         // populated branches.
         assert!(
             out.contains("id=\"compound-viewer\""),
@@ -2278,7 +2278,7 @@ mod tests {
         );
         assert!(
             out.contains("id=\"compound-viewer\"") && out.contains("tabindex=\"-1\""),
-            "empty-branch root must carry the no-JS focus anchor, got: {out}"
+            "empty-branch root must carry the focus anchor, got: {out}"
         );
     }
 
@@ -2319,7 +2319,7 @@ mod tests {
     }
 
     /// Parent missing (source id doesn't resolve) — degrades to the sentence
-    /// alone: no `.cv-compound-head`, no `.props`, but still the no-JS focus
+    /// alone: no `.cv-compound-head`, no `.props`, but still the focus
     /// anchor.
     #[test]
     fn empty_compound_parent_absent_degrades_to_sentence_alone() {
@@ -2342,7 +2342,7 @@ mod tests {
         );
         assert!(
             out.contains("id=\"compound-viewer\"") && out.contains("tabindex=\"-1\""),
-            "parent-absent root must still carry the no-JS focus anchor, got: {out}"
+            "parent-absent root must still carry the focus anchor, got: {out}"
         );
     }
 
@@ -2382,7 +2382,7 @@ mod tests {
         );
         assert!(
             out.contains("id=\"compound-viewer\"") && out.contains("tabindex=\"-1\""),
-            "paired empty branch root must still carry the no-JS focus anchor, got: {out}"
+            "paired empty branch root must still carry the focus anchor, got: {out}"
         );
     }
 
@@ -2538,7 +2538,7 @@ mod tests {
     }
 
     /// The current rail entry makes no `_compound` request (its swap would
-    /// push the address already shown); every other entry does. The no-JS
+    /// push the address already shown); every other entry does. The plain
     /// href stays on both.
     #[test]
     fn toc_current_entry_click_makes_no_request() {

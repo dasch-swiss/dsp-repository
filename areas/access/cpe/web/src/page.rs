@@ -1067,7 +1067,7 @@ pub(crate) fn render_record_breadcrumb_for_page(
                             // tracks `$plate` client-side via a reactive
                             // `data-attr` expression. The static `share_href`
                             // above (the load-time value) is untouched — it
-                            // stays the no-JS/initial-load href; this is an
+                            // stays the first response's href; this is an
                             // ADDITIONAL directive on the same `<a>`. Zero/
                             // one-image records have no pager and so nothing to
                             // track — `reactive_href_js` stays `None` and the

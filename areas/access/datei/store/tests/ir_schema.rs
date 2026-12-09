@@ -44,6 +44,8 @@ const EXPECTED_TABLES: &[&str] = &[
     "image_map_source",
     "image_map_rule",
     "image_map_table_row",
+    "image",
+    "image_anchor",
 ];
 
 #[test]
@@ -145,6 +147,32 @@ fn in_memory_db_works_for_unit_tests() {
     let conn = db.close();
     // close() returns Result; in-memory close should succeed.
     conn.expect("close in-memory");
+}
+
+/// The image tables are cleared by cascades, which SQLite runs only with
+/// `foreign_keys` on: the connection `IrDb` opens has it on, and deleting a
+/// node deletes its image anchors.
+#[test]
+fn image_anchors_cascade_on_the_connection_ir_db_opens() {
+    let db = IrDb::open_in_memory().expect("open");
+    let conn = db.conn();
+    let fk: i64 = conn.query_row("PRAGMA foreign_keys", [], |r| r.get(0)).unwrap();
+    assert_eq!(fk, 1, "IrDb's connection must enforce foreign keys");
+    conn.execute_batch(
+        "INSERT INTO source_files (id, original_path, storage_path, category, registered) \
+             VALUES (1, 'a.xml', 'a.xml', 'tei', 1); \
+         INSERT INTO nodes (id, source_file_id, ordinal, doc_order, subtree_end, kind, element_name) \
+             VALUES (1, 1, 0, 0, 0, 'element', 'pb'); \
+         INSERT INTO image_map (id, name, original_path, content_hash) VALUES (1, 'm', 'm.toml', 'h'); \
+         INSERT INTO image (id, map_id, source, key, value, service_url, full_url) \
+             VALUES (1, 1, 's', 'k', '', 'https://iiif.invalid/k', 'https://iiif.invalid/k/full/max/0/default.jpg'); \
+         INSERT INTO image_anchor (node_id, image_id, role, source_file_id, ordinal, governs_from, governs_to) \
+             VALUES (1, 1, 'facsimile', 1, 0, 0, 0); \
+         DELETE FROM nodes WHERE id = 1;",
+    )
+    .unwrap();
+    let left: i64 = conn.query_row("SELECT COUNT(*) FROM image_anchor", [], |r| r.get(0)).unwrap();
+    assert_eq!(left, 0, "a node's anchors go with it");
 }
 
 #[test]

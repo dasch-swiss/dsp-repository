@@ -1042,6 +1042,65 @@ const SCHEMA_DDL: &str = r##"
         label       TEXT,
         PRIMARY KEY (map_id, source_idx, row_idx)
     ) STRICT, WITHOUT ROWID;
+    -- The resolve pass looks a key's rows up (`ir::image_resolve`).
+    CREATE INDEX IF NOT EXISTS idx_image_map_table_row_key
+        ON image_map_table_row(map_id, source_idx, key, row_idx);
+
+    -- ----- Images (derived) ------------------------------------------
+    -- The images the loaded maps bind to the edition's anchor elements,
+    -- written and removed only by `ir::image_resolve` (or with their map),
+    -- from `nodes` and the map's rows, never onto `nodes` or `attributes`. `id` is assigned by the resolve
+    -- pass in its total order, not by SQLite; a later resolve may renumber
+    -- an image, so an id is no address.
+    --
+    -- One image per distinct address of a map's source: `value` is the
+    -- table row's value, '' for a source without a table, so a key with
+    -- several rows has several images. `label` is the row's.
+    CREATE TABLE IF NOT EXISTS image (
+        id          INTEGER PRIMARY KEY,
+        map_id      INTEGER NOT NULL REFERENCES image_map(id) ON DELETE CASCADE,
+        source      TEXT    NOT NULL,
+        key         TEXT    NOT NULL,
+        value       TEXT    NOT NULL,
+        service_url TEXT    NOT NULL,
+        full_url    TEXT    NOT NULL,
+        permalink   TEXT,
+        label       TEXT,
+        UNIQUE (map_id, source, key, value)
+    ) STRICT;
+
+    -- Which anchor binds which image, and the range of its file it
+    -- governs: `[governs_from, governs_to]` in `doc_order`, inclusive.
+    -- `stream_root` is the stream container the anchor lies in, NULL for
+    -- the file's main stream. `ordinal` orders a node's images within one
+    -- map (rule order, then table-row order); `label` is the rule's,
+    -- which the image's own label takes precedence over. `number` is the
+    -- anchor's place (1-based) among its file's anchors of its role, in
+    -- the read order (`governs_from`, map name, `ordinal`): the number an
+    -- unlabelled image is named by, set by the resolve after every write.
+    --
+    -- Keyed by node so that deleting a file's nodes finds their anchors
+    -- through the key: a `nodes` delete checks this table once per row.
+    CREATE TABLE IF NOT EXISTS image_anchor (
+        node_id        INTEGER NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+        image_id       INTEGER NOT NULL REFERENCES image(id) ON DELETE CASCADE,
+        role           TEXT    NOT NULL,
+        source_file_id INTEGER NOT NULL,
+        stream_root    INTEGER,
+        ordinal        INTEGER NOT NULL,
+        governs_from   INTEGER NOT NULL,
+        governs_to     INTEGER NOT NULL,
+        label          TEXT,
+        number         INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (node_id, image_id, role)
+    ) STRICT, WITHOUT ROWID;
+    -- Serves both interval reads (`ir::image_query`), over milestone and
+    -- nested element ranges alike, which name it with `INDEXED BY`.
+    CREATE INDEX IF NOT EXISTS idx_image_anchor_range
+        ON image_anchor(source_file_id, governs_from, governs_to, stream_root);
+    -- Serves the cascade from `image`.
+    CREATE INDEX IF NOT EXISTS idx_image_anchor_image
+        ON image_anchor(image_id);
 
     -- ----- Search index (derived) -----------------------------------
     -- The project's full-text search index over its views, written only

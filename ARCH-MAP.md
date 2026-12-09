@@ -1618,7 +1618,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Datei::{new, base, router, activate}`, `DateiConfig::from_env`, `Base`, `ServeState`, `Discovery`,
   `ProjectState`, `serve_router`, `route_patterns`, `Faults` (`datei-server`); (design vocabulary,
   `CONTEXT.md`) Presenter, Rebuild, Read model, Rebuild marker, Configuration, Theme, Edition file, Driving
-  file, Table of contents
+  file, Table of contents, Image map, Image table; `ir::image_map`, `ir::image_table` (`datei-core`: the image
+  map's format)
 - **Public interface:** to `access-server` only, `datei-server`'s `DateiConfig`, `Datei` and `Base`: its router
   (nested at `Datei::base()`; every path under the base is DaTEI's, a project not ready answers 503 with
   `Retry-After`, an unknown one 404 `no-store`, a Hidden one `X-Robots-Tag` on every answer under its
@@ -1630,7 +1631,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Local-context kit:** `areas/access/datei/CONTEXT.md`,
   `docs/adr/0009-datei-joins-the-access-area-as-its-third-capability.md`, `areas/access/datei/ports/src/lib.rs`,
   `areas/access/datei/server/src/lib.rs`, `areas/access/datei/server/src/activation.rs`,
-  `areas/access/datei/server/src/serve.rs`, `areas/access/datei/store-build/src/rebuild.rs`
+  `areas/access/datei/server/src/serve.rs`, `areas/access/datei/store-build/src/rebuild.rs`,
+  `docs/src/datei/images.md`, `docs/adr/0012-build-time-inputs-come-through-two-channels-one-consumer-each.md`
 - **Depends on:** shared/names (`datei-ports`: the shortcode and file-name rules), shared/datastar
   (`datei-web`), shared/image-viewer (`datei-server`: it serves the viewer's files under `_static/image-viewer/`;
   `datei-web` is granted it); areas/access/cpe for data only (`datei-server` embeds `//areas/access/cpe:datastar_js`, the one
@@ -1660,6 +1662,10 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     (ADR-0007; **static-analysis**: `datei-server`'s activation tests, panics included).
   - It filters on no rights until `media`'s port serves the rights the VRE bridge records (ADR-0009's
     deviation; **review**).
+  - Image data lives in the image-map tables, written and dropped only in `datei-store-build` (`ir::image_map`'s
+    `load` and `clear`, and the configuration apply's wipe), never on `nodes` or `attributes`; DaTEI stores
+    resolved IIIF addresses, serves no image and requests nothing over the network for one at build or render
+    time (ADR-0012; **review**).
   - DaTEI's router compresses nothing and sets no baseline headers: `access-server` does both (**review**;
     `access-server`'s tests pin the answers through the host).
   - The TOC panel (`web/src/viewer`, `serve/panel_filter.rs`) and the finder (`presenter/finder`,
@@ -1778,10 +1784,11 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   Service Files, whole or rendered through Vitrinli, and owns the tables that say what is servable
   and where; the Access bucket's only consumer, as `sync` is the projection stream's (ADR-0003). It
   implements the bytes ports through which CPE and DaTEI read a project's deposited files at build time
-  (its configuration, curation and narrative; an edition's TEI, ODD, CSS, driving files and tables of
-  contents), serving every file with its rights attached (not yet in code); an asset (an image, a download) is
-  served at request time, through Vitrinli, after the authorisation check, which applies ADR-0013's
-  decision. It exists at its minimum
+  (its configuration, curation and narrative; an edition's TEI, ODD, CSS, driving files, tables of
+  contents, image maps and image tables), serving every file with its rights attached (not yet in code); an
+  asset (an image, a download) is served at request time, through Vitrinli, after the authorisation check,
+  which applies ADR-0013's decision, except DaTEI's images, which the browser fetches from their own IIIF
+  hosts (ADR-0012). It exists at its minimum
   (ADR-0009, DEV-7512): `media-store` serves CPE's bytes port from the `media` stand-in subtree,
   `MEDIA_DATA_DIR` (default the committed fixture `areas/access/media/data`): a project known by its Ready
   token, its files read from the generation the token names. It serves DaTEI's port `DateiFiles` from the same

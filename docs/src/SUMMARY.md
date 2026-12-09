@@ -49,6 +49,7 @@
 - [Milestones](./datei/milestones.md)
 - [The Viewer](./datei/viewer.md)
 - [Tables of Contents](./datei/toc.md)
+- [Images](./datei/images.md)
 - [Registers](./datei/registers.md)
 - [Index Pages](./datei/indexes.md)
 - [Fields](./datei/fields.md)

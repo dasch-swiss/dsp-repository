@@ -111,7 +111,8 @@ _Avoid_: public user, guest (a request's viewer; a bytes port has no request).
 
 - **Serve at request time.** It has no routes, so no asset (an image, a download) comes through it. CPE serves
   a project's `assets/` from the project folder until `media` has those routes; then they leave the folder
-  (ADR-0012). An image is an IIIF URL, served by the IIIF server CPE's store names.
+  (ADR-0012). An image is an IIIF URL, served by the IIIF server CPE's store names. DaTEI's images never come
+  through `media`: the browser fetches them from the IIIF hosts their Image map names (ADR-0012).
 - **Render or derive.** Vitrinli is not here, and the Access Area's `media` never derives: the archive already
   did (`vitrinli/CONTEXT.md`).
 - **Announce change.** A generation written under `MEDIA_DATA_DIR` reaches CPE when `sync` announces the

@@ -54,7 +54,8 @@ two paths). `LogicalPath::new` is the only validation point.
 `ProjectFiles::open` reads the layout from a `FileSource` and parses it
 (`FileLayout::parse`): a `listBibl type="file-layout"` in the TEI namespace,
 one `bibl` per file with its role in `@type` (`edition`, `odd`, `css`,
-`driving-file`, `toc`, `FileRole`) and, optionally, its SHA-256. A layout
+`driving-file`, `toc`, `image-map`, `image-table`, `FileRole`) and,
+optionally, its SHA-256. A layout
 with no such list or two of them, a path listed twice, two paths that
 differ only by ASCII case, or a path that leaves the root is refused
 (`LayoutError`, naming the entry).
@@ -72,8 +73,10 @@ configuration document first, then, through `ProjectFiles`:
 1. every `edition`, `odd` and `css` file, in path order. Each edition file
    is loaded under the project's configuration; an ODD or CSS file is
    registered with its content hash, not loaded;
-2. the driving files the views name and the TOCs the project names
-   (`load_artefacts`), each of which must be listed with its role.
+2. the driving files the views name, then the TOCs and the image maps the
+   project names (`load_artefacts`), each of which must be listed with its
+   role, and the image tables each image map's sources name, which must be
+   listed as `image-table` ([`images.md`](images.md)).
 
 ## The ODD chain
 

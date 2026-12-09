@@ -908,6 +908,7 @@ an error.</p>
 <tr><td><code>cover</code></td><td>0..1 per class</td><td>no argument; <code>curated-key=</code></td><td><code>MissingRequiredAttribute</code> for an absent <code>curated-key=</code>; <code>ConflictingRemodelAttributes</code> in a block without an <code>images</code> node or whose <code>images</code> node names a declared class, on a class no class is <code>member-of</code>, and beside the class's <code>image</code>; <code>DuplicateRemodelEntry</code> for a curated key the class already declares</td></tr>
 <tr><td><code>ignore-class</code></td><td>0..n</td><td>no argument; <code>iri=</code> (an archive class the project does not present)</td><td><code>DuplicateRemodelEntry</code> for an <code>iri</code> a <code>class</code> declares or another <code>ignore-class</code> names. A resource of the class gets no entry, no id, no row and no refusal; what points at it is refused ("What the block leaves out"). An annotation is told by its <code>annotation</code> field, never by its class, so <code>ignore-class</code> never reaches one; an annotation or annotation link that points at a resource of the class is dropped silently, as one pointing at any resource that has no row</td></tr>
 <tr><td><code>images</code></td><td>0..1</td><td><code>class=</code> (the CPE name of the image class: a declared <code>class</code>, each of whose resources is an image, or a name no <code>class</code> takes, under which each file is stored as an Image of its own); <code>iiif-base=</code>; children <code>authorship</code> 1 (the authorship of an image whose file names no author) and <code>license</code> 1 (the licence of every image), each one string</td><td><code>InvalidRemodelValue</code> for a base that is not <code>https://</code>, a host and <code>/</code></td></tr>
+<tr><td><code>documents</code></td><td>0..1</td><td><code>class=</code> (a declared <code>class</code>, each of whose resources is a document); <code>file-base=</code>; children <code>authorship</code> 1 (the authorship of a document whose file names no author) and <code>license</code> 1 (the licence of every document), each one string</td><td><code>UnknownRemodelReference</code> for a class no <code>class</code> declares; <code>ConflictingRemodelAttributes</code> for the <code>images</code> class and for a class with <code>image=#true</code>; <code>InvalidRemodelValue</code> for a base that is not <code>https://</code>, a host and <code>/</code></td></tr>
 <tr><td><code>annotations</code></td><td>0..1</td><td>children <code>on</code> 0..1 and <code>link-targets</code> 0..1, each one or more class names</td><td><code>UnknownRemodelReference</code> for a name no <code>class</code> declares; <code>DuplicateRemodelEntry</code> for a name repeated within one <code>on</code> or <code>link-targets</code></td></tr>
 </tbody></table>
 </div>
@@ -1062,8 +1063,11 @@ class, the property name <code>image</code> is taken: it names the link from a
 resource to its image, which is the mapping's own to write. When the node
 names a declared class, that class's <code>authorship</code>, <code>copyright</code> and
 <code>license</code> are taken instead: they hold each image's rights, which the
-mapping writes, and <code>image</code> is free. Any node that takes a reserved name
-is <code>ReservedRemodelName</code>. A block without <code>images</code> may use every name.</li>
+mapping writes, and <code>image</code> is free. The class the <code>documents</code> node
+names has <code>authorship</code>, <code>copyright</code> and <code>license</code> taken the same way, for
+each document's rights. Any node that takes a reserved name
+is <code>ReservedRemodelName</code>. A block without <code>images</code> or <code>documents</code> may use
+every name.</li>
 <li><strong>Curated keys are per class.</strong> A curated key is declared wherever it is
 read: <code>curated-key=</code> of an <code>id</code>, a <code>cover</code> or a <code>property</code>, <code>display-key=</code>
 of a <code>property</code>, <code>key=</code> of a <code>curated</code>, and a <code>key</code> of the <code>hook</code> node,
@@ -1297,6 +1301,14 @@ of two classes, is <code>image-id-taken</code>. Both checks run over the resourc
 a hook drops too; a dropped resource gets no Image. The Image rows stand
 in <code>resources</code> where the <code>images</code> node stands among the <code>class</code> nodes, by
 id.</li>
+<li><strong>Documents.</strong> Each kept resource of the class the <code>documents</code> node names
+is a document: it keeps its own id and row, and its PDF is its one
+representation. The file must be a document (<code>not-document</code>) with a stem
+(<code>empty-stem</code>) and a name ending in <code>.pdf</code> (<code>not-pdf</code>); a resource whose
+file is refused is refused with it, as for an image. The stem goes into a
+URL and is checked like an id (<code>id-not-url-safe</code>, with the resource's id
+as the subject). A class other than the named one gets no document,
+whatever files its resources have.</li>
 <li><strong>Cover.</strong> <code>cover</code> writes the resource's <code>image</code> as the Image of the
 member its curated key names. The values are counted as served: exactly
 one (<code>cover-count</code>); it holds no sentinel (<code>missing-in-value</code>). Then, on
@@ -1341,6 +1353,12 @@ U+00B7 between two spaces) and <code>seq</code> 0. Its rights are texts:
 <code>authorship</code>; <code>copyright</code>, the copyright holder its file names, only
 where it names one; and <code>license</code>, the block's. An Image of a file's
 owner links to it under <code>image</code>, <code>seq</code> 0.</li>
+<li>A document's <code>representations</code> row has <code>kind</code> <code>document</code>, <code>uri</code> the
+<code>file-base</code>, the asset and <code>/file</code> (sipi's route for the file itself),
+no width or height, <code>alt</code> the resource's label, <code>attribution</code>
+<code>&lt;authorship&gt; · &lt;license&gt;</code> and <code>seq</code> 0. Its rights are written as an
+image's are, from the <code>documents</code> node's <code>authorship</code> and <code>license</code>.
+The SQL file's header names the base in a <code>-- Documents:</code> line.</li>
 <li>A <code>flag</code> is a <code>boolean</code> row, <code>value_int</code> 1, <code>seq</code> 0. A <code>from="class"</code>
 property is a <code>list_value</code> row, the node's id in <code>target_id</code>, <code>seq</code> 0.</li>
 </ul>
@@ -1371,7 +1389,9 @@ Nothing refuses two projects that declare one shortcode either.</li>
 <p>What the store builder writes when the block has no node of a kind.</p>
 <ul>
 <li><strong>No <code>list</code>:</strong> the three list tables are empty.</li>
-<li><strong>No <code>images</code>:</strong> files are not modelled and <code>representations</code> is empty.</li>
+<li><strong>No <code>images</code>:</strong> image files are not modelled.</li>
+<li><strong>No <code>documents</code>:</strong> document files are not modelled. With neither node,
+<code>representations</code> is empty.</li>
 <li><strong>No <code>member-of</code> anywhere:</strong> <code>compound_parts</code> is empty.</li>
 <li><strong>No <code>annotations</code>:</strong> the three annotation tables are empty, and a
 snapshot that serves an annotation is refused (<code>unmapped-class</code>), as is
@@ -2233,6 +2253,62 @@ keys — a facet property named <code>strip</code> hard-fails at boot, matching 
 <code>q</code>/<code>sort</code>/<code>member</code>/… pattern. (An earlier <code>i</code> reservation, for the
 since-rejected-and-removed deep-zoom takeover's sequence index, no
 longer exists.)</li>
+</ul>
+<h3 id="document-resource-detail"><a class="header" href="#document-resource-detail"><code>document</code> (resource-detail)</a></h3>
+<p>A single-value attribute on <code>resource-detail</code> that shows the resource's PDF
+(its <code>document</code> representation, written by the <code>documents</code> node). A frame
+takes the record's figure column, with the properties beside it at desk
+widths; below that, and for <code>link</code> at every width, the document stands
+between the record's head and its properties:</p>
+<pre><code class="language-kdl">resource-detail id="$id" class="Report" title-property="name" document="frame"
+</code></pre>
+<ul>
+<li><code>frame</code> shows the PDF in the browser's own viewer, an <code>&lt;iframe&gt;</code> (the
+content security policy forbids <code>&lt;object&gt;</code> and <code>&lt;embed&gt;</code>), with a link that
+opens the file in a new tab. There is no download link: sipi's <code>/file</code>
+route does not ask the browser to save the file, and a browser ignores
+<code>download</code> on a link to another origin.</li>
+<li><code>frame-plain</code> is <code>frame</code> with <code>#toolbar=0&amp;navpanes=0</code> on the address,
+which asks the viewer for no toolbar and no side panel; a browser may
+ignore it.</li>
+<li><code>link</code> shows the link alone, in a bordered card as wide as it is.</li>
+<li>A resource without a <code>document</code> representation shows nothing. A browser
+that cannot show a PDF inline shows its own fallback in the frame; the
+link stays.</li>
+<li><strong>Validation:</strong> a value outside the three is <code>InvalidAttributeType</code>. The
+class must be resolvable as for <code>media</code> (<code>UnresolvableDocumentClass</code>).
+A class with no <code>document</code> representation in the store is
+<code>DocumentClassWithoutDocuments</code>, a hard failure (an error on the raw
+path). <code>document</code> beside <code>media</code> on one <code>resource-detail</code> is
+<code>DocumentBesideMedia</code>: the record viewer and the document would share one
+column. <code>document</code> on a <code>resource-detail</code> whose <code>id</code> is the <code>source</code> of a
+<code>compound-viewer layout="pages"</code> on the same page is
+<code>DocumentBesideReader</code>: the reader nests in the record and takes that
+column.</li>
+</ul>
+<p><code>document-property="…"</code> shows a linked resource's PDF instead of the
+resource's own. It names a <code>link</code> property of the class; the document shown
+is that of the first resource the property links to, in value order, that
+has one. A record whose links reach no document shows nothing, even if the
+resource has a PDF of its own. The markup is the same, and the frame's title
+names the record shown:</p>
+<pre><code class="language-kdl">page id="chapter" route="/chapters/:id" {
+    resource-detail id="$id" class="Kapitel" title-property="name" document="frame" document-property="file" {
+        show-properties "name" "author" "date"
+    }
+}
+</code></pre>
+<ul>
+<li><code>document-property</code> without <code>document</code> is
+<code>DocumentPropertyWithoutDocument</code>.</li>
+<li><strong>Validation</strong> against the store, on both paths, in place of
+<code>DocumentClassWithoutDocuments</code>: a property no resource of the class has is
+<code>UnknownDocumentProperty</code>; a property that is not <code>link</code>-typed is
+<code>IncompatibleDocumentProperty</code>; each class the property links to with no
+<code>document</code> representation is <code>DocumentPropertyTargetWithoutDocuments</code>. The
+class must be resolvable (<code>UnresolvableDocumentClass</code>), and
+<code>DocumentBesideMedia</code> and <code>DocumentBesideReader</code> apply as without the
+property.</li>
 </ul>
 <h3 id="grid-grid-mode-plan"><a class="header" href="#grid-grid-mode-plan"><code>grid</code> (grid-mode plan)</a></h3>
 <p>A single-value KDL boolean attribute on <code>resource-list</code> only, opting the

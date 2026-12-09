@@ -7,7 +7,6 @@ use super::{ChipNotice, ChipOutcome, ChipRefusal, Finder, FinderNotice, FinderRe
 use crate::ir::fields::FieldType;
 use crate::ir::fields_index::{year_of_day, FinderField};
 use crate::ir::view_config::Unavailable;
-use crate::presenter::index::resolve_page;
 use crate::presenter::project_root::ProjectRoot;
 use crate::presenter::reading_state::ReadingState;
 use crate::presenter::search::help::{chip_help_popover, help_frame, FINDER_TEXT_HELP_ID};
@@ -805,6 +804,19 @@ fn date_help(id: &str, name: &str, span: Option<&(String, String)>) -> Markup {
         }
     };
     help_frame(id, &format!("{name}: from – to"), help_body)
+}
+
+/// The page asked for, among the pages of `total` items by `size`: its
+/// number (the last past the last, the first when not a number), the count
+/// of pages (at least 1), and the page asked for past the last.
+fn resolve_page(asked: Option<&str>, total: usize, size: usize) -> (usize, usize, Option<u32>) {
+    let count = total.div_ceil(size).max(1);
+    let asked: u32 = asked.and_then(|p| p.parse().ok()).filter(|&p| p >= 1).unwrap_or(1);
+    if asked as usize > count {
+        (count, count, Some(asked))
+    } else {
+        (asked as usize, count, None)
+    }
 }
 
 #[cfg(test)]

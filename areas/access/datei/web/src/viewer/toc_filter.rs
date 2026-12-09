@@ -1,30 +1,32 @@
 //! The panel's fast filter: a typed term (`toc-q`) that narrows the
-//! entries of the panel, a TOC or a table, by the rule the finder narrows
-//! a filter's options by ([`Narrowing`]). An entry is kept when every word
-//! of the term prefixes a token of its text; a group stays while it, or an
-//! entry it holds, is kept.
+//! entries of the panel, a TOC or a table. Term and entry text are folded
+//! as the search folds a query ([`TextFolder`]); an entry is kept when every
+//! word of the term prefixes a token of its text; a group stays while it,
+//! or an entry it holds, is kept.
 
 use super::carried_query::GroupStates;
-use crate::ir::indexes::{NameFolder, Narrowing};
+use crate::ir::search_strings::TextFolder;
 
 /// A term that narrows the panel, with the folder that folds each entry's
 /// text as it folded the term.
 pub struct TocFilter {
-    folder: NameFolder,
-    narrowing: Narrowing,
+    folder: TextFolder,
+    words: Vec<String>,
 }
 
 impl TocFilter {
     /// The filter `term` sets; `None` when it folds to no words, which
     /// narrows nothing.
-    pub fn new(folder: NameFolder, term: &str) -> Option<Self> {
-        let narrowing = Narrowing::new(&folder, term);
-        (!narrowing.is_empty()).then_some(TocFilter { folder, narrowing })
+    pub fn new(folder: TextFolder, term: &str) -> Option<Self> {
+        let words = folder.fold(term);
+        (!words.is_empty()).then_some(TocFilter { folder, words })
     }
 
-    /// Whether an entry reading `text` matches.
+    /// Whether an entry reading `text` matches: every word of the term
+    /// prefixes one of its tokens.
     pub fn keeps(&self, text: &str) -> bool {
-        self.narrowing.keeps(&self.folder.fold(text))
+        let tokens = self.folder.fold(text);
+        self.words.iter().all(|w| tokens.iter().any(|t| t.starts_with(w.as_str())))
     }
 }
 
@@ -172,7 +174,7 @@ mod tests {
     use crate::ir::search_profile::SearchProfile;
 
     fn filter(term: &str) -> Option<TocFilter> {
-        TocFilter::new(NameFolder::new(&SearchProfile::default_profile()), term)
+        TocFilter::new(TextFolder::new(&SearchProfile::default_profile()), term)
     }
 
     #[test]

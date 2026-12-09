@@ -14,8 +14,8 @@ use icu_locale_core::Locale;
 
 use crate::ir::fields::FieldType;
 use crate::ir::fields_index::{FieldRow, FinderField, ViewRows};
-use crate::ir::indexes::{NameFolder, Narrowing};
 use crate::ir::search_profile::SearchProfile;
+use crate::ir::search_strings::TextFolder;
 use crate::ir::view_config::FinderSettings;
 use crate::ir::IrError;
 
@@ -132,7 +132,7 @@ struct FieldModel {
 /// A view's finder.
 pub struct Finder {
     settings: FinderSettings,
-    folder: Arc<NameFolder>,
+    folder: Arc<TextFolder>,
     pub profile: Arc<SearchProfile>,
     units: Vec<Unit>,
     fields: Vec<FieldModel>,
@@ -175,7 +175,7 @@ impl Finder {
         rows: ViewRows,
         fields: Vec<FinderField>,
         settings: FinderSettings,
-        folder: Arc<NameFolder>,
+        folder: Arc<TextFolder>,
         profile: Arc<SearchProfile>,
     ) -> Result<Self, IrError> {
         let fields = if rows.fields_missing { Vec::new() } else { fields };
@@ -246,11 +246,11 @@ impl Finder {
     /// `term` prefixes a token of, in collation order; every value when the
     /// term folds to no tokens.
     pub fn narrow_values(&self, id: &str, term: &str) -> Vec<usize> {
-        let narrowing = Narrowing::new(&self.folder, term);
+        let words = self.folder.fold(term);
         self.value_list(id)
             .iter()
             .enumerate()
-            .filter(|(_, v)| narrowing.keeps(&v.tokens))
+            .filter(|(_, v)| words.iter().all(|w| v.tokens.iter().any(|t| t.starts_with(w.as_str()))))
             .map(|(i, _)| i)
             .collect()
     }
@@ -368,7 +368,7 @@ impl FieldModel {
     }
 }
 
-fn field_model(def: FinderField, per_unit: &[Vec<&FieldRow>], folder: &NameFolder) -> Result<FieldModel, IrError> {
+fn field_model(def: FinderField, per_unit: &[Vec<&FieldRow>], folder: &TextFolder) -> Result<FieldModel, IrError> {
     let values: Vec<Vec<String>> = per_unit
         .iter()
         .map(|own| own.iter().map(|r| r.value.clone()).collect())
@@ -415,7 +415,7 @@ fn field_model(def: FinderField, per_unit: &[Vec<&FieldRow>], folder: &NameFolde
 fn text_values(
     def: &FinderField,
     values: &[Vec<String>],
-    folder: &NameFolder,
+    folder: &TextFolder,
 ) -> Result<(Vec<TextValue>, Vec<Vec<usize>>, Vec<usize>), IrError> {
     let Some(collation) = &def.collation else {
         return Ok((Vec::new(), vec![Vec::new(); values.len()], Vec::new()));

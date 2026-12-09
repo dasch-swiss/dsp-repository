@@ -334,6 +334,6 @@ The panel reuses the search page's pieces
 ([`search-index.md`](search-index.md), Reader pages): the URL reader
 (`search_url::Params`, `parse_page`, `clip`, `encode`), the notices and
 their texts, the filter option rendering and its compact limits, the
-paging and resolved-page notice, the thousands formatting. Page resolution
-comes from the index pages ([`indexes.md`](indexes.md)). The reading page that holds the panel is
+paging and resolved-page notice, the thousands formatting. The finder
+resolves its pages itself. The reading page that holds the panel is
 described in [`viewer.md`](viewer.md).

@@ -20,7 +20,7 @@ use super::error::IrError;
 use super::registers::{self, Register};
 use super::search_profile::{valid_name, AttrPredicate, SearchProfile};
 use super::search_result_sets::{valid_id, EntityCondition};
-use super::search_strings::{tokenize, CharClasses, Flat, Substitutions, Target};
+use super::search_strings::TextFolder;
 use super::types::{NodeId, SourceFileId, ViewId};
 use super::view_config::{resolve_unit_model, UnitModel};
 
@@ -216,7 +216,7 @@ pub struct IndexEntity {
     /// The position of its initial group in [`LoadedIndex::groups`]; `None`
     /// for an unlabelled entity.
     pub group: Option<usize>,
-    /// Its label's tokens, folded as a typed name is ([`NameFolder`]).
+    /// Its label's tokens, folded as a typed name is ([`TextFolder`]).
     pub tokens: Vec<String>,
 }
 
@@ -254,66 +254,10 @@ impl LoadedIndex {
     }
 }
 
-/// Whether every word prefixes some token: the rule by which a typed term
-/// keeps an item of a list, both folded by a [`NameFolder`]. No words keep
-/// every item.
-pub fn prefixes_all(words: &[String], tokens: &[String]) -> bool {
+/// Whether every word of a typed name prefixes some token of a label, both
+/// folded by a [`TextFolder`]. No words keep every entity.
+fn prefixes_all(words: &[String], tokens: &[String]) -> bool {
     words.iter().all(|w| tokens.iter().any(|t| t.starts_with(w.as_str())))
-}
-
-/// A typed term as the words that narrow a list ([`prefixes_all`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Narrowing {
-    words: Vec<String>,
-}
-
-impl Narrowing {
-    /// `term` folded by `folder`.
-    pub fn new(folder: &NameFolder, term: &str) -> Self {
-        Narrowing { words: folder.fold(term) }
-    }
-
-    /// Whether the term folds to no words, and so keeps every item.
-    pub fn is_empty(&self) -> bool {
-        self.words.is_empty()
-    }
-
-    /// Whether the item folded to `tokens` is kept.
-    pub fn keeps(&self, tokens: &[String]) -> bool {
-        prefixes_all(&self.words, tokens)
-    }
-}
-
-/// Folds a label or a typed name into tokens as the search profile folds a
-/// query: its token characters, case folded, marks stripped, substitutions
-/// applied.
-pub struct NameFolder {
-    classes: CharClasses,
-    substitutions: Substitutions,
-}
-
-impl NameFolder {
-    pub fn new(profile: &SearchProfile) -> Self {
-        NameFolder {
-            classes: CharClasses::new(&profile.chars),
-            substitutions: Substitutions::new(&profile.substitution),
-        }
-    }
-
-    pub fn fold(&self, text: &str) -> Vec<String> {
-        let input = [Flat::Text {
-            node: NodeId(0),
-            doc_order: 0,
-            text,
-            char_offset: 0,
-            ancestor_set_id: 0,
-            target: Target::Both,
-        }];
-        tokenize(&self.classes, &input, &self.substitutions)
-            .into_iter()
-            .map(|t| t.normalized)
-            .collect()
-    }
 }
 
 /// Read `index`: its entities in the register file `file` (the
@@ -323,7 +267,7 @@ pub fn load(
     index: &Index,
     file: i64,
     profile: &SearchProfile,
-    folder: &NameFolder,
+    folder: &TextFolder,
 ) -> Result<LoadedIndex, IrError> {
     let locale: Locale = index.collation.parse().map_err(|_| {
         IrError::InvalidConfig(format!(

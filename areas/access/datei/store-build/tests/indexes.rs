@@ -2,9 +2,10 @@
 //! refusals, the entities of a register, their labels, their order under
 //! the collation, their initial groups and the name match.
 
-use datei_store_build::ir::indexes::{self, Index, Initial, LabelPart, LabelSpec, LoadedIndex, NameFolder};
+use datei_store_build::ir::indexes::{self, Index, Initial, LabelPart, LabelSpec, LoadedIndex};
 use datei_store_build::ir::registers::Register;
 use datei_store_build::ir::search_result_sets::EntityCondition;
+use datei_store_build::ir::search_strings::TextFolder;
 use datei_store_build::ir::view_files::ViewFileKind;
 use datei_store_build::ir::writes::*;
 use datei_store_build::ir::{IrDb, IrError};
@@ -74,7 +75,7 @@ fn loaded(collation: &str) -> LoadedIndex {
 }
 
 /// [`loaded`] with the project's name folder.
-fn loaded_with_folder(collation: &str) -> (LoadedIndex, NameFolder) {
+fn loaded_with_folder(collation: &str) -> (LoadedIndex, TextFolder) {
     let dir = TempDir::new().expect("tempdir");
     let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
     let sf = db
@@ -87,7 +88,7 @@ fn loaded_with_folder(collation: &str) -> (LoadedIndex, NameFolder) {
     db.load_source_file(sf, PERSONS, &ConflictMap::default()).expect("load");
     db.with_lifecycle_tx(|tx| {
         let profile = IrDb::get_search_profile_in_conn(tx.conn())?;
-        let folder = NameFolder::new(&profile);
+        let folder = TextFolder::new(&profile);
         let index = indexes::load(tx.conn(), &index(collation), sf.0, &profile, &folder)?;
         Ok((index, folder))
     })

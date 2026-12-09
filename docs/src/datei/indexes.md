@@ -73,7 +73,7 @@ group, shown `#`, first. An unlabelled entity is in no group.
 ## Name matching
 
 A label is tokenized and folded with the project's search profile, as
-the search folds a query (`ir::indexes::NameFolder`: token characters,
+the search folds a query (`ir::search_strings::TextFolder`: token characters,
 case folded, marks stripped, substitutions applied). A typed name is
 folded the same way; an entity matches when each of its tokens starts
 one of the label's tokens.

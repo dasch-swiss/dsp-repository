@@ -9,9 +9,10 @@ use axum::extract::{RawQuery, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::Extension;
-use datei_web::ir::indexes::{self, IndexEntity, Initial, LoadedIndex, NameFolder, Placed};
+use datei_web::ir::indexes::{self, IndexEntity, Initial, LoadedIndex, Placed};
 use datei_web::ir::readonly::{ReadDb, ReadModel};
 use datei_web::ir::registers::{occurrences_of, Registers};
+use datei_web::ir::search_strings::TextFolder;
 use datei_web::ir::{IrDb, IrError, NodeId, ViewId};
 pub use datei_web::presenter::index::*;
 use datei_web::presenter::search_page::PageLinks;
@@ -259,7 +260,7 @@ pub fn load_indexes(
     }
     let registers = Registers::load(conn)?;
     let profile = IrDb::get_search_profile_in_conn(conn)?;
-    let folder = NameFolder::new(&profile);
+    let folder = TextFolder::new(&profile);
     let mut loaded = Vec::new();
     for index in &declared {
         let file = registers

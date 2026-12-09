@@ -15,7 +15,7 @@ use datei_web::viewer::carried_query::{CarriedQuery, PanelSet};
 use datei_web::viewer::focus::Focus;
 use datei_web::viewer::{HighlightSpec, RequestParams};
 
-use super::{finder, not_found_response, unit_labels, Params, Project, ProjectTarget};
+use super::{carried_find, not_found_response, unit_labels, Params, Project, ProjectTarget};
 
 /// `GET /{project}/{view}/units` — the view's units whose label contains
 /// `q`, as links carrying the reading state. 404 when the project or view
@@ -53,10 +53,7 @@ pub(super) async fn units_handler(
             return (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response();
         }
     };
-    let find = match finders.as_deref().and_then(|f| f.view(&view)) {
-        Some(finder) => finder::FinderRequest::parse(raw.as_deref().unwrap_or(""), finder).0,
-        None => finder::FinderRequest::default(),
-    };
+    let (find, _, _) = carried_find(finders.as_deref(), &view, raw.as_deref().unwrap_or(""));
     let reading = ReadingState {
         // The panel is the page's to validate; the link only carries it.
         carried: carried.with_panel(PanelSet { finder: true, toc: true, toc_own: true }, &params.0),

@@ -224,9 +224,9 @@ the panel has none. The input sits in a GET form (`form.toc-filter`)
 right after the panel's summary and submits on Enter, to this unit with
 the rest of the reading state; it sets `toc-q`, carried like `toc-open`,
 so entry links, group toggles and Prev/Next keep the term, and a view
-without the key drops it. The term matches as the finder narrows a
-filter's options ([`finder.md`](finder.md)): folded by the search profile,
-each word must begin a word of the entry's text — a TOC entry's label, a
+without the key drops it. The term and each entry's text are folded as
+the search folds a query (`ir::search_strings::TextFolder`), and each word
+of the term must begin a word of the entry's text — a TOC entry's label, a
 table row's text without its markup. With a term, an entry that matches
 is shown, a group whose own text matches shows its entries as without a
 term, and a group holding a match is shown open even when the reader

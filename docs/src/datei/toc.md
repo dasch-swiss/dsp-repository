@@ -234,7 +234,7 @@ closed it; any other entry, the one on screen included, is hidden. When
 nothing matches, a `p.notice` reading "no match" (`#toc-filter-notice`)
 leads the entries and describes the input.
 
-With script the panel narrows while the reader types: 200 ms after the
+The panel narrows while the reader types: 200 ms after the
 last keystroke the input requests
 `/{project}/{view}/toc?w=…|n=…&…&toc-q=…`, the unit and its reading state
 as the page carries them with the typed term, and the server answers
@@ -250,9 +250,9 @@ unit the view does not have, and a view whose panel has no fast filter.
 
 One clear button (`a.toc-filter-clear`, "×", "Clear filter") sits inside
 the input's end, shown while the input holds text; the browser's own
-cancel button is hidden. Without script it is a link to the unit without
-the term; with script it empties the input, keeps the focus in it and
-narrows the entries as typing does.
+cancel button is hidden. It is a link to the unit without the term, whose
+click empties the input instead, keeps the focus in it and narrows the
+entries as typing does.
 
 The TOC is a `details.toc-panel` in `.reading-body`, before the edition
 text, holding the panel's name (`panel.label`, else the TOC's or the table's

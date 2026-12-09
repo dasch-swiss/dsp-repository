@@ -144,8 +144,8 @@ first (`div.finder-sort`): a visible label "Sort by" for a sort field select
 order", then each sortable field) and an ascending/descending select
 (`find.dir`). Each select submits the form when changed (Datastar
 `data-on:change`, `shared_datastar::submit_naming_focus`: it enables the hidden
-`focus` input with the select's id), so a changed order applies at once; without JavaScript,
-Enter in a field still submits through the default button. With
+`focus` input with the select's id), so a changed order applies at once; Enter in a field
+submits through the default button. With
 `finder.free_text` follows a visible `label` (the setting's text) for the input
 `#finder-panel-add` (`find.add`, `type="search"`, never pre-filled) and a "+"
 button (`name="focus"`, value `finder-panel-add`, `aria-label` "Add {label}").

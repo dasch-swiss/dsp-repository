@@ -4,8 +4,7 @@
 //! Each toggle is its own GET form to the current unit that keeps the rest
 //! of the reading state in hidden inputs and names its control in `focus`,
 //! so the answering page focuses the control again. The control submits
-//! its form on change; without script, an Apply button in `<noscript>`
-//! submits it.
+//! its form on change.
 
 use maud::{html, Markup, PreEscaped, Render};
 
@@ -37,7 +36,7 @@ pub fn toggle_controls(
                 .find(|s| s.name == toggle.name)
                 .map(|s| s.state.as_str());
             @let id = toggle_control_id(&toggle.name);
-            @let described_by = toggle_label_id(&toggle.name);
+            @let label_id = toggle_label_id(&toggle.name);
             form class=(TOGGLE_CLASS) method="get" action=(action) {
                 @for (name, value) in inputs(Some(&param)) {
                     input type="hidden" name=(name) value=(value);
@@ -45,7 +44,7 @@ pub fn toggle_controls(
                 input type="hidden" name=(FOCUS_PARAM) value=(id);
                 @if let [option] = toggle.options.as_slice() {
                     fieldset {
-                        legend id=(described_by) { (toggle.label) }
+                        legend id=(label_id) { (toggle.label) }
                         input
                             type="checkbox"
                             name=(param)
@@ -57,7 +56,7 @@ pub fn toggle_controls(
                         label for=(id) { (option.label) }
                     }
                 } @else {
-                    label for=(id) id=(described_by) { (toggle.label) }
+                    label for=(id) id=(label_id) { (toggle.label) }
                     select name=(param) id=(id) onchange=(SUBMIT_ON_CHANGE) autofocus[focus.is(&id)] {
                         @for option in &toggle.options {
                             option value=(option.name) selected[state == Some(option.name.as_str())] {
@@ -65,9 +64,6 @@ pub fn toggle_controls(
                             }
                         }
                     }
-                }
-                noscript {
-                    button type="submit" aria-describedby=(described_by) { "Apply" }
                 }
             }
         }
@@ -202,9 +198,6 @@ mod tests {
         assert!(plain.contains(
             "<select name=\"datei-script\" id=\"datei-toggle-script\" onchange=\"this.form.requestSubmit()\">"
         ));
-        assert!(plain.contains(
-            "<noscript><button type=\"submit\" aria-describedby=\"datei-toggle-script-label\">Apply</button></noscript>"
-        ));
         let q = HashMap::from([("focus".to_string(), "datei-toggle-script".to_string())]);
         let focused = render(&toggles, &[], &Focus::from_query_map(&q));
         assert!(focused.contains("onchange=\"this.form.requestSubmit()\" autofocus>"));
@@ -231,15 +224,6 @@ mod tests {
         let c = carried(&[], &[]);
         let wrapped = with_toggle_state("main", &[("id", Some("a\"b"))], PreEscaped("x".to_string()), &c);
         assert_eq!(wrapped.into_string(), "<main id=\"a&quot;b\">x</main>");
-    }
-
-    #[test]
-    fn each_apply_button_is_described_by_its_own_legend_or_label() {
-        let html = render(&[notes(), script()], &[], &Focus::default());
-        assert!(html.contains("<legend id=\"datei-toggle-notes-label\">Notes</legend>"));
-        assert!(html.contains("<button type=\"submit\" aria-describedby=\"datei-toggle-notes-label\">Apply</button>"));
-        assert!(html.contains("<label for=\"datei-toggle-script\" id=\"datei-toggle-script-label\">Script</label>"));
-        assert!(html.contains("<button type=\"submit\" aria-describedby=\"datei-toggle-script-label\">Apply</button>"));
     }
 
     #[test]

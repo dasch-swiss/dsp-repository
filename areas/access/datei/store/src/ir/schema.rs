@@ -422,6 +422,10 @@ const SCHEMA_DDL: &str = r##"
         order_index  INTEGER NOT NULL,
         PRIMARY KEY (view_id, root_node_id)
     ) WITHOUT ROWID;
+    -- A unit's images find its chunk by display position
+    -- (`ir::image_query::unit_ranges`).
+    CREATE INDEX IF NOT EXISTS idx_chunk_orders_order
+        ON chunk_orders(view_id, order_index);
 
     -- ----- Pending pointers ---------------------------------------
     CREATE TABLE IF NOT EXISTS pending_pointers (

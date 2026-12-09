@@ -20,6 +20,7 @@ pub mod error;
 pub mod fields_index;
 pub mod header;
 pub mod image_map;
+pub mod image_query;
 pub mod indexes;
 pub mod nav_prepared;
 pub mod node_marker_classes;

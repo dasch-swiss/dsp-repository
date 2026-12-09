@@ -318,6 +318,36 @@ fn the_status_follows_the_inputs() {
     assert!(matches!(status(&f), NavStatus::OutOfDate { .. }));
 }
 
+/// The fingerprint covers the image rows, for the painted cells that read
+/// them: a changed governed range makes the preparation out of date, naming
+/// the images.
+#[test]
+fn a_changed_governed_range_puts_the_preparation_out_of_date() {
+    let mut f = fixture();
+    f.conn()
+        .execute_batch(
+            "INSERT INTO image_map (id, name, original_path, content_hash) VALUES (1, 'm', 'm.toml', 'h'); \
+             INSERT INTO image_map_source (map_id, source_idx, name, kind, iiif_version, template) \
+                 VALUES (1, 0, 's', 'iiif_image', 3, 'https://iiif.invalid/{key}'); \
+             INSERT INTO image (id, map_id, source, key, value, service_url, full_url) \
+                 VALUES (1, 1, 's', 'k', '', 'https://iiif.invalid/k', 'https://iiif.invalid/k/full/max/0/default.jpg'); \
+             INSERT INTO image_anchor (node_id, image_id, role, source_file_id, ordinal, governs_from, governs_to) \
+                 SELECT id, 1, 'facsimile', source_file_id, 0, doc_order, subtree_end FROM nodes WHERE xml_id = 'C1';",
+        )
+        .unwrap();
+    nav_prepare::prepare(&mut f.db).unwrap();
+    assert!(matches!(status(&f), NavStatus::Current { .. }));
+
+    f.conn()
+        .execute("UPDATE image_anchor SET governs_to = governs_to + 1", [])
+        .unwrap();
+    let NavStatus::OutOfDate { causes, .. } = status(&f) else {
+        panic!("out of date");
+    };
+    assert_eq!(causes, [nav_prepared::Cause::Images]);
+    assert_eq!(causes[0].to_string(), "images changed");
+}
+
 #[test]
 fn clearing_the_built_indexes_frees_the_prepared_rows() {
     let mut f = fixture();

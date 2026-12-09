@@ -16,6 +16,8 @@
 //! - `engine`: [`NAV_ENGINE_VERSION`].
 //! - `registers`: the project's declared registers, which the entity links of a node part resolve
 //!   into.
+//! - `images`: the bound images by content (`image_anchor` with its `image`) and their sources'
+//!   labels and licences.
 //! - `views`: the published views, by id and name.
 //! - `view:<id>`, per published view: its name, unit model and chunking; every `view_config` row;
 //!   each table definition (the table row, its rows and cells); its bound files with kind and bind
@@ -67,7 +69,7 @@ use super::view_files::{self, ViewFileKind};
 
 /// The version of the painted rows' shape and of the painter that writes
 /// them; a change to either bumps it.
-pub const NAV_ENGINE_VERSION: u32 = 2;
+pub const NAV_ENGINE_VERSION: u32 = 3;
 
 /// `nav_prepared_*.unit_pos` of a table that paints the same rows in
 /// every unit.
@@ -161,6 +163,20 @@ pub fn inputs(conn: &Connection) -> Result<BTreeMap<String, String>, IrError> {
     let registers = super::registers::read(conn)?;
     e.str(&serde_json::to_string(&registers).expect("registers serialise"));
     parts.insert("registers".to_string(), e.finish());
+
+    let mut e = Encoder::new();
+    for sql in [
+        "SELECT m.name, s.name, s.label, s.licence FROM image_map_source s \
+         JOIN image_map m ON m.id = s.map_id ORDER BY m.name, s.source_idx",
+        // By content, not by `image.id`, which a resolve may renumber.
+        "SELECT a.node_id, m.name, i.source, i.key, i.value, a.role, i.service_url, i.full_url, i.permalink, \
+                i.label, a.source_file_id, a.stream_root, a.ordinal, a.governs_from, a.governs_to, a.label \
+         FROM image_anchor a JOIN image i ON i.id = a.image_id JOIN image_map m ON m.id = i.map_id \
+         ORDER BY a.node_id, m.name, i.source, i.key, i.value, a.role",
+    ] {
+        encode_rows(conn, &mut e, sql)?;
+    }
+    parts.insert("images".to_string(), e.finish());
 
     let views = published_views_in_conn(conn)?;
     let mut e = Encoder::new();
@@ -268,6 +284,26 @@ pub fn inputs(conn: &Connection) -> Result<BTreeMap<String, String>, IrError> {
     Ok(parts)
 }
 
+/// Every row of `sql`, each column as text or NULL. Runs `sql` twice, to
+/// count the rows and to read them, so no row is held in memory.
+fn encode_rows(conn: &Connection, e: &mut Encoder, sql: &str) -> Result<(), IrError> {
+    let count: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM ({sql})"), [], |r| r.get(0))?;
+    e.list(count as usize);
+    let mut stmt = conn.prepare(sql)?;
+    let columns = stmt.column_count();
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        for i in 0..columns {
+            match row.get_ref(i)? {
+                rusqlite::types::ValueRef::Null => e.opt_str(None),
+                rusqlite::types::ValueRef::Integer(n) => e.opt_str(Some(&n.to_string())),
+                _ => e.opt_str(Some(&row.get::<_, String>(i)?)),
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Whether the preparation is built, and from the current inputs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NavStatus {
@@ -286,6 +322,9 @@ pub enum Cause {
     Engine,
     /// The project's registers were declared, changed or removed.
     Registers,
+    /// The images bound to the edition changed: a map was loaded, removed or
+    /// resolved again.
+    Images,
     /// Views were added or removed, or published or unpublished.
     Views,
     /// A published view's tables, configuration, files, chunks or windows;
@@ -310,6 +349,7 @@ impl fmt::Display for Cause {
         match self {
             Cause::Engine => write!(f, "navigation engine changed"),
             Cause::Registers => write!(f, "registers changed"),
+            Cause::Images => write!(f, "images changed"),
             Cause::Views => write!(f, "views added, removed, published or unpublished"),
             Cause::View { name: Some(name), .. } => write!(f, "view '{name}' changed"),
             Cause::View { id, name: None } => write!(f, "view #{id} (removed)"),
@@ -352,6 +392,7 @@ pub fn status(conn: &Connection) -> Result<NavStatus, IrError> {
             match part.split_once(':') {
                 None if part == "engine" => causes.push(Cause::Engine),
                 None if part == "registers" => causes.push(Cause::Registers),
+                None if part == "images" => causes.push(Cause::Images),
                 None => causes.push(Cause::Views),
                 Some(("view", id)) => {
                     let id: i64 = id.parse().unwrap_or_default();

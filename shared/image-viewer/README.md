@@ -59,7 +59,7 @@ Two things were left in place although nothing here uses them:
 | | `assets/vendor/openseadragon.min.js` | Vendored OpenSeadragon (pinned, see `assets/vendor/VENDOR.lock`). |
 | | `assets/vendor/images/*.png` | OpenSeadragon's 40 navigation-control sprites. |
 | | `assets/LICENSE-openseadragon.txt` | OpenSeadragon's licence text at the vendored version. |
-| **1, the crate** | `src/lib.rs` | `asset()`, `head_tag()` and the `Viewer` Maud builder. Renders attributes and serves bytes; **no viewer logic**. |
+| **1, the crate** | `src/lib.rs` | `asset()`, `head_tag()`, the `Viewer` Maud builder and its `ViewerOptions`. Renders attributes, checks options and serves bytes; **no viewer logic**. |
 
 Layer 1 holds no viewer logic, so the bundle can be given to a non-Rust consumer
 without a rewrite. The web component reads everything from HTML attributes, and
@@ -144,7 +144,7 @@ Viewer::new("page-viewer", vec![info_json_url])
 ```
 
 The builders are `auth`, `navigator`, `sequence`, `adjust`, `label`, `fallback`,
-`chrome` and `page`.
+`chrome`, `page` and `options` (see [Behaviour options](#behaviour-options)).
 
 `Viewer::new` trusts its caller for the tile-source URLs: it encodes them safely
 into the attribute and does not check where they point, and with `Auth::Cookie`
@@ -155,6 +155,41 @@ Give the viewer a **stable `id`**: idiomorph keys on it, so a stable id lets a
 surrounding DataStar fragment swap preserve a running viewer instead of tearing
 it down. Size the viewer with CSS on the `image-viewer` element (it defaults to
 `display:block; min-height:240px`), e.g. `image-viewer { height: 80vh; }`.
+
+### Behaviour options
+
+`Viewer::options(ViewerOptions)` renders the `options` attribute, a JSON object.
+Each key sets one OpenSeadragon 6 option; a key left unset keeps the element's
+default. `ViewerOptions` derives `serde`'s traits with `deny_unknown_fields`, so a
+host can read it from its own configuration, and `ViewerOptions::merged` layers
+one set over another field by field. The builder renders the options as given:
+check them first with `ViewerOptions::validate`, which rejects a number that is
+not finite or is negative, and a `min_zoom_image_ratio` above
+`max_zoom_pixel_ratio`; a debug build asserts it. The element itself drops only a
+value of the wrong type and a non-finite or negative number.
+
+| Key | OpenSeadragon option | Default |
+| --- | --- | --- |
+| `min_zoom_image_ratio` | `minZoomImageRatio` (also the floor of `zoomOut()` and `viewer-zoom`'s `atMin`) | `1`, the fit |
+| `max_zoom_pixel_ratio` | `maxZoomPixelRatio` | `4` |
+| `home_fit` (`height` \| `width`) | `homeFillsViewer`, chosen per image so that this side spans the viewer at home | the whole image visible |
+| `scroll_to_zoom`, `drag_to_pan`, `dblclick_to_zoom`, `pinch_to_zoom` | `scrollToZoom`, `dragToPan`, `dblClickToZoom`, `pinchToZoom` in both `gestureSettingsMouse` and `gestureSettingsTouch` | OpenSeadragon's, per pointer type |
+| `navigator` | `showNavigator` | the `navigator` attribute |
+| `zoom_controls`, `home_control`, `fullscreen_control` | `showZoomControl`, `showHomeControl`, `showFullPageControl` | on |
+| `rotate_control` | `showRotationControl` | the `chrome` attribute |
+| `animation_time` | `animationTime` (seconds) | `0` for a reader who prefers reduced motion, else OpenSeadragon's |
+
+With `scroll_to_zoom` off, a wheel over the viewer scrolls the page or the
+container that scrolls it: the canvas takes no wheel input, since OpenSeadragon
+cancels every wheel event it handles, even one it does not zoom on.
+
+`chrome="false"` hides OpenSeadragon's whole navigation control group, so with it
+the control keys show nothing. An unknown key, a value of the wrong type and an
+`options` value that is not a JSON object each raise `viewer-warning` and are
+ignored. The element's allow-list (`VIEWER_OPTIONS` in `image-viewer.js`) and the
+fields of `ViewerOptions` are the same list; `tests/render.rs` fails when they
+differ. The reduced-motion default applies only to an element with `options`:
+without the attribute the element behaves as CPE has it (ADR-0007).
 
 ### Client → server (optional)
 
@@ -240,7 +275,7 @@ right after `open`), for a host-rendered scale readout:
 el.addEventListener("viewer-zoom", (e) => {
   const { zoomPercent, atHome, atNative, atMin, atMax, ratioToHome } = e.detail;
   // zoomPercent/ratioToHome are `null` until an image has actually opened.
-  // atHome: at fit · atMin: at the zoom-out floor (fit) · atMax: at max
+  // atHome: at fit · atMin: at the zoom-out floor (fit, or min_zoom_image_ratio) · atMax: at max
   // magnification · atNative: screen 1:1 (a readout marker, not the zoom-in
   // limit — you can magnify past native up to `maxZoomPixelRatio`).
 });
@@ -250,8 +285,8 @@ el.addEventListener("viewer-zoom", (e) => {
 
 - `viewer-rendered` (bubbling) fires each time OpenSeadragon draws a tile or an animation settles; its
   `detail` is `{ engine, t }`, the engine slug (`"osd-wc"`) and a `performance.now()` timestamp.
-- `viewer-warning` (bubbling) fires when one layer of a `layers` stack fails to load; its `detail` is the
-  message, a string.
+- `viewer-warning` (bubbling) fires when one layer of a `layers` stack fails to load, and for each
+  [behaviour option](#behaviour-options) the element ignores; its `detail` is the message, a string.
 
 ### Overlay events
 

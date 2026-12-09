@@ -144,7 +144,9 @@ Viewer::new("page-viewer", vec![info_json_url])
 ```
 
 The builders are `auth`, `navigator`, `sequence`, `adjust`, `label`, `fallback`,
-`chrome`, `page` and `options` (see [Behaviour options](#behaviour-options)).
+`chrome`, `page`, `options` (see [Behaviour options](#behaviour-options)),
+`source_meta` (see [Labels and links](#labels-and-links)) and `lazy` (see
+[Lazy start](#lazy-start)).
 
 `Viewer::new` trusts its caller for the tile-source URLs: it encodes them safely
 into the attribute and does not check where they point, and with `Auth::Cookie`
@@ -188,12 +190,117 @@ the control keys show nothing. An unknown key, a value of the wrong type and an
 `options` value that is not a JSON object each raise `viewer-warning` and are
 ignored. The element's allow-list (`VIEWER_OPTIONS` in `image-viewer.js`) and the
 fields of `ViewerOptions` are the same list; `tests/render.rs` fails when they
-differ. The reduced-motion default applies only to an element with `options`:
-without the attribute the element behaves as CPE has it (ADR-0007).
+differ. The reduced-motion default applies only to an element with `options`
+(see [What `options` opts into](#what-options-opts-into)).
+
+### What `options` opts into
+
+A viewer that another consumer needs to behave differently must not change CPE's,
+which renders no `options` (ADR-0007). So the attribute, even `options="{}"`, also
+turns on:
+
+- the reduced-motion default of `animation_time`;
+- the **loading** state: the `loading` part ("Loading image…") from the start of
+  each open until `viewer-opened` or the error state;
+- the **empty** state: for `tile-sources="[]"` the element shows the `empty` part
+  ("No image") and neither a viewer nor its fallback. Without `options` an empty
+  list shows the fallback;
+- the host's role, and focus kept when the fallback hides: see
+  [Accessibility](#accessibility);
+- a start and stop that a morph cannot repeat: a removed element tears its
+  viewer down a microtask later, and not at all when it is back in the document
+  by then (a morph that moves it), and an observed attribute rewritten with the
+  value it already has does not rebuild the viewer;
+- a re-fit when the viewer is shown late: on the `toggle` event of the nearest
+  enclosing `[popover]`, and when a `ResizeObserver` reports the element's size
+  changing from zero. A viewer in a popover, or one given its image while
+  hidden, then shows its image fitted however its container is opened;
+- home kept across a resize: while the reader has not moved the view from home,
+  a change of the container's size places it at home again in the same frame,
+  where OpenSeadragon would keep the image's size on screen and then zoom it up
+  to the floor (a column that widens after the open showed the image small,
+  then growing). A view the reader moved keeps OpenSeadragon's behaviour;
+- a margin at home: the home view fits the image inside `--iv-margin` (`12px`)
+  of `--iv-stage` on every side; zooming in uses the whole stage. See
+  [Theme hooks](#theme-hooks);
+- no preview: the light-DOM fallback is for a page without script. While the
+  viewer starts it is hidden and the loading state shows; the stage appears
+  once the image is drawn, fitted.
+
+Each part can be restyled or hidden with `image-viewer::part(<name>)`.
+
+### Labels and links
+
+`Viewer::source_meta(Vec<SourceMeta>)` renders the `source-meta` attribute: a
+JSON array with one `{label, href}` per tile source, matched by index. It is a
+separate attribute so that `tile-sources` keeps taking raw OpenSeadragon
+tile-source objects. `label` is the image's name and may be absent; `href` is
+where a reader opens the image outside the viewer. The element links an `href`
+only when it is an `http` or `https` URL; an empty one is no link. The displayed image's label is shown
+in the `caption` part, and the error state shows the failed image's label and
+its link.
+
+### Triggers
+
+A link elsewhere on the page shows an image in a viewer:
+
+```html
+<a href="https://iiif.example/abcd/full/max/0/default.jpg"
+   data-iv-target="page-viewer"
+   data-iv-source="https://iiif.example/abcd/info.json"
+   data-iv-label="fol. 12r">fol. 12r</a>
+```
+
+The module installs one `click` listener per document. On a primary click
+without modifier keys that no other listener has prevented, on an
+`a[data-iv-target]` found through `event.composedPath()` (so a link inside a
+shadow root counts), it looks the viewer up with `getElementById` and prevents
+the link's navigation. When the viewer's `tile-sources` lists `data-iv-source`,
+it turns to that page with `goToPage`; otherwise it sets `tile-sources` to that
+one source and `source-meta` to `[{label: data-iv-label, href: the link's href}]`.
+Enter on a focused link fires `click`, so the keyboard needs no handler of its
+own. A modified click opens the link as usual, and a link whose target is not an
+`<image-viewer>`, or that has no `data-iv-source`, stays a plain link. Without
+JavaScript every trigger is a plain link to its image, so the host gives it a
+real `href`. No JavaScript goes in an attribute (ADR-0004).
+
+### Lazy start
+
+`Viewer::lazy(true)` renders the `lazy` attribute, for a page with many viewers,
+such as one per table row. The element then starts OpenSeadragon only once an
+`IntersectionObserver` with `rootMargin: "100% 0px"` reports it within one
+height of its scrollport, and disconnects the observer. The observer's root is
+the element's nearest ancestor whose content overflows it vertically and whose
+`overflow-y` lets it scroll, else the viewport, so a viewer inside a scrolling
+container also starts about one screen ahead. The root is chosen when the
+observer is made, so a container that overflows only later is not found. Until
+then the fallback shows. The attribute is read when the element connects; a
+viewer that has started once starts at once when it is added again. Without
+`IntersectionObserver` the element starts at once.
+
+### Accessibility
+
+- With `options` and `label`, the element itself is a `region` landmark named by
+  `label`, set through `ElementInternals` so that a morph of the host's markup
+  cannot remove it, and the canvas group inside it is named by the displayed
+  image's label. Without `options` the canvas group is named by `label`.
+- With [`source-meta`](#labels-and-links), the displayed image's label is shown
+  in the `caption` part, and a polite live region announces it whenever the
+  viewer turns to another image: a sequence page, or a new `tile-sources`. The
+  first image the element opens is not announced, unless it replaces the empty
+  state.
+- With `options`, the same live region announces the empty state when it
+  replaces an image.
+- OpenSeadragon's keyboard navigation stays on (arrow keys pan, `+`/`-` zoom,
+  `0` goes home) and leaves Tab alone, so Tab moves focus out of the canvas.
+- With `options`, focus on a fallback element (with `lazy` a link the reader can
+  reach before the viewer starts) moves into the viewer when the fallback is
+  hidden: to the canvas once the image shows, else to the `empty` or `error`
+  part. It never drops to the document body.
 
 ### Theme hooks
 
-Four inherited custom properties, set on `image-viewer` or an ancestor, restyle
+Five inherited custom properties, set on `image-viewer` or an ancestor, restyle
 the element's shadow DOM:
 
 | Property | Styles | Unset |
@@ -202,6 +309,7 @@ the element's shadow DOM:
 | `--iv-control` | the text of the element's own toggles and panels (Adjust, Layers) | `#fff` |
 | `--iv-control-bg` | the background of those toggles and panels | `rgba(20,20,22,.82)` |
 | `--iv-focus` | a 2px inset focus outline on every focusable part of the shadow DOM, when its value is a colour | the browser's own focus ring |
+| `--iv-margin` | with `options`, the `--iv-stage` space around the image at home (`px`, `rem` or `em`; read when the viewer starts) | `12px` |
 
 `--iv-focus` is read when the viewer starts (`_init`), so a host sets it before
 the element connects, or rebuilds it after. OpenSeadragon's own control buttons
@@ -233,6 +341,8 @@ events out. Do not wire OpenSeadragon state into DataStar signals.
   sequence page turn included: the signal that an error state is over.
 - The element's own error message is the `error` part (`role="alert"`); a host
   that renders its own can hide it with `image-viewer::part(error) { display: none }`.
+  With [`source-meta`](#labels-and-links), the message is followed by the failed
+  image's label and a link to it.
 
 ## Public JS control surface (host-rendered chrome)
 

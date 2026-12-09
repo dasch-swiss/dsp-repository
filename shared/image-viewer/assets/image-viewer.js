@@ -62,9 +62,15 @@
 //                 sibling of this static initial value.
 //   options       JSON object of behaviour options, keys from `VIEWER_OPTIONS`
 //                 below. An unknown key or an invalid value raises `viewer-warning`
-//                 and is ignored; an absent key keeps the default. Present, it also
-//                 turns animation off for a reader who prefers reduced motion,
-//                 unless it sets `animation_time`.
+//                 and is ignored; an absent key keeps the default. Present, even
+//                 empty, it also opts in to the behaviour the crate README lists
+//                 under "What `options` opts into" (`_optedIn`).
+//   lazy          presence defers the start of OpenSeadragon until the element is
+//                 within one height of its scrollport (the nearest vertically
+//                 scrolling ancestor, else the viewport). Read on connect.
+//   source-meta   JSON array of `{label, href}`, one per tile source by index: the
+//                 image's name, shown in the `caption` part and announced on a
+//                 change of image, and a link to it, shown in the error state.
 //
 // An `svg[data-iv-overlay]` plus `[data-iv-tag]` elements among the light-DOM
 // children are an annotation OVERLAY: drawn as-is before upgrade, and cloned onto
@@ -171,6 +177,15 @@ function loadOpenSeadragon() {
   return p;
 }
 
+function isEmptyList(raw) {
+  try {
+    const v = JSON.parse(raw);
+    return Array.isArray(v) && v.length === 0;
+  } catch {
+    return false;
+  }
+}
+
 function parseSources(raw) {
   if (!raw) return [];
   try {
@@ -180,6 +195,33 @@ function parseSources(raw) {
     // Tolerate a bare URL string that isn't JSON-quoted.
     return [raw];
   }
+}
+
+// `raw` resolved against the page as an http(s) URL, else null: never a
+// `javascript:` or `data:` URL.
+function httpUrl(raw) {
+  try {
+    const url = new URL(raw, document.baseURI);
+    return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+// Entry `index` of the `source-meta` attribute as `{label, href}`, each null when
+// absent; `href` is only ever an absolute http(s) URL, and a blank one is absent
+// rather than the page's own URL.
+function sourceMetaAt(raw, index) {
+  let entry = null;
+  try {
+    const list = JSON.parse(raw);
+    if (Array.isArray(list)) entry = list[index];
+  } catch {
+    // A malformed value is no metadata.
+  }
+  const label = typeof entry?.label === "string" && entry.label.trim() ? entry.label : null;
+  const href = typeof entry?.href === "string" && entry.href.trim() ? (httpUrl(entry.href)?.href ?? null) : null;
+  return { label, href };
 }
 
 // The image adjustments. Each maps to a CSS filter function; grayscale is just
@@ -473,6 +515,19 @@ function parseLayers(raw) {
     }));
 }
 
+
+// A CSS length from a custom property, in px: `px`, `rem`, `em` or a bare
+// number; anything else, or nothing, is `fallback`.
+function cssLengthPx(value, el, fallback) {
+  const m = /^\s*(-?[\d.]+)\s*(px|rem|em)?\s*$/.exec(value || "");
+  if (!m) return fallback;
+  const n = parseFloat(m[1]);
+  if (!Number.isFinite(n) || n < 0) return fallback;
+  if (m[2] === "rem") return n * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  if (m[2] === "em") return n * parseFloat(getComputedStyle(el).fontSize);
+  return n;
+}
+
 class ImageViewer extends HTMLElement {
   static get observedAttributes() {
     return [
@@ -485,11 +540,17 @@ class ImageViewer extends HTMLElement {
       "layers",
       "label",
       "options",
+      "source-meta",
     ];
   }
 
   constructor() {
     super();
+    // The host's own role and name (`_applyHostSemantics`).
+    this._internals = this.attachInternals?.() ?? null;
+    this._onPopoverToggle = (e) => {
+      if (e.newState === "open") requestAnimationFrame(() => this._refit());
+    };
     this._viewer = null;
     this._filter = { ...ADJUST_DEFAULTS };
     // The shadow root is NOT attached here: `_init` attaches it lazily
@@ -503,6 +564,25 @@ class ImageViewer extends HTMLElement {
     this._hoverId = null; // the last `viewer-overlay-hover` id sent
     this._minZoomRatio = MIN_HOME_ZOOM_RATIO;
     this._homeFit = null;
+    // The page `_initOsd` opens on (0-based), until a viewer exists to ask.
+    this._page = 0;
+  }
+
+  // `source-meta`'s entry for the tile source shown or opening; none for a `layers`
+  // stack. OSD sets `currentPage()` before it opens a page, so after a failed open it
+  // names that page.
+  _currentMeta() {
+    if (this._stack) return { label: null, href: null };
+    const v = this._viewer;
+    const index = v && v.sequenceMode ? v.currentPage() : this._page;
+    return sourceMetaAt(this.getAttribute("source-meta"), index);
+  }
+
+  // `options` present also opts the element in to the behaviour that would change
+  // CPE's viewer, which renders no `options` (ADR-0007); the crate README lists it
+  // under "What `options` opts into".
+  _optedIn() {
+    return this.hasAttribute("options");
   }
 
   // Lazily attach the OSD shadow root + template on first init.
@@ -514,7 +594,9 @@ class ImageViewer extends HTMLElement {
       <style>
         /* Theme hooks a host may set on <image-viewer>: --iv-stage (the stage
            background), --iv-control and --iv-control-bg (the text and background
-           of the Adjust and Layers toggles and panels) and --iv-focus (below). */
+           of the Adjust and Layers toggles and panels), --iv-focus (below) and,
+           with options, --iv-margin (the --iv-stage space the image keeps from
+           the viewer's edges at home; read when the viewer starts). */
         :host { display: block; position: relative; min-height: 240px; background: var(--iv-stage, #111); }
         .stage { position: absolute; inset: 0; }
         .stage[hidden] { display: none; }
@@ -526,6 +608,19 @@ class ImageViewer extends HTMLElement {
           font: 13px/1.4 system-ui, sans-serif; color: #f4b4b4; background: #1a0e0e;
         }
         .error[hidden] { display: none; }
+        .error.has-source { flex-direction: column; gap: .4rem; }
+        .loading {
+          position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1;
+          font: 12px/1 system-ui, sans-serif; color: var(--iv-control, #fff);
+          background: var(--iv-control-bg, rgba(20,20,22,.82)); border-radius: 6px;
+          padding: .35rem .6rem; pointer-events: none;
+        }
+        .empty {
+          position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+          font: 13px/1.4 system-ui, sans-serif; color: var(--iv-control, #fff);
+        }
+        .loading[hidden], .empty[hidden] { display: none; }
+        .error a { color: inherit; text-decoration: underline; }
         /* Adjust TOGGLE — bottom-left corner; reveals the (collapsed-by-default)
            slider panel, which stacks directly above it. Clear of the overview
            navigator (top-right) and the zoom/nav controls (top-left). */
@@ -558,6 +653,21 @@ class ImageViewer extends HTMLElement {
           padding: .3rem .55rem; pointer-events: none; white-space: nowrap;
         }
         .overzoom[hidden] { display: none; }
+        /* The displayed image's label, bottom-centre; the over-zoom badge moves above it. */
+        .caption {
+          position: absolute; bottom: .5rem; left: 50%; transform: translateX(-50%); z-index: 3;
+          max-width: max(50%, calc(100% - 14rem)); overflow: hidden; text-overflow: ellipsis;
+          white-space: nowrap; font: 12px/1.3 system-ui, sans-serif; color: var(--iv-control, #fff);
+          background: var(--iv-control-bg, rgba(20,20,22,.82)); border-radius: 6px;
+          padding: .3rem .55rem; pointer-events: none;
+        }
+        .caption[hidden] { display: none; }
+        /* Clears the caption under text zoom: its offset and padding plus its line. */
+        .caption:not([hidden]) ~ .overzoom { bottom: calc(1.25rem + 1.42em); }
+        .live {
+          position: absolute; width: 1px; height: 1px; overflow: hidden;
+          clip-path: inset(50%); white-space: nowrap;
+        }
         .adjust label { white-space: nowrap; }
         .adjust input[type=range] { width: 100%; }
         .adjust__foot { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; margin-top: .15rem; }
@@ -642,7 +752,11 @@ class ImageViewer extends HTMLElement {
         :focus-visible { outline: 2px solid var(--iv-focus); outline-offset: -2px; }
       </style>
       <div class="stage" part="stage"></div>
+      <div class="loading" part="loading" hidden>Loading image…</div>
+      <div class="empty" part="empty" tabindex="-1" hidden>No image</div>
+      <div class="caption" part="caption" hidden></div>
       <div class="overzoom" part="overzoom" hidden></div>
+      <span class="live" aria-live="polite"></span>
       <button class="adjust-toggle" part="adjust-toggle" type="button" aria-expanded="false" hidden>Adjust</button>
       <div class="adjust" part="adjust" hidden></div>
       <button class="layers-toggle" part="layers-toggle" type="button" aria-expanded="false" hidden>Layers</button>
@@ -650,6 +764,8 @@ class ImageViewer extends HTMLElement {
       <slot part="fallback"></slot>
     `;
     this._stage = this._root.querySelector(".stage");
+    this._loading = this._root.querySelector(".loading");
+    this._empty = this._root.querySelector(".empty");
     this._overzoom = this._root.querySelector(".overzoom");
     this._toggle = this._root.querySelector(".adjust-toggle");
     this._panel = this._root.querySelector(".adjust");
@@ -671,21 +787,144 @@ class ImageViewer extends HTMLElement {
     });
     this._slot = this._root.querySelector("slot");
     this._focusHook = this._root.querySelector(".focus-hook");
+    this._caption = this._root.querySelector(".caption");
+    this._live = this._root.querySelector(".live");
     // Fallback visible until the viewer successfully opens.
     this._stage.hidden = true;
   }
 
   connectedCallback() {
+    this._applyHostSemantics();
+    // Back before the deferred teardown ran: the viewer is still running, maybe in
+    // another popover.
+    if (this._parked) {
+      this._parked = false;
+      this._watchSize();
+      return;
+    }
     this._scheduleInit();
   }
 
+  // With `options` the teardown waits a microtask, so a morph that moves the element
+  // (disconnect and reconnect in one task) keeps the running viewer.
   disconnectedCallback() {
-    this._teardown();
+    if (!this._optedIn()) {
+      this._stop();
+      return;
+    }
+    this._parked = true;
+    queueMicrotask(() => {
+      if (!this._parked) return;
+      this._parked = false;
+      this._stop();
+    });
   }
 
-  attributeChangedCallback() {
-    // Any observed attribute change → rebuild.
+  _stop() {
+    this._teardown();
+    this._unwatchSize();
+  }
+
+  // With `options`, a viewer shown late re-fits: one in a popover opened by any
+  // means, or one started while its container had no size. OpenSeadragon measured
+  // a zero-size box then, and `_onOpen` could not fit the image.
+  _watchSize() {
+    if (!this._optedIn()) return;
+    if (!this._resizeObserver && typeof ResizeObserver === "function") {
+      this._sized = this.offsetWidth > 0 && this.offsetHeight > 0;
+      this._resizeObserver = new ResizeObserver(([entry]) => {
+        const fromZero = !this._sized;
+        this._sized = entry.contentRect.width > 0 && entry.contentRect.height > 0;
+        if (fromZero && this._sized) this._refit();
+      });
+      this._resizeObserver.observe(this);
+    }
+    const popover = this.closest("[popover]");
+    if (popover !== this._popover) {
+      this._popover?.removeEventListener("toggle", this._onPopoverToggle);
+      this._popover = popover;
+      popover?.addEventListener("toggle", this._onPopoverToggle);
+    }
+  }
+
+  _unwatchSize() {
+    this._resizeObserver?.disconnect();
+    this._resizeObserver = null;
+    this._popover?.removeEventListener("toggle", this._onPopoverToggle);
+    this._popover = null;
+  }
+
+  // Fit only after OpenSeadragon has applied the stage size: its resize rescales
+  // the zoom against the last size it recorded (1×1 while hidden) and would undo
+  // an earlier fit. `forceResize` makes the next update apply it.
+  _refit() {
+    const v = this._viewer;
+    if (!v || !v.isOpen() || this._stage.hidden) return;
+    const r = this._stage.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    v.forceResize();
+    this._homeAfterResize(this._gen);
+    this._forceFirstPaint(this._gen);
+  }
+
+  // Place the view at home, without animation, in the frame OSD applies a
+  // resize in: its re-fit follows the resize and would undo an earlier goHome.
+  _homeAfterResize(gen) {
+    const v = this._viewer;
+    v.addOnceHandler("viewport-change", () => {
+      if (gen !== this._gen) return;
+      v.viewport.goHome(true);
+      // OSD raises `viewport-change` after placing this frame's tiles and before
+      // drawing them: place them again, or one frame shows the old size.
+      v.world.update(true);
+      this._atHome = true;
+    });
+  }
+
+  attributeChangedCallback(_name, oldValue, newValue) {
+    this._applyHostSemantics();
+    // With `options`, a write of the value an attribute already has (a morph's) keeps
+    // the viewer; any other change rebuilds it.
+    if (oldValue === newValue && this._optedIn()) return;
     if (this.isConnected) this._scheduleInit();
+  }
+
+  // With `options` and a `label` the element is a region landmark of that name. Set
+  // through ElementInternals, not as attributes, which a morph of the host's markup
+  // would remove.
+  _applyHostSemantics() {
+    const internals = this._internals;
+    if (!internals || !("role" in internals)) return;
+    const label = this._optedIn() ? this.getAttribute("label") : null;
+    internals.role = label ? "region" : null;
+    internals.ariaLabel = label;
+  }
+
+  // The displayed image's label: the `caption` part, with `options` the stage's
+  // name, and on a change of image the polite live region's text. The first image
+  // an element shows is not announced, unless it replaces the empty state.
+  _showCurrent() {
+    const { label } = this._currentMeta();
+    this._caption.textContent = label ?? "";
+    this._caption.hidden = !label;
+    if (this._optedIn()) {
+      if (label) this._stage.setAttribute("aria-label", label);
+      else this._stage.removeAttribute("aria-label");
+    }
+    const v = this._viewer;
+    const shown = `${this.getAttribute("tile-sources")}#${v && v.sequenceMode ? v.currentPage() : 0}`;
+    if (label && this._shown !== undefined && shown !== this._shown) this._announce(label);
+    this._shown = shown;
+  }
+
+  // Cleared first, so a text equal to the last announcement is announced again; only
+  // the latest announcement is made.
+  _announce(text) {
+    clearTimeout(this._announceTimer);
+    this._live.textContent = "";
+    this._announceTimer = setTimeout(() => {
+      this._live.textContent = text;
+    }, 50);
   }
 
   // Coalesce the burst of attributeChangedCallbacks that fires during upgrade
@@ -694,7 +933,7 @@ class ImageViewer extends HTMLElement {
   // instance and they would stack (multiple viewers, unfiltered canvases on
   // top of each other). A later real attribute change coalesces the same way.
   _scheduleInit() {
-    if (this._initScheduled) return;
+    if (this._waitForView() || this._initScheduled) return;
     this._initScheduled = true;
     queueMicrotask(() => {
       this._initScheduled = false;
@@ -702,7 +941,54 @@ class ImageViewer extends HTMLElement {
     });
   }
 
+  // `lazy`: whether the start still waits for the element to come within one
+  // height of its scrollport (`rootMargin` 100% vertically); the observer
+  // disconnects once it has. The root is the nearest ancestor that scrolls
+  // vertically, else the viewport: `rootMargin` widens only the root, so with the
+  // viewport as root a nested scroller's clip would hold the start until the
+  // element is visible.
+  _waitForView() {
+    if (this._inView || !this.hasAttribute("lazy") || typeof IntersectionObserver !== "function") {
+      return false;
+    }
+    if (!this._io) {
+      this._io = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return;
+          this._stopWaiting();
+          this._inView = true;
+          this._scheduleInit();
+        },
+        { root: this._scrollRoot(), rootMargin: "100% 0px" },
+      );
+      this._io.observe(this);
+    }
+    return true;
+  }
+
+  // The nearest ancestor, across shadow roots, whose content overflows it
+  // vertically and may scroll; null for the viewport. An `overflow-x` wrapper
+  // has a computed `overflow-y` of `auto` too, but nothing to scroll vertically;
+  // as root its box would hold every row. Measured once, when the observer is
+  // made: a scroller that overflows only later is not found.
+  _scrollRoot() {
+    for (let el = this.parentElement ?? this.getRootNode().host; el; ) {
+      if (el === document.body || el === document.documentElement) return null;
+      const { overflowY } = getComputedStyle(el);
+      if (/^(auto|scroll|overlay)$/.test(overflowY) && el.scrollHeight > el.clientHeight) return el;
+      el = el.parentElement ?? el.getRootNode().host;
+    }
+    return null;
+  }
+
+  _stopWaiting() {
+    if (this._io) this._io.disconnect();
+    this._io = null;
+  }
+
   _teardown() {
+    clearTimeout(this._announceTimer);
+    this._stopWaiting();
     this._endHover();
     if (this._viewer) {
       this._viewer.clearOverlays();
@@ -717,9 +1003,17 @@ class ImageViewer extends HTMLElement {
   // stage was display:none while OSD initialised, so OSD captured a degenerate
   // (1x1) container; now that it is laid out, tell OSD the real size and re-fit.
   _onOpen(gen) {
+    const optedIn = this._optedIn();
     this._stage.hidden = false;
-    // Keep the light-DOM fallback visible UNTIL OSD's image is actually drawn
-    // (see the rAF poll below), then hide it. The OSD canvas is transparent
+    // With `options` the stage stays transparent, laid out for OSD's sizing,
+    // and the loading state stays up until the image is drawn: no empty canvas
+    // and no preview shows before the fitted image.
+    if (optedIn) this._stage.style.opacity = "0";
+    else this._loading.hidden = true;
+    // Without `options` (CPE): keep the light-DOM fallback visible UNTIL OSD's
+    // image is actually drawn (see the rAF poll below), then hide it. With
+    // `options` the fallback is already hidden and the same poll reveals the
+    // stage instead. The OSD canvas is transparent
     // until it paints and sits ABOVE the fallback (`.stage` is absolute over
     // the slot), so during the open→first-paint window the still-visible
     // fallback shows through — instead of the empty dark canvas flashing
@@ -734,12 +1028,19 @@ class ImageViewer extends HTMLElement {
     // handlers, never emits for such a source). The bounded loop gives up after ~4s
     // and simply leaves the fallback shown (the correct graceful state on a
     // load that never completes).
+    let shown = false;
     const hideFallback = () => {
-      if (gen === this._gen && this.isConnected) this._slot.hidden = true;
+      if (shown || gen !== this._gen || !this.isConnected) return;
+      shown = true;
+      if (optedIn) {
+        this._stage.style.opacity = "";
+        this._loading.hidden = true;
+      }
+      if (!this._slot.hidden) this._hideFallback(this._viewer?.canvas);
     };
     let paintFrames = 0;
     const hideWhenDrawn = () => {
-      if (gen !== this._gen || !this._viewer || !this.isConnected || this._slot.hidden) return;
+      if (shown || gen !== this._gen || !this._viewer || !this.isConnected) return;
       const w = this._viewer.world;
       const item = w && w.getItemCount() ? w.getItemAt(0) : null;
       if (item && item.getFullyLoaded && item.getFullyLoaded()) {
@@ -757,6 +1058,8 @@ class ImageViewer extends HTMLElement {
     // opaque canvas covers the fallback, so hiding it then is invisible — it
     // just ends the overlap. Where the poll DOES work it hides earlier.
     setTimeout(hideFallback, 700);
+    // The resize below is not one to re-home after: the goHome below places the image.
+    this._atHome = false;
     const r = this._stage.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) {
       this._viewer.viewport.resize(new OpenSeadragon.Point(r.width, r.height), false);
@@ -766,7 +1069,10 @@ class ImageViewer extends HTMLElement {
     // this open is not the page that stays, and the overlay is adopted by the
     // `open` of the page it turns to.
     const turning = this._tryApplyPendingPage();
-    if (!turning) this._adoptOverlay(gen);
+    if (!turning) {
+      this._adoptOverlay(gen);
+      this._showCurrent();
+    }
     this._applyFilter(); // re-assert filter (the canvas is (re)created on open)
     this._forceFirstPaint(gen); // timed from `open`, not viewer creation
     if (this._stack) this._seedStack(gen); // add the remaining modalities
@@ -1292,10 +1598,15 @@ class ImageViewer extends HTMLElement {
     // initialised differently below.
     const layers = parseLayers(this.getAttribute("layers"));
     const sources = parseSources(this.getAttribute("tile-sources"));
-    if (sources.length === 0 && layers.length === 0) return; // nothing to show yet
+    if (sources.length === 0 && layers.length === 0) {
+      // Nothing to show yet, unless the host said so with an empty list.
+      if (this._optedIn() && isEmptyList(this.getAttribute("tile-sources"))) this._showEmpty();
+      return;
+    }
 
     // Attach the OSD shadow root on first use (lazily, not in the constructor).
     this._ensureOsdShadow();
+    this._watchSize();
     const focus = getComputedStyle(this).getPropertyValue("--iv-focus").trim();
     this._focusHook.media = focus && CSS.supports("color", focus) ? "all" : "not all";
     // A layers stack uses the modality URLs as OSD tile sources but stacks them
@@ -1315,6 +1626,18 @@ class ImageViewer extends HTMLElement {
     const gen = (this._gen = (this._gen || 0) + 1);
     this._teardown();
     this._clearFailed();
+    this._page = 0;
+    this._empty.hidden = true;
+    this._loading.hidden = !this._optedIn();
+    this._caption.hidden = true;
+    // With `options` the light-DOM fallback is for a page without script only:
+    // shown while the viewer starts, its small preview read as the image first
+    // drawn small, then growing. The loading state stands in until the first
+    // paint. A fallback that holds focus stays until `_onOpen` moves it.
+    if (this._optedIn()) {
+      const active = this.getRootNode().activeElement;
+      if (!(active !== this && this.contains(active))) this._slot.hidden = true;
+    }
     // A multispectral STACK (layers present) is NOT a paged sequence. Remember
     // it so `open` seeds the extra layers and the Layers panel is built.
     // `_seedIndex` = which modality is currently seeding OSD's first image
@@ -1364,6 +1687,7 @@ class ImageViewer extends HTMLElement {
       sequence && page != null
         ? Math.min(Math.max(Math.trunc(page) - 1, 0), sources.length - 1)
         : 0;
+    this._page = this._stack ? 0 : initialPage;
 
     // Stack: seed with the modality at `_seedIndex` (0 on first try; a seed
     // failure re-inits with the next one). The rest are added over it via
@@ -1433,14 +1757,25 @@ class ImageViewer extends HTMLElement {
     // Only with `options` present: what another consumer needs is opt-in, so a
     // viewer without it keeps CPE's behaviour (ADR-0007).
     if (
-      this.hasAttribute("options") &&
+      this._optedIn() &&
       chosen.animation_time === undefined &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
     ) {
       options.animationTime = 0;
     }
+    // With `options` the image keeps `--iv-margin` (default 12px) of stage
+    // around it at home: OSD fits the home view inside the margins, and a zoom
+    // in still uses the whole stage.
+    if (this._optedIn()) {
+      const m = cssLengthPx(getComputedStyle(this).getPropertyValue("--iv-margin"), this, 12);
+      options.viewportMargins = { left: m, top: m, right: m, bottom: m };
+      this._margin = m;
+    } else {
+      this._margin = 0;
+    }
     this._minZoomRatio = options.minZoomImageRatio ?? MIN_HOME_ZOOM_RATIO;
     this._homeFit = chosen.home_fit ?? null;
+    this._atHome = false;
 
     this._viewer = OpenSeadragon(options);
     // With `scroll_to_zoom` off a wheel over the canvas scrolls the page or its
@@ -1452,6 +1787,18 @@ class ImageViewer extends HTMLElement {
     // OSD raises `resize` from `viewport.resize`, before it re-fits: `_onOpen`'s
     // resize and every later container size change.
     this._viewer.addHandler("resize", () => this._applyHomeFit());
+    // With `options`, a view the reader has not moved stays at home when the
+    // container changes size. OSD keeps the image's size on screen instead, then
+    // springs it up to the zoom floor: a column that widens after the open showed
+    // the image small, then growing.
+    if (this._optedIn()) {
+      this._viewer.addHandler("viewport-change", () => {
+        this._atHome = this._isAtHome();
+      });
+      this._viewer.addHandler("resize", () => {
+        if (this._atHome) this._homeAfterResize(gen);
+      });
+    }
     // Stack: a failed SEED modality must not be fatal — try the next one; only
     // when every modality has failed do we surface the error. For a non-stack
     // an open failure is fatal.
@@ -1494,8 +1841,9 @@ class ImageViewer extends HTMLElement {
     // give the stage an explicit role. "group" names the viewer region without
     // trapping all keystrokes the way role="application" would.
     this._stage.setAttribute("role", "group");
+    // With `options` the host carries this name and the stage the image's.
     const label = this.getAttribute("label");
-    if (label) this._stage.setAttribute("aria-label", label);
+    if (label && !this._optedIn()) this._stage.setAttribute("aria-label", label);
 
     // When `adjust` is set — OR this is a multispectral stack, where the global
     // CSS filter over the whole composited canvas is the deliberate choice
@@ -1521,10 +1869,23 @@ class ImageViewer extends HTMLElement {
     const item = this._homeFit && v && v.world.getItemCount() ? v.world.getItemAt(0) : null;
     if (!item) return;
     const image = item.getContentSize();
-    const box = v.viewport.getContainerSize();
-    if (!image.x || !image.y || !box.x || !box.y) return;
+    const outer = v.viewport.getContainerSize();
+    const box = { x: outer.x - 2 * this._margin, y: outer.y - 2 * this._margin };
+    if (!image.x || !image.y || box.x <= 0 || box.y <= 0) return;
     const wider = image.x / image.y > box.x / box.y;
     v.viewport.homeFillsViewer = this._homeFit === "width" ? !wider : wider;
+  }
+
+  // The view as `goHome` leaves it: the home zoom within `_emitZoom`'s 2% band,
+  // centred on the home bounds within 1% of the visible width.
+  _isAtHome() {
+    const vp = this._viewer.viewport;
+    const home = vp.getHomeZoom();
+    if (!home || Math.abs(vp.getZoom(false) - home) >= home * 0.02) return false;
+    const c = vp.getCenter(false);
+    const h = vp.getHomeBounds().getCenter();
+    const tol = vp.getBounds(false).width * 0.01;
+    return Math.abs(c.x - h.x) < tol && Math.abs(c.y - h.y) < tol;
   }
 
   // ── Image adjustment (CSS filters on the tiled-image canvas) ──────────────
@@ -1842,6 +2203,43 @@ class ImageViewer extends HTMLElement {
     render();
   }
 
+  // A trigger's image (`onTriggerClick`): turn to it when the viewer lists it, else
+  // show it alone, with the trigger's label and link as its `source-meta`.
+  _showSource(source, label, href) {
+    const index = parseSources(this.getAttribute("tile-sources")).indexOf(source);
+    if (index >= 0) {
+      this.goToPage(index + 1);
+      return;
+    }
+    this.setAttribute("source-meta", JSON.stringify([{ label, href }]));
+    this.setAttribute("tile-sources", JSON.stringify([source]));
+  }
+
+  // Hides the light-DOM fallback. With `options`, focus on a fallback element
+  // (a link, with `lazy` a tab stop until the viewer starts) moves to `to`
+  // first: hidden, the element would drop it to the document body.
+  _hideFallback(to) {
+    const active = this.getRootNode().activeElement;
+    if (this._optedIn() && active !== this && this.contains(active)) to?.focus({ preventScroll: true });
+    this._slot.hidden = true;
+  }
+
+  // The empty state: no viewer, no fallback, the `empty` part. An `_initOsd` still
+  // loading OpenSeadragon is superseded.
+  _showEmpty() {
+    this._ensureOsdShadow();
+    this._gen = (this._gen || 0) + 1;
+    this._teardown();
+    this._clearFailed();
+    this._stage.hidden = true;
+    this._loading.hidden = true;
+    this._caption.hidden = true;
+    this._empty.hidden = false;
+    this._hideFallback(this._empty);
+    if (this._shown !== undefined && this._shown !== "empty") this._announce(this._empty.textContent);
+    this._shown = "empty";
+  }
+
   _fail(detail) {
     // Surface the failure as a visible ERROR state, and emit `viewer-error` so a
     // host can react (e.g. DataStar `data-on:viewer-error`). Builtin/OSD path.
@@ -1851,12 +2249,14 @@ class ImageViewer extends HTMLElement {
     // (the user thinks it works, tries to zoom, nothing happens). Honest states
     // only — working viewer, or a visible error.
     this._stage.hidden = true;
-    this._slot.hidden = true;
+    this._loading.hidden = true;
+    this._caption.hidden = true;
     if (!this._error) {
       this._error = document.createElement("div");
       this._error.className = "error";
       this._error.setAttribute("part", "error");
       this._error.setAttribute("role", "alert");
+      if (this._optedIn()) this._error.tabIndex = -1;
       this._root.appendChild(this._error);
     }
     // `detail` is OSD's `open-failed` event, an `Error` or a string. OSD's
@@ -1869,6 +2269,21 @@ class ImageViewer extends HTMLElement {
     if (status) this.setAttribute("data-iv-error-status", String(status));
     this._error.hidden = false;
     this._error.textContent = `Viewer failed to load: ${message}`;
+    const { label, href } = this._currentMeta();
+    this._error.classList.toggle("has-source", Boolean(label || href));
+    if (label || href) {
+      const source = document.createElement("span");
+      if (label) source.append(label);
+      if (href) {
+        const link = document.createElement("a");
+        link.href = href;
+        link.textContent = "Open the image";
+        source.append(...(label ? [" · ", link] : [link]));
+      }
+      this._error.append(source);
+    }
+    // Last, so that focus lands on the alert with its text.
+    this._hideFallback(this._error);
     this.dispatchEvent(
       new CustomEvent("viewer-error", {
         bubbles: true,
@@ -1880,4 +2295,27 @@ class ImageViewer extends HTMLElement {
 
 if (!customElements.get("image-viewer")) {
   customElements.define("image-viewer", ImageViewer);
+}
+
+// The trigger protocol (crate README, "Triggers"): a primary click without
+// modifier keys on an `a[data-iv-target]`, found through `composedPath()` so that
+// a link in a shadow root counts, shows the link's `data-iv-source` in the viewer
+// whose id is `data-iv-target`. Any other click, and one whose target is not a
+// viewer, stays the link's. Enter on a link fires `click` too.
+function onTriggerClick(event) {
+  if (event.defaultPrevented || event.button !== 0) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const link = event.composedPath().find((n) => n instanceof Element && n.matches("a[data-iv-target]"));
+  const source = link?.dataset.ivSource;
+  const viewer = link && document.getElementById(link.dataset.ivTarget);
+  if (!source || viewer?.localName !== "image-viewer" || typeof viewer._showSource !== "function") return;
+  event.preventDefault();
+  viewer._showSource(source, link.dataset.ivLabel, link.href);
+}
+
+// One listener per document, however many copies of this module a page loads.
+const TRIGGERS_INSTALLED = Symbol.for("shared-image-viewer.triggers");
+if (!window[TRIGGERS_INSTALLED]) {
+  window[TRIGGERS_INSTALLED] = true;
+  document.addEventListener("click", onTriggerClick);
 }

@@ -429,6 +429,18 @@ impl fmt::Display for ViewerOptionsError {
 
 impl std::error::Error for ViewerOptionsError {}
 
+/// The label and link of one tile source: an entry of the element's `source-meta` attribute.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SourceMeta {
+    /// The image's name: shown below the image, announced when the viewer turns to it, and
+    /// named when its open fails.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// Where a reader opens the image outside the viewer. The element links only an `http` or
+    /// `https` URL; an empty one is no link.
+    pub href: String,
+}
+
 /// A builder for an `<image-viewer>` element. Implements [`maud::Render`].
 ///
 /// The element always renders with the OpenSeadragon engine.
@@ -450,6 +462,10 @@ pub struct Viewer {
     initial_page: Option<u32>,
     /// See [`Viewer::options`].
     options: Option<ViewerOptions>,
+    /// See [`Viewer::source_meta`].
+    source_meta: Option<Vec<SourceMeta>>,
+    /// See [`Viewer::lazy`].
+    lazy: bool,
 }
 
 impl Viewer {
@@ -474,6 +490,8 @@ impl Viewer {
             chrome: true,
             initial_page: None,
             options: None,
+            source_meta: None,
+            lazy: false,
         }
     }
 
@@ -569,6 +587,24 @@ impl Viewer {
         self.options = Some(options);
         self
     }
+
+    /// A label and a link per tile source, matched to the sources by index and rendered as the
+    /// `source-meta` attribute. It is separate from the sources so that `tile-sources` keeps
+    /// taking raw OpenSeadragon tile-source objects. Like the sources, the links are trusted:
+    /// the element only drops one that is not `http` or `https`.
+    pub fn source_meta(mut self, meta: Vec<SourceMeta>) -> Self {
+        self.source_meta = Some(meta);
+        self
+    }
+
+    /// Start OpenSeadragon only once the element is within one height of its scrollport (the
+    /// nearest vertically scrolling ancestor, else the viewport; the `lazy` attribute, read when
+    /// the element connects), for a page with many viewers such as one per table row. Until it
+    /// starts, the fallback shows.
+    pub fn lazy(mut self, on: bool) -> Self {
+        self.lazy = on;
+        self
+    }
 }
 
 impl Render for Viewer {
@@ -584,6 +620,10 @@ impl Render for Viewer {
             .options
             .as_ref()
             .map(|o| serde_json::to_string(o).expect("serde_json writes a non-finite number as null"));
+        let meta_json = self
+            .source_meta
+            .as_ref()
+            .map(|m| serde_json::to_string(m).expect("strings always serialise"));
         html! {
             image-viewer
                 id=(self.id)
@@ -597,6 +637,8 @@ impl Render for Viewer {
                 chrome=[chrome_attr]
                 page=[page_str.as_deref()]
                 options=[options_json.as_deref()]
+                source-meta=[meta_json.as_deref()]
+                lazy[self.lazy]
             {
                 @if let Some(fallback) = &self.fallback { (fallback) }
             }

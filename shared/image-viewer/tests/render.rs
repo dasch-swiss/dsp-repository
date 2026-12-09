@@ -6,7 +6,9 @@
 //! and traversal-proof.
 
 use maud::{html, Render};
-use shared_image_viewer::{asset, head_tag, Auth, HomeFit, Viewer, ViewerOptions, ViewerOptionsError, ASSET_PREFIX};
+use shared_image_viewer::{
+    asset, head_tag, Auth, HomeFit, SourceMeta, Viewer, ViewerOptions, ViewerOptionsError, ASSET_PREFIX,
+};
 
 fn render(v: &Viewer) -> String {
     v.render().into_string()
@@ -294,6 +296,93 @@ fn test_viewer_options_validate_every_option_is_accepted() {
     assert_eq!(every_option().validate(), Ok(()));
 }
 
+// ── Reader interaction ──────────────────────────────────────────────────────
+
+fn observed_attributes() -> &'static str {
+    script()
+        .split("static get observedAttributes()")
+        .nth(1)
+        .and_then(|s| s.split("];").next())
+        .expect("observedAttributes getter present")
+}
+
+#[test]
+fn test_source_meta_renders_one_escaped_json_entry_per_source() {
+    let viewer = Viewer::new(
+        "v",
+        vec![
+            "https://iiif.example/a/info.json".to_owned(),
+            "https://iiif.example/b/info.json".to_owned(),
+        ],
+    )
+    .source_meta(vec![
+        SourceMeta {
+            label: Some("fol. 1r".to_owned()),
+            href: "https://example.org/a".to_owned(),
+        },
+        SourceMeta { label: None, href: "https://example.org/b".to_owned() },
+    ]);
+    let html = render(&viewer);
+    // An entry without a label carries no `label` key.
+    assert!(
+        html.contains(
+            r#"source-meta="[{&quot;label&quot;:&quot;fol. 1r&quot;,&quot;href&quot;:&quot;https://example.org/a&quot;},{&quot;href&quot;:&quot;https://example.org/b&quot;}]""#
+        ),
+        "{html}"
+    );
+}
+
+#[test]
+fn test_source_meta_label_cannot_break_out_of_the_attribute() {
+    let viewer = Viewer::new("v", vec!["x".to_owned()]).source_meta(vec![SourceMeta {
+        label: Some(r#""><script>x</script>"#.to_owned()),
+        href: "https://e/".to_owned(),
+    }]);
+    let html = render(&viewer);
+    assert!(
+        html.contains(r#"source-meta="[{&quot;label&quot;:&quot;\&quot;&gt;&lt;script&gt;"#),
+        "{html}"
+    );
+    assert!(!html.contains("<script>"), "{html}");
+}
+
+#[test]
+fn test_parts_the_readme_documents_are_in_the_shadow_template() {
+    for part in ["error", "loading", "empty", "caption"] {
+        assert!(
+            script().contains(&format!(r#"part="{part}""#)) || script().contains(&format!(r#""part", "{part}""#)),
+            "image-viewer.js should render the `{part}` part"
+        );
+    }
+}
+
+#[test]
+fn test_trigger_protocol_reads_the_documented_attributes() {
+    // A host renders these names; the script reads them as a selector and as `dataset` keys.
+    let js = script();
+    for read in [
+        "\"a[data-iv-target]\"",
+        "dataset.ivTarget",
+        "dataset.ivSource",
+        "dataset.ivLabel",
+    ] {
+        assert!(js.contains(read), "image-viewer.js should read {read}");
+    }
+}
+
+#[test]
+fn test_lazy_is_a_boolean_attr() {
+    let on = render(&Viewer::new("v", vec!["x".to_owned()]).lazy(true));
+    assert!(on.contains(" lazy>"), "{on}");
+    let off = render(&Viewer::new("v", vec!["x".to_owned()]).lazy(false));
+    assert!(!off.contains("lazy"), "{off}");
+}
+
+#[test]
+fn test_observed_attributes_include_source_meta() {
+    assert!(observed_attributes().contains("\"source-meta\""));
+}
+
 #[test]
 fn test_theme_hooks_are_read_with_their_defaults() {
     let js = script();
@@ -302,6 +391,7 @@ fn test_theme_hooks_are_read_with_their_defaults() {
         "var(--iv-control, #fff)",
         "var(--iv-control-bg, rgba(20,20,22,.82))",
         "var(--iv-focus)",
+        "getPropertyValue(\"--iv-margin\")",
     ] {
         assert!(js.contains(hook), "image-viewer.js should read {hook}");
     }

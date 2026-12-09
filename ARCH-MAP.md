@@ -1156,14 +1156,15 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   vendored OpenSeadragon running in a shadow root, with a thin Maud builder. The Rust side renders attributes
   and serves bytes; every behaviour is in the bundled `assets/image-viewer.js`. Derived from `dsp-incubator
   shared/dasch-image-viewer`, reduced to the one engine; which engine is final is open (ADR-0007).
-- **Key entities:** `Viewer`, `ViewerOptions`, `HomeFit`, `Auth`, `Asset`, `asset`, `head_tag`,
+- **Key entities:** `Viewer`, `ViewerOptions`, `HomeFit`, `SourceMeta`, `Auth`, `Asset`, `asset`, `head_tag`,
   `ASSET_PREFIX`, `ImageViewer` (the JS element class), `VIEWER_OPTIONS` (the JS options allow-list)
 - **Public interface:** `Viewer::new(id, tile_sources)` with `auth`, `navigator`, `sequence`, `adjust`,
-  `label`, `fallback`, `chrome`, `page` and `options` (a `ViewerOptions`: serde, `merged`, `validate`),
-  rendered through `maud::Render`; `asset(path) -> Option<Asset>`,
+  `label`, `fallback`, `chrome`, `page`, `options` (a `ViewerOptions`: serde, `merged`, `validate`),
+  `source_meta` (one `SourceMeta` label and link per source) and `lazy`, rendered through `maud::Render`; `asset(path) -> Option<Asset>`,
   traversal-proof (an empty, `.` or `..` segment is refused), over an enumerated `include_bytes!` table;
   `head_tag(prefix)`, the module tag at the prefix the host serves the files under. The element's
-  attributes, events and JS methods are its README's contract.
+  attributes, events, JS methods and its trigger protocol (`a[data-iv-target]` links a host writes) are
+  its README's contract.
 - **Local-context kit:** `shared/image-viewer/README.md`, `shared/image-viewer/src/lib.rs`,
   `shared/image-viewer/assets/image-viewer.js`, `shared/README.md`,
   `docs/adr/0007-cpe-joins-the-access-area-as-its-second-capability.md`,

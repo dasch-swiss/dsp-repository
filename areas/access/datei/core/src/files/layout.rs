@@ -95,16 +95,22 @@ pub enum FileRole {
     Css,
     DrivingFile,
     Toc,
+    /// An image map (`ir::image_map`).
+    ImageMap,
+    /// A CSV table an image map's source names (`ir::image_table`).
+    ImageTable,
 }
 
 impl FileRole {
     /// Every role, in the order the layout's counts are printed.
-    pub const ALL: [FileRole; 5] = [
+    pub const ALL: [FileRole; 7] = [
         FileRole::Edition,
         FileRole::Odd,
         FileRole::Css,
         FileRole::DrivingFile,
         FileRole::Toc,
+        FileRole::ImageMap,
+        FileRole::ImageTable,
     ];
 
     /// The role's name in `bibl/@type`.
@@ -115,6 +121,8 @@ impl FileRole {
             FileRole::Css => "css",
             FileRole::DrivingFile => "driving-file",
             FileRole::Toc => "toc",
+            FileRole::ImageMap => "image-map",
+            FileRole::ImageTable => "image-table",
         }
     }
 
@@ -361,6 +369,8 @@ mod tests {
             entry("driving.xml", FileRole::DrivingFile, b"d"),
             entry("toc.xml", FileRole::Toc, b"e"),
             entry("Briefe/BNR2.xml", FileRole::Edition, b"f"),
+            entry("images/map.toml", FileRole::ImageMap, b"g"),
+            entry("images/pages.csv", FileRole::ImageTable, b"h"),
         ]
     }
 
@@ -434,6 +444,8 @@ mod tests {
             assert_eq!(FileRole::from_name(role.as_str()), Some(role));
         }
         assert_eq!(FileRole::DrivingFile.as_str(), "driving-file");
+        assert_eq!(FileRole::ImageMap.as_str(), "image-map");
+        assert_eq!(FileRole::ImageTable.as_str(), "image-table");
         assert_eq!(FileRole::from_name("schema"), None);
     }
 
@@ -515,7 +527,7 @@ mod tests {
         let l = layout(sample());
         let p = LogicalPath::new("odd/tei.odd").unwrap();
         assert_eq!(l.by_path(&p).map(|e| e.role), Some(FileRole::Odd));
-        assert_eq!(l.all().count(), 6);
+        assert_eq!(l.all().count(), 8);
     }
 
     #[test]

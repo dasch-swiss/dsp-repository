@@ -58,6 +58,40 @@ fn multiple_sources_are_json_encoded_in_order() {
     );
 }
 
+// ── Rendered markup ─────────────────────────────────────────────────────────
+// CPE renders these builders and no others; their markup must not change when the element gains
+// attributes CPE does not set.
+
+#[test]
+fn test_render_default_viewer_matches_snapshot() {
+    insta::assert_snapshot!(render(&Viewer::new(
+        "page-viewer",
+        vec!["https://iiif.example/abcd/info.json".to_owned()],
+    )));
+}
+
+#[test]
+fn test_render_every_builder_matches_snapshot() {
+    let viewer = Viewer::new(
+        "page-viewer",
+        vec![
+            "https://iiif.example/a/info.json".to_owned(),
+            "https://iiif.example/b/info.json".to_owned(),
+        ],
+    )
+    .auth(Auth::Cookie)
+    .navigator(true)
+    .sequence(true)
+    .adjust(true)
+    .label("Page 1 recto")
+    .chrome(false)
+    .page(2)
+    .fallback(html! {
+        img src="https://iiif.example/a/full/,240/0/default.jpg" alt="Page 1 recto";
+    });
+    insta::assert_snapshot!(render(&viewer));
+}
+
 // ── Engine seam ─────────────────────────────────────────────────────────────
 // The point of these two is the *non-breaking* guarantee: a consumer that
 // never mentions an engine keeps getting a working viewer, and the engine slug

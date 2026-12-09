@@ -1,0 +1,5 @@
+---
+source: shared/image-viewer/tests/render.rs
+expression: "render(&Viewer::new(\"page-viewer\",\nvec![\"https://iiif.example/abcd/info.json\".to_owned()],))"
+---
+<image-viewer id="page-viewer" engine="osd-wc" tile-sources="[&quot;https://iiif.example/abcd/info.json&quot;]" auth-mode="none"></image-viewer>

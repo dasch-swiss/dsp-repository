@@ -28,12 +28,14 @@ rust_test(
 rust_test_suite(
     name = "shared_image_viewer_integration",
     srcs = glob(["tests/*.rs"]),
-    # `render.rs` lists `assets/` through `CARGO_MANIFEST_DIR` to find a file without a row.
-    data = glob(["assets/**"]),
+    # `render.rs` lists `assets/` through `CARGO_MANIFEST_DIR` to find a file without a row, and
+    # `insta` reads its snapshots under `tests/snapshots/` through the same variable.
+    data = glob(["assets/**", "tests/snapshots/**"]),
     rustc_env = {"CARGO_MANIFEST_DIR": "shared/image-viewer"},
     rustc_flags = _RUSTC_FLAGS,
     deps = [
         ":shared_image_viewer",
+        "@crates//:insta",
         "@crates//:maud",
     ],
 )

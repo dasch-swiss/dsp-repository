@@ -16,7 +16,7 @@ use datei_web::viewer::focus::Focus;
 use datei_web::viewer::{HighlightSpec, RequestParams};
 
 use super::{
-    finder, internal_error_response, not_found_response, read_panel, resolve_unit, unit_labels, Params, Project,
+    carried_find, internal_error_response, not_found_response, read_panel, resolve_unit, unit_labels, Params, Project,
     ProjectTarget, ReadPanel, UnitAddress,
 };
 
@@ -37,12 +37,7 @@ pub(super) async fn results_handler(
     }
     let root = gated.root.clone();
     let links = datei_web::viewer::entity_links::EntityLinks::presenter(root.project(), views.into_iter().collect());
-    let finder = finders.as_deref().and_then(|f| f.view(&view));
-    let find = match finder {
-        Some(finder) => finder::FinderRequest::parse(raw.as_deref().unwrap_or(""), finder).0,
-        None => finder::FinderRequest::default(),
-    };
-    let has_finder = finder.is_some();
+    let (find, _, has_finder) = carried_find(finders.as_deref(), &view, raw.as_deref().unwrap_or(""));
     let address = UnitAddress::from_query_map(0, &query);
     let highlight = HighlightSpec::from_query_map(&query);
     let params = RequestParams::from_query_map(&query);

@@ -9,8 +9,9 @@ use maud::{html, Markup};
 use super::project_root::ProjectRoot;
 use super::search::results::{paging, resolved_notice};
 use super::{edition_header, page_shell, Edition, Here, PageHeading};
-use crate::ir::indexes::{IndexEntity, Initial, LoadedIndex, NameFolder, PlaceView, Placed};
+use crate::ir::indexes::{IndexEntity, Initial, LoadedIndex, PlaceView, Placed};
 use crate::ir::registers::Registers;
+use crate::ir::search_strings::TextFolder;
 use crate::ir::{NodeId, ViewId};
 use crate::presenter::search_page::PageLinks;
 use crate::presenter::search_url::encode;
@@ -19,7 +20,7 @@ use crate::presenter::search_url::encode;
 pub struct ProjectIndexes {
     pub indexes: Vec<LoadedIndex>,
     pub registers: Registers,
-    pub folder: NameFolder,
+    pub folder: TextFolder,
     /// The published views, in document order, as occurrences are placed in
     /// them.
     pub views: Vec<PlaceView>,

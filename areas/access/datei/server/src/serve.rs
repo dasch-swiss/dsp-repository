@@ -983,7 +983,7 @@ fn read_panel(
                 "" => None,
                 term => {
                     let profile = datei_web::ir::IrDb::get_search_profile_in_conn(c)?;
-                    let folder = datei_web::ir::indexes::NameFolder::new(&profile);
+                    let folder = datei_web::ir::search_strings::TextFolder::new(&profile);
                     datei_web::viewer::toc_filter::TocFilter::new(folder, term)
                 }
             };
@@ -1112,10 +1112,7 @@ async fn serve_view_chunk(
     let addressed = format!("{address:?}");
     let finder = finders.as_deref().and_then(|f| f.view(&view));
     let finder_label = finder.map(|f| f.settings().label.clone());
-    let (find, find_notices) = match finder {
-        Some(finder) => finder::FinderRequest::parse(&raw_query, finder),
-        None => (finder::FinderRequest::default(), Vec::new()),
-    };
+    let (find, find_notices, _) = carried_find(finders.as_deref(), &view, &raw_query);
 
     // A search hit the request lands on takes the focus instead.
     let focus = if landed.as_ref().is_some_and(|model| model.requested) {
@@ -1237,6 +1234,25 @@ fn internal_error_response() -> Response {
 /// popover frame) sit in the lowest layer, `datei-content`, so the edition's
 /// own per-view CSS overrides each of them.
 pub(crate) const PRESENTER_CSS: &str = include_str!("serve/chrome.css");
+
+/// The finder's part of the reading state the address `raw` carries for
+/// `view`: its request and the notices parsing it raised, the default when
+/// the view has no finder; and whether it has one. The reading page and its
+/// fragments take it from here, so none of them parses the finder's
+/// parameters itself.
+pub(super) fn carried_find(
+    finders: Option<&finder::ProjectFinders>,
+    view: &str,
+    raw: &str,
+) -> (finder::FinderRequest, Vec<finder::FinderNotice>, bool) {
+    match finders.and_then(|f| f.view(view)) {
+        Some(finder) => {
+            let (request, notices) = finder::FinderRequest::parse(raw, finder);
+            (request, notices, true)
+        }
+        None => (finder::FinderRequest::default(), Vec::new(), false),
+    }
+}
 
 #[cfg(test)]
 mod chrome_stylesheet_tests {

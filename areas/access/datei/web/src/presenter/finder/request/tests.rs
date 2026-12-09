@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use super::*;
 use crate::ir::fields_index::{FieldRow, FinderField, UnitRows, ViewRows};
-use crate::ir::indexes::NameFolder;
 use crate::ir::search_profile::SearchProfile;
 use crate::ir::search_query::{parse, Notice, ParseOutcome, Wildcard};
+use crate::ir::search_strings::TextFolder;
 use crate::ir::view_config::{FinderLayout, FinderSettings, Unavailable};
 use crate::presenter::search_service::{chip_phrase, chip_switches};
 use crate::presenter::search_url::MAX_PAIRS;
@@ -53,7 +53,7 @@ fn finder() -> Finder {
             values: vec![row("who", who, None, None), row("place", "Basel", None, None)],
         })
         .collect();
-    let folder = Arc::new(NameFolder::new(&SearchProfile::default_profile()));
+    let folder = Arc::new(TextFolder::new(&SearchProfile::default_profile()));
     let settings = FinderSettings {
         label: "Briefe".into(),
         page_size: 25,

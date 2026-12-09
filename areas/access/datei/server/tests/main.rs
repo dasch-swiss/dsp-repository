@@ -38,6 +38,7 @@ mod tei_serve_boot;
 mod text_rules;
 mod theme;
 mod theme_serving;
+mod toc_finder_self_contained;
 mod toc_landing;
 mod toc_render;
 mod toc_route;

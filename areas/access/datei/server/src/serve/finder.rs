@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use datei_web::ir::fields_index::{finder_fields, read_view};
-use datei_web::ir::indexes::NameFolder;
+use datei_web::ir::search_strings::TextFolder;
 use datei_web::ir::view_config::resolve_finder;
 use datei_web::ir::{IrDb, IrError, ViewId};
 pub use datei_web::presenter::finder::*;
@@ -18,7 +18,7 @@ pub(super) use chips::evaluate_chips;
 /// The finders of the published views that have a finder label; `None` when there is none.
 pub fn load(conn: &Connection, published: &[(ViewId, String, String)]) -> Result<Option<ProjectFinders>, IrError> {
     let profile = Arc::new(IrDb::get_search_profile_in_conn(conn)?);
-    let folder = Arc::new(NameFolder::new(&profile));
+    let folder = Arc::new(TextFolder::new(&profile));
     let mut views = HashMap::new();
     for (id, name, _) in published {
         let id = *id;

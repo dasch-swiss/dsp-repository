@@ -8,6 +8,7 @@
 //!
 //! - `ancestors` — the interned ancestor sets of text nodes.
 //! - `chars` — character classes and the tokenizer (one per token sequence).
+//! - `fold` — a plain text folded into tokens as the search folds a query.
 //! - `forms` — the diplomatic, normalized and case-kept normalized forms of a token.
 //! - `readings` — enumeration of the readings of a segment under the cap.
 //! - `walk` — the IR walk behind [`for_each_search_string`].
@@ -15,11 +16,13 @@
 
 pub mod ancestors;
 pub mod chars;
+pub mod fold;
 pub mod forms;
 pub mod readings;
 
 pub use ancestors::AncestorSets;
 pub use chars::{tokenize, tokenize_normalized, CharClass, CharClasses, Flat, Target};
+pub use fold::TextFolder;
 pub use forms::{diplomatic, normalized, normalized_case_kept, Substitutions};
 
 use super::types::{NodeId, SourceFileId, ViewId};

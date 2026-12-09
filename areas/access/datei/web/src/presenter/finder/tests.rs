@@ -6,8 +6,8 @@ use std::sync::Arc;
 use super::{Bounds, Finder, Query, SortBy};
 use crate::ir::fields::FieldType;
 use crate::ir::fields_index::{FieldRow, FinderField, UnitRows, ViewRows};
-use crate::ir::indexes::NameFolder;
 use crate::ir::search_profile::SearchProfile;
+use crate::ir::search_strings::TextFolder;
 use crate::ir::view_config::{FinderLayout, FinderSettings, Unavailable};
 
 const INF: Option<f64> = None;
@@ -101,7 +101,7 @@ fn rows(fields_missing: bool) -> ViewRows {
 }
 
 fn finder_with(fields_missing: bool) -> Finder {
-    let folder = Arc::new(NameFolder::new(&SearchProfile::default_profile()));
+    let folder = Arc::new(TextFolder::new(&SearchProfile::default_profile()));
     let settings = FinderSettings {
         label: "Briefe finden".into(),
         page_size: 25,

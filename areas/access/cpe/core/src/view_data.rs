@@ -10,8 +10,9 @@
 use std::collections::HashMap;
 
 use crate::ir::{
-    CompoundPage, EditionCardsPayload, FacetGroup, IncomingLinks, MediaThumb, MemberHeader, OrderOption, Resource,
-    ResourceLink, ResourceListPage, Sort, StripRowPayload, TimelinePayload, WoodcutCasesPayload,
+    CompoundPage, EditionCardsPayload, FacetGroup, IncomingLinks, MediaThumb, MemberHeader, OrderOption,
+    Representation, Resource, ResourceLink, ResourceListPage, Sort, StripRowPayload, TimelinePayload,
+    WoodcutCasesPayload,
 };
 
 // ── ComponentData — unified per-slot carrier ──────────────────────────────────
@@ -122,6 +123,7 @@ impl PageStatus {
 /// | Side data | `Page` | `CompoundFragment` | `ListFragment` |
 /// |---|---|---|---|
 /// | `media_items` | yes | yes | empty |
+/// | `linked_document` | yes | yes | `None` |
 /// | `media_thumbs` | yes | yes | yes |
 /// | `compound_members` | yes | yes | empty |
 /// | `compound_parents` | yes | yes | empty |
@@ -196,6 +198,11 @@ pub struct PageData {
     /// record viewer; empty when none resolved or its class has no media
     /// property.
     pub media_items: Vec<Resource>,
+    /// The `document` representation the `resource-detail` shows from a linked resource
+    /// (`document-property="…"`): the first target of the property that carries one. `None`
+    /// when the record declares no `document-property`, did not resolve, no target carries a
+    /// document, or the lookup failed.
+    pub linked_document: Option<Representation>,
     /// Row thumbnails by resource id for the first `resource-list` with a
     /// `media` property.
     pub media_thumbs: HashMap<String, MediaThumb>,

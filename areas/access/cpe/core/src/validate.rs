@@ -4678,6 +4678,21 @@ fn check_and_lower_pages(
             ));
         }
 
+        // DocumentPropertyWithoutDocument — config-internal ⇒ before the success/raw fork.
+        if body
+            .iter()
+            .any(|c| matches!(c, Component::ResourceDetail { document: None, document_property: Some(_), .. }))
+        {
+            report.push(Diagnostic::error_spanless(
+                DiagnosticKind::DocumentPropertyWithoutDocument { page: route.clone() },
+                format!(
+                    "page '{route}' declares a 'resource-detail' with 'document-property' but no \
+                     'document'; 'document' says how the linked document shows — add \
+                     document=\"frame\", \"frame-plain\" or \"link\", or drop 'document-property'"
+                ),
+            ));
+        }
+
         // DocumentBesideReader — the reader nests in the record (`nested_reader`
         // in cpe-web). Config-internal ⇒ before the success/raw fork.
         let document_beside_reader = body.iter().any(|c| match c {
@@ -5562,13 +5577,15 @@ fn check_resource_detail_media(
 }
 
 /// Check one `resource-detail document="…"` against the data: its class, resolved as `media`'s
-/// is (`resolved_detail_class`), carries a `document` representation on some resource. A
+/// is (`resolved_detail_class`), carries a `document` representation on some resource, or, with
+/// `document-property`, that property's targets do (`check_single_document_property`). A
 /// declared class that does not exist is `UnknownResourceDetailClass`'s and is skipped; a
 /// literal `id` absent from the data is `UnknownResource`'s and is skipped; a class-less `$param`
 /// page is `UnresolvableDocumentClass`.
 fn check_single_document(
     id: Option<&str>,
     class: Option<&str>,
+    document_property: Option<&str>,
     page_route: &str,
     data: &dyn ProjectFacts,
     report: &mut ValidationReport,
@@ -5578,6 +5595,10 @@ fn check_single_document(
     match resolved_detail_class(&id, &class_attr, data) {
         Some(resolved) => {
             if class.is_some_and(|c| matches!(data.class_exists(c), Ok(false))) {
+                return;
+            }
+            if let Some(property) = document_property {
+                check_single_document_property(&resolved, property, page_route, data, report);
                 return;
             }
             match data.class_has_document_representations(&resolved) {
@@ -5622,13 +5643,124 @@ fn check_single_document(
     }
 }
 
+/// Check a `document-property="…"` on `class`: the property is on the class and `link`-typed
+/// (`UnknownDocumentProperty`, `IncompatibleDocumentProperty`), and every class it links to
+/// carries a `document` representation on some resource
+/// (`DocumentPropertyTargetWithoutDocuments`, one per target class).
+fn check_single_document_property(
+    class: &str,
+    property: &str,
+    page_route: &str,
+    data: &dyn ProjectFacts,
+    report: &mut ValidationReport,
+) {
+    let types = match data.property_value_types_on_class(class, property) {
+        Ok(types) => types,
+        Err(e) => {
+            push_internal_query_error(
+                report,
+                "document property value type",
+                format!(
+                    "page '{page_route}': could not check the value type of document property \
+                     '{property}' on class '{class}': {e}"
+                ),
+            );
+            return;
+        }
+    };
+    if types.is_empty() {
+        report.push(Diagnostic {
+            kind: DiagnosticKind::UnknownDocumentProperty {
+                property: property.to_owned(),
+                class: class.to_owned(),
+                page: page_route.to_owned(),
+            },
+            message: format!(
+                "page '{page_route}': document property '{property}' is on no resource of class \
+                 '{class}'"
+            ),
+            span: None,
+            severity: Severity::Error,
+        });
+        return;
+    }
+    if !types.contains("link") {
+        let value_type = types.iter().min().expect("types is non-empty — checked above").clone();
+        report.push(Diagnostic {
+            message: format!(
+                "page '{page_route}': document property '{property}' on class '{class}' has value \
+                 type '{value_type}', but 'document-property' requires a 'link' property"
+            ),
+            kind: DiagnosticKind::IncompatibleDocumentProperty {
+                property: property.to_owned(),
+                class: class.to_owned(),
+                value_type,
+                page: page_route.to_owned(),
+            },
+            span: None,
+            severity: Severity::Error,
+        });
+        return;
+    }
+    let targets = match data.link_target_classes_on_class(class, property) {
+        Ok(targets) => targets,
+        Err(e) => {
+            push_internal_query_error(
+                report,
+                "document property target classes",
+                format!(
+                    "page '{page_route}': could not resolve the target classes of document property \
+                     '{property}' on class '{class}': {e}"
+                ),
+            );
+            return;
+        }
+    };
+    let mut targets: Vec<&String> = targets.iter().collect();
+    targets.sort();
+    for target in targets {
+        match data.class_has_document_representations(target) {
+            Ok(true) => {}
+            Ok(false) => report.push(Diagnostic {
+                kind: DiagnosticKind::DocumentPropertyTargetWithoutDocuments {
+                    property: property.to_owned(),
+                    class: class.to_owned(),
+                    target_class: target.clone(),
+                    page: page_route.to_owned(),
+                },
+                message: format!(
+                    "page '{page_route}': document property '{property}' on class '{class}' links \
+                     to class '{target}', none of whose resources carries a 'document' representation"
+                ),
+                span: None,
+                severity: Severity::Error,
+            }),
+            Err(e) => push_internal_query_error(
+                report,
+                "document representations",
+                format!(
+                    "page '{page_route}': could not check document representations for class \
+                     '{target}': {e}"
+                ),
+            ),
+        }
+    }
+}
+
 /// Run the `resource-detail document="…"` data check across all pages of an already-validated
 /// config (`check_single_document`).
 fn check_resource_detail_document(config: &ValidatedConfig, data: &dyn ProjectFacts, report: &mut ValidationReport) {
     for page in &config.pages {
         for component in &page.body {
-            if let Component::ResourceDetail { id, class, document: Some(_), .. } = component {
-                check_single_document(id.as_deref(), class.as_deref(), &page.route, data, report);
+            if let Component::ResourceDetail { id, class, document: Some(_), document_property, .. } = component {
+                check_single_document(
+                    id.as_deref(),
+                    class.as_deref(),
+                    document_property.as_deref(),
+                    &page.route,
+                    data,
+                    report,
+                );
             }
         }
     }
@@ -5636,7 +5768,7 @@ fn check_resource_detail_document(config: &ValidatedConfig, data: &dyn ProjectFa
 
 /// Raw-fallback sibling of `check_resource_detail_document`, under the `*_into_raw` contract: a
 /// `document` that lowering refuses (wrong type or an unknown word) is lowering's, and so is a
-/// wrong-typed `class` or `id`.
+/// wrong-typed `class`, `id` or `document-property`.
 fn check_resource_detail_document_into_raw(raw: &RawConfig, data: &dyn ProjectFacts, report: &mut ValidationReport) {
     for raw_page in &raw.pages {
         let page_route = raw_page.route.as_deref().unwrap_or("<unknown page>");
@@ -5650,14 +5782,23 @@ fn check_resource_detail_document_into_raw(raw: &RawConfig, data: &dyn ProjectFa
             if DocumentMode::parse(&document).is_none() {
                 continue;
             }
-            if get_attr(raw_comp, "class").is_some_and(|v| !matches!(v, Value::String(_)))
-                || get_attr(raw_comp, "id").is_some_and(|v| !matches!(v, Value::String(_)))
+            if ["class", "id", "document-property"]
+                .iter()
+                .any(|key| get_attr(raw_comp, key).is_some_and(|v| !matches!(v, Value::String(_))))
             {
                 continue;
             }
             let id = get_string_attr(raw_comp, "id");
             let class = get_string_attr(raw_comp, "class");
-            check_single_document(id.as_deref(), class.as_deref(), page_route, data, report);
+            let document_property = get_string_attr(raw_comp, "document-property");
+            check_single_document(
+                id.as_deref(),
+                class.as_deref(),
+                document_property.as_deref(),
+                page_route,
+                data,
+                report,
+            );
         }
     }
 }
@@ -6746,6 +6887,13 @@ fn lower_resource_detail(
         mode
     });
 
+    // `document-property` — the `link` property whose target's document is shown in place of
+    // the resource's own. Its data checks are `check_single_document_property`'s; without
+    // `document` it is `DocumentPropertyWithoutDocument` (`check_and_lower_pages`). Beside a
+    // `document` that failed to lower it is dropped, so only that one error is reported.
+    let document_property = get_typed_string_attr(raw, "document-property", report)
+        .filter(|_| document.is_some() || get_attr(raw, "document").is_none());
+
     // `group` — repeatable child node, in declaration order: a required
     // `label=` chrome-string id plus positional string property names (the
     // `show-properties` shape). A missing or wrong-typed `label` is reported by
@@ -6806,6 +6954,7 @@ fn lower_resource_detail(
         class,
         media,
         document,
+        document_property,
         groups,
         narrative_for,
         incoming_links,
@@ -9578,7 +9727,14 @@ page id="home" route="/" {{
 
     #[test]
     fn resource_detail_wrong_typed_optional_strings_are_invalid_attribute_type() {
-        for attr in ["id=1", "title-property=#true", "class=42", "media=7", "document=7"] {
+        for attr in [
+            "id=1",
+            "title-property=#true",
+            "class=42",
+            "media=7",
+            "document=7",
+            "document-property=7",
+        ] {
             let src = format!(
                 r#"{}
 page id="home" route="/" {{
@@ -9690,6 +9846,43 @@ page id="report" route="/reports/:id" {{
             "{}",
             d.message
         );
+    }
+
+    #[test]
+    fn resource_detail_lowers_document_property() {
+        let ctx = ValidationContext::for_tests("my-project");
+        let result = run(&report_detail_src(r#"document="frame" document-property="file""#), &ctx)
+            .unwrap_or_else(|e| panic!("document-property should lower, got: {:?}", kinds(&e)));
+        assert!(
+            matches!(
+                &result.pages[0].body[0],
+                Component::ResourceDetail { document: Some(DocumentMode::Frame), document_property: Some(p), .. }
+                    if p == "file"
+            ),
+            "{:?}",
+            result.pages[0].body[0]
+        );
+    }
+
+    #[test]
+    fn resource_detail_document_property_without_document_fails() {
+        let ctx = ValidationContext::for_tests("my-project");
+        let err = run(&report_detail_src(r#"document-property="file""#), &ctx)
+            .expect_err("document-property without document should fail");
+        assert_eq!(
+            kinds(&err),
+            vec![DiagnosticKind::DocumentPropertyWithoutDocument { page: "/reports/:id".to_owned() }]
+        );
+    }
+
+    /// An unknown `document` word is the one error: the property is not also reported as
+    /// standing without a document.
+    #[test]
+    fn resource_detail_document_property_beside_an_unknown_document_mode_reports_the_mode_alone() {
+        let ctx = ValidationContext::for_tests("my-project");
+        let err = run(&report_detail_src(r#"document="embed" document-property="file""#), &ctx)
+            .expect_err("an unknown document mode should fail");
+        assert_only_invalid_attribute_type(&err);
     }
 
     #[test]
@@ -10983,6 +11176,7 @@ page id="detail" route="/items/:id" {{
                 class: None,
                 media: None,
                 document: None,
+                document_property: None,
                 groups: vec![],
                 narrative_for: vec![],
                 incoming_links: None,
@@ -11702,6 +11896,7 @@ page id="chars" route="/chars/:id" {{
                 class: Some("Character".to_owned()),
                 media: None,
                 document: None,
+                document_property: None,
                 groups: vec![],
                 narrative_for: vec![],
                 incoming_links: None,
@@ -11735,6 +11930,7 @@ page id="items" route="/items/:id" {{
                 class: None,
                 media: None,
                 document: None,
+                document_property: None,
                 groups: vec![],
                 narrative_for: vec![],
                 incoming_links: None,

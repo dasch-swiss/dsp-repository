@@ -74,6 +74,11 @@ pub struct RenderContext<'a> {
     /// `resource-detail` (boot-enforced `DuplicateSingletonComponent`), so one slice suffices —
     /// no per-component indexing is needed.
     pub media_items: &'a [Resource],
+    /// The `document` representation the page's `resource-detail` shows from a linked resource
+    /// (`document-property="…"`), threaded the same way as `media_items`
+    /// (`PageData.linked_document`). `None` when the record declares no `document-property` or
+    /// no linked resource carries a document.
+    pub linked_document: Option<&'a cpe_core::ir::Representation>,
     /// Fold state of the record viewer's thumb strip (`?strip=` query param,
     /// default open/`true`). The record viewer's own strip fold is a
     /// client-side `$stripOpen` signal (never a URL write, `dsp-incubator

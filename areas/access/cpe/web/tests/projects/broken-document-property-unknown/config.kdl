@@ -1,0 +1,10 @@
+// broken-document-property-unknown — fires UnknownDocumentProperty (hard-fail).
+// No Kapitel has a 'datei' property; the link is 'file'.
+site {
+    title "Broken Document Property Unknown"
+    languages "de" "en"
+}
+
+page id="chapter" route="/chapters/:id" {
+    resource-detail id="$id" class="Kapitel" document="frame" document-property="datei"
+}

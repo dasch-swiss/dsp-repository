@@ -163,7 +163,8 @@ _Avoid_: schema (the store's tables), configuration (the whole `config.kdl`).
 **Document**:
 A resource of the class the **Mapping**'s `documents` node names. It keeps its own id and row, and its PDF is
 its one representation, of kind `document`, whose URI is `<file-base><asset>/file`: sipi's route for the file
-itself. A page shows it with `resource-detail document="…"`, in an `<iframe>` or as a link. The port's
+itself. A page shows it with `resource-detail document="…"`, in an `<iframe>` or as a link: on its own
+record, or, with `document-property="…"`, on the record of a resource that links to it. The port's
 `File::Document` is the archive's file of any resource; it is a Document only on the named class.
 _Avoid_: attachment, PDF viewer (the browser's own viewer shows it; CPE ships none).
 
@@ -209,7 +210,7 @@ the document head and the chrome around them. `share_link` composes the canonica
 same link.
 
 Every URL the crate writes is built by `cpe_core::url` from the **Base** its caller hands it.
-Its markup is pinned by 30 snapshots in `web/src/snapshots/`, and `web/tests/projects/` holds 251 fixture
+Its markup is pinned by 30 snapshots in `web/src/snapshots/`, and `web/tests/projects/` holds 257 fixture
 projects, one per validation rule or page shape; `tests/validation.rs` loads each through `Project::load`.
 What the snapshots cannot show, a page that works in a browser with and without JavaScript, is held by the
 Playwright suite in `web-e2e-tests/` on Incunabula (`just test-e2e-cpe`, axe included).

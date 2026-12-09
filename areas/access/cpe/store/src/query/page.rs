@@ -20,8 +20,9 @@ use std::collections::{HashMap, HashSet};
 
 use cpe_core::ir::{
     any_facet_selected, Component, CropImage, EditionBook, EditionCardsPayload, FacetGroup, IncomingLinks, MediaThumb,
-    MemberHeader, Page, Pagination, PropertyLabel, RepresentationKind, Resource, ResourceLink, ShowcaseCase,
-    ShowcaseRemark, Sort, SortDir, SortKey, StripRowPayload, TimelinePayload, Value, WhereClause, WoodcutCasesPayload,
+    MemberHeader, Page, Pagination, PropertyLabel, Representation, RepresentationKind, Resource, ResourceLink,
+    ShowcaseCase, ShowcaseRemark, Sort, SortDir, SortKey, StripRowPayload, TimelinePayload, Value, WhereClause,
+    WoodcutCasesPayload,
 };
 use cpe_core::lang::Lang;
 use cpe_core::util::is_active_search_query;
@@ -37,7 +38,7 @@ use crate::query::search_index_name;
 /// `property_labels` its `site.property_labels` (facet group labels).
 ///
 /// The side lookups run after the 404 downgrade, on the downgraded
-/// components, in the order `media_items`, `media_thumbs`,
+/// components, in the order `media_items`, `linked_document`, `media_thumbs`,
 /// `compound_members`, `compound_parents`, `incoming_links`,
 /// `resource_links`. Each degrades on its own: a failed lookup is logged and
 /// leaves its field empty (or `None`), never changing the status.
@@ -65,6 +66,11 @@ pub fn page_data(
         media_items_for_page(reads, media_properties, &components, lang)
     } else {
         Vec::new()
+    };
+    let linked_document = if record {
+        linked_document_for_page(reads, page, &components, lang)
+    } else {
+        None
     };
     let media_thumbs = if thumbs {
         media_thumbs_for_page(reads, page, &components)
@@ -96,6 +102,7 @@ pub fn page_data(
         components,
         status,
         media_items,
+        linked_document,
         media_thumbs,
         compound_members,
         compound_parents,
@@ -724,6 +731,48 @@ fn media_items_for_page(
                 "database error fetching media items for ResourceDetail"
             );
             Vec::new()
+        }
+    }
+}
+
+/// Resolve the `document` representation the page's (at most one) `resource-detail` shows from
+/// a linked resource (`document-property="…"`), for threading through
+/// `RenderContext.linked_document`: the first target of the property, in value order, that
+/// carries one. The targets are hydrated as `media_items_for_page`'s are
+/// (`ProjectReads::media_items`).
+///
+/// `None` when the page's `resource-detail` declares no `document` with a `document-property`,
+/// its resource did not resolve, no target carries a document, or the lookup failed (logged:
+/// the record then renders without a document, never a 500).
+fn linked_document_for_page(
+    reads: &ProjectReads<'_>,
+    page: &Page,
+    components: &[ComponentData],
+    lang: &Lang,
+) -> Option<Representation> {
+    let property = page.body.iter().find_map(|c| match c {
+        Component::ResourceDetail { document: Some(_), document_property: Some(property), .. } => Some(property),
+        _ => None,
+    })?;
+    let resource = components.iter().find_map(|c| match c {
+        ComponentData::Detail(Some(r)) => Some(r),
+        _ => None,
+    })?;
+    match reads.media_items(&resource.id, property, lang) {
+        Ok(targets) => targets.into_iter().find_map(|target| {
+            target
+                .representations
+                .into_iter()
+                .find(|r| r.kind == RepresentationKind::Document)
+        }),
+        Err(e) => {
+            tracing::error!(
+                resource_id = resource.id.as_str(),
+                property = property.as_str(),
+                error = %e,
+                "database error fetching the linked document for ResourceDetail"
+            );
+            None
         }
     }
 }

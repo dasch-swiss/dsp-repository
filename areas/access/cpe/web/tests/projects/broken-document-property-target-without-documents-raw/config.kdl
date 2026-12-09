@@ -1,0 +1,16 @@
+// broken-document-property-target-without-documents-raw — the raw-fallback twin of
+// broken-document-property-target-without-documents.
+//
+// The site block is deliberately broken (missing 'title') so that validate()
+// returns Err and validate_with_data takes the Err/raw branch. The raw sibling
+// still appends DocumentPropertyTargetWithoutDocuments to the failing report.
+//
+// Expected diagnostics: MissingSiteTitle (Error) + DocumentPropertyTargetWithoutDocuments (Error).
+site {
+    // title intentionally omitted → MissingSiteTitle (config-internal, hard-fail)
+    languages "de" "en"
+}
+
+page id="chapter" route="/chapters/:id" {
+    resource-detail id="$id" class="Kapitel" document="frame" document-property="file"
+}

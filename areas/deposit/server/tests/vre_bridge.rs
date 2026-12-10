@@ -123,6 +123,38 @@ fn test_refresh_with_the_lock_held_exits_75() {
     assert!(stdout.contains("the lock is held"), "{all}");
 }
 
+/// The subcommand exports no metrics, and says nothing about it: an operator's refresh that
+/// logs errors about instruments looks failed.
+#[test]
+fn test_refresh_with_an_active_bridge_logs_nothing_about_metrics() {
+    let cwd = tempfile::tempdir().unwrap();
+    let bridge = Bridge::new();
+    // The held lock ends the refresh after the bridge and its gauges are built, before any request.
+    let held = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(bridge.lock_file())
+        .unwrap();
+    held.try_lock().unwrap();
+
+    let mut command = deposit_server(cwd.path());
+    bridge.configure(&mut command).args(["vre-bridge-refresh", "0803"]);
+    let output = assert_cmd::Command::from_std(command)
+        .timeout(Duration::from_secs(30))
+        .output()
+        .unwrap();
+
+    let all = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(all.contains("the VRE bridge is active"), "{all}");
+    assert!(!all.contains("opentelemetry_sdk"), "{all}");
+}
+
 // ---------------------------------------------------------------- serve
 
 /// A running `serve`, killed when dropped; its stdout and stderr lines arrive on `lines`.

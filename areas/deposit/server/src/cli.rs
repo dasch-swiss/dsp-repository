@@ -4,8 +4,6 @@
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use opentelemetry::metrics::MeterProvider as _;
-use opentelemetry_sdk::metrics::SdkMeterProvider;
 
 #[derive(Parser)]
 #[command(name = "deposit-server", about = "DaSCH project metadata editor")]
@@ -94,8 +92,9 @@ pub(crate) fn vre_bridge_refresh(shortcode: &str) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    // A meter provider with no reader: this process's series would collide with the server's.
-    let meter = SdkMeterProvider::builder().build().meter(vre_bridge_server::METER_SCOPE);
+    // No exporter: this process's series would collide with the server's. With no global provider
+    // installed this is the no-op meter; an SDK provider with no reader logs an error per gauge.
+    let meter = opentelemetry::global::meter(vre_bridge_server::METER_SCOPE);
     let bridge = vre_bridge_server::VreBridge::from_raw(config.vre_bridge_settings(), &meter);
     runtime.block_on(bridge.operator_refresh(shortcode))
 }

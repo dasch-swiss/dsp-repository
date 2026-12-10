@@ -1,5 +1,172 @@
 # Changelog
 
+## [0.8.12](https://github.com/dasch-swiss/dsp-repository/compare/v0.8.11...v0.8.12) (2026-12-10)
+
+
+### Features
+
+* **access-server,cpe-server,ci:** Validate every committed CPE project in CI (DEV-7403) ([30340c9](https://github.com/dasch-swiss/dsp-repository/commit/30340c967c472c1af1e41946ba7af6d8f003c7e8))
+* **access-server,cpe-server,cpe-web:** Hide a project from crawlers and from the overview (DEV-7919) ([ddcdf1a](https://github.com/dasch-swiss/dsp-repository/commit/ddcdf1a2def6c7aa652c2a366bf05dcf819be868))
+* **access-server,cpe-server:** Send baseline security headers (DEV-7499) ([4c5cdd3](https://github.com/dasch-swiss/dsp-repository/commit/4c5cdd37c1d400b8b75da0d9e2a26a0ae635f360))
+* **access-server:** Carry no stand-in data in the image (DEV-8001) ([000743d](https://github.com/dasch-swiss/dsp-repository/commit/000743d3a7de0053701aad2e0635e9b64425e0cc))
+* **cpe-core,cpe-store-build:** Read integers, list nodes, rich text and mixed-precision dates (DEV-7801) ([f009704](https://github.com/dasch-swiss/dsp-repository/commit/f0097041790ededf600f21294eb79874db88a5f4))
+* **cpe-ports,sync-store,cpe-core,cpe-store-build:** Carry file rights, declared image classes, merged classes, membership and ordered links (DEV-7801) ([8dd25c5](https://github.com/dasch-swiss/dsp-repository/commit/8dd25c5eb428fdb1a5a0e073d89ee436f6e09546))
+* **cpe-ports,sync-store,media-store:** Serve provenance and announce a changed project (DEV-7622) ([4a01274](https://github.com/dasch-swiss/dsp-repository/commit/4a012745b79bd69df7aa546c42163768d57270be))
+* **cpe-server,access-server:** Re-activate CPE on an announcement (DEV-7622) ([2688961](https://github.com/dasch-swiss/dsp-repository/commit/26889613635505660c7c9e808b5e440c1c377958))
+* **cpe-server,access-server:** Validate CPE's projects strictly (DEV-7403) ([502930a](https://github.com/dasch-swiss/dsp-repository/commit/502930a42ad97691be36ac6a587a22ccc4baac42))
+* **cpe-server,cpe-store-build:** Let a host supply a project's hooks (DEV-7801) ([7439c61](https://github.com/dasch-swiss/dsp-repository/commit/7439c61604e4b630a9569ae729c1cf5c8244afc7))
+* **cpe-server:** Answer 404 for a project with no Ready token (DEV-7786) ([383b780](https://github.com/dasch-swiss/dsp-repository/commit/383b780a655ab80e8e5ec209915e506c9c5d86b4))
+* **cpe-store-build,sync-store:** Let a hook write text it composes (DEV-7801) ([1f5b8c6](https://github.com/dasch-swiss/dsp-repository/commit/1f5b8c6d1673506d9426934224208235bc189558))
+* **cpe:** Show a designed page for a project that is offline (DEV-8027) ([3e06684](https://github.com/dasch-swiss/dsp-repository/commit/3e0668414223d16338b8eb132aa73fd9a4e81002))
+* **cpe:** Show a linked resource's PDF on a record page ([f9cf582](https://github.com/dasch-swiss/dsp-repository/commit/f9cf582d24eec1955b68d8cade16e9f731cbc0cc))
+* **cpe:** Show a resource's PDF on its record page ([3da566a](https://github.com/dasch-swiss/dsp-repository/commit/3da566abdc5a54e8260a65e8c0a6a01211bdecdf))
+* **cpe:** Turn chapters with the arrow keys in the contents layout (DEV-8028) ([aae458f](https://github.com/dasch-swiss/dsp-repository/commit/aae458fc5220f6942808f975fef713c9ca69c7fe))
+* **cpe:** Warn when an incoming-links row's compound parent hosts no reader (DEV-8085) ([27966d9](https://github.com/dasch-swiss/dsp-repository/commit/27966d953a14331c3c28364511d0c02415e62fde))
+* **datei:** Activate in the background, one project at a time, read models built on disk (DEV-7574) ([1bcd563](https://github.com/dasch-swiss/dsp-repository/commit/1bcd563bf5bc7f02f8e61aaa253468a8eed595e6))
+* **datei:** Ask the Rebuild's cancellation inside its long steps (DEV-8213) ([f08e311](https://github.com/dasch-swiss/dsp-repository/commit/f08e3118a91e3c20fb9e386dedc1ebcfe61346b7))
+* **datei:** Filter the TOC panel while the reader types ([f4ecf76](https://github.com/dasch-swiss/dsp-repository/commit/f4ecf764230a63eef1951c56e9c7a790fefdfde9))
+* **datei:** Let a view hide its unit navigation ([dcd8035](https://github.com/dasch-swiss/dsp-repository/commit/dcd8035c2dcfec6237655892fdd6949b814c7b0b))
+* **datei:** Media serves DaTEI's port; access-server compresses and mounts DaTEI at /datei (DEV-7574) ([fb4c6ac](https://github.com/dasch-swiss/dsp-repository/commit/fb4c6ac5f8f2ad556f3f7fd5f0204a0d8986ef4b))
+* **datei:** Move DaTEI's web and server crates in, nested at a base, with hidden and Unknown projects (DEV-7549) ([d320468](https://github.com/dasch-swiss/dsp-repository/commit/d3204681775c9f62230a8f533372cf8f0c704c59))
+* **datei:** Narrow a view's TOC panel by typed text ([b8169a6](https://github.com/dasch-swiss/dsp-repository/commit/b8169a6032ab986a7eafd6e99c01668fd1cfd2e2))
+* **datei:** Show an applied finder range as a removable chip ([9a501f8](https://github.com/dasch-swiss/dsp-repository/commit/9a501f8c71e010e07beb2f5488c6e9d2acc8a449))
+* **deposit-server:** Start the VRE bridge and offer an operator's refresh (DEV-7998) ([f469f8b](https://github.com/dasch-swiss/dsp-repository/commit/f469f8b8001121264058ad12a82122530eabf9e4))
+* **dpe-data:** Add the URL for 085D (Digital Shores) ([bcc62bc](https://github.com/dasch-swiss/dsp-repository/commit/bcc62bcfe8088ea286f1699320057d0042f1164c))
+* **dpe-data:** Add the URL for 085F (Street art in Belfast and Bogota) ([ee23064](https://github.com/dasch-swiss/dsp-repository/commit/ee230646679c7622a5785f8464804111382f5fc0))
+* **dpe:** Filter the project list in place, with the server writing the URL (DEV-8065) ([396256a](https://github.com/dasch-swiss/dsp-repository/commit/396256a7619feacc79851cc0928573bba1ecc49b))
+* **dpe:** Match alternative names in the project search and ignore accents ([30e4b16](https://github.com/dasch-swiss/dsp-repository/commit/30e4b16b379495fd6e7034d182d0c919cd1d3b6b))
+* **dpe:** Serve robots.txt and a canonical link for filtered project lists (DEV-8065) ([91a4791](https://github.com/dasch-swiss/dsp-repository/commit/91a4791576cf5809224ad75c3c5b85f03b199df8))
+* **shared-datastar:** Send a GET action's form fields with Get::form (DEV-8065) ([a5e378c](https://github.com/dasch-swiss/dsp-repository/commit/a5e378cb2ddbff92158e4d0591cf39938307196e))
+* **shared-stand-in:** The stand-in layout and the Ready token (DEV-7983) ([e913b48](https://github.com/dasch-swiss/dsp-repository/commit/e913b486966d1aeb13cb8b9495b5eb9144d95890))
+* **sync-store,media-store:** Know projects by Ready token and read their generation (DEV-7985) ([172c471](https://github.com/dasch-swiss/dsp-repository/commit/172c471a037b4a1d09a138fdde7a26a2654104aa))
+* **vre-bridge-client:** The DSP-API client with the service identity (DEV-7984) ([4d964f6](https://github.com/dasch-swiss/dsp-repository/commit/4d964f6481cae3046f4e0d57e5125a29853dacf7))
+* **vre-bridge-core,vre-bridge-server:** DaTEI file mapping, text downloads and the file manifest (DEV-8000) ([c9d9ce9](https://github.com/dasch-swiss/dsp-repository/commit/c9d9ce90af4e4b38bf627a4f0acfc8814d64a95b))
+* **vre-bridge-core:** Settings, refresh decisions and the shipped-input digest (DEV-7987) ([59aa398](https://github.com/dasch-swiss/dsp-repository/commit/59aa398ed8177eef3d812c3700a7a6bc4480f6c4))
+* **vre-bridge-lift:** Port dao-lift's snapshot from dsp-incubator (DEV-7980) ([e66eeeb](https://github.com/dasch-swiss/dsp-repository/commit/e66eeeb447f2f1756813e80e9516aa25a0a3452a))
+* **vre-bridge-lift:** Read text markup from valueHasXml and ignore standoff (DEV-8012) ([872273e](https://github.com/dasch-swiss/dsp-repository/commit/872273e5d0251c124113e3ed790c731fbc216255))
+* **vre-bridge-lift:** Select, guard and record access rights in the interim format (DEV-7982) ([17208fa](https://github.com/dasch-swiss/dsp-repository/commit/17208fa2f02224a732d012d14de114f7d3c49142))
+* **vre-bridge-server:** Nightly run, recovery at start and the operator's refresh (DEV-7993) ([8de1e1e](https://github.com/dasch-swiss/dsp-repository/commit/8de1e1e8c5fba42e28327110847863571fe65a64))
+* **vre-bridge-server:** Refresh one project (DEV-7988) ([3892619](https://github.com/dasch-swiss/dsp-repository/commit/3892619c511ab5be885ca40fe129aede7c3d1292))
+* **vre-bridge-server:** Ship 0803's inputs and pin the media fixture to them (DEV-7999) ([72ddaba](https://github.com/dasch-swiss/dsp-repository/commit/72ddabafb4df93a6be5abe02c8b3f28c6b75fc45))
+* **vre-bridge-store:** Write generations and Ready tokens (DEV-7986) ([a2cfb7c](https://github.com/dasch-swiss/dsp-repository/commit/a2cfb7cafcf6555a61050f5b79879760721aad24))
+* **vre-bridge:** A Grafana dashboard for the bridge, kept for Git Sync (DEV-8067) ([4f5573e](https://github.com/dasch-swiss/dsp-repository/commit/4f5573e3757c1c0c4b881559a72e40999b53de66))
+* **vre-bridge:** Accept a file value's license and drop it (DEV-8170) ([6e59ce9](https://github.com/dasch-swiss/dsp-repository/commit/6e59ce91612fdd1f05da0dcd19b042849246d38d))
+* **vre-bridge:** Refresh an allowlisted project without shipped inputs (DEV-8160) ([95521b3](https://github.com/dasch-swiss/dsp-repository/commit/95521b3897bdce25e806dfc6cf6f6a60f67b9287))
+* **vre-bridge:** Report the unpacked dump's size ([1e32d65](https://github.com/dasch-swiss/dsp-repository/commit/1e32d65f92c91aba9bca5a3bb9e68efa7d3fe507))
+* **vre-bridge:** Report what each project has online as gauges (DEV-8066) ([6601abf](https://github.com/dasch-swiss/dsp-repository/commit/6601abf72da66a74b61e9ca7cc2ca2b81afad97e))
+
+
+### Bug Fixes
+
+* **access-server,deposit-server:** Read no baggage header from requests ([e26603a](https://github.com/dasch-swiss/dsp-repository/commit/e26603ac197ab3f2dd4aeed2d30b223dde79d4ff))
+* **cpe-components:** Keep the contents rail and the reader inside the page at every width (DEV-7800) ([03bd65b](https://github.com/dasch-swiss/dsp-repository/commit/03bd65bf13d18b268889185e3623b77a990590b8))
+* **cpe-web:** Line the overview's empty state up with its heading (DEV-7941) ([f6fb39a](https://github.com/dasch-swiss/dsp-repository/commit/f6fb39a8fbb4b944c5bba6ef1684537ed49f3b8e))
+* **cpe:** Give the page title a fluid size and let it hyphenate (DEV-8028) ([945842f](https://github.com/dasch-swiss/dsp-repository/commit/945842fae78fe430ba147cd4f576411f880c9292))
+* **cpe:** Send no-store with every 404 of a served project (DEV-8028) ([8b8949c](https://github.com/dasch-swiss/dsp-repository/commit/8b8949c5eb0d7a5d438b636b9d01bfaee1d3d2d8))
+* **cpe:** Show a calm viewer error with Try again and never clip the bar (DEV-8028) ([15743e3](https://github.com/dasch-swiss/dsp-repository/commit/15743e343c8efb732637c3ea1587621970f1c848))
+* **cpe:** Show the contents rail as a closed disclosure above the reader on narrow screens (DEV-8028) ([65bb562](https://github.com/dasch-swiss/dsp-repository/commit/65bb562ba2bc2f187fd98a05eea0da2a12d4338e))
+* **datei:** Give the edition text a 48px left margin ([bd26017](https://github.com/dasch-swiss/dsp-repository/commit/bd26017887a1266d51f85ef288ad6fd328f90efa))
+* **datei:** Keep a finder filter open while paging its values ([5979caa](https://github.com/dasch-swiss/dsp-repository/commit/5979caa2728bbd8f40201608c1e75a03599e2ebe))
+* **datei:** Let the reader close a TOC group that holds the unit on screen ([9549c82](https://github.com/dasch-swiss/dsp-repository/commit/9549c82c8f6a996911df9960c8a80058a498766b))
+* **datei:** Read a year of one to three digits in a finder date range ([2ba985a](https://github.com/dasch-swiss/dsp-repository/commit/2ba985af50567f1f435ea3438d29d26a1685b64c))
+* **datei:** Show the TOC first and keep the chosen panel on a TOC click ([9d99f0d](https://github.com/dasch-swiss/dsp-repository/commit/9d99f0d9fe83e8bb0f101c8f3a837193511f3edf))
+* **datei:** Wrap a unit's shown values in the finder's list ([fdc6101](https://github.com/dasch-swiss/dsp-repository/commit/fdc6101a080c9c89314ed2b3e2a08f0d95c11f57))
+* **dpe-data:** Canonical indentation for 085D url ([91a965c](https://github.com/dasch-swiss/dsp-repository/commit/91a965cb2a9dd7e6c55fc8b1d8cfc808ffa8de9a))
+* **dpe:** Accept repeated facet keys and percent-encode the canonical query (DEV-8065) ([e954a7f](https://github.com/dasch-swiss/dsp-repository/commit/e954a7f4531d85da3ccf206a206a76d6fc12bff3))
+* **dpe:** Keep the mobile Filters button inside the viewport ([78257a8](https://github.com/dasch-swiss/dsp-repository/commit/78257a8103cfdbfc88297da248e91d725806361c))
+* **dpe:** Render the project facets as one GET form instead of a link per option (DEV-8065) ([2d14bd9](https://github.com/dasch-swiss/dsp-repository/commit/2d14bd9de17f014659df41708eaade1b7314cc99))
+* **dsp-cli:** Search all resources when resource list has --filter ([28dcdba](https://github.com/dasch-swiss/dsp-repository/commit/28dcdba77566ce7ba6a3984ff63a883e004a8a4b))
+
+
+### Performance Improvements
+
+* **vre-bridge:** Hold the lift's snapshot as a sorted Vec of lines (DEV-8188) ([0038bf9](https://github.com/dasch-swiss/dsp-repository/commit/0038bf9c89e881dcef94abcc7aa1e5101e1fae13))
+* **vre-bridge:** Share each predicate's text in the lift's index (DEV-8188) ([66e8295](https://github.com/dasch-swiss/dsp-repository/commit/66e82957ca001b32581ff22a27b18e4bea661025))
+* **vre-bridge:** Stream the data graph into the lift's index (DEV-8188) ([d98293c](https://github.com/dasch-swiss/dsp-repository/commit/d98293c1bd99cfb2985044af3b63f428aaa10a8f))
+* **vre-bridge:** Stream the snapshot into the generation (DEV-8188) ([48df311](https://github.com/dasch-swiss/dsp-repository/commit/48df3113162764bb44120ef6b4a6a3031e4deff4))
+
+
+### Code Refactoring
+
+* **cpe-components,cpe-web,cpe-server:** Move the arrival script and the page picker into cpe.js (DEV-7510) ([18b2c63](https://github.com/dasch-swiss/dsp-repository/commit/18b2c63a9ba304a26ba39b8afabf43785a921853))
+* **cpe-components:** Reuse the disclosure expressions and render the annotation dot as markup (DEV-7510) ([4e4b8d9](https://github.com/dasch-swiss/dsp-repository/commit/4e4b8d94e13a893d887bb9849155401f40fdb673))
+* **cpe-server:** Make the SQL-folder loader test-only (DEV-7633) ([86b396a](https://github.com/dasch-swiss/dsp-repository/commit/86b396a902fa0ab7e29f8792ef43bc10590681fe))
+* **cpe:** Drop the no-JavaScript paths and wording ([598d5b3](https://github.com/dasch-swiss/dsp-repository/commit/598d5b3c30b7619da78889e3c9a73d27dafb014e))
+* **datei:** Drop the toggles' no-JavaScript Apply button ([bf665c0](https://github.com/dasch-swiss/dsp-repository/commit/bf665c0558887bc68826feffe805065d549a26e2))
+* **dpe:** Drop the script-free paths of the facet form and the tabs ([f97e280](https://github.com/dasch-swiss/dsp-repository/commit/f97e2802f274175ae2e04dc14af7e644a8ec8f55))
+* **editor:** Answer every form write over Datastar only ([32bb712](https://github.com/dasch-swiss/dsp-repository/commit/32bb7125b0d0c27e3859e446d6941233527dfb76))
+* **mosaic:** Drop the combobox's search button ([69fa9f5](https://github.com/dasch-swiss/dsp-repository/commit/69fa9f590971878f0fa81f884323ad7a361d3f77))
+* **shared-names:** Move the name rules out of cpe-ports (DEV-7981) ([f1d562a](https://github.com/dasch-swiss/dsp-repository/commit/f1d562af4ea8fe002801cd7c3cb7728ddf27b6ad))
+
+
+### Documentation
+
+* **cpe:** Say a per-project stylesheet is not supported yet (DEV-8086) ([2b4d694](https://github.com/dasch-swiss/dsp-repository/commit/2b4d694654a9780d03640a2ccf7e3ca96055bfd0))
+* **datei:** DaTEI's architecture docs live with its code (DEV-7549) ([5799b33](https://github.com/dasch-swiss/dsp-repository/commit/5799b3335eacefa3f883655eed5bc7e8e8a01f01))
+* **deposit-server:** Say why Datastar-Request is no CSRF control without the plain path ([a5a35a2](https://github.com/dasch-swiss/dsp-repository/commit/a5a35a207aba05f7ad438b2f450bead4c6cec44f))
+* **docs,vre-bridge-server:** Cite tickets where a missing backlog file was named (DEV-8083) ([85f794a](https://github.com/dasch-swiss/dsp-repository/commit/85f794a2780a5fc9081b21d434609d38dffb000b))
+* **docs:** Add CPE's runbook, architecture page and component-library page (DEV-7406) ([2042821](https://github.com/dasch-swiss/dsp-repository/commit/20428218227dd59ce44e2162d3272eb7d690ee23))
+* **docs:** Bring DaTEI's documentation up to the incubator's current state ([9cf1d1c](https://github.com/dasch-swiss/dsp-repository/commit/9cf1d1cb0c8bc05f5a9eb50e8ac1bcd4fe9aa809))
+* **docs:** DaTEI's ADRs and CONTEXT files follow the revised integration plan (DEV-7934) ([23f6ac2](https://github.com/dasch-swiss/dsp-repository/commit/23f6ac231533fb9114296020be6e20a36423abf0))
+* **docs:** Define the VRE bridge and record its decisions (P-DEV-301) ([888406f](https://github.com/dasch-swiss/dsp-repository/commit/888406f15b2c216637131441ca3e9de20ef901ec))
+* **docs:** Drop the no-JavaScript requirement from ADR-0004 ([ecb76cd](https://github.com/dasch-swiss/dsp-repository/commit/ecb76cd4a5e76a9cecd69a256f341ed677c5d3d1))
+* **docs:** Plan the Bazel migration (DEV-7699) ([2bca585](https://github.com/dasch-swiss/dsp-repository/commit/2bca58529d30e27af796a430acbac104c178f727))
+* **docs:** Plan the CPE reader follow-ups (DEV-8028, DEV-8085, DEV-8086) ([ef68098](https://github.com/dasch-swiss/dsp-repository/commit/ef680986713f7e0dc23b3deb05de06f5088ba588))
+* **docs:** Plan the DaTEI integration and rewrite its ADRs (DEV-7934) ([158ebb9](https://github.com/dasch-swiss/dsp-repository/commit/158ebb9e3afff53a8def4402b6f8acef775a7b76))
+* **docs:** Plan the hardening of the CPE engine (P-DEV-411) ([2609316](https://github.com/dasch-swiss/dsp-repository/commit/26093166ad34527bd596b0aad2501079c8a1e8c7))
+* **docs:** Plan the offline page of a CPE project and no-store on its 404s (DEV-8027) ([53e02af](https://github.com/dasch-swiss/dsp-repository/commit/53e02af2d8c04d7e458d56b8d30a6c393a6725a0))
+* **docs:** Revise the DaTEI integration plan for the bridge as built, project themes and DaTEI's growth (DEV-7934) ([7cf3b92](https://github.com/dasch-swiss/dsp-repository/commit/7cf3b920c1970e9c9ef9d6c611beb26f24f2a40c))
+* **docs:** Shape commits per component per slice, with bodies for agents ([c975c67](https://github.com/dasch-swiss/dsp-repository/commit/c975c670a6e26aadf6c2bab6a215e95400b537eb))
+* **dpe:** Plan the DPE facet form and crawler hints (DEV-8065) ([8ccf12b](https://github.com/dasch-swiss/dsp-repository/commit/8ccf12b04b25471cff9ec4b5a479eb0354e93cba))
+* **shared-datastar:** Name the builder's methods and callers as they are now ([2d2257e](https://github.com/dasch-swiss/dsp-repository/commit/2d2257e2f68e9805d17355ad464f5e9de085ac09))
+
+
+### Tests
+
+* **cpe-components:** Pin the PreEscaped sites (DEV-7404) ([cd5819a](https://github.com/dasch-swiss/dsp-repository/commit/cd5819a4a2037ddb17371ef8f2a4e27fba8f02e0))
+* **cpe-web,ci:** Add CPE's Playwright suite and axe workflow (DEV-7404) ([ed0c7d2](https://github.com/dasch-swiss/dsp-repository/commit/ed0c7d2cfb4ecabf73a56e5ac84710c2992d0460))
+* **cpe:** Run the E2E suite with JavaScript on only ([509e05d](https://github.com/dasch-swiss/dsp-repository/commit/509e05dbeab0b188a86737ce4e94b0ad642c8ba7))
+* **datei:** Format a TOC test ([dcff901](https://github.com/dasch-swiss/dsp-repository/commit/dcff90163dc5142a415905981e6a816947e64c98))
+* **dpe:** Test the first response over plain HTTP and run E2E with JavaScript on ([ba721c3](https://github.com/dasch-swiss/dsp-repository/commit/ba721c3e3ab19718747dd9c018ccb2b2fd1e5bc5))
+* **editor:** Run the E2E suite with JavaScript on only, asserting outcomes ([773243f](https://github.com/dasch-swiss/dsp-repository/commit/773243fc5cbf8b6ee9e2b0d1064467faa1064d42))
+
+
+### Build System
+
+* **access-server,deposit-server,mosaic:** Drop the stamp comments (DEV-8142) ([d4c499f](https://github.com/dasch-swiss/dsp-repository/commit/d4c499f47eb145d678b2c38c96947848617e0a9e))
+* **access-server,deposit-server,mosaic:** Stop stamping the server binaries (DEV-8142) ([75e3247](https://github.com/dasch-swiss/dsp-repository/commit/75e324777d0cdc9902a374fb75486f84d485de9e))
+* **ci,access-server:** Serve Incunabula in the DPE PR preview (DEV-8020) ([d9caeaa](https://github.com/dasch-swiss/dsp-repository/commit/d9caeaa3cc4cd9bffc45171ac4da53c2a424af56))
+* **ci:** Build dsp-cli and the Mosaic playground with Bazel ([682da73](https://github.com/dasch-swiss/dsp-repository/commit/682da73917a0598f86f912530f51614a8191f5a1))
+* **ci:** Build the Access Area crates with Bazel ([7bb293f](https://github.com/dasch-swiss/dsp-repository/commit/7bb293f4a90e27955ccdbfba8eb68be894066cc2))
+* **ci:** Build the Deposit Area crates with Bazel ([944c917](https://github.com/dasch-swiss/dsp-repository/commit/944c91743a922599908090a39bcac8f05800acce))
+* **ci:** Build the DPE fuzz targets with Bazel ([c141a29](https://github.com/dasch-swiss/dsp-repository/commit/c141a299bcefabd5e7627c57852c872482ac929f))
+* **ci:** Build the shared crates and mosaic-tiles with Bazel ([9cb7381](https://github.com/dasch-swiss/dsp-repository/commit/9cb73812355b543caaadc6d324940486e47a5348))
+* **ci:** Build the stylesheets and images with Bazel ([f927d1f](https://github.com/dasch-swiss/dsp-repository/commit/f927d1f6ff0aed3190d1adcb507ad6219ec6d72a))
+* **ci:** Fetch the musl source from Bazel's mirror first ([309dbcd](https://github.com/dasch-swiss/dsp-repository/commit/309dbcd51e56942dba9a1f96da1519fcffb4a65b))
+* **ci:** Publish, preview and scan the Bazel images ([0dd81b5](https://github.com/dasch-swiss/dsp-repository/commit/0dd81b5404a319119579df640afd2a0064b15d30))
+* **ci:** Remove the Cargo workspace ([65c3194](https://github.com/dasch-swiss/dsp-repository/commit/65c3194fef23ec5d3ca13bc34a8ff8b2a3c026de))
+* **ci:** Run the gates and the developer tooling on Bazel ([f6303a3](https://github.com/dasch-swiss/dsp-repository/commit/f6303a355007934e7d2d1a28621c3c39acaf0276))
+* **deps,dsp-cli:** Bump jsonwebtoken from 10 to 12 ([30d006d](https://github.com/dasch-swiss/dsp-repository/commit/30d006dc7cc205b6d0da75f1f77b8f03c7709423))
+* **deps:** Bump crates with published security advisories ([f687ca4](https://github.com/dasch-swiss/dsp-repository/commit/f687ca465e8eca04c3bdf05fbe7caa918d5f7365))
+* **deps:** Bump rusqlite to 0.40 and Rust to 1.95 ([7d5eae0](https://github.com/dasch-swiss/dsp-repository/commit/7d5eae08808a08f830b215df4193f5524d557dca))
+* **deps:** Bump Rust from 1.95 to 1.98 (DEV-7927) ([1b658ca](https://github.com/dasch-swiss/dsp-repository/commit/1b658cadff27bb7dc15d8ccc4053c58397474895))
+* **deps:** Bump serde_json to 1.0.157 to fix RustSec advisories ([33c5f68](https://github.com/dasch-swiss/dsp-repository/commit/33c5f68854d1a3b76c8e771da3318a6567409807))
+* **deps:** Move the images to distroless static-debian13 (DEV-7926) ([78f3540](https://github.com/dasch-swiss/dsp-repository/commit/78f3540e194f64250b4255f6e02aa9ec413ee618))
+* **deps:** Use ring as the one TLS crypto provider ([c791c59](https://github.com/dasch-swiss/dsp-repository/commit/c791c59c8fa4435ca4426bbad3d3d6db2974bd1e))
+
+
+### Miscellaneous Chores
+
+* **ci:** Deploy DPE to stage on every push to main (INFRA-1426) ([6c7c571](https://github.com/dasch-swiss/dsp-repository/commit/6c7c571ad8c4ee319e232a6b1d7c600eda850113))
+* **ci:** Ignore RUSTSEC-2026-0620 until 2027 and drop the crypto-bigint ignore (DEV-8197) ([8897b4e](https://github.com/dasch-swiss/dsp-repository/commit/8897b4ea58fe430b30211b8459da3ab72bb65101))
+* **ci:** Replace the one-commit cap with GitHub's 100-commit limit ([48d9dbe](https://github.com/dasch-swiss/dsp-repository/commit/48d9dbe250fb423d96929cbf3fee85a02a5cbd61))
+* **ci:** Run publish-dry-run only when its inputs change (DEV-8142) ([2c34e96](https://github.com/dasch-swiss/dsp-repository/commit/2c34e966f3f03a4dd0501c13efefe9e585ba4862))
+* **ci:** Run the DPE facet-form E2E tests (DEV-8065) ([7bdee5c](https://github.com/dasch-swiss/dsp-repository/commit/7bdee5ce9076af0b3df1450e4de5382d2fe73f11))
+* **ci:** Run the DPE, editor and CPE E2E suites with JavaScript on only ([34ce462](https://github.com/dasch-swiss/dsp-repository/commit/34ce4628cd4e0fa8af57c3daeda84f7581f45d71))
+* **ci:** Stop deploying DPE to dev (INFRA-1426) ([ffd6b4b](https://github.com/dasch-swiss/dsp-repository/commit/ffd6b4bbece1fe43d1ed6942431f0e262e3df902))
+* **dpe-data:** Update the demo URL for 0854 (Alice in DaSCHland) ([a1897e6](https://github.com/dasch-swiss/dsp-repository/commit/a1897e61dad0b90df86df9f3b6d7d882a5a85c0f))
+* **vre-bridge:** Drop the refresh duration and size histograms ([6220da1](https://github.com/dasch-swiss/dsp-repository/commit/6220da159028287b9cbc67ab7fcb61a8e3aa4e83))
+
 ## [0.8.11](https://github.com/dasch-swiss/dsp-repository/compare/v0.8.10...v0.8.11) (2026-11-13)
 
 

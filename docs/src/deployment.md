@@ -88,7 +88,15 @@ Common CI steps are extracted into composite actions in `.github/actions/`:
 | `commit-lint` | Run the commit gate — commitlint-rs (type allowlist and mandatory scope) plus the 100-commit limit and no merge commits |
 | `dsp-cli-stack-test` | Start the Fuseki/knora-api stack, load fixtures, mint tokens, and run dsp-cli's live tests against it |
 
-Every image is a Bazel target (`//areas/access/server:image`, `//areas/deposit/server:image`, `//modules/mosaic/playground:image`; see [Building with Bazel](./bazel.md#images)): a static musl binary, the public directory with the stylesheet, and the data directories on distroless `static`. The preview, Scout and Mosaic publish workflows also run when the Bazel build changes: `MODULE.bazel`, `MODULE.bazel.lock`, `Cargo.Bazel.lock`, `.bazelrc`, `.bazelversion`, `platforms/`, `bazel/`, `tools/` and the composite actions they use.
+Every image is a Bazel target (`//areas/access/server:image`, `//areas/deposit/server:image`, `//modules/mosaic/playground:image`; see [Building with Bazel](./bazel.md#images)): a static musl binary, the public directory with the stylesheet, and the data directories on distroless `static`. The Scout and Mosaic publish workflows also run when the Bazel build changes: `MODULE.bazel`, `MODULE.bazel.lock`, `Cargo.Bazel.lock`, `.bazelrc`, `.bazelversion`, `platforms/`, `bazel/`, `tools/` and the composite actions they use. The PR previews do not (see [PR Previews](#pr-previews)).
+
+### PR Previews
+
+Each of the DPE, the editor and the Mosaic playground has a preview workflow that deploys a pull request's build to an ephemeral Cloud Run service and posts its URL on the pull request. The sections below say what each one deploys.
+
+- **Trigger:** a pull request (same repository, not Dependabot) that changes the component's sources, the `docker-publish` action or the preview workflow itself. A change to the Bazel build alone (`MODULE.bazel`, the lockfiles, `tools/`) deploys no preview: a dependency bump leaves nothing to look at, and `image-smoke` in `test.yml` builds and starts every image on every pull request.
+- **Manual run:** for a pull request the filter skips, run the preview workflow on the PR's branch with its number as the `pr_number` input. The run fails unless the pull request is open, from this repository, not Dependabot's, and on that branch.
+- **Cleanup:** `cloud-run-pr-preview-cleanup.yml` deletes a pull request's services and images when it is closed or merged, and cancels a deploy still running. It has no path filter: GitHub applies one to `closed` too, so a filtered cleanup would miss a preview whose pull request no longer matches the paths it was deployed under. Its matrix lists each preview by the one name its workflow uses for the concurrency group, the service and the image repository (`dpe`, `editor`, `mosaic-playground`); a new preview needs an entry there.
 
 ### Mosaic Playground
 
@@ -100,9 +108,9 @@ Defined in `cloud-run-mosaic-pull-request.yml`.
 
 When a pull request modifies files under `modules/mosaic/`, a preview of the Mosaic playground is automatically deployed to Google Cloud Run. The preview URL is posted as a comment on the PR and updated on each push.
 
-- **Trigger:** PRs that touch `modules/mosaic/**` or the Bazel build (same-repo only, not forks)
+- **Trigger:** PRs that touch `modules/mosaic/**` (same-repo only, not forks), or a manual run
 - **Service:** Ephemeral Cloud Run service per PR
-- **Cleanup:** The Cloud Run service and container image are deleted when the PR is closed or merged
+- **Cleanup:** The Cloud Run service and container image are deleted when the PR is closed or merged (`cloud-run-pr-preview-cleanup.yml`)
 
 Authentication uses Workload Identity Federation (keyless, OIDC-based).
 
@@ -118,7 +126,7 @@ When changes to `modules/mosaic/` or the Bazel build are merged to `main`, Bazel
 
 Defined in `cloud-run-dpe-pull-request.yml`.
 
-When a pull request modifies files under `areas/access/dpe/`, `areas/access/server/`, `areas/access/cpe/`, `areas/access/sync/`, `areas/access/media/`, `shared/`, `modules/mosaic/tiles/` or the Bazel build, a preview of the DPE is automatically deployed to Google Cloud Run. Works the same way as the Mosaic preview: ephemeral service per PR, cleaned up on close/merge.
+When a pull request modifies files under `areas/access/dpe/`, `areas/access/server/`, `areas/access/cpe/`, `areas/access/sync/`, `areas/access/media/`, `shared/` or `modules/mosaic/tiles/`, a preview of the DPE is automatically deployed to Google Cloud Run. Works the same way as the Mosaic preview: ephemeral service per PR, cleaned up on close/merge.
 
 The preview deploys `//areas/access/server:image_preview`: the release image plus the committed 0803 fixture of `sync` and `media`, with `SYNC_DATA_DIR` and `MEDIA_DATA_DIR` naming it, because Cloud Run has no location of the VRE bridge's to mount. CPE serves Incunabula under `/cpe/incunabula` there, from the branch's fixture. The preview image is `testonly`, like the fixture, so no release image can depend on it. It runs without CPU throttling, because CPE loads its projects after the port is bound.
 
@@ -143,7 +151,7 @@ When a GitHub Release is published (tag starting with `v`), builds and pushes a 
 
 Defined in `cloud-run-editor-pull-request.yml`.
 
-When a pull request modifies files under `areas/deposit/`, `shared/`, `modules/mosaic/tiles/`, DPE's data (`areas/access/dpe/server/data/`, which the image carries) or the Bazel build, a preview of the metadata editor is deployed to Google Cloud Run. Works the same way as the DPE and Mosaic previews: ephemeral service per PR, cleaned up on close/merge.
+When a pull request modifies files under `areas/deposit/`, `shared/`, `modules/mosaic/tiles/`, or DPE's data (`areas/access/dpe/server/data/`, which the image carries), a preview of the metadata editor is deployed to Google Cloud Run. Works the same way as the DPE and Mosaic previews: ephemeral service per PR, cleaned up on close/merge.
 
 #### Continuous Deployment (Docker Hub + Jenkins)
 

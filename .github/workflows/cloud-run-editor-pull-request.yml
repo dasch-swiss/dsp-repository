@@ -2,7 +2,7 @@ name: Cloud Run PR Preview for editor
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, closed]
+    types: [opened, synchronize, reopened]
     paths:
       - "areas/deposit/**"
       # `shared-*` crates compile into the editor binary, so a change there must
@@ -11,32 +11,34 @@ on:
       - "modules/mosaic/tiles/**"
       # DPE's published set, baked into the image as the editor's data directory.
       - "areas/access/dpe/server/data/**"
-      # The Bazel build: what it reads besides the sources above.
-      - "MODULE.bazel"
-      - "MODULE.bazel.lock"
-      - "Cargo.Bazel.lock"
-      - ".bazelrc"
-      - ".bazelversion"
-      - "platforms/**"
-      - "bazel/**"
-      - "tools/**"
+      # The image push this workflow runs, which nothing else on a pull request runs.
       - ".github/actions/docker-publish/**"
-      - ".github/actions/bazel-setup/**"
-      - ".github/actions/bazel-rbe/**"
+      - ".github/workflows/cloud-run-editor-pull-request.yml"
+      # No Bazel build paths: `image-smoke` in `test.yml` builds every image on every pull
+      # request (docs/src/deployment.md, PR Previews).
+  # Manual run: deploys the preview of the branch it runs on, for a pull request the filter skips.
   workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Number of the pull request whose branch this runs on"
+        required: true
+        type: number
 
 permissions:
   contents: read
   id-token: write   # Required for Workload Identity Federation (OIDC token request)
   pull-requests: write
 
+# `editor` names the concurrency group, the Cloud Run service and the image repository:
+# `cloud-run-pr-preview-cleanup.yml` derives all three from it, so rename them together.
 concurrency:
-  group: cloud-run-editor-preview-${{ github.event.pull_request.number }}
+  group: cloud-run-editor-preview-${{ github.event.pull_request.number || inputs.pr_number }}
   cancel-in-progress: true
 
 env:
-  SERVICE_NAME: editor-pr-${{ github.event.pull_request.number }}
-  IMAGE_TAG: pr-${{ github.event.pull_request.number }}
+  PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+  SERVICE_NAME: editor-pr-${{ github.event.pull_request.number || inputs.pr_number }}
+  IMAGE_TAG: pr-${{ github.event.pull_request.number || inputs.pr_number }}
 
 jobs:
   # --------------------------------------------------------------------------
@@ -47,12 +49,30 @@ jobs:
     # Dependabot PRs are skipped because GitHub does not pass repository secrets
     # to workflows triggered by `dependabot[bot]`, so the GCP auth would fail.
     if: >-
-      github.event.action != 'closed' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.actor != 'dependabot[bot]'
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # A manual run deploys the branch it runs on under the number it is given. Anything but
+      # an open, same-repository, non-Dependabot pull request on that branch would replace
+      # another pull request's preview, or deploy one `cloud-run-pr-preview-cleanup.yml`
+      # never deletes.
+      - name: Check the branch belongs to the pull request
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pr=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
+            --json headRefName,state,isCrossRepository,author \
+            --jq '[.headRefName, .state, .isCrossRepository, .author.login] | @tsv')
+          IFS=$'\t' read -r head state cross author <<< "$pr"
+          if [ "$head" != "$GITHUB_REF_NAME" ] || [ "$state" != OPEN ] || [ "$cross" != false ] || [ "$author" = app/dependabot ]; then
+            echo "::error::Pull request #$PR_NUMBER ($state, '$head', by $author) must be open, from this repository, not Dependabot's, and on '$GITHUB_REF_NAME', the branch this runs on."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
           submodules: true
@@ -61,8 +81,7 @@ jobs:
       # pull_request the checkout is a merge commit.
       - name: Set footer version
         env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: echo "DEPOSIT_VERSION=pr-${PR_NUMBER}-${HEAD_SHA::7}" >> "$GITHUB_ENV"
 
       - name: Authenticate to Google Cloud
@@ -126,14 +145,14 @@ jobs:
         uses: peter-evans/find-comment@v3
         id: find-comment
         with:
-          issue-number: ${{ github.event.pull_request.number }}
+          issue-number: ${{ env.PR_NUMBER }}
           comment-author: github-actions[bot]
           body-includes: "<!-- editor-preview -->"
 
       - name: Post or update preview URL comment
         uses: peter-evans/create-or-update-comment@v4
         with:
-          issue-number: ${{ github.event.pull_request.number }}
+          issue-number: ${{ env.PR_NUMBER }}
           comment-id: ${{ steps.find-comment.outputs.comment-id }}
           edit-mode: replace
           body: |
@@ -144,37 +163,6 @@ jobs:
             |---|---|
             | **Preview URL** | ${{ steps.deploy.outputs.url }} |
             | **Cloud Run Service** | `${{ env.SERVICE_NAME }}` |
-            | **Commit** | ${{ github.event.pull_request.head.sha }} |
+            | **Commit** | ${{ github.event.pull_request.head.sha || github.sha }} |
 
             _This preview is updated on every push to this PR._
-
-  # --------------------------------------------------------------------------
-  # Clean up Cloud Run service when the PR is closed or merged.
-  # --------------------------------------------------------------------------
-  cleanup-preview:
-    name: Clean up editor preview
-    # Dependabot PRs never deploy a preview, so there is nothing to clean up.
-    if: github.event.action == 'closed' && github.actor != 'dependabot[bot]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
-
-      - name: Set up Cloud SDK
-        uses: google-github-actions/setup-gcloud@v2
-
-      - name: Delete Cloud Run service (if it exists)
-        run: |
-          gcloud run services delete "$SERVICE_NAME" \
-            --region="${{ secrets.GCP_REGION }}" \
-            --quiet 2>/dev/null || echo "Service $SERVICE_NAME not found, nothing to clean up."
-
-      - name: Delete container image (if it exists)
-        run: |
-          gcloud artifacts docker images delete \
-            "${{ secrets.GCP_ARTIFACT_REGISTRY }}/editor:${{ env.IMAGE_TAG }}" \
-            --delete-tags --quiet 2>/dev/null || echo "Image not found, nothing to clean up."

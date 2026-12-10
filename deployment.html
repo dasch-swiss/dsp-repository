@@ -256,8 +256,8 @@
 <h3 id="accessibility-testing"><a class="header" href="#accessibility-testing">Accessibility Testing</a></h3>
 <p>Defined in <code>a11y-dpe.yml</code>.</p>
 <p>Runs on PRs and pushes to <code>main</code> that touch <code>areas/access/dpe/**</code>, <code>areas/access/server/**</code>, <code>areas/access/cpe/**</code>, <code>areas/access/sync/**</code>, <code>areas/access/media/**</code>, <code>shared/**</code> or <code>modules/mosaic/tiles/**</code> (everything compiled into the binary the suite starts), or the Bazel build's own files. The suite tests DPE's pages. <code>just test-a11y-dpe</code> builds the release server and stylesheet with Bazel, then runs Playwright accessibility tests with axe-core against WCAG 2.1 AA. <code>a11y-editor.yml</code> does the same for the editor, with its whole suite (<code>just test-e2e-editor</code>).</p>
-<p><code>a11y-cpe.yml</code> runs CPE's whole suite on Incunabula (<code>just test-e2e-cpe</code>): every journey with and without JavaScript, and
-axe against WCAG 2.1 AA in the JavaScript pass. It runs on PRs and pushes to <code>main</code> that touch <code>areas/access/**</code>, <code>shared/**</code> or
+<p><code>a11y-cpe.yml</code> runs CPE's whole suite on Incunabula (<code>just test-e2e-cpe</code>), JavaScript on, axe against
+WCAG 2.1 AA included. It runs on PRs and pushes to <code>main</code> that touch <code>areas/access/**</code>, <code>shared/**</code> or
 <code>modules/mosaic/**</code>, or the Bazel build's own files.</p>
 <h3 id="fuzz-testing"><a class="header" href="#fuzz-testing">Fuzz Testing</a></h3>
 <p>Defined in <code>fuzz.yml</code>.</p>

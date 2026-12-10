@@ -261,7 +261,7 @@ by language is added there, not as a local helper in a component. What a project
 <code>PROJECT_RENDERERS</code>, keyed by project id and name. Its validation half is <code>cpe-core</code>'s
 <code>validate/project_components.rs</code>, which keeps the two tables in step. Incunabula's are <code>showcase</code> and <code>timeline</code>.</p>
 <p>No playground shows the components. Their markup is pinned by the crate's insta snapshots and <code>cpe-web</code>'s, and what a
-browser does with it, with and without JavaScript, by the Playwright suite in <code>areas/access/cpe/web-e2e-tests/</code>
+browser does with it by the Playwright suite in <code>areas/access/cpe/web-e2e-tests/</code>
 (<code>just test-e2e-cpe</code>; <code>just test-a11y-cpe</code> for axe alone).</p>
 <h2 id="the-stylesheets"><a class="header" href="#the-stylesheets">The Stylesheets</a></h2>
 <p>The seven stylesheets are plain CSS in <code>components/style/</code>, written by hand on custom properties, with no Tailwind
@@ -310,8 +310,8 @@ its own (ADR-0007). No CPE crate depends on a Mosaic crate, and no <code>modules
 such an edge fails Bazel's analysis. A component CPE needs is written here, in <code>cpe-components</code>, even where a Mosaic
 tile looks close.</p>
 <h2 id="javascript"><a class="header" href="#javascript">JavaScript</a></h2>
-<p>CPE's pages work without JavaScript; with it, DataStar (<code>public/vendor/datastar.js</code>) adds the fragment swaps and the
-interactions. The rule for JavaScript in the Rust code:</p>
+<p>A page's content and its links to other pages are in the first response (ADR-0004); DataStar
+(<code>public/vendor/datastar.js</code>) adds the fragment swaps and the interactions. The rule for JavaScript in the Rust code:</p>
 <ul>
 <li><strong>No inline <code>&lt;script&gt;</code>, and no <code>ExecuteScript</code>.</strong> A page's behaviour is in <code>data-*</code> attributes and static files.</li>
 <li><strong>A short expression stays in its <code>data-*</code> attribute.</strong> A DataStar action (<code>@get</code>) is built by <code>shared-datastar</code>;

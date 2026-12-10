@@ -374,12 +374,12 @@ than a harvester's throughput does.</p>
 facet combination. Two hints cover the filtered URLs that people share and bookmark:</p>
 <ul>
 <li><strong><code>/robots.txt</code></strong> (<code>areas/access/dpe/public/robots.txt</code>, served by the static-file fallback) disallows
-<code>/dpe/projects</code> with any facet parameter, <code>search</code> or <code>dialog</code>, and the two fragment routes
+<code>/dpe/projects</code> with any facet parameter or <code>search</code>, and the two fragment routes
 <code>/dpe/projects/results</code> and <code>/dpe/projects/search</code>. It does not disallow <code>page</code>: the paginated list stays
 crawlable. The <code>*</code> in its paths is a Google and Bing extension, not RFC 9309; a crawler without it
 ignores those lines. It names no <code>/cpe</code> path, so it never advertises a Hidden project
 (<code>ACCESS_HIDDEN_PROJECTS</code> above).</li>
-<li><strong>A canonical link.</strong> A projects page with a facet, <code>search</code> or <code>dialog</code> carries
+<li><strong>A canonical link.</strong> A projects page with a facet or <code>search</code> carries
 <code>&lt;link rel="canonical" href="&lt;DPE_PUBLIC_BASE_URL&gt;/dpe/projects"&gt;</code>; the list and its pages carry none. A
 crawler that obeys <code>robots.txt</code> never fetches those URLs, so the link serves crawlers that ignore
 <code>robots.txt</code> and link previews. No page carries a robots <code>noindex</code>: it would be read only on a page that

@@ -433,7 +433,7 @@ term, and a group holding a match is shown open even when the reader
 closed it; any other entry, the one on screen included, is hidden. When
 nothing matches, a <code>p.notice</code> reading "no match" (<code>#toc-filter-notice</code>)
 leads the entries and describes the input.</p>
-<p>With script the panel narrows while the reader types: 200 ms after the
+<p>The panel narrows while the reader types: 200 ms after the
 last keystroke the input requests
 <code>/{project}/{view}/toc?w=…|n=…&amp;…&amp;toc-q=…</code>, the unit and its reading state
 as the page carries them with the typed term, and the server answers
@@ -448,9 +448,9 @@ The route answers 404 for a project or view that is not published, a
 unit the view does not have, and a view whose panel has no fast filter.</p>
 <p>One clear button (<code>a.toc-filter-clear</code>, "×", "Clear filter") sits inside
 the input's end, shown while the input holds text; the browser's own
-cancel button is hidden. Without script it is a link to the unit without
-the term; with script it empties the input, keeps the focus in it and
-narrows the entries as typing does.</p>
+cancel button is hidden. It is a link to the unit without the term, whose
+click empties the input instead, keeps the focus in it and narrows the
+entries as typing does.</p>
 <p>The TOC is a <code>details.toc-panel</code> in <code>.reading-body</code>, before the edition
 text, holding the panel's name (<code>panel.label</code>, else the TOC's or the table's
 name) as its <code>summary</code> and the tree as <code>nav.toc</code>. Like the finder panel (<a href="finder.html"><code>finder.md</code></a>),

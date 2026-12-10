@@ -263,6 +263,10 @@
 <li><strong>Location</strong>: <code>#[cfg(test)]</code> modules in each crate</li>
 <li><strong>Runner</strong>: <code>just test</code> (<code>bazel test //...</code>)</li>
 <li><strong>Scope</strong>: Fragment handlers, OAI protocol, domain types, data loading, filtering/pagination</li>
+<li><strong>First response</strong>: what a client without script reads (page content, checked facet boxes, <code>rel=nofollow</code>
+pagination links, the active tab from <code>?tab=</code> with an <code>href</code> on every tab, the cover <code>&lt;img&gt;</code> or its
+placeholder) is tested with a plain HTTP request through the router, in <code>dpe-server</code>'s handler tests, not in a
+browser (ADR-0004)</li>
 <li><strong>Crate</strong>: one package's tests run alone, for example <code>bazel test //areas/access/dpe/core/...</code> or <code>bazel test //shared/metadata/...</code></li>
 </ul>
 <h2 id="layer-2-snapshot-tests-insta"><a class="header" href="#layer-2-snapshot-tests-insta">Layer 2: Snapshot Tests (insta)</a></h2>
@@ -280,11 +284,9 @@ are tested.</li>
 <li><strong>Runner</strong>: <code>just test-a11y-dpe</code> (the accessibility spec) and <code>just test-e2e-dpe</code> (the facet-form spec,
 <code>project-filters.spec.ts</code>). Both build the release server and stylesheet with Bazel and pass the binary's
 path in <code>ACCESS_SERVER_BIN</code>; CI runs both in <code>a11y / dpe</code>.</li>
-<li><strong>JavaScript off</strong>: the <code>chromium-no-js</code> Playwright project runs the tests tagged <code>@no-js</code> with JavaScript
-disabled, so the no-JS fallback of a Datastar-enhanced control is tested in a real browser; the <code>chromium</code>
-project skips those tests.</li>
-<li><strong>Scope</strong>: Tab switching, search autocomplete, scroll preservation, the facet form with JavaScript on and
-off, accessibility (axe-core)</li>
+<li><strong>JavaScript on</strong>: every spec runs with JavaScript enabled and asserts the outcome of its action (the new URL,
+the patched region, the state after a reload). There is no JavaScript-disabled project.</li>
+<li><strong>Scope</strong>: Tab switching, search autocomplete, scroll preservation, the facet form, accessibility (axe-core)</li>
 <li><strong>Accessibility</strong>: Full-page axe-core scans against WCAG 2.1 AA</li>
 </ul>
 <p>CPE has a suite of its own, <code>areas/access/cpe/web-e2e-tests/</code>, on Incunabula:</p>
@@ -292,9 +294,9 @@ off, accessibility (axe-core)</li>
 <li><strong>Server</strong>: the suite starts <code>access-server</code> from the repository root with <code>CPE_BASE=/cpe</code> on port 4102, so the
 committed data of project 0803 is served; it is ready once <code>/cpe/incunabula/</code> answers, since CPE answers 503
 until it has activated. Every request to another origin is aborted, so the IIIF host's images never load.</li>
-<li><strong>Passes</strong>: every journey runs twice, in <code>chromium-js</code> and in <code>chromium-nojs</code> (<code>javaScriptEnabled: false</code>); the
-axe spec runs in the JavaScript pass only.</li>
-<li><strong>Runner</strong>: <code>just test-e2e-cpe</code> (both passes) and <code>just test-a11y-cpe</code> (axe only), which build the release server
+<li><strong>JavaScript on</strong>: every journey runs with JavaScript enabled and asserts the outcome of its action; there is no
+JavaScript-disabled project.</li>
+<li><strong>Runner</strong>: <code>just test-e2e-cpe</code> (the whole suite) and <code>just test-a11y-cpe</code> (axe only), which build the release server
 with Bazel and pass its path in <code>ACCESS_SERVER_BIN</code></li>
 <li><strong>Scope</strong>: the overview and the not-found pages, the book list's sort order and views, the reader's paging and
 history, the border strips, the narrative pages, and axe (WCAG 2.1 AA) on one page of each kind</li>
@@ -319,7 +321,7 @@ test / ubuntu / stable (one job):
 
 a11y / dpe, a11y / editor, a11y / cpe (on path changes):
   release server and stylesheet built with Bazel, then Playwright with axe-core
-  (a11y / dpe also runs the facet-form spec, with JavaScript on and off)
+  (a11y / dpe also runs the facet-form spec)
 </code></pre>
 <p>Bazel jobs share the remote cache and executor; see <a href="../bazel.html#remote-cache-and-execution">Building with Bazel</a>.</p>
 <h2 id="testing-conventions"><a class="header" href="#testing-conventions">Testing Conventions</a></h2>

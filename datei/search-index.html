@@ -1834,7 +1834,7 @@ fragment with its message, status 200 and the results page's no-store
 and <code>Retry-After</code> headers (the results page keeps its failure statuses).</li>
 <li><strong>The popover.</strong> A reading page with a view-scoped search places a
 native <code>popover</code> (<code>#scoped-search-results</code>) after its form, in the edition
-header. The form is plain GET to the results page without script; with
+header. The form's <code>method</code> and <code>action</code> name the results page; with
 Datastar (<code>{base}/_static/datastar.js</code>) its <code>data-on:submit</code>, for a
 non-blank <code>q</code>, shows the popover and runs a <code>@get</code> of
 <code>{base}/{shortcode}/search/popover</code> with the form's content type and no

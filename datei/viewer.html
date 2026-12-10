@@ -968,7 +968,7 @@ form. The form carries the current position as <code>n</code> and the reading
 state as hidden inputs (the highlight and <code>hide</code> / <code>hide-slot</code> /
 <code>panel</code>). The view route resolves <code>unit</code> to its unit below <code>w</code> and <code>at</code>
 and above <code>n</code>; a label the view does not have, or none, keeps <code>n</code>.</p>
-<p>With script, focusing the input or typing in it (debounced) requests
+<p>Focusing the input or typing in it (debounced) requests
 <code>GET {base}/{shortcode}/{view}/units?n=…&amp;q=…</code>, the carried reading state
 riding in the URL, built by the presenter as a Datastar action, and
 patches the response, the unit links, into the empty
@@ -1014,7 +1014,7 @@ carried in a link. The Configurator preview resolves the same way.</p>
 unit navigation: a checkbox for a single-option toggle, a select
 otherwise. The control submits its form on change; the form names the
 control as <code>focus</code> in a hidden input, so the answering page autofocuses
-it. Without script, an Apply button in <code>&lt;noscript&gt;</code> submits the form. The form submits to the unit (<code>/chunk/{n}</code>, or the
+it. The form submits to the unit (<code>/chunk/{n}</code>, or the
 view root with <code>w</code> on a windowed view) and keeps the rest of the reading
 state, except the toggle's own param, in hidden inputs; an unchecked
 checkbox sends no param and so resolves to <code>off</code>. The edition wrapper

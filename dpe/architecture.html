@@ -285,7 +285,8 @@
 <li>No WASM compilation step (faster builds, no <code>wasm32</code> toolchain)</li>
 <li>Small client-side footprint (~14KB Datastar, no hydration bundle)</li>
 <li>Server controls all state (HATEOAS)</li>
-<li>Graceful degradation — works as plain HTML links without JavaScript</li>
+<li>Content and links in the first response — a crawler or harvester reads every page without running script
+(ADR-0004); interaction requires JavaScript</li>
 <li>Simpler mental model — HTML attributes, not reactive signals</li>
 </ul>
 <h2 id="rendering-model"><a class="header" href="#rendering-model">Rendering Model</a></h2>
@@ -293,21 +294,18 @@
 <pre><code>Initial page load:
   Browser → GET /dpe/projects/ABC1 → Maud SSR → Full HTML page
 
-Tab switch (with JS):
+Tab switch:
   Browser → GET /dpe/projects/ABC1/tab/publications (SSE)
          ← PatchElements (#project-tabs replacement)
          ← ExecuteScript (history.replaceState for URL)
 
-Tab switch (without JS):
-  Browser → GET /dpe/projects/ABC1?tab=publications → Full page reload
+Tab URL opened directly (bookmark, new tab, crawler):
+  Browser → GET /dpe/projects/ABC1?tab=publications → Full page
 
-Facet change (with JS):
+Facet change:
   Browser → GET /dpe/projects/results?&lt;form fields&gt; (SSE)
          ← PatchElements (#project-results, #project-filters-clear, #project-results-count text)
          ← ExecuteScript (history.replaceState to /dpe/projects + the canonical query string)
-
-Facet change (without JS):
-  Browser → Apply → GET /dpe/projects?&lt;form fields&gt; → Full page reload
 </code></pre>
 <h2 id="fragment-route-convention"><a class="header" href="#fragment-route-convention">Fragment Route Convention</a></h2>
 <p>Fragment endpoints are plain Axum handlers that render Maud <code>Markup</code> to HTML strings and deliver them as Datastar SSE events. The full page and the SSE fragment render the <code>#project-tabs</code> morph root through the same <code>project_tabs</code> function, so the two paths cannot drift.</p>
@@ -339,43 +337,33 @@ URLs that people share (see <a href="./operations.html#crawlers">Operations</a>)
 <ul>
 <li><strong>Two query forms, one meaning.</strong> The form submits repeated keys (<code>type_of_data=a&amp;type_of_data=b</code>);
 bookmarks carry comma-joined values (<code>type_of_data=a,b</code>). <code>ProjectQuery::from_query_str</code> accepts both.</li>
-<li><strong>The server writes the URL.</strong> With JavaScript, <code>data-on:change</code> on the form fetches
+<li><strong>The server writes the URL.</strong> <code>data-on:change</code> on the form fetches
 <code>/dpe/projects/results</code> with the form's fields (<code>datastar::get(…).form()</code>). The fragment patches the
 results region and the "Clear all" slot, replaces the text of the <code>role="status"</code> count (not the node,
 so it is announced), and sends <code>history.replaceState</code> to <code>/dpe/projects</code> plus
 <code>ProjectQuery::to_query_string()</code>. That string percent-encodes every value, so it needs no JS escaping.
 The form itself is never patched, so focus stays on the toggled checkbox.</li>
-<li><strong>The fallback is the form.</strong> The Apply button submits it without JavaScript (<code>data-show="false"</code> hides
-it with JavaScript), and a failed fetch calls <code>el.submit()</code> from the form's <code>data-on:datastar-fetch</code>,
-guarded by <code>evt.detail.el === el</code> because Datastar fires that event on <code>document</code> for every fetch.</li>
-<li><strong>The mobile panel is the same form.</strong> Below <code>lg</code> the sidebar is a slide-in panel. Without JavaScript the
-trigger is a submit button that adds <code>dialog=true</code>; with JavaScript the client-only <code>_filters_open</code>
-signal toggles it, with no request.</li>
+<li><strong>No Apply button.</strong> The form has no submit button; every change fetches the results. A filtered URL
+opened directly renders the full page with its boxes checked.</li>
+<li><strong>The mobile panel is the same form.</strong> Below <code>lg</code> the sidebar is a slide-in panel. The trigger and Close
+are <code>type="button"</code>; the client-only <code>_filters_open</code> signal opens and closes it, with no request.</li>
 </ul>
 <h2 id="datastar-attribute-patterns"><a class="header" href="#datastar-attribute-patterns">Datastar Attribute Patterns</a></h2>
-<pre><code class="language-html">&lt;!-- Tab link with Datastar enhancement --&gt;
+<pre><code class="language-html">&lt;!-- Tab link: the href is the full-page URL, a click fetches the fragment --&gt;
 &lt;a href="/projects/ABC1?tab=publications"
    role="tab" aria-selected="false"
-   data-on:click__prevent="@get('/projects/ABC1/tab/publications', {retry: 'never', retryMaxCount: 0})"
+   data-on:click__prevent="@get('/projects/ABC1/tab/publications')"
    data-indicator:_tab_loading&gt;
   Publications
 &lt;/a&gt;
-
-&lt;!-- SSE failure fallback on container --&gt;
-&lt;div id="project-tabs"
-     data-on:datastar-fetch="
-       (evt.detail.type === 'error' || evt.detail.type === 'retries-failed')
-       &amp;&amp; evt.detail.el.closest('#project-tabs')
-       &amp;&amp; (window.location.href = evt.detail.el.getAttribute('href'))
-     "&gt;
 </code></pre>
 <h2 id="datastar-attribute-conventions"><a class="header" href="#datastar-attribute-conventions">Datastar Attribute Conventions</a></h2>
 <ul>
 <li><strong>Signal naming</strong>: Use <code>_</code> prefix for client-only signals (e.g., <code>_tab_loading</code>). The underscore excludes the signal from server payloads.</li>
 <li><strong>Actions</strong>: Build <code>@get()</code> and <code>@post()</code> values with <code>shared_datastar</code> (<code>datastar::get(…)</code>), never as strings. The attribute name stays a Maud literal.</li>
-<li><strong><code>Get::retry_never()</code></strong>: Use on <code>@get()</code> calls where fallback to full navigation is preferred over retrying; it emits <code>{retry: 'never', retryMaxCount: 0}</code>. <code>retry: 'never'</code> alone covers only HTTP statuses: a network failure or dropped stream is still retried (10 times, about 3 minutes with the defaults) before <code>retries-failed</code> fires. <code>retryMaxCount: 0</code> makes it fire on the first failure.</li>
-<li><strong>Graceful degradation</strong>: Every Datastar-enhanced <code>&lt;a&gt;</code> must have a valid <code>href</code> for no-JS fallback, and
-every Datastar-enhanced form a real <code>action</code> and a submit button.</li>
+<li><strong>Links stay links</strong>: a Datastar-enhanced <code>&lt;a&gt;</code> that stands for a page keeps that page's <code>href</code>, so a
+crawler follows it and a new tab or a copied link opens it. A control needs no script-free path
+(ADR-0004).</li>
 </ul>
 <h2 id="see-also"><a class="header" href="#see-also">See Also</a></h2>
 <ul>

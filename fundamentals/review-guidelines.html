@@ -248,7 +248,7 @@
 <p><strong>Fragment Endpoints</strong></p>
 <ul>
 <li>New fragment endpoints follow resource-action nesting convention (see <a href="../dpe/architecture.html">DPE Architecture</a>)</li>
-<li>New Datastar interactions have <code>&lt;a href&gt;</code> fallback for graceful degradation</li>
+<li>A control Datastar drives needs no script-free path; a link to another page keeps a working <code>href</code>, and page content is in the first response (ADR-0004)</li>
 <li>ARIA semantics present on interactive components (<code>role</code>, <code>aria-selected</code>, <code>aria-controls</code>)</li>
 </ul>
 <p><strong>Testing</strong></p>

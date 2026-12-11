@@ -15,7 +15,7 @@ mod settings;
 
 pub use datei::{
     manifest_bytes, plan_files, Download, FileMapping, FilePlan, FileRefusal, FileValue, ManifestEntry, MappingEntry,
-    MappingError, Target, FILE_MANIFEST, FILE_MAPPING,
+    MappingError, Source, Target, FILE_MANIFEST, FILE_MAPPING,
 };
 pub use decide::{decide, Decision, RefreshReason, Running};
 pub use digest::{inputs_digest, shipped_names, DigestError, RESERVED_NAMES};

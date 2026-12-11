@@ -140,6 +140,35 @@ async fn test_datei_project_stores_its_texts_and_writes_the_manifest_beside_the_
 }
 
 #[tokio::test]
+async fn test_datei_project_mapping_a_shipped_input_writes_its_manifest_entry_to_the_shipped_file() {
+    let dsp = MockServer::start().await;
+    forced(&dsp, SC, datei_dump(None)).await;
+    files(&dsp, None).await;
+    let env = datei_env(&dsp);
+    let inputs = env.inputs.path().join(SC);
+    let extra = "[images]\nscan = \"K1.jp2\"\n";
+    std::fs::write(inputs.join("extra.toml"), extra).unwrap();
+    let mapping = include_str!("../../core/testdata/datei/0001/file-mapping.json").replace(
+        r#"{"key": "Bilder/Faksimile 1.jpg", "iri": "http://rdfh.ch/0001/IMG"}"#,
+        r#"{"key": "Bilder/Faksimile 1.jpg", "iri": "http://rdfh.ch/0001/IMG"},
+    {"key": "config/extra.toml", "input": "extra.toml"}"#,
+    );
+    std::fs::write(inputs.join("file-mapping.json"), mapping).unwrap();
+
+    assert_eq!(env.refresh(SC, true).await, Ok(Outcome::Refreshed));
+
+    let generation = env.token(env.media.path(), SC).provenance.generation;
+    let root = env.media.path().join(SC).join(generation.as_str());
+    let manifest = std::fs::read_to_string(root.join("file-manifest.json")).unwrap();
+    assert!(
+        manifest.ends_with(r#"{"key":"config/extra.toml","stored":"extra.toml"}]}"#),
+        "{manifest}"
+    );
+    assert_eq!(std::fs::read_to_string(root.join("extra.toml")).unwrap(), extra);
+    assert_eq!(file_requests(&dsp).await.len(), 3, "the input is not downloaded");
+}
+
+#[tokio::test]
 async fn test_datei_project_with_a_text_the_anonymous_user_may_not_download_is_refused() {
     let dsp = MockServer::start().await;
     forced(&dsp, SC, datei_dump(None)).await;

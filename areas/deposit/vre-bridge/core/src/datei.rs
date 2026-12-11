@@ -21,15 +21,27 @@ pub const FILE_MANIFEST: &str = "file-manifest.json";
 /// ship it; the other names no stored file may take are [`RESERVED_NAMES`].
 const FILE_LAYOUT: &str = "file-layout.xml";
 
+/// The bridge's own shipped inputs, which `media` serves through other means or nobody reads: no
+/// mapping entry may name one, nor one of [`RESERVED_NAMES`], in any ASCII case.
+const BRIDGE_INPUTS: [&str; 3] = ["datei.toml", FILE_LAYOUT, FILE_MAPPING];
+
 const TEXT_FILE_VALUE: &str = "http://www.knora.org/ontology/knora-base#TextFileValue";
 const STILL_IMAGE_FILE_VALUE: &str = "http://www.knora.org/ontology/knora-base#StillImageFileValue";
 
-/// One entry of the file mapping: DaTEI's logical path, and the IRI of the resource that holds
-/// the file.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+/// One entry of the file mapping: DaTEI's logical path, and where its file comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MappingEntry {
     pub key: String,
-    pub iri: String,
+    pub source: Source,
+}
+
+/// Where a mapped file comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    /// The IRI of the VRE resource that holds the file.
+    Iri(String),
+    /// The path, relative to the project's inputs directory, of a file the project ships.
+    Input(String),
 }
 
 /// A project's file mapping, its entries in their order, each key once.
@@ -46,8 +58,10 @@ pub enum MappingError {
     Format,
     #[error("{FILE_MAPPING} is not of version 1")]
     Version,
-    #[error("{FILE_MAPPING}: entry {0} has an empty key or IRI")]
+    #[error("{FILE_MAPPING}: entry {0} has an empty key, IRI or input path")]
     Empty(usize),
+    #[error("{FILE_MAPPING}: the key `{0}` needs exactly one of `iri` and `input`")]
+    Source(String),
     #[error("{FILE_MAPPING}: the key `{0}` is given twice")]
     DuplicateKey(String),
 }
@@ -56,7 +70,15 @@ pub enum MappingError {
 struct RawMapping {
     format: String,
     version: u64,
-    files: Vec<MappingEntry>,
+    files: Vec<RawEntry>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawEntry {
+    key: String,
+    iri: Option<String>,
+    input: Option<String>,
 }
 
 impl FileMapping {
@@ -64,8 +86,9 @@ impl FileMapping {
     ///
     /// # Errors
     ///
-    /// [`MappingError`] for anything but `{"format":"file-mapping","version":1,"files":[…]}`
-    /// with non-empty keys and IRIs, each key once.
+    /// [`MappingError`] for anything but `{"format":"file-mapping","version":1,"files":[…]}`,
+    /// each entry a non-empty key, each key once, with exactly one of a non-empty `iri` and a
+    /// non-empty `input`.
     pub fn parse(bytes: &[u8]) -> Result<Self, MappingError> {
         let raw: RawMapping = serde_json::from_slice(bytes).map_err(|_| MappingError::Json)?;
         if raw.format != "file-mapping" {
@@ -75,15 +98,23 @@ impl FileMapping {
             return Err(MappingError::Version);
         }
         let mut keys = BTreeSet::new();
-        for (index, entry) in raw.files.iter().enumerate() {
-            if entry.key.is_empty() || entry.iri.is_empty() {
+        let mut entries = Vec::with_capacity(raw.files.len());
+        for (index, RawEntry { key, iri, input }) in raw.files.into_iter().enumerate() {
+            let empty = |field: &Option<String>| field.as_deref() == Some("");
+            if key.is_empty() || empty(&iri) || empty(&input) {
                 return Err(MappingError::Empty(index + 1));
             }
-            if !keys.insert(entry.key.as_str()) {
-                return Err(MappingError::DuplicateKey(entry.key.clone()));
+            let source = match (iri, input) {
+                (Some(iri), None) => Source::Iri(iri),
+                (None, Some(input)) => Source::Input(input),
+                _ => return Err(MappingError::Source(key)),
+            };
+            if !keys.insert(key.clone()) {
+                return Err(MappingError::DuplicateKey(key));
             }
+            entries.push(MappingEntry { key, source });
         }
-        Ok(Self(raw.files))
+        Ok(Self(entries))
     }
 
     #[must_use]
@@ -94,7 +125,13 @@ impl FileMapping {
     /// The mapped IRIs, each once.
     #[must_use]
     pub fn iris(&self) -> BTreeSet<String> {
-        self.0.iter().map(|file| file.iri.clone()).collect()
+        self.0
+            .iter()
+            .filter_map(|file| match &file.source {
+                Source::Iri(iri) => Some(iri.clone()),
+                Source::Input(_) => None,
+            })
+            .collect()
     }
 }
 
@@ -107,19 +144,19 @@ pub struct FileValue {
     pub internal_filename: Option<String>,
 }
 
-/// What the manifest records for a key: the stored name of a downloaded file, or an image's IIIF
-/// URL.
+/// What the manifest records for a key: the stored name of a downloaded or shipped file, or an
+/// image's IIIF URL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     Stored(String),
     Iiif(String),
 }
 
-/// One entry of the file manifest.
+/// One entry of the file manifest; `iri` is `None` for a shipped input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ManifestEntry {
     pub key: String,
-    pub iri: String,
+    pub iri: Option<String>,
     pub target: Target,
 }
 
@@ -137,8 +174,8 @@ pub struct FilePlan {
     pub downloads: Vec<Download>,
 }
 
-/// Why a project's mapped files refuse the project. Each names the mapped IRI; none quotes a
-/// stored name.
+/// Why a project's mapped files refuse the project. Each names the mapped IRI, or the key of a
+/// mapped input; none quotes a stored name or an input path.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum FileRefusal {
     #[error("the mapped resource {0} is not among the dump's current, public resources")]
@@ -155,17 +192,29 @@ pub enum FileRefusal {
     Name(String),
     #[error("the internal file name of the mapped resource {0} collides with a shipped input, a reserved name or another stored file")]
     Collision(String),
+    #[error("the key `{0}` maps an input path that is not a name a project's file may have")]
+    InputName(String),
+    #[error("the key `{0}` maps a shipped input no mapping may name")]
+    InputUnmappable(String),
+    #[error("the key `{0}` maps an input the project does not ship")]
+    InputNotShipped(String),
+    #[error("the key `{0}` maps an input another key maps")]
+    InputMappedTwice(String),
 }
 
 /// Resolves `mapping` for project `shortcode`: each mapped IRI's current file value, from
 /// `file_values` (`None` for a resource outside the lift's selection), becomes a download stored
 /// under its internal file name (a text file) or an IIIF URL (a still image). Two keys of one IRI
-/// share one download. `shipped` holds the relative paths of the project's shipped inputs.
+/// share one download. `shipped` holds the relative paths of the project's shipped inputs, which
+/// the generation holds under the same paths: a mapped input is stored under its path, with no
+/// download.
 ///
 /// # Errors
 ///
 /// [`FileRefusal`] for the first mapped IRI that is not resolved to a text file or still image,
-/// or whose stored name fails `is_file_name` or collides.
+/// or whose stored name fails `is_file_name` or collides, and for the first mapped input that
+/// fails `is_file_name`, is one of the unmappable inputs, is not a shipped path exactly, or
+/// is mapped by an earlier key too.
 pub fn plan_files(
     mapping: &FileMapping,
     shortcode: &str,
@@ -175,8 +224,18 @@ pub fn plan_files(
 ) -> Result<FilePlan, FileRefusal> {
     let mut names = Names::new(shipped);
     let mut resolved: BTreeMap<&str, Target> = BTreeMap::new();
+    let mut inputs = BTreeSet::new();
     let mut plan = FilePlan { entries: Vec::new(), downloads: Vec::new() };
-    for MappingEntry { key, iri } in mapping.entries() {
+    for MappingEntry { key, source } in mapping.entries() {
+        let iri = match source {
+            Source::Iri(iri) => iri,
+            Source::Input(input) => {
+                check_input(key, input, shipped, &mut inputs)?;
+                let target = Target::Stored(input.clone());
+                plan.entries.push(ManifestEntry { key: key.clone(), iri: None, target });
+                continue;
+            }
+        };
         let target = match resolved.get(iri.as_str()) {
             Some(target) => target.clone(),
             None => {
@@ -197,9 +256,33 @@ pub fn plan_files(
                 target
             }
         };
-        plan.entries.push(ManifestEntry { key: key.clone(), iri: iri.clone(), target });
+        plan.entries
+            .push(ManifestEntry { key: key.clone(), iri: Some(iri.clone()), target });
     }
     Ok(plan)
+}
+
+/// Checks that the input `key` maps may be stored under its path: a file name, not an unmappable
+/// input, a shipped path exactly, and taken by no earlier key, in ASCII lower case as `media`
+/// compares stored names.
+fn check_input(key: &str, input: &str, shipped: &[String], taken: &mut BTreeSet<String>) -> Result<(), FileRefusal> {
+    if !is_file_name(input) {
+        return Err(FileRefusal::InputName(key.to_owned()));
+    }
+    if BRIDGE_INPUTS
+        .iter()
+        .chain(&RESERVED_NAMES)
+        .any(|name| input.eq_ignore_ascii_case(name))
+    {
+        return Err(FileRefusal::InputUnmappable(key.to_owned()));
+    }
+    if !shipped.iter().any(|path| path == input) {
+        return Err(FileRefusal::InputNotShipped(key.to_owned()));
+    }
+    if !taken.insert(input.to_ascii_lowercase()) {
+        return Err(FileRefusal::InputMappedTwice(key.to_owned()));
+    }
+    Ok(())
 }
 
 /// The class and internal file name of the one current file value, which must be a file name.
@@ -270,7 +353,8 @@ struct Manifest<'a> {
 #[derive(Serialize)]
 struct ManifestLine<'a> {
     key: &'a str,
-    iri: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    iri: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     stored: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -278,7 +362,8 @@ struct ManifestLine<'a> {
 }
 
 /// The file manifest's bytes: compact JSON, `{"format":"file-manifest","version":1,"files":[…]}`,
-/// each entry `{"key","iri","stored"}` or `{"key","iri","iiif"}`, in the order given.
+/// each entry `{"key","iri","stored"}` or `{"key","iri","iiif"}`, or `{"key","stored"}` for a
+/// shipped input, in the order given.
 ///
 /// # Errors
 ///
@@ -291,7 +376,7 @@ pub fn manifest_bytes(entries: &[ManifestEntry]) -> Result<Vec<u8>, serde_json::
                 Target::Stored(name) => (Some(name.as_str()), None),
                 Target::Iiif(url) => (None, Some(url.as_str())),
             };
-            ManifestLine { key: &entry.key, iri: &entry.iri, stored, iiif }
+            ManifestLine { key: &entry.key, iri: entry.iri.as_deref(), stored, iiif }
         })
         .collect();
     let manifest = Manifest { format: "file-manifest", version: 1, files };

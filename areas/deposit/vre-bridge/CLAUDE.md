@@ -169,9 +169,10 @@ refresh would release the lock while a blocking write goes on; a refresh that pa
   it is blocking, so an async caller runs it in `spawn_blocking`. `download` and `unpack` stop at the caps
   `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES` and `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES` (`ClientError::TooLarge`).
 
-- **A mapped file must be in the guarded selection.** The lift returns the selected files (`Lifted::files`):
+- **A file mapped by `iri` must be in the guarded selection.** The lift returns the selected files (`Lifted::files`):
   the current file values of each resource the snapshot holds, taken from the same `Selection` the guard
-  checked. The refresh resolves a file mapping against them alone and reads nothing else of the dump.
+  checked. The refresh resolves a file mapping's IRIs against them alone and reads nothing else of the dump; a
+  file mapped by `input` is checked against the shipped inputs' names only (`plan_files`).
 - **A file is downloaded only below the server's configured bases.** `Server::download_file` refuses any other
   URL or scheme, and a URL with credentials, a query, a fragment or an encoded separator, before a request, follows no redirect, stops at
   `EDITOR_VRE_BRIDGE_MAX_FILE_BYTES` and deletes what it wrote on failure. Every download lands in the private

@@ -122,7 +122,8 @@ A project's files that come with the bridge rather than from its **Dump** (`conf
 `narrative/…`), below the inputs directory in `<shortcode>/`; copied into each `media` **Generation**. None may be
 named `access-rights.json` or `file-manifest.json`, in any case, file or directory: the bridge writes those itself.
 An allowlisted project needs its directory, empty if it ships nothing: without one it is refused.
-A DaTEI project's shipped inputs also hold `datei.toml`, `file-layout.xml` and its **File mapping**.
+A DaTEI project's shipped inputs also hold `datei.toml`, `file-layout.xml` and its **File mapping**, and may hold
+configuration files the mapping names by `input`, such as an image map or an image table.
 
 **File mapping** is DaTEI's term and **File manifest** `media`'s, both defined in
 `areas/access/datei/CONTEXT.md`. The bridge reads the
@@ -130,11 +131,15 @@ mapping from the **Shipped inputs** (`vre-bridge-core`'s `FileMapping`) and writ
 **Generation**, its entries in the mapping's order (`manifest_bytes`).
 
 **Mapped file**:
-The one current file value of a resource a **File mapping** entry names, in the **Selection** the **Public
-guard** passed. A text file is downloaded without credentials and stored under its Stored name, the VRE's
-internal file name; a still image is recorded by its IIIF reference and stays in the VRE. Any other kind, a
-resource outside the selection or a Stored name that is not a file name or collides refuses the project.
-`vre-bridge-core`'s `FileValue`; a mapping entry is a `MappingEntry`.
+The file a **File mapping** entry names, from one of two sources (`vre-bridge-core`'s `Source`). By `iri`: the
+one current file value of a VRE resource, in the **Selection** the **Public guard** passed. A text file is
+downloaded without credentials and stored under its Stored name, the VRE's internal file name; a still image is
+recorded by its IIIF reference and stays in the VRE. Any other kind, a resource outside the selection or a Stored
+name that is not a file name or collides refuses the project. By `input`: one of the project's **Shipped
+inputs**, by its relative path, matched exactly; the **Generation** already holds it, so its Stored name is that
+path and nothing is downloaded; the manifest entry carries no IRI. An input the bridge cannot map refuses the
+project, naming the key (`docs/src/vre-bridge/operations.md`). `vre-bridge-core`'s `FileValue`; a mapping entry is a
+`MappingEntry`.
 _Avoid_: asset, download link.
 
 **Inputs digest**:

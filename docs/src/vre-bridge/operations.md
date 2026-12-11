@@ -99,17 +99,24 @@ Entries whose names are not shortcodes (`lost+found`, `PROVENANCE`) are never re
 `0755` and files `0644`, so `access-server`'s user can read them.
 
 **DaTEI projects.** A project whose shipped inputs hold `file-mapping.json` (`{"format":"file-mapping",
-"version":1,"files":[{"key":…,"iri":…}]}`, made by hand when a project's DaTEI presentation is set up) has its mapped files resolved after the lift:
-each IRI must be a resource the snapshot holds, with one current file value. A text file is downloaded without
+"version":1,"files":[{"key":…,"iri":…},{"key":…,"input":…}]}`, made by hand when a project's DaTEI presentation is
+set up) has its mapped files resolved after the lift. Each entry names exactly one source: the `iri` of a VRE
+resource, or an `input`, the path of a file the project ships, relative to its inputs directory. Each IRI must be a
+resource the snapshot holds, with one current file value. A text file is downloaded without
 credentials from `<IIIF base>/<SHORTCODE>/<internal name>/file`, within `EDITOR_VRE_BRIDGE_MAX_FILE_BYTES` and
 `EDITOR_VRE_BRIDGE_FILE_TIMEOUT_SECS`, and stored under its internal name; a still image is recorded by its IIIF
-URL, `<IIIF base>/<SHORTCODE>/<internal name>`, and not downloaded. `file-manifest.json` lists each key with its
-IRI and its stored name or IIIF URL, in the mapping's order. The bridge fetches only below the server's configured
+URL, `<IIIF base>/<SHORTCODE>/<internal name>`, and not downloaded. An input is not downloaded: the generation
+holds it under its path, which is its stored name. An image map, an image table or another configuration file
+ships as an input and is mapped by `input`. `file-manifest.json` lists each key with its IRI, none for an input,
+and its stored name or IIIF URL, in the mapping's order. The bridge fetches only below the server's configured
 base URL and IIIF base and follows no redirect. The project is refused (exit `2`, reason `file-mapping`) for a
 mapped IRI that is deleted, not public, without a file value or holding another kind of file, or whose internal
 name is not a file name or collides with a shipped input, `file-manifest.json`, `file-layout.xml` or
-`access-rights.json`; an anonymous `401` or `403` on a download refuses it with reason `unauthorized`. A
-mapping that does not parse fails it with reason `inputs`.
+`access-rights.json`, and for an input that is not a file name, is not a shipped path exactly (case included), is
+mapped by another key too, or is `datei.toml`, `file-layout.xml`, `file-mapping.json`, `file-manifest.json` or
+`access-rights.json`; each such refusal names the IRI or, for an input, the key. An anonymous `401` or `403` on a
+download refuses it with reason `unauthorized`. A mapping that does not parse, or whose entry has both or neither
+of `iri` and `input`, fails it with reason `inputs`.
 
 **One writer per location.** The lock is a local file lock and does not reach across hosts: two deployments, stage
 and prod, must never share a location, a lock file or a work directory.

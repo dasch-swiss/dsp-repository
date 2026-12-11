@@ -13,8 +13,9 @@ decision, phrased so a violation is describable in code:
 - **The VRE bridge is the Deposit Area's third capability (`areas/deposit/ADR-0004`), at
   `areas/deposit/vre-bridge/`, and it is temporary.** It runs in `deposit-server`, the area's one binary
   (ADR-0003). When the archive exists, deposits replace it and nothing on the Access side changes but the
-  producer, with one exception: `media`'s file manifest for a DaTEI project, whose VRE IRIs become ARKs. DaTEI's
-  images keep the IIIF addresses its Image map resolves to, on their own hosts (ADR-0012).
+  producer, with one exception: `media`'s file manifest for a DaTEI project, whose VRE IRIs become ARKs (an
+  entry without IRI is a file the project ships). DaTEI's images keep the IIIF addresses its Image map resolves
+  to, on their own hosts (ADR-0012).
 - **It writes the stand-ins of `sync` and `media` into two locations that `access-server` reads**, the second
   path that crosses the areas (ADR-0002): a `sync` subtree and a `media` subtree, each holding one directory per
   project. Each location is a setting on both sides, and may be a network file system on another host. The
@@ -49,6 +50,9 @@ decision, phrased so a violation is describable in code:
 - **Files the VRE does not hold ship in the bridge's package**, per project: CPE's configuration, curation and
   narrative, DaTEI's configuration, file layout and file mapping, and any file a project has outside the VRE.
   The package is their one authoritative copy, and the bridge writes them into the project's `media` directory.
+  A DaTEI project's configuration files that are not edition output, such as an image map or an image table,
+  ship here and are named in its file mapping by their path, never uploaded to the VRE; the file manifest gives
+  such a file its path as stored name and no VRE IRI.
 - **A project changes as a whole, by generation.** Each refresh writes a new generation,
   `<subtree>/<shortcode>/<generation>/`, in both subtrees, and makes it current by replacing the project's
   Ready token `<subtree>/<shortcode>/.ready` with one file rename, the `media` token before the `sync` token. A

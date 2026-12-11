@@ -6,6 +6,12 @@ pages, or a DaTEI project's `datei.toml`, `file-layout.xml` and `file-mapping.js
 bridge also reads, and which needs an `EDITOR_VRE_BRIDGE_IIIF_BASES` entry for the project's server). Their digest is part of the Ready token, so a change
 here refreshes the project on the next nightly run after the release that ships it.
 
+A DaTEI project may ship further files that are configuration rather than edition output, such as an image map,
+an image table or a table of contents, and name each in its file mapping by `input` (its path in this directory,
+matched exactly, case included) instead of by the `iri` of a VRE resource; DaTEI then reads it by its key like a
+downloaded file. No mapping entry may name `datei.toml`, `file-layout.xml`, `file-mapping.json`,
+`file-manifest.json` or `access-rights.json`, and no two entries the same input.
+
 A project that ships nothing has no directory here: the allowlist alone decides which projects the bridge
 refreshes. A directory added for an allowlisted project changes its digest, so the first nightly run after the
 release that ships it refreshes the project with its inputs.

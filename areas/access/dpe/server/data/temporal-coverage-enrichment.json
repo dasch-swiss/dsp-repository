@@ -159,6 +159,11 @@
     "original_name": "1984 - 2000",
     "source": "llm"
   },
+  "1984-ongoing": {
+    "date": "1984/2026",
+    "original_name": "1984-ongoing",
+    "source": "llm"
+  },
   "1987-2018": {
     "date": "1987/2018",
     "original_name": "1987-2018",

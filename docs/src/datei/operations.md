@@ -106,13 +106,15 @@ Each step says where it happens.
    answers 503. A DaTEI change that changes the format therefore ships with the re-exported `datei.toml` of
    every DaTEI project.
 3. **Ship the inputs.** In this repository: a PR that updates
-   `areas/deposit/vre-bridge/inputs/<shortcode>/`, then a release, which carries them in `deposit-server`'s
-   image.
+   `areas/deposit/vre-bridge/inputs/<shortcode>/`, which `deposit-server`'s image carries: on stage from the
+   merge on, since every merge to `main` is deployed there; on prod with a release.
 4. **Deploy the release** through ops-deploy, as [Deployment](../deployment.md) describes. The changed inputs
    digest makes the bridge's next nightly run refresh the project; the operator's refresh of step 1 does it at
    once.
 5. **Restart `access-server`** once the bridge has written the new generation, so DaTEI builds it: DaTEI reads
-   new data only at start (DEV-7938 ends that). The project answers 503 while it builds.
+   new data only at start (DEV-7938 ends that). The project answers 503 while it builds. On stage a deploy
+   restarts it too: without access to the host, the next merge to `main` after the bridge's run builds the
+   project there. A deploy of an unchanged version does not restart it.
 6. **Check** `/datei/<shortcode>`, the log lines for the project (`the project is ready`, the `theme: …`
    reports; see *What an operator reads in the logs*), and that no Rebuild marker
    `<shortcode>.rebuilding` is left in `DATEI_READ_MODEL_DIR`.

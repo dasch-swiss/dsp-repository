@@ -371,7 +371,7 @@ at and may name one the project does not have, so <code>NoSuchView</code> exists
 {base}/{shortcode}/{view}?w=GEN.1         a window
 {base}/{shortcode}/{view}?at={durable id} the unit holding a node
 </code></pre>
-<p>An entry into the current view carries <code>?hide=</code>, <code>?hide-slot=</code>, <code>?panel=</code>, <code>?toc-open=</code>, the
+<p>An entry into the current view carries <code>?hide=</code>, <code>?hide-slot=</code>, <code>?pane=</code>, <code>?panel=</code>, <code>?toc-open=</code>, the
 finder's <code>find.*</code>; an entry into
 another view carries none of them: <code>toc-open</code> is kept within a view, as
 <code>hide</code> and <code>panel</code> are.</p>
@@ -478,7 +478,7 @@ navigation panel shows them as two tabs at the drawer's top
 switched off has neither handle nor rail. On a narrow screen the handle
 is hidden and the rail shows above the text.</p>
 <p>An entry into the view being read carries the finder state beside <code>hide</code>,
-<code>hide-slot</code>, <code>panel</code>, <code>toc-open</code>, <code>toc-closed</code> and <code>toc-q</code>.</p>
+<code>hide-slot</code>, <code>pane</code>, <code>panel</code>, <code>toc-open</code>, <code>toc-closed</code> and <code>toc-q</code>.</p>
 <p>A branch, and a leaf or line with children, is a group (<code>div.toc-group</code>)
 over every entry after it that is deeper than itself, rendered recursively
 with Maud, which owns both escaping and tag balance. Its heading is a link
@@ -486,7 +486,7 @@ with Maud, which owns both escaping and tag balance. Its heading is a link
 closed, landing on the group; a leaf's or line's own link sits beside it.
 Only an open group renders its entries. The groups a reader opened ride in
 the reading address as <code>toc-open</code> (a comma list of group keys, each its
-entry's index in the TOC), carried like <code>hide</code>, <code>hide-slot</code> and <code>panel</code>,
+entry's index in the TOC), carried like <code>hide</code>, <code>hide-slot</code>, <code>pane</code> and <code>panel</code>,
 so Prev/Next and every panel link keep them.</p>
 <p>A line's parts render in order inside a <code>toc-line</code>.</p>
 <p>The panel and the main menu name their elements with the chrome contract's
@@ -528,7 +528,7 @@ page, the panel and the routes in <code>areas/access/datei/server/tests/toc_land
                                 <i class="fa fa-angle-left"></i>
                             </a>
 
-                            <a rel="next prefetch" href="../datei/registers.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../datei/images.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <i class="fa fa-angle-right"></i>
                             </a>
 
@@ -542,7 +542,7 @@ page, the panel and the routes in <code>areas/access/datei/server/tests/toc_land
                         <i class="fa fa-angle-left"></i>
                     </a>
 
-                    <a rel="next prefetch" href="../datei/registers.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../datei/images.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <i class="fa fa-angle-right"></i>
                     </a>
             </nav>

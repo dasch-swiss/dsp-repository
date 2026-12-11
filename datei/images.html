@@ -1,0 +1,733 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Images - DSP-Repository Developer Documentation</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="highlight-css" href="../highlight.css">
+        <link rel="stylesheet" id="tomorrow-night-css" href="../tomorrow-night.css">
+        <link rel="stylesheet" id="ayu-highlight-css" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">DSP-Repository Developer Documentation</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <i class="fa fa-spinner fa-spin"></i>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <style>
+.mdbook-alerts {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  border-left: 0.25em solid var(--mdbook-alerts-color);
+}
+
+.mdbook-alerts > *:first-child {
+  margin-top: 0;
+}
+
+.mdbook-alerts > *:last-child {
+  margin-bottom: 0;
+}
+
+.mdbook-alerts-title {
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  line-height: 1;
+  color: var(--mdbook-alerts-color);
+  text-transform: capitalize;
+}
+
+.mdbook-alerts-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  background-color: currentColor;
+  -webkit-mask: no-repeat center / 100%;
+  mask: no-repeat center / 100%;
+  -webkit-mask-image: var(--mdbook-alerts-icon);
+  mask-image: var(--mdbook-alerts-icon);
+}
+
+.mdbook-alerts-note {
+  --mdbook-alerts-color: rgb(9, 105, 218);
+  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-tip {
+  --mdbook-alerts-color: rgb(26, 127, 55);
+  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-important {
+  --mdbook-alerts-color: rgb(130, 80, 223);
+  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-warning {
+  --mdbook-alerts-color: rgb(154, 103, 0);
+  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-caution {
+  --mdbook-alerts-color: rgb(207, 34, 46);
+  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
+}
+
+</style>
+<h1 id="images"><a class="header" href="#images">Images</a></h1>
+<p>An edition's images are IIIF images on their own hosts. DaTEI never
+reads, copies or serves an image's bytes, and authorises no image per
+request (ADR-0012): it stores each image's resolved IIIF address, and the
+reader's browser fetches the image from its host.</p>
+<p>Which elements anchor which images is said by an <strong>image map</strong>, a TOML
+file in a format DaTEI defines, and by the <strong>image tables</strong> its sources
+name. Both are loaded artefacts, like a driving file and a TOC: deposited
+with the edition's files, listed in the file layout under their roles
+(<code>image-map</code>, <code>image-table</code>), and loaded by the Rebuild. Image data never
+goes into the loaded nodes or their attributes, and the TEI is never
+edited.</p>
+<p>The format is DaTEI's own. Editions encode images in many ways, and a
+project's script converts its encoding and any export into a map and its
+tables; DaTEI reads no other format. A map or table that breaks the
+format is refused, with every problem it has.</p>
+<h2 id="the-configuration"><a class="header" href="#the-configuration">The configuration</a></h2>
+<pre><code class="language-toml">[[project.image_maps]]
+name = "facsimiles"
+path = "images/facsimiles.toml"   # a logical path among the project's files
+</code></pre>
+<p>Two maps of one name are refused when the configuration is applied.</p>
+<h2 id="the-map"><a class="header" href="#the-map">The map</a></h2>
+<p>A map has <code>[[source]]</code> tables, which say where images live and how a key
+becomes an address, and <code>[[rule]]</code> tables, which say which elements anchor
+an image and how their key is formed.</p>
+<pre><code class="language-toml">[[source]]
+name = "emanus"
+kind = "iiif_image"
+iiif_version = 2
+template = "https://www.e-manuscripta.ch/i3f/v20/{key}"
+licence = "Public Domain Mark 1.0"
+permalink = "https://www.e-manuscripta.ch/zuz/content/pageview/{key}"
+
+[[source]]
+name = "ubbe"
+kind = "iiif_image"
+iiif_version = 3
+template = "https://iiif.example.org/image/v3/{value}"
+table = "images/parzival.csv"
+label = "UB Bern"
+
+[[rule]]
+name = "keller-pages"
+selector = "tei-pb[data-corresp]"
+key = [{ attribute = "corresp", regex = "^emanus:(\\d+)$" }]
+source = "emanus"
+role = "facsimile"
+
+[[rule]]
+name = "parzival-pages"
+selector = "tei-pb"
+key = [{ xml_id = true }]
+source = "ubbe"
+role = "facsimile"
+</code></pre>
+<h3 id="sources"><a class="header" href="#sources">Sources</a></h3>
+<div class="table-wrapper"><table><thead><tr><th>Key</th><th></th><th></th></tr></thead><tbody>
+<tr><td><code>name</code></td><td>required</td><td>unique in the map</td></tr>
+<tr><td><code>kind</code></td><td>required</td><td><code>iiif_image</code>, the only kind</td></tr>
+<tr><td><code>iiif_version</code></td><td>required</td><td><code>2</code> or <code>3</code>, the IIIF Image API version of the service; it decides the full-image path (<code>full/full</code> or <code>full/max</code>) without a lookup</td></tr>
+<tr><td><code>template</code></td><td>required</td><td>the image service's URL, without <code>/info.json</code></td></tr>
+<tr><td><code>table</code></td><td>optional</td><td>the logical path of an image table, listed in the layout as <code>image-table</code></td></tr>
+<tr><td><code>label</code>, <code>licence</code></td><td>optional</td><td>text shown with the source's images</td></tr>
+<tr><td><code>permalink</code></td><td>optional</td><td>a URL template for the image's citation or permalink</td></tr>
+</tbody></table>
+</div>
+<p>A template is an <code>https</code> URL with placeholders: <code>{key}</code>, the key a rule
+formed, and, for a source with a table, <code>{value}</code>, the value of the
+table row for the key. A source without a table uses <code>{key}</code>; one with a
+table uses <code>{value}</code>. Placeholders come after the host, so every URL a
+template makes is on the template's host. A template holds no user name or
+password, no whitespace or control character, and none of
+<code>" ' &lt; &gt; \ ^ ` |</code>. A key or value is percent-encoded where it fills a
+placeholder, <code>/</code> included, so it stays one path segment. A key or value
+of only dots (<code>.</code>, <code>..</code>) never fills one, since a URL reads it, encoded or
+not, as a step in the path: a table refuses such a cell, and the resolve
+reports such a key (see <a href="#the-report">The report</a>).</p>
+<h3 id="rules"><a class="header" href="#rules">Rules</a></h3>
+<div class="table-wrapper"><table><thead><tr><th>Key</th><th></th><th></th></tr></thead><tbody>
+<tr><td><code>name</code></td><td>required</td><td>unique in the map; a fallback names a rule by it</td></tr>
+<tr><td><code>selector</code></td><td>required</td><td><code>tei-{element}</code>, <code>tei-{element}[data-{attr}]</code> or <code>tei-{element}[data-{attr}="value"]</code>, any element</td></tr>
+<tr><td><code>key</code></td><td>required</td><td>a list of key parts, concatenated</td></tr>
+<tr><td><code>source</code></td><td>required</td><td>a source of the same map</td></tr>
+<tr><td><code>role</code></td><td>required</td><td>a free label, such as <code>facsimile</code> or <code>photo</code>, that viewers and printer rules filter on</td></tr>
+<tr><td><code>scope</code></td><td>optional</td><td><code>milestone</code> or <code>element</code></td></tr>
+<tr><td><code>streams</code></td><td>optional</td><td>element names, default <code>["note", "teiHeader"]</code></td></tr>
+<tr><td><code>label</code></td><td>optional</td><td>the label of the images the rule yields; a table row's label takes precedence</td></tr>
+<tr><td><code>fallback</code></td><td>optional</td><td>the rule this one stands in for</td></tr>
+</tbody></table>
+</div>
+<p>A key part is one of:</p>
+<ul>
+<li><code>{ attribute = "corresp" }</code>: the anchor's attribute, by its bare TEI
+name;</li>
+<li><code>{ xml_id = true }</code>: the anchor's <code>xml:id</code>;</li>
+<li><code>{ ancestor = "tei-div[data-type=\"ms\"]", attribute = "n" }</code>: the
+attribute of the nearest ancestor the selector matches;</li>
+<li><code>{ text = "_" }</code>: literal text.</li>
+</ul>
+<p>The first three take an optional <code>regex</code>, which has exactly one capture
+group; the part is what the group captured. A regex is at most 1000 bytes
+and may compile to at most 1 MiB.</p>
+<h3 id="scopes-and-streams"><a class="header" href="#scopes-and-streams">Scopes and streams</a></h3>
+<p>A rule's <strong>scope</strong> says what its anchors' images belong to. A
+<code>milestone</code>-scoped anchor governs what follows it, up to the next element
+of its name; an <code>element</code>-scoped anchor governs its own subtree. <code>pb</code>,
+<code>cb</code> and <code>milestone</code> default to <code>milestone</code> and refuse <code>element</code>, since
+they are empty; every other element defaults to <code>element</code>.</p>
+<p>A <strong>stream container</strong> holds a stream of text of its own: a milestone
+inside a <code>&lt;note&gt;</code> belongs to the note, not to the main text around it.
+<code>streams</code> names the containers; an empty list makes the whole file one
+stream. The exact ranges are under <a href="#governed-ranges">Governed ranges</a>.</p>
+<h3 id="companions-and-fallbacks"><a class="header" href="#companions-and-fallbacks">Companions and fallbacks</a></h3>
+<p>An anchor may have several images. <strong>Companions</strong> are distinct images of
+one anchor, such as a multispectral image beside the photograph: they come
+from several rules that match the anchor, in rule order, or from several
+table rows of one key, in row order. <strong>Alternatives</strong> are the same image
+on another host: a rule with <code>fallback = "other"</code> applies only to anchors
+for which <code>other</code>, and every rule <code>other</code> stands in for, yields no image.
+A rule yields no image for an anchor when it forms no key for it, or when
+its table has no row for the key; whether a host answers plays no part.</p>
+<h2 id="image-tables"><a class="header" href="#image-tables">Image tables</a></h2>
+<p>UTF-8 without a byte-order mark, RFC 4180 CSV with comma separators and
+lines ended by CRLF or LF, and no blank line. The header is exactly
+<code>key,value</code> or <code>key,value,label</code>.</p>
+<pre><code class="language-csv">key,value,label
+g001r,781bc15d-98b5-4f3a-921b-33adccd0e43d,Recto
+g001r,5ac3e2f0-1d4b-4f9e-9a1c-2b7d0e6f8a90,Abklatsch
+g001v,0f4c9d2e-6b3a-4e1f-8c7d-5a2b1e0f9c3d,
+</code></pre>
+<p>A key may have several rows, one image each; the same key and value
+twice is refused, naming both lines. A key or value of only dots is
+refused. An empty label is no label.</p>
+<h2 id="loading"><a class="header" href="#loading">Loading</a></h2>
+<p>The Rebuild loads the image maps the configuration names in its fourth
+step, after the TOCs (<code>load_artefacts</code> in
+<code>areas/access/datei/store-build/src/rebuild.rs</code>): <code>ir::image_map::load</code>
+reads the map and every table it names through the file port. A map or a
+table that breaks the format, or a table the layout does not list as
+<code>image-table</code>, fails the step with <code>StepFailure::ImageMap</code>, which lists
+every problem with its file and line; nothing of that map is written.</p>
+<p>A loaded map's rows are in <code>image_map</code>, <code>image_map_source</code>,
+<code>image_map_rule</code> and <code>image_map_table_row</code>; loading a map again replaces
+them. Applying a configuration removes every image map, like a TOC, and
+reports each as <code>DroppedArtefact::ImageMap</code>, to be loaded again.</p>
+<h2 id="resolving"><a class="header" href="#resolving">Resolving</a></h2>
+<p>The images a map yields are derived state: <code>ir::image_resolve</code> binds them
+to their anchors from the loaded nodes and the map's rows, into the
+tables <code>image</code> and <code>image_anchor</code>, and writes nothing to the nodes or
+their attributes. It runs over every file when a map is loaded and when
+derived state is rebuilt, and over one file when that file is loaded,
+for every loaded map; without a map, loading a file resolves nothing.
+Every write clears the search index, the fields and the prepared
+navigation, which read these rows; the prepared navigation's fingerprint
+also has an <code>images</code> part. Loading a file again, or deleting it, removes
+the images only that file's anchors bound; an image another file binds
+stays. Image ids are assigned in the order below; a later resolve may
+renumber an image, so an id is no address.</p>
+<p>For each rule and file, the anchors are the elements of the selector's
+name, in any letter case, that the selector matches. A rule forms an
+anchor's key from its parts; the <code>xml_id</code> part reads the <code>xml:id</code> as
+the TEI gives it, even where a duplicate is stored with a suffix. A
+source without a table yields one image per key; a source with a table
+yields one per row of the key. An image is one address of one source of
+one map, so two anchors with the same key bind the same image.</p>
+<p>An anchor's images come in rule order, then table-row order. An image's
+label is its table row's, else its rule's. Each anchor is numbered by its
+place among its file's anchors of its role, in the order the images are
+read (below), every stream and map included: the number an unlabelled
+image is named by, <code>Image n</code>, wherever it is shown. Removing a map
+numbers the other maps' anchors again. The number is per file, so a unit
+over several files can show two unlabelled images of one number.</p>
+<h3 id="governed-ranges"><a class="header" href="#governed-ranges">Governed ranges</a></h3>
+<p>Each anchor governs a closed range <code>[from, to]</code> of positions in its own
+file, independent of how a view chunks the file:</p>
+<ul>
+<li>An <code>element</code>-scoped anchor governs its subtree.</li>
+<li>A <code>milestone</code>-scoped anchor governs from itself up to just before the
+next element of the same name <strong>in the same stream</strong>, whether or not
+that element anchors an image. Without one, it governs to the end of
+its stream: the end of its stream container, or of the file for the
+main stream. A range never crosses the end of its file.</li>
+</ul>
+<p>An anchor's <strong>stream</strong> is the innermost enclosing element its rule names
+as a stream container, or the file's main stream when none encloses it.
+So a <code>&lt;pb&gt;</code> inside a <code>&lt;note&gt;</code> neither ends the main text's page nor is
+ended by it, and a <code>&lt;pb&gt;</code> in the <code>teiHeader</code> stays in the header.</p>
+<h3 id="reading-the-images"><a class="header" href="#reading-the-images">Reading the images</a></h3>
+<p><code>ir::image_query</code> reads the bound images through <code>image_anchor</code>'s own
+range index, never through the nodes:</p>
+<ul>
+<li><code>unit_ranges</code> gives the ranges a unit covers: a chunk's range (with
+the content before the first boundary when the first chunk absorbs
+it), each bound file whole for a view with no chunking, and for a
+driven window the subtree of each cell node, merged per file, in the
+files' order in the view. It reaches the unit at its display position
+through the view's order index.</li>
+<li><code>images_in_range</code> gives the images whose range <strong>overlaps</strong> one of
+them: of anchors in the main stream only, each image once. A unit
+therefore shows the page it begins on even when it holds no <code>&lt;pb&gt;</code>,
+and every page it crosses; an anchor in a note stream does not join a
+unit's images.</li>
+<li><code>images_for_nodes</code> gives, for each of a set of nodes, the images whose
+range <strong>contains</strong> it, of anchors in any stream: a node inside a note
+gets the main text's page and the note's own, an enclosing range
+first. It reads each file's anchors once, over the span of that file's
+nodes.</li>
+</ul>
+<p>Both order the images by their ranges' order (for a unit, the files'
+order in the view), the anchors' document order, the map's name, then
+rule and table-row order.</p>
+<h3 id="the-report"><a class="header" href="#the-report">The report</a></h3>
+<p>A map's load reports what the resolve found, without failing:</p>
+<div class="table-wrapper"><table><thead><tr><th>Category</th><th></th></tr></thead><tbody>
+<tr><td>rules that matched nothing</td><td>rules whose selector matches no element of any file</td></tr>
+<tr><td>anchors whose key has no table row</td><td>the anchor and its key</td></tr>
+<tr><td>table rows nobody used</td><td>the table, line, key and value</td></tr>
+<tr><td>empty keys</td><td>anchors where a part read no value, or the key is empty</td></tr>
+<tr><td>regexes that did not match</td><td>the anchor and the value</td></tr>
+<tr><td>keys of only dots</td><td>the anchor and its key, which binds no image</td></tr>
+</tbody></table>
+</div>
+<p>Each category lists its first 20 entries, in file and document order,
+and counts them all (<code>ImageMapReport</code>, in the map's <code>LoadReport</code> and so in
+the Rebuild's report). A rule naming a source its map does not have is
+no entry: the map is refused when it is loaded.</p>
+<h2 id="viewers"><a class="header" href="#viewers">Viewers</a></h2>
+<p>A view's interactive viewers are view configuration, <code>view.image_viewers</code>
+(JSON at leaf): a list of viewers, each shown in DaTEI's chrome, never in
+the edition's grid or tables. A viewer is the <strong>image pane</strong>, beside the
+text (at most one per view), or a <strong>modal viewer</strong>, a dialog over the
+reading screen. DaTEI owns its viewers: a page that embeds DaTEI's screen
+gets no viewer contract of its own and no page-level event; every state a
+viewer shows is a URL.</p>
+<pre><code class="language-toml">[[views.config]]
+key = "view.image_viewers"
+value = '[{"name": "facsimile", "place": "pane", "label": "Facsimile", "roles": ["facsimile"]}, {"name": "zoom", "place": "modal", "label": "Zoom", "options": {"navigator": true}}]'
+
+[project.image_viewer]                # every viewer's options, under its own
+navigator = true
+</code></pre>
+<div class="table-wrapper"><table><thead><tr><th>Field</th><th></th></tr></thead><tbody>
+<tr><td><code>name</code></td><td>the viewer's name, unique in the view and safe in a URL; triggers and the <code>viewer</code> query parameter address it</td></tr>
+<tr><td><code>place</code></td><td><code>pane</code> or <code>modal</code></td></tr>
+<tr><td><code>label</code></td><td>its accessible name, and the label of its control</td></tr>
+<tr><td><code>roles</code></td><td>the image roles it shows; absent: every role</td></tr>
+<tr><td><code>initial</code></td><td><code>first</code> (default) opens on the first image; <code>none</code> opens empty, until a trigger or the route shows one</td></tr>
+<tr><td><code>options</code></td><td>behaviour options over <code>[project.image_viewer]</code></td></tr>
+</tbody></table>
+</div>
+<p>The configuration refuses a duplicate or URL-unsafe name, a second pane,
+an empty label or role list, and options that are invalid alone or over
+the project's (<code>min_zoom_image_ratio</code> above <code>max_zoom_pixel_ratio</code>),
+naming the view and the viewer.</p>
+<p>At each reading position each viewer renders <code>shared-image-viewer</code>'s
+<code>&lt;image-viewer&gt;</code> over the images <code>images_in_range</code> gives for the unit's
+ranges, kept to the viewer's roles, in that order
+(<code>viewer::iiif_image_viewer::render_image_viewers_for_chunk</code>):</p>
+<ul>
+<li>each image's source is its <code>{service}/info.json</code>, and its name (its
+label, else <code>Image n</code>) and link (the permalink, else the full image) go
+in <code>source-meta</code>, so the viewer names the image it shows as its links
+and triggers do;</li>
+<li>its options are <code>[project.image_viewer]</code> with the viewer's over them
+(<code>ViewerOptions::merged</code>), rendered even when none is set, which opts
+the viewer into the behaviour DaTEI asks of it
+(shared/image-viewer/README.md, "What <code>options</code> opts into");</li>
+<li>its id is <code>datei-iiif-image-viewer-{name}</code>, and
+<code>datei-iiif-image-viewer-{name}-{n}</code> (<code>n</code> the unit's position) in the
+preview fragment, as a host may place several units' fragments on one
+screen;</li>
+<li>its accessible label is the viewer's <code>label</code>.</li>
+</ul>
+<p>An image whose stored addresses are not all <code>https</code>, whatever wrote the
+read model, is given to no viewer, neither among the unit's images nor as
+the image a route selects; links and thumbnails leave it out alike
+(<code>BoundImage::is_https</code>).</p>
+<p>A unit no image overlaps gets an empty viewer, and so does every unit of
+an edition with no image map. Only a screen that shows a viewer loads the
+viewer's script, from <code>{base}/_static/image-viewer/</code>. Rendering makes no
+request: the reader's browser asks the IIIF host for each image.</p>
+<p>Without JavaScript a viewer is its light-DOM fallback,
+<code>datei-iiif-image-fallback</code>: a thumbnail of the image it opens on
+(<code>full/,240/0/default.jpg</code>, which IIIF Image API 2 and 3 both accept),
+linking to it, then a list of links (<code>datei-iiif-image-links</code>) to the
+further images, each named by its label, else <code>Image n</code>. With
+<code>initial = "none"</code> every image is a link. Labels and addresses
+are raw in the read model and escaped where they are written.</p>
+<h3 id="the-image-pane"><a class="header" href="#the-image-pane">The image pane</a></h3>
+<p>The reading screen puts the pane beside the text:
+<code>div.reading-body { (drawer) div.datei-reading-split { div.edition aside.datei-image-pane } }</code>, the aside named by the viewer's label and
+<code>data-ignore</code>. A view without a pane keeps <code>div.reading-body { (drawer) div.edition }</code>. Text and pane share the free width 1:1 above their
+minimum widths, the chrome tokens <code>text-min-width</code> (<code>30rem</code>) and
+<code>image-pane-min-width</code> (<code>20rem</code>); a page-width view's text stops at
+<code>page-measure</code> and the rest goes to the pane. When both minimums do not
+fit beside the drawer, the pane wraps below the text; the drawer never
+wraps. Beside the text the pane stays in view while the text scrolls,
+as high as the reading area (<code>100cqh</code>), and its viewer fills it; at
+800px and below, where the whole screen scrolls, it is <code>min(70vh, 40rem)</code> high.</p>
+<p>The reader hides and shows the pane with a control in the unit
+navigation: a GET form to the unit that keeps the reading state, setting
+<code>pane=off</code> to hide it. <code>pane=off</code> is carried state, like <code>hide-slot</code>: the
+arrows, the TOC, the panel and every form keep it, on a view that has a
+pane. A hidden pane is not rendered.</p>
+<h3 id="modal-viewers"><a class="header" href="#modal-viewers">Modal viewers</a></h3>
+<p>Each modal viewer is DaTEI's popover dialog (<code>div.datei-popover .datei-image-modal[popover]</code>, named by its label), placed after the
+reading scroller, and opened by its button in the unit navigation
+(<code>popovertarget</code>, no script). A modal the route selects (below) renders
+open: it keeps <code>popover</code> and gets <code>datei-image-modal-open</code>, which the
+chrome shows as an overlay while it is not an open popover, with a close
+link to the unit's route without <code>image</code> and <code>viewer</code>; with JavaScript
+<code>data-init</code> opens it as a popover and drops the class. Closing the modal
+whose name the address's <code>viewer</code> holds replaces the address by the
+route without <code>image</code> and <code>viewer</code> (<code>history.replaceState</code>); the handler
+reads both from the modal's <code>data-viewer-name</code> and <code>data-close-href</code>.
+Opening a modal moves focus to its close control (<code>autofocus</code>), and
+focus left on the page's body or inside the modal when it closes
+returns to its button
+(<code>datei-image-modal-{name}-opener</code>). A modal's viewer is <code>lazy</code>: it
+starts once the modal is shown. The preview fragment renders the modals
+closed, each after its button.</p>
+<h3 id="the-route-of-an-image"><a class="header" href="#the-route-of-an-image">The route of an image</a></h3>
+<p><code>image={route_key}&amp;viewer={name}</code> on a reading route shows that image in
+that viewer: the viewer opens on it, at its place among the unit's
+images when it is one of them, else alone, and a modal renders open. The
+route key is <code>image.route_key</code> (16 lowercase hex digits, derived at
+resolve and kept by a rebuild). The image must be anchored in one of the
+view's TEI files in a role the viewer shows (<code>image_by_route_key</code>); an
+unknown key, an image out of the viewer's reach, an unknown viewer and a
+hidden pane all render the unit as without the parameters. <code>image</code> and
+<code>viewer</code> are read from the request alone and never carried, so the next
+unit opens on its own initial image.</p>
+<h3 id="theme"><a class="header" href="#theme">Theme</a></h3>
+<p>The viewer's colours are chrome tokens (<code>chrome_contract::TOKENS</code>), set
+by a project's theme like any other; <code>chrome.css</code> maps them onto the
+viewer's own hooks:</p>
+<div class="table-wrapper"><table><thead><tr><th>Token</th><th>Viewer hook</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>iiif-image-stage</code></td><td><code>--iv-stage</code>, the background behind the image</td><td><code>#111111</code></td></tr>
+<tr><td><code>iiif-image-control</code></td><td><code>--iv-control</code>, the text of the viewer's toggles and panels</td><td><code>#ffffff</code></td></tr>
+<tr><td><code>iiif-image-control-bg</code></td><td><code>--iv-control-bg</code>, their background</td><td><code>rgba(20, 20, 22, 0.82)</code></td></tr>
+<tr><td><code>iiif-image-focus</code></td><td><code>--iv-focus</code>, the focus outline inside the viewer</td><td><code>#ffffff</code></td></tr>
+</tbody></table>
+</div>
+<p>The hooks assume a dark stage: a theme keeps the control text at 4.5:1
+on its background and the focus outline at 3:1 on the stage and the
+panels. The chrome gives the viewer its box (the pane's, or in a modal
+<code>min(56rem)</code> by <code>min(75vh, 48rem)</code>); an edition's CSS does not style it.</p>
+<h2 id="thumbnails-and-links"><a class="header" href="#thumbnails-and-links">Thumbnails and links</a></h2>
+<p>Any element can show the images governing it (<code>images_for_nodes</code>: the
+ranges that contain it, in any stream) as <strong>thumbnails</strong> or <strong>links</strong>,
+and each one can show its image in a viewer of the view. Two places
+paint them, with one spec:</p>
+<ul>
+<li>
+<p>a table cell or a band cell, through the value part <code>iiif_image</code>:</p>
+<pre><code class="language-json">[{ "type": "iiif_image", "display": "thumbnail", "height": 96, "viewer": "facsimile" }]
+</code></pre>
+</li>
+<li>
+<p>a text slot, through the element field <code>elements.{name}.iiif_image</code>
+(JSON at leaf), for every element of that name:</p>
+<pre><code class="language-toml">[[views.config]]
+key = "elements.pb.iiif_image"
+value = '{"display": "link", "text": "Facsimile", "roles": ["facsimile"], "viewer": "facsimile"}'
+</code></pre>
+</li>
+</ul>
+<div class="table-wrapper"><table><thead><tr><th>Field</th><th></th></tr></thead><tbody>
+<tr><td><code>display</code></td><td><code>thumbnail</code> or <code>link</code></td></tr>
+<tr><td><code>roles</code></td><td>the image roles painted; absent: every role</td></tr>
+<tr><td><code>labels</code></td><td>the image labels painted; absent: every image</td></tr>
+<tr><td><code>height</code></td><td>a thumbnail's height in pixels, 16 to 800; absent: 120</td></tr>
+<tr><td><code>text</code></td><td>a link's visible text; absent: the image's name</td></tr>
+<tr><td><code>viewer</code></td><td>the viewer a click shows the image in; absent: plain links</td></tr>
+<tr><td><code>class</code></td><td>a class added to the group</td></tr>
+</tbody></table>
+</div>
+<p>Each image that passes the filters becomes one <code>&lt;a href&gt;</code>, in the order
+<code>images_for_nodes</code> gives, inside one <code>&lt;span class="datei-iiif-image"&gt;</code>
+with nothing between them in the markup; the chrome sets them apart, and
+the group apart from the text around it, with a margin. The href is the
+image's permalink, else its full image, or for a trigger its route
+(below), so every thumbnail and link works without JavaScript; an image whose stored address is not <code>https</code> gets no
+thumbnail or link. A thumbnail is an <code>img</code> of the IIIF
+size <code>full/,{height}/0/default.jpg</code> (valid in Image API 2 and 3),
+<code>height</code> pixels square with <code>object-fit: contain</code>, loaded lazily and
+without a referrer, like the viewer fallback's thumbnail. The image's name (its label, else
+<code>Image n</code>, the anchor's number) is a thumbnail's <code>alt</code>, and a
+link's text when it has no <code>text</code>. A link whose <code>text</code> differs shows that
+text, followed by <code>, {name}</code> in a visually hidden
+<code>&lt;span class="datei-iiif-image-label"&gt;</code>, so its accessible name starts
+with what it shows (WCAG 2.5.3, Label in Name). An
+element no image governs gets no group. Every value is escaped where it
+is written.</p>
+<p>In a text slot the group sits inside the element, right after its start
+tag, so it shows and hides with the element; an element reopened above a
+unit, or a milestone carried into it, is not at its own place and gets
+none. The group is left out inside an element that is itself a link (an
+entity or reference link), since a link cannot hold a link. Its text is
+not selectable (<code>user-select: none</code>), and the text of a unit is
+otherwise unchanged.</p>
+<h3 id="triggers"><a class="header" href="#triggers">Triggers</a></h3>
+<p>A thumbnail or link whose <code>viewer</code> names a viewer of the view that shows
+the image's role is a <strong>trigger</strong>: a link to the route of the image
+(above) on the unit on screen, <code>{the unit's reading route}?{reading state}&amp;image={route_key}&amp;viewer={name}</code>, with the reading state the
+arrows carry but <code>pane=off</code>, so a trigger followed while the pane is
+hidden shows it with the image. Without JavaScript it is that navigation.
+It also carries <code>shared-image-viewer</code>'s trigger protocol
+(shared/image-viewer/README.md, "Triggers"): <code>data-iv-target</code>, the
+viewer's id; <code>data-iv-source</code>, the image's <code>info.json</code>; <code>data-iv-label</code>,
+its name; <code>data-iv-href</code>, the image's own address. With JavaScript a
+primary click without modifier keys shows the image in that viewer in
+place, opens a closed modal, and replaces the address with the trigger's
+route (no history entry), so a reload or a bookmark shows the same
+image; back and forward stay at the unit level. A modified click opens
+the link.</p>
+<p>The painter does not know the unit's route, and prepared navigation
+stores painted rows, so it writes the mark <code>UNIT_ROUTE_MARK</code> where the
+route goes; <code>fill_unit_route</code> fills it at the end of the render from the
+surface's route (<code>EntityLinks::unit_route</code>). A surface with no reading
+route (the preview fragment, the reproduction dump) gets the image's own
+address in the <code>href</code>, and there a trigger targets an id the screen does
+not hold, so it stays a link to the image.</p>
+<p>The target is resolved from the view's configuration
+(<code>ir::image_viewer::trigger_context</code>), never from what a request shows,
+so painted rows replay and prepared navigation stays valid; its
+fingerprint covers each view's viewers. A viewer the view lacks, or one
+whose roles leave out the image's role, leaves the link plain. The
+configuration refuses a part or field that names a viewer the view does
+not have, naming the view and the viewer.</p>
+<p>Bound images reach a table painting as <code>DtNodeBindings.images</code>, read for
+every firing at once (<code>images_for_nodes</code>: one ordered range read per
+file) and only when a cell of the table or a band uses the part.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../datei/toc.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../datei/registers.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../datei/toc.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../datei/registers.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../mermaid.min.js"></script>
+        <script src="../mermaid-init.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

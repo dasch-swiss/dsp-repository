@@ -251,13 +251,14 @@ capability beside DPE (ADR-0007). It has no binary of its own: <code>access-serv
 the stylesheets, the layout contract and the rules for JavaScript are on the <a href="./component-library.html">Component Library</a>.
 CPE's vocabulary is <code>areas/access/cpe/CONTEXT.md</code>.</p>
 <h2 id="crate-structure"><a class="header" href="#crate-structure">Crate Structure</a></h2>
-<p>The eight crates are in <code>areas/access/cpe/</code>, one directory each.</p>
+<p>The seven crates are in <code>areas/access/cpe/</code>, one directory each; the image viewer they render is
+<code>shared-image-viewer</code>, in <code>shared/image-viewer/</code>, which DaTEI uses too.</p>
 <pre><code> cpe-ports          cpe-core
  the two ports      KDL config language, validation, IR, URLs
      │                  │
      │       ┌──────────┼──────────────┬─────────────────┐
      │       │          │              │                 │
-     ├── cpe-store-build│          cpe-store       cpe-components ── cpe-image-viewer
+     ├── cpe-store-build│          cpe-store       cpe-components ── shared-image-viewer
      │   the remodel:   │          in-memory       Maud components,     &lt;image-viewer&gt;,
      │   snapshot →     │          SQLite store    seven stylesheets     OpenSeadragon
      │   SQL text       │          and queries          │
@@ -285,8 +286,8 @@ connection; no <code>rusqlite</code> type is in its <code>pub</code> items.</li>
 <li><strong>cpe-components</strong> (<code>components/</code>): the components a page is assembled from, as Maud functions, the
 interface's message catalogue (<code>chrome::ChromeMsg</code>), the per-project components behind <code>PROJECT_RENDERERS</code>,
 and the seven stylesheets in <code>components/style/</code>.</li>
-<li><strong>cpe-image-viewer</strong> (<code>image-viewer/</code>): the <code>&lt;image-viewer&gt;</code> web component on a vendored OpenSeadragon, with
-its <code>Viewer</code> builder.</li>
+<li><strong>shared-image-viewer</strong> (<code>shared/image-viewer/</code>, outside the capability): the <code>&lt;image-viewer&gt;</code> web component on a
+vendored OpenSeadragon, with its <code>Viewer</code> builder; CPE and DaTEI share it.</li>
 <li><strong>cpe-web</strong> (<code>web/</code>): the page assembly. <code>project::Project</code> is a loaded project (<code>Project::load</code> opens the store
 and validates the configuration against it); <code>page</code> renders a page, the compound viewer's fragment, the
 overview and the not-found pages. It holds no routes.</li>

@@ -302,8 +302,8 @@ from empty, one at a time (<a href="operations.html"><code>operations.md</code><
 steps over the project's files (<a href="file-port.html"><code>file-port.md</code></a>) and its
 configuration document: load the edition files (with the ODD and Project
 CSS), apply the configuration, compute derived state, load the driving
-files and TOCs, build the search index and the fields, prepare the
-navigation. The read model is never shipped or prebuilt.</li>
+files, TOCs and image maps, build the search index and the fields,
+prepare the navigation. The read model is never shipped or prebuilt.</li>
 <li><strong>Load</strong> walks each edition file into rows (<code>nodes</code>, <code>attributes</code>,
 marker classes, whitespace gaps, durable ids); the ODD is read only for
 preset hints and stamped markers (<a href="whitespace.html"><code>whitespace.md</code></a>,
@@ -466,6 +466,7 @@ gives the theme's JSON schema.</p>
 <tr><td><code>chunk_orders</code>, <code>chunk_labels</code>, <code>materialise</code>, <code>chunk_label_persist</code>, <code>repopulate_layer_b</code></td><td><a href="chunks-two-layer.html"><code>chunks-two-layer.md</code></a></td></tr>
 <tr><td>split routing, milestone stamping and carry-in, value variants</td><td><a href="milestones.html"><code>milestones.md</code></a></td></tr>
 <tr><td><code>ir::toc</code>, <code>toc_read</code>, the landing page and the panel</td><td><a href="toc.html"><code>toc.md</code></a></td></tr>
+<tr><td><code>ir::image_map</code>, <code>ir::image_table</code>, <code>ir::image_resolve</code>, <code>ir::image_query</code></td><td><a href="images.html"><code>images.md</code></a></td></tr>
 <tr><td><code>ir::search_strings</code>, <code>ir::search_index</code>, <code>ir::search_query</code>, result sets, dimensions, the search service and pages</td><td><a href="search-index.html"><code>search-index.md</code></a></td></tr>
 <tr><td><code>ir::registers</code>, step C of <code>ir::resolve</code>, entity links</td><td><a href="registers.html"><code>registers.md</code></a></td></tr>
 <tr><td><code>ir::indexes</code>, <code>registers::occurrences_of</code>, <code>serve::index</code></td><td><a href="indexes.html"><code>indexes.md</code></a></td></tr>

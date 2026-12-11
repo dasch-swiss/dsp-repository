@@ -288,7 +288,8 @@ two paths). <code>LogicalPath::new</code> is the only validation point.</p>
 <p><code>ProjectFiles::open</code> reads the layout from a <code>FileSource</code> and parses it
 (<code>FileLayout::parse</code>): a <code>listBibl type="file-layout"</code> in the TEI namespace,
 one <code>bibl</code> per file with its role in <code>@type</code> (<code>edition</code>, <code>odd</code>, <code>css</code>,
-<code>driving-file</code>, <code>toc</code>, <code>FileRole</code>) and, optionally, its SHA-256. A layout
+<code>driving-file</code>, <code>toc</code>, <code>image-map</code>, <code>image-table</code>, <code>FileRole</code>) and,
+optionally, its SHA-256. A layout
 with no such list or two of them, a path listed twice, two paths that
 differ only by ASCII case, or a path that leaves the root is refused
 (<code>LayoutError</code>, naming the entry).</p>
@@ -303,8 +304,10 @@ configuration document first, then, through <code>ProjectFiles</code>:</p>
 <li>every <code>edition</code>, <code>odd</code> and <code>css</code> file, in path order. Each edition file
 is loaded under the project's configuration; an ODD or CSS file is
 registered with its content hash, not loaded;</li>
-<li>the driving files the views name and the TOCs the project names
-(<code>load_artefacts</code>), each of which must be listed with its role.</li>
+<li>the driving files the views name, then the TOCs and the image maps the
+project names (<code>load_artefacts</code>), each of which must be listed with its
+role, and the image tables each image map's sources name, which must be
+listed as <code>image-table</code> (<a href="images.html"><code>images.md</code></a>).</li>
 </ol>
 <h2 id="the-odd-chain"><a class="header" href="#the-odd-chain">The ODD chain</a></h2>
 <p><code>resolve_odd_chain</code> (<code>areas/access/datei/core/src/odd/parser.rs</code>) resolves

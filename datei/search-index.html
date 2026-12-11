@@ -1325,7 +1325,7 @@ landing URL of a result. Search URLs are built and read only there.</p>
 <tr><td><code>group</code></td><td>a value of the listing's grouping; empty: the group of no value</td><td>the listing</td></tr>
 <tr><td><code>page</code></td><td>the target's page of entries: <code>1</code>, <code>2</code>, …</td><td><code>1</code></td></tr>
 <tr><td><code>gpage</code></td><td>the target's page of groups (with <code>group</code>: the page it is on)</td><td><code>1</code></td></tr>
-<tr><td><code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code>, <code>datei-{name}</code></td><td>the scoped view's reading state, the unit route's own parameters (view-scoped search only)</td><td>none</td></tr>
+<tr><td><code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code>, <code>toc-open</code>, <code>datei-{name}</code></td><td>the scoped view's reading state, the unit route's own parameters (view-scoped search only)</td><td>none</td></tr>
 <tr><td><code>view</code></td><td>a view slug; repeatable: the View filter</td><td>every view</td></tr>
 <tr><td><code>closed</code></td><td>a filter id; repeatable: that filter group shown closed</td><td>unset</td></tr>
 <tr><td><code>open</code></td><td>a filter id; repeatable: that filter group shown open</td><td>unset</td></tr>
@@ -1339,7 +1339,7 @@ both is closed), <code>filters</code> (per dimension id its selected values) and
 <code>in</code>/<code>set</code>/<code>group</code>/<code>page</code>/<code>gpage</code> parameters), which
 <code>TargetRequest::as_listing</code> turns into the query layer's <code>Target</code>.</p>
 <p><strong>Carried reading state.</strong> A view-scoped search started from a unit
-carries that unit's reading state: <code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code> and the
+carries that unit's reading state: <code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code>, <code>toc-open</code> and the
 reader toggles (<code>datei-{name}</code>) the unit's form sends, which are its
 non-default ones, in the names and values <code>CarriedQuery</code> writes. The scoped search form holds them as hidden inputs, so
 the plain and the Datastar popover submit send them. <code>SearchRequest::carried</code>
@@ -1443,10 +1443,12 @@ back, a landing URL yields the search request ("back to results": its URL
 is the results URL the reader came from) and the build and hit.</p>
 <p><strong>Reserved names.</strong> The unit route reads <code>w</code>, <code>at</code> and <code>n</code> (unit address), <code>hi</code>,
 <code>elem</code>, <code>attr</code> and <code>attr-value</code> (highlighting) <code>hide</code> (hidden columns), <code>hide-slot</code> (hidden slots)
-<code>panel</code> (the panel beside the text), <code>toc-open</code> (its opened groups) and <code>focus</code> (the id of the element the
+<code>panel</code> (the panel beside the text), <code>toc-open</code> (its opened groups), <code>pane</code> (<code>off</code>: the image pane hidden),
+<code>image</code> and <code>viewer</code> (the image a viewer shows, never carried; <a href="images.html">images.md</a>, "The route of an
+image") and <code>focus</code> (the id of the element the
 page autofocuses), the <code>find.</code> namespace (the finder) and the <code>datei-</code>
 prefix (reader toggles). A view-scoped search reads and writes the
-unit's <code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code> and <code>datei-{name}</code> names as its
+unit's <code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code>, <code>toc-open</code> and <code>datei-{name}</code> names as its
 carried reading state. None of these is a search name or in the <code>f.</code>
 namespace. But <code>param(…)</code>
 conditions in the configuration read the whole query map and may name ANY
@@ -1817,7 +1819,7 @@ landing: its label (visually hidden, labelling the input
 always normalized, case-insensitive and without typo tolerance, <code>fuzzy</code>'s default; the reader
 does not choose)
 and a hidden <code>scope</code>, plus the scoped view's reading state
-(<code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code>, the non-default <code>datei-{name}</code> toggles) as
+(<code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code>, <code>toc-open</code>, the non-default <code>datei-{name}</code> toggles) as
 hidden inputs, a plain GET to <code>{base}/{shortcode}/search</code>. Enter submits. Right of the input, a "?" button
 (<code>aria-label</code> "Search help", <code>popovertarget</code>) opens a native <code>popover</code> (<code>#scoped-search-help</code>, headed
 "Search this view") after the form; it names the view it searches (the reading page's heading)

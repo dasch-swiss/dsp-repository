@@ -276,6 +276,7 @@ are built in <code>areas/access/datei/core/src/prefix.rs</code> (<code>TEI_PREFI
 <tr><td>grid</td><td><code>datei-grid</code>, <code>datei-grid-cell</code>, <code>datei-grid-cell-r{R}-c{C}</code></td><td>page-setup layout</td></tr>
 <tr><td>popover</td><td><code>datei-popover</code>, <code>datei-popover-head</code>, <code>datei-popover-label</code>, <code>datei-popover-close</code>, <code>datei-popover-body</code></td><td>the frame, head row, heading and close button of a popover slot, and its content below the head row</td></tr>
 <tr><td>slot</td><td><code>datei-slot-{name}</code></td><td>the elements of an operator's slot</td></tr>
+<tr><td>iiif-image</td><td><code>datei-iiif-image</code>, <code>datei-iiif-image-label</code>, <code>datei-iiif-image-viewer-{name}</code> and <code>datei-iiif-image-viewer-{name}-{n}</code> (<code>id</code>s), <code>datei-iiif-image-fallback</code>, <code>datei-iiif-image-links</code></td><td>an element's group of thumbnails or links and a link's visually hidden image label (<a href="images.html">images.md</a>, "Thumbnails and links"); a view's viewer's <code>&lt;image-viewer&gt;</code> and its no-JavaScript fallback (<a href="images.html">images.md</a>, "Viewers")</td></tr>
 <tr><td>driven</td><td><code>datei-driven</code>, <code>datei-driven-head</code>, <code>datei-driven-col-head</code>, <code>datei-driven-body</code>, <code>datei-driven-col</code>, <code>datei-driven-cell</code>, <code>datei-driven-band-{band}</code>, <code>datei-driven-cell-{band}-{n}</code>, <code>datei-driven-columns*</code>, <code>--datei-driven-col</code>, <code>--datei-driven-columns</code></td><td>the driven-grid printer and its column control</td></tr>
 <tr><td>table</td><td><code>datei-table</code>, <code>datei-table-{name}</code>, <code>datei-table-row…</code>, <code>datei-table-cell…</code>, <code>datei-table-empty</code>, <code>datei-table-branch</code></td><td>DaTEI Tables; the table names <code>empty</code> and <code>branch</code>, and <code>row</code> and <code>cell</code> as a name or its first word (<code>row-x</code>, <code>cell-1-2</code>), are reserved, so a table's class never equals a part's</td></tr>
 <tr><td>theme</td><td><code>--datei-theme-{name}</code> (<code>--datei-theme-person-color</code>, <code>--datei-theme-link-color</code>, …)</td><td>the theme variables of the default and DaSCH theme CSS</td></tr>
@@ -645,7 +646,7 @@ carried-in milestone elements included when they lie inside it.</p>
 turn it off when a cell should show the element alone. Implemented by the
 <code>slot.dom_equivalent</code> branch in <code>render_grid_cell_body</code>.</p>
 <hr />
-<h2 id="slot-kinds-picker-or-table"><a class="header" href="#slot-kinds-picker-or-table">Slot kinds: picker or table</a></h2>
+<h2 id="slot-kinds"><a class="header" href="#slot-kinds">Slot kinds</a></h2>
 <p>A page-setup slot carries a <code>kind</code>, and <code>render_grid_cell_body</code> branches on
 it right after the slot is resolved:</p>
 <ul>
@@ -682,6 +683,9 @@ matches is not emitted at all — the inverse of the picker path. A
 <code>table</code> slot with no definition bound renders an empty cell.</p>
 </li>
 </ul>
+<p>A view's interactive image viewers are not slots: they are view
+configuration (<code>view.image_viewers</code>), shown in the chrome beside the text
+or in a modal (<a href="images.html">images.md</a>, "Viewers").</p>
 <p>The printer's own contract:</p>
 <ul>
 <li>
@@ -751,7 +755,7 @@ root and the current-link attributes as markers; a node part's entity
 links are painted at preparation, since their targets are the same on
 every page. A table stays live when its conditions read a query
 parameter, when it paints the same rows in every unit but reads the
-unit's chunk or file, or when it is restricted to the current chunk in a
+unit's chunk or file, when it is restricted to the current chunk in a
 view that does not step through chunks; a table restricted to the current
 chunk is prepared per unit. A grid layout of entries is operator CSS on the row
 classes.</p>
@@ -766,14 +770,20 @@ instead, as a text slot renders the unit: reopened from itself down when
 it began before the unit, cut at the unit's end.</p>
 </li>
 <li>
-<p><strong>A value part's own class.</strong> Every part but <code>node</code>, <code>link</code> and
-<code>unit_link</code> may declare one, and the part's output is then wrapped in a
+<p><strong>An <code>iiif_image</code> value part</strong> paints the images governing the matched
+node as thumbnails or links, each able to show its image in a viewer of
+the view (<a href="images.html">images.md</a>, "Thumbnails and links").</p>
+</li>
+<li>
+<p><strong>A value part's own class.</strong> Every part but <code>node</code>, <code>link</code>,
+<code>unit_link</code> and <code>iiif_image</code> may declare one, and the part's output is then wrapped in a
 <code>&lt;span&gt;</code> carrying it — how a verse reference is told apart from the
 verse beside it. The name is the operator's, so it is the one class in
 a cell that the printer does not derive. <code>node</code> declares none, because
 its content arrives with the element's own <code>tei-*</code> wrappers; <code>link</code>
 declares none, because it emits its own <code>datei-link</code> element; <code>unit_link</code>
-declares none, because it prints a URL, typically inside a link's href.</p>
+declares none, because it prints a URL, typically inside a link's href;
+<code>iiif_image</code> puts the class of its spec on its own group.</p>
 <p>Declaring the class does not write a rule for it. The operator adds
 that to the edited stylesheet as they would any other, and a class
 with no rule paints nothing. Where a rule lives is the CSS layer
@@ -873,14 +883,14 @@ heading-row track lists are <code>repeat(var(--datei-driven-columns), minmax(0, 
 rule: the seeded <code>.datei-driven-col</code> <code>display</code> beats the browser's default
 for <code>[hidden]</code>, so deleting the row shows hidden columns.</p>
 <p><strong>Carriers.</strong> Every link that keeps the reader's selection writes the
-canonical <code>hide</code>, <code>hide-slot</code>, <code>panel</code> and <code>toc-open</code> in its href: the presenter's
+canonical <code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code> and <code>toc-open</code> in its href: the presenter's
 Prev/Next window links and its TOC entries into the same view; the
 preview's Prev/Next, highlight dismiss and chunk select. The preview's
 chunk select keeps its server-built query suffix in <code>data-carry-query</code>.
 Every form that re-addresses the reading page carries <code>hide</code> as a hidden
 input, so submitting it keeps the hidden columns; the column control's
 forms set <code>hide</code> with their button instead. The scoped-search form goes
-to the search route and carries <code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code> and the
+to the search route and carries <code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code>, <code>toc-open</code> and the
 non-default toggles as hidden inputs, as given in the URL; the unit
 route canonicalises them on landing. A link
 into another view carries none of them.</p>
@@ -944,13 +954,16 @@ value is logged and read as <code>full</code>) the edition carries
 measure <code>--datei-page-measure</code> (860px: an A4 page, 794px at 96 dpi,
 plus the text's margin column), centred in the space beside the panel;
 on a narrow screen it keeps the full width. The width is the chrome's,
-never the edition CSS's. The unit
+never the edition CSS's. A view with an image pane sets the edition and
+the pane side by side in <code>div.datei-reading-split</code>, sharing the width
+(<a href="images.html">images.md</a>, "The image pane"). The unit
 navigation has four groups, each a <code>div</code> that takes no place when empty:
 <code>.nav-show</code> (the slots' show/hide form),
 <code>.nav-units</code> (Prev, the unit's label or the unit filter, Next),
 <code>.nav-choices</code> (the column control and the reader toggles) and
 <code>.nav-info</code> (the popover slots' buttons, each leading with an
-information sign).</p>
+information sign, then the image pane's show/hide form and the modal
+viewers' buttons).</p>
 <p>With <code>view.unit_nav</code> = <code>hidden</code> (<code>shown</code>, the default when absent) the
 <code>.nav-units</code> group stays empty: the view's reading pages show no Prev,
 no Next and neither the unit's label nor the unit filter; the TOC, the
@@ -993,7 +1006,7 @@ Each is a disclosure, closed above the text on a narrow screen and open
 beside it on a wide one. The reading state (<code>ReadingState</code>) writes
 every chrome link and form (Prev/Next, the unit filter, the TOC's links
 into the view, the toggles), carrying the finder's <code>find.*</code> parameters
-beside <code>hide</code>, <code>hide-slot</code>, <code>panel</code> and <code>toc-open</code>; a link in the edition body
+beside <code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code> and <code>toc-open</code>; a link in the edition body
 carries the carried query alone.</p>
 <p><strong>Reader toggles.</strong> A view's <code>view.toggles</code> define named choices as
 <code>datei-{name}</code> params. Their states are reading state: <code>CarriedQuery</code>
@@ -1193,14 +1206,16 @@ chrome being loaded (the Configurator preview loads no chrome stylesheet).</p>
 <h2 id="module-map"><a class="header" href="#module-map">Module map</a></h2>
 <div class="table-wrapper"><table><thead><tr><th>File</th><th>Role</th></tr></thead><tbody>
 <tr><td><code>areas/access/datei/store/src/viewer/render.rs</code></td><td><code>render_unit_range</code> — a chunk's range, seeded with its reopened chain, → <code>UnitEvents</code> (events + <code>body_start</code> + <code>present</code>); under a kept set it reads only the rows it renders; <code>render_range</code> / <code>render_subtree</code> — the same walk with no chain.</td></tr>
-<tr><td><code>areas/access/datei/web/src/viewer/render_chunk.rs</code></td><td>Entry points <code>render_html_for_chunk[_with_variants]</code>; ancestor-chain reopening (see "The render contract" above); page-setup grid dispatch, incl. the per-slot-kind branch; the cell's slot and highlight classes are stamped here (<code>add_class</code>).</td></tr>
+<tr><td><code>areas/access/datei/web/src/viewer/render_chunk.rs</code></td><td>Entry points <code>render_html_for_chunk[_with_variants]</code>, <code>render_preview_fragment</code> (then the view's image viewers, whose ids carry the unit there); ancestor-chain reopening (see "The render contract" above); page-setup grid dispatch, incl. the per-slot-kind branch; the cell's slot and highlight classes are stamped here (<code>add_class</code>).</td></tr>
 <tr><td><code>areas/access/datei/store/src/viewer/slot_render.rs</code></td><td>Page-setup per-cell picker resolution, ref filtering.</td></tr>
 <tr><td><code>areas/access/datei/web/src/viewer/dt_printer.rs</code></td><td>The DaTEI Table printer — the rule-based painter behind a <code>Table</code>-kind slot (see "Slot kinds" below), plus <code>RequestParams</code>, the per-request query map its conditions read.</td></tr>
+<tr><td><code>areas/access/datei/web/src/viewer/iiif_image_viewer.rs</code></td><td>A view's viewers for a unit (<code>render_image_viewers_for_chunk</code>): <code>&lt;image-viewer&gt;</code> over the unit's images, or the image the route selects, with its no-JavaScript fallback; <code>viewer_dom_id</code>, the id a viewer is addressed by.</td></tr>
+<tr><td><code>areas/access/datei/web/src/presenter/image_viewers.rs</code></td><td>The reading screen's image pane, modal viewers and their controls; the preview fragment's viewers.</td></tr>
 <tr><td><code>areas/access/datei/web/src/viewer/driven_printer.rs</code></td><td>The driven-grid printer — paints one window of a <code>file_driven</code> view over the shared painting machinery (see "The driven-grid printer" below).</td></tr>
 <tr><td><code>areas/access/datei/store/src/viewer/milestone_stamp.rs</code></td><td>Render-time milestone attribute propagation (<code>data-ms-{kind}-{attr}</code>) + optional carry-in element. Runs on the unit's event stream (chain opens first) produced by <code>render_chunk.rs</code>, and on each node a table or band cell paints. Reads only <code>milestone_prop.*</code> view-config keys plus persisted read-model rows, and of those only the milestone occurrences around the rendered range (see <a href="milestones.html">milestones.md</a> §6, "What a render reads").</td></tr>
 <tr><td><code>areas/access/datei/web/src/viewer/highlight.rs</code></td><td><code>HighlightSpec</code> — the per-request selection + intent, and the <code>datei-highlight</code> marker token. Parses from a query-param map; matching is <code>ir::query::list_highlight_matches</code>.</td></tr>
 <tr><td><code>areas/access/datei/web/src/viewer/hidden.rs</code></td><td><code>HiddenNames</code> — a per-request list of hidden names: the <code>?hide=</code> witnesses a <code>file_driven</code> window marks <code>hidden</code> and the <code>?hide-slot=</code> hideable grid slots left out of the grid, each with its canonical form.</td></tr>
-<tr><td><code>areas/access/datei/web/src/viewer/carried_query.rs</code></td><td><code>CarriedQuery</code> — the reading state (<code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code>) carried on links, with the view's hideable slots: <code>to_query_suffix</code>, <code>for_view</code>, and <code>with_panel</code>.</td></tr>
+<tr><td><code>areas/access/datei/web/src/viewer/carried_query.rs</code></td><td><code>CarriedQuery</code> — the reading state (<code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code>, <code>toc-open</code>) carried on links, with the view's hideable slots: <code>to_query_suffix</code>, <code>for_view</code>, and <code>with_panel</code>.</td></tr>
 <tr><td><code>areas/access/datei/web/src/viewer/column_control.rs</code></td><td><code>render_column_control</code> — the reader's per-witness column toggle forms.</td></tr>
 <tr><td><code>areas/access/datei/web/src/viewer/slot_toggles.rs</code></td><td>The show/hide controls: one button per hideable slot, in a form <code>#slot-toggles</code> that sets <code>?hide-slot=</code>.</td></tr>
 <tr><td><code>areas/access/datei/web/src/viewer/fonts_head.rs</code></td><td>Pure <code>&lt;head&gt;</code> font-<code>&lt;link&gt;</code> emitter (<code>render_font_head(&amp;[String], prefix)</code>).</td></tr>

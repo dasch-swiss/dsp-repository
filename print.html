@@ -810,7 +810,7 @@ intended when they were written, and are not rewritten to follow the code.</p>
 </style>
 <h1 id="project-structure-and-code-organization"><a class="header" href="#project-structure-and-code-organization">Project Structure and Code Organization</a></h1>
 <h2 id="overview"><a class="header" href="#overview">Overview</a></h2>
-<p>This repository is a Rust workspace structured as a monorepo. The design system is organized as a subdirectory of the <code>modules/</code> directory, DPE sits in the Access Area at <code>areas/access/dpe/</code> and the metadata editor in the Deposit Area at <code>areas/deposit/editor/</code>; the crates shared by more than one service sit in <code>shared/</code>, a sibling of <code>modules/</code> and <code>areas/</code> at the repository root.</p>
+<p>This repository is a Rust workspace structured as a monorepo. The design system is organized as a subdirectory of the <code>modules/</code> directory, DPE sits in the Access Area at <code>areas/access/dpe/</code> and the metadata editor in the Deposit Area at <code>areas/deposit/editor/</code>; the crates shared by more than one area or capability sit in <code>shared/</code>, a sibling of <code>modules/</code> and <code>areas/</code> at the repository root.</p>
 <p>Three files outside this book describe the repository for agents and reviewers and are kept current alongside the code: <code>ARCH-MAP.md</code> at the root (the component map — paths, public interfaces, dependency edges, boundary rules and their enforcement level), <code>CONTEXT.md</code> at the root plus one per bounded context (<code>areas/deposit/editor/CONTEXT.md</code>, <code>areas/deposit/identity/CONTEXT.md</code>, <code>areas/deposit/vre-bridge/CONTEXT.md</code>, <code>areas/access/CONTEXT.md</code>, <code>areas/access/cpe/CONTEXT.md</code>, <code>areas/access/sync/CONTEXT.md</code>, <code>areas/access/media/CONTEXT.md</code>, <code>areas/access/datei/CONTEXT.md</code>, <code>areas/archive/CONTEXT.md</code>), one per shared engine (<code>vitrinli/CONTEXT.md</code>, <code>chischtli/CONTEXT.md</code>) and one for <code>dsp-cli</code> (<code>dsp-cli/CONTEXT.md</code>), holding the domain vocabulary, and <code>docs/adr/</code> (architecture decision records). Three root ADRs describe where the layout below is headed: Bazel as the build system (ADR-0001), the three areas of the Trusted Repository grouped under <code>areas/</code> (<code>areas/deposit/</code>, <code>areas/archive/</code>, <code>areas/access/</code>), replacing <code>modules/</code> at the root, beside <code>shared/</code>, <code>mosaic/</code>, <code>vitrinli/</code>, <code>chischtli/</code> and <code>dsp-cli/</code> (ADR-0002), and one modulith per area, composed of capabilities behind consumer-defined ports (ADR-0003). Two bind how surfaces are built: every user-facing surface is a server-rendered hypermedia application (ADR-0004), and every Access-Area landing page is FAIR-assessable by machine (ADR-0005). One binds how the repository's own decision records are homed and cited: system-wide decisions live in the root <code>docs/adr/</code>, a root-level component's or an area's own decision history lives in its own <code>docs/adr/</code>, and a bare <code>ADR-NNNN</code> names the root series while <code>&lt;component&gt;/ADR-NNNN</code> names a component's (<code>dsp-cli/ADR-NNNN</code>, <code>areas/deposit/ADR-NNNN</code>; ADR-0006). Five concern how the Access Area grows: the shape in which CPE joins it as its second capability (ADR-0007), the rule that a capability reading the archive projection may keep its own derived read model, fed only through its ports (ADR-0008), the shape in which DaTEI joins it as its third, reading archived files through a port that <code>media</code> implements (ADR-0009), the two channels through which a build-time input reaches a capability, <code>sync</code>'s archive projection and <code>media</code>'s deposited files, one consumer each (ADR-0012), and authorisation, decided by one shared function and enforced by each surface at its own edge (ADR-0013). The Deposit Area carries the first area series, <code>areas/deposit/docs/adr/</code>: three editor decisions, the area's three capabilities, <code>identity</code>, <code>editor</code> and the VRE bridge (<code>areas/deposit/ADR-0004</code>), and the VRE bridge's feeding of the Access Area's stand-ins (<code>areas/deposit/ADR-0005</code>). Where the code does not yet match an ADR (Mosaic under <code>modules/</code>, no Bazel), the ADR names the gap; this page describes the layout as it is.</p>
 <pre><code class="language-txt">modules/
 └── mosaic/                    # Mosaic component library (design system)
@@ -822,12 +822,11 @@ areas/
 ├── access/                    # Access Area
 │   ├── server/                # Composition root: CLI, observability, route mounting (crate: access-server)
 │   │   └── BUILD.bazel        # The binary and the production image (`:image`)
-│   ├── cpe/                   # Configurable Presentation Environment (its component library, domain crate, image viewer, ports, store, store builder, page assembly and host crate so far)
+│   ├── cpe/                   # Configurable Presentation Environment (its component library, domain crate, ports, store, store builder, page assembly and host crate so far)
 │   │   ├── components/        # CPE's component library (crate: cpe-components)
 │   │   │   ├── src/           # The components, the chrome message catalogue, the per-project components
 │   │   │   └── style/         # The seven stylesheets the components' markup is written against; a host serves them
 │   │   ├── core/              # CPE's domain: config language, validation, IR, diagnostics (crate: cpe-core)
-│   │   ├── image-viewer/      # The `&lt;image-viewer&gt;` element and its Maud builder, an interim copy (crate: cpe-image-viewer)
 │   │   ├── ports/             # CPE's two ports, onto the archive projection and for bytes (crate: cpe-ports)
 │   │   ├── projects/          # One folder per project: its SHORTCODE, its assets and the documents about its data (Incunabula so far)
 │   │   ├── public/            # CPE's shared static files: the DaSCH logos and fingerprint; cpe-server embeds them
@@ -886,9 +885,10 @@ areas/
         ├── public/            # Static assets (incl. vendored JS)
         └── style/             # CSS / Tailwind
 
-shared/                        # Crates shared by more than one service
+shared/                        # Crates shared by more than one area or capability
 ├── datastar/                  # Typed builder for Datastar action expressions (crate: shared-datastar)
 ├── fair/                      # FAIR exposure engine: resolved graphs + writers (crate: shared-fair)
+├── image-viewer/              # The `&lt;image-viewer&gt;` IIIF deep-zoom web component and its Maud builder (crate: shared-image-viewer)
 ├── metadata/                  # Research-metadata wire contract (crate: shared-metadata)
 ├── names/                     # The shortcode and file-name rules of stand-in data (crate: shared-names)
 ├── rate-limit/                # Per-client-IP key extractor for the rate limiters (crate: shared-rate-limit)
@@ -915,19 +915,19 @@ grafana-dashboards/            # Grafana dashboards as JSON, pulled into Grafana
 <tr><td><code>datei-store</code></td><td><code>areas/access/datei/store</code></td><td>The read model (ADR-0008): <code>IrDb</code> (opening, schema, reads, the write that finishes a model) and <code>ReadModel</code>, the read-only pool whose reads run in <code>interact</code></td></tr>
 <tr><td><code>datei-store-build</code></td><td><code>areas/access/datei/store-build</code></td><td>The Rebuild: a project's read model from empty, from a <code>FileSource</code>, through <code>IrDb</code>; no filesystem, no process</td></tr>
 <tr><td><code>datei-web</code></td><td><code>areas/access/datei/web</code></td><td>The presenter's views and the TEI renderer, reading through <code>datei-store</code>'s <code>ReadHandle</code>; Maud, no <code>axum</code> or <code>rusqlite</code></td></tr>
-<tr><td><code>datei-server</code></td><td><code>areas/access/datei/server</code></td><td>DaTEI's host crate: <code>Datei</code> and <code>DateiConfig</code>, the activation that builds each project's read model into <code>DATEI_READ_MODEL_DIR</code>, the routes, the project gate and the presenter's own SQL (until DEV-7939); only <code>access-server</code> links it</td></tr>
+<tr><td><code>datei-server</code></td><td><code>areas/access/datei/server</code></td><td>DaTEI's host crate: <code>Datei</code> and <code>DateiConfig</code>, the activation that builds each project's read model into <code>DATEI_READ_MODEL_DIR</code>, the routes (<code>shared-image-viewer</code>'s files among its static files), the project gate and the presenter's own SQL (until DEV-7939); only <code>access-server</code> links it</td></tr>
 <tr><td><code>cpe-ports</code></td><td><code>areas/access/cpe/ports</code></td><td>CPE's two ports (ADR-0007, ADR-0008, ADR-0012): the <code>ArchiveProjection</code> trait with its DTOs (archive-shaped facts), an in-memory fake and the contract every adapter satisfies; the bytes port <code>DepositedFiles</code> with <code>FilesError</code>, an in-memory fake and the name rules <code>is_shortcode</code> and <code>is_file_name</code>, re-exported from <code>shared-names</code>; depends on <code>std</code> and <code>shared-names</code> alone</td></tr>
 <tr><td><code>cpe-core</code></td><td><code>areas/access/cpe/core</code></td><td>CPE's domain (ADR-0007): the KDL config language and its validation, the IR, diagnostics, labels, language, theme and the per-request view data; depends on <code>kdl</code>, <code>pulldown-cmark</code>, <code>percent-encoding</code> and <code>thiserror</code>, on no CPE crate, and on no <code>maud</code>, <code>axum</code> or <code>rusqlite</code></td></tr>
-<tr><td><code>cpe-components</code></td><td><code>areas/access/cpe/components</code></td><td>CPE's component library (ADR-0007): the Maud components a page is assembled from, the chrome message catalogue and the per-project components with their registry; its seven stylesheets are plain files in <code>style/</code>, which the crate neither embeds nor serves; depends on <code>cpe-core</code>, <code>cpe-image-viewer</code>, <code>shared-datastar</code>, <code>maud</code>, <code>pulldown-cmark</code> and <code>tracing</code>, and on no <code>mosaic-tiles</code>, <code>axum</code> or <code>rusqlite</code></td></tr>
-<tr><td><code>cpe-image-viewer</code></td><td><code>areas/access/cpe/image-viewer</code></td><td>CPE's IIIF deep-zoom viewer (ADR-0007): the <code>&lt;image-viewer&gt;</code> web component with a vendored OpenSeadragon compiled in, and the <code>Viewer</code> Maud builder; an interim, cut-down copy of dsp-incubator's <code>shared/dasch-image-viewer</code> that the incubator's final viewer replaces; depends on <code>maud</code> alone and on no CPE crate</td></tr>
+<tr><td><code>cpe-components</code></td><td><code>areas/access/cpe/components</code></td><td>CPE's component library (ADR-0007): the Maud components a page is assembled from, the chrome message catalogue and the per-project components with their registry; its seven stylesheets are plain files in <code>style/</code>, which the crate neither embeds nor serves; depends on <code>cpe-core</code>, <code>shared-datastar</code>, <code>shared-image-viewer</code>, <code>maud</code>, <code>pulldown-cmark</code> and <code>tracing</code>, and on no <code>mosaic-tiles</code>, <code>axum</code> or <code>rusqlite</code></td></tr>
 <tr><td><code>cpe-store</code></td><td><code>areas/access/cpe/store</code></td><td>CPE's read-side store, a derived read model (ADR-0008): the SQLite schema (<code>schema.sql</code>), the type that opens and owns a project's in-memory database, and the query layer that answers the validator's questions about a project's data and assembles a page's data; depends on <code>cpe-core</code>, <code>rusqlite</code>, <code>thiserror</code> and <code>tracing</code>, and on no <code>maud</code> or <code>axum</code>; <code>cpe-web</code> depends on it</td></tr>
 <tr><td><code>cpe-store-build</code></td><td><code>areas/access/cpe/store-build</code></td><td>The builder of CPE's store, a library (ADR-0007): <code>CuratedValues::parse</code> reads a project's curation file against its snapshot, <code>build</code> turns the snapshot the archive projection port serves, those curated values and a project's <code>remodel {}</code> block into the store's rows, with the project's hook where the block declares one (<code>hooks::HOOKS</code>), and <code>sql</code> renders them as the SQL text <code>cpe-store</code> opens; depends on <code>cpe-core</code>, <code>cpe-ports</code>, <code>serde_json</code>, <code>thiserror</code> and <code>unicode-normalization</code>, and on <code>sync-store</code> and <code>rusqlite</code> for its tests only; <code>cpe-server</code> is its consumer</td></tr>
-<tr><td><code>cpe-web</code></td><td><code>areas/access/cpe/web</code></td><td>CPE's page assembly (ADR-0007): <code>project::Project</code>, a project loaded from its KDL, its store's SQL text and its narrative, and validated; <code>page</code>, which renders a page, the compound viewer's fragment, the overview of the projects and the not-found pages from <code>cpe-components</code>' parts; <code>share_link</code>, the canonical URL of a view; it holds no routes; depends on <code>cpe-core</code>, <code>cpe-store</code>, <code>cpe-components</code>, <code>cpe-image-viewer</code>, <code>maud</code> and <code>thiserror</code>, and on no <code>axum</code> or <code>rusqlite</code>; <code>cpe-server</code> is its consumer</td></tr>
+<tr><td><code>cpe-web</code></td><td><code>areas/access/cpe/web</code></td><td>CPE's page assembly (ADR-0007): <code>project::Project</code>, a project loaded from its KDL, its store's SQL text and its narrative, and validated; <code>page</code>, which renders a page, the compound viewer's fragment, the overview of the projects and the not-found pages from <code>cpe-components</code>' parts; <code>share_link</code>, the canonical URL of a view; it holds no routes; depends on <code>cpe-core</code>, <code>cpe-store</code>, <code>cpe-components</code>, <code>shared-image-viewer</code>, <code>maud</code> and <code>thiserror</code>, and on no <code>axum</code> or <code>rusqlite</code>; <code>cpe-server</code> is its consumer</td></tr>
 <tr><td><code>cpe-server</code></td><td><code>areas/access/cpe/server</code></td><td>CPE's host crate, a facade in the shape of <code>dpe-server</code> (ADR-0007): <code>CpeConfig</code> (<code>cpe.toml</code>, <code>CPE_*</code>), <code>Cpe</code> with <code>router()</code>, <code>base()</code>, <code>activate()</code> and <code>projects()</code>, <code>MatchedRoute</code>, discovery of the project folders on disk by their <code>SHORTCODE</code>, each project's configuration, narrative and curation read at activation through <code>cpe-ports</code>' <code>DepositedFiles</code> and its store built from the snapshot <code>ArchiveProjection</code> serves (through <code>cpe-store-build</code>; <code>sync-store</code> and <code>media-store</code> for its tests only), the shared static files compiled in, each project's assets served from an inventory, the overview of the projects at the router's root, and one route per configured page closed by CPE's own fallback. No <code>pub</code> signature names a type of another CPE crate. It answers 503 until it is activated and for a project that failed to activate, and 404 for one with no Ready token. <code>access-server</code> mounts it at <code>Cpe::base()</code></td></tr>
 <tr><td><code>sync-store</code></td><td><code>areas/access/sync/store</code></td><td><code>sync</code> at its minimum (ADR-0007): <code>LiveArchiveProjection</code>, CPE's <code>ArchiveProjection</code> served from the stand-in subtree <code>SYNC_DATA_DIR</code> names (default the committed fixture <code>areas/access/sync/data/</code>): a project is known by its Ready token, and its Interim snapshot is read from the generation the token names, in an interim format version it reads; depends on <code>cpe-ports</code>, <code>shared-names</code>, <code>shared-stand-in</code> and no other CPE or DPE crate</td></tr>
 <tr><td><code>media-store</code></td><td><code>areas/access/media/store</code></td><td><code>media</code> at its minimum (ADR-0012): <code>LiveDateiFiles</code>, DaTEI's <code>DateiFiles</code> over the same directory, by file manifest; <code>LiveDepositedFiles</code>, CPE's <code>DepositedFiles</code> served from the stand-in directory <code>MEDIA_DATA_DIR</code> names (default the committed fixture <code>areas/access/media/data/</code>), a project known by its Ready token and its files read from the generation the token names, every file it holds, with no file refused for want of a right; depends on <code>cpe-ports</code>, <code>shared-names</code>, <code>shared-stand-in</code> and <code>tracing</code>, and on no other CPE or DPE crate</td></tr>
 <tr><td><code>shared-datastar</code></td><td><code>shared/datastar</code></td><td>A typed builder for Datastar action expressions (<code>@get(…)</code>, <code>@post(…)</code>), spliced into Maud attribute values (attribute names stay Maud literals); depends on nothing but <code>std</code> — used by DPE, CPE and the editor</td></tr>
 <tr><td><code>shared-fair</code></td><td><code>shared/fair</code></td><td>The FAIR exposure engine: one resolved graph per published object and one writer per representation over it (ADR-0005) — <code>dpe-api-oai</code> is its only consumer today</td></tr>
+<tr><td><code>shared-image-viewer</code></td><td><code>shared/image-viewer</code></td><td>The IIIF deep-zoom viewer CPE and DaTEI share (ADR-0007): the <code>&lt;image-viewer&gt;</code> web component with a vendored OpenSeadragon compiled in, the <code>Viewer</code> Maud builder, <code>head_tag</code> and <code>asset</code>, which a host serves under its own prefix; derived from dsp-incubator's <code>shared/dasch-image-viewer</code>; depends on <code>maud</code>, <code>serde</code> and <code>serde_json</code> and on no crate of either capability — used by <code>cpe-components</code>, <code>cpe-web</code>, <code>cpe-server</code>, <code>datei-server</code>, <code>datei-store</code> and <code>datei-web</code></td></tr>
 <tr><td><code>shared-metadata</code></td><td><code>shared/metadata</code></td><td>The research-metadata wire contract and the rules for reading a value out of it — shared by DPE and the editor</td></tr>
 <tr><td><code>shared-names</code></td><td><code>shared/names</code></td><td>The name rules of a project's stand-in data, <code>is_shortcode</code> and <code>is_file_name</code>, applied to a caller's string before it reaches storage; depends on nothing but <code>std</code> — used by <code>cpe-ports</code> (re-exported), <code>media-store</code>, <code>sync-store</code>, <code>shared-stand-in</code>, <code>vre-bridge-core</code> and <code>vre-bridge-store</code></td></tr>
 <tr><td><code>shared-rate-limit</code></td><td><code>shared/rate-limit</code></td><td>The key extractor the per-IP rate limiters use, <code>RightmostXffKeyExtractor</code>: the rightmost <code>X-Forwarded-For</code> entry, falling back to the connection peer address — shared by DPE, the access server and the Deposit Area's services</td></tr>
@@ -954,7 +954,7 @@ grafana-dashboards/            # Grafana dashboards as JSON, pulled into Grafana
 </tbody></table>
 </div>
 <h2 id="shared-crates"><a class="header" href="#shared-crates">Shared Crates</a></h2>
-<p><strong>A crate that more than one service depends on lives under <code>shared/</code>, never inside a service module.</strong> As soon as a second service takes a dependency on it, move it and rename it to <code>shared-{role}</code> in the same commit.</p>
+<p><strong>A crate that more than one area, or more than one capability of an area, depends on lives under <code>shared/</code>, never inside a service module or a capability</strong> (ADR-0002). As soon as a second area or capability takes a dependency on it, move it and rename it to <code>shared-{role}</code> in the same commit.</p>
 <p>The directory is the ownership signal, and four things read it:</p>
 <ul>
 <li><strong>CI path filters.</strong> The path-filtered workflows key on a module glob — <code>areas/access/dpe/**</code>, <code>areas/access/server/**</code>, <code>areas/access/cpe/**</code>, <code>areas/access/sync/**</code> and <code>areas/access/media/**</code> for DPE's preview, Scout and a11y jobs, <code>areas/deposit/**</code> for the editor's. A shared crate left under one service's module is invisible to every other service's jobs: no preview deployed, no image scanned. (<code>check</code>, <code>test</code> and <code>gate</code> carry no path filters, so compilation and tests are never the gap — which is what makes this easy to miss.)</li>
@@ -5221,13 +5221,14 @@ capability beside DPE (ADR-0007). It has no binary of its own: <code>access-serv
 the stylesheets, the layout contract and the rules for JavaScript are on the <a href="cpe/./component-library.html">Component Library</a>.
 CPE's vocabulary is <code>areas/access/cpe/CONTEXT.md</code>.</p>
 <h2 id="crate-structure-1"><a class="header" href="#crate-structure-1">Crate Structure</a></h2>
-<p>The eight crates are in <code>areas/access/cpe/</code>, one directory each.</p>
+<p>The seven crates are in <code>areas/access/cpe/</code>, one directory each; the image viewer they render is
+<code>shared-image-viewer</code>, in <code>shared/image-viewer/</code>, which DaTEI uses too.</p>
 <pre><code> cpe-ports          cpe-core
  the two ports      KDL config language, validation, IR, URLs
      │                  │
      │       ┌──────────┼──────────────┬─────────────────┐
      │       │          │              │                 │
-     ├── cpe-store-build│          cpe-store       cpe-components ── cpe-image-viewer
+     ├── cpe-store-build│          cpe-store       cpe-components ── shared-image-viewer
      │   the remodel:   │          in-memory       Maud components,     &lt;image-viewer&gt;,
      │   snapshot →     │          SQLite store    seven stylesheets     OpenSeadragon
      │   SQL text       │          and queries          │
@@ -5255,8 +5256,8 @@ connection; no <code>rusqlite</code> type is in its <code>pub</code> items.</li>
 <li><strong>cpe-components</strong> (<code>components/</code>): the components a page is assembled from, as Maud functions, the
 interface's message catalogue (<code>chrome::ChromeMsg</code>), the per-project components behind <code>PROJECT_RENDERERS</code>,
 and the seven stylesheets in <code>components/style/</code>.</li>
-<li><strong>cpe-image-viewer</strong> (<code>image-viewer/</code>): the <code>&lt;image-viewer&gt;</code> web component on a vendored OpenSeadragon, with
-its <code>Viewer</code> builder.</li>
+<li><strong>shared-image-viewer</strong> (<code>shared/image-viewer/</code>, outside the capability): the <code>&lt;image-viewer&gt;</code> web component on a
+vendored OpenSeadragon, with its <code>Viewer</code> builder; CPE and DaTEI share it.</li>
 <li><strong>cpe-web</strong> (<code>web/</code>): the page assembly. <code>project::Project</code> is a loaded project (<code>Project::load</code> opens the store
 and validates the configuration against it); <code>page</code> renders a page, the compound viewer's fragment, the
 overview and the not-found pages. It holds no routes.</li>
@@ -8840,8 +8841,8 @@ from empty, one at a time (<a href="datei/operations.html"><code>operations.md</
 steps over the project's files (<a href="datei/file-port.html"><code>file-port.md</code></a>) and its
 configuration document: load the edition files (with the ODD and Project
 CSS), apply the configuration, compute derived state, load the driving
-files and TOCs, build the search index and the fields, prepare the
-navigation. The read model is never shipped or prebuilt.</li>
+files, TOCs and image maps, build the search index and the fields,
+prepare the navigation. The read model is never shipped or prebuilt.</li>
 <li><strong>Load</strong> walks each edition file into rows (<code>nodes</code>, <code>attributes</code>,
 marker classes, whitespace gaps, durable ids); the ODD is read only for
 preset hints and stamped markers (<a href="datei/whitespace.html"><code>whitespace.md</code></a>,
@@ -9004,6 +9005,7 @@ gives the theme's JSON schema.</p>
 <tr><td><code>chunk_orders</code>, <code>chunk_labels</code>, <code>materialise</code>, <code>chunk_label_persist</code>, <code>repopulate_layer_b</code></td><td><a href="datei/chunks-two-layer.html"><code>chunks-two-layer.md</code></a></td></tr>
 <tr><td>split routing, milestone stamping and carry-in, value variants</td><td><a href="datei/milestones.html"><code>milestones.md</code></a></td></tr>
 <tr><td><code>ir::toc</code>, <code>toc_read</code>, the landing page and the panel</td><td><a href="datei/toc.html"><code>toc.md</code></a></td></tr>
+<tr><td><code>ir::image_map</code>, <code>ir::image_table</code>, <code>ir::image_resolve</code>, <code>ir::image_query</code></td><td><a href="datei/images.html"><code>images.md</code></a></td></tr>
 <tr><td><code>ir::search_strings</code>, <code>ir::search_index</code>, <code>ir::search_query</code>, result sets, dimensions, the search service and pages</td><td><a href="datei/search-index.html"><code>search-index.md</code></a></td></tr>
 <tr><td><code>ir::registers</code>, step C of <code>ir::resolve</code>, entity links</td><td><a href="datei/registers.html"><code>registers.md</code></a></td></tr>
 <tr><td><code>ir::indexes</code>, <code>registers::occurrences_of</code>, <code>serve::index</code></td><td><a href="datei/indexes.html"><code>indexes.md</code></a></td></tr>
@@ -9127,7 +9129,8 @@ two paths). <code>LogicalPath::new</code> is the only validation point.</p>
 <p><code>ProjectFiles::open</code> reads the layout from a <code>FileSource</code> and parses it
 (<code>FileLayout::parse</code>): a <code>listBibl type="file-layout"</code> in the TEI namespace,
 one <code>bibl</code> per file with its role in <code>@type</code> (<code>edition</code>, <code>odd</code>, <code>css</code>,
-<code>driving-file</code>, <code>toc</code>, <code>FileRole</code>) and, optionally, its SHA-256. A layout
+<code>driving-file</code>, <code>toc</code>, <code>image-map</code>, <code>image-table</code>, <code>FileRole</code>) and,
+optionally, its SHA-256. A layout
 with no such list or two of them, a path listed twice, two paths that
 differ only by ASCII case, or a path that leaves the root is refused
 (<code>LayoutError</code>, naming the entry).</p>
@@ -9142,8 +9145,10 @@ configuration document first, then, through <code>ProjectFiles</code>:</p>
 <li>every <code>edition</code>, <code>odd</code> and <code>css</code> file, in path order. Each edition file
 is loaded under the project's configuration; an ODD or CSS file is
 registered with its content hash, not loaded;</li>
-<li>the driving files the views name and the TOCs the project names
-(<code>load_artefacts</code>), each of which must be listed with its role.</li>
+<li>the driving files the views name, then the TOCs and the image maps the
+project names (<code>load_artefacts</code>), each of which must be listed with its
+role, and the image tables each image map's sources name, which must be
+listed as <code>image-table</code> (<a href="datei/images.html"><code>images.md</code></a>).</li>
 </ol>
 <h2 id="the-odd-chain"><a class="header" href="#the-odd-chain">The ODD chain</a></h2>
 <p><code>resolve_odd_chain</code> (<code>areas/access/datei/core/src/odd/parser.rs</code>) resolves
@@ -10037,6 +10042,9 @@ applies to a split view; propagation and carry-in apply to every
 the last occurrence before where the rendered text starts, in its file.
 A <code>file_driven</code> view paints declared windows instead, so milestone
 handling does not apply to it. See <a href="datei/display-units.html"><code>display-units.md</code></a>.</p>
+<p>Images an image map binds to milestones are not this mechanism: each
+anchor governs a range of its own, independent of chunking and of
+propagation. See <a href="datei/images.html#governed-ranges">Governed ranges</a>.</p>
 <h2 id="invariant-milestones-never-carry-data-ms-"><a class="header" href="#invariant-milestones-never-carry-data-ms-">Invariant: milestones never carry <code>data-ms-*</code></a></h2>
 <p>One rule, invariant across every code path (render, configuration, the
 attribute lists the Configurator offers):</p>
@@ -10654,6 +10662,7 @@ are built in <code>areas/access/datei/core/src/prefix.rs</code> (<code>TEI_PREFI
 <tr><td>grid</td><td><code>datei-grid</code>, <code>datei-grid-cell</code>, <code>datei-grid-cell-r{R}-c{C}</code></td><td>page-setup layout</td></tr>
 <tr><td>popover</td><td><code>datei-popover</code>, <code>datei-popover-head</code>, <code>datei-popover-label</code>, <code>datei-popover-close</code>, <code>datei-popover-body</code></td><td>the frame, head row, heading and close button of a popover slot, and its content below the head row</td></tr>
 <tr><td>slot</td><td><code>datei-slot-{name}</code></td><td>the elements of an operator's slot</td></tr>
+<tr><td>iiif-image</td><td><code>datei-iiif-image</code>, <code>datei-iiif-image-label</code>, <code>datei-iiif-image-viewer-{name}</code> and <code>datei-iiif-image-viewer-{name}-{n}</code> (<code>id</code>s), <code>datei-iiif-image-fallback</code>, <code>datei-iiif-image-links</code></td><td>an element's group of thumbnails or links and a link's visually hidden image label (<a href="datei/images.html">images.md</a>, "Thumbnails and links"); a view's viewer's <code>&lt;image-viewer&gt;</code> and its no-JavaScript fallback (<a href="datei/images.html">images.md</a>, "Viewers")</td></tr>
 <tr><td>driven</td><td><code>datei-driven</code>, <code>datei-driven-head</code>, <code>datei-driven-col-head</code>, <code>datei-driven-body</code>, <code>datei-driven-col</code>, <code>datei-driven-cell</code>, <code>datei-driven-band-{band}</code>, <code>datei-driven-cell-{band}-{n}</code>, <code>datei-driven-columns*</code>, <code>--datei-driven-col</code>, <code>--datei-driven-columns</code></td><td>the driven-grid printer and its column control</td></tr>
 <tr><td>table</td><td><code>datei-table</code>, <code>datei-table-{name}</code>, <code>datei-table-row…</code>, <code>datei-table-cell…</code>, <code>datei-table-empty</code>, <code>datei-table-branch</code></td><td>DaTEI Tables; the table names <code>empty</code> and <code>branch</code>, and <code>row</code> and <code>cell</code> as a name or its first word (<code>row-x</code>, <code>cell-1-2</code>), are reserved, so a table's class never equals a part's</td></tr>
 <tr><td>theme</td><td><code>--datei-theme-{name}</code> (<code>--datei-theme-person-color</code>, <code>--datei-theme-link-color</code>, …)</td><td>the theme variables of the default and DaSCH theme CSS</td></tr>
@@ -11023,7 +11032,7 @@ carried-in milestone elements included when they lie inside it.</p>
 turn it off when a cell should show the element alone. Implemented by the
 <code>slot.dom_equivalent</code> branch in <code>render_grid_cell_body</code>.</p>
 <hr />
-<h2 id="slot-kinds-picker-or-table"><a class="header" href="#slot-kinds-picker-or-table">Slot kinds: picker or table</a></h2>
+<h2 id="slot-kinds"><a class="header" href="#slot-kinds">Slot kinds</a></h2>
 <p>A page-setup slot carries a <code>kind</code>, and <code>render_grid_cell_body</code> branches on
 it right after the slot is resolved:</p>
 <ul>
@@ -11060,6 +11069,9 @@ matches is not emitted at all — the inverse of the picker path. A
 <code>table</code> slot with no definition bound renders an empty cell.</p>
 </li>
 </ul>
+<p>A view's interactive image viewers are not slots: they are view
+configuration (<code>view.image_viewers</code>), shown in the chrome beside the text
+or in a modal (<a href="datei/images.html">images.md</a>, "Viewers").</p>
 <p>The printer's own contract:</p>
 <ul>
 <li>
@@ -11129,7 +11141,7 @@ root and the current-link attributes as markers; a node part's entity
 links are painted at preparation, since their targets are the same on
 every page. A table stays live when its conditions read a query
 parameter, when it paints the same rows in every unit but reads the
-unit's chunk or file, or when it is restricted to the current chunk in a
+unit's chunk or file, when it is restricted to the current chunk in a
 view that does not step through chunks; a table restricted to the current
 chunk is prepared per unit. A grid layout of entries is operator CSS on the row
 classes.</p>
@@ -11144,14 +11156,20 @@ instead, as a text slot renders the unit: reopened from itself down when
 it began before the unit, cut at the unit's end.</p>
 </li>
 <li>
-<p><strong>A value part's own class.</strong> Every part but <code>node</code>, <code>link</code> and
-<code>unit_link</code> may declare one, and the part's output is then wrapped in a
+<p><strong>An <code>iiif_image</code> value part</strong> paints the images governing the matched
+node as thumbnails or links, each able to show its image in a viewer of
+the view (<a href="datei/images.html">images.md</a>, "Thumbnails and links").</p>
+</li>
+<li>
+<p><strong>A value part's own class.</strong> Every part but <code>node</code>, <code>link</code>,
+<code>unit_link</code> and <code>iiif_image</code> may declare one, and the part's output is then wrapped in a
 <code>&lt;span&gt;</code> carrying it — how a verse reference is told apart from the
 verse beside it. The name is the operator's, so it is the one class in
 a cell that the printer does not derive. <code>node</code> declares none, because
 its content arrives with the element's own <code>tei-*</code> wrappers; <code>link</code>
 declares none, because it emits its own <code>datei-link</code> element; <code>unit_link</code>
-declares none, because it prints a URL, typically inside a link's href.</p>
+declares none, because it prints a URL, typically inside a link's href;
+<code>iiif_image</code> puts the class of its spec on its own group.</p>
 <p>Declaring the class does not write a rule for it. The operator adds
 that to the edited stylesheet as they would any other, and a class
 with no rule paints nothing. Where a rule lives is the CSS layer
@@ -11251,14 +11269,14 @@ heading-row track lists are <code>repeat(var(--datei-driven-columns), minmax(0, 
 rule: the seeded <code>.datei-driven-col</code> <code>display</code> beats the browser's default
 for <code>[hidden]</code>, so deleting the row shows hidden columns.</p>
 <p><strong>Carriers.</strong> Every link that keeps the reader's selection writes the
-canonical <code>hide</code>, <code>hide-slot</code>, <code>panel</code> and <code>toc-open</code> in its href: the presenter's
+canonical <code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code> and <code>toc-open</code> in its href: the presenter's
 Prev/Next window links and its TOC entries into the same view; the
 preview's Prev/Next, highlight dismiss and chunk select. The preview's
 chunk select keeps its server-built query suffix in <code>data-carry-query</code>.
 Every form that re-addresses the reading page carries <code>hide</code> as a hidden
 input, so submitting it keeps the hidden columns; the column control's
 forms set <code>hide</code> with their button instead. The scoped-search form goes
-to the search route and carries <code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code> and the
+to the search route and carries <code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code>, <code>toc-open</code> and the
 non-default toggles as hidden inputs, as given in the URL; the unit
 route canonicalises them on landing. A link
 into another view carries none of them.</p>
@@ -11322,13 +11340,16 @@ value is logged and read as <code>full</code>) the edition carries
 measure <code>--datei-page-measure</code> (860px: an A4 page, 794px at 96 dpi,
 plus the text's margin column), centred in the space beside the panel;
 on a narrow screen it keeps the full width. The width is the chrome's,
-never the edition CSS's. The unit
+never the edition CSS's. A view with an image pane sets the edition and
+the pane side by side in <code>div.datei-reading-split</code>, sharing the width
+(<a href="datei/images.html">images.md</a>, "The image pane"). The unit
 navigation has four groups, each a <code>div</code> that takes no place when empty:
 <code>.nav-show</code> (the slots' show/hide form),
 <code>.nav-units</code> (Prev, the unit's label or the unit filter, Next),
 <code>.nav-choices</code> (the column control and the reader toggles) and
 <code>.nav-info</code> (the popover slots' buttons, each leading with an
-information sign).</p>
+information sign, then the image pane's show/hide form and the modal
+viewers' buttons).</p>
 <p>With <code>view.unit_nav</code> = <code>hidden</code> (<code>shown</code>, the default when absent) the
 <code>.nav-units</code> group stays empty: the view's reading pages show no Prev,
 no Next and neither the unit's label nor the unit filter; the TOC, the
@@ -11371,7 +11392,7 @@ Each is a disclosure, closed above the text on a narrow screen and open
 beside it on a wide one. The reading state (<code>ReadingState</code>) writes
 every chrome link and form (Prev/Next, the unit filter, the TOC's links
 into the view, the toggles), carrying the finder's <code>find.*</code> parameters
-beside <code>hide</code>, <code>hide-slot</code>, <code>panel</code> and <code>toc-open</code>; a link in the edition body
+beside <code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code> and <code>toc-open</code>; a link in the edition body
 carries the carried query alone.</p>
 <p><strong>Reader toggles.</strong> A view's <code>view.toggles</code> define named choices as
 <code>datei-{name}</code> params. Their states are reading state: <code>CarriedQuery</code>
@@ -11571,14 +11592,16 @@ chrome being loaded (the Configurator preview loads no chrome stylesheet).</p>
 <h2 id="module-map"><a class="header" href="#module-map">Module map</a></h2>
 <div class="table-wrapper"><table><thead><tr><th>File</th><th>Role</th></tr></thead><tbody>
 <tr><td><code>areas/access/datei/store/src/viewer/render.rs</code></td><td><code>render_unit_range</code> — a chunk's range, seeded with its reopened chain, → <code>UnitEvents</code> (events + <code>body_start</code> + <code>present</code>); under a kept set it reads only the rows it renders; <code>render_range</code> / <code>render_subtree</code> — the same walk with no chain.</td></tr>
-<tr><td><code>areas/access/datei/web/src/viewer/render_chunk.rs</code></td><td>Entry points <code>render_html_for_chunk[_with_variants]</code>; ancestor-chain reopening (see "The render contract" above); page-setup grid dispatch, incl. the per-slot-kind branch; the cell's slot and highlight classes are stamped here (<code>add_class</code>).</td></tr>
+<tr><td><code>areas/access/datei/web/src/viewer/render_chunk.rs</code></td><td>Entry points <code>render_html_for_chunk[_with_variants]</code>, <code>render_preview_fragment</code> (then the view's image viewers, whose ids carry the unit there); ancestor-chain reopening (see "The render contract" above); page-setup grid dispatch, incl. the per-slot-kind branch; the cell's slot and highlight classes are stamped here (<code>add_class</code>).</td></tr>
 <tr><td><code>areas/access/datei/store/src/viewer/slot_render.rs</code></td><td>Page-setup per-cell picker resolution, ref filtering.</td></tr>
 <tr><td><code>areas/access/datei/web/src/viewer/dt_printer.rs</code></td><td>The DaTEI Table printer — the rule-based painter behind a <code>Table</code>-kind slot (see "Slot kinds" below), plus <code>RequestParams</code>, the per-request query map its conditions read.</td></tr>
+<tr><td><code>areas/access/datei/web/src/viewer/iiif_image_viewer.rs</code></td><td>A view's viewers for a unit (<code>render_image_viewers_for_chunk</code>): <code>&lt;image-viewer&gt;</code> over the unit's images, or the image the route selects, with its no-JavaScript fallback; <code>viewer_dom_id</code>, the id a viewer is addressed by.</td></tr>
+<tr><td><code>areas/access/datei/web/src/presenter/image_viewers.rs</code></td><td>The reading screen's image pane, modal viewers and their controls; the preview fragment's viewers.</td></tr>
 <tr><td><code>areas/access/datei/web/src/viewer/driven_printer.rs</code></td><td>The driven-grid printer — paints one window of a <code>file_driven</code> view over the shared painting machinery (see "The driven-grid printer" below).</td></tr>
 <tr><td><code>areas/access/datei/store/src/viewer/milestone_stamp.rs</code></td><td>Render-time milestone attribute propagation (<code>data-ms-{kind}-{attr}</code>) + optional carry-in element. Runs on the unit's event stream (chain opens first) produced by <code>render_chunk.rs</code>, and on each node a table or band cell paints. Reads only <code>milestone_prop.*</code> view-config keys plus persisted read-model rows, and of those only the milestone occurrences around the rendered range (see <a href="datei/milestones.html">milestones.md</a> §6, "What a render reads").</td></tr>
 <tr><td><code>areas/access/datei/web/src/viewer/highlight.rs</code></td><td><code>HighlightSpec</code> — the per-request selection + intent, and the <code>datei-highlight</code> marker token. Parses from a query-param map; matching is <code>ir::query::list_highlight_matches</code>.</td></tr>
 <tr><td><code>areas/access/datei/web/src/viewer/hidden.rs</code></td><td><code>HiddenNames</code> — a per-request list of hidden names: the <code>?hide=</code> witnesses a <code>file_driven</code> window marks <code>hidden</code> and the <code>?hide-slot=</code> hideable grid slots left out of the grid, each with its canonical form.</td></tr>
-<tr><td><code>areas/access/datei/web/src/viewer/carried_query.rs</code></td><td><code>CarriedQuery</code> — the reading state (<code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code>) carried on links, with the view's hideable slots: <code>to_query_suffix</code>, <code>for_view</code>, and <code>with_panel</code>.</td></tr>
+<tr><td><code>areas/access/datei/web/src/viewer/carried_query.rs</code></td><td><code>CarriedQuery</code> — the reading state (<code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code>, <code>toc-open</code>) carried on links, with the view's hideable slots: <code>to_query_suffix</code>, <code>for_view</code>, and <code>with_panel</code>.</td></tr>
 <tr><td><code>areas/access/datei/web/src/viewer/column_control.rs</code></td><td><code>render_column_control</code> — the reader's per-witness column toggle forms.</td></tr>
 <tr><td><code>areas/access/datei/web/src/viewer/slot_toggles.rs</code></td><td>The show/hide controls: one button per hideable slot, in a form <code>#slot-toggles</code> that sets <code>?hide-slot=</code>.</td></tr>
 <tr><td><code>areas/access/datei/web/src/viewer/fonts_head.rs</code></td><td>Pure <code>&lt;head&gt;</code> font-<code>&lt;link&gt;</code> emitter (<code>render_font_head(&amp;[String], prefix)</code>).</td></tr>
@@ -11872,7 +11895,7 @@ at and may name one the project does not have, so <code>NoSuchView</code> exists
 {base}/{shortcode}/{view}?w=GEN.1         a window
 {base}/{shortcode}/{view}?at={durable id} the unit holding a node
 </code></pre>
-<p>An entry into the current view carries <code>?hide=</code>, <code>?hide-slot=</code>, <code>?panel=</code>, <code>?toc-open=</code>, the
+<p>An entry into the current view carries <code>?hide=</code>, <code>?hide-slot=</code>, <code>?pane=</code>, <code>?panel=</code>, <code>?toc-open=</code>, the
 finder's <code>find.*</code>; an entry into
 another view carries none of them: <code>toc-open</code> is kept within a view, as
 <code>hide</code> and <code>panel</code> are.</p>
@@ -11979,7 +12002,7 @@ navigation panel shows them as two tabs at the drawer's top
 switched off has neither handle nor rail. On a narrow screen the handle
 is hidden and the rail shows above the text.</p>
 <p>An entry into the view being read carries the finder state beside <code>hide</code>,
-<code>hide-slot</code>, <code>panel</code>, <code>toc-open</code>, <code>toc-closed</code> and <code>toc-q</code>.</p>
+<code>hide-slot</code>, <code>pane</code>, <code>panel</code>, <code>toc-open</code>, <code>toc-closed</code> and <code>toc-q</code>.</p>
 <p>A branch, and a leaf or line with children, is a group (<code>div.toc-group</code>)
 over every entry after it that is deeper than itself, rendered recursively
 with Maud, which owns both escaping and tag balance. Its heading is a link
@@ -11987,7 +12010,7 @@ with Maud, which owns both escaping and tag balance. Its heading is a link
 closed, landing on the group; a leaf's or line's own link sits beside it.
 Only an open group renders its entries. The groups a reader opened ride in
 the reading address as <code>toc-open</code> (a comma list of group keys, each its
-entry's index in the TOC), carried like <code>hide</code>, <code>hide-slot</code> and <code>panel</code>,
+entry's index in the TOC), carried like <code>hide</code>, <code>hide-slot</code>, <code>pane</code> and <code>panel</code>,
 so Prev/Next and every panel link keep them.</p>
 <p>A line's parts render in order inside a <code>toc-line</code>.</p>
 <p>The panel and the main menu name their elements with the chrome contract's
@@ -12020,6 +12043,507 @@ entries to a row, each drawn as a small button:</p>
 and <code>toc_load_reports.rs</code>; resolution in <code>toc_resolve.rs</code>; the landing
 page, the panel and the routes in <code>areas/access/datei/server/tests/toc_landing.rs</code>,
 <code>toc_render.rs</code> and <code>toc_route.rs</code>.</p>
+<div style="break-before: page; page-break-before: always;"></div><style>
+.mdbook-alerts {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  border-left: 0.25em solid var(--mdbook-alerts-color);
+}
+
+.mdbook-alerts > *:first-child {
+  margin-top: 0;
+}
+
+.mdbook-alerts > *:last-child {
+  margin-bottom: 0;
+}
+
+.mdbook-alerts-title {
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  line-height: 1;
+  color: var(--mdbook-alerts-color);
+  text-transform: capitalize;
+}
+
+.mdbook-alerts-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  background-color: currentColor;
+  -webkit-mask: no-repeat center / 100%;
+  mask: no-repeat center / 100%;
+  -webkit-mask-image: var(--mdbook-alerts-icon);
+  mask-image: var(--mdbook-alerts-icon);
+}
+
+.mdbook-alerts-note {
+  --mdbook-alerts-color: rgb(9, 105, 218);
+  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-tip {
+  --mdbook-alerts-color: rgb(26, 127, 55);
+  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-important {
+  --mdbook-alerts-color: rgb(130, 80, 223);
+  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-warning {
+  --mdbook-alerts-color: rgb(154, 103, 0);
+  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-caution {
+  --mdbook-alerts-color: rgb(207, 34, 46);
+  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
+}
+
+</style>
+<h1 id="images-1"><a class="header" href="#images-1">Images</a></h1>
+<p>An edition's images are IIIF images on their own hosts. DaTEI never
+reads, copies or serves an image's bytes, and authorises no image per
+request (ADR-0012): it stores each image's resolved IIIF address, and the
+reader's browser fetches the image from its host.</p>
+<p>Which elements anchor which images is said by an <strong>image map</strong>, a TOML
+file in a format DaTEI defines, and by the <strong>image tables</strong> its sources
+name. Both are loaded artefacts, like a driving file and a TOC: deposited
+with the edition's files, listed in the file layout under their roles
+(<code>image-map</code>, <code>image-table</code>), and loaded by the Rebuild. Image data never
+goes into the loaded nodes or their attributes, and the TEI is never
+edited.</p>
+<p>The format is DaTEI's own. Editions encode images in many ways, and a
+project's script converts its encoding and any export into a map and its
+tables; DaTEI reads no other format. A map or table that breaks the
+format is refused, with every problem it has.</p>
+<h2 id="the-configuration-1"><a class="header" href="#the-configuration-1">The configuration</a></h2>
+<pre><code class="language-toml">[[project.image_maps]]
+name = "facsimiles"
+path = "images/facsimiles.toml"   # a logical path among the project's files
+</code></pre>
+<p>Two maps of one name are refused when the configuration is applied.</p>
+<h2 id="the-map"><a class="header" href="#the-map">The map</a></h2>
+<p>A map has <code>[[source]]</code> tables, which say where images live and how a key
+becomes an address, and <code>[[rule]]</code> tables, which say which elements anchor
+an image and how their key is formed.</p>
+<pre><code class="language-toml">[[source]]
+name = "emanus"
+kind = "iiif_image"
+iiif_version = 2
+template = "https://www.e-manuscripta.ch/i3f/v20/{key}"
+licence = "Public Domain Mark 1.0"
+permalink = "https://www.e-manuscripta.ch/zuz/content/pageview/{key}"
+
+[[source]]
+name = "ubbe"
+kind = "iiif_image"
+iiif_version = 3
+template = "https://iiif.example.org/image/v3/{value}"
+table = "images/parzival.csv"
+label = "UB Bern"
+
+[[rule]]
+name = "keller-pages"
+selector = "tei-pb[data-corresp]"
+key = [{ attribute = "corresp", regex = "^emanus:(\\d+)$" }]
+source = "emanus"
+role = "facsimile"
+
+[[rule]]
+name = "parzival-pages"
+selector = "tei-pb"
+key = [{ xml_id = true }]
+source = "ubbe"
+role = "facsimile"
+</code></pre>
+<h3 id="sources-1"><a class="header" href="#sources-1">Sources</a></h3>
+<div class="table-wrapper"><table><thead><tr><th>Key</th><th></th><th></th></tr></thead><tbody>
+<tr><td><code>name</code></td><td>required</td><td>unique in the map</td></tr>
+<tr><td><code>kind</code></td><td>required</td><td><code>iiif_image</code>, the only kind</td></tr>
+<tr><td><code>iiif_version</code></td><td>required</td><td><code>2</code> or <code>3</code>, the IIIF Image API version of the service; it decides the full-image path (<code>full/full</code> or <code>full/max</code>) without a lookup</td></tr>
+<tr><td><code>template</code></td><td>required</td><td>the image service's URL, without <code>/info.json</code></td></tr>
+<tr><td><code>table</code></td><td>optional</td><td>the logical path of an image table, listed in the layout as <code>image-table</code></td></tr>
+<tr><td><code>label</code>, <code>licence</code></td><td>optional</td><td>text shown with the source's images</td></tr>
+<tr><td><code>permalink</code></td><td>optional</td><td>a URL template for the image's citation or permalink</td></tr>
+</tbody></table>
+</div>
+<p>A template is an <code>https</code> URL with placeholders: <code>{key}</code>, the key a rule
+formed, and, for a source with a table, <code>{value}</code>, the value of the
+table row for the key. A source without a table uses <code>{key}</code>; one with a
+table uses <code>{value}</code>. Placeholders come after the host, so every URL a
+template makes is on the template's host. A template holds no user name or
+password, no whitespace or control character, and none of
+<code>" ' &lt; &gt; \ ^ ` |</code>. A key or value is percent-encoded where it fills a
+placeholder, <code>/</code> included, so it stays one path segment. A key or value
+of only dots (<code>.</code>, <code>..</code>) never fills one, since a URL reads it, encoded or
+not, as a step in the path: a table refuses such a cell, and the resolve
+reports such a key (see <a href="datei/images.html#the-report">The report</a>).</p>
+<h3 id="rules-1"><a class="header" href="#rules-1">Rules</a></h3>
+<div class="table-wrapper"><table><thead><tr><th>Key</th><th></th><th></th></tr></thead><tbody>
+<tr><td><code>name</code></td><td>required</td><td>unique in the map; a fallback names a rule by it</td></tr>
+<tr><td><code>selector</code></td><td>required</td><td><code>tei-{element}</code>, <code>tei-{element}[data-{attr}]</code> or <code>tei-{element}[data-{attr}="value"]</code>, any element</td></tr>
+<tr><td><code>key</code></td><td>required</td><td>a list of key parts, concatenated</td></tr>
+<tr><td><code>source</code></td><td>required</td><td>a source of the same map</td></tr>
+<tr><td><code>role</code></td><td>required</td><td>a free label, such as <code>facsimile</code> or <code>photo</code>, that viewers and printer rules filter on</td></tr>
+<tr><td><code>scope</code></td><td>optional</td><td><code>milestone</code> or <code>element</code></td></tr>
+<tr><td><code>streams</code></td><td>optional</td><td>element names, default <code>["note", "teiHeader"]</code></td></tr>
+<tr><td><code>label</code></td><td>optional</td><td>the label of the images the rule yields; a table row's label takes precedence</td></tr>
+<tr><td><code>fallback</code></td><td>optional</td><td>the rule this one stands in for</td></tr>
+</tbody></table>
+</div>
+<p>A key part is one of:</p>
+<ul>
+<li><code>{ attribute = "corresp" }</code>: the anchor's attribute, by its bare TEI
+name;</li>
+<li><code>{ xml_id = true }</code>: the anchor's <code>xml:id</code>;</li>
+<li><code>{ ancestor = "tei-div[data-type=\"ms\"]", attribute = "n" }</code>: the
+attribute of the nearest ancestor the selector matches;</li>
+<li><code>{ text = "_" }</code>: literal text.</li>
+</ul>
+<p>The first three take an optional <code>regex</code>, which has exactly one capture
+group; the part is what the group captured. A regex is at most 1000 bytes
+and may compile to at most 1 MiB.</p>
+<h3 id="scopes-and-streams"><a class="header" href="#scopes-and-streams">Scopes and streams</a></h3>
+<p>A rule's <strong>scope</strong> says what its anchors' images belong to. A
+<code>milestone</code>-scoped anchor governs what follows it, up to the next element
+of its name; an <code>element</code>-scoped anchor governs its own subtree. <code>pb</code>,
+<code>cb</code> and <code>milestone</code> default to <code>milestone</code> and refuse <code>element</code>, since
+they are empty; every other element defaults to <code>element</code>.</p>
+<p>A <strong>stream container</strong> holds a stream of text of its own: a milestone
+inside a <code>&lt;note&gt;</code> belongs to the note, not to the main text around it.
+<code>streams</code> names the containers; an empty list makes the whole file one
+stream. The exact ranges are under <a href="datei/images.html#governed-ranges">Governed ranges</a>.</p>
+<h3 id="companions-and-fallbacks"><a class="header" href="#companions-and-fallbacks">Companions and fallbacks</a></h3>
+<p>An anchor may have several images. <strong>Companions</strong> are distinct images of
+one anchor, such as a multispectral image beside the photograph: they come
+from several rules that match the anchor, in rule order, or from several
+table rows of one key, in row order. <strong>Alternatives</strong> are the same image
+on another host: a rule with <code>fallback = "other"</code> applies only to anchors
+for which <code>other</code>, and every rule <code>other</code> stands in for, yields no image.
+A rule yields no image for an anchor when it forms no key for it, or when
+its table has no row for the key; whether a host answers plays no part.</p>
+<h2 id="image-tables"><a class="header" href="#image-tables">Image tables</a></h2>
+<p>UTF-8 without a byte-order mark, RFC 4180 CSV with comma separators and
+lines ended by CRLF or LF, and no blank line. The header is exactly
+<code>key,value</code> or <code>key,value,label</code>.</p>
+<pre><code class="language-csv">key,value,label
+g001r,781bc15d-98b5-4f3a-921b-33adccd0e43d,Recto
+g001r,5ac3e2f0-1d4b-4f9e-9a1c-2b7d0e6f8a90,Abklatsch
+g001v,0f4c9d2e-6b3a-4e1f-8c7d-5a2b1e0f9c3d,
+</code></pre>
+<p>A key may have several rows, one image each; the same key and value
+twice is refused, naming both lines. A key or value of only dots is
+refused. An empty label is no label.</p>
+<h2 id="loading"><a class="header" href="#loading">Loading</a></h2>
+<p>The Rebuild loads the image maps the configuration names in its fourth
+step, after the TOCs (<code>load_artefacts</code> in
+<code>areas/access/datei/store-build/src/rebuild.rs</code>): <code>ir::image_map::load</code>
+reads the map and every table it names through the file port. A map or a
+table that breaks the format, or a table the layout does not list as
+<code>image-table</code>, fails the step with <code>StepFailure::ImageMap</code>, which lists
+every problem with its file and line; nothing of that map is written.</p>
+<p>A loaded map's rows are in <code>image_map</code>, <code>image_map_source</code>,
+<code>image_map_rule</code> and <code>image_map_table_row</code>; loading a map again replaces
+them. Applying a configuration removes every image map, like a TOC, and
+reports each as <code>DroppedArtefact::ImageMap</code>, to be loaded again.</p>
+<h2 id="resolving"><a class="header" href="#resolving">Resolving</a></h2>
+<p>The images a map yields are derived state: <code>ir::image_resolve</code> binds them
+to their anchors from the loaded nodes and the map's rows, into the
+tables <code>image</code> and <code>image_anchor</code>, and writes nothing to the nodes or
+their attributes. It runs over every file when a map is loaded and when
+derived state is rebuilt, and over one file when that file is loaded,
+for every loaded map; without a map, loading a file resolves nothing.
+Every write clears the search index, the fields and the prepared
+navigation, which read these rows; the prepared navigation's fingerprint
+also has an <code>images</code> part. Loading a file again, or deleting it, removes
+the images only that file's anchors bound; an image another file binds
+stays. Image ids are assigned in the order below; a later resolve may
+renumber an image, so an id is no address.</p>
+<p>For each rule and file, the anchors are the elements of the selector's
+name, in any letter case, that the selector matches. A rule forms an
+anchor's key from its parts; the <code>xml_id</code> part reads the <code>xml:id</code> as
+the TEI gives it, even where a duplicate is stored with a suffix. A
+source without a table yields one image per key; a source with a table
+yields one per row of the key. An image is one address of one source of
+one map, so two anchors with the same key bind the same image.</p>
+<p>An anchor's images come in rule order, then table-row order. An image's
+label is its table row's, else its rule's. Each anchor is numbered by its
+place among its file's anchors of its role, in the order the images are
+read (below), every stream and map included: the number an unlabelled
+image is named by, <code>Image n</code>, wherever it is shown. Removing a map
+numbers the other maps' anchors again. The number is per file, so a unit
+over several files can show two unlabelled images of one number.</p>
+<h3 id="governed-ranges"><a class="header" href="#governed-ranges">Governed ranges</a></h3>
+<p>Each anchor governs a closed range <code>[from, to]</code> of positions in its own
+file, independent of how a view chunks the file:</p>
+<ul>
+<li>An <code>element</code>-scoped anchor governs its subtree.</li>
+<li>A <code>milestone</code>-scoped anchor governs from itself up to just before the
+next element of the same name <strong>in the same stream</strong>, whether or not
+that element anchors an image. Without one, it governs to the end of
+its stream: the end of its stream container, or of the file for the
+main stream. A range never crosses the end of its file.</li>
+</ul>
+<p>An anchor's <strong>stream</strong> is the innermost enclosing element its rule names
+as a stream container, or the file's main stream when none encloses it.
+So a <code>&lt;pb&gt;</code> inside a <code>&lt;note&gt;</code> neither ends the main text's page nor is
+ended by it, and a <code>&lt;pb&gt;</code> in the <code>teiHeader</code> stays in the header.</p>
+<h3 id="reading-the-images"><a class="header" href="#reading-the-images">Reading the images</a></h3>
+<p><code>ir::image_query</code> reads the bound images through <code>image_anchor</code>'s own
+range index, never through the nodes:</p>
+<ul>
+<li><code>unit_ranges</code> gives the ranges a unit covers: a chunk's range (with
+the content before the first boundary when the first chunk absorbs
+it), each bound file whole for a view with no chunking, and for a
+driven window the subtree of each cell node, merged per file, in the
+files' order in the view. It reaches the unit at its display position
+through the view's order index.</li>
+<li><code>images_in_range</code> gives the images whose range <strong>overlaps</strong> one of
+them: of anchors in the main stream only, each image once. A unit
+therefore shows the page it begins on even when it holds no <code>&lt;pb&gt;</code>,
+and every page it crosses; an anchor in a note stream does not join a
+unit's images.</li>
+<li><code>images_for_nodes</code> gives, for each of a set of nodes, the images whose
+range <strong>contains</strong> it, of anchors in any stream: a node inside a note
+gets the main text's page and the note's own, an enclosing range
+first. It reads each file's anchors once, over the span of that file's
+nodes.</li>
+</ul>
+<p>Both order the images by their ranges' order (for a unit, the files'
+order in the view), the anchors' document order, the map's name, then
+rule and table-row order.</p>
+<h3 id="the-report"><a class="header" href="#the-report">The report</a></h3>
+<p>A map's load reports what the resolve found, without failing:</p>
+<div class="table-wrapper"><table><thead><tr><th>Category</th><th></th></tr></thead><tbody>
+<tr><td>rules that matched nothing</td><td>rules whose selector matches no element of any file</td></tr>
+<tr><td>anchors whose key has no table row</td><td>the anchor and its key</td></tr>
+<tr><td>table rows nobody used</td><td>the table, line, key and value</td></tr>
+<tr><td>empty keys</td><td>anchors where a part read no value, or the key is empty</td></tr>
+<tr><td>regexes that did not match</td><td>the anchor and the value</td></tr>
+<tr><td>keys of only dots</td><td>the anchor and its key, which binds no image</td></tr>
+</tbody></table>
+</div>
+<p>Each category lists its first 20 entries, in file and document order,
+and counts them all (<code>ImageMapReport</code>, in the map's <code>LoadReport</code> and so in
+the Rebuild's report). A rule naming a source its map does not have is
+no entry: the map is refused when it is loaded.</p>
+<h2 id="viewers"><a class="header" href="#viewers">Viewers</a></h2>
+<p>A view's interactive viewers are view configuration, <code>view.image_viewers</code>
+(JSON at leaf): a list of viewers, each shown in DaTEI's chrome, never in
+the edition's grid or tables. A viewer is the <strong>image pane</strong>, beside the
+text (at most one per view), or a <strong>modal viewer</strong>, a dialog over the
+reading screen. DaTEI owns its viewers: a page that embeds DaTEI's screen
+gets no viewer contract of its own and no page-level event; every state a
+viewer shows is a URL.</p>
+<pre><code class="language-toml">[[views.config]]
+key = "view.image_viewers"
+value = '[{"name": "facsimile", "place": "pane", "label": "Facsimile", "roles": ["facsimile"]}, {"name": "zoom", "place": "modal", "label": "Zoom", "options": {"navigator": true}}]'
+
+[project.image_viewer]                # every viewer's options, under its own
+navigator = true
+</code></pre>
+<div class="table-wrapper"><table><thead><tr><th>Field</th><th></th></tr></thead><tbody>
+<tr><td><code>name</code></td><td>the viewer's name, unique in the view and safe in a URL; triggers and the <code>viewer</code> query parameter address it</td></tr>
+<tr><td><code>place</code></td><td><code>pane</code> or <code>modal</code></td></tr>
+<tr><td><code>label</code></td><td>its accessible name, and the label of its control</td></tr>
+<tr><td><code>roles</code></td><td>the image roles it shows; absent: every role</td></tr>
+<tr><td><code>initial</code></td><td><code>first</code> (default) opens on the first image; <code>none</code> opens empty, until a trigger or the route shows one</td></tr>
+<tr><td><code>options</code></td><td>behaviour options over <code>[project.image_viewer]</code></td></tr>
+</tbody></table>
+</div>
+<p>The configuration refuses a duplicate or URL-unsafe name, a second pane,
+an empty label or role list, and options that are invalid alone or over
+the project's (<code>min_zoom_image_ratio</code> above <code>max_zoom_pixel_ratio</code>),
+naming the view and the viewer.</p>
+<p>At each reading position each viewer renders <code>shared-image-viewer</code>'s
+<code>&lt;image-viewer&gt;</code> over the images <code>images_in_range</code> gives for the unit's
+ranges, kept to the viewer's roles, in that order
+(<code>viewer::iiif_image_viewer::render_image_viewers_for_chunk</code>):</p>
+<ul>
+<li>each image's source is its <code>{service}/info.json</code>, and its name (its
+label, else <code>Image n</code>) and link (the permalink, else the full image) go
+in <code>source-meta</code>, so the viewer names the image it shows as its links
+and triggers do;</li>
+<li>its options are <code>[project.image_viewer]</code> with the viewer's over them
+(<code>ViewerOptions::merged</code>), rendered even when none is set, which opts
+the viewer into the behaviour DaTEI asks of it
+(shared/image-viewer/README.md, "What <code>options</code> opts into");</li>
+<li>its id is <code>datei-iiif-image-viewer-{name}</code>, and
+<code>datei-iiif-image-viewer-{name}-{n}</code> (<code>n</code> the unit's position) in the
+preview fragment, as a host may place several units' fragments on one
+screen;</li>
+<li>its accessible label is the viewer's <code>label</code>.</li>
+</ul>
+<p>An image whose stored addresses are not all <code>https</code>, whatever wrote the
+read model, is given to no viewer, neither among the unit's images nor as
+the image a route selects; links and thumbnails leave it out alike
+(<code>BoundImage::is_https</code>).</p>
+<p>A unit no image overlaps gets an empty viewer, and so does every unit of
+an edition with no image map. Only a screen that shows a viewer loads the
+viewer's script, from <code>{base}/_static/image-viewer/</code>. Rendering makes no
+request: the reader's browser asks the IIIF host for each image.</p>
+<p>Without JavaScript a viewer is its light-DOM fallback,
+<code>datei-iiif-image-fallback</code>: a thumbnail of the image it opens on
+(<code>full/,240/0/default.jpg</code>, which IIIF Image API 2 and 3 both accept),
+linking to it, then a list of links (<code>datei-iiif-image-links</code>) to the
+further images, each named by its label, else <code>Image n</code>. With
+<code>initial = "none"</code> every image is a link. Labels and addresses
+are raw in the read model and escaped where they are written.</p>
+<h3 id="the-image-pane"><a class="header" href="#the-image-pane">The image pane</a></h3>
+<p>The reading screen puts the pane beside the text:
+<code>div.reading-body { (drawer) div.datei-reading-split { div.edition aside.datei-image-pane } }</code>, the aside named by the viewer's label and
+<code>data-ignore</code>. A view without a pane keeps <code>div.reading-body { (drawer) div.edition }</code>. Text and pane share the free width 1:1 above their
+minimum widths, the chrome tokens <code>text-min-width</code> (<code>30rem</code>) and
+<code>image-pane-min-width</code> (<code>20rem</code>); a page-width view's text stops at
+<code>page-measure</code> and the rest goes to the pane. When both minimums do not
+fit beside the drawer, the pane wraps below the text; the drawer never
+wraps. Beside the text the pane stays in view while the text scrolls,
+as high as the reading area (<code>100cqh</code>), and its viewer fills it; at
+800px and below, where the whole screen scrolls, it is <code>min(70vh, 40rem)</code> high.</p>
+<p>The reader hides and shows the pane with a control in the unit
+navigation: a GET form to the unit that keeps the reading state, setting
+<code>pane=off</code> to hide it. <code>pane=off</code> is carried state, like <code>hide-slot</code>: the
+arrows, the TOC, the panel and every form keep it, on a view that has a
+pane. A hidden pane is not rendered.</p>
+<h3 id="modal-viewers"><a class="header" href="#modal-viewers">Modal viewers</a></h3>
+<p>Each modal viewer is DaTEI's popover dialog (<code>div.datei-popover .datei-image-modal[popover]</code>, named by its label), placed after the
+reading scroller, and opened by its button in the unit navigation
+(<code>popovertarget</code>, no script). A modal the route selects (below) renders
+open: it keeps <code>popover</code> and gets <code>datei-image-modal-open</code>, which the
+chrome shows as an overlay while it is not an open popover, with a close
+link to the unit's route without <code>image</code> and <code>viewer</code>; with JavaScript
+<code>data-init</code> opens it as a popover and drops the class. Closing the modal
+whose name the address's <code>viewer</code> holds replaces the address by the
+route without <code>image</code> and <code>viewer</code> (<code>history.replaceState</code>); the handler
+reads both from the modal's <code>data-viewer-name</code> and <code>data-close-href</code>.
+Opening a modal moves focus to its close control (<code>autofocus</code>), and
+focus left on the page's body or inside the modal when it closes
+returns to its button
+(<code>datei-image-modal-{name}-opener</code>). A modal's viewer is <code>lazy</code>: it
+starts once the modal is shown. The preview fragment renders the modals
+closed, each after its button.</p>
+<h3 id="the-route-of-an-image"><a class="header" href="#the-route-of-an-image">The route of an image</a></h3>
+<p><code>image={route_key}&amp;viewer={name}</code> on a reading route shows that image in
+that viewer: the viewer opens on it, at its place among the unit's
+images when it is one of them, else alone, and a modal renders open. The
+route key is <code>image.route_key</code> (16 lowercase hex digits, derived at
+resolve and kept by a rebuild). The image must be anchored in one of the
+view's TEI files in a role the viewer shows (<code>image_by_route_key</code>); an
+unknown key, an image out of the viewer's reach, an unknown viewer and a
+hidden pane all render the unit as without the parameters. <code>image</code> and
+<code>viewer</code> are read from the request alone and never carried, so the next
+unit opens on its own initial image.</p>
+<h3 id="theme-1"><a class="header" href="#theme-1">Theme</a></h3>
+<p>The viewer's colours are chrome tokens (<code>chrome_contract::TOKENS</code>), set
+by a project's theme like any other; <code>chrome.css</code> maps them onto the
+viewer's own hooks:</p>
+<div class="table-wrapper"><table><thead><tr><th>Token</th><th>Viewer hook</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>iiif-image-stage</code></td><td><code>--iv-stage</code>, the background behind the image</td><td><code>#111111</code></td></tr>
+<tr><td><code>iiif-image-control</code></td><td><code>--iv-control</code>, the text of the viewer's toggles and panels</td><td><code>#ffffff</code></td></tr>
+<tr><td><code>iiif-image-control-bg</code></td><td><code>--iv-control-bg</code>, their background</td><td><code>rgba(20, 20, 22, 0.82)</code></td></tr>
+<tr><td><code>iiif-image-focus</code></td><td><code>--iv-focus</code>, the focus outline inside the viewer</td><td><code>#ffffff</code></td></tr>
+</tbody></table>
+</div>
+<p>The hooks assume a dark stage: a theme keeps the control text at 4.5:1
+on its background and the focus outline at 3:1 on the stage and the
+panels. The chrome gives the viewer its box (the pane's, or in a modal
+<code>min(56rem)</code> by <code>min(75vh, 48rem)</code>); an edition's CSS does not style it.</p>
+<h2 id="thumbnails-and-links"><a class="header" href="#thumbnails-and-links">Thumbnails and links</a></h2>
+<p>Any element can show the images governing it (<code>images_for_nodes</code>: the
+ranges that contain it, in any stream) as <strong>thumbnails</strong> or <strong>links</strong>,
+and each one can show its image in a viewer of the view. Two places
+paint them, with one spec:</p>
+<ul>
+<li>
+<p>a table cell or a band cell, through the value part <code>iiif_image</code>:</p>
+<pre><code class="language-json">[{ "type": "iiif_image", "display": "thumbnail", "height": 96, "viewer": "facsimile" }]
+</code></pre>
+</li>
+<li>
+<p>a text slot, through the element field <code>elements.{name}.iiif_image</code>
+(JSON at leaf), for every element of that name:</p>
+<pre><code class="language-toml">[[views.config]]
+key = "elements.pb.iiif_image"
+value = '{"display": "link", "text": "Facsimile", "roles": ["facsimile"], "viewer": "facsimile"}'
+</code></pre>
+</li>
+</ul>
+<div class="table-wrapper"><table><thead><tr><th>Field</th><th></th></tr></thead><tbody>
+<tr><td><code>display</code></td><td><code>thumbnail</code> or <code>link</code></td></tr>
+<tr><td><code>roles</code></td><td>the image roles painted; absent: every role</td></tr>
+<tr><td><code>labels</code></td><td>the image labels painted; absent: every image</td></tr>
+<tr><td><code>height</code></td><td>a thumbnail's height in pixels, 16 to 800; absent: 120</td></tr>
+<tr><td><code>text</code></td><td>a link's visible text; absent: the image's name</td></tr>
+<tr><td><code>viewer</code></td><td>the viewer a click shows the image in; absent: plain links</td></tr>
+<tr><td><code>class</code></td><td>a class added to the group</td></tr>
+</tbody></table>
+</div>
+<p>Each image that passes the filters becomes one <code>&lt;a href&gt;</code>, in the order
+<code>images_for_nodes</code> gives, inside one <code>&lt;span class="datei-iiif-image"&gt;</code>
+with nothing between them in the markup; the chrome sets them apart, and
+the group apart from the text around it, with a margin. The href is the
+image's permalink, else its full image, or for a trigger its route
+(below), so every thumbnail and link works without JavaScript; an image whose stored address is not <code>https</code> gets no
+thumbnail or link. A thumbnail is an <code>img</code> of the IIIF
+size <code>full/,{height}/0/default.jpg</code> (valid in Image API 2 and 3),
+<code>height</code> pixels square with <code>object-fit: contain</code>, loaded lazily and
+without a referrer, like the viewer fallback's thumbnail. The image's name (its label, else
+<code>Image n</code>, the anchor's number) is a thumbnail's <code>alt</code>, and a
+link's text when it has no <code>text</code>. A link whose <code>text</code> differs shows that
+text, followed by <code>, {name}</code> in a visually hidden
+<code>&lt;span class="datei-iiif-image-label"&gt;</code>, so its accessible name starts
+with what it shows (WCAG 2.5.3, Label in Name). An
+element no image governs gets no group. Every value is escaped where it
+is written.</p>
+<p>In a text slot the group sits inside the element, right after its start
+tag, so it shows and hides with the element; an element reopened above a
+unit, or a milestone carried into it, is not at its own place and gets
+none. The group is left out inside an element that is itself a link (an
+entity or reference link), since a link cannot hold a link. Its text is
+not selectable (<code>user-select: none</code>), and the text of a unit is
+otherwise unchanged.</p>
+<h3 id="triggers"><a class="header" href="#triggers">Triggers</a></h3>
+<p>A thumbnail or link whose <code>viewer</code> names a viewer of the view that shows
+the image's role is a <strong>trigger</strong>: a link to the route of the image
+(above) on the unit on screen, <code>{the unit's reading route}?{reading state}&amp;image={route_key}&amp;viewer={name}</code>, with the reading state the
+arrows carry but <code>pane=off</code>, so a trigger followed while the pane is
+hidden shows it with the image. Without JavaScript it is that navigation.
+It also carries <code>shared-image-viewer</code>'s trigger protocol
+(shared/image-viewer/README.md, "Triggers"): <code>data-iv-target</code>, the
+viewer's id; <code>data-iv-source</code>, the image's <code>info.json</code>; <code>data-iv-label</code>,
+its name; <code>data-iv-href</code>, the image's own address. With JavaScript a
+primary click without modifier keys shows the image in that viewer in
+place, opens a closed modal, and replaces the address with the trigger's
+route (no history entry), so a reload or a bookmark shows the same
+image; back and forward stay at the unit level. A modified click opens
+the link.</p>
+<p>The painter does not know the unit's route, and prepared navigation
+stores painted rows, so it writes the mark <code>UNIT_ROUTE_MARK</code> where the
+route goes; <code>fill_unit_route</code> fills it at the end of the render from the
+surface's route (<code>EntityLinks::unit_route</code>). A surface with no reading
+route (the preview fragment, the reproduction dump) gets the image's own
+address in the <code>href</code>, and there a trigger targets an id the screen does
+not hold, so it stays a link to the image.</p>
+<p>The target is resolved from the view's configuration
+(<code>ir::image_viewer::trigger_context</code>), never from what a request shows,
+so painted rows replay and prepared navigation stays valid; its
+fingerprint covers each view's viewers. A viewer the view lacks, or one
+whose roles leave out the image's role, leaves the link plain. The
+configuration refuses a part or field that names a viewer the view does
+not have, naming the view and the viewer.</p>
+<p>Bound images reach a table painting as <code>DtNodeBindings.images</code>, read for
+every firing at once (<code>images_for_nodes</code>: one ordered range read per
+file) and only when a cell of the table or a band uses the part.</p>
 <div style="break-before: page; page-break-before: always;"></div><style>
 .mdbook-alerts {
   padding: 8px 16px;
@@ -12147,7 +12671,7 @@ link to its register entity: the entity's unit in the register's <code>view</cod
 landing on the entity. See <a href="datei/viewer.html"><code>viewer.md</code></a>, "The render
 contract". A reference link (<code>links.references</code>) on the same element replaces
 the entity link.</p>
-<h2 id="the-report"><a class="header" href="#the-report">The report</a></h2>
+<h2 id="the-report-1"><a class="header" href="#the-report-1">The report</a></h2>
 <p><code>datei_store::ir::registers::report</code> counts, per register, whether its
 file is a registered TEI file of the project, how many of its elements
 carry an <code>xml:id</code>, and how its local copies resolve — matched, with an id
@@ -12813,7 +13337,7 @@ the drawer's normal finder width.</p>
 <h2 id="what-carries-it"><a class="header" href="#what-carries-it">What carries it</a></h2>
 <p>The finder state is part of the reading state (<code>ReadingState</code>,
 <code>areas/access/datei/web/src/presenter/reading_state.rs</code>), written beside the carried query
-(<code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code>; <code>areas/access/datei/web/src/viewer/carried_query.rs</code>) by every
+(<code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code>, <code>toc-open</code>; <code>areas/access/datei/web/src/viewer/carried_query.rs</code>) by every
 chrome link and form, so a click never drops the list as the reader left
 it:</p>
 <ul>
@@ -13139,7 +13663,7 @@ the reader-query parser derives it for a query token.</li>
 one a substitution deletes entirely — takes its diplomatic form as its
 normalized form. Every token therefore has one non-empty term without
 whitespace in each of its stored forms (case form, diplomatic, normalized).</p>
-<h2 id="rules-1"><a class="header" href="#rules-1">Rules</a></h2>
+<h2 id="rules-2"><a class="header" href="#rules-2">Rules</a></h2>
 <p>A rule is an element, an optional attribute predicate (presence, or equals),
 an optional ancestor predicate and a kind. Among the rules whose predicates
 hold for an element, the highest specificity wins (element + attribute +
@@ -14166,7 +14690,7 @@ landing URL of a result. Search URLs are built and read only there.</p>
 <tr><td><code>group</code></td><td>a value of the listing's grouping; empty: the group of no value</td><td>the listing</td></tr>
 <tr><td><code>page</code></td><td>the target's page of entries: <code>1</code>, <code>2</code>, …</td><td><code>1</code></td></tr>
 <tr><td><code>gpage</code></td><td>the target's page of groups (with <code>group</code>: the page it is on)</td><td><code>1</code></td></tr>
-<tr><td><code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code>, <code>datei-{name}</code></td><td>the scoped view's reading state, the unit route's own parameters (view-scoped search only)</td><td>none</td></tr>
+<tr><td><code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code>, <code>toc-open</code>, <code>datei-{name}</code></td><td>the scoped view's reading state, the unit route's own parameters (view-scoped search only)</td><td>none</td></tr>
 <tr><td><code>view</code></td><td>a view slug; repeatable: the View filter</td><td>every view</td></tr>
 <tr><td><code>closed</code></td><td>a filter id; repeatable: that filter group shown closed</td><td>unset</td></tr>
 <tr><td><code>open</code></td><td>a filter id; repeatable: that filter group shown open</td><td>unset</td></tr>
@@ -14180,7 +14704,7 @@ both is closed), <code>filters</code> (per dimension id its selected values) and
 <code>in</code>/<code>set</code>/<code>group</code>/<code>page</code>/<code>gpage</code> parameters), which
 <code>TargetRequest::as_listing</code> turns into the query layer's <code>Target</code>.</p>
 <p><strong>Carried reading state.</strong> A view-scoped search started from a unit
-carries that unit's reading state: <code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code> and the
+carries that unit's reading state: <code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code>, <code>toc-open</code> and the
 reader toggles (<code>datei-{name}</code>) the unit's form sends, which are its
 non-default ones, in the names and values <code>CarriedQuery</code> writes. The scoped search form holds them as hidden inputs, so
 the plain and the Datastar popover submit send them. <code>SearchRequest::carried</code>
@@ -14284,10 +14808,12 @@ back, a landing URL yields the search request ("back to results": its URL
 is the results URL the reader came from) and the build and hit.</p>
 <p><strong>Reserved names.</strong> The unit route reads <code>w</code>, <code>at</code> and <code>n</code> (unit address), <code>hi</code>,
 <code>elem</code>, <code>attr</code> and <code>attr-value</code> (highlighting) <code>hide</code> (hidden columns), <code>hide-slot</code> (hidden slots)
-<code>panel</code> (the panel beside the text), <code>toc-open</code> (its opened groups) and <code>focus</code> (the id of the element the
+<code>panel</code> (the panel beside the text), <code>toc-open</code> (its opened groups), <code>pane</code> (<code>off</code>: the image pane hidden),
+<code>image</code> and <code>viewer</code> (the image a viewer shows, never carried; <a href="datei/images.html">images.md</a>, "The route of an
+image") and <code>focus</code> (the id of the element the
 page autofocuses), the <code>find.</code> namespace (the finder) and the <code>datei-</code>
 prefix (reader toggles). A view-scoped search reads and writes the
-unit's <code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code> and <code>datei-{name}</code> names as its
+unit's <code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code>, <code>toc-open</code> and <code>datei-{name}</code> names as its
 carried reading state. None of these is a search name or in the <code>f.</code>
 namespace. But <code>param(…)</code>
 conditions in the configuration read the whole query map and may name ANY
@@ -14658,7 +15184,7 @@ landing: its label (visually hidden, labelling the input
 always normalized, case-insensitive and without typo tolerance, <code>fuzzy</code>'s default; the reader
 does not choose)
 and a hidden <code>scope</code>, plus the scoped view's reading state
-(<code>hide</code>, <code>hide-slot</code>, <code>panel</code>, <code>toc-open</code>, the non-default <code>datei-{name}</code> toggles) as
+(<code>hide</code>, <code>hide-slot</code>, <code>pane</code>, <code>panel</code>, <code>toc-open</code>, the non-default <code>datei-{name}</code> toggles) as
 hidden inputs, a plain GET to <code>{base}/{shortcode}/search</code>. Enter submits. Right of the input, a "?" button
 (<code>aria-label</code> "Search help", <code>popovertarget</code>) opens a native <code>popover</code> (<code>#scoped-search-help</code>, headed
 "Search this view") after the form; it names the view it searches (the reading page's heading)
@@ -14865,7 +15391,7 @@ sent, a request takes at most a minute and a body at most 64 MiB.</p>
 requests after one warm-up, from before the request to after the whole body
 is read, against a budget of 20 ms plus 10 ms per 100,000 bytes beyond
 200,000.</p>
-<h2 id="the-report-1"><a class="header" href="#the-report-1">The report</a></h2>
+<h2 id="the-report-2"><a class="header" href="#the-report-2">The report</a></h2>
 <p>The first line counts the routes changed, added (in the candidate's route set
 only) and removed (in the baseline's only). Each changed route follows with
 both statuses and the first differing lines of the two bodies, at most 20,

@@ -265,6 +265,9 @@ applies to a split view; propagation and carry-in apply to every
 the last occurrence before where the rendered text starts, in its file.
 A <code>file_driven</code> view paints declared windows instead, so milestone
 handling does not apply to it. See <a href="display-units.html"><code>display-units.md</code></a>.</p>
+<p>Images an image map binds to milestones are not this mechanism: each
+anchor governs a range of its own, independent of chunking and of
+propagation. See <a href="images.html#governed-ranges">Governed ranges</a>.</p>
 <h2 id="invariant-milestones-never-carry-data-ms-"><a class="header" href="#invariant-milestones-never-carry-data-ms-">Invariant: milestones never carry <code>data-ms-*</code></a></h2>
 <p>One rule, invariant across every code path (render, configuration, the
 attribute lists the Configurator offers):</p>

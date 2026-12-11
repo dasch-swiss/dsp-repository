@@ -18,6 +18,19 @@ use super::corpus::Corpus;
 const IMAGES_SUBDIR: &str = "assets/images";
 const COVER_EXTENSION: &str = "webp";
 
+/// Shortcodes that show another project's cover when they have none of their own.
+///
+/// DPE splits BEOL into five projects whose shortcodes append a letter to BEOL's
+/// `0801` (`0801a` to `0801e`); its cover is filed under `0801`. No other project
+/// has a suffixed shortcode, so the list is explicit rather than a suffix rule.
+const SHARED_COVERS: &[(&str, &str)] = &[
+    ("0801a", "0801"),
+    ("0801b", "0801"),
+    ("0801c", "0801"),
+    ("0801d", "0801"),
+    ("0801e", "0801"),
+];
+
 impl Corpus {
     /// The URL of `shortcode`'s cover image, or `None` when the project has none.
     ///
@@ -40,10 +53,16 @@ impl Corpus {
 /// URL against a case-sensitive filesystem in the container, so matching
 /// scanned names byte-for-byte is what makes a macOS dev box (case-insensitive)
 /// agree with production about whether a cover is reachable.
+///
+/// A shortcode in [`SHARED_COVERS`] without a cover of its own falls back to the
+/// cover it shares.
 fn resolve_cover_url(covers: &HashSet<String>, shortcode: &str) -> Option<String> {
-    covers
-        .contains(shortcode)
-        .then(|| format!("/{IMAGES_SUBDIR}/{shortcode}.{COVER_EXTENSION}"))
+    let shared = SHARED_COVERS.iter().find(|(code, _)| *code == shortcode).map(|(_, stem)| *stem);
+    [Some(shortcode), shared]
+        .into_iter()
+        .flatten()
+        .find(|stem| covers.contains(*stem))
+        .map(|stem| format!("/{IMAGES_SUBDIR}/{stem}.{COVER_EXTENSION}"))
 }
 
 /// Collect the file stems of every cover image directly under `images_dir`.
@@ -92,6 +111,41 @@ mod tests {
     fn resolves_to_none_for_a_project_without_one() {
         assert_eq!(resolve_cover_url(&covers_of(&["0803"]), "0843"), None);
         assert_eq!(resolve_cover_url(&HashSet::new(), "0803"), None);
+    }
+
+    #[test]
+    fn beol_sub_projects_share_the_0801_cover() {
+        let covers = covers_of(&["0801"]);
+        for shortcode in ["0801a", "0801b", "0801c", "0801d", "0801e"] {
+            assert_eq!(
+                resolve_cover_url(&covers, shortcode).as_deref(),
+                Some("/assets/images/0801.webp"),
+                "{shortcode}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_sub_project_cover_of_its_own_wins_over_the_shared_one() {
+        let covers = covers_of(&["0801", "0801c"]);
+        assert_eq!(
+            resolve_cover_url(&covers, "0801c").as_deref(),
+            Some("/assets/images/0801c.webp")
+        );
+    }
+
+    #[test]
+    fn a_beol_sub_project_has_no_cover_when_0801_has_none() {
+        assert_eq!(resolve_cover_url(&HashSet::new(), "0801a"), None);
+    }
+
+    #[test]
+    fn only_the_listed_beol_sub_codes_fall_back() {
+        // The fallback is BEOL's alone: no other suffixed code borrows a cover.
+        let covers = covers_of(&["0801", "0803"]);
+        assert_eq!(resolve_cover_url(&covers, "0801f"), None);
+        assert_eq!(resolve_cover_url(&covers, "0803a"), None);
+        assert_eq!(resolve_cover_url(&covers, "0801A"), None);
     }
 
     #[test]
@@ -169,5 +223,19 @@ mod tests {
         assert_eq!(corpus_a.cover_image_url("084D"), None);
         assert_eq!(corpus_b.cover_image_url("084D").as_deref(), Some("/assets/images/084D.webp"));
         assert_eq!(corpus_b.cover_image_url("0803"), None);
+    }
+
+    #[test]
+    fn cover_image_url_serves_a_beol_sub_project_the_scanned_0801_cover() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join(IMAGES_SUBDIR)).unwrap();
+        std::fs::write(dir.path().join(IMAGES_SUBDIR).join("0801.webp"), "").unwrap();
+        let corpus: &'static Corpus = Box::leak(Box::new(Corpus::new(CorpusSettings {
+            data_dir: dir.path().to_string_lossy().into_owned(),
+            public_dir: dir.path().to_string_lossy().into_owned(),
+            ark_resolver_base_url: None,
+        })));
+
+        assert_eq!(corpus.cover_image_url("0801b").as_deref(), Some("/assets/images/0801.webp"));
     }
 }

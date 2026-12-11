@@ -112,7 +112,7 @@ expression: "serde_json::to_string_pretty(&json_schema()).unwrap()"
       "type": "string"
     },
     "fingerprint": {
-      "const": "2e325f0ce0f94a6d1a43fa33f0b3d58f6708822f462997109b5a64a71b3c255f"
+      "const": "3cbb0e897c19bd095da69c0fd3feb52b810009a33a412bb146d6661a58490cee"
     },
     "fonts": {
       "items": {
@@ -267,6 +267,26 @@ expression: "serde_json::to_string_pretty(&json_schema()).unwrap()"
           "description": "the edge of a search hit: color; default rgba(150, 90, 55, 0.55)",
           "type": "string"
         },
+        "iiif-image-control": {
+          "description": "the text of an image viewer's own toggles and panels: color; default #ffffff",
+          "type": "string"
+        },
+        "iiif-image-control-bg": {
+          "description": "the background of an image viewer's own toggles and panels: color; default rgba(20, 20, 22, 0.82)",
+          "type": "string"
+        },
+        "iiif-image-focus": {
+          "description": "the focus outline inside an image viewer (3:1 on its stage and panels): color; default #ffffff",
+          "type": "string"
+        },
+        "iiif-image-stage": {
+          "description": "an image viewer's stage behind the image: color; default #111111",
+          "type": "string"
+        },
+        "image-pane-min-width": {
+          "description": "the narrowest the image pane gets beside the text: dimension; default 20rem",
+          "type": "string"
+        },
         "ink": {
           "description": "text: color; default #2a2c2f",
           "type": "string"
@@ -409,6 +429,10 @@ expression: "serde_json::to_string_pretty(&json_schema()).unwrap()"
         },
         "surface-sunken": {
           "description": "hover fills and message boxes: color; default #f0f0ef",
+          "type": "string"
+        },
+        "text-min-width": {
+          "description": "the narrowest the text gets beside the image pane: dimension; default 30rem",
           "type": "string"
         },
         "toc-current-bg": {

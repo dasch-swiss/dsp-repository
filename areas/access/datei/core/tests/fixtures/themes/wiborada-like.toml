@@ -1,6 +1,6 @@
 # In the manner of the Wiborada edition: Jost, a warm palette, flat italic
 # menu headings and a tighter TOC indent, with tokens and parts only.
-fingerprint = "2e325f0ce0f94a6d1a43fa33f0b3d58f6708822f462997109b5a64a71b3c255f"
+fingerprint = "3cbb0e897c19bd095da69c0fd3feb52b810009a33a412bb146d6661a58490cee"
 fonts = ["Jost"]
 css = """
 [data-datei-part~="menu"] [data-datei-part~="toc-heading"] { letter-spacing: 0.02em }

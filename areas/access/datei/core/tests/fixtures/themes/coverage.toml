@@ -1,7 +1,7 @@
 # Sets every token of the chrome contract and selects every part with each
 # of its states. It validates without a report against the contract it
 # records the fingerprint of; a changed contract fails it.
-fingerprint = "2e325f0ce0f94a6d1a43fa33f0b3d58f6708822f462997109b5a64a71b3c255f"
+fingerprint = "3cbb0e897c19bd095da69c0fd3feb52b810009a33a412bb146d6661a58490cee"
 fonts = ["Junicode", "Roboto Mono"]
 home_url = "https://example.org/edition"
 logo_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4"/></svg>'
@@ -69,6 +69,8 @@ radius-2 = "12px"
 radius-3 = "12px"
 control-h = "12px"
 page-measure = "12px"
+text-min-width = "12px"
+image-pane-min-width = "12px"
 header-bg = "#7a3b2e"
 header-ink = "#7a3b2e"
 header-title-font = '"Junicode", serif'
@@ -103,3 +105,7 @@ content-bg = "#7a3b2e"
 content-link-ink = "#7a3b2e"
 content-link-visited-ink = "#7a3b2e"
 content-link-hover-ink = "#7a3b2e"
+iiif-image-stage = "#1a1a1a"
+iiif-image-control = "#f5f5f5"
+iiif-image-control-bg = "rgba(10, 10, 12, 0.9)"
+iiif-image-focus = "#ffd27a"

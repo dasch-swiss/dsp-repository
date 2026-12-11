@@ -65,6 +65,8 @@
     --datei-radius-3: 6px;
     --datei-control-h: 30px;
     --datei-page-measure: 860px;
+    --datei-text-min-width: 30rem;
+    --datei-image-pane-min-width: 20rem;
     --datei-header-bg: var(--datei-surface-header);
     --datei-header-ink: var(--datei-ink);
     --datei-header-title-font: var(--datei-font-ui);
@@ -99,6 +101,10 @@
     --datei-content-link-ink: LinkText;
     --datei-content-link-visited-ink: VisitedText;
     --datei-content-link-hover-ink: var(--datei-primary-hover);
+    --datei-iiif-image-stage: #111111;
+    --datei-iiif-image-control: #ffffff;
+    --datei-iiif-image-control-bg: rgba(20, 20, 22, 0.82);
+    --datei-iiif-image-focus: #ffffff;
 }
 .chrome { box-sizing: border-box; }
 /* A page is one screen high: the header and the bar back to the results
@@ -223,7 +229,7 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
     background: var(--datei-header-link-current-bg);
     color: var(--datei-header-link-current-ink);
 }
-.chrome .sr-only {
+.chrome :is(.sr-only, .datei-iiif-image-label) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -650,6 +656,25 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
     font: italic 600 var(--datei-size-sign)/1.15em var(--datei-font-text);
     text-align: center;
 }
+/* An image viewer reads its theme hooks from the iiif-image tokens. It
+   draws into the box it is given, so the box has a height, and a width in a
+   modal, which is as wide as its content; without its script the
+   element is its fallback's height. */
+.chrome image-viewer {
+    --iv-stage: var(--datei-iiif-image-stage);
+    --iv-control: var(--datei-iiif-image-control);
+    --iv-control-bg: var(--datei-iiif-image-control-bg);
+    --iv-focus: var(--datei-iiif-image-focus);
+    display: block;
+    block-size: min(75vh, 900px);
+}
+.chrome .datei-image-modal image-viewer { inline-size: min(56rem, calc(100vw - 64px)); block-size: min(75vh, 48rem); }
+.chrome image-viewer:not(:defined) { block-size: auto; }
+/* An element's thumbnails or links are not part of its text: a selection
+   of the text leaves them out, and they stand apart from the text around
+   them and from each other. */
+.chrome .datei-iiif-image { margin-inline: 0.4em; user-select: none; -webkit-user-select: none; }
+.chrome .datei-iiif-image a + a { margin-inline-start: 0.4em; }
 /* The chrome's own popovers set their font here, so an edition's element
    rules cannot reach into them; a reference popover keeps the edition's. */
 .chrome :is(.datei-popover, .scoped-search-results) {
@@ -662,6 +687,12 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
 .chrome :is(.datei-popover, .scoped-search-results):popover-open {
     display: flex; flex-direction: column; overflow: hidden; padding: 0; }
 .chrome .datei-popover-head { flex: none; }
+/* A modal viewer is as wide as its viewer, up to the viewport. One the
+   address selects shows as an overlay before, or without, the script that
+   opens it as a popover. */
+.chrome .datei-image-modal { max-width: calc(100vw - 32px); max-height: 90vh; }
+.chrome .datei-image-modal-open:not(:popover-open) { display: flex; flex-direction: column; overflow: hidden;
+    padding: 0; z-index: 10; box-shadow: var(--datei-shadow-pop), 0 0 0 100vmax var(--datei-backdrop); }
 .chrome :is(.datei-popover-body, .popover-results) { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .chrome .datei-popover-body { padding: 12px 16px 16px; }
 .chrome .datei-popover-head {
@@ -788,6 +819,21 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
 /* A page-width view sets the edition on a page-like measure, centred in
    the space beside the panel; a narrow viewport (below) keeps it full. */
 .chrome .edition[data-page-width="page"] { flex: 0 1 var(--datei-page-measure); margin-inline: auto; }
+/* With an image pane the text and the pane share the free width 1:1 above
+   their minimum widths; a page-width text stops at its measure and the
+   rest goes to the pane. They wrap, the pane below the text, when both
+   minimums do not fit; the drawer beside them never wraps. */
+.chrome .datei-reading-split { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-start;
+    gap: 16px; }
+.chrome .datei-reading-split > .edition { flex: 1 1 var(--datei-text-min-width); }
+.chrome .datei-reading-split > .edition[data-page-width="page"] { max-width: var(--datei-page-measure);
+    margin-inline: 0; }
+/* The pane stays in view while the text scrolls, as high as the reading
+   area, and its viewer fills it. */
+.chrome .datei-image-pane { flex: 1 1 var(--datei-image-pane-min-width); min-width: 0; position: sticky; top: 0;
+    block-size: 100cqh; }
+.chrome .datei-image-pane > image-viewer { inline-size: 100%; block-size: 100%; }
+.chrome .datei-image-pane > image-viewer:not(:defined) { block-size: auto; }
 /* The edition's grid is at least as high as the reading area shows, so a
    short unit fills the screen without making it scroll. */
 .chrome .edition > .datei-grid {
@@ -912,6 +958,7 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
         color: var(--datei-header-menu-current-ink); }
     body.chrome > main.reading { display: block; overflow-y: auto; }
     .chrome .reading-scroll { overflow: visible; container-type: normal; }
+    .chrome .datei-image-pane { position: static; block-size: min(70vh, 40rem); }
     .chrome .edition > .datei-grid { min-height: 0; }
     .chrome .panel-drawer-finder { scroll-padding-top: var(--finder-results-head); }
 }

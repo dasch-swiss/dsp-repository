@@ -11925,9 +11925,9 @@ the panel has none. The input sits in a GET form (<code>form.toc-filter</code>)
 right after the panel's summary and submits on Enter, to this unit with
 the rest of the reading state; it sets <code>toc-q</code>, carried like <code>toc-open</code>,
 so entry links, group toggles and Prev/Next keep the term, and a view
-without the key drops it. The term matches as the finder narrows a
-filter's options (<a href="datei/finder.html"><code>finder.md</code></a>): folded by the search profile,
-each word must begin a word of the entry's text — a TOC entry's label, a
+without the key drops it. The term and each entry's text are folded as
+the search folds a query (<code>ir::search_strings::TextFolder</code>), and each word
+of the term must begin a word of the entry's text — a TOC entry's label, a
 table row's text without its markup. With a term, an entry that matches
 is shown, a group whose own text matches shows its entries as without a
 term, and a group holding a match is shown open even when the reader
@@ -12284,7 +12284,7 @@ its first characters under the collation, uppercased (<code>A</code> for <code>�
 group, shown <code>#</code>, first. An unlabelled entity is in no group.</p>
 <h2 id="name-matching"><a class="header" href="#name-matching">Name matching</a></h2>
 <p>A label is tokenized and folded with the project's search profile, as
-the search folds a query (<code>ir::indexes::NameFolder</code>: token characters,
+the search folds a query (<code>ir::search_strings::TextFolder</code>: token characters,
 case folded, marks stripped, substitutions applied). A typed name is
 folded the same way; an entity matches when each of its tokens starts
 one of the label's tokens.</p>
@@ -13013,8 +13013,8 @@ without a value come last in both directions.</p>
 (<a href="datei/search-index.html"><code>search-index.md</code></a>, Reader pages): the URL reader
 (<code>search_url::Params</code>, <code>parse_page</code>, <code>clip</code>, <code>encode</code>), the notices and
 their texts, the filter option rendering and its compact limits, the
-paging and resolved-page notice, the thousands formatting. Page resolution
-comes from the index pages (<a href="datei/indexes.html"><code>indexes.md</code></a>). The reading page that holds the panel is
+paging and resolved-page notice, the thousands formatting. The finder
+resolves its pages itself. The reading page that holds the panel is
 described in <a href="datei/viewer.html"><code>viewer.md</code></a>.</p>
 <div style="break-before: page; page-break-before: always;"></div><style>
 .mdbook-alerts {

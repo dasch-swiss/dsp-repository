@@ -304,7 +304,7 @@ its first characters under the collation, uppercased (<code>A</code> for <code>Ã
 group, shown <code>#</code>, first. An unlabelled entity is in no group.</p>
 <h2 id="name-matching"><a class="header" href="#name-matching">Name matching</a></h2>
 <p>A label is tokenized and folded with the project's search profile, as
-the search folds a query (<code>ir::indexes::NameFolder</code>: token characters,
+the search folds a query (<code>ir::search_strings::TextFolder</code>: token characters,
 case folded, marks stripped, substitutions applied). A typed name is
 folded the same way; an entity matches when each of its tokens starts
 one of the label's tokens.</p>

@@ -160,7 +160,7 @@ A link routes to the presenter's existing reading routes:
 {base}/{shortcode}/{view}?at={durable id} the unit holding a node
 ```
 
-An entry into the current view carries `?hide=`, `?hide-slot=`, `?panel=`, `?toc-open=`, the
+An entry into the current view carries `?hide=`, `?hide-slot=`, `?pane=`, `?panel=`, `?toc-open=`, the
 finder's `find.*`; an entry into
 another view carries none of them: `toc-open` is kept within a view, as
 `hide` and `panel` are.
@@ -284,7 +284,7 @@ switched off has neither handle nor rail. On a narrow screen the handle
 is hidden and the rail shows above the text.
 
 An entry into the view being read carries the finder state beside `hide`,
-`hide-slot`, `panel`, `toc-open`, `toc-closed` and `toc-q`.
+`hide-slot`, `pane`, `panel`, `toc-open`, `toc-closed` and `toc-q`.
 
 A branch, and a leaf or line with children, is a group (`div.toc-group`)
 over every entry after it that is deeper than itself, rendered recursively
@@ -293,7 +293,7 @@ with Maud, which owns both escaping and tag balance. Its heading is a link
 closed, landing on the group; a leaf's or line's own link sits beside it.
 Only an open group renders its entries. The groups a reader opened ride in
 the reading address as `toc-open` (a comma list of group keys, each its
-entry's index in the TOC), carried like `hide`, `hide-slot` and `panel`,
+entry's index in the TOC), carried like `hide`, `hide-slot`, `pane` and `panel`,
 so Prev/Next and every panel link keep them.
 
 A line's parts render in order inside a `toc-line`.

@@ -264,3 +264,242 @@ Each category lists its first 20 entries, in file and document order,
 and counts them all (`ImageMapReport`, in the map's `LoadReport` and so in
 the Rebuild's report). A rule naming a source its map does not have is
 no entry: the map is refused when it is loaded.
+
+## Viewers
+
+A view's interactive viewers are view configuration, `view.image_viewers`
+(JSON at leaf): a list of viewers, each shown in DaTEI's chrome, never in
+the edition's grid or tables. A viewer is the **image pane**, beside the
+text (at most one per view), or a **modal viewer**, a dialog over the
+reading screen. DaTEI owns its viewers: a page that embeds DaTEI's screen
+gets no viewer contract of its own and no page-level event; every state a
+viewer shows is a URL.
+
+```toml
+[[views.config]]
+key = "view.image_viewers"
+value = '[{"name": "facsimile", "place": "pane", "label": "Facsimile", "roles": ["facsimile"]}, {"name": "zoom", "place": "modal", "label": "Zoom", "options": {"navigator": true}}]'
+
+[project.image_viewer]                # every viewer's options, under its own
+navigator = true
+```
+
+| Field | |
+|---|---|
+| `name` | the viewer's name, unique in the view and safe in a URL; triggers and the `viewer` query parameter address it |
+| `place` | `pane` or `modal` |
+| `label` | its accessible name, and the label of its control |
+| `roles` | the image roles it shows; absent: every role |
+| `initial` | `first` (default) opens on the first image; `none` opens empty, until a trigger or the route shows one |
+| `options` | behaviour options over `[project.image_viewer]` |
+
+The configuration refuses a duplicate or URL-unsafe name, a second pane,
+an empty label or role list, and options that are invalid alone or over
+the project's (`min_zoom_image_ratio` above `max_zoom_pixel_ratio`),
+naming the view and the viewer.
+
+At each reading position each viewer renders `shared-image-viewer`'s
+`<image-viewer>` over the images `images_in_range` gives for the unit's
+ranges, kept to the viewer's roles, in that order
+(`viewer::iiif_image_viewer::render_image_viewers_for_chunk`):
+
+- each image's source is its `{service}/info.json`, and its name (its
+  label, else `Image n`) and link (the permalink, else the full image) go
+  in `source-meta`, so the viewer names the image it shows as its links
+  and triggers do;
+- its options are `[project.image_viewer]` with the viewer's over them
+  (`ViewerOptions::merged`), rendered even when none is set, which opts
+  the viewer into the behaviour DaTEI asks of it
+  (shared/image-viewer/README.md, "What `options` opts into");
+- its id is `datei-iiif-image-viewer-{name}`, and
+  `datei-iiif-image-viewer-{name}-{n}` (`n` the unit's position) in the
+  preview fragment, as a host may place several units' fragments on one
+  screen;
+- its accessible label is the viewer's `label`.
+
+An image whose stored addresses are not all `https`, whatever wrote the
+read model, is given to no viewer, neither among the unit's images nor as
+the image a route selects; links and thumbnails leave it out alike
+(`BoundImage::is_https`).
+
+A unit no image overlaps gets an empty viewer, and so does every unit of
+an edition with no image map. Only a screen that shows a viewer loads the
+viewer's script, from `{base}/_static/image-viewer/`. Rendering makes no
+request: the reader's browser asks the IIIF host for each image.
+
+Without JavaScript a viewer is its light-DOM fallback,
+`datei-iiif-image-fallback`: a thumbnail of the image it opens on
+(`full/,240/0/default.jpg`, which IIIF Image API 2 and 3 both accept),
+linking to it, then a list of links (`datei-iiif-image-links`) to the
+further images, each named by its label, else `Image n`. With
+`initial = "none"` every image is a link. Labels and addresses
+are raw in the read model and escaped where they are written.
+
+### The image pane
+
+The reading screen puts the pane beside the text:
+`div.reading-body { (drawer) div.datei-reading-split { div.edition
+aside.datei-image-pane } }`, the aside named by the viewer's label and
+`data-ignore`. A view without a pane keeps `div.reading-body { (drawer)
+div.edition }`. Text and pane share the free width 1:1 above their
+minimum widths, the chrome tokens `text-min-width` (`30rem`) and
+`image-pane-min-width` (`20rem`); a page-width view's text stops at
+`page-measure` and the rest goes to the pane. When both minimums do not
+fit beside the drawer, the pane wraps below the text; the drawer never
+wraps. Beside the text the pane stays in view while the text scrolls,
+as high as the reading area (`100cqh`), and its viewer fills it; at
+800px and below, where the whole screen scrolls, it is `min(70vh,
+40rem)` high.
+
+The reader hides and shows the pane with a control in the unit
+navigation: a GET form to the unit that keeps the reading state, setting
+`pane=off` to hide it. `pane=off` is carried state, like `hide-slot`: the
+arrows, the TOC, the panel and every form keep it, on a view that has a
+pane. A hidden pane is not rendered.
+
+### Modal viewers
+
+Each modal viewer is DaTEI's popover dialog (`div.datei-popover
+.datei-image-modal[popover]`, named by its label), placed after the
+reading scroller, and opened by its button in the unit navigation
+(`popovertarget`, no script). A modal the route selects (below) renders
+open: it keeps `popover` and gets `datei-image-modal-open`, which the
+chrome shows as an overlay while it is not an open popover, with a close
+link to the unit's route without `image` and `viewer`; with JavaScript
+`data-init` opens it as a popover and drops the class. Closing the modal
+whose name the address's `viewer` holds replaces the address by the
+route without `image` and `viewer` (`history.replaceState`); the handler
+reads both from the modal's `data-viewer-name` and `data-close-href`.
+Opening a modal moves focus to its close control (`autofocus`), and
+focus left on the page's body or inside the modal when it closes
+returns to its button
+(`datei-image-modal-{name}-opener`). A modal's viewer is `lazy`: it
+starts once the modal is shown. The preview fragment renders the modals
+closed, each after its button.
+
+### The route of an image
+
+`image={route_key}&viewer={name}` on a reading route shows that image in
+that viewer: the viewer opens on it, at its place among the unit's
+images when it is one of them, else alone, and a modal renders open. The
+route key is `image.route_key` (16 lowercase hex digits, derived at
+resolve and kept by a rebuild). The image must be anchored in one of the
+view's TEI files in a role the viewer shows (`image_by_route_key`); an
+unknown key, an image out of the viewer's reach, an unknown viewer and a
+hidden pane all render the unit as without the parameters. `image` and
+`viewer` are read from the request alone and never carried, so the next
+unit opens on its own initial image.
+
+### Theme
+
+The viewer's colours are chrome tokens (`chrome_contract::TOKENS`), set
+by a project's theme like any other; `chrome.css` maps them onto the
+viewer's own hooks:
+
+| Token | Viewer hook | Default |
+|---|---|---|
+| `iiif-image-stage` | `--iv-stage`, the background behind the image | `#111111` |
+| `iiif-image-control` | `--iv-control`, the text of the viewer's toggles and panels | `#ffffff` |
+| `iiif-image-control-bg` | `--iv-control-bg`, their background | `rgba(20, 20, 22, 0.82)` |
+| `iiif-image-focus` | `--iv-focus`, the focus outline inside the viewer | `#ffffff` |
+
+The hooks assume a dark stage: a theme keeps the control text at 4.5:1
+on its background and the focus outline at 3:1 on the stage and the
+panels. The chrome gives the viewer its box (the pane's, or in a modal
+`min(56rem)` by `min(75vh, 48rem)`); an edition's CSS does not style it.
+
+## Thumbnails and links
+
+Any element can show the images governing it (`images_for_nodes`: the
+ranges that contain it, in any stream) as **thumbnails** or **links**,
+and each one can show its image in a viewer of the view. Two places
+paint them, with one spec:
+
+- a table cell or a band cell, through the value part `iiif_image`:
+
+  ```json
+  [{ "type": "iiif_image", "display": "thumbnail", "height": 96, "viewer": "facsimile" }]
+  ```
+
+- a text slot, through the element field `elements.{name}.iiif_image`
+  (JSON at leaf), for every element of that name:
+
+  ```toml
+  [[views.config]]
+  key = "elements.pb.iiif_image"
+  value = '{"display": "link", "text": "Facsimile", "roles": ["facsimile"], "viewer": "facsimile"}'
+  ```
+
+| Field | |
+|---|---|
+| `display` | `thumbnail` or `link` |
+| `roles` | the image roles painted; absent: every role |
+| `labels` | the image labels painted; absent: every image |
+| `height` | a thumbnail's height in pixels, 16 to 800; absent: 120 |
+| `text` | a link's visible text; absent: the image's name |
+| `viewer` | the viewer a click shows the image in; absent: plain links |
+| `class` | a class added to the group |
+
+Each image that passes the filters becomes one `<a href>`, in the order
+`images_for_nodes` gives, inside one `<span class="datei-iiif-image">`
+with nothing between them in the markup; the chrome sets them apart, and
+the group apart from the text around it, with a margin. The href is the
+image's permalink, else its full image, or for a trigger its route
+(below), so every thumbnail and link works without JavaScript; an image whose stored address is not `https` gets no
+thumbnail or link. A thumbnail is an `img` of the IIIF
+size `full/,{height}/0/default.jpg` (valid in Image API 2 and 3),
+`height` pixels square with `object-fit: contain`, loaded lazily and
+without a referrer, like the viewer fallback's thumbnail. The image's name (its label, else
+`Image n`, the anchor's number) is a thumbnail's `alt`, and a
+link's text when it has no `text`. A link whose `text` differs shows that
+text, followed by `, {name}` in a visually hidden
+`<span class="datei-iiif-image-label">`, so its accessible name starts
+with what it shows (WCAG 2.5.3, Label in Name). An
+element no image governs gets no group. Every value is escaped where it
+is written.
+
+In a text slot the group sits inside the element, right after its start
+tag, so it shows and hides with the element; an element reopened above a
+unit, or a milestone carried into it, is not at its own place and gets
+none. The group is left out inside an element that is itself a link (an
+entity or reference link), since a link cannot hold a link. Its text is
+not selectable (`user-select: none`), and the text of a unit is
+otherwise unchanged.
+
+### Triggers
+
+A thumbnail or link whose `viewer` names a viewer of the view that shows
+the image's role is a **trigger**: a link to the route of the image
+(above) on the unit on screen, `{the unit's reading route}?{reading
+state}&image={route_key}&viewer={name}`, with the reading state the
+arrows carry but `pane=off`, so a trigger followed while the pane is
+hidden shows it with the image. Without JavaScript it is that navigation.
+It also carries `shared-image-viewer`'s trigger protocol
+(shared/image-viewer/README.md, "Triggers"): `data-iv-target`, the
+viewer's id; `data-iv-source`, the image's `info.json`; `data-iv-label`,
+its name; `data-iv-href`, the image's own address. With JavaScript a
+primary click without modifier keys shows the image in that viewer in
+place, opens a closed modal, and replaces the address with the trigger's
+route (no history entry), so a reload or a bookmark shows the same
+image; back and forward stay at the unit level. A modified click opens
+the link.
+
+The painter does not know the unit's route, and prepared navigation
+stores painted rows, so it writes the mark `UNIT_ROUTE_MARK` where the
+route goes; `fill_unit_route` fills it at the end of the render from the
+surface's route (`EntityLinks::unit_route`). A surface with no reading
+route (the preview fragment, the reproduction dump) gets the image's own
+address in the `href`, and there a trigger targets an id the screen does
+not hold, so it stays a link to the image.
+
+The target is resolved from the view's configuration
+(`ir::image_viewer::trigger_context`), never from what a request shows,
+so painted rows replay and prepared navigation stays valid; its
+fingerprint covers each view's viewers. A viewer the view lacks, or one
+whose roles leave out the image's role, leaves the link plain. The
+configuration refuses a part or field that names a viewer the view does
+not have, naming the view and the viewer.
+
+Bound images reach a table painting as `DtNodeBindings.images`, read for
+every firing at once (`images_for_nodes`: one ordered range read per
+file) and only when a cell of the table or a band uses the part.

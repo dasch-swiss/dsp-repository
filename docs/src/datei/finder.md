@@ -111,7 +111,7 @@ the drawer's normal finder width.
 
 The finder state is part of the reading state (`ReadingState`,
 `areas/access/datei/web/src/presenter/reading_state.rs`), written beside the carried query
-(`hide`, `hide-slot`, `panel`, `toc-open`; `areas/access/datei/web/src/viewer/carried_query.rs`) by every
+(`hide`, `hide-slot`, `pane`, `panel`, `toc-open`; `areas/access/datei/web/src/viewer/carried_query.rs`) by every
 chrome link and form, so a click never drops the list as the reader left
 it:
 

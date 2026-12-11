@@ -48,6 +48,26 @@ _Avoid_: lookup, export.
 The part of its file an image's anchor gives its images to, derived from the Read model's nodes: for a milestone such as `<pb>`, up to just before the next element of its name in its stream (the content of a stream container such as `<note>`, or the file's main text); for any other anchor, its subtree. Independent of a view's units: a unit shows the images of the main-text ranges it overlaps, a node those of the ranges containing it. `docs/src/datei/images.md`.
 _Avoid_: page range, facsimile range.
 
+**Image pane**:
+The View's image viewer beside the text, in DaTEI's chrome, never in the edition's grid: at most one per View (`view.image_viewers`, `place = "pane"`), named and labelled there, showing the images whose governed ranges overlap the unit, kept to its image roles. It shares the width with the text, stays in view while the text scrolls, moves below the text when both do not fit, and the reader can hide it (`pane=off`, carried). `docs/src/datei/images.md`.
+_Avoid_: viewer slot, facsimile column, sidebar.
+
+**Modal viewer**:
+An image viewer of the View (`view.image_viewers`, `place = "modal"`) shown as a dialog over the reading screen, opened by its button in the unit navigation, by a Trigger, or by a Trigger route that names it, which renders it open. `docs/src/datei/images.md`.
+_Avoid_: popover viewer, lightbox.
+
+**Image link**:
+A thumbnail or text link to one image governing an element, painted by the value part `iiif_image` or the element field `elements.{name}.iiif_image`: a real link to the image's permalink, else its full image (a Trigger links its Trigger route), named by the image's label, or, for a link whose visible text differs, by that text followed by the label. `docs/src/datei/images.md`.
+_Avoid_: image button.
+
+**Trigger**:
+An Image link whose spec names a viewer of its View that shows the image's role: a link to its Trigger route, carrying `shared-image-viewer`'s trigger protocol, so that with JavaScript a primary click shows the image in that viewer in place. Its target is resolved from configuration (`TriggerContext`), never from a request; any other Image link stays plain. `docs/src/datei/images.md`.
+_Avoid_: opener.
+
+**Trigger route**:
+The reading route of the unit on screen with its reading state and `image={route key}&viewer={name}`: it renders that image in that viewer of the View (a Modal viewer open), and is what a Trigger links and, with JavaScript, puts in the address bar in place of the current one. `image` and `viewer` are never carried to another unit. `docs/src/datei/images.md`.
+_Avoid_: deep link, image URL.
+
 **Editorial page** (planned):
 A page of the edition's own prose, an introduction or an about page, declared through a Table of contents.
 _Avoid_: narrative (CPE's Markdown), landing page (ADR-0005's term; no persistent identifier resolves to DaTEI yet).
@@ -97,7 +117,7 @@ The trait in `datei-ports` the Rebuild reads one project through: `layout()` ser
 _Avoid_: port (the File source has no projects), file system.
 
 **Rebuild**:
-Building a project's Read model from empty, in six steps: load the Edition files (with the ODD and Project CSS) through the File source, apply the Configuration, compute derived state, load the Driving files and Tables of contents, build the search index and the fields, prepare navigation. Navigation's table painting is pure functions in `datei-core` over what `datei-store` reads, so the Rebuild names no rendering crate. Runs when a project is activated and is the only writer of the Read model, in `datei-store-build`, apart from the one write in `datei-store` that finishes a built model.
+Building a project's Read model from empty, in six steps: load the Edition files (with the ODD and Project CSS) through the File source, apply the Configuration, compute derived state, load the Driving files, Tables of contents and Image maps, build the search index and the fields, prepare navigation. The image resolve pass binds each Image map's images to the Edition files when the map loads; it runs again for a file when the file loads and for every map when derived state is computed, so a map is bound to the nodes as they are. Navigation's table painting is pure functions in `datei-core` over what `datei-store` reads, so the Rebuild names no rendering crate. Runs when a project is activated and is the only writer of the Read model, in `datei-store-build`, apart from the one write in `datei-store` that finishes a built model.
 _Avoid_: ingest (the OAIS functional entity inside the Archive Area), transformer, import, restore.
 
 **Read model**:

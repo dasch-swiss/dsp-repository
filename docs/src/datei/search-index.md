@@ -1195,7 +1195,7 @@ landing URL of a result. Search URLs are built and read only there.
 | `group` | a value of the listing's grouping; empty: the group of no value | the listing |
 | `page` | the target's page of entries: `1`, `2`, … | `1` |
 | `gpage` | the target's page of groups (with `group`: the page it is on) | `1` |
-| `hide`, `hide-slot`, `panel`, `toc-open`, `datei-{name}` | the scoped view's reading state, the unit route's own parameters (view-scoped search only) | none |
+| `hide`, `hide-slot`, `pane`, `panel`, `toc-open`, `datei-{name}` | the scoped view's reading state, the unit route's own parameters (view-scoped search only) | none |
 | `view` | a view slug; repeatable: the View filter | every view |
 | `closed` | a filter id; repeatable: that filter group shown closed | unset |
 | `open` | a filter id; repeatable: that filter group shown open | unset |
@@ -1209,7 +1209,7 @@ both is closed), `filters` (per dimension id its selected values) and `target`
 `TargetRequest::as_listing` turns into the query layer's `Target`.
 
 **Carried reading state.** A view-scoped search started from a unit
-carries that unit's reading state: `hide`, `hide-slot`, `panel`, `toc-open` and the
+carries that unit's reading state: `hide`, `hide-slot`, `pane`, `panel`, `toc-open` and the
 reader toggles (`datei-{name}`) the unit's form sends, which are its
 non-default ones, in the names and values `CarriedQuery` writes. The scoped search form holds them as hidden inputs, so
 the plain and the Datastar popover submit send them. `SearchRequest::carried`
@@ -1318,10 +1318,12 @@ is the results URL the reader came from) and the build and hit.
 
 **Reserved names.** The unit route reads `w`, `at` and `n` (unit address), `hi`,
 `elem`, `attr` and `attr-value` (highlighting) `hide` (hidden columns), `hide-slot` (hidden slots)
-`panel` (the panel beside the text), `toc-open` (its opened groups) and `focus` (the id of the element the
+`panel` (the panel beside the text), `toc-open` (its opened groups), `pane` (`off`: the image pane hidden),
+`image` and `viewer` (the image a viewer shows, never carried; [images.md](images.md), "The route of an
+image") and `focus` (the id of the element the
 page autofocuses), the `find.` namespace (the finder) and the `datei-`
 prefix (reader toggles). A view-scoped search reads and writes the
-unit's `hide`, `hide-slot`, `panel`, `toc-open` and `datei-{name}` names as its
+unit's `hide`, `hide-slot`, `pane`, `panel`, `toc-open` and `datei-{name}` names as its
 carried reading state. None of these is a search name or in the `f.`
 namespace. But `param(…)`
 conditions in the configuration read the whole query map and may name ANY
@@ -1687,7 +1689,7 @@ stale build, a busy server) it still links back.
   always normalized, case-insensitive and without typo tolerance, `fuzzy`'s default; the reader
   does not choose)
   and a hidden `scope`, plus the scoped view's reading state
-  (`hide`, `hide-slot`, `panel`, `toc-open`, the non-default `datei-{name}` toggles) as
+  (`hide`, `hide-slot`, `pane`, `panel`, `toc-open`, the non-default `datei-{name}` toggles) as
   hidden inputs, a plain GET to `{base}/{shortcode}/search`. Enter submits. Right of the input, a "?" button
   (`aria-label` "Search help", `popovertarget`) opens a native `popover` (`#scoped-search-help`, headed
   "Search this view") after the form; it names the view it searches (the reading page's heading)

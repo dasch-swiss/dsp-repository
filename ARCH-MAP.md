@@ -1134,7 +1134,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `.github/scripts/check-datastar-attributes.sh` (the attribute-name grammar, no raw actions)
 - **Depends on:** nothing; dev: maud
 - **Used by:** areas/access/dpe (`dpe-web`), areas/deposit/editor (`editor-web`),
-  areas/access/cpe (`cpe-components`), areas/access/datei (`datei-server`, `datei-web`)
+  areas/access/cpe (`cpe-components`), areas/access/datei (`datei-web`)
 - **Boundary rules:**
   - Depends on no service crate; holds no path into one (**structure** + **static-analysis**,
     as for `shared-metadata`).
@@ -1172,7 +1172,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Depends on:** maud, serde, serde_json
 - **Used by:** areas/access/cpe (`cpe-components`, `cpe-web`, `cpe-server`, which serves the files under
   `_static/image-viewer/`), areas/access/datei (`datei-server`, which serves the files under
-  `{base}/_static/image-viewer/`; `datei-web` is granted it)
+  `{base}/_static/image-viewer/`; `datei-store`, which reads a configured viewer's options as `ViewerOptions`;
+  `datei-web`, which renders a view's image pane and modal viewers)
 - **Boundary rules:**
   - Depends on no crate of this repository (**structure**: no first-party target grants it), and on no
     web framework or database crate (**static-analysis**: `check-capability-deps.sh`, the `image-viewer`
@@ -1189,7 +1190,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - Its markup with none of the optional builders set is what CPE renders, so a change to it is a change to
     CPE (**static-analysis**: the crate's render tests and CPE's snapshots).
 - **Durable state:** none.
-- **Fingerprint:** `e48839b8fbbc`
+- **Fingerprint:** `720b1315ca6c`
 
 ### dsp-cli
 
@@ -1594,7 +1595,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   the project's developers (**review**); the process reads it at activation and never writes it. Its
   configuration, narrative and curation are `media`'s (areas/access/media). `cpe-ports`, `cpe-core`,
   `cpe-components` and `cpe-store-build` hold none; `cpe-web`'s `Project` holds a project's store in memory, and `cpe-server` keeps the loaded projects until the next activation replaces them.
-- **Fingerprint:** `ee9405bd667a`
+- **Fingerprint:** `4e4a12da99ce`
 
 ### areas/access/datei
 
@@ -1620,7 +1621,12 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `CONTEXT.md`) Presenter, Rebuild, Read model, Rebuild marker, Configuration, Theme, Edition file, Driving
   file, Table of contents, Image map, Image table, Governed range; `ir::image_map`, `ir::image_table`
   (`datei-core`: the image map's format), `ir::image_resolve` (`datei-store-build`: binds the images and their governed ranges),
-  `ir::image_query` (`datei-store`: a unit's and a node's images)
+  `ir::image_query` (`BoundImage` in `datei-core`; the reads in `datei-store`: a unit's and a node's images,
+  `images_for_nodes` for a painting's nodes, `image_by_route_key` for a Trigger route), `ir::image_viewer`
+  (`datei-store`: a View's Image pane and Modal viewers, `view.image_viewers`), `viewer::iiif_image`
+  (`datei-core`: Image links and Triggers, `TriggerContext`), `ir::nav_prepared::UNIT_ROUTE_MARK` (where a
+  painted Trigger takes its Trigger route, filled per request), `viewer::iiif_image_viewer` and
+  `presenter::image_viewers` (`datei-web`: the viewers in the chrome)
 - **Public interface:** to `access-server` only, `datei-server`'s `DateiConfig`, `Datei` and `Base`: its router
   (nested at `Datei::base()`; every path under the base is DaTEI's, a project not ready answers 503 with
   `Retry-After`, an unknown one 404 `no-store`, a Hidden one `X-Robots-Tag` on every answer under its
@@ -1632,11 +1638,10 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Local-context kit:** `areas/access/datei/CONTEXT.md`,
   `docs/adr/0009-datei-joins-the-access-area-as-its-third-capability.md`, `areas/access/datei/ports/src/lib.rs`,
   `areas/access/datei/server/src/lib.rs`, `areas/access/datei/server/src/activation.rs`,
-  `areas/access/datei/server/src/serve.rs`, `areas/access/datei/store-build/src/rebuild.rs`,
-  `docs/src/datei/images.md`, `docs/adr/0012-build-time-inputs-come-through-two-channels-one-consumer-each.md`
+  `areas/access/datei/server/src/serve.rs`, `areas/access/datei/store-build/src/rebuild.rs`
 - **Depends on:** shared/names (`datei-ports`: the shortcode and file-name rules), shared/datastar
   (`datei-web`), shared/image-viewer (`datei-server`: it serves the viewer's files under `_static/image-viewer/`;
-  `datei-web` is granted it); areas/access/cpe for data only (`datei-server` embeds `//areas/access/cpe:datastar_js`, the one
+  `datei-store`: it reads a configured viewer's options as `ViewerOptions`; `datei-web`: it renders a view's image pane and modal viewers); areas/access/cpe for data only (`datei-server` embeds `//areas/access/cpe:datastar_js`, the one
   vendored Datastar script); never DPE's, `sync`'s or `media`'s crates, never Chischtli. Third-party: axum,
   tokio, maud, rusqlite and deadpool-sqlite, quick-xml, roxmltree, toml / toml_edit, lightningcss,
   parcel_selectors, cel, fst and levenshtein_automata, icu_collator, regex, sha2, serde / serde_json,
@@ -1668,6 +1673,16 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     written only by `ir::image_resolve`, never on `nodes` or `attributes`; DaTEI stores
     resolved IIIF addresses, serves no image and requests nothing over the network for one at build or render
     time (ADR-0012; **review**).
+  - `image_anchor.number`, which names an unlabelled image, is set only by `ir::image_resolve::number_anchors`,
+    after each resolve write and when `ir::image_map::clear` removes a map (**static-analysis**:
+    `datei-store-build`'s `image_resolve` numbering test). Whatever shows an image names it by
+    `BoundImage::name` and shows only those `BoundImage::is_https` keeps (**review**).
+  - A view's viewers (`view.image_viewers`) and the project's viewer options (`project_meta.image_viewer_json`)
+    are written only through `ir::image_viewer::validate_image_viewers` (the view-config set, the
+    configuration apply and `ir::image_viewer::set_project_options`) and the configuration apply's wipe
+    (**review**). Every writer validates the options as `shared-image-viewer`'s `ViewerOptions`, which
+    `datei-store` only reads (**review**). A viewer is never in the edition's grid or a table: the chrome
+    renders it (**review**).
   - DaTEI's router compresses nothing and sets no baseline headers: `access-server` does both (**review**;
     `access-server`'s tests pin the answers through the host).
   - The TOC panel (`web/src/viewer`, `serve/panel_filter.rs`) and the finder (`presenter/finder`,
@@ -1679,7 +1694,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   rebuilt from empty at every start (ADR-0008, ADR-0009); beside it the project's Rebuild marker
   `<SC>.rebuilding`, single writer `datei-server`'s activation, which survives a restart only when a build was
   interrupted and is cleared by an operator deleting it. Nothing committed.
-- **Fingerprint:** `c79da1cee994`
+- **Fingerprint:** `64617e0d2da4`
 
 ### areas/access/sync
 
@@ -1867,7 +1882,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   the curation file is the only curation of Incunabula; it reaches the incubator when it re-vendors
   (**review**). `media-store` reads it on every call and holds nothing in between; an edit to the curation
   file changes the committed-data tests of `cpe-store-build` in the same commit (**review**).
-- **Fingerprint:** `a49215a18d7c`
+- **Fingerprint:** `9c1ef22fcae2`
 
 ## Conventions
 

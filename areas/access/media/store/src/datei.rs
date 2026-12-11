@@ -183,15 +183,17 @@ struct RawManifest {
 #[derive(Deserialize)]
 struct RawEntry {
     key: String,
-    iri: String,
+    iri: Option<String>,
     stored: Option<String>,
     iiif: Option<String>,
 }
 
 impl Manifest {
     /// The manifest `bytes` hold: `{"format":"file-manifest","version":1,"files":[…]}`, each entry
-    /// `{"key","iri"}` with exactly one of `"stored"` and `"iiif"`. Two keys may share a Stored
-    /// name only when they name the same IRI: the bridge downloads such a resource once.
+    /// `{"key"}` with exactly one of `"stored"` and `"iiif"`, and with `"iri"` unless it is a
+    /// shipped input, which is `"stored"`. Two keys may share a Stored name only when both name the
+    /// same IRI: the bridge downloads such a resource once. An entry without IRI shares its Stored
+    /// name with none.
     fn parse(bytes: &[u8]) -> Result<Self, ManifestError> {
         let head: Head = serde_json::from_slice(bytes).map_err(|_| ManifestError::Unparseable)?;
         if head.format.as_deref() != Some("file-manifest") || head.version != Some(1) {
@@ -201,7 +203,7 @@ impl Manifest {
         let mut entries = BTreeMap::new();
         // Compared in ASCII lower case, as the bridge does: a case-insensitive file system maps
         // two spellings onto one file.
-        let mut stored_by: BTreeMap<String, &str> = BTreeMap::new();
+        let mut stored_by: BTreeMap<String, Option<&str>> = BTreeMap::new();
         for entry in &raw.files {
             let key = LogicalPath::new(&entry.key).map_err(|_| ManifestError::Key(entry.key.clone()))?;
             let target = match (&entry.stored, &entry.iiif) {
@@ -210,13 +212,16 @@ impl Manifest {
                     if !is_file_name(name) || reserved {
                         return Err(ManifestError::StoredName(entry.key.clone()));
                     }
-                    match stored_by.insert(name.to_ascii_lowercase(), &entry.iri) {
-                        Some(iri) if iri != entry.iri => return Err(ManifestError::DuplicateStored(entry.key.clone())),
+                    let iri = entry.iri.as_deref();
+                    match stored_by.insert(name.to_ascii_lowercase(), iri) {
+                        Some(other) if other.is_none() || other != iri => {
+                            return Err(ManifestError::DuplicateStored(entry.key.clone()))
+                        }
                         _ => {}
                     }
                     Target::Stored(name.clone())
                 }
-                (None, Some(_)) => Target::Iiif,
+                (None, Some(_)) if entry.iri.is_some() => Target::Iiif,
                 _ => return Err(ManifestError::Target(entry.key.clone())),
             };
             if entries.insert(key, target).is_some() {
@@ -249,14 +254,20 @@ impl fmt::Display for ManifestError {
             Self::Unparseable => write!(f, "{MANIFEST} is not a JSON object of the manifest's shape"),
             Self::Format => write!(f, "{MANIFEST} is not of the format `file-manifest`, version 1"),
             Self::Key(key) => write!(f, "{MANIFEST}: the key {key:?} is no logical path"),
-            Self::Target(key) => write!(f, "{MANIFEST}: the key {key:?} needs exactly one of `stored` and `iiif`"),
+            Self::Target(key) => write!(
+                f,
+                "{MANIFEST}: the key {key:?} needs exactly one of `stored` and `iiif`, and an `iri` beside `iiif`"
+            ),
             Self::StoredName(key) => write!(
                 f,
                 "{MANIFEST}: the stored name of the key {key:?} is not a name a generation's file may have"
             ),
             Self::DuplicateKey(key) => write!(f, "{MANIFEST}: the key {key:?} is given twice"),
             Self::DuplicateStored(key) => {
-                write!(f, "{MANIFEST}: the key {key:?} takes a stored name another resource's key has")
+                write!(
+                    f,
+                    "{MANIFEST}: the key {key:?} takes a stored name a key of another resource or input has"
+                )
             }
             Self::Iiif(key) => write!(f, "{MANIFEST}: the key {key:?} is an image (IIIF), not a file"),
         }

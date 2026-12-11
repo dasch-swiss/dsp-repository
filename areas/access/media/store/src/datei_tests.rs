@@ -165,6 +165,18 @@ fn test_two_keys_of_one_resource_share_its_stored_name() {
 }
 
 #[test]
+fn test_an_entry_without_an_iri_serves_the_shipped_file_by_its_key() {
+    let manifest_bytes = manifest(&json!([
+        {"key": "a.xml", "iri": "http://rdfh.ch/1", "stored": "Ab1.xml"},
+        {"key": "config/images.toml", "stored": "keller-images.toml"},
+    ]));
+    let (_root, files) = project_with(&manifest_bytes, &[("Ab1.xml", "one"), ("keller-images.toml", "[images]")]);
+    let source = files.project(&sc("0801")).expect("a source");
+
+    assert_eq!(source.file(&path("config/images.toml")).expect("served"), b"[images]");
+}
+
+#[test]
 fn test_a_layout_entry_the_manifest_does_not_hold_is_not_found_naming_it() {
     let manifest_bytes = manifest(&json!([{"key": "a.xml", "iri": "http://rdfh.ch/1", "stored": "Ab1.xml"}]));
     let (_root, files) = project_with(&manifest_bytes, &[("Ab1.xml", "one"), ("b.xml", "not mapped")]);
@@ -212,6 +224,34 @@ fn test_manifests_the_adapter_refuses_each_refuse_the_project_naming_the_key() {
             ManifestError::DuplicateStored("b.xml".into()),
         ),
         (
+            json!([
+                {"key": "a.xml", "iri": "http://rdfh.ch/1", "stored": "Ab1.xml"},
+                {"key": "b.xml", "stored": "Ab1.xml"},
+            ]),
+            ManifestError::DuplicateStored("b.xml".into()),
+        ),
+        (
+            json!([
+                {"key": "a.toml", "stored": "images.toml"},
+                {"key": "b.toml", "iri": "http://rdfh.ch/1", "stored": "images.toml"},
+            ]),
+            ManifestError::DuplicateStored("b.toml".into()),
+        ),
+        (
+            json!([
+                {"key": "a.toml", "stored": "images.toml"},
+                {"key": "b.toml", "stored": "images.toml"},
+            ]),
+            ManifestError::DuplicateStored("b.toml".into()),
+        ),
+        (
+            json!([
+                {"key": "a.toml", "stored": "Images.toml"},
+                {"key": "b.toml", "iri": "http://rdfh.ch/1", "stored": "images.TOML"},
+            ]),
+            ManifestError::DuplicateStored("b.toml".into()),
+        ),
+        (
             json!([{"key": "a.xml", "iri": "http://rdfh.ch/1", "stored": "file-manifest.json"}]),
             ManifestError::StoredName("a.xml".into()),
         ),
@@ -222,6 +262,11 @@ fn test_manifests_the_adapter_refuses_each_refuse_the_project_naming_the_key() {
         (
             json!([{"key": "a.xml", "iri": "http://rdfh.ch/1", "stored": "Ab1.xml", "iiif": "https://iiif.example/x"}]),
             ManifestError::Target("a.xml".into()),
+        ),
+        (json!([{"key": "a.xml"}]), ManifestError::Target("a.xml".into())),
+        (
+            json!([{"key": "p1.jpg", "iiif": "https://iiif.example/0801/p1.jp2"}]),
+            ManifestError::Target("p1.jpg".into()),
         ),
     ];
     for (files_json, expected) in cases {
@@ -248,7 +293,7 @@ fn test_a_manifest_of_another_format_or_version_or_unparseable_or_missing_refuse
         (br#"{"format":"file-manifest","version":2,"files":[]}"#, ManifestError::Format),
         (br#"{"format":"file-manifest","version":1,"files":"#, ManifestError::Unparseable),
         (
-            br#"{"format":"file-manifest","version":1,"files":[{"key":"a.xml"}]}"#,
+            br#"{"format":"file-manifest","version":1,"files":[{"iri":"http://rdfh.ch/1","stored":"Ab1.xml"}]}"#,
             ManifestError::Unparseable,
         ),
     ];

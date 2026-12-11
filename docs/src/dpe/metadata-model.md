@@ -267,7 +267,8 @@ cardinality between the archival and in-progress stages.
 >   startup scan of the assets directory (`dpe-core`'s `cover_image_cache`), so a
 >   project without one renders a placeholder and no `<img>` is emitted at all.
 >   The lookup is case-sensitive, matching how `ServeDir` resolves the URL in the
->   container.
+>   container. The one exception to the convention: BEOL's sub-projects
+>   (`0801a` to `0801e`) fall back to `0801.webp` when they have no file of their own.
 
 ### Collection
 

@@ -55,6 +55,8 @@ Project descriptive metadata lives as JSON under `areas/access/dpe/server/data/`
 
 Drop `<shortcode>.webp` into `areas/access/dpe/public/assets/images/`. The filename **is** the lookup key: `dpe-core`'s `cover_image_cache` scans the directory at startup and matches stems case-sensitively, because `ServeDir` resolves the URL against a case-sensitive filesystem in the container. So `081b.webp` does not serve shortcode `081B`, and a stray leading space makes the file invisible to the URL while it still looks present in a directory listing (that was DEV-7128's ` 0118.webp`). A cover is optional: a project without one renders a placeholder, and no `<img>` is emitted.
 
+BEOL's five sub-projects (`0801a` to `0801e`) share `0801.webp`: `SHARED_COVERS` in `cover_image_cache` maps them to it when they have no file of their own.
+
 The scan runs once per process, so a file added while the server is running is not picked up until restart.
 
 ### Adding a New Component

@@ -2301,16 +2301,40 @@ if (!customElements.get("image-viewer")) {
 // modifier keys on an `a[data-iv-target]`, found through `composedPath()` so that
 // a link in a shadow root counts, shows the link's `data-iv-source` in the viewer
 // whose id is `data-iv-target`. Any other click, and one whose target is not a
-// viewer, stays the link's. Enter on a link fires `click` too.
+// viewer or whose source is no http(s) URL (`httpUrl`), stays the link's. Enter
+// on a link fires `click` too. With `options` the viewer's closed popover opens,
+// and a link with `data-iv-href` (the image's own address; its `href` is then a
+// route showing the image) puts its `href` in the address bar without a history
+// entry.
 function onTriggerClick(event) {
   if (event.defaultPrevented || event.button !== 0) return;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   const link = event.composedPath().find((n) => n instanceof Element && n.matches("a[data-iv-target]"));
-  const source = link?.dataset.ivSource;
+  const source = link && httpUrl(link.dataset.ivSource ?? "") ? link.dataset.ivSource : null;
   const viewer = link && document.getElementById(link.dataset.ivTarget);
   if (!source || viewer?.localName !== "image-viewer" || typeof viewer._showSource !== "function") return;
   event.preventDefault();
-  viewer._showSource(source, link.dataset.ivLabel, link.href);
+  viewer._showSource(source, link.dataset.ivLabel, link.dataset.ivHref || link.href);
+  if (!viewer._optedIn()) return;
+  const popover = viewer.closest("[popover]");
+  if (popover && !popover.matches(":popover-open")) openFrom(popover, link);
+  if (link.dataset.ivHref) history.replaceState(history.state, "", link.href);
+}
+
+// Opens `popover` from `opener`, to which focus returns when it closes: the
+// browser's own return where it takes `source`, else this one, when focus was
+// left inside the popover or dropped to the body.
+function openFrom(popover, opener) {
+  const restore = (event) => {
+    if (event.newState !== "closed") return;
+    popover.removeEventListener("toggle", restore);
+    const active = document.activeElement;
+    if (opener.isConnected && (!active || active === document.body || popover.contains(active))) {
+      opener.focus();
+    }
+  };
+  popover.addEventListener("toggle", restore);
+  popover.showPopover({ source: opener });
 }
 
 // One listener per document, however many copies of this module a page loads.

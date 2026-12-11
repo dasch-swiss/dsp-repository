@@ -2,8 +2,7 @@
 //! beside the text, the modal viewers after the reading body, and their
 //! controls in the unit navigation (a button per modal, the pane's
 //! show/hide form). Every state is a URL: a route that selects a modal
-//! renders it open, as an overlay a reader without JavaScript closes by
-//! its link (ADR-0004).
+//! renders it in the first response, and opens it on load (ADR-0004).
 
 use maud::{html, Markup, PreEscaped};
 
@@ -15,13 +14,9 @@ use crate::viewer::iiif_image_viewer::{ShownViewer, UnitViewers};
 
 /// The class of a modal viewer's popover.
 pub const IMAGE_MODAL_CLASS: &str = "datei-image-modal";
-/// The class of a modal the route selects: the chrome shows it as an
-/// overlay while it is not an open popover, so it shows without JavaScript.
-pub const IMAGE_MODAL_OPEN_CLASS: &str = "datei-image-modal-open";
 
-/// With JavaScript, a modal the route selects opens as a popover, its
-/// overlay class dropped.
-const OPEN_ON_LOAD: &str = "el.classList.remove('datei-image-modal-open'); el.showPopover()";
+/// A modal the route selects opens on load.
+const OPEN_ON_LOAD: &str = "el.showPopover()";
 
 /// On a reading route, closing the modal whose viewer the address names
 /// (`data-viewer-name`) replaces the address by the route without `image`
@@ -47,8 +42,8 @@ pub fn image_pane(pane: &ShownViewer) -> Markup {
 }
 
 /// The modal viewers of the unit on screen. `close` is the unit's reading
-/// route without `image` and `viewer`, where an open modal's close link
-/// goes; closing the modal the address names replaces the address by it.
+/// route without `image` and `viewer`; closing the modal the address names
+/// replaces the address by it.
 pub fn image_modals(viewers: &UnitViewers, close: &str) -> Markup {
     html! {
         @for modal in &viewers.modals {
@@ -73,44 +68,33 @@ pub fn preview_viewers(viewers: &UnitViewers, unit: usize) -> Markup {
 }
 
 /// The modal `modal` as the popover `id`. On a reading route (`close`, the
-/// route without `image` and `viewer`) a selected modal renders open, and
+/// route without `image` and `viewer`) a selected modal opens on load, and
 /// closing the modal the address names replaces the address by `close`.
 fn image_modal(modal: &ShownViewer, id: String, close: Option<&str>) -> Markup {
-    let open = close.filter(|_| modal.selected);
+    let open = close.is_some() && modal.selected;
     let label_id = format!("{id}-label");
-    let class = if open.is_some() {
-        format!("{POPOVER_CLASS} {IMAGE_MODAL_CLASS} {IMAGE_MODAL_OPEN_CLASS}")
-    } else {
-        format!("{POPOVER_CLASS} {IMAGE_MODAL_CLASS}")
-    };
     html! {
         div popover
             id=(id)
-            class=(class)
+            class={ (POPOVER_CLASS) " " (IMAGE_MODAL_CLASS) }
             role="dialog"
             aria-labelledby=(label_id)
-            data-init=[open.map(|_| OPEN_ON_LOAD)]
+            data-init=[open.then_some(OPEN_ON_LOAD)]
             data-on:toggle=[close.map(|_| ON_TOGGLE)]
             data-viewer-name=[close.map(|_| modal.name.as_str())]
             data-close-href=[close]
         {
             div class=(POPOVER_HEAD_CLASS) {
                 span class=(POPOVER_LABEL_CLASS) id=(label_id) { (modal.label) }
-                @if let Some(close) = open {
-                    a class=(POPOVER_CLOSE_CLASS) href=(close) aria-label="Close" autofocus {
-                        span aria-hidden="true" { "×" }
-                    }
-                } @else {
-                    button
-                        class=(POPOVER_CLOSE_CLASS)
-                        type="button"
-                        popovertarget=(id)
-                        popovertargetaction="hide"
-                        aria-label="Close"
-                        autofocus
-                    {
-                        span aria-hidden="true" { "×" }
-                    }
+                button
+                    class=(POPOVER_CLOSE_CLASS)
+                    type="button"
+                    popovertarget=(id)
+                    popovertargetaction="hide"
+                    aria-label="Close"
+                    autofocus
+                {
+                    span aria-hidden="true" { "×" }
                 }
             }
             div class=(POPOVER_BODY_CLASS) data-ignore { (PreEscaped(&modal.html)) }

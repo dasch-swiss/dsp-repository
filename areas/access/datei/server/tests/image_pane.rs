@@ -145,7 +145,7 @@ async fn test_unknown_or_out_of_reach_image_renders_as_without_the_route() {
 }
 
 #[tokio::test]
-async fn test_modal_opens_from_its_button_and_a_route_renders_it_open() {
+async fn test_modal_opens_from_its_button_and_a_route_opens_it_on_load() {
     let screen = Screen::new(&configured(PANE_AND_MODAL, "zoom"));
     let key = screen.key("a-1");
     let dir_doc = configured(PANE_AND_MODAL, "zoom");
@@ -162,20 +162,20 @@ async fn test_modal_opens_from_its_button_and_a_route_renders_it_open() {
     );
 
     let open = screen.get(&format!("/datei/0001/main/chunk/0?image={key}&viewer=zoom")).await;
-    let modal = select(&open, "#datei-image-modal-zoom")[0].value();
-    assert_eq!(
-        modal.attr("class"),
-        Some("datei-popover datei-image-modal datei-image-modal-open")
-    );
-    assert!(modal.attr("data-init").unwrap().contains("showPopover()"));
+    let modal = select(&open, "main.reading > div[popover]#datei-image-modal-zoom")[0].value();
+    assert_eq!(modal.attr("class"), Some("datei-popover datei-image-modal"));
+    assert_eq!(modal.attr("data-init"), Some("el.showPopover()"));
     assert_eq!(modal.attr("data-close-href"), Some("/datei/0001/main/chunk/0"));
     assert_eq!(modal.attr("data-viewer-name"), Some("zoom"));
     assert_eq!(
         select(&open, "#datei-image-modal-zoom-opener[popovertarget='datei-image-modal-zoom']").len(),
         1
     );
-    let close = select(&open, "#datei-image-modal-zoom a.datei-popover-close")[0].value();
-    assert_eq!(close.attr("href"), Some("/datei/0001/main/chunk/0"));
+    let close = select(&open, "#datei-image-modal-zoom button.datei-popover-close")[0].value();
+    assert_eq!(
+        (close.attr("popovertarget"), close.attr("popovertargetaction")),
+        (Some("datei-image-modal-zoom"), Some("hide"))
+    );
     assert_eq!(close.attr("aria-label"), Some("Close"));
     assert_eq!(shown(select(&open, "#datei-image-modal-zoom image-viewer")[0]), ["a-1"]);
 }

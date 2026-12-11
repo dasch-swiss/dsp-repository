@@ -116,7 +116,7 @@ CPE's image viewer is `shared-image-viewer`, in `shared/image-viewer/` outside t
 uses it too (ADR-0007): the `<image-viewer>` web component, an IIIF deep-zoom viewer on a vendored
 OpenSeadragon, with the `Viewer` Maud builder that renders the element and `asset()`, which serves the
 element's files to a host. `cpe-components` and `cpe-web` render it and `cpe-server` serves its files. It
-depends on `maud` alone and on no crate of CPE or DaTEI.
+depends on `maud`, `serde` and `serde_json` and on no crate of CPE or DaTEI.
 
 It derives from `dsp-incubator shared/dasch-image-viewer`, reduced to the one engine CPE uses (ADR-0007).
 The full viewer, with its other engines, stays in the incubator; which engine is final is open. A viewer fix

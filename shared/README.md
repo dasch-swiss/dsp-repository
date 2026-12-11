@@ -66,7 +66,7 @@ The `<image-viewer>` web component, an IIIF deep-zoom viewer on a vendored OpenS
 
 Each host serves the files itself under its own prefix, with `nosniff`: `cpe-server` under `_static/image-viewer/` at its base and under each project, `datei-server` under `{base}/_static/image-viewer/`. The crate serves no route and knows neither host's URLs.
 
-Two consumers: CPE (`cpe-components`, `cpe-web`, `cpe-server`) and DaTEI (`datei-server`, with `datei-web` granted). It keeps the third-party bans of the `image-viewer` role, no web framework and no database crate, which `check-capability-deps.sh` applies to `shared/image-viewer` by name (ADR-0007). Its README is the element's contract: attributes, events, the JS control surface, the overlay layer and the OpenSeadragon update procedure.
+Two consumers: CPE (`cpe-components`, `cpe-web`, `cpe-server`) and DaTEI (`datei-server`; `datei-store`, which reads a configured viewer's options as `ViewerOptions`; `datei-web`, which renders it). It keeps the third-party bans of the `image-viewer` role, no web framework and no database crate, which `check-capability-deps.sh` applies to `shared/image-viewer` by name (ADR-0007). Its README is the element's contract: attributes, events, the JS control surface, the overlay layer and the OpenSeadragon update procedure.
 
 Dependencies: `maud`, `serde`, `serde_json`.
 

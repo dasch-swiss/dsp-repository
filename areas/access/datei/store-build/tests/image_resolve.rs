@@ -798,3 +798,94 @@ fn test_reloading_a_file_keeps_an_image_another_file_binds() {
         .expect("rows");
     assert_eq!(keys, ["102", "103", "111", "201", "202", "203", "9", "900"]);
 }
+
+/// Every image's `(source, key, value)` and route key, in that order.
+fn route_keys(db: &IrDb) -> Vec<(String, String, String, String)> {
+    db.conn()
+        .prepare("SELECT source, key, value, route_key FROM image ORDER BY source, key, value")
+        .expect("prepare")
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("rows")
+}
+
+/// The two editions and both sources in one map, the files ingested in
+/// `order`.
+fn two_editions(order: [(&str, &str); 2]) -> IrDb {
+    let mut db = IrDb::open_in_memory().expect("open");
+    for (name, xml) in order {
+        ingest(&mut db, name, xml);
+    }
+    load_map(
+        &mut db,
+        &format!(
+            "{EMANUS}\n{}",
+            PARZIVAL_MAP.replace("[[rule]]\nname = \"pages\"", "[[rule]]\nname = \"g-pages\"")
+        ),
+        &[("pages.csv", PARZIVAL_TABLE)],
+    );
+    db
+}
+
+#[test]
+fn test_route_key_is_16_hex_digits_of_the_images_address() {
+    let db = two_editions([("g.xml", PARZIVAL), ("k.xml", KELLER)]);
+    let keys = route_keys(&db);
+    assert_eq!(keys.len(), 8, "{keys:?}");
+    for (source, key, value, route_key) in &keys {
+        assert_eq!(route_key, &image_resolve::route_key("images", source, key, value, 0));
+        assert!(
+            route_key.len() == 16 && route_key.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
+            "{route_key}"
+        );
+    }
+    // A key with two table rows has two images, and two route keys.
+    let g001r: Vec<_> = keys.iter().filter(|(_, key, ..)| key == "g001r").collect();
+    assert_eq!(g001r.len(), 2);
+    assert_ne!(g001r[0].3, g001r[1].3);
+}
+
+#[test]
+fn test_a_rebuild_keeps_every_route_key() {
+    let mut db = two_editions([("g.xml", PARZIVAL), ("k.xml", KELLER)]);
+    let first = route_keys(&db);
+    // Ingested the other way round, the images take other ids.
+    let other = two_editions([("k.xml", KELLER), ("g.xml", PARZIVAL)]);
+    assert_eq!(route_keys(&other), first);
+    db.with_lifecycle_tx(|tx| image_resolve::resolve_all(tx.conn()))
+        .expect("resolve");
+    assert_eq!(route_keys(&db), first);
+}
+
+#[test]
+fn test_a_route_key_another_image_holds_goes_to_the_next_attempt() {
+    let mut db = IrDb::open_in_memory().expect("open");
+    ingest(&mut db, "k.xml", KELLER);
+    let taken = image_resolve::route_key("images", "emanus", "101", "", 0);
+    db.conn()
+        .execute_batch(&format!(
+            "INSERT INTO image_map (id, name, original_path, content_hash) VALUES (99, 'other', 'o.toml', 'h'); \
+             INSERT INTO image (id, map_id, source, key, value, service_url, full_url, route_key) \
+                 VALUES (999, 99, 's', 'k', '', 'https://iiif.invalid/k', 'https://iiif.invalid/k/full/max/0/default.jpg', '{taken}');"
+        ))
+        .expect("an image holding the key");
+    load_map(&mut db, EMANUS, &[]);
+    let keys = route_keys(&db);
+    let page = keys
+        .iter()
+        .find(|(source, key, ..)| source == "emanus" && key == "101")
+        .expect("the image");
+    assert_eq!(page.3, image_resolve::route_key("images", "emanus", "101", "", 1));
+    assert_ne!(page.3, taken);
+}
+
+/// Route keys are addresses in shared reading routes: the digest is fixed.
+#[test]
+fn test_route_key_digest_is_pinned() {
+    assert_eq!(image_resolve::route_key("images", "emanus", "101", "", 0), "e13f8ff6d488d317");
+    assert_eq!(image_resolve::route_key("images", "emanus", "101", "", 1), "3bad2a681fd8ad43");
+    // Length prefixes keep the parts apart.
+    assert_eq!(image_resolve::route_key("ab", "c", "", "", 0), "469ac483b5c81af8");
+    assert_eq!(image_resolve::route_key("a", "bc", "", "", 0), "f32f9d6e454bdf86");
+}

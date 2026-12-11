@@ -1059,7 +1059,10 @@ const SCHEMA_DDL: &str = r##"
     --
     -- One image per distinct address of a map's source: `value` is the
     -- table row's value, '' for a source without a table, so a key with
-    -- several rows has several images. `label` is the row's.
+    -- several rows has several images. `label` is the row's. `route_key`
+    -- is the image's address in a reading route, unique in the project:
+    -- derived from (map name, source, key, value), so a rebuild keeps it
+    -- (`ir::image_resolve::route_key`).
     CREATE TABLE IF NOT EXISTS image (
         id          INTEGER PRIMARY KEY,
         map_id      INTEGER NOT NULL REFERENCES image_map(id) ON DELETE CASCADE,
@@ -1070,6 +1073,7 @@ const SCHEMA_DDL: &str = r##"
         full_url    TEXT    NOT NULL,
         permalink   TEXT,
         label       TEXT,
+        route_key   TEXT    NOT NULL UNIQUE,
         UNIQUE (map_id, source, key, value)
     ) STRICT;
 

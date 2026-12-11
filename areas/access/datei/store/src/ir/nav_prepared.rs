@@ -170,7 +170,8 @@ pub fn inputs(conn: &Connection) -> Result<BTreeMap<String, String>, IrError> {
          JOIN image_map m ON m.id = s.map_id ORDER BY m.name, s.source_idx",
         // By content, not by `image.id`, which a resolve may renumber.
         "SELECT a.node_id, m.name, i.source, i.key, i.value, a.role, i.service_url, i.full_url, i.permalink, \
-                i.label, a.source_file_id, a.stream_root, a.ordinal, a.governs_from, a.governs_to, a.label \
+                i.label, a.source_file_id, a.stream_root, a.ordinal, a.governs_from, a.governs_to, a.label, \
+                i.route_key \
          FROM image_anchor a JOIN image i ON i.id = a.image_id JOIN image_map m ON m.id = i.map_id \
          ORDER BY a.node_id, m.name, i.source, i.key, i.value, a.role",
     ] {

@@ -12,6 +12,7 @@
 use std::collections::{HashMap, HashSet};
 
 use rusqlite::{params, Connection, OptionalExtension};
+use sha2::{Digest, Sha256};
 
 use super::db::clear_built_indexes;
 use super::error::IrError;
@@ -321,9 +322,37 @@ pub(crate) fn number_anchors(conn: &Connection, sf: SourceFileId) -> Result<(), 
     Ok(())
 }
 
+/// How many [`route_key`] attempts an image gets; 64-bit keys make a second
+/// one unlikely, so running out means the attempts do not vary.
+const MAX_ROUTE_KEY_ATTEMPTS: u32 = 16;
+
+/// The route key of an image, the address a reading route names it by: 16
+/// hex digits of the SHA-256 of its map's name, its source's name, its key
+/// and its value, each length-prefixed, then `attempt` when it is above 0.
+/// It depends on nothing a rebuild changes, so it lasts while the map and
+/// the edition keep the image. [`write`] takes the first attempt no other
+/// image holds, so after a collision the key depends on which image
+/// claimed it first: the stored `image.route_key` is the address, never a
+/// key derived again.
+pub fn route_key(map: &str, source: &str, key: &str, value: &str, attempt: u32) -> String {
+    let mut hash = Sha256::new();
+    for part in [map, source, key, value] {
+        hash.update((part.len() as u64).to_be_bytes());
+        hash.update(part.as_bytes());
+    }
+    if attempt > 0 {
+        hash.update(attempt.to_be_bytes());
+    }
+    let digest = hash.finalize();
+    let mut first = [0; 8];
+    first.copy_from_slice(&digest[..8]);
+    format!("{:016x}", u64::from_be_bytes(first))
+}
+
 /// Writes `bindings` (sorted) as anchors of the map, and the images they
-/// bind that it lacks, each with the next free id. Ids are stable only
-/// until the map or a file is resolved again; they are no address.
+/// bind that it lacks, each with the next free id and its [`route_key`].
+/// Ids are stable only until the map or a file is resolved again; they are
+/// no address.
 fn write(
     conn: &Connection,
     map_id: i64,
@@ -332,11 +361,13 @@ fn write(
     bindings: &[Binding],
 ) -> Result<(), IrError> {
     let mut next: i64 = conn.query_row("SELECT COALESCE(MAX(id), 0) + 1 FROM image", [], |r| r.get(0))?;
+    let map_name: String = conn.query_row("SELECT name FROM image_map WHERE id = ?1", params![map_id], |r| r.get(0))?;
+    let mut route_key_holders = conn.prepare_cached("SELECT COUNT(*) FROM image WHERE route_key = ?1")?;
     let mut find_image =
         conn.prepare_cached("SELECT id FROM image WHERE map_id = ?1 AND source = ?2 AND key = ?3 AND value = ?4")?;
     let mut insert_image = conn.prepare_cached(
-        "INSERT INTO image (id, map_id, source, key, value, service_url, full_url, permalink, label) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        "INSERT INTO image (id, map_id, source, key, value, service_url, full_url, permalink, label, route_key) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
     )?;
     let mut insert_anchor = conn.prepare_cached(
         "INSERT OR IGNORE INTO image_anchor \
@@ -357,6 +388,15 @@ fn write(
             Some(id) => id,
             None => {
                 let (service, full, permalink) = addresses(source, &b.key, value);
+                let mut free = None;
+                for attempt in 0..MAX_ROUTE_KEY_ATTEMPTS {
+                    let candidate = route_key(&map_name, &source.name, &b.key, stored_value, attempt);
+                    if route_key_holders.query_row(params![candidate], |r| r.get::<_, i64>(0))? == 0 {
+                        free = Some(candidate);
+                        break;
+                    }
+                }
+                let route_key = free.ok_or(IrError::Invariant("an image's route key attempts are all taken"))?;
                 insert_image.execute(params![
                     next,
                     map_id,
@@ -367,6 +407,7 @@ fn write(
                     full,
                     permalink,
                     b.row.as_ref().and_then(|r| r.label.as_deref()),
+                    route_key,
                 ])?;
                 next += 1;
                 next - 1

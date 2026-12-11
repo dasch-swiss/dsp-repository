@@ -164,8 +164,8 @@ fn image_anchors_cascade_on_the_connection_ir_db_opens() {
          INSERT INTO nodes (id, source_file_id, ordinal, doc_order, subtree_end, kind, element_name) \
              VALUES (1, 1, 0, 0, 0, 'element', 'pb'); \
          INSERT INTO image_map (id, name, original_path, content_hash) VALUES (1, 'm', 'm.toml', 'h'); \
-         INSERT INTO image (id, map_id, source, key, value, service_url, full_url) \
-             VALUES (1, 1, 's', 'k', '', 'https://iiif.invalid/k', 'https://iiif.invalid/k/full/max/0/default.jpg'); \
+         INSERT INTO image (id, map_id, source, key, value, service_url, full_url, route_key) \
+             VALUES (1, 1, 's', 'k', '', 'https://iiif.invalid/k', 'https://iiif.invalid/k/full/max/0/default.jpg', 'r1'); \
          INSERT INTO image_anchor (node_id, image_id, role, source_file_id, ordinal, governs_from, governs_to) \
              VALUES (1, 1, 'facsimile', 1, 0, 0, 0); \
          DELETE FROM nodes WHERE id = 1;",

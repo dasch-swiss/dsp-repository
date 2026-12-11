@@ -329,8 +329,8 @@ fn a_changed_governed_range_puts_the_preparation_out_of_date() {
             "INSERT INTO image_map (id, name, original_path, content_hash) VALUES (1, 'm', 'm.toml', 'h'); \
              INSERT INTO image_map_source (map_id, source_idx, name, kind, iiif_version, template) \
                  VALUES (1, 0, 's', 'iiif_image', 3, 'https://iiif.invalid/{key}'); \
-             INSERT INTO image (id, map_id, source, key, value, service_url, full_url) \
-                 VALUES (1, 1, 's', 'k', '', 'https://iiif.invalid/k', 'https://iiif.invalid/k/full/max/0/default.jpg'); \
+             INSERT INTO image (id, map_id, source, key, value, service_url, full_url, route_key) \
+                 VALUES (1, 1, 's', 'k', '', 'https://iiif.invalid/k', 'https://iiif.invalid/k/full/max/0/default.jpg', 'r1'); \
              INSERT INTO image_anchor (node_id, image_id, role, source_file_id, ordinal, governs_from, governs_to) \
                  SELECT id, 1, 'facsimile', source_file_id, 0, doc_order, subtree_end FROM nodes WHERE xml_id = 'C1';",
         )

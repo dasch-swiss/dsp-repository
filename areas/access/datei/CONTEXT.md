@@ -99,7 +99,7 @@ _Avoid_: manifest (the **File manifest**), index.
 _Avoid_: layout, mapping (the **File mapping**, which the bridge reads and DaTEI does not).
 
 **File mapping**:
-The document, made by hand when a project's DaTEI presentation is set up and one of the VRE bridge's shipped inputs, that maps each Logical path to one source of its file (`file-mapping`, version 1): the IRI of the VRE resource holding it (`iri`), or a file the project ships beside the mapping (`input`, its path in the inputs directory), as an Image map, an Image table or another configuration file does. The bridge resolves each IRI, checks each input is shipped, and writes the File manifest from it; DaTEI never reads it. An IRI survives replacing the file on the same resource; how an author finds the IRIs is theirs.
+The document, made by hand when a project's DaTEI presentation is set up and one of the VRE bridge's shipped inputs, that maps each Logical path to one source of its file (`file-mapping`, version 1): the IRI of the VRE resource holding it (`iri`), or, for an Image map or an Image table, a file the project ships beside the mapping (`input`, its path in the inputs directory). The bridge resolves each IRI, checks each input is shipped, and writes the File manifest from it; DaTEI never reads it. An IRI survives replacing the file on the same resource; how an author finds the IRIs is theirs.
 _Avoid_: manifest, Driving file.
 
 **Ready token**:

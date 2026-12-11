@@ -23,7 +23,7 @@ VRE bridge is its only writer: each generation holds the text files from the VRE
 manifest that maps each Logical path of a DaTEI project to its Stored name and names the VRE resource each came
 from, or none for a shipped input (`media`'s, with the terms in [`../datei/CONTEXT.md`](../datei/CONTEXT.md)), the
 files the bridge's shipped inputs hold for the project under their paths (for DaTEI, `datei.toml`,
-`file-layout.xml`, the file mapping and the configuration files it maps, such as an image map) and
+`file-layout.xml`, the file mapping and the image maps and image tables it maps) and
 `access-rights.json`, the rights of its files. The
 shipped inputs are the one authoritative copy of the files the VRE does not hold. The File manifest, the Ready
 token and the shipped inputs record provenance. The committed `data/` is a test fixture in the same layout, which

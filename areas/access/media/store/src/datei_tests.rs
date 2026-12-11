@@ -226,9 +226,9 @@ fn test_manifests_the_adapter_refuses_each_refuse_the_project_naming_the_key() {
         (
             json!([
                 {"key": "a.xml", "iri": "http://rdfh.ch/1", "stored": "Ab1.xml"},
-                {"key": "b.xml", "stored": "Ab1.xml"},
+                {"key": "b.toml", "stored": "Ab1.xml"},
             ]),
-            ManifestError::DuplicateStored("b.xml".into()),
+            ManifestError::DuplicateStored("b.toml".into()),
         ),
         (
             json!([
@@ -263,7 +263,7 @@ fn test_manifests_the_adapter_refuses_each_refuse_the_project_naming_the_key() {
             json!([{"key": "a.xml", "iri": "http://rdfh.ch/1", "stored": "Ab1.xml", "iiif": "https://iiif.example/x"}]),
             ManifestError::Target("a.xml".into()),
         ),
-        (json!([{"key": "a.xml"}]), ManifestError::Target("a.xml".into())),
+        (json!([{"key": "a.toml"}]), ManifestError::Target("a.toml".into())),
         (
             json!([{"key": "p1.jpg", "iiif": "https://iiif.example/0801/p1.jp2"}]),
             ManifestError::Target("p1.jpg".into()),

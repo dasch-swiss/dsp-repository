@@ -101,13 +101,13 @@ Entries whose names are not shortcodes (`lost+found`, `PROVENANCE`) are never re
 **DaTEI projects.** A project whose shipped inputs hold `file-mapping.json` (`{"format":"file-mapping",
 "version":1,"files":[{"key":…,"iri":…},{"key":…,"input":…}]}`, made by hand when a project's DaTEI presentation is
 set up) has its mapped files resolved after the lift. Each entry names exactly one source: the `iri` of a VRE
-resource, or an `input`, the path of a file the project ships, relative to its inputs directory. Each IRI must be a
+resource, or an `input`, the path of an image map or image table the project ships, relative to its inputs
+directory. Each IRI must be a
 resource the snapshot holds, with one current file value. A text file is downloaded without
 credentials from `<IIIF base>/<SHORTCODE>/<internal name>/file`, within `EDITOR_VRE_BRIDGE_MAX_FILE_BYTES` and
 `EDITOR_VRE_BRIDGE_FILE_TIMEOUT_SECS`, and stored under its internal name; a still image is recorded by its IIIF
 URL, `<IIIF base>/<SHORTCODE>/<internal name>`, and not downloaded. An input is not downloaded: the generation
-holds it under its path, which is its stored name. An image map, an image table or another configuration file
-ships as an input and is mapped by `input`. `file-manifest.json` lists each key with its IRI, none for an input,
+holds it under its path, which is its stored name. `file-manifest.json` lists each key with its IRI, none for an input,
 and its stored name or IIIF URL, in the mapping's order. The bridge fetches only below the server's configured
 base URL and IIIF base and follows no redirect. The project is refused (exit `2`, reason `file-mapping`) for a
 mapped IRI that is deleted, not public, without a file value or holding another kind of file, or whose internal

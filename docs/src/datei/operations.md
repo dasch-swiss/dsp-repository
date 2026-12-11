@@ -81,8 +81,8 @@ A project gets pages when its `datei.toml` reaches `media`; no code change is ne
 steps of *Updating a project* below, with `datei.toml`, `file-layout.xml` and `file-mapping.json` made for the
 first time and the project added to the VRE bridge's allowlist for its server
 ([VRE bridge operations](../vre-bridge/operations.md)). The edition's files are uploaded to the VRE and mapped
-by `iri`; an image map, an image table or another configuration file is not uploaded: it ships as an input
-beside `datei.toml` and is mapped by `input`, its path in the project's inputs directory.
+by `iri`; an image map or an image table is not uploaded: it ships as an input beside `datei.toml` and is mapped
+by `input`, its path in the project's inputs directory.
 
 ## Updating a project
 
@@ -98,8 +98,8 @@ Each step says where it happens.
    with the Configurator (dsp-incubator), built against the DaTEI of the release being deployed (through a
    vendored copy of DaTEI's crates, DEV-7937): rebuild the project and check it there, export `datei.toml`
    with `da-tei backup`, and rewrite `file-layout.xml`, and `file-mapping.json` when files are added or renamed
-   or the upload gave resources new IRIs. An image map, an image table or another configuration file is
-   changed in the project's inputs directory, where it ships, and mapped by `input`. A theme is written against the chrome contract
+   or the upload gave resources new IRIs. An image map or an image table is changed in the project's
+   inputs directory, where it ships. A theme is written against the chrome contract
    (`areas/access/datei/core/src/chrome_contract.rs`) and loads only the bundled fonts
    (`areas/access/datei/core/resources/fonts/README.md`). DaTEI reads `datei.toml` only in its own format
    (`[meta]` `schema_version` and `config_format_version`): one of another format is refused and the project

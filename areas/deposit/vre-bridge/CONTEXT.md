@@ -123,7 +123,7 @@ A project's files that come with the bridge rather than from its **Dump** (`conf
 named `access-rights.json` or `file-manifest.json`, in any case, file or directory: the bridge writes those itself.
 An allowlisted project needs its directory, empty if it ships nothing: without one it is refused.
 A DaTEI project's shipped inputs also hold `datei.toml`, `file-layout.xml` and its **File mapping**, and may hold
-configuration files the mapping names by `input`, such as an image map or an image table.
+the image maps and image tables the mapping names by `input`.
 
 **File mapping** is DaTEI's term and **File manifest** `media`'s, both defined in
 `areas/access/datei/CONTEXT.md`. The bridge reads the

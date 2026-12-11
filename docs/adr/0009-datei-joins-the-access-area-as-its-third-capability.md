@@ -85,8 +85,8 @@ decision, phrased so a violation is describable in code:
   never DaTEI's.
 - **The file mapping and logical paths are DaTEI's contract with the VRE bridge.** The mapping, made by hand
   when a project's DaTEI presentation is set up, maps each logical path to the IRI of the VRE resource that holds
-  the file, or to a file the project ships among the bridge's inputs (an image map, an image table or another
-  configuration file, which is not edition output and is not uploaded to the VRE). The VRE bridge (P-DEV-301)
+  the file, or, for an image map or an image table, configuration rather than a project asset, to a file the
+  project ships among the bridge's inputs. The VRE bridge (P-DEV-301)
   resolves each IRI and writes the file under its stored name, takes a shipped file under its path, and writes
   `media`'s file manifest from the mapping; DaTEI does not read the mapping. `datei.toml`, `file-layout.xml` and the mapping are among the
   bridge's shipped inputs, and the bridge writes them into the project's directory; DaTEI reads the first two.

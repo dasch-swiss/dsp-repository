@@ -72,7 +72,7 @@ exists. The decision, phrased so a violation is describable in code:
   project known to `sync` or `media`. A project's `media` directory holds its files under their stored names
   and, for a DaTEI project, `media`'s file manifest, which maps the key a reader asks for a file by to the
   stored name `media` holds it under, and names the VRE resource each file came from, or none for a file the
-  bridge ships (a DaTEI project's image map, image table or another configuration file). `media`'s adapter reads
+  bridge ships (a DaTEI project's image map or image table). `media`'s adapter reads
   the manifest; a reader reads neither it nor a stored name, and asks its port by its own key. Before the
   archive exists, changing a project's presentation means a change in the VRE, or a change to the bridge's
   shipped inputs and a `deposit-server` release; afterwards it means a deposit. That cost is accepted.

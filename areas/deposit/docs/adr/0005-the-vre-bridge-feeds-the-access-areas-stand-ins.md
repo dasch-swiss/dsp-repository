@@ -50,9 +50,9 @@ decision, phrased so a violation is describable in code:
 - **Files the VRE does not hold ship in the bridge's package**, per project: CPE's configuration, curation and
   narrative, DaTEI's configuration, file layout and file mapping, and any file a project has outside the VRE.
   The package is their one authoritative copy, and the bridge writes them into the project's `media` directory.
-  A DaTEI project's configuration files that are not edition output, such as an image map or an image table,
-  ship here and are named in its file mapping by their path, never uploaded to the VRE; the file manifest gives
-  such a file its path as stored name and no VRE IRI.
+  A DaTEI project's image maps and image tables, configuration rather than project assets, ship here and are
+  named in its file mapping by their path; its edition files come from the VRE only. The file manifest gives a
+  shipped file its path as stored name and no VRE IRI.
 - **A project changes as a whole, by generation.** Each refresh writes a new generation,
   `<subtree>/<shortcode>/<generation>/`, in both subtrees, and makes it current by replacing the project's
   Ready token `<subtree>/<shortcode>/.ready` with one file rename, the `media` token before the `sync` token. A

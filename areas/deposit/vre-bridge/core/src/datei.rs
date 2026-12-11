@@ -40,7 +40,8 @@ pub struct MappingEntry {
 pub enum Source {
     /// The IRI of the VRE resource that holds the file.
     Iri(String),
-    /// The path, relative to the project's inputs directory, of a file the project ships.
+    /// The path, relative to the project's inputs directory, of an image map or image table the
+    /// project ships.
     Input(String),
 }
 

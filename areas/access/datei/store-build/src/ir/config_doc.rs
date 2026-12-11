@@ -92,8 +92,8 @@ fn wipe_config_and_derived(conn: &Connection) -> Result<(), IrError> {
         "DELETE FROM project_meta WHERE key IN \
          ('pointer_config_json', 'whitespace_config_json', 'adopted_fonts_json', 'publisher_levels_enabled', \
          'view_filter_label', 'search_profile_toml', 'search_dimensions_json', 'registers_json', 'indexes_json', 'header_json', \
-         'shortcode', 'theme_toml')",
-        [],
+         'shortcode', 'theme_toml', ?1)",
+        [super::image_viewer::PROJECT_OPTIONS_KEY],
     )?;
     Ok(())
 }
@@ -115,6 +115,9 @@ fn apply_project_meta(conn: &Connection, project: &ProjectDoc) -> Result<Vec<Dro
     }
     if let Some(theme) = &project.theme {
         IrDb::set_theme_toml_in_conn(conn, theme)?;
+    }
+    if let Some(table) = &project.image_viewer {
+        super::image_viewer::set_project_options(conn, &super::image_viewer::options_from_table(table)?)?;
     }
     if !project.registers.is_empty() {
         super::registers::write(conn, &project.registers)?;
@@ -305,6 +308,7 @@ fn apply_view(tx: &mut LifecycleTx<'_>, view: &ViewDoc) -> Result<Vec<DroppedArt
     super::view_config::resolve_text_from_attribute(tx.conn(), view_id)?;
     super::view_config::resolve_reference_rows(tx.conn(), view_id)?;
     super::view_config::resolve_toggles(tx.conn(), view_id)?;
+    super::image_viewer::resolve_image_viewers(tx.conn(), view_id)?;
     super::view_config::resolve_occurrences_index(tx.conn(), view_id)?;
 
     // File bindings.

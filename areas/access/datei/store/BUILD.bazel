@@ -10,6 +10,7 @@ rust_library(
     deps = [
         "//areas/access/datei/core:datei_core",
         "//areas/access/datei/ports:datei_ports",
+        "//shared/image-viewer:shared_image_viewer",
         "@crates//:caseless",
         "@crates//:deadpool-sqlite",
         "@crates//:fst",

@@ -479,6 +479,18 @@ impl UnreachedEntries {
     }
 }
 
+/// What an image viewer shows when its unit opens: the first of its
+/// images (`First`), or nothing until a trigger gives it one (`Empty`,
+/// written `none`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ViewerInitial {
+    #[default]
+    #[serde(rename = "first")]
+    First,
+    #[serde(rename = "none")]
+    Empty,
+}
+
 /// One row from `page_setup_slots`. A named slot with
 /// flags + picker pattern within a view.
 #[derive(Debug, Clone, PartialEq, Eq)]

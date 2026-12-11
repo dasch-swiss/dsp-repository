@@ -39,6 +39,6 @@ pub use types::{
     AttrRow, AttrsByNode, ContentModel, DtTable, DtTableId, EdgeRow, GridItemId, LoadStats, NodeId, NodeKind, NodeRow,
     PageSetupGrid, PageSetupGridItem, PageSetupSlot, PointerConfig, Position, ProjectId, RenderEvent, ResolveStats,
     RouteChunk, SlotId, SlotKind, SlotPickerAttribute, SlotPickerAttributeOp, SourceFileId, SourceFileRow,
-    SpacingOverride, SplitRule, UnreachedEntries, UnresolvedRefDiagnostic, ViewId, WhitespaceConfig,
+    SpacingOverride, SplitRule, UnreachedEntries, UnresolvedRefDiagnostic, ViewId, ViewerInitial, WhitespaceConfig,
 };
 pub use view_spec::{CssSelection, SourceFileRef, ViewSpec};

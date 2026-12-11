@@ -113,6 +113,105 @@ fn test_applying_a_document_without_project_image_viewer_clears_the_stored_optio
     assert_eq!(stored, None);
 }
 
+/// A table of the view whose one cell paints `value`.
+fn table_painting(value: &str) -> config_doc::DtTableDoc {
+    use datei_store_build::ir::dt_tables::{DtCellDef, DtRowDef};
+    config_doc::DtTableDoc {
+        name: "pages".into(),
+        containment_path: None,
+        files: None,
+        restrict_to_current_chunk: false,
+        condition: "true".into(),
+        style_json: None,
+        rows: vec![DtRowDef {
+            name: "pb".into(),
+            picker_element: "pb".into(),
+            filter_json: None,
+            condition: "true".into(),
+            style_json: None,
+            level: None,
+            cells: vec![DtCellDef {
+                condition: "true".into(),
+                value_json: Some(value.into()),
+                style_json: None,
+            }],
+        }],
+    }
+}
+
+#[test]
+fn test_a_trigger_naming_a_viewer_of_the_view_is_accepted() {
+    let (_dir, mut db, _) = seed();
+    let mut doc = export(&mut db);
+    doc.views[0].tables.push(table_painting(
+        r#"[{"type":"iiif_image","display":"link","viewer":"facsimile"}]"#,
+    ));
+    config_doc::validate_definitions(&doc).expect("a viewer of the view");
+}
+
+#[test]
+fn test_a_trigger_naming_a_viewer_the_view_lacks_is_refused_naming_view_and_name() {
+    let (_dir, mut db, _) = seed();
+    let mut doc = export(&mut db);
+    doc.views[0]
+        .tables
+        .push(table_painting(r#"[{"type":"iiif_image","display":"link","viewer":"pages"}]"#));
+    let err = config_doc::validate_definitions(&doc).unwrap_err();
+    let message = invalid_config(&err);
+    assert!(
+        message.contains("view `reading`") && message.contains("viewer `pages`"),
+        "{message}"
+    );
+}
+
+#[test]
+fn test_an_element_field_naming_a_viewer_the_view_lacks_is_refused() {
+    let (_dir, mut db, _) = seed();
+    let mut doc = export(&mut db);
+    let entry = |value: &str| config_doc::ConfigEntryDoc { key: "elements.pb.iiif_image".into(), value: value.into() };
+    doc.views[0].config.push(entry(r#"{"display":"link","viewer":"facsimile"}"#));
+    config_doc::validate_definitions(&doc).expect("a viewer of the view");
+    doc.views[0].config.push(entry(r#"{"display":"link","viewer":"nowhere"}"#));
+    let err = config_doc::validate_definitions(&doc).unwrap_err();
+    assert!(invalid_config(&err).contains("viewer `nowhere`"), "{err:?}");
+}
+
+#[test]
+fn test_an_element_field_with_an_unbounded_height_is_refused_naming_view_and_element() {
+    let (_dir, mut db, _) = seed();
+    let mut doc = export(&mut db);
+    doc.views[0].config.push(config_doc::ConfigEntryDoc {
+        key: "elements.pb.iiif_image".into(),
+        value: r#"{"display":"thumbnail","height":9000}"#.into(),
+    });
+    let err = config_doc::validate_definitions(&doc).unwrap_err();
+    let message = invalid_config(&err);
+    assert!(
+        message.contains("reading") && message.contains("elements.pb.iiif_image"),
+        "{message}"
+    );
+}
+
+#[test]
+fn test_a_band_trigger_naming_a_viewer_the_view_lacks_is_refused() {
+    use datei_store_build::ir::driven_grid::DrivenBandDef;
+    use datei_store_build::ir::dt_tables::DtCellDef;
+    let (_dir, mut db, _) = seed();
+    let mut doc = export(&mut db);
+    doc.views[0].bands.push(DrivenBandDef {
+        name: "images".into(),
+        guard: "true".into(),
+        default_cell: Some(DtCellDef {
+            condition: "true".into(),
+            value_json: Some(r#"[{"type":"iiif_image","display":"thumbnail","viewer":"elsewhere"}]"#.into()),
+            style_json: None,
+        }),
+        cells: Vec::new(),
+    });
+    let err = config_doc::validate_definitions(&doc).unwrap_err();
+    assert!(invalid_config(&err).contains("viewer `elsewhere`"), "{err:?}");
+}
+
 const PANE: &str = r#"{"name":"facsimile","place":"pane","label":"Facsimile","roles":["facsimile"]}"#;
 const MODAL: &str = r#"{"name":"detail","place":"modal","label":"Detail","initial":"none"}"#;
 

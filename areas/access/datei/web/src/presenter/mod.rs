@@ -6,6 +6,7 @@
 pub mod base;
 pub mod finder;
 pub mod header_links;
+pub mod image_viewers;
 pub mod index;
 pub mod project_root;
 pub mod reading_state;
@@ -98,6 +99,9 @@ pub struct ViewPage {
     /// The occurrences of the unit's root entity, when the view names an
     /// index (`occurrences.index`) and the root is one of its entities.
     pub occurrences: Option<index::UnitOccurrences>,
+    /// The view's image viewers on this unit's screen; the screen loads the
+    /// viewer's script only when it shows one.
+    pub viewers: crate::viewer::iiif_image_viewer::UnitViewers,
 }
 
 /// The navigation panel's fast filter: an input that narrows the panel's
@@ -125,8 +129,8 @@ fn page_shell(root: &ProjectRoot, theme: Option<&theme::LoadedTheme>, title: &st
 /// `<head>` opens with an inline `<style>` that declares the layers before
 /// any stylesheet, so every layered rule finds its layer declared, and
 /// imports the view's stylesheet. Then come `head_extra` (the reading
-/// page's adopted fonts), the chrome stylesheet, and the theme's
-/// stylesheets.
+/// page's adopted fonts, and the image viewer's script where it shows one),
+/// the chrome stylesheet, and the theme's stylesheets.
 fn page_shell_with_head(
     root: &ProjectRoot,
     theme: Option<&theme::LoadedTheme>,
@@ -492,11 +496,16 @@ pub fn view_reading_page(
     back_to_results: Option<&str>,
 ) -> Markup {
     let root = edition.root;
-    // `<head>` extras: the adopted-font links. The per-view edition CSS is
+    // `<head>` extras: the adopted-font links, and the image viewer's
+    // script on a screen that shows a viewer. The per-view edition CSS is
     // imported into its layer by the shell (its 404-when-absent just leaves
     // the view unstyled).
+    let statics = root.base().statics();
     let head_extra = html! {
-        (render_font_head(&page.fonts, &root.base().statics()))
+        (render_font_head(&page.fonts, &statics))
+        @if page.viewers.pane.is_some() || !page.viewers.modals.is_empty() {
+            (shared_image_viewer::head_tag(&format!("{statics}/image-viewer")))
+        }
     };
     let view_css = root.view_css(view);
     let label = page.labels.get(page.state.n).map(String::as_str).unwrap_or("");
@@ -573,6 +582,20 @@ pub fn view_reading_page(
     // The toggle states ride the wrapper as attributes the
     // edition's CSS selects on.
     let edition_body = with_toggle_state("div", &edition_attrs, PreEscaped(&page.body_html), &page.state.carried);
+    // With a pane, the text and the pane share a row beside the drawer,
+    // which never wraps; without one the markup is the text's alone.
+    let reading_body = match &page.viewers.pane {
+        Some(pane) => html! {
+            div.reading-body {
+                (drawer)
+                div.datei-reading-split { (edition_body) (image_viewers::image_pane(pane)) }
+            }
+        },
+        None => html! {
+            div.reading-body { (drawer) (edition_body) }
+        },
+    };
+    let close = page.state.href(root, view, page.state.n, page.state.window_id.as_deref());
     let body = html! {
         (header)
         @if let Some(href) = back_to_results {
@@ -592,11 +615,14 @@ pub fn view_reading_page(
                 // The panel sits beside the text, not above it: 930
                 // entries in normal flow would push the edition off
                 // the first screen.
-                div.reading-body { (drawer) (edition_body) }
+                (reading_body)
                 @if let Some(occurrences) = &page.occurrences {
                     (index::unit_occurrences_section(root, occurrences))
                 }
             }
+            // Outside the scroller, whose size containment would hold a
+            // fixed overlay inside it.
+            (image_viewers::image_modals(&page.viewers, &close))
         }
     };
     page_shell_with_head(root, edition.theme, label, Some(&view_css), head_extra, body)
@@ -1042,7 +1068,10 @@ fn chunk_nav(root: &ProjectRoot, view: &str, page: &ViewPage) -> Markup {
                 @if let Some(control) = &page.column_control { (control) }
                 @if let Some(controls) = &page.toggle_controls { (controls) }
             }
-            div.nav-info { (popover_buttons(carried)) }
+            div.nav-info {
+                (popover_buttons(carried))
+                (image_viewers::viewer_controls(root, view, state, &page.viewers))
+            }
         }
     }
 }

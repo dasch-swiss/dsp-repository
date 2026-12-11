@@ -242,6 +242,7 @@ fn column_data(
             relations: Default::default(),
             attrs: std::sync::Arc::new(HashMap::new()),
             milestones: std::sync::Arc::new(HashMap::new()),
+            images: Default::default(),
         });
         out.entry((window_id, alignment_idx)).or_default().push((col_id, bindings));
     }

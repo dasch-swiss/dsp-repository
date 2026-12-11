@@ -186,6 +186,14 @@ async fn the_fixture_answers_as_the_golden_crawl_but_for_the_listed_changes() {
             );
         }
         assert_eq!(header("x-robots-tag"), None, "{route}: the fixture project is not hidden");
+        // The painters' marks (`ir::nav_prepared`, U+0001 to U+0005) are filled before a page is
+        // served.
+        if header("content-type").is_some_and(|t| t.starts_with("text/html")) {
+            assert!(
+                !bytes.iter().any(|b| (1..=5).contains(b)),
+                "{route}: a painter's mark is left in the page"
+            );
+        }
 
         match record.get("body").and_then(Value::as_str) {
             Some(body) => {

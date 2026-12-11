@@ -252,7 +252,7 @@ fn a_unit_prints_the_gaps_it_holds_and_none_beyond_its_edges() {
                 RenderEvent::Close { name, .. } => format!("</{name}>"),
                 RenderEvent::Text { text, .. } => text.clone(),
                 RenderEvent::Space => "_".to_string(),
-                RenderEvent::LabelInsert { .. } => String::new(),
+                RenderEvent::LabelInsert { .. } | RenderEvent::IiifImages { .. } => String::new(),
             })
             .collect()
     };

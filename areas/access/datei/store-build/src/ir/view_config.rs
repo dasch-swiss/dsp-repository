@@ -313,6 +313,7 @@ mod tests {
         assert!(!ViewConfigKey::ViewColumnControlCss.is_json_at_leaf());
         assert!(!ViewConfigKey::MilestonePropCarryIn { kind: "pb".into() }.is_json_at_leaf());
         assert!(!ViewConfigKey::ElementScalar { name: "head".into(), field: "display".into() }.is_json_at_leaf());
+        assert!(ViewConfigKey::ElementScalar { name: "pb".into(), field: "iiif_image".into() }.is_json_at_leaf());
     }
 
     fn search_conn() -> Connection {

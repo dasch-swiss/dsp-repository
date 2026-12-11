@@ -11,6 +11,8 @@
 //! - `view.label_generator` → a `LabelGenerator` struct serialised as JSON.
 //! - `view.chunk_sort_preset` → a `ChunkSortPreset` serialised as JSON.
 //! - `elements.{name}.disabled_styles` → a `Vec<String>` serialised as JSON.
+//! - `elements.{name}.iiif_image` → the element's thumbnails or links, an
+//!   [`IiifImageSpec`](crate::processing::dt_value::IiifImageSpec) as JSON.
 //! - `milestone_prop.{kind}.attrs` → a `Vec<String>` serialised as JSON.
 //! - `container.filter_json` → the attribute-predicate array as JSON.
 //! - `search.segment_elements` → a `Vec<String>` serialised as JSON.
@@ -809,6 +811,9 @@ impl ViewConfigKey {
     /// header. Used by callers that need to switch between scalar and
     /// JSON wire formats without a manual `match`.
     pub fn is_json_at_leaf(&self) -> bool {
+        if let ViewConfigKey::ElementScalar { field, .. } = self {
+            return field == ELEMENT_IIIF_IMAGE_FIELD;
+        }
         matches!(
             self,
             ViewConfigKey::ViewLabelGenerator
@@ -1219,6 +1224,22 @@ pub fn parse_unit_nav(view: &str, raw: &str) -> Result<UnitNav, CoreError> {
 
 /// The segment elements a view searches when it stores none.
 pub const DEFAULT_SEARCH_SEGMENT_ELEMENTS: [&str; 6] = ["p", "l", "ab", "head", "item", "cell"];
+
+/// The `elements.{name}.{field}` field that paints the images governing an
+/// element as thumbnails or links.
+pub const ELEMENT_IIIF_IMAGE_FIELD: &str = "iiif_image";
+
+/// Parse `elements.{element}.iiif_image` as
+/// [`IiifImageSpec::parse`](crate::processing::dt_value::IiifImageSpec::parse)
+/// does, naming the view and the element in a refusal.
+pub fn parse_element_iiif_image(
+    view: &str,
+    element: &str,
+    json: &str,
+) -> Result<crate::processing::dt_value::IiifImageSpec, CoreError> {
+    crate::processing::dt_value::IiifImageSpec::parse(json)
+        .map_err(|problem| CoreError::InvalidConfig(format!("view {view:?}: elements.{element}.iiif_image: {problem}")))
+}
 
 /// Parse a view's `text.from_attribute`: a JSON list of element/attribute
 /// pairs, both valid XML names, one rule per element. Every refusal names

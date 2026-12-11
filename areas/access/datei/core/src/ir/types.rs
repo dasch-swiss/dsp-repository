@@ -693,6 +693,11 @@ pub enum RenderEvent {
     /// the same node, only the one with the highest `order_idx`
     /// contributes a `LabelInsert`. Zero matches → no injection.
     LabelInsert { text: String },
+    /// The thumbnails or links of the images governing the element whose
+    /// `Open` precedes it (`elements.{name}.iiif_image`), already painted
+    /// and escaped by `viewer::iiif_image::paint_images`; the emitter writes
+    /// it verbatim. It prints no text.
+    IiifImages { html: String },
     /// A single space: a gap load recorded as [`Gap::Space`] (and, in a
     /// label's events, as [`Gap::Boundary`]), emitted before the node it
     /// precedes or before an element's end tag, or one inserted

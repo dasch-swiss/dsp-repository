@@ -22,7 +22,7 @@
 //! The IR row/id types do not derive serde; this module owns plain
 //! field DTOs so the wire format stays decoupled from row layout.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
@@ -45,6 +45,7 @@ use super::view_config::ViewConfigKey;
 use crate::config::LabelGenerator;
 use crate::files::LogicalPath;
 use crate::processing::definition_validate;
+use crate::processing::dt_value::{parse_value_json, DtValuePart, IiifImageSpec};
 
 /// Layout version of the TOML document itself, independent of the DB
 /// `SCHEMA_VERSION`. Bump when the document structure changes in a way
@@ -794,6 +795,7 @@ pub fn validate_definitions(doc: &ConfigDoc) -> Result<(), IrError> {
             }
         }
         let mut toggles = Vec::new();
+        let mut viewers = Vec::new();
         // A grouping naming a dimension the project lacks is dropped on
         // apply; one that is not well-formed is refused.
         for entry in &view.config {
@@ -810,7 +812,8 @@ pub fn validate_definitions(doc: &ConfigDoc) -> Result<(), IrError> {
             } else if entry.key == ViewConfigKey::ViewPopoverSlots.to_dotted() {
                 super::view_config::parse_popover_slots(&view.name, &entry.value)?;
             } else if entry.key == ViewConfigKey::ViewImageViewers.to_dotted() {
-                super::image_viewer::validate_image_viewers(&view.name, &entry.value, &project_viewer_options)?;
+                viewers =
+                    super::image_viewer::validate_image_viewers(&view.name, &entry.value, &project_viewer_options)?;
             } else if entry.key == ViewConfigKey::ViewToggles.to_dotted() {
                 toggles = super::view_config::parse_toggles(&view.name, &entry.value)?;
             } else if entry.key == ViewConfigKey::ViewColumnControlCss.to_dotted() {
@@ -887,6 +890,7 @@ pub fn validate_definitions(doc: &ConfigDoc) -> Result<(), IrError> {
             }
         }
 
+        validate_image_specs(view, &viewers)?;
         if let Some(ps) = &view.page_setup {
             for slot in &ps.slots {
                 super::page_setup::validate_name("slot", &slot.name)?;
@@ -895,6 +899,50 @@ pub fn validate_definitions(doc: &ConfigDoc) -> Result<(), IrError> {
         }
     }
     Ok(())
+}
+
+/// Refuse an element field `elements.{name}.iiif_image` that does not parse
+/// or that its spec refuses, and a thumbnail or link of such a field, a
+/// table cell or a band that targets a viewer the view lacks, naming the
+/// view and the viewer. A target is resolved within its view's
+/// `view.image_viewers` ([`crate::viewer::iiif_image::TriggerContext`]), so
+/// a name none of them carries would only ever paint plain links.
+fn validate_image_specs(view: &ViewDoc, declared: &[super::image_viewer::ImageViewerDoc]) -> Result<(), IrError> {
+    let viewers: HashSet<&str> = declared.iter().map(|viewer| viewer.name.as_str()).collect();
+    let cells = view
+        .tables
+        .iter()
+        .flat_map(|table| &table.rows)
+        .flat_map(|row| &row.cells)
+        .chain(view.bands.iter().flat_map(|band| band.cells.iter().chain(&band.default_cell)));
+    for entry in &view.config {
+        if let Ok(ViewConfigKey::ElementScalar { name, field }) = ViewConfigKey::parse(&entry.key) {
+            if field == super::view_config::ELEMENT_IIIF_IMAGE_FIELD {
+                let spec = super::view_config::parse_element_iiif_image(&view.name, &name, &entry.value)?;
+                refuse_unknown_viewer(&view.name, &spec, &viewers)?;
+            }
+        }
+    }
+    for cell in cells {
+        let Some(parts) = cell.value_json.as_deref().and_then(|json| parse_value_json(json).ok()) else {
+            continue;
+        };
+        for part in &parts {
+            if let DtValuePart::IiifImage(spec) = part {
+                refuse_unknown_viewer(&view.name, spec, &viewers)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn refuse_unknown_viewer(view_name: &str, spec: &IiifImageSpec, viewers: &HashSet<&str>) -> Result<(), IrError> {
+    match spec.viewer() {
+        Some(name) if !viewers.contains(name) => Err(IrError::InvalidConfig(format!(
+            "view `{view_name}`: a thumbnail or link targets the viewer `{name}`, which the view does not have"
+        ))),
+        _ => Ok(()),
+    }
 }
 
 /// Refuse a grid that breaks the coverage rule, naming the view.

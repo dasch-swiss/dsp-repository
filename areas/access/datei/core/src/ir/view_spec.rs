@@ -150,6 +150,11 @@ pub fn apply_element_scalar(out: &mut ElementConfig, field: &str, value: &str) -
         } else {
             Some(value.to_string())
         };
+    } else if field == super::view_config::ELEMENT_IIIF_IMAGE_FIELD {
+        out.iiif_image = Some(
+            crate::processing::dt_value::IiifImageSpec::parse(value)
+                .map_err(|e| CoreError::InvalidConfig(format!("elements.*.{field}: {e}")))?,
+        );
     }
     Ok(())
 }

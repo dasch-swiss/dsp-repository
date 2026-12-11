@@ -26,6 +26,7 @@ pub use datei_store::viewer::render_chunk::*;
 // Siblings within `crate::viewer`.
 use super::carried_query::CarriedQuery;
 use super::dt_printer::{self, RequestParams};
+use super::element_images::ElementImages;
 use super::highlight::{HighlightSpec, HIGHLIGHT_CLASS};
 use super::render::{render_unit_range, UnitEvents};
 use super::slot_render;
@@ -33,6 +34,7 @@ use super::slot_toggles::popover_id;
 use super::toc_filter::TocFilter;
 use crate::config::TextFromAttributeRule;
 use crate::ir::error::IrError;
+use crate::ir::nav_prepared::fill_unit_route;
 use crate::ir::page_setup;
 use crate::ir::query::{
     fetch_marker_classes_bulk, fetch_node, fetch_source_file_id, list_highlight_matches, lookup_chunk_bounds,
@@ -137,7 +139,9 @@ pub fn render_html_for_chunk_with_links(
 
 /// The fragment the Configurator (dsp-incubator) preview renders for unit `chunk_idx` of
 /// the view: with the view's configured `value_variants`, no marks, and entity
-/// links to the preview of the register's view of project `project`.
+/// links to the preview of the register's view of project `project`; then the
+/// view's image viewers, their ids carrying the unit
+/// ([`crate::presenter::image_viewers::preview_viewers`]).
 pub fn render_preview_fragment(
     conn: &ReadHandle<'_>,
     view_id: ViewId,
@@ -147,7 +151,7 @@ pub fn render_preview_fragment(
     params: &RequestParams,
     project: &str,
 ) -> Result<String, IrError> {
-    render_html_for_chunk_with_links(
+    let grid = render_html_for_chunk_grid(
         conn,
         view_id,
         chunk_idx,
@@ -156,7 +160,16 @@ pub fn render_preview_fragment(
         params,
         None,
         &EntityLinks::preview(project),
-    )
+    )?;
+    let viewers = super::iiif_image_viewer::render_image_viewers_for_chunk(
+        conn,
+        view_id,
+        chunk_idx,
+        params,
+        false,
+        Some(chunk_idx),
+    )?;
+    Ok(grid + &crate::presenter::image_viewers::preview_viewers(&viewers, chunk_idx).into_string())
 }
 
 /// The table `table_id` of the view, painted for the unit at
@@ -205,6 +218,7 @@ pub fn render_panel_table(
     } else {
         dt_printer::render_panel_table_cell(conn, table_id, &mut ctx, &groups)?
     };
+    let html = fill_unit_route(html, links.unit_route());
     Ok(PanelTable { html, matched: groups.matched() })
 }
 
@@ -328,6 +342,7 @@ fn render_html_for_chunk_grid(
     let carried_suffix = carried.to_query_suffix();
     let whitespace = crate::ir::view_config::resolve_whitespace_rules(conn, view_id)?;
     let text_from_attribute = crate::ir::view_config::resolve_text_from_attribute(conn, view_id)?;
+    let element_images = ElementImages::read(conn, view_id)?;
     let surface = LinkSurface::new(links, view_id, &carried_suffix);
     let link_ctx = match &surface {
         Some(surface) => EntityLinkCtx::build(conn, surface)?,
@@ -421,6 +436,7 @@ fn render_html_for_chunk_grid(
             value_variants,
             &whitespace,
             &text_from_attribute,
+            &element_images,
             item.slot_id,
             &slots,
             highlight,
@@ -442,15 +458,11 @@ fn render_html_for_chunk_grid(
         let Some(slot) = slots.iter().find(|s| &s.name == name) else {
             continue;
         };
-        if !items.iter().any(|item| item.slot_id == Some(slot.id)) {
+        if !shown_in_popover(slot, &items, &carried) {
             continue;
         }
         let id = attr_escape(&popover_id(name));
-        let label = carried
-            .hideable_slots()
-            .iter()
-            .find(|hideable| &hideable.name == name)
-            .map_or(name.as_str(), |hideable| hideable.label.as_str());
+        let label = slot_label(&carried, name);
         out.push_str(&format!(
             "<div popover id=\"{id}\" class=\"{POPOVER_CLASS}\" role=\"dialog\" aria-labelledby=\"{id}-label\">\
              <div class=\"{POPOVER_HEAD_CLASS}\">\
@@ -470,6 +482,7 @@ fn render_html_for_chunk_grid(
             value_variants,
             &whitespace,
             &text_from_attribute,
+            &element_images,
             Some(slot.id),
             &slots,
             highlight,
@@ -485,7 +498,17 @@ fn render_html_for_chunk_grid(
         )?);
         out.push_str("</div></div>");
     }
-    Ok(out)
+    Ok(fill_unit_route(out, links.unit_route()))
+}
+
+/// The name a reader knows the slot `name` by: its toggle's label when it
+/// is hideable, else its name.
+fn slot_label<'a>(carried: &'a CarriedQuery, name: &'a str) -> &'a str {
+    carried
+        .hideable_slots()
+        .iter()
+        .find(|hideable| hideable.name == name)
+        .map_or(name, |hideable| hideable.label.as_str())
 }
 
 /// Returns the contents of one grid cell; the positioned wrapper is
@@ -501,6 +524,7 @@ fn render_grid_cell_body(
     value_variants: &[ValueVariant],
     whitespace: &WhitespaceRules,
     text_from_attribute: &[TextFromAttributeRule],
+    element_images: &ElementImages,
     slot_id: Option<SlotId>,
     slots: &[PageSetupSlot],
     highlight: &HighlightSpec,
@@ -524,90 +548,101 @@ fn render_grid_cell_body(
         return Ok(String::new());
     };
 
-    // A file-driven slot paints the window the driving file declared at
-    // this position. The grid is the artefact's, so the slot carries
-    // no picker and no table — only the row design decides how a cell
-    // is painted, and until one is configured every column paints its
-    // node.
-    if slot.kind == SlotKind::FileDriven {
-        let CellPosition::Unit(position_idx) = position else {
-            // A file-driven slot only fits a `file_driven` view, which
-            // pages units — the kind gate in `create_slot` makes the
-            // chunk case unconstructible.
-            return Ok(String::new());
-        };
-        // The saved design if the view has one, the default
-        // otherwise. `None` means never designed — not designed as
-        // empty, which is a grid that deliberately paints nothing.
-        let def = crate::ir::driven_grid::definition_or_default(conn, view_id)?;
-        let mut ctx = dt_printer::DtRenderCtx {
-            view_id,
-            chunk_root: None,
-            params: params.clone(),
-            emitted_ids,
-            marks,
-            links,
-            references,
-            position: position_idx,
-            carried_suffix,
-        };
-        return crate::viewer::driven_printer::render_driven_grid(conn, &def, position_idx, &mut ctx);
+    match slot.kind {
+        // A file-driven slot paints the window the driving file declared at
+        // this position. The grid is the artefact's, so the slot carries
+        // no picker and no table — only the row design decides how a cell
+        // is painted, and until one is configured every column paints its
+        // node.
+        SlotKind::FileDriven => {
+            let CellPosition::Unit(position_idx) = position else {
+                // A file-driven slot only fits a `file_driven` view, which
+                // pages units — the kind gate in `create_slot` makes the
+                // chunk case unconstructible.
+                return Ok(String::new());
+            };
+            // The saved design if the view has one, the default
+            // otherwise. `None` means never designed — not designed as
+            // empty, which is a grid that deliberately paints nothing.
+            let def = crate::ir::driven_grid::definition_or_default(conn, view_id)?;
+            let mut ctx = dt_printer::DtRenderCtx {
+                view_id,
+                chunk_root: None,
+                params: params.clone(),
+                emitted_ids,
+                marks,
+                links,
+                references,
+                position: position_idx,
+                carried_suffix,
+            };
+            crate::viewer::driven_printer::render_driven_grid(conn, &def, position_idx, &mut ctx)
+        }
+        // A Table slot paints through the DaTEI Table printer instead of
+        // the picker path: it resolves its own scope from the table's
+        // definition and emits only what its rules match. A slot whose
+        // table was deleted (`dt_table_id` NULL via SET NULL) renders an
+        // empty cell. It is the one kind that fits either position — a
+        // chunk narrows its scope, a unit leaves it at the table's own.
+        SlotKind::Table => {
+            let Some(table_id) = slot.dt_table_id else {
+                return Ok(String::new());
+            };
+            let mut ctx = dt_printer::DtRenderCtx {
+                view_id,
+                chunk_root: match position {
+                    CellPosition::Chunk(root) => Some(root),
+                    CellPosition::Whole | CellPosition::Unit(_) => None,
+                },
+                params: params.clone(),
+                emitted_ids,
+                marks: None,
+                links,
+                references,
+                position: position_idx,
+                carried_suffix,
+            };
+            if prepared_navigation {
+                dt_printer::render_table_cell_prepared(conn, table_id, &mut ctx)
+            } else {
+                dt_printer::render_table_cell(conn, table_id, &mut ctx)
+            }
+        }
+        SlotKind::Text => {
+            let pre_read = if last_binding {
+                text_cells.remove(&slot.id)
+            } else {
+                text_cells.get(&slot.id).cloned()
+            };
+            let cell = match pre_read {
+                Some(read) => read,
+                None => {
+                    text_cell_events(conn, view_id, position, value_variants, slot, highlight, &mut RegexCache::new())?
+                }
+            };
+            let Some(cell) = cell else {
+                return Ok(String::new());
+            };
+            finish_cell(
+                conn,
+                cell,
+                slot,
+                whitespace,
+                text_from_attribute,
+                element_images,
+                marks,
+                links,
+                references,
+                emitted_ids,
+            )
+        }
     }
+}
 
-    // A Table slot paints through the DaTEI Table printer instead of
-    // the picker path: it resolves its own scope from the table's
-    // definition and emits only what its rules match. A slot whose
-    // table was deleted (`dt_table_id` NULL via SET NULL) renders an
-    // empty cell. It is the one kind that fits either position — a
-    // chunk narrows its scope, a unit leaves it at the table's own.
-    if slot.kind == SlotKind::Table {
-        let Some(table_id) = slot.dt_table_id else {
-            return Ok(String::new());
-        };
-        let mut ctx = dt_printer::DtRenderCtx {
-            view_id,
-            chunk_root: match position {
-                CellPosition::Chunk(root) => Some(root),
-                CellPosition::Whole | CellPosition::Unit(_) => None,
-            },
-            params: params.clone(),
-            emitted_ids,
-            marks: None,
-            links,
-            references,
-            position: position_idx,
-            carried_suffix,
-        };
-        let body = if prepared_navigation {
-            dt_printer::render_table_cell_prepared(conn, table_id, &mut ctx)?
-        } else {
-            dt_printer::render_table_cell(conn, table_id, &mut ctx)?
-        };
-        return Ok(body);
-    }
-    let pre_read = if last_binding {
-        text_cells.remove(&slot.id)
-    } else {
-        text_cells.get(&slot.id).cloned()
-    };
-    let cell = match pre_read {
-        Some(read) => read,
-        None => text_cell_events(conn, view_id, position, value_variants, slot, highlight, &mut RegexCache::new())?,
-    };
-    let Some(cell) = cell else {
-        return Ok(String::new());
-    };
-    finish_cell(
-        conn,
-        cell,
-        slot,
-        whitespace,
-        text_from_attribute,
-        marks,
-        links,
-        references,
-        emitted_ids,
-    )
+/// Whether the screen shows `slot` in a popover: the view names it a
+/// popover slot and the grid binds it.
+fn shown_in_popover(slot: &PageSetupSlot, items: &[PageSetupGridItem], carried: &CarriedQuery) -> bool {
+    carried.is_popover_slot(&slot.name) && items.iter().any(|item| item.slot_id == Some(slot.id))
 }
 
 /// Whether the grid places `item`. A hideable item bound to a hidden slot is
@@ -722,6 +757,9 @@ struct CellEvents {
     slot_markers: HashMap<NodeId, Vec<String>>,
     /// The entries a footnote slot's ref filter matched; `None` without one.
     matched: Option<HashSet<NodeId>>,
+    /// The elements opened before the cell's own range: the reopened chain
+    /// and the milestones carried in.
+    reopened: HashSet<NodeId>,
 }
 
 /// The events of a `Text` slot's cell, `None` when the cell is empty.
@@ -843,6 +881,7 @@ fn text_cell_events(
     // from, so every milestone the walk passes lies inside the range the
     // stamping reads. With no chunk, or a slot that ignores the chunk
     // boundaries, the events start at the picker, not at the chunk root.
+    let mut body_from = body_start;
     let stamp_start = match chunk_root {
         Some(chunk_root) => lookup_chunk_bounds(conn, view_id, chunk_root)?
             .map(|(_root, _end, sf, start)| (crate::ir::SourceFileId(sf), start)),
@@ -866,9 +905,17 @@ fn text_cell_events(
             &mut events,
         )?;
         if !carry_events.is_empty() {
+            body_from += carry_events.len();
             events.splice(body_start..body_start, carry_events);
         }
     }
+    let reopened: HashSet<NodeId> = events[..body_from]
+        .iter()
+        .filter_map(|ev| match ev {
+            RenderEvent::Open { node_id, .. } => Some(*node_id),
+            _ => None,
+        })
+        .collect();
 
     // Load markers for every element in the event stream. Distinct ids:
     // the bulk queries chunk their `IN (...)` lists, so a repeated id
@@ -929,7 +976,7 @@ fn text_cell_events(
         }
     }
 
-    Ok(Some(CellEvents { events, load_markers, slot_markers, matched }))
+    Ok(Some(CellEvents { events, load_markers, slot_markers, matched, reopened }))
 }
 
 /// Append `class` to the node's class list unless already present.
@@ -950,12 +997,13 @@ fn finish_cell(
     slot: &PageSetupSlot,
     whitespace: &WhitespaceRules,
     text_from_attribute: &[TextFromAttributeRule],
+    element_images: &ElementImages,
     marks: Option<&MarkMap>,
     links: Option<&EntityLinkCtx<'_>>,
     references: Option<&ReferenceCtx<'_>>,
     emitted_ids: &mut HashSet<String>,
 ) -> Result<String, IrError> {
-    let CellEvents { events, load_markers, slot_markers, matched } = cell;
+    let CellEvents { events, load_markers, slot_markers, matched, reopened } = cell;
     // With the view's reference rows (`references`) entries link back in
     // every text cell; `matched` is set only for a footnote slot, whose
     // entries are also numbered and ordered.
@@ -982,6 +1030,8 @@ fn finish_cell(
     };
     let (events, emptied) = text_from_attribute::apply(events, text_from_attribute);
     let events = apply_whitespace_rules(events, whitespace, &load_markers, &emptied);
+    // After the whitespace and text rules: a group prints no text and takes no part in them.
+    let events = element_images.insert(conn, events, &reopened)?;
     let link_map = cell_link_map(conn, links, references, &events, &load_markers)?;
     let cell_body = render_events_to_html_dedup(
         &events,

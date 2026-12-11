@@ -27,6 +27,8 @@
 //! - `unit_link` — the relative URL of the unit of the view that holds the matched node
 //!   (`?at={durable id}`); empty for a node in no unit of the view, and in a band cell of a driven
 //!   view.
+//! - `iiif_image` — the images governing the matched node, each a thumbnail or a link
+//!   ([`IiifImageSpec`]), painted by `viewer::iiif_image`.
 //!
 //! An empty part sequence is legal: it paints an empty — but present
 //! and stylable — cell (that is how dividers are drawn).
@@ -89,6 +91,109 @@ pub enum DtValuePart {
     },
     /// The URL of the unit holding the matched node.
     UnitLink {},
+    /// The images governing the matched node, as thumbnails or links.
+    IiifImage(IiifImageSpec),
+}
+
+/// How the images governing an element are painted: one `<a href>` per image
+/// that passes the filters, a thumbnail or a link, inside one inline group.
+/// The value part `iiif_image` and the element field `elements.{name}.iiif_image`
+/// share it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IiifImageSpec {
+    pub display: IiifImageDisplay,
+    /// The image roles painted; absent paints every role.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roles: Option<Vec<String>>,
+    /// The image labels painted; absent paints every image, labelled or not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<Vec<String>>,
+    /// A thumbnail's height in CSS pixels; absent is [`DEFAULT_THUMBNAIL_HEIGHT`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    /// A link's visible text; absent or blank shows the image's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// The viewer of the view a click shows the image in; absent or blank
+    /// paints plain links.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viewer: Option<String>,
+    /// A class added to the group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IiifImageDisplay {
+    Thumbnail,
+    Link,
+}
+
+/// A thumbnail's height when the spec sets none.
+pub const DEFAULT_THUMBNAIL_HEIGHT: u32 = 120;
+/// The bounds of a thumbnail's height, so a configuration cannot ask the
+/// IIIF server for a full-size image per element.
+pub const THUMBNAIL_HEIGHTS: std::ops::RangeInclusive<u32> = 16..=800;
+
+impl IiifImageSpec {
+    /// The one reader of a stored spec: its JSON, refused when it does not
+    /// parse or [`findings`](Self::findings) has any, with the first problem.
+    pub fn parse(json: &str) -> Result<Self, String> {
+        let spec: Self = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        match spec.findings().into_iter().next() {
+            Some(problem) => Err(problem),
+            None => Ok(spec),
+        }
+    }
+
+    /// The configured thumbnail height within [`THUMBNAIL_HEIGHTS`], else the
+    /// default.
+    pub fn height(&self) -> u32 {
+        self.height
+            .unwrap_or(DEFAULT_THUMBNAIL_HEIGHT)
+            .clamp(*THUMBNAIL_HEIGHTS.start(), *THUMBNAIL_HEIGHTS.end())
+    }
+
+    /// The targeted viewer's name; blank reads as none.
+    pub fn viewer(&self) -> Option<&str> {
+        self.viewer.as_deref().map(str::trim).filter(|v| !v.is_empty())
+    }
+
+    /// The configured link text; blank reads as none.
+    pub fn text(&self) -> Option<&str> {
+        self.text.as_deref().filter(|t| !t.trim().is_empty())
+    }
+
+    /// The configured class; blank reads as none.
+    pub fn class(&self) -> Option<&str> {
+        self.class.as_deref().map(str::trim).filter(|c| !c.is_empty())
+    }
+
+    /// Every finding against the spec.
+    pub fn findings(&self) -> Vec<String> {
+        let mut messages = Vec::new();
+        if let Some(height) = self.height {
+            if !THUMBNAIL_HEIGHTS.contains(&height) {
+                messages.push(format!(
+                    "a thumbnail's height is {} to {} pixels, not {height}",
+                    THUMBNAIL_HEIGHTS.start(),
+                    THUMBNAIL_HEIGHTS.end()
+                ));
+            }
+        }
+        for (field, list) in [("roles", &self.roles), ("labels", &self.labels)] {
+            if let Some(list) = list {
+                if list.is_empty() {
+                    messages.push(format!("{field} must not be an empty list; leave it out to keep every image"));
+                }
+                if list.iter().any(|item| item.trim().is_empty()) {
+                    messages.push(format!("{field} must not hold a blank entry"));
+                }
+            }
+        }
+        messages
+    }
 }
 
 impl DtValuePart {
@@ -103,7 +208,8 @@ impl DtValuePart {
             | DtValuePart::Node { .. }
             | DtValuePart::Milestone { .. }
             | DtValuePart::DurableId { .. }
-            | DtValuePart::UnitLink {} => [&[], &[], &[], &[]],
+            | DtValuePart::UnitLink {}
+            | DtValuePart::IiifImage(_) => [&[], &[], &[], &[]],
         };
         fields.into_iter()
     }
@@ -115,7 +221,8 @@ impl DtValuePart {
     /// reads as undeclared.
     ///
     /// `node` declares none: it emits the matched element's own
-    /// `tei-*` wrappers, which the Elements tab styles.
+    /// `tei-*` wrappers, which the Elements tab styles. Nor does
+    /// `iiif_image`: its class goes on its group.
     pub fn class(&self) -> Option<&str> {
         let class = match self {
             DtValuePart::Text { class, .. }
@@ -123,7 +230,10 @@ impl DtValuePart {
             | DtValuePart::Counter { class }
             | DtValuePart::DurableId { class }
             | DtValuePart::Milestone { class, .. } => class.as_deref(),
-            DtValuePart::Node { .. } | DtValuePart::Link { .. } | DtValuePart::UnitLink {} => None,
+            DtValuePart::Node { .. }
+            | DtValuePart::Link { .. }
+            | DtValuePart::UnitLink {}
+            | DtValuePart::IiifImage(_) => None,
         };
         class.map(str::trim).filter(|c| !c.is_empty())
     }
@@ -147,9 +257,10 @@ pub fn parse_value_json(json: &str) -> Result<Vec<DtValuePart>, String> {
 /// Save-time validation: every finding, addressed by part index.
 /// `attribute_ref` needs a non-empty attribute and compiling regex
 /// patterns; `node` exclusions must be non-empty element names; a
-/// `milestone` part names both its kind and its attribute; a `link`'s
-/// fields hold valid parts and no link. A nested finding is addressed
-/// by the outer link's index.
+/// `milestone` part names both its kind and its attribute; an
+/// `iiif_image` part's height is bounded and its filter lists are not
+/// empty; a `link`'s fields hold valid parts, no link and no image. A
+/// nested finding is addressed by the outer link's index.
 pub fn validate_value(parts: &[DtValuePart]) -> Vec<DtValueError> {
     parts
         .iter()
@@ -197,11 +308,14 @@ fn part_findings(part: &DtValuePart) -> Vec<String> {
                 messages.push("milestone attribute must not be empty".into());
             }
         }
+        DtValuePart::IiifImage(spec) => messages.extend(spec.findings()),
         DtValuePart::Link { .. } => {}
     }
     for nested in part.nested().flatten() {
         if matches!(nested, DtValuePart::Link { .. }) {
             messages.push("a link cannot contain a link".into());
+        } else if matches!(nested, DtValuePart::IiifImage(_)) {
+            messages.push("a link cannot contain an image: each image is a link of its own".into());
         } else {
             messages.extend(part_findings(nested));
         }

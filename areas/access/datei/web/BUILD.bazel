@@ -11,6 +11,7 @@ rust_library(
     deps = [
         "//areas/access/datei/store:datei_store",
         "//shared/datastar:shared_datastar",
+        "//shared/image-viewer:shared_image_viewer",
         "@crates//:icu_collator",
         "@crates//:icu_locale_core",
         "@crates//:maud",

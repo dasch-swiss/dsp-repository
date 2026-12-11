@@ -338,6 +338,10 @@ pub fn render_events_to_html_dedup(
                 out.push_str(&text_escape(text));
                 out.push_str(&format!("</{label}>"));
             }
+            // Each image is a link of its own, and a link inside a link is
+            // not HTML: inside an element's link the group is left out.
+            RenderEvent::IiifImages { html } if link_depth == 0 => out.push_str(html),
+            RenderEvent::IiifImages { .. } => {}
             RenderEvent::Space => out.push(' '),
         }
     }
@@ -1679,6 +1683,23 @@ mod tests {
         assert_eq!(
             render_linked(&events, &links),
             r#"<tei-persname><a class="datei-link-entity" href="/e"><tei-ref data-n="r">x[r]</tei-ref></a></tei-persname>"#
+        );
+    }
+
+    #[test]
+    fn test_image_group_is_written_verbatim_and_left_out_inside_an_elements_link() {
+        let group = || RenderEvent::IiifImages {
+            html: "<span class=\"datei-iiif-image\"><a href=\"i\">i</a></span>".into(),
+        };
+        let events = [open_with_id("pb", 1, None), group(), close("pb")];
+        assert_eq!(
+            render_linked(&events, &HashMap::new()),
+            r#"<tei-pb><span class="datei-iiif-image"><a href="i">i</a></span></tei-pb>"#
+        );
+        let links = HashMap::from([(NodeId(1), ElementLink::Entity(EntityLink { href: "/e".to_string() }))]);
+        assert_eq!(
+            render_linked(&events, &links),
+            r#"<tei-pb><a class="datei-link-entity" href="/e"></a></tei-pb>"#
         );
     }
 }

@@ -16,6 +16,7 @@ pub mod fields;
 pub mod fields_index;
 pub mod fingerprint_encoder;
 pub mod image_map;
+pub mod image_query;
 pub mod image_table;
 pub mod nav_prepared;
 pub mod page_setup;

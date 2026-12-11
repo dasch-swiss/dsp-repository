@@ -24,11 +24,12 @@ decision, phrased so a violation is describable in code:
   schema, reads, and the one write that finishes a built model: checkpoint and journal mode) and the read-only
   pool; `datei-store-build` holds the Rebuild's writes, through `IrDb`. The edges:
   - `datei-core` depends on `datei-ports`;
-  - `datei-store` on `datei-core` and `datei-ports`;
+  - `datei-store` on `datei-core` and `datei-ports`, and on `shared-image-viewer` for a configured viewer's
+    options (ADR-0007);
   - `datei-store-build` on `datei-core`, `datei-ports` and `datei-store`, unlike CPE's, which does not depend on
     `cpe-store`;
-  - `datei-web` on `datei-core` and `datei-store`, and on `datei-store-build` from `testonly` targets only, to
-    seed its tests;
+  - `datei-web` on `datei-core` and `datei-store`, on `shared-image-viewer` to render a view's viewers
+    (ADR-0007), and on `datei-store-build` from `testonly` targets only, to seed its tests;
   - `datei-server` on every DaTEI crate.
 
   `datei-web` reads through `datei-store`, the edge `cpe-web` has on `cpe-store`: the viewer's SQL lives in

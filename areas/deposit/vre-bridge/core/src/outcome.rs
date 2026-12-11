@@ -26,7 +26,8 @@ pub enum RefusalReason {
     /// The server answered `401` or `403`, to the export or to an anonymous file download.
     Unauthorized,
     /// A file the project's file mapping names is not a current, public text file or still
-    /// image of the dump, or its stored name is not usable.
+    /// image of the dump, or not a shipped input a mapping may name, or its stored name is not
+    /// usable.
     FileMapping,
 }
 

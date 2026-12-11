@@ -12413,11 +12413,10 @@ pane. A hidden pane is not rendered.</p>
 <h3 id="modal-viewers"><a class="header" href="#modal-viewers">Modal viewers</a></h3>
 <p>Each modal viewer is DaTEI's popover dialog (<code>div.datei-popover .datei-image-modal[popover]</code>, named by its label), placed after the
 reading scroller, and opened by its button in the unit navigation
-(<code>popovertarget</code>, no script). A modal the route selects (below) renders
-open: it keeps <code>popover</code> and gets <code>datei-image-modal-open</code>, which the
-chrome shows as an overlay while it is not an open popover, with a close
-link to the unit's route without <code>image</code> and <code>viewer</code>; with JavaScript
-<code>data-init</code> opens it as a popover and drops the class. Closing the modal
+(<code>popovertarget</code>, no script). A modal the route selects (below) is in
+the first response like every modal, and <code>data-init</code> opens it on load
+(<code>showPopover()</code>). Every modal closes with its close button
+(<code>popovertargetaction="hide"</code>), in place. Closing the modal
 whose name the address's <code>viewer</code> holds replaces the address by the
 route without <code>image</code> and <code>viewer</code> (<code>history.replaceState</code>); the handler
 reads both from the modal's <code>data-viewer-name</code> and <code>data-close-href</code>.
@@ -12430,7 +12429,7 @@ closed, each after its button.</p>
 <h3 id="the-route-of-an-image"><a class="header" href="#the-route-of-an-image">The route of an image</a></h3>
 <p><code>image={route_key}&amp;viewer={name}</code> on a reading route shows that image in
 that viewer: the viewer opens on it, at its place among the unit's
-images when it is one of them, else alone, and a modal renders open. The
+images when it is one of them, else alone, and a modal opens on load. The
 route key is <code>image.route_key</code> (16 lowercase hex digits, derived at
 resolve and kept by a rebuild). The image must be anchored in one of the
 view's TEI files in a role the viewer shows (<code>image_by_route_key</code>); an
@@ -12488,7 +12487,7 @@ value = '{"display": "link", "text": "Facsimile", "roles": ["facsimile"], "viewe
 with nothing between them in the markup; the chrome sets them apart, and
 the group apart from the text around it, with a margin. The href is the
 image's permalink, else its full image, or for a trigger its route
-(below), so every thumbnail and link works without JavaScript; an image whose stored address is not <code>https</code> gets no
+(below), so every thumbnail and link is a real link; an image whose stored address is not <code>https</code> gets no
 thumbnail or link. A thumbnail is an <code>img</code> of the IIIF
 size <code>full/,{height}/0/default.jpg</code> (valid in Image API 2 and 3),
 <code>height</code> pixels square with <code>object-fit: contain</code>, loaded lazily and

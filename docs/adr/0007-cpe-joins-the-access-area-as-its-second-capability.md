@@ -153,8 +153,8 @@ repository. The decision, phrased so a violation is describable in code:
 - **The image viewer is `shared-image-viewer`, at `shared/image-viewer`, shared by CPE and DaTEI**: a copy of
   the incubator's `shared/dasch-image-viewer`, reduced to the one engine CPE uses (OpenSeadragon in a shadow
   root). It is in `shared/` because it has two consumers: CPE's `cpe-components`, `cpe-web` and `cpe-server`,
-  and DaTEI's `datei-server`, which serves its files, with `datei-web` granted it to render the viewer
-  (ADR-0009). Its `visibility` grants exactly these packages, so a further consumer changes that list and this
+  and DaTEI's `datei-server`, which serves its files, and `datei-store`, which reads a configured viewer's
+  options as `ViewerOptions`, and `datei-web`, which renders the viewer (ADR-0009). Its `visibility` grants exactly these packages, so a further consumer changes that list and this
   record together. It is not part of CPE's component library and
   depends on no crate of either capability; each host serves its files under its own prefix. CPE's rendered
   viewer markup and behaviour do not change for another consumer: what a second consumer needs is opt-in,

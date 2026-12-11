@@ -8,9 +8,10 @@ root.
 ## Consumers and origin
 
 CPE and DaTEI consume it: `cpe-components`, `cpe-web` and `cpe-server` render
-and serve it, `datei-server` serves its files, and `datei-web` is granted it to render it.
+and serve it, `datei-server` serves its files, `datei-store` reads a configured
+viewer's options as `ViewerOptions`, and `datei-web` renders it.
 Its Bazel `visibility` lists exactly these packages. The crate depends on
-`maud` alone and on no crate of either capability; a host passes it what it
+`maud`, `serde` and `serde_json` and on no crate of either capability; a host passes it what it
 needs (the asset prefix, the tile sources) as parameters. The decision is
 recorded in
 [`docs/adr/0007-cpe-joins-the-access-area-as-its-second-capability.md`](../../docs/adr/0007-cpe-joins-the-access-area-as-its-second-capability.md).

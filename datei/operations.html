@@ -309,7 +309,9 @@ a mount that will list nothing.</li>
 <p>A project gets pages when its <code>datei.toml</code> reaches <code>media</code>; no code change is needed. The first time takes the
 steps of <em>Updating a project</em> below, with <code>datei.toml</code>, <code>file-layout.xml</code> and <code>file-mapping.json</code> made for the
 first time and the project added to the VRE bridge's allowlist for its server
-(<a href="../vre-bridge/operations.html">VRE bridge operations</a>).</p>
+(<a href="../vre-bridge/operations.html">VRE bridge operations</a>). The edition's files are uploaded to the VRE and mapped
+by <code>iri</code>; an image map or an image table is not uploaded: it ships as an input beside <code>datei.toml</code> and is mapped
+by <code>input</code>, its path in the project's inputs directory.</p>
 <h2 id="updating-a-project"><a class="header" href="#updating-a-project">Updating a project</a></h2>
 <p>Each step says where it happens.</p>
 <ol>
@@ -323,7 +325,8 @@ step 5. A file added, removed or renamed changes the file layout and the file ma
 with the Configurator (dsp-incubator), built against the DaTEI of the release being deployed (through a
 vendored copy of DaTEI's crates, DEV-7937): rebuild the project and check it there, export <code>datei.toml</code>
 with <code>da-tei backup</code>, and rewrite <code>file-layout.xml</code>, and <code>file-mapping.json</code> when files are added or renamed
-or the upload gave resources new IRIs. A theme is written against the chrome contract
+or the upload gave resources new IRIs. An image map or an image table is changed in the project's
+inputs directory, where it ships. A theme is written against the chrome contract
 (<code>areas/access/datei/core/src/chrome_contract.rs</code>) and loads only the bundled fonts
 (<code>areas/access/datei/core/resources/fonts/README.md</code>). DaTEI reads <code>datei.toml</code> only in its own format
 (<code>[meta]</code> <code>schema_version</code> and <code>config_format_version</code>): one of another format is refused and the project

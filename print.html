@@ -15336,7 +15336,9 @@ a mount that will list nothing.</li>
 <p>A project gets pages when its <code>datei.toml</code> reaches <code>media</code>; no code change is needed. The first time takes the
 steps of <em>Updating a project</em> below, with <code>datei.toml</code>, <code>file-layout.xml</code> and <code>file-mapping.json</code> made for the
 first time and the project added to the VRE bridge's allowlist for its server
-(<a href="datei/../vre-bridge/operations.html">VRE bridge operations</a>).</p>
+(<a href="datei/../vre-bridge/operations.html">VRE bridge operations</a>). The edition's files are uploaded to the VRE and mapped
+by <code>iri</code>; an image map or an image table is not uploaded: it ships as an input beside <code>datei.toml</code> and is mapped
+by <code>input</code>, its path in the project's inputs directory.</p>
 <h2 id="updating-a-project"><a class="header" href="#updating-a-project">Updating a project</a></h2>
 <p>Each step says where it happens.</p>
 <ol>
@@ -15350,7 +15352,8 @@ step 5. A file added, removed or renamed changes the file layout and the file ma
 with the Configurator (dsp-incubator), built against the DaTEI of the release being deployed (through a
 vendored copy of DaTEI's crates, DEV-7937): rebuild the project and check it there, export <code>datei.toml</code>
 with <code>da-tei backup</code>, and rewrite <code>file-layout.xml</code>, and <code>file-mapping.json</code> when files are added or renamed
-or the upload gave resources new IRIs. A theme is written against the chrome contract
+or the upload gave resources new IRIs. An image map or an image table is changed in the project's
+inputs directory, where it ships. A theme is written against the chrome contract
 (<code>areas/access/datei/core/src/chrome_contract.rs</code>) and loads only the bundled fonts
 (<code>areas/access/datei/core/resources/fonts/README.md</code>). DaTEI reads <code>datei.toml</code> only in its own format
 (<code>[meta]</code> <code>schema_version</code> and <code>config_format_version</code>): one of another format is refused and the project
@@ -17461,17 +17464,24 @@ entries declare their sizes, and its error line names the declared total.</p>
 then <code>sync</code>'s, then replaces <code>media</code>'s token and then <code>sync</code>'s, and keeps the new generation and the previous one.
 Entries whose names are not shortcodes (<code>lost+found</code>, <code>PROVENANCE</code>) are never read or deleted. Directories are
 <code>0755</code> and files <code>0644</code>, so <code>access-server</code>'s user can read them.</p>
-<p><strong>DaTEI projects.</strong> A project whose shipped inputs hold <code>file-mapping.json</code> (<code>{"format":"file-mapping", "version":1,"files":[{"key":…,"iri":…}]}</code>, made by hand when a project's DaTEI presentation is set up) has its mapped files resolved after the lift:
-each IRI must be a resource the snapshot holds, with one current file value. A text file is downloaded without
+<p><strong>DaTEI projects.</strong> A project whose shipped inputs hold <code>file-mapping.json</code> (<code>{"format":"file-mapping", "version":1,"files":[{"key":…,"iri":…},{"key":…,"input":…}]}</code>, made by hand when a project's DaTEI presentation is
+set up) has its mapped files resolved after the lift. Each entry names exactly one source: the <code>iri</code> of a VRE
+resource, or an <code>input</code>, the path of an image map or image table the project ships, relative to its inputs
+directory. Each IRI must be a
+resource the snapshot holds, with one current file value. A text file is downloaded without
 credentials from <code>&lt;IIIF base&gt;/&lt;SHORTCODE&gt;/&lt;internal name&gt;/file</code>, within <code>EDITOR_VRE_BRIDGE_MAX_FILE_BYTES</code> and
 <code>EDITOR_VRE_BRIDGE_FILE_TIMEOUT_SECS</code>, and stored under its internal name; a still image is recorded by its IIIF
-URL, <code>&lt;IIIF base&gt;/&lt;SHORTCODE&gt;/&lt;internal name&gt;</code>, and not downloaded. <code>file-manifest.json</code> lists each key with its
-IRI and its stored name or IIIF URL, in the mapping's order. The bridge fetches only below the server's configured
+URL, <code>&lt;IIIF base&gt;/&lt;SHORTCODE&gt;/&lt;internal name&gt;</code>, and not downloaded. An input is not downloaded: the generation
+holds it under its path, which is its stored name. <code>file-manifest.json</code> lists each key with its IRI, none for an input,
+and its stored name or IIIF URL, in the mapping's order. The bridge fetches only below the server's configured
 base URL and IIIF base and follows no redirect. The project is refused (exit <code>2</code>, reason <code>file-mapping</code>) for a
 mapped IRI that is deleted, not public, without a file value or holding another kind of file, or whose internal
 name is not a file name or collides with a shipped input, <code>file-manifest.json</code>, <code>file-layout.xml</code> or
-<code>access-rights.json</code>; an anonymous <code>401</code> or <code>403</code> on a download refuses it with reason <code>unauthorized</code>. A
-mapping that does not parse fails it with reason <code>inputs</code>.</p>
+<code>access-rights.json</code>, and for an input that is not a file name, is not a shipped path exactly (case included), is
+mapped by another key too, or is <code>datei.toml</code>, <code>file-layout.xml</code>, <code>file-mapping.json</code>, <code>file-manifest.json</code> or
+<code>access-rights.json</code>; each such refusal names the IRI or, for an input, the key. An anonymous <code>401</code> or <code>403</code> on a
+download refuses it with reason <code>unauthorized</code>. A mapping that does not parse, or whose entry has both or neither
+of <code>iri</code> and <code>input</code>, fails it with reason <code>inputs</code>.</p>
 <p><strong>One writer per location.</strong> The lock is a local file lock and does not reach across hosts: two deployments, stage
 and prod, must never share a location, a lock file or a work directory.</p>
 <h2 id="the-operators-refresh"><a class="header" href="#the-operators-refresh">The operator's refresh</a></h2>

@@ -21,8 +21,9 @@ holding the project's Ready token `.ready` and one directory per Generation, `<s
 the files under their names. On a server it is the `media` subtree the directory `MEDIA_DATA_DIR` names, and the
 VRE bridge is its only writer: each generation holds the text files from the VRE under their Stored names, the File
 manifest that maps each Logical path of a DaTEI project to its Stored name and names the VRE resource each came
-from (`media`'s, with the terms in [`../datei/CONTEXT.md`](../datei/CONTEXT.md)), the files the bridge's shipped
-inputs hold for the project (for DaTEI, `datei.toml`, `file-layout.xml` and the file mapping) and
+from, or none for a shipped input (`media`'s, with the terms in [`../datei/CONTEXT.md`](../datei/CONTEXT.md)), the
+files the bridge's shipped inputs hold for the project under their paths (for DaTEI, `datei.toml`,
+`file-layout.xml`, the file mapping and the configuration files it maps, such as an image map) and
 `access-rights.json`, the rights of its files. The
 shipped inputs are the one authoritative copy of the files the VRE does not hold. The File manifest, the Ready
 token and the shipped inputs record provenance. The committed `data/` is a test fixture in the same layout, which
@@ -53,14 +54,15 @@ name constrains the names in a generation, never a DaTEI Logical path.
 _Avoid_: hidden file.
 
 **Stored name**:
-The name under which a generation holds one of a DaTEI project's files, flat, as the VRE bridge wrote it; defined
-in `areas/access/datei/CONTEXT.md`. Only `media` maps a Logical path to it.
+The name under which a generation holds one of a DaTEI project's files, as the VRE bridge wrote it: a VRE
+resource's internal name, flat, or a shipped input's path; defined in `areas/access/datei/CONTEXT.md`. Only
+`media` maps a Logical path to it.
 _Avoid_: file name, original file name.
 
 **File manifest**:
 `file-manifest.json` in a generation, written by the VRE bridge: each Logical path of a DaTEI project to its
-Stored name, or to an IIIF reference for an image; defined in `areas/access/datei/CONTEXT.md`. `LiveDateiFiles`
-reads it; DaTEI does not.
+Stored name, or to an IIIF reference for an image, with the IRI of the VRE resource it came from or none for a
+shipped input; defined in `areas/access/datei/CONTEXT.md`. `LiveDateiFiles` reads it; DaTEI does not.
 _Avoid_: File layout, File mapping (DaTEI's and the bridge's).
 
 **`LiveDepositedFiles`**:
@@ -92,8 +94,9 @@ with `LiveDepositedFiles`' walk: no symbolic link at or below the generation, re
 manifest does not hold is `NotFound`, and an `iiif` entry where a file is expected `Unavailable`, each naming
 the path. A manifest that is missing, does not parse, is of a format or version other than `file-manifest`,
 version 1, has a key that is no Logical path, gives a key twice, gives a Stored name `is_file_name` refuses, a
-Reserved name, `datei.toml` or `file-layout.xml` (in any case), or gives one Stored name to keys of two resources refuses the project; two keys of one resource
-share its Stored name, as the bridge downloads it once. No Logical path is reserved. DaTEI reads neither the
+Reserved name, `datei.toml` or `file-layout.xml` (in any case), gives one Stored name to keys of two resources, or to an
+entry without IRI and any other key, or has an `iiif` entry without IRI, refuses the project; two keys of one resource share its Stored name, as the
+bridge downloads it once, and an entry without IRI, a shipped input, shares its Stored name with none. No Logical path is reserved. DaTEI reads neither the
 manifest nor a Stored name. No file size is capped.
 _Avoid_: DaTEI's media port (DaTEI declares the port; `media` implements it).
 

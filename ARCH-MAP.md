@@ -688,8 +688,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   with access rights, in memory, or every violation of the guard or of the format's closed world.
   `vre-bridge-core` (`core/`): the pure logic: the settings parsed from `EDITOR_VRE_BRIDGE_*` strings, the
   allowlist and server ids, whether a refresh is forced or checks changes from T − 60 s, the shipped-input
-  digest, DaTEI's file mapping resolved into stored names and IIIF URLs and the file manifest's bytes, and a
-  refresh's outcome with its exit status.
+  digest, DaTEI's file mapping (VRE resources by IRI, shipped inputs by path) resolved into stored names and IIIF
+  URLs and the file manifest's bytes, and a refresh's outcome with its exit status.
   `vre-bridge-store` (`store/`): the writing side of the stand-in contract, the only code that writes the
   `sync` and `media` subtrees: a generation per refresh written whole, the Ready tokens replaced by one rename
   each, `media` before `sync`, the rollback of a failed `sync` rename, recovery, removal of unlisted projects,
@@ -711,7 +711,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Dump`, `Read`, `Index`, `Ontology`, `Selection`, `Rights`, `Violations`, `Rule` (`vre-bridge-lift`);
   `RawSettings`, `SigningKeyFiles`, `Settings`, `ServerSettings`, `SettingsError`, `EntryRef`,
   `ServerId`, `Allowlist`, `AllowlistEntry`, `Running`, `RefreshReason`, `Decision`, `DigestError`, `Outcome`,
-  `RefusalReason`, `FailureReason`, `FileMapping`, `MappingEntry`, `MappingError`, `FileValue`, `FilePlan`,
+  `RefusalReason`, `FailureReason`, `FileMapping`, `MappingEntry`, `Source`, `MappingError`, `FileValue`, `FilePlan`,
   `ManifestEntry`, `Target`, `Download`, `FileRefusal` (`vre-bridge-core`);
   `Subtrees`, `Subtree`, `GenerationWriter`, `Sizes`, `TokenState`, `Broken`, `Lock`, `RecoveryReport`,
   `RemovalReport`, `StoreError` (`vre-bridge-store`); `ServiceIdentity`, `Server`, `Timeouts`, `ExportTrigger`,
@@ -1694,7 +1694,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   rebuilt from empty at every start (ADR-0008, ADR-0009); beside it the project's Rebuild marker
   `<SC>.rebuilding`, single writer `datei-server`'s activation, which survives a restart only when a build was
   interrupted and is cleared by an operator deleting it. Nothing committed.
-- **Fingerprint:** `1d5cb8bfc2ae`
+- **Fingerprint:** `330edc672d2c`
 
 ### areas/access/sync
 
@@ -1856,7 +1856,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   generation directory may be a symbolic link; a broken token or a missing or linked generation is
   `Unavailable`, never `UnknownProject` (**static-analysis**: `media-store`'s tests). DaTEI's adapter reads a
   file only through the generation's File manifest, which it refuses whole when it does not parse, is of another
-  format or version, gives a key twice or one Stored name to two resources; it answers a path the manifest lacks
+  format or version, gives a key twice, gives one Stored name to two resources or to an entry without IRI (a
+  shipped input) and another key, or has an `iiif` entry without IRI; it answers a path the manifest lacks
   `NotFound` and an `iiif` entry where a file is expected `Unavailable`, each naming the path; a source stays on the generation it pinned at `project()`
   (**static-analysis**: `media-store`'s tests, `datei_ports_fake`'s contract among them). It never writes the
   subtree and uses no file-notification crate (**static-analysis**: `check-capability-deps.sh`; writing,
@@ -1882,7 +1883,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   the curation file is the only curation of Incunabula; it reaches the incubator when it re-vendors
   (**review**). `media-store` reads it on every call and holds nothing in between; an edit to the curation
   file changes the committed-data tests of `cpe-store-build` in the same commit (**review**).
-- **Fingerprint:** `9c1ef22fcae2`
+- **Fingerprint:** `3f14aae89bbc`
 
 ## Conventions
 

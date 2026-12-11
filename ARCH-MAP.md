@@ -1694,7 +1694,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   rebuilt from empty at every start (ADR-0008, ADR-0009); beside it the project's Rebuild marker
   `<SC>.rebuilding`, single writer `datei-server`'s activation, which survives a restart only when a build was
   interrupted and is cleared by an operator deleting it. Nothing committed.
-- **Fingerprint:** `ab156d2e114c`
+- **Fingerprint:** `1d5cb8bfc2ae`
 
 ### areas/access/sync
 

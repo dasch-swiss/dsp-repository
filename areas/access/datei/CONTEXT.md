@@ -53,7 +53,7 @@ The View's image viewer beside the text, in DaTEI's chrome, never in the edition
 _Avoid_: viewer slot, facsimile column, sidebar.
 
 **Modal viewer**:
-An image viewer of the View (`view.image_viewers`, `place = "modal"`) shown as a dialog over the reading screen, opened by its button in the unit navigation, by a Trigger, or by a Trigger route that names it, which renders it open. `docs/src/datei/images.md`.
+An image viewer of the View (`view.image_viewers`, `place = "modal"`) shown as a dialog over the reading screen, opened by its button in the unit navigation, by a Trigger, or by a Trigger route that names it, which opens it on load. `docs/src/datei/images.md`.
 _Avoid_: popover viewer, lightbox.
 
 **Image link**:
@@ -65,7 +65,7 @@ An Image link whose spec names a viewer of its View that shows the image's role:
 _Avoid_: opener.
 
 **Trigger route**:
-The reading route of the unit on screen with its reading state and `image={route key}&viewer={name}`: it renders that image in that viewer of the View (a Modal viewer open), and is what a Trigger links and, with JavaScript, puts in the address bar in place of the current one. `image` and `viewer` are never carried to another unit. `docs/src/datei/images.md`.
+The reading route of the unit on screen with its reading state and `image={route key}&viewer={name}`: it renders that image in that viewer of the View (a Modal viewer opening on load), and is what a Trigger links and, with JavaScript, puts in the address bar in place of the current one. `image` and `viewer` are never carried to another unit. `docs/src/datei/images.md`.
 _Avoid_: deep link, image URL.
 
 **Editorial page** (planned):

@@ -658,12 +658,8 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
 .chrome :is(.datei-popover, .scoped-search-results):popover-open {
     display: flex; flex-direction: column; overflow: hidden; padding: 0; }
 .chrome .datei-popover-head { flex: none; }
-/* A modal viewer is as wide as its viewer, up to the viewport. One the
-   address selects shows as an overlay before, or without, the script that
-   opens it as a popover. */
+/* A modal viewer is as wide as its viewer, up to the viewport. */
 .chrome .datei-image-modal { max-width: calc(100vw - 32px); max-height: 90vh; }
-.chrome .datei-image-modal-open:not(:popover-open) { display: flex; flex-direction: column; overflow: hidden;
-    padding: 0; z-index: 10; box-shadow: var(--datei-shadow-pop), 0 0 0 100vmax var(--datei-backdrop); }
 .chrome :is(.datei-popover-body, .popover-results) { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .chrome .datei-popover-body { padding: 12px 16px 16px; }
 .chrome .datei-popover-head {

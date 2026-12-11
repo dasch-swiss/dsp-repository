@@ -362,11 +362,10 @@ pane. A hidden pane is not rendered.
 Each modal viewer is DaTEI's popover dialog (`div.datei-popover
 .datei-image-modal[popover]`, named by its label), placed after the
 reading scroller, and opened by its button in the unit navigation
-(`popovertarget`, no script). A modal the route selects (below) renders
-open: it keeps `popover` and gets `datei-image-modal-open`, which the
-chrome shows as an overlay while it is not an open popover, with a close
-link to the unit's route without `image` and `viewer`; with JavaScript
-`data-init` opens it as a popover and drops the class. Closing the modal
+(`popovertarget`, no script). A modal the route selects (below) is in
+the first response like every modal, and `data-init` opens it on load
+(`showPopover()`). Every modal closes with its close button
+(`popovertargetaction="hide"`), in place. Closing the modal
 whose name the address's `viewer` holds replaces the address by the
 route without `image` and `viewer` (`history.replaceState`); the handler
 reads both from the modal's `data-viewer-name` and `data-close-href`.
@@ -381,7 +380,7 @@ closed, each after its button.
 
 `image={route_key}&viewer={name}` on a reading route shows that image in
 that viewer: the viewer opens on it, at its place among the unit's
-images when it is one of them, else alone, and a modal renders open. The
+images when it is one of them, else alone, and a modal opens on load. The
 route key is `image.route_key` (16 lowercase hex digits, derived at
 resolve and kept by a rebuild). The image must be anchored in one of the
 view's TEI files in a role the viewer shows (`image_by_route_key`); an
@@ -445,7 +444,7 @@ Each image that passes the filters becomes one `<a href>`, in the order
 with nothing between them in the markup; the chrome sets them apart, and
 the group apart from the text around it, with a margin. The href is the
 image's permalink, else its full image, or for a trigger its route
-(below), so every thumbnail and link works without JavaScript; an image whose stored address is not `https` gets no
+(below), so every thumbnail and link is a real link; an image whose stored address is not `https` gets no
 thumbnail or link. A thumbnail is an `img` of the IIIF
 size `full/,{height}/0/default.jpg` (valid in Image API 2 and 3),
 `height` pixels square with `object-fit: contain`, loaded lazily and

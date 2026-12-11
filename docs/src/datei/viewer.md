@@ -42,6 +42,7 @@ are built in `areas/access/datei/core/src/prefix.rs` (`TEI_PREFIX`,
 | grid | `datei-grid`, `datei-grid-cell`, `datei-grid-cell-r{R}-c{C}` | page-setup layout |
 | popover | `datei-popover`, `datei-popover-head`, `datei-popover-label`, `datei-popover-close`, `datei-popover-body` | the frame, head row, heading and close button of a popover slot, and its content below the head row |
 | slot | `datei-slot-{name}` | the elements of an operator's slot |
+| iiif-image | `datei-iiif-image`, `datei-iiif-image-label`, `datei-iiif-image-viewer-{name}` and `datei-iiif-image-viewer-{name}-{n}` (`id`s), `datei-iiif-image-fallback`, `datei-iiif-image-links` | an element's group of thumbnails or links and a link's visually hidden image label ([images.md](images.md), "Thumbnails and links"); a view's viewer's `<image-viewer>` and its no-JavaScript fallback ([images.md](images.md), "Viewers") |
 | driven | `datei-driven`, `datei-driven-head`, `datei-driven-col-head`, `datei-driven-body`, `datei-driven-col`, `datei-driven-cell`, `datei-driven-band-{band}`, `datei-driven-cell-{band}-{n}`, `datei-driven-columns*`, `--datei-driven-col`, `--datei-driven-columns` | the driven-grid printer and its column control |
 | table | `datei-table`, `datei-table-{name}`, `datei-table-row…`, `datei-table-cell…`, `datei-table-empty`, `datei-table-branch` | DaTEI Tables; the table names `empty` and `branch`, and `row` and `cell` as a name or its first word (`row-x`, `cell-1-2`), are reserved, so a table's class never equals a part's |
 | theme | `--datei-theme-{name}` (`--datei-theme-person-color`, `--datei-theme-link-color`, …) | the theme variables of the default and DaSCH theme CSS |
@@ -459,7 +460,7 @@ turn it off when a cell should show the element alone. Implemented by the
 
 ---
 
-## Slot kinds: picker or table
+## Slot kinds
 
 A page-setup slot carries a `kind`, and `render_grid_cell_body` branches on
 it right after the slot is resolved:
@@ -491,6 +492,10 @@ it right after the slot is resolved:
   scans it once, and paints only what a row matches. Content no row
   matches is not emitted at all — the inverse of the picker path. A
   `table` slot with no definition bound renders an empty cell.
+
+A view's interactive image viewers are not slots: they are view
+configuration (`view.image_viewers`), shown in the chrome beside the text
+or in a modal ([images.md](images.md), "Viewers").
 
 The printer's own contract:
 
@@ -552,7 +557,7 @@ The printer's own contract:
   links are painted at preparation, since their targets are the same on
   every page. A table stays live when its conditions read a query
   parameter, when it paints the same rows in every unit but reads the
-  unit's chunk or file, or when it is restricted to the current chunk in a
+  unit's chunk or file, when it is restricted to the current chunk in a
   view that does not step through chunks; a table restricted to the current
   chunk is prepared per unit. A grid layout of entries is operator CSS on the row
   classes.
@@ -563,14 +568,18 @@ The printer's own contract:
   table of a `split` view the node is reconstructed over the unit's range
   instead, as a text slot renders the unit: reopened from itself down when
   it began before the unit, cut at the unit's end.
-- **A value part's own class.** Every part but `node`, `link` and
-  `unit_link` may declare one, and the part's output is then wrapped in a
+- **An `iiif_image` value part** paints the images governing the matched
+  node as thumbnails or links, each able to show its image in a viewer of
+  the view ([images.md](images.md), "Thumbnails and links").
+- **A value part's own class.** Every part but `node`, `link`,
+  `unit_link` and `iiif_image` may declare one, and the part's output is then wrapped in a
   `<span>` carrying it — how a verse reference is told apart from the
   verse beside it. The name is the operator's, so it is the one class in
   a cell that the printer does not derive. `node` declares none, because
   its content arrives with the element's own `tei-*` wrappers; `link`
   declares none, because it emits its own `datei-link` element; `unit_link`
-  declares none, because it prints a URL, typically inside a link's href.
+  declares none, because it prints a URL, typically inside a link's href;
+  `iiif_image` puts the class of its spec on its own group.
 
   Declaring the class does not write a rule for it. The operator adds
   that to the edited stylesheet as they would any other, and a class
@@ -668,14 +677,14 @@ Three things differ, all following from the grid being a grid:
   for `[hidden]`, so deleting the row shows hidden columns.
 
   **Carriers.** Every link that keeps the reader's selection writes the
-  canonical `hide`, `hide-slot`, `panel` and `toc-open` in its href: the presenter's
+  canonical `hide`, `hide-slot`, `pane`, `panel` and `toc-open` in its href: the presenter's
   Prev/Next window links and its TOC entries into the same view; the
   preview's Prev/Next, highlight dismiss and chunk select. The preview's
   chunk select keeps its server-built query suffix in `data-carry-query`.
   Every form that re-addresses the reading page carries `hide` as a hidden
   input, so submitting it keeps the hidden columns; the column control's
   forms set `hide` with their button instead. The scoped-search form goes
-  to the search route and carries `hide`, `hide-slot`, `panel`, `toc-open` and the
+  to the search route and carries `hide`, `hide-slot`, `pane`, `panel`, `toc-open` and the
   non-default toggles as hidden inputs, as given in the URL; the unit
   route canonicalises them on landing. A link
   into another view carries none of them.
@@ -744,13 +753,16 @@ Three things differ, all following from the grid being a grid:
   measure `--datei-page-measure` (860px: an A4 page, 794px at 96 dpi,
   plus the text's margin column), centred in the space beside the panel;
   on a narrow screen it keeps the full width. The width is the chrome's,
-  never the edition CSS's. The unit
+  never the edition CSS's. A view with an image pane sets the edition and
+  the pane side by side in `div.datei-reading-split`, sharing the width
+  ([images.md](images.md), "The image pane"). The unit
   navigation has four groups, each a `div` that takes no place when empty:
   `.nav-show` (the slots' show/hide form),
   `.nav-units` (Prev, the unit's label or the unit filter, Next),
   `.nav-choices` (the column control and the reader toggles) and
   `.nav-info` (the popover slots' buttons, each leading with an
-  information sign).
+  information sign, then the image pane's show/hide form and the modal
+  viewers' buttons).
 
   With `view.unit_nav` = `hidden` (`shown`, the default when absent) the
   `.nav-units` group stays empty: the view's reading pages show no Prev,
@@ -798,7 +810,7 @@ Three things differ, all following from the grid being a grid:
   beside it on a wide one. The reading state (`ReadingState`) writes
   every chrome link and form (Prev/Next, the unit filter, the TOC's links
   into the view, the toggles), carrying the finder's `find.*` parameters
-  beside `hide`, `hide-slot`, `panel` and `toc-open`; a link in the edition body
+  beside `hide`, `hide-slot`, `pane`, `panel` and `toc-open`; a link in the edition body
   carries the carried query alone.
 
   **Reader toggles.** A view's `view.toggles` define named choices as
@@ -1024,14 +1036,16 @@ chrome being loaded (the Configurator preview loads no chrome stylesheet).
 | File | Role |
 |------|------|
 | `areas/access/datei/store/src/viewer/render.rs` | `render_unit_range` — a chunk's range, seeded with its reopened chain, → `UnitEvents` (events + `body_start` + `present`); under a kept set it reads only the rows it renders; `render_range` / `render_subtree` — the same walk with no chain. |
-| `areas/access/datei/web/src/viewer/render_chunk.rs` | Entry points `render_html_for_chunk[_with_variants]`; ancestor-chain reopening (see "The render contract" above); page-setup grid dispatch, incl. the per-slot-kind branch; the cell's slot and highlight classes are stamped here (`add_class`). |
+| `areas/access/datei/web/src/viewer/render_chunk.rs` | Entry points `render_html_for_chunk[_with_variants]`, `render_preview_fragment` (then the view's image viewers, whose ids carry the unit there); ancestor-chain reopening (see "The render contract" above); page-setup grid dispatch, incl. the per-slot-kind branch; the cell's slot and highlight classes are stamped here (`add_class`). |
 | `areas/access/datei/store/src/viewer/slot_render.rs` | Page-setup per-cell picker resolution, ref filtering. |
 | `areas/access/datei/web/src/viewer/dt_printer.rs` | The DaTEI Table printer — the rule-based painter behind a `Table`-kind slot (see "Slot kinds" below), plus `RequestParams`, the per-request query map its conditions read. |
+| `areas/access/datei/web/src/viewer/iiif_image_viewer.rs` | A view's viewers for a unit (`render_image_viewers_for_chunk`): `<image-viewer>` over the unit's images, or the image the route selects, with its no-JavaScript fallback; `viewer_dom_id`, the id a viewer is addressed by. |
+| `areas/access/datei/web/src/presenter/image_viewers.rs` | The reading screen's image pane, modal viewers and their controls; the preview fragment's viewers. |
 | `areas/access/datei/web/src/viewer/driven_printer.rs` | The driven-grid printer — paints one window of a `file_driven` view over the shared painting machinery (see "The driven-grid printer" below). |
 | `areas/access/datei/store/src/viewer/milestone_stamp.rs` | Render-time milestone attribute propagation (`data-ms-{kind}-{attr}`) + optional carry-in element. Runs on the unit's event stream (chain opens first) produced by `render_chunk.rs`, and on each node a table or band cell paints. Reads only `milestone_prop.*` view-config keys plus persisted read-model rows, and of those only the milestone occurrences around the rendered range (see [milestones.md](milestones.md) §6, "What a render reads"). |
 | `areas/access/datei/web/src/viewer/highlight.rs` | `HighlightSpec` — the per-request selection + intent, and the `datei-highlight` marker token. Parses from a query-param map; matching is `ir::query::list_highlight_matches`. |
 | `areas/access/datei/web/src/viewer/hidden.rs` | `HiddenNames` — a per-request list of hidden names: the `?hide=` witnesses a `file_driven` window marks `hidden` and the `?hide-slot=` hideable grid slots left out of the grid, each with its canonical form. |
-| `areas/access/datei/web/src/viewer/carried_query.rs` | `CarriedQuery` — the reading state (`hide`, `hide-slot`, `panel`, `toc-open`) carried on links, with the view's hideable slots: `to_query_suffix`, `for_view`, and `with_panel`. |
+| `areas/access/datei/web/src/viewer/carried_query.rs` | `CarriedQuery` — the reading state (`hide`, `hide-slot`, `pane`, `panel`, `toc-open`) carried on links, with the view's hideable slots: `to_query_suffix`, `for_view`, and `with_panel`. |
 | `areas/access/datei/web/src/viewer/column_control.rs` | `render_column_control` — the reader's per-witness column toggle forms. |
 | `areas/access/datei/web/src/viewer/slot_toggles.rs` | The show/hide controls: one button per hideable slot, in a form `#slot-toggles` that sets `?hide-slot=`. |
 | `areas/access/datei/web/src/viewer/fonts_head.rs` | Pure `<head>` font-`<link>` emitter (`render_font_head(&[String], prefix)`). |

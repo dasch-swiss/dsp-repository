@@ -31,6 +31,9 @@ pub struct BoundImage {
     /// The source's label and licence.
     pub source_label: Option<String>,
     pub licence: Option<String>,
+    /// `image.route_key`: the image's address in a reading route's `image`
+    /// parameter, unique in the project and kept by a rebuild.
+    pub route_key: String,
     /// `image_anchor.number`: the anchor's place (1-based) among its file's
     /// anchors of its role, which names an unlabelled image wherever it is
     /// shown.
@@ -152,7 +155,7 @@ fn tei_files(conn: &Connection, view_id: ViewId) -> Result<HashMap<SourceFileId,
 /// The columns of a bound image, then the order keys.
 const SELECT: &str = "SELECT i.id, a.role, i.service_url, i.full_url, i.permalink, \
             COALESCE(i.label, a.label), s.label, s.licence, a.governs_from, m.name, a.ordinal, \
-            a.governs_to, a.number \
+            a.governs_to, i.route_key, a.number \
      FROM image_anchor a INDEXED BY idx_image_anchor_range \
      JOIN image i ON i.id = a.image_id \
      JOIN image_map m ON m.id = i.map_id \
@@ -272,7 +275,8 @@ fn read_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
             label: r.get(5)?,
             source_label: r.get(6)?,
             licence: r.get(7)?,
-            number: r.get(12)?,
+            route_key: r.get(12)?,
+            number: r.get(13)?,
         },
         governs_from: r.get(8)?,
         map: r.get(9)?,

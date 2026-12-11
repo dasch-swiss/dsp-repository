@@ -11,7 +11,7 @@ const INDEX: &str = "idx_image_anchor_range";
 
 const SELECT: &str = "SELECT i.id, a.role, i.service_url, i.full_url, i.permalink, \
             COALESCE(i.label, a.label), s.label, s.licence, a.governs_from, m.name, a.ordinal, \
-            a.governs_to, a.number \
+            a.governs_to, i.route_key, a.number \
      FROM image_anchor a INDEXED BY idx_image_anchor_range \
      JOIN image i ON i.id = a.image_id \
      JOIN image_map m ON m.id = i.map_id \
@@ -66,8 +66,8 @@ fn conn() -> (tempfile::NamedTempFile, Connection) {
             )
             .unwrap();
             conn.execute(
-                "INSERT INTO image (id, map_id, source, key, value, service_url, full_url) \
-                 VALUES (?1, 1, 's', ?1, '', 'https://iiif.invalid/k', 'https://iiif.invalid/k/full/max/0/default.jpg')",
+                "INSERT INTO image (id, map_id, source, key, value, service_url, full_url, route_key) \
+                 VALUES (?1, 1, 's', ?1, '', 'https://iiif.invalid/k', 'https://iiif.invalid/k/full/max/0/default.jpg', ?1)",
                 rusqlite::params![id],
             )
             .unwrap();

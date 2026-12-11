@@ -1,0 +1,52 @@
+name: Cloud Run PR Preview cleanup
+
+# No `paths:` filter: GitHub applies it to `closed` too (docs/src/deployment.md, PR Previews).
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  id-token: write   # Required for Workload Identity Federation (OIDC token request)
+
+jobs:
+  cleanup-preview:
+    name: Clean up ${{ matrix.preview }} preview
+    # Fork and Dependabot PRs never deploy a preview, and get no secrets to authenticate with.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each preview workflow's one name for its concurrency group, Cloud Run service and
+        # image repository. A name that no longer matches leaves that preview running.
+        preview: [dpe, editor, mosaic-playground]
+    # The deploy workflow's own group, so closing the pull request cancels a deploy still running.
+    concurrency:
+      group: cloud-run-${{ matrix.preview }}-preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SERVICE_NAME: ${{ matrix.preview }}-pr-${{ github.event.pull_request.number }}
+      IMAGE: ${{ secrets.GCP_ARTIFACT_REGISTRY }}/${{ matrix.preview }}:pr-${{ github.event.pull_request.number }}
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Delete Cloud Run service (if it exists)
+        run: |
+          gcloud run services delete "$SERVICE_NAME" \
+            --region="${{ secrets.GCP_REGION }}" \
+            --quiet 2>/dev/null || echo "Service $SERVICE_NAME not found, nothing to clean up."
+
+      - name: Delete container image (if it exists)
+        run: |
+          gcloud artifacts docker images delete "$IMAGE" \
+            --delete-tags --quiet 2>/dev/null || echo "Image not found, nothing to clean up."

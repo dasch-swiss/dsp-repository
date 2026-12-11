@@ -31,6 +31,7 @@ use super::driven_grid::DrivenBandDef;
 use super::dt_tables::DtRowDef;
 use super::error::IrError;
 use super::fields::FieldType;
+use super::image_viewer::ViewerOptions;
 use super::schema::SCHEMA_VERSION;
 use super::toc::TocRole;
 use super::types::{PointerConfig, SourceFileId, UnreachedEntries, ViewId, WhitespaceConfig};
@@ -53,7 +54,9 @@ use crate::processing::definition_validate;
 /// driving file and the project its TOCs and image maps, by logical path;
 /// a whitespace rule's `unless_next` is a list of conditions; the
 /// project's whitespace configuration holds `honour_xml_space`,
-/// `content_model` and `override` entries.
+/// `content_model` and `override` entries; a view may list its image
+/// viewers (`view.image_viewers`) and the project may set
+/// `[project.image_viewer]`.
 ///
 /// [`ConfigDoc::parse`] enforces it.
 pub const CONFIG_FORMAT_VERSION: u32 = 13;
@@ -172,6 +175,12 @@ pub struct ProjectDoc {
     /// path of its map file, a loaded artefact like a TOC.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub image_maps: Vec<ImageMapDoc>,
+    /// The project's image-viewer options (`[project.image_viewer]`), kept
+    /// as a raw table and read into `ViewerOptions` by
+    /// [`validate_definitions`], which refuses an unknown key or an invalid
+    /// value; a view viewer's own `options` go over them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_viewer: Option<toml::Table>,
     /// The project's chrome theme (`[project.theme]`), kept as a raw table
     /// so a malformed field never fails the parse of the whole
     /// configuration; `chrome_theme::validate` checks it field by field.
@@ -458,6 +467,9 @@ pub fn export_config(conn: &Connection, project_id: &str) -> Result<ConfigDoc, I
             .into_iter()
             .map(|m| Ok(ImageMapDoc { name: m.name, path: LogicalPath::new(&m.original_path)? }))
             .collect::<Result<_, IrError>>()?,
+        image_viewer: super::image_viewer::stored_project_options(conn)?
+            .map(toml::Table::try_from)
+            .transpose()?,
         theme: IrDb::get_theme_toml_in_conn(conn)?
             .map(|theme| toml::from_str(&theme))
             .transpose()?,
@@ -755,6 +767,10 @@ pub fn validate_definitions(doc: &ConfigDoc) -> Result<(), IrError> {
             landing = Some(toc.name.as_str());
         }
     }
+    let project_viewer_options = match &doc.project.image_viewer {
+        Some(table) => super::image_viewer::options_from_table(table)?,
+        None => ViewerOptions::default(),
+    };
     let mut image_map_names = std::collections::HashSet::new();
     for map in &doc.project.image_maps {
         if !image_map_names.insert(map.name.as_str()) {
@@ -793,6 +809,8 @@ pub fn validate_definitions(doc: &ConfigDoc) -> Result<(), IrError> {
                 super::view_config::parse_entity_link_elements_syntax(&view.name, &entry.value)?;
             } else if entry.key == ViewConfigKey::ViewPopoverSlots.to_dotted() {
                 super::view_config::parse_popover_slots(&view.name, &entry.value)?;
+            } else if entry.key == ViewConfigKey::ViewImageViewers.to_dotted() {
+                super::image_viewer::validate_image_viewers(&view.name, &entry.value, &project_viewer_options)?;
             } else if entry.key == ViewConfigKey::ViewToggles.to_dotted() {
                 toggles = super::view_config::parse_toggles(&view.name, &entry.value)?;
             } else if entry.key == ViewConfigKey::ViewColumnControlCss.to_dotted() {

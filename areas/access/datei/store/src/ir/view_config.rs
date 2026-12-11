@@ -23,6 +23,7 @@
 //! - `links.entities` → the element names that link to their register entity, as a JSON list.
 //! - `links.references` → the reference rows as JSON.
 //! - `view.popover_slots` → the slots shown in a popover, as a JSON list.
+//! - `view.image_viewers` → the view's image viewers, as a JSON list.
 //! - `view.toggles` → the reader toggles, as a JSON list.
 //! - `finder.fields` → the view's field definitions, as a JSON list.
 //!

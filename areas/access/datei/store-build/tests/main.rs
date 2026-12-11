@@ -43,6 +43,7 @@ mod hide_slot_route;
 mod image_map_load;
 mod image_query;
 mod image_resolve;
+mod image_viewer_config;
 mod indexes;
 mod ir_cross_file;
 mod ir_db_open;

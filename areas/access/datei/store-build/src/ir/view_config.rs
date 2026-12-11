@@ -58,6 +58,10 @@ pub fn set<T: ToConfigValue>(
         ViewConfigKey::ViewPopoverSlots => {
             parse_popover_slots(&view_name(tx.conn(), view_id)?, &encoded)?;
         }
+        ViewConfigKey::ViewImageViewers => {
+            let project = super::image_viewer::project_options(tx.conn())?;
+            super::image_viewer::validate_image_viewers(&view_name(tx.conn(), view_id)?, &encoded, &project)?;
+        }
         ViewConfigKey::ViewToggles => {
             parse_toggles(&view_name(tx.conn(), view_id)?, &encoded)?;
         }
@@ -220,6 +224,7 @@ mod tests {
             ViewConfigKey::ViewPageWidth,
             ViewConfigKey::ViewPublished,
             ViewConfigKey::ViewPopoverSlots,
+            ViewConfigKey::ViewImageViewers,
             ViewConfigKey::ViewToggles,
             ViewConfigKey::ContainerElement,
             ViewConfigKey::ContainerFilterJson,
@@ -282,6 +287,7 @@ mod tests {
         assert!(ViewConfigKey::SearchSegmentElements.is_json_at_leaf());
         assert!(ViewConfigKey::SearchResultSets.is_json_at_leaf());
         assert!(ViewConfigKey::ViewPopoverSlots.is_json_at_leaf());
+        assert!(ViewConfigKey::ViewImageViewers.is_json_at_leaf());
         assert!(ViewConfigKey::ViewToggles.is_json_at_leaf());
         assert!(ViewConfigKey::SearchUnitListing.is_json_at_leaf());
         assert!(ViewConfigKey::WhitespaceRules.is_json_at_leaf());

@@ -23,6 +23,7 @@
 //! - `links.entities` → the element names that link to their register entity, as a JSON list.
 //! - `links.references` → the reference rows as JSON.
 //! - `view.popover_slots` → the slots shown in a popover, as a JSON list.
+//! - `view.image_viewers` → the view's image viewers, as a JSON list.
 //! - `view.toggles` → the reader toggles, as a JSON list.
 //! - `finder.fields` → the view's field definitions, as a JSON list.
 //!
@@ -167,6 +168,12 @@ pub enum ViewConfigKey {
     /// instead of a grid column. JSON-at-leaf: a list of slot names.
     /// Absent reads as none. Read it through [`resolve_popover_slots`].
     ViewPopoverSlots,
+    /// `view.image_viewers` — the image viewers of a reading page: the
+    /// image pane beside the text and modal viewers. JSON-at-leaf: a list
+    /// of viewers, each with a name, a place, a label, roles, an initial
+    /// image and options. Absent reads as none. Parsed and read by
+    /// `datei-store`'s `ir::image_viewer`, which validates the options.
+    ViewImageViewers,
     /// `view.toggles` — the reader toggles of a reading page. JSON-at-leaf:
     /// a list of [`Toggle`](crate::config::Toggle)s. Absent reads as none.
     /// Read it through [`resolve_toggles`].
@@ -594,6 +601,7 @@ impl ViewConfigKey {
             ViewConfigKey::ViewPageWidth => "view.page_width".into(),
             ViewConfigKey::ViewPublished => "view.published".into(),
             ViewConfigKey::ViewPopoverSlots => "view.popover_slots".into(),
+            ViewConfigKey::ViewImageViewers => "view.image_viewers".into(),
             ViewConfigKey::ViewToggles => "view.toggles".into(),
             ViewConfigKey::SearchExclude => "search.exclude".into(),
             ViewConfigKey::SearchSegmentElements => "search.segment_elements".into(),
@@ -770,6 +778,7 @@ impl ViewConfigKey {
                 ["view", "page_width"] => Ok(ViewConfigKey::ViewPageWidth),
                 ["view", "published"] => Ok(ViewConfigKey::ViewPublished),
                 ["view", "popover_slots"] => Ok(ViewConfigKey::ViewPopoverSlots),
+                ["view", "image_viewers"] => Ok(ViewConfigKey::ViewImageViewers),
                 ["view", "toggles"] => Ok(ViewConfigKey::ViewToggles),
                 ["view", "column_control_css"] => Ok(ViewConfigKey::ViewColumnControlCss),
                 _ => Err(ParseKeyError::UnknownLeaf(dotted.to_string())),
@@ -815,6 +824,7 @@ impl ViewConfigKey {
                 | ViewConfigKey::TextFromAttribute
                 | ViewConfigKey::LinksEntities
                 | ViewConfigKey::ViewPopoverSlots
+                | ViewConfigKey::ViewImageViewers
                 | ViewConfigKey::ViewToggles
                 | ViewConfigKey::LinksReferences
                 | ViewConfigKey::FinderFields

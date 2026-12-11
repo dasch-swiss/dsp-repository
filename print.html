@@ -17248,6 +17248,58 @@ openssl pkey -in vre-bridge.pem -pubout -outform DER | base64 | tr -d '\n'
 </code></pre>
 <p>The bridge reads each key file and signs a probe token with its key at start; a file that is missing, cannot be
 read or holds no key that signs leaves the bridge inactive.</p>
+<h2 id="setting-up-and-taking-down-a-deployment"><a class="header" href="#setting-up-and-taking-down-a-deployment">Setting up and taking down a deployment</a></h2>
+<p>A deployment's bridge runs on its deposit host and writes to a folder there, which the repository host mounts
+read-only for <code>access-server</code>. Both switches are in ops-deploy. On the deposit host, <code>VRE_BRIDGE_HOST_DIR</code> turns
+the bridge on (empty: off) and it writes to <code>&lt;VRE_BRIDGE_HOST_DIR&gt;/&lt;deposit host&gt;/{sync,media}</code>. On the
+repository host, <code>VRE_BRIDGE_HOST_DIR</code> names that <code>&lt;deposit host&gt;</code> folder on the share, mounted at <code>/vre-bridge</code>,
+and points <code>SYNC_DATA_DIR</code> and <code>MEDIA_DATA_DIR</code> at it; unset, they point at <code>/app/sync/data</code> and
+<code>/app/media/data</code>, which the image does not hold, so every CPE project answers <code>503</code>.</p>
+<p><strong>Setting up</strong>, in this order:</p>
+<ol>
+<li><strong>Storage</strong> (ops-tf): on the deposit host, a dataset for the bridge's folder and one for <code>WORK_DIR</code>, never
+below the folder since dumps hold password hashes; on the repository host, the read-only share of the folder
+and a dataset for <code>access-server</code>'s databases (<code>ACCESS_DB_HOST_DIR</code>).</li>
+<li><strong>The DSP server</strong> runs dsp-api v41.0.0 or later, which has the service identity, and trusts the deployment's
+public key (<a href="vre-bridge/operations.html#keys">Keys</a>). It reads its trusted keys at start only: it must have restarted since the key
+was added.</li>
+<li><strong>The deposit host</strong>: the bridge's settings, its memory limit (<a href="vre-bridge/operations.html#settings">Settings</a>) and, where it cannot
+reach the DSP server's API and IIIF hosts by their public address, host pins (<code>deploy_extra_hosts</code>). A
+<code>deposit-server</code> without the bridge ignores them, so they can go out before the release that carries it.</li>
+<li><strong>A first generation</strong>: the <a href="vre-bridge/operations.html#the-operators-refresh">operator's refresh</a> of each allowlisted project, each
+ending with <code>0</code>.</li>
+<li><strong>The repository host</strong>: its <code>VRE_BRIDGE_HOST_DIR</code> and <code>ACCESS_DB_HOST_DIR</code>, with the release of
+<code>access-server</code> that reads the bridge's locations. Not before step 4: the setting takes effect on any deploy
+of the host, even of the running release, and with no generation every CPE project answers <code>503</code>. The
+folder must exist on the share, since a mount that cannot be made keeps <code>access-server</code> from starting, and
+DPE with it.</li>
+<li><strong>Check</strong> each project's <code>/cpe/&lt;project id&gt;/</code> and the log line <code>CPE's projects are loaded</code> with its <code>served</code>
+count (<a href="vre-bridge/../cpe/operations.html#start-up-and-what-cpe-answers-when-something-is-missing">CPE operations</a>).</li>
+</ol>
+<p>From then on CPE serves each new generation without a restart: <code>sync</code> polls the Ready tokens every
+<code>SYNC_POLL_SECS</code> (30 seconds by default) and CPE re-activates on a changed token. A nightly run whose projects
+are all <code>unchanged</code> replaces no token, so <code>access-server</code> logs nothing for it. DaTEI reads new data only at start
+(<a href="vre-bridge/../datei/operations.html#updating-a-project">DaTEI operations</a>).</p>
+<p><strong>Switching off</strong>, in this order:</p>
+<ol>
+<li><strong>Stop the bridge</strong>: empty <code>VRE_BRIDGE_HOST_DIR</code> on the deposit host and deploy it. The bridge is gone with
+its settings; what it wrote stays, and CPE goes on serving each project's last generation.</li>
+<li><strong>Stop serving</strong>: delete each project's <code>.ready</code> in both locations by hand, <code>sync</code> first. Taking projects off
+the allowlist does not do it here, since the bridge no longer runs and an empty allowlist withdraws nothing
+(<a href="vre-bridge/operations.html#when-it-runs">When it runs</a>). CPE re-activates without a restart and answers its not-found, <code>404</code>, for
+them; the generations stay and are no longer read.</li>
+<li><strong>The repository host</strong>: unset its <code>VRE_BRIDGE_HOST_DIR</code>, or leave it while CPE project folders ship in the
+image: unset, those projects answer <code>503</code> instead of <code>404</code>.</li>
+<li><strong>Leftovers</strong>, once nothing mounts the folder: the folder itself; <code>vre-bridge-dump-*</code> directories in
+<code>WORK_DIR</code> that a killed refresh left, which only an active bridge sweeps; the lock file and
+<code>&lt;LOCK_FILE&gt;.nightly</code>; an export logged as <code>the export could not be deleted; the next refresh deletes it</code>,
+which stays on the DSP server and holds its dump slot until deleted there; and the keys, the private one on
+the deposit host and the public one in the DSP server's trusted keys, which it drops at its next restart.</li>
+</ol>
+<p><strong>Removing it</strong> when the archive exists: deposits replace the bridge, and on the Access side only the producer
+changes (<code>areas/deposit/ADR-0005</code>): <code>SYNC_DATA_DIR</code> and <code>MEDIA_DATA_DIR</code> name the archive's channels instead of
+the bridge's locations. Once they do, switch the bridge off as above, where steps 2 and 3 no longer matter, and
+remove the leftovers, <code>areas/deposit/vre-bridge/</code>, its settings in ops-deploy and its datasets in ops-tf.</p>
 <h2 id="what-to-know"><a class="header" href="#what-to-know">What to know</a></h2>
 <ul>
 <li><strong>The change check sees resources only.</strong> A project whose ontology or lists change with no resource change, or

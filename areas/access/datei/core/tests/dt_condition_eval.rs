@@ -42,6 +42,7 @@ fn verse(id: &str) -> DtNodeBindings {
             "pb".to_string(),
             HashMap::from([("n".to_string(), "12".to_string())]),
         )])),
+        images: Default::default(),
     }
 }
 
@@ -342,6 +343,7 @@ fn node_named(name: &str, id: &str) -> DtNodeBindings {
         relations: Default::default(),
         attrs: Arc::new(HashMap::new()),
         milestones: Arc::new(HashMap::new()),
+        images: Default::default(),
     }
 }
 

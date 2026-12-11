@@ -13,6 +13,7 @@ pub use shared_image_viewer::{HomeFit, ViewerOptions};
 
 use super::error::IrError;
 use super::types::{ViewId, ViewerInitial};
+use crate::viewer::iiif_image::{TriggerContext, TriggerViewer};
 
 /// The `project_meta` key holding the project's options as JSON.
 pub const PROJECT_OPTIONS_KEY: &str = "image_viewer_json";
@@ -83,6 +84,16 @@ pub fn merged_options(
     let own = viewer.options.clone().unwrap_or_default();
     validate_merged(owner, &project, &own)?;
     Ok(project.merged(own))
+}
+
+/// The view's viewers (`view.image_viewers`), by name and roles, as a
+/// thumbnail or link targets them.
+pub fn trigger_context(conn: &impl crate::Reads, view_id: ViewId) -> Result<TriggerContext, IrError> {
+    let viewers = resolve_image_viewers(conn, view_id)?
+        .into_iter()
+        .map(|viewer| TriggerViewer { name: viewer.name, roles: viewer.roles })
+        .collect();
+    Ok(TriggerContext { viewers })
 }
 
 /// The options every viewer of the project starts from, under its own:

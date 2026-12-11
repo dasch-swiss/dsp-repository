@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
+pub use datei_core::ir::image_query::*;
 use rusqlite::{params, Connection, OptionalExtension};
 
 use super::error::IrError;
@@ -14,31 +15,6 @@ use super::query::{name_placeholders, IN_CLAUSE_CHUNK};
 use super::types::{NodeId, SourceFileId, ViewId};
 use super::view_config::{resolve_unit_model, UnitModel};
 use super::view_files::{list_bindings, ViewFileKind};
-
-/// An image bound to the edition, as a viewer or a link shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BoundImage {
-    /// `image.id`: the same image bound by two anchors has one id. A later
-    /// resolve may renumber it, so it holds only within one read.
-    pub id: i64,
-    pub role: String,
-    /// The IIIF Image API service URL, without `/info.json`.
-    pub service_url: String,
-    pub full_url: String,
-    pub permalink: Option<String>,
-    /// The table row's label, else the rule's.
-    pub label: Option<String>,
-    /// The source's label and licence.
-    pub source_label: Option<String>,
-    pub licence: Option<String>,
-    /// `image.route_key`: the image's address in a reading route's `image`
-    /// parameter, unique in the project and kept by a rebuild.
-    pub route_key: String,
-    /// `image_anchor.number`: the anchor's place (1-based) among its file's
-    /// anchors of its role, which names an unlabelled image wherever it is
-    /// shown.
-    pub number: i64,
-}
 
 /// `[from, to]` in the `doc_order` of one file, inclusive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -253,6 +229,54 @@ pub fn images_for_nodes(
         }
     }
     Ok(out)
+}
+
+/// The image whose `route_key` is `key`, as a viewer of the view
+/// `view_id` that shows `roles` (`None`: every role) can show it: anchored
+/// in one of the view's TEI files in such a role. `None` for a key that is
+/// not 16 lowercase hex digits, one no image holds and one out of the
+/// view's or the roles' reach alike, so a request cannot tell them apart.
+pub fn image_by_route_key(
+    conn: &impl crate::Reads,
+    view_id: ViewId,
+    key: &str,
+    roles: Option<&[String]>,
+) -> Result<Option<BoundImage>, IrError> {
+    if key.len() != 16 || !key.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        return Ok(None);
+    }
+    let conn = crate::handle::conn(conn);
+    let mut stmt = conn.prepare_cached(
+        "SELECT i.id, a.role, i.service_url, i.full_url, i.permalink, \
+                COALESCE(i.label, a.label), s.label, s.licence, i.route_key, a.number \
+         FROM image i \
+         JOIN image_anchor a ON a.image_id = i.id \
+         JOIN view_files f ON f.source_file_id = a.source_file_id AND f.view_id = ?2 AND f.kind = 'tei' \
+         JOIN image_map_source s ON s.map_id = i.map_id AND s.name = i.source \
+         WHERE i.route_key = ?1 \
+         ORDER BY a.source_file_id, a.governs_from, a.role",
+    )?;
+    let rows = stmt.query_map(params![key, view_id.0], |r| {
+        Ok(BoundImage {
+            id: r.get(0)?,
+            role: r.get(1)?,
+            service_url: r.get(2)?,
+            full_url: r.get(3)?,
+            permalink: r.get(4)?,
+            label: r.get(5)?,
+            source_label: r.get(6)?,
+            licence: r.get(7)?,
+            route_key: r.get(8)?,
+            number: r.get(9)?,
+        })
+    })?;
+    for image in rows {
+        let image = image?;
+        if roles.is_none_or(|roles| roles.contains(&image.role)) {
+            return Ok(Some(image));
+        }
+    }
+    Ok(None)
 }
 
 /// A read anchor: its image, then the order keys and its range's end.

@@ -217,6 +217,7 @@ fn every_dynamic_function_still_resolves() {
         relations: Default::default(),
         attrs: Arc::new(attrs),
         milestones: Arc::new(HashMap::new()),
+        images: Default::default(),
     };
 
     let grid = DtGridBindings {
@@ -234,6 +235,7 @@ fn every_dynamic_function_still_resolves() {
                 relations: Default::default(),
                 attrs: Arc::new(HashMap::new()),
                 milestones: Arc::new(HashMap::new()),
+                images: Default::default(),
             }),
         )],
         ..Default::default()

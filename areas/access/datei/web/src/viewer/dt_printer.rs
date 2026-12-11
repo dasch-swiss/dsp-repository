@@ -349,6 +349,7 @@ fn table_paint<'a>(def: &'a DtTableDef, reads: &'a TableReads) -> TablePaint<'a>
         unit_positions: &reads.unit_positions,
         clip: reads.clip,
         reference_rows: None,
+        triggers: &reads.triggers,
     }
 }
 
@@ -521,7 +522,7 @@ impl PaintedRow {
 }
 
 /// `base`, or `base` with the first free numeric suffix (`-2`, `-3`, …),
-/// claimed in the page-wide set.
+/// claimed in the screen-wide set.
 fn claim_unique_id(base: String, emitted_ids: &mut HashSet<String>) -> String {
     let mut id = base.clone();
     let mut n = 2;

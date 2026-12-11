@@ -29,6 +29,7 @@ use crate::processing::dom_generator_ir::{ElementLink, ElementLinkMap, EntityLin
 #[derive(Debug, Clone, Default)]
 pub struct EntityLinks {
     surface: Option<Surface>,
+    unit_route: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -47,6 +48,7 @@ impl EntityLinks {
     pub fn presenter(project_root: &str, published: HashSet<String>) -> Self {
         EntityLinks {
             surface: Some(Surface::Presenter { project_root: project_root.to_string(), published }),
+            unit_route: None,
         }
     }
 
@@ -62,7 +64,22 @@ impl EntityLinks {
     pub fn preview(project: &str) -> Self {
         EntityLinks {
             surface: Some(Surface::Preview { project: project.to_string() }),
+            unit_route: None,
         }
+    }
+
+    /// These links on the reading screen of a unit whose reading route,
+    /// with its carried query and ending in `?` or `&`, is `route`: a
+    /// trigger links to it with its image and viewer
+    /// ([`crate::ir::nav_prepared::fill_unit_route`]).
+    pub fn on_unit_route(self, route: String) -> Self {
+        EntityLinks { unit_route: Some(route), ..self }
+    }
+
+    /// The reading route a trigger links to; `None` on a surface without
+    /// one, where a trigger links its image.
+    pub fn unit_route(&self) -> Option<&str> {
+        self.unit_route.as_deref()
     }
 }
 

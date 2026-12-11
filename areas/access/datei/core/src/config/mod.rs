@@ -45,6 +45,10 @@ pub struct ElementConfig {
     /// For list/group components: divider position
     #[serde(skip_serializing_if = "Option::is_none")]
     pub divider: Option<DividerPosition>,
+
+    /// The element's images as thumbnails or links (`elements.{name}.iiif_image`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iiif_image: Option<crate::processing::dt_value::IiifImageSpec>,
 }
 
 impl Default for ElementConfig {
@@ -54,6 +58,7 @@ impl Default for ElementConfig {
             component: None,
             list_style: None,
             divider: None,
+            iiif_image: None,
         }
     }
 }

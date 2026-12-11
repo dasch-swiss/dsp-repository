@@ -822,20 +822,6 @@ async fn read_view_page(
         let carried = CarriedQuery::for_view(&datei_web::ReadHandle::new(c), view_id, &params.0)?;
         let params = &carried.overlay(&params);
 
-        // Same value-variant slice the Configurator passes → byte-identical
-        // rendered HTML (the viewer render contract).
-        let variants = datei_web::ir::view_spec::materialize_value_variants(c, view_id)?;
-        let body_html = datei_web::viewer::render_html_for_chunk_with_links(
-            &datei_web::ReadHandle::new(c),
-            view_id,
-            n,
-            &variants,
-            highlight,
-            params,
-            marks,
-            links,
-        )?;
-
         let fonts = datei_web::ir::IrDb::get_adopted_fonts_in_conn(c)?;
         let unit_select_label = datei_web::ir::view_config::resolve_unit_select_label(c, view_id)?;
         let unit_nav = datei_web::ir::view_config::resolve_unit_nav(c, view_id)?;
@@ -864,6 +850,29 @@ async fn read_view_page(
         let ReadPanel { toc, toc_name, panels, carried, panel_table, panel_filter } =
             read_panel(c, view_id, view_slug, &root, &base, finder_label.is_some(), params, links)?;
         let state = ReadingState { carried, ..base };
+
+        // Same value-variant slice the Configurator passes → the same
+        // rendered HTML (the viewer render contract), but for the trigger
+        // links, which here link the unit's reading route.
+        let variants = datei_web::ir::view_spec::materialize_value_variants(c, view_id)?;
+        let body_html = datei_web::viewer::render_html_for_chunk_with_links(
+            &datei_web::ReadHandle::new(c),
+            view_id,
+            n,
+            &variants,
+            highlight,
+            params,
+            marks,
+            &state.trigger_links(&root, view_slug, links),
+        )?;
+        let viewers = datei_web::viewer::iiif_image_viewer::render_image_viewers_for_chunk(
+            &datei_web::ReadHandle::new(c),
+            view_id,
+            n,
+            params,
+            state.carried.pane_hidden(),
+            None,
+        )?;
         let (action, position) = state.form_target(&root, view_slug);
         let column_control = datei_web::viewer::column_control::render_column_control(
             &datei_web::ReadHandle::new(c),
@@ -903,6 +912,7 @@ async fn read_view_page(
             page_width,
             finder_label,
             occurrences,
+            viewers,
         }))
     })
     .await
@@ -1000,7 +1010,7 @@ fn read_panel(
             base.n,
             params,
             &carried,
-            links,
+            &ReadingState { carried: carried.clone(), ..base.clone() }.trigger_links(root, view_slug, links),
             &|key, open| toggle_state.group_href(root, view_slug, key, open),
             panel_filter.as_ref().and_then(|f| f.filter.as_ref()),
         )?),
@@ -1289,6 +1299,23 @@ mod chrome_stylesheet_tests {
             .captures_iter(root)
             .map(|c| (c[1].to_string(), c[2].trim().to_string()))
             .collect()
+    }
+
+    /// A theme reaches the image viewer's shadow DOM through the
+    /// iiif-image tokens only: each of the viewer's hooks reads one.
+    #[test]
+    fn the_image_viewer_hooks_read_the_iiif_image_tokens() {
+        let (_, rules) = split_root();
+        let rule = rules
+            .split('}')
+            .find(|rule| rule.contains(".chrome image-viewer {"))
+            .expect("the image viewer's rule");
+        for hook in ["stage", "control", "control-bg", "focus"] {
+            assert!(
+                rule.contains(&format!("--iv-{hook}: var(--datei-iiif-image-{hook});")),
+                "--iv-{hook} in {rule}"
+            );
+        }
     }
 
     #[test]

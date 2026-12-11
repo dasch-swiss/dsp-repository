@@ -4,7 +4,9 @@
 //! part-indexed findings.
 
 use datei_core::config::AttrRegex;
-use datei_core::processing::dt_value::{parse_value_json, validate_value, DtValuePart};
+use datei_core::processing::dt_value::{
+    parse_value_json, validate_value, DtValuePart, IiifImageDisplay, IiifImageSpec,
+};
 
 #[test]
 fn the_parzival_pagebreak_value_parses() {
@@ -180,4 +182,45 @@ fn a_link_cannot_contain_a_link_and_nested_findings_use_the_outer_index() {
     assert_eq!(errors.len(), 1);
     assert_eq!(errors[0].part_index, 0);
     assert!(errors[0].message.contains("invalid pattern"));
+}
+
+#[test]
+fn test_iiif_image_part_parses_with_its_defaults() {
+    let parts = parse_value_json(r#"[{"type":"iiif_image","display":"thumbnail"}]"#).expect("parse");
+    let DtValuePart::IiifImage(spec) = &parts[0] else {
+        panic!("{parts:?}");
+    };
+    assert_eq!(spec.display, IiifImageDisplay::Thumbnail);
+    assert_eq!((spec.height(), spec.viewer(), spec.text()), (120, None, None));
+    assert!(validate_value(&parts).is_empty());
+    let json = serde_json::to_string(&parts).expect("serialise");
+    assert_eq!(json, r#"[{"type":"iiif_image","display":"thumbnail"}]"#);
+}
+
+#[test]
+fn test_iiif_image_part_refuses_an_unbounded_height_and_empty_filters() {
+    let spec = IiifImageSpec {
+        display: IiifImageDisplay::Thumbnail,
+        roles: Some(vec![]),
+        labels: Some(vec![" ".into()]),
+        height: Some(5000),
+        text: None,
+        viewer: None,
+        class: None,
+    };
+    let messages: Vec<String> = validate_value(&[DtValuePart::IiifImage(spec)])
+        .into_iter()
+        .map(|e| e.message)
+        .collect();
+    assert_eq!(messages.len(), 3, "{messages:?}");
+    assert!(messages[0].contains("16 to 800"), "{messages:?}");
+}
+
+#[test]
+fn test_a_link_cannot_contain_an_image() {
+    let parts =
+        parse_value_json(r#"[{"type":"link","text":[{"type":"iiif_image","display":"link"}]}]"#).expect("parse");
+    let errors = validate_value(&parts);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].message.contains("cannot contain an image"));
 }

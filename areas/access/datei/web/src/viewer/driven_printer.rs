@@ -57,13 +57,15 @@ use super::milestone_stamp::NodeStamper;
 use crate::ir::driven_grid::DrivenGridDef;
 use crate::ir::driven_grid_read::{read_window, DrivenCell, DrivenWindow};
 use crate::ir::error::IrError;
+use crate::ir::image_viewer::trigger_context;
 use crate::ir::types::NodeId;
 use crate::prefix::{DRIVEN_CLASS, DRIVEN_PREFIX, DRIVEN_VAR_PREFIX};
 use crate::processing::dom_generator_ir::{attr_escape, text_escape};
 use crate::processing::dt_condition::{self, DtConditionEnv, DtGridBindings, DtNodeBindings};
 use crate::processing::label_generator::RegexCache;
 use crate::viewer::driven_reads::node_bindings_for;
-use crate::viewer::dt_paint::{paint_cell_value, FiringPaint, PaintEnv, ReadCursor};
+use crate::viewer::dt_paint::{bands_paint_images, paint_cell_value, FiringPaint, PaintEnv, ReadCursor};
+use crate::viewer::iiif_image::TriggerContext;
 use crate::viewer::table_reads::NodeReads;
 use crate::ReadHandle;
 
@@ -177,6 +179,11 @@ fn paint_window(
     // One regex cache for the window: an `attribute_ref` part's
     // pattern is configuration, so it compiles once.
     let mut regex_cache = RegexCache::new();
+    let triggers = if bands_paint_images(def) {
+        trigger_context(conn, ctx.view_id)?
+    } else {
+        TriggerContext::default()
+    };
     // Per row *definition*, across every declared row it paints —
     // the counter a `counter` value part reads.
     let mut per_def_counters = vec![0_u32; def.bands.len()];
@@ -226,6 +233,7 @@ fn paint_window(
                 columns: &columns,
                 window_id: &window.window_id,
                 counter,
+                triggers: &triggers,
             };
             // Every column is painted, hidden ones included, so a reader
             // can show them without a round trip; their cells claim ids
@@ -295,6 +303,8 @@ struct RowPaint<'a> {
     /// The `counter` value part's 1-based index for this row
     /// definition.
     counter: u32,
+    /// The viewers an `iiif_image` part's links may target.
+    triggers: &'a TriggerContext,
 }
 
 /// One cell of a window column, hidden or visible.
@@ -379,6 +389,7 @@ fn paint_cell(
         &mut *ctx.emitted_ids,
         regex_cache,
         ctx.marks,
+        row.triggers,
         reads,
     );
     let body = paint_cell_value(&mut paint_env, def_cell.value_json.as_deref())?;

@@ -2,7 +2,10 @@
 //! the hidden columns (`hide`), the hidden slots (`hide-slot`), each in
 //! the canonical form of the view, and the presenter's side panel the reader
 //! chose (`panel`) with the groups of it the reader opened (`toc-open`)
-//! or closed (`toc-closed`) and the term narrowing its entries (`toc-q`).
+//! or closed (`toc-closed`) and the term narrowing its entries (`toc-q`),
+//! and whether the reader hid the image pane (`pane=off`). The image and
+//! viewer a trigger route names (`image`, `viewer`) are the request's own
+//! and never carried, so the next unit opens on its own initial image.
 //! Built once per request; every link and
 //! control writes it from here. `pairs` hands out the raw values (a form's
 //! hidden input is encoded by the browser on submit); `to_query_suffix`
@@ -30,6 +33,10 @@ pub const GROUP_OPEN_PARAM: &str = "toc-open";
 pub const GROUP_CLOSED_PARAM: &str = "toc-closed";
 /// The term a reader narrows the panel's entries by.
 pub const GROUP_FILTER_PARAM: &str = "toc-q";
+/// Whether the reader hid the view's image pane: [`PANE_OFF`] hides it.
+pub const PANE_PARAM: &str = "pane";
+/// The [`PANE_PARAM`] value that hides the pane; any other is ignored.
+pub const PANE_OFF: &str = "off";
 
 /// The panel's groups the reader opened and those they closed, and the
 /// term they narrow its entries by. A key is stable for the same TOC or
@@ -200,6 +207,8 @@ pub struct CarriedQuery {
     groups: GroupStates,
     /// The view's reader toggles as resolved, in definition order.
     toggles: Vec<ToggleState>,
+    /// Whether the reader hid the image pane; only on a view with one.
+    pane_hidden: bool,
 }
 
 impl CarriedQuery {
@@ -216,6 +225,10 @@ impl CarriedQuery {
         let hideable = crate::ir::page_setup::list_hideable_slots(conn, view_id)?;
         let slot_names: Vec<String> = hideable.iter().map(|slot| slot.name.clone()).collect();
         let mut groups = GroupStates::from_query_map(query);
+        let pane_hidden = query.get(PANE_PARAM).is_some_and(|value| value == PANE_OFF)
+            && crate::ir::image_viewer::resolve_image_viewers(conn, view_id)?
+                .iter()
+                .any(|viewer| viewer.place == crate::ir::image_viewer::ViewerPlace::Pane);
         if crate::ir::view_config::resolve_panel_filter_label(conn, view_id)?.is_none() {
             groups.filter.clear();
         }
@@ -227,6 +240,7 @@ impl CarriedQuery {
             panel: None,
             groups,
             toggles,
+            pane_hidden,
         })
     }
 
@@ -264,6 +278,7 @@ impl CarriedQuery {
             panel: None,
             groups: GroupStates::default(),
             toggles: Vec::new(),
+            pane_hidden: false,
         }
     }
 
@@ -331,6 +346,16 @@ impl CarriedQuery {
         Self { groups: self.groups.with(key, open), ..self.clone() }
     }
 
+    /// Whether the reader hid the view's image pane.
+    pub fn pane_hidden(&self) -> bool {
+        self.pane_hidden
+    }
+
+    /// This query with the image pane hidden or shown.
+    pub fn with_pane_hidden(&self, hidden: bool) -> Self {
+        Self { pane_hidden: hidden, ..self.clone() }
+    }
+
     /// This query with no term narrowing the panel.
     pub fn without_filter(&self) -> Self {
         let groups = GroupStates { filter: String::new(), ..self.groups.clone() };
@@ -338,8 +363,8 @@ impl CarriedQuery {
     }
 
     /// The non-empty carried params, in the fixed order `hide`, `hide-slot`,
-    /// `panel`, `toc-open`, `toc-closed`, `toc-q`, then the non-default toggles as `datei-{name}`,
-    /// with their values as the comma-joined raw names.
+    /// `panel`, `toc-open`, `toc-closed`, `toc-q`, `pane`, then the non-default toggles as
+    /// `datei-{name}`, with their values as the comma-joined raw names.
     pub fn pairs(&self) -> Vec<(Cow<'static, str>, String)> {
         let mut pairs = Vec::new();
         let columns = self.columns.to_value();
@@ -362,13 +387,16 @@ impl CarriedQuery {
         if !self.groups.filter.is_empty() {
             pairs.push((Cow::Borrowed(GROUP_FILTER_PARAM), self.groups.filter.clone()));
         }
+        if self.pane_hidden {
+            pairs.push((Cow::Borrowed(PANE_PARAM), PANE_OFF.to_string()));
+        }
         for toggle in self.toggles.iter().filter(|t| !t.is_default()) {
             pairs.push((Cow::Owned(crate::prefix::toggle_param(&toggle.name)), toggle.state.clone()));
         }
         pairs
     }
 
-    /// `&hide=…&hide-slot=…&panel=…&toc-open=…`, ready to append to a URL that
+    /// `&hide=…&hide-slot=…&panel=…&toc-open=…&pane=off`, ready to append to a URL that
     /// already carries a param; empty when nothing is carried. Each name is
     /// percent-encoded; the commas between them are not.
     pub fn to_query_suffix(&self) -> String {
@@ -388,6 +416,9 @@ impl CarriedQuery {
         }
         if !self.groups.filter.is_empty() {
             suffix.push_str(&format!("&{GROUP_FILTER_PARAM}={}", urlencoding::encode(&self.groups.filter)));
+        }
+        if self.pane_hidden {
+            suffix.push_str(&format!("&{PANE_PARAM}={PANE_OFF}"));
         }
         for toggle in self.toggles.iter().filter(|t| !t.is_default()) {
             suffix.push_str(&format!(

@@ -17,6 +17,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::ir::cross_view::NodeTarget;
+use crate::ir::driven_grid::DrivenGridDef;
 use crate::ir::dt_tables::DtTableDef;
 use crate::ir::error::CoreError;
 use crate::ir::nav_prepared::{PreparedRow, PreparedTable, ARIA_MARK, CLASS_MARK, SUFFIX_MARK};
@@ -33,6 +34,7 @@ use crate::processing::dt_value::{parse_value_json, DtValuePart};
 use crate::processing::label_generator::{apply_attr_regex, RegexCache};
 use crate::processing::references::{candidate_rows, CompiledRow as ReferenceRow};
 use crate::processing::selector_match::NodeFacts;
+use crate::viewer::iiif_image::{paint_images, TriggerContext};
 
 /// The unit a restricted table of a split view paints within: the chunk's root, its end
 /// `doc_order`, and its file.
@@ -79,6 +81,9 @@ pub struct CompiledTable {
     /// Whether any cell paints a `unit_link`, so the render places its firings in the view's
     /// units.
     pub has_unit_link: bool,
+    /// Whether any cell paints an `iiif_image`, so the read binds the images governing each
+    /// firing's node.
+    pub has_iiif_image: bool,
 }
 
 impl CompiledTable {
@@ -129,7 +134,17 @@ impl CompiledTable {
                     .is_some_and(|parts| contains_unit_link(&parts))
             })
         });
-        Self { rows, milestone_kinds, relation_calls, has_unit_link }
+        let has_iiif_image = def
+            .rows
+            .iter()
+            .any(|row| row.cells.iter().any(|cell| paints_images(cell.value_json.as_deref())));
+        Self {
+            rows,
+            milestone_kinds,
+            relation_calls,
+            has_unit_link,
+            has_iiif_image,
+        }
     }
 }
 
@@ -156,6 +171,25 @@ pub fn cell_milestone_kinds(condition: &str, value_json: Option<&str>) -> Vec<St
         collect_milestone_kinds(&parts, &mut kinds);
     }
     kinds
+}
+
+/// Whether a cell's value paints an `iiif_image` part. One inside a link paints nothing, so only
+/// the top level is searched.
+pub fn paints_images(value_json: Option<&str>) -> bool {
+    value_json
+        .and_then(|j| parse_value_json(j).ok())
+        .is_some_and(|parts| parts.iter().any(|part| matches!(part, DtValuePart::IiifImage(_))))
+}
+
+/// Whether a cell of a band, its default cell included, paints an `iiif_image` part: the one
+/// answer both the band reads and the band painting ask.
+pub fn bands_paint_images(def: &DrivenGridDef) -> bool {
+    def.bands.iter().any(|band| {
+        band.cells
+            .iter()
+            .chain(band.default_cell.as_ref())
+            .any(|cell| paints_images(cell.value_json.as_deref()))
+    })
 }
 
 fn contains_unit_link(parts: &[DtValuePart]) -> bool {
@@ -216,6 +250,7 @@ pub fn node_bindings(
         relations: Default::default(),
         attrs: Arc::new(attrs),
         milestones: Arc::new(HashMap::new()),
+        images: Default::default(),
     }
 }
 
@@ -317,6 +352,8 @@ pub struct TablePaint<'a> {
     /// The view's reference rows, given when preparing, to note whether a cell paints an element
     /// they match.
     pub reference_rows: Option<&'a [ReferenceRow]>,
+    /// The viewers an `iiif_image` part's links may target.
+    pub triggers: &'a TriggerContext,
 }
 
 /// Paint a table into rows: the table guard and the ordered firing loop. The firings are those of
@@ -334,6 +371,7 @@ pub fn paint_table(
         unit_positions,
         clip,
         reference_rows,
+        triggers,
     } = *paint;
     let probe = reference_rows.map(ReferenceProbe::new);
     let mut table = PreparedTable {
@@ -391,6 +429,7 @@ pub fn paint_table(
                 reference_probe: probe.as_ref(),
                 clip: if firing.carried_in { None } else { clip },
                 marks: None,
+                triggers,
                 reads: &mut *reads,
             };
             let body = paint_cell_value(&mut cell_env, cell.value_json.as_deref())?;
@@ -478,6 +517,8 @@ pub struct PaintEnv<'a> {
     clip: Option<UnitClip>,
     /// The hits a landing marks, drawn into the text a `node` part paints.
     marks: Option<&'a MarkMap>,
+    /// The viewers an `iiif_image` part's links may target.
+    triggers: &'a TriggerContext,
     reads: &'a mut ReadCursor,
 }
 
@@ -493,6 +534,7 @@ impl<'a> PaintEnv<'a> {
         emitted_ids: &'a mut HashSet<String>,
         regex_cache: &'a mut RegexCache,
         marks: Option<&'a MarkMap>,
+        triggers: &'a TriggerContext,
         reads: &'a mut ReadCursor,
     ) -> Self {
         Self {
@@ -505,17 +547,22 @@ impl<'a> PaintEnv<'a> {
             reference_probe: None,
             clip: None,
             marks,
+            triggers,
             reads,
         }
     }
 }
 
-/// Whether a `node` part may claim its elements' HTML ids. An element's id is unique per page, so
-/// a node inside a link omits them: it is not the element's place, and must not take the id from
-/// the paint that is.
+/// Whether the parts paint inside a link's text. An element's id is unique per screen, so a `node`
+/// part there omits its elements' HTML ids: it is not the element's place, and must not take the id
+/// from the paint that is. An `iiif_image` part there paints nothing, since each image is a link
+/// and a link cannot hold one; validation refuses such a part, so this holds only for a value
+/// stored without it.
 #[derive(Clone, Copy)]
 enum Ids {
+    /// Outside a link.
     Claim,
+    /// Inside a link's text.
     Omit,
 }
 
@@ -548,6 +595,10 @@ fn paint_parts(env: &mut PaintEnv<'_>, parts: &[DtValuePart], ids: Ids) -> Resul
                 let text_html = paint_parts(env, text, Ids::Omit)?;
                 link_html(&href, &text_html, &target, &title, current)
             }
+            DtValuePart::IiifImage(spec) => match ids {
+                Ids::Claim => paint_images(spec, &env.bindings.images, env.triggers),
+                Ids::Omit => String::new(),
+            },
             scalar => text_escape(&raw_value(scalar, env)),
         };
 
@@ -564,8 +615,8 @@ fn paint_parts(env: &mut PaintEnv<'_>, parts: &[DtValuePart], ids: Ids) -> Resul
     Ok(out)
 }
 
-/// The unescaped value of a part that prints text. `node` and `link` print markup, which their
-/// callers build.
+/// The unescaped value of a part that prints text. `node`, `link` and `iiif_image` print markup,
+/// which their callers build.
 fn raw_value(part: &DtValuePart, env: &mut PaintEnv<'_>) -> String {
     match part {
         DtValuePart::Text { value, .. } => value.clone(),
@@ -585,7 +636,7 @@ fn raw_value(part: &DtValuePart, env: &mut PaintEnv<'_>) -> String {
             .unwrap_or_default(),
         DtValuePart::DurableId { .. } => env.bindings.durable_id.clone().unwrap_or_default(),
         DtValuePart::UnitLink {} => env.paint.unit_link.clone().unwrap_or_default(),
-        DtValuePart::Node { .. } | DtValuePart::Link { .. } => String::new(),
+        DtValuePart::Node { .. } | DtValuePart::Link { .. } | DtValuePart::IiifImage(_) => String::new(),
     }
 }
 

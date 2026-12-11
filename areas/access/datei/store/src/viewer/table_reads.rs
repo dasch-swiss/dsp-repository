@@ -1,5 +1,6 @@
 //! What a DaTEI Table painting reads (ADR-0009): the table's scope and its firings in order, the
-//! unit each firing's node is placed in, and the answers to the reads a painting records
+//! unit each firing's node is placed in, the images governing each firing's node and the viewers
+//! their links may target, and the answers to the reads a painting records
 //! ([`datei_core::viewer::dt_paint::Read`]): a `node` part's events, stamped, pruned and with the
 //! view's text rules applied, their load markers and entity links, and a link's text runs.
 //!
@@ -18,6 +19,8 @@ use crate::ir::dt_file_selection::DtFileSelection;
 use crate::ir::dt_scope::{resolve_scope, DtScopeRange};
 use crate::ir::dt_tables::DtTableDef;
 use crate::ir::error::IrError;
+use crate::ir::image_query::images_for_nodes;
+use crate::ir::image_viewer::trigger_context;
 use crate::ir::presence::present_in_range_sql;
 use crate::ir::query::{
     ancestor_chain, element_text_run, fetch_attributes_bulk, fetch_marker_classes_bulk, lookup_chunk_bounds,
@@ -35,6 +38,7 @@ use crate::viewer::dt_paint::{
     ReadResult, UnitClip,
 };
 use crate::viewer::entity_links::EntityLinkCtx;
+use crate::viewer::iiif_image::TriggerContext;
 use crate::viewer::milestone_stamp::{MilestoneLookup, NodeStamper};
 use crate::viewer::relation_facts;
 use crate::viewer::render::{render_subtree, render_unit_range};
@@ -53,6 +57,8 @@ pub struct TableReads {
     pub unit_positions: HashMap<NodeId, usize>,
     /// The unit of a restricted table in a split view.
     pub clip: Option<UnitClip>,
+    /// The view's viewers, read when a cell paints an `iiif_image`.
+    pub triggers: TriggerContext,
     nodes: NodeReads,
 }
 
@@ -96,6 +102,7 @@ impl TableReads {
             firings: Vec::new(),
             unit_positions: HashMap::new(),
             clip: None,
+            triggers: TriggerContext::default(),
             nodes: NodeReads {
                 stamper: NodeStamper::new(view_id),
                 regex_cache: RegexCache::new(),
@@ -160,7 +167,17 @@ impl TableReads {
                 [r.scope_start.min(r.doc_order_start), r.doc_order_end].map(|x| (r.source_file_id, x, x))
             }),
         );
-        let firings = collect_firings(conn, &scope, carried, reads.clip.as_ref(), &reads.compiled, &mut lookup)?;
+        let mut firings = collect_firings(conn, &scope, carried, reads.clip.as_ref(), &reads.compiled, &mut lookup)?;
+        if reads.compiled.has_iiif_image {
+            let nodes: Vec<NodeId> = firings.iter().map(|f| f.target.node_id).collect();
+            let images = images_for_nodes(conn, &nodes)?;
+            for firing in &mut firings {
+                if let Some(bound) = images.get(&firing.target.node_id) {
+                    firing.bindings.images = Arc::clone(bound);
+                }
+            }
+            reads.triggers = trigger_context(conn, view_id)?;
+        }
         // Painting walks the firings in document order; covering their spans once keeps each
         // painted node from extending the covered range.
         reads.nodes.stamper.cover(

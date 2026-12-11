@@ -318,23 +318,54 @@ fn the_status_follows_the_inputs() {
     assert!(matches!(status(&f), NavStatus::OutOfDate { .. }));
 }
 
+/// One image, governing chapter `C1`.
+const IMAGE: &str = "INSERT INTO image_map (id, name, original_path, content_hash) VALUES (1, 'm', 'm.toml', 'h'); \
+     INSERT INTO image_map_source (map_id, source_idx, name, kind, iiif_version, template) \
+         VALUES (1, 0, 's', 'iiif_image', 3, 'https://iiif.invalid/{key}'); \
+     INSERT INTO image (id, map_id, source, key, value, service_url, full_url, route_key) \
+         VALUES (1, 1, 's', 'k', '', 'https://iiif.invalid/k', 'https://iiif.invalid/k/full/max/0/default.jpg', 'r1'); \
+     INSERT INTO image_anchor (node_id, image_id, role, source_file_id, ordinal, governs_from, governs_to) \
+         SELECT id, 1, 'facsimile', source_file_id, 0, doc_order, subtree_end FROM nodes WHERE xml_id = 'C1';";
+
+#[test]
+fn a_table_that_paints_thumbnails_is_prepared() {
+    let mut f = fixture();
+    f.conn().execute_batch(IMAGE).unwrap();
+    let view = f.view;
+    let thumbs =
+        f.db.with_lifecycle_tx(|tx| {
+            let def = definition(
+                "thumbs",
+                false,
+                vec![row(
+                    "chapter",
+                    "div",
+                    None,
+                    "true",
+                    cell("true", r#"[{"type":"iiif_image","display":"thumbnail"}]"#),
+                )],
+            );
+            let id = dt_tables::create_table(tx.conn(), view, &def.name)?;
+            dt_tables::save_definition(tx.conn(), id, &def)?;
+            Ok::<_, IrError>(id)
+        })
+        .unwrap();
+    let report = nav_prepare::prepare(&mut f.db).unwrap();
+    assert!(!report.live.contains(&"thumbs".to_string()), "{:?}", report.live);
+    assert!(f.live(thumbs, 0, "", false).contains("https://iiif.invalid/k"));
+    for position in 0..f.units() {
+        let prepared = f.prepared(thumbs, position, "", false).expect("thumbs is prepared");
+        assert_eq!(prepared, f.live(thumbs, position, "", false), "unit {position}");
+    }
+}
+
 /// The fingerprint covers the image rows, for the painted cells that read
 /// them: a changed governed range makes the preparation out of date, naming
 /// the images.
 #[test]
 fn a_changed_governed_range_puts_the_preparation_out_of_date() {
     let mut f = fixture();
-    f.conn()
-        .execute_batch(
-            "INSERT INTO image_map (id, name, original_path, content_hash) VALUES (1, 'm', 'm.toml', 'h'); \
-             INSERT INTO image_map_source (map_id, source_idx, name, kind, iiif_version, template) \
-                 VALUES (1, 0, 's', 'iiif_image', 3, 'https://iiif.invalid/{key}'); \
-             INSERT INTO image (id, map_id, source, key, value, service_url, full_url, route_key) \
-                 VALUES (1, 1, 's', 'k', '', 'https://iiif.invalid/k', 'https://iiif.invalid/k/full/max/0/default.jpg', 'r1'); \
-             INSERT INTO image_anchor (node_id, image_id, role, source_file_id, ordinal, governs_from, governs_to) \
-                 SELECT id, 1, 'facsimile', source_file_id, 0, doc_order, subtree_end FROM nodes WHERE xml_id = 'C1';",
-        )
-        .unwrap();
+    f.conn().execute_batch(IMAGE).unwrap();
     nav_prepare::prepare(&mut f.db).unwrap();
     assert!(matches!(status(&f), NavStatus::Current { .. }));
 

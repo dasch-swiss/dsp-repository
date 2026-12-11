@@ -1,5 +1,6 @@
 //! The reads of a file-driven grid's window: each painted node's condition bindings, with the
-//! milestones in force and its relation facts, and its span. The painting is `datei-web`'s.
+//! milestones in force, its relation facts and, when a band cell paints an `iiif_image`, the images
+//! governing it; and its span. The painting is `datei-web`'s.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -7,10 +8,11 @@ use std::sync::Arc;
 use crate::ir::driven_grid::DrivenGridDef;
 use crate::ir::driven_grid_read::DrivenWindow;
 use crate::ir::error::IrError;
+use crate::ir::image_query::images_for_nodes;
 use crate::ir::query::fetch_attributes_bulk;
 use crate::ir::types::{NodeId, SourceFileId};
 use crate::processing::dt_condition::{DtNodeBindings, RelationSubject};
-use crate::viewer::dt_paint::{cell_milestone_kinds, node_bindings};
+use crate::viewer::dt_paint::{bands_paint_images, cell_milestone_kinds, node_bindings};
 use crate::viewer::milestone_stamp::MilestoneLookup;
 use crate::viewer::relation_facts;
 use crate::Reads;
@@ -90,12 +92,20 @@ pub fn node_bindings_for(
     let spellings = relation_facts::resolve_spellings(conn, &relation_calls)?;
     let mut relations = relation_facts::gather(conn, &relation_calls, &spellings, &node_ids)?;
     let attrs_by_node = fetch_attributes_bulk(conn, &node_ids)?;
+    let mut images = if bands_paint_images(def) {
+        images_for_nodes(conn, &node_ids)?
+    } else {
+        HashMap::new()
+    };
     lookup.cover(names.values().map(|(_, _, file, doc_order, _)| (*file, *doc_order, *doc_order)));
     let mut out = HashMap::with_capacity(names.len());
     for (node_id, (element_name, xml_id, source_file_id, doc_order, durable_id)) in names {
         let mut bindings = node_bindings(element_name, xml_id, durable_id, attrs_by_node.get(&node_id));
         bindings.milestones = lookup.before(conn, source_file_id, doc_order)?;
         bindings.relations = Arc::new(relations.remove(&node_id).unwrap_or_default());
+        if let Some(bound) = images.remove(&node_id) {
+            bindings.images = bound;
+        }
         out.insert(node_id, bindings);
     }
     Ok((out, spans))

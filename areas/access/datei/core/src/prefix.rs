@@ -110,6 +110,17 @@ pub const POPOVER_CLOSE_CLASS: &str = datei_name!("popover-close");
 /// A popover's content below its head row; it scrolls, the head stays.
 pub const POPOVER_BODY_CLASS: &str = datei_name!("popover-body");
 
+/// The IIIF image group: the inline group of an element's thumbnails or
+/// links, the visually hidden image label a link shows after its own text,
+/// the DOM id prefix of a viewer (`datei-iiif-image-viewer-{name}`), and the
+/// no-JavaScript fallback a viewer holds until it opens, with its list of
+/// links.
+pub const IIIF_IMAGE_CLASS: &str = datei_name!("iiif-image");
+pub const IIIF_IMAGE_LABEL_CLASS: &str = datei_name!("iiif-image-label");
+pub const IIIF_IMAGE_VIEWER_ID_PREFIX: &str = datei_name!("iiif-image-viewer-");
+pub const IIIF_IMAGE_FALLBACK_CLASS: &str = datei_name!("iiif-image-fallback");
+pub const IIIF_IMAGE_LINKS_CLASS: &str = datei_name!("iiif-image-links");
+
 /// The table container class, and the prefix of its part classes
 /// (`datei-table-{name}`, `datei-table-row-{name}`, `datei-table-cell-…`).
 pub const TABLE_CLASS: &str = datei_name!("table");

@@ -309,6 +309,32 @@ pub fn resolve_text_from_attribute(
     }
 }
 
+/// The elements whose images the view paints as thumbnails or links
+/// (`elements.{name}.iiif_image`), by element name; none when the view sets
+/// none.
+pub fn resolve_element_images(
+    conn: &impl crate::Reads,
+    view_id: ViewId,
+) -> Result<std::collections::HashMap<String, crate::processing::dt_value::IiifImageSpec>, IrError> {
+    let conn = crate::handle::conn(conn);
+    let mut stmt = conn.prepare_cached(
+        "SELECT key, value FROM view_config WHERE view_id = ?1 AND key LIKE 'elements.%' ORDER BY key",
+    )?;
+    let rows = stmt
+        .query_map(params![view_id.0], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut out = std::collections::HashMap::new();
+    for (dotted, value) in rows {
+        if let Ok(ViewConfigKey::ElementScalar { name, field }) = ViewConfigKey::parse(&dotted) {
+            if field == ELEMENT_IIIF_IMAGE_FIELD {
+                let spec = parse_element_iiif_image(&view_name(conn, view_id)?, &name, &value)?;
+                out.insert(name, spec);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// The element names whose resolved register pointer renders as a link
 /// (`links.entities`); absent reads as none.
 pub fn resolve_entity_link_elements(conn: &Connection, view_id: ViewId) -> Result<Vec<String>, IrError> {

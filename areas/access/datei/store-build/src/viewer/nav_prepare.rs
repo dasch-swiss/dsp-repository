@@ -133,6 +133,7 @@ fn prepare_table(
         unit_positions: &reads.unit_positions,
         clip: reads.clip,
         reference_rows: Some(reference_rows),
+        triggers: &reads.triggers,
     };
     let mut record = ReadCursor::record();
     paint_table(&paint, &mut HashSet::new(), &mut record)?;
@@ -145,6 +146,7 @@ fn prepare_table(
         unit_positions: &reads.unit_positions,
         clip: reads.clip,
         reference_rows: Some(reference_rows),
+        triggers: &reads.triggers,
     };
     let mut ids = HashSet::new();
     let mut painted = paint_table(&paint, &mut ids, &mut ReadCursor::replay(answers))?;

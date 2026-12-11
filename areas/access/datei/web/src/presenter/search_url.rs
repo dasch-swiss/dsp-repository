@@ -19,7 +19,7 @@ use crate::ir::search_query::{Case, Form, GroupKey, Switches, Target, FILTER_VAL
 use crate::prefix::TOGGLE_PARAM_PREFIX;
 use crate::presenter::project_root::ProjectRoot;
 use crate::viewer::carried_query::{
-    GROUP_CLOSED_PARAM, GROUP_FILTER_PARAM, GROUP_OPEN_PARAM, HIDE_PARAM, HIDE_SLOT_PARAM, PANEL_PARAM,
+    GROUP_CLOSED_PARAM, GROUP_FILTER_PARAM, GROUP_OPEN_PARAM, HIDE_PARAM, HIDE_SLOT_PARAM, PANEL_PARAM, PANE_PARAM,
 };
 
 /// The contract version every search URL carries as `v`.
@@ -52,9 +52,10 @@ pub const SEARCH_PARAMS: [&str; 15] = [
 /// The unit parameters a view-scoped search carries besides the toggles
 /// (`datei-{name}`): the reading state of the page it started from, in
 /// the names `CarriedQuery` writes.
-pub const CARRIED_PARAMS: [&str; 6] = [
+pub const CARRIED_PARAMS: [&str; 7] = [
     HIDE_PARAM,
     HIDE_SLOT_PARAM,
+    PANE_PARAM,
     PANEL_PARAM,
     GROUP_CLOSED_PARAM,
     GROUP_OPEN_PARAM,
@@ -127,7 +128,7 @@ pub struct SearchRequest {
     /// `scope`: the slug of the view whose view-scoped search this is;
     /// `None` is the project search.
     pub scope: Option<String>,
-    /// The reading state of the scoped view (`hide`, `hide-slot`, `panel`,
+    /// The reading state of the scoped view ([`CARRIED_PARAMS`] and
     /// `datei-{name}`), by name, as the unit route reads it. Empty in the
     /// project search, whatever its URL says.
     pub carried: BTreeMap<String, String>,
@@ -1067,7 +1068,7 @@ mod tests {
     fn the_carried_pairs_are_bounded() {
         let toggles: String = (0..MAX_CARRIED + 5).map(|n| format!("&{TOGGLE_PARAM_PREFIX}t{n}=x")).collect();
         let request = parse(&format!(
-            "q=a&scope=b{toggles}&hide=wB&hide-slot=s&panel=toc&toc-open=2&toc-closed=3&toc-q=x"
+            "q=a&scope=b{toggles}&hide=wB&hide-slot=s&panel=toc&toc-open=2&toc-closed=3&toc-q=x&pane=off"
         ));
         assert_eq!(request.carried.len(), MAX_CARRIED);
         for name in CARRIED_PARAMS {
@@ -1262,13 +1263,14 @@ mod tests {
 
     /// Every query parameter the unit route reads by name: `UnitAddress`
     /// (`w`, `at`, `n`), `HighlightSpec` (`hi`, `elem`, `attr`, `attr-value`)
-    /// `CarriedQuery` (`hide`, `hide-slot`, `panel`, `toc-open`, and `datei-{name}` per
-    /// reader toggle) and the finder (every name under [`UNIT_PREFIXES`]).
+    /// `CarriedQuery` ([`CARRIED_PARAMS`] and `datei-{name}` per reader toggle), the
+    /// trigger route's `image` and `viewer`, `focus`, and the finder (every name under
+    /// [`UNIT_PREFIXES`]).
     /// `RequestParams` hands the WHOLE request map, toggle states resolved,
     /// to `param(…)` conditions, which may name any key — those names are
     /// configuration, so the search names are reserved instead
     /// (`docs/src/datei/search-index.md`, "Search URLs").
-    const UNIT_PARAMS: [&str; 12] = [
+    const UNIT_PARAMS: [&str; 15] = [
         "n",
         "at",
         "w",
@@ -1281,6 +1283,9 @@ mod tests {
         "panel",
         "toc-open",
         crate::viewer::focus::FOCUS_PARAM,
+        crate::viewer::carried_query::PANE_PARAM,
+        crate::viewer::iiif_image::IMAGE_PARAM,
+        crate::viewer::iiif_image::VIEWER_PARAM,
     ];
 
     /// The unit route's names read by prefix: the finder's state.

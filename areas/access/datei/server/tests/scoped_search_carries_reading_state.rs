@@ -1,5 +1,6 @@
 //! A view-scoped search keeps the reading state of the page it started
-//! from — `hide`, `hide-slot`, `panel` and the non-default toggle states —
+//! from — `hide`, `hide-slot`, `panel`, `pane` on a view with an image pane,
+//! and the non-default toggle states —
 //! through its form, its results page, its popover and the landing; the
 //! project-wide search carries none.
 

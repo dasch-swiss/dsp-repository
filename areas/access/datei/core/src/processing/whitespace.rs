@@ -207,7 +207,7 @@ fn next_sibling(
                 }
             }
             RenderEvent::Close { .. } => return None,
-            RenderEvent::Space => i += 1,
+            RenderEvent::Space | RenderEvent::IiifImages { .. } => i += 1,
             RenderEvent::Text { text, .. } | RenderEvent::LabelInsert { text } => {
                 if text.trim().is_empty() {
                     i += 1;
@@ -571,6 +571,7 @@ mod tests {
                 RenderEvent::Close { name, .. } => format!("</{name}>"),
                 RenderEvent::Text { text, .. } => text.clone(),
                 RenderEvent::LabelInsert { text } => format!("{{{text}}}"),
+                RenderEvent::IiifImages { .. } => "[images]".to_string(),
                 RenderEvent::Space => "~".to_string(),
             })
             .collect()

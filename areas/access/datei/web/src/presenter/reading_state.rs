@@ -10,6 +10,7 @@ use super::finder::FinderRequest;
 use super::project_root::ProjectRoot;
 use crate::presenter::search_url::encode;
 use crate::viewer::carried_query::{CarriedQuery, Panel};
+use crate::viewer::entity_links::EntityLinks;
 use crate::viewer::focus::Focus;
 use crate::viewer::slot_toggles::hidden_inputs;
 use crate::viewer::HighlightSpec;
@@ -50,6 +51,28 @@ impl ReadingState {
             self.highlight.to_query_suffix(),
             self.suffix()
         )
+    }
+
+    /// The route a trigger on this unit links to, ready to take its `image`
+    /// and `viewer`: the unit's reading route with the reading state, the
+    /// pane shown, so a trigger followed while the pane is hidden shows it
+    /// with the image. It ends in `?` or `&`.
+    pub fn trigger_route(&self, root: &ProjectRoot, view: &str) -> String {
+        let shown = Self {
+            carried: self.carried.with_pane_hidden(false),
+            ..self.clone()
+        };
+        let route = shown.href(root, view, self.n, self.window_id.as_deref());
+        let separator = if route.contains('?') { '&' } else { '?' };
+        format!("{route}{separator}")
+    }
+
+    /// `links` as a render of this unit on its reading screen takes them,
+    /// so that its triggers link their [`Self::trigger_route`]. Every render
+    /// of the reading screen that can paint a trigger takes its links from
+    /// here.
+    pub fn trigger_links(&self, root: &ProjectRoot, view: &str, links: &EntityLinks) -> EntityLinks {
+        links.clone().on_unit_route(self.trigger_route(root, view))
     }
 
     /// What a chrome link into the view appends to its URL: the carried
@@ -181,6 +204,18 @@ mod tests {
             state(carried, spec(Some("persname"), true)).href(&root("p"), "v", 3, None),
             "/p/v/chunk/3?elem=persname&hi=true&hide=w1&hide-slot=toc"
         );
+    }
+
+    /// A trigger's route keeps the reading state, shows the pane and ends
+    /// ready for its own parameters.
+    #[test]
+    fn a_trigger_route_shows_the_pane_and_takes_parameters() {
+        let s = state(CarriedQuery::of("w1", "").with_pane_hidden(true), HighlightSpec::default());
+        assert_eq!(s.trigger_route(&root("p"), "v"), "/p/v/chunk/0?hide=w1&");
+        let bare = state(CarriedQuery::default(), HighlightSpec::default());
+        assert_eq!(bare.trigger_route(&root("p"), "v"), "/p/v/chunk/0?");
+        let windowed = ReadingState { window_id: Some("W 3".into()), ..bare };
+        assert_eq!(windowed.trigger_route(&root("p"), "v"), "/p/v?w=W%203&");
     }
 
     /// A windowed view's step is addressed by the window id.

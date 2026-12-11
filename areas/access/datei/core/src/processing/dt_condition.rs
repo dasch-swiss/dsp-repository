@@ -57,6 +57,8 @@ use cel::extractors::This;
 use cel::{Context, ExecutionError, Program, Value};
 use regex::Regex;
 
+use crate::ir::image_query::BoundImage;
+
 /// Where a condition sits, which decides its allowed bindings: table
 /// conditions have no matched node, so `node.*` and `attr(…)` are
 /// rejected there at save time.
@@ -732,6 +734,9 @@ pub struct DtNodeBindings {
     /// attribute contributes nothing. A call absent from the map reads
     /// as no relatives.
     pub relations: Arc<HashMap<RelationCall, Vec<String>>>,
+    /// The images governing the node, in anchor then image order; bound only
+    /// for a table or band that paints an `iiif_image` part, empty otherwise.
+    pub images: Arc<[BoundImage]>,
 }
 
 /// The context-free half of the evaluation environment, built once.

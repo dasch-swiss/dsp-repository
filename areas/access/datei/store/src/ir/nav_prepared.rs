@@ -20,35 +20,10 @@
 //!   labels and licences.
 //! - `views`: the published views, by id and name.
 //! - `view:<id>`, per published view: its name, unit model and chunking; every `view_config` row;
-//!   each table definition (the table row, its rows and cells); its bound files with kind and bind
-//!   order; its chunks (`route_map`), their order (`chunk_orders`) and labels (`chunk_labels`); its
-//!   driving file's windows (`driven_window`).
-//! - `file:<id>`, per TEI file bound to a published view: its `content_hash` and `original_path` (a
-//!   file's name is read by `file` conditions).
-//!
-//!   Prepared navigation: the painted rows of the published views' DaTEI
-//!   tables, stored so a reading page places the current entry without
-//!   scanning the text.
-//!
-//! The rows are what the table painter produces before the current entry,
-//! the carried query suffix and the panel's group state are applied (see
-//! `viewer::dt_printer`). They are derived state: written by
-//! `viewer::nav_prepare::prepare`, freed by [`clear`], and used only while
-//! the fingerprint of [`status`] is current.
-//!
-//! # The fingerprint
-//!
-//! A SHA-256 over every input the painted rows are read from, in named
-//! parts, in the encoding of the other derived indexes:
-//!
-//! - `engine`: [`NAV_ENGINE_VERSION`].
-//! - `registers`: the project's declared registers, which the entity links of a node part resolve
-//!   into.
-//! - `views`: the published views, by id and name.
-//! - `view:<id>`, per published view: its name, unit model and chunking; every `view_config` row;
-//!   each table definition (the table row, its rows and cells); its bound files with kind and bind
-//!   order; its chunks (`route_map`), their order (`chunk_orders`) and labels (`chunk_labels`); its
-//!   driving file's windows (`driven_window`).
+//!   each table definition (the table row, its rows and cells); its viewers (`view.image_viewers`)
+//!   by name and roles, which an `iiif_image` part's links target; its bound files with kind and
+//!   bind order; its chunks (`route_map`), their order (`chunk_orders`) and labels
+//!   (`chunk_labels`); its driving file's windows (`driven_window`).
 //! - `file:<id>`, per TEI file bound to a published view: its `content_hash` and `original_path` (a
 //!   file's name is read by `file` conditions).
 
@@ -69,7 +44,7 @@ use super::view_files::{self, ViewFileKind};
 
 /// The version of the painted rows' shape and of the painter that writes
 /// them; a change to either bumps it.
-pub const NAV_ENGINE_VERSION: u32 = 3;
+pub const NAV_ENGINE_VERSION: u32 = 4;
 
 /// `nav_prepared_*.unit_pos` of a table that paints the same rows in
 /// every unit.
@@ -215,6 +190,13 @@ pub fn inputs(conn: &Connection) -> Result<BTreeMap<String, String>, IrError> {
             e.int(table.id.0);
             let def = dt_tables::get_definition(conn, table.id)?;
             e.str(&serde_json::to_string(&def).expect("a definition serialises"));
+        }
+
+        let viewers = super::image_viewer::trigger_context(conn, *view)?.viewers;
+        e.list(viewers.len());
+        for viewer in &viewers {
+            e.str(&viewer.name);
+            e.str(&serde_json::to_string(&viewer.roles).expect("roles serialise"));
         }
 
         let bindings = view_files::list_bindings(conn, *view)?;

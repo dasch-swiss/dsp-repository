@@ -2144,7 +2144,8 @@ some published projects have none. Presence is decided server-side from a
 startup scan of the assets directory (<code>dpe-core</code>'s <code>cover_image_cache</code>), so a
 project without one renders a placeholder and no <code>&lt;img&gt;</code> is emitted at all.
 The lookup is case-sensitive, matching how <code>ServeDir</code> resolves the URL in the
-container.</li>
+container. The one exception to the convention: BEOL's sub-projects
+(<code>0801a</code> to <code>0801e</code>) fall back to <code>0801.webp</code> when they have no file of their own.</li>
 </ul>
 </div>
 <h3 id="collection"><a class="header" href="#collection">Collection</a></h3>

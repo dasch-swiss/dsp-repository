@@ -102,6 +102,7 @@ config_format_version 14, shortcode 083C. It names the image map keller-images.t
 file-layout.xml: written by `da-tei write-file-layout`, 4521 entries: 4518 edition files, the landing TOC
 keller-toc.xml, the image map keller-images.toml and the image table keller-scans.csv; no ODD, CSS or
 driving file. Generated.
+Its hashes are of the files on rdu-31: the edition files and the landing TOC as stored there.
 keller-images.toml, keller-scans.csv: the image map and the image table, copied with their bytes unchanged
 from da-tei/ of the repository above. They are configuration, not VRE resources: changed here, and in
 083C-eHKKA when it regenerates them (keller-images.py, `just keller-scans`).

@@ -364,7 +364,9 @@ fn test_trigger_protocol_reads_the_documented_attributes() {
         "\"a[data-iv-target]\"",
         "dataset.ivTarget",
         "dataset.ivSource",
+        "httpUrl(link.dataset.ivSource",
         "dataset.ivLabel",
+        "dataset.ivHref",
     ] {
         assert!(js.contains(read), "image-viewer.js should read {read}");
     }

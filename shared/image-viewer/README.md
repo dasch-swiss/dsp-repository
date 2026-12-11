@@ -224,6 +224,8 @@ turns on:
 - a margin at home: the home view fits the image inside `--iv-margin` (`12px`)
   of `--iv-stage` on every side; zooming in uses the whole stage. See
   [Theme hooks](#theme-hooks);
+- a trigger that opens the viewer's closed popover, and replaces the address
+  with its route: see [Triggers](#triggers);
 - no preview: the light-DOM fallback is for a page without script. While the
   viewer starts it is hidden and the loading state shows; the stage appears
   once the image is drawn, fitted.
@@ -261,9 +263,20 @@ it turns to that page with `goToPage`; otherwise it sets `tile-sources` to that
 one source and `source-meta` to `[{label: data-iv-label, href: the link's href}]`.
 Enter on a focused link fires `click`, so the keyboard needs no handler of its
 own. A modified click opens the link as usual, and a link whose target is not an
-`<image-viewer>`, or that has no `data-iv-source`, stays a plain link. Without
-JavaScript every trigger is a plain link to its image, so the host gives it a
-real `href`. No JavaScript goes in an attribute (ADR-0004).
+`<image-viewer>`, or whose `data-iv-source` is missing or no `http`/`https` URL,
+stays a plain link. Without JavaScript every trigger is a plain link, so the
+host gives it a real `href`: the image itself, or a host route that shows the
+image in that viewer, so a page works without script (ADR-0004).
+
+A host whose `href` is such a route puts the image's own address in
+`data-iv-href`: the viewer's `source-meta` link takes it instead of the route.
+For a viewer with `options` (see [What `options` opts into](#what-options-opts-into))
+the click also opens the viewer's enclosing `[popover]` when it is closed, with
+`showPopover({source})` so focus returns to the link when it closes (restored
+by the module where the browser does not), and, for a link with `data-iv-href`,
+replaces the address with the link's `href` (`history.replaceState`, no new
+history entry), so a reload or a bookmark shows the same image. The module adds
+no `popstate` handling and fires no page-level event.
 
 ### Lazy start
 

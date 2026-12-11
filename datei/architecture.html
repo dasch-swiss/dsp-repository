@@ -326,8 +326,6 @@ comes from the <code>ProjectNames</code> port.</p>
 <tr><td><code>{base}/{shortcode}/logo.svg</code></td><td>the theme's logo; 404 without one</td></tr>
 <tr><td><code>{base}/{shortcode}/search</code></td><td>the reader search (<a href="search-index.html"><code>search-index.md</code></a>)</td></tr>
 <tr><td><code>{base}/{shortcode}/search/popover</code></td><td>a view-scoped search's results, as a fragment</td></tr>
-<tr><td><code>{base}/{shortcode}/index/{slug}</code></td><td>an index page (<a href="indexes.html"><code>indexes.md</code></a>)</td></tr>
-<tr><td><code>{base}/{shortcode}/index/{slug}/{id}</code></td><td>one entity's occurrences</td></tr>
 <tr><td><code>{base}/{shortcode}/{view}</code></td><td>a view, at its first unit, or at <code>?n=</code>, <code>?at=</code> or <code>?w=</code></td></tr>
 <tr><td><code>{base}/{shortcode}/{view}/css</code></td><td>the view's Applied CSS</td></tr>
 <tr><td><code>{base}/{shortcode}/{view}/units</code></td><td>the unit filter's list (<code>?n=</code>, <code>?q=</code>)</td></tr>
@@ -430,8 +428,8 @@ Configurator's preview: <code>HighlightSpec::to_query_suffix</code> and
 <code>CarriedQuery::for_view</code> puts <code>hide</code> and <code>hide-slot</code> in the view's order and
 drops names the view does not have.</p>
 <h2 id="chrome-and-themes"><a class="header" href="#chrome-and-themes">Chrome and themes</a></h2>
-<p>The presenter's own look — header, toolbars, panels, popovers, search and
-index pages — is <code>areas/access/datei/server/src/serve/chrome.css</code>, served
+<p>The presenter's own look — header, toolbars, panels, popovers and
+search — is <code>areas/access/datei/server/src/serve/chrome.css</code>, served
 as <code>{base}/_static/style.css</code>, apart from the edition's CSS. Every chrome
 rule reads the <code>--datei-*</code> tokens its <code>:root</code> defines and is scoped under
 <code>.chrome</code> (the global popover frame and backdrop excepted).
@@ -469,7 +467,6 @@ gives the theme's JSON schema.</p>
 <tr><td><code>ir::image_map</code>, <code>ir::image_table</code>, <code>ir::image_resolve</code>, <code>ir::image_query</code></td><td><a href="images.html"><code>images.md</code></a></td></tr>
 <tr><td><code>ir::search_strings</code>, <code>ir::search_index</code>, <code>ir::search_query</code>, result sets, dimensions, the search service and pages</td><td><a href="search-index.html"><code>search-index.md</code></a></td></tr>
 <tr><td><code>ir::registers</code>, step C of <code>ir::resolve</code>, entity links</td><td><a href="registers.html"><code>registers.md</code></a></td></tr>
-<tr><td><code>ir::indexes</code>, <code>registers::occurrences_of</code>, <code>serve::index</code></td><td><a href="indexes.html"><code>indexes.md</code></a></td></tr>
 <tr><td><code>ir::fields</code>, <code>ir::fields_index</code>, the <code>finder.*</code> keys</td><td><a href="fields.html"><code>fields.md</code></a></td></tr>
 <tr><td><code>serve::finder</code>, <code>presenter::finder</code>, <code>reading_state</code></td><td><a href="finder.html"><code>finder.md</code></a></td></tr>
 <tr><td>load's whitespace handling, <code>content_model</code>, <code>spacing</code>, <code>processing::whitespace</code>, <code>query::element_text_run</code></td><td><a href="whitespace.html"><code>whitespace.md</code></a></td></tr>

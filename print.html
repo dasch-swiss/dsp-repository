@@ -8865,8 +8865,6 @@ comes from the <code>ProjectNames</code> port.</p>
 <tr><td><code>{base}/{shortcode}/logo.svg</code></td><td>the theme's logo; 404 without one</td></tr>
 <tr><td><code>{base}/{shortcode}/search</code></td><td>the reader search (<a href="datei/search-index.html"><code>search-index.md</code></a>)</td></tr>
 <tr><td><code>{base}/{shortcode}/search/popover</code></td><td>a view-scoped search's results, as a fragment</td></tr>
-<tr><td><code>{base}/{shortcode}/index/{slug}</code></td><td>an index page (<a href="datei/indexes.html"><code>indexes.md</code></a>)</td></tr>
-<tr><td><code>{base}/{shortcode}/index/{slug}/{id}</code></td><td>one entity's occurrences</td></tr>
 <tr><td><code>{base}/{shortcode}/{view}</code></td><td>a view, at its first unit, or at <code>?n=</code>, <code>?at=</code> or <code>?w=</code></td></tr>
 <tr><td><code>{base}/{shortcode}/{view}/css</code></td><td>the view's Applied CSS</td></tr>
 <tr><td><code>{base}/{shortcode}/{view}/units</code></td><td>the unit filter's list (<code>?n=</code>, <code>?q=</code>)</td></tr>
@@ -8969,8 +8967,8 @@ Configurator's preview: <code>HighlightSpec::to_query_suffix</code> and
 <code>CarriedQuery::for_view</code> puts <code>hide</code> and <code>hide-slot</code> in the view's order and
 drops names the view does not have.</p>
 <h2 id="chrome-and-themes"><a class="header" href="#chrome-and-themes">Chrome and themes</a></h2>
-<p>The presenter's own look — header, toolbars, panels, popovers, search and
-index pages — is <code>areas/access/datei/server/src/serve/chrome.css</code>, served
+<p>The presenter's own look — header, toolbars, panels, popovers and
+search — is <code>areas/access/datei/server/src/serve/chrome.css</code>, served
 as <code>{base}/_static/style.css</code>, apart from the edition's CSS. Every chrome
 rule reads the <code>--datei-*</code> tokens its <code>:root</code> defines and is scoped under
 <code>.chrome</code> (the global popover frame and backdrop excepted).
@@ -9008,7 +9006,6 @@ gives the theme's JSON schema.</p>
 <tr><td><code>ir::image_map</code>, <code>ir::image_table</code>, <code>ir::image_resolve</code>, <code>ir::image_query</code></td><td><a href="datei/images.html"><code>images.md</code></a></td></tr>
 <tr><td><code>ir::search_strings</code>, <code>ir::search_index</code>, <code>ir::search_query</code>, result sets, dimensions, the search service and pages</td><td><a href="datei/search-index.html"><code>search-index.md</code></a></td></tr>
 <tr><td><code>ir::registers</code>, step C of <code>ir::resolve</code>, entity links</td><td><a href="datei/registers.html"><code>registers.md</code></a></td></tr>
-<tr><td><code>ir::indexes</code>, <code>registers::occurrences_of</code>, <code>serve::index</code></td><td><a href="datei/indexes.html"><code>indexes.md</code></a></td></tr>
 <tr><td><code>ir::fields</code>, <code>ir::fields_index</code>, the <code>finder.*</code> keys</td><td><a href="datei/fields.html"><code>fields.md</code></a></td></tr>
 <tr><td><code>serve::finder</code>, <code>presenter::finder</code>, <code>reading_state</code></td><td><a href="datei/finder.html"><code>finder.md</code></a></td></tr>
 <tr><td>load's whitespace handling, <code>content_model</code>, <code>spacing</code>, <code>processing::whitespace</code>, <code>query::element_text_run</code></td><td><a href="datei/whitespace.html"><code>whitespace.md</code></a></td></tr>
@@ -10961,8 +10958,8 @@ search hit marks key on (<a href="datei/search-index.html"><code>search-index.md
 <code>finish_cell</code> (text slots and grid cells) and in the part rendering of
 <code>dt_printer</code> (table slots, band cells and file-driven cells), so every cell
 kind shows the value. Parts that read the source text
-keep it: labels and sort keys from element text, fields, the finder, index
-pages and link values.</p>
+keep it: labels and sort keys from element text, fields, the finder and
+link values.</p>
 <p><strong>Whitespace rules.</strong> Text is printed as the read model holds it, with one space
 at each gap load recorded as a space (<a href="datei/whitespace.html"><code>whitespace.md</code></a>); a
 view adds further spaces through its whitespace rules (<code>view_config</code> key
@@ -11290,20 +11287,17 @@ edition header: the edition's title linking to its start, the page's
 <code>h1</code> where the page sets it there, then the header's links in a
 <code>nav</code>. A project's <code>[[project.header]]</code> list (<code>ir::header</code>) gives the
 links in order. An entry names exactly one target, <code>view</code> (a
-published view's name), <code>index</code> (a declared index's slug) or
-<code>search = true</code>, and may carry a <code>label</code>, else the link shows the
-view's label, the index's name or "Search". The configuration check
-refuses an entry naming no target or two, an unknown or unpublished
-view, an undeclared index, a blank label and a repeated target, naming
+published view's name) or <code>search = true</code>, and may carry a <code>label</code>,
+else the link shows the view's label or "Search". The configuration
+check refuses an entry naming no target or two, an unknown or
+unpublished view, a blank label and a repeated target, naming
 the entry by position and target (<code>header entry 2: view "briefe"</code>).
 The presenter resolves the list once, when the project is loaded
 (<code>areas/access/datei/web/src/presenter/header_links.rs</code>), against what it serves: an entry whose view
-is not published, whose index did not load or which names a search
-the edition lacks is left out. With no list the links are the search,
-when the edition has one, then every index page in declared order. A
+is not published or which names a search the edition lacks is left
+out. With no list the link is the search, when the edition has one. A
 link is <code>aria-current="page"</code> on the pages it stands for: a view link
-on the view's reading pages, an index link on its index and entity
-pages, the search link on the search pages. A header with no link has
+on the view's reading pages, the search link on the search pages. A header with no link has
 no <code>nav</code> and no menu button.</p>
 <p>The links are one <code>nav#datei-site-nav</code>, a native popover, behind a
 <code>button.site-menu</code> that targets it. At 800px and below the button
@@ -11576,8 +11570,8 @@ submissions and its popover request resolve under the base and answer 200,
 that every route of <code>serve::route_patterns()</code> is reached, and that a host
 nests the router beside routes of its own.</p>
 <h2 id="chrome-tokens"><a class="header" href="#chrome-tokens">Chrome tokens</a></h2>
-<p>The presenter's own look (header, toolbars, panels, popovers, search and
-index pages) is <code>areas/access/datei/server/src/serve/chrome.css</code>, served as
+<p>The presenter's own look (header, toolbars, panels, popovers and
+search) is <code>areas/access/datei/server/src/serve/chrome.css</code>, served as
 <code>{base}/_static/style.css</code>. Every chrome rule is scoped under <code>.chrome</code> (except the global
 <code>[popover]</code> frame and its <code>::backdrop</code>, which the edition's popovers need as
 well) and reads the <code>--datei-*</code> tokens its <code>:root</code> defines. The tokens, the
@@ -12650,7 +12644,7 @@ declared register file that is a registered TEI file of the project
 </div>
 <p>A pointer with several tokens is one edge per token, each resolved on
 its own.</p>
-<h2 id="entities-and-occurrences"><a class="header" href="#entities-and-occurrences">Entities and occurrences</a></h2>
+<h2 id="entities"><a class="header" href="#entities">Entities</a></h2>
 <p><code>datei_store::ir::registers::Registers</code> reads the registers and their files once for a
 run of lookups; <code>Registers::entity_of</code> names the register entity a node
 stands for:</p>
@@ -12660,11 +12654,7 @@ stands for:</p>
 <code>xml:id</code>, stands for the register element with that id;</li>
 <li>an id the registers hold more than once identifies no entity.</li>
 </ul>
-<p><code>ir::registers::occurrences_of</code> lists the occurrences of several
-entities at once: the source elements of every resolved pointer whose
-target is the entity or a local copy of it, in file and document order.
-Index pages list and place them (see <a href="datei/indexes.html"><code>indexes.md</code></a>). A copy's content is never
-read: the copy is identified by its id alone.</p>
+<p>A copy's content is never read: the copy is identified by its id alone.</p>
 <h2 id="links"><a class="header" href="#links">Links</a></h2>
 <p>A view names in <code>links.entities</code> the elements whose pointer renders as a
 link to its register entity: the entity's unit in the register's <code>view</code>,
@@ -12679,202 +12669,6 @@ no register holds, or with an ambiguous id — and then the number of
 pointers left unresolved as <code>ambiguous_register</code>. Nothing in this
 repository prints it; the Configurator (dsp-incubator) does, when it
 applies a configuration.</p>
-<div style="break-before: page; page-break-before: always;"></div><style>
-.mdbook-alerts {
-  padding: 8px 16px;
-  margin-bottom: 16px;
-  border-left: 0.25em solid var(--mdbook-alerts-color);
-}
-
-.mdbook-alerts > *:first-child {
-  margin-top: 0;
-}
-
-.mdbook-alerts > *:last-child {
-  margin-bottom: 0;
-}
-
-.mdbook-alerts-title {
-  display: flex;
-  font-weight: 600;
-  align-items: center;
-  line-height: 1;
-  color: var(--mdbook-alerts-color);
-  text-transform: capitalize;
-}
-
-.mdbook-alerts-icon {
-  display: inline-block;
-  width: 1em;
-  height: 1em;
-  margin-right: 0.2em;
-  background-color: currentColor;
-  -webkit-mask: no-repeat center / 100%;
-  mask: no-repeat center / 100%;
-  -webkit-mask-image: var(--mdbook-alerts-icon);
-  mask-image: var(--mdbook-alerts-icon);
-}
-
-.mdbook-alerts-note {
-  --mdbook-alerts-color: rgb(9, 105, 218);
-  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
-  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
-}
-
-.mdbook-alerts-tip {
-  --mdbook-alerts-color: rgb(26, 127, 55);
-  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
-  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
-}
-
-.mdbook-alerts-important {
-  --mdbook-alerts-color: rgb(130, 80, 223);
-  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
-  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
-}
-
-.mdbook-alerts-warning {
-  --mdbook-alerts-color: rgb(154, 103, 0);
-  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
-  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
-}
-
-.mdbook-alerts-caution {
-  --mdbook-alerts-color: rgb(207, 34, 46);
-  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
-  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
-}
-
-</style>
-<h1 id="index-pages"><a class="header" href="#index-pages">Index pages</a></h1>
-<p>An <strong>index page</strong> lists the entities of a register (see
-<a href="datei/registers.html"><code>registers.md</code></a>) ordered by label under a declared
-collation, without a query: each entity links to its unit in the
-register's view and shows the places that point at it. An <strong>entity
-page</strong> lists all of one entity's occurrences. Index pages are presenter
-pages, not views.</p>
-<h2 id="the-declaration-2"><a class="header" href="#the-declaration-2">The declaration</a></h2>
-<p>The project declares its index pages in its configuration document:</p>
-<pre><code class="language-toml">[[project.indexes]]
-id = "personen"
-name = "Personen"
-slug = "personen"
-register = "data/Verzeichnisse/Personen.xml"
-entity = { element = "person" }
-label = { parts = [{ child = "persName/surname" }, { child = "persName/forename" }], separator = ", " }
-collation = "de"
-page_size = 25
-initials = true
-</code></pre>
-<div class="table-wrapper"><table><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><code>id</code></td><td><code>[a-z0-9-]+</code>, unique in the project; names the index in a view's <code>occurrences.index</code></td></tr>
-<tr><td><code>name</code></td><td>shown to readers: the header link (unless the header list labels it), the page heading and title; not blank, unique</td></tr>
-<tr><td><code>slug</code></td><td>the URL segment, a view slug, unique</td></tr>
-<tr><td><code>register</code></td><td>the <code>file</code> of a declared register</td></tr>
-<tr><td><code>entity</code></td><td>which elements of the register file are entities: <code>element</code>, optional <code>attr</code> (<code>{name, equals}</code>), optional <code>ancestor</code> — the condition a result set uses</td></tr>
-<tr><td><code>label</code></td><td><code>parts</code>, each <code>{attribute = name}</code> or <code>{child = "a/b"}</code> (each step the first child of that name), and <code>separator</code> (default empty)</td></tr>
-<tr><td><code>collation</code></td><td>a BCP 47 locale (<code>de</code>, <code>sv</code>, <code>und</code>)</td></tr>
-<tr><td><code>page_size</code></td><td>entities per page, at least 1</td></tr>
-<tr><td><code>initials</code></td><td>whether the page offers the initial-letter filter</td></tr>
-</tbody></table>
-</div>
-<p>Stored as JSON under <code>project_meta.indexes_json</code>; model and validation in
-<code>ir::indexes</code> (<code>datei-store</code>). Applying the configuration
-refuses a malformed or repeated id,
-name or slug, a register the document does not declare, a label without
-parts or with a malformed name, a collation that is no locale, and a page
-size of 0, and the project's build fails. A well-formed locale without a collation of its own gets the
-root order.</p>
-<h2 id="entities-and-labels"><a class="header" href="#entities-and-labels">Entities and labels</a></h2>
-<p>An index's entities are the elements of the register file that satisfy
-<code>entity</code> and carry an <code>xml:id</code> held once in the file: an id held twice,
-by any element, identifies no entity, as for pointer resolution. An
-entity's label is the text of each part — an attribute's value, or the
-child element's text read as a result set reads a child label
-(<code>search_query::element_label_text</code>, at most 200 characters) —
-whitespace-collapsed, the empty parts left out, joined by <code>separator</code>.
-An entity whose every part is empty has no label.</p>
-<h2 id="order-and-initial-groups"><a class="header" href="#order-and-initial-groups">Order and initial groups</a></h2>
-<p><code>ir::indexes::load</code> reads an index once and orders its entities with an
-<code>icu_collator</code> collator for <code>collation</code>: labelled entities by label, ties
-in document order, then the unlabelled ones in document order.</p>
-<p>The initial groups come from the same collation, never from a letter
-table: walking the ordered labels, a new group starts whenever a label's
-first character differs, at primary strength, from the current group's
-first character. Under <code>de</code>, <code>Ä</code> equals <code>A</code> and joins its group; under
-<code>sv</code>, <code>Ä</code> is a letter of its own after <code>Z</code>. A group shows the least of
-its first characters under the collation, uppercased (<code>A</code> for <code>Äbli</code>,
-<code>Adam</code>, <code>adler</code>). Labels whose first character is no letter form one
-group, shown <code>#</code>, first. An unlabelled entity is in no group.</p>
-<h2 id="name-matching"><a class="header" href="#name-matching">Name matching</a></h2>
-<p>A label is tokenized and folded with the project's search profile, as
-the search folds a query (<code>ir::search_strings::TextFolder</code>: token characters,
-case folded, marks stripped, substitutions applied). A typed name is
-folded the same way; an entity matches when each of its tokens starts
-one of the label's tokens.</p>
-<h2 id="occurrences"><a class="header" href="#occurrences">Occurrences</a></h2>
-<p><code>ir::registers::occurrences_of</code> lists, for several entities at once, the
-source elements of every resolved pointer whose target is the entity or
-a local copy of it. <code>ir::indexes::place</code> places them in the units of the
-given views: per entity by view (in the order given), then unit
-position, then document order — one entry per occurrence and view
-holding it, carrying the unit's label and the occurrence's durable id. An
-occurrence in no unit of a given view is left out; a <code>file_driven</code> view's
-units are windows, which no node addresses.</p>
-<h2 id="the-presenter"><a class="header" href="#the-presenter">The presenter</a></h2>
-<p>A project's indexes are loaded once, when its read model is built and
-the project is loaded for serving (<code>serve::index::ProjectIndexes</code> in
-<code>datei-server</code>): the ordered entities, their
-groups and folded tokens, the registers, the published views in the
-presenter's order (the configuration document's view order) with
-their units' labels (<code>ir::indexes::place_views</code>), and, per view naming
-an index in <code>occurrences.index</code>, its units' roots. An
-index whose register file the project does not hold is left out.</p>
-<div class="table-wrapper"><table><thead><tr><th>Route</th><th>Page</th></tr></thead><tbody>
-<tr><td><code>GET {base}/{shortcode}/index/{slug}</code></td><td>the index page; <code>initial</code>, <code>q</code>, <code>page</code></td></tr>
-<tr><td><code>GET {base}/{shortcode}/index/{slug}/{id}</code></td><td>one entity, by <code>xml:id</code>; <code>page</code></td></tr>
-</tbody></table>
-</div>
-<p><code>index</code> is a reserved view name, like <code>search</code>, <code>theme.css</code> and
-<code>logo.svg</code>. An unknown slug or id is a 404.</p>
-<ul>
-<li><strong>Index page.</strong> The heading, in the edition header, is the index's name. A name form (<code>q</code>,
-labelled "Name"), the initials (when <code>initials</code>; a link per group, the
-current one <code>aria-current</code>), then the page's entities. The name form
-does not carry <code>initial</code> and an initial link carries no <code>q</code>, so each
-starts over; a URL with both (paging keeps both) narrows by both. An
-unknown <code>initial</code> is ignored; a repeated parameter keeps its first
-value. Each entity: its label (else its <code>xml:id</code>)
-linking to its unit in the register's view
-(<code>{base}/{shortcode}/{view}?at={durable id}#{durable id}</code>), plain text when that
-view is not published or no unit holds the entity; then its first 5
-occurrences, each a link landing on it with its unit's label, and with
-more, "All occurrences" to its entity page. An entity without
-occurrences shows its label only. Paging as the search pages; a page
-past the last shows the last with its notice.</li>
-<li><strong>Entity page.</strong> Titled "{label} – {index name}", headed in the edition
-header by the label linking to the entity's unit; its occurrences 50 per page.</li>
-<li><strong>Budget.</strong> The occurrences of a page are read under a search slot
-within the search's 2 s budget (<code>SearchService::blocking</code>), the
-deadline checked between the reads; past it, or without a slot, the
-page answers 503 with <code>Retry-After</code>, never cached. Narrowing and paging
-are in memory.</li>
-<li><strong>Header.</strong> Every page of the edition links each index by its name
-after "Search", <code>aria-current</code> on its index and entity pages.</li>
-</ul>
-<h2 id="occurrences-beside-a-register-unit"><a class="header" href="#occurrences-beside-a-register-unit">Occurrences beside a register unit</a></h2>
-<p>A view with <code>container</code> chunking names an index in <code>occurrences.index</code>
-(view config). On a unit whose container root is an entity of that
-index, the reading page shows, after the text, the entity's first 5
-occurrences and, with more, "All occurrences". The one entity's
-occurrences are read on the page's own connection, outside the search
-slots. Applying the configuration refuses an id that names
-no index and a view that does not chunk by container.</p>
-<h2 id="tests-3"><a class="header" href="#tests-3">Tests</a></h2>
-<p>The declaration, entities, labels, order, groups, matching and placement
-in <a href="datei/../../../areas/access/datei/store-build/tests/indexes.rs"><code>areas/access/datei/store-build/tests/indexes.rs</code></a>; the pages, the header and
-the occurrences beside a unit in
-<a href="datei/../../../areas/access/datei/server/tests/presenter_index_page.rs"><code>areas/access/datei/server/tests/presenter_index_page.rs</code></a>.</p>
 <div style="break-before: page; page-break-before: always;"></div><style>
 .mdbook-alerts {
   padding: 8px 16px;
@@ -12992,7 +12786,7 @@ type and three flags. Model and checks in <code>ir::fields</code>.</p>
 <tr><td><code>id</code></td><td><code>[a-z0-9-]+</code>, unique in the view; the same id in two views of a project has the same type</td></tr>
 <tr><td><code>name</code></td><td>shown to readers; not blank, unique in the view</td></tr>
 <tr><td><code>type</code></td><td><code>text</code>, <code>date</code> or <code>number</code></td></tr>
-<tr><td><code>element</code>, <code>attr</code>, <code>ancestor</code></td><td>the entity condition, spelled as for result sets, dimensions and index pages</td></tr>
+<tr><td><code>element</code>, <code>attr</code>, <code>ancestor</code></td><td>the entity condition, spelled as for result sets and dimensions</td></tr>
 <tr><td><code>ancestor_attr</code></td><td><code>{name, equals?}</code>: an attribute predicate on the <code>ancestor</code> element; only with <code>ancestor</code></td></tr>
 <tr><td><code>value</code></td><td><code>{"attribute": name}</code> (an attribute of the matched element), <code>"text"</code> (its text), or, for a date field only, <code>{"attributes": [name, …]}</code> (several attributes, see "Dates")</td></tr>
 <tr><td><code>regex</code></td><td>optional; applied to the value: capture group 1, else the whole match; a non-match leaves the value out</td></tr>
@@ -13001,8 +12795,8 @@ type and three flags. Model and checks in <code>ir::fields</code>.</p>
 </tbody></table>
 </div>
 <p><code>ancestor_attr</code> is a member of <code>ir::search_result_sets::EntityCondition</code>
-and is accepted only by field definitions. The wires of result sets,
-dimensions and index pages are <code>deny_unknown_fields</code> and refuse it. A
+and is accepted only by field definitions. The wires of result sets
+and dimensions are <code>deny_unknown_fields</code> and refuse it. A
 field's condition has no <code>label</code>.</p>
 <p>A date field's <code>value</code> must be one or more attributes; <code>attributes</code> is
 refused on any other field, when empty, with <code>xml:id</code> or with a name listed
@@ -15116,8 +14910,8 @@ stale build, a busy server) it still links back.</p>
 <p><code>areas/access/datei/server/src/serve/search.rs</code> renders the page model in the presenter.</p>
 <ul>
 <li><strong>Edition header.</strong> Every page of a project names the edition
-(its title, linking to <code>{base}/{shortcode}</code>), followed on a reading, search,
-index or entity page by that page's heading as its one <code>h1</code>, then the
+(its title, linking to <code>{base}/{shortcode}</code>), followed on a reading or search
+page by that page's heading as its one <code>h1</code>, then the
 header's links; a search link, when the header has one, goes to
 <code>{base}/{shortcode}/search</code> and is <code>aria-current="page"</code> on the search pages
 (see "Edition header" in <a href="datei/viewer.html"><code>viewer.md</code></a>).</li>
@@ -15241,7 +15035,7 @@ mark is focused as "The hit is a selector" says. A mark sets its own colours (<c
 <code>color:#000</code>); the <code>:target</code> mark has an outline, which fades after 2s
 unless the mark has keyboard focus.</li>
 </ul>
-<h2 id="tests-4"><a class="header" href="#tests-4">Tests</a></h2>
+<h2 id="tests-3"><a class="header" href="#tests-3">Tests</a></h2>
 <p>The tokenization cases are pinned in
 <a href="datei/../../../areas/access/datei/store-build/tests/search_tokenization_cases.rs"><code>areas/access/datei/store-build/tests/search_tokenization_cases.rs</code></a>;
 <code>clear</code> and the fingerprint in
@@ -15373,7 +15167,7 @@ derived from its read model and its configuration: the chrome stylesheet
 listed view's stylesheet and units; the unit list of each view with a unit
 filter; the target of every resolved link of the landing TOC and of each
 view's panel TOC; the search help, and the results and popover of each
-<code>--query</code>, when the project has a search; each index page and entity page;
+<code>--query</code>, when the project has a search;
 each listed view's first unit ordered by each sortable finder field; and the
 theme's stylesheet and logo when the project has them. A project the
 directory does not serve has an empty route set.</p>
@@ -15402,7 +15196,7 @@ added and removed routes.</p>
 the comparison cannot be made (a directory cannot be served, neither serves
 the shortcode, a fetch fails) or a dump cannot be written. A dump exits 0
 after printing <code>wrote &lt;n&gt; files</code>.</p>
-<h2 id="tests-5"><a class="header" href="#tests-5">Tests</a></h2>
+<h2 id="tests-4"><a class="header" href="#tests-4">Tests</a></h2>
 <p>Two Rebuilds of the reproduction fixture through the fake port, compared over
 its route set, in
 <code>areas/access/datei/server/tests/reproduction_fixture.rs</code>, the servers mode in

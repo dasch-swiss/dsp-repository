@@ -575,8 +575,8 @@ search hit marks key on (<a href="search-index.html"><code>search-index.md</code
 <code>finish_cell</code> (text slots and grid cells) and in the part rendering of
 <code>dt_printer</code> (table slots, band cells and file-driven cells), so every cell
 kind shows the value. Parts that read the source text
-keep it: labels and sort keys from element text, fields, the finder, index
-pages and link values.</p>
+keep it: labels and sort keys from element text, fields, the finder and
+link values.</p>
 <p><strong>Whitespace rules.</strong> Text is printed as the read model holds it, with one space
 at each gap load recorded as a space (<a href="whitespace.html"><code>whitespace.md</code></a>); a
 view adds further spaces through its whitespace rules (<code>view_config</code> key
@@ -904,20 +904,17 @@ edition header: the edition's title linking to its start, the page's
 <code>h1</code> where the page sets it there, then the header's links in a
 <code>nav</code>. A project's <code>[[project.header]]</code> list (<code>ir::header</code>) gives the
 links in order. An entry names exactly one target, <code>view</code> (a
-published view's name), <code>index</code> (a declared index's slug) or
-<code>search = true</code>, and may carry a <code>label</code>, else the link shows the
-view's label, the index's name or "Search". The configuration check
-refuses an entry naming no target or two, an unknown or unpublished
-view, an undeclared index, a blank label and a repeated target, naming
+published view's name) or <code>search = true</code>, and may carry a <code>label</code>,
+else the link shows the view's label or "Search". The configuration
+check refuses an entry naming no target or two, an unknown or
+unpublished view, a blank label and a repeated target, naming
 the entry by position and target (<code>header entry 2: view "briefe"</code>).
 The presenter resolves the list once, when the project is loaded
 (<code>areas/access/datei/web/src/presenter/header_links.rs</code>), against what it serves: an entry whose view
-is not published, whose index did not load or which names a search
-the edition lacks is left out. With no list the links are the search,
-when the edition has one, then every index page in declared order. A
+is not published or which names a search the edition lacks is left
+out. With no list the link is the search, when the edition has one. A
 link is <code>aria-current="page"</code> on the pages it stands for: a view link
-on the view's reading pages, an index link on its index and entity
-pages, the search link on the search pages. A header with no link has
+on the view's reading pages, the search link on the search pages. A header with no link has
 no <code>nav</code> and no menu button.</p>
 <p>The links are one <code>nav#datei-site-nav</code>, a native popover, behind a
 <code>button.site-menu</code> that targets it. At 800px and below the button
@@ -1190,8 +1187,8 @@ submissions and its popover request resolve under the base and answer 200,
 that every route of <code>serve::route_patterns()</code> is reached, and that a host
 nests the router beside routes of its own.</p>
 <h2 id="chrome-tokens"><a class="header" href="#chrome-tokens">Chrome tokens</a></h2>
-<p>The presenter's own look (header, toolbars, panels, popovers, search and
-index pages) is <code>areas/access/datei/server/src/serve/chrome.css</code>, served as
+<p>The presenter's own look (header, toolbars, panels, popovers and
+search) is <code>areas/access/datei/server/src/serve/chrome.css</code>, served as
 <code>{base}/_static/style.css</code>. Every chrome rule is scoped under <code>.chrome</code> (except the global
 <code>[popover]</code> frame and its <code>::backdrop</code>, which the edition's popovers need as
 well) and reads the <code>--datei-*</code> tokens its <code>:root</code> defines. The tokens, the

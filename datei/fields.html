@@ -292,7 +292,7 @@ type and three flags. Model and checks in <code>ir::fields</code>.</p>
 <tr><td><code>id</code></td><td><code>[a-z0-9-]+</code>, unique in the view; the same id in two views of a project has the same type</td></tr>
 <tr><td><code>name</code></td><td>shown to readers; not blank, unique in the view</td></tr>
 <tr><td><code>type</code></td><td><code>text</code>, <code>date</code> or <code>number</code></td></tr>
-<tr><td><code>element</code>, <code>attr</code>, <code>ancestor</code></td><td>the entity condition, spelled as for result sets, dimensions and index pages</td></tr>
+<tr><td><code>element</code>, <code>attr</code>, <code>ancestor</code></td><td>the entity condition, spelled as for result sets and dimensions</td></tr>
 <tr><td><code>ancestor_attr</code></td><td><code>{name, equals?}</code>: an attribute predicate on the <code>ancestor</code> element; only with <code>ancestor</code></td></tr>
 <tr><td><code>value</code></td><td><code>{"attribute": name}</code> (an attribute of the matched element), <code>"text"</code> (its text), or, for a date field only, <code>{"attributes": [name, …]}</code> (several attributes, see "Dates")</td></tr>
 <tr><td><code>regex</code></td><td>optional; applied to the value: capture group 1, else the whole match; a non-match leaves the value out</td></tr>
@@ -301,8 +301,8 @@ type and three flags. Model and checks in <code>ir::fields</code>.</p>
 </tbody></table>
 </div>
 <p><code>ancestor_attr</code> is a member of <code>ir::search_result_sets::EntityCondition</code>
-and is accepted only by field definitions. The wires of result sets,
-dimensions and index pages are <code>deny_unknown_fields</code> and refuse it. A
+and is accepted only by field definitions. The wires of result sets
+and dimensions are <code>deny_unknown_fields</code> and refuse it. A
 field's condition has no <code>label</code>.</p>
 <p>A date field's <code>value</code> must be one or more attributes; <code>attributes</code> is
 refused on any other field, when empty, with <code>xml:id</code> or with a name listed
@@ -474,7 +474,7 @@ place.</p>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="../datei/indexes.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="../datei/registers.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <i class="fa fa-angle-left"></i>
                             </a>
 
@@ -488,7 +488,7 @@ place.</p>
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="../datei/indexes.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="../datei/registers.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <i class="fa fa-angle-left"></i>
                     </a>
 

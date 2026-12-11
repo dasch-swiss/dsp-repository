@@ -281,7 +281,7 @@ declared register file that is a registered TEI file of the project
 </div>
 <p>A pointer with several tokens is one edge per token, each resolved on
 its own.</p>
-<h2 id="entities-and-occurrences"><a class="header" href="#entities-and-occurrences">Entities and occurrences</a></h2>
+<h2 id="entities"><a class="header" href="#entities">Entities</a></h2>
 <p><code>datei_store::ir::registers::Registers</code> reads the registers and their files once for a
 run of lookups; <code>Registers::entity_of</code> names the register entity a node
 stands for:</p>
@@ -291,11 +291,7 @@ stands for:</p>
 <code>xml:id</code>, stands for the register element with that id;</li>
 <li>an id the registers hold more than once identifies no entity.</li>
 </ul>
-<p><code>ir::registers::occurrences_of</code> lists the occurrences of several
-entities at once: the source elements of every resolved pointer whose
-target is the entity or a local copy of it, in file and document order.
-Index pages list and place them (see <a href="indexes.html"><code>indexes.md</code></a>). A copy's content is never
-read: the copy is identified by its id alone.</p>
+<p>A copy's content is never read: the copy is identified by its id alone.</p>
 <h2 id="links"><a class="header" href="#links">Links</a></h2>
 <p>A view names in <code>links.entities</code> the elements whose pointer renders as a
 link to its register entity: the entity's unit in the register's <code>view</code>,
@@ -319,7 +315,7 @@ applies a configuration.</p>
                                 <i class="fa fa-angle-left"></i>
                             </a>
 
-                            <a rel="next prefetch" href="../datei/indexes.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../datei/fields.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <i class="fa fa-angle-right"></i>
                             </a>
 
@@ -333,7 +329,7 @@ applies a configuration.</p>
                         <i class="fa fa-angle-left"></i>
                     </a>
 
-                    <a rel="next prefetch" href="../datei/indexes.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../datei/fields.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <i class="fa fa-angle-right"></i>
                     </a>
             </nav>

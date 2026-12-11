@@ -164,6 +164,18 @@ pub const TOKENS: &[TokenDef] = &[
     token("radius-3", Dimension, "6px", "cards' and popovers' corners"),
     token("control-h", Dimension, "30px", "control height"),
     token("page-measure", Dimension, "860px", "the width of a page-width view's text"),
+    token(
+        "text-min-width",
+        Dimension,
+        "30rem",
+        "the narrowest the text gets beside the image pane",
+    ),
+    token(
+        "image-pane-min-width",
+        Dimension,
+        "20rem",
+        "the narrowest the image pane gets beside the text",
+    ),
     token("header-bg", Color, "var(--datei-surface-header)", "the site header's fill"),
     token(
         "header-ink",
@@ -317,6 +329,25 @@ pub const TOKENS: &[TokenDef] = &[
         Color,
         "var(--datei-primary-hover)",
         "a hovered link in the edition's text, unless the edition's CSS colours it",
+    ),
+    token("iiif-image-stage", Color, "#111111", "an image viewer's stage behind the image"),
+    token(
+        "iiif-image-control",
+        Color,
+        "#ffffff",
+        "the text of an image viewer's own toggles and panels",
+    ),
+    token(
+        "iiif-image-control-bg",
+        Color,
+        "rgba(20, 20, 22, 0.82)",
+        "the background of an image viewer's own toggles and panels",
+    ),
+    token(
+        "iiif-image-focus",
+        Color,
+        "#ffffff",
+        "the focus outline inside an image viewer (3:1 on its stage and panels)",
     ),
 ];
 

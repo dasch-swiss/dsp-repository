@@ -19,7 +19,7 @@ attributes = ["target", "ref", "from", "to"]
 honour_xml_space = true
 
 [project.theme]
-fingerprint = "2e325f0ce0f94a6d1a43fa33f0b3d58f6708822f462997109b5a64a71b3c255f"
+fingerprint = "3cbb0e897c19bd095da69c0fd3feb52b810009a33a412bb146d6661a58490cee"
 fonts = ["Jost"]
 home_url = "https://example.org/edition"
 logo_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4" fill="#7a3b2e"/></svg>'

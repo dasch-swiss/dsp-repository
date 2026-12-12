@@ -333,13 +333,15 @@ inputs directory, where it ships. A theme is written against the chrome contract
 answers 503. A DaTEI change that changes the format therefore ships with the re-exported <code>datei.toml</code> of
 every DaTEI project.</li>
 <li><strong>Ship the inputs.</strong> In this repository: a PR that updates
-<code>areas/deposit/vre-bridge/inputs/&lt;shortcode&gt;/</code>, then a release, which carries them in <code>deposit-server</code>'s
-image.</li>
+<code>areas/deposit/vre-bridge/inputs/&lt;shortcode&gt;/</code>, which <code>deposit-server</code>'s image carries: on stage from the
+merge on, since every merge to <code>main</code> is deployed there; on prod with a release.</li>
 <li><strong>Deploy the release</strong> through ops-deploy, as <a href="../deployment.html">Deployment</a> describes. The changed inputs
 digest makes the bridge's next nightly run refresh the project; the operator's refresh of step 1 does it at
 once.</li>
 <li><strong>Restart <code>access-server</code></strong> once the bridge has written the new generation, so DaTEI builds it: DaTEI reads
-new data only at start (DEV-7938 ends that). The project answers 503 while it builds.</li>
+new data only at start (DEV-7938 ends that). The project answers 503 while it builds. On stage a deploy
+restarts it too: without access to the host, the next merge to <code>main</code> after the bridge's run builds the
+project there. A deploy of an unchanged version does not restart it.</li>
 <li><strong>Check</strong> <code>/datei/&lt;shortcode&gt;</code>, the log lines for the project (<code>the project is ready</code>, the <code>theme: …</code>
 reports; see <em>What an operator reads in the logs</em>), and that no Rebuild marker
 <code>&lt;shortcode&gt;.rebuilding</code> is left in <code>DATEI_READ_MODEL_DIR</code>.</li>

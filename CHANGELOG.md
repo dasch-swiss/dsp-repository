@@ -1,5 +1,71 @@
 # Changelog
 
+## [0.9.0](https://github.com/dasch-swiss/dsp-repository/compare/v0.8.12...v0.9.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **datei:** configuration format 14. `[[project.indexes]]`, a `[[project.header]]` entry with `index` and the `occurrences.index` view key are refused. `convert-config` brings a format 12 or 13 document to 14 by dropping them; a header left with no entry is the default header. `index` is a view name like any other.
+
+### Features
+
+* **datei:** Add the derived image and image_anchor tables (DEV-6960) ([842e66d](https://github.com/dasch-swiss/dsp-repository/commit/842e66d0a6627867b8b97d088cc0e225a03c699d))
+* **datei:** Configure a view's image viewers and the project's viewer options (DEV-6960) ([768f583](https://github.com/dasch-swiss/dsp-repository/commit/768f583a4170bc80aec90c68cf6c7bea6f0a32f8))
+* **datei:** Give every image a stable route key (DEV-6960) ([32f7282](https://github.com/dasch-swiss/dsp-repository/commit/32f72823539577f75496a1011da0f459bf7a2185))
+* **datei:** Image-map and image-table file roles (DEV-6960) ([4be1ec2](https://github.com/dasch-swiss/dsp-repository/commit/4be1ec258b4a384a204c11c4cd2f3a186c2f2be1))
+* **datei:** Load image maps in the Rebuild (DEV-6960) ([4fa6e4c](https://github.com/dasch-swiss/dsp-repository/commit/4fa6e4cfc39b0e511a951d9012586c348b14f3bb))
+* **datei:** Parse image maps and image tables (DEV-6960) ([294746a](https://github.com/dasch-swiss/dsp-repository/commit/294746adfa99daecb80378b9fb4d22d146872bd6))
+* **datei:** Prepared navigation depends on the bound images (DEV-6960) ([fb79fb9](https://github.com/dasch-swiss/dsp-repository/commit/fb79fb91be1b41d0ffaf2c9258db80162f813ecf))
+* **datei:** Read a unit's images and the images governing a set of nodes (DEV-6960) ([fb9ae65](https://github.com/dasch-swiss/dsp-repository/commit/fb9ae65005374beefffce59ea4b24437b0c321c0))
+* **datei:** Resolve image maps into images and governed ranges (DEV-6960) ([00bb710](https://github.com/dasch-swiss/dsp-repository/commit/00bb7104a51582d06ca536c780e2ba4652ecfb9c))
+* **datei:** Show an edition's images as links and triggers, in an image pane and modal viewers (DEV-6960) ([940dc01](https://github.com/dasch-swiss/dsp-repository/commit/940dc01ed7d06412d7d5040cbaafd284d0359bf0))
+* **datei:** Theme the image viewer and lay out the image pane and modal viewers (DEV-6960) ([4215f8e](https://github.com/dasch-swiss/dsp-repository/commit/4215f8e3d3e17f4eb1340df4b81bc03221709408))
+* **media:** A file-manifest entry without IRI is a shipped input ([0ea7e5d](https://github.com/dasch-swiss/dsp-repository/commit/0ea7e5d97bd85ae8c108a1f644847562b3737be1))
+* **shared-image-viewer:** A trigger opens its viewer's popover and keeps its route in the address (DEV-6960) ([06f6532](https://github.com/dasch-swiss/dsp-repository/commit/06f65329d54ebffe4b02939954107a2f4c1fd99b))
+* **shared-image-viewer:** Allow-listed behaviour options for the viewer (DEV-6960) ([5ae3a93](https://github.com/dasch-swiss/dsp-repository/commit/5ae3a936c5c58748e705a4c4ac6a65930cba3f34))
+* **shared-image-viewer:** Grant datei-store and datei-web the viewer (DEV-6960) ([4ef7b82](https://github.com/dasch-swiss/dsp-repository/commit/4ef7b82360a1c68424d9624239a9851f50612f3b))
+* **shared-image-viewer:** Per-source labels, states, triggers and a lifecycle a morph survives (DEV-6960) ([67ecbfd](https://github.com/dasch-swiss/dsp-repository/commit/67ecbfd52ed4404aae0066a9b3b280b8cd650f5e))
+* **shared-image-viewer:** Theme hooks for the viewer's stage, controls and focus (DEV-6960) ([b730a3f](https://github.com/dasch-swiss/dsp-repository/commit/b730a3f46b8810b6d25f42a723216418af14d1b7))
+* **vre-bridge:** A DaTEI file mapping names shipped inputs ([d68a9b4](https://github.com/dasch-swiss/dsp-repository/commit/d68a9b42a322b560d27a590814f60bec8b569f0d))
+* **vre-bridge:** Ship Keller's DaTEI inputs (DEV-8205) ([eada701](https://github.com/dasch-swiss/dsp-repository/commit/eada7011159313fdefa6ad534f0f70218eecf250))
+
+
+### Bug Fixes
+
+* **deposit-server:** Build the operator's refresh on the no-op meter ([049e924](https://github.com/dasch-swiss/dsp-repository/commit/049e924d963c4fbda4d307775501874097de492f))
+* **dpe:** Show BEOL's cover on its sub-projects ([b39eafd](https://github.com/dasch-swiss/dsp-repository/commit/b39eafdd3708f1bb3764be0921f043d571f6c612))
+* **vre-bridge:** Keller's file layout records the files on rdu-31 (DEV-8205) ([20c25ca](https://github.com/dasch-swiss/dsp-repository/commit/20c25ca1185c086bce542f7a9386587d6f2bfde3))
+
+
+### Code Refactoring
+
+* **datei:** A route-selected modal viewer opens with script only, closed by its button ([f275ffa](https://github.com/dasch-swiss/dsp-repository/commit/f275ffab130f25d07a3f7a5179520c4f8adf8941))
+* **datei:** Make the TOC and the finder self-contained ([e43d299](https://github.com/dasch-swiss/dsp-repository/commit/e43d29973ade56067dc963691730e306f25e4312))
+* **datei:** Remove the index pages ([1f043b0](https://github.com/dasch-swiss/dsp-repository/commit/1f043b0f73388cd14c40e12340de65af78e52d8d))
+* **shared-image-viewer,cpe,datei:** Move the image viewer to shared/, DaTEI its second consumer (DEV-6960) ([abd50ca](https://github.com/dasch-swiss/dsp-repository/commit/abd50cabb5b4520c13b2e34d5cf7509415c56666))
+
+
+### Documentation
+
+* **arch-map:** Map DaTEI's image viewers, image links and trigger routes (DEV-6960) ([e95ad2b](https://github.com/dasch-swiss/dsp-repository/commit/e95ad2ba7cb9a3ddba03f7edd3013d2f37a03da2))
+* **datei:** Document the image map, its tables and their loading (DEV-6960) ([05300ae](https://github.com/dasch-swiss/dsp-repository/commit/05300ae4eabc12bb944206bb1876c8f559aa4e08))
+* **datei:** Document the image resolve pass, governed ranges and the report (DEV-6960) ([f678ccc](https://github.com/dasch-swiss/dsp-repository/commit/f678ccc5bd9da2a2fec405bc2de6305cb8205ad8))
+* **datei:** Document the image viewers, image links, triggers and their routes (DEV-6960) ([86285ce](https://github.com/dasch-swiss/dsp-repository/commit/86285ce9c5f8b9b70e7284f7013d4127a8d97100))
+* **datei:** How a project's new data is built on stage ([4ffd467](https://github.com/dasch-swiss/dsp-repository/commit/4ffd467d8cc4cec9a3cac0c816bed5bd0cfb2c0d))
+* **docs:** ADR-0007 places the image viewer in shared/, used by CPE and DaTEI (DEV-6960) ([76f5859](https://github.com/dasch-swiss/dsp-repository/commit/76f5859ceaca2b6277ec20e3c42c3440d94c0d46))
+* **docs:** ADR-0009 adds the image map to an edition's inputs (DEV-6960) ([cfb3232](https://github.com/dasch-swiss/dsp-repository/commit/cfb3232bcb018aada8e8ff94063557553cc021d2))
+* **docs:** ADR-0009 lists datei-store's and datei-web's edges to the image viewer (DEV-6960) ([066236b](https://github.com/dasch-swiss/dsp-repository/commit/066236bfde4aa85f228bbc8dd31b6bc84adc6216))
+* **docs:** ADR-0012 lets DaTEI store resolved IIIF addresses for its images (DEV-6960) ([3db9331](https://github.com/dasch-swiss/dsp-repository/commit/3db933190f2b9d9d8a5cfe1dfa052bd79bd12897))
+* **vre-bridge,media,datei:** A mapped file is a VRE resource or a shipped input ([eb6596d](https://github.com/dasch-swiss/dsp-repository/commit/eb6596d411503545b0547723811128a098214462))
+* **vre-bridge:** How a deployment is set up and taken down (DEV-8087) ([4c31c2f](https://github.com/dasch-swiss/dsp-repository/commit/4c31c2f7e48580d8385ef3ff3a6b4bf207557f9e))
+* **vre-bridge:** Keller's inputs name the merged 083C-eHKKA and incubator commits (DEV-8205) ([48f5102](https://github.com/dasch-swiss/dsp-repository/commit/48f5102aa5887e62844974b6f0dec54a638fd9a2))
+* **vre-bridge:** Limit shipped DaTEI inputs to image maps and image tables ([81f54eb](https://github.com/dasch-swiss/dsp-repository/commit/81f54ebe8051afde5a1270200444cf4f38dbd876))
+
+
+### Tests
+
+* **shared-image-viewer:** Snapshot the viewer's markup before it gains options (DEV-6960) ([bd3624c](https://github.com/dasch-swiss/dsp-repository/commit/bd3624c276389563ebeaf2a3b098f8eb3848e53c))
+
 ## [0.8.12](https://github.com/dasch-swiss/dsp-repository/compare/v0.8.11...v0.8.12) (2026-12-10)
 
 

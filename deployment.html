@@ -311,16 +311,23 @@ failing test names and the dsp-api image digest — and files a Linear issue fro
 <tr><td><code>dsp-cli-stack-test</code></td><td>Start the Fuseki/knora-api stack, load fixtures, mint tokens, and run dsp-cli's live tests against it</td></tr>
 </tbody></table>
 </div>
-<p>Every image is a Bazel target (<code>//areas/access/server:image</code>, <code>//areas/deposit/server:image</code>, <code>//modules/mosaic/playground:image</code>; see <a href="./bazel.html#images">Building with Bazel</a>): a static musl binary, the public directory with the stylesheet, and the data directories on distroless <code>static</code>. The preview, Scout and Mosaic publish workflows also run when the Bazel build changes: <code>MODULE.bazel</code>, <code>MODULE.bazel.lock</code>, <code>Cargo.Bazel.lock</code>, <code>.bazelrc</code>, <code>.bazelversion</code>, <code>platforms/</code>, <code>bazel/</code>, <code>tools/</code> and the composite actions they use.</p>
+<p>Every image is a Bazel target (<code>//areas/access/server:image</code>, <code>//areas/deposit/server:image</code>, <code>//modules/mosaic/playground:image</code>; see <a href="./bazel.html#images">Building with Bazel</a>): a static musl binary, the public directory with the stylesheet, and the data directories on distroless <code>static</code>. The Scout and Mosaic publish workflows also run when the Bazel build changes: <code>MODULE.bazel</code>, <code>MODULE.bazel.lock</code>, <code>Cargo.Bazel.lock</code>, <code>.bazelrc</code>, <code>.bazelversion</code>, <code>platforms/</code>, <code>bazel/</code>, <code>tools/</code> and the composite actions they use. The PR previews do not (see <a href="#pr-previews">PR Previews</a>).</p>
+<h3 id="pr-previews"><a class="header" href="#pr-previews">PR Previews</a></h3>
+<p>Each of the DPE, the editor and the Mosaic playground has a preview workflow that deploys a pull request's build to an ephemeral Cloud Run service and posts its URL on the pull request. The sections below say what each one deploys.</p>
+<ul>
+<li><strong>Trigger:</strong> a pull request (same repository, not Dependabot) that changes the component's sources, the <code>docker-publish</code> action or the preview workflow itself. A change to the Bazel build alone (<code>MODULE.bazel</code>, the lockfiles, <code>tools/</code>) deploys no preview. <code>image-smoke</code> in <code>test.yml</code> builds and starts every image on every pull request, which checks only that the image starts: for a bump that can change what users see (a web-framework or rendering crate, the base image), run the preview manually from a branch of your own, since Dependabot's pull requests cannot have one.</li>
+<li><strong>Manual run:</strong> for a pull request the filter skips, run the preview workflow on the PR's branch with its number as the <code>pr_number</code> input. The run fails unless the pull request is open, from this repository, not Dependabot's, and on that branch.</li>
+<li><strong>Cleanup:</strong> <code>cloud-run-pr-preview-cleanup.yml</code> deletes a pull request's services and images when it is closed or merged, and cancels a deploy still running. It has no path filter: GitHub applies one to <code>closed</code> too, so a filtered cleanup would miss a preview whose pull request no longer matches the paths it was deployed under. Its matrix lists each preview by the one name its workflow uses for the concurrency group, the service and the image repository (<code>dpe</code>, <code>editor</code>, <code>mosaic-playground</code>); a new preview needs an entry there.</li>
+</ul>
 <h3 id="mosaic-playground"><a class="header" href="#mosaic-playground">Mosaic Playground</a></h3>
 <p>The Mosaic component library playground has two deployment paths:</p>
 <h4 id="pr-preview-cloud-run"><a class="header" href="#pr-preview-cloud-run">PR Preview (Cloud Run)</a></h4>
 <p>Defined in <code>cloud-run-mosaic-pull-request.yml</code>.</p>
 <p>When a pull request modifies files under <code>modules/mosaic/</code>, a preview of the Mosaic playground is automatically deployed to Google Cloud Run. The preview URL is posted as a comment on the PR and updated on each push.</p>
 <ul>
-<li><strong>Trigger:</strong> PRs that touch <code>modules/mosaic/**</code> or the Bazel build (same-repo only, not forks)</li>
+<li><strong>Trigger:</strong> PRs that touch <code>modules/mosaic/**</code> (same-repo only, not forks), or a manual run</li>
 <li><strong>Service:</strong> Ephemeral Cloud Run service per PR</li>
-<li><strong>Cleanup:</strong> The Cloud Run service and container image are deleted when the PR is closed or merged</li>
+<li><strong>Cleanup:</strong> The Cloud Run service and container image are deleted when the PR is closed or merged (<code>cloud-run-pr-preview-cleanup.yml</code>)</li>
 </ul>
 <p>Authentication uses Workload Identity Federation (keyless, OIDC-based).</p>
 <h4 id="production-docker-hub--jenkins"><a class="header" href="#production-docker-hub--jenkins">Production (Docker Hub + Jenkins)</a></h4>
@@ -329,7 +336,7 @@ failing test names and the dsp-api image digest — and files a Linear issue fro
 <h3 id="dpe"><a class="header" href="#dpe">DPE</a></h3>
 <h4 id="pr-preview-cloud-run-1"><a class="header" href="#pr-preview-cloud-run-1">PR Preview (Cloud Run)</a></h4>
 <p>Defined in <code>cloud-run-dpe-pull-request.yml</code>.</p>
-<p>When a pull request modifies files under <code>areas/access/dpe/</code>, <code>areas/access/server/</code>, <code>areas/access/cpe/</code>, <code>areas/access/sync/</code>, <code>areas/access/media/</code>, <code>shared/</code>, <code>modules/mosaic/tiles/</code> or the Bazel build, a preview of the DPE is automatically deployed to Google Cloud Run. Works the same way as the Mosaic preview: ephemeral service per PR, cleaned up on close/merge.</p>
+<p>When a pull request modifies files under <code>areas/access/dpe/</code>, <code>areas/access/server/</code>, <code>areas/access/cpe/</code>, <code>areas/access/sync/</code>, <code>areas/access/media/</code>, <code>areas/access/datei/</code>, <code>shared/</code> or <code>modules/mosaic/tiles/</code>, a preview of the DPE is automatically deployed to Google Cloud Run. Works the same way as the Mosaic preview: ephemeral service per PR, cleaned up on close/merge.</p>
 <p>The preview deploys <code>//areas/access/server:image_preview</code>: the release image plus the committed 0803 fixture of <code>sync</code> and <code>media</code>, with <code>SYNC_DATA_DIR</code> and <code>MEDIA_DATA_DIR</code> naming it, because Cloud Run has no location of the VRE bridge's to mount. CPE serves Incunabula under <code>/cpe/incunabula</code> there, from the branch's fixture. The preview image is <code>testonly</code>, like the fixture, so no release image can depend on it. It runs without CPU throttling, because CPE loads its projects after the port is bound.</p>
 <h4 id="continuous-deployment-docker-hub--jenkins"><a class="header" href="#continuous-deployment-docker-hub--jenkins">Continuous Deployment (Docker Hub + Jenkins)</a></h4>
 <p>Defined in <code>dpe-docker-publish.yml</code>.</p>
@@ -345,7 +352,7 @@ failing test names and the dsp-api image digest — and files a Linear issue fro
 <h3 id="editor"><a class="header" href="#editor">Editor</a></h3>
 <h4 id="pr-preview-cloud-run-2"><a class="header" href="#pr-preview-cloud-run-2">PR Preview (Cloud Run)</a></h4>
 <p>Defined in <code>cloud-run-editor-pull-request.yml</code>.</p>
-<p>When a pull request modifies files under <code>areas/deposit/</code>, <code>shared/</code>, <code>modules/mosaic/tiles/</code>, DPE's data (<code>areas/access/dpe/server/data/</code>, which the image carries) or the Bazel build, a preview of the metadata editor is deployed to Google Cloud Run. Works the same way as the DPE and Mosaic previews: ephemeral service per PR, cleaned up on close/merge.</p>
+<p>When a pull request modifies files under <code>areas/deposit/</code>, <code>shared/</code>, <code>modules/mosaic/tiles/</code>, or DPE's data (<code>areas/access/dpe/server/data/</code>, which the image carries), a preview of the metadata editor is deployed to Google Cloud Run. Works the same way as the DPE and Mosaic previews: ephemeral service per PR, cleaned up on close/merge.</p>
 <h4 id="continuous-deployment-docker-hub--jenkins-1"><a class="header" href="#continuous-deployment-docker-hub--jenkins-1">Continuous Deployment (Docker Hub + Jenkins)</a></h4>
 <p>Defined in <code>editor-docker-publish.yml</code>.</p>
 <p>On every push to <code>main</code>:</p>

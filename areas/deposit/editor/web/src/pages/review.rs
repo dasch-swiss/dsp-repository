@@ -952,10 +952,12 @@ fn confirm_approve(view: &ReviewView<'_>) -> Markup {
     }
 }
 
-/// Request-changes' and reject's confirmation, with the note both require:
-/// `required` on the control and enforced on the server. For reject it is the
-/// whole signal, since the submission is discarded and notifications are out of
-/// scope.
+/// Request-changes' and reject's confirmation, with the note both require,
+/// enforced on the server only. The control carries no `required`: the vendored
+/// Datastar 1.0.2's form fetch runs `checkValidity()` itself and ignores a
+/// submitter's `formnovalidate`, so an empty required note would block "Not now"
+/// too. The hint says the note is required. For reject it is the whole signal,
+/// since the submission is discarded and notifications are out of scope.
 fn confirm_note(view: &ReviewView<'_>, intent: &str) -> Markup {
     let (heading, label, action) = if intent == REJECT {
         (
@@ -979,7 +981,6 @@ fn confirm_note(view: &ReviewView<'_>, intent: &str) -> Markup {
                 id=(NOTE)
                 name=(NOTE)
                 rows="4"
-                required
                 aria-describedby="note-hint"
             { (view.note) }
             p class="field-hint" id="note-hint" {
@@ -1645,6 +1646,23 @@ mod tests {
             take_over[form_start..].contains(r#"data-on:submit="@post('/review/0801d', {contentType: 'form'})""#),
             "{out}"
         );
+    }
+
+    #[test]
+    fn a_note_prompt_does_not_make_the_browser_require_the_note() {
+        let rows = rows();
+        for intent in [REJECT, REQUEST_CHANGES] {
+            let mut view = view(&rows);
+            view.confirming = Some(intent);
+            let out = page(&view).into_string();
+            let tag = out
+                .split("<textarea")
+                .skip(1)
+                .map(|rest| &rest[..rest.find('>').expect("the tag closes")])
+                .find(|tag| tag.contains(&format!(r#"name="{NOTE}""#)))
+                .expect("the prompt renders the note");
+            assert!(!tag.split_whitespace().any(|attribute| attribute == "required"), "{tag}");
+        }
     }
 
     #[test]

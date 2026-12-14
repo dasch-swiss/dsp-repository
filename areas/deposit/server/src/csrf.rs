@@ -158,6 +158,8 @@ mod tests {
             "/projects/0801/entities/person-1/fields/affiliations/add",
             "/projects/0801/entities/person-1/fields/affiliations/x/remove",
             "/review/0801",
+            "/review/0801/fields/alternativeNames/add",
+            "/review/0801/fields/alternativeNames/x/remove",
             "/projects/new",
             "/projects/0801/remove",
             "/depositors",

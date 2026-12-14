@@ -1,0 +1,116 @@
+import { expect, type Page, test } from "@playwright/test";
+
+import { RDU_STATE, REVIEW_ROWS_SHORTCODE } from "../playwright.config";
+import { claimReview, saveDecisions, submitAs } from "./support/review";
+
+// A retry would rerun the group against the state the failed attempt left.
+test.describe.configure({ mode: "serial", retries: 0 });
+
+test.use({ storageState: RDU_STATE });
+
+const review = `/review/${REVIEW_ROWS_SHORTCODE}`;
+const FIELD = "alternativeNames";
+const edited = `Review rows alternative name ${REVIEW_ROWS_SHORTCODE}`;
+const added = `Review rows added name ${REVIEW_ROWS_SHORTCODE}`;
+
+/**
+ * The in-place editor's rows for the field. Child combinators, for the reason
+ * `row-controls.spec.ts` gives: an empty field still emits a sentinel input.
+ */
+const rows = (page: Page) =>
+  page.locator(
+    `#review-form fieldset#${FIELD} > ol.repeatable-rows > li.repeatable-row`,
+  );
+
+/**
+ * Click a row control and await its post. Any post under the review URL, not only the control's
+ * own: a control whose URL Datastar discards posts the review form's fixed URL instead, answers
+ * 200 and changes nothing, so the row count after it is the load-bearing assertion.
+ */
+async function clickPosting(page: Page, control: () => Promise<void>) {
+  const answered = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" &&
+      new URL(r.url()).pathname.startsWith(review),
+  );
+  await control();
+  await answered;
+}
+
+let submitted = 0;
+
+test("the depositor submits a published project with an alternative name changed", async ({
+  browser,
+}) => {
+  await submitAs(browser, REVIEW_ROWS_SHORTCODE, async (form) => {
+    const field = form.locator(`fieldset#${FIELD}`);
+    submitted = await field
+      .locator("> ol.repeatable-rows > li.repeatable-row")
+      .count();
+    await field
+      .locator('li.repeatable-row input[name$=".text"]')
+      .first()
+      .fill(edited);
+  });
+  expect(
+    submitted,
+    "the premise: the project has more than one alternative name",
+  ).toBeGreaterThan(1);
+});
+
+test("Add appends a row to the in-place editor, and a filled row is stored", async ({
+  page,
+}) => {
+  await claimReview(page, REVIEW_ROWS_SHORTCODE);
+  await expect(rows(page)).toHaveCount(submitted);
+
+  await clickPosting(page, () =>
+    page.locator(`#review-form [formaction$="/${FIELD}/add"]`).click(),
+  );
+  await expect(rows(page)).toHaveCount(submitted + 1);
+
+  const last = rows(page).last();
+  await last.locator('input[name$=".text"]').fill(added);
+  await last.locator("select").selectOption("en");
+  // Await the save's own post: Add's answer already shows the notice `saveDecisions` waits for.
+  await clickPosting(page, () => saveDecisions(page));
+
+  await page.goto(review);
+  await expect(rows(page)).toHaveCount(submitted + 1);
+});
+
+test("Remove drops a row from the in-place editor, and the removal is stored", async ({
+  page,
+}) => {
+  await page.goto(review);
+  const removes = page.locator(
+    `#review-form fieldset#${FIELD} [formaction$="/remove"]`,
+  );
+  await clickPosting(page, () => removes.last().click());
+  await expect(rows(page)).toHaveCount(submitted);
+
+  await page.goto(review);
+  await expect(rows(page)).toHaveCount(submitted);
+  await expect(rows(page).locator('input[name$=".text"]').first()).toHaveValue(
+    edited,
+  );
+});
+
+test("Enter in an in-place input saves and adds or removes no row", async ({
+  page,
+}) => {
+  await page.goto(review);
+  await expect(rows(page)).toHaveCount(submitted);
+
+  // The submission changes only this field, so it holds the page's in-place text inputs.
+  const saved = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" && new URL(r.url()).pathname === review,
+  );
+  await rows(page).first().locator('input[name$=".text"]').press("Enter");
+  await saved;
+
+  await expect(rows(page)).toHaveCount(submitted);
+  await page.goto(review);
+  await expect(rows(page)).toHaveCount(submitted);
+});

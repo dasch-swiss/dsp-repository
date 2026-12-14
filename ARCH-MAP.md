@@ -327,7 +327,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   editor's own hostname (`/` (by group: a redirect, or the staff page), `/projects`, `/projects/{shortcode}`,
   `/projects/{shortcode}/sections/{section}` and its row-action `POST`s, the type-ahead fragments
   `/projects/{shortcode}/sections/{section}/{agents,vocabulary}` (`GET`, never writing),
-  `/projects/{shortcode}/entities/{proposal}` and its row-action `POST`s, its `…/agents` fragment, `/review`, `/review/{shortcode}`,
+  `/projects/{shortcode}/entities/{proposal}` and its row-action `POST`s, its `…/agents` fragment, `/review`, `/review/{shortcode}` and its row-action `POST`s,
   `/approved`, `/approved/{id}/discard`, `/states`, `/projects/new` and
   `/projects/{shortcode}/remove` (RDU only; `/projects/new` matches before `/projects/{shortcode}`,
   and `new` is refused as a shortcode),

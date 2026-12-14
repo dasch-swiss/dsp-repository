@@ -23,8 +23,8 @@
 
 use editor_core::agents::AgentScope;
 use editor_core::draft::ProjectDraft;
-use editor_core::form::format;
 use editor_core::form::registry::Field;
+use editor_core::form::{format, FormBody};
 use editor_core::proposals::{EntityProposal, ProposalDecision, ProposalKind, ProposalOperation};
 use editor_core::records::SubmissionState;
 use editor_core::review::{Decision, DECISION_PREFIX};
@@ -492,6 +492,12 @@ pub struct ReviewView<'a> {
     /// Resolves the agent ids the in-place editor renders: the published people and
     /// organisations and this submission's proposed ones. `None` renders an id bare.
     pub agents: Option<&'a AgentScope<'a>>,
+    /// The body a row action posted, which the in-place editors render their rows from. Set only
+    /// by a row action's answer: a plain save, a prompt and a `GET` render from what is stored.
+    pub posted: Option<&'a FormBody>,
+    /// The field a row action just added a blank row to. Set only by a row action's answer, as
+    /// [`Self::posted`] is.
+    pub adding: Option<&'a str>,
 }
 
 impl ReviewView<'_> {
@@ -704,15 +710,32 @@ fn diff_form(view: &ReviewView<'_>) -> Markup {
     html! {
         // `#review-form` is also what main.css scopes the decision colours to.
         // contentType: 'form' posts urlencoded, which editor_core::form reads, and
-        // Datastar sends no signals with it. No __prevent: the bundle calls
-        // preventDefault unconditionally on a form's submit.
+        // Datastar sends no signals with it. The bundle calls preventDefault on a
+        // form's submit, which discards the submitter's URL, so the post names it:
+        // a row control posts its own `formaction`, every other submit falls back
+        // to the form's action.
         form
             id="review-form"
             method="post"
             action=(action)
             class="flex flex-col gap-4"
-            data-on:submit=(datastar::post(&action).form())
+            data-on:submit=(datastar::post(&action).submitter_first().form())
         {
+            // Implicit submission (Enter in a text input) presses the form's first
+            // submit button in tree order. With `formaction` honoured, that would
+            // otherwise be the first row control on the page, so this one, a save,
+            // comes first. Only where the visible save is: with nothing changed there
+            // is no in-place editor and no save.
+            @if view.changed() > 0 {
+                button
+                    type="submit"
+                    name=(INTENT)
+                    value=(SAVE)
+                    class="sr-only"
+                    tabindex="-1"
+                    aria-hidden="true"
+                { "Save review decisions" }
+            }
             // The filter travels with the save, or a reviewer looking at every field
             // is silently returned to the changed-only view.
             @if view.filter == Filter::All {
@@ -1153,10 +1176,14 @@ fn editor(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
         published.set(field.id, value.clone());
     }
     let findings = format::findings(std::iter::once(field), &outgoing, None, Some(&published));
-    // No posted body and no add/remove action, since a reviewer looks at what was submitted.
+    let action = format!("/review/{}/fields", view.shortcode);
     let rows = crate::form::widgets::Rows {
         format_findings: &findings,
         agents: view.agents,
+        action: &action,
+        posted: view.posted,
+        submitted: view.posted,
+        adding: view.adding,
         ..Default::default()
     };
     control(field, &outgoing, shape, rows)
@@ -1264,6 +1291,8 @@ mod tests {
             note: "",
             confirming: None,
             agents: None,
+            posted: None,
+            adding: None,
         }
     }
 
@@ -1522,7 +1551,9 @@ mod tests {
         let rows = rows();
         let out = page(&view(&rows)).into_string();
         assert!(
-            out.contains(r#"data-on:submit="@post('/review/0801d', {contentType: 'form'})""#),
+            out.contains(
+                r#"data-on:submit="@post(evt.submitter?.formAction || '/review/0801d', {contentType: 'form'})""#
+            ),
             "{out}"
         );
         // Keyed plugin attributes use `:`; the hyphen form is inert.
@@ -1531,11 +1562,24 @@ mod tests {
 
     #[test]
     fn accept_all_is_a_named_submit_on_the_same_form() {
-        // A formaction would be ignored: the bundle posts to the URL in @post.
+        // No formaction: a submit without one posts to the form's own action.
         let rows = rows();
         let out = page(&view(&rows)).into_string();
         assert!(out.contains(r#"name="intent" value="save""#), "{out}");
         assert!(out.contains(r#"name="intent" value="accept-all""#), "{out}");
+    }
+
+    #[test]
+    fn the_first_submit_in_the_review_form_is_a_save() {
+        let rows = rows();
+        let out = page(&view(&rows)).into_string();
+        let form = &out[out.find(r#"id="review-form""#).expect("the review form")..];
+        let at = form.find(r#"type="submit""#).expect("a submit in the form");
+        let start = form[..at].rfind('<').expect("the tag's start");
+        let end = at + form[at..].find('>').expect("the tag's end");
+        let tag = &form[start..end];
+        assert!(tag.contains(r#"value="save""#), "{tag}");
+        assert!(tag.contains(r#"tabindex="-1""#), "{tag}");
     }
 
     #[test]

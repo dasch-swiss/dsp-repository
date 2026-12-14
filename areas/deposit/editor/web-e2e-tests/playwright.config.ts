@@ -105,6 +105,7 @@ export const DEPOSITOR_SHORTCODES = [
   "0816",
   "081B",
   "0820",
+  "0826",
 ] as const;
 
 /** Row add/remove assertions. */
@@ -220,6 +221,8 @@ export const PROPOSALS_NEW_SHORTCODE = DEPOSITOR_SHORTCODES[30];
 export const REFLOW_SHORTCODE = DEPOSITOR_SHORTCODES[32];
 /** Enter in a text field: each press saves the draft, and a failing run loses a row here. */
 export const ENTER_SHORTCODE = DEPOSITOR_SHORTCODES[33];
+/** Backing out of a review's note prompt; submitted and claimed, so not shared. */
+export const NOT_NOW_SHORTCODE = DEPOSITOR_SHORTCODES[34];
 
 const PORT = Number(process.env.EDITOR_E2E_PORT ?? 4101);
 export const BASE_URL = `http://127.0.0.1:${PORT}`;

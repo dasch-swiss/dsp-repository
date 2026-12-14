@@ -433,8 +433,7 @@ pub(crate) async fn act(
 /// Each asks for confirmation first, on the same URL, so a refused write
 /// re-renders somewhere that still answers `GET`. The confirmation is also
 /// where the note is collected — required for the two outcomes the depositor
-/// has to be told about, and enforced here and not only by the `required`
-/// attribute the control carries.
+/// has to be told about, and enforced here only (see `confirm_note`).
 async fn finish(
     state: &EditorState,
     user: &mut Account,

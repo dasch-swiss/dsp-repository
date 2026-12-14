@@ -269,13 +269,14 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   derived `id`/`pid` (`editor_core::creation`), the bundled vocabularies the pickers search
   (`editor_core::disciplines` over `core/data/snsf-disciplines.json`, `editor_core::vocabulary` over
   `core/data/{places,periods}.json`), the persistence ports),
-  `editor-ports` (what the editor asks of identity: `Actor`,
-  `Authenticator`, `UserDirectory` and their fakes), `editor-store` (the SQLite implementation
+  `editor-ports` (what the editor asks of identity: `Actor` with its groups, `rdu`, `depositor` and
+  `staff`, `Authenticator`, `UserDirectory` and their fakes), `editor-store` (the SQLite implementation
   of the persistence ports, the file `editor.sqlite`, and `LiveOpenWork` behind
   `identity-ports`: open drafts, open submissions, `unknown_projects` over `created_projects`
   and a second load of the published set, and `pending_reviews` over `count_pending`), `editor-web` (the editor's HTTP surface: pages, the form's rendered widgets,
   the handlers (which map each submit and approve refusal to its message)
-  and route table, the extractors, the startup loaders and reconcile,
+  and route table, the extractors (`Authenticated` and `Rdu`, which yield only `rdu` or `depositor`, and `AnyAccount` for `/`
+  alone, which answers each account: sign-in, `/projects`, or the staff page), the startup loaders and reconcile,
   behind the `Editor` facade; the document shell around the pages is the area's
   `deposit-shell`, below), `editor-pull-requests` (the CI binary that turns an approved record into a
   pull request against this repository — outside the service's request path, and the only crate
@@ -298,7 +299,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `SubmissionState::is_pending`,
   `proposals::proposal_for`,
   `apply`, `write_project`, `write_entity`, `normalize_shortcode`, `Actor`, `Authenticator`,
-  `UserDirectory`, `Account`, `Authenticated`, `Rdu`, `LiveOpenWork`, `Editor`,
+  `UserDirectory`, `Account`, `Authenticated`, `Rdu`, `AnyAccount`, `Group`, `Groups`, `shell::root`, `pages::staff`, `LiveOpenWork`, `Editor`,
   `EditorSettings`, `EditorState`, `handlers::Enhanced`,
   `routes`, `route_paths`, `reconcile_published`,
   `Forge`, `EditorPullRequest`, `CreatedProject`, `CreatedProjectRepository`, `Removal`,
@@ -316,7 +317,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `propose-changes`; `docs/src/editor/routing.md`), `widgets::Rows.vocabulary_path` (`None` on the entity form and the
   review surface, which render the same controls without a search)
 - **Public interface:** the HTTP routes of `editor-web`'s route table, root-mounted on the
-  editor's own hostname (`/` (a redirect), `/projects`, `/projects/{shortcode}`,
+  editor's own hostname (`/` (by group: a redirect, or the staff page), `/projects`, `/projects/{shortcode}`,
   `/projects/{shortcode}/sections/{section}` and its row-action `POST`s, the type-ahead fragments
   `/projects/{shortcode}/sections/{section}/{agents,vocabulary}` (`GET`, never writing),
   `/projects/{shortcode}/entities/{proposal}` and its row-action `POST`s, its `…/agents` fragment, `/review`, `/review/{shortcode}`,
@@ -374,7 +375,10 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     `pages/`, `form/` and `entity/` are `fn -> Markup` (**static-analysis** — `check-views-no-axum.sh`, which
     checks every other file of the crate's `src/`).
   - `Authenticated` / `Rdu` are extractors, not middleware: a public handler is public in its
-    signature (**structure**).
+    signature (**structure**). Both refuse a Staff-only session with the 403 page; only `/` takes `AnyAccount`, and
+    every route of the table states its Staff expectation (**static-analysis** —
+    `test_every_editor_route_refuses_a_staff_session_with_the_403_page`). A right is asked of the
+    group that grants it, never "not RDU" (**review**).
   - Reader connections are `query_only=ON`; the only write path is `Database::write`, one
     connection, `BEGIN IMMEDIATE`, in each store (**structure**).
   - Every contract member is either a registry `Field` (`editor_core::form::registry`) or listed in `OMITTED`
@@ -453,7 +457,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Editor::start`), approve's own transaction, which supersedes the project's earlier record, so a
   project holds at most one, and RDU's discard
   (`POST /approved/{id}/discard`).
-- **Fingerprint:** `90378795d2c6`
+- **Fingerprint:** `49ba53e0cbaa`
 
 ### areas/deposit/shell
 
@@ -467,13 +471,15 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   and Accounts for RDU) with `aria-current` on the current page's item. Also the home of view
   fragments both capabilities share (`components/`): `form_card`, the white card of a
   single-form page, and `impact_card`, the danger-tint card of a confirmation before something
-  is destroyed.
-- **Key entities:** `page`, `Viewer`, `Menu`, `header`, `footer`, `forbidden`, `not_found`,
-  `unavailable`, `safe_next`, `login_url`, `NEXT`, `MAX_NEXT_LEN`, `RDU_ONLY`, `form_card`,
+  is destroyed. Staff's menu (`Menu::Staff`) is empty, and the status pages link each viewer's home
+  (`Home`: `/projects` for RDU and depositors, `/` for Staff and with no viewer); `NOT_FOR_STAFF` is what
+  Staff is told on a 403.
+- **Key entities:** `page`, `Viewer`, `Menu`, `MenuRole`, `Home`, `header`, `footer`, `forbidden`, `not_found`,
+  `unavailable`, `safe_next`, `login_url`, `NEXT`, `MAX_NEXT_LEN`, `RDU_ONLY`, `NOT_FOR_STAFF`, `form_card`,
   `impact_card`
-- **Public interface:** the `deposit_shell` library: `view::{page, Viewer, Menu}`,
-  `pages::{forbidden::forbidden, not_found::not_found, problem::unavailable}`,
-  `sign_in::{safe_next, login_url, NEXT}`, `RDU_ONLY`, `form_card`, `impact_card`; the header and footer are private to
+- **Public interface:** the `deposit_shell` library: `view::{page, Viewer, Menu, MenuRole, Home}`,
+  `pages::{forbidden::forbidden, not_found::not_found, problem::unavailable}` (each taking a `Home`),
+  `sign_in::{safe_next, login_url, NEXT}`, `RDU_ONLY`, `NOT_FOR_STAFF`, `form_card`, `impact_card`; the header and footer are private to
   `view::page`. No routes, no binary.
 - **Local-context kit:** `areas/deposit/shell/src/lib.rs`, `areas/deposit/shell/src/view.rs`,
   `areas/deposit/shell/src/sign_in.rs`, `areas/deposit/shell/src/components/global/header.rs`,
@@ -493,7 +499,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     each caller turns its `Markup` into a response (**static-analysis** — `check-capability-deps.sh`, the
     shell's web-framework ban, read from its `BUILD.bazel`).
   - The routes it links are string literals: `/` and `POST /logout` (header), the header menu's
-    `/projects`, `/review`, `/approved` and `/depositors`, `/projects` (403), `/login`
+    `/projects`, `/review`, `/approved` and `/depositors`, `/projects` and `/` (`Home`, on the status pages), `/login`
     (`login_url`, and the two login screens `safe_next` refuses), plus the assets `/logo.svg`,
     `/vendor/datastar.js` and `/telemetry.js`, which `deposit-server` serves from
     `areas/deposit/editor/public`. No compiler checks them against the route tables. The four
@@ -508,7 +514,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     `style/main.css` and the `//areas/deposit/shell:tailwind_sources` filegroup the editor's stylesheet target
   lists; moving the crate drops them silently (**review**).
 - **Durable state:** none.
-- **Fingerprint:** `20ab9e29ebd9`
+- **Fingerprint:** `6b6a5a7d50da`
 
 ### areas/deposit/identity
 
@@ -516,15 +522,20 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Purpose:** Identity's crates in the Deposit Area's `identity` capability
   (`areas/deposit/ADR-0004`). `identity-core`: accounts, sessions, login codes and mail sends
   as records and repository ports, the login rules, the session rules, the cookie names and
-  `Cookie`-header scan, code and token generation, and the `Mailer` trait. `identity-ports`:
+  `Cookie`-header scan, code and token generation, the `Mailer` trait, and Google sign-in's port
+  `GoogleSignIn` with the domain gate `admit`, one pure function. `identity-ports`:
   `OpenWork`, what identity asks of the editor: an account's open drafts and submissions,
   which assigned shortcodes name no published or created project, and the review-queue count
   the header shows. `identity-store`: the SQLite file
-  `identity.sqlite` behind the four ports, the mail transports, and `LiveAuthenticator` and
+  `identity.sqlite` behind the four ports, the mail transports, the Google adapter `GoogleOidc` over
+  `openidconnect` (its mock issuer in the `testonly` target only), and `LiveAuthenticator` and
   `LiveUserDirectory` behind `editor-ports`. `identity-web`: the login and depositor pages
-  (which warn on an unknown shortcode), their handlers and route table, identity's own `Authenticated`/`Rdu` extractors, the
-  `Set-Cookie` glue, and the `Identity` facade the composition root starts and mounts.
-- **Key entities:** `User`, `Role`, `Session`, `LoginCode`, `UserRepository`,
+  (which warn on an unknown shortcode and list Staff apart), their handlers and route table, the Google start and
+  callback with `keep_callback_query_out_of_spans`, identity's own `Authenticated`/`Rdu` extractors (which yield only `rdu` or `depositor`), the `Set-Cookie` glue (`replace_session`, `session_cookie`, shared by both sign-in methods), and the
+  `Identity` facade the composition root starts and mounts. An account belongs to any of three groups, `rdu`, `depositor` and
+  `staff`, the DaSCH members, which Google sign-in joins and which `rdu` implies (`Groups::has`); `staff` alone
+  grants no rights (`areas/deposit/ADR-0006`).
+- **Key entities:** `User`, `Group`, `Groups`, `Session`, `LoginCode`, `UserRepository`,
   `SessionRepository`, `LoginCodeRepository`, `MailSendRepository`, `Attempt`, `Issued`,
   `IdentityRepositories`, `RepositoryError`, `AuthConfig`, `locked_out`,
   `is_plausible_address`, `delta`, `CODE_TTL`, `SEND_WINDOW`, `MAX_CODE_ATTEMPTS`, `begin`,
@@ -533,30 +544,39 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `LiveUserDirectory`, `Identity`, `IdentitySettings`, `SmtpPassword`, `StartupError`,
   `IdentityState`, `Authenticated`, `Rdu`, `ensure_rdu`, `spawn_sweep`, `routes`, `route_paths`,
   `RecordingMailer`, `FakeOpenWork`, `OpenWork::unknown_projects`,
-  `OpenWork::pending_reviews`
+  `OpenWork::pending_reviews`, `GoogleSignIn`, `GoogleClaims`, `Admitted`, `admit`, `DASCH_DOMAIN`,
+  `ExchangeError`, `ProviderUnavailable`, `PkceVerifier`, `Nonce`, `CsrfState`, `AuthCode`, `GOOGLE`, `GoogleOidc`,
+  `GoogleSetupError`, `RETRY_INTERVAL`, `find_or_create_staff`, `Signed`, `GoogleSettings`, `CallbackQuery`,
+  `keep_callback_query_out_of_spans`, `PreAuth`, `Refusal`, `replace_session`, `session_cookie`
 - **Public interface:** the `identity_core` library (`records`, `repository`, `login`,
-  `session`, `cookie`, `secret`, `mail`), the `identity_ports` library (`OpenWork`:
+  `session`, `cookie`, `secret`, `mail`, `google`), the `identity_ports` library (`OpenWork`:
   `drafts`, `submissions`, `unknown_projects`, `pending_reviews`, which `editor-store`'s
   `LiveOpenWork` implements; `PortFuture`, `Unavailable`; `FakeOpenWork` (`with_known_projects`,
   `failing_projects`, `with_pending_reviews`, `failing_pending_reviews`, …)
   behind `test-support`) and the `identity_store` library (`Database`, `Source`, `DbError`,
-  `mail::mailer`, `SmtpSetupError`, `LiveAuthenticator`, `LiveUserDirectory`; behind
-  `test-support`, `test_support`'s plain-value seed helpers and readers (`seed_user`,
+  `mail::mailer`, `SmtpSetupError`, `google::{GoogleOidc, GoogleSetupError, RETRY_INTERVAL}`, `LiveAuthenticator`,
+  `LiveUserDirectory`; behind `test-support`, `google::mock` (the mock issuer and the issuer-taking constructor), `test_support`'s plain-value seed helpers and readers (`seed_user`,
   `seed_session`, `find_user`, `UserRow`, `session_exists`, …) and `FaultyStore`) and the `identity_web` library (`Identity::{start, router}`,
-  `IdentitySettings`, `SmtpPassword`, `StartupError`, `route_paths`, and `CODE_TTL` and
-  `is_plausible_address` for the root's configuration check; `Identity::for_test`, `ISSUE_BURST` and
+  `IdentitySettings`, `GoogleSettings`, `SmtpPassword`, `StartupError`, `route_paths`,
+  `keep_callback_query_out_of_spans` and `CallbackQuery` for the root's router, and `CODE_TTL` and
+  `is_plausible_address` for the root's configuration check; `Identity::for_test`, `Identity::with_google`, `ISSUE_BURST` and
   `test_support::{RecordingMailer, SESSION, LOGIN}` behind `test-support`). Its HTTP routes (`/login`,
-  `/login/code`, `/logout`, `/depositors…`) are served only through `Identity::router`. No
+  `/login/code`, `/logout`, `/depositors…`, and `/login/google` and `/login/google/callback` when Google sign-in is
+  configured) are served only through `Identity::router`. No
   binary.
 - **Local-context kit:** `areas/deposit/identity/CLAUDE.md`,
   `areas/deposit/identity/core/src/session.rs`, `areas/deposit/identity/core/src/repository.rs`,
   `areas/deposit/identity/store/src/live.rs`, `areas/deposit/identity/web/src/lib.rs`,
-  `areas/deposit/identity/web/src/routes.rs`, `docs/src/editor/authentication.md`
+  `areas/deposit/identity/web/src/handlers/google.rs`,
+  `docs/src/editor/authentication.md`
 - **Depends on:** areas/deposit/editor (`identity-store` on `editor-ports` alone, the ports it answers; `identity-ports` on no crate at all), areas/deposit/shell, modules/mosaic,
   shared/metadata, shared/rate-limit and shared/telemetry (`identity-web`); third-party: async-trait, base64,
   chrono, rand + subtle, thiserror, tracing, uuid; rusqlite (`bundled`) + deadpool-sqlite and
-  lettre + rsa (`identity-store`); axum, maud, tower_governor, tokio, serde, the OpenTelemetry API and tracing-opentelemetry
-  (`identity-web`)
+  lettre + rsa, openidconnect + oauth2 (no `reqwest` feature) over reqwest, serde and tokio (`identity-store`; axum,
+  base64 and serde_json for the mock issuer, test-support only); axum, maud, tower_governor, tokio, serde,
+  serde_urlencoded, the OpenTelemetry API and tracing-opentelemetry (`identity-web`); external: Google's OpenID
+  Connect provider (`https://accounts.google.com`: discovery, keys, the token endpoint), reached on first use, never
+  at startup
 - **Used by:** areas/deposit/server (`identity-web`'s facade and re-exports, `identity-store`'s
   stores and adapters; never `identity-core`, which does not grant it), areas/deposit/editor (`editor-store`'s
   `LiveOpenWork` answers `identity-ports`' `OpenWork` from its tables and the published set, and
@@ -587,27 +607,42 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     both (**review**).
   - Its Tailwind classes ship only through `@source '../../identity/web/**/*.rs'` in the editor's
     `style/main.css` (**review**).
-- **Durable state:** the SQLite file `identity.sqlite` — `users`, `user_shortcodes`,
-  `sessions`, `login_codes`, `mail_sends`, all `STRICT`, with four internal foreign keys, created by the
+  - Google's issuer is hard-coded in `GoogleOidc::google`; the issuer-taking constructor and the mock issuer are
+    compiled only into the `testonly` `identity_store_test_support` target, which Bazel refuses as a dependency of
+    the `deposit_server` binary (**structure**).
+  - What admits a Google account is `identity_core::google::admit` alone, over claims only the adapter builds from a
+    verified ID token (**static-analysis** — the `test_admit_*` tests; **review** for a second constructor of
+    `GoogleClaims`).
+  - The Google callback reads its query only from the `CallbackQuery` extension, never `Query<>` or the URI; without
+    the middleware in front it refuses every sign-in (**static-analysis** —
+    `test_callback_without_the_query_middleware_refuses_and_names_it`).
+  - `Authenticated` and `Rdu` refuse a Staff-only account, and every route states its Staff expectation
+    (**static-analysis** — `test_every_identity_route_refuses_a_staff_session_with_the_403_page`); `rdu` implies
+    `staff` in `Groups::has` alone (**static-analysis** — `test_groups_has_rdu_always_counts_as_staff`); a right is
+    asked of the group that grants it, never "not RDU" (**review**).
+- **Durable state:** the SQLite file `identity.sqlite` — `users`, `user_groups`, `user_shortcodes`,
+  `sessions`, `login_codes`, `mail_sends`, all `STRICT`, with five internal foreign keys, created by the
   migrations under `identity/store/src/migrations/` guarded by its own `PRAGMA user_version`; a
   merged migration is never edited, a schema change is a new one (**static-analysis** —
   `test_merged_migrations_are_never_edited` pins each merged migration's hash). **Single writer:** `identity-store`, through
   `identity-core`'s repository ports, called by `identity-web`'s handlers, the RDU bootstrap and the hourly
-  sweep, and by `session::current`'s idle touch (also through `LiveAuthenticator`).
-- **Fingerprint:** `2cdba1a36962`
+  sweep, the Google callback (`find_or_create_staff`, one write that finds or inserts the account and adds it to
+  `staff`), and by `session::current`'s idle touch (also through `LiveAuthenticator`).
+- **Fingerprint:** `a993b42cab52`
 
 ### areas/deposit/server
 
 - **Paths:** `:(glob)areas/deposit/server/**`
 - **Purpose:** `deposit-server`, the Deposit Area's composition root and its one binary
   (`areas/deposit/ADR-0004`): configuration loading and validation, observability, the
-  security-header, CSRF, request-body-limit and OTel layers, the untraced routes, the page-URL normalizer built from both web crates' route paths, and
-  the fallback 404. It
+  security-header, CSRF, request-body-limit and OTel layers, identity's callback-query middleware applied outermost of
+  the OTel layers, the untraced routes, the page-URL normalizer built from both web crates' route paths, and
+  the fallback 404. Its configuration takes Google sign-in's three `EDITOR_GOOGLE_*` settings, all or none. It
   opens identity's store, then the editor's, constructs the adapters, starts `Identity` and then
   `Editor`, merges their routers, and builds and starts the VRE bridge (`VreBridge`) from the
   `EDITOR_VRE_BRIDGE_*` settings; it holds no business logic. Its `vre-bridge-refresh` subcommand is the
   operator's refresh. Its tests are the ones that need both capabilities, the assembled app or the binary.
-- **Key entities:** `EditorConfig`, `Secret`, `VreBridgeConfig`, `ConfigError`, `identity_settings`,
+- **Key entities:** `EditorConfig`, `EditorConfig::google`, `is_google_redirect_url`, `Secret`, `VreBridgeConfig`, `ConfigError`, `identity_settings`,
   `editor_settings`, `vre_bridge_settings`, `build_router`, `build_app`, `require_same_origin`, `normalize_page_url`,
   `TELEMETRY_NAME`, `init_otel`, `init_pyroscope`, `install_tracing_panic_hook`,
   `install_crypto_provider`, `not_found`, `Cli`, `healthcheck`, `vre_bridge_refresh`, `TestState`, `test_app`
@@ -621,8 +656,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `areas/deposit/server/src/router.rs`, `areas/deposit/server/src/config.rs`,
   `areas/deposit/server/src/csrf.rs`, `areas/deposit/server/src/test_support.rs`,
   `areas/deposit/server/tests/vre_bridge.rs`, `areas/deposit/server/BUILD.bazel`
-- **Depends on:** areas/deposit/identity (`identity-web`: `Identity`, `IdentitySettings`,
-  `SmtpPassword`, `CODE_TTL`, `is_plausible_address`, `route_paths`; `identity-store`:
+- **Depends on:** areas/deposit/identity (`identity-web`: `Identity`, `IdentitySettings`, `GoogleSettings`,
+  `SmtpPassword`, `CODE_TTL`, `is_plausible_address`, `route_paths`, `keep_callback_query_out_of_spans`; `identity-store`:
   `Database`, `Source`, `LiveAuthenticator`, `LiveUserDirectory`), areas/deposit/editor
   (`editor-web`: `Editor`, `EditorSettings`,
   `route_paths`; `editor-store`: `Database`, `Source`,
@@ -633,7 +668,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   shared/rate-limit (`RightmostXffKeyExtractor`), shared/telemetry (`collect_route`, `is_valid_traceparent`); data (tests and image only): `//areas/access/dpe/server:corpus`, the published set (ADR-0002's one
   cross-area grant); third-party: axum, clap, figment,
   ureq, tokio, tower-http, tower_governor, the OpenTelemetry stack, tracing-subscriber, rustls, pyroscope,
-  matchit
+  matchit, url
 - **Used by:** nothing in the workspace; the top of the Deposit Area's dependency graph, a
   separate deployable (`daschswiss/metadata-editor`), deployed as ops-deploy's `deposit` stack
   (`Service=deposit`) by `editor-docker-publish.yml` (main → stage) and
@@ -658,6 +693,10 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     `identity_web::route_paths()`, so a traced route cannot go unlabelled (**structure**); that
     `matchit`'s match is axum's is pinned by `every_label_is_the_route_axum_matches`
     (**static-analysis**).
+  - `identity_web::keep_callback_query_out_of_spans` is the outermost layer of `build_router`, outside the OTel
+    layers, so the Google callback's query never reaches the server span; a layer that reads the request URI goes
+    above it (**static-analysis** — `router_google_tests.rs`: the callback's span carries neither the code nor
+    `state`, and another route's `url.query` is still recorded).
   - The CSRF layer exempts no path (**static-analysis** — `csrf.rs`'s test, over the real router);
     that test's path list is kept by hand, so a new `POST` route is added to it (**review**).
   - The telemetry identity is pinned, not derived from the crate name: tracer and Pyroscope
@@ -675,7 +714,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   capability, which is the single writer. It hands `EDITOR_DATA_DIR` (the published set,
   read-only) to `EditorSettings` and to `LiveOpenWork`, which reads it once at construction. The VRE
   bridge's state is the bridge's (below).
-- **Fingerprint:** `93017a79c497`
+- **Fingerprint:** `a6b0593329e9`
 
 ### areas/deposit/vre-bridge
 
@@ -863,7 +902,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     edited (**docs-only** — `modules/mosaic/CLAUDE.md` and the
     `add-mosaic-component` skill).
 - **Durable state:** none. The playground E2E suite is dormant (no recipe, no CI job runs it).
-- **Fingerprint:** `ad3512a51caf`
+- **Fingerprint:** `d8fdbfda9cee`
 
 ### shared/fair
 
@@ -1944,8 +1983,11 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Hypermedia, server-authoritative (ADR-0004):** server-rendered HTML with Datastar SSE
   fragments; no SPA, no WASM, no client-side state store, no BFF; a page's content and its
   links to other pages are in the first response; interaction may require JavaScript, and a
-  write has no second, script-free rendering; every state-changing route is `POST`; a page is
-  never rendered differently by header. *Enforcement:* **review** + **static-analysis**
+  write has no second, script-free rendering; every state-changing route is `POST`, with two
+  exceptions in the Deposit Area: the session's idle touch (`areas/deposit/ADR-0004`) and the
+  Google sign-in callback, which the provider reaches by redirect and which `state`, `nonce` and
+  PKCE bind to the browser in place of `Sec-Fetch-Site` (`areas/deposit/ADR-0006`); a third needs
+  a decision record; a page is never rendered differently by header. *Enforcement:* **review** + **static-analysis**
   (`check-datastar-attributes.sh`: Datastar attribute names against a whitelist grammar, no raw
   actions, which come from `shared-datastar`; the E2E suites' outcome assertions; DPE's
   plain-HTTP tests of the first response).
@@ -1999,7 +2041,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 | Reading `dpe_core::Project` in the editor | The view model is lossy on `url` and `clusters`; the editor must preserve both | `ProjectRaw` → draft → `ProjectRaw` | review |
 | Hardcoding a Mosaic class string (`card card-bordered`, `tooltip`) in a service's markup | Freezes the design system's CSS contract at every such call site; a tile rename breaks silently | Call the tile; add the missing tile (`tooltip`) rather than the string | review |
 | A `css_class()` that assembles its string at runtime | Tailwind's `source(none)` scan never sees the class; the failure is unstyled markup with no error | Complete literal strings, one per variant | docs-only (promote) |
-| A `GET` route that writes | Defeats the `Sec-Fetch-Site` CSRF control, which must exempt `GET` | `POST` for every write (ADR-0004) | review |
+| A `GET` route that writes | Defeats the `Sec-Fetch-Site` CSRF control, which must exempt `GET` | `POST` for every write (ADR-0004); the two exceptions are the session idle touch (`areas/deposit/ADR-0004`) and the Google callback (`areas/deposit/ADR-0006`) | review |
 | Page content or a page-to-page link that only exists once script runs | Crawlers, FAIR assessors and harvesters run no script and read the first response only | Render it in the page's Maud view; test it with a plain HTTP request (ADR-0004) | static-analysis (DPE's plain-HTTP tests) |
 | A client-side framework, WASM bundle, client router or BFF for a new screen | Splits UI state between two runtimes; the page stops being citable by URL and readable by a machine without a client | A Maud view in the `web` crate plus a Datastar-enhanced fragment (ADR-0004) | review |
 | Rendering a landing page differently by `Accept` | Leaves machine representations without a URL to cite or link; types every error path per media type | A dedicated URL per representation, `describedby` links, a `303` from the page as the only negotiation (ADR-0005) | static-analysis (the four `dpe-server` handler tests that bear on *this* clause — `a_browser_gets_the_page`, `a_harvester_asking_for_a_representation_is_redirected_to_it`, `every_landing_page_answer_varies_on_accept`, `an_unknown_shortcode_never_redirects_whatever_it_was_asked_for`; ADR-0005's full list is in `## Conventions`) |

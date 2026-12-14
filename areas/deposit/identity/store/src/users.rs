@@ -2,8 +2,9 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use identity_core::google::Admitted;
 use identity_core::records::{Group, Groups, User};
-use identity_core::repository::{Result, UserRepository};
+use identity_core::repository::{Result, Signed, UserRepository};
 use rusqlite::{params, Row, Transaction};
 use uuid::Uuid;
 
@@ -201,6 +202,35 @@ impl UserRepository for Database {
             .await?)
     }
 
+    async fn find_or_create_staff(&self, who: &Admitted, now: DateTime<Utc>) -> Result<Signed> {
+        let email = who.email().to_string();
+        let name = who.name().to_string();
+        let id = Uuid::new_v4();
+        Ok(self
+            .write(move |tx| {
+                let inserted = tx.execute(
+                    "INSERT INTO users (id, email, email_normalized, name, failed_logins, created_at) \
+                     VALUES (?1, ?2, ?2, ?3, 0, ?4) ON CONFLICT (email_normalized) DO NOTHING",
+                    params![id.to_string(), email, name, now],
+                )?;
+                let user = tx.query_row(&format!("{SELECT} WHERE email_normalized = ?1"), params![email], map_row)?;
+                let mut user = completed(tx, user)?;
+                if !user.groups.has(Group::Staff) {
+                    tx.execute(
+                        r#"INSERT INTO user_groups (user_id, "group") VALUES (?1, ?2)"#,
+                        params![user.id.to_string(), Group::Staff.as_str()],
+                    )?;
+                    user.groups = user.groups.with(Group::Staff);
+                }
+                Ok(if inserted == 1 {
+                    Signed::Created(user)
+                } else {
+                    Signed::Existing(user)
+                })
+            })
+            .await?)
+    }
+
     async fn list(&self) -> Result<Vec<User>> {
         Ok(self
             .read_tx(|tx| {
@@ -297,6 +327,7 @@ impl UserRepository for Database {
 #[cfg(test)]
 mod tests {
     use chrono::TimeZone;
+    use identity_core::google::{admit, GoogleClaims, DASCH_DOMAIN};
     use identity_core::repository::RepositoryError;
 
     use super::super::tests::{count, test_db};
@@ -539,6 +570,125 @@ mod tests {
 
         db.record_code_issued(user.id, at(11)).await.unwrap();
         assert_eq!(db.find_by_id(user.id).await.unwrap().unwrap().last_code_at, Some(at(11)));
+    }
+
+    fn admitted(email: &str, name: Option<&str>) -> Admitted {
+        admit(&GoogleClaims {
+            email: Some(email.to_string()),
+            email_verified: Some(true),
+            hd: Some(DASCH_DOMAIN.to_string()),
+            name: name.map(str::to_string),
+        })
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn test_find_or_create_staff_adds_an_existing_account_to_staff_keeping_the_rest() {
+        let db = test_db("users-google-existing").await;
+        let rdu = User {
+            groups: Group::Rdu.into(),
+            name: "An RDU".to_string(),
+            ..depositor("rdu@dasch.swiss", &[])
+        };
+        let depositor = depositor("Dep@DaSCH.swiss", &["0801"]);
+        db.create(&rdu).await.unwrap();
+        db.create(&depositor).await.unwrap();
+
+        let expected_depositor = User {
+            groups: depositor.groups.with(Group::Staff),
+            ..depositor.clone()
+        };
+        for (expected, address) in [(&rdu, "rdu@dasch.swiss"), (&expected_depositor, "dep@dasch.swiss")] {
+            let signed = db
+                .find_or_create_staff(&admitted(address, Some("Google Name")), at(12))
+                .await
+                .unwrap();
+            assert_eq!(
+                signed,
+                Signed::Existing(expected.clone()),
+                "projects and name stay as stored, and the groups gain staff"
+            );
+            assert_eq!(db.find_by_id(expected.id).await.unwrap().as_ref(), Some(expected));
+        }
+        assert_eq!(count(&db, "users").await, 2);
+        assert_eq!(
+            count(&db, "user_groups").await,
+            3,
+            "rdu, depositor and the depositor's staff; RDU's staff is implied, not stored"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_find_or_create_staff_creates_a_staff_account_for_a_new_address() {
+        let db = test_db("users-google-created").await;
+
+        let Signed::Created(named) = db
+            .find_or_create_staff(&admitted("Ada@dasch.swiss", Some("Ada L")), at(12))
+            .await
+            .unwrap()
+        else {
+            panic!("a new address must be created");
+        };
+        assert_eq!(
+            (
+                named.email.as_str(),
+                named.name.as_str(),
+                named.groups,
+                named.shortcodes.len(),
+                named.created_at
+            ),
+            ("ada@dasch.swiss", "Ada L", Groups::from(Group::Staff), 0, at(12))
+        );
+        assert_eq!(
+            db.find_by_id(named.id).await.unwrap(),
+            Some(named.clone()),
+            "the returned account is the stored one"
+        );
+
+        let Signed::Created(unnamed) = db
+            .find_or_create_staff(&admitted("bob@dasch.swiss", None), at(12))
+            .await
+            .unwrap()
+        else {
+            panic!("a new address must be created");
+        };
+        assert_eq!(unnamed.name, "bob", "without a name claim the local part is the name");
+
+        let again = db
+            .find_or_create_staff(&admitted("ada@dasch.swiss", None), at(13))
+            .await
+            .unwrap();
+        assert_eq!(again, Signed::Existing(named), "a second sign-in finds the account it created");
+    }
+
+    #[tokio::test]
+    async fn test_find_or_create_staff_concurrent_calls_for_one_address_create_one_account() {
+        let db = test_db("users-google-concurrent").await;
+        let mut handles = Vec::new();
+        for _ in 0..16 {
+            let db = db.clone();
+            handles.push(tokio::spawn(async move {
+                db.find_or_create_staff(&admitted("ada@dasch.swiss", None), at(12)).await
+            }));
+        }
+        let mut created = 0;
+        let mut ids = std::collections::HashSet::new();
+        for handle in handles {
+            let user = match handle.await.unwrap().unwrap() {
+                Signed::Created(user) => {
+                    created += 1;
+                    user
+                }
+                Signed::Existing(user) => user,
+            };
+            ids.insert(user.id);
+        }
+        assert_eq!(
+            (created, ids.len()),
+            (1, 1),
+            "exactly one call creates, and every call returns that account"
+        );
+        assert_eq!(count(&db, "users").await, 1);
     }
 
     #[tokio::test]

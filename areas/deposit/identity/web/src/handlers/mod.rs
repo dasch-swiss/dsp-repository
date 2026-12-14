@@ -13,5 +13,6 @@
 pub(crate) mod accounts;
 pub(crate) mod cookie;
 pub(crate) mod depositors;
+pub(crate) mod google;
 pub(crate) mod guard;
 pub(crate) mod login;

@@ -5,6 +5,7 @@
 //! HTTP handlers in `identity-web`.
 
 pub mod cookie;
+pub mod google;
 pub mod login;
 pub mod mail;
 pub mod records;

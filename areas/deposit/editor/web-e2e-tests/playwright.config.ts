@@ -221,6 +221,32 @@ export const REFLOW_SHORTCODE = DEPOSITOR_SHORTCODES[32];
 const PORT = Number(process.env.EDITOR_E2E_PORT ?? 4101);
 export const BASE_URL = `http://127.0.0.1:${PORT}`;
 
+/**
+ * A second server with Google sign-in configured, for the signed-out pages only. Its client is
+ * fake: startup never reaches Google, and a test that starts the sign-in intercepts the `POST`.
+ */
+const GOOGLE_PORT = PORT + 1;
+export const GOOGLE_BASE_URL = `http://127.0.0.1:${GOOGLE_PORT}`;
+
+const SERVER_ENV = {
+  EDITOR_SITE_ADDR: `127.0.0.1:${PORT}`,
+  // DEV, not PROD: PROD refuses to start without EDITOR_SMTP_HOST, because a
+  // console mailer in production is a standing credential leak. The suite
+  // needs exactly that console mailer to read its login codes back.
+  EDITOR_ENV: "DEV",
+  EDITOR_PUBLIC_DIR: "areas/deposit/editor/public",
+  // No default in the config, so the editor will not start without it.
+  EDITOR_DATA_DIR: DPE_DATA_DIR,
+  // Unset EDITOR_DB_DIR means in-memory SQLite — a fresh database per run.
+  EDITOR_RDU_EMAILS: `${RDU_EMAIL},${RDU2_EMAIL}`,
+  // 1, not 0: `EditorConfig::validate` refuses a zero cooldown outright, and
+  // 1 second is the floor — enough to keep a retried sign-in from tripping
+  // the resend throttle.
+  EDITOR_LOGIN_COOLDOWN_SECS: "1",
+  // The console mailer logs codes at WARN, so `error` would hide them.
+  RUST_LOG: "warn",
+};
+
 export default defineConfig({
   testDir: "./tests",
   timeout: 30 * 1000,
@@ -261,31 +287,29 @@ export default defineConfig({
     },
   ],
 
-  webServer: {
-    // stdout is teed to SERVER_LOG because it carries the login codes; the
-    // suite cannot authenticate without reading them back.
-    command: `mkdir -p "${path.dirname(SERVER_LOG)}" && "${serverBinary}" serve >"${SERVER_LOG}" 2>&1`,
-    port: PORT,
-    // Run from the workspace root so the relative EDITOR_* paths below resolve.
-    cwd: workspaceRoot,
-    reuseExistingServer: !process.env.CI,
-    env: {
-      EDITOR_SITE_ADDR: `127.0.0.1:${PORT}`,
-      // DEV, not PROD: PROD refuses to start without EDITOR_SMTP_HOST, because a
-      // console mailer in production is a standing credential leak. The suite
-      // needs exactly that console mailer to read its login codes back.
-      EDITOR_ENV: "DEV",
-      EDITOR_PUBLIC_DIR: "areas/deposit/editor/public",
-      // No default in the config, so the editor will not start without it.
-      EDITOR_DATA_DIR: DPE_DATA_DIR,
-      // Unset EDITOR_DB_DIR means in-memory SQLite — a fresh database per run.
-      EDITOR_RDU_EMAILS: `${RDU_EMAIL},${RDU2_EMAIL}`,
-      // 1, not 0: `EditorConfig::validate` refuses a zero cooldown outright, and
-      // 1 second is the floor — enough to keep a retried sign-in from tripping
-      // the resend throttle.
-      EDITOR_LOGIN_COOLDOWN_SECS: "1",
-      // The console mailer logs codes at WARN, so `error` would hide them.
-      RUST_LOG: "warn",
+  webServer: [
+    {
+      // stdout is teed to SERVER_LOG because it carries the login codes; the
+      // suite cannot authenticate without reading them back.
+      command: `mkdir -p "${path.dirname(SERVER_LOG)}" && "${serverBinary}" serve >"${SERVER_LOG}" 2>&1`,
+      port: PORT,
+      // Run from the workspace root so the relative EDITOR_* paths below resolve.
+      cwd: workspaceRoot,
+      reuseExistingServer: !process.env.CI,
+      env: SERVER_ENV,
     },
-  },
+    {
+      command: `"${serverBinary}" serve`,
+      port: GOOGLE_PORT,
+      cwd: workspaceRoot,
+      reuseExistingServer: !process.env.CI,
+      env: {
+        ...SERVER_ENV,
+        EDITOR_SITE_ADDR: `127.0.0.1:${GOOGLE_PORT}`,
+        EDITOR_GOOGLE_CLIENT_ID: "e2e.apps.googleusercontent.com",
+        EDITOR_GOOGLE_CLIENT_SECRET: "e2e-not-a-secret",
+        EDITOR_GOOGLE_REDIRECT_URL: `http://localhost:${GOOGLE_PORT}/login/google/callback`,
+      },
+    },
+  ],
 });

@@ -8,6 +8,7 @@ import {
   DEPOSITOR_EMAIL,
   DEPOSITOR_SHORTCODE,
   DEPOSITOR_STATE,
+  GOOGLE_BASE_URL,
   RDU_STATE,
   RDU2_STATE,
 } from "../playwright.config";
@@ -43,6 +44,16 @@ test.describe("signed out", () => {
       await expectNoViolations(page);
     });
   }
+
+  test("Sign in with Google sign-in configured (/login) has no violations", async ({
+    page,
+  }) => {
+    await page.goto(`${GOOGLE_BASE_URL}/login`);
+    await expect(
+      page.getByRole("button", { name: "DaSCH member? Sign in with Google" }),
+    ).toBeVisible();
+    await expectNoViolations(page);
+  });
 
   test("Enter the code (/login/code) has no violations", async ({ page }) => {
     // An address with no account: the page renders for any address.

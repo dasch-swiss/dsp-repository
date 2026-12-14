@@ -30,14 +30,14 @@ fn with_next(path: &str, next: Option<&str>) -> String {
     }
 }
 
-fn centred(card: Markup) -> Markup {
+pub(crate) fn centred(card: Markup) -> Markup {
     html! {
         div class="flex justify-center py-12" { (card) }
     }
 }
 
 /// `GET /login` — ask for the address.
-pub fn request_code(next: Option<&str>, error: Option<&str>) -> Markup {
+pub fn request_code(next: Option<&str>, error: Option<&str>, google: bool) -> Markup {
     let body = html! {
         p class="text-neutral-600" {
             "Enter your email address and we will send you a six-digit code. The code is valid for ten \
@@ -54,6 +54,7 @@ pub fn request_code(next: Option<&str>, error: Option<&str>) -> Markup {
                     .class("w-full justify-center")
             })
         }
+        @if google { (google_option(next)) }
     };
     centred(form_card("Sign in", body))
 }
@@ -111,6 +112,17 @@ fn no_code_hint() -> Markup {
                 .title("No code to show")
                 .class("!mb-0")
         })
+    }
+}
+
+/// Most people who sign in are not DaSCH members, so Google is a small text link under the code
+/// form rather than a button beside it. A form, because starting the flow is a `POST`; the
+/// button carries Mosaic's `link` class so it reads as a link.
+fn google_option(next: Option<&str>) -> Markup {
+    html! {
+        form method="post" action=(with_next("/login/google", next)) class="text-center" {
+            button type="submit" class="link" { "DaSCH member? Sign in with Google" }
+        }
     }
 }
 
@@ -179,7 +191,7 @@ mod tests {
 
     #[test]
     fn test_request_code_posts_the_address_to_login() {
-        let out = request_code(None, None).into_string();
+        let out = request_code(None, None, false).into_string();
         assert!(out.contains(r#"<form method="post" action="/login""#), "{out}");
         assert!(out.contains(r#"name="email""#), "{out}");
         assert!(out.contains(r#"type="email""#), "{out}");
@@ -201,7 +213,7 @@ mod tests {
     #[test]
     fn test_both_forms_are_plain_posts_without_datastar() {
         for out in [
-            request_code(None, None).into_string(),
+            request_code(None, None, false).into_string(),
             enter_code(None, None, &Revealed::Hidden).into_string(),
         ] {
             assert!(!out.contains("data-on"), "{out}");
@@ -212,10 +224,10 @@ mod tests {
 
     #[test]
     fn test_an_error_renders_as_an_alert_and_is_absent_otherwise() {
-        let with = request_code(None, Some("Enter a valid email address.")).into_string();
+        let with = request_code(None, Some("Enter a valid email address."), false).into_string();
         assert!(with.contains(r#"role="alert""#), "{with}");
         assert!(with.contains("Enter a valid email address."), "{with}");
-        assert!(!request_code(None, None).into_string().contains(r#"role="alert""#));
+        assert!(!request_code(None, None, false).into_string().contains(r#"role="alert""#));
     }
 
     #[test]
@@ -277,7 +289,7 @@ mod tests {
     fn test_a_destination_survives_both_screens_and_the_way_back() {
         // Without it, someone who follows a link into a project and is sent to
         // sign in lands on the root afterwards and has to find their way again.
-        let first = request_code(Some("/projects/0801"), None).into_string();
+        let first = request_code(Some("/projects/0801"), None, false).into_string();
         assert!(first.contains(r#"action="/login?next=/projects/0801""#), "{first}");
 
         let second = enter_code(Some("/projects/0801"), None, &Revealed::Hidden).into_string();
@@ -289,7 +301,7 @@ mod tests {
     fn test_the_destination_never_becomes_a_field_the_reader_can_edit() {
         // In the action, not the form body: an editable field invites a reader to
         // change where signing in sends them.
-        let out = request_code(Some("/projects/0801"), None).into_string();
+        let out = request_code(Some("/projects/0801"), None, false).into_string();
         assert!(!out.contains(r#"name="next""#), "{out}");
         assert!(!out.contains(r#"type="hidden""#), "{out}");
     }
@@ -297,8 +309,47 @@ mod tests {
     #[test]
     fn test_a_destination_cannot_break_out_of_the_attribute_it_is_rendered_into() {
         // The server validates it first; this is the second layer.
-        let out = request_code(Some(r#"/x" onmouseover="alert(1)"#), None).into_string();
+        let out = request_code(Some(r#"/x" onmouseover="alert(1)"#), None, false).into_string();
         assert!(!out.contains(r#"onmouseover="alert(1)""#), "{out}");
         assert!(out.contains("&quot;"), "{out}");
+    }
+
+    #[test]
+    fn test_request_code_without_google_equals_the_page_before_google_sign_in() {
+        let plain = include_str!("../../testdata/login-without-google.html");
+        assert_eq!(request_code(None, None, false).into_string(), plain.trim_end());
+        let with_next_and_error = include_str!("../../testdata/login-without-google-next-and-error.html");
+        assert_eq!(
+            request_code(Some("/projects/0801"), Some("Enter a valid email address."), false).into_string(),
+            with_next_and_error.trim_end()
+        );
+    }
+
+    #[test]
+    fn test_request_code_with_google_is_the_plain_page_plus_one_link_under_the_form() {
+        for (next, error) in [
+            (None, None),
+            (Some("/projects/0801"), Some("Enter a valid email address.")),
+        ] {
+            let out = request_code(next, error, true).into_string();
+            let link = google_option(next).into_string();
+            assert_eq!(out.matches(&link).count(), 1, "{out}");
+            assert_eq!(out.replace(&link, ""), request_code(next, error, false).into_string());
+            let address = out
+                .find(r#"<form method="post" action="/login"#)
+                .unwrap_or_else(|| panic!("{out}"));
+            assert!(address < out.find(&link).unwrap(), "{out}");
+        }
+    }
+
+    #[test]
+    fn test_the_google_link_posts_to_login_google_carrying_next() {
+        let out = request_code(Some("/projects/0801"), None, true).into_string();
+        assert!(
+            out.contains(
+                r#"<form method="post" action="/login/google?next=/projects/0801" class="text-center"><button type="submit" class="link">DaSCH member? Sign in with Google</button></form>"#
+            ),
+            "{out}"
+        );
     }
 }

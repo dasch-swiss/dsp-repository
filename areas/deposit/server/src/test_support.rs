@@ -109,6 +109,10 @@ pub(crate) fn test_app(state: &TestState) -> axum::Router {
 }
 
 pub(crate) fn identity_router(state: &TestState) -> axum::Router {
+    identity(state).router()
+}
+
+pub(crate) fn identity(state: &TestState) -> identity_web::Identity {
     identity_web::Identity::for_test(
         state.identity.store.clone(),
         // No published set: a project is known to identity here only by being created.
@@ -116,7 +120,6 @@ pub(crate) fn identity_router(state: &TestState) -> axum::Router {
         Arc::new(state.identity.mailer.clone()),
         state.identity.settings.auth(),
     )
-    .router()
 }
 
 pub(crate) fn editor_router(state: &TestState) -> axum::Router {

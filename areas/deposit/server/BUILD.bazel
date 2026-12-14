@@ -30,6 +30,7 @@ _DEPS = [
     "@crates//:tracing-opentelemetry",
     "@crates//:tracing-subscriber",
     "@crates//:ureq",
+    "@crates//:url",
 ]
 
 _SRCS = glob(["src/**/*.rs"])
@@ -75,6 +76,7 @@ rust_test(
         "//areas/deposit/identity/store:identity_store_test_support",
         "//areas/deposit/identity/web:identity_web_test_support",
         "@crates//:chrono",
+        "@crates//:reqwest",
         "@crates//:tower",
     ],
 )

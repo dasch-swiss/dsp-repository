@@ -72,6 +72,7 @@
 - [Publishing to Git](./editor/publishing-to-git.md)
 - [Observability](./editor/observability.md)
 - [Operations](./editor/operations.md)
+- [Google OAuth Client](./editor/google-oauth-client.md)
 
 ## VRE Bridge
 

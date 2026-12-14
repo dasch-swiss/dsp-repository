@@ -1,4 +1,4 @@
-//! The two cookie names the login flow uses, and the scan that finds one in the
+//! The cookie names the login flows use, and the scan that finds one in the
 //! `Cookie` headers of a request.
 //!
 //! The scan is pure over header values, so it needs no HTTP types; the
@@ -9,6 +9,8 @@ pub const SESSION: &str = "__Host-editor_session";
 /// The pre-auth binding: which browser asked for the outstanding code, and
 /// therefore the only browser that may spend it.
 pub const LOGIN: &str = "__Host-editor_login";
+
+pub const GOOGLE: &str = "__Host-editor_google";
 
 /// Read one cookie by name out of every `Cookie` header value, not just the
 /// first: HTTP/2 clients are free to split them.

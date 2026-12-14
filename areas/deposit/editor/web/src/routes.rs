@@ -1,8 +1,7 @@
 //! Every route that changes state is `POST`: the root's `Sec-Fetch-Site` control exempts `GET` and
 //! `HEAD` by necessity, because a navigation from anywhere is a `GET`, so a `GET` that changes
 //! state is a `GET` nothing protects. Rust cannot check the converse (a `MethodRouter` cannot be
-//! asked which methods it serves), so the assertions live with the handlers, and the one deliberate
-//! exception is the session's idle-timeout touch, which identity owns.
+//! asked which methods it serves), so the assertions live with the handlers.
 //!
 //! The editor runs on its own hostname, so paths are root-mounted: there is no `/editor`
 //! prefix. A shared origin would defeat the `Sec-Fetch-Site` CSRF control. See

@@ -13,6 +13,8 @@ DPE carries `/dpe/…` because it shares `repository.dasch.swiss` with other ser
 | `/` | GET | any session, or none | Signed out, 303 to `/login`; an account in `rdu` or `depositor`, 303 to `/projects`; any other, the staff page, the only page an account that is only Staff reaches. |
 | `/login` | GET, POST | public | The address form, and issuing a one-time code. POST rate-limited per IP. |
 | `/login/code` | GET, POST | public | The code form, and spending the code. POST rate-limited per IP. |
+| `/login/google` | GET, POST | public, when Google is configured | POST starts a Google sign-in: sets the pre-auth cookie and redirects to Google. GET redirects to `/login`. POST rate-limited per IP. |
+| `/login/google/callback` | GET | public, when Google is configured | Where Google returns the browser: checks the pre-auth cookie, exchanges the code, signs in. A state-changing `GET` (below). Rate-limited per IP. |
 | `/logout` | POST | public | Delete the session and clear the cookie. |
 | `/projects` | GET | signed in | The projects this account may edit, named from the published set or, for a created project, from its draft. |
 | `/projects/{shortcode}` | GET | signed in + assigned | 303 to the first form section. 403 otherwise. |
@@ -40,9 +42,11 @@ DPE carries `/dpe/…` because it shares `repository.dasch.swiss` with other ser
 | `/telemetry/collect` | POST | public | Browser telemetry beacon. Untraced, rate-limited per IP. |
 | `/api/v1/approved-records` | GET | public | Every approved record and its accepted entity proposals, as JSON, for the Pull-request run. Rate-limited per IP. |
 
-Everything else is served from the public asset directory, falling back to a 404 rendered in the page shell. "Signed in" in the table means an RDU or depositor session: a Staff-only session gets the 403 page on every route but `/` and the public ones ([Authentication](./authentication.md#authorization)).
+Everything else is served from the public asset directory, falling back to a 404 rendered in the page shell. The two Google routes are declared only when the three `EDITOR_GOOGLE_*` settings are set; otherwise they fall through to that 404. "Signed in" in the table means an RDU or depositor session: a Staff session gets the 403 page on every route but `/` and the public ones ([Authentication](./authentication.md#authorization)).
 
 The two row paths are the one exception to the rule below, and deliberately: they are `POST`-only because both change the form and a `GET` that did would be a state change on a `GET`. They never strand a refusal, because they re-render the section rather than redirecting, and a reload of one lands on the section's own `GET`.
+
+`GET /login/google/callback` is the one route whose `GET` changes state, because Google returns the browser by redirect; [Authentication](./authentication.md#the-callback-is-a-state-changing-get) gives its CSRF control and its test. The session's idle-timeout touch on any signed-in `GET` is the other exception.
 
 Every write shares a URL with the `GET` that renders its form, so a rejected submission re-renders somewhere that still answers `GET`. A write-only path leaves a reloaded rejection at a bare 405, the same dead end the 403 is rendered as a page to avoid.
 
@@ -86,11 +90,11 @@ Four things about a write's answer fail quietly if changed:
 
 ## Request middleware
 
-Three layers wrap the app, in this order from the outside in, and a fourth, the request body limit, wraps the traced routes only:
+Three layers wrap the app, in this order from the outside in, and two more wrap the traced routes only, the callback-query middleware outside the OTel layers and the request body limit inside them:
 
 1. **Security headers** — `Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY` and `X-Content-Type-Options: nosniff` on every response, set outside CSRF so its refusals carry them too. See [Authentication](./authentication.md#framing) for why framing is refused. There is no full CSP: Google Fonts and the vendored Datastar would need an allowlist, a separate decision. The combobox tile's inline `onkeydown` handler would need a hash or a rewrite into a Datastar `data-on:keydown` under a strict `script-src`. HSTS is not the app's to set. Every response except a file `ServeDir` found also carries `Cache-Control: private, no-store`, so neither the browser nor a shared cache stores a signed-in page, and a new route is covered whatever its content type. `ServeDir` marks the files it serves, which keep its `Last-Modified` and no `Cache-Control`. The cost is that Back re-fetches a page rather than restoring it.
 2. **CSRF** — `Sec-Fetch-Site: same-origin` is required on every non-`GET`/`HEAD` request, failing closed on everything else including an absent header. It is applied in `build_app` **after every route**, so the positional traced/untraced split cannot route around it: inside `build_router` it would have missed `/telemetry/collect`, the only pre-auth POST in the app, with no test failing. See [Authentication](./authentication.md#csrf) for why `SameSite` and `__Host-` do not close this.
-3. **OTel** — the traced/untraced split below.
+3. **OTel** — the traced/untraced split below. Outermost of the OTel layers sits `identity_web::keep_callback_query_out_of_spans`, which moves Google's callback query into a request extension before the server span records `url.query` ([Observability](./observability.md#the-callbacks-query)).
 
 The body limit is `DefaultBodyLimit::max(256 KiB)` on every editor and identity route, in place of axum's 2 MiB default. The largest committed project (29 KB of JSON) form-encodes to about 40 KB as a whole and a request posts one section or one entity; the text inputs carry no `maxlength`, so the limit is what bounds a stored value. `/healthz` and the telemetry beacon are outside it (the beacon has its own limits).
 

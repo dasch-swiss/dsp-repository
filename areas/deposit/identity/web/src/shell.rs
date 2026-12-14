@@ -16,6 +16,7 @@ pub(crate) struct IdentityState {
     /// Whether the code-entry screen may show the login code. Resolved once at startup by the
     /// root, never re-derived.
     pub(crate) reveal_login_code: bool,
+    pub(crate) google: Option<std::sync::Arc<dyn identity_core::google::GoogleSignIn>>,
 }
 
 /// Render a page inside the document shell: the one place a `Markup` becomes a `Response`.

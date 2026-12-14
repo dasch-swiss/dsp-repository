@@ -76,6 +76,9 @@ Locally the default is `127.0.0.1:4100`, deliberately not DPE's 4000, so `just d
 | `EDITOR_LOGIN_LOCKOUT_SECS` | No | `900` | How long throttling lasts after the cap is reached. |
 | `EDITOR_MAIL_DAILY_CAP` | No | `500` | Codes that may be sent across **all** users in 24 hours. Bounds what a resend loop can spend of a relay shared with other senders, whose limit is not published to us. |
 | `EDITOR_MAIL_ACCOUNT_DAILY_CAP` | No | `20` | Codes that may be sent to a **single account** in 24 hours. The global cap alone does not bound one address: at a 60-second cooldown one address fits 1,440 codes a day. Must not exceed `EDITOR_MAIL_DAILY_CAP`, which startup validates. |
+| `EDITOR_GOOGLE_CLIENT_ID` | No | *(none — no Google sign-in)* | The Google OAuth client id. Google sign-in is offered only when all three `EDITOR_GOOGLE_*` settings are set; one or two of them stop startup, naming the first one missing. A blank value counts as unset. See [Google OAuth Client](./google-oauth-client.md). |
+| `EDITOR_GOOGLE_CLIENT_SECRET` | With the other two | *(none)* | The client's secret. Redacted in any debug rendering of the configuration and never echoed in a startup error. |
+| `EDITOR_GOOGLE_REDIRECT_URL` | With the other two | *(none)* | The callback URL exactly as registered with Google, `https://<host>/login/google/callback`. Must be absolute `https`; `http` is accepted only for `localhost` or `127.0.0.1` in a deployment with no relay, no `EDITOR_DB_DIR` and not `PROD`. |
 | `EDITOR_SESSION_ABSOLUTE_SECS` | No | `43200` (12 h) | Absolute session lifetime, set at creation and never extended. |
 | `EDITOR_SESSION_IDLE_SECS` | No | `7200` (2 h) | Idle session timeout. Must not exceed the absolute lifetime, which startup validates. |
 | `EDITOR_VRE_BRIDGE_*` | No | *(none — the bridge does nothing)* | The VRE bridge's settings, tabled in [VRE bridge operations](../vre-bridge/operations.md#settings). The image sets `EDITOR_VRE_BRIDGE_INPUTS_DIR` only. A value the bridge refuses leaves it inactive and never stops the editor. |
@@ -106,7 +109,7 @@ It deploys on a **separate hostname** from DPE, not a path under `repository.das
 
 **Stage runs `EDITOR_ENV=PROD`** with the unibas relay and a persistent database (`EDITOR_DB_DIR`), per ops-deploy's `deposit.yml` and [ops-deploy#1466](https://github.com/dasch-swiss/ops-deploy/pull/1466): it mails every code, never shows one, and accounts survive deploys. To test it as a depositor, see [Testing as a depositor](#testing-as-a-depositor).
 
-For prod, ops-deploy provisions the relay (`smtp.unibas.ch:25`, no credentials), the DKIM key and selector ([ops-deploy#1466](https://github.com/dasch-swiss/ops-deploy/pull/1466)) and the RDU members' addresses (`EDITOR_RDU_EMAILS`). `EDITOR_ENV=PROD` refuses to start with a relay and no DKIM, or without `EDITOR_SMTP_HOST`; an empty `EDITOR_RDU_EMAILS` starts but leaves nobody able to review. Development and the PR previews are unblocked by the console fallback.
+For prod, ops-deploy provisions the relay (`smtp.unibas.ch:25`, no credentials), the DKIM key and selector ([ops-deploy#1466](https://github.com/dasch-swiss/ops-deploy/pull/1466)) and the RDU members' addresses (`EDITOR_RDU_EMAILS`), and, on stage and prod, the three `EDITOR_GOOGLE_*` settings when Google sign-in is enabled ([Google OAuth Client](./google-oauth-client.md)). Without them the editor runs with the emailed code alone. `EDITOR_ENV=PROD` refuses to start with a relay and no DKIM, or without `EDITOR_SMTP_HOST`; an empty `EDITOR_RDU_EMAILS` starts but leaves nobody able to review. Development and the PR previews are unblocked by the console fallback.
 
 **Key rotation.** Publish the new dated selector's TXT record, then switch the key and `EDITOR_DKIM_SELECTOR`, then retire the old record; the procedure is in [ops-deploy#1466](https://github.com/dasch-swiss/ops-deploy/pull/1466). After each rotation, check one received login mail for `dkim=pass`: a key that does not match the published record signs and starts without error, and the mail is then quarantined.
 
@@ -122,7 +125,7 @@ Design and rationale live in [Authentication](./authentication.md). What an oper
 
 RDU accounts are deliberately **not** editable at `/depositors`: they appear in the Staff table, marked RDU, without controls. Configuration is the source of truth for them, so a change made in the product would be undone by the next restart, or would leave the product and the configuration disagreeing with nothing to say so.
 
-**Staff** is a group, the DaSCH members, and every RDU member counts as Staff. An account whose only group is Staff holds no rights; it sees a page saying so, and sign-out, and is not sent a code. `/depositors` lists everyone who counts as Staff in its own table, RDU marked, without controls.
+**Staff** is a group: Google sign-in adds an account to it, creating the account for a `dasch.swiss` address with none, and every RDU member counts as Staff. An account whose only group is Staff holds no rights; it sees a page saying so, and sign-out. A depositor who signs in with Google joins Staff and stays a depositor. `/depositors` lists everyone who counts as Staff in its own table, RDU marked, without controls: a removed Staff-only account would be created again at the next sign-in. Listing an address in `EDITOR_RDU_EMAILS` adds the account to RDU on the next start. An account whose only group is Staff cannot be sent a code, so with Google sign-in unconfigured or Google unreachable, it cannot sign in at all.
 
 A malformed entry stops startup rather than being skipped: every entry becomes an account that administers the service, so a typo is an administrator who can never sign in, and the symptom would otherwise be "my code never arrives" weeks later.
 
@@ -156,7 +159,9 @@ Before assuming a delivery problem, check the auth log for the outcome recorded 
 - `auth.outcome = "locked_out"` — throttled after repeated wrong entries, and told only "that code is not valid".
 - `auth.outcome = "account_daily_cap"` — this account has had `EDITOR_MAIL_ACCOUNT_DAILY_CAP` codes in the last 24 hours. Logged at `WARN`: one account being driven that hard is the early warning for the global cap.
 - `auth.outcome = "daily_cap"` — the whole service is at `EDITOR_MAIL_DAILY_CAP` and **nobody** can be sent a code. Logged at `ERROR`, and it means an outage is in progress rather than one user having a bad day.
-- `auth.outcome = "staff_account"` — the address belongs to an account whose only group is Staff: no code is sent, and the response is the one for an unknown address.
+- `auth.outcome = "staff_account"` — the address belongs to an account whose only group is Staff, which signs in with Google only; no code is sent, and the response is the one for an unknown address. Tell them to use **DaSCH member? Sign in with Google** under the code form.
+
+Google sign-in's outcomes, all with `auth.method = "google"`, are tabled in [Observability](./observability.md#sign-in-spans-and-outcomes).
 
 ### No relay configured
 
@@ -218,7 +223,7 @@ Everything in a preview dies with it: the database is in-memory, no mail can lea
 
 ### Testing as a depositor
 
-On both stage and a PR preview, an RDU member creates the depositor at `/depositors` **before** the first sign-in: until then the address has no account and no code is issued.
+On both stage and a PR preview, an RDU member creates the depositor at `/depositors` **before** the first sign-in: until then the address has no account and no code is issued (a `dasch.swiss` address can still sign in with Google, and becomes Staff).
 
 **Stage** mails the code, so use a real, plus-addressed mailbox (`<name>+researcher@dasch.swiss`). Addresses are only trimmed and lowercased, so each plus variant is its own account. A made-up address can never receive the code: the relay mail bounces, and the code page looks the same as for a real account.
 

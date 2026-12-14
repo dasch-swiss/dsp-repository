@@ -1,6 +1,6 @@
 # Editor Authentication
 
-Login is an email one-time code. This page records the design, and — first — the standards deviation it rests on, because OWASP ASVS 6.1.1 and 6.3.3 require a deviation and its rationale to be written down. Without this page the design reads as compliant when it is not.
+There are two ways to sign in: an email one-time code, open to every account, and Google, open to members of the `dasch.swiss` Workspace alone ([Google sign-in for DaSCH members](#google-sign-in-for-dasch-members); `areas/deposit/ADR-0006`). This page records the design, and — first — the standards deviation the code rests on, because OWASP ASVS 6.1.1 and 6.3.3 require a deviation and its rationale to be written down. Without this page the design reads as compliant when it is not.
 
 ## Accepted deviation: email as an authentication mechanism
 
@@ -12,7 +12,7 @@ OWASP ASVS 5.0 V6.6: *"Unsafe out-of-band authentication mechanisms such as e-ma
 
 **The carve-out does not cover us.** NIST exempts codes sent to *verify an address* and codes used for *account recovery*. This is neither: it is the login.
 
-**Why it was accepted anyway.** The editor serves roughly thirty people — RDU staff and depositing project teams at institutions across Switzerland. The alternatives were weighed and each costs more than it buys at this size: passwords need a reset channel, which is email again, plus storage, rotation and breach handling; WebAuthn needs enrolment and a recovery path for a lost authenticator, for users who touch the tool a few times a year; federated identity has no single provider these institutions share. What is being protected is project metadata that is public once approved, held for at most one review cycle, in a service that holds no credential to anything else — it cannot write to `dsp-repository`, which is why the approved-records endpoint exists.
+**Why it was accepted anyway.** The deviation covers depositors, and RDU members who choose the code over Google; DaSCH members can sign in with Google, which does not rest on it. The editor serves roughly thirty people — RDU staff and depositing project teams at institutions across Switzerland. The alternatives were weighed and each costs more than it buys at this size: passwords need a reset channel, which is email again, plus storage, rotation and breach handling; WebAuthn needs enrolment and a recovery path for a lost authenticator, for users who touch the tool a few times a year; federated identity has no single provider the depositors' institutions share. SWITCH edu-ID would be one; `areas/deposit/ADR-0006` records it as Google sign-in's successor. What is being protected is project metadata that is public once approved, held for at most one review cycle, in a service that holds no credential to anything else — it cannot write to `dsp-repository`, which is why the approved-records endpoint exists.
 
 **What the deviation actually exposes.** Anyone who can read a user's mailbox, or intercept mail in transit or at a relay, can obtain a live code. Browser binding (below) removes most of the value of holding one, but it does not remove all of it, and it does nothing against an attacker who also controls a browser the user will act in.
 
@@ -27,7 +27,7 @@ POST /login/code   code → session
 POST /logout       session deleted, cookie cleared
 ```
 
-An account whose only group is `staff` cannot use the code: `POST /login` for its address does the lookup and sends nothing, exactly as for an address with no account, so the response and its timing match that case and anti-enumeration holds; a code entered for such an account is refused before it spends a strike. Both record `auth.outcome = "staff_account"`. An account in `staff` and another group keeps the code.
+Google sign-in adds two routes, mounted only when it is configured ([below](#google-sign-in-for-dasch-members)). An account whose only group is `staff` cannot use the code: `POST /login` for its address does the lookup and sends nothing, exactly as for an address with no account, so the response and its timing match that case and anti-enumeration holds; a code entered for such an account is refused before it spends a strike. An account in `staff` and another group keeps the code. Both record `auth.outcome = "staff_account"`.
 
 There is no resend endpoint. Asking again is another `POST /login`, governed by the same cooldown, which keeps the number of endpoints that send mail at one.
 
@@ -104,10 +104,11 @@ Codes and sessions are deleted wherever the flow trips over them, but a code nob
 
 ### Cookies
 
-Two, both `__Host-` prefixed, `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`:
+Three, all `__Host-` prefixed, `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`:
 
-- `__Host-editor_login` — the pre-auth binding, living as long as the code (ten minutes).
-- `__Host-editor_session` — the session, living the absolute session lifetime.
+- `__Host-editor_login` — the code's pre-auth binding, living as long as the code (ten minutes).
+- `__Host-editor_google` — Google sign-in's pre-auth cookie, ten minutes ([below](#the-pre-auth-cookie)).
+- `__Host-editor_session` — the session, living the absolute session lifetime, whichever method created it.
 
 `SameSite=Lax` rather than `Strict`: `Strict` drops the cookie on the first navigation *into* the editor from a link in mail or chat, so the user would arrive signed out for no security gain that `Sec-Fetch-Site` does not already provide.
 
@@ -121,7 +122,7 @@ Every non-`GET`/`HEAD` request must carry `Sec-Fetch-Site: same-origin`, and fai
 
 The consequence of failing closed on absent is that a browser too old to send `Sec-Fetch-*` cannot use the editor. That is accepted: treating absent as permissive would hand over the bypass, because a cross-site post from such a browser is indistinguishable from a legitimate one.
 
-`GET` and `HEAD` are exempt, because a navigation from anywhere is a `GET`. That is only sound while no `GET` handler changes state, which is why every state-changing route is a `POST`, with a test beside each handler asserting it refuses `GET`. The one deliberate exception is the session's idle-timeout touch, which advances `last_seen_at` at most once a minute: it carries nothing the requester supplied, is idempotent, and writes only the requester's own row, so there is nothing for a cross-site request to achieve by triggering it.
+`GET` and `HEAD` are exempt, because a navigation from anywhere is a `GET`. That is only sound while no `GET` handler changes state, which is why every state-changing route is a `POST`, with a test beside each handler asserting it refuses `GET`. There are two deliberate exceptions. The session's idle-timeout touch advances `last_seen_at` at most once a minute: it carries nothing the requester supplied, is idempotent, and writes only the requester's own row, so there is nothing for a cross-site request to achieve by triggering it. Google's callback, `GET /login/google/callback`, creates a session and may create an account, and is a `GET` because the provider returns the browser by redirect; its CSRF control is the OpenID Connect binding instead ([The callback is a state-changing GET](#the-callback-is-a-state-changing-get)), and its test is that a `GET` without a matching pre-auth cookie creates nothing.
 
 ### Framing
 
@@ -137,15 +138,85 @@ The lifetime is ten minutes and is **not configurable**. NIST §3.1.3.2 (*"the a
 
 Codes are stored unhashed, deliberately: a code lives ten minutes, and anyone able to read the `login_codes` table already holds `sessions`.
 
+## Google sign-in for DaSCH members
+
+DaSCH runs on the `dasch.swiss` Google Workspace, so its members sign in with Google OpenID Connect rather than a mailed code. The decision, its two domain gates and the choice of the `openidconnect` crate are `areas/deposit/ADR-0006`; the OAuth client is set up as [Google OAuth client](./google-oauth-client.md) describes. It is offered only when the three `EDITOR_GOOGLE_*` settings are all set ([Operations](./operations.md#environment-variables)); otherwise `/login` is the code form alone and the two routes below are not mounted, so they answer the root's 404. Startup never reaches Google.
+
+```text
+POST /login/google            fresh state, nonce and PKCE verifier → pre-auth cookie, 303 to Google
+GET  /login/google            303 to /login
+GET  /login/google/callback   code → account → session, 303 to the destination
+```
+
+Most people who sign in are not DaSCH members, so the page stays the code form, unchanged, with one small text link under it: **DaSCH member? Sign in with Google**. The link is a submit button styled with Mosaic's `link` class in a plain form `POST`, so it works without JavaScript and passes the CSRF check like every other `POST`. Google's authorization request carries `response_type=code`, scopes `openid email profile`, `state`, `nonce`, a PKCE `S256` challenge and `hd=dasch.swiss` as a hint for the account chooser.
+
+### What each control defends
+
+| Control | What it stops |
+|---|---|
+| `state` against the pre-auth cookie, compared in constant time | Login CSRF: a callback from a sign-in this browser did not start |
+| `nonce` against the ID token | An ID token injected from another authorization |
+| PKCE `S256` verifier | A code intercepted on its way back being exchanged by anyone else |
+| ID-token verification: signature against Google's keys, `iss`, `aud`, `exp`, and `azp` when present | A token not issued by Google for this client |
+| The consent screen is **Internal** | Google authenticating any account outside the Workspace |
+| `identity_core::google::admit`: `hd` is `dasch.swiss`, `email_verified` is `true`, the address's domain is `dasch.swiss` | Relying on the consent screen alone; a Workspace account under another address domain; an unverified address |
+| `safe_next` at the start and again at the callback | The destination as an open redirect |
+| Fresh session id, after ending the presented session | Fixation, as for the code |
+| Per-IP rate limits: the start `POST` at the code request's values (burst 20, one back every 30 seconds), the callback at the code entry's (burst 30, one back every 5 seconds) | One host driving either endpoint flat out |
+| `Referrer-Policy: no-referrer` on every response the callback handler produces | The code in the callback URL leaving in a `Referer`, from a refusal page's links or the telemetry beacon |
+
+Claims are read only from the verified ID token, never from the redirect or a userinfo call. The two domain gates are independent: each alone refuses, and neither alone is trusted to admit.
+
+### The callback is a state-changing GET
+
+The provider returns the browser by redirect, so the callback is a `GET` that creates a session and may create an account: the second exception to the rule that no `GET` changes state ([CSRF](#csrf)). `Sec-Fetch-Site` cannot protect it, since the return from Google is cross-site. The OpenID Connect binding does: `state` ties the callback to the browser that started the sign-in, `nonce` ties the ID token to that authorization, and the PKCE verifier ties the code to it. A `GET` without a matching pre-auth cookie creates nothing (`test_callback_get_without_a_matching_binding_creates_nothing`). The cost: the CSRF layer's `GET` exemption stays global, and that no other `GET` writes rests on the per-handler tests and on review, not on a list of the exempt routes; a third exception would need its own decision.
+
+The callback checks in this order, and stops at the first refusal: the pre-auth cookie; `state`; the provider's `error`; the code exchange and the token's verification; the domain gate; then the account and the session. `state` comes before `error`, so only a response to this browser's own request can say the sign-in was cancelled.
+
+### The pre-auth cookie
+
+`__Host-editor_google`, ten minutes, holding `state`, `nonce`, the PKCE verifier and the destination (`next`, after `safe_next`), each random value from a CSPRNG with at least 128 bits. It is separate from the code's binding cookie and is cleared on every callback outcome. It is unsigned: its values are random, and altering them only breaks the holder's own attempt. It is `SameSite=Lax` because the return from Google is a cross-site top-level `GET`, which `Strict` would strip it from. One browser holds one: a second sign-in started in another tab overwrites it, and the first one's callback is refused as expired.
+
+### Matching and the Staff group
+
+The admitted address, normalised as the code path and the RDU reconciliation normalise it, finds the account, in one write transaction that inserts an account when there is none, adds it to `staff` unless it already counts as Staff, and reads it back, so two concurrent first sign-ins make one account. An existing account keeps its other groups, its projects and its name, so a depositor signing in with Google becomes a depositor in `staff`; an RDU member already counts as Staff and gains no row. Its code-path state (the failure counter, the last-code stamp, outstanding codes, the send counts) is not touched. A new account takes the address as Google gives it and the `name` claim, or the address's local part without one; the name is not updated at later sign-ins. Google's subject (`sub`) and every token are discarded when the callback ends.
+
+The destination is the cookie's `next`, re-checked by `safe_next`, else `/`; an account whose only group is `staff` always lands on `/`. A back or refresh onto the callback after a successful sign-in finds no pre-auth cookie and a live session, and is sent to `/` with no account or session created.
+
+### Refusals
+
+Each refusal creates no account and no session, renders a page in the shell whose only control is **Back to sign in**, and names no address. They answer at the URL that refused, the callback's or, for Google unreachable at the start, `/login/google`'s.
+
+| Situation | Status | Title |
+|---|---|---|
+| The account fails the domain gate | 403 | Account not admitted |
+| The member cancelled at Google, or Google returned an error | 400 | Sign-in cancelled |
+| Google unreachable: discovery, or the token endpoint failing or answering with an error other than `invalid_grant` | 503 | Sign-in unavailable |
+| No pre-auth cookie, a `state` mismatch, no code, a code the token endpoint refuses as `invalid_grant`, or a token that fails verification, a key-set refetch that failed included | 400 | Sign-in link expired |
+
+An unverified address and a foreign domain read the same on purpose. A store failure after admission is the 500 problem page, with no session.
+
+### The OIDC adapter
+
+`GoogleOidc` uses `openidconnect` 4 and `oauth2` 5 without their `reqwest` feature, which would pull a second `reqwest`: one closure carries their requests over the editor's `reqwest` 0.13 client, which follows no redirect and times out after 10 seconds. The crate checks neither `azp` nor a key it does not know; the adapter checks the first and refetches the key set for the second.
+
+### When Google is unreachable
+
+The provider metadata and its key set are fetched on first use and kept for the process lifetime. A failed discovery is retried, and the key set refetched for a token signed by a key not in it, at most once per 30 seconds each, so an outage of Google costs one attempt per half-minute rather than one per sign-in. Until discovery succeeds, a sign-in gets the "unavailable" page; a token whose key cannot be fetched is refused as expired. The emailed code never depends on Google.
+
+### The callback's query stays out of telemetry
+
+The callback's query carries the authorization code and `state`, and the server span would record it as `url.query`. A middleware in front of the OTel layers moves it into a request extension first, and the callback reads it from there alone; see [Observability](./observability.md#the-callbacks-query).
+
 ## Authorization
 
 Authentication says who is asking. Authorization says what they may reach: an account belongs to any combination of three groups (`identity_core::records::Groups`, stored in `user_groups`), each group grants its own rights, and one predicate scopes projects.
 
 | Group | Who joins it | Signs in with | Grants |
 |---|---|---|---|
-| `rdu` | The addresses in `EDITOR_RDU_EMAILS`, at startup | The code | Every project, the review queue, approved records, the account list |
-| `depositor` | Accounts RDU creates at `/depositors` | The code | Their assigned projects |
-| `staff` | Every RDU member, by rule | The code only with another group | Nothing on its own: `/` and `/logout` |
+| `rdu` | The addresses in `EDITOR_RDU_EMAILS`, at startup | Google or the code | Every project, the review queue, approved records, the account list |
+| `depositor` | Accounts RDU creates at `/depositors` | The code; Google too with a `dasch.swiss` address | Their assigned projects |
+| `staff` | `dasch.swiss` addresses, at Google sign-in; every RDU member, by rule | Google; the code only with another group | Nothing on its own: `/` and `/logout` |
 
 `rdu` counts as `staff`, always: `Groups::has(Group::Staff)` is true for an RDU member, and no `staff` row is stored for it (`test_groups_has_rdu_always_counts_as_staff`). Rights are asked per group, never as one role: a check asks "has `rdu`?" or "has `depositor`?", and nothing treats "not RDU" as "depositor". RDU's rights include a depositor's, so an account in both is RDU; an account in `depositor` and `staff` is a depositor; an account in neither `rdu` nor `depositor` gets what Staff gets.
 
@@ -191,9 +262,9 @@ The value is re-validated at each step it crosses rather than trusted from the l
 
 ### Accounts
 
-`rdu` membership comes from `EDITOR_RDU_EMAILS` and is reconciled at every start; a listed address that holds an account is added to `rdu` and keeps its other groups, and an RDU account the configuration no longer lists stays RDU. Depositors are accounts RDU creates, edits and removes at `/depositors`.
+`rdu` membership comes from `EDITOR_RDU_EMAILS` and is reconciled at every start; a listed address that holds an account is added to `rdu` and keeps its other groups, and an RDU account the configuration no longer lists stays RDU. Depositors are accounts RDU creates, edits and removes at `/depositors`. `staff` is joined by Google sign-in alone.
 
-The list at `/depositors` has two tables. The first holds the accounts in `depositor` that are not RDU, with their controls. The second, Staff, holds every account that counts as Staff, RDU members included and marked as RDU, without controls; adding a Staff account to `depositor` is not offered. An account in `depositor` and `staff` is in both. RDU accounts carry no controls because configuration is the source of truth for them, so an edit made in the product would be undone by the next restart, and a removal would either be undone the same way or leave the product and the configuration disagreeing with nothing to say so. Startup's warning about an `rdu` account the configuration no longer lists stays the channel for that case.
+The list at `/depositors` has two tables. The first holds the accounts in `depositor` that are not RDU, with their controls. The second, Staff, holds every account that counts as Staff, RDU members included and marked as RDU, without controls: removing an account that is only Staff is pointless, since the next Google sign-in creates it again, and adding one to `depositor` is not offered. An account in `depositor` and `staff` is in both. Creating or editing a depositor at an address another account holds is refused as any taken address is. RDU accounts carry no controls because configuration is the source of truth for them, so an edit made in the product would be undone by the next restart, and a removal would either be undone the same way or leave the product and the configuration disagreeing with nothing to say so. Startup's warning about an `rdu` account the configuration no longer lists stays the channel for that case.
 
 Removal is exactly what was asked for — the row and every session belonging to it, through `ON DELETE CASCADE` — but it goes through a confirmation, because two of its consequences are irreversible and neither is visible from the list:
 
@@ -226,7 +297,7 @@ The list also carries **last code sent** per account. An unconfigured relay and 
 
 ### No address ever reaches a log
 
-The claim is precisely "an account holder's address", not "any address": `EDITOR_SMTP_FROM` is logged once at startup, and it is a service mailbox nobody signs in with. There is also one channel this does not close — see [Observability](./observability.md) on `url.query`.
+The claim is precisely "an account holder's address", not "any address": `EDITOR_SMTP_FROM` is logged once at startup, and it is a service mailbox nobody signs in with. There is also one channel this does not close, a hand-typed query string on any route but Google's callback — see [Observability](./observability.md#rules-specific-to-an-authenticated-service) on `url.query`.
 
 Two things make that hold rather than merely be intended:
 

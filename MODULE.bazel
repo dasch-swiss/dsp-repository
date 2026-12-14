@@ -216,6 +216,10 @@ crate.spec(package = "icondata", version = "0.7")
 # `aws_lc_rs`, would bring `aws-lc-sys`.
 crate.spec(package = "jsonwebtoken", version = "12", features = ["rust_crypto"])
 
+# No target names oauth2: its spec only gives openidconnect's secrets a constant-time comparison.
+crate.spec(package = "oauth2", version = "5", default_features = False, features = ["timing-resistant-secret-traits"])
+crate.spec(package = "openidconnect", version = "4", default_features = False)
+
 # cpe-core's configuration language. `span` is required: diagnostics carry source positions. Held
 # at 6.5: kdl 6.6 and later turn `serde` on by default.
 crate.spec(package = "kdl", version = "~6.5", features = ["span"])

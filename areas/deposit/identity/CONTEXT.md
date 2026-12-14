@@ -1,6 +1,6 @@
 # Identity
 
-The Deposit Area's identity capability: who has an account, how they sign in, and which projects each account may reach. Four crates: `identity-core` (`core/`), the account, session and login-code records, the login and session rules, and the repository traits their storage implements; `identity-ports` (`ports/`), `OpenWork`, what identity asks of the editor; `identity-store` (`store/`), the SQLite implementation in `identity.sqlite`, the mail transports, and the adapters that answer the editor's ports; and `identity-web` (`web/`), the login and depositor pages, their handlers and routes. The editor's binary starts identity and serves its routes; `docs/src/editor/architecture.md` lists what is left to move. The target shape is `areas/deposit/ADR-0004`.
+The Deposit Area's identity capability: who has an account, how they sign in, and which projects each account may reach. Four crates: `identity-core` (`core/`), the account, session and login-code records, the login and session rules, and the repository traits their storage implements; `identity-ports` (`ports/`), `OpenWork`, what identity asks of the editor; `identity-store` (`store/`), the SQLite implementation in `identity.sqlite`, the mail transports, the Google sign-in adapter, and the adapters that answer the editor's ports; and `identity-web` (`web/`), the login and depositor pages, their handlers and routes. The editor's binary starts identity and serves its routes; `docs/src/editor/architecture.md` lists what is left to move. The target shape is `areas/deposit/ADR-0004`.
 
 ## Language
 
@@ -23,7 +23,7 @@ The Research Data Unit, a team at DaSCH, and an account in `rdu`: the member who
 _Avoid_: admin, reviewer as a group name (a reviewer is what RDU does on a given round).
 
 **Staff**:
-The DaSCH members: an account in `staff`, and every RDU member, by rule. `staff` alone grants nothing: an account whose only group is `staff` reaches the root, which says so, and sign-out; every other page answers it with the 403 page, and it is not sent a Login code. User-facing text calls it a **DaSCH member**; Staff is the group's name in code and on RDU's account list.
+The DaSCH members: an account in `staff`, which a `dasch.swiss` address joins at its **Google sign-in**, and every RDU member, by rule. `staff` alone grants nothing: an account whose only group is `staff` reaches the root, which says so, and sign-out; every other page answers it with the 403 page, and it signs in with Google only. User-facing text calls it a **DaSCH member**; Staff is the group's name in code and on RDU's account list.
 _Avoid_: member as a group name (it says which group only in context), employee, guest.
 
 **Assigned project**:
@@ -38,8 +38,16 @@ What identity asks of the editor through `identity-ports`' `OpenWork` about an a
 _Avoid_: authored work (a draft is last-write-wins, so the account saved it last, not necessarily created it), pending work ("pending" already qualifies a Submission in Withdrawal).
 
 **Login code**:
-A one-time code mailed to an account's address and bound to a browser token, exchanged for a Session. Not issued to an account whose only group is `staff`.
+One of the two ways to sign in: a one-time code mailed to an account's address and bound to a browser token, exchanged for a Session. Not issued to an account whose only group is `staff`.
 _Avoid_: OTP, magic link (it is typed, not clicked), password (the editor has none).
 
+**Google sign-in**:
+The other way to sign in, for members of the `dasch.swiss` Workspace: Google OpenID Connect, admitted by `identity_core::google::admit` and matched to an account by its verified address, never by Google's subject (`areas/deposit/ADR-0006`). Offered only when configured.
+_Avoid_: SSO, social login, OAuth login (OAuth is the protocol underneath; the sign-in is OpenID Connect).
+
+**Pre-auth cookie**:
+`__Host-editor_google`: what binds a Google sign-in to the browser that started it, holding its `state`, `nonce`, PKCE verifier and destination for ten minutes, cleared at the callback whatever the outcome. The code path's equivalent is its browser binding, `__Host-editor_login`.
+_Avoid_: state cookie (it holds more than `state`), login cookie (the code path's binding).
+
 **Session**:
-The cookie-backed result of a redeemed Login code; carries the user id only.
+The cookie-backed result of a redeemed Login code or a Google sign-in; carries the user id only.

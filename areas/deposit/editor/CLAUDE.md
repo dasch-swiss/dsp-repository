@@ -45,7 +45,7 @@ The editor's routes are one table in `web/src/routes.rs`, which `Editor::router`
 
 ### Method discipline
 
-Every route that changes state is `POST`. The `Sec-Fetch-Site` CSRF control must exempt `GET` by necessity — a navigation from anywhere is a `GET` — so a `GET` that writes is a `GET` nothing protects. Every write URL also answers `GET`, so a rejected submission re-renders somewhere bookmarkable instead of stranding on a bare 405. A Datastar-driven write takes the `Enhanced` extractor (`web/src/handlers/mod.rs`): a post without the `Datastar-Request` header applies nothing and is sent to the page's `GET`, so no handler renders a write a second way.
+Every route that changes state is `POST`. The `Sec-Fetch-Site` CSRF control must exempt `GET` by necessity — a navigation from anywhere is a `GET` — so a `GET` that writes is a `GET` nothing protects. The two exceptions are identity's: the session's idle touch and the Google callback, which the OpenID Connect binding protects instead. Every write URL also answers `GET`, so a rejected submission re-renders somewhere bookmarkable instead of stranding on a bare 405. A Datastar-driven write takes the `Enhanced` extractor (`web/src/handlers/mod.rs`): a post without the `Datastar-Request` header applies nothing and is sent to the page's `GET`, so no handler renders a write a second way.
 
 ## Running Tests
 

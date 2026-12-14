@@ -4,6 +4,7 @@ import {
   BASE_URL,
   DEPOSITOR_SHORTCODE,
   DEPOSITOR_STATE,
+  GOOGLE_BASE_URL,
   RDU_STATE,
 } from "../playwright.config";
 import { createDepositor, throwawayEmail } from "./support/depositors";
@@ -149,6 +150,72 @@ test("the Review queue label counts the pending submissions", async ({
   } finally {
     await rdu.close();
   }
+});
+
+test.describe("signed out", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("/ redirects to sign in", async ({ page }) => {
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
+  test("/login without Google sign-in offers the code form alone", async ({
+    page,
+  }) => {
+    await page.goto("/login");
+    const main = page.locator("main");
+
+    await expect(main.getByText(/Sign in with Google/)).toHaveCount(0);
+    await expect(main.getByRole("button")).toHaveText(["Send me a code"]);
+    await expect(main.getByLabel("Email address")).toBeFocused();
+
+    for (const path of ["/login/google", "/login/google/callback"]) {
+      expect((await page.goto(path))?.status(), path).toBe(404);
+      await expect(
+        page.getByRole("heading", { name: "Page not found" }),
+      ).toBeVisible();
+    }
+  });
+
+  test("/login with Google sign-in adds one link under the code form", async ({
+    page,
+  }) => {
+    await page.goto(`${GOOGLE_BASE_URL}/login?next=/projects`);
+    const main = page.locator("main");
+    const google = main.getByRole("button", {
+      name: "DaSCH member? Sign in with Google",
+    });
+
+    await expect(main.getByRole("button")).toHaveText([
+      "Send me a code",
+      "DaSCH member? Sign in with Google",
+    ]);
+    await expect(google).toHaveClass("link");
+    await expect(main.getByLabel("Email address")).toBeFocused();
+
+    // Keyboard reachable, after the code form, with a visible focus outline.
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(google).toBeFocused();
+    expect(
+      await google.evaluate((el) => getComputedStyle(el).outlineStyle),
+    ).not.toBe("none");
+
+    // The fake client would send the start on to Google: answer it here.
+    let started: { method: string; url: string } | undefined;
+    await page.route("**/login/google**", (route) => {
+      started = { method: route.request().method(), url: route.request().url() };
+      return route.fulfill({ status: 204 });
+    });
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(() => started)
+      .toEqual({
+        method: "POST",
+        url: `${GOOGLE_BASE_URL}/login/google?next=/projects`,
+      });
+  });
 });
 
 test.describe("signed in as the depositor", () => {

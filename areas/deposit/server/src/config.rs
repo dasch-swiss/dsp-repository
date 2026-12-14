@@ -163,6 +163,11 @@ impl Secret {
     pub fn expose(&self) -> &str {
         &self.0
     }
+
+    #[cfg(test)]
+    pub(crate) fn for_test(value: &str) -> Self {
+        Self(value.to_string())
+    }
 }
 
 impl fmt::Debug for Secret {
@@ -363,6 +368,15 @@ pub struct EditorConfig {
     /// no accounts at all.
     pub rdu_emails: Option<String>,
 
+    #[serde(default, deserialize_with = "optional_text")]
+    pub google_client_id: Option<String>,
+
+    #[serde(default)]
+    pub google_client_secret: Option<Secret>,
+
+    #[serde(default, deserialize_with = "optional_text")]
+    pub google_redirect_url: Option<String>,
+
     /// The VRE bridge's settings, at the top level of the configuration like every other key.
     #[serde(flatten)]
     pub vre_bridge: VreBridgeConfig,
@@ -398,9 +412,35 @@ impl Default for EditorConfig {
             // so a shorter timeout would sign people out mid-edit.
             session_idle_secs: 2 * 60 * 60,
             rdu_emails: None,
+            google_client_id: None,
+            google_client_secret: None,
+            google_redirect_url: None,
             vre_bridge: VreBridgeConfig::default(),
         }
     }
+}
+
+fn is_google_redirect_url(url: &str, throwaway: bool) -> bool {
+    let Ok(parsed) = url::Url::parse(url) else {
+        return false;
+    };
+    let empty_authority = url.split_once("://").is_none_or(|(_, rest)| rest.starts_with('/'));
+    if empty_authority
+        || url.chars().any(char::is_whitespace)
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return false;
+    }
+    match (parsed.scheme(), parsed.host_str()) {
+        ("https", Some(_)) => true,
+        ("http", Some("localhost" | "127.0.0.1")) => throwaway,
+        _ => false,
+    }
+}
+
+fn present(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|value| !value.is_empty())
 }
 
 /// RFC 6376 `selector`: one or more dot-separated labels, each non-empty and
@@ -604,6 +644,35 @@ impl EditorConfig {
                     .to_string(),
             );
         }
+        let google = [
+            ("EDITOR_GOOGLE_CLIENT_ID", present(self.google_client_id.as_deref()).is_some()),
+            (
+                "EDITOR_GOOGLE_CLIENT_SECRET",
+                present(self.google_client_secret.as_ref().map(Secret::expose)).is_some(),
+            ),
+            (
+                "EDITOR_GOOGLE_REDIRECT_URL",
+                present(self.google_redirect_url.as_deref()).is_some(),
+            ),
+        ];
+        if google.iter().any(|(_, set)| *set) {
+            if let Some((missing, _)) = google.iter().find(|(_, set)| !*set) {
+                return invalid(format!(
+                    "{missing} is unset, but other EDITOR_GOOGLE_* settings are set. Google sign-in needs all three \
+                     of EDITOR_GOOGLE_CLIENT_ID, EDITOR_GOOGLE_CLIENT_SECRET and EDITOR_GOOGLE_REDIRECT_URL; unset \
+                     them all to offer only the emailed code"
+                ));
+            }
+        }
+        if let Some((_, _, url)) = self.google() {
+            if !is_google_redirect_url(url, self.is_throwaway()) {
+                return invalid(
+                    "EDITOR_GOOGLE_REDIRECT_URL must be an absolute https URL; http is accepted only for localhost or \
+                     127.0.0.1 in a deployment with no relay, no EDITOR_DB_DIR and not EDITOR_ENV=PROD"
+                        .to_string(),
+                );
+            }
+        }
         // The position, never the value. This message reaches stderr through
         // `serve()`'s config-load report, which is container stderr and therefore
         // the log pipeline — and an address in a log is exactly what must not happen. The operator
@@ -675,6 +744,14 @@ impl EditorConfig {
             (Some(username), Some(password)) => Some((username.as_str(), password.expose())),
             _ => None,
         }
+    }
+
+    pub fn google(&self) -> Option<(&str, &str, &str)> {
+        Some((
+            present(self.google_client_id.as_deref())?,
+            present(self.google_client_secret.as_ref().map(Secret::expose))?,
+            present(self.google_redirect_url.as_deref())?,
+        ))
     }
 
     /// The DKIM selector and key file, present only when both are.
@@ -1375,6 +1452,137 @@ mod tests {
                 );
                 Ok(())
             });
+        }
+    }
+
+    const GOOGLE: [(&str, &str); 3] = [
+        ("EDITOR_GOOGLE_CLIENT_ID", "123-abc.apps.googleusercontent.com"),
+        ("EDITOR_GOOGLE_CLIENT_SECRET", "GOCSPX-s3cr3t-value"),
+        (
+            "EDITOR_GOOGLE_REDIRECT_URL",
+            "https://editor.example.test/login/google/callback",
+        ),
+    ];
+
+    #[test]
+    fn test_google_each_partial_combination_is_refused_naming_the_first_missing_setting() {
+        for set in [vec![0], vec![1], vec![2], vec![0, 1], vec![0, 2], vec![1, 2]] {
+            figment::Jail::expect_with(|jail| {
+                for &index in &set {
+                    jail.set_env(GOOGLE[index].0, GOOGLE[index].1);
+                }
+                let first_missing = (0..3).find(|index| !set.contains(index)).unwrap();
+                let error = EditorConfig::load().expect_err("a partial Google configuration must be refused");
+                let rendered = error.to_string();
+                assert!(
+                    rendered.contains(&format!("{} is unset", GOOGLE[first_missing].0)),
+                    "{set:?}: {rendered}"
+                );
+                assert!(!rendered.contains("s3cr3t"), "{rendered}");
+                Ok(())
+            });
+        }
+    }
+
+    #[test]
+    fn test_google_a_blank_setting_counts_as_unset() {
+        figment::Jail::expect_with(|jail| {
+            for (name, value) in GOOGLE {
+                jail.set_env(name, value);
+            }
+            jail.set_env("EDITOR_GOOGLE_CLIENT_SECRET", " ");
+            let rendered = EditorConfig::load().expect_err("a blank secret is refused").to_string();
+            assert!(rendered.contains("EDITOR_GOOGLE_CLIENT_SECRET is unset"), "{rendered}");
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn test_google_all_three_or_none_is_accepted() {
+        figment::Jail::expect_with(|jail| {
+            assert_eq!(EditorConfig::load().expect("none set loads").google(), None);
+            for (name, value) in GOOGLE {
+                jail.set_env(name, value);
+            }
+            let config = EditorConfig::load().expect("all three set loads");
+            assert_eq!(config.google(), Some((GOOGLE[0].1, GOOGLE[1].1, GOOGLE[2].1)));
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn test_google_a_numeric_client_id_is_read_as_text() {
+        figment::Jail::expect_with(|jail| {
+            for (name, value) in GOOGLE {
+                jail.set_env(name, value);
+            }
+            jail.set_env("EDITOR_GOOGLE_CLIENT_ID", "1234567890");
+            assert_eq!(
+                EditorConfig::load().expect("loads").google_client_id.as_deref(),
+                Some("1234567890")
+            );
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn test_google_the_secret_never_appears_in_a_debug_rendering_or_an_error() {
+        for secret in ["GOCSPX-s3cr3t-value", "1234567890", "true"] {
+            figment::Jail::expect_with(|jail| {
+                for (name, value) in GOOGLE {
+                    jail.set_env(name, value);
+                }
+                jail.set_env("EDITOR_GOOGLE_CLIENT_SECRET", secret);
+                let config = EditorConfig::load().expect("loads");
+                let rendered = format!("{config:?}");
+                assert!(!rendered.contains(secret), "{rendered}");
+
+                jail.set_env("EDITOR_GOOGLE_REDIRECT_URL", "ftp://example.test/callback");
+                let error = EditorConfig::load().expect_err("a bad redirect URL is refused").to_string();
+                assert!(!error.contains(secret), "{error}");
+                Ok(())
+            });
+        }
+    }
+
+    #[test]
+    fn test_google_redirect_url_must_be_https_except_local_http_in_a_throwaway() {
+        let throwaway = EditorConfig::default();
+        assert!(throwaway.is_throwaway());
+        let durable = EditorConfig {
+            db_dir: Some(PathBuf::from("/var/lib/editor")),
+            ..EditorConfig::default()
+        };
+        for (url, in_throwaway, in_durable) in [
+            ("https://editor.example.test/login/google/callback", true, true),
+            ("http://localhost:4100/login/google/callback", true, false),
+            ("http://127.0.0.1:4100/login/google/callback", true, false),
+            ("http://localhost/login/google/callback", true, false),
+            ("http://editor.example.test/login/google/callback", false, false),
+            ("http://localhost@evil.example/login/google/callback", false, false),
+            ("http://localhost.evil.example/callback", false, false),
+            ("http://localhost:4100x/callback", false, false),
+            ("https://user:pass@editor.example.test/callback", false, false),
+            ("https://user@editor.example.test/callback", false, false),
+            ("https:///callback", false, false),
+            ("/login/google/callback", false, false),
+            ("https://editor.example.test/ callback", false, false),
+        ] {
+            for (config, expected) in [(&throwaway, in_throwaway), (&durable, in_durable)] {
+                let config = EditorConfig {
+                    google_client_id: Some("id".to_string()),
+                    google_client_secret: Some(Secret("secret".to_string())),
+                    google_redirect_url: Some(url.to_string()),
+                    db_dir: config.db_dir.clone(),
+                    ..EditorConfig::default()
+                };
+                assert_eq!(
+                    config.validate().is_ok(),
+                    expected,
+                    "{url} (throwaway: {})",
+                    config.is_throwaway()
+                );
+            }
         }
     }
 

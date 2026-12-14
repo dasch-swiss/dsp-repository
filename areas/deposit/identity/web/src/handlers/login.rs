@@ -16,7 +16,9 @@ use identity_core::cookie::{LOGIN, SESSION};
 use identity_core::login::{delta, is_plausible_address, locked_out, CODE_TTL, SEND_WINDOW};
 use identity_core::mail::Mail;
 use identity_core::records::{LoginCode, Session};
-use identity_core::repository::{Attempt, Issued, LoginCodeRepository, MailSendRepository, UserRepository};
+use identity_core::repository::{
+    Attempt, Issued, LoginCodeRepository, MailSendRepository, RepositoryError, UserRepository,
+};
 use identity_core::{secret, session};
 use maud::Markup;
 use serde::Deserialize;
@@ -115,7 +117,7 @@ pub(crate) async fn login_form(State(state): State<IdentityState>, uri: Uri, hea
         &state,
         SIGN_IN_TITLE,
         StatusCode::OK,
-        crate::pages::login::request_code(next, None),
+        crate::pages::login::request_code(next, None, state.google.is_some()),
     )
 }
 
@@ -140,7 +142,7 @@ pub(crate) async fn login_submit(
             &state,
             SIGN_IN_TITLE,
             StatusCode::BAD_REQUEST,
-            crate::pages::login::request_code(next, Some(EMAIL_REJECTED)),
+            crate::pages::login::request_code(next, Some(EMAIL_REJECTED), state.google.is_some()),
         );
     }
 
@@ -241,7 +243,7 @@ pub(crate) async fn code_submit(
             // query it crossed: this is the one redirect a signed-in browser
             // follows, so it is the one worth checking twice.
             let response = Redirect::to(destination_or_root(next)).into_response();
-            let response = with_cookie(response, cookie::set(SESSION, &session.id, state.auth.session_absolute));
+            let response = with_cookie(response, session_cookie(&state, &session));
             // The binding has done its job, and a login cookie left behind would
             // outlive the code it addresses.
             with_cookie(response, cookie::clear(LOGIN))
@@ -300,6 +302,22 @@ pub(crate) async fn logout(State(state): State<IdentityState>, headers: HeaderMa
     with_cookie(Redirect::to("/login").into_response(), cookie::clear(SESSION))
 }
 
+/// Session fixation: whatever session this browser arrived with is deleted rather than reused, so
+/// a value planted before authentication cannot survive into it.
+pub(super) async fn replace_session(
+    state: &IdentityState,
+    headers: &HeaderMap,
+    user_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<Session, RepositoryError> {
+    let _ = session::end(&*state.store, &cookie::values(headers)).await;
+    session::begin(&*state.store, &state.auth, user_id, now).await
+}
+
+pub(super) fn session_cookie(state: &IdentityState, session: &Session) -> axum::http::HeaderValue {
+    cookie::set(SESSION, &session.id, state.auth.session_absolute)
+}
+
 /// Issue a code for `email` and return the token the browser's login cookie must
 /// now carry.
 ///
@@ -319,6 +337,7 @@ pub(crate) async fn logout(State(state): State<IdentityState>, headers: HeaderMa
     fields(
         otel.kind = "internal",
         otel.name = "auth issue_code",
+        auth.method = "code",
         auth.subject = tracing::field::Empty,
         auth.outcome = tracing::field::Empty,
         auth.rebind = tracing::field::Empty,
@@ -565,6 +584,7 @@ async fn stamp_issued(state: &IdentityState, user_id: Uuid, now: DateTime<Utc>) 
     fields(
         otel.kind = "internal",
         otel.name = "auth verify_code",
+        auth.method = "code",
         auth.subject = tracing::field::Empty,
         auth.outcome = tracing::field::Empty,
     )
@@ -712,12 +732,7 @@ async fn verify(
     if let Err(error) = LoginCodeRepository::delete_unconsumed_for_user(&*state.store, user.id).await {
         tracing::warn!(error = %error, "could not clear the account's remaining login codes");
     }
-    // Session fixation: whatever session this browser arrived with is deleted
-    // rather than reused, so a value planted before authentication cannot
-    // survive into it.
-    let _ = session::end(&*state.store, &cookie::values(headers)).await;
-
-    let session = match session::begin(&*state.store, &state.auth, user.id, now).await {
+    let session = match replace_session(state, headers, user.id, now).await {
         Ok(session) => session,
         Err(error) => {
             // The code is already spent and bought nothing. Left that way the
@@ -1932,6 +1947,13 @@ mod tests {
         assert!(mailer.sent().is_empty(), "a GET must not send a code");
         assert_eq!(login_db.identity.count_rows("login_codes").await, 0);
         assert_eq!(login_db.identity.count_rows("sessions").await, 0);
+
+        let google = crate::fixtures::google_state("methods-google").await;
+        let google_app = test_app(&google.state);
+        let response = google_app.clone().oneshot(get("/login/google")).await.unwrap();
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(cookie_set(&response, identity_core::cookie::GOOGLE), None);
+        assert_eq!(google.issuer.discovery_hits(), 0);
     }
 
     // ---- Forms and navigation ----------------------------------------------

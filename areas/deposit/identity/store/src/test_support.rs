@@ -9,9 +9,10 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use identity_core::google::Admitted;
 use identity_core::records::{Group, LoginCode, Session, User};
 use identity_core::repository::{
-    Attempt, Issued, LoginCodeRepository, MailSendRepository, RepositoryError, Result, SessionRepository,
+    Attempt, Issued, LoginCodeRepository, MailSendRepository, RepositoryError, Result, SessionRepository, Signed,
     UserRepository,
 };
 use uuid::Uuid;
@@ -199,6 +200,7 @@ pub async fn delete_user(db: &Database, user_id: &str) {
 #[derive(Default)]
 pub struct Faults {
     pub claim_attempt: bool,
+    pub find_or_create_staff: bool,
     pub rebind_browser_token: bool,
     pub record_failed_login: bool,
     /// `MailSendRepository::record`, named for the port, since `record` alone would not say which
@@ -261,6 +263,13 @@ impl UserRepository for FaultyStore {
 
     async fn list(&self) -> Result<Vec<User>> {
         UserRepository::list(&*self.inner).await
+    }
+
+    async fn find_or_create_staff(&self, who: &Admitted, now: DateTime<Utc>) -> Result<Signed> {
+        if self.faults.find_or_create_staff {
+            return Err(injected("UserRepository::find_or_create_staff"));
+        }
+        UserRepository::find_or_create_staff(&*self.inner, who, now).await
     }
 
     async fn record_failed_login(&self, id: Uuid, at: DateTime<Utc>, decay_before: DateTime<Utc>) -> Result<u32> {

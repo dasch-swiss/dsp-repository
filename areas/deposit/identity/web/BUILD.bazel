@@ -14,6 +14,7 @@ _DEPS = [
     "@crates//:maud",
     "@crates//:opentelemetry",
     "@crates//:serde",
+    "@crates//:serde_urlencoded",
     "@crates//:thiserror",
     "@crates//:tokio",
     "@crates//:tower_governor",
@@ -55,7 +56,10 @@ rust_test(
     name = "identity_web_test",
     crate = ":identity_web_test_support",
     crate_features = ["test-support"],
+    compile_data = glob(["testdata/*"]),
     deps = [
+        "@crates//:reqwest",
+        "@crates//:rustls",
         "@crates//:tower",
         "@crates//:tracing-subscriber",
     ],

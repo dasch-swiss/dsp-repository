@@ -23,6 +23,7 @@ pub use identity_core::login::{is_plausible_address, CODE_TTL};
 use identity_core::repository::IdentityRepositories;
 use identity_ports::OpenWork;
 
+pub use crate::handlers::google::{keep_callback_query_out_of_spans, CallbackQuery};
 pub use crate::routes::route_paths;
 #[cfg(any(test, feature = "test-support"))]
 pub use crate::routes::ISSUE_BURST;
@@ -49,6 +50,7 @@ pub struct IdentitySettings {
     pub smtp_from: String,
     pub rdu_addresses: Vec<String>,
     pub reveal_login_code: bool,
+    pub google: Option<GoogleSettings>,
 }
 
 impl IdentitySettings {
@@ -84,6 +86,23 @@ impl fmt::Debug for SmtpPassword {
     }
 }
 
+#[derive(Clone)]
+pub struct GoogleSettings {
+    pub client_id: String,
+    pub client_secret: String,
+    pub redirect_url: String,
+}
+
+impl fmt::Debug for GoogleSettings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("GoogleSettings")
+            .field("client_id", &self.client_id)
+            .field("client_secret", &"redacted")
+            .field("redirect_url", &self.redirect_url)
+            .finish()
+    }
+}
+
 /// Each is fatal: with no administrator nobody can administer the service, and a misconfigured
 /// relay would otherwise fail at the first login.
 #[derive(Debug, thiserror::Error)]
@@ -92,6 +111,8 @@ pub enum StartupError {
     Rdu(identity_core::repository::RepositoryError),
     #[error("failed to configure the SMTP relay: {0}")]
     Mail(identity_store::mail::SmtpSetupError),
+    #[error("failed to configure Google sign-in: {0}")]
+    Google(identity_store::google::GoogleSetupError),
 }
 
 pub struct Identity {
@@ -131,6 +152,19 @@ impl Identity {
         .map_err(StartupError::Mail)?;
         tracing::info!(mail.transport = %mailer.describe(), "mail transport ready");
 
+        let google = match &settings.google {
+            Some(google) => Some(Arc::new(
+                identity_store::google::GoogleOidc::google(
+                    &google.client_id,
+                    &google.client_secret,
+                    &google.redirect_url,
+                )
+                .map_err(StartupError::Google)?,
+            ) as Arc<dyn identity_core::google::GoogleSignIn>),
+            None => None,
+        };
+        tracing::info!(google.configured = google.is_some(), "Google sign-in");
+
         spawn_sweep(Arc::clone(&store));
 
         Ok(Self {
@@ -141,13 +175,14 @@ impl Identity {
                 store,
                 open_work,
                 mailer,
+                google,
             },
         })
     }
 
     /// Untraced and without CSRF: the root wraps them in its layers.
     pub fn router(&self) -> axum::Router {
-        routes::routes()
+        routes::routes(self.state.google.is_some())
             .into_iter()
             .fold(axum::Router::new(), |router, (path, handlers)| router.route(path, handlers))
             .with_state(self.state.clone())
@@ -172,8 +207,15 @@ impl Identity {
                 mailer,
                 auth,
                 reveal_login_code: false,
+                google: None,
             },
         }
+    }
+
+    #[must_use]
+    pub fn with_google(mut self, google: impl identity_core::google::GoogleSignIn + 'static) -> Self {
+        self.state.google = Some(Arc::new(google));
+        self
     }
 }
 
@@ -218,4 +260,68 @@ fn spawn_sweep(store: Arc<dyn IdentityRepositories>) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_debug_of_google_settings_hides_the_secret() {
+        let settings = GoogleSettings {
+            client_id: "client.apps.googleusercontent.com".to_string(),
+            client_secret: "s3cr3t-value".to_string(),
+            redirect_url: "https://editor.example.test/login/google/callback".to_string(),
+        };
+        let rendered = format!("{settings:?}");
+        assert!(!rendered.contains("s3cr3t-value"), "{rendered}");
+        assert!(rendered.contains("client.apps.googleusercontent.com"), "{rendered}");
+    }
+
+    fn settings(google: Option<GoogleSettings>) -> IdentitySettings {
+        IdentitySettings {
+            css_href: "/assets/app.css".to_string(),
+            login_cooldown: Duration::from_secs(60),
+            login_max_failed: 10,
+            login_lockout: Duration::from_secs(900),
+            mail_daily_cap: 500,
+            mail_account_daily_cap: 20,
+            session_absolute: Duration::from_secs(3600),
+            session_idle: Duration::from_secs(600),
+            smtp_break_glass: false,
+            smtp_host: None,
+            smtp_port: 587,
+            smtp_credentials: None,
+            dkim: None,
+            smtp_from: "editor@example.test".to_string(),
+            rdu_addresses: Vec::new(),
+            reveal_login_code: false,
+            google,
+        }
+    }
+
+    #[tokio::test]
+    async fn test_start_mounts_the_google_routes_only_when_configured_and_fetches_nothing() {
+        use tower::ServiceExt;
+
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let google = GoogleSettings {
+            client_id: "client.apps.googleusercontent.com".to_string(),
+            client_secret: "s3cr3t-value".to_string(),
+            redirect_url: "https://editor.example.test/login/google/callback".to_string(),
+        };
+        for (configured, expected) in [
+            (Some(google), axum::http::StatusCode::SEE_OTHER),
+            (None, axum::http::StatusCode::NOT_FOUND),
+        ] {
+            let store = crate::fixtures::open_test_db(&format!("start-google-{}", expected.as_u16()))
+                .await
+                .identity;
+            let identity = Identity::start(settings(configured), store, Arc::new(identity_ports::FakeOpenWork::new()))
+                .await
+                .expect("starts without reaching Google");
+            let response = identity.router().oneshot(crate::fixtures::get("/login/google")).await.unwrap();
+            assert_eq!(response.status(), expected);
+        }
+    }
 }

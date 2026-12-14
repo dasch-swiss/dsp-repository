@@ -12,8 +12,7 @@
 //! navigation from anywhere is a `GET`, so a `GET` that changes state is a `GET`
 //! nothing protects. Rust cannot check the converse — a `MethodRouter` cannot
 //! be asked which methods it serves — so the assertions live with the
-//! handlers, and the one deliberate exception is the session's idle-timeout
-//! touch in `identity-core`'s session rules.
+//! handlers.
 
 use axum::extract::DefaultBodyLimit;
 use axum::Router;
@@ -135,7 +134,12 @@ fn build_router(identity: Router, editor: Router, css_href: String, public_dir: 
         // - OtelAxumLayer (declared second) runs OUTER — creates the server span from the request
         .layer(OtelInResponseLayer)
         .layer(OtelAxumLayer::default())
+        .layer(axum::middleware::from_fn(identity_web::keep_callback_query_out_of_spans))
 }
+
+#[cfg(test)]
+#[path = "router_google_tests.rs"]
+mod google_tests;
 
 #[cfg(test)]
 mod tests {

@@ -32,10 +32,10 @@ flowchart LR
 |-------|--------|------|
 | `editor-core` | `areas/deposit/editor/core` | The domain: the draft, the form's field registry (each field's label, hint, obligation, audience and shape), its obligation and per-field submit rules, the format findings (`form::format`), the submit and approve gate sequences, the review diff, project state, the canonical project and entity writers, the published set, and one repository port per aggregate (no Axum, Maud or database dependency) |
 | `deposit-shell` | `areas/deposit/shell` | The area's document shell: `page`, the header (with its role-based main menu) and footer, the 403, 404 and problem pages with each role's home link (`Home`), the sign-in link (`safe_next`, `login_url`), and the RDU-only and Staff texts; depends on `maud`, `mosaic-tiles` and `tracing` (it logs a failed review-queue count read) only |
-| `identity-core` | `areas/deposit/identity/core` | Identity's domain: `User`, `Group` and `Groups`, `Session`, `LoginCode`, the login and session rules, code and token generation, the cookie names, the `Mailer` trait, and one repository port per aggregate with their `IdentityRepositories` bundle (no Axum, Maud or database dependency, and no `editor-*` dependency) |
+| `identity-core` | `areas/deposit/identity/core` | Identity's domain: `User`, `Group` and `Groups`, `Session`, `LoginCode`, the login and session rules, code and token generation, the cookie names, the `Mailer` trait, the `GoogleSignIn` port and the domain gate `google::admit`, and one repository port per aggregate with their `IdentityRepositories` bundle (no Axum, Maud or database dependency, and no `editor-*` dependency) |
 | `identity-ports` | `areas/deposit/identity/ports` | What identity asks of the editor: `OpenWork` (an account's open drafts and submissions, which shortcodes name no published or created project, and the review-queue count the header shows) and its fake; `std` only |
-| `identity-store` | `areas/deposit/identity/store` | Identity's SQLite store, the file `identity.sqlite`: the tables behind identity's four repository ports, its migration and pool, the mail transports (`SmtpMailer`, `ConsoleMailer`) behind `identity-core`'s `Mailer`, and the adapters `LiveAuthenticator` and `LiveUserDirectory` behind `editor-ports` |
-| `identity-web` | `areas/deposit/identity/web` | Identity's HTTP surface: the login and depositor pages, their handlers and route table, identity's own `Authenticated`/`Rdu` extractors and the `Set-Cookie` glue, and the `Identity` facade (`start`: the RDU accounts, the mailer and the hourly sweep; `router`) |
+| `identity-store` | `areas/deposit/identity/store` | Identity's SQLite store, the file `identity.sqlite`: the tables behind identity's four repository ports, its migration and pool, the mail transports (`SmtpMailer`, `ConsoleMailer`) behind `identity-core`'s `Mailer`, the Google adapter `GoogleOidc` behind `GoogleSignIn` (its mock issuer in the `testonly` target only), and the adapters `LiveAuthenticator` and `LiveUserDirectory` behind `editor-ports` |
+| `identity-web` | `areas/deposit/identity/web` | Identity's HTTP surface: the login and depositor pages, their handlers and route table, identity's own `Authenticated`/`Rdu` extractors, the Google start and callback with the middleware that keeps the callback's query out of spans, the `Set-Cookie` glue, and the `Identity` facade (`start`: the RDU accounts, the mailer, the Google adapter when configured and the hourly sweep; `router`) |
 | `editor-ports` | `areas/deposit/editor/ports` | What the editor asks of identity: `Actor`, `Authenticator`, `UserDirectory` and their fakes; `std` only |
 | `editor-store` | `areas/deposit/editor/store` | The editor's SQLite store, the file `editor.sqlite`: the tables behind `editor-core`'s six repository ports, its migration and pool, and the adapter `LiveOpenWork` behind `identity-ports` (open work, unknown shortcodes, and the pending-review count through `count_pending`), which reads the published set from the data directory itself; no foreign keys |
 | `editor-web` | `areas/deposit/editor/web` | The editor's HTTP surface: the Maud views (pages, the form's widgets), the handlers and route table, the editor's `Authenticated`/`Rdu` extractors over `Authenticator` and `AnyAccount`, which only `/` takes, the startup reconcile, and the `Editor` facade (`start`: the published set, the temporal tables, the agents and the reconcile; `router`) |
@@ -54,7 +54,7 @@ Outside the area the editor depends on `shared-metadata` (the research-metadata 
 
 ```mermaid
 flowchart TB
-  B[Depositor or RDU browser]
+  B[Depositor, RDU or DaSCH member browser]
   subgraph EO[The editor's own origin]
     T[Traefik] --> S[deposit-server]
     S --> DB[(SQLite volume<br/>working state)]
@@ -68,21 +68,25 @@ flowchart TB
     Act[GitHub Actions:<br/>editor-pull-requests]
   end
   SMTP[SMTP relay]
+  G[Google accounts and its OpenID Connect provider]
   B -->|session cookie, every write a POST with Sec-Fetch-Site same-origin| T
   S -->|login codes, outbound only| SMTP
+  S -->|discovery, keys, code exchange, outbound only| G
+  B -->|Google sign-in, redirects| G
   Act -->|GET /api/v1/approved-records, public| T
   Act -->|pull request per project, secrets.GH_TOKEN| Repo
   Repo -->|release: the image build bakes the corpus| S
   Repo -->|release| DPE
 ```
 
-Five boundaries, and what holds each:
+Six boundaries, and what holds each:
 
-- **Browser to editor.** A session comes from a one-time login code sent by mail; there are no passwords. Every state-changing route is `POST` and passes the `Sec-Fetch-Site: same-origin` check, applied around every route so none escapes it. Access is two extractors, `Authenticated` and `Rdu`, which also refuse Staff, not a middleware: a handler that names neither is public in its signature ([Authentication](./authentication.md), [Routing](./routing.md)).
+- **Browser to editor.** A session comes from a one-time login code sent by mail or, for a DaSCH member, from Google sign-in; there are no passwords. Every state-changing route is `POST` and passes the `Sec-Fetch-Site: same-origin` check, applied around every route so none escapes it. Access is two extractors, `Authenticated` and `Rdu`, which also refuse Staff, not a middleware: a handler that names neither is public in its signature ([Authentication](./authentication.md), [Routing](./routing.md)).
 - **Editor to DPE.** Separate deployables on separate origins; see [Relationship to DPE](#relationship-to-dpe).
 - **CI to editor.** The pull-request run only reads the editor: `GET /api/v1/approved-records` is public and rate-limited, and nothing is written back. The editor holds no credential at all and makes no outbound GitHub call ([Publishing to Git](./publishing-to-git.md)).
 - **Editor to repository.** Only through the pull request the run opens. The run writes a disposable checkout on its own `editor/<shortcode>` branch, never in place, and refuses to force-push over a tip it did not write. The pull request is opened with `secrets.GH_TOKEN` so the repository's checks run on it.
 - **Editor to the relay.** Outbound only, and no address ever reaches a log ([Authentication](./authentication.md#mail)).
+- **Editor to Google.** Outbound only, on first use and never at startup: discovery, the key set and the code exchange, over one HTTP client that follows no redirect. Only the verified ID token's claims are read, and Google's subject and tokens are discarded when the callback ends ([Authentication](./authentication.md#google-sign-in-for-dasch-members)).
 
 ### Relationship to DPE
 
@@ -106,4 +110,4 @@ Server-rendered HTML with Maud, served by Axum, Datastar driving the section for
 ## Decisions
 
 - Platform: the areas and the origin split (ADR-0002), one modulith per area with capabilities behind consumer-defined ports (ADR-0003: authentication ports, the area shell, the crate-graph gate and what a composition root depends on), hypermedia surfaces (ADR-0004), where decision records live (ADR-0006).
-- The editor's own: git as the source of truth (`areas/deposit/ADR-0001`), the draft as the project's JSON members (`areas/deposit/ADR-0002`), Online derived at startup (`areas/deposit/ADR-0003`), and the shape of the area (`areas/deposit/ADR-0004`: `identity-ports`, the session deadline in `Actor`, the web facades and the shell's sign-in link).
+- The editor's own: git as the source of truth (`areas/deposit/ADR-0001`), the draft as the project's JSON members (`areas/deposit/ADR-0002`), Online derived at startup (`areas/deposit/ADR-0003`), the shape of the area (`areas/deposit/ADR-0004`: `identity-ports`, the session deadline in `Actor`, the web facades and the shell's sign-in link), and Google sign-in for DaSCH members beside the emailed code, with access as group membership (`areas/deposit/ADR-0006`).

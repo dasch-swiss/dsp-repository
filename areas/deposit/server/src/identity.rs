@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use identity_web::{IdentitySettings, SmtpPassword};
+use identity_web::{GoogleSettings, IdentitySettings, SmtpPassword};
 
 use crate::config::EditorConfig;
 
@@ -29,6 +29,11 @@ impl EditorConfig {
             smtp_from: self.smtp_from.clone(),
             rdu_addresses: self.rdu_addresses(),
             reveal_login_code: self.reveals_login_code(),
+            google: self.google().map(|(client_id, client_secret, redirect_url)| GoogleSettings {
+                client_id: client_id.to_string(),
+                client_secret: client_secret.to_string(),
+                redirect_url: redirect_url.to_string(),
+            }),
         }
     }
 }
@@ -51,6 +56,30 @@ mod tests {
         assert_eq!(auth.session_absolute, Duration::from_secs(config.session_absolute_secs));
         assert_eq!(auth.session_idle, Duration::from_secs(config.session_idle_secs));
         assert!(!auth.break_glass, "the break-glass log fallback must be off unless asked for");
+    }
+
+    #[test]
+    fn test_the_google_settings_reach_identity_only_when_all_three_are_set() {
+        let config = EditorConfig {
+            google_client_id: Some("id.apps.googleusercontent.com".to_string()),
+            google_client_secret: Some(crate::config::Secret::for_test("secret")),
+            google_redirect_url: Some("https://editor.example.test/login/google/callback".to_string()),
+            ..EditorConfig::default()
+        };
+        let google = config.identity_settings(String::new()).google.expect("all three set");
+        assert_eq!(
+            (
+                google.client_id.as_str(),
+                google.client_secret.as_str(),
+                google.redirect_url.as_str()
+            ),
+            (
+                "id.apps.googleusercontent.com",
+                "secret",
+                "https://editor.example.test/login/google/callback"
+            )
+        );
+        assert!(EditorConfig::default().identity_settings(String::new()).google.is_none());
     }
 
     #[test]

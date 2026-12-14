@@ -2,4 +2,5 @@
 //! `deposit_shell::view::page`.
 
 pub(crate) mod depositors;
+pub(crate) mod google;
 pub(crate) mod login;

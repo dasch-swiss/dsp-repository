@@ -6,7 +6,7 @@ The producer side of the Trusted Repository: where a depositing project team edi
 
 ### People and access
 
-Group, Membership, Depositor, RDU, Staff, Assigned project, Login code and Session are identity's terms, defined in [`areas/deposit/identity/CONTEXT.md`](../identity/CONTEXT.md).
+Group, Membership, Depositor, RDU, Staff, Assigned project, Login code, Google sign-in and Session are identity's terms, defined in [`areas/deposit/identity/CONTEXT.md`](../identity/CONTEXT.md).
 
 **Actor**:
 Who is asking, as the editor receives a live Session from identity: the account id, its display name, its Groups (`editor_ports::Groups`, `staff` included for an RDU member), its Assigned projects and when the Session ends (`editor-ports`). `Actor::may_reach` grants `rdu` every project, `depositor` its Assigned projects and an account in neither none. The editor's own word for the signed-in account; it never sees a `users` row. `review_rounds.actor` and the `auth.actor` log field hold the Actor's account id.

@@ -28,6 +28,7 @@
 //! closure that runs to completion on a blocking thread, and no read transaction can be left open
 //! across an `.await` to starve WAL checkpointing and let `-wal` grow without bound.
 
+pub mod google;
 mod live;
 mod login_codes;
 pub mod mail;

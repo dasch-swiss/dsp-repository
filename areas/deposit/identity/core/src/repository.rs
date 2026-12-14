@@ -13,6 +13,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+use crate::google::Admitted;
 use crate::records::{Group, LoginCode, Session, User};
 
 /// What can go wrong in a repository call.
@@ -53,6 +54,12 @@ impl RepositoryError {
 /// Shorthand for repository results.
 pub type Result<T> = std::result::Result<T, RepositoryError>;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Signed {
+    Existing(User),
+    Created(User),
+}
+
 /// Accounts and the account-level failure counter the login flow needs.
 #[async_trait]
 pub trait UserRepository: Send + Sync {
@@ -81,6 +88,11 @@ pub trait UserRepository: Send + Sync {
     /// Look up by address, case-insensitively — the argument is normalized
     /// before the query, so callers pass whatever the user typed.
     async fn find_by_email(&self, email: &str) -> Result<Option<User>>;
+
+    /// The account at `who`'s address, created in `staff` if there is none, and in `staff`
+    /// either way: an existing account keeps its other groups. One transaction, so concurrent
+    /// sign-ins for one address create one account.
+    async fn find_or_create_staff(&self, who: &Admitted, now: DateTime<Utc>) -> Result<Signed>;
 
     /// Every user, for the RDU depositor list.
     async fn list(&self) -> Result<Vec<User>>;

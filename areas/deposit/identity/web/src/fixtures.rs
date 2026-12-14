@@ -83,12 +83,43 @@ pub(crate) fn state_over(
         // Off by default: the reveal is the exception, so a test that wants it
         // has to say so, and every other test proves the ordinary path.
         reveal_login_code: false,
+        google: None,
     }
 }
 
 /// Identity's routes over `state`, as [`crate::Identity::router`] assembles them.
 pub(crate) fn test_app(state: &IdentityState) -> axum::Router {
-    crate::Identity { state: state.clone() }.router()
+    crate::Identity { state: state.clone() }
+        .router()
+        .layer(axum::middleware::from_fn(crate::keep_callback_query_out_of_spans))
+}
+
+pub(crate) const GOOGLE_REDIRECT: &str = "http://127.0.0.1/login/google/callback";
+
+pub(crate) struct GoogleFixture {
+    pub(crate) state: IdentityState,
+    pub(crate) issuer: identity_store::google::mock::MockIssuer,
+    pub(crate) store: Arc<identity_store::Database>,
+    pub(crate) mailer: RecordingMailer,
+}
+
+pub(crate) async fn google_state(label: &str) -> GoogleFixture {
+    google_state_over(label, |store| store).await
+}
+
+pub(crate) async fn google_state_over(
+    label: &str,
+    wrap: impl FnOnce(Arc<identity_store::Database>) -> Arc<dyn IdentityRepositories>,
+) -> GoogleFixture {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let issuer = identity_store::google::mock::MockIssuer::start().await;
+    let store = open_test_db(label).await.identity;
+    let mailer = RecordingMailer::new();
+    let mut state = state_over(wrap(store.clone()), mailer.clone(), |auth| auth.cooldown = Duration::ZERO);
+    state.google = Some(Arc::new(
+        issuer.adapter(GOOGLE_REDIRECT, identity_store::google::RETRY_INTERVAL),
+    ));
+    GoogleFixture { state, issuer, store, mailer }
 }
 
 /// Insert an account and return it.

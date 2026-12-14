@@ -1,4 +1,4 @@
-//! The two cookies the login flow uses, written by hand and read through
+//! The cookies the login flows use, written by hand and read through
 //! `identity_core::cookie`.
 //!
 //! - `__Host-` prefix — a browser refuses to store the cookie unless it is `Secure`, `Path=/` and
@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use axum::http::header::{HeaderMap, HeaderValue, COOKIE};
 
-/// Attributes shared by both cookies. `Path=/` and `Secure` are not style — the
+/// Attributes shared by every cookie. `Path=/` and `Secure` are not style — the
 /// `__Host-` prefix makes a browser reject the cookie without them.
 const ATTRIBUTES: &str = "Path=/; Secure; HttpOnly; SameSite=Lax";
 

@@ -1,5 +1,4 @@
 //! Every route that changes state is `POST`: the root's `Sec-Fetch-Site` control exempts `GET`.
-//! The one deliberate exception is the session's idle-timeout touch in [`identity_core::session`].
 
 use axum::routing::MethodRouter;
 use shared_rate_limit::RightmostXffKeyExtractor;
@@ -50,12 +49,12 @@ pub(crate) type Route = (&'static str, MethodRouter<IdentityState>);
 
 /// Declared once: [`crate::Identity::router`] folds them, and [`route_paths`] hands their paths
 /// to the root's page-URL normalizer.
-pub(crate) fn routes() -> Vec<Route> {
+pub(crate) fn routes(google: bool) -> Vec<Route> {
     use axum::routing::{get, post};
 
-    use crate::handlers::{depositors, login};
+    use crate::handlers::{depositors, google as google_handlers, login};
 
-    vec![
+    let mut routes = vec![
         // The two login endpoints. The rate limit is on the POST alone, merged
         // in rather than layered over the whole route: a limit that counted page
         // loads would spend an office's budget on people reading the form.
@@ -87,13 +86,34 @@ pub(crate) fn routes() -> Vec<Route> {
         ("/depositors/new", get(depositors::create_form)),
         ("/depositors/{id}/edit", get(depositors::edit_form).post(depositors::update)),
         ("/depositors/{id}/remove", get(depositors::remove_form).post(depositors::remove)),
-    ]
+    ];
+    if google {
+        routes.extend([
+            (
+                "/login/google",
+                get(google_handlers::start_form).merge(post(google_handlers::start).layer(per_ip_limit!(
+                    ISSUE_REPLENISH_SECS,
+                    ISSUE_BURST,
+                    "google start"
+                ))),
+            ),
+            (
+                crate::handlers::google::CALLBACK_PATH,
+                get(google_handlers::callback).layer(per_ip_limit!(
+                    VERIFY_REPLENISH_SECS,
+                    VERIFY_BURST,
+                    "google callback"
+                )),
+            ),
+        ]);
+    }
+    routes
 }
 
 /// The paths of identity's routes, so the root can label a page view with its route's template
 /// without seeing `IdentityState`. A path may repeat.
 pub fn route_paths() -> impl Iterator<Item = &'static str> {
-    routes().into_iter().map(|(path, _)| path)
+    routes(true).into_iter().map(|(path, _)| path)
 }
 
 #[cfg(test)]

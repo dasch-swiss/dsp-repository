@@ -6,12 +6,12 @@
 //! its signature. The argument against a middleware is in
 //! `docs/src/editor/authentication.md`.
 //!
-//! Deliberately public: the two login screens, `/logout`, `/healthz`, the telemetry beacon and
-//! the static assets; `/` is `editor-web`'s and takes any account. Everything else takes an
-//! `Authenticated`: this module's for identity's own pages (the depositor list), `editor-web`'s
-//! `handlers/auth.rs`, over the `Authenticator` port, for the editor's. Both yield only an account
-//! in `rdu` or `depositor`: Staff alone holds no rights, so `Authenticated` answers it with the 403
-//! page.
+//! Deliberately public: the two login screens, `/logout`, `/healthz`, the telemetry beacon, the
+//! static assets and, when configured, the Google start and callback; `/` is `editor-web`'s and
+//! takes any account. Everything else takes an `Authenticated`: this module's for identity's own
+//! pages (the depositor list), `editor-web`'s `handlers/auth.rs`, over the `Authenticator` port,
+//! for the editor's. Both yield only an account in `rdu` or `depositor`: Staff alone holds no
+//! rights, so `Authenticated` answers it with the 403 page.
 
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;

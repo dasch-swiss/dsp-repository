@@ -5,6 +5,7 @@ pub mod approved;
 pub mod projects;
 pub mod review;
 pub mod section;
+pub mod staff;
 pub mod states;
 
 /// RDU's tables: a white surface with a small capitals header row on Neutral 50.

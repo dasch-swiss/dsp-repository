@@ -763,7 +763,7 @@ impl Context<'_> {
 )]
 async fn context<'a>(state: &'a EditorState, user: &Account, shortcode: &'a str) -> Result<Context<'a>, Response> {
     if !is_valid_shortcode(shortcode) {
-        return Err(crate::shell::not_found(State(state.clone())).await);
+        return Err(crate::shell::not_found(state, user));
     }
     let key = normalize_shortcode(shortcode);
     let submission = match SubmissionRepository::find_by_shortcode(&*state.editor, &key).await {
@@ -1105,6 +1105,7 @@ fn unreadable_submission(state: &EditorState, user: &Account) -> Response {
         deposit_shell::pages::problem::unavailable(
             "This submission's stored record could not be read, so there is nothing to compare against what is \
              published. Nothing has been changed. The service needs attention before this project can be reviewed.",
+            user.viewer().menu.home(),
         ),
     )
 }
@@ -1121,7 +1122,7 @@ mod tests {
     use editor_core::form::registry::SHORT_DESCRIPTION_MAX;
     use editor_core::proposals::ProposalDecision;
     use editor_core::review::DECISION_PREFIX;
-    use editor_ports::Role;
+    use editor_ports::Group;
     use editor_store::test_support::{Faults, FaultyStore};
     use serde_json::json;
     use tower::ServiceExt;
@@ -1151,7 +1152,7 @@ mod tests {
 
     /// An RDU account with a live session.
     async fn a_reviewer(state: &TestState, email: &str, name: &str) -> (User, String) {
-        let user = a_user(state, email, name, Role::Rdu, &[]).await;
+        let user = a_user(state, email, name, Group::Rdu, &[]).await;
         let session = a_session(state, user.id).await;
         (user, session)
     }
@@ -1788,7 +1789,7 @@ mod tests {
         // page rather than a refusal message. Asserted on the write, not only
         // on the render: the extractor runs before the body is read.
         let (state, _) = test_state("review-finish-depositor").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let submission = a_submission(&state, "0801d", Some(user.id), json!({ "name": "A New Title" })).await;
         let app = test_app(&state);
@@ -1907,7 +1908,7 @@ mod tests {
         // Review access is role-based. The `Rdu` extractor is what performs the
         // check, so a handler that omits it is visibly public.
         let (state, _) = test_state("review-depositor").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         a_submission(&state, "0801d", Some(user.id), json!({})).await;
         let app = test_app(&state);
@@ -1924,7 +1925,7 @@ mod tests {
         // neither account below is assigned to either project.
         let (state, _) = test_state("review-queue-order").await;
         let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
-        let author = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &[]).await;
+        let author = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &[]).await;
         let mut first = a_submission(&state, "0801d", Some(author.id), json!({ "name": "New" })).await;
         let second = a_submission(&state, "080C", Some(author.id), json!({ "name": "Other" })).await;
         // Push the first one into the past, so the order is not the insert

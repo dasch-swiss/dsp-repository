@@ -59,3 +59,14 @@ Listed here as components arrive with their own decision history.
 |---|---|---|
 | [`dsp-cli`](https://github.com/dasch-swiss/dsp-repository/blob/main/dsp-cli/docs/adr/) | its own sequence, starting at 0001 | `dsp-cli/ADR-NNNN`, also from inside `dsp-cli/` |
 | [`areas/deposit`](https://github.com/dasch-swiss/dsp-repository/blob/main/areas/deposit/docs/adr/) | the Deposit Area's own sequence, starting at 0001 | `areas/deposit/ADR-NNNN`, also from inside `areas/deposit/` |
+
+### Deposit Area series
+
+| ADR | Title |
+|---|---|
+| [`areas/deposit/ADR-0001`](https://github.com/dasch-swiss/dsp-repository/blob/main/areas/deposit/docs/adr/0001-git-is-the-source-of-truth.md) | Git is the source of truth, and the editor's database is working state |
+| [`areas/deposit/ADR-0002`](https://github.com/dasch-swiss/dsp-repository/blob/main/areas/deposit/docs/adr/0002-the-draft-is-the-projects-json-members.md) | The draft is the project's JSON members, not a typed mirror |
+| [`areas/deposit/ADR-0003`](https://github.com/dasch-swiss/dsp-repository/blob/main/areas/deposit/docs/adr/0003-online-is-derived-at-startup.md) | Online is derived at startup from the baked-in published set, never stored |
+| [`areas/deposit/ADR-0004`](https://github.com/dasch-swiss/dsp-repository/blob/main/areas/deposit/docs/adr/0004-two-capabilities-identity-and-editor.md) | The Deposit Area is three capabilities, identity, editor and the VRE bridge |
+| [`areas/deposit/ADR-0005`](https://github.com/dasch-swiss/dsp-repository/blob/main/areas/deposit/docs/adr/0005-the-vre-bridge-feeds-the-access-areas-stand-ins.md) | The VRE bridge feeds the Access Area's stand-ins from the VRE until the archive exists |
+| [`areas/deposit/ADR-0006`](https://github.com/dasch-swiss/dsp-repository/blob/main/areas/deposit/docs/adr/0006-dasch-members-sign-in-with-google.md) | Access to the Deposit Area is group membership, and DaSCH members are Staff |

@@ -62,7 +62,7 @@ Locally the default is `127.0.0.1:4100`, deliberately not DPE's 4000, so `just d
 | `EDITOR_DB_DIR` | No | *(none — in-memory)* | Directory holding the two SQLite databases, `identity.sqlite` and `editor.sqlite`. **Unset means in-memory**, not a path — see [Database](#database). Names the *directory*, never a database file. |
 | `EDITOR_DB_READERS` | No | `4` | Size of each database's reader connection pool. Each writer pool is always one connection. |
 | `EDITOR_DB_BUSY_TIMEOUT_MS` | No | `5000` | SQLite `busy_timeout`, applied per connection, to both databases. |
-| `EDITOR_RDU_EMAILS` | No | *(none)* | Comma-separated addresses that always have an RDU account. Reconciled on every start: missing accounts are created, an existing depositor listed here is promoted. Removing an address **does not revoke** the account — see [Login and mail](#login-and-mail). |
+| `EDITOR_RDU_EMAILS` | No | *(none)* | Comma-separated addresses that always have an RDU account. Reconciled on every start: missing accounts are created, an existing account listed here is added to RDU and keeps its other groups. Removing an address **does not revoke** the account — see [Login and mail](#login-and-mail). |
 | `EDITOR_SMTP_HOST` | No | *(none — console)* | SMTP relay host. **Unset means codes are written to the log** and the service stays usable. That is the development and PR-preview default. |
 | `EDITOR_SMTP_PORT` | No | `587` | STARTTLS. The default is the submission port; prod sets `25`, which `smtp.unibas.ch` speaks without authentication. |
 | `EDITOR_SMTP_USERNAME` | No | *(none)* | Relay username. Must be set together with the password. |
@@ -118,9 +118,11 @@ Design and rationale live in [Authentication](./authentication.md). What an oper
 
 **Depositors** are managed in the product, at `/depositors`, by any RDU member: create with a name, an address and a set of project shortcodes; edit any of the three; remove. See [Authentication](./authentication.md#accounts) for what a removal takes with it and what it leaves behind.
 
-**RDU members** come from `EDITOR_RDU_EMAILS`, which is reconciled on every start. Adding an address creates or promotes an account on the next deploy. **Removing one does not revoke anything** — startup logs a warning naming any `rdu` account the configuration no longer lists, and the account has to be removed by hand. Treat that warning as a to-do, not as noise.
+**RDU members** come from `EDITOR_RDU_EMAILS`, which is reconciled on every start. Adding an address creates an account, or adds an existing one to RDU, on the next deploy. **Removing one does not revoke anything** — startup logs a warning naming any `rdu` account the configuration no longer lists, and the account has to be removed by hand. Treat that warning as a to-do, not as noise.
 
-RDU accounts are deliberately **not** editable at `/depositors`: they appear in the list, without controls. Configuration is the source of truth for them, so a change made in the product would be undone by the next restart, or would leave the product and the configuration disagreeing with nothing to say so.
+RDU accounts are deliberately **not** editable at `/depositors`: they appear in the Staff table, marked RDU, without controls. Configuration is the source of truth for them, so a change made in the product would be undone by the next restart, or would leave the product and the configuration disagreeing with nothing to say so.
+
+**Staff** is a group, the DaSCH members, and every RDU member counts as Staff. An account whose only group is Staff holds no rights; it sees a page saying so, and sign-out, and is not sent a code. `/depositors` lists everyone who counts as Staff in its own table, RDU marked, without controls.
 
 A malformed entry stops startup rather than being skipped: every entry becomes an account that administers the service, so a typo is an administrator who can never sign in, and the symptom would otherwise be "my code never arrives" weeks later.
 
@@ -149,11 +151,12 @@ No address appears in any log, so the trail is the account list's **last code se
 - **"never"** — no code was ever handed to the relay for that account. Either they have not tried, or they typed a different address, or the send failed and was rolled back (which the log will say, with a status code).
 - **a timestamp** — a code went out. The problem is downstream: spam filtering, greylisting, or a mailbox they do not read.
 
-Before assuming a delivery problem, check the auth log for the outcome recorded against that `auth.subject`. Three refuse silently, because anti-enumeration requires the response not to vary:
+Before assuming a delivery problem, check the auth log for the outcome recorded against that `auth.subject`. Four refuse silently, because anti-enumeration requires the response not to vary:
 
 - `auth.outcome = "locked_out"` — throttled after repeated wrong entries, and told only "that code is not valid".
 - `auth.outcome = "account_daily_cap"` — this account has had `EDITOR_MAIL_ACCOUNT_DAILY_CAP` codes in the last 24 hours. Logged at `WARN`: one account being driven that hard is the early warning for the global cap.
 - `auth.outcome = "daily_cap"` — the whole service is at `EDITOR_MAIL_DAILY_CAP` and **nobody** can be sent a code. Logged at `ERROR`, and it means an outage is in progress rather than one user having a bad day.
+- `auth.outcome = "staff_account"` — the address belongs to an account whose only group is Staff: no code is sent, and the response is the one for an unknown address.
 
 ### No relay configured
 
@@ -254,7 +257,7 @@ If virtiofs `mmap` ever misbehaves, the escape hatch is `locking_mode=EXCLUSIVE`
 
 ### Backups
 
-Optional. Git holds everything irreplaceable. Back up both files, `identity.sqlite` and `editor.sqlite`, each with its `-wal` and `-shm` siblings. The two have no foreign key between them, so they need not be copied at the same instant, though a restore of only one can leave editor rows naming an account identity no longer has (pages render those as unknown). A total loss of the volume costs drafts, in-flight submissions, approved records not yet released and the depositor table, all re-creatable. `synchronous=NORMAL` is set with WAL on that basis: a commit no longer fsyncs, so an OS crash or power loss can lose the last transactions — never corrupt a database, and never on an application crash.
+Optional. Git holds everything irreplaceable. Before deploying a release that carries a new migration, a copy is recommended: an older image refuses a database a newer one has migrated ([Persistence](./persistence.md#schema)), so without the copy a rollback across the migration means fixing forward. Back up both files, `identity.sqlite` and `editor.sqlite`, each with its `-wal` and `-shm` siblings. The two have no foreign key between them, so they need not be copied at the same instant, though a restore of only one can leave editor rows naming an account identity no longer has (pages render those as unknown). A total loss of the volume costs drafts, in-flight submissions, approved records not yet released and the depositor table, all re-creatable. `synchronous=NORMAL` is set with WAL on that basis: a commit no longer fsyncs, so an OS crash or power loss can lose the last transactions — never corrupt a database, and never on an application crash.
 
 ## Resource Requirements
 

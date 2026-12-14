@@ -11,7 +11,7 @@ use std::time::SystemTime;
 use chrono::{DateTime, Utc};
 use editor_ports::{Actor, Authenticator, PortFuture, Unavailable, UserDirectory};
 use identity_core::login::AuthConfig;
-use identity_core::records::Role;
+use identity_core::records::Group;
 use identity_core::repository::{IdentityRepositories, UserRepository};
 use identity_core::session;
 use uuid::Uuid;
@@ -36,10 +36,15 @@ impl Authenticator for LiveAuthenticator {
             Some(Actor {
                 account_id: user.id.to_string(),
                 display_name: user.name,
-                role: match user.role {
-                    Role::Depositor => editor_ports::Role::Depositor,
-                    Role::Rdu => editor_ports::Role::Rdu,
-                },
+                groups: Group::ALL
+                    .into_iter()
+                    .filter(|group| user.groups.has(*group))
+                    .map(|group| match group {
+                        Group::Depositor => editor_ports::Group::Depositor,
+                        Group::Staff => editor_ports::Group::Staff,
+                        Group::Rdu => editor_ports::Group::Rdu,
+                    })
+                    .collect(),
                 assigned_shortcodes: user.shortcodes,
                 signed_out_at: viewer.signed_out_at.into(),
             })
@@ -134,13 +139,27 @@ mod tests {
         let actor = authenticate(&db, &[&cookie(&token)], now).await.expect("a live session");
         assert_eq!(actor.account_id, id);
         assert_eq!(actor.display_name, "A Depositor");
-        assert_eq!(actor.role, editor_ports::Role::Depositor);
+        assert_eq!(actor.groups, editor_ports::Group::Depositor.into());
         assert_eq!(actor.assigned_shortcodes, vec!["0801".to_string()]);
         // The idle deadline comes first on a fresh session: it is the one the page warns about.
         assert_eq!(
             DateTime::<Utc>::from(actor.signed_out_at),
             now + identity_core::login::delta(auth().session_idle)
         );
+    }
+
+    #[tokio::test]
+    async fn test_authenticate_staff_session_answers_with_the_staff_group() {
+        let db = store("live-staff").await;
+        let now = Utc::now();
+        let id = seed_user(&db, "a.member@dasch.swiss", "A Member", "staff", &[]).await;
+        let token = session::begin(&*db, &auth(), Uuid::parse_str(&id).unwrap(), now)
+            .await
+            .unwrap()
+            .id;
+
+        let actor = authenticate(&db, &[&cookie(&token)], now).await.expect("a live session");
+        assert_eq!(actor.groups, editor_ports::Group::Staff.into());
     }
 
     #[tokio::test]
@@ -234,7 +253,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_an_rdu_session_answers_with_the_rdu_role() {
+    async fn test_authenticate_rdu_session_answers_with_rdu_and_the_staff_it_implies() {
         let db = store("live-rdu").await;
         let now = Utc::now();
         let id = seed_user(&db, "rdu@dasch.swiss", "An Admin", "rdu", &[]).await;
@@ -244,7 +263,10 @@ mod tests {
             .id;
 
         let actor = authenticate(&db, &[&cookie(&token)], now).await.expect("a live session");
-        assert!(actor.is_rdu());
+        assert_eq!(
+            actor.groups,
+            [editor_ports::Group::Staff, editor_ports::Group::Rdu].into_iter().collect()
+        );
         assert!(actor.may_reach("0801"));
     }
 

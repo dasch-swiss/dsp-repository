@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use identity_core::records::{LoginCode, Role, Session, User};
+use identity_core::records::{Group, LoginCode, Session, User};
 use identity_core::repository::{
     Attempt, Issued, LoginCodeRepository, MailSendRepository, RepositoryError, Result, SessionRepository,
     UserRepository,
@@ -34,6 +34,23 @@ impl Database {
             .expect("counting rows should succeed")
     }
 
+    /// Replace an account's stored groups, which no repository method can: `join` only adds.
+    pub async fn set_groups(&self, user_id: &str, groups: &'static [&'static str]) {
+        let user_id = user_id.to_string();
+        self.write(move |tx| {
+            tx.execute("DELETE FROM user_groups WHERE user_id = ?1", rusqlite::params![user_id])?;
+            for group in groups {
+                tx.execute(
+                    r#"INSERT INTO user_groups (user_id, "group") VALUES (?1, ?2)"#,
+                    rusqlite::params![user_id, group],
+                )?;
+            }
+            Ok(())
+        })
+        .await
+        .expect("replacing the groups should succeed");
+    }
+
     /// Move a session's absolute expiry, which no repository method can: it is set at creation
     /// and never extended.
     pub async fn set_session_expiry(&self, id: &str, expires_at: DateTime<Utc>) {
@@ -49,13 +66,22 @@ impl Database {
     }
 }
 
-/// Insert an account and return its id. `role` is `"depositor"` or `"rdu"`.
-pub async fn seed_user(db: &Database, email: &str, name: &str, role: &str, shortcodes: &[&str]) -> String {
+/// Insert an account in one group and return its id. `group` is `"depositor"`, `"staff"` or
+/// `"rdu"`.
+pub async fn seed_user(db: &Database, email: &str, name: &str, group: &str, shortcodes: &[&str]) -> String {
+    seed_user_in(db, email, name, &[group], shortcodes).await
+}
+
+/// Insert an account in each of `groups` and return its id.
+pub async fn seed_user_in(db: &Database, email: &str, name: &str, groups: &[&str], shortcodes: &[&str]) -> String {
     let user = User {
         id: Uuid::new_v4(),
         email: email.to_string(),
         name: name.to_string(),
-        role: role.parse::<Role>().expect("the role should be depositor or rdu"),
+        groups: groups
+            .iter()
+            .map(|group| group.parse::<Group>().expect("the group should be depositor, staff or rdu"))
+            .collect(),
         shortcodes: shortcodes.iter().map(|s| (*s).to_string()).collect(),
         failed_logins: 0,
         failed_login_at: None,
@@ -83,13 +109,13 @@ pub async fn seed_session(db: &Database, user_id: &str, now: DateTime<Utc>, expi
 }
 
 /// An account as a test reads it back: the stored fields a handler can change or must leave alone.
-/// `role` is `"depositor"` or `"rdu"`.
+/// `groups` are the stored ones, in the order depositor, staff, rdu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UserRow {
     pub id: String,
     pub email: String,
     pub name: String,
-    pub role: &'static str,
+    pub groups: Vec<&'static str>,
     pub shortcodes: Vec<String>,
     pub failed_logins: u32,
     pub last_code_at: Option<DateTime<Utc>>,
@@ -102,7 +128,7 @@ impl From<User> for UserRow {
             id: user.id.to_string(),
             email: user.email,
             name: user.name,
-            role: user.role.as_str(),
+            groups: user.groups.stored().map(Group::as_str).collect(),
             shortcodes: user.shortcodes,
             failed_logins: user.failed_logins,
             last_code_at: user.last_code_at,
@@ -215,6 +241,10 @@ impl UserRepository for FaultyStore {
 
     async fn update(&self, user: &User) -> Result<()> {
         UserRepository::update(&*self.inner, user).await
+    }
+
+    async fn join(&self, id: Uuid, group: Group) -> Result<()> {
+        UserRepository::join(&*self.inner, id, group).await
     }
 
     async fn delete(&self, id: Uuid) -> Result<()> {

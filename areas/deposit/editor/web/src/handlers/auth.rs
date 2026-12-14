@@ -4,16 +4,16 @@
 
 use std::time::SystemTime;
 
-use axum::extract::FromRequestParts;
+use axum::extract::{FromRequestParts, OptionalFromRequestParts};
 use axum::http::header::COOKIE;
 use axum::http::request::Parts;
 use axum::http::Method;
 use axum::response::{IntoResponse, Redirect, Response};
 use chrono::{DateTime, Utc};
 use deposit_shell::sign_in::login_url;
-use deposit_shell::view::{Menu, Viewer};
+use deposit_shell::view::{Home, Menu, MenuRole, Viewer};
 use editor_core::repository::SubmissionRepository;
-use editor_ports::Actor;
+use editor_ports::{Actor, Group};
 use uuid::Uuid;
 
 use crate::shell::EditorState;
@@ -77,13 +77,43 @@ impl Account {
             path: &self.path,
         }
     }
+
+    pub(crate) fn home(&self) -> Home {
+        self.menu.home()
+    }
 }
 
 async fn menu(actor: &Actor, state: &EditorState) -> Menu {
-    Menu::for_role(actor.is_rdu(), SubmissionRepository::count_pending(&*state.editor)).await
+    let role = if actor.groups.has(Group::Rdu) {
+        MenuRole::Rdu
+    } else if actor.groups.has(Group::Depositor) {
+        MenuRole::Depositor
+    } else {
+        MenuRole::Staff
+    };
+    Menu::for_role(role, SubmissionRepository::count_pending(&*state.editor)).await
 }
 
-/// A live session, or the request never reaches the handler: it is sent to sign in.
+async fn signed_in(parts: &Parts, state: &EditorState) -> Option<Account> {
+    let actor = state
+        .authenticator
+        .authenticate(&cookie_values(&parts.headers), SystemTime::now())
+        .await?;
+    match Uuid::parse_str(&actor.account_id) {
+        Ok(id) => {
+            let menu = menu(&actor, state).await;
+            Some(Account { id, actor, menu, path: parts.uri.path().to_owned() })
+        }
+        // Identity mints every id as a `Uuid`, so this is a broken adapter rather than a
+        // visitor's doing; failing closed keeps an id the records cannot hold off every write.
+        Err(error) => {
+            tracing::error!(error = %error, "the session's account id is not a uuid; treating the request as unauthenticated");
+            None
+        }
+    }
+}
+
+/// A live session, or the request never reaches the handler.
 #[derive(Debug, Clone)]
 pub(crate) struct Authenticated(pub(crate) Account);
 
@@ -91,26 +121,27 @@ impl FromRequestParts<EditorState> for Authenticated {
     type Rejection = Response;
 
     async fn from_request_parts(parts: &mut Parts, state: &EditorState) -> Result<Self, Self::Rejection> {
-        let sign_in = || Redirect::to(&login_url(destination(parts))).into_response();
-        let Some(actor) = state
-            .authenticator
-            .authenticate(&cookie_values(&parts.headers), SystemTime::now())
-            .await
-        else {
-            return Err(sign_in());
+        let Some(account) = signed_in(parts, state).await else {
+            return Err(Redirect::to(&login_url(destination(parts))).into_response());
         };
-        match Uuid::parse_str(&actor.account_id) {
-            Ok(id) => {
-                let menu = menu(&actor, state).await;
-                Ok(Self(Account { id, actor, menu, path: parts.uri.path().to_owned() }))
-            }
-            // Identity mints every id as a `Uuid`, so this is a broken adapter rather than a
-            // visitor's doing; failing closed keeps an id the records cannot hold off every write.
-            Err(error) => {
-                tracing::error!(error = %error, "the session's account id is not a uuid; treating the request as unauthenticated");
-                Err(sign_in())
-            }
+        if account.actor.groups.holds_rights() {
+            Ok(Self(account))
+        } else {
+            tracing::info!(auth.groups = %account.actor.groups, "refused a page to an account in neither rdu nor depositor");
+            Err(crate::shell::forbidden(state, &account, deposit_shell::NOT_FOR_STAFF))
         }
+    }
+}
+
+/// A live session, whatever its groups. Only the start page takes it.
+#[derive(Debug, Clone)]
+pub(crate) struct AnyAccount(pub(crate) Account);
+
+impl OptionalFromRequestParts<EditorState> for AnyAccount {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, state: &EditorState) -> Result<Option<Self>, Self::Rejection> {
+        Ok(signed_in(parts, state).await.map(Self))
     }
 }
 
@@ -126,12 +157,14 @@ impl FromRequestParts<EditorState> for Rdu {
 
     async fn from_request_parts(parts: &mut Parts, state: &EditorState) -> Result<Self, Self::Rejection> {
         let Authenticated(account) = Authenticated::from_request_parts(parts, state).await?;
-        if !account.actor.is_rdu() {
-            // No `http.route` field: the enclosing server span carries it (see identity's `guard`).
+        if account.actor.groups.has(Group::Rdu) {
+            Ok(Self(account))
+        } else {
+            // No `http.route` field: the enclosing server span carries it (see identity's
+            // `guard`).
             tracing::info!("refused an RDU-only page to an account that is not RDU");
-            return Err(crate::shell::forbidden(state, &account, deposit_shell::RDU_ONLY));
+            Err(crate::shell::forbidden(state, &account, deposit_shell::RDU_ONLY))
         }
-        Ok(Self(account))
     }
 }
 
@@ -140,7 +173,7 @@ fn depositor(assigned_shortcodes: &[&str]) -> Actor {
     Actor {
         account_id: uuid::Uuid::nil().to_string(),
         display_name: "A".to_string(),
-        role: editor_ports::Role::Depositor,
+        groups: Group::Depositor.into(),
         assigned_shortcodes: assigned_shortcodes.iter().map(|s| (*s).to_string()).collect(),
         signed_out_at: SystemTime::UNIX_EPOCH,
     }
@@ -152,7 +185,7 @@ mod tests {
 
     use axum::http::{Request, StatusCode};
     use editor_core::records::normalize_shortcode;
-    use editor_ports::{FakeAuthenticator, Role};
+    use editor_ports::FakeAuthenticator;
 
     use super::*;
     use crate::fixtures::{body_string, location, test_state, TestState};
@@ -184,11 +217,11 @@ mod tests {
         assert_eq!(destination(&parts("DELETE", "/approved/x/discard")), None);
     }
 
-    fn actor(account_id: &str, role: Role) -> Actor {
+    fn actor(account_id: &str, group: Group) -> Actor {
         Actor {
             account_id: account_id.to_string(),
             display_name: "A Depositor".to_string(),
-            role,
+            groups: group.into(),
             assigned_shortcodes: vec!["0801".to_string()],
             signed_out_at: SystemTime::now(),
         }
@@ -211,7 +244,7 @@ mod tests {
     #[tokio::test]
     async fn test_a_session_yields_the_account_with_its_id_parsed() {
         let id = Uuid::new_v4();
-        let state = state_signed_in_as(actor(&id.to_string(), Role::Depositor)).await;
+        let state = state_signed_in_as(actor(&id.to_string(), Group::Depositor)).await;
 
         let Authenticated(account) = Authenticated::from_request_parts(&mut session_parts(Some("s=token")), &state)
             .await
@@ -222,7 +255,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_no_session_is_sent_to_sign_in_and_back() {
-        let state = state_signed_in_as(actor(&Uuid::new_v4().to_string(), Role::Depositor)).await;
+        let state = state_signed_in_as(actor(&Uuid::new_v4().to_string(), Group::Depositor)).await;
 
         let refused = Authenticated::from_request_parts(&mut session_parts(None), &state)
             .await
@@ -233,7 +266,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_an_account_id_that_is_not_a_uuid_is_no_session() {
-        let state = state_signed_in_as(actor("not-a-uuid", Role::Rdu)).await;
+        let state = state_signed_in_as(actor("not-a-uuid", Group::Rdu)).await;
 
         let refused = Authenticated::from_request_parts(&mut session_parts(Some("s=token")), &state)
             .await
@@ -244,7 +277,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_a_depositor_gets_the_rdu_only_page_rather_than_sign_in() {
-        let state = state_signed_in_as(actor(&Uuid::new_v4().to_string(), Role::Depositor)).await;
+        let state = state_signed_in_as(actor(&Uuid::new_v4().to_string(), Group::Depositor)).await;
 
         let refused = Rdu::from_request_parts(&mut session_parts(Some("s=token")), &state)
             .await
@@ -257,7 +290,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_an_rdu_session_passes() {
-        let state = state_signed_in_as(actor(&Uuid::new_v4().to_string(), Role::Rdu)).await;
+        let state = state_signed_in_as(actor(&Uuid::new_v4().to_string(), Group::Rdu)).await;
 
         assert!(Rdu::from_request_parts(&mut session_parts(Some("s=token")), &state)
             .await
@@ -274,12 +307,12 @@ mod tests {
         &header[start..end]
     }
 
-    async fn page_as(app: &axum::Router, state: &TestState, role: Role, uri: &str) -> (StatusCode, String) {
+    async fn page_as(app: &axum::Router, state: &TestState, group: Group, uri: &str) -> (StatusCode, String) {
         use tower::ServiceExt;
 
         use crate::fixtures::{a_session, a_user, get, with_cookie, SESSION};
 
-        let user = a_user(state, "x@x.test", "A Reader", role, &["0801"]).await;
+        let user = a_user(state, "x@x.test", "A Reader", group, &["0801"]).await;
         let session = a_session(state, user.id).await;
         let response = app
             .clone()
@@ -300,7 +333,7 @@ mod tests {
         let state = crate::fixtures::state_over(db.editor.clone());
         let app = crate::fixtures::test_app(&state);
 
-        let (status, body) = page_as(&app, &state, Role::Rdu, "/projects").await;
+        let (status, body) = page_as(&app, &state, Group::Rdu, "/projects").await;
 
         assert_eq!(status, StatusCode::OK);
         let nav = header_nav(&body);
@@ -326,7 +359,7 @@ mod tests {
         let state = crate::fixtures::state_over(db.editor.clone());
         let app = crate::fixtures::test_app(&state);
 
-        let (status, body) = page_as(&app, &state, Role::Rdu, "/review/0801d").await;
+        let (status, body) = page_as(&app, &state, Group::Rdu, "/review/0801d").await;
 
         assert_eq!(status, StatusCode::OK);
         let nav = header_nav(&body);
@@ -346,7 +379,7 @@ mod tests {
         )));
         let app = crate::fixtures::test_app(&faulty);
 
-        let (status, body) = page_as(&app, &faulty, Role::Rdu, "/projects").await;
+        let (status, body) = page_as(&app, &faulty, Group::Rdu, "/projects").await;
 
         assert_eq!(status, StatusCode::OK);
         let nav = header_nav(&body);
@@ -359,12 +392,41 @@ mod tests {
         let (state, _) = test_state("header-403").await;
         let app = crate::fixtures::test_app(&state);
 
-        let (status, body) = page_as(&app, &state, Role::Depositor, "/review").await;
+        let (status, body) = page_as(&app, &state, Group::Depositor, "/review").await;
 
         assert_eq!(status, StatusCode::FORBIDDEN);
         let nav = header_nav(&body);
         assert!(nav.contains(r#"href="/projects""#), "{nav}");
         assert!(!nav.contains("/review"), "{nav}");
+    }
+
+    #[tokio::test]
+    async fn test_depositor_in_staff_gets_the_depositor_pages_and_menu() {
+        use tower::ServiceExt;
+
+        use crate::fixtures::{a_session, a_user_in, get, with_cookie, SESSION};
+
+        let (state, _) = test_state("depositor-and-staff").await;
+        let app = crate::fixtures::test_app(&state);
+        let groups = [Group::Depositor, Group::Staff].into_iter().collect();
+        let user = a_user_in(&state, "Both", groups, &["0801"]).await;
+        let session = a_session(&state, user.id).await;
+
+        let mut statuses = Vec::new();
+        for uri in ["/projects", "/review"] {
+            let response = app
+                .clone()
+                .oneshot(with_cookie(get(uri), SESSION, &session))
+                .await
+                .expect("the request should complete");
+            statuses.push(response.status());
+            if uri == "/projects" {
+                let body = body_string(response).await;
+                let nav = header_nav(&body);
+                assert!(nav.contains(r#"href="/projects""#) && !nav.contains("/review"), "{nav}");
+            }
+        }
+        assert_eq!(statuses, [StatusCode::OK, StatusCode::FORBIDDEN]);
     }
 
     #[test]

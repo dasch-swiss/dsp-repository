@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use identity_core::records::{Role, User};
+use identity_core::records::{Group, Groups, User};
 use identity_core::repository::{Result, UserRepository};
 use rusqlite::{params, Row, Transaction};
 use uuid::Uuid;
@@ -12,23 +12,45 @@ use super::Database;
 
 const ENTITY: &str = "user";
 
-const SELECT: &str =
-    "SELECT id, email, name, role, failed_logins, failed_login_at, last_code_at, created_at FROM users";
+const SELECT: &str = "SELECT id, email, name, failed_logins, failed_login_at, last_code_at, created_at FROM users";
 
 fn map_row(row: &Row<'_>) -> rusqlite::Result<User> {
     Ok(User {
         id: uuid_column(row, 0)?,
         email: row.get(1)?,
         name: row.get(2)?,
-        role: parsed_column::<Role>(row, 3)?,
-        // Filled in by the caller: the shortcodes live in a child table, and
-        // joining them into this row would repeat every user column per
-        // assigned project.
+        // Filled in by the caller: groups and shortcodes live in child tables,
+        // and joining them into this row would repeat every user column per row.
+        groups: Groups::default(),
         shortcodes: Vec::new(),
-        failed_logins: counter(row.get::<_, i64>(4)?),
-        failed_login_at: row.get(5)?,
-        last_code_at: row.get(6)?,
-        created_at: row.get(7)?,
+        failed_logins: counter(row.get::<_, i64>(3)?),
+        failed_login_at: row.get(4)?,
+        last_code_at: row.get(5)?,
+        created_at: row.get(6)?,
+    })
+}
+
+fn groups_of(tx: &Transaction<'_>, user_id: Uuid) -> rusqlite::Result<Groups> {
+    let mut stmt = tx.prepare(r#"SELECT "group" FROM user_groups WHERE user_id = ?1"#)?;
+    let rows = stmt.query_map(params![user_id.to_string()], |row| parsed_column::<Group>(row, 0))?;
+    rows.collect()
+}
+
+fn replace_groups(tx: &Transaction<'_>, user_id: Uuid, groups: Groups) -> rusqlite::Result<()> {
+    tx.execute("DELETE FROM user_groups WHERE user_id = ?1", params![user_id.to_string()])?;
+    let mut stmt = tx.prepare(r#"INSERT INTO user_groups (user_id, "group") VALUES (?1, ?2)"#)?;
+    for group in groups.stored() {
+        stmt.execute(params![user_id.to_string(), group.as_str()])?;
+    }
+    Ok(())
+}
+
+/// The child-table fields [`map_row`] leaves empty.
+fn completed(tx: &Transaction<'_>, user: User) -> rusqlite::Result<User> {
+    Ok(User {
+        groups: groups_of(tx, user.id)?,
+        shortcodes: shortcodes_of(tx, user.id)?,
+        ..user
     })
 }
 
@@ -57,20 +79,20 @@ impl UserRepository for Database {
         let email_normalized = user.email_normalized();
         self.write(move |tx| {
             tx.execute(
-                "INSERT INTO users (id, email, email_normalized, name, role, failed_logins, failed_login_at, \
-                 last_code_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                "INSERT INTO users (id, email, email_normalized, name, failed_logins, failed_login_at, \
+                 last_code_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 params![
                     user.id.to_string(),
                     user.email,
                     email_normalized,
                     user.name,
-                    user.role.as_str(),
                     i64::from(user.failed_logins),
                     user.failed_login_at,
                     user.last_code_at,
                     user.created_at,
                 ],
             )?;
+            replace_groups(tx, user.id, user.groups)?;
             replace_shortcodes(tx, user.id, &user.shortcodes)
         })
         .await
@@ -85,14 +107,8 @@ impl UserRepository for Database {
         let updated = self
             .write(move |tx| {
                 let updated = tx.execute(
-                    "UPDATE users SET email = ?2, email_normalized = ?3, name = ?4, role = ?5 WHERE id = ?1",
-                    params![
-                        user.id.to_string(),
-                        user.email,
-                        email_normalized,
-                        user.name,
-                        user.role.as_str()
-                    ],
+                    "UPDATE users SET email = ?2, email_normalized = ?3, name = ?4 WHERE id = ?1",
+                    params![user.id.to_string(), user.email, email_normalized, user.name],
                 )?;
                 if updated > 0 {
                     replace_shortcodes(tx, user.id, &user.shortcodes)?;
@@ -111,8 +127,31 @@ impl UserRepository for Database {
         Ok(())
     }
 
+    async fn join(&self, id: Uuid, group: Group) -> Result<()> {
+        let found = self
+            .write(move |tx| {
+                let exists =
+                    tx.query_row("SELECT count(*) FROM users WHERE id = ?1", params![id.to_string()], |row| {
+                        row.get::<_, i64>(0)
+                    })? > 0;
+                if exists {
+                    let groups = groups_of(tx, id)?;
+                    let joined = groups.with(group);
+                    if joined != groups {
+                        replace_groups(tx, id, joined)?;
+                    }
+                }
+                Ok(exists)
+            })
+            .await?;
+        if !found {
+            return Err(identity_core::repository::RepositoryError::NotFound { entity: ENTITY });
+        }
+        Ok(())
+    }
+
     async fn delete(&self, id: Uuid) -> Result<()> {
-        // Sessions, codes and assigned projects go with it via
+        // Groups, sessions, codes and assigned projects go with it via
         // `ON DELETE CASCADE` — which only fires because
         // `PRAGMA foreign_keys` is set per connection outside any transaction.
         let deleted = self
@@ -125,9 +164,9 @@ impl UserRepository for Database {
     }
 
     async fn find_by_id(&self, id: Uuid) -> Result<Option<User>> {
-        // `read_tx`, not `read`: the shortcodes come from a second query and both
-        // have to see one snapshot, or an assigned-project change landing between them
-        // returns a user with shortcodes it no longer has. Not `write` either —
+        // `read_tx`, not `read`: groups and shortcodes come from further queries and
+        // all have to see one snapshot, or a change landing between them returns a
+        // user with groups or shortcodes it no longer has. Not `write` either —
         // every authenticated request looks a user up, and routing those through
         // the single writer connection would serialise all of them.
         Ok(self
@@ -139,7 +178,7 @@ impl UserRepository for Database {
                 };
                 drop(rows);
                 drop(stmt);
-                Ok(Some(User { shortcodes: shortcodes_of(tx, user.id)?, ..user }))
+                Ok(Some(completed(tx, user)?))
             })
             .await?)
     }
@@ -157,7 +196,7 @@ impl UserRepository for Database {
                 };
                 drop(rows);
                 drop(stmt);
-                Ok(Some(User { shortcodes: shortcodes_of(tx, user.id)?, ..user }))
+                Ok(Some(completed(tx, user)?))
             })
             .await?)
     }
@@ -170,8 +209,17 @@ impl UserRepository for Database {
                     let rows = stmt.query_map([], map_row)?;
                     rows.collect::<rusqlite::Result<Vec<User>>>()?
                 };
-                // One query for every assigned project rather than one per user, so
-                // the depositor list does not scale in queries with its length.
+                // One query per child table rather than one per user, so the
+                // depositor list does not scale in queries with its length.
+                let mut stmt = tx.prepare(r#"SELECT user_id, "group" FROM user_groups"#)?;
+                let memberships = stmt
+                    .query_map([], |row| Ok((uuid_column(row, 0)?, parsed_column::<Group>(row, 1)?)))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                for (user_id, group) in memberships {
+                    if let Some(user) = users.iter_mut().find(|u| u.id == user_id) {
+                        user.groups = user.groups.with(group);
+                    }
+                }
                 let mut stmt = tx.prepare("SELECT user_id, shortcode FROM user_shortcodes ORDER BY shortcode")?;
                 let assigned_shortcodes = stmt
                     .query_map([], |row| Ok((uuid_column(row, 0)?, row.get::<_, String>(1)?)))?
@@ -263,7 +311,7 @@ mod tests {
             id: Uuid::new_v4(),
             email: email.to_string(),
             name: "A Depositor".to_string(),
-            role: Role::Depositor,
+            groups: Group::Depositor.into(),
             shortcodes: shortcodes.iter().map(|s| (*s).to_string()).collect(),
             failed_logins: 0,
             failed_login_at: None,
@@ -280,6 +328,39 @@ mod tests {
 
         let found = db.find_by_id(user.id).await.unwrap().expect("the user should be found");
         assert_eq!(found, user, "every field, shortcodes included, must survive the round trip");
+    }
+
+    #[tokio::test]
+    async fn test_groups_round_trip_update_keeps_them_and_join_adds_one() {
+        let db = test_db("users-groups").await;
+        let user = User {
+            groups: [Group::Depositor, Group::Staff].into_iter().collect(),
+            ..depositor("a@x.test", &["0801"])
+        };
+        db.create(&user).await.unwrap();
+        assert_eq!(db.find_by_id(user.id).await.unwrap().unwrap().groups, user.groups);
+
+        db.update(&User { groups: Group::Rdu.into(), ..user.clone() }).await.unwrap();
+        assert_eq!(
+            db.find_by_id(user.id).await.unwrap().unwrap().groups,
+            user.groups,
+            "update leaves the groups"
+        );
+
+        db.join(user.id, Group::Rdu).await.unwrap();
+        let expected: Groups = [Group::Depositor, Group::Rdu].into_iter().collect();
+        assert_eq!(db.find_by_id(user.id).await.unwrap().unwrap().groups, expected);
+        assert_eq!(
+            count(&db, "user_groups").await,
+            2,
+            "joining rdu drops the stored staff it implies"
+        );
+        assert_eq!(db.list().await.unwrap()[0].groups, expected);
+
+        assert!(matches!(
+            db.join(Uuid::new_v4(), Group::Rdu).await,
+            Err(identity_core::repository::RepositoryError::NotFound { .. })
+        ));
     }
 
     #[tokio::test]
@@ -366,6 +447,7 @@ mod tests {
         assert_eq!(count(&db, "sessions").await, 0, "sessions must cascade");
         assert_eq!(count(&db, "login_codes").await, 0, "codes must cascade");
         assert_eq!(count(&db, "user_shortcodes").await, 0, "assigned projects must cascade");
+        assert_eq!(count(&db, "user_groups").await, 0, "groups must cascade");
     }
 
     #[tokio::test]
@@ -464,7 +546,7 @@ mod tests {
         let db = test_db("users-list").await;
         db.create(&depositor("b@x.test", &["0803"])).await.unwrap();
         db.create(&depositor("a@x.test", &["0801", "0802"])).await.unwrap();
-        db.create(&User { role: Role::Rdu, ..depositor("c@x.test", &[]) })
+        db.create(&User { groups: Group::Rdu.into(), ..depositor("c@x.test", &[]) })
             .await
             .unwrap();
 

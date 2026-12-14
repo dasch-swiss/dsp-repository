@@ -365,6 +365,11 @@ async fn issue_to_account(state: &IdentityState, email: &str, token: &str, now: 
     let outcome = |value: &'static str| span.record("auth.outcome", value);
 
     let user = match UserRepository::find_by_email(&*state.store, email).await {
+        Ok(Some(user)) if !user.groups.holds_rights() => {
+            outcome("staff_account");
+            tracing::info!("a login code was requested for a Staff-only account, which signs in with Google only");
+            return false;
+        }
         Ok(Some(user)) => user,
         Ok(None) => {
             // The unknown-address branch answers identically: nothing stored,
@@ -614,6 +619,11 @@ async fn verify(
             return Err(());
         }
     };
+    if !user.groups.holds_rights() {
+        outcome("staff_account");
+        tracing::warn!("a code was submitted for a Staff-only account, which signs in with Google only");
+        return Err(());
+    }
 
     if locked_out(&user, &state.auth, now) {
         outcome("locked_out");
@@ -738,7 +748,7 @@ mod tests {
     use std::time::Duration;
 
     use axum::Router;
-    use identity_core::records::Role;
+    use identity_core::records::{Group, Groups};
     use identity_core::repository::SessionRepository;
     use identity_store::test_support::{Faults, FaultyStore};
     use tower::ServiceExt;
@@ -753,7 +763,7 @@ mod tests {
     const UNKNOWN: &str = "nobody@example.test";
 
     async fn a_user(state: &IdentityState, email: &str) -> Uuid {
-        crate::fixtures::a_user(state, email, "A Depositor", Role::Depositor, &[])
+        crate::fixtures::a_user(state, email, "A Depositor", Group::Depositor, &[])
             .await
             .id
     }
@@ -962,6 +972,95 @@ mod tests {
         // Every code is wrong, because there is no code.
         let attempt = submit_code(&app, "000000", &binding).await;
         assert_eq!(attempt.status(), StatusCode::OK);
+        assert!(body_string(attempt).await.contains("not valid"));
+    }
+
+    async fn observed(response: Response) -> (StatusCode, Vec<(String, String)>, String) {
+        let headers = response
+            .headers()
+            .iter()
+            .map(|(name, value)| {
+                let value = value.to_str().expect("a header this app sets is visible ASCII");
+                let value = match value.split_once('=') {
+                    Some((cookie, rest)) if name == SET_COOKIE => {
+                        let (token, attributes) = rest.split_once(';').unwrap_or((rest, ""));
+                        format!("{cookie}={};{attributes}", token.len())
+                    }
+                    _ => value.to_string(),
+                };
+                (name.to_string(), value)
+            })
+            .collect();
+        (response.status(), headers, body_string(response).await)
+    }
+
+    #[tokio::test]
+    async fn test_login_staff_address_answers_as_unknown_and_writes_nothing() {
+        let db = open_test_db("staff-login").await;
+        let mailer = RecordingMailer::new();
+        let state = state_over(db.identity.clone(), mailer.clone(), |auth| auth.cooldown = Duration::ZERO);
+        crate::fixtures::a_user(&state, "member@dasch.swiss", "A Member", Group::Staff, &[]).await;
+        let app = test_app(&state);
+
+        let staff = observed(request_code(&app, "member@dasch.swiss", None).await).await;
+        let unknown = observed(request_code(&app, UNKNOWN, None).await).await;
+
+        assert_eq!(staff, unknown);
+        assert!(mailer.sent().is_empty(), "a Staff address may send nothing");
+        assert_eq!(db.identity.count_rows("login_codes").await, 0);
+        assert_eq!(db.identity.count_rows("mail_sends").await, 0);
+    }
+
+    #[tokio::test]
+    async fn test_login_code_issued_before_the_account_became_staff_signs_nobody_in() {
+        let db = open_test_db("staff-code-issued").await;
+        let mailer = RecordingMailer::new();
+        let state = state_over(db.identity.clone(), mailer.clone(), |auth| auth.cooldown = Duration::ZERO);
+        let user_id = a_user(&state, KNOWN).await;
+        let app = test_app(&state);
+        let issued = request_code(&app, KNOWN, None).await;
+        let binding = cookie_set(&issued, LOGIN).expect("a binding");
+        let code = mailer.last_code().expect("a code was sent while a depositor");
+        db.identity.set_groups(&user_id.to_string(), &["staff"]).await;
+
+        let attempt = submit_code(&app, &code, &binding).await;
+
+        assert_eq!(attempt.status(), StatusCode::OK);
+        assert_eq!(cookie_set(&attempt, SESSION), None);
+        let staff = UserRepository::find_by_id(&*state.store, user_id).await.unwrap().unwrap();
+        assert_eq!(staff.failed_logins, 0, "the refusal is not a failed guess");
+        let code = LoginCodeRepository::find_by_browser_token(&*state.store, &binding)
+            .await
+            .unwrap()
+            .expect("the code is still there");
+        assert_eq!((code.attempts, code.consumed_at), (0, None), "refused before the attempt claim");
+    }
+
+    #[tokio::test]
+    async fn test_login_staff_with_another_group_still_gets_a_code() {
+        for other in [Group::Depositor, Group::Rdu] {
+            let (state, mailer) = test_state("staff-and-other").await;
+            let groups = Groups::from(Group::Staff).with(other);
+            crate::fixtures::a_user(&state, "member@dasch.swiss", "A Member", groups, &[]).await;
+            let app = test_app(&state);
+
+            request_code(&app, "member@dasch.swiss", None).await;
+            assert_eq!(mailer.sent().len(), 1, "staff and {other}");
+        }
+    }
+
+    #[tokio::test]
+    async fn test_login_code_from_a_staff_browser_fails_as_an_invalid_code() {
+        let (state, _) = test_state("staff-code").await;
+        crate::fixtures::a_user(&state, "member@dasch.swiss", "A Member", Group::Staff, &[]).await;
+        let app = test_app(&state);
+
+        let response = request_code(&app, "member@dasch.swiss", None).await;
+        let binding = cookie_set(&response, LOGIN).expect("a binding either way");
+
+        let attempt = submit_code(&app, "000000", &binding).await;
+        assert_eq!(attempt.status(), StatusCode::OK);
+        assert_eq!(cookie_set(&attempt, SESSION), None);
         assert!(body_string(attempt).await.contains("not valid"));
     }
 

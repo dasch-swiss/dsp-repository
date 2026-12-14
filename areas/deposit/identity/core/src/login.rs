@@ -120,7 +120,7 @@ mod tests {
             id: uuid::Uuid::new_v4(),
             email: "a@x.test".to_string(),
             name: "A".to_string(),
-            role: crate::records::Role::Depositor,
+            groups: crate::records::Group::Depositor.into(),
             shortcodes: vec![],
             failed_logins,
             failed_login_at,

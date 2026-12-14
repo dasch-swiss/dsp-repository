@@ -543,8 +543,8 @@ mod tests {
         let db = test_db("shared-cache").await;
         db.write(|tx| {
             tx.execute(
-                "INSERT INTO users (id, email, email_normalized, name, role, created_at) \
-                 VALUES ('u1', 'a@x.test', 'a@x.test', 'A', 'depositor', '2026-08-21 10:00:00+00:00')",
+                "INSERT INTO users (id, email, email_normalized, name, created_at) \
+                 VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21 10:00:00+00:00')",
                 [],
             )
         })
@@ -586,8 +586,8 @@ mod tests {
         let result = db
             .read(|conn| {
                 conn.execute(
-                    "INSERT INTO users (id, email, email_normalized, name, role, created_at) \
-                     VALUES ('u1', 'a@x.test', 'a@x.test', 'A', 'depositor', '2026-08-21 10:00:00+00:00')",
+                    "INSERT INTO users (id, email, email_normalized, name, created_at) \
+                     VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21 10:00:00+00:00')",
                     [],
                 )
             })
@@ -605,8 +605,8 @@ mod tests {
         let result = db
             .read_tx(|tx| {
                 tx.execute(
-                    "INSERT INTO users (id, email, email_normalized, name, role, created_at) \
-                     VALUES ('u1', 'a@x.test', 'a@x.test', 'A', 'depositor', '2026-08-21 10:00:00+00:00')",
+                    "INSERT INTO users (id, email, email_normalized, name, created_at) \
+                     VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21 10:00:00+00:00')",
                     [],
                 )
             })
@@ -630,8 +630,8 @@ mod tests {
 
         db.write(|tx| {
             tx.execute(
-                "INSERT INTO users (id, email, email_normalized, name, role, created_at) \
-                 VALUES ('u1', 'a@x.test', 'a@x.test', 'A', 'rdu', '2026-08-21 10:00:00+00:00')",
+                "INSERT INTO users (id, email, email_normalized, name, created_at) \
+                 VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21 10:00:00+00:00')",
                 [],
             )
         })
@@ -700,15 +700,15 @@ mod tests {
         let result: Result<(), DbError> = db
             .write(|tx| {
                 tx.execute(
-                    "INSERT INTO users (id, email, email_normalized, name, role, created_at) \
-                     VALUES ('u1', 'a@x.test', 'a@x.test', 'A', 'depositor', '2026-08-21 10:00:00+00:00')",
+                    "INSERT INTO users (id, email, email_normalized, name, created_at) \
+                     VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21 10:00:00+00:00')",
                     [],
                 )?;
                 // Same primary key: the statement fails, so the closure returns
                 // Err and the whole transaction must go, first insert included.
                 tx.execute(
-                    "INSERT INTO users (id, email, email_normalized, name, role, created_at) \
-                     VALUES ('u1', 'b@x.test', 'b@x.test', 'B', 'depositor', '2026-08-21 10:00:00+00:00')",
+                    "INSERT INTO users (id, email, email_normalized, name, created_at) \
+                     VALUES ('u1', 'b@x.test', 'b@x.test', 'B', '2026-08-21 10:00:00+00:00')",
                     [],
                 )?;
                 Ok(())
@@ -739,8 +739,8 @@ mod tests {
                     // a deferred BEGIN cannot upgrade.
                     let existing: i64 = tx.query_row("SELECT count(*) FROM users", [], |row| row.get(0))?;
                     tx.execute(
-                        "INSERT INTO users (id, email, email_normalized, name, role, created_at) \
-                         VALUES (?1, ?2, ?2, ?3, 'depositor', '2026-08-21 10:00:00+00:00')",
+                        "INSERT INTO users (id, email, email_normalized, name, created_at) \
+                         VALUES (?1, ?2, ?2, ?3, '2026-08-21 10:00:00+00:00')",
                         rusqlite::params![format!("u{i}"), format!("u{i}@x.test"), format!("User {existing}")],
                     )
                 })
@@ -833,8 +833,8 @@ mod tests {
 
         db.write(|tx| {
             tx.execute(
-                "INSERT INTO users (id, email, email_normalized, name, role, created_at) \
-                 VALUES ('u1', 'a@x.test', 'a@x.test', 'A', 'rdu', '2026-08-21 10:00:00+00:00')",
+                "INSERT INTO users (id, email, email_normalized, name, created_at) \
+                 VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21 10:00:00+00:00')",
                 [],
             )
         })

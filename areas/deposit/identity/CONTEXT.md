@@ -6,13 +6,25 @@ The Deposit Area's identity capability: who has an account, how they sign in, an
 
 ### People and access
 
+**Group**:
+What an account belongs to, and what grants it rights: `depositor`, `staff` or `rdu`, any combination, one `user_groups` row each (`identity_core::records::Group`; the set is `Groups`). Rights are asked per group ("has `rdu`?"), never as one role. `rdu` counts as `staff`, always, by the one rule in `Groups::has`, and no `staff` row is stored for it.
+_Avoid_: role (an account holds several groups; there is no single role), permission (a group grants rights; it is not one).
+
+**Membership**:
+An account's belonging to one Group, a `user_groups` row or, for `staff`, implied by `rdu`. Joining adds a membership and removes none.
+_Avoid_: assignment (that is a project's, see Assigned project).
+
 **Depositor**:
-A `users` row with `Role::Depositor`, created by RDU, who may edit the projects assigned to them.
+An account in `depositor`, created by RDU, who may edit the projects assigned to them.
 _Avoid_: user (too broad — RDU members are users too), researcher, project team (the people; the depositor is the account).
 
 **RDU**:
-The reviewer role: the Research Data Unit member who reviews submissions and administers depositors; `Role::Rdu` when stored, the `Rdu` extractor when authorizing, `Audience::RduOnly` when deciding field visibility.
-_Avoid_: admin, reviewer as a role name (a reviewer is what RDU does on a given round).
+The Research Data Unit, a team at DaSCH, and an account in `rdu`: the member who reviews submissions and administers depositors; `Group::Rdu` when stored, the `Rdu` extractor when authorizing, `Audience::RduOnly` when deciding field visibility. Every RDU member is Staff.
+_Avoid_: admin, reviewer as a group name (a reviewer is what RDU does on a given round).
+
+**Staff**:
+The DaSCH members: an account in `staff`, and every RDU member, by rule. `staff` alone grants nothing: an account whose only group is `staff` reaches the root, which says so, and sign-out; every other page answers it with the 403 page, and it is not sent a Login code. User-facing text calls it a **DaSCH member**; Staff is the group's name in code and on RDU's account list.
+_Avoid_: member as a group name (it says which group only in context), employee, guest.
 
 **Assigned project**:
 A `user_shortcodes` row: one project a depositor may reach, matched on the case-folded Shortcode (`editor-ports`' `Actor::assigned_shortcodes` and `Actor::may_reach`, over what `LiveAuthenticator` hands the editor; `Actor` is defined in [`areas/deposit/editor/CONTEXT.md`](../editor/CONTEXT.md)).
@@ -26,7 +38,7 @@ What identity asks of the editor through `identity-ports`' `OpenWork` about an a
 _Avoid_: authored work (a draft is last-write-wins, so the account saved it last, not necessarily created it), pending work ("pending" already qualifies a Submission in Withdrawal).
 
 **Login code**:
-A one-time code mailed to a depositor and bound to a browser token, exchanged for a Session.
+A one-time code mailed to an account's address and bound to a browser token, exchanged for a Session. Not issued to an account whose only group is `staff`.
 _Avoid_: OTP, magic link (it is typed, not clicked), password (the editor has none).
 
 **Session**:

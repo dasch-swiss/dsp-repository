@@ -30,16 +30,19 @@ pub fn header(viewer: Option<Viewer<'_>>) -> Markup {
                 }
 
                 @if let Some(viewer) = viewer {
-                    nav aria-label="Main" class="w-full md:w-auto" {
-                        ul class="flex flex-wrap gap-1" {
-                            @for (label, href) in viewer.menu.items() {
-                                li {
-                                    // No radius while the bottom border exists: it would end in bent tips.
-                                    // The border is on every item, transparent unless current, so heights match.
-                                    a   href=(href)
-                                        class="inline-block px-3 py-1.5 text-sm font-bold text-neutral-700 border-b-2 border-transparent hover:bg-neutral-100 hover:text-neutral-900 aria-[current=page]:bg-primary-50 aria-[current=page]:text-primary-700 aria-[current=page]:border-primary-600"
-                                        aria-current=[is_current(href, viewer.path).then_some("page")]
-                                    { (label) }
+                    @let items = viewer.menu.items();
+                    @if !items.is_empty() {
+                        nav aria-label="Main" class="w-full md:w-auto" {
+                            ul class="flex flex-wrap gap-1" {
+                                @for (label, href) in items {
+                                    li {
+                                        // No radius while the bottom border exists: it would end in bent tips.
+                                        // The border is on every item, transparent unless current, so heights match.
+                                        a   href=(href)
+                                            class="inline-block px-3 py-1.5 text-sm font-bold text-neutral-700 border-b-2 border-transparent hover:bg-neutral-100 hover:text-neutral-900 aria-[current=page]:bg-primary-50 aria-[current=page]:text-primary-700 aria-[current=page]:border-primary-600"
+                                            aria-current=[is_current(href, viewer.path).then_some("page")]
+                                        { (label) }
+                                    }
                                 }
                             }
                         }
@@ -157,6 +160,27 @@ mod tests {
         for rdu_only in ["/review", "/approved", "/depositors"] {
             assert!(!out.contains(rdu_only), "{rdu_only} in {out}");
         }
+    }
+
+    #[test]
+    fn test_header_staff_menu_renders_no_entries_and_skips_count() {
+        use std::future::Future;
+        use std::task::{Context, Poll, Waker};
+
+        use crate::view::MenuRole;
+
+        let count = async { panic!("the review-queue count was read for Staff") };
+        let mut for_role = std::pin::pin!(Menu::for_role::<std::fmt::Error>(MenuRole::Staff, count));
+        let Poll::Ready(menu) = for_role.as_mut().poll(&mut Context::from_waker(Waker::noop())) else {
+            panic!("the Staff menu waited on the count");
+        };
+        assert_eq!(menu, Menu::Staff);
+
+        let out = header(Some(viewer(menu, "/"))).into_string();
+        assert!(!out.contains("<nav"), "{out}");
+        assert!(!out.contains("/projects"), "{out}");
+        assert!(out.contains("A Depositor"), "{out}");
+        assert!(out.contains(r#"<form method="post" action="/logout">"#), "{out}");
     }
 
     #[test]

@@ -6,10 +6,12 @@
 //! its signature. The argument against a middleware is in
 //! `docs/src/editor/authentication.md`.
 //!
-//! Deliberately public: `/` (a redirect), the two login screens, `/logout`,
-//! `/healthz`, the telemetry beacon and the static assets. Everything else takes
-//! an `Authenticated`: this module's for identity's own pages (the depositor
-//! list), `editor-web`'s `handlers/auth.rs`, over the `Authenticator` port, for the editor's.
+//! Deliberately public: the two login screens, `/logout`, `/healthz`, the telemetry beacon and
+//! the static assets; `/` is `editor-web`'s and takes any account. Everything else takes an
+//! `Authenticated`: this module's for identity's own pages (the depositor list), `editor-web`'s
+//! `handlers/auth.rs`, over the `Authenticator` port, for the editor's. Both yield only an account
+//! in `rdu` or `depositor`: Staff alone holds no rights, so `Authenticated` answers it with the 403
+//! page.
 
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
@@ -17,8 +19,8 @@ use axum::http::Method;
 use axum::response::{IntoResponse, Redirect, Response};
 use chrono::Utc;
 use deposit_shell::sign_in::{login_url, safe_next, NEXT};
-use deposit_shell::view::{Menu, Viewer};
-use identity_core::records::User;
+use deposit_shell::view::{Home, Menu, MenuRole, Viewer};
+use identity_core::records::{Group, User};
 use identity_core::session;
 
 use super::cookie;
@@ -37,18 +39,44 @@ impl SignedIn {
     pub(crate) fn viewer(&self) -> Viewer<'_> {
         Viewer { name: &self.user.name, menu: self.menu, path: &self.path }
     }
+
+    pub(crate) fn home(&self) -> Home {
+        self.menu.home()
+    }
 }
 
 async fn menu(user: &User, state: &IdentityState) -> Menu {
-    Menu::for_role(user.is_rdu(), state.open_work.pending_reviews()).await
+    let role = if user.groups.has(Group::Rdu) {
+        MenuRole::Rdu
+    } else if user.groups.has(Group::Depositor) {
+        MenuRole::Depositor
+    } else {
+        MenuRole::Staff
+    };
+    Menu::for_role(role, state.open_work.pending_reviews()).await
 }
 
-/// A live session, or the request never reaches the handler.
+/// The request's live session, or the redirect to sign in.
 ///
 /// The rejection is a redirect rather than a 401: every route behind this is a
 /// page, and a browser handed a 401 with no `WWW-Authenticate` shows nothing
 /// useful. Signing in and landing back on the page that was asked for is the
 /// behaviour, which is what `next` carries.
+#[expect(
+    clippy::result_large_err,
+    reason = "the Err is the response the extractor rejects with, once per request"
+)]
+async fn signed_in(parts: &Parts, state: &IdentityState) -> Result<SignedIn, Response> {
+    match session::current(&*state.store, &state.auth, &cookie::values(&parts.headers), Utc::now()).await {
+        Some(viewer) => {
+            let menu = menu(&viewer.user, state).await;
+            Ok(SignedIn { user: viewer.user, menu, path: parts.uri.path().to_owned() })
+        }
+        None => Err(Redirect::to(&login_url(destination(parts))).into_response()),
+    }
+}
+
+/// A live session, or the request never reaches the handler.
 #[derive(Debug, Clone)]
 pub(crate) struct Authenticated(pub(crate) SignedIn);
 
@@ -56,12 +84,12 @@ impl FromRequestParts<IdentityState> for Authenticated {
     type Rejection = Response;
 
     async fn from_request_parts(parts: &mut Parts, state: &IdentityState) -> Result<Self, Self::Rejection> {
-        match session::current(&*state.store, &state.auth, &cookie::values(&parts.headers), Utc::now()).await {
-            Some(viewer) => {
-                let menu = menu(&viewer.user, state).await;
-                Ok(Self(SignedIn { user: viewer.user, menu, path: parts.uri.path().to_owned() }))
-            }
-            None => Err(Redirect::to(&login_url(destination(parts))).into_response()),
+        let account = signed_in(parts, state).await?;
+        if account.user.groups.holds_rights() {
+            Ok(Self(account))
+        } else {
+            tracing::info!("refused a page to an account in neither rdu nor depositor");
+            Err(crate::shell::forbidden(state, &account, deposit_shell::NOT_FOR_STAFF))
         }
     }
 }
@@ -84,16 +112,17 @@ impl FromRequestParts<IdentityState> for Rdu {
 
     async fn from_request_parts(parts: &mut Parts, state: &IdentityState) -> Result<Self, Self::Rejection> {
         let Authenticated(signed_in) = Authenticated::from_request_parts(parts, state).await?;
-        if !signed_in.user.is_rdu() {
+        if signed_in.user.groups.has(Group::Rdu) {
+            Ok(Self(signed_in))
+        } else {
             // Worth a line: a depositor reaching an administration URL is
             // either a stale bookmark or someone trying doors. No `http.route`
             // field here on purpose — the enclosing server span already carries
             // it from `MatchedPath`, and semconv defines it as the matched
             // template rather than the concrete path.
             tracing::info!("refused an RDU-only page to an account that is not RDU");
-            return Err(crate::shell::forbidden(state, &signed_in, deposit_shell::RDU_ONLY));
+            Err(crate::shell::forbidden(state, &signed_in, deposit_shell::RDU_ONLY))
         }
-        Ok(Self(signed_in))
     }
 }
 
@@ -203,6 +232,28 @@ mod tests {
         // A POST's destination is a side effect, not a page.
         assert_eq!(destination(&parts("POST", "/depositors")), None);
         assert_eq!(destination(&parts("DELETE", "/depositors/x")), None);
+    }
+
+    #[tokio::test]
+    async fn test_identity_status_pages_link_staff_to_the_start_and_others_to_projects() {
+        let (state, _) = crate::fixtures::test_state("guard-home").await;
+        for (group, href, label) in [
+            (Group::Staff, "/", "Go to the start page"),
+            (Group::Depositor, "/projects", "Go to your projects"),
+            (Group::Rdu, "/projects", "Go to your projects"),
+        ] {
+            let user = crate::fixtures::a_user(&state, &format!("{group}@example.test"), "A Reader", group, &[]).await;
+            let signed_in = SignedIn { menu: menu(&user, &state).await, user, path: "/x".to_owned() };
+            for response in [
+                crate::shell::forbidden(&state, &signed_in, "nope"),
+                crate::shell::not_found(&state, &signed_in),
+            ] {
+                let body = crate::fixtures::body_string(response).await;
+                let link =
+                    format!(r#"<a href="{href}" class="text-primary-600 underline underline-offset-2">{label}</a>"#);
+                assert!(body.contains(&link), "{group}: {body}");
+            }
+        }
     }
 
     #[test]

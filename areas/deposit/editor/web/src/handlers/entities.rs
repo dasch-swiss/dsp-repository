@@ -77,7 +77,7 @@ async fn context<'a>(
     entity_id: &str,
 ) -> Result<Context<'a>, Response> {
     if !is_valid_shortcode(shortcode) {
-        return Err(crate::shell::not_found(State(state.clone())).await);
+        return Err(crate::shell::not_found(state, user));
     }
     if !user.actor.may_reach(shortcode) {
         tracing::info!(
@@ -104,7 +104,7 @@ async fn context<'a>(
     // The reader invented the pairing if this comes back empty — a proposal id under the wrong
     // shortcode is exactly that, so it is a 404 rather than a 403.
     let Some(proposal) = proposal_for(&proposals, entity_id) else {
-        return Err(crate::shell::not_found(State(state.clone())).await);
+        return Err(crate::shell::not_found(state, user));
     };
 
     let draft = serde_json::from_str(&proposal.payload).unwrap_or_else(|error| {
@@ -193,7 +193,7 @@ pub(crate) async fn agent_search(
         .as_deref()
         .and_then(|unique| picker_field(&context, unique).map(|field| (unique, field)))
     else {
-        return crate::shell::not_found(State(state.clone())).await;
+        return crate::shell::not_found(&state, &user);
     };
     span.record("form.picker", tracing::field::display(unique));
 
@@ -367,7 +367,7 @@ async fn row_action(
                 Some(Shape::StringRows | Shape::AgentRows | Shape::ReferenceRows(_))
             )
     }) else {
-        return crate::shell::not_found(State(state.clone())).await;
+        return crate::shell::not_found(state, user);
     };
 
     if !context.proposal.is_live() {
@@ -664,7 +664,7 @@ mod tests {
     use axum::body::Body;
     use axum::http::Request;
     use editor_core::repository::DraftRepository;
-    use editor_ports::Role;
+    use editor_ports::Group;
     use serde_json::{json, Value};
     use tower::ServiceExt;
 
@@ -737,7 +737,7 @@ mod tests {
     #[tokio::test]
     async fn a_write_without_the_datastar_header_applies_nothing_and_returns_to_the_form() {
         let (state, _) = test_state("entity-plain-post").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -765,7 +765,7 @@ mod tests {
     #[tokio::test]
     async fn a_depositor_opens_the_person_form() {
         let (state, _) = test_state("entity-open-person").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -781,7 +781,7 @@ mod tests {
     #[tokio::test]
     async fn the_person_form_labels_each_text_row_by_what_it_holds() {
         let (state, _) = test_state("entity-person-row-labels").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -811,7 +811,7 @@ mod tests {
     #[tokio::test]
     async fn a_depositor_opens_the_organisation_form() {
         let (state, _) = test_state("entity-open-organization").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -833,7 +833,7 @@ mod tests {
         // decision about `aria-describedby` records, applied to the one group that bypassed the
         // shared shell.
         let (state, _) = test_state("entity-address-described-by").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -853,7 +853,7 @@ mod tests {
         // The reader invented the pairing, so this is a 404 rather than a 403 — the same argument
         // `sections.rs::context` makes for an unknown section id.
         let (state, _) = test_state("entity-wrong-shortcode").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d", "0803"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d", "0803"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -865,12 +865,12 @@ mod tests {
     #[tokio::test]
     async fn a_reader_who_cannot_reach_the_project_is_refused() {
         let (state, _) = test_state("entity-forbidden").await;
-        let owner = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let owner = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let owner_session = a_session(&state, owner.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &owner_session, "0801d").await;
 
-        let stranger = a_user(&state, "e@example.test", "Another Depositor", Role::Depositor, &["0803"]).await;
+        let stranger = a_user(&state, "e@example.test", "Another Depositor", Group::Depositor, &["0803"]).await;
         let stranger_session = a_session(&state, stranger.id).await;
         let response = as_session(&app, get(&format!("/projects/0801d/entities/{entity_id}")), &stranger_session).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
@@ -879,7 +879,7 @@ mod tests {
     #[tokio::test]
     async fn an_unknown_proposal_id_is_a_404() {
         let (state, _) = test_state("entity-unknown").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -890,7 +890,7 @@ mod tests {
     #[tokio::test]
     async fn a_save_merges_and_an_unrendered_member_survives() {
         let (state, _) = test_state("entity-merge-unrendered").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
@@ -916,7 +916,7 @@ mod tests {
     #[tokio::test]
     async fn a_save_stores_what_was_typed_and_a_rerender_shows_it() {
         let (state, _) = test_state("entity-save-shows").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = an_organization_proposal(&app, &state, &session, "0801d").await;
@@ -937,7 +937,7 @@ mod tests {
     #[tokio::test]
     async fn a_saved_url_without_its_format_is_stored_and_marked_on_the_reloaded_form() {
         let (state, _) = test_state("entity-save-format").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = an_organization_proposal(&app, &state, &session, "0801d").await;
@@ -959,7 +959,7 @@ mod tests {
     #[tokio::test]
     async fn a_renamed_published_organisation_shows_its_new_name_on_its_own_page_after_a_save() {
         let (state, _) = test_state("entity-change-shows-new-name").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         const ID: &str = "organization-008";
@@ -999,7 +999,7 @@ mod tests {
     #[tokio::test]
     async fn emptying_every_address_member_drops_the_whole_group() {
         let (state, _) = test_state("entity-address-empty").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = an_organization_proposal(&app, &state, &session, "0801d").await;
@@ -1030,7 +1030,7 @@ mod tests {
     #[tokio::test]
     async fn a_canton_is_kept_for_a_swiss_country_and_cleared_for_any_other() {
         let (state, _) = test_state("entity-address-canton").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = an_organization_proposal(&app, &state, &session, "0801d").await;
@@ -1055,7 +1055,7 @@ mod tests {
     #[tokio::test]
     async fn a_canton_is_kept_for_a_stored_country_spelled_with_stray_whitespace() {
         let (state, _) = test_state("entity-address-canton-spelling").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = an_organization_proposal(&app, &state, &session, "0801d").await;
@@ -1087,7 +1087,7 @@ mod tests {
         // even one behind means the depositor is partway through it, and `check_organization`, not
         // this merge, is what judges an incomplete one.
         let (state, _) = test_state("entity-address-partial").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = an_organization_proposal(&app, &state, &session, "0801d").await;
@@ -1107,7 +1107,7 @@ mod tests {
     #[tokio::test]
     async fn id_never_appears_in_a_stored_payload() {
         let (state, _) = test_state("entity-id-stripped").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
@@ -1139,7 +1139,7 @@ mod tests {
     #[tokio::test]
     async fn the_heading_and_title_carry_the_name_once_one_resolves() {
         let (state, _) = test_state("entity-heading-name").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
@@ -1162,7 +1162,7 @@ mod tests {
     #[tokio::test]
     async fn discard_asks_first_and_only_withdraws_once_confirmed() {
         let (state, _) = test_state("entity-discard-confirm").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
@@ -1250,7 +1250,7 @@ mod tests {
     #[tokio::test]
     async fn a_discarded_change_returns_to_its_card_with_one_confirmation_naming_it() {
         let (state, _) = test_state("entity-discard-returns").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let name = state.agents.get("organization-008").expect("a published agent").label.clone();
@@ -1293,7 +1293,7 @@ mod tests {
     #[tokio::test]
     async fn a_save_keeps_the_return_target() {
         let (state, _) = test_state("entity-save-keeps-origin").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_change_from_the_card(&app, &session).await;
@@ -1314,7 +1314,7 @@ mod tests {
     #[tokio::test]
     async fn discarding_a_new_proposal_drops_the_rows_naming_it() {
         let (state, _) = test_state("entity-discard-new-drops-rows").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
@@ -1345,7 +1345,7 @@ mod tests {
     #[tokio::test]
     async fn a_discard_marker_for_a_proposal_that_is_still_live_confirms_nothing() {
         let (state, _) = test_state("entity-discard-marker-stale").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
@@ -1363,7 +1363,7 @@ mod tests {
     #[tokio::test]
     async fn a_save_answers_the_region_with_the_saved_notice() {
         let (state, _) = test_state("entity-save-answer").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
@@ -1388,7 +1388,7 @@ mod tests {
     #[tokio::test]
     async fn a_non_live_proposal_refuses_both_the_control_and_the_post() {
         let (state, _) = test_state("entity-non-live").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
@@ -1425,7 +1425,7 @@ mod tests {
     /// A person proposal holding one affiliation, `organization-008`, and its page URI.
     async fn a_person_affiliated(label: &str) -> (crate::fixtures::TestState, axum::Router, String, String) {
         let (state, _) = test_state(label).await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
@@ -1583,7 +1583,7 @@ mod tests {
     #[tokio::test]
     async fn the_entity_agent_search_has_the_reach_rules_of_the_entity_page() {
         let (state, app, _session, uri) = a_person_affiliated("entity-agent-fragment-reach").await;
-        let stranger = a_user(&state, "e@example.test", "Another Depositor", Role::Depositor, &["0803"]).await;
+        let stranger = a_user(&state, "e@example.test", "Another Depositor", Group::Depositor, &["0803"]).await;
         let stranger_session = a_session(&state, stranger.id).await;
         let response = as_session(
             &app,

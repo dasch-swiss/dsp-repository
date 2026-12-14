@@ -10,7 +10,7 @@ DPE carries `/dpe/…` because it shares `repository.dasch.swiss` with other ser
 
 | Path | Method | Access | Purpose |
 |------|--------|--------|---------|
-| `/` | GET | public | 303 to `/projects`. |
+| `/` | GET | any session, or none | Signed out, 303 to `/login`; an account in `rdu` or `depositor`, 303 to `/projects`; any other, the staff page, the only page an account that is only Staff reaches. |
 | `/login` | GET, POST | public | The address form, and issuing a one-time code. POST rate-limited per IP. |
 | `/login/code` | GET, POST | public | The code form, and spending the code. POST rate-limited per IP. |
 | `/logout` | POST | public | Delete the session and clear the cookie. |
@@ -40,13 +40,13 @@ DPE carries `/dpe/…` because it shares `repository.dasch.swiss` with other ser
 | `/telemetry/collect` | POST | public | Browser telemetry beacon. Untraced, rate-limited per IP. |
 | `/api/v1/approved-records` | GET | public | Every approved record and its accepted entity proposals, as JSON, for the Pull-request run. Rate-limited per IP. |
 
-Everything else is served from the public asset directory, falling back to a 404 rendered in the page shell.
+Everything else is served from the public asset directory, falling back to a 404 rendered in the page shell. "Signed in" in the table means an RDU or depositor session: a Staff-only session gets the 403 page on every route but `/` and the public ones ([Authentication](./authentication.md#authorization)).
 
 The two row paths are the one exception to the rule below, and deliberately: they are `POST`-only because both change the form and a `GET` that did would be a state change on a `GET`. They never strand a refusal, because they re-render the section rather than redirecting, and a reload of one lands on the section's own `GET`.
 
 Every write shares a URL with the `GET` that renders its form, so a rejected submission re-renders somewhere that still answers `GET`. A write-only path leaves a reloaded rejection at a bare 405, the same dead end the 403 is rendered as a page to avoid.
 
-`/` is a redirect rather than a page so that exactly one place decides what a signed-out visitor gets.
+`/` is where every account lands and where the header's logo links, so it is the one route that takes any session (`AnyAccount`): it decides by group, and signed out it sends the visitor to sign in.
 
 There is deliberately no resend endpoint: asking again is another `POST /login`, under the same cooldown, which keeps the number of endpoints that can send mail at one. See [Authentication](./authentication.md).
 
@@ -94,7 +94,7 @@ Three layers wrap the app, in this order from the outside in, and a fourth, the 
 
 The body limit is `DefaultBodyLimit::max(256 KiB)` on every editor and identity route, in place of axum's 2 MiB default. The largest committed project (29 KB of JSON) form-encodes to about 40 KB as a whole and a request posts one section or one entity; the text inputs carry no `maxlength`, so the limit is what bounds a stored value. `/healthz` and the telemetry beacon are outside it (the beacon has its own limits).
 
-Access control is **not** a layer. It is two extractors, `Authenticated` and `Rdu`, and that is the design rather than an omission: a handler that names one cannot run without the check, because the argument is what runs it, and a handler that names neither is visibly public at the point anyone reads its signature. A middleware over a sub-router would have added a second positional invariant of exactly the shape this module already regrets — the traced/untraced split is invisible in the route table and reversible by moving one line — and here the failure mode is an unauthenticated route rather than a missing span. See [Authentication](./authentication.md#authorization).
+Access control is **not** a layer. It is two extractors, `Authenticated` and `Rdu`, both refusing an account that is only Staff, with `AnyAccount` for `/` alone, and that is the design rather than an omission: a handler that names one cannot run without the check, because the argument is what runs it, and a handler that names neither is visibly public at the point anyone reads its signature. A middleware over a sub-router would have added a second positional invariant of exactly the shape this module already regrets — the traced/untraced split is invisible in the route table and reversible by moving one line — and here the failure mode is an unauthenticated route rather than a missing span. See [Authentication](./authentication.md#authorization).
 
 ## Traced and untraced routes
 

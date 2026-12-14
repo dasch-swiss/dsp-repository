@@ -13,7 +13,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::records::{LoginCode, Session, User};
+use crate::records::{Group, LoginCode, Session, User};
 
 /// What can go wrong in a repository call.
 ///
@@ -62,10 +62,14 @@ pub trait UserRepository: Send + Sync {
     /// already taken.
     async fn create(&self, user: &User) -> Result<()>;
 
-    /// Replace name, address, role and assigned projects. Exists because
-    /// removing a shortcode from someone holding a draft on it is otherwise
-    /// undefined.
+    /// Replace name, address and assigned projects; the groups are left as
+    /// stored. Exists because removing a shortcode from someone holding a
+    /// draft on it is otherwise undefined.
     async fn update(&self, user: &User) -> Result<()>;
+
+    /// Add the account to `group`, keeping its other groups, in one write, so
+    /// a membership added concurrently is never overwritten.
+    async fn join(&self, id: Uuid, group: Group) -> Result<()>;
 
     /// Delete a user. `ON DELETE CASCADE` takes its sessions, codes and
     /// assigned projects with it. Editor rows it authored are not

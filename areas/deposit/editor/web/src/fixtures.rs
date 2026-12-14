@@ -14,7 +14,7 @@ use axum::body::Body;
 use axum::http::header::COOKIE;
 use axum::http::{Request, Response};
 use editor_core::repository::EditorRepositories;
-use editor_ports::{Actor, FakeAuthenticator, FakeUserDirectory, Role};
+use editor_ports::{Actor, FakeAuthenticator, FakeUserDirectory, Group, Groups};
 use uuid::Uuid;
 
 use crate::shell::EditorState;
@@ -27,7 +27,7 @@ pub(crate) const SESSION: &str = "__Host-editor_session";
 pub(crate) struct User {
     pub(crate) id: Uuid,
     pub(crate) name: String,
-    pub(crate) role: Role,
+    pub(crate) groups: Groups,
     pub(crate) assigned_shortcodes: Vec<String>,
 }
 
@@ -115,13 +115,23 @@ pub(crate) async fn a_user(
     state: &TestState,
     _email: &str,
     name: &str,
-    role: Role,
+    group: Group,
     assigned_shortcodes: &[&str],
 ) -> User {
+    // As identity answers it: an RDU member is Staff too.
+    let groups = match group {
+        Group::Rdu => [Group::Staff, Group::Rdu].into_iter().collect(),
+        Group::Depositor | Group::Staff => group.into(),
+    };
+    a_user_in(state, name, groups, assigned_shortcodes).await
+}
+
+/// Register an account holding exactly `groups` and return it.
+pub(crate) async fn a_user_in(state: &TestState, name: &str, groups: Groups, assigned_shortcodes: &[&str]) -> User {
     let user = User {
         id: Uuid::new_v4(),
         name: name.to_string(),
-        role,
+        groups,
         assigned_shortcodes: assigned_shortcodes.iter().map(|s| (*s).to_string()).collect(),
     };
     state.directory.insert_account(&user.id.to_string(), &user.name);
@@ -152,7 +162,7 @@ pub(crate) async fn a_session(state: &TestState, user_id: Uuid) -> String {
         Actor {
             account_id: user.id.to_string(),
             display_name: user.name,
-            role: user.role,
+            groups: user.groups,
             assigned_shortcodes: user.assigned_shortcodes,
             signed_out_at: SystemTime::now() + Duration::from_secs(2 * 60 * 60),
         },

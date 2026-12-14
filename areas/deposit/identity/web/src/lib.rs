@@ -99,8 +99,8 @@ pub struct Identity {
 }
 
 impl Identity {
-    /// Create or promote the configured RDU accounts, build the mailer and spawn the hourly
-    /// sweep, in that order.
+    /// Create the configured RDU accounts or add them to `rdu`, build the mailer and spawn the
+    /// hourly sweep, in that order.
     pub async fn start(
         settings: IdentitySettings,
         store: Arc<dyn IdentityRepositories>,

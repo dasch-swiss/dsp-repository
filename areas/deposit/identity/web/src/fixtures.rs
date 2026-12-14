@@ -96,7 +96,7 @@ pub(crate) async fn a_user(
     state: &IdentityState,
     email: &str,
     name: &str,
-    role: identity_core::records::Role,
+    groups: impl Into<identity_core::records::Groups>,
     shortcodes: &[&str],
 ) -> identity_core::records::User {
     use identity_core::repository::UserRepository;
@@ -105,7 +105,7 @@ pub(crate) async fn a_user(
         id: uuid::Uuid::new_v4(),
         email: email.to_string(),
         name: name.to_string(),
-        role,
+        groups: groups.into(),
         shortcodes: shortcodes.iter().map(|s| (*s).to_string()).collect(),
         failed_logins: 0,
         failed_login_at: None,

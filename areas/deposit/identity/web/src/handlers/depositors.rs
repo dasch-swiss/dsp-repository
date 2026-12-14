@@ -26,7 +26,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
-use identity_core::records::{Role, User};
+use identity_core::records::{Group, User};
 use identity_core::repository::{RepositoryError, UserRepository};
 use serde::Deserialize;
 use shared_metadata::is_valid_shortcode;
@@ -52,6 +52,7 @@ const DUPLICATE_EMAIL: &str = "An account already uses that email address.";
 const GONE: &str = "That account no longer exists. It may have been removed in another window.";
 const STORAGE_FAILED: &str = "The change could not be saved. Try again.";
 const RDU_IMMUTABLE: &str = "RDU members are set up by DaSCH and can't be changed here.";
+const STAFF_IMMUTABLE: &str = "DaSCH member accounts are created at Google sign-in and can't be changed here.";
 
 /// The form behind create and edit alike.
 #[derive(Deserialize)]
@@ -154,29 +155,35 @@ pub(crate) async fn list(State(state): State<IdentityState>, Rdu(viewer): Rdu) -
             (user.id.to_string(), user.last_code_at.map(format_instant), unknown_here)
         })
         .collect();
-    let rows: Vec<page::DepositorRow<'_>> = users
-        .iter()
-        .zip(&formatted)
-        .map(|(user, (id, last_code_at, unknown_shortcodes))| page::DepositorRow {
-            id,
-            name: &user.name,
-            email: &user.email,
-            role: user.role.as_str(),
-            shortcodes: &user.shortcodes,
-            unknown_shortcodes,
-            last_code_at: last_code_at.as_deref(),
-            // RDU membership comes from configuration, so the controls
-            // here would be lying about what they can change.
-            manageable: !user.is_rdu(),
-        })
-        .collect();
+    let mut rows: Vec<page::DepositorRow<'_>> = Vec::new();
+    let mut staff: Vec<page::StaffRow<'_>> = Vec::new();
+    for (user, (id, last_code_at, unknown_shortcodes)) in users.iter().zip(&formatted) {
+        if user.groups.has(Group::Staff) {
+            staff.push(page::StaffRow {
+                name: &user.name,
+                email: &user.email,
+                rdu: user.groups.has(Group::Rdu),
+                created_at: format_instant(user.created_at),
+            });
+        }
+        if is_manageable(user) {
+            rows.push(page::DepositorRow {
+                id,
+                name: &user.name,
+                email: &user.email,
+                shortcodes: &user.shortcodes,
+                unknown_shortcodes,
+                last_code_at: last_code_at.as_deref(),
+            });
+        }
+    }
 
     crate::shell::render(
         &state,
         LIST_TITLE,
         StatusCode::OK,
         Some(&viewer),
-        page::list(&rows, projects_checked),
+        page::list(&rows, &staff, projects_checked),
     )
 }
 
@@ -219,7 +226,7 @@ pub(crate) async fn create(
         name: name.to_string(),
         // Never from the form. RDU membership is configuration's to decide, so
         // this surface can only ever make a depositor.
-        role: Role::Depositor,
+        groups: Group::Depositor.into(),
         shortcodes,
         failed_logins: 0,
         failed_login_at: None,
@@ -312,12 +319,8 @@ pub(crate) async fn update(
     };
 
     // Built from the stored record rather than from the form, so the fields this
-    // surface does not own survive an edit. The failure counter, its instant, the
-    // last-code stamp and the creation time survive because
-    // `UserRepository::update`'s statement does not write those columns; what the
-    // spread protects is **`role`**, which that statement *does* write, so this is
-    // what stops a form ever promoting an account — and what holds the invariant
-    // if that `UPDATE` is ever widened.
+    // surface does not own survive an edit, also if `UserRepository::update` is
+    // ever widened to write them.
     let updated = User {
         email: email.to_string(),
         name: name.to_string(),
@@ -439,11 +442,18 @@ pub(crate) async fn remove(State(state): State<IdentityState>, Rdu(viewer): Rdu,
     }
 }
 
+/// A depositor RDU may edit and remove here. Not an RDU member: membership comes from
+/// `EDITOR_RDU_EMAILS`, so a change here would be undone by the next restart or diverge from
+/// configuration invisibly.
+fn is_manageable(user: &User) -> bool {
+    user.groups.has(Group::Depositor) && !user.groups.has(Group::Rdu)
+}
+
 /// The account `id` names, if this surface may act on it.
 ///
-/// Three refusals in one place, because every route that changes an account
-/// needs all three and one route forgetting one is how an RDU row gets edited
-/// through a URL typed by hand.
+/// The refusals in one place, because every route that changes an account
+/// needs all of them and one route forgetting one is how an RDU or Staff row gets
+/// edited through a URL typed by hand.
 #[expect(
     clippy::result_large_err,
     reason = "the Err is the response the handler returns as-is, once per request"
@@ -454,14 +464,15 @@ async fn manageable(state: &IdentityState, viewer: &SignedIn, id: &str) -> Resul
     // 404 as an id that names nothing, not a deserialization error explaining
     // what a UUID looks like.
     let Ok(id) = Uuid::parse_str(id) else {
-        return Err(crate::shell::not_found(state));
+        return Err(crate::shell::not_found(state, viewer));
     };
     match UserRepository::find_by_id(&*state.store, id).await {
-        Ok(Some(user)) if user.is_rdu() => Err(crate::shell::forbidden(state, viewer, RDU_IMMUTABLE)),
-        Ok(Some(user)) => Ok(user),
+        Ok(Some(user)) if is_manageable(&user) => Ok(user),
+        Ok(Some(user)) if user.groups.has(Group::Rdu) => Err(crate::shell::forbidden(state, viewer, RDU_IMMUTABLE)),
+        Ok(Some(_)) => Err(crate::shell::forbidden(state, viewer, STAFF_IMMUTABLE)),
         // Not a 403: a reader who reached this page followed a link from the
         // list, and an account that is not there is gone rather than closed.
-        Ok(None) => Err(crate::shell::not_found(state)),
+        Ok(None) => Err(crate::shell::not_found(state, viewer)),
         Err(error) => Err(storage_error(state, viewer, "read the account", &error)),
     }
 }
@@ -511,6 +522,7 @@ fn storage_error(state: &IdentityState, viewer: &SignedIn, what: &str, error: &i
         deposit_shell::pages::problem::unavailable(
             "The editor could not reach its database, so this page is not showing what it should. Try again; if it \
              keeps happening, the service needs attention.",
+            viewer.viewer().menu.home(),
         ),
     )
 }
@@ -609,6 +621,7 @@ mod route_tests {
     use axum::body::Body;
     use axum::http::Request;
     use identity_core::cookie;
+    use identity_core::records::Groups;
     use tower::ServiceExt;
 
     use super::*;
@@ -624,14 +637,14 @@ mod route_tests {
 
     /// An RDU account with a live session.
     async fn rdu(state: &IdentityState) -> (User, String) {
-        let user = a_user(state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let user = a_user(state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let session = a_session(state, user.id).await;
         (user, session)
     }
 
     /// A depositor account with a live session.
     async fn depositor(state: &IdentityState, email: &str, shortcodes: &[&str]) -> (User, String) {
-        let user = a_user(state, email, "A Depositor", Role::Depositor, shortcodes).await;
+        let user = a_user(state, email, "A Depositor", Group::Depositor, shortcodes).await;
         let session = a_session(state, user.id).await;
         (user, session)
     }
@@ -661,7 +674,7 @@ mod route_tests {
 
     #[tokio::test]
     async fn test_a_depositor_is_refused_every_account_screen() {
-        // The role check is on the extractor, so it covers each route by being
+        // The group check is on the extractor, so it covers each route by being
         // named in the signature rather than by anyone remembering to add it.
         let (state, _) = test_state("dep-depositor-refused").await;
         let (target, _) = depositor(&state, DEPOSITOR_EMAIL, &["0801"]).await;
@@ -716,7 +729,7 @@ mod route_tests {
         // typing it differently.
         let (state, _) = test_state("dep-duplicate").await;
         let (_, session) = rdu(&state).await;
-        a_user(&state, DEPOSITOR_EMAIL, "A Depositor", Role::Depositor, &[]).await;
+        a_user(&state, DEPOSITOR_EMAIL, "A Depositor", Group::Depositor, &[]).await;
         let app = test_app(&state);
 
         let response = app
@@ -863,8 +876,8 @@ mod route_tests {
         // another's address hits it.
         let (state, _) = test_state("dep-update-duplicate").await;
         let (_, session) = rdu(&state).await;
-        let first = a_user(&state, "first@example.test", "First", Role::Depositor, &[]).await;
-        let second = a_user(&state, "second@example.test", "Second", Role::Depositor, &["0801"]).await;
+        let first = a_user(&state, "first@example.test", "First", Group::Depositor, &[]).await;
+        let second = a_user(&state, "second@example.test", "Second", Group::Depositor, &["0801"]).await;
         let app = test_app(&state);
 
         let response = app
@@ -906,7 +919,7 @@ mod route_tests {
         // with nothing to say so.
         let (state, _) = test_state("dep-rdu-immutable").await;
         let (admin, session) = rdu(&state).await;
-        let other = a_user(&state, "rdu2@dasch.swiss", "Another Admin", Role::Rdu, &[]).await;
+        let other = a_user(&state, "rdu2@dasch.swiss", "Another Admin", Group::Rdu, &[]).await;
         let app = test_app(&state);
 
         for id in [admin.id, other.id] {
@@ -927,6 +940,93 @@ mod route_tests {
         assert_eq!(UserRepository::list(&*state.store).await.unwrap().len(), 2);
         let unchanged = UserRepository::find_by_id(&*state.store, admin.id).await.unwrap().unwrap();
         assert_eq!(unchanged.email, "rdu@dasch.swiss");
+    }
+
+    #[tokio::test]
+    async fn test_depositor_at_a_staff_address_is_refused_as_a_duplicate_and_staff_unchanged() {
+        let (state, _) = test_state("dep-staff-duplicate").await;
+        let (_, session) = rdu(&state).await;
+        let staff = a_user(&state, "member@dasch.swiss", "A Member", Group::Staff, &[]).await;
+        let other = a_user(&state, "other@example.test", "Other", Group::Depositor, &[]).await;
+        let app = test_app(&state);
+
+        for (uri, body) in [
+            ("/depositors".to_string(), form_body("Someone", "Member@Dasch.Swiss", "0801")),
+            (
+                format!("/depositors/{}/edit", other.id),
+                form_body("Other", "member@dasch.swiss", ""),
+            ),
+        ] {
+            let response = app.clone().oneshot(as_session(post(&uri, &body), &session)).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{uri}");
+            let page = body_string(response).await;
+            assert!(page.contains(DUPLICATE_EMAIL), "{uri}: {page}");
+        }
+
+        assert_eq!(UserRepository::find_by_id(&*state.store, staff.id).await.unwrap(), Some(staff));
+        assert_eq!(UserRepository::list(&*state.store).await.unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn test_a_staff_account_cannot_be_edited_or_removed_here() {
+        let (state, _) = test_state("dep-staff-immutable").await;
+        let (_, session) = rdu(&state).await;
+        let staff = a_user(&state, "member@dasch.swiss", "A Member", Group::Staff, &[]).await;
+        let app = test_app(&state);
+        let id = staff.id;
+
+        for request in [
+            as_session(get(&format!("/depositors/{id}/edit")), &session),
+            as_session(get(&format!("/depositors/{id}/remove")), &session),
+            as_session(
+                post(&format!("/depositors/{id}/edit"), &form_body("X", "x@example.test", "0801")),
+                &session,
+            ),
+            as_session(post(&format!("/depositors/{id}/remove"), ""), &session),
+        ] {
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+            assert!(body_string(response).await.contains(STAFF_IMMUTABLE));
+        }
+
+        assert_eq!(UserRepository::find_by_id(&*state.store, id).await.unwrap(), Some(staff));
+    }
+
+    #[tokio::test]
+    async fn test_the_list_shows_staff_in_their_own_section_without_controls() {
+        let (state, _) = test_state("dep-list-staff").await;
+        let (_, session) = rdu(&state).await;
+        let staff = a_user(&state, "member@dasch.swiss", "A Member", Group::Staff, &[]).await;
+        let app = test_app(&state);
+
+        let body = body_string(app.clone().oneshot(as_session(get("/depositors"), &session)).await.unwrap()).await;
+        let section = &body[body.find(">Staff</h2>").expect("a Staff section")..];
+        assert!(section.contains("member@dasch.swiss"), "{section}");
+        assert!(section.contains(&format_instant(staff.created_at)), "{section}");
+        assert!(
+            !body.contains(&staff.id.to_string()),
+            "no control names the Staff account: {body}"
+        );
+        let accounts = &body[..body.find(">Staff</h2>").unwrap()];
+        assert!(!accounts.contains("member@dasch.swiss"), "Staff is not in the accounts table");
+    }
+
+    #[tokio::test]
+    async fn test_list_rdu_is_staff_marked_rdu_and_a_depositor_in_staff_is_listed_twice() {
+        let (state, _) = test_state("dep-list-groups").await;
+        let (admin, session) = rdu(&state).await;
+        let both_groups = Groups::from(Group::Depositor).with(Group::Staff);
+        let both = a_user(&state, "both@dasch.swiss", "Both", both_groups, &["0801"]).await;
+        let app = test_app(&state);
+
+        let body = body_string(app.clone().oneshot(as_session(get("/depositors"), &session)).await.unwrap()).await;
+        let split = body.find(">Staff</h2>").expect("a Staff section");
+        let (accounts, staff) = body.split_at(split);
+        assert!(!accounts.contains(&admin.email), "RDU is not a depositor row: {accounts}");
+        let admin_row = &staff[staff.find(&admin.email).expect("RDU is listed as Staff")..];
+        assert!(admin_row[..admin_row.find("</tr>").unwrap()].contains(">RDU</td>"), "{staff}");
+        assert!(staff.contains("both@dasch.swiss"), "{staff}");
+        assert!(accounts.contains(&format!("/depositors/{}/edit", both.id)), "{accounts}");
     }
 
     #[tokio::test]

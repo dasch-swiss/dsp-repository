@@ -1,14 +1,14 @@
 //! The RDU screens for depositor accounts: the list, the create and edit
 //! forms, and the removal confirmation.
 //!
-//! Behind the RDU role, which is why these are the only pages that render an
+//! Behind the `rdu` group, which is why these are the only pages that render an
 //! email address: RDU has to know which address an account signs in with. The
 //! address-disclosure rule is about logs and traces.
 //!
 //! The page functions take small `&str` structs, not `identity_core::records::User`:
 //! a `User` carries authentication internals a template could render by
-//! accident, and whether a row may be edited is a rule (RDU accounts come from
-//! configuration) the caller states once. Named fields rather than positional
+//! accident, and which accounts are listed where is a rule the caller states
+//! once. Named fields rather than positional
 //! `&str` arguments, since three adjacent strings are silently interchangeable.
 
 use deposit_shell::impact_card;
@@ -19,32 +19,35 @@ use mosaic_tiles::link::link;
 use mosaic_tiles::table::{table, table_cell, table_cell_with_class, table_head_cell};
 use mosaic_tiles::text_field::{text_field, InputType};
 
-/// One account, as the list renders it.
+/// One depositor account, as the list renders it, with the controls to edit and remove it.
 pub struct DepositorRow<'a> {
     pub id: &'a str,
     pub name: &'a str,
     pub email: &'a str,
-    /// The stored role, for display.
-    pub role: &'a str,
     pub shortcodes: &'a [String],
     /// Those of `shortcodes` that name a project neither published nor created.
     pub unknown_shortcodes: &'a [String],
     /// When a code was last successfully handed to the relay, already formatted,
     /// or `None` if none ever was.
     pub last_code_at: Option<&'a str>,
-    /// Whether this account may be edited and removed here. False for RDU
-    /// accounts: they come from `EDITOR_RDU_EMAILS`, so a change here would be
-    /// undone by the next restart or diverge from configuration invisibly.
-    pub manageable: bool,
+}
+
+/// One account in `staff`, RDU members included.
+pub struct StaffRow<'a> {
+    pub name: &'a str,
+    pub email: &'a str,
+    pub rdu: bool,
+    pub created_at: String,
 }
 
 /// Shown instead of the unknown-shortcode warnings when the projects could not be read: a page
 /// without a warning would read as every shortcode being known.
 pub const PROJECTS_UNCHECKED: &str = "Could not check the assigned projects.";
 
-/// `GET /depositors` — every account, with the controls for managing one. `projects_checked` is
-/// false when the unknown shortcodes could not be read, so the rows name none.
-pub fn list(rows: &[DepositorRow<'_>], projects_checked: bool) -> Markup {
+/// `GET /depositors` — the depositors, with the controls for managing one, then the Staff.
+/// `projects_checked` is false when the unknown shortcodes could not be read, so the rows name
+/// none.
+pub fn list(rows: &[DepositorRow<'_>], staff: &[StaffRow<'_>], projects_checked: bool) -> Markup {
     html! {
         div class="py-8" {
             div class="flex items-center gap-4 mb-2" {
@@ -59,9 +62,41 @@ pub fn list(rows: &[DepositorRow<'_>], projects_checked: bool) -> Markup {
             }
             @if !projects_checked { (unchecked_notice()) }
             @if rows.is_empty() {
-                p class="text-gray-600" { "There are no accounts yet." }
+                p class="text-gray-600" { "There are no depositor accounts yet." }
             } @else { (accounts_table(rows)) }
+            @if !staff.is_empty() {
+                h2 class="font-display text-xl mt-8 mb-2" { "Staff" }
+                p class="text-gray-600 mb-4" {
+                    "DaSCH members, RDU included. A member outside RDU has no access to projects. These accounts \
+                     can't be changed here."
+                }
+                (staff_table(staff))
+            }
         }
+    }
+}
+
+fn staff_table(rows: &[StaffRow<'_>]) -> Markup {
+    let head = html! {
+        tr {
+            (table_head_cell("Name"))
+            (table_head_cell("Email"))
+            (table_head_cell("RDU"))
+            (table_head_cell("Created"))
+        }
+    };
+    let body = html! {
+        @for row in rows {
+            tr {
+                (table_cell(row.name))
+                (table_cell_with_class("font-mono text-sm", row.email))
+                (table_cell(if row.rdu { "RDU" } else { "" }))
+                (table_cell(row.created_at.as_str()))
+            }
+        }
+    };
+    html! {
+        (table("Staff").head(head).body(body))
     }
 }
 
@@ -75,7 +110,6 @@ fn accounts_table(rows: &[DepositorRow<'_>]) -> Markup {
         tr {
             (table_head_cell("Name"))
             (table_head_cell("Email"))
-            (table_head_cell("Role"))
             (table_head_cell("Projects"))
             (table_head_cell("Last code sent"))
             (table_head_cell(actions))
@@ -110,18 +144,13 @@ fn list_row(row: &DepositorRow<'_>) -> Markup {
         }
     };
     let controls = html! {
-        @if row.manageable {
-            a href={ "/depositors/" (row.id) "/edit" } class="underline mr-3" { "Edit" }
-            a href={ "/depositors/" (row.id) "/remove" } class="underline" { "Remove" }
-        } @else {
-            span class="text-gray-500 text-sm" { "Set up by DaSCH" }
-        }
+        a href={ "/depositors/" (row.id) "/edit" } class="underline mr-3" { "Edit" }
+        a href={ "/depositors/" (row.id) "/remove" } class="underline" { "Remove" }
     };
     html! {
         tr {
             (table_cell(row.name))
             (table_cell_with_class("font-mono text-sm", row.email))
-            (table_cell(row.role))
             (table_cell(projects))
             (table_cell(last_code))
             (table_cell_with_class("whitespace-nowrap", controls))
@@ -343,51 +372,28 @@ mod tests {
             id,
             name: "A Depositor",
             email: "a.depositor@example.test",
-            role: "depositor",
             shortcodes,
             unknown_shortcodes: &[],
             last_code_at,
-            manageable: true,
         }
     }
 
     #[test]
     fn test_the_list_offers_edit_and_remove_for_a_depositor() {
         let shortcodes = codes(&["0801"]);
-        let out = list(&[depositor_row("abc", &shortcodes, None)], true).into_string();
+        let out = list(&[depositor_row("abc", &shortcodes, None)], &[], true).into_string();
         assert!(out.contains(r#"href="/depositors/abc/edit""#), "{out}");
         assert!(out.contains(r#"href="/depositors/abc/remove""#), "{out}");
         assert!(out.contains(r#"href="/depositors/new""#), "{out}");
     }
 
     #[test]
-    fn test_an_account_from_configuration_has_no_controls() {
-        let out = list(
-            &[DepositorRow {
-                id: "rdu-1",
-                name: "An Admin",
-                email: "rdu@dasch.swiss",
-                role: "rdu",
-                shortcodes: &[],
-                unknown_shortcodes: &[],
-                last_code_at: None,
-                manageable: false,
-            }],
-            true,
-        )
-        .into_string();
-        assert!(!out.contains("/depositors/rdu-1/edit"), "{out}");
-        assert!(!out.contains("/depositors/rdu-1/remove"), "{out}");
-        assert!(out.contains("Set up by DaSCH"), "{out}");
-    }
-
-    #[test]
     fn test_the_list_distinguishes_a_code_never_sent_from_one_that_was() {
         // The support answer to "I never got a code", without an address in a log.
-        let none = list(&[depositor_row("a", &[], None)], true).into_string();
+        let none = list(&[depositor_row("a", &[], None)], &[], true).into_string();
         assert!(none.contains("never"), "{none}");
 
-        let sent = list(&[depositor_row("a", &[], Some("2026-08-25 09:14 UTC"))], true).into_string();
+        let sent = list(&[depositor_row("a", &[], Some("2026-08-25 09:14 UTC"))], &[], true).into_string();
         assert!(sent.contains("2026-08-25 09:14 UTC"), "{sent}");
         assert!(!sent.contains(">never<"), "{sent}");
     }
@@ -396,7 +402,7 @@ mod tests {
     fn test_the_accounts_table_says_what_it_lists_and_what_its_columns_are() {
         // A name for the table and its scroll region, and headers that declare the
         // cells they govern.
-        let out = list(&[depositor_row("abc", &[], None)], true).into_string();
+        let out = list(&[depositor_row("abc", &[], None)], &[], true).into_string();
         assert!(out.contains(r#"<caption class="sr-only">Accounts</caption>"#), "{out}");
         assert!(out.contains(r#"aria-label="Accounts""#), "{out}");
         assert!(out.contains(r#"scope="col""#), "{out}");
@@ -439,7 +445,7 @@ mod tests {
             unknown_shortcodes: &unknown,
             ..depositor_row("abc", &shortcodes, None)
         };
-        let out = list(&[row], true).into_string();
+        let out = list(&[row], &[], true).into_string();
         assert!(
             out.contains(
                 r#"Neither published nor created: <code class="font-mono">9999</code>, <code class="font-mono">0ZZ0</code>."#
@@ -447,7 +453,7 @@ mod tests {
             "{out}"
         );
 
-        let known = list(&[depositor_row("abc", &shortcodes, None)], true).into_string();
+        let known = list(&[depositor_row("abc", &shortcodes, None)], &[], true).into_string();
         assert!(!known.contains("Neither published nor created"), "{known}");
     }
 
@@ -469,9 +475,51 @@ mod tests {
     }
 
     #[test]
+    fn test_staff_get_their_own_section_below_the_accounts_without_controls() {
+        let staff = [
+            StaffRow {
+                name: "A Member",
+                email: "member@dasch.swiss",
+                rdu: false,
+                created_at: "2026-12-14 09:00 UTC".to_string(),
+            },
+            StaffRow {
+                name: "An Admin",
+                email: "rdu@dasch.swiss",
+                rdu: true,
+                created_at: "2026-12-13 09:00 UTC".to_string(),
+            },
+        ];
+        let out = list(&[depositor_row("abc", &[], None)], &staff, true).into_string();
+        let accounts_at = out.find(r#"aria-label="Accounts""#).expect("the accounts table renders");
+        let section = &out[out.find(r#"<h2"#).expect("the Staff section has a heading")..];
+        assert!(
+            section.starts_with(r#"<h2 class="font-display text-xl mt-8 mb-2">Staff</h2>"#),
+            "{section}"
+        );
+        assert!(accounts_at < out.find("<h2").unwrap(), "{out}");
+        for value in ["A Member", "member@dasch.swiss", "2026-12-14 09:00 UTC"] {
+            assert!(section.contains(value), "{value} in {section}");
+        }
+        let admin = &section[section.find("An Admin").expect("the RDU member is listed")..];
+        assert!(admin.contains(">RDU</td>"), "the RDU member is marked: {section}");
+        let member = &section[section.find("A Member").unwrap()..section.find("An Admin").unwrap()];
+        assert!(!member.contains("RDU"), "a member outside RDU is not: {section}");
+        assert!(!section.contains("/depositors/"), "{section}");
+        assert!(!section.contains("<button"), "{section}");
+    }
+
+    #[test]
+    fn test_no_staff_means_no_staff_section() {
+        let out = list(&[depositor_row("abc", &[], None)], &[], true).into_string();
+        assert!(!out.contains("<h2"), "{out}");
+        assert!(!out.contains("Staff"), "{out}");
+    }
+
+    #[test]
     fn test_an_empty_list_says_so_rather_than_rendering_an_empty_table() {
-        let out = list(&[], true).into_string();
-        assert!(out.contains("no accounts yet"), "{out}");
+        let out = list(&[], &[], true).into_string();
+        assert!(out.contains("no depositor accounts yet"), "{out}");
         assert!(!out.contains("<table"), "{out}");
     }
 
@@ -581,11 +629,9 @@ mod tests {
             id: hostile,
             name: hostile,
             email: hostile,
-            role: hostile,
             shortcodes: &shortcodes,
             unknown_shortcodes: &shortcodes,
             last_code_at: Some(hostile),
-            manageable: true,
         };
         let fields = DepositorFields { name: hostile, email: hostile, shortcodes: hostile };
         let impact = RemovalImpact {
@@ -595,7 +641,7 @@ mod tests {
             submission_shortcodes: &shortcodes,
         };
         for out in [
-            list(&[row], true).into_string(),
+            list(&[row], &[], true).into_string(),
             create(&fields, Some(hostile)).into_string(),
             edit(hostile, &fields, None, Some(&shortcodes)).into_string(),
             confirm_removal(hostile, &impact).into_string(),

@@ -94,11 +94,14 @@ pub(crate) fn storage_error(
         "Page unavailable — DaSCH Metadata Editor",
         StatusCode::INTERNAL_SERVER_ERROR,
         Some(user),
-        deposit_shell::pages::problem::unavailable(&format!(
-            "The editor could not reach its database, so this {} is not showing what it should. Try again; if it \
+        deposit_shell::pages::problem::unavailable(
+            &format!(
+                "The editor could not reach its database, so this {} is not showing what it should. Try again; if it \
              keeps happening, the service needs attention.",
-            surface.noun
-        )),
+                surface.noun
+            ),
+            user.viewer().menu.home(),
+        ),
     )
 }
 
@@ -206,7 +209,7 @@ mod tests {
         use chrono::Utc;
         use editor_core::records::{Submission, SubmissionState};
         use editor_core::repository::{DraftRepository, EntityProposalRepository, SubmissionRepository};
-        use editor_ports::Role;
+        use editor_ports::Group;
         use tower::ServiceExt;
         use uuid::Uuid;
 
@@ -231,7 +234,7 @@ mod tests {
 
         let (state, _) = test_state("plain-post-every-route").await;
         let app = test_app(&state);
-        let depositor = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let depositor = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let depositor_session = a_session(&state, depositor.id).await;
         let mut propose = post("/projects/0801d/sections/overview", "intent=propose-person");
         propose
@@ -266,7 +269,7 @@ mod tests {
         .await
         .expect("the submission should store");
         // RDU passes both `Authenticated` and `Rdu`, so every write reaches `Enhanced`.
-        let rdu = a_user(&state, "rdu@example.test", "A Reviewer", Role::Rdu, &[]).await;
+        let rdu = a_user(&state, "rdu@example.test", "A Reviewer", Group::Rdu, &[]).await;
         let session = a_session(&state, rdu.id).await;
 
         let snapshot = || async {

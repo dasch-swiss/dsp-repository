@@ -6,31 +6,98 @@ use std::str::FromStr;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-/// The two roles the editor recognises.
-///
-/// `rdu` members come from configuration and always exist without
-/// provisioning; depositors are rows created by RDU.
+/// A group an account can be a member of. An account holds any combination.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Role {
+pub enum Group {
     Depositor,
+    Staff,
     Rdu,
 }
 
-impl Role {
+impl Group {
+    pub const ALL: [Self; 3] = [Self::Depositor, Self::Staff, Self::Rdu];
+
     /// The stored form. Pinned by a `CHECK` constraint in the schema, so this
     /// and the migration have to agree.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Depositor => "depositor",
+            Self::Staff => "staff",
             Self::Rdu => "rdu",
+        }
+    }
+
+    const fn bit(self) -> u8 {
+        match self {
+            Self::Depositor => 1,
+            Self::Staff => 2,
+            Self::Rdu => 4,
         }
     }
 }
 
-impl fmt::Display for Role {
+impl fmt::Display for Group {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+
+/// The groups an account belongs to.
+///
+/// [`Self::has`] is the only membership question, and it carries the one rule
+/// between groups: RDU is a team of DaSCH members, so an account in `rdu` is
+/// in `staff` whether or not `staff` is stored for it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct Groups(u8);
+
+impl Groups {
+    #[must_use]
+    pub fn has(self, group: Group) -> bool {
+        match group {
+            Group::Staff => self.holds(Group::Staff) || self.holds(Group::Rdu),
+            Group::Depositor | Group::Rdu => self.holds(group),
+        }
+    }
+
+    /// Whether the account holds any right: it is in `rdu` or `depositor`. An account that is
+    /// only Staff holds none. The one place that says which groups grant rights.
+    #[must_use]
+    pub fn holds_rights(self) -> bool {
+        self.has(Group::Rdu) || self.has(Group::Depositor)
+    }
+
+    /// The set with `group` added. Adding `rdu` drops a held `staff`, so equal answers from
+    /// [`Self::has`] are equal sets and [`Self::stored`] never writes the implied group.
+    #[must_use]
+    pub fn with(self, group: Group) -> Self {
+        let bits = self.0 | group.bit();
+        if bits & Group::Rdu.bit() == 0 {
+            Self(bits)
+        } else {
+            Self(bits & !Group::Staff.bit())
+        }
+    }
+
+    /// The groups stored for the account, without the ones [`Self::has`] implies.
+    pub fn stored(self) -> impl Iterator<Item = Group> {
+        Group::ALL.into_iter().filter(move |group| self.holds(*group))
+    }
+
+    const fn holds(self, group: Group) -> bool {
+        self.0 & group.bit() != 0
+    }
+}
+
+impl From<Group> for Groups {
+    fn from(group: Group) -> Self {
+        Self::default().with(group)
+    }
+}
+
+impl FromIterator<Group> for Groups {
+    fn from_iter<I: IntoIterator<Item = Group>>(groups: I) -> Self {
+        groups.into_iter().fold(Self::default(), Self::with)
     }
 }
 
@@ -43,14 +110,15 @@ pub struct UnknownVariant {
     pub value: String,
 }
 
-impl FromStr for Role {
+impl FromStr for Group {
     type Err = UnknownVariant;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "depositor" => Ok(Self::Depositor),
+            "staff" => Ok(Self::Staff),
             "rdu" => Ok(Self::Rdu),
-            other => Err(UnknownVariant { kind: "role", value: other.to_string() }),
+            other => Err(UnknownVariant { kind: "group", value: other.to_string() }),
         }
     }
 }
@@ -65,9 +133,9 @@ pub struct User {
     pub id: Uuid,
     pub email: String,
     pub name: String,
-    pub role: Role,
-    /// Project shortcodes this user may reach. Empty for an RDU member, whose
-    /// access is role-based rather than per-project.
+    pub groups: Groups,
+    /// Project shortcodes this user may reach as a depositor. Empty for an RDU
+    /// member, who reaches every project.
     pub shortcodes: Vec<String>,
     /// Consecutive failed authentications **for the account**, not for a code.
     /// NIST SP 800-63B-4: "Generating a new authentication secret SHALL NOT
@@ -85,12 +153,6 @@ pub struct User {
 }
 
 impl User {
-    /// Whether this account administers the service.
-    #[must_use]
-    pub fn is_rdu(&self) -> bool {
-        self.role == Role::Rdu
-    }
-
     /// The lookup and uniqueness key: `email` lowercased.
     ///
     /// `to_lowercase` rather than `to_ascii_lowercase`, so a non-ASCII address
@@ -155,41 +217,66 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_role_round_trips_through_its_stored_form() {
-        for role in [Role::Depositor, Role::Rdu] {
-            assert_eq!(role.as_str().parse::<Role>().unwrap(), role);
+    fn test_group_round_trips_through_its_stored_form() {
+        for group in Group::ALL {
+            assert_eq!(group.as_str().parse::<Group>().unwrap(), group);
         }
     }
 
     #[test]
     fn test_unknown_stored_variant_is_an_error_not_a_default() {
-        // A row the code does not understand must surface, not silently become
-        // `Depositor` — that would hand an unknown role a depositor's access.
-        assert!("admin".parse::<Role>().is_err());
+        assert!("admin".parse::<Group>().is_err());
+    }
+
+    #[test]
+    fn test_groups_has_rdu_always_counts_as_staff() {
+        for held in [
+            vec![Group::Rdu],
+            vec![Group::Rdu, Group::Depositor],
+            vec![Group::Rdu, Group::Staff],
+        ] {
+            let groups: Groups = held.iter().copied().collect();
+            assert!(groups.has(Group::Staff), "{held:?}");
+            assert!(groups.holds_rights(), "{held:?}");
+        }
+    }
+
+    #[test]
+    fn test_groups_has_answers_only_what_is_held_or_implied() {
+        let cases = [
+            (vec![], [false, false, false]),
+            (vec![Group::Depositor], [true, false, false]),
+            (vec![Group::Staff], [false, true, false]),
+            (vec![Group::Depositor, Group::Staff], [true, true, false]),
+            (vec![Group::Rdu], [false, true, true]),
+        ];
+        for (held, expected) in cases {
+            let groups: Groups = held.iter().copied().collect();
+            assert_eq!(Group::ALL.map(|group| groups.has(group)), expected, "{held:?}");
+        }
+    }
+
+    #[test]
+    fn test_groups_holds_rights_only_in_rdu_or_depositor() {
+        assert!(!Groups::from(Group::Staff).holds_rights());
+        assert!(!Groups::default().holds_rights());
+        assert!(Groups::from(Group::Depositor).with(Group::Staff).holds_rights());
+        assert!(Groups::from(Group::Rdu).holds_rights());
+    }
+
+    #[test]
+    fn test_groups_stored_leaves_out_the_implied_staff() {
+        for order in [[Group::Staff, Group::Rdu], [Group::Rdu, Group::Staff]] {
+            let groups: Groups = order.into_iter().collect();
+            assert_eq!(groups.stored().collect::<Vec<_>>(), [Group::Rdu]);
+            assert_eq!(groups, Groups::from(Group::Rdu), "equal answers from has are equal sets");
+        }
+        let groups: Groups = [Group::Depositor, Group::Staff, Group::Rdu].into_iter().collect();
+        assert_eq!(groups.stored().collect::<Vec<_>>(), [Group::Depositor, Group::Rdu]);
     }
 
     #[test]
     fn test_normalize_email_folds_case_and_trims() {
         assert_eq!(User::normalize_email("  A.User@Example.TEST "), "a.user@example.test");
-    }
-
-    fn user(role: Role, shortcodes: &[&str]) -> User {
-        User {
-            id: Uuid::nil(),
-            email: "a@x.test".to_string(),
-            name: "A".to_string(),
-            role,
-            shortcodes: shortcodes.iter().map(|s| (*s).to_string()).collect(),
-            failed_logins: 0,
-            failed_login_at: None,
-            last_code_at: None,
-            created_at: DateTime::<Utc>::MIN_UTC,
-        }
-    }
-
-    #[test]
-    fn test_only_an_rdu_account_administers_the_service() {
-        assert!(user(Role::Rdu, &[]).is_rdu());
-        assert!(!user(Role::Depositor, &[]).is_rdu());
     }
 }

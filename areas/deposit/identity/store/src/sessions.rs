@@ -84,7 +84,7 @@ impl SessionRepository for Database {
 #[cfg(test)]
 mod tests {
     use chrono::TimeZone;
-    use identity_core::records::{Role, User};
+    use identity_core::records::{Group, User};
     use identity_core::repository::UserRepository;
     use uuid::Uuid;
 
@@ -100,7 +100,7 @@ mod tests {
             id: Uuid::new_v4(),
             email: "a@x.test".to_string(),
             name: "A".to_string(),
-            role: Role::Depositor,
+            groups: Group::Depositor.into(),
             shortcodes: vec![],
             failed_logins: 0,
             failed_login_at: None,

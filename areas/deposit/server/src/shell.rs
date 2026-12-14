@@ -13,7 +13,7 @@ pub(crate) async fn not_found(
         traceparent.as_deref(),
         &css_href,
         None,
-        deposit_shell::pages::not_found::not_found(),
+        deposit_shell::pages::not_found::not_found(deposit_shell::view::Home::START),
     );
     (axum::http::StatusCode::NOT_FOUND, axum::response::Html(body.into_string())).into_response()
 }
@@ -32,5 +32,6 @@ mod tests {
         assert!(body.starts_with("<!DOCTYPE html>"), "{body}");
         assert!(body.contains("DaSCH Metadata Editor"), "{body}");
         assert!(body.contains("Page not found"), "{body}");
+        assert!(body.contains(r#"<a href="/" class="text-primary-600"#), "{body}");
     }
 }

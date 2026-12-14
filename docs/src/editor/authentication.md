@@ -27,6 +27,8 @@ POST /login/code   code → session
 POST /logout       session deleted, cookie cleared
 ```
 
+An account whose only group is `staff` cannot use the code: `POST /login` for its address does the lookup and sends nothing, exactly as for an address with no account, so the response and its timing match that case and anti-enumeration holds; a code entered for such an account is refused before it spends a strike. Both record `auth.outcome = "staff_account"`. An account in `staff` and another group keeps the code.
+
 There is no resend endpoint. Asking again is another `POST /login`, governed by the same cooldown, which keeps the number of endpoints that send mail at one.
 
 ### What each control defends
@@ -137,11 +139,19 @@ Codes are stored unhashed, deliberately: a code lives ten minutes, and anyone ab
 
 ## Authorization
 
-Authentication says who is asking. Authorization says what they may reach, and it is two roles and one predicate.
+Authentication says who is asking. Authorization says what they may reach: an account belongs to any combination of three groups (`identity_core::records::Groups`, stored in `user_groups`), each group grants its own rights, and one predicate scopes projects.
+
+| Group | Who joins it | Signs in with | Grants |
+|---|---|---|---|
+| `rdu` | The addresses in `EDITOR_RDU_EMAILS`, at startup | The code | Every project, the review queue, approved records, the account list |
+| `depositor` | Accounts RDU creates at `/depositors` | The code | Their assigned projects |
+| `staff` | Every RDU member, by rule | The code only with another group | Nothing on its own: `/` and `/logout` |
+
+`rdu` counts as `staff`, always: `Groups::has(Group::Staff)` is true for an RDU member, and no `staff` row is stored for it (`test_groups_has_rdu_always_counts_as_staff`). Rights are asked per group, never as one role: a check asks "has `rdu`?" or "has `depositor`?", and nothing treats "not RDU" as "depositor". RDU's rights include a depositor's, so an account in both is RDU; an account in `depositor` and `staff` is a depositor; an account in neither `rdu` nor `depositor` gets what Staff gets.
 
 ### Two extractors, and why not a middleware
 
-`Authenticated` yields the signed-in account or refuses (for RDU it also reads the review-queue count once per request, for the header; a handler that ends a review round re-reads it with `Account::refresh_menu` before rendering, and a Datastar write leaves the header as rendered until the next navigation); `Rdu` composes it and additionally requires the `rdu` role. Both are Axum extractors, so a handler that names one **cannot** run without the check — the argument is what performs it — and a handler that names neither is public, visibly, in its signature.
+`Authenticated` yields the signed-in account of an account in `rdu` or `depositor`, answers any other session with the 403 page, or refuses (for RDU it also reads the review-queue count once per request, for the header; a handler that ends a review round re-reads it with `Account::refresh_menu` before rendering, and a Datastar write leaves the header as rendered until the next navigation); `Rdu` composes it and additionally requires `rdu`. Both are Axum extractors, so a handler that names one **cannot** run without the check — the argument is what performs it — and a handler that names neither is public, visibly, in its signature. Refusing Staff in `Authenticated` rather than per handler keeps a new route closed to Staff by default. The one extractor that yields any session is the editor's `AnyAccount`, which only `/` takes, as `Option<AnyAccount>`: signed out, it redirects to `/login`; an account in `rdu` or `depositor`, to `/projects`; any other gets the staff page, which says the editor has nothing for it yet and offers sign-out. Two tests, one per capability's route table, fail for a route that states no Staff expectation (`test_every_identity_route_refuses_a_staff_session_with_the_403_page`, `test_every_editor_route_refuses_a_staff_session_with_the_403_page`).
 
 There are two pairs, one per capability, over one copy of the session rules. Identity's (`identity-web/src/handlers/guard.rs`), for the depositor pages, calls `session::current` and yields the account. The editor's (`editor-web/src/handlers/auth.rs`) asks `editor-ports`' `Authenticator`, which `identity-store`'s `LiveAuthenticator` answers by calling the same `session::current`, and yields the `Actor` with its account id parsed into the `Uuid` the editor's records hold. An id that does not parse is treated as no session.
 
@@ -153,14 +163,14 @@ A middleware layered over a group of routes was the alternative and was rejected
 |---|---|---|
 | No session, `GET` | 303 to `/login?next=<path>` | A 401 without `WWW-Authenticate` is not conformant, and a browser shows nothing useful for one. |
 | No session, `POST` | 303 to `/login`, no destination | A write's destination is a side effect, not a page. |
-| Session, wrong role or wrong project | 403 rendered as a page | Signing in again will not help — it is the same account — so a login screen would read as a bug. |
+| Session without the group or the project, or a Staff-only session anywhere but `/` | 403 rendered as a page | Signing in again will not help — it is the same account — so a login screen would read as a bug. |
 | A path that could never name a project | 404 | A 403 would assert the project exists and is merely closed to this account. |
 
-The requirement asks for a status and nothing else. It is rendered inside the page shell because a bare 403 is a dead end in a browser: the reader is signed in, has done nothing wrong, and has no control to press. The page links back to `/projects`, which every signed-in account can reach.
+The requirement asks for a status and nothing else. It is rendered inside the page shell because a bare 403 is a dead end in a browser: the reader is signed in, has done nothing wrong, and has no control to press. The page links back to the viewer's home (`Menu::home`): `/projects` for RDU and depositors, `/` for an account that is only Staff, which `/projects` would refuse again. A page rendered with no viewer, such as the 404 for an unknown path, links `/` too, which sends each account where it belongs. Staff's 403 text (`deposit_shell::NOT_FOR_STAFF`) names no page and no project.
 
 ### Per-project scope
 
-`Actor::may_reach` is the whole rule. RDU is unconditional, because RDU access is role-based rather than per-project — which is also why an RDU account's assigned-project set is empty. A depositor is confined to their assigned projects.
+`Actor::may_reach` is the whole rule. `rdu` reaches every project, which is also why an RDU account's assigned-project set is empty. `depositor` is confined to its assigned projects. An account in neither reaches none, even a shortcode it might hold.
 
 The comparison **ignores ASCII case**. The published set mixes `080C` with `0801a`, so which half of a shortcode is capitalised is not something an RDU member typing an assigned project can be expected to get right, and getting it wrong would deny a depositor their own project with no visible cause. It would be too generous if two projects differed only in case; none do.
 
@@ -181,9 +191,9 @@ The value is re-validated at each step it crosses rather than trusted from the l
 
 ### Accounts
 
-RDU membership comes from `EDITOR_RDU_EMAILS` and is reconciled at every start. Depositors are rows RDU creates, edits and removes at `/depositors`.
+`rdu` membership comes from `EDITOR_RDU_EMAILS` and is reconciled at every start; a listed address that holds an account is added to `rdu` and keeps its other groups, and an RDU account the configuration no longer lists stays RDU. Depositors are accounts RDU creates, edits and removes at `/depositors`.
 
-RDU accounts appear in that list but carry no controls. Configuration is the source of truth for them, so an edit made in the product would be undone by the next restart, and a removal would either be undone the same way or leave the product and the configuration disagreeing with nothing to say so. Startup's warning about an `rdu` account the configuration no longer lists stays the channel for that case.
+The list at `/depositors` has two tables. The first holds the accounts in `depositor` that are not RDU, with their controls. The second, Staff, holds every account that counts as Staff, RDU members included and marked as RDU, without controls; adding a Staff account to `depositor` is not offered. An account in `depositor` and `staff` is in both. RDU accounts carry no controls because configuration is the source of truth for them, so an edit made in the product would be undone by the next restart, and a removal would either be undone the same way or leave the product and the configuration disagreeing with nothing to say so. Startup's warning about an `rdu` account the configuration no longer lists stays the channel for that case.
 
 Removal is exactly what was asked for — the row and every session belonging to it, through `ON DELETE CASCADE` — but it goes through a confirmation, because two of its consequences are irreversible and neither is visible from the list:
 
@@ -194,7 +204,7 @@ Removing a **shortcode** from an account is not in that category. A draft is key
 
 An assigned shortcode that names no published or created project is **warned about, not refused**: the list and the edit page name it, recomputed from the stored shortcodes on every render, and the account saves, since the project may be created later.
 
-**Update is not a requirement.** Create and remove are the whole of what was asked for. It exists because without it, correcting a misspelled name means deleting the account — destroying its sessions, its assigned projects and the authorship of everything it touched — to fix a typo. The updated record is rebuilt from the stored one, so the role, the failure counter and its instant, the last-code stamp and the creation time survive an edit by construction.
+**Update is not a requirement.** Create and remove are the whole of what was asked for. It exists because without it, correcting a misspelled name means deleting the account — destroying its sessions, its assigned projects and the authorship of everything it touched — to fix a typo. The updated record is rebuilt from the stored one, so the groups, the failure counter and its instant, the last-code stamp and the creation time survive an edit by construction.
 
 ### Addresses on screen, and keeping them out of logs
 

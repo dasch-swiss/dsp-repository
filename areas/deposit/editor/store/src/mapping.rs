@@ -3,7 +3,7 @@
 //! Ids and enums are stored as TEXT (see the migration for why), so reading them
 //! back is a parse that can fail. These helpers turn that failure into a
 //! `rusqlite` error naming the column, rather than a panic or a silent default —
-//! a stored `role` the code does not recognise must not become `Depositor`.
+//! a stored value the code does not recognise must not become a default.
 
 use std::str::FromStr;
 

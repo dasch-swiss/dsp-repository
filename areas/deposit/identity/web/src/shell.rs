@@ -49,18 +49,18 @@ pub(crate) fn forbidden(
         "No access — DaSCH Metadata Editor",
         axum::http::StatusCode::FORBIDDEN,
         Some(viewer),
-        deposit_shell::pages::forbidden::forbidden(message),
+        deposit_shell::pages::forbidden::forbidden(message, viewer.home()),
     )
 }
 
 /// A 404 for an account id that names nothing. Renders signed out, as the root's fallback does.
-pub(crate) fn not_found(state: &IdentityState) -> axum::response::Response {
+pub(crate) fn not_found(state: &IdentityState, viewer: &crate::handlers::guard::SignedIn) -> axum::response::Response {
     render(
         state,
         "Page not found — DaSCH Metadata Editor",
         axum::http::StatusCode::NOT_FOUND,
         None,
-        deposit_shell::pages::not_found::not_found(),
+        deposit_shell::pages::not_found::not_found(viewer.home()),
     )
 }
 

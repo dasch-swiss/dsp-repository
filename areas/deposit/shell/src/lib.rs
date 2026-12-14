@@ -3,13 +3,13 @@
 //! turns it into a response.
 //!
 //! The routes it links are string literals, a coupling to the capabilities' route tables that
-//! no compiler checks: the 403 page links `/projects`, the area's home route; the header links
-//! `/`, posts to `/logout` and its menu links `/projects`, `/review`, `/approved` and
-//! `/depositors`; [`sign_in::login_url`] builds `/login`, and [`sign_in::safe_next`] refuses
-//! `/login` and `/login/…` as destinations. The document loads `/logo.svg`,
-//! `/vendor/datastar.js` and `/telemetry.js`, which the server serves. Only the menu hrefs are
-//! checked, by `cross_capability::header_menu` in `deposit-server`; no compiler or test checks
-//! the rest.
+//! no compiler checks: the status pages link `/projects`, the area's home route, or `/` for Staff
+//! and with no viewer ([`view::Home`]); the header links `/`, posts to `/logout` and its menu
+//! links `/projects`, `/review`, `/approved` and `/depositors`; [`sign_in::login_url`] builds
+//! `/login`, and [`sign_in::safe_next`] refuses `/login` and `/login/…` as destinations. The
+//! document loads `/logo.svg`, `/vendor/datastar.js` and `/telemetry.js`, which the server serves.
+//! Only the menu hrefs are checked, by `cross_capability::header_menu` in `deposit-server`; no
+//! compiler or test checks the rest.
 
 mod components;
 pub mod pages;
@@ -24,3 +24,5 @@ pub use components::{form_card, impact_card};
 /// where the reader supplied the shortcode themselves, there is nothing here the
 /// reader already knows.
 pub const RDU_ONLY: &str = "This page is available to RDU members only.";
+
+pub const NOT_FOR_STAFF: &str = "There is nothing here for a DaSCH member account yet.";

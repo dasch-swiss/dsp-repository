@@ -308,7 +308,7 @@ mod depositors {
         assert_eq!(created.shortcodes, vec!["0801".to_string(), "080C".to_string()]);
         // The role is never taken from the form: RDU membership is
         // configuration's to decide.
-        assert_eq!(created.role, "depositor");
+        assert_eq!(created.groups, ["depositor"]);
         let access = access_of(&state, &created.id).await;
         assert!(access.may_reach("0801"));
         assert!(!access.may_reach("0803"));
@@ -375,7 +375,7 @@ mod depositors {
         assert_eq!(updated.name, "A. Depositor");
         assert_eq!(updated.email, "renamed@example.test");
         assert_eq!(updated.shortcodes, vec!["0812".to_string()]);
-        assert_eq!(updated.role, "depositor");
+        assert_eq!(updated.groups, ["depositor"]);
         assert_eq!(updated.failed_logins, 1, "the failure counter is not the form's to reset");
         assert!(updated.last_code_at.is_some(), "nor is the last-code stamp");
         assert_eq!(updated.created_at, created_at);

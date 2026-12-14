@@ -21,6 +21,7 @@ use editor_core::repository::{
     ApprovedRecordRepository, CreatedProjectRepository, DraftRepository, Removal, RepositoryError, SubmissionRepository,
 };
 use editor_core::status::{depositor_state, Comparison, ProjectState};
+use editor_ports::Group;
 use shared_metadata::is_valid_shortcode;
 
 use crate::handlers::auth::{Authenticated, Rdu};
@@ -54,14 +55,14 @@ pub(crate) async fn list(
     // would tell an administrator they have no projects.
     // A line filled at load is not reliably announced; the title is.
     let mut title = "Projects — DaSCH Metadata Editor".to_string();
-    let content = if user.actor.is_rdu() {
+    let content = if user.actor.groups.has(Group::Rdu) {
         let rows: Vec<_> = state.published.summaries().collect();
         let created = match created_rows(&state).await {
             Ok(created) => created,
             Err(error) => return storage_error(&state, &user, SURFACE, "read the created projects", &error),
         };
-        // Only for a shortcode no registration and no published project holds, so the line never
-        // contradicts the list below it.
+        // Only for a shortcode no registration and no published project holds, so the line
+        // never contradicts the list below it.
         let removed = match params.removed.as_deref().filter(|code| is_valid_shortcode(code)) {
             Some(code) if state.published.get(code).is_none() => {
                 match CreatedProjectRepository::find(&*state.editor, &normalize_shortcode(code)).await {
@@ -76,7 +77,7 @@ pub(crate) async fn list(
             title = format!("Project {shortcode} removed — {title}");
         }
         crate::pages::projects::rdu_overview(&rows, &created, removed)
-    } else {
+    } else if user.actor.groups.has(Group::Depositor) {
         // A row per assigned shortcode the published set or a created project carries; the
         // rest are named, since an assignment naming no project is a mistake only RDU can fix.
         let registered = match CreatedProjectRepository::list(&*state.editor).await {
@@ -115,6 +116,8 @@ pub(crate) async fn list(
             }
         }
         crate::pages::projects::assigned(&rows, &unknown)
+    } else {
+        return crate::shell::forbidden(&state, &user, deposit_shell::NOT_FOR_STAFF);
     };
     crate::shell::render(&state, &title, axum::http::StatusCode::OK, Some(&user), content)
 }
@@ -137,7 +140,7 @@ pub(crate) async fn detail(
     // rather than a 403. A 403 for `/projects/../etc/passwd` would assert that
     // such a project exists and is merely closed to this account.
     if !is_valid_shortcode(&shortcode) {
-        return crate::shell::not_found(State(state)).await;
+        return crate::shell::not_found(&state, &user);
     }
     // The authorization check runs before anything is read: 404 for a shortcode
     // that is not published and 403 for one that is would make the pair an oracle
@@ -158,11 +161,7 @@ pub(crate) async fn detail(
         );
         return crate::shell::forbidden(&state, &user, NOT_ASSIGNED);
     }
-    let audience = if user.actor.is_rdu() {
-        editor_core::form::registry::Audience::RduOnly
-    } else {
-        editor_core::form::registry::Audience::Everyone
-    };
+    let audience = crate::handlers::sections::audience_of(&user);
     let section = editor_core::form::registry::first_section(audience);
     axum::response::Redirect::to(&format!("/projects/{shortcode}/sections/{}", section.id)).into_response()
 }
@@ -428,7 +427,7 @@ pub(crate) async fn remove(
             confirm_removal(&state, &user, &shortcode, &project.name, Some(REMOVAL_REFUSED))
         }
         // Removed by someone else since `registration` read it.
-        Ok(Removal::NotFound) => crate::shell::not_found(State(state)).await,
+        Ok(Removal::NotFound) => crate::shell::not_found(&state, &user),
         Err(error) => storage_error(&state, &user, SURFACE, "remove a created project", &error),
     }
 }
@@ -445,11 +444,11 @@ async fn registration(
     shortcode: &str,
 ) -> Result<CreatedProject, Response> {
     if !is_valid_shortcode(shortcode) {
-        return Err(crate::shell::not_found(State(state.clone())).await);
+        return Err(crate::shell::not_found(state, user));
     }
     match CreatedProjectRepository::find(&*state.editor, &normalize_shortcode(shortcode)).await {
         Ok(Some(project)) => Ok(project),
-        Ok(None) => Err(crate::shell::not_found(State(state.clone())).await),
+        Ok(None) => Err(crate::shell::not_found(state, user)),
         Err(error) => Err(storage_error(state, user, SURFACE, "read a created project", &error)),
     }
 }
@@ -524,7 +523,7 @@ mod tests {
     use editor_core::draft::ProjectDraft;
     use editor_core::records::{normalize_shortcode, DraftRecord};
     use editor_core::repository::{CreatedProjectRepository, DraftRepository};
-    use editor_ports::Role;
+    use editor_ports::Group;
     use tower::ServiceExt;
 
     use crate::fixtures::{
@@ -541,7 +540,7 @@ mod tests {
     #[tokio::test]
     async fn test_a_depositor_opening_a_project_lands_on_its_first_form_section() {
         let (state, _) = test_state("project-allowed").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801", "080C"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801", "080C"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -554,8 +553,8 @@ mod tests {
     async fn test_the_redirect_target_does_not_depend_on_the_role() {
         // Both audiences see `overview` first.
         let (state, _) = test_state("project-first-section").await;
-        let depositor = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801"]).await;
-        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let depositor = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801"]).await;
+        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let app = test_app(&state);
 
         for user in [depositor, rdu] {
@@ -575,7 +574,7 @@ mod tests {
         // A bare 403 is a dead end in a browser: the reader is signed in and has
         // nothing to press.
         let (state, _) = test_state("project-forbidden").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -593,7 +592,7 @@ mod tests {
         // assigned shortcode cannot be expected to get the case right, and getting it
         // wrong would deny a depositor their own project with no visible cause.
         let (state, _) = test_state("project-case").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["080c"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["080c"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -616,7 +615,7 @@ mod tests {
         // RDU access is role-based, not per-project, which is why an
         // RDU account's assigned-project set is empty.
         let (state, _) = test_state("project-rdu").await;
-        let user = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let user = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -635,7 +634,7 @@ mod tests {
         // A 403 here would assert that such a project exists and is merely closed
         // to this account, which is a claim about a path the reader invented.
         let (state, _) = test_state("project-shape").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -649,7 +648,7 @@ mod tests {
     async fn test_the_list_shows_a_depositor_their_assigned_projects_and_nothing_else() {
         // `0801d` and `080C` are real published shortcodes, so both are rows.
         let (state, _) = test_state("list-depositor").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d", "080C"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d", "080C"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -664,7 +663,7 @@ mod tests {
         // The reason the published set is read at all: a depositor recognises
         // their project by name, not by a four-character code.
         let (state, _) = test_state("list-names").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -681,7 +680,7 @@ mod tests {
     #[tokio::test]
     async fn test_an_assigned_shortcode_naming_no_project_is_named_and_not_a_blank_row() {
         let (state, _) = test_state("list-unpublished").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["9999"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["9999"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -694,9 +693,9 @@ mod tests {
     #[tokio::test]
     async fn a_depositor_sees_their_assigned_created_project_with_its_state() {
         let (state, _) = test_state("list-created").await;
-        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let rdu_session = a_session(&state, rdu.id).await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["08ab", "0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["08ab", "0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         post_as(&app, "/projects/new", "shortcode=08AB&name=Basler+Fotoarchiv", &rdu_session).await;
@@ -716,7 +715,7 @@ mod tests {
     #[tokio::test]
     async fn test_the_rdu_overview_lists_the_whole_published_set() {
         let (state, _) = test_state("list-rdu-set").await;
-        let user = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let user = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -735,7 +734,7 @@ mod tests {
         // An RDU account's assigned-project set is empty by design, so rendering it
         // through the depositor's list would read as "you have none".
         let (state, _) = test_state("list-rdu").await;
-        let user = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let user = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -762,7 +761,7 @@ mod tests {
     #[tokio::test]
     async fn test_a_refusal_is_logged_without_anything_personal_in_it() {
         let (state, _) = test_state("project-log").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -790,7 +789,7 @@ mod tests {
         // draft, so the project reports Online while its depositor has unsaved
         // work.
         let (state, _) = test_state("project-state-case").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["080C"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["080C"]).await;
         let session = a_session(&state, user.id).await;
         DraftRepository::upsert(
             &*state.editor,
@@ -818,7 +817,7 @@ mod tests {
     async fn a_published_project_with_nothing_pending_reads_online() {
         // The only place a depositor sees the result of the startup discard.
         let (state, _) = test_state("project-state-online").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -833,7 +832,7 @@ mod tests {
         // A page nothing links to does not explain anything, so the link is part
         // of it.
         let (state, _) = test_state("project-state-explained").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -894,7 +893,7 @@ mod tests {
     #[tokio::test]
     async fn a_depositor_cannot_reach_project_creation_and_nothing_is_written() {
         let (state, _) = test_state("create-depositor").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["1111"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["1111"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -911,7 +910,7 @@ mod tests {
     #[tokio::test]
     async fn rdu_creates_a_project_and_lands_on_its_seeded_overview() {
         let (state, _) = test_state("create-rdu").await;
-        let user = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let user = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -937,7 +936,7 @@ mod tests {
     #[tokio::test]
     async fn a_shortcode_that_is_taken_or_malformed_is_refused_with_a_field_error() {
         let (state, _) = test_state("create-refused").await;
-        let user = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let user = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -1027,9 +1026,9 @@ mod tests {
     #[tokio::test]
     async fn rdu_lists_a_created_project_under_new_projects_and_removes_it_with_its_draft() {
         let (state, _) = test_state("created-remove").await;
-        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let session = a_session(&state, rdu.id).await;
-        let depositor = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["08AB"]).await;
+        let depositor = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["08AB"]).await;
         let depositor_session = a_session(&state, depositor.id).await;
         let app = test_app(&state);
         post_as(&app, "/projects/new", "shortcode=08AB&name=Basler+Fotoarchiv", &session).await;
@@ -1077,7 +1076,7 @@ mod tests {
     #[tokio::test]
     async fn a_created_project_with_a_submission_is_not_removable() {
         let (state, _) = test_state("created-not-removable").await;
-        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let session = a_session(&state, rdu.id).await;
         let app = test_app(&state);
         post_as(&app, "/projects/new", "shortcode=1111&name=Pending", &session).await;
@@ -1113,7 +1112,7 @@ mod tests {
     #[tokio::test]
     async fn removing_a_published_project_is_a_404() {
         let (state, _) = test_state("created-remove-published").await;
-        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let session = a_session(&state, rdu.id).await;
         let app = test_app(&state);
         let response = post_as(&app, "/projects/0101/remove", "", &session).await;

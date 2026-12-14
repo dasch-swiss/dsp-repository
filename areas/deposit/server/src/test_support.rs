@@ -123,9 +123,10 @@ pub(crate) fn editor_router(state: &TestState) -> axum::Router {
     editor_web::Editor::for_test(state.editor.clone(), state.authenticator.clone(), state.directory.clone()).router()
 }
 
-/// Insert an account and return its id. `role` is `"depositor"` or `"rdu"`.
-pub(crate) async fn a_user(state: &TestState, email: &str, name: &str, role: &str, shortcodes: &[&str]) -> String {
-    identity_store::test_support::seed_user(&state.identity.store, email, name, role, shortcodes).await
+/// Insert an account in one group and return its id. `group` is `"depositor"`, `"staff"` or
+/// `"rdu"`.
+pub(crate) async fn a_user(state: &TestState, email: &str, name: &str, group: &str, shortcodes: &[&str]) -> String {
+    identity_store::test_support::seed_user(&state.identity.store, email, name, group, shortcodes).await
 }
 
 /// A live session for `user_id`, as the session cookie's value.

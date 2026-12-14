@@ -186,9 +186,7 @@ mod tests {
     #[tokio::test]
     async fn root_is_served_so_the_shell_header_is_not_a_dead_end() {
         // Every page's header links to `/`, so without this route the 404 page's
-        // own header is another 404. A redirect rather than a page, so the
-        // project list is the single place that decides what a signed-out
-        // visitor gets.
+        // own header is another 404.
         let app = app(test_state("router").await.0);
         let response = app
             .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
@@ -200,8 +198,55 @@ mod tests {
                 .headers()
                 .get(axum::http::header::LOCATION)
                 .and_then(|v| v.to_str().ok()),
-            Some("/projects")
+            Some("/login")
         );
+    }
+
+    #[tokio::test]
+    async fn test_root_answers_each_role_through_the_live_session() {
+        use identity_web::test_support::SESSION;
+
+        use crate::test_support::{a_session, a_user, body_string, get, location, with_cookie};
+
+        let (state, _) = test_state("router-root-roles").await;
+        let app = app(state.clone());
+        for (role, expected) in [
+            ("rdu", Some("/projects")),
+            ("depositor", Some("/projects")),
+            ("staff", None),
+        ] {
+            let id = a_user(&state, &format!("{role}@dasch.swiss"), "A Reader", role, &["0801"]).await;
+            let session = a_session(&state, &id).await;
+            let response = app.clone().oneshot(with_cookie(get("/"), SESSION, &session)).await.unwrap();
+            match expected {
+                Some(target) => {
+                    assert_eq!(response.status(), StatusCode::SEE_OTHER, "{role}");
+                    assert_eq!(location(&response).as_deref(), Some(target), "{role}");
+                }
+                None => {
+                    assert_eq!(response.status(), StatusCode::OK, "{role}");
+                    let body = body_string(response).await;
+                    assert!(body.contains("Ask RDU if you need access to a project."), "{body}");
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_staff_live_session_is_refused_by_both_capabilities() {
+        use identity_web::test_support::SESSION;
+
+        use crate::test_support::{a_session, a_user, body_string, get, with_cookie};
+
+        let (state, _) = test_state("router-staff").await;
+        let app = app(state.clone());
+        let id = a_user(&state, "member@dasch.swiss", "A Member", "staff", &["0801"]).await;
+        let session = a_session(&state, &id).await;
+        for uri in ["/projects", "/projects/0801", "/review", "/depositors"] {
+            let response = app.clone().oneshot(with_cookie(get(uri), SESSION, &session)).await.unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
+            assert!(body_string(response).await.contains(deposit_shell::NOT_FOR_STAFF), "{uri}");
+        }
     }
 
     #[tokio::test]

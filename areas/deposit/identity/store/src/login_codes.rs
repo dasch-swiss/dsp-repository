@@ -232,7 +232,7 @@ impl LoginCodeRepository for Database {
 #[cfg(test)]
 mod tests {
     use chrono::TimeZone;
-    use identity_core::records::{Role, User};
+    use identity_core::records::{Group, User};
     use identity_core::repository::{RepositoryError, UserRepository};
 
     use super::super::tests::{count, test_db};
@@ -247,7 +247,7 @@ mod tests {
             id: Uuid::new_v4(),
             email: email.to_string(),
             name: "A".to_string(),
-            role: Role::Depositor,
+            groups: Group::Depositor.into(),
             shortcodes: vec![],
             failed_logins: 0,
             failed_login_at: None,

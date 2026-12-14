@@ -56,9 +56,8 @@ pub(crate) fn routes() -> Vec<Route> {
     use axum::routing::{get, post};
 
     vec![
-        // The service root: a redirect to `/projects`. The shell's header links
-        // here from every page, so without it the 404 page's own header is
-        // another 404.
+        // The service root. The shell's header links here from every page, so without it the
+        // 404 page's own header is another 404.
         ("/", get(crate::shell::root)),
         // Public and unauthenticated on purpose — `crate::handlers::approved::list` takes no
         // `Authenticated`/`Rdu` extractor, which is what "public" looks like from a handler
@@ -165,4 +164,108 @@ pub(crate) fn routes() -> Vec<Route> {
 /// without seeing `EditorState`. A path may repeat.
 pub fn route_paths() -> impl Iterator<Item = &'static str> {
     routes().into_iter().map(|(path, _)| path)
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::StatusCode;
+    use editor_ports::Group;
+    use tower::ServiceExt;
+
+    use super::*;
+    use crate::fixtures::{a_session, a_user, body_string, get, post, test_app, test_state, with_cookie, SESSION};
+
+    const OPEN_TO_STAFF: &[&str] = &[
+        "/",
+        "/logout",
+        "/login",
+        "/login/code",
+        "/login/google",
+        "/login/google/callback",
+        "/api/v1/approved-records",
+    ];
+
+    const GUARDED: &[(&str, &[&str])] = &[
+        ("/projects", &["GET"]),
+        ("/states", &["GET"]),
+        ("/projects/{shortcode}", &["GET"]),
+        ("/projects/{shortcode}/sections/{section}", &["GET", "POST"]),
+        ("/projects/{shortcode}/sections/{section}/agents", &["GET"]),
+        ("/projects/{shortcode}/sections/{section}/vocabulary", &["GET"]),
+        ("/projects/{shortcode}/sections/{section}/fields/{field}/add", &["POST"]),
+        (
+            "/projects/{shortcode}/sections/{section}/fields/{field}/{key}/remove",
+            &["POST"],
+        ),
+        ("/projects/{shortcode}/entities/{proposal}", &["GET", "POST"]),
+        ("/projects/{shortcode}/entities/{proposal}/agents", &["GET"]),
+        ("/projects/{shortcode}/entities/{proposal}/fields/{field}/add", &["POST"]),
+        (
+            "/projects/{shortcode}/entities/{proposal}/fields/{field}/{key}/remove",
+            &["POST"],
+        ),
+        ("/review", &["GET"]),
+        ("/review/{shortcode}", &["GET", "POST"]),
+        ("/approved", &["GET"]),
+        ("/approved/{id}/discard", &["GET", "POST"]),
+        ("/projects/new", &["GET", "POST"]),
+        ("/projects/{shortcode}/remove", &["GET", "POST"]),
+    ];
+
+    #[tokio::test]
+    async fn test_every_editor_route_refuses_a_staff_session_with_the_403_page() {
+        for path in route_paths() {
+            assert!(
+                OPEN_TO_STAFF.contains(&path) || GUARDED.iter().any(|(guarded, _)| *guarded == path),
+                "{path} has no Staff expectation: add it to GUARDED or OPEN_TO_STAFF"
+            );
+        }
+
+        let (state, _) = test_state("routes-staff").await;
+        let staff = a_user(&state, "member@dasch.swiss", "A Member", Group::Staff, &["0801"]).await;
+        let session = a_session(&state, staff.id).await;
+        let app = test_app(&state);
+
+        for (path, methods) in GUARDED {
+            assert!(route_paths().any(|declared| declared == *path), "{path} is no longer a route");
+            let uri = path
+                .replace("{shortcode}", "0801")
+                .replace("{section}", "overview")
+                .replace("{proposal}", "person-001")
+                .replace("{field}", "keywords")
+                .replace("{key}", "0")
+                .replace("{id}", &uuid::Uuid::new_v4().to_string());
+            for method in ["GET", "POST"] {
+                let request = match method {
+                    "GET" => get(&uri),
+                    _ => {
+                        let mut request = post(&uri, "intent=save");
+                        request.headers_mut().insert("datastar-request", "true".parse().unwrap());
+                        request
+                    }
+                };
+                let response = app
+                    .clone()
+                    .oneshot(with_cookie(request, SESSION, &session))
+                    .await
+                    .expect("the request should complete");
+                if !methods.contains(&method) {
+                    assert_eq!(
+                        response.status(),
+                        StatusCode::METHOD_NOT_ALLOWED,
+                        "{method} {uri} is not listed"
+                    );
+                    continue;
+                }
+                assert_eq!(response.status(), StatusCode::FORBIDDEN, "{method} {uri}");
+                let body = body_string(response).await;
+                assert!(body.contains(deposit_shell::NOT_FOR_STAFF), "{method} {uri}: {body}");
+                assert!(
+                    body.contains(r#"<a href="/" class="text-primary-600"#),
+                    "{method} {uri}: {body}"
+                );
+                assert!(!body.contains("/projects"), "{method} {uri}: {body}");
+            }
+        }
+    }
 }

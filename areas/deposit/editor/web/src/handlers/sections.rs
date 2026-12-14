@@ -216,7 +216,7 @@ fn unresolved_message(name: &str) -> String {
 
 /// Which fields and sections this reader sees.
 pub(crate) fn audience_of(user: &Account) -> Audience {
-    if user.actor.is_rdu() {
+    if user.actor.groups.has(editor_ports::Group::Rdu) {
         Audience::RduOnly
     } else {
         Audience::Everyone
@@ -374,7 +374,7 @@ async fn context<'a>(
     signed_out_at: DateTime<Utc>,
 ) -> Result<Context<'a>, Response> {
     if !is_valid_shortcode(shortcode) {
-        return Err(crate::shell::not_found(State(state.clone())).await);
+        return Err(crate::shell::not_found(state, user));
     }
     if !user.actor.may_reach(shortcode) {
         tracing::info!(
@@ -393,7 +393,7 @@ async fn context<'a>(
     let Some(section) = registry::section(section_id)
         .filter(|section| registry::sections_for(audience).any(|visible| visible.id == section.id))
     else {
-        return Err(crate::shell::not_found(State(state.clone())).await);
+        return Err(crate::shell::not_found(state, user));
     };
 
     let key = normalize_shortcode(shortcode);
@@ -674,7 +674,7 @@ pub(crate) async fn agent_search(
         .as_deref()
         .and_then(|unique| picker_field(&context, unique).map(|field| (unique, field)))
     else {
-        return crate::shell::not_found(State(state.clone())).await;
+        return crate::shell::not_found(&state, &user);
     };
     span.record("form.picker", tracing::field::display(unique));
 
@@ -728,7 +728,7 @@ pub(crate) async fn vocabulary_search(
         .as_deref()
         .and_then(|name| vocabulary_picker(&context, name).map(|(prefix, list)| (name, prefix, list)))
     else {
-        return crate::shell::not_found(State(state.clone())).await;
+        return crate::shell::not_found(&state, &user);
     };
     span.record("form.picker", tracing::field::display(name));
 
@@ -1206,7 +1206,7 @@ async fn row_action(
         .find(|field| field.id == field_id && field.shape.is_some_and(Shape::has_rows))
     else {
         span.record("form.outcome", "unknown_field");
-        return crate::shell::not_found(State(state.clone())).await;
+        return crate::shell::not_found(state, user);
     };
 
     if context.locked.is_some() {
@@ -1448,7 +1448,7 @@ async fn submit(
             span.record("form.outcome", "submitted");
             tracing::info!(
                 submission.id = %submission.id,
-                auth.role = %user.actor.role,
+                auth.groups = %user.actor.groups,
                 "recorded a pending submission"
             );
             phase_changed(state, user, shortcode, context.section.id, context, page::Notice::Submitted).await
@@ -1726,7 +1726,7 @@ async fn discard(
     match discarded {
         Ok(()) => {
             span.record("form.outcome", "discarded");
-            tracing::info!(auth.role = %user.actor.role, "discarded a project draft");
+            tracing::info!(auth.groups = %user.actor.groups, "discarded a project draft");
             phase_changed(state, user, shortcode, context.section.id, context, page::Notice::Discarded).await
         }
         Err(error) => {
@@ -2100,7 +2100,7 @@ mod tests {
     use editor_core::published::PublishedProjects;
     use editor_core::repository::ApprovedRecordRepository;
     use editor_core::status::ProjectState;
-    use editor_ports::Role;
+    use editor_ports::Group;
     use editor_store::test_support::{Faults, FaultyStore};
     use serde_json::{json, Value};
     use shared_metadata::project::ProjectRaw;
@@ -2147,7 +2147,7 @@ mod tests {
         // A click before the bundle loaded: the write answers Datastar's request only, so the
         // plain post is sent back to the page's `GET` with nothing applied.
         let (state, _) = test_state("section-plain-post").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -2176,7 +2176,7 @@ mod tests {
     #[tokio::test]
     async fn a_depositor_opens_the_form_for_a_project_assigned_to_them() {
         let (state, _) = test_state("section-open").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -2196,8 +2196,8 @@ mod tests {
         // 403 would be answering — and `legal` is absent from a depositor's rail
         // entirely, so nothing linked them there.
         let (state, _) = test_state("section-audience").await;
-        let depositor = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
-        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let depositor = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
+        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let app = test_app(&state);
 
         let session = a_session(&state, depositor.id).await;
@@ -2212,7 +2212,7 @@ mod tests {
     #[tokio::test]
     async fn a_section_that_does_not_exist_is_a_404() {
         let (state, _) = test_state("section-unknown").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -2232,7 +2232,7 @@ mod tests {
         // shortcode beside a 403 for a published one would make the pair an
         // oracle for which projects exist.
         let (state, _) = test_state("section-forbidden").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -2257,7 +2257,7 @@ mod tests {
         // A save must always be possible. Its answer is the region, never a document: Datastar
         // patches it in by id.
         let (state, _) = test_state("section-save").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -2304,7 +2304,7 @@ mod tests {
         // and matches by `id` in `outer` mode, so a whole document would try to
         // patch `<html>`.
         let (state, _) = test_state("section-datastar").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -2331,7 +2331,7 @@ mod tests {
         // so.
         let db = open_test_db("section-case").await;
         let state = state_over(db.editor.clone());
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["080C"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["080C"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -2353,7 +2353,7 @@ mod tests {
         // leave the Dataset section's fields exactly as they were, even though
         // the body could name them.
         let (state, _) = test_state("section-scope").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -2377,7 +2377,7 @@ mod tests {
         // consults too — so this is closed by the same call that decides what
         // the form renders, not by a second check here.
         let (state, _) = test_state("section-audience-write").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -2468,7 +2468,7 @@ mod tests {
         // acts on it, so it is where it is shown — and it rides inside the
         // region, so a save does not clear it.
         let (state, _) = test_state("section-note").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         a_round(
             &state,
@@ -2483,7 +2483,7 @@ mod tests {
         assert!(body.contains("RDU asked for changes"), "{body}");
         assert!(body.contains("Please add a German description."), "{body}");
 
-        let rdu = a_user(&state, "rdu@example.test", "An RDU Member", Role::Rdu, &[]).await;
+        let rdu = a_user(&state, "rdu@example.test", "An RDU Member", Group::Rdu, &[]).await;
         let rdu_session = a_session(&state, rdu.id).await;
         let seen_by_rdu = body_string(as_session(&app, get(OVERVIEW), &rdu_session).await).await;
         assert!(seen_by_rdu.contains("A reviewer asked for changes"), "{seen_by_rdu}");
@@ -2500,7 +2500,7 @@ mod tests {
         // rule the upsert has to remember; the assertion is on the *rendered*
         // form, since that is where the guarantee is observable.
         let (state, _) = test_state("section-note-save").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         a_round(
             &state,
@@ -2540,7 +2540,7 @@ mod tests {
         ];
         for (outcome, heading, shown) in outcomes {
             let (state, _) = test_state(&format!("section-wording-{outcome}")).await;
-            let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+            let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
             let session = a_session(&state, user.id).await;
             a_round(&state, user.id, outcome, "The note.").await;
             let app = test_app(&state);
@@ -2558,7 +2558,7 @@ mod tests {
     #[tokio::test]
     async fn an_approved_round_shows_one_box_while_its_release_is_awaited() {
         let (state, _) = test_state("section-approved-box").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         a_round(&state, user.id, ReviewOutcome::Approved, "Looks good.").await;
         a_record_waiting_for_a_release(&state, user.id).await;
@@ -2590,7 +2590,7 @@ mod tests {
         // this the depositor's work vanishes with no signal whatever, and
         // repeated reject cycles leave no trace anywhere.
         let (state, _) = test_state("section-rejected").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         a_round(&state, user.id, ReviewOutcome::Rejected, "Out of scope for this repository.").await;
         let app = test_app(&state);
@@ -2610,7 +2610,7 @@ mod tests {
         // second approver, so a substituted value is seen by nobody unless the
         // depositor is shown it here.
         let (state, _) = test_state("section-substitution").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         a_round_with(
             &state,
@@ -2637,7 +2637,7 @@ mod tests {
         // Accepting the depositor's own value is not a substitution, and
         // listing it would tell them RDU had rewritten something it had not.
         let (state, _) = test_state("section-no-substitution").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         a_round_with(
             &state,
@@ -2658,7 +2658,7 @@ mod tests {
         // The state list is fixed at five and has no "returned", so the
         // difference has to be the round rather than a sixth state.
         let (state, _) = test_state("section-returned-vs-fresh").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -2693,7 +2693,7 @@ mod tests {
     async fn submitting_a_draft_creates_the_pending_submission() {
         // The submission carries the draft as it stands, and the answer says it was sent.
         let (state, _) = test_state("section-submit").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
@@ -2717,7 +2717,7 @@ mod tests {
     #[tokio::test]
     async fn after_submitting_the_page_shows_the_flash_and_a_later_visit_the_locked_box() {
         let (state, _) = test_state("section-submit-one-box").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
@@ -2735,9 +2735,9 @@ mod tests {
     #[tokio::test]
     async fn an_rdu_member_and_a_depositor_read_different_words_on_a_submitted_project() {
         let (state, _) = test_state("section-submitted-audiences").await;
-        let depositor = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let depositor = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let depositor_session = a_session(&state, depositor.id).await;
-        let rdu = a_user(&state, "rdu@example.test", "An RDU Member", Role::Rdu, &[]).await;
+        let rdu = a_user(&state, "rdu@example.test", "An RDU Member", Group::Rdu, &[]).await;
         let rdu_session = a_session(&state, rdu.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &depositor_session).await;
@@ -2756,8 +2756,8 @@ mod tests {
     #[tokio::test]
     async fn an_rdu_member_reads_the_approved_wording_without_the_depositors_next_step() {
         let (state, _) = test_state("section-approved-rdu").await;
-        let depositor = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
-        let rdu = a_user(&state, "rdu@example.test", "An RDU Member", Role::Rdu, &[]).await;
+        let depositor = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
+        let rdu = a_user(&state, "rdu@example.test", "An RDU Member", Group::Rdu, &[]).await;
         let rdu_session = a_session(&state, rdu.id).await;
         a_round(&state, depositor.id, ReviewOutcome::Approved, "Looks good.").await;
         a_record_waiting_for_a_release(&state, depositor.id).await;
@@ -2775,7 +2775,7 @@ mod tests {
         // would put an outcome on the depositor's form describing a review
         // nobody has done.
         let (state, _) = test_state("section-submit-no-round").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
@@ -2793,7 +2793,7 @@ mod tests {
         // What makes request-changes and withdraw work: the
         // depositor comes back to the draft, so submit must not consume it.
         let (state, _) = test_state("section-submit-keeps-draft").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
@@ -2814,7 +2814,7 @@ mod tests {
         // they clear it, and the value is a valid `ProjectRaw` member the whole way — which
         // is why `to_raw` cannot catch it.
         let (state, _) = test_state("section-submit-unanswered").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -2855,7 +2855,7 @@ mod tests {
         // Without the link the refusal names a field the reader cannot find
         // among six sections.
         let (state, _) = test_state("section-submit-unanswered-elsewhere").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -2900,7 +2900,7 @@ mod tests {
         // one, the refusal here would be the obligation gate and not the
         // "nothing to submit" one that a genuinely unchanged draft earns.
         let (state, _) = test_state("section-submit-unanswered-published").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -2920,7 +2920,7 @@ mod tests {
     async fn a_draft_differing_only_in_git_owned_members_has_nothing_to_submit() {
         // A released created project's kept draft: its licence and citation predate RDU's in git.
         let (state, _) = test_state("section-submit-git-owned-only").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let mut draft = ProjectDraft::from_raw(state.published.get("0801d").expect("a published project"));
@@ -2957,7 +2957,7 @@ mod tests {
 
     async fn a_depositor_on(name: &str) -> (TestState, axum::Router, String) {
         let (state, _) = test_state(name).await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         (state, app, session)
@@ -3420,7 +3420,7 @@ mod tests {
         let published = state.published.get("0850").expect("0850 is committed");
         let kept = published.short_description.clone();
         assert!(kept.chars().count() > SHORT_DESCRIPTION_MAX, "0850 is published over the cap");
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0850"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0850"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -3470,7 +3470,7 @@ mod tests {
         // `url` comes before `secondaryUrl` and, accepted, renders no control; a scalar's finding
         // is read from the draft, not from the posted body.
         let (state, _) = test_state("section-format-focus-accepted").await;
-        let user = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let user = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let session = a_session(&state, user.id).await;
         returned_with_accepted(&state, user.id, "url").await;
         let mut draft = stored_draft(&state, "0801d").await;
@@ -3504,7 +3504,7 @@ mod tests {
     async fn a_format_refusal_names_a_field_here_that_rdu_accepted() {
         // An accepted field renders as text, so this section has no control to show it at.
         let (state, _) = test_state("section-format-accepted").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         returned_with_accepted(&state, user.id, "additionalMaterial").await;
         let mut draft = stored_draft(&state, "0801d").await;
@@ -4015,7 +4015,7 @@ mod tests {
     #[tokio::test]
     async fn the_agent_search_has_the_reach_and_sign_in_rules_of_the_section_page() {
         let (state, _) = test_state("section-agent-fragment-reach").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -4253,7 +4253,7 @@ mod tests {
         // The lock is re-checked here and not only on the save path: a row
         // action is a write, and it resolves through the same `context()`.
         let (state, _) = test_state("section-row-locked").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_submission(&state, "0801d", user.id, SubmissionState::Submitted).await;
@@ -4282,7 +4282,7 @@ mod tests {
         // within the cap and pass. Refusing the write is what makes "nothing
         // was saved" true.
         let (state, _) = test_state("section-save-over-cap").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -4307,7 +4307,7 @@ mod tests {
         // The boundary in the direction that matters: a cap that refused at its
         // own limit would be off by one against the number the refusal states.
         let (state, _) = test_state("section-save-at-cap").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -4327,7 +4327,7 @@ mod tests {
         // reaching a published file, where the public project page would render
         // a bare `person-99999`.
         let (state, _) = test_state("section-unknown-agent").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         const CONTRIBUTORS: &str = "/projects/0801d/sections/contributors";
@@ -4354,7 +4354,7 @@ mod tests {
         // The other half: a real id passes the gate, so the refusal above is
         // about resolution and not about the field being touched at all.
         let (state, _) = test_state("section-known-agent").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         const CONTRIBUTORS: &str = "/projects/0801d/sections/contributors";
@@ -4385,7 +4385,7 @@ mod tests {
         // reaches it — and `provenance` is `WhenCleared::Drop`, where clearing
         // removes the member, so the sentinel cannot have come from clearing.
         let (state, _) = test_state("section-submit-sentinel").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -4409,7 +4409,7 @@ mod tests {
         // "Hungarian" resolves to a code; "Belgian" is no listed language, so the widget keeps it
         // as typed. A save stores both, and only the submit is refused.
         let (state, _) = test_state("section-submit-unlisted-language").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -4447,7 +4447,7 @@ mod tests {
         // when a depositor clears it, and published projects hold it. Refusing it would
         // make every ongoing project unsubmittable.
         let (state, _) = test_state("section-submit-sentinel-legit").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -4470,7 +4470,7 @@ mod tests {
         // which is what makes a resubmission revalidated rather than trusted
         // because it was reviewed once.
         let (state, _) = test_state("section-submit-invalid").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -4534,7 +4534,7 @@ mod tests {
         // the review surface renders from, so "changes nothing" means the same
         // thing in both places.
         let (state, _) = test_state("section-submit-unchanged").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -4559,7 +4559,7 @@ mod tests {
         // stops a `POST` arriving without one — the Back button onto a stale
         // form is the ordinary way in.
         let (state, _) = test_state("section-submit-locked").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         a_submission(&state, "0801d", user.id, SubmissionState::InReview).await;
         let app = test_app(&state);
@@ -4585,7 +4585,7 @@ mod tests {
         // refusal to report — not a 500, and not a silent replacement.
         let db = open_test_db("section-submit-raced").await;
         let state = state_over(db.editor.clone());
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
@@ -4628,7 +4628,7 @@ mod tests {
         // their editing as well as their submission.
         let db = open_test_db("section-submit-storage").await;
         let sound = state_over(db.editor.clone());
-        let user = a_user(&sound, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&sound, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&sound, user.id).await;
         let faulty = sound.with_store(Arc::new(FaultyStore::new(
             db.editor.clone(),
@@ -4661,7 +4661,7 @@ mod tests {
         // Identical in shape means it is `Submitted` with no reviewer — an RDU submission is
         // not self-approving, because what it has to produce is a *pending* submission.
         let (state, _) = test_state("section-submit-rdu").await;
-        let rdu = a_user(&state, "rdu@example.test", "An RDU Member", Role::Rdu, &[]).await;
+        let rdu = a_user(&state, "rdu@example.test", "An RDU Member", Group::Rdu, &[]).await;
         let session = a_session(&state, rdu.id).await;
         let app = test_app(&state);
 
@@ -4683,7 +4683,7 @@ mod tests {
         // A withdrawal leaves the draft, so the depositor keeps editing and can
         // submit again.
         let (state, _) = test_state("section-withdraw").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
@@ -4710,7 +4710,7 @@ mod tests {
         // The withdrawal writes a Withdrawn round; a box for it would repeat
         // the flash now and report nothing on a later visit.
         let (state, _) = test_state("section-withdraw-one-box").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
@@ -4731,7 +4731,7 @@ mod tests {
         // A withdrawal that left the lock in place would be indistinguishable
         // from one that failed.
         let (state, _) = test_state("section-withdraw-unlocks").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
@@ -4749,8 +4749,8 @@ mod tests {
     /// The two accounts a concurrency test needs: both assigned to one project,
     /// which is the normal case rather than an edge one.
     async fn two_project_mates(state: &TestState) -> (crate::fixtures::User, String, crate::fixtures::User, String) {
-        let first = a_user(state, "one@example.test", "Ada One", Role::Depositor, &["0801d"]).await;
-        let second = a_user(state, "two@example.test", "Bo Two", Role::Depositor, &["0801d"]).await;
+        let first = a_user(state, "one@example.test", "Ada One", Group::Depositor, &["0801d"]).await;
+        let second = a_user(state, "two@example.test", "Bo Two", Group::Depositor, &["0801d"]).await;
         let first_session = a_session(state, first.id).await;
         let second_session = a_session(state, second.id).await;
         (first, first_session, second, second_session)
@@ -4785,7 +4785,7 @@ mod tests {
         // an ordinary form must be quiet. A warning permanently on screen is a
         // warning nobody reads.
         let (state, _) = test_state("section-no-warning").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -4800,7 +4800,7 @@ mod tests {
         // absent verb as `save` — the recoverable branch, deliberately — so an
         // autosave can never submit or withdraw.
         let (state, _) = test_state("section-autosave").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -4930,7 +4930,7 @@ mod tests {
         // check above has nothing to compare and every concurrent save is
         // silent again.
         let (state, _) = test_state("section-baseline-rendered").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -4953,7 +4953,7 @@ mod tests {
         // The draft is the only copy of whatever has not been submitted, and
         // the delete cannot be undone.
         let (state, _) = test_state("section-discard-confirm").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
@@ -4984,7 +4984,7 @@ mod tests {
         // withdraw both keep it — and it removes only the draft: the form
         // re-opens pre-filled from the published metadata.
         let (state, _) = test_state("section-discard").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
@@ -5015,7 +5015,7 @@ mod tests {
         // from the pre-delete context would still offer the control and still
         // claim a last-saved time.
         let (state, _) = test_state("section-discard-enhanced").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         a_round(&state, user.id, ReviewOutcome::Rejected, "Out of scope.").await;
         let app = test_app(&state);
@@ -5043,7 +5043,7 @@ mod tests {
     async fn discarding_a_project_with_no_draft_is_refused_and_the_control_is_not_offered() {
         // Nothing to discard: the form is already showing published metadata.
         let (state, _) = test_state("section-discard-none").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -5061,7 +5061,7 @@ mod tests {
         // project, so it must not vanish from under a live review, and the
         // refusal says what to do instead.
         let (state, _) = test_state("section-discard-locked").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_changed_draft(&state, &app, &session).await;
@@ -5085,12 +5085,12 @@ mod tests {
         // The same gate every write here goes through: `context()` resolves
         // shape, then authorization, before anything reads state.
         let (state, _) = test_state("section-discard-forbidden").await;
-        let owner = a_user(&state, "own@example.test", "An Owner", Role::Depositor, &["0801d"]).await;
+        let owner = a_user(&state, "own@example.test", "An Owner", Group::Depositor, &["0801d"]).await;
         let app = test_app(&state);
         let owner_session = a_session(&state, owner.id).await;
         a_changed_draft(&state, &app, &owner_session).await;
 
-        let outsider = a_user(&state, "out@example.test", "An Outsider", Role::Depositor, &["0803"]).await;
+        let outsider = a_user(&state, "out@example.test", "An Outsider", Group::Depositor, &["0803"]).await;
         let session = a_session(&state, outsider.id).await;
         let response = as_session(&app, enhanced(OVERVIEW, "intent=discard"), &session).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
@@ -5105,7 +5105,7 @@ mod tests {
         // A withdrawal cannot be undone by the depositor: the submission's
         // place in the queue and whatever a reviewer recorded on it both go.
         let (state, _) = test_state("section-withdraw-confirm").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let submission = a_submission(&state, "0801d", user.id, SubmissionState::Submitted).await;
         let app = test_app(&state);
@@ -5135,7 +5135,7 @@ mod tests {
         // "This project is in review ... Nothing was saved", the opposite of
         // the reassurance the control is for.
         let (state, _) = test_state("section-withdraw-decline").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let submission = a_submission(&state, "0801d", user.id, SubmissionState::Submitted).await;
         let app = test_app(&state);
@@ -5168,7 +5168,7 @@ mod tests {
         // The terminal-state guard, at the surface a depositor reaches it
         // through: RDU finished the review while this page was open.
         let (state, _) = test_state("section-withdraw-gone").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -5193,7 +5193,7 @@ mod tests {
         // the editor record gone, and the project silently back at its published
         // state.
         let (state, _) = test_state("section-withdraw-approved").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let submission = a_submission(&state, "0801d", user.id, SubmissionState::Approved).await;
         let app = test_app(&state);
@@ -5225,8 +5225,8 @@ mod tests {
         // whenever that account is away, or removed, which leaves
         // `submitted_by` naming nobody.
         let (state, _) = test_state("section-withdraw-mate").await;
-        let author = a_user(&state, "a@example.test", "First Depositor", Role::Depositor, &["0801d"]).await;
-        let mate = a_user(&state, "b@example.test", "Second Depositor", Role::Depositor, &["0801d"]).await;
+        let author = a_user(&state, "a@example.test", "First Depositor", Group::Depositor, &["0801d"]).await;
+        let mate = a_user(&state, "b@example.test", "Second Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, mate.id).await;
         a_submission(&state, "0801d", author.id, SubmissionState::Submitted).await;
         let app = test_app(&state);
@@ -5250,8 +5250,8 @@ mod tests {
         // before anything reads state — so this is a 403 rather than a refusal
         // message, like every other write here.
         let (state, _) = test_state("section-withdraw-unassigned").await;
-        let owner = a_user(&state, "a@example.test", "Assigned", Role::Depositor, &["0801d"]).await;
-        let outsider = a_user(&state, "b@example.test", "Unassigned", Role::Depositor, &["0803"]).await;
+        let owner = a_user(&state, "a@example.test", "Assigned", Group::Depositor, &["0801d"]).await;
+        let outsider = a_user(&state, "b@example.test", "Unassigned", Group::Depositor, &["0803"]).await;
         let session = a_session(&state, outsider.id).await;
         a_submission(&state, "0801d", owner.id, SubmissionState::Submitted).await;
         let app = test_app(&state);
@@ -5319,7 +5319,7 @@ mod tests {
         // the control stops an ordinary browser, and only this stops a
         // hand-built body.
         let (state, _) = test_state("section-accepted-lock").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         returned_with_accepted(&state, user.id, "name").await;
         let app = test_app(&state);
@@ -5363,7 +5363,7 @@ mod tests {
         // for that field at all. Worth pinning rather than reasoning about,
         // because the two names genuinely differ.
         let (state, _) = test_state("section-accepted-multilingual").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         returned_with_accepted(&state, user.id, "description").await;
         let app = test_app(&state);
@@ -5396,7 +5396,7 @@ mod tests {
         // A whole-form lock and an accepted field are both read-only and lift
         // on different events, so the reader has to be told which applies.
         let (state, _) = test_state("section-accepted-render").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         returned_with_accepted(&state, user.id, "name").await;
         let app = test_app(&state);
@@ -5417,7 +5417,7 @@ mod tests {
         // they were recorded against is gone, so nothing is being answered and
         // locking a field would fix a value nobody accepted for this round.
         let (state, _) = test_state("section-accepted-only-returned").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         returned_with_accepted(&state, user.id, "name").await;
         // A later round that discards, on top of the one that returned.
@@ -5462,7 +5462,7 @@ mod tests {
         // so a body naming a verb this build does not know has to take the
         // recoverable branch.
         let (state, _) = test_state("section-unknown-intent").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -5507,7 +5507,7 @@ mod tests {
             let label = format!("section-locked-{submission_state}");
             let db = open_test_db(&label).await;
             let state = state_over(db.editor.clone());
-            let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+            let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
             let session = a_session(&state, user.id).await;
             a_submission(&state, "0801d", user.id, submission_state).await;
             let app = test_app(&state);
@@ -5537,7 +5537,7 @@ mod tests {
         // is no longer the depositor's to wait on, so editing again starts the
         // next cycle rather than disturbing a review in progress.
         let (state, _) = test_state("section-approved").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         a_submission(&state, "0801d", user.id, SubmissionState::Approved).await;
         let app = test_app(&state);
@@ -5553,7 +5553,7 @@ mod tests {
         // Absent from the published set is not "does not exist", and the published metadata
         // the form pre-fills from is then empty.
         let (state, _) = test_state("section-unpublished").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["9999"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["9999"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -5581,7 +5581,7 @@ mod tests {
     #[tokio::test]
     async fn propose_person_allocates_against_the_committed_corpus_and_names_the_id() {
         let (state, _) = test_state("section-propose-person").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -5602,7 +5602,7 @@ mod tests {
     #[tokio::test]
     async fn propose_organization_allocates_against_the_committed_corpus() {
         let (state, _) = test_state("section-propose-organization").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -5621,7 +5621,7 @@ mod tests {
     #[tokio::test]
     async fn proposing_twice_allocates_two_different_ids() {
         let (state, _) = test_state("section-propose-twice").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -5644,7 +5644,7 @@ mod tests {
         // Same reasoning as submit's own comment: starting a proposal must not cost the depositor
         // whatever they had just typed.
         let (state, _) = test_state("section-propose-saves-first").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -5657,7 +5657,7 @@ mod tests {
     #[tokio::test]
     async fn propose_changes_with_an_id_that_resolves_to_nobody_creates_nothing_and_refuses() {
         let (state, _) = test_state("section-propose-changes-unknown").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -5689,7 +5689,7 @@ mod tests {
     #[tokio::test]
     async fn propose_changes_targets_the_row_whose_button_was_clicked() {
         let (state, _) = test_state("section-propose-changes-second-row").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         const CONTRIBUTORS: &str = "/projects/0801d/sections/contributors";
@@ -5735,7 +5735,7 @@ mod tests {
     #[tokio::test]
     async fn proposing_a_change_opens_its_entity_form_carrying_the_card_it_came_from() {
         let (state, _) = test_state("section-propose-changes-opens").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         const CONTRIBUTORS: &str = "/projects/0801d/sections/contributors";
@@ -5763,7 +5763,7 @@ mod tests {
     #[tokio::test]
     async fn a_return_target_outside_the_registry_falls_back_to_the_project() {
         let (state, _) = test_state("section-propose-changes-bad-origin").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         as_session(
@@ -5800,7 +5800,7 @@ mod tests {
     #[tokio::test]
     async fn the_proposals_box_names_a_renamed_agent_by_its_proposed_name() {
         let (state, _) = test_state("section-proposals-box-proposed-name").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         const CONTRIBUTORS: &str = "/projects/0801d/sections/contributors";
@@ -5847,7 +5847,7 @@ mod tests {
         // organisation form would have to render for the member to survive. This is the property
         // `ProjectDraft` gives a project, applied to an entity.
         let (state, _) = test_state("section-propose-changes-seeded").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -5887,7 +5887,7 @@ mod tests {
     #[tokio::test]
     async fn a_change_to_an_organisation_with_an_already_incomplete_address_can_be_submitted() {
         let (state, _) = test_state("section-propose-changes-grandfathered").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -5917,7 +5917,7 @@ mod tests {
     #[tokio::test]
     async fn a_propose_intent_against_a_locked_project_is_refused() {
         let (state, _) = test_state("section-propose-locked").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         a_submission(&state, "0801d", user.id, SubmissionState::InReview).await;
         let app = test_app(&state);
@@ -5931,7 +5931,7 @@ mod tests {
     #[tokio::test]
     async fn submit_is_refused_when_a_live_proposal_has_findings_and_names_it() {
         let (state, _) = test_state("section-submit-proposal-findings").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -5957,7 +5957,7 @@ mod tests {
     #[tokio::test]
     async fn submit_passes_once_the_proposals_payload_satisfies_its_checks() {
         let (state, _) = test_state("section-submit-proposal-satisfied").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -5997,7 +5997,7 @@ mod tests {
         // does not build, and checks the plumbing this chunk does own: `AgentScope::with_proposals`
         // wired into the section context.
         let (state, _) = test_state("section-propose-resolves").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -6060,7 +6060,7 @@ mod tests {
         // (`contactPoint`/`attributions`), not "overview".
         const CONTRIBUTORS: &str = "/projects/0801d/sections/contributors";
         let (state, _) = test_state("section-propose-summary").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -6174,7 +6174,7 @@ mod tests {
         // values the rendered form actually carries, then writes the stored
         // draft back through the canonical writer.
         let (state, _) = test_state("section-round-trip").await;
-        let user = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let user = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -6239,7 +6239,7 @@ mod tests {
         );
         state.published = Arc::new(published_set_of(&synthetic));
 
-        let user = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let user = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -6554,7 +6554,7 @@ mod tests {
         // Informational, not a lock: approve is the only outcome that
         // does not hand the project back, so the form has to stay editable.
         let (state, _) = test_state("section-awaiting-release").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -6584,7 +6584,7 @@ mod tests {
         ];
         for (outcome, heading, note) in rounds {
             let (state, _) = test_state(&format!("section-awaiting-then-{outcome}")).await;
-            let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+            let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
             let session = a_session(&state, user.id).await;
             a_round(&state, user.id, ReviewOutcome::Approved, "Looks good.").await;
             a_record_waiting_for_a_release(&state, user.id).await;
@@ -6602,7 +6602,7 @@ mod tests {
     async fn an_approved_change_already_published_does_not_claim_to_be_waiting() {
         // Matches published data, so Online; "Waiting" here would be a stale label.
         let (state, _) = test_state("section-awaiting-online").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -6628,7 +6628,7 @@ mod tests {
     #[tokio::test]
     async fn an_unreadable_approved_record_makes_no_release_promise() {
         let (state, _) = test_state("section-awaiting-unreadable").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["0801d"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -6656,7 +6656,7 @@ mod tests {
     async fn an_approved_record_the_published_set_dropped_makes_no_release_promise() {
         // Once published (`id` and `pid` set) but gone from the published set.
         let (state, _) = test_state("section-awaiting-removed").await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["9999"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["9999"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
@@ -6691,9 +6691,9 @@ mod tests {
     async fn an_approved_created_project_says_it_is_waiting_for_its_first_release() {
         // Its seed carries `id` and `pid` like a dropped project, but it was never published.
         let (state, _) = test_state("section-awaiting-created").await;
-        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let rdu_session = a_session(&state, rdu.id).await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["08ab"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["08ab"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         as_session(
@@ -6724,9 +6724,9 @@ mod tests {
     #[tokio::test]
     async fn discarding_a_created_projects_draft_reseeds_it_rather_than_emptying_it() {
         let (state, _) = test_state("section-discard-created").await;
-        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let rdu_session = a_session(&state, rdu.id).await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["08ab"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["08ab"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         as_session(
@@ -6779,9 +6779,9 @@ mod tests {
     #[tokio::test]
     async fn a_created_project_opens_saves_and_submits() {
         let (state, _) = test_state("section-created-submit").await;
-        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Role::Rdu, &[]).await;
+        let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let rdu_session = a_session(&state, rdu.id).await;
-        let user = a_user(&state, "d@example.test", "A Depositor", Role::Depositor, &["08ab"]).await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["08ab"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         as_session(

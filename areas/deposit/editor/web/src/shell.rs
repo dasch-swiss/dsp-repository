@@ -68,14 +68,30 @@ pub(crate) fn forbidden(
         "No access — DaSCH Metadata Editor",
         axum::http::StatusCode::FORBIDDEN,
         Some(viewer),
-        deposit_shell::pages::forbidden::forbidden(message),
+        deposit_shell::pages::forbidden::forbidden(message, viewer.home()),
     )
 }
 
-/// `GET /`: a redirect to `/projects`, which alone decides what a signed-out visitor gets.
-/// The shell's logo links here from every page.
-pub(crate) async fn root() -> axum::response::Redirect {
-    axum::response::Redirect::to("/projects")
+/// `GET /`. The shell's logo links here from every page.
+pub(crate) async fn root(
+    axum::extract::State(state): axum::extract::State<EditorState>,
+    viewer: Option<crate::handlers::auth::AnyAccount>,
+) -> axum::response::Response {
+    use axum::response::{IntoResponse, Redirect};
+
+    let Some(crate::handlers::auth::AnyAccount(account)) = viewer else {
+        return Redirect::to(&deposit_shell::sign_in::login_url(None)).into_response();
+    };
+    if account.actor.groups.holds_rights() {
+        return Redirect::to("/projects").into_response();
+    }
+    render(
+        &state,
+        crate::pages::staff::TITLE,
+        axum::http::StatusCode::OK,
+        Some(&account),
+        crate::pages::staff::staff(),
+    )
 }
 
 /// An instant as a page shows it: UTC, and labelled so. Shared so the surfaces that render
@@ -122,21 +138,18 @@ pub(crate) fn project_label(
 
 /// A 404 for a project or account id that names nothing. Always renders signed out, as the
 /// root's fallback does.
-pub(crate) async fn not_found(
-    axum::extract::State(state): axum::extract::State<EditorState>,
-) -> axum::response::Response {
+pub(crate) fn not_found(state: &EditorState, viewer: &crate::handlers::auth::Account) -> axum::response::Response {
     render(
-        &state,
+        state,
         "Page not found — DaSCH Metadata Editor",
         axum::http::StatusCode::NOT_FOUND,
         None,
-        deposit_shell::pages::not_found::not_found(),
+        deposit_shell::pages::not_found::not_found(viewer.home()),
     )
 }
 
 #[cfg(test)]
 mod tests {
-    use axum::response::IntoResponse;
 
     use super::*;
     use crate::fixtures;
@@ -155,10 +168,88 @@ mod tests {
         assert!(body.contains("A Depositor"), "{body}");
     }
 
+    async fn root_as(groups: Option<&[editor_ports::Group]>) -> axum::http::Response<axum::body::Body> {
+        use tower::ServiceExt;
+
+        let (state, _) = fixtures::test_state("root").await;
+        let mut request = fixtures::get("/");
+        if let Some(groups) = groups {
+            let held = groups.iter().copied().collect();
+            let user = fixtures::a_user_in(&state, "A Reader", held, &["0801"]).await;
+            let session = fixtures::a_session(&state, user.id).await;
+            request = fixtures::with_cookie(request, fixtures::SESSION, &session);
+        }
+        fixtures::test_app(&state)
+            .oneshot(request)
+            .await
+            .expect("the request should complete")
+    }
+
     #[tokio::test]
-    async fn the_root_redirects_to_the_project_list() {
-        let response = root().await.into_response();
+    async fn test_root_signed_out_redirects_to_login() {
+        let response = root_as(None).await;
         assert_eq!(response.status(), axum::http::StatusCode::SEE_OTHER);
-        assert_eq!(fixtures::location(&response).as_deref(), Some("/projects"));
+        assert_eq!(fixtures::location(&response).as_deref(), Some("/login"));
+    }
+
+    #[tokio::test]
+    async fn test_root_rdu_and_depositor_redirect_to_projects() {
+        use editor_ports::Group::{Depositor, Rdu, Staff};
+        for groups in [&[Staff, Rdu][..], &[Depositor], &[Depositor, Staff]] {
+            let response = root_as(Some(groups)).await;
+            assert_eq!(response.status(), axum::http::StatusCode::SEE_OTHER, "{groups:?}");
+            assert_eq!(fixtures::location(&response).as_deref(), Some("/projects"), "{groups:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn test_root_staff_renders_the_staff_page() {
+        let response = root_as(Some(&[editor_ports::Group::Staff])).await;
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        let body = fixtures::body_string(response).await;
+        assert!(
+            body.contains(&format!("<title>{}</title>", crate::pages::staff::TITLE)),
+            "{body}"
+        );
+        assert!(body.contains("Ask RDU if you need access to a project."), "{body}");
+        assert!(body.contains("A Reader"), "the header names the member: {body}");
+        assert!(!body.contains("<nav aria-label=\"Main\""), "no menu entries: {body}");
+        assert!(!body.contains("/projects"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn test_editor_status_pages_link_staff_to_the_start_and_others_to_projects() {
+        let (state, _) = fixtures::test_state("status-home").await;
+        let mut parts = axum::http::Request::builder().uri("/x").body(()).unwrap().into_parts().0;
+        for (role, link) in [
+            (
+                editor_ports::Group::Staff,
+                r#"<a href="/" class="text-primary-600 underline underline-offset-2">Go to the start page</a>"#,
+            ),
+            (
+                editor_ports::Group::Depositor,
+                r#"<a href="/projects" class="text-primary-600 underline underline-offset-2">Go to your projects</a>"#,
+            ),
+            (
+                editor_ports::Group::Rdu,
+                r#"<a href="/projects" class="text-primary-600 underline underline-offset-2">Go to your projects</a>"#,
+            ),
+        ] {
+            let user = fixtures::a_user(&state, "x@x.test", "A Reader", role, &[]).await;
+            let session = fixtures::a_session(&state, user.id).await;
+            parts.headers.insert(
+                axum::http::header::COOKIE,
+                format!("{}={session}", fixtures::SESSION).parse().unwrap(),
+            );
+            let crate::handlers::auth::AnyAccount(account) =
+                <crate::handlers::auth::AnyAccount as axum::extract::OptionalFromRequestParts<EditorState>>::from_request_parts(&mut parts, &state)
+                    .await
+                    .unwrap()
+                    .expect("a live session");
+            for response in [forbidden(&state, &account, "nope"), not_found(&state, &account)] {
+                let body = fixtures::body_string(response).await;
+                assert!(body.contains(link), "{role}: {body}");
+            }
+        }
     }
 }

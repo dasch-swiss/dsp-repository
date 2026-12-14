@@ -21,6 +21,13 @@ pub struct Viewer<'a> {
     pub path: &'a str,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuRole {
+    Depositor,
+    Rdu,
+    Staff,
+}
+
 /// The header navigation, by role. A depositor is never shown an RDU-only
 /// destination, so the variant decides which links exist at all.
 ///
@@ -30,28 +37,43 @@ pub struct Viewer<'a> {
 pub enum Menu {
     Depositor,
     Rdu { pending_reviews: Option<usize> },
+    Staff,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Home {
+    pub href: &'static str,
+    pub label: &'static str,
+}
+
+impl Home {
+    pub const PROJECTS: Home = Home { href: "/projects", label: "Go to your projects" };
+    pub const START: Home = Home { href: "/", label: "Go to the start page" };
 }
 
 impl Menu {
     /// The menu for a viewer, decided here once for every capability.
     ///
-    /// `pending_reviews` is awaited only for RDU, so a depositor's page costs no
+    /// `pending_reviews` is awaited only for RDU, so no other role's page costs a
     /// count query; a failed read is logged and never fails the page.
     pub async fn for_role<E: std::fmt::Display>(
-        is_rdu: bool,
+        role: MenuRole,
         pending_reviews: impl std::future::Future<Output = Result<usize, E>>,
     ) -> Menu {
-        if !is_rdu {
-            return Menu::Depositor;
-        }
-        let pending_reviews = match pending_reviews.await {
-            Ok(count) => Some(count),
-            Err(error) => {
-                tracing::warn!(error = %error, "the review-queue count could not be read; rendering the header without it");
-                None
+        match role {
+            MenuRole::Depositor => Menu::Depositor,
+            MenuRole::Staff => Menu::Staff,
+            MenuRole::Rdu => {
+                let pending_reviews = match pending_reviews.await {
+                    Ok(count) => Some(count),
+                    Err(error) => {
+                        tracing::warn!(error = %error, "the review-queue count could not be read; rendering the header without it");
+                        None
+                    }
+                };
+                Menu::Rdu { pending_reviews }
             }
-        };
-        Menu::Rdu { pending_reviews }
+        }
     }
 
     /// The menu's `(label, href)` list, in display order.
@@ -71,6 +93,15 @@ impl Menu {
                 (Cow::Borrowed("Approved records"), "/approved"),
                 (Cow::Borrowed("Accounts"), "/depositors"),
             ],
+            Menu::Staff => vec![],
+        }
+    }
+
+    #[must_use]
+    pub fn home(self) -> Home {
+        match self {
+            Menu::Depositor | Menu::Rdu { .. } => Home::PROJECTS,
+            Menu::Staff => Home::START,
         }
     }
 }

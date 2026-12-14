@@ -1,5 +1,5 @@
 //! Account bootstrap: the RDU members that configuration says must always
-//! exist.
+//! exist, as accounts in the `rdu` group.
 //!
 //! Depositor accounts are created by RDU through the interface. RDU members are
 //! the exception — defined in configuration and always present without
@@ -12,14 +12,15 @@
 //! else happens.
 
 use chrono::{DateTime, Utc};
-use identity_core::records::{Role, User};
+use identity_core::records::{Group, User};
 use identity_core::repository::{RepositoryError, UserRepository};
 use uuid::Uuid;
 
-/// Create or promote an account for every configured RDU address, and report
-/// any `rdu` account the configuration no longer names.
+/// Create an account in `rdu`, or add the existing one to it, for every
+/// configured RDU address, and report any `rdu` account the configuration no
+/// longer names.
 ///
-/// Returns how many accounts were created or promoted.
+/// Returns how many accounts were created or added to `rdu`.
 pub(crate) async fn ensure_rdu(
     db: &dyn UserRepository,
     addresses: &[String],
@@ -36,8 +37,8 @@ pub(crate) async fn ensure_rdu(
                     // There is no name in the configuration; the local part is
                     // what the person called themselves in the address they gave.
                     name: default_name(address),
-                    role: Role::Rdu,
-                    // Empty by design: RDU access is role-based, not per-project.
+                    groups: Group::Rdu.into(),
+                    // Empty by design: RDU reaches every project.
                     shortcodes: Vec::new(),
                     failed_logins: 0,
                     failed_login_at: None,
@@ -48,16 +49,15 @@ pub(crate) async fn ensure_rdu(
                 tracing::info!(auth.subject = %user.id, "created an RDU account from configuration");
                 changed += 1;
             }
-            Some(user) if user.role != Role::Rdu => {
-                // Configuration wins. An operator listing an address is an
-                // explicit statement about who administers the service, and
-                // leaving the row as a depositor would silently ignore it.
-                let promoted = User { role: Role::Rdu, ..user };
-                UserRepository::update(db, &promoted).await?;
-                tracing::warn!(auth.subject = %promoted.id, "promoted an existing account to RDU from configuration");
+            Some(user) if user.groups.has(Group::Rdu) => {}
+            // Configuration wins. An operator listing an address is an explicit
+            // statement about who administers the service. The account keeps the
+            // groups it holds; `rdu`'s rights include theirs.
+            Some(user) => {
+                UserRepository::join(db, user.id, Group::Rdu).await?;
+                tracing::warn!(auth.subject = %user.id, "added an existing account to RDU from configuration");
                 changed += 1;
             }
-            Some(_) => {}
         }
     }
 
@@ -73,7 +73,7 @@ fn default_name(address: &str) -> String {
 async fn report_unlisted(db: &dyn UserRepository, addresses: &[String]) -> Result<(), RepositoryError> {
     let listed: Vec<String> = addresses.iter().map(|address| User::normalize_email(address)).collect();
     for user in UserRepository::list(db).await? {
-        if user.role == Role::Rdu && !listed.contains(&user.email_normalized()) {
+        if user.groups.has(Group::Rdu) && !listed.contains(&user.email_normalized()) {
             tracing::warn!(
                 auth.subject = %user.id,
                 "an RDU account is not listed in EDITOR_RDU_EMAILS; configuration does not revoke it, so remove it \
@@ -110,9 +110,9 @@ mod tests {
         assert_eq!(ensure_rdu(&db, &addresses(&["rdu@dasch.swiss"]), at(10)).await.unwrap(), 1);
 
         let user = UserRepository::find_by_email(&db, "rdu@dasch.swiss").await.unwrap().unwrap();
-        assert_eq!(user.role, Role::Rdu);
+        assert_eq!(user.groups, Group::Rdu.into());
         assert_eq!(user.name, "rdu");
-        assert!(user.shortcodes.is_empty(), "RDU access is role-based, not per-project");
+        assert!(user.shortcodes.is_empty(), "RDU reaches every project without one");
     }
 
     #[tokio::test]
@@ -139,13 +139,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_an_existing_depositor_is_promoted_rather_than_ignored() {
+    async fn test_an_existing_depositor_is_added_to_rdu_rather_than_ignored() {
         let db = test_db("rdu-promote").await;
         let existing = User {
             id: Uuid::new_v4(),
             email: "someone@dasch.swiss".to_string(),
             name: "Someone".to_string(),
-            role: Role::Depositor,
+            groups: Group::Depositor.into(),
             shortcodes: vec!["0801".to_string()],
             failed_logins: 0,
             failed_login_at: None,
@@ -156,13 +156,34 @@ mod tests {
 
         assert_eq!(ensure_rdu(&db, &addresses(&["someone@dasch.swiss"]), at(10)).await.unwrap(), 1);
 
-        let promoted = UserRepository::find_by_id(&db, existing.id).await.unwrap().unwrap();
-        assert_eq!(promoted.role, Role::Rdu);
-        assert_eq!(
-            promoted.name, "Someone",
-            "the promotion must not overwrite what is already known"
-        );
-        assert_eq!(promoted.shortcodes, vec!["0801".to_string()]);
+        let joined = UserRepository::find_by_id(&db, existing.id).await.unwrap().unwrap();
+        assert_eq!(joined.groups, [Group::Depositor, Group::Rdu].into_iter().collect());
+        assert_eq!(joined.name, "Someone", "joining rdu must not overwrite what is already known");
+        assert_eq!(joined.shortcodes, vec!["0801".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn test_ensure_rdu_listed_staff_account_joins_rdu() {
+        let db = test_db("rdu-promote-staff").await;
+        let staff = User {
+            id: Uuid::new_v4(),
+            email: "member@dasch.swiss".to_string(),
+            name: "A Member".to_string(),
+            groups: Group::Staff.into(),
+            shortcodes: Vec::new(),
+            failed_logins: 0,
+            failed_login_at: None,
+            last_code_at: None,
+            created_at: at(9),
+        };
+        UserRepository::create(&db, &staff).await.unwrap();
+
+        assert_eq!(ensure_rdu(&db, &addresses(&["Member@Dasch.Swiss"]), at(10)).await.unwrap(), 1);
+
+        let joined = UserRepository::find_by_id(&db, staff.id).await.unwrap().unwrap();
+        assert_eq!(joined.groups, Group::Rdu.into(), "rdu implies the staff it held");
+        assert_eq!(joined.name, "A Member");
+        assert_eq!(UserRepository::list(&db).await.unwrap().len(), 1, "no second account");
     }
 
     #[tokio::test]

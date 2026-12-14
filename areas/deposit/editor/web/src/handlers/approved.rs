@@ -236,7 +236,7 @@ mod tests {
     use editor_core::proposals::{EntityProposal, ProposalKind, ProposalOperation, ProposalStatus};
     use editor_core::records::ApprovedRecord;
     use editor_core::repository::{ApprovedRecordRepository, EntityProposalRepository};
-    use editor_ports::Role;
+    use editor_ports::Group;
     use serde_json::{json, Value};
     use tower::ServiceExt;
     use uuid::Uuid;
@@ -272,7 +272,7 @@ mod tests {
 
     /// An RDU account with a live session.
     async fn an_rdu_session(state: &TestState) -> (User, String) {
-        let user = a_user(state, "rdu@example.test", "An RDU Member", Role::Rdu, &[]).await;
+        let user = a_user(state, "rdu@example.test", "An RDU Member", Group::Rdu, &[]).await;
         let session = a_session(state, user.id).await;
         (user, session)
     }
@@ -463,7 +463,7 @@ mod tests {
         ApprovedRecordRepository::create(&*state.editor, &record)
             .await
             .expect("seed a record");
-        let depositor = a_user(&state, "depositor@example.test", "A Depositor", Role::Depositor, &[]).await;
+        let depositor = a_user(&state, "depositor@example.test", "A Depositor", Group::Depositor, &[]).await;
         let session = a_session(&state, depositor.id).await;
         let app = test_app(&state);
 

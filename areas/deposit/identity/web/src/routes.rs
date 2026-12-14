@@ -95,3 +95,74 @@ pub(crate) fn routes() -> Vec<Route> {
 pub fn route_paths() -> impl Iterator<Item = &'static str> {
     routes().into_iter().map(|(path, _)| path)
 }
+
+#[cfg(test)]
+mod tests {
+    use axum::http::StatusCode;
+    use identity_core::records::Group;
+    use tower::ServiceExt;
+
+    use super::*;
+    use crate::fixtures::{a_session, a_user, body_string, get, post, test_app, test_state, with_cookie};
+
+    const OPEN_TO_STAFF: &[&str] = &[
+        "/",
+        "/logout",
+        "/login",
+        "/login/code",
+        "/login/google",
+        "/login/google/callback",
+    ];
+
+    const GUARDED: &[(&str, &[&str])] = &[
+        ("/depositors", &["GET", "POST"]),
+        ("/depositors/new", &["GET"]),
+        ("/depositors/{id}/edit", &["GET", "POST"]),
+        ("/depositors/{id}/remove", &["GET", "POST"]),
+    ];
+
+    #[tokio::test]
+    async fn test_every_identity_route_refuses_a_staff_session_with_the_403_page() {
+        for path in route_paths() {
+            assert!(
+                OPEN_TO_STAFF.contains(&path) || GUARDED.iter().any(|(guarded, _)| *guarded == path),
+                "{path} has no Staff expectation: add it to GUARDED or OPEN_TO_STAFF"
+            );
+        }
+
+        let (state, _) = test_state("routes-staff").await;
+        let staff = a_user(&state, "member@dasch.swiss", "A Member", Group::Staff, &["0801"]).await;
+        let target = a_user(&state, "depositor@example.test", "A Depositor", Group::Depositor, &[]).await;
+        let session = a_session(&state, staff.id).await;
+        let app = test_app(&state);
+
+        for (path, methods) in GUARDED {
+            assert!(route_paths().any(|declared| declared == *path), "{path} is no longer a route");
+            let uri = path.replace("{id}", &target.id.to_string());
+            for method in ["GET", "POST"] {
+                let request = match method {
+                    "GET" => get(&uri),
+                    _ => post(&uri, "name=X&email=x%40example.test&shortcodes="),
+                };
+                let request = with_cookie(request, identity_core::cookie::SESSION, &session);
+                let response = app.clone().oneshot(request).await.expect("the request should complete");
+                if !methods.contains(&method) {
+                    assert_eq!(
+                        response.status(),
+                        StatusCode::METHOD_NOT_ALLOWED,
+                        "{method} {uri} is not listed"
+                    );
+                    continue;
+                }
+                assert_eq!(response.status(), StatusCode::FORBIDDEN, "{method} {uri}");
+                let body = body_string(response).await;
+                assert!(body.contains(deposit_shell::NOT_FOR_STAFF), "{method} {uri}: {body}");
+                assert!(
+                    body.contains(r#"<a href="/" class="text-primary-600"#),
+                    "{method} {uri}: {body}"
+                );
+                assert!(!body.contains("/projects"), "{method} {uri}: {body}");
+            }
+        }
+    }
+}

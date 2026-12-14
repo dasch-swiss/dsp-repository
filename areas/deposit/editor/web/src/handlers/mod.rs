@@ -222,7 +222,7 @@ mod tests {
             "/projects/{shortcode}/remove",
             "/approved/{id}/discard",
         ];
-        const DATASTAR_WRITES: [&str; 7] = [
+        const DATASTAR_WRITES: [&str; 9] = [
             "/projects/{shortcode}/sections/{section}",
             "/projects/{shortcode}/sections/{section}/fields/{field}/add",
             "/projects/{shortcode}/sections/{section}/fields/{field}/{key}/remove",
@@ -230,6 +230,8 @@ mod tests {
             "/projects/{shortcode}/entities/{proposal}/fields/{field}/add",
             "/projects/{shortcode}/entities/{proposal}/fields/{field}/{key}/remove",
             "/review/{shortcode}",
+            "/review/{shortcode}/fields/{field}/add",
+            "/review/{shortcode}/fields/{field}/{key}/remove",
         ];
 
         let (state, _) = test_state("plain-post-every-route").await;

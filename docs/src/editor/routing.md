@@ -32,6 +32,8 @@ DPE carries `/dpe/…` because it shares `repository.dasch.swiss` with other ser
 | `/projects/{shortcode}/remove` | GET, POST | RDU | The confirmation, and deleting a created project with its draft and review rounds, and withdrawing its entity proposals not yet published, while it has no submission or approved record. |
 | `/review` | GET | RDU | The review queue: every pending submission oldest first, and the drafts in progress. |
 | `/review/{shortcode}` | GET, POST | RDU | The field-by-field diff, and the claim, decision save, approve, request-changes or reject it makes. |
+| `/review/{shortcode}/fields/{field}/add` | POST | RDU | One more row in a changed field's in-place editor, saving the decisions like a save. 404 for a field that is unchanged or has no rows. |
+| `/review/{shortcode}/fields/{field}/{key}/remove` | POST | RDU | Drop one row of a changed field's in-place editor, saving the decisions like a save, for the reason the section's own row path gives. |
 | `/depositors` | GET, POST | RDU | The account list, and creating a depositor. |
 | `/depositors/new` | GET | RDU | The create form. |
 | `/depositors/{id}/edit` | GET, POST | RDU | The edit form, and the change it makes. |
@@ -44,7 +46,7 @@ DPE carries `/dpe/…` because it shares `repository.dasch.swiss` with other ser
 
 Everything else is served from the public asset directory, falling back to a 404 rendered in the page shell. The two Google routes are declared only when the three `EDITOR_GOOGLE_*` settings are set; otherwise they fall through to that 404. "Signed in" in the table means an RDU or depositor session: a Staff session gets the 403 page on every route but `/` and the public ones ([Authentication](./authentication.md#authorization)).
 
-The two row paths are the one exception to the rule below, and deliberately: they are `POST`-only because both change the form and a `GET` that did would be a state change on a `GET`. They never strand a refusal, because they re-render the section rather than redirecting, and a reload of one lands on the section's own `GET`.
+The row paths (the section's, the entity form's and the review's in-place editor's) are the one exception to the rule below, and deliberately: they are `POST`-only because each changes the form and a `GET` that did would be a state change on a `GET`. They never strand a refusal, because they re-render their form's region rather than redirecting, and a reload of one lands on that form's own `GET`.
 
 `GET /login/google/callback` is the one route whose `GET` changes state, because Google returns the browser by redirect; [Authentication](./authentication.md#the-callback-is-a-state-changing-get) gives its CSRF control and its test. The session's idle-timeout touch on any signed-in `GET` is the other exception.
 

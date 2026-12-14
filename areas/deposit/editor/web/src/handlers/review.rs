@@ -1,4 +1,5 @@
-//! The review surfaces: `GET /review`, and `GET`/`POST /review/{shortcode}`.
+//! The review surfaces: `GET /review`, `GET`/`POST /review/{shortcode}`, and the in-place
+//! editor's row actions under `/review/{shortcode}/fields/`.
 //!
 //! Every handler here takes [`Rdu`], which puts the
 //! access rule in one place: RDU access is role-based rather than per-project,
@@ -11,7 +12,8 @@
 //! - **One `POST` URL for every intent.** Claim (`open` from the queue), save and accept-all post
 //!   to `/review/{shortcode}`, discriminated by the `intent` pair the submit control carries. A
 //!   second write URL would need a `GET` of its own, or a refused write would strand a reviewer on
-//!   a bare 405.
+//!   a bare 405. The row actions are the exception, as on the section form: a row control is a
+//!   submit carrying its own `formaction`, and a row action is a save.
 //! - **The submitted payload is never rewritten.** A reviewer's substitution goes to
 //!   `review_state`; overwriting `payload` would destroy the depositor's own value, which is the
 //!   one thing the absence of a second approver makes it necessary to keep.
@@ -32,7 +34,7 @@ use axum::Form;
 use chrono::{DateTime, Utc};
 use editor_core::agents::AgentScope;
 use editor_core::draft::ProjectDraft;
-use editor_core::form::{registry, FormBody};
+use editor_core::form::{registry, FormBody, Shape};
 use editor_core::proposals::{EntityProposal, ProposalOperation, ProposalStatus};
 use editor_core::records::{
     normalize_shortcode, ApprovedRecord, DraftRecord, ReviewOutcome, ReviewRound, Submission, SubmissionState,
@@ -291,14 +293,7 @@ pub(crate) async fn act(
     span.record("project.shortcode", tracing::field::display(&shortcode));
 
     let body = FormBody::from_pairs(pairs);
-    // Carried in the body rather than re-derived: the form knows which view it
-    // was rendered into, and a save that silently returned a reviewer from
-    // "every field" to "changed only" would look like rows disappearing.
-    let filter = if body.get(page::SHOW) == Some(page::SHOW_ALL) {
-        page::Filter::All
-    } else {
-        page::Filter::Changed
-    };
+    let filter = posted_filter(&body);
     let intent = body.get(INTENT).unwrap_or(page::SAVE);
     span.record("review.intent", tracing::field::display(intent));
     // The queue's control has no region to patch, so `open` answers with the
@@ -325,12 +320,8 @@ pub(crate) async fn act(
     // decides nothing, for either vocabulary.
     let claiming = matches!(intent, page::CLAIM | page::OPEN);
     if !claiming {
-        if let Err(error) =
-            apply_entity_decisions(&state, &mut context.entity_proposals, &body, user.id, Utc::now()).await
-        {
-            span.record("review.outcome", "store_failed");
-            tracing::error!(error = %error, "an entity proposal decision could not be recorded");
-            return refused(&context, filter, SAVE_REFUSED_STORAGE);
+        if let Err(response) = store_entity_decisions(&state, &user, &mut context, &body).await {
+            return response;
         }
     }
 
@@ -343,26 +334,177 @@ pub(crate) async fn act(
         return finish(&state, &mut user, &context, &body, filter, intent).await;
     }
 
+    record(&state, &user, &mut context, &body, intent, Answer::SAVED).await
+}
+
+/// Which rows a write's answer shows. Carried in the body rather than re-derived: the form knows
+/// which view it was rendered into, and a save that silently returned a reviewer from "every field"
+/// to "changed only" would look like rows disappearing.
+fn posted_filter(body: &FormBody) -> page::Filter {
+    if body.get(page::SHOW) == Some(page::SHOW_ALL) {
+        page::Filter::All
+    } else {
+        page::Filter::Changed
+    }
+}
+
+/// `POST /review/{shortcode}/fields/{field}/add` — one more blank row in a changed field's
+/// in-place editor.
+///
+/// The tile's add control is a submit button carrying a `formaction`, so the whole form comes
+/// with it and is saved as a save saves it. The blank row is a rendering, not stored: the tile's
+/// hidden `{field}.row` carries its key back on the next post.
+pub(crate) async fn add_row(
+    State(state): State<EditorState>,
+    Rdu(user): Rdu,
+    Path((shortcode, field)): Path<(String, String)>,
+    _: Enhanced,
+    Form(pairs): Form<Vec<(String, String)>>,
+) -> Response {
+    row_action(&state, &user, &shortcode, &field, pairs, None).await
+}
+
+/// `POST /review/{shortcode}/fields/{field}/{key}/remove` — drop one row of a changed field's
+/// in-place editor. The key comes from the URL, as on the section form.
+pub(crate) async fn remove_row(
+    State(state): State<EditorState>,
+    Rdu(user): Rdu,
+    Path((shortcode, field, key)): Path<(String, String, String)>,
+    _: Enhanced,
+    Form(pairs): Form<Vec<(String, String)>>,
+) -> Response {
+    row_action(&state, &user, &shortcode, &field, pairs, Some(&key)).await
+}
+
+/// Add or remove a row, then save exactly as a save does.
+///
+/// Removing drops the row's key from `{field}.row` before anything reads the body; there is no
+/// separate delete. Only a changed, row-shaped field is accepted. A posted Revert is stored, not
+/// refused: the editor is still on screen until the next render.
+#[tracing::instrument(
+    skip_all,
+    fields(
+        otel.kind = "internal",
+        otel.name = "review row action",
+        auth.actor = tracing::field::Empty,
+        project.shortcode = tracing::field::Empty,
+        form.field = tracing::field::Empty,
+        review.outcome = tracing::field::Empty,
+    )
+)]
+async fn row_action(
+    state: &EditorState,
+    user: &Account,
+    shortcode: &str,
+    field_id: &str,
+    pairs: Vec<(String, String)>,
+    removing: Option<&str>,
+) -> Response {
+    let span = tracing::Span::current();
+    span.record("auth.actor", tracing::field::display(user.id));
+    span.record("project.shortcode", tracing::field::display(shortcode));
+    span.record("form.field", tracing::field::display(field_id));
+
+    let body = FormBody::from_pairs(match removing {
+        Some(key) => FormBody::pairs_without_row(pairs, field_id, key),
+        None => pairs,
+    });
+
+    let mut context = match context(state, user, shortcode).await {
+        Ok(context) => context,
+        Err(response) => {
+            span.record("review.outcome", "refused");
+            return response;
+        }
+    };
+
+    let Some(field) = context
+        .rows
+        .iter()
+        .filter(|row| row.changed())
+        .find(|row| row.field == field_id)
+        .and_then(|row| registry::field(&row.field))
+        .filter(|field| field.shape.is_some_and(Shape::has_rows))
+    else {
+        span.record("review.outcome", "unknown_field");
+        return crate::shell::not_found(state, user);
+    };
+
+    if let Err(response) = store_entity_decisions(state, user, &mut context, &body).await {
+        return response;
+    }
+
+    let answer = Answer {
+        outcome: if removing.is_some() { "row_removed" } else { "row_added" },
+        posted: Some(&body),
+        adding: removing.is_none().then_some(field.id),
+    };
+    record(state, user, &mut context, &body, page::SAVE, answer).await
+}
+
+/// Persist the proposal decisions the body carries, or the refusal to answer with.
+#[expect(
+    clippy::result_large_err,
+    reason = "the Err is the refusal the handler returns as-is, once per request"
+)]
+async fn store_entity_decisions(
+    state: &EditorState,
+    user: &Account,
+    context: &mut Context<'_>,
+    body: &FormBody,
+) -> Result<(), Response> {
+    if let Err(error) = apply_entity_decisions(state, &mut context.entity_proposals, body, user.id, Utc::now()).await {
+        tracing::Span::current().record("review.outcome", "store_failed");
+        tracing::error!(error = %error, "an entity proposal decision could not be recorded");
+        return Err(refused(context, posted_filter(body), SAVE_REFUSED_STORAGE));
+    }
+    Ok(())
+}
+
+/// How a write that stored answers: the outcome its span records, and what the region keeps of
+/// the posted body.
+struct Answer<'a> {
+    outcome: &'static str,
+    /// Both as on [`page::ReviewView`].
+    posted: Option<&'a FormBody>,
+    adding: Option<&'a str>,
+}
+
+impl Answer<'static> {
+    /// A save's: the region renders what is stored.
+    const SAVED: Self = Answer { outcome: "saved", posted: None, adding: None };
+}
+
+/// Claim the submission, or store the field decisions, the substitutes and the working note the
+/// body carries and claim it: the one writer of a pending submission's `review_state`, so a row
+/// action stores exactly what a save does. The entity decisions are stored before this runs.
+async fn record(
+    state: &EditorState,
+    user: &Account,
+    context: &mut Context<'_>,
+    body: &FormBody,
+    intent: &str,
+    answer: Answer<'_>,
+) -> Response {
+    let span = tracing::Span::current();
+    let filter = posted_filter(body);
+    let claiming = matches!(intent, page::CLAIM | page::OPEN);
+    let review_page = format!("/review/{}", context.shortcode);
+
     let now = Utc::now();
     let mut submission = context.submission.clone();
     let notice = if claiming {
         page::Notice::Claimed
     } else {
         let accept_all = intent == page::ACCEPT_ALL;
-        context.state = decisions(
-            &body,
-            &context.rows,
-            &context.submitted,
-            accept_all,
-            context.published.is_some(),
-        );
+        context.state = decisions(body, &context.rows, &context.submitted, accept_all, context.published.is_some());
         submission.review_state = match serde_json::to_string(&context.state) {
             Ok(_) if context.state.is_empty() => None,
             Ok(stored) => Some(stored),
             Err(error) => {
                 span.record("review.outcome", "serialize_failed");
                 tracing::error!(error = %error, "review decisions could not be serialized");
-                return refused(&context, filter, SAVE_REFUSED_STORAGE);
+                return refused(context, filter, SAVE_REFUSED_STORAGE);
             }
         };
         // The note as typed, kept on the pending submission. It is the *working*
@@ -388,7 +530,7 @@ pub(crate) async fn act(
 
     match SubmissionRepository::update(&*state.editor, &submission).await {
         Ok(()) => {
-            span.record("review.outcome", "saved");
+            span.record("review.outcome", answer.outcome);
             tracing::info!(
                 review.decided = context.state.count(&context.changed_fields(), Decision::Accept)
                     + context.state.count(&context.changed_fields(), Decision::Revert),
@@ -404,7 +546,7 @@ pub(crate) async fn act(
             if intent == page::OPEN {
                 return navigate(&review_page);
             }
-            saved(&context, filter, notice)
+            region(context, filter, Some(notice), &answer)
         }
         // The submission went while this page was open — withdrawn, or finished
         // by another reviewer. Reported rather than retried: there is nothing
@@ -415,7 +557,7 @@ pub(crate) async fn act(
             if intent == page::OPEN {
                 return navigate(&review_page);
             }
-            refused(&context, filter, SAVE_REFUSED_GONE)
+            refused(context, filter, SAVE_REFUSED_GONE)
         }
         Err(error) => {
             span.record("review.outcome", "store_failed");
@@ -423,7 +565,7 @@ pub(crate) async fn act(
             if intent == page::OPEN {
                 return navigate(&review_page);
             }
-            refused(&context, filter, SAVE_REFUSED_STORAGE)
+            refused(context, filter, SAVE_REFUSED_STORAGE)
         }
     }
 }
@@ -905,25 +1047,27 @@ async fn apply_entity_decisions(
     Ok(())
 }
 
-/// A stored decision: the region with `notice`.
-fn saved(context: &Context<'_>, filter: page::Filter, notice: page::Notice<'_>) -> Response {
-    region(context, filter, Some(notice))
-}
-
 /// A refused write, re-rendered with what was typed still in place.
 fn refused(context: &Context<'_>, filter: page::Filter, message: &str) -> Response {
-    region(context, filter, Some(page::Notice::Refused(message)))
+    region(context, filter, Some(page::Notice::Refused(message)), &Answer::SAVED)
 }
 
-/// The region a write's answer patches.
+/// The region a write's answer patches, keeping what `answer` keeps of the body.
 ///
 /// 200 always: Datastar processes a response body only on a 200, so a status
 /// carrying the refusal would lose the message it is carrying. The outcome is
 /// on the span instead, which is where alerting reads it from.
-fn region(context: &Context<'_>, filter: page::Filter, notice: Option<page::Notice<'_>>) -> Response {
+fn region(
+    context: &Context<'_>,
+    filter: page::Filter,
+    notice: Option<page::Notice<'_>>,
+    answer: &Answer<'_>,
+) -> Response {
     let rows = review_rows(context);
     let entity_rows = entity_rows(context);
-    let view = view(context, &rows, &entity_rows, filter, notice);
+    let mut view = view(context, &rows, &entity_rows, filter, notice);
+    view.posted = answer.posted;
+    view.adding = answer.adding;
     (StatusCode::OK, axum::response::Html(page::region(&view).into_string())).into_response()
 }
 
@@ -1045,6 +1189,8 @@ fn view<'a>(
         note: "",
         confirming: None,
         agents: Some(&context.agents),
+        posted: None,
+        adding: None,
     }
 }
 
@@ -2753,6 +2899,240 @@ mod tests {
 
         let stored = stored_review_state(&state, "0801d").await;
         assert_eq!(stored.substitute("abstract"), Some(&json!({ "en": "A reviewed abstract." })));
+    }
+
+    // --- Row actions in the in-place editor ------------------------------
+
+    /// Two alternative names where 0801d publishes one, so the field is a changed row of the diff.
+    fn two_alternative_names() -> Value {
+        json!({ "alternativeNames": [{ "de": "BEBB" }, { "en": "Bernoulli-Euler letters" }] })
+    }
+
+    /// Both submitted alternative names, as the in-place editor posts them.
+    const ALTERNATIVE_NAMES: &str = "alternativeNames.row=r0&alternativeNames.r0.lang=de\
+                                     &alternativeNames.r0.text=BEBB&alternativeNames.row=r1\
+                                     &alternativeNames.r1.lang=en&alternativeNames.r1.text=Bernoulli-Euler+letters";
+
+    /// How many rows the in-place editor renders for `field`: one hidden `{field}.row` each.
+    fn rows_of(body: &str, field: &str) -> usize {
+        body.matches(&format!(r#"name="{field}.row""#)).count()
+    }
+
+    #[tokio::test]
+    async fn removing_a_row_stores_the_substitute_without_it_and_keeps_the_decision() {
+        let (state, _) = test_state("review-row-remove").await;
+        let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
+        a_submission(&state, "0801d", None, two_alternative_names()).await;
+        let app = test_app(&state);
+
+        let before = body_string(as_session(&app, get("/review/0801d"), &session).await).await;
+        assert_eq!(rows_of(&before, "alternativeNames"), 2, "{before}");
+
+        let response = as_session(
+            &app,
+            enhanced(
+                "/review/0801d/fields/alternativeNames/r0/remove",
+                &format!("{ALTERNATIVE_NAMES}&decision.alternativeNames=accept"),
+            ),
+            &session,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = body_string(response).await;
+        assert_eq!(rows_of(&body, "alternativeNames"), 1, "{body}");
+
+        let stored = stored_review_state(&state, "0801d").await;
+        assert_eq!(
+            stored.substitute("alternativeNames"),
+            Some(&json!([{ "en": "Bernoulli-Euler letters" }]))
+        );
+        assert_eq!(stored.decision("alternativeNames"), Some(Decision::Accept));
+    }
+
+    #[tokio::test]
+    async fn adding_a_row_renders_one_more_and_stores_nothing_for_it() {
+        let (state, _) = test_state("review-row-add").await;
+        let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
+        a_submission(&state, "0801d", None, two_alternative_names()).await;
+        let app = test_app(&state);
+
+        let response = as_session(
+            &app,
+            enhanced("/review/0801d/fields/alternativeNames/add", ALTERNATIVE_NAMES),
+            &session,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = body_string(response).await;
+        assert_eq!(rows_of(&body, "alternativeNames"), 3, "{body}");
+
+        let stored = stored_review_state(&state, "0801d").await;
+        assert_eq!(stored.substitute("alternativeNames"), None);
+    }
+
+    #[tokio::test]
+    async fn a_row_action_on_a_field_without_a_row_control_is_a_404_and_stores_nothing() {
+        let (state, _) = test_state("review-row-unknown").await;
+        let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
+        let mut changes = two_alternative_names();
+        changes["name"] = json!("A new name");
+        a_submission(&state, "0801d", None, changes).await;
+        let app = test_app(&state);
+
+        // `keywords` has rows but is unchanged; `name` is changed but has no rows.
+        for uri in [
+            "/review/0801d/fields/keywords/add",
+            "/review/0801d/fields/keywords/r0/remove",
+            "/review/0801d/fields/name/add",
+        ] {
+            let response = as_session(
+                &app,
+                enhanced(uri, &format!("{ALTERNATIVE_NAMES}&decision.alternativeNames=accept")),
+                &session,
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
+        }
+
+        let after = SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(after.review_state, None, "no decision was stored");
+        assert_eq!(after.state, SubmissionState::Submitted, "nobody claimed it");
+    }
+
+    #[tokio::test]
+    async fn removing_a_row_of_a_reverted_field_stores_the_revert_with_no_substitute() {
+        let (state, _) = test_state("review-row-revert").await;
+        let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
+        a_submission(&state, "0801d", None, two_alternative_names()).await;
+        let app = test_app(&state);
+
+        as_session(
+            &app,
+            enhanced(
+                "/review/0801d/fields/alternativeNames/r0/remove",
+                &format!("{ALTERNATIVE_NAMES}&decision.alternativeNames=revert"),
+            ),
+            &session,
+        )
+        .await;
+
+        let stored = stored_review_state(&state, "0801d").await;
+        assert_eq!(stored.decision("alternativeNames"), Some(Decision::Revert));
+        assert_eq!(stored.substitute("alternativeNames"), None);
+    }
+
+    #[tokio::test]
+    async fn a_row_action_keeps_the_reviewers_filter() {
+        let (state, _) = test_state("review-row-filter").await;
+        let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
+        a_submission(&state, "0801d", None, two_alternative_names()).await;
+        let app = test_app(&state);
+
+        let changed_only = body_string(
+            as_session(
+                &app,
+                enhanced("/review/0801d/fields/alternativeNames/add", ALTERNATIVE_NAMES),
+                &session,
+            )
+            .await,
+        )
+        .await;
+        assert!(!changed_only.contains("Shortcode"), "{changed_only}");
+
+        let every_field = body_string(
+            as_session(
+                &app,
+                enhanced(
+                    "/review/0801d/fields/alternativeNames/add",
+                    &format!("{ALTERNATIVE_NAMES}&show=all"),
+                ),
+                &session,
+            )
+            .await,
+        )
+        .await;
+        assert!(every_field.contains("Shortcode"), "{every_field}");
+    }
+
+    #[tokio::test]
+    async fn a_save_after_an_add_renders_without_the_blank_row() {
+        let (state, _) = test_state("review-row-add-then-save").await;
+        let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
+        a_submission(&state, "0801d", None, two_alternative_names()).await;
+        let app = test_app(&state);
+
+        let added = body_string(
+            as_session(
+                &app,
+                enhanced("/review/0801d/fields/alternativeNames/add", ALTERNATIVE_NAMES),
+                &session,
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(rows_of(&added, "alternativeNames"), 3, "{added}");
+
+        let saved = body_string(
+            as_session(
+                &app,
+                enhanced(
+                    "/review/0801d",
+                    "intent=save&decision.alternativeNames=accept\
+                     &alternativeNames.row=r0&alternativeNames.r0.lang=de&alternativeNames.r0.text=BEBB\
+                     &alternativeNames.row=r1&alternativeNames.r1.lang=en&alternativeNames.r1.text=Edited\
+                     &alternativeNames.row=r2&alternativeNames.r2.lang=&alternativeNames.r2.text=",
+                ),
+                &session,
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(rows_of(&saved, "alternativeNames"), 2, "{saved}");
+
+        let stored = stored_review_state(&state, "0801d").await;
+        assert_eq!(
+            stored.substitute("alternativeNames"),
+            Some(&json!([{ "de": "BEBB" }, { "en": "Edited" }]))
+        );
+        assert_eq!(stored.decision("alternativeNames"), Some(Decision::Accept));
+    }
+
+    #[tokio::test]
+    async fn removing_a_contributor_row_stores_the_substitute_without_it() {
+        let (state, _) = test_state("review-row-remove-contributor").await;
+        let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
+        a_submission(
+            &state,
+            "0801d",
+            None,
+            json!({ "attributions": [
+                { "contributor": "person-001", "contributorType": ["Author"] },
+                { "contributor": "person-002", "contributorType": ["Author"] },
+            ] }),
+        )
+        .await;
+        let app = test_app(&state);
+
+        let response = as_session(
+            &app,
+            enhanced(
+                "/review/0801d/fields/attributions/r1/remove",
+                "attributions.row=r0&attributions.r0.contributor=person-001&attributions.r0.role=Author\
+                 &attributions.row=r1&attributions.r1.contributor=person-002&attributions.r1.role=Author",
+            ),
+            &session,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let stored = stored_review_state(&state, "0801d").await;
+        assert_eq!(
+            stored.substitute("attributions"),
+            Some(&json!([{ "contributor": "person-001", "contributorType": ["Author"] }]))
+        );
     }
 
     // --- Entity proposals -----------------------------------------------

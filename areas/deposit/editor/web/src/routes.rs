@@ -136,11 +136,18 @@ pub(crate) fn routes() -> Vec<Route> {
         // a bare 405.
         //
         // The review surfaces carry claim, save and accept-all as an `intent`
-        // pair on one `POST` URL per submission, for the same reason.
+        // pair on one `POST` URL per submission, for the same reason. The
+        // in-place editor's row controls are the exception, as on the section
+        // form: each posts its own `formaction`, and those URLs are POST-only.
         ("/review", get(crate::handlers::review::queue)),
         (
             "/review/{shortcode}",
             get(crate::handlers::review::show).post(crate::handlers::review::act),
+        ),
+        ("/review/{shortcode}/fields/{field}/add", post(crate::handlers::review::add_row)),
+        (
+            "/review/{shortcode}/fields/{field}/{key}/remove",
+            post(crate::handlers::review::remove_row),
         ),
         ("/approved", get(crate::handlers::approved::overview)),
         (
@@ -205,6 +212,8 @@ mod tests {
         ),
         ("/review", &["GET"]),
         ("/review/{shortcode}", &["GET", "POST"]),
+        ("/review/{shortcode}/fields/{field}/add", &["POST"]),
+        ("/review/{shortcode}/fields/{field}/{key}/remove", &["POST"]),
         ("/approved", &["GET"]),
         ("/approved/{id}/discard", &["GET", "POST"]),
         ("/projects/new", &["GET", "POST"]),

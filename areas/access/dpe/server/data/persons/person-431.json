@@ -1,0 +1,22 @@
+{
+    "id": "person-431",
+    "givenNames": [
+        "Cristina"
+    ],
+    "familyNames": [
+        "Münch"
+    ],
+    "jobTitles": [
+        "Bildredakteurin"
+    ],
+    "affiliations": [
+        "organization-131"
+    ],
+    "sameAs": [
+        {
+            "type": "ORCID",
+            "url": "https://orcid.org/0000-0003-3885-248X",
+            "text": "Cristina Münch"
+        }
+    ]
+}

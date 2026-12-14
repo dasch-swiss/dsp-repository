@@ -1,0 +1,22 @@
+{
+    "id": "person-434",
+    "givenNames": [
+        "Noëlle"
+    ],
+    "familyNames": [
+        "Schnegg"
+    ],
+    "affiliations": [
+        "organization-131"
+    ],
+    "jobTitles": [
+        "Hilfsassistentin"
+    ],
+    "sameAs": [
+        {
+            "type": "ORCID",
+            "url": "https://orcid.org/0009-0008-5207-6652",
+            "text": "Noëlle Schnegg"
+        }
+    ]
+}

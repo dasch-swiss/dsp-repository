@@ -1,0 +1,22 @@
+{
+    "id": "person-433",
+    "givenNames": [
+        "Moritz"
+    ],
+    "familyNames": [
+        "Twente"
+    ],
+    "affiliations": [
+        "organization-131"
+    ],
+    "jobTitles": [
+        "Data Steward"
+    ],
+    "sameAs": [
+        {
+            "type": "ORCID",
+            "url": "https://orcid.org/0009-0005-7187-9774",
+            "text": "Moritz Twente"
+        }
+    ]
+}

@@ -1045,6 +1045,7 @@ fn view<'a>(
         // The two the terminating flow sets; a diff rendering carries neither.
         note: "",
         confirming: None,
+        agents: Some(&context.agents),
     }
 }
 
@@ -2422,6 +2423,53 @@ mod tests {
         let body = body_string(as_session(&app, get("/review/0801d"), &session).await).await;
         assert!(body.contains(r#"id="startDate" name="startDate" type="date""#), "{body}");
         assert!(body.contains(r#"data-signals="{_count_shortDescription: "#), "{body}");
+    }
+
+    #[tokio::test]
+    async fn the_in_place_editor_names_a_proposed_and_a_published_contributor() {
+        let (state, _) = test_state("review-editor-contributors").await;
+        let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
+        let proposed = a_person_proposal(&state, "0801d").await;
+        a_submission(
+            &state,
+            "0801d",
+            None,
+            json!({ "attributions": [
+                { "contributor": proposed.entity_id, "contributorType": ["Author"] },
+                { "contributor": "person-001", "contributorType": ["Author"] },
+            ] }),
+        )
+        .await;
+        let app = test_app(&state);
+
+        let body = body_string(as_session(&app, get("/review/0801d"), &session).await).await;
+        assert!(body.contains(r#"<span class="font-semibold">Ada Lovelace</span>"#), "{body}");
+        assert!(
+            body.contains(r#"<span class="font-semibold">Philippe Gonzalez</span>"#),
+            "{body}"
+        );
+        assert!(!body.contains("No person or organisation with this id"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn the_in_place_editor_names_a_published_funder() {
+        let (state, _) = test_state("review-editor-funder").await;
+        let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
+        a_submission(
+            &state,
+            "0801d",
+            None,
+            json!({ "funding": [{ "funders": ["organization-002"], "number": "1" }] }),
+        )
+        .await;
+        let app = test_app(&state);
+
+        let body = body_string(as_session(&app, get("/review/0801d"), &session).await).await;
+        assert!(
+            body.contains(r#"<span class="font-semibold">Swiss National Science Foundation (SNSF)</span>"#),
+            "{body}"
+        );
+        assert!(!body.contains("No person or organisation with this id"), "{body}");
     }
 
     #[tokio::test]

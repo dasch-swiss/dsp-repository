@@ -21,6 +21,7 @@
 //! keeping the published value, and there is none, so the choice would silently
 //! unset a field the contract requires. Accept and edit-in-place still apply.
 
+use editor_core::agents::AgentScope;
 use editor_core::draft::ProjectDraft;
 use editor_core::form::format;
 use editor_core::form::registry::Field;
@@ -488,6 +489,9 @@ pub struct ReviewView<'a> {
     /// are irreversible from this surface, so each asks once; the prompt is where
     /// the note becomes required.
     pub confirming: Option<&'a str>,
+    /// Resolves the agent ids the in-place editor renders: the published people and
+    /// organisations and this submission's proposed ones. `None` renders an id bare.
+    pub agents: Option<&'a AgentScope<'a>>,
 }
 
 impl ReviewView<'_> {
@@ -1092,7 +1096,7 @@ fn row_values(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
             }
             div class=(SECOND_VALUE_COLUMN) {
                 p class=(VALUE_CAPTION) { "Submitted" }
-                div class=[marked.then_some(NEW_VALUE)] { (submitted_side(row)) }
+                div class=[marked.then_some(NEW_VALUE)] { (submitted_side(view, row)) }
             }
         }
     }
@@ -1101,7 +1105,7 @@ fn row_values(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
 /// The submitted value, as a control where the reviewer may edit it and as a
 /// reading elsewhere. A reverted row renders read-only whatever its shape: a
 /// control that posts into a decision it contradicts is a trap.
-fn submitted_side(row: &ReviewRow<'_>) -> Markup {
+fn submitted_side(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     let reverted = row.decision == Some(Decision::Revert);
     if !row.changed || reverted || !row.editable() {
         return html! {
@@ -1110,7 +1114,7 @@ fn submitted_side(row: &ReviewRow<'_>) -> Markup {
         };
     }
     html! {
-        (editor(row))
+        (editor(view, row))
         (submitted_original(row))
     }
 }
@@ -1133,7 +1137,7 @@ fn submitted_original(row: &ReviewRow<'_>) -> Markup {
 /// would be committed, not a second dispatch, which would diverge (a date field
 /// rendered as free text, a character cap lost). The control posts under the
 /// field's own name, so the appliers read a reviewer's edit as a depositor's.
-fn editor(row: &ReviewRow<'_>) -> Markup {
+fn editor(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     let Some(field) = row.registry else { return html! {} };
     let Some(shape) = field.shape else { return html! {} };
     // A one-member draft holding what would be committed; set with Null removes
@@ -1149,7 +1153,11 @@ fn editor(row: &ReviewRow<'_>) -> Markup {
     }
     let findings = format::findings(std::iter::once(field), &outgoing, None, Some(&published));
     // No posted body and no add/remove action, since a reviewer looks at what was submitted.
-    let rows = crate::form::widgets::Rows { format_findings: &findings, ..Default::default() };
+    let rows = crate::form::widgets::Rows {
+        format_findings: &findings,
+        agents: view.agents,
+        ..Default::default()
+    };
     control(field, &outgoing, shape, rows)
 }
 
@@ -1254,6 +1262,7 @@ mod tests {
             notice: None,
             note: "",
             confirming: None,
+            agents: None,
         }
     }
 
@@ -1292,7 +1301,7 @@ mod tests {
             changed: true,
         };
 
-        let out = editor(&row).into_string();
+        let out = editor(&view(&[]), &row).into_string();
 
         assert!(
             out.contains(r#"id="disciplines.r0.snsf" name="disciplines.r0.snsf""#),

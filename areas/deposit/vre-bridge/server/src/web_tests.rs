@@ -552,3 +552,75 @@ async fn test_a_running_nightly_run_shows_its_line_and_its_project_refreshing_th
     assert!(!idle.contains("Nightly run since"), "{idle}");
     assert!(!idle.contains("Refreshing"), "{idle}");
 }
+
+// ---------------------------------------------------------------- the storage bar
+
+/// The text beside the storage bar, which is hidden from assistive technology.
+fn bar_text(out: &str) -> &str {
+    const BAR: &str = r#"aria-hidden="true"><span class="block h-full"#;
+    assert_eq!(out.matches(BAR).count(), 1, "one bar: {out}");
+    let after = &out[out.find(BAR).unwrap()..];
+    let start = after.find("</span></span><span>").unwrap() + "</span></span><span>".len();
+    &after[start..start + after[start..].find("</span>").unwrap()]
+}
+
+#[tokio::test]
+async fn test_the_summary_row_has_one_storage_bar_for_sync_and_media_and_stores_the_sample() {
+    use crate::space::Location;
+
+    let dirs = Dirs::new();
+    let bridge = active_at(&dirs, "0803=stage", "2026-12-15T10:05:00Z");
+
+    let out = status_page(&bridge).await;
+
+    let text = bar_text(&out);
+    let total = vre_bridge_store::free_space(dirs.sync.path()).unwrap().total;
+    let of_total = format!(" of {} used", vre_bridge_web::status::binary_bytes(total));
+    assert!(text.contains(&of_total), "{text}: {out}");
+    assert!(!out.contains("Storage unreadable"), "{out}");
+    let spaces = &bridge.active().spaces;
+    assert!(matches!(spaces.get(Location::Sync), Some(Some(_))));
+    assert!(matches!(spaces.get(Location::Media), Some(Some(_))));
+    assert_eq!(spaces.get(Location::Work), None, "the page samples sync and media alone");
+}
+
+#[tokio::test]
+async fn test_an_unreadable_location_shows_storage_unreadable_and_the_rest_renders() {
+    let dirs = Dirs::new();
+    online(&dirs, "0803");
+    let bridge = active_at(&dirs, "0803=stage", "2026-12-15T10:05:00Z");
+    std::fs::remove_dir_all(dirs.media.path()).unwrap();
+
+    let out = status_page(&bridge).await;
+
+    assert!(out.contains("<span>Storage unreadable</span>"), "{out}");
+    assert!(!out.contains(r#"aria-hidden="true"><span class="block h-full"#), "{out}");
+    assert!(out.contains("Next run"), "{out}");
+    assert!(out.contains(r#"<span class="font-mono">0803</span>"#), "{out}");
+}
+
+#[test]
+fn test_shown_storage_one_file_system_or_the_smaller_free_fraction() {
+    use vre_bridge_store::Space;
+    use vre_bridge_web::status::Storage;
+
+    use crate::web::shown_storage;
+
+    let space = |free, total, device| Space { free, total, device };
+    // One file system: the same device and size.
+    assert_eq!(
+        shown_storage(Some(space(60, 100, 1)), Some(space(59, 100, 1))),
+        Storage::Used { used: 40, total: 100 }
+    );
+    // Two: the one with less room left by fraction, not by bytes.
+    assert_eq!(
+        shown_storage(Some(space(500, 1_000, 1)), Some(space(30, 100, 2))),
+        Storage::Used { used: 70, total: 100 }
+    );
+    assert_eq!(
+        shown_storage(Some(space(10, 100, 1)), Some(space(500, 1_000, 2))),
+        Storage::Used { used: 90, total: 100 }
+    );
+    assert_eq!(shown_storage(None, Some(space(30, 100, 2))), Storage::Unreadable);
+    assert_eq!(shown_storage(Some(space(30, 100, 2)), None), Storage::Unreadable);
+}

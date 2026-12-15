@@ -18,8 +18,10 @@ use maud::Markup;
 use tracing::{error, info};
 use vre_bridge_core::{AllowlistEntry, Outcome};
 use vre_bridge_ports::{has_editor_access, may_see_bridge, Authenticator, Directory, Principal};
-use vre_bridge_store::TokenStatus;
-use vre_bridge_web::status::{LastRefresh, NextRun, ProjectRow, Running, Size, State as RowState, Status, Updated};
+use vre_bridge_store::{Space, TokenStatus};
+use vre_bridge_web::status::{
+    LastRefresh, NextRun, ProjectRow, Running, Size, State as RowState, Status, Storage, Updated,
+};
 use vre_bridge_web::Frame;
 
 use crate::activity::Activity;
@@ -27,6 +29,7 @@ use crate::bridge::{Active, State, VreBridge};
 use crate::ledger::{ProjectState, Status as LedgerStatus};
 use crate::refresh::spawn_blocking;
 use crate::schedule::next_run;
+use crate::space::Location;
 
 /// What the bridge's pages take from the composition root.
 pub struct BridgeWeb {
@@ -143,8 +146,8 @@ async fn status(Shared(state): Shared<WebState>, staff: Staff) -> Response {
 }
 
 /// An active bridge's status page. It reads the tokens and lists the two subtree roots in
-/// `spawn_blocking`, takes no lock, writes nothing and walks no generation; the rest comes from
-/// memory.
+/// `spawn_blocking`, and samples the free space of `sync` and `media` as the sampler does; it
+/// takes no lock, writes nothing to disk and walks no generation. The rest comes from memory.
 async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>) -> Response {
     let entries = active.settings.allowlist.entries().to_vec();
     let shortcodes: Vec<String> = entries.iter().map(|entry| entry.shortcode.clone()).collect();
@@ -158,6 +161,11 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>) ->
         error!(panicked = join.is_panic(), "reading the projects' tokens did not finish");
         (vec![TokenStatus::Unreadable; entries.len()], Vec::new())
     });
+    active.sample_spaces(&[Location::Sync, Location::Media]).await;
+    let storage = shown_storage(
+        active.spaces.get(Location::Sync).flatten(),
+        active.spaces.get(Location::Media).flatten(),
+    );
 
     let now = active.clock.now();
     let activity = active.activity();
@@ -185,6 +193,7 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>) ->
             frame,
             Status::Active {
                 next_run,
+                storage,
                 running,
                 projects: &projects,
                 pending_removal: &pending_removal,
@@ -280,4 +289,17 @@ fn shown_next_run(now: DateTime<Utc>, at: chrono::NaiveTime, time_zone: Tz) -> O
         next.format("%Y-%m-%d %H:%M").to_string(),
         format!("{} {}", next.with_timezone(&time_zone).format("%H:%M"), time_zone.name()),
     ))
+}
+
+/// The storage bar of `sync` and `media`: their one file system when device and size match, else
+/// the one with the smaller free fraction (`sync` on a tie); unreadable when either is.
+pub(crate) fn shown_storage(sync: Option<Space>, media: Option<Space>) -> Storage {
+    let (Some(sync), Some(media)) = (sync, media) else {
+        return Storage::Unreadable;
+    };
+    let one = sync.device == media.device && sync.total == media.total;
+    let sync_fuller =
+        u128::from(sync.free) * u128::from(media.total) <= u128::from(media.free) * u128::from(sync.total);
+    let shown = if one || sync_fuller { sync } else { media };
+    Storage::Used { used: shown.used(), total: shown.total }
 }

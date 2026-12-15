@@ -13,6 +13,7 @@ pub enum Status<'a> {
     Active {
         /// `None` only past the clock's range, when no next run can be computed.
         next_run: Option<NextRun<'a>>,
+        storage: Storage,
         running: Option<Running<'a>>,
         /// One row per allowlisted project, in allowlist order.
         projects: &'a [ProjectRow<'a>],
@@ -30,6 +31,17 @@ pub struct NextRun<'a> {
     pub utc: &'a str,
     /// `07:00 Europe/Zurich`: a convenience, shown on hover and read by a screen reader.
     pub local: &'a str,
+}
+
+/// The storage bar: the file system of `sync` and `media` with the smaller free fraction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Storage {
+    Used {
+        used: u64,
+        total: u64,
+    },
+    /// The free space of `sync` or `media` could not be read.
+    Unreadable,
 }
 
 /// What runs now in this process.
@@ -118,8 +130,8 @@ const MUTED: &str = "text-neutral-600";
 #[must_use]
 pub fn page(frame: &Frame<'_>, status: Status<'_>) -> Markup {
     let content = match status {
-        Status::Active { next_run, running, projects, pending_removal } => {
-            active(next_run, running, projects, pending_removal)
+        Status::Active { next_run, storage, running, projects, pending_removal } => {
+            active(next_run, storage, running, projects, pending_removal)
         }
         Status::Inactive { reason } => inactive(reason),
     };
@@ -128,6 +140,7 @@ pub fn page(frame: &Frame<'_>, status: Status<'_>) -> Markup {
 
 fn active(
     next_run: Option<NextRun<'_>>,
+    storage: Storage,
     running: Option<Running<'_>>,
     projects: &[ProjectRow<'_>],
     pending_removal: &[String],
@@ -149,6 +162,7 @@ fn active(
                             span class="sr-only" { " (" (next.local) ")" }
                         }
                     }
+                    (storage_bar(storage))
                 }
             }
             @if let Some(running) = running {
@@ -168,6 +182,42 @@ fn active(
                     }
                 }
             }
+        }
+    }
+}
+
+/// Below this share of free space the storage bar takes the warning tint; the suggested alert in
+/// `docs/src/vre-bridge/operations.md` uses the same threshold.
+const LOW_FREE_PERCENT: u128 = 20;
+
+/// The bar beside its text, hidden from assistive technology since the text says it all. Under
+/// [`LOW_FREE_PERCENT`] free the bar is tinted as a warning and the text says so with the free
+/// share, so the state is not carried by colour alone. Its fill's width is an inline style: it is
+/// data, not a class.
+fn storage_bar(storage: Storage) -> Markup {
+    let Storage::Used { used: used_bytes, total: total_bytes } = storage else {
+        return html! {
+            span { "Storage unreadable" }
+        };
+    };
+    let (used, total) = (u128::from(used_bytes.min(total_bytes)), u128::from(total_bytes));
+    let low = (total - used) * 100 < total * LOW_FREE_PERCENT;
+    let mut text = format!("{} of {} used", binary_bytes(used_bytes), binary_bytes(total_bytes));
+    if low {
+        let free_percent = ((total - used) * 100).checked_div(total).unwrap_or(0);
+        text.push_str(&format!(", low: {free_percent} % free"));
+    }
+    let fill = if low { "bg-warning-600" } else { "bg-neutral-600" };
+    let width = format!("width: {}%", (used * 100 + total / 2).checked_div(total).unwrap_or(0));
+    html! {
+        span class="inline-flex flex-wrap items-center gap-3" {
+            span
+                class="block shrink-0 w-40 h-1.5 overflow-hidden rounded-full bg-neutral-200"
+                aria-hidden="true"
+            {
+                span class={ "block h-full " (fill) } style=(width) {}
+            }
+            span { (text) }
         }
     }
 }
@@ -336,6 +386,7 @@ mod tests {
     fn active_page(projects: &[ProjectRow<'_>], running: Option<Running<'_>>, pending: &[String]) -> String {
         let status = Status::Active {
             next_run: Some(NEXT),
+            storage: Storage::Used { used: 38, total: 100 },
             running,
             projects,
             pending_removal: pending,
@@ -364,12 +415,66 @@ mod tests {
     fn test_active_page_without_a_next_run_omits_it() {
         let status = Status::Active {
             next_run: None,
+            storage: Storage::Unreadable,
             running: None,
             projects: &[],
             pending_removal: &[],
         };
         let out = page(&FRAME, status).into_string();
         assert!(!out.contains("Next run"), "{out}");
+    }
+
+    fn with_storage(storage: Storage) -> String {
+        let status = Status::Active {
+            next_run: Some(NEXT),
+            storage,
+            running: None,
+            projects: &[],
+            pending_removal: &[],
+        };
+        page(&FRAME, status).into_string()
+    }
+
+    #[test]
+    fn test_the_storage_bar_is_hidden_from_assistive_technology_beside_its_text() {
+        let gib = 1_073_741_824;
+        let out = with_storage(Storage::Used { used: 4_080_218_931, total: 10 * gib });
+        assert!(
+            out.contains(concat!(
+                r#"bg-neutral-200" aria-hidden="true">"#,
+                r#"<span class="block h-full bg-neutral-600" style="width: 38%"></span></span>"#,
+                "<span>3.80 GiB of 10.0 GiB used</span>"
+            )),
+            "{out}"
+        );
+        assert!(!out.contains("role=\"img\""), "{out}");
+        assert!(!out.contains("aria-label=\"3.80"), "the text is read once: {out}");
+        assert!(!out.contains("Storage unreadable"), "{out}");
+    }
+
+    #[test]
+    fn test_the_storage_bar_is_tinted_and_its_text_says_low_under_20_percent_free() {
+        let at_20 = with_storage(Storage::Used { used: 80, total: 100 });
+        assert!(at_20.contains("bg-neutral-600"), "{at_20}");
+        assert!(!at_20.contains("bg-warning-600"), "{at_20}");
+        assert!(at_20.contains("<span>80 B of 100 B used</span>"), "{at_20}");
+        let under_20 = with_storage(Storage::Used { used: 81, total: 100 });
+        assert!(
+            under_20.contains(r#"<span class="block h-full bg-warning-600" style="width: 81%"></span>"#),
+            "{under_20}"
+        );
+        assert!(
+            under_20.contains("<span>81 B of 100 B used, low: 19 % free</span>"),
+            "{under_20}"
+        );
+    }
+
+    #[test]
+    fn test_unreadable_storage_is_text_in_place_of_the_bar() {
+        let out = with_storage(Storage::Unreadable);
+        assert!(out.contains("<span>Storage unreadable</span>"), "{out}");
+        assert!(!out.contains(r#"aria-hidden="true"><span class="block h-full"#), "{out}");
+        assert!(out.contains("Next run"), "the rest renders: {out}");
     }
 
     #[test]
@@ -383,6 +488,7 @@ mod tests {
         assert!(!out.contains("Active"), "{out}");
         assert!(!out.contains("Next run"), "{out}");
         assert!(!out.contains("<table"), "{out}");
+        assert!(!out.contains(r#"role="img""#), "{out}");
     }
 
     #[test]

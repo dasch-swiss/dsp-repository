@@ -51,8 +51,8 @@ Google; the first sign-in does.
 
 On a deploy that sets the three settings for the first time, on `https://deposit.stage.dasch.swiss/login`:
 
-1. **A DaSCH member** with no editor account follows **DaSCH member? Sign in with Google** and lands on the staff page, "You
-   are signed in as a DaSCH member". `/depositors` (as RDU) then lists them under **Staff**.
+1. **A DaSCH member** with no editor account follows **DaSCH member? Sign in with Google** and lands on the VRE bridge
+   page (`/vre-bridge`, header "DaSCH VRE Bridge"). `/depositors` (as RDU) then lists them under **Staff**.
 2. **An RDU member** signs in through Google and lands on `/projects` with the RDU menu: the same account as their
    code sign-in. This also proves that Google's ID tokens carry the issuer in the `https://accounts.google.com` form
    the editor checks.

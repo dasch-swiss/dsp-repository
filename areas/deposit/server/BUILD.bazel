@@ -3,10 +3,10 @@ load("//tools/image:defs.bzl", "MUSL", "app_image", "binary_layer", "files_layer
 
 # The Deposit Area's composition root (ADR-0003, `areas/deposit/ADR-0004`): the binary links the two
 # web crates, the two store crates, the shell and the VRE bridge's entry crate, and no `core` or
-# `ports` crate. Its tests also take `editor-ports`' fakes, through its `testonly` variant.
+# `ports` crate. Its tests also take `editor-ports`' fakes, through its `testonly` variant, and the
+# bridge's entry crate over `vre-bridge-ports`' test build, which `identity-store`'s takes too.
 _DEPS = [
     "//areas/deposit/shell:deposit_shell",
-    "//areas/deposit/vre-bridge/server:vre_bridge_server",
     "//shared/rate-limit:shared_rate_limit",
     "//shared/telemetry:shared_telemetry",
     "@crates//:axum",
@@ -50,6 +50,7 @@ rust_binary(
         "//areas/deposit/editor/web:editor_web",
         "//areas/deposit/identity/store:identity_store",
         "//areas/deposit/identity/web:identity_web",
+        "//areas/deposit/vre-bridge/server:vre_bridge_server",
     ],
 )
 
@@ -75,6 +76,7 @@ rust_test(
         "//areas/deposit/editor/web:editor_web_test_support",
         "//areas/deposit/identity/store:identity_store_test_support",
         "//areas/deposit/identity/web:identity_web_test_support",
+        "//areas/deposit/vre-bridge/server:vre_bridge_server_test_support",
         "@crates//:chrono",
         "@crates//:reqwest",
         "@crates//:tower",

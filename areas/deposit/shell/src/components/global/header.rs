@@ -1,7 +1,10 @@
 use maud::{html, Markup};
 use mosaic_tiles::button::{button, ButtonSize, ButtonType, ButtonVariant};
 
-use crate::view::Viewer;
+use crate::view::{BridgeViewer, Viewer};
+
+/// The quiet cross-link between the two products' headers.
+const QUIET_LINK: &str = "text-sm text-neutral-600 hover:text-neutral-900 hover:underline";
 
 /// The global header, the page's banner landmark: logo and service name linking home, plus the
 /// signed-in identity, the sign-out control and the viewer's menu when there is a session.
@@ -48,21 +51,85 @@ pub fn header(viewer: Option<Viewer<'_>>) -> Markup {
                         }
                     }
                     div class="flex items-center gap-3 md:ml-auto" {
+                        @if viewer.bridge_link {
+                            a   href="/vre-bridge"
+                                class={ (QUIET_LINK) " pr-4 border-r border-neutral-200" }
+                            { "VRE Bridge" }
+                        }
                         span class="text-sm text-neutral-600" {
                             "Signed in as "
                             span class="font-bold text-neutral-900" { (viewer.name) }
                         }
-                        form method="post" action="/logout" {
-                            ({
-                                button("Sign out")
-                                    .button_type(ButtonType::Submit)
-                                    .variant(ButtonVariant::Outline)
-                                    .size(ButtonSize::Compact)
-                            })
-                        }
+                        (sign_out())
                     }
                 }
             }
+        }
+    }
+}
+
+/// The VRE bridge's header, its banner landmark: one link home holding the logo and **DaSCH VRE
+/// Bridge**, the bridge's navigation, and on the right the quiet link to the metadata editor, the
+/// viewer's name and the same sign-out form as [`header`]'s.
+///
+/// Exactly one navigation entry is current: the one whose href is the longest match, since
+/// `/vre-bridge` is a prefix of every other bridge path.
+pub fn bridge_header(viewer: Option<BridgeViewer<'_>>) -> Markup {
+    html! {
+        header class="bg-white border-b border-neutral-200" {
+            div class="flex flex-wrap items-center gap-x-8 gap-y-1 py-2 max-w-[1536px] mx-auto px-4 w-full"
+            {
+                a   href="/vre-bridge"
+                    class="inline-flex items-center gap-3 font-display font-bold text-xl text-neutral-900"
+                {
+                    img src="/logo.svg" class="h-9 w-9" alt="DaSCH logo";
+                    "DaSCH VRE Bridge"
+                }
+
+                @if let Some(viewer) = viewer {
+                    @if !viewer.nav.is_empty() {
+                        @let current = viewer
+                            .nav
+                            .iter()
+                            .map(|(_, href)| *href)
+                            .filter(|href| is_current(href, viewer.path))
+                            .max_by_key(|href| href.len());
+                        nav aria-label="VRE bridge" class="w-full md:w-auto" {
+                            ul class="flex flex-wrap gap-1" {
+                                @for (label, href) in viewer.nav {
+                                    li {
+                                        a   href=(href)
+                                            class="inline-block px-3 py-1.5 text-sm font-bold text-neutral-700 border-b-2 border-transparent hover:bg-neutral-100 hover:text-neutral-900 aria-[current=page]:bg-primary-50 aria-[current=page]:text-primary-700 aria-[current=page]:border-primary-600"
+                                            aria-current=[(current == Some(*href)).then_some("page")]
+                                        { (label) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    div class="flex flex-wrap items-center gap-x-4 gap-y-1 md:ml-auto" {
+                        @if viewer.editor_link {
+                            a href="/projects" class=(QUIET_LINK) { "Metadata Editor" }
+                        }
+                        span class="min-w-0 break-words text-sm text-neutral-700" { (viewer.name) }
+                        (sign_out())
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Sign-out as a `POST`, shared by both headers.
+fn sign_out() -> Markup {
+    html! {
+        form method="post" action="/logout" {
+            ({
+                button("Sign out")
+                    .button_type(ButtonType::Submit)
+                    .variant(ButtonVariant::Outline)
+                    .size(ButtonSize::Compact)
+            })
         }
     }
 }
@@ -80,7 +147,7 @@ mod tests {
     use crate::view::Menu;
 
     fn viewer(menu: Menu, path: &str) -> Viewer<'_> {
-        Viewer { name: "A Depositor", menu, path }
+        Viewer { name: "A Depositor", menu, path, bridge_link: false }
     }
 
     const RDU: Menu = Menu::Rdu { pending_reviews: Some(3) };
@@ -120,6 +187,7 @@ mod tests {
             name: "<script>alert(1)</script>",
             menu: Menu::Depositor,
             path: "/",
+            bridge_link: false,
         }))
         .into_string();
         assert!(!out.contains("<script>alert(1)</script>"), "{out}");
@@ -215,5 +283,92 @@ mod tests {
         assert!(!is_current("/projects", "/states"));
         assert!(!is_current("/projects", "/"));
         assert!(!is_current("/projects", ""));
+    }
+
+    #[test]
+    fn test_header_bridge_link_after_the_menu_and_before_the_name_exactly_when_asked() {
+        for menu in [Menu::Depositor, RDU, Menu::Staff] {
+            let without = header(Some(viewer(menu, "/projects"))).into_string();
+            assert!(!without.contains("/vre-bridge"), "{menu:?}: {without}");
+            assert!(!without.contains("VRE Bridge"), "{menu:?}: {without}");
+
+            let with = header(Some(Viewer { bridge_link: true, ..viewer(menu, "/projects") })).into_string();
+            let link = with
+                .find(r#"<a href="/vre-bridge""#)
+                .unwrap_or_else(|| panic!("{menu:?}: {with}"));
+            assert!(with[link..].contains(">VRE Bridge</a>"), "{menu:?}: {with}");
+            assert!(link < with.find("Signed in as").expect("the name renders"), "{menu:?}: {with}");
+            if let Some(nav_end) = with.find("</nav>") {
+                assert!(nav_end < link, "{menu:?}: {with}");
+            }
+            assert_eq!(
+                with.matches("aria-current").count(),
+                menu.items().len().min(1),
+                "{menu:?}: {with}"
+            );
+        }
+    }
+
+    const NAV: &[(&str, &str)] = &[
+        ("Status", "/vre-bridge"),
+        ("History", "/vre-bridge/history"),
+        ("Overrides", "/vre-bridge/overrides"),
+    ];
+
+    fn member(path: &str) -> BridgeViewer<'_> {
+        BridgeViewer { name: "A Member", path, nav: NAV, editor_link: false }
+    }
+
+    #[test]
+    fn test_bridge_header_marks_the_longest_matching_entry_current() {
+        for (path, current) in [
+            ("/vre-bridge", "Status"),
+            ("/vre-bridge/history", "History"),
+            ("/vre-bridge/overrides/confirm", "Overrides"),
+        ] {
+            let out = bridge_header(Some(member(path))).into_string();
+            assert_eq!(out.matches("aria-current").count(), 1, "{path}: {out}");
+            assert!(out.contains(&format!(r#"aria-current="page">{current}</a>"#)), "{path}: {out}");
+        }
+    }
+
+    #[test]
+    fn test_bridge_header_brand_nav_name_and_sign_out() {
+        let out = bridge_header(Some(member("/vre-bridge"))).into_string();
+        assert!(out.contains(r#"<nav aria-label="VRE bridge""#), "{out}");
+        let brand = out.find(r#"<a href="/vre-bridge""#).expect("the brand link renders");
+        let brand_end = brand + out[brand..].find("</a>").expect("the brand link closes");
+        assert!(out[brand..brand_end].contains(r#"alt="DaSCH logo""#), "{out}");
+        assert!(out[brand..brand_end].contains("DaSCH VRE Bridge"), "{out}");
+        assert!(out.contains("A Member"), "{out}");
+        assert!(!out.contains("Signed in as"), "{out}");
+        assert!(out.contains(r#"<form method="post" action="/logout">"#), "{out}");
+        assert!(!out.contains("DaSCH Metadata Editor"), "{out}");
+    }
+
+    #[test]
+    fn test_bridge_header_editor_link_only_when_asked() {
+        let out = bridge_header(Some(member("/vre-bridge"))).into_string();
+        assert!(!out.contains("/projects"), "{out}");
+        assert!(!out.contains("Metadata Editor"), "{out}");
+        let with = bridge_header(Some(BridgeViewer { editor_link: true, ..member("/vre-bridge") })).into_string();
+        let link = with.find(r#"<a href="/projects""#).expect("the editor link renders");
+        assert!(
+            with[link..].starts_with(r#"<a href="/projects" class="text-sm text-neutral-600"#),
+            "{with}"
+        );
+        assert!(with[link..].contains(">Metadata Editor</a>"), "{with}");
+        assert!(link < with.find("A Member").expect("the name renders"), "{with}");
+    }
+
+    #[test]
+    fn test_bridge_header_no_nav_for_an_empty_list() {
+        let out =
+            bridge_header(Some(BridgeViewer { nav: &[], editor_link: true, ..member("/vre-bridge") })).into_string();
+        assert!(!out.contains("<nav"), "{out}");
+        assert!(out.contains("Metadata Editor"), "{out}");
+        let signed_out = bridge_header(None).into_string();
+        assert!(!signed_out.contains("<nav"), "{signed_out}");
+        assert!(!signed_out.contains("/logout"), "{signed_out}");
     }
 }

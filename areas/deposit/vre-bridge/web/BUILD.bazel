@@ -1,0 +1,26 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# The VRE bridge's views (ADR-0003, role `web`): plain `fn(...) -> Markup` over `deposit-shell`'s
+# bridge document. No handler: those are `vre-bridge-server`'s, which this crate grants alone.
+rust_library(
+    name = "vre_bridge_web",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "vre_bridge_web",
+    visibility = ["//areas/deposit/vre-bridge/server:__pkg__"],
+    deps = [
+        "//areas/deposit/shell:deposit_shell",
+        "@crates//:maud",
+    ],
+)
+
+rust_test(
+    name = "vre_bridge_web_test",
+    crate = ":vre_bridge_web",
+)
+
+# The files the editor stylesheet scans for class names (its `@source` lines), tests included.
+filegroup(
+    name = "tailwind_sources",
+    srcs = glob(["**/*.rs"]),
+    visibility = ["//areas/deposit/editor:__pkg__"],
+)

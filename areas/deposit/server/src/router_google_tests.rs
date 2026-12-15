@@ -8,7 +8,8 @@ use tracing_subscriber::layer::SubscriberExt;
 
 use super::build_app;
 use crate::test_support::{
-    cookie_set, editor_router, get, identity, location, post, test_state, with_cookie, TestState, CSS_HREF,
+    bridge_router, cookie_set, editor_router, get, identity, location, post, test_state, with_cookie, TestState,
+    CSS_HREF,
 };
 
 const REDIRECT: &str = "http://127.0.0.1/login/google/callback";
@@ -23,6 +24,7 @@ async fn google_app(label: &str) -> (axum::Router, MockIssuer, TestState) {
     let app = build_app(
         identity,
         editor_router(&state),
+        bridge_router(&state),
         CSS_HREF.to_string(),
         "nonexistent-test-dir".as_ref(),
     );
@@ -97,7 +99,10 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Capture {
     }
 }
 
-async fn captured(app: &axum::Router, request: axum::extract::Request) -> (axum::response::Response, Vec<String>) {
+pub(super) async fn captured(
+    app: &axum::Router,
+    request: axum::extract::Request,
+) -> (axum::response::Response, Vec<String>) {
     let capture = Capture::default();
     let _guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(capture.clone()));
     let response = app.clone().oneshot(request).await.unwrap();

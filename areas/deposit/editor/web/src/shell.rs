@@ -72,26 +72,15 @@ pub(crate) fn forbidden(
     )
 }
 
-/// `GET /`. The shell's logo links here from every page.
-pub(crate) async fn root(
-    axum::extract::State(state): axum::extract::State<EditorState>,
-    viewer: Option<crate::handlers::auth::AnyAccount>,
-) -> axum::response::Response {
+/// `GET /`. The shell's logo links here from every page: each account goes to its home, an
+/// account in `rdu` or `depositor` to `/projects`, one that is only Staff to the VRE bridge.
+pub(crate) async fn root(viewer: Option<crate::handlers::auth::AnyAccount>) -> axum::response::Response {
     use axum::response::{IntoResponse, Redirect};
 
     let Some(crate::handlers::auth::AnyAccount(account)) = viewer else {
         return Redirect::to(&deposit_shell::sign_in::login_url(None)).into_response();
     };
-    if account.actor.groups.holds_rights() {
-        return Redirect::to("/projects").into_response();
-    }
-    render(
-        &state,
-        crate::pages::staff::TITLE,
-        axum::http::StatusCode::OK,
-        Some(&account),
-        crate::pages::staff::staff(),
-    )
+    Redirect::to(account.home().href).into_response()
 }
 
 /// An instant as a page shows it: UTC, and labelled so. Shared so the surfaces that render
@@ -203,28 +192,58 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_root_staff_renders_the_staff_page() {
+    async fn test_root_staff_only_redirects_to_the_vre_bridge() {
         let response = root_as(Some(&[editor_ports::Group::Staff])).await;
-        assert_eq!(response.status(), axum::http::StatusCode::OK);
-        let body = fixtures::body_string(response).await;
-        assert!(
-            body.contains(&format!("<title>{}</title>", crate::pages::staff::TITLE)),
-            "{body}"
-        );
-        assert!(body.contains("Ask RDU if you need access to a project."), "{body}");
-        assert!(body.contains("A Reader"), "the header names the member: {body}");
-        assert!(!body.contains("<nav aria-label=\"Main\""), "no menu entries: {body}");
-        assert!(!body.contains("/projects"), "{body}");
+        assert_eq!(response.status(), axum::http::StatusCode::SEE_OTHER);
+        assert_eq!(fixtures::location(&response).as_deref(), Some("/vre-bridge"));
     }
 
     #[tokio::test]
-    async fn test_editor_status_pages_link_staff_to_the_start_and_others_to_projects() {
+    async fn test_editor_pages_carry_the_bridge_link_exactly_for_staff_accounts() {
+        use editor_ports::Group::{Depositor, Rdu, Staff};
+        use tower::ServiceExt;
+
+        let (state, _) = fixtures::test_state("bridge-link").await;
+        let app = fixtures::test_app(&state);
+        for (groups, menu_hrefs, linked) in [
+            (&[Staff][..], &[][..], true),
+            (&[Staff, Rdu], &["/projects", "/review", "/approved", "/depositors"], true),
+            (&[Depositor, Staff], &["/projects"], true),
+            (&[Depositor], &["/projects"], false),
+        ] {
+            let user = fixtures::a_user_in(&state, "A Reader", groups.iter().copied().collect(), &["0801"]).await;
+            let session = fixtures::a_session(&state, user.id).await;
+            let request = fixtures::with_cookie(fixtures::get("/projects"), fixtures::SESSION, &session);
+            let body = fixtures::body_string(app.clone().oneshot(request).await.unwrap()).await;
+            assert_eq!(
+                body.contains(r#"<a href="/vre-bridge" class="text-sm"#),
+                linked,
+                "{groups:?}: {body}"
+            );
+            let menu = body
+                .split(r#"<nav aria-label="Main""#)
+                .nth(1)
+                .map(|nav| &nav[..nav.find("</nav>").unwrap()]);
+            let shown: Vec<&str> = menu
+                .map(|nav| {
+                    nav.split(r#"href=""#)
+                        .skip(1)
+                        .map(|rest| &rest[..rest.find('"').unwrap()])
+                        .collect()
+                })
+                .unwrap_or_default();
+            assert_eq!(shown, menu_hrefs, "{groups:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn test_editor_status_pages_link_staff_to_the_bridge_and_others_to_projects() {
         let (state, _) = fixtures::test_state("status-home").await;
         let mut parts = axum::http::Request::builder().uri("/x").body(()).unwrap().into_parts().0;
         for (role, link) in [
             (
                 editor_ports::Group::Staff,
-                r#"<a href="/" class="text-primary-600 underline underline-offset-2">Go to the start page</a>"#,
+                r#"<a href="/vre-bridge" class="text-primary-600 underline underline-offset-2">Go to the VRE Bridge</a>"#,
             ),
             (
                 editor_ports::Group::Depositor,

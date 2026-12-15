@@ -495,3 +495,27 @@ fn test_check_iiif_bases_a_mapping_without_its_servers_base_is_an_error() {
     assert_eq!(without.check_iiif_bases(|_| false), Ok(()));
     assert_eq!(with.check_iiif_bases(|_| true), Ok(()));
 }
+
+#[test]
+fn test_var_names_the_variable_each_error_is_about() {
+    let cases = [
+        (
+            SettingsError::Missing { var: "EDITOR_VRE_BRIDGE_LOCK_FILE" },
+            "EDITOR_VRE_BRIDGE_LOCK_FILE",
+        ),
+        (
+            SettingsError::Url {
+                var: "EDITOR_VRE_BRIDGE_SERVERS",
+                entry: EntryRef::Position(1),
+            },
+            "EDITOR_VRE_BRIDGE_SERVERS",
+        ),
+        (
+            SettingsError::NoIiifBase { server: server("prod"), shortcode: "0803".to_owned() },
+            "EDITOR_VRE_BRIDGE_IIIF_BASES",
+        ),
+    ];
+    for (error, var) in cases {
+        assert_eq!(error.var(), var, "{error}");
+    }
+}

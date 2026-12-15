@@ -35,6 +35,9 @@ overrides:
   - when: "areas/deposit/identity/**"
     conventions: [areas/deposit/identity/CLAUDE.md]
     reviewers: [eng:review:security-reviewer]
+  - when: "areas/deposit/vre-bridge/**"
+    conventions: [areas/deposit/vre-bridge/CLAUDE.md]
+    reviewers: [eng:review:security-reviewer]
   - when: "modules/mosaic/**"
     conventions: [modules/mosaic/CLAUDE.md]
     verify:

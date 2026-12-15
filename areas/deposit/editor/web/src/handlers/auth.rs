@@ -75,6 +75,7 @@ impl Account {
             name: &self.actor.display_name,
             menu: self.menu,
             path: &self.path,
+            bridge_link: self.actor.groups.has(Group::Staff),
         }
     }
 

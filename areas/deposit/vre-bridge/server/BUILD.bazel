@@ -1,28 +1,48 @@
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
+_SRCS = glob(["src/**/*.rs"])
+
+_DEPS = [
+    "//areas/deposit/shell:deposit_shell",
+    "//areas/deposit/vre-bridge/client:vre_bridge_client",
+    "//areas/deposit/vre-bridge/core:vre_bridge_core",
+    "//areas/deposit/vre-bridge/lift:vre_bridge_lift",
+    "//areas/deposit/vre-bridge/store:vre_bridge_store",
+    "//areas/deposit/vre-bridge/web:vre_bridge_web",
+    "//shared/stand-in:shared_stand_in",
+    "@crates//:axum",
+    "@crates//:chrono",
+    "@crates//:chrono-tz",
+    "@crates//:maud",
+    "@crates//:opentelemetry",
+    "@crates//:tempfile",
+    "@crates//:tokio",
+    "@crates//:tracing",
+]
+
 # The VRE bridge's entry crate (areas/deposit/ADR-0005): the bridge deposit-server starts, its
-# nightly run and the operator's refresh, over the bridge's other four crates. deposit-server is
-# the only crate that links it.
+# nightly run, the operator's refresh and the bridge's pages, over the bridge's other crates.
+# deposit-server is the only crate that links it.
 rust_library(
     name = "vre_bridge_server",
-    srcs = glob(["src/**/*.rs"]),
+    srcs = _SRCS,
     crate_name = "vre_bridge_server",
     proc_macro_deps = ["@crates//:async-trait"],
     visibility = ["//areas/deposit/server:__pkg__"],
-    deps = [
-        "//areas/deposit/vre-bridge/client:vre_bridge_client",
-        "//areas/deposit/vre-bridge/core:vre_bridge_core",
-        "//areas/deposit/vre-bridge/lift:vre_bridge_lift",
-        "//areas/deposit/vre-bridge/store:vre_bridge_store",
-        "//shared/stand-in:shared_stand_in",
-        "@crates//:chrono",
-        "@crates//:chrono-tz",
-        "@crates//:opentelemetry",
-        "@crates//:tempfile",
-        "@crates//:tokio",
-        "@crates//:tracing",
-    ],
+    deps = _DEPS + ["//areas/deposit/vre-bridge/ports:vre_bridge_ports"],
+)
+
+# Over `vre-bridge-ports`' `test-support` build, for deposit-server's tests, which take
+# identity-store's, and one build of each crate may meet in a compile.
+rust_library(
+    name = "vre_bridge_server_test_support",
+    testonly = True,
+    srcs = _SRCS,
+    crate_name = "vre_bridge_server",
+    proc_macro_deps = ["@crates//:async-trait"],
+    visibility = ["//areas/deposit/server:__pkg__"],
+    deps = _DEPS + ["//areas/deposit/vre-bridge/ports:vre_bridge_ports_test_support"],
 )
 
 # Runs against wiremock with real time: the client's test key pair, which no server trusts.
@@ -32,12 +52,13 @@ rust_test(
         "//areas/deposit/vre-bridge/client:testdata/ed25519-private.pem",
         "//areas/deposit/vre-bridge/core:datei_0001",
     ],
-    crate = ":vre_bridge_server",
+    crate = ":vre_bridge_server_test_support",
     proc_macro_deps = ["@crates//:async-trait"],
     deps = [
         "@crates//:opentelemetry_sdk",
         "@crates//:rustls",
         "@crates//:serde_json",
+        "@crates//:tower",
         "@crates//:tracing-subscriber",
         "@crates//:wiremock",
         "@crates//:zip",

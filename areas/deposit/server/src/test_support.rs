@@ -103,6 +103,7 @@ pub(crate) fn test_app(state: &TestState) -> axum::Router {
     crate::router::build_app(
         identity_router(state),
         editor_router(state),
+        bridge_router(state),
         CSS_HREF.to_string(),
         "nonexistent-test-dir".as_ref(),
     )
@@ -119,6 +120,28 @@ pub(crate) fn identity(state: &TestState) -> identity_web::Identity {
         Arc::new(editor_store::LiveOpenWork::new(state.editor.clone(), None)),
         Arc::new(state.identity.mailer.clone()),
         state.identity.settings.auth(),
+    )
+}
+
+/// The VRE bridge's pages over an inactive bridge, signing in through identity's own session
+/// rules.
+pub(crate) fn bridge_router(state: &TestState) -> axum::Router {
+    bridge_router_over(
+        &vre_bridge_server::VreBridge::inactive(
+            vre_bridge_server::Inactive::NotConfigured,
+            &opentelemetry::global::meter("test"),
+        ),
+        state,
+    )
+}
+
+/// `bridge`'s pages, signing in through identity's own session rules.
+pub(crate) fn bridge_router_over(bridge: &vre_bridge_server::VreBridge, state: &TestState) -> axum::Router {
+    crate::serve::bridge_router(
+        bridge,
+        identity_store::LiveBridgeAuthenticator::new(state.identity.store.clone(), state.identity.settings.auth()),
+        identity_store::LiveBridgeDirectory::new(state.identity.store.clone()),
+        CSS_HREF.to_string(),
     )
 }
 

@@ -269,7 +269,7 @@ mod tests {
                 let body = body_string(response).await;
                 assert!(body.contains(deposit_shell::NOT_FOR_STAFF), "{method} {uri}: {body}");
                 assert!(
-                    body.contains(r#"<a href="/" class="text-primary-600"#),
+                    body.contains(r#"<a href="/vre-bridge" class="text-primary-600"#),
                     "{method} {uri}: {body}"
                 );
                 assert!(!body.contains("/projects"), "{method} {uri}: {body}");

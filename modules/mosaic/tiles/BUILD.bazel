@@ -13,6 +13,7 @@ rust_library(
         "//areas/deposit/editor/web:__pkg__",
         "//areas/deposit/identity/web:__pkg__",
         "//areas/deposit/shell:__pkg__",
+        "//areas/deposit/vre-bridge/web:__pkg__",
         "//modules/mosaic/playground:__pkg__",
     ],
     deps = [

@@ -6,7 +6,7 @@ Vocabulary: `areas/deposit/vre-bridge/CONTEXT.md`. The decision: `areas/deposit/
 
 ## Where the bridge lives
 
-Six crates, each in its own directory.
+Seven crates, each in its own directory.
 
 | Crate | Directory | Role | Holds |
 |---|---|---|---|
@@ -14,15 +14,28 @@ Six crates, each in its own directory.
 | `vre-bridge-core` | `core/` | `core` | settings (`RawSettings`, `Settings::parse`), the allowlist and server ids, refresh decisions (`decide`), the shipped-input digest (`inputs_digest`), DaTEI's file mapping and file manifest (`FileMapping`, `plan_files`, `manifest_bytes`), outcomes and their exit status |
 | `vre-bridge-store` | `store/` | `store` | the subtrees: generations, Ready tokens, recovery, cleanup, the lock |
 | `vre-bridge-client` | `client/` | `client` | DSP-API with the service identity (`ServiceIdentity`, `Server`): project lookup, change check, export, the dump's download and private unpacking (`private_work_dir`, `unpack`), anonymous file downloads |
-| `vre-bridge-ports` | `ports/` | `ports` | what the bridge asks of identity: who is asking (`Principal`, `Group`, `Groups`, `Authenticator`), the names behind account ids (`Directory`), and the rights mapped from groups (`may_see_bridge`, `may_refresh`, `may_override`); `FakeAuthenticator` and `FakeDirectory` behind the `test-support` feature |
-| `vre-bridge-server` | `server/` | `server` | the `VreBridge` facade (`from_raw`, `start`, `operator_refresh`), the schedule and the nightly run, one refresh (`Refresher`) over the `Vre`, `Report` and `Clock` traits, a DaTEI project's mapped files |
+| `vre-bridge-ports` | `ports/` | `ports` | what the bridge asks of identity: who is asking (`Principal`, `Group`, `Groups`, `Authenticator`), the names behind account ids (`Directory`), and the rights mapped from groups (`may_see_bridge`, `may_refresh`, `may_override`), the header's editor link (`has_editor_access`); `FakeAuthenticator` and `FakeDirectory` behind the `test-support` feature |
+| `vre-bridge-web` | `web/` | `web` | the bridge's pages as `fn(...) -> Markup` over `deposit-shell`'s `bridge_page` (`status::page`, `forbidden`), its navigation (`NAV`); no handler and no axum |
+| `vre-bridge-server` | `server/` | `server` | the `VreBridge` facade (`from_raw`, `start`, `operator_refresh`, `router`, `route_paths`, `inactive`), the bridge's routes and their `Staff` extractor (`web.rs`), the schedule and the nightly run, one refresh (`Refresher`) over the `Vre`, `Report` and `Clock` traits, a DaTEI project's mapped files |
 
 `vre-bridge-ports` depends on `std` alone: its role bans every `@crates//:` dependency (`check-capability-deps.sh`),
 and it may depend on no other ports crate, so it declares its own twins of `editor-ports`' `Groups`, `PortFuture` and
 `Unavailable`. `identity-store` implements it (`LiveBridgeAuthenticator`, `LiveBridgeDirectory`); it grants its
-library to that crate, `vre-bridge-server` and `deposit-server`. Every bridge right is one of its
+library to that crate and `vre-bridge-server`. Every bridge right is one of its
 three functions, each keyed on `Group::Staff` (RDU holds `staff` through identity's rules); a handler asks the
-function, never `groups.has` itself.
+function, never `groups.has` itself. `has_editor_access` decides only the header's link to the editor, not a right.
+
+**The page** (`web.rs`, `vre-bridge-web`): `VreBridge::router(BridgeWeb)` serves `GET /vre-bridge` for an active
+and an inactive bridge alike, its routes declared once in `routes()`, which `VreBridge::route_paths` hands to
+`deposit-server`'s page-URL normalizer. Every handler takes the `Staff` extractor: no session redirects to
+`/login?next=<path>` (`/vre-bridge` for a non-`GET`), an account outside `staff` gets the 403 in the bridge's
+header, logged with `auth.subject` and `auth.groups`, never an address. Pages render in `deposit-shell`'s
+`bridge_page`, the bridge's own header and minimal footer, titled "<page> — DaSCH VRE Bridge";
+`vre-bridge-server` emits no markup of its own, so the editor stylesheet scans `vre-bridge-web` alone. A new
+route is listed in `web_tests.rs`' `ROUTES`, whose test fails for a route without an expectation per account
+kind. `vre-bridge-web` grants its library to `vre-bridge-server` alone. The crate's tests run on
+`vre_bridge_server_test_support`, a `testonly` build over `vre-bridge-ports`' `test-support` build, which
+`deposit-server`'s tests take as well.
 
 `vre-bridge-lift` grants its library to `vre-bridge-core` and `vre-bridge-server` alone (Bazel `visibility`). Its
 role bans web frameworks, Maud, database crates, HTTP clients and `tokio` (`.github/scripts/check-capability-deps.sh`,
@@ -46,7 +59,7 @@ crates. It never installs a rustls crypto provider: the binary does, before the 
 against `wiremock` with the test-only key pair in `client/testdata/`, which no server trusts; `vre-bridge-server`'s
 tests and `deposit-server`'s `vre_bridge_test` read its private key too (`exports_files` in `client/BUILD.bazel`).
 
-`vre-bridge-server` is the only crate that links the other four. A refresh (`refresh.rs`) holds the lock its
+`vre-bridge-server` is the only crate that links the other six. A refresh (`refresh.rs`) holds the lock its
 caller took and runs the steps in order: recovery of the project, its tokens and the decision, the project
 lookup, the change check, the export, the download into the private work directory, the export's deletion, the
 unpacking, the lift, a DaTEI project's mapped files, the generation in both subtrees, the report. Three traits
@@ -75,6 +88,8 @@ that cannot be read or lies at or below an output location (after `canonicalize`
 the file is only read), or a signing key that does not sign a probe token. It reads the file system and builds each server's client, so the binary calls it before
 serving, after installing the rustls provider. `start` returns at once; its task takes the lock without waiting and, if it gets it,
 sweeps the leftover dump directories and recovers every allowlisted project, then runs the schedule.
+`inactive` is the bridge `deposit-server` serves when building one did not finish; like an inactive `from_raw`,
+it reports `vre_bridge.active` at `0` on the meter it is given.
 
 **Reporting** (`report.rs`): `from_raw` gives the bridge `OtelReport`, which writes `LogReport`'s outcome line and
 records `vre_bridge.refresh.outcomes` by `project`, `server` and `outcome` (a removal: `server` `(none)`), the

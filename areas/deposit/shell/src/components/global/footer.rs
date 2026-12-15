@@ -38,6 +38,25 @@ pub fn footer() -> Markup {
     }
 }
 
+/// The VRE bridge's footer: one light row, the legal links on the left and the version on the
+/// right. No `<nav>`, so the bridge's navigation is its document's only one.
+pub fn minimal_footer() -> Markup {
+    html! {
+        footer class="border-t border-neutral-200 text-neutral-600 text-xs" {
+            div class="flex flex-wrap gap-5 py-4 max-w-[1536px] mx-auto px-4 w-full" {
+                @for (label, href) in LEGAL_LINKS {
+                    a   class="hover:text-neutral-900"
+                        href=(href)
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    { (label) }
+                }
+                span class="ml-auto" { "Version " (VERSION) }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,5 +82,17 @@ mod tests {
         let out = footer().into_string();
         assert_eq!(out.matches(r#"rel="noopener noreferrer""#).count(), LEGAL_LINKS.len(), "{out}");
         assert_eq!(out.matches(r#"target="_blank""#).count(), LEGAL_LINKS.len(), "{out}");
+    }
+
+    #[test]
+    fn test_minimal_footer_has_the_legal_links_and_the_version_and_no_nav() {
+        let out = minimal_footer().into_string();
+        for (label, href) in LEGAL_LINKS {
+            assert!(out.contains(href), "missing {href} in {out}");
+            assert!(out.contains(label), "missing {label} in {out}");
+        }
+        assert_eq!(out.matches(r#"rel="noopener noreferrer""#).count(), LEGAL_LINKS.len(), "{out}");
+        assert!(out.contains(&format!("Version {VERSION}")), "{out}");
+        assert!(!out.contains("<nav"), "{out}");
     }
 }

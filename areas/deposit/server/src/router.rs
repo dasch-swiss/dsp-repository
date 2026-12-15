@@ -37,12 +37,18 @@ const MAX_REQUEST_BODY: usize = 256 * 1024;
 /// `build_router` would leave `/telemetry/collect` unprotected. The security
 /// headers, `Cache-Control: private, no-store` included, wrap it in turn, so
 /// CSRF refusals carry them too.
-pub(crate) fn build_app(identity: Router, editor: Router, css_href: String, public_dir: &std::path::Path) -> Router {
+pub(crate) fn build_app(
+    identity: Router,
+    editor: Router,
+    bridge: Router,
+    css_href: String,
+    public_dir: &std::path::Path,
+) -> Router {
     use axum::http::{header, HeaderValue, StatusCode};
     use axum::routing::get;
     use tower_http::set_header::SetResponseHeaderLayer;
 
-    build_router(identity, editor, css_href, public_dir)
+    build_router(identity, editor, bridge, css_href, public_dir)
         // --- Untraced routes (declared AFTER build_router's .layer() calls) ---
         // A liveness probe every 30s would otherwise mint one span per probe
         // and bury the real traffic.
@@ -105,13 +111,19 @@ async fn mark_static_file(mut response: axum::response::Response) -> axum::respo
     response
 }
 
-/// Assemble the traced app router: the editor's routes merged with identity's. Static assets are
-/// served from `public_dir`, falling back to the app's 404.
+/// Assemble the traced app router: the editor's routes merged with identity's and the VRE
+/// bridge's. Static assets are served from `public_dir`, falling back to the app's 404.
 ///
-/// Every route in `editor` and `identity` is wrapped by the body limit and the OTel layers. Routes
-/// that must stay **untraced** — `/healthz` and the telemetry beacon — are added by [`build_app`]
-/// after this returns, so they are outside the body limit too.
-fn build_router(identity: Router, editor: Router, css_href: String, public_dir: &std::path::Path) -> Router {
+/// Every route in `editor`, `identity` and `bridge` is wrapped by the body limit and the OTel
+/// layers. Routes that must stay **untraced** — `/healthz` and the telemetry beacon — are added by
+/// [`build_app`] after this returns, so they are outside the body limit too.
+fn build_router(
+    identity: Router,
+    editor: Router,
+    bridge: Router,
+    css_href: String,
+    public_dir: &std::path::Path,
+) -> Router {
     use axum::routing::get;
     use axum_tracing_opentelemetry::middleware::{OtelAxumLayer, OtelInResponseLayer};
     use tower_http::services::ServeDir;
@@ -124,6 +136,7 @@ fn build_router(identity: Router, editor: Router, css_href: String, public_dir: 
     // --- Traced routes (declared BEFORE .layer()) ---
     editor
         .merge(identity)
+        .merge(bridge)
         // Static assets + 404 fallback.
         .fallback_service(static_files)
         // --- Body limit: enforced by the extractor that reads the body (`Form`) ---
@@ -150,7 +163,7 @@ mod tests {
     use tower::ServiceExt;
 
     use super::{build_app, build_router};
-    use crate::test_support::{editor_router, identity_router, test_state, TestState, CSS_HREF};
+    use crate::test_support::{bridge_router, editor_router, identity_router, test_state, TestState, CSS_HREF};
 
     // Static assets come from a nonexistent dir: these tests target the
     // fallback and /healthz, never a real static file.
@@ -160,6 +173,7 @@ mod tests {
         build_app(
             identity_router(&state),
             editor_router(&state),
+            bridge_router(&state),
             CSS_HREF.to_string(),
             NO_PUBLIC_DIR.as_ref(),
         )
@@ -169,6 +183,7 @@ mod tests {
         build_router(
             identity_router(&state),
             editor_router(&state),
+            bridge_router(&state),
             CSS_HREF.to_string(),
             NO_PUBLIC_DIR.as_ref(),
         )
@@ -210,29 +225,20 @@ mod tests {
     async fn test_root_answers_each_role_through_the_live_session() {
         use identity_web::test_support::SESSION;
 
-        use crate::test_support::{a_session, a_user, body_string, get, location, with_cookie};
+        use crate::test_support::{a_session, a_user, get, location, with_cookie};
 
         let (state, _) = test_state("router-root-roles").await;
         let app = app(state.clone());
-        for (role, expected) in [
-            ("rdu", Some("/projects")),
-            ("depositor", Some("/projects")),
-            ("staff", None),
+        for (role, target) in [
+            ("rdu", "/projects"),
+            ("depositor", "/projects"),
+            ("staff", "/vre-bridge"),
         ] {
             let id = a_user(&state, &format!("{role}@dasch.swiss"), "A Reader", role, &["0801"]).await;
             let session = a_session(&state, &id).await;
             let response = app.clone().oneshot(with_cookie(get("/"), SESSION, &session)).await.unwrap();
-            match expected {
-                Some(target) => {
-                    assert_eq!(response.status(), StatusCode::SEE_OTHER, "{role}");
-                    assert_eq!(location(&response).as_deref(), Some(target), "{role}");
-                }
-                None => {
-                    assert_eq!(response.status(), StatusCode::OK, "{role}");
-                    let body = body_string(response).await;
-                    assert!(body.contains("Ask RDU if you need access to a project."), "{body}");
-                }
-            }
+            assert_eq!(response.status(), StatusCode::SEE_OTHER, "{role}");
+            assert_eq!(location(&response).as_deref(), Some(target), "{role}");
         }
     }
 
@@ -251,6 +257,77 @@ mod tests {
             assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
             assert!(body_string(response).await.contains(deposit_shell::NOT_FOR_STAFF), "{uri}");
         }
+    }
+
+    #[tokio::test]
+    async fn test_the_vre_bridge_page_is_staffs_through_the_live_session() {
+        use identity_web::test_support::SESSION;
+
+        use crate::test_support::{a_session, a_user, body_string, get, with_cookie};
+
+        let (state, _) = test_state("router-bridge").await;
+        let app = app(state.clone());
+        for (role, status) in [
+            ("staff", StatusCode::OK),
+            ("rdu", StatusCode::OK),
+            ("depositor", StatusCode::FORBIDDEN),
+        ] {
+            let id = a_user(&state, &format!("{role}@dasch.swiss"), "A Reader", role, &[]).await;
+            let session = a_session(&state, &id).await;
+            let response = app
+                .clone()
+                .oneshot(with_cookie(get("/vre-bridge"), SESSION, &session))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), status, "{role}");
+            let body = body_string(response).await;
+            assert!(body.contains("DaSCH VRE Bridge"), "{role}: {body}");
+            if status == StatusCode::FORBIDDEN {
+                assert!(body.contains(deposit_shell::STAFF_ONLY), "{role}: {body}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_a_bridge_refusal_logs_the_account_and_never_its_address() {
+        use identity_web::test_support::SESSION;
+
+        use crate::test_support::{a_session, a_user, get, with_cookie};
+
+        const CANARY: &str = "canary-addr@example.invalid";
+        let (state, _) = test_state("router-bridge-refusal").await;
+        let app = app(state.clone());
+        let id = a_user(&state, CANARY, "A Depositor", "depositor", &[]).await;
+        let session = a_session(&state, &id).await;
+        let (response, lines) =
+            super::google_tests::captured(&app, with_cookie(get("/vre-bridge"), SESSION, &session)).await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        let refusal = lines
+            .iter()
+            .find(|line| line.contains("refused a VRE bridge page"))
+            .unwrap_or_else(|| panic!("no refusal line: {lines:#?}"));
+        assert!(refusal.contains(&format!("auth.subject={id}")), "{refusal}");
+        assert!(refusal.contains("auth.groups=depositor"), "{refusal}");
+        for line in &lines {
+            assert!(!line.contains(CANARY), "the address reached a span or event: {line}");
+        }
+    }
+
+    #[tokio::test]
+    async fn test_the_vre_bridge_page_is_traced_under_its_normalised_route() {
+        use identity_web::test_support::SESSION;
+
+        use crate::test_support::{a_session, a_user, get, with_cookie};
+
+        assert_eq!(crate::page_url::normalize_page_url("/vre-bridge?notice=x"), "/vre-bridge");
+        let (state, _) = test_state("router-bridge-span").await;
+        let app = app(state.clone());
+        let id = a_user(&state, "member@dasch.swiss", "A Member", "staff", &[]).await;
+        let session = a_session(&state, &id).await;
+        let (response, lines) =
+            super::google_tests::captured(&app, with_cookie(get("/vre-bridge"), SESSION, &session)).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(lines.iter().any(|line| line.contains("http.route=/vre-bridge")), "{lines:#?}");
     }
 
     #[tokio::test]
@@ -489,6 +566,7 @@ mod tests {
         let app = build_app(
             identity_router(&state),
             editor_router(&state),
+            bridge_router(&state),
             CSS_HREF.to_string(),
             &public_dir,
         );
@@ -522,6 +600,7 @@ mod tests {
         let app = build_app(
             identity_router(&state),
             editor_router(&state),
+            bridge_router(&state),
             CSS_HREF.to_string(),
             &public_dir,
         );

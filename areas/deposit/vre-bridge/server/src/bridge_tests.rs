@@ -22,12 +22,23 @@ fn from_raw(raw: RawSettings) -> VreBridge {
 
 fn reason(bridge: &VreBridge) -> String {
     match bridge.inactive_reason() {
-        Some(Inactive::Invalid(reason)) => reason.clone(),
+        Some(Inactive::Invalid { reason, .. }) => reason.clone(),
         other => panic!("not inactive for an invalid setting: {other:?}"),
     }
 }
 
 // ---------------------------------------------------------------- from_raw
+
+#[test]
+fn test_shown_names_the_variable_and_never_the_reason() {
+    let reason = "EDITOR_VRE_BRIDGE_WORK_DIR: /secret/work: Permission denied (os error 13)".to_owned();
+    let invalid = Inactive::Invalid { var: "EDITOR_VRE_BRIDGE_WORK_DIR", reason: reason.clone() };
+    assert_eq!(invalid.to_string(), reason);
+    assert_eq!(
+        invalid.shown(),
+        "EDITOR_VRE_BRIDGE_WORK_DIR is not valid; the log names the cause"
+    );
+}
 
 #[test]
 fn test_from_raw_with_valid_settings_is_active() {

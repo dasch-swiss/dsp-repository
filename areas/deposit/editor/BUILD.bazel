@@ -31,6 +31,7 @@ tailwind_css(
         "//areas/deposit/editor/web:tailwind_sources",
         "//areas/deposit/identity/web:tailwind_sources",
         "//areas/deposit/shell:tailwind_sources",
+        "//areas/deposit/vre-bridge/web:tailwind_sources",
         "//modules/mosaic/tiles:stylesheets",
         "//modules/mosaic/tiles:tailwind_sources",
     ],

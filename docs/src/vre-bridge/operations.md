@@ -2,8 +2,22 @@
 
 The VRE bridge runs inside `deposit-server` (`areas/deposit/ADR-0005`). For each project on its allowlist it takes
 the project's dump from its DSP server, turns it into an interim snapshot, and writes it, with the project's media
-files, into the `sync` and `media` locations that `access-server` reads. It has no routes. Its vocabulary is in
+files, into the `sync` and `media` locations that `access-server` reads. Its page, `/vre-bridge`, shows DaSCH members
+its state ([The page](#the-page)). Its vocabulary is in
 `areas/deposit/vre-bridge/CONTEXT.md`; its design is in `areas/deposit/vre-bridge/CLAUDE.md`.
+
+## The page
+
+`/vre-bridge`, on the editor's host, is the bridge's page for every account in `staff`: DaSCH members, signed in
+with Google, and RDU. It shows whether the bridge is active and when its next nightly run is, in UTC with the
+configured time zone's time on hover, or, for an inactive bridge, why: for a configuration error only the variable
+and "is not valid; the log names the cause", since the full reason names paths and errors and stays in the log
+(`the VRE bridge is inactive: its configuration is invalid`). It answers 200 either way. A depositor-only account gets a 403. An account that is only Staff lands on it from `/`.
+
+The page is its own product with its own header ("DaSCH VRE Bridge", its navigation, the name and Sign out) and
+a minimal footer, on the same host and sign-in as the editor. The editor's header links to it (**VRE Bridge**)
+for every account in `staff`, and its header links back (**Metadata Editor**) for an account with the editor.
+A bridge whose build did not finish serves the page as inactive ("the VRE bridge could not be built").
 
 ## When it runs
 
@@ -176,7 +190,7 @@ Exported with `deposit-server`'s other metrics over OTLP (`OTEL_EXPORTER_OTLP_EN
 | Instrument | Kind | Attributes | Meaning |
 |---|---|---|---|
 | `vre_bridge.refresh.outcomes` | counter | `project`, `server`, `outcome` | One per ended refresh, one per withdrawn project (`outcome=removed`, `server=(none)`), and one per failed removal (`outcome=failed`, `server=(none)`; `project=(none)` when the locations could not be listed). |
-| `vre_bridge.active` | gauge | none | `1` when the bridge is active, `0` when it is not configured or its configuration is invalid. |
+| `vre_bridge.active` | gauge | none | `1` when the bridge is active, `0` when it is not configured, its configuration is invalid or it could not be built. |
 | `vre_bridge.project.online` | gauge | `project` | `1` when an allowlisted project has a current generation online, `0` when it has no valid pair of tokens. |
 | `vre_bridge.project.last_check` | gauge, `s` | `project` | When the project was last checked: the end of its last `refreshed` or `unchanged` refresh, in seconds since the epoch. |
 | `vre_bridge.project.last_write` | gauge, `s` | `project` | When its current generation was written: the end of its last `refreshed` refresh, or the `sync` token's modification time. |

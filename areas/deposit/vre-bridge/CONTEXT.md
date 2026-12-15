@@ -2,10 +2,10 @@
 
 The Deposit Area's VRE bridge capability: it takes an allowlisted project's dump from its VRE server, turns it into
 an interim snapshot and the project's media files, and writes them into the Access Area's stand-in locations, the
-`sync` and `media` subtrees (`areas/deposit/ADR-0005`). It is six crates: `vre-bridge-lift` (`lift/`), the
+`sync` and `media` subtrees (`areas/deposit/ADR-0005`). It is seven crates: `vre-bridge-lift` (`lift/`), the
 transformation of a dump into an interim snapshot, with `FORMAT.md` beside it; `vre-bridge-core` (`core/`),
-`vre-bridge-store` (`store/`), `vre-bridge-client` (`client/`), `vre-bridge-ports` (`ports/`) and
-`vre-bridge-server` (`server/`). `CLAUDE.md`
+`vre-bridge-store` (`store/`), `vre-bridge-client` (`client/`), `vre-bridge-ports` (`ports/`),
+`vre-bridge-web` (`web/`) and `vre-bridge-server` (`server/`). `CLAUDE.md`
 beside this file lists what each holds and which exist. Terms both areas use, such as **Shortcode**, are in the
 root [`CONTEXT.md`](../../../CONTEXT.md).
 
@@ -39,8 +39,9 @@ A **Forced refresh** of one allowlisted project that an operator starts in the b
 listed under **Outcome**.
 
 **Inactive bridge**:
-A bridge that does nothing because no output location is set, or because its configuration is invalid; the reason
-names the variable. It never stops `deposit-server`.
+A bridge that does nothing because no output location is set, because its configuration is invalid, or because
+building it did not finish; the reason names the variable. It never stops `deposit-server`, and its page still
+answers, showing the reason.
 _Avoid_: disabled.
 
 **T**:
@@ -196,3 +197,13 @@ a **Failure** with the reason busy (`FailureReason::Busy`): by the **Nightly run
 The directory `vre-bridge-dump-<random>`, mode `0700`, into which a **Dump** is downloaded and unpacked; deleted
 on every outcome. It lies below the work directory the caller passes to `private_work_dir`, a deployment setting
 that is never inside an output location.
+
+**Bridge page**:
+`/vre-bridge`, where a DaSCH member sees the bridge's state, under the bridge's own header. Who may see it is
+decided by **Account group**.
+_Avoid_: dashboard, admin page (in code).
+
+**Account group**:
+A group an identity account belongs to (`depositor`, `staff`, `rdu`; `vre-bridge-ports`' `Group`), which decides
+what the account may do on the **Bridge page**: every right is keyed on `staff`. Never "group" alone: DSP-API's
+groups (`knora-admin:UnknownUser`) are another thing.

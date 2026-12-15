@@ -106,7 +106,7 @@ RDU-facing strings are not bound by REQ-2.2. A reviewer needs the mechanism name
 
 ## Observability
 
-Shares `shared-telemetry` with DPE. `POST /telemetry/collect` is untraced and rate-limited per client IP, keyed on the **rightmost** `X-Forwarded-For` entry — the leftmost is client-forgeable. `areas/deposit/server/src/page_url.rs` normalizes the `page.url` attribute to the template of the route axum matches, built from `editor_web::route_paths()` (`web/src/routes.rs`), `identity_web::route_paths()` and `VreBridge::route_paths()`, so a route declared in any of the tables is labelled without further edits. A route added with `.route()` outside those tables is not.
+Shares `shared-telemetry` with DPE. `POST /telemetry/collect` is untraced and rate-limited per client IP, keyed on the **rightmost** `X-Forwarded-For` entry — the leftmost is client-forgeable. `areas/deposit/server/src/page_url.rs` normalizes the `page.url` attribute to the template of the route axum matches, built from `editor_web::route_paths()` (`web/src/routes.rs`), `identity_web::route_paths()` and `VreBridge::every_route_path()` (every route a bridge may serve, the override routes included), so a route declared in any of the tables is labelled without further edits. A route added with `.route()` outside those tables is not.
 
 ## Best Practices for AI Agents
 

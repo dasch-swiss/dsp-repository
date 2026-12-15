@@ -337,6 +337,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_an_override_is_refused_cross_site_and_an_inactive_bridge_returns_staff_to_its_page() {
+        use identity_web::test_support::SESSION;
+
+        use crate::test_support::{a_session, a_user, body_string, location, post, with_cookie};
+
+        const OVERRIDES: &str = "/vre-bridge/overrides";
+        const FORM: &str = "action=remove&shortcode=0803";
+        let (state, _) = test_state("router-bridge-overrides").await;
+        let app = app(state.clone());
+        let staff = a_session(&state, &a_user(&state, "staff@dasch.swiss", "A Member", "staff", &[]).await).await;
+
+        let mut cross_site = with_cookie(post(OVERRIDES, FORM), SESSION, &staff);
+        cross_site.headers_mut().insert("sec-fetch-site", "cross-site".parse().unwrap());
+        let refused = app.clone().oneshot(cross_site).await.unwrap();
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+        assert!(
+            !body_string(refused).await.contains("DaSCH VRE Bridge"),
+            "refused before the bridge"
+        );
+
+        // The test app's bridge is inactive with its overrides on.
+        let response = app
+            .clone()
+            .oneshot(with_cookie(post(OVERRIDES, FORM), SESSION, &staff))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(location(&response).as_deref(), Some("/vre-bridge"));
+    }
+
+    #[tokio::test]
     async fn test_a_bridge_refusal_logs_the_account_and_never_its_address() {
         use identity_web::test_support::SESSION;
 

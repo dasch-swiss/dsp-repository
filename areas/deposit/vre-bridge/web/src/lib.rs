@@ -6,6 +6,7 @@ use deposit_shell::view::{bridge_page, BridgeViewer, Home};
 use maud::Markup;
 
 pub mod history;
+pub mod overrides;
 pub mod status;
 
 /// Secondary text: times, "Never", the line standing for a missing history.
@@ -14,6 +15,13 @@ const MUTED: &str = "text-neutral-600";
 /// The bridge's navigation, `(label, href)` in display order. Every href is a route of
 /// `vre-bridge-server`, which its route test checks.
 pub const NAV: &[(&str, &str)] = &[("Status", "/vre-bridge"), ("History", HISTORY_HREF)];
+
+/// [`NAV`] with the Overrides page, for an active bridge whose overrides are on.
+pub const NAV_WITH_OVERRIDES: &[(&str, &str)] = &[
+    ("Status", "/vre-bridge"),
+    ("History", HISTORY_HREF),
+    ("Overrides", overrides::OVERRIDES_HREF),
+];
 
 /// The History page.
 pub const HISTORY_HREF: &str = "/vre-bridge/history";
@@ -25,6 +33,7 @@ pub fn refresh_href(shortcode: &str) -> String {
 }
 
 const H1: &str = "font-display font-semibold text-2xl text-neutral-900";
+const H2: &str = "font-display font-semibold text-lg text-neutral-900";
 
 /// What every bridge page needs besides its content: the document's parts and who is signed in.
 #[derive(Debug, Clone, Copy)]
@@ -37,6 +46,20 @@ pub struct Frame<'a> {
     pub path: &'a str,
     /// Whether the header links to the metadata editor.
     pub editor_link: bool,
+    /// Whether the header lists the Overrides page: the bridge is active and its overrides on.
+    pub overrides: bool,
+}
+
+impl Frame<'_> {
+    /// The header's navigation.
+    #[must_use]
+    pub fn nav(&self) -> &'static [(&'static str, &'static str)] {
+        if self.overrides {
+            NAV_WITH_OVERRIDES
+        } else {
+            NAV
+        }
+    }
 }
 
 /// A page in the bridge's document; `title` gains " — DaSCH VRE Bridge".
@@ -72,7 +95,12 @@ pub fn forbidden(frame: &Frame<'_>, home: Home) -> Markup {
 /// `home`.
 #[must_use]
 pub fn not_found(frame: &Frame<'_>, home: Home) -> Markup {
-    render(frame, "Not found", NAV, deposit_shell::pages::not_found::not_found(home))
+    render(
+        frame,
+        "Not found",
+        frame.nav(),
+        deposit_shell::pages::not_found::not_found(home),
+    )
 }
 
 #[cfg(test)]
@@ -82,6 +110,7 @@ pub(crate) const FRAME: Frame<'static> = Frame {
     name: "Pat Keller",
     path: "/vre-bridge",
     editor_link: true,
+    overrides: false,
 };
 
 #[cfg(test)]

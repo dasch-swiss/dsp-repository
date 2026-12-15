@@ -5,7 +5,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use axum::extract::{FromRequestParts, Path, Query, State as Shared};
+use axum::extract::rejection::FormRejection;
+use axum::extract::{Form, FromRequestParts, Path, Query, State as Shared};
 use axum::http::header::COOKIE;
 use axum::http::request::Parts;
 use axum::http::{Method, StatusCode};
@@ -18,11 +19,17 @@ use deposit_shell::view::Home;
 use maud::Markup;
 use shared_names::is_shortcode;
 use tracing::{error, info};
-use vre_bridge_core::{AllowlistEntry, Outcome};
-use vre_bridge_ports::{has_editor_access, may_refresh, may_see_bridge, Authenticator, Directory, Principal};
+use vre_bridge_core::{Allowlist, AllowlistEntry, Applied, Delta, Difference, Outcome, Overrides, Refusal, ServerId};
+use vre_bridge_ports::{
+    has_editor_access, may_override, may_refresh, may_see_bridge, Authenticator, Directory, Principal,
+};
 use vre_bridge_store::history::History;
 use vre_bridge_store::{Space, TokenStatus};
 use vre_bridge_web::history::{Listing, NoHistory};
+use vre_bridge_web::overrides::{
+    AddForm, Confirmation, Difference as ShownDifference, Drift, Field, Page as OverridesPage, Row, RowChange,
+    CONFIRM_HREF, OVERRIDES_HREF,
+};
 use vre_bridge_web::status::{
     LastRefresh, NextRun, Notice, ProjectRow, Running, Size, State as RowState, Status, Storage, Updated,
 };
@@ -55,6 +62,8 @@ pub(crate) struct WebState {
     bridge: State,
     history: HistoryState,
     web: Arc<BridgeWeb>,
+    /// Whether the override routes are mounted.
+    overrides: bool,
 }
 
 impl WebState {
@@ -71,14 +80,19 @@ impl WebState {
 type Route = (&'static str, MethodRouter<WebState>);
 
 /// The bridge's routes, declared once: [`VreBridge::router`] folds them and
-/// [`VreBridge::route_paths`] hands their paths to the root's page-URL normalizer. Every route
-/// takes [`Staff`]; one that changes state is `POST`.
-fn routes() -> Vec<Route> {
-    vec![
+/// [`VreBridge::route_paths`] lists their paths. The override routes exist only with `overrides`
+/// on. Every route takes [`Staff`]; one that changes state is `POST`.
+fn routes(overrides: bool) -> Vec<Route> {
+    let mut routes = vec![
         (STATUS_HREF, get(status)),
         (HISTORY_HREF, get(history)),
         ("/vre-bridge/projects/{shortcode}/refresh", post(refresh)),
-    ]
+    ];
+    if overrides {
+        routes.push((OVERRIDES_HREF, get(overrides_page).post(apply)));
+        routes.push((CONFIRM_HREF, get(confirm)));
+    }
+    routes
 }
 
 /// The status page, where a `POST` redirects to.
@@ -92,16 +106,24 @@ impl VreBridge {
             bridge: self.state.clone(),
             history: self.history.clone(),
             web: Arc::new(web),
+            overrides: self.overrides,
         };
-        routes()
+        routes(self.overrides)
             .into_iter()
             .fold(axum::Router::new(), |router, (path, handlers)| router.route(path, handlers))
             .with_state(state)
     }
 
-    /// The paths of the bridge's routes. A path may repeat.
-    pub fn route_paths() -> impl Iterator<Item = &'static str> {
-        routes().into_iter().map(|(path, _)| path)
+    /// The paths of this bridge's routes: the override routes only with its overrides on. A path
+    /// may repeat.
+    pub fn route_paths(&self) -> impl Iterator<Item = &'static str> {
+        routes(self.overrides).into_iter().map(|(path, _)| path)
+    }
+
+    /// The paths of every route a bridge may serve, the override routes included, for the root's
+    /// page-URL normalizer, which is built before any bridge. A path may repeat.
+    pub fn every_route_path() -> impl Iterator<Item = &'static str> {
+        routes(true).into_iter().map(|(path, _)| path)
     }
 }
 
@@ -163,6 +185,7 @@ fn render(state: &WebState, staff: &Staff, status: StatusCode, view: impl FnOnce
         name: &staff.principal.display_name,
         path: &staff.path,
         editor_link: has_editor_access(staff.principal.groups),
+        overrides: state.overrides && matches!(state.bridge, State::Active(_)),
     };
     (status, Html(view(&frame).into_string())).into_response()
 }
@@ -246,6 +269,7 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>, no
         .map(|(utc, local)| NextRun { utc: utc.as_str(), local: local.as_str() });
     let recent = recent(state).await;
     let recent_entries = recent.as_deref().map(shown_history::entries).map_err(|why| *why);
+    let drift = ShownDrift::of(active);
     render(state, staff, StatusCode::OK, |frame| {
         vre_bridge_web::status::page(
             frame,
@@ -257,6 +281,7 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>, no
                 projects: &projects,
                 pending_removal: &pending_removal,
                 history: recent_entries.as_deref().map_err(|why| *why),
+                drift: drift.as_ref().map(ShownDrift::drift),
             },
         )
     })
@@ -336,9 +361,14 @@ async fn history(
     if project.is_some_and(|p| !is_shortcode(p)) {
         return not_found(&state, &staff);
     }
+    let drift = match &state.bridge {
+        State::Active(active) => ShownDrift::of(active),
+        State::Inactive(_) => None,
+    };
+    let drift = drift.as_ref().map(ShownDrift::drift);
     let history = match kept(&state.history) {
         Ok(history) => history,
-        Err(why) => return no_history(&state, &staff, project, why),
+        Err(why) => return no_history(&state, &staff, project, why, drift),
     };
     let filter = project.map(str::to_owned);
     let now = state.now();
@@ -351,11 +381,11 @@ async fn history(
         Ok(Ok(read)) => read,
         Ok(Err(e)) => {
             error!(error = %e, "the history cannot be read");
-            return no_history(&state, &staff, project, NoHistory::Unavailable);
+            return no_history(&state, &staff, project, NoHistory::Unavailable, drift);
         }
         Err(join) => {
             error!(panicked = join.is_panic(), "reading the history did not finish");
-            return no_history(&state, &staff, project, NoHistory::Unavailable);
+            return no_history(&state, &staff, project, NoHistory::Unavailable, drift);
         }
     };
     let has_older = events.len() > PER_PAGE as usize;
@@ -379,7 +409,7 @@ async fn history(
         older: older.as_deref(),
     };
     render(&state, &staff, StatusCode::OK, |frame| {
-        vre_bridge_web::history::page(frame, project, Ok(listing))
+        vre_bridge_web::history::page(frame, project, Ok(listing), drift)
     })
 }
 
@@ -392,9 +422,15 @@ fn kept(history: &HistoryState) -> Result<History, NoHistory> {
     }
 }
 
-fn no_history(state: &WebState, staff: &Staff, project: Option<&str>, why: NoHistory) -> Response {
+fn no_history(
+    state: &WebState,
+    staff: &Staff,
+    project: Option<&str>,
+    why: NoHistory,
+    drift: Option<Drift<'_>>,
+) -> Response {
     render(state, staff, StatusCode::OK, |frame| {
-        vre_bridge_web::history::page(frame, project, Err(why))
+        vre_bridge_web::history::page(frame, project, Err(why), drift)
     })
 }
 
@@ -511,4 +547,246 @@ pub(crate) fn shown_storage(sync: Option<Space>, media: Option<Space>) -> Storag
         u128::from(sync.free) * u128::from(media.total) <= u128::from(media.free) * u128::from(sync.total);
     let shown = if one || sync_fuller { sync } else { media };
     Storage::Used { used: shown.used(), total: shown.total }
+}
+
+/// Where a change that changes nothing returns to.
+const UNCHANGED_HREF: &str = "/vre-bridge/overrides?notice=unchanged";
+
+/// The active bridge whose allowlist `staff` may override, or the answer instead: the 403
+/// without the right, 303 to the status page for an inactive bridge, which has no overrides.
+fn overridable<'s>(state: &'s WebState, staff: &Staff) -> Result<&'s Arc<Active>, Box<Response>> {
+    if !may_override(staff.principal.groups) {
+        return Err(Box::new(forbidden(state, staff)));
+    }
+    match &state.bridge {
+        State::Active(active) => Ok(active),
+        State::Inactive(_) => Err(Box::new(Redirect::to(STATUS_HREF).into_response())),
+    }
+}
+
+/// `GET /vre-bridge/overrides?notice=unchanged`: the effective allowlist, its form and the
+/// banner; it changes nothing.
+async fn overrides_page(
+    Shared(state): Shared<WebState>,
+    staff: Staff,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let active = match overridable(&state, &staff) {
+        Ok(active) => active,
+        Err(answer) => return *answer,
+    };
+    let unchanged = query.get("notice").is_some_and(|notice| notice == "unchanged");
+    overrides_view(&state, &staff, active, StatusCode::OK, unchanged, None)
+}
+
+/// `GET /vre-bridge/overrides/confirm?action=add|remove|server&shortcode=…&server=…`: the
+/// confirmation of a change the rules allow now; it changes nothing. The page's one form sends
+/// `add`, which for a listed project is a move, or nothing with the server it has. A refusal
+/// re-renders the Overrides page, 409; an action outside the set is the 404.
+async fn confirm(
+    Shared(state): Shared<WebState>,
+    staff: Staff,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let active = match overridable(&state, &staff) {
+        Ok(active) => active,
+        Err(answer) => return *answer,
+    };
+    let Some(delta) = delta_of(&query) else {
+        return not_found(&state, &staff);
+    };
+    let delta = match delta {
+        Delta::Add { shortcode, server } => match active.entry(&shortcode) {
+            Some(entry) if entry.server.as_str() == server => return Redirect::to(UNCHANGED_HREF).into_response(),
+            Some(_) => Delta::Server { shortcode, server },
+            None => Delta::Add { shortcode, server },
+        },
+        delta => delta,
+    };
+    match active.check(&delta).await {
+        Ok(Applied::Changed(_)) => {}
+        Ok(Applied::Unchanged) => return Redirect::to(UNCHANGED_HREF).into_response(),
+        Err(refusal) => {
+            return overrides_view(&state, &staff, active, StatusCode::CONFLICT, false, Some((&refusal, &delta)));
+        }
+    }
+    let environment = active.environment_server(delta.shortcode());
+    let environment = environment.as_ref().map(ServerId::as_str);
+    let confirmation = match &delta {
+        Delta::Add { shortcode, server } => Confirmation::Add {
+            shortcode,
+            server,
+            online: is_online(active, shortcode).await,
+            environment,
+        },
+        Delta::Server { shortcode, server } => Confirmation::Move {
+            shortcode,
+            server,
+            online: is_online(active, shortcode).await,
+            environment,
+        },
+        Delta::Remove { shortcode } => Confirmation::Remove { shortcode },
+    };
+    render(&state, &staff, StatusCode::OK, |frame| {
+        vre_bridge_web::overrides::confirm(frame, confirmation)
+    })
+}
+
+/// `POST /vre-bridge/overrides` with `action`, `shortcode` and `server`: applies the change, as
+/// the rules allow it now, and answers 303 to the Overrides page, with `?notice=unchanged` when
+/// it changes nothing by then. A refusal re-renders the page, 409, at this URL.
+async fn apply(
+    Shared(state): Shared<WebState>,
+    staff: Staff,
+    form: Result<Form<HashMap<String, String>>, FormRejection>,
+) -> Response {
+    let active = match overridable(&state, &staff) {
+        Ok(active) => active,
+        Err(answer) => return *answer,
+    };
+    let fields = match form {
+        Ok(Form(fields)) => fields,
+        Err(rejection) => return rejection.into_response(),
+    };
+    let Some(delta) = delta_of(&fields) else {
+        return not_found(&state, &staff);
+    };
+    match active.apply(&delta, &staff.principal).await {
+        Ok(Applied::Changed(_)) => Redirect::to(OVERRIDES_HREF).into_response(),
+        Ok(Applied::Unchanged) => Redirect::to(UNCHANGED_HREF).into_response(),
+        Err(refusal) => overrides_view(&state, &staff, active, StatusCode::CONFLICT, false, Some((&refusal, &delta))),
+    }
+}
+
+/// The change `fields` name: `action` `add`, `remove` or `server`, with `shortcode` and, but for
+/// a removal, `server`, each trimmed; `None` for any other action. A missing field is empty,
+/// which the rules refuse.
+fn delta_of(fields: &HashMap<String, String>) -> Option<Delta> {
+    let field = |name: &str| fields.get(name).map(|value| value.trim().to_owned()).unwrap_or_default();
+    let shortcode = field("shortcode");
+    match fields.get("action")?.as_str() {
+        "add" => Some(Delta::Add { shortcode, server: field("server") }),
+        "remove" => Some(Delta::Remove { shortcode }),
+        "server" => Some(Delta::Server { shortcode, server: field("server") }),
+        _ => None,
+    }
+}
+
+/// Whether `shortcode` has something online, by its tokens, read in `spawn_blocking`.
+async fn is_online(active: &Active, shortcode: &str) -> bool {
+    let (subtrees, shortcode) = (active.subtrees.clone(), shortcode.to_owned());
+    match spawn_blocking(move || subtrees.token_status(&shortcode)).await {
+        Ok(tokens) => tokens == TokenStatus::Online,
+        Err(e) => {
+            error!(error = %e, "a project's tokens cannot be read for an override's confirmation");
+            false
+        }
+    }
+}
+
+/// The Overrides page over the effective allowlist now; after a refusal, its reason (the
+/// `Refusal`'s text alone) and, for an add or a move, the form's values with the field at fault.
+fn overrides_view(
+    state: &WebState,
+    staff: &Staff,
+    active: &Active,
+    status: StatusCode,
+    unchanged: bool,
+    refused: Option<(&Refusal, &Delta)>,
+) -> Response {
+    let (effective, overrides) = active.effective();
+    let drift = ShownDrift::from_parts(active, &effective, &overrides);
+    let differences = drift.as_ref().map_or(&[][..], |drift| &drift.differences[..]);
+    let rows: Vec<Row<'_>> = effective
+        .entries()
+        .iter()
+        .map(|entry| Row {
+            shortcode: &entry.shortcode,
+            server: entry.server.as_str(),
+            change: differences.iter().find_map(|difference| match difference {
+                Difference::Added { shortcode, .. } if *shortcode == entry.shortcode => Some(RowChange::Added),
+                Difference::Moved { shortcode, from, .. } if *shortcode == entry.shortcode => {
+                    Some(RowChange::Was(from.as_str()))
+                }
+                _ => None,
+            }),
+        })
+        .collect();
+    let configured = active.configured_servers();
+    let servers: Vec<&str> = configured.iter().map(|server| server.id.as_str()).collect();
+    let reason = refused.map(|(refusal, _)| refusal.to_string());
+    let form = match refused {
+        Some((refusal, Delta::Add { shortcode, server } | Delta::Server { shortcode, server })) => {
+            AddForm { shortcode, server, at_fault: at_fault(refusal) }
+        }
+        _ => AddForm::default(),
+    };
+    let drift = drift.as_ref().map(ShownDrift::drift);
+    render(state, staff, status, |frame| {
+        vre_bridge_web::overrides::page(
+            frame,
+            OverridesPage {
+                drift,
+                rows: &rows,
+                servers: &servers,
+                unchanged,
+                refusal: reason.as_deref(),
+                form,
+            },
+        )
+    })
+}
+
+/// The add-or-move form's field a refusal is about; none for one about the whole list.
+fn at_fault(refusal: &Refusal) -> Option<Field> {
+    match refusal {
+        Refusal::Shortcode | Refusal::Listed { .. } | Refusal::NotListed { .. } => Some(Field::Project),
+        Refusal::UnknownServer | Refusal::NoIiifBase { .. } => Some(Field::Server),
+        Refusal::Empty => None,
+    }
+}
+
+/// The drift banner's parts, owned for the view's borrowed [`Drift`].
+struct ShownDrift {
+    differences: Vec<Difference>,
+    /// The effective allowlist as an `EDITOR_VRE_BRIDGE_ALLOWLIST` value.
+    target: String,
+}
+
+impl ShownDrift {
+    /// `None` while the effective allowlist is the environment's.
+    fn of(active: &Active) -> Option<Self> {
+        let (effective, overrides) = active.effective();
+        Self::from_parts(active, &effective, &overrides)
+    }
+
+    fn from_parts(active: &Active, effective: &Allowlist, overrides: &Overrides) -> Option<Self> {
+        if overrides.is_empty() {
+            return None;
+        }
+        let target = effective
+            .entries()
+            .iter()
+            .map(|entry| format!("{}={}", entry.shortcode, entry.server))
+            .collect::<Vec<_>>()
+            .join(",");
+        Some(Self { differences: active.differences(overrides), target })
+    }
+
+    fn drift(&self) -> Drift<'_> {
+        let differences = self
+            .differences
+            .iter()
+            .map(|difference| match difference {
+                Difference::Added { shortcode, server } => {
+                    ShownDifference::Added { shortcode, server: server.as_str() }
+                }
+                Difference::Removed { shortcode } => ShownDifference::Removed { shortcode },
+                Difference::Moved { shortcode, from, to } => {
+                    ShownDifference::Moved { shortcode, from: from.as_str(), to: to.as_str() }
+                }
+            })
+            .collect();
+        Drift { differences, target: &self.target }
+    }
 }

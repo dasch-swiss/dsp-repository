@@ -639,7 +639,7 @@ mod header_menu {
     fn test_every_header_menu_href_and_cross_link_is_a_declared_route() {
         let declared: BTreeSet<&str> = editor_web::route_paths()
             .chain(identity_web::route_paths())
-            .chain(vre_bridge_server::VreBridge::route_paths())
+            .chain(vre_bridge_server::VreBridge::every_route_path())
             .collect();
         for menu in [Menu::Depositor, Menu::Rdu { pending_reviews: Some(1) }] {
             for (label, href) in menu.items() {

@@ -15,9 +15,10 @@ use tokio::time::Instant;
 use tracing::{error, info, warn};
 use vre_bridge_client::{Server, ServiceIdentity, Timeouts, DUMP_DIR_PREFIX};
 use vre_bridge_core::{
-    Allowlist, AllowlistEntry, Applied, Delta, FailureReason, Outcome, Overrides, OverridesSetting, RawSettings,
-    Refusal, ServerId, ServerSettings, Settings, FILE_MAPPING,
+    Allowlist, AllowlistEntry, Applied, Delta, Difference, FailureReason, Outcome, Overrides, OverridesSetting,
+    RawSettings, Refusal, ServerId, ServerSettings, Settings, FILE_MAPPING,
 };
+use vre_bridge_ports::Principal;
 use vre_bridge_store::history::{EventKey, History, Trigger};
 use vre_bridge_store::{is_swept, Lock, Online, RecoveryReport, Subtrees};
 
@@ -90,6 +91,9 @@ pub struct VreBridge {
     pub(crate) state: State,
     /// Beside the state, not in [`Active`], so an inactive bridge still has its history.
     pub(crate) history: HistoryState,
+    /// Whether the page may override the allowlist (`EDITOR_VRE_BRIDGE_OVERRIDES`): off, no
+    /// override route exists; on, an inactive bridge's override routes return to its page.
+    pub(crate) overrides: bool,
 }
 
 #[derive(Clone)]
@@ -100,7 +104,6 @@ pub(crate) enum State {
 
 /// A VRE server as the bridge's pages may name it: its id and base URL, never its key id or key
 /// file.
-#[cfg_attr(not(test), expect(dead_code))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ConfiguredServer {
     pub(crate) id: ServerId,
@@ -151,7 +154,8 @@ impl VreBridge {
     #[must_use]
     pub fn from_raw(raw: RawSettings, meter: &Meter, history: Option<PathBuf>) -> Self {
         let history = HistoryState::open(history.as_deref());
-        if raw.overrides_setting() == OverridesSetting::Unrecognised {
+        let overrides = raw.overrides_setting();
+        if overrides == OverridesSetting::Unrecognised {
             warn!(
                 variable = OverridesSetting::VAR,
                 "EDITOR_VRE_BRIDGE_OVERRIDES is neither `on` nor empty; the page's overrides are off"
@@ -191,7 +195,7 @@ impl VreBridge {
             State::Inactive(why @ Inactive::NotBuilt) => error!(reason = %why, "the VRE bridge is inactive"),
         }
         observe_active(meter, matches!(state, State::Active(_)));
-        Self { state, history }
+        Self { state, history, overrides: overrides.is_on() }
     }
 
     /// A bridge that does nothing, for `why`: what `deposit-server` serves when building one did
@@ -204,6 +208,7 @@ impl VreBridge {
         Self {
             state: State::Inactive(why),
             history: HistoryState::Unavailable,
+            overrides: false,
         }
     }
 
@@ -224,7 +229,14 @@ impl VreBridge {
             }
             Err(why) => State::Inactive(why),
         };
-        Self { state, history }
+        Self { state, history, overrides: false }
+    }
+
+    /// This bridge with its overrides on, as `EDITOR_VRE_BRIDGE_OVERRIDES=on` builds it.
+    #[cfg(test)]
+    pub(crate) fn with_overrides(mut self) -> Self {
+        self.overrides = true;
+        self
     }
 
     #[cfg(test)]
@@ -428,40 +440,83 @@ impl Active {
         self.overrides.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Applies `delta` to the effective allowlist as it is when the overrides' lock is taken, so
-    /// two deltas never undo each other; a nightly run already begun keeps the list it took.
-    /// Whether the delta's project ships a file mapping is read before, in `spawn_blocking`.
+    /// The effective allowlist and the overrides it is made of, taken together.
+    pub(crate) fn effective(&self) -> (Allowlist, Overrides) {
+        let overrides = self.overrides().clone();
+        (overrides.applied_to(&self.settings.allowlist), overrides)
+    }
+
+    /// What `delta` would do to the effective allowlist now, changing nothing: what the
+    /// confirmation shows. The answer may differ by the time the member confirms.
+    ///
+    /// # Errors
+    ///
+    /// The rule `delta` breaks ([`Allowlist::apply`]).
+    pub(crate) async fn check(&self, delta: &Delta) -> Result<Applied, Refusal> {
+        let ships = self.ships_mapping(delta.shortcode()).await;
+        self.allowlist().apply(delta, &self.settings.servers, ships)
+    }
+
+    /// Applies `delta`, `member`'s, to the effective allowlist as it is when the overrides' lock
+    /// is taken, so two deltas never undo each other; a nightly run already begun keeps the list
+    /// it took. Whether the delta's project ships a file mapping is read before, in
+    /// `spawn_blocking`. A change is logged and written to the history with the member's account
+    /// id, under the lock, so the history holds the changes in the order they were applied.
     ///
     /// # Errors
     ///
     /// The rule `delta` breaks ([`Allowlist::apply`]); nothing changes.
-    #[cfg_attr(not(test), expect(dead_code))]
-    pub(crate) async fn apply(&self, delta: &Delta) -> Result<Applied, Refusal> {
-        let shortcode = delta.shortcode().to_owned();
-        let ships = if is_shortcode(&shortcode) {
-            let inputs = self.settings.inputs_dir.clone();
-            // A project whose inputs could not be read is taken to ship a mapping: it needs an
-            // IIIF base.
-            spawn_blocking(move || ships_mapping(&inputs, &shortcode))
-                .await
-                .unwrap_or_else(|join| {
-                    error!(
-                        panicked = join.is_panic(),
-                        "reading whether the project ships a file mapping did not finish"
-                    );
-                    true
-                })
-        } else {
-            false
-        };
+    pub(crate) async fn apply(&self, delta: &Delta, member: &Principal) -> Result<Applied, Refusal> {
+        let ships = self.ships_mapping(delta.shortcode()).await;
         let mut overrides = self.overrides();
-        let applied = overrides
-            .applied_to(&self.settings.allowlist)
-            .apply(delta, &self.settings.servers, ships)?;
+        let effective = overrides.applied_to(&self.settings.allowlist);
+        let from = effective
+            .entries()
+            .iter()
+            .find(|entry| entry.shortcode == delta.shortcode())
+            .map(|entry| entry.server.clone());
+        let applied = effective.apply(delta, &self.settings.servers, ships)?;
         if let Applied::Changed(effective) = &applied {
             *overrides = Overrides::between(&self.settings.allowlist, effective);
+            self.record_override(delta, from.as_ref(), member);
         }
         Ok(applied)
+    }
+
+    /// The server the environment's allowlist lists `shortcode` with, if it lists it: what a
+    /// restart returns the project to.
+    pub(crate) fn environment_server(&self, shortcode: &str) -> Option<ServerId> {
+        self.settings
+            .allowlist
+            .entries()
+            .iter()
+            .find(|entry| entry.shortcode == shortcode)
+            .map(|entry| entry.server.clone())
+    }
+
+    /// How the effective allowlist differs from the environment's under `overrides`.
+    pub(crate) fn differences(&self, overrides: &Overrides) -> Vec<Difference> {
+        overrides.differences(&self.settings.allowlist)
+    }
+
+    /// Whether `shortcode`'s shipped inputs hold a file mapping, read in `spawn_blocking`; `false`
+    /// for a malformed shortcode, which no rule lets through.
+    async fn ships_mapping(&self, shortcode: &str) -> bool {
+        if !is_shortcode(shortcode) {
+            return false;
+        }
+        let (inputs, shortcode) = (self.settings.inputs_dir.clone(), shortcode.to_owned());
+        // A project whose inputs could not be read is taken to ship a mapping: it needs an IIIF
+        // base.
+        spawn_blocking(move || ships_mapping(&inputs, &shortcode))
+            .await
+            .unwrap_or_else(|join| {
+                error!(
+                    panicked = join.is_panic(),
+                    "reading whether the project ships a file mapping did not finish"
+                );
+                true
+            })
     }
 
     pub(crate) fn entry(&self, shortcode: &str) -> Option<AllowlistEntry> {
@@ -474,7 +529,6 @@ impl Active {
 
     /// The servers a project may be refreshed from: each fully configured one whose client
     /// `from_raw` built (it keeps only those in `settings.servers`), by id and base URL alone.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn configured_servers(&self) -> Vec<ConfiguredServer> {
         self.settings
             .servers

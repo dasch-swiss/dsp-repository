@@ -10,8 +10,8 @@
 //! The label is the template of the route axum would match, built from the
 //! editor's ([`editor_web::route_paths`]), identity's
 //! ([`identity_web::route_paths`]) and the VRE bridge's
-//! ([`vre_bridge_server::VreBridge::route_paths`]) route tables with `matchit`, the path router
-//! axum itself matches with. A route is labelled as
+//! ([`vre_bridge_server::VreBridge::every_route_path`]) route tables with `matchit`, the path
+//! router axum itself matches with. A route is labelled as
 //! soon as it is declared, so there is no second list to keep in step, and a
 //! variable segment (a shortcode, an account or entity id: unbounded sets)
 //! never reaches the attribute verbatim. A path no
@@ -31,7 +31,7 @@ use std::sync::LazyLock;
 fn route_paths() -> BTreeSet<&'static str> {
     editor_web::route_paths()
         .chain(identity_web::route_paths())
-        .chain(vre_bridge_server::VreBridge::route_paths())
+        .chain(vre_bridge_server::VreBridge::every_route_path())
         .collect()
 }
 

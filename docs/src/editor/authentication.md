@@ -210,7 +210,7 @@ The callback's query carries the authorization code and `state`, and the server 
 
 ## Authorization
 
-Authentication says who is asking. Authorization says what they may reach: an account belongs to any combination of three groups (`identity_core::records::Groups`, stored in `user_groups`), each group grants its own rights, and one predicate scopes projects.
+Authentication says who is asking. Authorization says what they may reach: an account belongs to any combination of three groups (`identity_core::records::Groups`, stored in `user_groups`), each group grants its own rights, and one predicate scopes projects. The decision is `areas/deposit/ADR-0007`.
 
 | Group | Who joins it | Signs in with | Grants |
 |---|---|---|---|

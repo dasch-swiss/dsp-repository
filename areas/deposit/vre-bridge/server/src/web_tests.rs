@@ -304,6 +304,8 @@ fn ended(project: &str, server: &str, outcome: Outcome, at: &str) -> RefreshRepo
         duration: Duration::ZERO,
         ended_at: at.parse().unwrap(),
         sizes: None,
+        trigger: crate::Trigger::Nightly,
+        event_key: None,
     }
 }
 

@@ -8,6 +8,7 @@ use chrono::{DateTime, Utc};
 use opentelemetry::metrics::{Counter, Meter};
 use opentelemetry::KeyValue;
 use vre_bridge_core::{Outcome, ServerId};
+use vre_bridge_store::history::{EventKey, Trigger};
 use vre_bridge_store::Online;
 
 use crate::ledger::{ProjectLedger, ProjectState, Status};
@@ -32,6 +33,11 @@ pub struct RefreshReport {
     pub ended_at: DateTime<Utc>,
     /// Set for [`Outcome::Refreshed`] only.
     pub sizes: Option<RefreshSizes>,
+    /// What started the refresh; a removal's is [`Trigger::Nightly`].
+    pub trigger: Trigger,
+    /// The history row the refresh opened when it started, which its end closes; `None` for a
+    /// refresh that opened none, whose row is written when it ends.
+    pub event_key: Option<EventKey>,
 }
 
 /// The bytes a successful refresh handled.
@@ -68,6 +74,7 @@ impl Report for LogReport {
                 tracing::$level!(
                     project = %r.project,
                     server = r.server.as_ref().map(ServerId::as_str),
+                    vre_bridge.trigger = r.trigger.as_str(),
                     outcome = r.outcome.as_str(),
                     reason = r.outcome.reason(),
                     duration_secs = r.duration.as_secs_f64(),
@@ -89,9 +96,10 @@ impl Report for LogReport {
 }
 
 /// The outcome line, as [`LogReport`] writes it, and the metrics: the counter
-/// `vre_bridge.refresh.outcomes` by `project`, `server` and `outcome` (a removal counts with
-/// `server` [`NO_SERVER`]). A refresh's duration and sizes are in its outcome line alone: about
-/// one refresh per project a night is too few for a histogram's buckets to pay for their series.
+/// `vre_bridge.refresh.outcomes` by `project`, `server`, `outcome` and `trigger` (a removal counts
+/// with `server` [`NO_SERVER`]). A refresh's duration and sizes are in its outcome line alone:
+/// about one refresh per project a night is too few for a histogram's buckets to pay for their
+/// series.
 ///
 /// The observable gauges `vre_bridge.project.online`, `.last_check`, `.last_write` and
 /// `.online_size` read the bridge's [`ProjectLedger`] alone, never the file system; the ledger is
@@ -207,6 +215,7 @@ impl Report for OtelReport {
             KeyValue::new("project", r.project.clone()),
             KeyValue::new("server", server),
             KeyValue::new("outcome", r.outcome.as_str()),
+            KeyValue::new("trigger", r.trigger.as_str()),
         ];
         self.outcomes.add(1, &attributes);
     }

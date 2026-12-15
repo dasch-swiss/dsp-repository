@@ -202,8 +202,8 @@ gauges (see [Metrics](#metrics)); before a nightly run, after the projects no lo
 
 ## Logs
 
-One line per ended refresh, `refresh ended`, with `project`, `server`, `outcome` (`unchanged`, `refreshed`,
-`refused`, `failed`), `reason` (for refused and failed), `duration_secs` and, when refreshed, `dump_bytes`,
+One line per ended refresh, `refresh ended`, with `project`, `server`, `vre_bridge.trigger` (`nightly`, `page`,
+`operator`), `outcome` (`unchanged`, `refreshed`, `refused`, `failed`), `reason` (for refused and failed), `duration_secs` and, when refreshed, `dump_bytes`,
 `unpacked_bytes`, `snapshot_bytes` and `media_bytes`: at info level, warning for refused, error for failed. A
 withdrawn project logs `project withdrawn: it is no longer allowlisted` at warning level. A refusal by the public guard logs each
 violation (an IRI, a class, a reason; never a value), the first 50, then the total. A refusal by the format's
@@ -220,7 +220,7 @@ Exported with `deposit-server`'s other metrics over OTLP (`OTEL_EXPORTER_OTLP_EN
 
 | Instrument | Kind | Attributes | Meaning |
 |---|---|---|---|
-| `vre_bridge.refresh.outcomes` | counter | `project`, `server`, `outcome` | One per ended refresh, one per withdrawn project (`outcome=removed`, `server=(none)`), and one per failed removal (`outcome=failed`, `server=(none)`; `project=(none)` when the locations could not be listed). |
+| `vre_bridge.refresh.outcomes` | counter | `project`, `server`, `outcome`, `trigger` (`nightly`, `page`) | One per ended refresh, one per withdrawn project (`outcome=removed`, `server=(none)`), and one per failed removal (`outcome=failed`, `server=(none)`; `project=(none)` when the locations could not be listed). |
 | `vre_bridge.active` | gauge | none | `1` when the bridge is active, `0` when it is not configured, its configuration is invalid or it could not be built. |
 | `vre_bridge.project.online` | gauge | `project` | `1` when an allowlisted project has a current generation online, `0` when it has no valid pair of tokens. |
 | `vre_bridge.project.last_check` | gauge, `s` | `project` | When the project was last checked: the end of its last `refreshed` or `unchanged` refresh, in seconds since the epoch. |
@@ -262,7 +262,8 @@ an increase. The gauges stop being reported when the process stops. A failed ref
 `refresh ended` at the same level, so an alert on the level counts each failure more than once: alert on the
 counter, or on `message="refresh ended"`, not on the level. Suggested alerts:
 
-- a project `refused` or `failed` two nights running;
+- a project `refused` or `failed` two nights running (`trigger=nightly`; a refresh from the page is retried by
+  hand, and the operator's refresh exports no metrics);
 - any `failed` outcome with `server=(none)`: a project no longer allowlisted could not be removed;
 - any `removed` outcome: a project left the allowlist, perhaps by a typo;
 - `vre_bridge.active` at `0` in a deployment that configures the bridge;

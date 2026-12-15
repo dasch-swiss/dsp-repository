@@ -116,6 +116,7 @@ async fn test_a_busy_project_is_retried_after_the_wait_then_failed() {
     let reports = recording.reports();
     assert_eq!(reports.len(), 1);
     assert_eq!(reports[0].outcome, Outcome::Failed(FailureReason::Busy));
+    assert_eq!(reports[0].trigger, crate::Trigger::Nightly);
 }
 
 #[tokio::test]
@@ -211,6 +212,7 @@ async fn test_a_panicking_refresh_fails_its_project_and_the_next_one_is_refreshe
     let reports = recording.reports();
     assert_eq!(reports.len(), 2);
     assert_eq!(reports[0].outcome, Outcome::Failed(FailureReason::Internal));
+    assert!(reports.iter().all(|r| r.trigger == crate::Trigger::Nightly), "{reports:?}");
     assert_eq!((reports[1].project.as_str(), reports[1].outcome), ("0803", Outcome::Refreshed));
 }
 
@@ -226,6 +228,7 @@ async fn test_a_removal_is_reported_as_removed_and_logged_at_warning_level() {
     let removed: Vec<_> = recording.reports().into_iter().filter(|r| r.project == "0A11").collect();
     assert_eq!(removed.len(), 1);
     assert_eq!((removed[0].outcome, removed[0].server.as_ref()), (Outcome::Removed, None));
+    assert_eq!(removed[0].trigger, crate::Trigger::Nightly);
     assert_eq!(dirs.token_bytes("0A11"), (None, None));
     assert!(dirs.sync.path().join("0A11").join(OLD).exists(), "the data goes in a later run");
     let lines = lines_of("0A11");

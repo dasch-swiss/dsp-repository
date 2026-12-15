@@ -342,6 +342,7 @@ async fn test_operator_refresh_of_a_changed_project_exits_0() {
 
     assert_eq!(bridge.operator_refresh("0803").await, ExitCode::from(0));
     assert_eq!(recording.outcomes(), [("0803".to_owned(), "refreshed")]);
+    assert_eq!(recording.reports()[0].trigger, crate::Trigger::Operator);
 }
 
 #[tokio::test]
@@ -354,6 +355,7 @@ async fn test_operator_refresh_of_a_busy_dump_slot_fails_at_once() {
     let reports = recording.reports();
     assert_eq!(reports.len(), 1);
     assert_eq!(reports[0].outcome, Outcome::Failed(FailureReason::Busy));
+    assert_eq!(reports[0].trigger, crate::Trigger::Operator);
 }
 
 #[tokio::test]

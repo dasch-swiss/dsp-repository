@@ -342,7 +342,12 @@ impl Env {
 
     async fn refresh_with(&self, refresher: &Refresher, shortcode: &str, operator: bool) -> Result<Outcome, Busy> {
         let lock = Lock::try_acquire(&self.lock_dir.path().join("lock")).unwrap().unwrap();
-        let outcome = refresher.refresh(&lock, &self.entry(shortcode), operator).await;
+        let trigger = if operator {
+            crate::Trigger::Operator
+        } else {
+            crate::Trigger::Nightly
+        };
+        let outcome = refresher.refresh(&lock, &self.entry(shortcode), operator, trigger).await;
         self.assert_work_dir_empty();
         outcome
     }

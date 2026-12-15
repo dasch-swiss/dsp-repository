@@ -14,8 +14,8 @@ use vre_bridge_core::{FailureReason, Outcome, RawSettings, RefusalReason, Server
 
 use crate::ledger::{Ledgered, ProjectLedger};
 use crate::report::{OtelReport, METER_SCOPE, NO_SERVER};
-use crate::test_support::Dirs;
-use crate::{Online, OnlineSizes, RefreshReport, RefreshSizes, Report, VreBridge};
+use crate::test_support::{lines_of, logs, Dirs};
+use crate::{Online, OnlineSizes, RefreshReport, RefreshSizes, Report, Trigger, VreBridge};
 
 /// One exported point: the instrument, its attributes, and its value.
 #[derive(Debug, Clone, PartialEq)]
@@ -109,6 +109,8 @@ fn report(project: &str, outcome: Outcome, sizes: Option<RefreshSizes>) -> Refre
         duration: Duration::from_secs(90),
         ended_at: ENDED.parse().unwrap(),
         sizes,
+        trigger: crate::Trigger::Nightly,
+        event_key: None,
     }
 }
 
@@ -121,8 +123,18 @@ fn test_otel_report_refreshed_and_failed_counted() {
     report_to.refresh(&report("083C", Outcome::Failed(FailureReason::Busy), None));
     provider.force_flush().unwrap();
 
-    let refreshed = labels(&[("project", "0803"), ("server", "prod"), ("outcome", "refreshed")]);
-    let failed = labels(&[("project", "083C"), ("server", "prod"), ("outcome", "failed")]);
+    let refreshed = labels(&[
+        ("project", "0803"),
+        ("server", "prod"),
+        ("outcome", "refreshed"),
+        ("trigger", "nightly"),
+    ]);
+    let failed = labels(&[
+        ("project", "083C"),
+        ("server", "prod"),
+        ("outcome", "failed"),
+        ("trigger", "nightly"),
+    ]);
     let mut outcomes = exported.points("vre_bridge.refresh.outcomes");
     outcomes.sort_by(|a, b| a.attributes.cmp(&b.attributes));
     assert_eq!(
@@ -142,8 +154,43 @@ fn test_otel_report_removed_counted_with_no_server() {
     assert_eq!(outcomes.len(), 1, "{outcomes:?}");
     assert_eq!(
         outcomes[0].attributes,
-        labels(&[("project", "0803"), ("server", NO_SERVER), ("outcome", "removed")])
+        labels(&[
+            ("project", "0803"),
+            ("server", NO_SERVER),
+            ("outcome", "removed"),
+            ("trigger", "nightly")
+        ])
     );
+}
+
+#[test]
+fn test_otel_report_counts_each_trigger_apart_and_the_outcome_line_names_it() {
+    logs();
+    let (provider, exported) = provider();
+    let report_to = otel(&provider.meter(METER_SCOPE));
+    report_to.refresh(&report("0A21", Outcome::Unchanged, None));
+    report_to.refresh(&RefreshReport {
+        trigger: Trigger::Page,
+        ..report("0A21", Outcome::Unchanged, None)
+    });
+    provider.force_flush().unwrap();
+
+    let mut triggers: Vec<_> = exported
+        .points("vre_bridge.refresh.outcomes")
+        .into_iter()
+        .map(|p| (p.attributes["trigger"].clone(), p.value))
+        .collect();
+    triggers.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(triggers, [("nightly".to_owned(), 1.0), ("page".to_owned(), 1.0)]);
+    let lines = lines_of("0A21");
+    for trigger in ["nightly", "page"] {
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains("refresh ended") && l.contains(&format!("vre_bridge.trigger=\"{trigger}\""))),
+            "{lines:#?}"
+        );
+    }
 }
 
 fn active_gauge(raw: RawSettings) -> Vec<f64> {

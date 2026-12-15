@@ -14,6 +14,7 @@ use tokio::time::Instant;
 use tracing::{error, info, warn};
 use vre_bridge_client::{Server, ServiceIdentity, Timeouts, DUMP_DIR_PREFIX};
 use vre_bridge_core::{AllowlistEntry, FailureReason, Outcome, RawSettings, ServerId, Settings, FILE_MAPPING};
+use vre_bridge_store::history::Trigger;
 use vre_bridge_store::{is_swept, Lock, Online, RecoveryReport, Subtrees};
 
 use crate::activity::Activity;
@@ -249,9 +250,10 @@ impl VreBridge {
             }
         };
         let started = Instant::now();
-        let outcome = match active.refresh_guarded(&Arc::new(lock), &entry, true, started).await {
+        let trigger = Trigger::Operator;
+        let outcome = match active.refresh_guarded(&Arc::new(lock), &entry, true, trigger, started).await {
             Ok(outcome) => outcome,
-            Err(Busy) => active.give_up(&entry, started),
+            Err(Busy) => active.give_up(&entry, trigger, started),
         };
         ExitCode::from(outcome.exit_code())
     }
@@ -270,18 +272,19 @@ impl Active {
         lock: &Arc<Lock>,
         entry: &AllowlistEntry,
         operator: bool,
+        trigger: Trigger,
         started: Instant,
     ) -> Result<Outcome, Busy> {
         let refresh = tokio::spawn({
             let (active, lock, entry) = (Arc::clone(self), Arc::clone(lock), entry.clone());
-            withhold(async move { active.refresher.refresh(&lock, &entry, operator).await })
+            withhold(async move { active.refresher.refresh(&lock, &entry, operator, trigger).await })
         });
         match refresh.await {
             Ok(result) => result,
             Err(join) => {
                 error!(project = %entry.shortcode, panicked = join.is_panic(), "the refresh did not finish");
                 let outcome = Outcome::Failed(FailureReason::Internal);
-                self.report_unrefreshed(entry, outcome, started);
+                self.report_unrefreshed(entry, outcome, trigger, started);
                 Ok(outcome)
             }
         }
@@ -340,13 +343,13 @@ impl Active {
     }
 
     /// Reports a project whose dump slot stayed busy as failed, and returns that outcome.
-    pub(crate) fn give_up(&self, entry: &AllowlistEntry, started: Instant) -> Outcome {
+    pub(crate) fn give_up(&self, entry: &AllowlistEntry, trigger: Trigger, started: Instant) -> Outcome {
         let outcome = Outcome::Failed(FailureReason::Busy);
-        self.report_unrefreshed(entry, outcome, started);
+        self.report_unrefreshed(entry, outcome, trigger, started);
         outcome
     }
 
-    fn report_unrefreshed(&self, entry: &AllowlistEntry, outcome: Outcome, started: Instant) {
+    fn report_unrefreshed(&self, entry: &AllowlistEntry, outcome: Outcome, trigger: Trigger, started: Instant) {
         self.report.refresh(&RefreshReport {
             project: entry.shortcode.clone(),
             server: Some(entry.server.clone()),
@@ -354,6 +357,8 @@ impl Active {
             duration: started.elapsed(),
             ended_at: self.clock.now(),
             sizes: None,
+            trigger,
+            event_key: None,
         });
     }
 

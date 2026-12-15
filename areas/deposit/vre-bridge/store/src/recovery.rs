@@ -127,15 +127,11 @@ impl Subtrees {
         if allowlist.is_empty() {
             return Ok(report);
         }
-        let mut unlisted = BTreeSet::new();
+        let mut dirs = Vec::new();
         for root in self.roots() {
-            unlisted.extend(
-                list_project_dirs(root)?
-                    .into_iter()
-                    .filter(|shortcode| !allowlist.contains(shortcode)),
-            );
+            dirs.extend(list_project_dirs(root)?);
         }
-        for shortcode in unlisted {
+        for shortcode in unlisted(dirs, allowlist) {
             if self.roots().iter().any(|root| has_token(root, &shortcode)) {
                 match self.withdraw(&shortcode) {
                     Ok(()) => report.withdrawn.push(shortcode),
@@ -179,4 +175,13 @@ impl Subtrees {
         }
         Ok(())
     }
+}
+
+/// The directories of `dirs` that `allowlist` does not name, sorted; none for an empty allowlist,
+/// which withdraws nothing.
+pub(crate) fn unlisted(dirs: impl IntoIterator<Item = String>, allowlist: &[String]) -> BTreeSet<String> {
+    if allowlist.is_empty() {
+        return BTreeSet::new();
+    }
+    dirs.into_iter().filter(|shortcode| !allowlist.contains(shortcode)).collect()
 }

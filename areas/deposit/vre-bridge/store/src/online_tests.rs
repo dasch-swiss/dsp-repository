@@ -5,7 +5,7 @@ use std::path::Path;
 use shared_stand_in::TOKEN_FILE;
 
 use crate::test_support::{commit, place, subtrees, token, token_with, GEN_A, GEN_B, SC};
-use crate::{Online, OnlineSizes, Subtree};
+use crate::{Online, OnlineSizes, Subtree, TokenStatus};
 
 /// The bytes of the regular files below `dir`, counted independently of the code under test.
 fn bytes_below(dir: &Path) -> u64 {
@@ -94,4 +94,97 @@ fn test_online_none_when_the_tokens_name_different_generations() {
     place(media, SC, &token_with(GEN_B, Some(GEN_A), "prod"));
 
     assert_eq!(subtrees.online(SC), None);
+}
+
+/// The named generation directories are empty: their existence is all that is read. The return
+/// type carries no sizes, so nothing measures a generation.
+#[test]
+fn test_token_status_online_over_empty_generation_directories() {
+    let (_dir, subtrees) = subtrees();
+    for root in [subtrees.root(Subtree::Sync), subtrees.root(Subtree::Media)] {
+        place(root, SC, &token(GEN_A, None));
+    }
+    assert_eq!(subtrees.token_status(SC), TokenStatus::Online);
+}
+
+fn break_token(subtrees: &crate::Subtrees, subtree: Subtree) {
+    fs::write(subtrees.root(subtree).join(SC).join(TOKEN_FILE), b"not a token").expect("break the token");
+}
+
+/// What a case writes into fresh subtrees.
+type Setup = dyn Fn(&crate::Subtrees);
+
+#[test]
+fn test_token_status_reads_missing_valid_and_broken_per_subtree() {
+    let cases: [(&str, &Setup, TokenStatus); 7] = [
+        ("missing, missing", &|_| {}, TokenStatus::Offline),
+        ("valid, valid", &|s| commit(s, SC, &token(GEN_A, None)), TokenStatus::Online),
+        (
+            "missing, valid",
+            &|s| place(s.root(Subtree::Media), SC, &token(GEN_A, None)),
+            TokenStatus::Offline,
+        ),
+        (
+            "valid, missing",
+            &|s| place(s.root(Subtree::Sync), SC, &token(GEN_A, None)),
+            TokenStatus::Offline,
+        ),
+        (
+            "broken, valid",
+            &|s| {
+                commit(s, SC, &token(GEN_A, None));
+                break_token(s, Subtree::Sync);
+            },
+            TokenStatus::Unreadable,
+        ),
+        (
+            "valid, broken",
+            &|s| {
+                commit(s, SC, &token(GEN_A, None));
+                break_token(s, Subtree::Media);
+            },
+            TokenStatus::Unreadable,
+        ),
+        (
+            "valid, naming a missing generation",
+            &|s| {
+                commit(s, SC, &token(GEN_A, None));
+                fs::remove_dir_all(s.root(Subtree::Media).join(SC).join(GEN_A)).expect("remove the generation");
+            },
+            TokenStatus::Unreadable,
+        ),
+    ];
+    for (what, setup, expected) in cases {
+        let (_dir, subtrees) = subtrees();
+        setup(&subtrees);
+        assert_eq!(subtrees.token_status(SC), expected, "{what}");
+    }
+}
+
+#[test]
+fn test_token_status_offline_when_the_tokens_name_different_generations() {
+    let (_dir, subtrees) = subtrees();
+    commit(&subtrees, SC, &token(GEN_A, None));
+    place(subtrees.root(Subtree::Media), SC, &token_with(GEN_B, Some(GEN_A), "prod"));
+    assert_eq!(subtrees.token_status(SC), TokenStatus::Offline);
+}
+
+#[test]
+fn test_pending_removal_lists_the_unlisted_shortcode_directories_of_either_subtree() {
+    let (_dir, subtrees) = subtrees();
+    commit(&subtrees, SC, &token(GEN_A, None));
+    fs::create_dir(subtrees.root(Subtree::Sync).join("0854")).expect("an unlisted project");
+    fs::create_dir(subtrees.root(Subtree::Media).join("081C")).expect("an unlisted project");
+    fs::create_dir(subtrees.root(Subtree::Sync).join("not-a-shortcode")).expect("another directory");
+
+    assert_eq!(subtrees.pending_removal(&[SC.to_owned()]), ["081C", "0854"]);
+    assert_eq!(
+        subtrees.pending_removal(&[SC.to_owned(), "0854".to_owned(), "081C".to_owned()]),
+        [] as [&str; 0]
+    );
+    assert_eq!(
+        subtrees.pending_removal(&[]),
+        [] as [&str; 0],
+        "an empty allowlist withdraws nothing"
+    );
 }

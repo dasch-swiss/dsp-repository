@@ -27,7 +27,7 @@ mod recovery;
 mod writer;
 
 pub use lock::{is_swept, sweep_work_dir, Lock};
-pub use online::{Online, OnlineSizes};
+pub use online::{Online, OnlineSizes, TokenStatus};
 pub use recovery::{RecoveryReport, RemovalReport};
 pub use writer::{GenerationWriter, Sizes, RIGHTS_RECORD, RIGHTS_RECORD_FILE};
 

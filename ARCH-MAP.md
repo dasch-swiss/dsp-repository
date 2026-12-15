@@ -835,8 +835,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   location gauges `vre_bridge.location.free` and `.size` on the meter `from_raw` is given; `Refresher::{new, refresh}` (`refresh(&Lock, &AllowlistEntry,
   operator, Trigger) -> Result<Outcome, Busy>`), the `Vre` trait (implemented for `BTreeMap<ServerId, Server>`), `Report` with
   `LogReport`, `Clock` with `SystemClock`, `sweep_dump_dirs`, `SNAPSHOT_FILE`; `VreBridge::{router, route_paths,
-  inactive}` with `BridgeWeb`, and the route `GET /vre-bridge` (`has_editor_access` in `vre-bridge-ports`,
-  `status::page`, `forbidden` and `NAV` in `vre-bridge-web`). No binary.
+  inactive}` with `BridgeWeb`, and the routes `GET /vre-bridge` and `GET /vre-bridge/history` (`has_editor_access`
+  in `vre-bridge-ports`, `status::page`, `history::page`, `forbidden`, `not_found` and `NAV` in `vre-bridge-web`).
+  No binary.
 - **Local-context kit:** `areas/deposit/vre-bridge/CLAUDE.md`, `areas/deposit/vre-bridge/CONTEXT.md`,
   `areas/deposit/vre-bridge/lift/FORMAT.md`, `areas/deposit/vre-bridge/lift/src/lib.rs` (select, guard, build),
   `areas/deposit/vre-bridge/lift/src/guard.rs`, `areas/deposit/vre-bridge/lift/src/snapshot/mod.rs`,
@@ -848,7 +849,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `areas/deposit/vre-bridge/server/src/nightly.rs` (the nightly run's order),
   `areas/deposit/vre-bridge/server/src/report.rs` (the outcome line and the metrics),
   `areas/deposit/vre-bridge/server/src/space.rs` (the free-space sampler and the location gauges)
-- **Depends on:** shared/names (`vre-bridge-core`, `vre-bridge-store`), shared/stand-in (`vre-bridge-core`,
+- **Depends on:** shared/names (`vre-bridge-core`, `vre-bridge-store`, `vre-bridge-server`), shared/stand-in (`vre-bridge-core`,
   `vre-bridge-store`, `vre-bridge-server`); third-party: oxigraph
   (no default features) and thiserror (`vre-bridge-lift`); chrono, serde, serde_json, sha2, thiserror (`vre-bridge-core`, which
   also takes the two version constants from `vre-bridge-lift`); chrono, rand, rustix (`fs`), thiserror, tracing
@@ -1104,7 +1105,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Depends on:** nothing
 - **Used by:** areas/access/cpe (`cpe-ports`, re-exported), areas/access/media (`media-store`),
   areas/access/sync (`sync-store`), shared/stand-in, areas/deposit/vre-bridge (`vre-bridge-store`,
-  `vre-bridge-core`); granted ahead of use to `vre-bridge-server`, which does not use it yet (P-DEV-301)
+  `vre-bridge-core`, `vre-bridge-server`)
 - **Boundary rules:**
   - Depends on no service crate; holds no path into one (**structure** + **static-analysis**,
     as for `shared-metadata`).

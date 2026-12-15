@@ -10,6 +10,7 @@ _DEPS = [
     "//areas/deposit/vre-bridge/lift:vre_bridge_lift",
     "//areas/deposit/vre-bridge/store:vre_bridge_store",
     "//areas/deposit/vre-bridge/web:vre_bridge_web",
+    "//shared/names:shared_names",
     "//shared/stand-in:shared_stand_in",
     "@crates//:axum",
     "@crates//:chrono",

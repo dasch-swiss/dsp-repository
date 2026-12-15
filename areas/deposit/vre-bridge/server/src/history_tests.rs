@@ -48,9 +48,11 @@ fn bridge(dirs: &Dirs, allowlist: &str, plays: Vec<(&str, Plays)>, history: &His
     )
 }
 
+/// Every row, read as of a year before [`NOW`], so the read leaves out none that is still in the
+/// file.
 fn rows(history: &History) -> Vec<Event> {
     assert!(history.flush(FLUSH));
-    history.recent(100).unwrap()
+    history.recent(utc(NOW) - TimeDelta::days(365), 100).unwrap()
 }
 
 fn of_kind(rows: &[Event], kind: Kind) -> Vec<Event> {
@@ -193,6 +195,40 @@ async fn test_a_started_bridge_deletes_the_entries_older_than_30_days() {
     let projects: Vec<_> = rows(&history).into_iter().filter_map(|row| row.project).collect();
     assert!(projects.contains(&"0829".to_owned()), "{projects:?}");
     assert!(!projects.contains(&"0831".to_owned()), "{projects:?}");
+}
+
+#[tokio::test]
+async fn test_a_started_inactive_bridge_deletes_the_entries_older_than_30_days() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = open(&dir);
+    // An inactive bridge has no clock of its own: it prunes by the system's.
+    let now = Utc::now();
+    for days in [31, 29] {
+        let at = now - TimeDelta::days(days);
+        history.append(Event {
+            project: Some(format!("08{days}")),
+            ended_at: Some(at),
+            ..Event::new(Kind::Withdrawn, at)
+        });
+    }
+    assert!(history.flush(FLUSH));
+    let bridge = VreBridge::from_raw(
+        crate::RawSettings::default(),
+        &opentelemetry::global::meter("test"),
+        Some(dir.path().join(HISTORY_FILE)),
+    );
+    assert!(!bridge.is_active());
+
+    bridge.start();
+
+    assert!(bridge.history.history().unwrap().flush(FLUSH));
+    let projects: Vec<_> = history
+        .recent(now - TimeDelta::days(365), 100)
+        .unwrap()
+        .into_iter()
+        .filter_map(|row| row.project)
+        .collect();
+    assert_eq!(projects, ["0829"]);
 }
 
 #[tokio::test]
@@ -340,7 +376,7 @@ fn test_every_outcome_a_report_carries_is_stored() {
     assert!(history.flush(FLUSH));
 
     let mut stored: Vec<_> = history
-        .recent(10)
+        .recent(utc(NOW), 10)
         .unwrap()
         .into_iter()
         .map(|row| (row.kind, row.outcome))

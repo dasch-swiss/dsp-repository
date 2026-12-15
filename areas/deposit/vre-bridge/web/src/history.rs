@@ -1,10 +1,81 @@
-//! The bridge's history as its pages show it: one phrase per event, the same on the status
-//! page's recent entries and on the History page.
+//! The History page, `GET /vre-bridge/history`, and the bridge's history as its pages show it:
+//! one phrase per event, the same on the status page's recent entries and on the History page.
 
 use maud::{html, Markup};
+use mosaic_tiles::button::{button, ButtonSize, ButtonType, ButtonVariant};
+use mosaic_tiles::link::link;
+use mosaic_tiles::select::select;
 use mosaic_tiles::table::{table, table_cell, table_head_cell};
 
-use crate::MUTED;
+use crate::{render, Frame, H1, HISTORY_HREF, MUTED, NAV};
+
+/// One page of entries and what the filter offers.
+#[derive(Debug, Clone, Copy)]
+pub struct Listing<'a> {
+    /// The filter's choices besides "All projects", sorted.
+    pub projects: &'a [String],
+    /// Newest first.
+    pub entries: &'a [Entry<'a>],
+    /// The next page's URL, when older entries exist.
+    pub older: Option<&'a str>,
+}
+
+/// The History page, of `project` alone when given: titled "History" or "History: 0803".
+#[must_use]
+pub fn page(frame: &Frame<'_>, project: Option<&str>, listing: Result<Listing<'_>, NoHistory>) -> Markup {
+    let title = match project {
+        Some(project) => format!("History: {project}"),
+        None => "History".to_owned(),
+    };
+    let content = match listing {
+        Ok(listing) => listed(&title, project, listing),
+        Err(why) => {
+            let line = no_history_line(why);
+            html! {
+                div class="flex flex-col gap-4 py-12" {
+                    h1 class=(H1) { (title) }
+                    (line)
+                }
+            }
+        }
+    };
+    render(frame, &title, NAV, content)
+}
+
+fn listed(title: &str, project: Option<&str>, listing: Listing<'_>) -> Markup {
+    let filter = filter_form(project, listing.projects);
+    let table = entries_table(title, listing.entries);
+    html! {
+        div class="flex flex-col gap-8 py-12" {
+            div class="flex flex-wrap items-center justify-between gap-4" {
+                h1 class=(H1) { (title) }
+                (filter)
+            }
+            (table)
+            @if let Some(older) = listing.older {
+                nav class="flex justify-end" aria-label="History pages" {
+                    (link("Older entries", older))
+                }
+            }
+        }
+    }
+}
+
+/// "All projects" and each of `projects`, `project` selected; sent by `GET`.
+fn filter_form(project: Option<&str>, projects: &[String]) -> Markup {
+    let choices = select("project", "Project")
+        .label_hidden()
+        .placeholder("All projects")
+        .options(projects.iter().map(|p| (p.as_str(), p.as_str())))
+        .selected(project.unwrap_or_default());
+    let submit = button("Filter")
+        .variant(ButtonVariant::Secondary)
+        .size(ButtonSize::Compact)
+        .button_type(ButtonType::Submit);
+    html! {
+        form class="flex items-center gap-2" method="get" action=(HISTORY_HREF) { (choices) (submit) }
+    }
+}
 
 /// Why a page shows no entries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,9 +269,7 @@ fn what_cell(what: What<'_>) -> Markup {
     html! {
         @if what.is_danger() {
             span class="text-danger-700" { (phrase) }
-        } @else {
-            (phrase)
-        }
+        } @else { (phrase) }
     }
 }
 
@@ -374,5 +443,81 @@ mod tests {
     fn test_a_members_name_is_escaped() {
         let out = entries_table("History", &[entry(What::Refreshed, By::Member("<b>Lea</b>"))]).into_string();
         assert!(!out.contains("<b>Lea</b>"), "{out}");
+    }
+
+    const HISTORY_FRAME: Frame<'static> = Frame { path: "/vre-bridge/history", ..crate::FRAME };
+
+    fn listing<'a>(projects: &'a [String], entries: &'a [Entry<'a>], older: Option<&'a str>) -> Listing<'a> {
+        Listing { projects, entries, older }
+    }
+
+    #[test]
+    fn test_the_history_page_has_one_h1_its_title_as_the_tables_caption_and_history_current_in_the_nav() {
+        for (project, title) in [(None, "History"), (Some("0803"), "History: 0803")] {
+            let out = page(&HISTORY_FRAME, project, Ok(listing(&[], &[], None))).into_string();
+            assert!(out.contains(&format!("<title>{title} — DaSCH VRE Bridge</title>")), "{out}");
+            assert_eq!(out.matches("<h1").count(), 1, "{out}");
+            assert!(out.contains(&format!(">{title}</h1>")), "{out}");
+            assert!(out.contains(&format!(r#"<caption class="sr-only">{title}</caption>"#)), "{out}");
+            assert_eq!(out.matches(r#"aria-current="page""#).count(), 1, "{out}");
+            assert!(out.contains(r#"aria-current="page">History</a>"#), "{out}");
+        }
+    }
+
+    #[test]
+    fn test_the_filter_offers_all_projects_and_each_project_with_the_current_one_selected() {
+        let projects = ["0803".to_owned(), "0854".to_owned()];
+        let out = page(&HISTORY_FRAME, Some("0854"), Ok(listing(&projects, &[], None))).into_string();
+        assert!(
+            out.contains(r#"<form class="flex items-center gap-2" method="get" action="/vre-bridge/history">"#),
+            "{out}"
+        );
+        assert!(
+            out.contains(r#"<label class="field-label sr-only" for="project">Project</label>"#),
+            "{out}"
+        );
+        assert!(
+            out.contains(concat!(
+                r#"<option value="">All projects</option>"#,
+                r#"<option value="0803">0803</option>"#,
+                r#"<option value="0854" selected>0854</option>"#
+            )),
+            "{out}"
+        );
+        assert!(out.contains(">Filter</button>"), "{out}");
+        let all = page(&HISTORY_FRAME, None, Ok(listing(&projects, &[], None))).into_string();
+        assert!(all.contains(r#"<option value="" selected>All projects</option>"#), "{all}");
+    }
+
+    #[test]
+    fn test_the_pager_is_one_link_to_older_entries_only_when_there_are_some() {
+        let older = "/vre-bridge/history?project=0803&page=2";
+        let out = page(&HISTORY_FRAME, Some("0803"), Ok(listing(&[], &[], Some(older)))).into_string();
+        assert!(
+            out.contains(concat!(
+                r#"<nav class="flex justify-end" aria-label="History pages">"#,
+                r#"<a href="/vre-bridge/history?project=0803&amp;page=2" class="link ">Older entries</a></nav>"#
+            )),
+            "{out}"
+        );
+        let last = page(&HISTORY_FRAME, None, Ok(listing(&[], &[], None))).into_string();
+        assert!(!last.contains("Older entries"), "{last}");
+        assert!(!last.contains("History pages"), "{last}");
+    }
+
+    #[test]
+    fn test_without_a_history_the_page_is_its_h1_and_one_muted_line() {
+        for (why, line) in [
+            (NoHistory::Unavailable, "History unavailable."),
+            (NoHistory::NotKept, "No history is kept: <code>EDITOR_DB_DIR</code> is unset."),
+        ] {
+            let out = page(&HISTORY_FRAME, None, Err(why)).into_string();
+            assert_eq!(out.matches("<h1").count(), 1, "{out}");
+            assert!(out.contains(">History</h1>"), "{out}");
+            assert!(out.contains(line), "{out}");
+            assert!(!out.contains("<form class=\"flex items-center"), "{out}");
+            assert!(!out.contains("<table"), "{out}");
+            assert!(out.contains(r#"aria-current="page">History</a>"#), "{out}");
+        }
     }
 }

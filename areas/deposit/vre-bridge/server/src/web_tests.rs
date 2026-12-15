@@ -28,7 +28,7 @@ const KINDS: [(&str, Option<&[Group]>); 5] = [
 
 /// Every route of the bridge and the methods it answers. A route missing here fails
 /// [`test_every_route_answers_each_account_kind`].
-const ROUTES: &[(&str, &[&str])] = &[("/vre-bridge", &["GET"])];
+const ROUTES: &[(&str, &[&str])] = &[("/vre-bridge", &["GET"]), ("/vre-bridge/history", &["GET"])];
 
 fn authenticator() -> FakeAuthenticator {
     let fake = FakeAuthenticator::new();
@@ -833,4 +833,244 @@ async fn test_names_come_through_the_directory_and_a_removed_account_reads_so() 
         recent.contains(r#"<span class="font-mono">081C</span>"#),
         "the rows render: {recent}"
     );
+}
+
+// ---------------------------------------------------------------- the History page
+
+async fn page_of(app: &axum::Router, uri: &str) -> (StatusCode, String) {
+    let response = send(app, "GET", uri, "staff-only").await;
+    let status = response.status();
+    (status, body(response).await)
+}
+
+/// The "When (UTC)" cells of the page's history table, in order.
+fn whens(out: &str) -> Vec<String> {
+    let table = &out[out.find(r#"<caption class="sr-only">History"#).unwrap()..];
+    table
+        .split(r#"<time class="text-neutral-600" datetime=""#)
+        .skip(1)
+        .map(|rest| rest[rest.find(">").unwrap() + 1..rest.find("</time>").unwrap()].to_owned())
+        .collect()
+}
+
+/// `n` refreshes of `project` a minute apart from 2026-12-14 00:00, the newest last.
+fn refreshes(history: &History, project: &str, n: i64) {
+    let start: chrono::DateTime<chrono::Utc> = "2026-12-14T00:00:00Z".parse().unwrap();
+    for i in 0..n {
+        let at = (start + chrono::TimeDelta::minutes(i)).to_rfc3339();
+        history.append(row_at(Kind::Refresh, &at, Some(project), Some("unchanged")));
+    }
+}
+
+#[tokio::test]
+async fn test_history_shows_fifty_a_page_newest_first_with_older_entries_exactly_when_more_exist() {
+    let dirs = Dirs::new();
+    let (_dir, history) = kept_history();
+    refreshes(&history, "0803", 101);
+    assert!(history.flush(Duration::from_secs(10)));
+    let app = app(&with_history(&dirs, &history));
+
+    let (status, first) = page_of(&app, "/vre-bridge/history").await;
+    assert_eq!(status, StatusCode::OK);
+    let heads: Vec<&str> = first
+        .split(r#"scope="col">"#)
+        .skip(1)
+        .map(|rest| &rest[..rest.find("</th>").unwrap()])
+        .collect();
+    assert_eq!(heads, ["When (UTC)", "Project", "What happened", "By"]);
+    let shown = whens(&first);
+    assert_eq!(shown.len(), 50, "{first}");
+    assert_eq!(
+        (shown[0].as_str(), shown[49].as_str()),
+        ("2026-12-14 01:40", "2026-12-14 00:51")
+    );
+    assert!(
+        first.contains(r#"<a href="/vre-bridge/history?page=2" class="link ">Older entries</a>"#),
+        "{first}"
+    );
+
+    let (_, second) = page_of(&app, "/vre-bridge/history?page=2").await;
+    assert_eq!(whens(&second).first().map(String::as_str), Some("2026-12-14 00:50"));
+    assert!(second.contains("?page=3"), "a 101st entry exists: {second}");
+
+    let (_, last) = page_of(&app, "/vre-bridge/history?page=3").await;
+    assert_eq!(whens(&last), ["2026-12-14 00:00"]);
+    assert!(!last.contains("Older entries"), "{last}");
+
+    let (status, past) = page_of(&app, "/vre-bridge/history?page=9").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(whens(&past).is_empty(), "{past}");
+    assert!(past.contains("<tbody></tbody>"), "{past}");
+    assert!(!past.contains("Older entries"), "{past}");
+}
+
+#[tokio::test]
+async fn test_exactly_fifty_entries_have_no_older_entries_link() {
+    let dirs = Dirs::new();
+    let (_dir, history) = kept_history();
+    refreshes(&history, "0803", 50);
+    assert!(history.flush(Duration::from_secs(10)));
+    let (_, out) = page_of(&app(&with_history(&dirs, &history)), "/vre-bridge/history").await;
+    assert_eq!(whens(&out).len(), 50);
+    assert!(!out.contains("Older entries"), "{out}");
+}
+
+#[tokio::test]
+async fn test_a_project_filter_shows_only_its_rows_titles_the_page_and_keeps_the_project_when_paging() {
+    let dirs = Dirs::new();
+    let (_dir, history) = kept_history();
+    refreshes(&history, "0803", 51);
+    history.append(row_at(Kind::Withdrawn, "2026-12-15T06:01:00Z", Some("0854"), None));
+    history.append(row_at(Kind::NightlyRun, "2026-12-15T06:00:00Z", None, None));
+    assert!(history.flush(Duration::from_secs(10)));
+    let app = app(&with_history(&dirs, &history));
+
+    let (_, out) = page_of(&app, "/vre-bridge/history?project=0803").await;
+    assert!(out.contains("<title>History: 0803 — DaSCH VRE Bridge</title>"), "{out}");
+    assert_eq!(out.matches("<h1").count(), 1, "{out}");
+    assert!(out.contains(">History: 0803</h1>"), "{out}");
+    assert!(out.contains(r#"<caption class="sr-only">History: 0803</caption>"#), "{out}");
+    assert!(out.contains(r#"aria-current="page">History</a>"#), "{out}");
+    assert_eq!(whens(&out).len(), 50);
+    assert!(
+        !out.contains("Removed from the Access Area") && !out.contains("Nightly run,"),
+        "{out}"
+    );
+    assert!(
+        out.contains(r#"href="/vre-bridge/history?project=0803&amp;page=2""#),
+        "the pager keeps the project: {out}"
+    );
+
+    // The filter: "All projects", the allowlist (0803) and the history's other projects, the
+    // withdrawn 0854 included; the current filter selected.
+    assert!(
+        out.contains(concat!(
+            r#"<option value="">All projects</option>"#,
+            r#"<option value="0803" selected>0803</option>"#,
+            r#"<option value="0854">0854</option></select>"#
+        )),
+        "{out}"
+    );
+
+    let (_, withdrawn) = page_of(&app, "/vre-bridge/history?project=0854").await;
+    assert_eq!(whens(&withdrawn), ["2026-12-15 06:01"]);
+    let (status, none) = page_of(&app, "/vre-bridge/history?project=0ABC").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(none.contains("<tbody></tbody>"), "{none}");
+    assert!(none.contains(r#"<option value="0ABC" selected>0ABC</option>"#), "{none}");
+
+    let (_, all) = page_of(&app, "/vre-bridge/history?project=").await;
+    assert!(all.contains("<title>History — DaSCH VRE Bridge</title>"), "{all}");
+    assert!(all.contains(r#"<option value="" selected>All projects</option>"#), "{all}");
+    assert!(all.contains("Nightly run, 0 min"), "{all}");
+}
+
+#[tokio::test]
+async fn test_a_malformed_project_or_page_is_the_bridges_404() {
+    let app = app(&inactive());
+    for uri in [
+        "/vre-bridge/history?project=0803a",
+        "/vre-bridge/history?project=..%2F0803",
+        "/vre-bridge/history?project=08c3",
+        "/vre-bridge/history?page=0",
+        "/vre-bridge/history?page=two",
+        "/vre-bridge/history?page=99999999999999999999",
+    ] {
+        let response = send(&app, "GET", uri, "staff-only").await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
+        let out = body(response).await;
+        assert!(out.contains("<title>Not found — DaSCH VRE Bridge</title>"), "{uri}: {out}");
+        assert!(out.contains("Go to the VRE Bridge"), "{uri}: {out}");
+    }
+    let response = send(&app, "GET", "/vre-bridge/history?project=0803a", "rdu").await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert!(body(response).await.contains("Go to your projects"));
+}
+
+#[tokio::test]
+async fn test_an_inactive_bridge_with_a_history_serves_its_entries_and_links_them_from_its_page() {
+    let (dir, history) = kept_history();
+    // An inactive bridge reads its history as of the system's clock.
+    let now = chrono::Utc::now();
+    let at = now - chrono::TimeDelta::hours(1);
+    history.append(row_at(Kind::Refresh, &at.to_rfc3339(), Some("083C"), Some("failed")));
+    let old = (now - chrono::TimeDelta::days(31)).to_rfc3339();
+    history.append(row_at(Kind::Withdrawn, &old, Some("0854"), None));
+    assert!(history.flush(Duration::from_secs(10)));
+    drop(history);
+    let bridge = VreBridge::from_raw(
+        RawSettings::default(),
+        &opentelemetry::global::meter("test"),
+        Some(dir.path().join(crate::HISTORY_FILE)),
+    );
+    assert!(!bridge.is_active());
+    let app = app(&bridge);
+
+    let (_, status_out) = page_of(&app, "/vre-bridge").await;
+    assert!(status_out.contains(">The bridge is inactive</h1>"), "{status_out}");
+    assert!(
+        status_out.contains(r#"<a href="/vre-bridge/history" class="link ">View history</a>"#),
+        "{status_out}"
+    );
+    let (status, out) = page_of(&app, "/vre-bridge/history").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(whens(&out), [at.format("%Y-%m-%d %H:%M").to_string()]);
+    assert!(out.contains("Refresh failed"), "{out}");
+    assert!(out.contains(r#"<option value="083C">083C</option>"#), "{out}");
+    assert!(!out.contains("0854"), "a row older than 30 days is left out: {out}");
+}
+
+#[tokio::test]
+async fn test_the_history_leaves_out_the_entries_older_than_30_days_by_the_bridges_clock() {
+    let dirs = Dirs::new();
+    let (_dir, history) = kept_history();
+    // The bridge's clock reads 2026-12-15 10:05; nothing has pruned the older row.
+    history.append(row_at(Kind::Withdrawn, "2026-11-15T10:04:59Z", Some("0854"), None));
+    history.append(row_at(Kind::Withdrawn, "2026-11-15T10:05:00Z", Some("081C"), None));
+    assert!(history.flush(Duration::from_secs(10)));
+    let bridge = with_history(&dirs, &history);
+    let app = app(&bridge);
+
+    let (_, out) = page_of(&app, "/vre-bridge/history").await;
+    assert_eq!(whens(&out), ["2026-11-15 10:05"]);
+    assert!(!out.contains("0854"), "neither a row nor a filter choice: {out}");
+    let status = status_page(&bridge).await;
+    assert!(!recent_section(&status).contains("0854"), "{status}");
+}
+
+#[tokio::test]
+async fn test_without_a_history_the_history_page_is_its_h1_and_one_line_and_the_nav_keeps_history() {
+    let dirs = Dirs::new();
+    let db_dir = crate::test_support::temp();
+    let file = db_dir.path().join(crate::HISTORY_FILE);
+    std::fs::create_dir(&file).unwrap();
+    let clock = Arc::new(FakeClock::at("2026-12-15T10:00:00Z"));
+    let unusable = dirs.bridge_with(
+        dirs.settings("0803=prod"),
+        Arc::new(FakeVre::new(Arc::clone(&clock))),
+        Arc::new(Recording::default()),
+        clock,
+        HistoryState::open(Some(&file)),
+    );
+    let not_kept = active(&dirs, "2026-12-15T10:00:00Z", "06:00");
+    for (bridge, line) in [
+        (unusable, "History unavailable."),
+        (not_kept, "No history is kept: <code>EDITOR_DB_DIR</code> is unset."),
+    ] {
+        let app = app(&bridge);
+        let (status, out) = page_of(&app, "/vre-bridge/history").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(out.contains("<title>History — DaSCH VRE Bridge</title>"), "{out}");
+        assert_eq!(out.matches("<h1").count(), 1, "{out}");
+        assert!(out.contains(">History</h1>"), "{out}");
+        assert!(out.contains(line), "{out}");
+        assert!(!out.contains("<table") && !out.contains(r#"name="project""#), "{out}");
+        assert!(out.contains(r#"aria-current="page">History</a>"#), "{out}");
+        let (_, status_out) = page_of(&app, "/vre-bridge").await;
+        assert!(
+            status_out.contains(r#"<a href="/vre-bridge/history""#),
+            "the History entry stays: {status_out}"
+        );
+        assert!(status_out.contains(line), "{status_out}");
+    }
 }

@@ -15,7 +15,7 @@ Seven crates, each in its own directory.
 | `vre-bridge-store` | `store/` | `store` | the subtrees: generations, Ready tokens, recovery, cleanup, the lock; the history's SQLite file (`history`); a path's free space (`free_space`, `Space`: `statvfs` through `rustix`) |
 | `vre-bridge-client` | `client/` | `client` | DSP-API with the service identity (`ServiceIdentity`, `Server`): project lookup, change check, export, the dump's download and private unpacking (`private_work_dir`, `unpack`), anonymous file downloads |
 | `vre-bridge-ports` | `ports/` | `ports` | what the bridge asks of identity: who is asking (`Principal`, `Group`, `Groups`, `Authenticator`), the names behind account ids (`Directory`), and the rights mapped from groups (`may_see_bridge`, `may_refresh`, `may_override`), the header's editor link (`has_editor_access`); `FakeAuthenticator` and `FakeDirectory` behind the `test-support` feature |
-| `vre-bridge-web` | `web/` | `web` | the bridge's pages as `fn(...) -> Markup` over `deposit-shell`'s `bridge_page` (`status::page`, `forbidden`), its navigation (`NAV`); no handler and no axum |
+| `vre-bridge-web` | `web/` | `web` | the bridge's pages as `fn(...) -> Markup` over `deposit-shell`'s `bridge_page` (`status::page`, `history::page`, `forbidden`, `not_found`), the history's vocabulary (`history::What::phrase`), its navigation (`NAV`); no handler and no axum |
 | `vre-bridge-server` | `server/` | `server` | the `VreBridge` facade (`from_raw`, `start`, `operator_refresh`, `router`, `route_paths`, `inactive`), the bridge's routes and their `Staff` extractor (`web.rs`), the schedule and the nightly run, one refresh (`Refresher`) over the `Vre`, `Report` and `Clock` traits, a DaTEI project's mapped files |
 
 `vre-bridge-ports` depends on `std` alone: its role bans every `@crates//:` dependency (`check-capability-deps.sh`),
@@ -25,14 +25,16 @@ library to that crate and `vre-bridge-server`. Every bridge right is one of its
 three functions, each keyed on `Group::Staff` (RDU holds `staff` through identity's rules); a handler asks the
 function, never `groups.has` itself. `has_editor_access` decides only the header's link to the editor, not a right.
 
-**The page** (`web.rs`, `vre-bridge-web`): `VreBridge::router(BridgeWeb)` serves `GET /vre-bridge` for an active
-and an inactive bridge alike, its routes declared once in `routes()`, which `VreBridge::route_paths` hands to
-`deposit-server`'s page-URL normalizer. Every handler takes the `Staff` extractor: no session redirects to
-`/login?next=<path>` (`/vre-bridge` for a non-`GET`), an account outside `staff` gets the 403 in the bridge's
-header, logged with `auth.subject` and `auth.groups`, never an address. Pages render in `deposit-shell`'s
-`bridge_page`, the bridge's own header and minimal footer, titled "<page> — DaSCH VRE Bridge". The status
-page reads the allowlisted projects' tokens (`Subtrees::token_status`) and lists the two subtree roots
-(`Subtrees::pending_removal`) in `spawn_blocking`, and samples the free space of `sync` and `media` for the
+**The page** (`web.rs`, `vre-bridge-web`): `VreBridge::router(BridgeWeb)` serves `GET /vre-bridge` and
+`GET /vre-bridge/history` for an active and an inactive bridge alike, its routes declared once in `routes()`,
+which `VreBridge::route_paths` hands to `deposit-server`'s page-URL normalizer. A `project` that fails
+`is_shortcode`, or a `page` that is not a number from 1, answers the bridge's own 404 (`not_found`). Every
+handler takes the `Staff` extractor: no session redirects to `/login?next=<path>` (`/vre-bridge` for a
+non-`GET`), an account outside `staff` gets the 403 in the bridge's header, logged with `auth.subject` and
+`auth.groups`, never an address. Pages render in `deposit-shell`'s `bridge_page`, the bridge's own header and
+minimal footer, titled "<page> — DaSCH VRE Bridge". The status page reads the allowlisted projects' tokens
+(`Subtrees::token_status`), lists the two subtree roots (`Subtrees::pending_removal`) and reads the history's
+latest entries (below), each in `spawn_blocking`, and samples the free space of `sync` and `media` for the
 storage bar through `Active::sample_spaces`, as the sampler does; it takes no lock, writes nothing to disk and
 walks no generation.
 Sizes, the last write and the last outcome come from the ledger; what runs now from `Activity`
@@ -120,10 +122,13 @@ the data.
 `Reports` fan-out and writes one row per refresh (with its `Trigger`), withdrawal and failed removal; the nightly
 run writes its own row (`NightlyRow`, closed on drop). One writer thread, fed by a channel, writes every row in
 `BEGIN IMMEDIATE`; a row it cannot store is dropped and logged, never retried, and the refresh goes on.
-`VreBridge` holds the `HistoryState` beside its state, so an inactive bridge keeps it too; the active status
-page says when it is unavailable or not kept. Migrations are forward-only, one SQL file each under
-`store/src/history/migrations/`, their digests pinned in `history/tests.rs`; a file of a newer schema, or on a file system
-that refuses WAL, is unavailable. `start()`'s task, before its lock attempt, deletes the rows older than 30 days,
+`VreBridge` holds the `HistoryState` beside its state, so an inactive bridge keeps it too and its History page
+shows the entries. The status page shows the latest five, the History page 50 a page (`History::page`, read in
+`spawn_blocking`); both name members through the `Directory` port (`shown_history.rs`), once per page, and say when
+the history is unavailable or not kept. Each row's words are `vre-bridge-web`'s `What::phrase`, and
+`shown_history::what` reads every kind and outcome the schema's `CHECK` lists admit, a test holding the two
+equal. Migrations are forward-only, one SQL file each under `store/src/history/migrations/`, their digests pinned
+in `history/tests.rs`; a file of a newer schema, or on a file system that refuses WAL, is unavailable. `start()`'s task, before its lock attempt, deletes the rows older than 30 days,
 closes the rows a previous process left open and seeds each project's `last_check` in the ledger from the history
 when later than the token's, the one thing the history hands back. That sweep assumes one `deposit-server` instance
 per history file: a second live one would close the first's open rows as `interrupted`. Rows never carry an

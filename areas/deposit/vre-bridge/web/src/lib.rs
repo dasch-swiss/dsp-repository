@@ -13,10 +13,12 @@ const MUTED: &str = "text-neutral-600";
 
 /// The bridge's navigation, `(label, href)` in display order. Every href is a route of
 /// `vre-bridge-server`, which its route test checks.
-pub const NAV: &[(&str, &str)] = &[("Status", "/vre-bridge")];
+pub const NAV: &[(&str, &str)] = &[("Status", "/vre-bridge"), ("History", HISTORY_HREF)];
 
-/// The History page, linked from the status page and the inactive page.
-const HISTORY_HREF: &str = "/vre-bridge/history";
+/// The History page.
+pub const HISTORY_HREF: &str = "/vre-bridge/history";
+
+const H1: &str = "font-display font-semibold text-2xl text-neutral-900";
 
 /// What every bridge page needs besides its content: the document's parts and who is signed in.
 #[derive(Debug, Clone, Copy)]
@@ -60,6 +62,13 @@ pub fn forbidden(frame: &Frame<'_>, home: Home) -> Markup {
     )
 }
 
+/// The bridge's 404, for a malformed shortcode or project: the shell's body with a link to
+/// `home`.
+#[must_use]
+pub fn not_found(frame: &Frame<'_>, home: Home) -> Markup {
+    render(frame, "Not found", NAV, deposit_shell::pages::not_found::not_found(home))
+}
+
 #[cfg(test)]
 pub(crate) const FRAME: Frame<'static> = Frame {
     traceparent: None,
@@ -82,5 +91,13 @@ mod tests {
         assert!(out.contains(r#"<a href="/projects" class="text-primary-600"#), "{out}");
         assert!(out.contains("Metadata Editor"), "{out}");
         assert!(out.contains("Pat Keller"), "{out}");
+    }
+
+    #[test]
+    fn test_not_found_is_the_shells_body_titled_in_the_bridge_with_the_given_home() {
+        let out = not_found(&FRAME, Home::BRIDGE).into_string();
+        assert!(out.contains("<title>Not found — DaSCH VRE Bridge</title>"), "{out}");
+        assert!(out.contains(r#"<a href="/vre-bridge" class="text-primary-600"#), "{out}");
+        assert!(out.contains("Go to the VRE Bridge"), "{out}");
     }
 }

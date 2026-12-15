@@ -4,7 +4,6 @@ rust_library(
     name = "shared_names",
     srcs = glob(["src/**/*.rs"]),
     crate_name = "shared_names",
-    # vre-bridge-server is granted ahead of use (P-DEV-301).
     visibility = [
         "//areas/access/cpe/ports:__pkg__",
         "//areas/access/datei/ports:__pkg__",

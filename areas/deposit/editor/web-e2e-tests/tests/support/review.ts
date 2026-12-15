@@ -32,6 +32,22 @@ export const decision = (page: Page, label: string, choice: string) =>
     .getByRole("group", { name: `${label} — decision`, exact: true })
     .getByRole("radio", { name: choice, exact: true });
 
+/** On a review page, the "Edit" disclosure of a field's in-place editor, by the field's member name. */
+export const editDisclosure = (page: Page, field: string) =>
+  page.locator(`#review-${field}-edit`);
+
+/**
+ * Open a field's in-place editor. A no-op where it is open already: clicking the summary of an
+ * open `<details>` would close it.
+ */
+export async function openEdit(page: Page, field: string): Promise<void> {
+  const details = editDisclosure(page, field);
+  if (!(await details.evaluate((d) => (d as HTMLDetailsElement).open))) {
+    await details.locator("> summary").click();
+  }
+  await expect(details).toHaveAttribute("open", "");
+}
+
 /** On a review page, Save review decisions, waiting until the save has landed. */
 export async function saveDecisions(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Save review decisions" }).click();

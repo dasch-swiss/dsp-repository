@@ -1,7 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { RDU_STATE, REVIEW_ROWS_SHORTCODE } from "../playwright.config";
-import { claimReview, saveDecisions, submitAs } from "./support/review";
+import {
+  claimReview,
+  editDisclosure,
+  openEdit,
+  saveDecisions,
+  submitAs,
+} from "./support/review";
 
 // A retry would rerun the group against the state the failed attempt left.
 test.describe.configure({ mode: "serial", retries: 0 });
@@ -58,16 +64,21 @@ test("the depositor submits a published project with an alternative name changed
   ).toBeGreaterThan(1);
 });
 
-test("Add appends a row to the in-place editor, and a filled row is stored", async ({
+test("Add appends a row to the in-place editor, which stays open, and a filled row is stored", async ({
   page,
 }) => {
   await claimReview(page, REVIEW_ROWS_SHORTCODE);
   await expect(rows(page)).toHaveCount(submitted);
 
+  await openEdit(page, FIELD);
   await clickPosting(page, () =>
     page.locator(`#review-form [formaction$="/${FIELD}/add"]`).click(),
   );
   await expect(rows(page)).toHaveCount(submitted + 1);
+  await expect(
+    editDisclosure(page, FIELD),
+    "the region replaced by Add's answer keeps the editor open",
+  ).toHaveAttribute("open", "");
 
   const last = rows(page).last();
   await last.locator('input[name$=".text"]').fill(added);
@@ -83,6 +94,7 @@ test("Remove drops a row from the in-place editor, and the removal is stored", a
   page,
 }) => {
   await page.goto(review);
+  await openEdit(page, FIELD);
   const removes = page.locator(
     `#review-form fieldset#${FIELD} [formaction$="/remove"]`,
   );
@@ -101,6 +113,7 @@ test("Enter in an in-place input saves and adds or removes no row", async ({
 }) => {
   await page.goto(review);
   await expect(rows(page)).toHaveCount(submitted);
+  await openEdit(page, FIELD);
 
   // The submission changes only this field, so it holds the page's in-place text inputs.
   const saved = page.waitForResponse(

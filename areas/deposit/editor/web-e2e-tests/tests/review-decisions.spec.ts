@@ -6,6 +6,8 @@ import {
   approvedRecord,
   claimReview,
   decision,
+  editDisclosure,
+  openEdit,
   saveDecisions,
   submitAs,
 } from "./support/review";
@@ -20,6 +22,10 @@ const review = `/review/${DECISIONS_SHORTCODE}`;
 /** The in-place editor for Name, which posts under the field's own name. */
 const nameEditor = (page: Page) =>
   page.locator('#review-form input[name="name"]');
+
+/** The Name row's Submitted value as text: the reading under its caption, before any disclosure. */
+const nameSubmitted = (page: Page) =>
+  page.locator("#review-name-submitted + div > p");
 
 /** Read by the first test, from the depositor's form before it is edited. */
 let publishedShortDescription = "";
@@ -53,6 +59,22 @@ test("Accept on Name and Revert on Short description survive a fresh load", asyn
   await expect(decision(page, "Short description", "Revert")).toBeChecked();
 });
 
+test("from the keyboard, Name's Edit follows its decision, opens on Enter and leads into the input", async ({
+  page,
+}) => {
+  await page.goto(review);
+  await decision(page, "Name", "Accept").focus();
+  await page.keyboard.press("Tab");
+  const summary = editDisclosure(page, "name").locator("> summary");
+  await expect(summary).toBeFocused();
+  await expect(summary).toHaveAccessibleName(/Name/);
+
+  await page.keyboard.press("Enter");
+  await expect(editDisclosure(page, "name")).toHaveAttribute("open", "");
+  await page.keyboard.press("Tab");
+  await expect(nameEditor(page)).toBeFocused();
+});
+
 test("Approve is refused while a change is not reviewed yet, and the project stays in the queue", async ({
   page,
 }) => {
@@ -73,16 +95,23 @@ test("Approve is refused while a change is not reviewed yet, and the project sta
   ).toBeVisible();
 });
 
-test("an in-place edit of the accepted Name is saved with the decisions", async ({
+test("an in-place edit of the accepted Name is saved with the decisions and read as text", async ({
   page,
 }) => {
   await page.goto(review);
   await decision(page, "Name", "Accept").check();
+  await openEdit(page, "name");
   await nameEditor(page).fill(substitute);
   await saveDecisions(page);
 
   await page.goto(review);
   await expect(decision(page, "Name", "Accept")).toBeChecked();
+  await expect(page.locator("main")).toContainText("Accepted · edited");
+  await expect(nameSubmitted(page)).toHaveText(substitute);
+  await expect(
+    editDisclosure(page, "name"),
+    "the editor starts closed on a fresh load",
+  ).not.toHaveAttribute("open");
   await expect(nameEditor(page)).toHaveValue(substitute);
 });
 

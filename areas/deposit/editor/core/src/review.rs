@@ -353,8 +353,8 @@ pub fn decisions(
         let decision = match posted.and_then(Decision::parse) {
             // A revert on a project with no published counterpart is a decision
             // the surface never offers, because there is nothing to revert *to*.
-            // Stored anyway it renders "Reverted — keeps published" beside a
-            // "Not published yet" column, in a radio group with no matching
+            // Stored anyway it renders "Reverted — keeps published" with no
+            // published column beside it, in a radio group with no matching
             // option — so it shows as undecided and cannot be cleared.
             Some(Decision::Revert) if !published => None,
             Some(decision) => Some(decision),

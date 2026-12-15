@@ -3,7 +3,7 @@
 The VRE bridge runs inside `deposit-server` (`areas/deposit/ADR-0005`). For each project on its allowlist it takes
 the project's dump from its DSP server, turns it into an interim snapshot, and writes it, with the project's media
 files, into the `sync` and `media` locations that `access-server` reads. Its page, `/vre-bridge`, shows DaSCH members
-its state ([The page](#the-page)). Its vocabulary is in
+its state and its history ([The page](#the-page)). Its vocabulary is in
 `areas/deposit/vre-bridge/CONTEXT.md`; its design is in `areas/deposit/vre-bridge/CLAUDE.md`.
 
 ## The page
@@ -42,8 +42,8 @@ While a nightly run holds the lock, a line above the table says so, with the pro
 table, one line per shortcode directory in `sync` or `media` that the allowlist no longer names: the nightly run
 withdraws its tokens, then deletes its data. With an empty allowlist nothing is withdrawn, and no line is shown.
 
-The page reads only the tokens, the two locations' listings and their free space, takes no lock and writes nothing; the rest is in
-memory; after a restart the last outcome comes from the history, and without one it is unknown until the next
+The page reads only the tokens, the two locations' listings, their free space, the history and its members' names
+from identity, takes no lock and writes nothing; the rest is in memory; after a restart the last outcome comes from the history, and without one it is unknown until the next
 refresh. That memory is the running process's: an [operator's refresh](#the-operators-refresh) runs in another
 process, so after one, Last updated, Size and the last outcome stay as they were until the next nightly run or a
 restart. It deliberately leaves out the
@@ -51,13 +51,27 @@ generation, T, the server a token records, the last check, the per-location size
 date: the project gauges (`vre_bridge.project.*`) carry the last check, last write and sizes by location, and the
 outcome lines in the log carry everything about one refresh.
 
+Below the projects, **Recent activity** lists the history's latest five entries, newest first, with a link to
+**History** (`/vre-bridge/history`, also in the header). Both tables have four columns: when (UTC, to the minute),
+the project, what happened ("Refreshed", "Unchanged", "Refresh failed: unreachable", "Refresh refused: public
+guard", "Refresh running", "Refresh interrupted by a restart", "Removed from the Access Area", "Removal failed:
+store", "Nightly run, 9 min"), and by whom: "Nightly run", "Operator", or the member's name for a refresh started
+on the page, "A removed account" for an account identity no longer knows, "Name unavailable" when identity cannot
+be asked or does not answer within 2 seconds. Failures, refusals and interruptions are in the danger colour. The History page shows 50 entries a page,
+with "Older entries" while older ones exist, and filters by project: the allowlist's and every other project the
+history names, so a withdrawn project stays findable. A `project` that is not a shortcode, or a `page` that is not
+a number from 1, is a 404. An inactive bridge's page links its history ("View history"), which the History page
+still shows. Without a history, both pages show one line instead: "History unavailable." or "No history is kept:
+`EDITOR_DB_DIR` is unset." An empty history shows "Nothing yet." under Recent activity.
+
 ## The history
 
 With `EDITOR_DB_DIR` set, the bridge keeps a history in `<EDITOR_DB_DIR>/vre-bridge.sqlite`, its own SQLite file
 beside the editor's databases: one row per refresh (with its trigger: `nightly`, `page` or `operator`), per
 withdrawal, per failed removal and per nightly run, with its time, project, server, outcome and reason. Rows never
-carry an address. The rows older than 30 days are deleted at start and at the start of each nightly run; the
-history keeps no more, since a row a member starts names their account id. At start the bridge also closes the rows
+carry an address. The rows older than 30 days are deleted at start, an inactive bridge's included, and at the
+start of each nightly run, and the pages never show one, deleted or not; the history keeps no more, since a row a
+member starts names their account id. At start the bridge also closes the rows
 a stopped process left open, and takes from the history each project's last check, when it is later than the
 token's, and the outcome of its latest ended refresh, which the page shows beneath the project's state. An
 interrupted refresh shows no line. The bridge runs in a single `deposit-server` instance: a second one started

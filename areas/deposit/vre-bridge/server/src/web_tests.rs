@@ -192,7 +192,7 @@ async fn test_next_run_on_a_dst_change_day_in_utc_with_the_local_time_in_the_tit
     let bridge = active(&dirs, "2027-03-27T12:00:00Z", "02:30");
     let out = body(send(&app(&bridge), "GET", "/vre-bridge", "rdu").await).await;
     assert!(
-        out.contains(r#"<span title="03:00 Europe/Zurich">Next run 2027-03-28 01:00 UTC</span>"#),
+        out.contains(r#"<span title="03:00 Europe/Zurich">Next run 2027-03-28 01:00 UTC<span class="sr-only"> (03:00 Europe/Zurich)</span></span>"#),
         "{out}"
     );
 }
@@ -399,12 +399,14 @@ async fn test_last_updated_is_relative_to_the_clock_and_size_sums_both_subtrees(
     let out = status_page(&bridge).await;
 
     assert!(
-        row(&out, "0803").contains(r#"title="2026-12-15 06:05 UTC">4 hours ago</time>"#),
+        row(&out, "0803").contains(
+            r#"title="2026-12-15 06:05 UTC">4 hours ago<span class="sr-only"> (2026-12-15 06:05 UTC)</span></time>"#
+        ),
         "{out}"
     );
     assert!(row(&out, "0803").contains("2.24 GiB"), "{out}");
     assert!(
-        row(&out, "081C").contains(r#"title="2026-12-12 06:03 UTC">3 days ago</time>"#),
+        row(&out, "081C").contains(r#"title="2026-12-12 06:03 UTC">3 days ago<span"#),
         "{out}"
     );
     assert!(row(&out, "081C").contains("252 MiB"), "{out}");

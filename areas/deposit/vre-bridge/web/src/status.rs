@@ -28,7 +28,7 @@ pub enum Status<'a> {
 pub struct NextRun<'a> {
     /// `2026-12-16 06:00`, in UTC: the information.
     pub utc: &'a str,
-    /// `07:00 Europe/Zurich`: a convenience, shown on hover.
+    /// `07:00 Europe/Zurich`: a convenience, shown on hover and read by a screen reader.
     pub local: &'a str,
 }
 
@@ -89,7 +89,7 @@ impl LastRefresh<'_> {
     }
 }
 
-/// A time shown relative to now, with the exact one beside it.
+/// A time shown relative to now; the exact one is shown on hover and read by a screen reader.
 #[derive(Debug, Clone, Copy)]
 pub struct Updated<'a> {
     /// How long ago, in seconds; a time ahead of now counts as 0.
@@ -142,7 +142,12 @@ fn active(
                         "Active"
                     }
                     @if let Some(next) = next_run {
-                        span title=(next.local) { "Next run " (next.utc) " UTC" }
+                        span title=(next.local) {
+                            "Next run "
+                            (next.utc)
+                            " UTC"
+                            span class="sr-only" { " (" (next.local) ")" }
+                        }
                     }
                 }
             }
@@ -234,7 +239,10 @@ fn state_cell(row: &ProjectRow<'_>) -> Markup {
 fn updated_cell(updated: Option<Updated<'_>>) -> Markup {
     match updated {
         Some(updated) => html! {
-            time datetime=(updated.datetime) title=(updated.utc) { (relative(updated.ago_secs)) }
+            time datetime=(updated.datetime) title=(updated.utc) {
+                (relative(updated.ago_secs))
+                span class="sr-only" { " (" (updated.utc) ")" }
+            }
         },
         None => html! {
             span class=(MUTED) { "Never" }
@@ -343,7 +351,10 @@ mod tests {
         assert!(out.contains(">Status</h1>"), "{out}");
         assert!(out.contains("Active"), "{out}");
         assert!(
-            out.contains(r#"<span title="07:00 Europe/Zurich">Next run 2026-12-16 06:00 UTC</span>"#),
+            out.contains(concat!(
+                r#"<span title="07:00 Europe/Zurich">Next run 2026-12-16 06:00 UTC"#,
+                r#"<span class="sr-only"> (07:00 Europe/Zurich)</span></span>"#
+            )),
             "{out}"
         );
         assert!(out.contains(r#"aria-current="page">Status</a>"#), "{out}");
@@ -404,7 +415,10 @@ mod tests {
         );
         assert!(out.contains(r#"scope="row"><span class="font-mono">0803</span></th>"#), "{out}");
         assert!(
-            out.contains(r#"<time datetime="2026-12-15T06:05:00Z" title="2026-12-15 06:05 UTC">4 hours ago</time>"#),
+            out.contains(concat!(
+                r#"<time datetime="2026-12-15T06:05:00Z" title="2026-12-15 06:05 UTC">4 hours ago"#,
+                r#"<span class="sr-only"> (2026-12-15 06:05 UTC)</span></time>"#
+            )),
             "{out}"
         );
         assert!(out.contains("2.24 GiB"), "{out}");

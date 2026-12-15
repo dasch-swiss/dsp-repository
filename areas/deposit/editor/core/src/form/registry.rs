@@ -184,7 +184,19 @@ impl Field {
     pub const fn is_editable(&self) -> bool {
         self.shape.is_some()
     }
+
+    /// Whether RDU needs this field answered before the project can be published, read from the
+    /// hint the depositor sees, so the review's flag and that wording cannot drift apart. A flag,
+    /// not a gate: no submit or approve check reads it.
+    #[must_use]
+    pub fn needed_before_publication(&self) -> bool {
+        self.hint
+            .is_some_and(|hint| hint.to_lowercase().contains(NEEDED_BEFORE_PUBLICATION))
+    }
 }
+
+/// The hint wording that marks a field [`Field::needed_before_publication`], lower-case.
+const NEEDED_BEFORE_PUBLICATION: &str = "before the project can be published";
 
 /// A group of fields, in the order they are shown.
 #[derive(Debug, Clone, Copy)]
@@ -1308,6 +1320,21 @@ mod tests {
                 field.id
             );
         }
+    }
+
+    #[test]
+    fn the_fields_needed_before_publication_are_the_four_whose_hint_says_so() {
+        // `typeOfData` words it lower-case after a dash, the others start a sentence with it.
+        let needed: BTreeSet<&str> = FIELDS
+            .iter()
+            .filter(|field| field.needed_before_publication())
+            .map(|field| field.id)
+            .collect();
+        assert_eq!(
+            needed,
+            BTreeSet::from(["url", "typeOfData", "dataLanguage", "contactPoint"]),
+            "a hint's wording sets the review page's flag: a reworded hint keeps NEEDED_BEFORE_PUBLICATION's words"
+        );
     }
 
     #[test]

@@ -7,7 +7,7 @@
 
 use editor_core::agents::AgentScope;
 use editor_core::form::obligation::has_value;
-use editor_core::form::registry::{self, source_label};
+use editor_core::form::registry::{self, source_label, Field};
 use editor_core::form::{ChoiceSet, Shape};
 use editor_core::multilingual::{as_multilingual, is_language_map, normalized_language_tag, DraftMultilingual};
 use editor_core::proposals::ProposalKind;
@@ -58,10 +58,15 @@ pub(crate) const ACCESS_RIGHTS: &str = "accessRights";
 /// What a project member is called: its registry label, the top-level `accessRights`
 /// by its choice's label, any other member by its own name.
 pub(crate) fn member_label(member: &str) -> &str {
+    member_field(member).map_or(member, |field| field.label)
+}
+
+/// The registry field a project member stands for: its own, the top-level `accessRights` by its
+/// choice, `None` for a member the registry does not know.
+pub(crate) fn member_field(member: &str) -> Option<&'static Field> {
     match registry::field(member) {
-        Some(field) => field.label,
-        None if member == ACCESS_RIGHTS => registry::field(ACCESS_RIGHTS_CHOICE).map_or(member, |field| field.label),
-        None => member,
+        None if member == ACCESS_RIGHTS => registry::field(ACCESS_RIGHTS_CHOICE),
+        found => found,
     }
 }
 

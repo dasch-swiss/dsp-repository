@@ -9,10 +9,11 @@
 //! The comparison is over top-level members, not registry fields: enumerating
 //! the registry would show a reviewer only the fields the form knows, so a
 //! change arriving through any other path would be approved without being
-//! displayed. The union of both sides is the row set. No registry id is nested
-//! (`accessRights.embargoDate` is the only dotted one), so top-level
-//! granularity loses no editable field; a nested change shows as its parent
-//! member changing.
+//! displayed. The union of both sides is the diff's row set; the review page adds
+//! a row of its own for each registry field neither side holds, which no gate or
+//! count here sees. The only dotted registry ids are `accessRights.accessRights`
+//! and `accessRights.embargoDate`, so top-level granularity loses no editable
+//! field; a nested change shows as its parent member changing.
 //!
 //! "Changed" is equality of the stored `serde_json::Value`s. That is stricter
 //! than the whitespace and CRLF forgiveness [`crate::form`] applies, and has to

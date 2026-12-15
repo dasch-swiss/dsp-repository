@@ -2579,8 +2579,14 @@ pub(crate) fn multilingual(field: &Field, draft: &ProjectDraft, rows: u32) -> Ma
 pub(crate) fn labelled(field: &Field) -> Markup {
     html! {
         (field.label)
+        @if field.obligation.is_some() { " " (tier_pill(field)) }
+    }
+}
+
+/// The field's obligation as a pill, nothing where it has none.
+pub(crate) fn tier_pill(field: &Field) -> Markup {
+    html! {
         @if let Some(obligation) = field.obligation {
-            " "
             span class=(pill_class(obligation)) { (obligation.label()) }
         }
     }

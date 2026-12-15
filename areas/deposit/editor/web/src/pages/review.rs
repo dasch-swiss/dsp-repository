@@ -23,6 +23,7 @@
 
 use editor_core::agents::AgentScope;
 use editor_core::draft::ProjectDraft;
+use editor_core::form::obligation::has_value;
 use editor_core::form::registry::Field;
 use editor_core::form::{format, FormBody, Shape};
 use editor_core::proposals::{EntityProposal, ProposalDecision, ProposalKind, ProposalOperation};
@@ -42,8 +43,8 @@ use shared_datastar as datastar;
 use super::LIST_TABLE;
 use crate::entity;
 use crate::entity::Precedence;
-use crate::form::read::{member_label, read_only_value, Reading};
-use crate::form::widgets::control;
+use crate::form::read::{member_field, member_label, read_only_value, Reading};
+use crate::form::widgets::{control, tier_pill};
 use crate::form::INTENT;
 
 /// The id a write's patch targets, and the anchor a save returns to.
@@ -395,10 +396,11 @@ pub const SHOW_ALL: &str = "all";
 /// Which rows the surface is showing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Filter {
-    /// Only the fields the submission changes. The default: a submission usually
-    /// changes a few of some thirty members, and every row would bury them.
+    /// Only the fields the submission changes, and the empty ones needed before publication. The
+    /// default: a submission usually changes a few of some thirty members, and every row would
+    /// bury them.
     Changed,
-    /// Every field, changed or not.
+    /// Every field, changed or not, empty registry fields included.
     All,
 }
 
@@ -455,7 +457,7 @@ pub struct ReviewRow<'a> {
     pub changed: bool,
 }
 
-impl ReviewRow<'_> {
+impl<'a> ReviewRow<'a> {
     /// The value that would be committed if this row is accepted.
     fn outgoing(&self) -> Option<&Value> {
         self.substitute.or(self.submitted)
@@ -464,6 +466,44 @@ impl ReviewRow<'_> {
     /// The registry's wording, falling back to the member's own name.
     fn label(&self) -> &str {
         self.registry.map_or_else(|| member_label(self.field), |field| field.label)
+    }
+
+    /// A row for a member neither side holds: unchanged, so it has no decision control, no editor
+    /// and no part of the counts. The only way such a row is made.
+    #[must_use]
+    pub fn absent(field: &'a str) -> Self {
+        Self {
+            field,
+            registry: editor_core::form::registry::field(field),
+            published: None,
+            submitted: None,
+            substitute: None,
+            decision: None,
+            changed: false,
+        }
+    }
+
+    /// The registry field the row's wording and tier come from. Unlike [`Self::registry`], the
+    /// top-level `accessRights` resolves to its choice, which is never the row's control.
+    fn member_field(&self) -> Option<&'static Field> {
+        member_field(self.field)
+    }
+
+    /// Whether the value the row would commit is empty, by the rule the rail reads: the published
+    /// value once reverted, otherwise the submitted one or the reviewer's substitute for it.
+    fn is_empty(&self) -> bool {
+        let committed = if self.decision == Some(Decision::Revert) {
+            self.published
+        } else {
+            self.outgoing()
+        };
+        !committed.is_some_and(has_value)
+    }
+
+    /// Empty, and a field the project cannot be published without: flagged, and shown in the
+    /// changed-only view too. Never a gate on approval.
+    fn needed_before_publication(&self) -> bool {
+        self.is_empty() && self.member_field().is_some_and(Field::needed_before_publication)
     }
 
     /// What the ids of the row's parts start with.
@@ -566,7 +606,9 @@ impl ReviewView<'_> {
     }
 
     fn visible(&self) -> impl Iterator<Item = &ReviewRow<'_>> {
-        self.rows.iter().filter(move |row| self.filter == Filter::All || row.changed)
+        self.rows
+            .iter()
+            .filter(move |row| self.filter == Filter::All || row.changed || row.needed_before_publication())
     }
 }
 
@@ -662,7 +704,8 @@ fn unpublished_banner(view: &ReviewView<'_>) -> Markup {
         ({
             alert(
                     "This project has not been published yet, so there is nothing to compare against. Every field \
-                 below is new, and no field can be reverted — there is no published value to revert to.",
+                 with a value below is new, and no field can be reverted, since there is no published value to \
+                 revert to.",
                 )
                 .variant(AlertVariant::Info)
                 .title("Nothing published to compare against")
@@ -783,7 +826,7 @@ fn diff_form(view: &ReviewView<'_>) -> Markup {
             @if view.filter == Filter::All {
                 input type="hidden" name=(SHOW) value=(SHOW_ALL);
             }
-            @if rows.is_empty() {
+            @if view.changed() == 0 {
                 p class="text-gray-600" {
                     "This submission changes nothing. Its values are identical to what is published."
                 }
@@ -1142,7 +1185,19 @@ fn diff_row(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     html! {
         div class=(tone.frame()) {
             div class=(tone.header()) {
+                // The pill stays outside the label: the label's id names the row's values.
                 strong id=(row.id(LABEL)) { (row.label()) }
+                @if row.is_empty() {
+                    @if let Some(field) = row.member_field() { (tier_pill(field)) }
+                }
+                @if row.needed_before_publication() {
+                    ({
+                        badge("Needed before publication")
+                            .variant(BadgeVariant::Warning)
+                            .size(BadgeSize::Small)
+                            .build()
+                    })
+                }
                 (row_state(row))
                 @if row.changed {
                     div class="ml-auto" { (decision_control(view, row)) }
@@ -1853,6 +1908,7 @@ mod tests {
         view.project_name = None;
         let out = page(&view).into_string();
         assert_eq!(out.matches("Nothing published to compare against").count(), 1, "{out}");
+        assert!(out.contains("Every field with a value below is new"), "{out}");
         assert!(out.contains("no field can be reverted"), "{out}");
         assert!(!out.contains(r#"value="revert""#), "{out}");
         assert!(out.contains(r#"value="accept""#), "{out}");
@@ -1930,6 +1986,134 @@ mod tests {
         assert!(out.contains("1 accepted"), "{out}");
         assert!(out.contains("1 to review"), "{out}");
         assert!(out.contains("of 2 changes"), "{out}");
+    }
+
+    /// An unchanged row with the same value on both sides, `None` where neither side holds the
+    /// member, as the handler appends it.
+    fn an_unchanged_row(field: &'static str, value: Option<&'static Value>) -> ReviewRow<'static> {
+        ReviewRow {
+            published: value,
+            submitted: value,
+            ..ReviewRow::absent(field)
+        }
+    }
+
+    #[test]
+    fn a_field_neither_side_holds_is_flagged_in_both_filters_with_no_decision() {
+        let rows = [an_unchanged_row("contactPoint", None)];
+        for filter in [Filter::Changed, Filter::All] {
+            let mut view = view(&rows);
+            view.filter = filter;
+            let out = page(&view).into_string();
+            assert!(out.contains(r#"id="review-contactPoint-label""#), "{filter:?}: {out}");
+            assert!(out.contains("Recommended"), "{filter:?}: {out}");
+            assert!(out.contains("Not set"), "{filter:?}: {out}");
+            assert!(out.contains("Needed before publication"), "{filter:?}: {out}");
+            assert!(out.contains("badge-warning"), "{filter:?}: {out}");
+            assert!(!out.contains("decision.contactPoint"), "{filter:?}: {out}");
+            assert!(!out.contains(r#"id="review-contactPoint-edit""#), "{filter:?}: {out}");
+            // Shown beside the flagged row: the note counts changes, not visible rows.
+            assert!(
+                out.contains("This submission changes nothing. Its values are identical to what is published."),
+                "{filter:?}: {out}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_empty_list_on_both_sides_is_flagged_in_the_changed_only_view() {
+        static EMPTY: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| json!([]));
+        let rows = [an_unchanged_row("contactPoint", Some(&EMPTY))];
+        let out = page(&view(&rows)).into_string();
+        assert!(out.contains(r#"id="review-contactPoint-label""#), "{out}");
+        assert!(out.contains("Recommended"), "{out}");
+        assert!(out.contains("Not set"), "{out}");
+        assert!(out.contains("Needed before publication"), "{out}");
+    }
+
+    #[test]
+    fn an_empty_optional_field_shows_only_under_every_field_with_its_tier() {
+        let rows = [an_unchanged_row("alternativeNames", None)];
+        let out = page(&view(&rows)).into_string();
+        assert!(!out.contains(r#"id="review-alternativeNames-label""#), "{out}");
+
+        let mut view = view(&rows);
+        view.filter = Filter::All;
+        let out = page(&view).into_string();
+        assert!(out.contains(r#"id="review-alternativeNames-label""#), "{out}");
+        assert!(out.contains("Optional"), "{out}");
+        assert!(out.contains("Not set"), "{out}");
+        assert!(!out.contains("Needed before publication"), "{out}");
+    }
+
+    #[test]
+    fn a_cleared_field_keeps_its_tier_out_of_the_name_of_the_published_value() {
+        static PUBLISHED: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| json!(["person-001"]));
+        static CLEARED: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| json!([]));
+        let rows = [ReviewRow {
+            published: Some(&PUBLISHED),
+            submitted: Some(&CLEARED),
+            changed: true,
+            ..ReviewRow::absent("contactPoint")
+        }];
+        let out = page(&view(&rows)).into_string();
+        assert!(
+            out.contains(r#"<strong id="review-contactPoint-label">Contact point</strong>"#),
+            "{out}"
+        );
+        assert!(out.contains("Recommended"), "{out}");
+        assert!(out.contains("Needed before publication"), "{out}");
+    }
+
+    #[test]
+    fn a_reverted_row_is_empty_by_the_published_value_it_keeps() {
+        static FILLED: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| json!(["person-001"]));
+        static CLEARED: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| json!([]));
+        let reverted = |published, submitted| ReviewRow {
+            published: Some(published),
+            submitted: Some(submitted),
+            changed: true,
+            decision: Some(Decision::Revert),
+            ..ReviewRow::absent("contactPoint")
+        };
+
+        let rows = [reverted(&*FILLED, &*CLEARED)];
+        let out = page(&view(&rows)).into_string();
+        assert!(!out.contains("Recommended"), "{out}");
+        assert!(!out.contains("Needed before publication"), "{out}");
+
+        let rows = [reverted(&*CLEARED, &*FILLED)];
+        let out = page(&view(&rows)).into_string();
+        assert!(out.contains("Recommended"), "{out}");
+        assert!(out.contains("Needed before publication"), "{out}");
+    }
+
+    #[test]
+    fn a_row_holding_a_value_shows_no_tier_and_no_flag() {
+        static CONTACT: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| json!(["person-001"]));
+        let rows = [an_unchanged_row("contactPoint", Some(&CONTACT))];
+        let mut view = view(&rows);
+        view.filter = Filter::All;
+        let out = page(&view).into_string();
+        assert!(out.contains(r#"id="review-contactPoint-label""#), "{out}");
+        assert!(!out.contains("Recommended"), "{out}");
+        assert!(!out.contains("Needed before publication"), "{out}");
+    }
+
+    #[test]
+    fn the_empty_field_rows_add_nothing_to_the_counts() {
+        let mut rows = rows();
+        rows[0].decision = Some(Decision::Accept);
+        rows.push(an_unchanged_row("contactPoint", None));
+        rows.push(an_unchanged_row("provenance", None));
+        for filter in [Filter::Changed, Filter::All] {
+            let mut view = view(&rows);
+            view.filter = filter;
+            let out = page(&view).into_string();
+            assert!(out.contains("1 accepted"), "{filter:?}: {out}");
+            assert!(out.contains("1 to review"), "{filter:?}: {out}");
+            assert!(out.contains("of 2 changes"), "{filter:?}: {out}");
+        }
     }
 
     #[test]

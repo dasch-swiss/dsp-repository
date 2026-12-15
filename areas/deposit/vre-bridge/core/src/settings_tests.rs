@@ -157,10 +157,34 @@ fn test_parse_list_grammar_trims_drops_empty_entries_and_sorts() {
 }
 
 #[test]
-fn test_parse_only_servers_the_allowlist_uses_kept() {
-    let settings = parse(raw());
+fn test_parse_fully_configured_server_no_allowlist_entry_names_kept() {
+    let settings = parse(RawSettings {
+        iiif_bases: Some("stage=https://iiif.stage.dasch.swiss".to_owned()),
+        key_ids: Some("prod=dsp-repository-prod-2026-11,stage=dsp-repository-stage-2026-11".to_owned()),
+        signing_key_files: Some(format!("prod={KEY_FILE},stage=/run/secrets/stage.pem").into()),
+        ..raw()
+    });
 
-    assert_eq!(settings.servers.keys().collect::<Vec<_>>(), [&server("prod")]);
+    assert_eq!(settings.servers.keys().collect::<Vec<_>>(), [&server("prod"), &server("stage")]);
+    let stage = &settings.servers[&server("stage")];
+    assert_eq!(stage.base_url, "https://api.stage.dasch.swiss");
+    assert_eq!(stage.iiif_base.as_deref(), Some("https://iiif.stage.dasch.swiss"));
+    assert_eq!(stage.key_id, "dsp-repository-stage-2026-11");
+    assert_eq!(stage.signing_key_file.to_str(), Some("/run/secrets/stage.pem"));
+}
+
+#[test]
+fn test_parse_server_configured_in_part_not_kept_and_no_error() {
+    let url_only = raw();
+    let no_key_file = RawSettings { key_ids: Some("prod=a,stage=b".to_owned()), ..raw() };
+    let no_key_id = RawSettings {
+        signing_key_files: Some(format!("prod={KEY_FILE},stage=/run/secrets/stage.pem").into()),
+        ..raw()
+    };
+
+    for partial in [url_only, no_key_file, no_key_id] {
+        assert_eq!(parse(partial).servers.keys().collect::<Vec<_>>(), [&server("prod")]);
+    }
 }
 
 #[test]
@@ -168,7 +192,7 @@ fn test_parse_empty_allowlist_accepted() {
     let settings = parse(RawSettings { allowlist: None, ..raw() });
 
     assert!(settings.allowlist.entries().is_empty());
-    assert!(settings.servers.is_empty());
+    assert_eq!(settings.servers.keys().collect::<Vec<_>>(), [&server("prod")]);
 }
 
 #[test]
@@ -314,6 +338,18 @@ fn test_parse_unknown_server_refused() {
     assert_eq!(
         error(allowlisted),
         SettingsError::NoEntry { var: "EDITOR_VRE_BRIDGE_SERVERS", server: server("test") }
+    );
+
+    let iiif_base = RawSettings {
+        iiif_bases: Some("test=https://iiif.example".to_owned()),
+        ..raw()
+    };
+    assert_eq!(
+        error(iiif_base),
+        SettingsError::UnknownServer {
+            var: "EDITOR_VRE_BRIDGE_IIIF_BASES",
+            entry: EntryRef::Key("test".to_owned())
+        }
     );
 
     let key_id = RawSettings { key_ids: Some("prod=a,test=b".to_owned()), ..raw() };

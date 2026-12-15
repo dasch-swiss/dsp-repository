@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use cpe_ports::contract::Violation;
 use cpe_ports::{ArchiveProjection, ListNodeIri, ProjectionError, PropertyIri, ResourceIri};
-use shared_stand_in::{Generation, Provenance, ReadyToken, TokenError};
+use shared_stand_in::{Generation, Provenance, ReadyToken, TokenError, REPLACEMENT_RECORD_FILE};
 use tempfile::TempDir;
 
 use crate::{ArkError, InvalidFact, LiveArchiveProjection, SnapshotError};
@@ -428,6 +428,24 @@ fn test_snapshot_two_generations_serves_the_one_the_token_names() {
         .expect("the named generation is served");
 
     assert_eq!(snapshot.resources[0].label, "Zeitglöcklein");
+}
+
+#[test]
+fn test_snapshot_project_with_the_bridges_replacement_record_serves_the_named_generation() {
+    let dir = tempfile::tempdir().expect("create a temp dir");
+    write_snapshot(dir.path(), "0803", OLDER, &BOOK_0803.replace("Zeitglöcklein", "Ersetzt"));
+    write_0803(&dir, BOOK_0803);
+    let record = format!("{OLDER} 2026-11-20T01:02:03Z\n");
+    let project = dir.path().join("0803");
+    fs::write(project.join(REPLACEMENT_RECORD_FILE), &record).expect("write the record");
+    fs::write(project.join(format!("{REPLACEMENT_RECORD_FILE}.tmp")), &record).expect("write a leftover temp record");
+    let projection = LiveArchiveProjection::new(dir.path());
+
+    let snapshot = projection.snapshot("0803").expect("the named generation is served");
+
+    assert_eq!(snapshot.resources[0].label, "Zeitglöcklein");
+    let provenance = projection.provenance("0803").expect("readable").expect("known");
+    assert_eq!(provenance.generation, GENERATION);
 }
 
 #[test]

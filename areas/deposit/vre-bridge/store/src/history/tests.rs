@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
 use super::schema::{migrate, open_writer, MIGRATIONS};
-use super::{End, Event, EventKey, EventSizes, History, HistoryError, Kind, Trigger, HISTORY_FILE};
+use super::{End, Event, EventKey, EventSizes, History, HistoryError, Kind, Trigger, HISTORY_FILE, OUTCOMES};
 
 const FLUSH: Duration = Duration::from_secs(10);
 
@@ -266,6 +266,67 @@ fn test_last_checks_take_each_projects_latest_refreshed_or_unchanged_end() {
         history.last_checks().unwrap(),
         [("0803".to_owned(), utc("2026-12-15T06:00:30Z"))]
     );
+}
+
+/// The quoted words of the first `<column> IN (…)` list in `sql`.
+fn check_list(sql: &str, column: &str) -> Vec<String> {
+    let start = sql.find(&format!("{column} IN (")).unwrap() + column.len() + 5;
+    let end = start + sql[start..].find(')').unwrap();
+    sql[start..end]
+        .split(',')
+        .map(|word| word.trim().trim_matches('\'').to_owned())
+        .collect()
+}
+
+#[test]
+fn test_the_schemas_check_lists_are_the_kinds_and_outcomes_the_code_names() {
+    let sql = MIGRATIONS.join("\n");
+    let kinds: Vec<&str> = Kind::ALL.iter().map(|kind| kind.as_str()).collect();
+    assert_eq!(check_list(&sql, "kind"), kinds);
+    assert_eq!(check_list(&sql, "outcome"), OUTCOMES);
+}
+
+#[test]
+fn test_page_skips_offset_and_filters_by_project_newest_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = opened(&file(&dir));
+    history.append(refresh("0803", "2026-12-15T06:00:00Z", "refreshed"));
+    history.append(refresh("0854", "2026-12-15T06:01:00Z", "failed"));
+    history.append(refresh("0803", "2026-12-15T06:02:00Z", "unchanged"));
+    // Two rows at the same instant read in the order written, the later first.
+    history.append(refresh("0803", "2026-12-15T06:03:00Z", "failed"));
+    history.append(refresh("0803", "2026-12-15T06:03:00Z", "refused"));
+    history.append(Event::new(Kind::NightlyRun, utc("2026-12-15T06:04:00Z")));
+    assert!(history.flush(FLUSH));
+    let shown = |events: Vec<Event>| -> Vec<(Option<String>, Option<String>)> {
+        events.into_iter().map(|e| (e.project, e.outcome)).collect()
+    };
+    let row = |project: &str, outcome: &str| (Some(project.to_owned()), Some(outcome.to_owned()));
+
+    assert_eq!(
+        shown(history.page(None, 1, 3).unwrap()),
+        [row("0803", "refused"), row("0803", "failed"), row("0803", "unchanged")]
+    );
+    assert_eq!(
+        shown(history.page(Some("0803"), 2, 10).unwrap()),
+        [row("0803", "unchanged"), row("0803", "refreshed")]
+    );
+    assert!(history.page(Some("0803"), 4, 10).unwrap().is_empty());
+    assert!(history.page(Some("0999"), 0, 10).unwrap().is_empty());
+    assert_eq!(history.recent(1).unwrap()[0].kind, Kind::NightlyRun);
+}
+
+#[test]
+fn test_projects_lists_each_named_project_once_sorted() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = opened(&file(&dir));
+    history.append(refresh("0854", "2026-12-15T06:00:00Z", "refreshed"));
+    history.append(refresh("0803", "2026-12-15T06:01:00Z", "failed"));
+    history.append(refresh("0854", "2026-12-15T06:02:00Z", "unchanged"));
+    history.append(Event::new(Kind::NightlyRun, utc("2026-12-15T06:04:00Z")));
+    assert!(history.flush(FLUSH));
+
+    assert_eq!(history.projects().unwrap(), ["0803", "0854"]);
 }
 
 // ---------------------------------------------------------------- two writers

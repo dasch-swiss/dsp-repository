@@ -58,6 +58,8 @@ mod history_tests;
 #[cfg(test)]
 mod nightly_tests;
 #[cfg(test)]
+mod overrides_tests;
+#[cfg(test)]
 mod page_refresh_tests;
 #[cfg(test)]
 mod refresh_tests;

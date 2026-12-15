@@ -123,16 +123,15 @@ pub(crate) fn identity(state: &TestState) -> identity_web::Identity {
     )
 }
 
-/// The VRE bridge's pages over an inactive bridge, signing in through identity's own session
-/// rules.
+/// The VRE bridge's pages over an inactive bridge with its overrides on, so every bridge route
+/// is mounted, signing in through identity's own session rules.
 pub(crate) fn bridge_router(state: &TestState) -> axum::Router {
-    bridge_router_over(
-        &vre_bridge_server::VreBridge::inactive(
-            vre_bridge_server::Inactive::NotConfigured,
-            &opentelemetry::global::meter("test"),
-        ),
-        state,
-    )
+    let raw = vre_bridge_server::RawSettings {
+        overrides: Some("on".to_owned()),
+        ..vre_bridge_server::RawSettings::default()
+    };
+    let bridge = vre_bridge_server::VreBridge::from_raw(raw, &opentelemetry::global::meter("test"), None);
+    bridge_router_over(&bridge, state)
 }
 
 /// `bridge`'s pages, signing in through identity's own session rules.

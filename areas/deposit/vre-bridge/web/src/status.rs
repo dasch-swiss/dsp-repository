@@ -8,10 +8,12 @@ use mosaic_tiles::link::link;
 use mosaic_tiles::table::{table, table_cell, table_head_cell};
 
 use crate::history::{entries_table, no_history_line, reason_words, Entry, NoHistory};
-use crate::{refresh_href, render, Frame, H1, HISTORY_HREF, MUTED, NAV};
+use crate::overrides::{banner, Drift};
+use crate::{refresh_href, render, Frame, H1, H2, HISTORY_HREF, MUTED};
 
 /// What the status page shows.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
+#[expect(clippy::large_enum_variant, reason = "one value per page render")]
 pub enum Status<'a> {
     Active {
         /// `None` only past the clock's range, when no next run can be computed.
@@ -27,6 +29,8 @@ pub enum Status<'a> {
         pending_removal: &'a [String],
         /// The latest entries, newest first, or why there are none to show.
         history: Result<&'a [Entry<'a>], NoHistory>,
+        /// How the effective allowlist differs from the environment's, when it does.
+        drift: Option<Drift<'a>>,
     },
     /// The reason as the page may show it: the variable and a fixed cause, no path or error.
     Inactive { reason: &'a str },
@@ -167,8 +171,6 @@ pub enum Size {
     Bytes(u64),
 }
 
-const H2: &str = "font-display font-semibold text-lg text-neutral-900";
-
 /// The status page; titled "Status" whether the bridge is active or not.
 #[must_use]
 pub fn page(frame: &Frame<'_>, status: Status<'_>) -> Markup {
@@ -181,12 +183,14 @@ pub fn page(frame: &Frame<'_>, status: Status<'_>) -> Markup {
             projects,
             pending_removal,
             history,
-        } => active(next_run, storage, running, notice, projects, pending_removal, history),
+            drift,
+        } => active(next_run, storage, running, notice, projects, pending_removal, history, drift),
         Status::Inactive { reason } => inactive(reason),
     };
-    render(frame, "Status", NAV, content)
+    render(frame, "Status", frame.nav(), content)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn active(
     next_run: Option<NextRun<'_>>,
     storage: Storage,
@@ -195,6 +199,7 @@ fn active(
     projects: &[ProjectRow<'_>],
     pending_removal: &[String],
     history: Result<&[Entry<'_>], NoHistory>,
+    drift: Option<Drift<'_>>,
 ) -> Markup {
     html! {
         div class="flex flex-col gap-12 py-12" {
@@ -226,6 +231,7 @@ fn active(
                         .class("!mb-0")
                 })
             }
+            @if let Some(drift) = drift { (banner(drift)) }
             section class="flex flex-col gap-3" aria-labelledby="projects-h" {
                 h2 id="projects-h" class=(H2) { "Projects" }
                 (projects_table(projects, running.is_none()))
@@ -482,6 +488,7 @@ mod tests {
             projects,
             pending_removal: pending,
             history: Ok(&[]),
+            drift: None,
         };
         page(&FRAME, status).into_string()
     }
@@ -495,6 +502,7 @@ mod tests {
             projects: &[],
             pending_removal: &[],
             history,
+            drift: None,
         };
         page(&FRAME, status).into_string()
     }
@@ -569,6 +577,7 @@ mod tests {
             projects: &[],
             pending_removal: &[],
             history: Ok(&[]),
+            drift: None,
         };
         let out = page(&FRAME, status).into_string();
         assert!(!out.contains("Next run"), "{out}");
@@ -583,6 +592,7 @@ mod tests {
             projects: &[],
             pending_removal: &[],
             history: Ok(&[]),
+            drift: None,
         };
         page(&FRAME, status).into_string()
     }
@@ -803,6 +813,7 @@ mod tests {
             projects: &[ONLINE],
             pending_removal: &[],
             history: Ok(&[]),
+            drift: None,
         };
         page(&FRAME, status).into_string()
     }

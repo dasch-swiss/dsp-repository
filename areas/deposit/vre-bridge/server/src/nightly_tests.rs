@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use vre_bridge_core::{Applied, Delta, FailureReason, Outcome};
+use vre_bridge_ports::{Groups, Principal};
 
 use crate::clock::FakeClock;
 use crate::refresh_tests::public_dump;
@@ -39,6 +40,15 @@ fn add(shortcode: &str, server: &str) -> Delta {
 
 fn remove(shortcode: &str) -> Delta {
     Delta::Remove { shortcode: shortcode.to_owned() }
+}
+
+fn member() -> Principal {
+    Principal {
+        account_id: "account-staff".to_owned(),
+        display_name: "A Member".to_owned(),
+        groups: Groups::default(),
+        signed_out_at: std::time::SystemTime::now(),
+    }
 }
 
 /// The projects looked up, in order.
@@ -324,8 +334,14 @@ async fn test_an_override_applied_mid_run_acts_at_the_next_run() {
 
     assert_eq!(sleeps.recv().await, Some(minutes(20)));
     let active = bridge.active();
-    assert!(matches!(active.apply(&add("0854", "prod")).await, Ok(Applied::Changed(_))));
-    assert!(matches!(active.apply(&remove("0803")).await, Ok(Applied::Changed(_))));
+    assert!(matches!(
+        active.apply(&add("0854", "prod"), &member()).await,
+        Ok(Applied::Changed(_))
+    ));
+    assert!(matches!(
+        active.apply(&remove("0803"), &member()).await,
+        Ok(Applied::Changed(_))
+    ));
     clock.release(1);
     run.await.unwrap();
 
@@ -344,7 +360,10 @@ async fn test_a_project_removed_by_override_leaves_the_ledger_at_the_next_run() 
     active.nightly_run(today()).await;
     assert!(active.ledger.get("0854").is_some());
 
-    assert!(matches!(active.apply(&remove("0854")).await, Ok(Applied::Changed(_))));
+    assert!(matches!(
+        active.apply(&remove("0854"), &member()).await,
+        Ok(Applied::Changed(_))
+    ));
     active.nightly_run(tomorrow()).await;
 
     assert_eq!(active.ledger.get("0854"), None);

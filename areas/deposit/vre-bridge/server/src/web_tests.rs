@@ -18,7 +18,7 @@ use crate::test_support::{display, logs, Dirs, FakeVre, Plays, Recording};
 use crate::{BridgeWeb, Inactive, Online, OnlineSizes, RawSettings, RefreshReport, SigningKeyFiles, VreBridge};
 
 /// The account kinds every route is checked for, by session cookie value; `None` is signed out.
-const KINDS: [(&str, Option<&[Group]>); 5] = [
+pub(crate) const KINDS: [(&str, Option<&[Group]>); 5] = [
     ("staff-only", Some(&[Group::Staff] as &[Group])),
     ("rdu", Some(&[Group::Staff, Group::Rdu])),
     ("depositor-in-staff", Some(&[Group::Depositor, Group::Staff])),
@@ -26,31 +26,38 @@ const KINDS: [(&str, Option<&[Group]>); 5] = [
     ("signed-out", None),
 ];
 
-/// Every route of the bridge, a path it matches, and the methods it answers. A route missing
-/// here fails [`test_every_route_answers_each_account_kind`].
-const ROUTES: &[(&str, &str, &[&str])] = &[
-    ("/vre-bridge", "/vre-bridge", &["GET"]),
-    ("/vre-bridge/history", "/vre-bridge/history", &["GET"]),
+/// Every route of the bridge, a path it matches, the methods it answers, and whether a staff
+/// account's `GET` on an inactive bridge returns to the status page (an override route). A route
+/// missing here fails [`test_every_route_answers_each_account_kind`].
+const ROUTES: &[(&str, &str, &[&str], bool)] = &[
+    ("/vre-bridge", "/vre-bridge", &["GET"], false),
+    ("/vre-bridge/history", "/vre-bridge/history", &["GET"], false),
     (
         "/vre-bridge/projects/{shortcode}/refresh",
         "/vre-bridge/projects/0803/refresh",
         &["POST"],
+        false,
     ),
+    ("/vre-bridge/overrides", "/vre-bridge/overrides", &["GET", "POST"], true),
+    ("/vre-bridge/overrides/confirm", "/vre-bridge/overrides/confirm", &["GET"], true),
 ];
+
+/// The signed-in principal of account kind `kind` (one of [`KINDS`] but `signed-out`).
+pub(crate) fn principal(kind: &str) -> Principal {
+    let (_, groups) = KINDS.iter().find(|(k, _)| *k == kind).expect("an account kind");
+    Principal {
+        account_id: format!("account-{kind}"),
+        display_name: format!("Name of {kind}"),
+        groups: groups.expect("signed in").iter().copied().collect::<Groups>(),
+        signed_out_at: SystemTime::now() + Duration::from_secs(3600),
+    }
+}
 
 pub(crate) fn authenticator() -> FakeAuthenticator {
     let fake = FakeAuthenticator::new();
     for (kind, groups) in KINDS {
-        if let Some(groups) = groups {
-            fake.insert_session(
-                kind,
-                Principal {
-                    account_id: format!("account-{kind}"),
-                    display_name: format!("Name of {kind}"),
-                    groups: groups.iter().copied().collect::<Groups>(),
-                    signed_out_at: SystemTime::now() + Duration::from_secs(3600),
-                },
-            );
+        if groups.is_some() {
+            fake.insert_session(kind, principal(kind));
         }
     }
     fake
@@ -102,16 +109,18 @@ pub(crate) fn location(response: &Response<Body>) -> Option<&str> {
 
 #[tokio::test]
 async fn test_every_route_answers_each_account_kind() {
-    for path in VreBridge::route_paths() {
+    // Overrides on, so every route is mounted.
+    let bridge = inactive().with_overrides();
+    for path in VreBridge::every_route_path() {
         assert!(
             ROUTES.iter().any(|(listed, ..)| *listed == path),
             "{path} has no expectation: add it to ROUTES"
         );
     }
-    let app = app(&inactive());
-    for (route, path, methods) in ROUTES {
+    let app = app(&bridge);
+    for (route, path, methods, returns_home) in ROUTES {
         assert!(
-            VreBridge::route_paths().any(|declared| declared == *route),
+            bridge.route_paths().any(|declared| declared == *route),
             "{route} is no longer a route"
         );
         for method in ["GET", "POST"] {
@@ -138,8 +147,9 @@ async fn test_every_route_answers_each_account_kind() {
                         assert!(!out.contains("<nav"), "{method} {path}: {out}");
                         assert!(out.contains(r#"<a href="/projects" class="text-primary-600"#), "{out}");
                     }
-                    // The bridge is inactive: a `POST` starts nothing and returns to its page.
-                    _ if method == "POST" => {
+                    // The bridge is inactive: a `POST` starts nothing and returns to its page, and
+                    // so does any override route.
+                    _ if method == "POST" || *returns_home => {
                         assert_eq!(status, StatusCode::SEE_OTHER, "{method} {path} as {kind}");
                         assert_eq!(location(&response), Some("/vre-bridge"), "{method} {path}");
                     }
@@ -154,7 +164,13 @@ async fn test_every_route_answers_each_account_kind() {
 fn test_every_nav_href_is_a_route() {
     for (label, href) in vre_bridge_web::NAV {
         assert!(
-            VreBridge::route_paths().any(|path| path == *href),
+            inactive().route_paths().any(|path| path == *href),
+            "{label} links {href}, no route"
+        );
+    }
+    for (label, href) in vre_bridge_web::NAV_WITH_OVERRIDES {
+        assert!(
+            inactive().with_overrides().route_paths().any(|path| path == *href),
             "{label} links {href}, no route"
         );
     }

@@ -8,10 +8,12 @@ use std::sync::Arc;
 
 use chrono::TimeDelta;
 use tokio::time::Instant;
-use tracing::{error, warn};
-use vre_bridge_core::{AllowlistEntry, Outcome};
+use tracing::{error, info, warn};
+use vre_bridge_core::{AllowlistEntry, Delta, Outcome, ServerId};
 use vre_bridge_ports::Principal;
-use vre_bridge_store::history::{End, Event, EventKey, EventSizes, History, HistoryError, Kind, Trigger};
+use vre_bridge_store::history::{
+    End, Event, EventKey, EventSizes, History, HistoryError, Kind, OverrideDetail, Trigger,
+};
 use vre_bridge_store::Online;
 
 use crate::bridge::Active;
@@ -217,6 +219,45 @@ impl Active {
             reason: Some(reason.to_owned()),
             account_id: Some(member.account_id.clone()),
             ..Event::new(Kind::RefreshRefused, now)
+        });
+    }
+
+    /// Logs an applied override with the member's account id and writes its `override` row;
+    /// `from` is the server a moved project had.
+    pub(crate) fn record_override(&self, delta: &Delta, from: Option<&ServerId>, member: &Principal) {
+        let shortcode = delta.shortcode();
+        let (action, detail, after) = match (delta, from) {
+            (Delta::Add { server, .. }, _) => ("add", OverrideDetail::Add { shortcode, server }, Some(server.as_str())),
+            (Delta::Server { server, .. }, Some(from)) => (
+                "server",
+                OverrideDetail::Server { shortcode, from: from.as_str(), to: server },
+                Some(server.as_str()),
+            ),
+            (Delta::Remove { .. }, _) => ("remove", OverrideDetail::Remove { shortcode }, None),
+            (Delta::Server { .. }, None) => {
+                error!(project = %shortcode, "a moved project had no server; the override is not recorded");
+                return;
+            }
+        };
+        info!(
+            vre_bridge.override.action = action,
+            project = %shortcode,
+            server = after.unwrap_or("(none)"),
+            auth.subject = %member.account_id,
+            "an override changed the effective allowlist"
+        );
+        let Some(history) = &self.history else {
+            return;
+        };
+        let now = self.clock.now();
+        history.append(Event {
+            ended_at: Some(now),
+            trigger: Some(Trigger::Page),
+            project: Some(shortcode.to_owned()),
+            server: after.map(str::to_owned),
+            account_id: Some(member.account_id.clone()),
+            detail: Some(detail.to_detail()),
+            ..Event::new(Kind::Override, now)
         });
     }
 

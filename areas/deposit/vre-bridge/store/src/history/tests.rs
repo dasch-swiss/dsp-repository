@@ -21,6 +21,12 @@ fn utc(rfc3339: &str) -> DateTime<Utc> {
     rfc3339.parse().unwrap()
 }
 
+/// When the tests read: the rows they write, on 2026-12-15 and from 2026-11-15, are within the
+/// retention.
+fn now() -> DateTime<Utc> {
+    utc("2026-12-15T12:00:00Z")
+}
+
 fn file(dir: &TempDir) -> PathBuf {
     dir.path().join(HISTORY_FILE)
 }
@@ -164,7 +170,7 @@ fn test_each_kind_appended_reads_back_as_written() {
     assert!(history.flush(FLUSH));
 
     written.reverse();
-    assert_eq!(history.recent(10).unwrap(), written, "newest first");
+    assert_eq!(history.recent(now(), 10).unwrap(), written, "newest first");
 }
 
 #[test]
@@ -178,8 +184,37 @@ fn test_prune_deletes_the_rows_older_than_30_days_and_keeps_the_rest() {
     history.prune(utc("2026-12-15T10:00:00Z"));
     assert!(history.flush(FLUSH));
 
-    let left: Vec<_> = history.recent(10).unwrap().into_iter().map(|e| e.at).collect();
+    // Read as of the oldest row, so no row is hidden from the read.
+    let left: Vec<_> = history
+        .recent(utc("2026-11-14T09:59:59Z"), 10)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.at)
+        .collect();
     assert_eq!(left, [utc("2026-12-15T09:00:00Z"), utc("2026-11-15T10:00:00Z")]);
+}
+
+#[test]
+fn test_reads_leave_out_the_rows_older_than_30_days_before_now_unpruned() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = opened(&file(&dir));
+    history.append(refresh("0854", "2026-11-14T09:59:59Z", "unchanged"));
+    history.append(refresh("0803", "2026-11-15T10:00:00Z", "unchanged"));
+    history.append(refresh("0803", "2026-12-15T09:00:00Z", "unchanged"));
+    assert!(history.flush(FLUSH));
+    let now = utc("2026-12-15T10:00:00Z");
+
+    let at = |events: Vec<Event>| -> Vec<DateTime<Utc>> { events.into_iter().map(|e| e.at).collect() };
+    let kept = [utc("2026-12-15T09:00:00Z"), utc("2026-11-15T10:00:00Z")];
+    assert_eq!(at(history.recent(now, 10).unwrap()), kept);
+    assert_eq!(at(history.page(now, None, 0, 10).unwrap()), kept);
+    assert!(history.page(now, Some("0854"), 0, 10).unwrap().is_empty());
+    assert_eq!(history.projects(now).unwrap(), ["0803"]);
+    assert_eq!(
+        history.recent(utc("2026-12-14T09:59:59Z"), 10).unwrap().len(),
+        3,
+        "the rows are still in the file"
+    );
 }
 
 #[test]
@@ -251,7 +286,7 @@ fn test_flush_returns_once_every_sent_entry_is_written() {
     }
 
     assert!(history.flush(FLUSH));
-    assert_eq!(history.recent(100).unwrap().len(), 50);
+    assert_eq!(history.recent(now(), 100).unwrap().len(), 50);
 }
 
 #[test]
@@ -306,16 +341,16 @@ fn test_page_skips_offset_and_filters_by_project_newest_first() {
     let row = |project: &str, outcome: &str| (Some(project.to_owned()), Some(outcome.to_owned()));
 
     assert_eq!(
-        shown(history.page(None, 1, 3).unwrap()),
+        shown(history.page(now(), None, 1, 3).unwrap()),
         [row("0803", "refused"), row("0803", "failed"), row("0803", "unchanged")]
     );
     assert_eq!(
-        shown(history.page(Some("0803"), 2, 10).unwrap()),
+        shown(history.page(now(), Some("0803"), 2, 10).unwrap()),
         [row("0803", "unchanged"), row("0803", "refreshed")]
     );
-    assert!(history.page(Some("0803"), 4, 10).unwrap().is_empty());
-    assert!(history.page(Some("0999"), 0, 10).unwrap().is_empty());
-    assert_eq!(history.recent(1).unwrap()[0].kind, Kind::NightlyRun);
+    assert!(history.page(now(), Some("0803"), 4, 10).unwrap().is_empty());
+    assert!(history.page(now(), Some("0999"), 0, 10).unwrap().is_empty());
+    assert_eq!(history.recent(now(), 1).unwrap()[0].kind, Kind::NightlyRun);
 }
 
 #[test]
@@ -328,7 +363,7 @@ fn test_projects_lists_each_named_project_once_sorted() {
     history.append(Event::new(Kind::NightlyRun, utc("2026-12-15T06:04:00Z")));
     assert!(history.flush(FLUSH));
 
-    assert_eq!(history.projects().unwrap(), ["0803", "0854"]);
+    assert_eq!(history.projects(now()).unwrap(), ["0803", "0854"]);
 }
 
 #[test]
@@ -374,7 +409,7 @@ fn test_two_connections_open_a_fresh_file_at_once_and_both_write() {
     }
 
     let mut projects: Vec<_> = opened(&path)
-        .recent(10)
+        .recent(now(), 10)
         .unwrap()
         .into_iter()
         .filter_map(|event| event.project)
@@ -396,7 +431,12 @@ fn test_a_writer_blocked_past_its_busy_timeout_drops_the_entry_and_goes_on() {
     history.append(refresh("0854", "2026-12-15T09:01:00Z", "unchanged"));
     assert!(history.flush(FLUSH));
 
-    let projects: Vec<_> = history.recent(10).unwrap().into_iter().filter_map(|e| e.project).collect();
+    let projects: Vec<_> = history
+        .recent(now(), 10)
+        .unwrap()
+        .into_iter()
+        .filter_map(|e| e.project)
+        .collect();
     assert_eq!(projects, ["0854"]);
 }
 
@@ -407,5 +447,5 @@ fn test_with_its_writer_thread_gone_an_entry_is_dropped_and_flush_returns_at_onc
     let history = History::open(&file(&dir), |_body| {}).unwrap();
     history.append(Event::new(Kind::Refresh, utc("2026-11-20T01:00:00Z")));
     assert!(history.flush(FLUSH));
-    assert!(history.recent(10).unwrap().is_empty());
+    assert!(history.recent(now(), 10).unwrap().is_empty());
 }

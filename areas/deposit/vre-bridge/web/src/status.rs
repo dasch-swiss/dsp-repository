@@ -7,7 +7,7 @@ use mosaic_tiles::link::link;
 use mosaic_tiles::table::{table, table_cell, table_head_cell};
 
 use crate::history::{entries_table, no_history_line, reason_words, Entry, NoHistory};
-use crate::{render, Frame, HISTORY_HREF, MUTED, NAV};
+use crate::{render, Frame, H1, HISTORY_HREF, MUTED, NAV};
 
 /// What the status page shows.
 #[derive(Debug, Clone, Copy)]
@@ -121,7 +121,6 @@ pub enum Size {
     Bytes(u64),
 }
 
-const H1: &str = "font-display font-semibold text-2xl text-neutral-900";
 const H2: &str = "font-display font-semibold text-lg text-neutral-900";
 
 /// The status page; titled "Status" whether the bridge is active or not.

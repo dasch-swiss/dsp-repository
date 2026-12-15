@@ -1,10 +1,11 @@
 //! The bridge's pages: [`VreBridge::router`], its route table and the [`Staff`] extractor. The
 //! views are `vre-bridge-web`'s; who is asking comes through `vre-bridge-ports`.
 
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use axum::extract::{FromRequestParts, State as Shared};
+use axum::extract::{FromRequestParts, Query, State as Shared};
 use axum::http::header::COOKIE;
 use axum::http::request::Parts;
 use axum::http::{Method, StatusCode};
@@ -15,18 +16,21 @@ use chrono_tz::Tz;
 use deposit_shell::sign_in::{login_url, safe_next};
 use deposit_shell::view::Home;
 use maud::Markup;
+use shared_names::is_shortcode;
 use tracing::{error, info};
 use vre_bridge_core::{AllowlistEntry, Outcome};
 use vre_bridge_ports::{has_editor_access, may_see_bridge, Authenticator, Directory, Principal};
+use vre_bridge_store::history::History;
 use vre_bridge_store::{Space, TokenStatus};
-use vre_bridge_web::history::NoHistory;
+use vre_bridge_web::history::{Listing, NoHistory};
 use vre_bridge_web::status::{
     LastRefresh, NextRun, ProjectRow, Running, Size, State as RowState, Status, Storage, Updated,
 };
-use vre_bridge_web::Frame;
+use vre_bridge_web::{Frame, HISTORY_HREF};
 
 use crate::activity::Activity;
 use crate::bridge::{Active, State, VreBridge};
+use crate::clock::{Clock as _, SystemClock};
 use crate::history::HistoryState;
 use crate::ledger::{ProjectState, Status as LedgerStatus};
 use crate::refresh::spawn_blocking;
@@ -52,13 +56,24 @@ pub(crate) struct WebState {
     web: Arc<BridgeWeb>,
 }
 
+impl WebState {
+    /// The bridge's clock, the system's for an inactive bridge: what the pages read the history
+    /// as of.
+    fn now(&self) -> DateTime<Utc> {
+        match &self.bridge {
+            State::Active(active) => active.clock.now(),
+            State::Inactive(_) => SystemClock.now(),
+        }
+    }
+}
+
 type Route = (&'static str, MethodRouter<WebState>);
 
 /// The bridge's routes, declared once: [`VreBridge::router`] folds them and
 /// [`VreBridge::route_paths`] hands their paths to the root's page-URL normalizer. Every route
 /// takes [`Staff`]; one that changes state is `POST`.
 fn routes() -> Vec<Route> {
-    vec![("/vre-bridge", get(status))]
+    vec![("/vre-bridge", get(status)), (HISTORY_HREF, get(history))]
 }
 
 impl VreBridge {
@@ -218,12 +233,9 @@ const RECENT: u32 = 5;
 
 /// The latest [`RECENT`] entries with their members' names, or why there are none to show.
 async fn recent(state: &WebState) -> Result<Vec<ShownEntry>, NoHistory> {
-    let history = match &state.history {
-        HistoryState::Kept(history) => history.clone(),
-        HistoryState::Unavailable => return Err(NoHistory::Unavailable),
-        HistoryState::NotKept => return Err(NoHistory::NotKept),
-    };
-    let events = match spawn_blocking(move || history.recent(RECENT)).await {
+    let history = kept(&state.history)?;
+    let now = state.now();
+    let events = match spawn_blocking(move || history.recent(now, RECENT)).await {
         Ok(Ok(events)) => events,
         Ok(Err(e)) => {
             error!(error = %e, "the recent history cannot be read");
@@ -235,6 +247,101 @@ async fn recent(state: &WebState) -> Result<Vec<ShownEntry>, NoHistory> {
         }
     };
     Ok(shown_history::shown(state.web.directory.as_ref(), events).await)
+}
+
+/// How many entries one History page shows.
+const PER_PAGE: u32 = 50;
+
+/// `GET /vre-bridge/history?project=<SC>&page=<n>`: the history, newest first, [`PER_PAGE`] at
+/// a time, of one project when `project` is given; for an active and an inactive bridge alike.
+/// A `project` that is not a shortcode, or a `page` that is not a number from 1, is the 404.
+async fn history(
+    Shared(state): Shared<WebState>,
+    staff: Staff,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let project = query.get("project").map(String::as_str).filter(|p| !p.is_empty());
+    let page = query.get("page").map_or(Some(1), |n| n.parse::<u64>().ok().filter(|n| *n >= 1));
+    let offset = page.and_then(|n| (n - 1).checked_mul(u64::from(PER_PAGE)));
+    let (Some(page), Some(offset)) = (page, offset) else {
+        return not_found(&state, &staff);
+    };
+    if project.is_some_and(|p| !is_shortcode(p)) {
+        return not_found(&state, &staff);
+    }
+    let history = match kept(&state.history) {
+        Ok(history) => history,
+        Err(why) => return no_history(&state, &staff, project, why),
+    };
+    let filter = project.map(str::to_owned);
+    let now = state.now();
+    let read = spawn_blocking(move || {
+        let events = history.page(now, filter.as_deref(), offset, PER_PAGE + 1)?;
+        Ok::<_, vre_bridge_store::history::HistoryError>((events, history.projects(now)?))
+    })
+    .await;
+    let (mut events, in_history) = match read {
+        Ok(Ok(read)) => read,
+        Ok(Err(e)) => {
+            error!(error = %e, "the history cannot be read");
+            return no_history(&state, &staff, project, NoHistory::Unavailable);
+        }
+        Err(join) => {
+            error!(panicked = join.is_panic(), "reading the history did not finish");
+            return no_history(&state, &staff, project, NoHistory::Unavailable);
+        }
+    };
+    let has_older = events.len() > PER_PAGE as usize;
+    events.truncate(PER_PAGE as usize);
+    // `project` passed `is_shortcode`, so it needs no escaping in the URL.
+    let older = has_older.then(|| match project {
+        Some(project) => format!("{HISTORY_HREF}?project={project}&page={}", page + 1),
+        None => format!("{HISTORY_HREF}?page={}", page + 1),
+    });
+    let mut projects: BTreeSet<String> = in_history.into_iter().collect();
+    if let State::Active(active) = &state.bridge {
+        projects.extend(active.settings.allowlist.entries().iter().map(|e| e.shortcode.clone()));
+    }
+    projects.extend(project.map(str::to_owned));
+    let projects: Vec<String> = projects.into_iter().collect();
+    let shown = shown_history::shown(state.web.directory.as_ref(), events).await;
+    let entries = shown_history::entries(&shown);
+    let listing = Listing {
+        projects: &projects,
+        entries: &entries,
+        older: older.as_deref(),
+    };
+    render(&state, &staff, StatusCode::OK, |frame| {
+        vre_bridge_web::history::page(frame, project, Ok(listing))
+    })
+}
+
+/// The history's handle, or why a page shows none.
+fn kept(history: &HistoryState) -> Result<History, NoHistory> {
+    match history {
+        HistoryState::Kept(history) => Ok(history.clone()),
+        HistoryState::Unavailable => Err(NoHistory::Unavailable),
+        HistoryState::NotKept => Err(NoHistory::NotKept),
+    }
+}
+
+fn no_history(state: &WebState, staff: &Staff, project: Option<&str>, why: NoHistory) -> Response {
+    render(state, staff, StatusCode::OK, |frame| {
+        vre_bridge_web::history::page(frame, project, Err(why))
+    })
+}
+
+/// The bridge's 404, its home link the account's: the editor for one with editor access, else
+/// the bridge.
+fn not_found(state: &WebState, staff: &Staff) -> Response {
+    let home = if has_editor_access(staff.principal.groups) {
+        Home::PROJECTS
+    } else {
+        Home::BRIDGE
+    };
+    render(state, staff, StatusCode::NOT_FOUND, |frame| {
+        vre_bridge_web::not_found(frame, home)
+    })
 }
 
 /// One allowlisted project as the page shows it, owned for the view's borrowed row.

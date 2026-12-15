@@ -25,7 +25,8 @@ use writer::Write;
 /// The history file's name in `EDITOR_DB_DIR`.
 pub const HISTORY_FILE: &str = "vre-bridge.sqlite";
 
-/// How long an event stays in the history; older ones go at the next [`History::prune`].
+/// How long an event stays in the history; older ones go at the next [`History::prune`], and the
+/// pages' reads (`recent`, `page`, `projects`) leave them out before.
 pub const RETENTION: TimeDelta = TimeDelta::days(30);
 
 #[derive(Debug, thiserror::Error)]
@@ -356,42 +357,50 @@ impl History {
         true
     }
 
-    /// The latest `limit` events, newest first. Blocks.
+    /// The latest `limit` events within [`RETENTION`] before `now`, newest first. Blocks.
     ///
     /// # Errors
     ///
     /// When the file cannot be read.
-    pub fn recent(&self, limit: u32) -> Result<Vec<Event>, HistoryError> {
-        self.page(None, 0, limit)
+    pub fn recent(&self, now: DateTime<Utc>, limit: u32) -> Result<Vec<Event>, HistoryError> {
+        self.page(now, None, 0, limit)
     }
 
-    /// Up to `limit` events past the newest `offset`, newest first (ties in the order written),
-    /// only `project`'s when one is given. Blocks.
+    /// Up to `limit` events within [`RETENTION`] before `now` past the newest `offset`, newest
+    /// first (ties in the order written), only `project`'s when one is given. A row
+    /// [`prune`](Self::prune) has not yet deleted is left out all the same. Blocks.
     ///
     /// # Errors
     ///
     /// When the file cannot be read.
-    pub fn page(&self, project: Option<&str>, offset: u64, limit: u32) -> Result<Vec<Event>, HistoryError> {
+    pub fn page(
+        &self,
+        now: DateTime<Utc>,
+        project: Option<&str>,
+        offset: u64,
+        limit: u32,
+    ) -> Result<Vec<Event>, HistoryError> {
         let conn = schema::open_reader(&self.0.path)?;
         let mut stmt = conn.prepare(
             "SELECT event_key, at, ended_at, kind, \"trigger\", project, server, outcome, reason, duration_ms, \
              dump_bytes, unpacked_bytes, snapshot_bytes, media_bytes, account_id, detail \
-             FROM events WHERE ?1 IS NULL OR project = ?1 ORDER BY at DESC, id DESC LIMIT ?2 OFFSET ?3",
+             FROM events WHERE at >= ?4 AND (?1 IS NULL OR project = ?1) \
+             ORDER BY at DESC, id DESC LIMIT ?2 OFFSET ?3",
         )?;
-        let rows = stmt.query_map(params![project, limit, signed(offset)], raw_event)?;
+        let rows = stmt.query_map(params![project, limit, signed(offset), stored(cutoff(now))], raw_event)?;
         rows.map(|row| row?.event()).collect()
     }
 
-    /// Every project a row names, sorted. Blocks.
+    /// Every project a row within [`RETENTION`] before `now` names, sorted. Blocks.
     ///
     /// # Errors
     ///
     /// When the file cannot be read.
-    pub fn projects(&self) -> Result<Vec<String>, HistoryError> {
+    pub fn projects(&self, now: DateTime<Utc>) -> Result<Vec<String>, HistoryError> {
         let conn = schema::open_reader(&self.0.path)?;
-        let mut stmt =
-            conn.prepare("SELECT DISTINCT project FROM events WHERE project IS NOT NULL ORDER BY project")?;
-        let rows = stmt.query_map([], |row| row.get(0))?;
+        let mut stmt = conn
+            .prepare("SELECT DISTINCT project FROM events WHERE project IS NOT NULL AND at >= ?1 ORDER BY project")?;
+        let rows = stmt.query_map([stored(cutoff(now))], |row| row.get(0))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -561,9 +570,13 @@ fn end(tx: &rusqlite::Transaction<'_>, key: &EventKey, end: &End) -> rusqlite::R
     )
 }
 
+/// The start of the retention that ends at `now`: a row that began before it is past it.
+fn cutoff(now: DateTime<Utc>) -> DateTime<Utc> {
+    now.checked_sub_signed(RETENTION).unwrap_or(DateTime::<Utc>::MIN_UTC)
+}
+
 fn prune(tx: &rusqlite::Transaction<'_>, now: DateTime<Utc>) -> rusqlite::Result<usize> {
-    let cutoff = now.checked_sub_signed(RETENTION).unwrap_or(DateTime::<Utc>::MIN_UTC);
-    tx.execute("DELETE FROM events WHERE at < ?1", [stored(cutoff)])
+    tx.execute("DELETE FROM events WHERE at < ?1", [stored(cutoff(now))])
 }
 
 fn close_interrupted(tx: &rusqlite::Transaction<'_>, started_before: DateTime<Utc>) -> rusqlite::Result<usize> {

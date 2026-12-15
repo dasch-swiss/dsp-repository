@@ -227,9 +227,13 @@ impl VreBridge {
     /// leftover dump directories are swept and the allowlisted projects recovered; then the
     /// nightly runs are scheduled. The free space of each location is sampled beside that, every
     /// minute. Called once, within a tokio runtime; without one it logs an error and does
-    /// nothing.
+    /// nothing. An inactive bridge deletes its history's rows older than 30 days, as an active
+    /// one's start does, since its History page shows them too; it spawns nothing for that.
     pub fn start(&self) {
         let State::Active(active) = &self.state else {
+            if let Some(history) = self.history.history() {
+                history.prune(SystemClock.now());
+            }
             return;
         };
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {

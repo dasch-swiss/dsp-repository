@@ -12,7 +12,7 @@ Seven crates, each in its own directory.
 |---|---|---|---|
 | `vre-bridge-lift` | `lift/` | `lift` | the lift (`lift`, `Lifted`, `LiftError`, `Violation`, `SelectedFiles`): the selection, the selected file values, the public guard and dsp-incubator's `dao-lift` `snapshot` as a library; `FORMAT.md`; the format and transformation versions |
 | `vre-bridge-core` | `core/` | `core` | settings (`RawSettings`, `Settings::parse`), the allowlist and server ids, refresh decisions (`decide`), the shipped-input digest (`inputs_digest`), DaTEI's file mapping and file manifest (`FileMapping`, `plan_files`, `manifest_bytes`), outcomes and their exit status |
-| `vre-bridge-store` | `store/` | `store` | the subtrees: generations, Ready tokens, recovery, cleanup, the lock |
+| `vre-bridge-store` | `store/` | `store` | the subtrees: generations, Ready tokens, recovery, cleanup, the lock; a path's free space (`free_space`, `Space`: `statvfs` through `rustix`) |
 | `vre-bridge-client` | `client/` | `client` | DSP-API with the service identity (`ServiceIdentity`, `Server`): project lookup, change check, export, the dump's download and private unpacking (`private_work_dir`, `unpack`), anonymous file downloads |
 | `vre-bridge-ports` | `ports/` | `ports` | what the bridge asks of identity: who is asking (`Principal`, `Group`, `Groups`, `Authenticator`), the names behind account ids (`Directory`), and the rights mapped from groups (`may_see_bridge`, `may_refresh`, `may_override`), the header's editor link (`has_editor_access`); `FakeAuthenticator` and `FakeDirectory` behind the `test-support` feature |
 | `vre-bridge-web` | `web/` | `web` | the bridge's pages as `fn(...) -> Markup` over `deposit-shell`'s `bridge_page` (`status::page`, `forbidden`), its navigation (`NAV`); no handler and no axum |
@@ -32,7 +32,9 @@ and an inactive bridge alike, its routes declared once in `routes()`, which `Vre
 header, logged with `auth.subject` and `auth.groups`, never an address. Pages render in `deposit-shell`'s
 `bridge_page`, the bridge's own header and minimal footer, titled "<page> — DaSCH VRE Bridge". The status
 page reads the allowlisted projects' tokens (`Subtrees::token_status`) and lists the two subtree roots
-(`Subtrees::pending_removal`) in `spawn_blocking`; it takes no lock, writes nothing and walks no generation.
+(`Subtrees::pending_removal`) in `spawn_blocking`, and samples the free space of `sync` and `media` for the
+storage bar through `Active::sample_spaces`, as the sampler does; it takes no lock, writes nothing to disk and
+walks no generation.
 Sizes, the last write and the last outcome come from the ledger; what runs now from `Activity`
 (`activity.rs`), which the nightly run sets once it holds the lock and which resets to idle after the lock is
 released, on any return or panic. An inactive bridge's page shows `Inactive::shown`, the variable and a fixed
@@ -46,8 +48,8 @@ kind. `vre-bridge-web` grants its library to `vre-bridge-server` alone. The crat
 `vre-bridge-lift` grants its library to `vre-bridge-core` and `vre-bridge-server` alone (Bazel `visibility`). Its
 role bans web frameworks, Maud, database crates, HTTP clients and `tokio` (`.github/scripts/check-capability-deps.sh`,
 `just check`): it reads an unzipped dump from a directory it is given and returns the snapshot in memory; the
-caller writes it. `vre-bridge-store` grants its library to `vre-bridge-server` alone; every call is synchronous
-`std::fs`, for `spawn_blocking`.
+caller writes it. `vre-bridge-store` grants its library to `vre-bridge-server` alone; every call is a synchronous
+file-system call, for `spawn_blocking`.
 
 `vre-bridge-core` grants its library to `vre-bridge-server` alone. Its role bans web frameworks, Maud and database
 crates; it has no network code and reads no file but the shipped inputs, in `inputs_digest`, which blocks. It parses
@@ -105,16 +107,17 @@ file system. `Active::new` makes the ledger, has the report made over it and wra
 which writes the ledger from `Report::online` (what each allowlisted project has online, read after recovery
 at start and before each nightly run) and from each refresh report, keeping the last refresh's outcome, before
 handing the report on; the status page reads the same ledger. The location gauges `vre_bridge.location.free`
-and `.size`, attribute `location` (`sync`, `media`, `work`), read `Spaces` (`space.rs`), which a task `start`
-spawns fills every 60 s through `free_space` in `spawn_blocking`, and which the status page refills when it
-renders. The instruments are made in `from_raw` on the meter it is given:
+and `.size`, attribute `location` (`sync`, `media`, `work`), read `Spaces` (`space.rs`). `Active::sample_spaces`
+alone fills it, in `spawn_blocking`: every 60 s from a task `start` spawns, and for `sync` and `media` whenever
+the status page renders. A sample that has not answered within `SAMPLE_TIMEOUT` (5 s) leaves its locations
+unreadable, and while one still blocks its thread no other starts. The instruments are made in `from_raw` on the meter it is given:
 `serve` passes the global one after `init_otel` installs its provider, the operator's refresh one with no reader.
 An attribute's values come from the allowlist, a subtree's shortcode directories or a fixed set, never from
 the data.
 
 **Panics** (`withhold.rs`): a panic's payload may quote the data a refresh handles. `spawn_blocking` runs every
-closure inside `withheld`, and every task this crate spawns (start, the free-space sampler, each nightly run, each refresh) is wrapped
-in `withhold`; `deposit-server`'s panic hook logs no payload while `panic_payload_withheld()` is true. A new
+closure inside `withheld`, and every task this crate spawns (start, the free-space sampler, each nightly run,
+each refresh) is wrapped in `withhold`; `deposit-server`'s panic hook logs no payload while `panic_payload_withheld()` is true. A new
 `tokio::spawn` here wraps its future in `withhold`.
 
 **The schedule** (`schedule.rs`) runs the next `NIGHTLY_AT` in `TIME_ZONE` strictly after now: a local time

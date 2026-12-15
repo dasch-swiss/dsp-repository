@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Status — DaSCH VRE Bridge</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/dpe/colors_and_type.css">
+<link rel="stylesheet" href="mosaic-tiles.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:var(--color-primary-600)}a:hover{color:var(--color-primary-500)}
+</style>
+</helmet>
+<div class="shell">
+<header class="hdr">
+<div class="wrap hdr-in">
+<a class="hdr-brand" href="Main.dc.html"><img src="ds/dpe/assets/logo.svg" alt="DaSCH logo"><span class="hdr-title">DaSCH VRE Bridge</span></a>
+<nav class="hdr-nav" aria-label="VRE bridge">
+<ul>
+<li><a href="Main.dc.html" aria-current="page">Status</a></li>
+<li><a href="History.dc.html">History</a></li>
+</ul>
+</nav>
+<div class="hdr-user">
+<span>Lea Meier</span>
+<form method="post" action="/logout"><button class="btn btn-outline btn-compact" type="submit">Sign out</button></form>
+</div>
+</div>
+</header>
+<main id="main" class="main">
+<div class="wrap">
+<div class="stack" style="gap: 12px; max-width: 44rem;">
+<h1 class="page-h1">The bridge is inactive</h1>
+<p class="mono small" style="color: var(--color-neutral-700);">EDITOR_VRE_BRIDGE_IIIF_BASES has no entry for server `rdu-31`, from which project 083C ships a file mapping</p>
+<p style="margin-top: 12px;"><a class="link" href="History.dc.html">View history</a></p>
+</div>
+</div>
+</main>
+<footer class="ftr">
+<div class="wrap ftr-in">
+<a href="https://dasch.swiss/legal-notice" target="_blank" rel="noopener noreferrer">Legal Notice</a>
+<a href="https://dasch.swiss/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+<a href="https://dasch.swiss/impressum" target="_blank" rel="noopener noreferrer">Impressum</a>
+<span>Version 2026.12.2</span>
+</div>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":560}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

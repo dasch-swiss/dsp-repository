@@ -20,6 +20,40 @@ In precedence order:
 2. **The VRE bridge PRD**, `docs/specs/2026-11-19-vre-bridge/01-vre-bridge-PRD.md`, for everything the bridge
    does that this PRD does not change: what a refresh is, the lock, the nightly run, removal.
 3. **This PRD** governs the page: what it shows, who may use it, what its actions do, and the history it keeps.
+4. **The approved design** governs how the pages look and what each one carries (see *Design*). Where it and a
+   requirement below disagree on what a page shows, the requirement wins only where *Design* lists the difference.
+
+## Design
+
+The owner approved a design on 2026-12-15: the Claude Design canvas <https://claude.ai/artifact/Ue5rSXyuFxkrGHDTpyysqE>,
+whose source files are in this folder's `design/`. They are the normative look of every bridge page and of the
+editor header's cross-link:
+
+| File | Shows |
+|---|---|
+| `design/Main.dc.html` | Status page, idle and (interactive) a refresh just started |
+| `design/Refreshing.dc.html` | Status page while a page refresh runs, storage nearly full |
+| `design/History.dc.html` | History page with the project filter |
+| `design/Inactive.dc.html` | The inactive bridge (REQ-A.10) |
+| `design/Forbidden.dc.html` | The 403 for a depositor-only account (REQ-A.5) |
+| `design/Overrides.dc.html` | Overrides page with the drift banner (REQ-D2.1, REQ-D2.7) |
+| `design/ConfirmOverride.dc.html` | An override's confirmation (REQ-D2.10) |
+| `design/EditorHeader.dc.html` | The editor header's quiet **VRE Bridge** link (REQ-A.6) |
+| `design/Refused.dc.html` | **Superseded**: a refused refresh is a one-line notice on the status page (REQ-D1.3) |
+
+`design/canvas.json` places the artboards; `design/mosaic-tiles.css` writes out the shell and the Mosaic tiles over the
+DPE tokens for the canvas only. Names, sizes and times in the files are invented. The pages carry what the design
+shows and no explanatory text beyond it. Where the design and this PRD differ, the PRD's reading is:
+
+- `Refused.dc.html` is superseded by REQ-D1.3's notice.
+- The muted line under the projects table in `Main.dc.html` and `Refreshing.dc.html` ("0854 is no longer
+  allowlisted; its data is being removed") is not built: pending removals are off the page (REQ-B.2).
+- The 403 and 404 bodies are the shell's status pages (`deposit_shell::pages`), whose heading is the shell's, not
+  the design's "No access".
+- The drift banner also lists the differences, in REQ-D2.7's wording, which the design's banner leaves out.
+- States the design does not draw take the least text: a refused override re-renders the Overrides page with a
+  one-line Danger alert and the field's error; an "Add or move" that changes nothing returns to it with "Nothing
+  changed."; a missing history is one line in place of the history's table.
 
 ## Context
 
@@ -151,6 +185,13 @@ with a `server` crate gets a page:
 ADR-0003 stays as it is: the routes are in the entry crate, and the composition root depends on no `web` crate
 beside a `server` crate.
 
+**The bridge is its own product.** Its pages are not part of the metadata editor: they carry their own header
+(DaSCH logo, **DaSCH VRE Bridge**, the navigation Status, History and, where overrides are on, Overrides, then the
+account's name and Sign out) and a minimal footer (the legal links and the version), never the **DaSCH Metadata
+Editor** header or its menu. It is served by the same `deposit-server`, on the same host under `/vre-bridge`, behind
+the same sign-in. Both headers come from `deposit-shell`, the area's one shell (`areas/deposit/ADR-0004`); each
+links quietly to the other product for an account that may use it (REQ-A.6).
+
 ## Requirements
 
 Requirements use EARS forms. Groups A to E ship as three stacked PRs: **PR 1** holds A, B, C and E's parts that
@@ -159,8 +200,10 @@ fourth PR on top, and every other requirement holds without it (see *If the hist
 
 ### A. Access and placement
 
-- **REQ-A.1 (Ubiquitous):** The page shall be served by `deposit-server` under `/vre-bridge`, on the editor's host,
-  inside the area's shell.
+- **REQ-A.1 (Ubiquitous):** The pages shall be served by `deposit-server` under `/vre-bridge`, on the editor's host,
+  in the bridge's own header and footer from the area's shell (*Shape*), never in the editor's header. Their `h1`s and
+  titles name the page (**Status**, **History**, **Overrides**); the header names the bridge, and each `<title>` ends
+  in " — DaSCH VRE Bridge".
 - **REQ-A.2 (Ubiquitous):** Whether an account may see the page, refresh a project and change an override shall
   each be decided by one function of the account's groups, named for the capability (indicatively
   `may_see_bridge`, `may_refresh`, `may_override`), in `vre-bridge-ports` beside the principal, in the way
@@ -171,14 +214,18 @@ fourth PR on top, and every other requirement holds without it (see *If the hist
 - **REQ-A.4 (Event-driven):** When a request without a live session reaches a page route, the bridge shall redirect
   to `/login` with the path as `next` (`deposit_shell::sign_in::login_url`), as the editor does.
 - **REQ-A.5 (Event-driven):** When a live session whose capability function answers no reaches a bridge route,
-  the bridge shall answer with the shell's 403 page, carrying a new constant (indicatively
+  the bridge shall answer with the shell's 403 page in the bridge's header (no navigation; `Forbidden.dc.html`),
+  carrying a new constant (indicatively
   `deposit_shell::STAFF_ONLY`, "This page is available to DaSCH members only."), and log the refusal with
   `auth.subject` and `auth.groups`.
-- **REQ-A.6 (Ubiquitous):** The header shall show a menu entry **VRE bridge** to every account for which
-  `may_see_bridge` answers yes, whatever its other groups: Staff only, RDU, and a depositor in `staff`. `Menu`
-  stops being chosen by one `MenuRole`; the plan decides its shape. On bridge pages, RDU's **Review queue** entry
-  carries no count (the shell's existing fallback for an unreadable count); the bridge gets no port to the editor
-  for it.
+- **REQ-A.6 (Ubiquitous):** The two headers shall link to each other quietly, outside their menus:
+  - The editor's header shall show a quiet link **VRE Bridge** to `/vre-bridge` on its right, set apart from the
+    editor's menu entries, to every account in `staff` (`has(Staff)`): Staff only, RDU, and a depositor in `staff`.
+    The editor's menu entries do not change.
+  - The bridge's header shall show a quiet link **Metadata Editor** to every account that also has editor access
+    (in `rdu` or `depositor`), decided by one function in `vre-bridge-ports` beside the capability functions.
+  - The bridge's header carries no editor menu entry, so no review-queue count; the bridge gets no port to the
+    editor.
 - **REQ-A.7 (Ubiquitous):** The bridge page shall be the home of an account whose only group is `staff`:
   - `/` shall answer such an account with 303 to `/vre-bridge`, as it answers RDU and depositors with 303 to
     `/projects`; the staff page (`editor-web` `pages/staff.rs`) goes.
@@ -195,28 +242,39 @@ fourth PR on top, and every other requirement holds without it (see *If the hist
 - **REQ-A.9 (Ubiquitous):** The bridge's routes shall be merged in `build_router`, before the body limit, the OTel
   layers and `keep_callback_query_out_of_spans`, so they are traced and under `csrf::require_same_origin`; and
   `page_url.rs` shall normalise them from the bridge's `route_paths()`.
-- **REQ-A.10 (State-driven):** While the bridge is inactive, the page shall render with status 200, say that the
-  bridge is inactive with the `Inactive` reason (not configured, or the configuration error naming the variable),
-  show no project table, and refuse every action (REQ-D1.6, REQ-D2.9). The history, where there is one, is still
-  shown.
+- **REQ-A.10 (State-driven):** While the bridge is inactive, the status page shall render with status 200, its `h1`
+  saying that the bridge is inactive, the `Inactive` reason beneath it (not configured, or the configuration error
+  naming the variable) and a link to the history, show no project table, and refuse every action (REQ-D1.6,
+  REQ-D2.9). The history page, where there is a history, still shows it.
 
 ### B. Status (PR 1)
 
-- **REQ-B.1 (Ubiquitous):** The page shall list each project on the effective allowlist, in allowlist order, with:
-  its allowlist server; whether it is online (both tokens valid and naming one generation, `Subtrees::online`);
-  the generation; T and its age; the server the `sync` token records, marked when it differs from the allowlist
-  entry; the last check and the last write as the gauges define them; the bytes online per location (`sync`,
-  `media`); and its last outcome with reason.
-- **REQ-B.2 (Ubiquitous):** The page shall list each shortcode directory in either subtree that is not on the
-  effective allowlist, with whether it still has a token, as "pending removal".
-- **REQ-B.3 (Ubiquitous):** The page shall show the free and total bytes of the file systems holding `sync`,
-  `media` and the work directory, by `statvfs`, and mark a location under a threshold (indicatively 20 % free).
-  Locations on one file system may be shown once.
-- **REQ-B.4 (Ubiquitous):** The page shall show whether the bridge is active, the next nightly run's time in UTC and
-  in the configured time zone, the date in the nightly-run record, and what the process is running now: nothing, a
-  nightly run (with its current project when known), or a page refresh (project, trigger, start).
+- **REQ-B.1 (Ubiquitous):** The status page shall list each project on the effective allowlist, in allowlist order,
+  in a table of six columns (`Main.dc.html`): the project; its allowlist server; its state (**Online** when both
+  tokens are valid and name one generation, as `Subtrees::online` decides, else **Offline**; **Refreshing** while
+  a refresh of it runs; **Unreadable** for REQ-B.6), with the last outcome beneath it as one line only when that
+  outcome was a failure or a refusal ("Last refresh failed: unreachable"); when it was last updated (the last
+  write as the gauges define it), relative ("4 hours ago") with the exact UTC time on hover, or "Never"; its total
+  size online (`sync` and `media` together), "None" when nothing is online; and a **Refresh** button (REQ-D1).
+  The generation, T, the server the token records, the last check and the per-location sizes are not shown; the
+  gauges, the logs and the history keep what they keep today.
+- **REQ-B.2:** Withdrawn. Pending removals are not shown; the nightly run's removal and its history entries are
+  unchanged.
+- **REQ-B.3 (Ubiquitous):** The status page shall show the space of the file system holding `sync` and `media` as one
+  bar with "*used* of *total* used" beside it, from `statvfs` (used is total less what an unprivileged process may
+  still write), tinted as a warning under a threshold (indicatively 20 % free). Should `sync` and `media` lie on two
+  file systems, the bar shows the fuller one. The work directory is not on the page; its space is in the gauge
+  (REQ-B.7).
+- **REQ-B.4 (Ubiquitous):** Above the table, the status page shall show one summary line: whether the bridge is
+  active, the next nightly run's time in UTC with the time in the configured time zone on hover, and the storage
+  bar (REQ-B.3). While something runs it shall show one line beneath: a page refresh ("Refreshing 0803 since 10:42
+  UTC (Lea Meier). Refresh is available again when it ends.") or a nightly run (with its current project when
+  known). The date in the nightly-run record is not shown.
+- **REQ-B.4a (Ubiquitous):** Beneath the table, the status page shall show the latest five history entries in the
+  history page's four columns (REQ-C.4) and a link to the history page; without a history it says in one line that
+  the history is unavailable or not kept (REQ-C.6, REQ-C.7).
 - **REQ-B.5 (Ubiquitous):** Rendering the page shall not take the lock, write any file, or walk a generation. Sizes
-  come from the in-memory state the gauges already read; a project whose sizes are unknown shows "not measured".
+  come from the in-memory state the gauges already read; a project whose sizes are unknown shows "Not measured".
   Token reads and `statvfs` are blocking and run in `spawn_blocking`.
 - **REQ-B.6 (Unwanted-behaviour):** If a token or a file system cannot be read, then the page shall show that item
   as unreadable and render the rest.
@@ -239,7 +297,11 @@ fourth PR on top, and every other requirement holds without it (see *If the hist
   id. SQLite's WAL mode admits the two processes; a busy file does not change the refresh's exit status.
 - **REQ-C.3 (Ubiquitous):** An entry shall hold an account id, never an address or a display name. The page shall
   show names through the bridge's directory port, and "a removed account" for an id identity no longer knows.
-- **REQ-C.4 (Ubiquitous):** The page shall show the history newest first, paged, filterable by project.
+- **REQ-C.4 (Ubiquitous):** The history page (`History.dc.html`) shall show the history newest first in four columns:
+  when (UTC), the project (blank for an entry with none), what happened (one phrase from a fixed vocabulary, a
+  failure or refusal in the danger colour), and by whom (the member's name, "Nightly run" or "Operator"). It is
+  paged with one link, "Older entries", shown only when older entries exist, and filtered by project through a
+  compact select and a **Filter** button beside the `h1`, which reads "History: 0803" while filtered.
 - **REQ-C.5 (Ubiquitous):** The bridge shall delete entries older than 30 days, at the start of each nightly run.
   The bound is for the account ids the entries hold; space is not the reason.
 - **REQ-C.6 (Unwanted-behaviour):** If the history cannot be opened or written, then the bridge shall log it, go on
@@ -260,23 +322,26 @@ fourth PR on top, and every other requirement holds without it (see *If the hist
 - **REQ-D1.1 (Event-driven):** When a member with `may_refresh` posts a refresh of an effectively allowlisted
   project, the bridge shall try the lock without waiting and, holding it, run one forced refresh (`operator =
   true`) of that project's effective entry in a background task in the server process, and answer at once with a
-  redirect to the page.
+  redirect to the status page, which shows the refresh running (REQ-D1.4); no other notice.
 - **REQ-D1.2 (Ubiquitous):** The refresh shall have the operator's refresh's semantics: lock taken without waiting,
   a busy dump slot reported at once as `Failed(Busy)`, the task run through `Active::refresh_guarded`, never
   aborted, a panic reported as `Failed(Internal)`.
-- **REQ-D1.3 (Unwanted-behaviour):** If the lock is held, then the bridge shall start nothing and the page shall say
-  that a nightly run or another refresh holds it.
-- **REQ-D1.4 (State-driven):** While a page refresh runs, the page shall show it as running, with project, member
-  and start time, and offer no refresh button.
+- **REQ-D1.3 (Unwanted-behaviour):** If the lock is held, then the bridge shall start nothing and redirect to the
+  status page, which shows a one-line notice that the refresh of that project was not started because a nightly run
+  or another refresh is running. No page of its own (`Refused.dc.html` is superseded).
+- **REQ-D1.4 (State-driven):** While a page refresh or a nightly run runs, the status page shall show its line
+  (REQ-B.4) and the running project's state as **Refreshing**, and offer no Refresh button in any row (the lock is
+  one for all projects).
 - **REQ-D1.5 (Ubiquitous):** The bridge shall set no minimum interval between refreshes of one project; REQ-D1.10
   makes two refreshes in a row safe for readers.
 - **REQ-D1.6 (Unwanted-behaviour):** If the bridge is inactive or the shortcode is not effectively allowlisted,
-  then the bridge shall refuse the refresh with a page that says why, and start nothing.
+  then the bridge shall start nothing and redirect to the status page: an inactive bridge's page says why
+  (REQ-A.10); a project not effectively allowlisted gets REQ-D1.3's one-line notice with that reason.
 - **REQ-D1.7 (Ubiquitous):** The refresh route shall be a `POST` under the area's CSRF control, and its `GET` shall
   redirect to the page and change nothing.
 - **REQ-D1.8 (Event-driven):** When a page refresh is asked for, the bridge shall log it at info level with
   `project`, `vre_bridge.trigger = "page"`, `auth.subject` (the account id) and the result (started, lock held,
-  too soon, not allowlisted), and its `refresh ended` line shall carry the trigger.
+  not allowlisted, inactive; "too soon" goes with REQ-D1.5), and its `refresh ended` line shall carry the trigger.
 - **REQ-D1.9 (Ubiquitous):** A refresh started from the page and its outcome shall be in the container's log and
   in the metrics, unlike the operator's refresh, whose output goes to `docker exec` only.
 
@@ -310,15 +375,18 @@ two refreshes in a row easy. The race is removed in `vre-bridge-store`, for ever
   later one, which is more than the grace period apart.
 
 Disk cost: a burst of refreshes of one project keeps one generation per refresh in the last hour, plus the current
-one, in both subtrees, all on the `bridge` dataset's 10 GiB quota. The page's free-space figures (REQ-B.3) and the
+one, in both subtrees, all on the `bridge` dataset's 10 GiB quota. The page's storage bar (REQ-B.3) and the
 free-space gauge (REQ-B.7) show it.
 
 ### D2. Runtime overrides (PR 3)
 
 - **REQ-D2.1 (Optional):** Where the deployment sets `EDITOR_VRE_BRIDGE_OVERRIDES` (indicatively `on`; unset or
-  anything else is off), the page shall offer: add a project to the allowlist with a server; remove a project; and
-  change a project's server. Where it is not set, the page shall offer none of them and the routes shall answer
-  404.
+  anything else is off), the bridge shall have an **Overrides** page at `/vre-bridge/overrides`, in its header's
+  navigation (`Overrides.dc.html`): the effective allowlist as a table (project, server, what the override changed:
+  "added" or "was rdu-31", and a **Remove** button per row), and beneath it one form, project and server, with the
+  button **Add or move**: a project not listed is added with that server, a listed one is moved to it. Remove and
+  Add or move each lead to the confirmation (REQ-D2.10) before anything changes. Where the setting is not on, there
+  is no Overrides entry and every override route answers 404.
 - **REQ-D2.2 (Ubiquitous):** An override shall name a configured server. The bridge shall build a client, reading
   and probing its signing key, for every server that `EDITOR_VRE_BRIDGE_SERVERS`, `KEY_IDS` and
   `SIGNING_KEY_FILES` configure in full, not only for those the environment's allowlist names (a change to
@@ -334,9 +402,12 @@ free-space gauge (REQ-B.7) show it.
   hexadecimal digits, it shall refuse it.
 - **REQ-D2.6 (Unwanted-behaviour):** If an override would leave the effective allowlist empty, then the bridge shall
   refuse it, because an empty allowlist removes nothing and the removal would silently not happen.
-- **REQ-D2.7 (State-driven):** While the effective allowlist differs from the environment's, every bridge page
-  shall show a banner listing each difference and the full target value of `EDITOR_VRE_BRIDGE_ALLOWLIST` in a
-  copyable block, naming the variable, ops-deploy's `deposit` stack and both host_vars files,
+- **REQ-D2.7 (State-driven):** While the effective allowlist differs from the environment's, every bridge page but
+  the override confirmation shall show a banner (`Overrides.dc.html`) saying that this process runs a different
+  allowlist than its environment and that a restart reverts it, listing each difference ("added 0854 from rdu-31",
+  "removed 0868", "083C: rdu-31 › stage", with "›", never "→"), and giving the full target value of
+  `EDITOR_VRE_BRIDGE_ALLOWLIST` in a copyable block, naming the variable, ops-deploy's `deposit` stack and both
+  host_vars files,
   `host_vars/deposit-stage-01.yml` and `host_vars/deposit-prod-01.yml` (the process cannot tell stage from prod:
   the image sets `EDITOR_ENV=PROD`), worded so it can be handed to an agent that opens the ops-deploy pull
   request.
@@ -344,8 +415,10 @@ free-space gauge (REQ-B.7) show it.
   a delta (add, remove, set server) so two members' changes do not overwrite each other, logged with
   `auth.subject` and written to the history (REQ-C.2).
 - **REQ-D2.9 (State-driven):** While the bridge is inactive, overrides shall be refused.
-- **REQ-D2.10 (Ubiquitous):** Before an override is applied, the page shall state its effect on public data in plain
-  words, and the member shall confirm it:
+- **REQ-D2.10 (Ubiquitous):** Before an override is applied, a confirmation page (`ConfirmOverride.dc.html`: the
+  question as its `h1`, "Move 0868 to rdu-31?", one sentence of effect, **Confirm** and **Cancel** back to the
+  Overrides page) shall state its effect on public data in plain words, and the member shall confirm it. The
+  sentence carries the points below that apply to the change, in short:
   - **Adding** a project puts it online in the Access Area at the next nightly run, or at once with a page refresh:
     its public data is written to `sync` and `media`, which `access-server` serves.
   - **Removing** a project takes it offline at the next nightly run: its Ready tokens are removed, `sync`'s first,
@@ -355,7 +428,8 @@ free-space gauge (REQ-B.7) show it.
   - **A restart reverts every override, and the next nightly run reconciles**: a project added by override is
     removed, a project removed by override is refreshed back, a changed server is refreshed back from the
     environment's server. Stage follows `main` (`.github/workflows/editor-docker-publish.yml:47`), so every merge
-    to `main` redeploys stage and reverts its overrides.
+    to `main` redeploys stage and reverts its overrides. The page says this as "a restart reverts it";
+    `operations.md` carries the rest.
 - **REQ-D2.11 (Ubiquitous):** The operator's refresh (`vre-bridge-refresh`, a second process) shall go on reading
   the environment only; operations.md shall say it does not see overrides.
 
@@ -365,8 +439,9 @@ free-space gauge (REQ-B.7) show it.
   in the form `editor_ports::Groups` displays, never an address, a cookie or a session token.
 - **SR-2. State changes are `POST`.** Every route that changes state is `POST` under `csrf::require_same_origin`;
   its `GET` changes nothing. Tests assert both per route, as the editor's do.
-- **SR-3. Refusals are pages.** A refusal by group is the 403 page in the shell (REQ-A.5); an unknown shortcode is
-  the 404 page; a refused action re-renders the page with the reason.
+- **SR-3. Refusals are pages.** A refusal by group is the 403 page in the shell (REQ-A.5); a malformed shortcode is
+  the 404 page; a refused refresh redirects to the status page with a one-line notice (REQ-D1.3, REQ-D1.6); a refused
+  override re-renders the Overrides page with the reason. No refusal is a page of its own.
 - **SR-4. No secret on the page.** The page shows server ids and base URLs, never key ids' key material, key file
   paths, the signing key, a token or a value of a dump. The `Inactive` reason is shown verbatim; its text already
   never holds a key (`bridge.rs`, `SettingsError`).
@@ -381,7 +456,7 @@ free-space gauge (REQ-B.7) show it.
 Group C is one migration, one store module and one `Report` implementation; nothing in A, B or D needs it. Without
 it: REQ-B.1's last outcome comes from the in-memory state the gauges read (since the last start); REQ-C.8 and
 REQ-C.9 do not apply; REQ-D1.8 and REQ-D2.8's log lines stay, so "who triggered what" is in the container's log for
-its retention; the page shows no history section.
+its retention; the bridge has no History page and the status page no recent entries.
 
 ## Decisions to record
 
@@ -412,6 +487,9 @@ its retention; the page shows no history section.
   (rejected: the page would depend on a second system and its retention), a minimum interval between refreshes of
   one project (rejected: it narrows the race; the grace period removes it).
 - **Root ADR-0003** needs no change: the routes are in the entry crate.
+- **`areas/deposit/ADR-0004`'s shell bullet** gains the bridge: `deposit-shell` renders each product's header (the
+  editor's and the bridge's) and footer, still one copy for the area, and names `/vre-bridge` and the bridge's
+  cross-link as string literals like its other routes.
 
 ## Documentation
 
@@ -442,7 +520,8 @@ The stack updates, each in the PR that changes the behaviour:
 - The VRE bridge PRD's REQ-3.4 ("keep a project's previous generation … until the next successful refresh") is
   superseded by REQ-D1.10; specs are not rewritten (`docs/specs/CLAUDE.md`), so the ADR and the docs carry it.
 - `ARCH-MAP.md`: the bridge's section (new crates, edges, durable state), identity's (`identity-store` on
-  `vre-bridge-ports`), `deposit-server`'s, the shell's (menu entry, `STAFF_ONLY`), through `/dune:dune-map`.
+  `vre-bridge-ports`), `deposit-server`'s, the shell's (the bridge's header and footer, the cross-links,
+  `STAFF_ONLY`), through `/dune:dune-map`.
 - `.github/scripts/check-capability-deps.sh` and the `check-views-no-axum.sh` scope for the new `web` and `ports`
   crates.
 
@@ -450,9 +529,12 @@ The stack updates, each in the PR that changes the behaviour:
 
 Automated unless marked otherwise.
 
-1. A Staff-only, an RDU and a depositor-in-`staff` session each get `/vre-bridge` with status 200 and the **VRE
-   bridge** menu entry; a depositor-only session gets 403 with `STAFF_ONLY` and no such entry; no session is
-   redirected to `/login?next=/vre-bridge`.
+1. A Staff-only, an RDU and a depositor-in-`staff` session each get `/vre-bridge` with status 200 in the bridge's
+   header (**DaSCH VRE Bridge**, Status and History, the account's name, Sign out) and not the editor's; the RDU and
+   depositor-in-`staff` pages carry the quiet **Metadata Editor** link, the Staff-only page does not. A
+   depositor-only session gets 403 with `STAFF_ONLY` in the bridge's header, with the **Metadata Editor** link and
+   no navigation; no session is redirected to `/login?next=/vre-bridge`. Every editor and identity page shows the
+   quiet **VRE Bridge** link to an account in `staff` and to no other, and its menu entries are unchanged.
 2. The bridge's route test fails for a route with no stated expectation; every `POST` route refuses a cross-site
    request (CSRF) and its `GET` changes nothing.
 3. The capability functions answer from groups alone, pinned by a table test over every combination of groups.
@@ -460,10 +542,11 @@ Automated unless marked otherwise.
    included) with 303 to `/projects`, and no session with 303 to `/login`; the staff page is gone. The 403 page for
    a Staff-only session links `/vre-bridge`; a 404 rendered with no viewer still links `/`; `NOT_FOR_STAFF` no longer says there is nothing for a DaSCH
    member; the editor's and identity's Staff tests pass. With the bridge inactive, the redirect lands on a 200 page
-   naming the reason. On bridge pages RDU's menu shows **Review queue** without a count.
-5. Over a fixture with one project online, one offline, one whose token names another server and one shortcode
-   directory not allowlisted, the page shows each as REQ-B.1 and REQ-B.2 say, and renders without taking the lock
-   (a test holds the lock while rendering).
+   naming the reason and linking the history.
+5. Over a fixture with one project online, one offline, one whose last refresh failed and one shortcode directory
+   not allowlisted, the status page shows the six columns of REQ-B.1 for the three allowlisted projects, the failure
+   as one line, nothing for the directory, one storage bar and the latest five history entries, and renders without
+   taking the lock (a test holds the lock while rendering).
 6. An unreadable token and an unreadable location each show as unreadable while the rest renders.
 7. The free-space gauge reports one point per location; operations.md's Metrics table lists it.
 8. Each event of REQ-C.2 appends one entry with its trigger and, for a member's action, the account id; no entry
@@ -473,21 +556,24 @@ Automated unless marked otherwise.
    trigger `operator` and no account id.
 10. With the history file unwritable, refreshes go on, the page says the history is unavailable, and
     `deposit-server` serves.
-11. A page refresh with the lock free runs once, forced, and the page shows it running until it ends; with the
-    lock held it starts nothing and says so; a busy dump slot ends it at once as `Failed(Busy)`.
+11. A page refresh with the lock free runs once, forced, and the status page shows it running, with no Refresh
+    button, until it ends; with the lock held it starts nothing and redirects to the status page with the one-line
+    notice; a busy dump slot ends it at once as `Failed(Busy)`.
 11a. With a fake clock in `vre-bridge-store`: three refreshes of one project within an hour leave every replaced
     generation in place; a commit or a recovery after the grace period deletes those past it and keeps the current
     one; a generation with no recorded replacement time gets one and survives the next commit; an unreadable token
     deletes nothing; the replacement time is taken after the `sync` token's rename.
 12. A page refresh's `refresh ended` line carries `vre_bridge.trigger = "page"` and its counter increments.
-13. With `EDITOR_VRE_BRIDGE_OVERRIDES` unset, the override routes answer 404 and the page shows no override control.
+13. With `EDITOR_VRE_BRIDGE_OVERRIDES` unset, the override routes answer 404 and the header has no **Overrides**
+    entry.
 14. With it set: adding, removing and changing a server each change the effective allowlist the next nightly run
     reads (fake `Vre`, gated `FakeClock`); a fully configured server the environment's allowlist does not use is
     selectable; an unknown or partly configured server, a bad shortcode, a DaTEI project without an IIIF base and a
-    change that empties the allowlist are refused; the banner lists each difference, the full target
-    `EDITOR_VRE_BRIDGE_ALLOWLIST` and both host_vars files.
+    change that empties the allowlist are refused; **Add or move** on a listed project moves it; the banner lists
+    each difference with "›", the full target `EDITOR_VRE_BRIDGE_ALLOWLIST` and both host_vars files, on the
+    Status, History and Overrides pages and not on the confirmation.
 15. A bridge built again from the same settings (the restart) has no overrides.
-16. The confirmation step of each override states its public effect and the restart revert (rendering test).
+16. The confirmation of each override states its public effect and the restart revert (rendering test).
 17. **Manual, on stage after each PR's deploy:** a DaSCH member signs in with Google and sees the page; on PR 2,
     refreshes 0803 and sees it running and then refreshed; on PR 3, adds and removes an override and copies the
     banner's value.
@@ -495,7 +581,7 @@ Automated unless marked otherwise.
 ## Risks
 
 - **Replaced generations cost disk for an hour.** A burst of refreshes keeps one generation per refresh in both
-  subtrees until the grace period passes, on the `bridge` dataset's 10 GiB quota. The free-space figures and gauge
+  subtrees until the grace period passes, on the `bridge` dataset's 10 GiB quota. The storage bar and the gauge
   show it before a member presses the button again.
 - **Overrides on stage are short-lived.** Stage follows `main` (`.github/workflows/editor-docker-publish.yml:47`),
   so every merge redeploys stage, restarts the process and reverts the overrides; the next nightly run then
@@ -531,10 +617,28 @@ Settled by the owner on 2026-12-15, after the first draft:
    for every refresh path (REQ-D1.10 to REQ-D1.14).
 6. Clients for every fully configured server; an override may pick any of them.
 7. An override that would remove the last allowlisted project is refused.
-8. No review-queue count on bridge pages.
+8. No review-queue count on bridge pages. (Moot since 11: the bridge's header has no editor menu.)
 9. The banner names the variable, the `deposit` stack and both host_vars files.
 10. The bridge page is the home of a Staff-only account: `/` redirects there, the staff page goes, Staff's `Home`
     points there, and an inactive bridge's page says why.
+
+Settled by the owner on 2026-12-15, with the approved design (*Design*):
+
+11. The bridge is its own product: its own header (**DaSCH VRE Bridge**, logo, Status, History, Overrides when on,
+    the account's name, Sign out) and a minimal footer, never under the editor's header or menu; same
+    `deposit-server`, same host, `/vre-bridge`, same sign-in.
+12. Cross-links: the editor's header shows a quiet **VRE Bridge** link, set apart from its menu, to every account in
+    `staff`; the bridge's header shows a quiet **Metadata Editor** link to an account that also has editor access.
+    A Staff-only account's `/` still redirects to `/vre-bridge`.
+13. The pages carry only what the design shows: the status page is a summary line with one storage bar, a
+    six-column projects table, failures as one line, and the last five history entries; the history page has four
+    columns, a compact filter and one pager link. What the bridge computes and the page no longer shows stays only
+    where something else needs it (gauges, history entries, logs).
+14. A refused refresh redirects to the status page with a one-line notice; no dead-end page.
+15. Overrides have their own page, `/vre-bridge/overrides`; "Add or move" adds a project or moves a listed one;
+    removing goes through the confirmation.
+16. The confirmation shows no drift banner; every other bridge page does.
+17. Page titles and `h1`s are **Status**, **History**, **Overrides**; the banner writes a server change with "›".
 
 ## Appendix: notes for the plan
 
@@ -549,9 +653,9 @@ Mechanism detail, not requirements:
   `sqlx`) changes that rule for one module, which `areas/deposit/vre-bridge/CLAUDE.md` then states.
 - The page's "what runs now" is in-process state set by the nightly run and the page refresh; a running operator's
   refresh is invisible until its history entry.
-- `build_app` takes a third router; its tests (`router.rs`) and `cross_capability::header_menu` cover the new menu
-  href. `shell::root` in `editor-web` answers a Staff-only account with the redirect; `Home::START` becomes the
-  bridge page's `Home` for Staff.
+- `build_app` takes a third router; its tests (`router.rs`) and `cross_capability::header_menu` cover the
+  cross-links' hrefs. `shell::root` in `editor-web` answers a Staff-only account with the redirect; Staff's `Home`
+  becomes the bridge page in place of `Home::START`.
 - The replacement record: a dotfile per project in each subtree (e.g. `<subtree>/<shortcode>/.replaced`), lines of
   `<generation> <RFC 3339 instant>`, rewritten by temp file and rename. `shared-stand-in`'s layout and the readers
   are checked to ignore it, as they ignore `.ready.*.tmp`. `GenerationWriter::commit` and `recover_one` take a

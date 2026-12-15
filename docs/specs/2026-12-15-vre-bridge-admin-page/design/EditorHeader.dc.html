@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Metadata Editor header with the VRE Bridge link — DaSCH Metadata Editor</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/dpe/colors_and_type.css">
+<link rel="stylesheet" href="mosaic-tiles.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:var(--color-primary-600)}a:hover{color:var(--color-primary-500)}
+.ehdr{background:#fff;border-bottom:1px solid var(--color-neutral-200)}
+.ehdr-in{display:flex;flex-wrap:wrap;align-items:center;column-gap:16px;row-gap:4px;padding:8px 16px;max-width:1536px;margin:0 auto;width:100%}
+.ehdr-logo img{height:32px;width:32px;margin-right:8px;display:block}
+.ehdr-title{font-family:var(--font-display);font-weight:600;font-size:18px;line-height:28px;color:var(--color-neutral-900);text-decoration:none}
+</style>
+</helmet>
+<div style="background: var(--color-neutral-50); display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px;">
+<header class="ehdr">
+<div class="ehdr-in">
+<a class="ehdr-logo" href="#main" aria-label="DaSCH Metadata Editor home"><img src="ds/dpe/assets/logo.svg" alt="DaSCH logo"></a>
+<div><a class="ehdr-title" href="#main">DaSCH Metadata Editor</a></div>
+<nav class="hdr-nav" aria-label="Main">
+<ul>
+<li><a href="#main" aria-current="page">Projects</a></li>
+<li><a href="#main">Review queue (3)</a></li>
+<li><a href="#main">Approved records</a></li>
+<li><a href="#main">Accounts</a></li>
+</ul>
+</nav>
+<div class="hdr-user">
+<a class="hdr-quiet" href="Main.dc.html" style="padding-right: 16px; border-right: 1px solid var(--color-neutral-200);">VRE Bridge</a>
+<span>Signed in as <strong>Mira Huber</strong></span>
+<form method="post" action="/logout"><button class="btn btn-outline btn-compact" type="submit">Sign out</button></form>
+</div>
+</div>
+</header>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":120}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

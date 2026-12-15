@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Overrides — DaSCH VRE Bridge</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/dpe/colors_and_type.css">
+<link rel="stylesheet" href="mosaic-tiles.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:var(--color-primary-600)}a:hover{color:var(--color-primary-500)}
+</style>
+</helmet>
+<div class="shell">
+<header class="hdr">
+<div class="wrap hdr-in">
+<a class="hdr-brand" href="Main.dc.html"><img src="ds/dpe/assets/logo.svg" alt="DaSCH logo"><span class="hdr-title">DaSCH VRE Bridge</span></a>
+<nav class="hdr-nav" aria-label="VRE bridge">
+<ul>
+<li><a href="Main.dc.html">Status</a></li>
+<li><a href="History.dc.html">History</a></li>
+<li><a href="Overrides.dc.html" aria-current="page">Overrides</a></li>
+</ul>
+</nav>
+<div class="hdr-user">
+<a class="hdr-quiet" href="#main">Metadata Editor</a>
+<span>Mira Huber</span>
+<form method="post" action="/logout"><button class="btn btn-outline btn-compact" type="submit">Sign out</button></form>
+</div>
+</div>
+</header>
+<main id="main" class="main">
+<div class="wrap">
+<div class="stack" style="gap: 48px;">
+<h1 class="page-h1">Overrides</h1>
+<div class="alert alert-warning stack" style="margin: 0; gap: 10px; padding: 16px;">
+<p>This process runs a different allowlist than its environment; a restart reverts it.</p>
+<div class="row" style="gap: 8px; align-items: flex-start;">
+<label class="sr-only" for="target">Target value of EDITOR_VRE_BRIDGE_ALLOWLIST</label>
+<textarea class="field-input field-textarea" id="target" rows="1" readonly style="flex: 1; min-width: 0; max-width: 640px;">0803=stage,081C=stage,083C=stage,0854=rdu-31,0868=stage</textarea>
+<button class="btn btn-outline btn-compact" type="button" onClick="{{ copy }}" style="margin-top: 6px;">Copy</button>
+<span class="small muted" role="status" aria-live="polite" style="margin-top: 10px;">{{ copied }}</span>
+</div>
+<p class="small" style="color: var(--color-neutral-700);">Set as <span class="mono">EDITOR_VRE_BRIDGE_ALLOWLIST</span> in ops-deploy's <span class="mono">deposit</span> stack: <span class="mono">host_vars/deposit-stage-01.yml</span> or <span class="mono">host_vars/deposit-prod-01.yml</span>.</p>
+</div>
+<section class="stack" style="gap: 12px;" aria-labelledby="list-h">
+<h2 id="list-h" class="page-h2">Allowlist</h2>
+<div class="data-table-scroll" role="region" aria-label="Allowlist" tabindex="0">
+<table class="plain">
+<caption class="sr-only">Allowlist</caption>
+<thead>
+<tr>
+<th scope="col" style="width: 15%;">Project</th>
+<th scope="col" style="width: 20%;">Server</th>
+<th scope="col" style="width: 45%;"><span class="sr-only">Override</span></th>
+<th scope="col" style="width: 20%;"><span class="sr-only">Actions</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row" style="font-weight: 400;"><span class="mono">0803</span></th>
+<td>stage</td>
+<td><span class="muted"><br></span></td>
+<td class="end"><form method="get" action="/vre-bridge/overrides/confirm"><input type="hidden" name="action" value="remove"><input type="hidden" name="shortcode" value="0803"><button class="btn btn-danger btn-compact" type="submit" aria-label="Remove 0803">Remove</button></form></td>
+</tr>
+<tr>
+<th scope="row" style="font-weight: 400;"><span class="mono">081C</span></th>
+<td>stage</td>
+<td><span class="muted"><br></span></td>
+<td class="end"><form method="get" action="/vre-bridge/overrides/confirm"><input type="hidden" name="action" value="remove"><input type="hidden" name="shortcode" value="081C"><button class="btn btn-danger btn-compact" type="submit" aria-label="Remove 081C">Remove</button></form></td>
+</tr>
+<tr>
+<th scope="row" style="font-weight: 400;"><span class="mono">083C</span></th>
+<td>stage</td>
+<td><span class="muted">was rdu-31</span></td>
+<td class="end"><form method="get" action="/vre-bridge/overrides/confirm"><input type="hidden" name="action" value="remove"><input type="hidden" name="shortcode" value="083C"><button class="btn btn-danger btn-compact" type="submit" aria-label="Remove 083C">Remove</button></form></td>
+</tr>
+<tr>
+<th scope="row" style="font-weight: 400;"><span class="mono">0854</span></th>
+<td>rdu-31</td>
+<td><span class="muted">added</span></td>
+<td class="end"><form method="get" action="/vre-bridge/overrides/confirm"><input type="hidden" name="action" value="remove"><input type="hidden" name="shortcode" value="0854"><button class="btn btn-danger btn-compact" type="submit" aria-label="Remove 0854">Remove</button></form></td>
+</tr>
+<tr>
+<th scope="row" style="font-weight: 400;"><span class="mono">0868</span></th>
+<td>stage</td>
+<td><span class="muted"><br></span></td>
+<td class="end"><form method="get" action="/vre-bridge/overrides/confirm"><input type="hidden" name="action" value="remove"><input type="hidden" name="shortcode" value="0868"><button class="btn btn-danger btn-compact" type="submit" aria-label="Remove 0868">Remove</button></form></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<form method="get" action="/vre-bridge/overrides/confirm" class="row" style="gap: 12px; align-items: flex-end;">
+<input type="hidden" name="action" value="add">
+<div class="field"><label class="field-label small" for="add-sc">Project</label><input class="field-input mono" id="add-sc" name="shortcode" placeholder="0000" style="width: 120px;"></div>
+<div class="field"><label class="field-label small" for="add-srv">Server</label><select class="field-input" id="add-srv" name="server"><option value="stage">stage</option><option value="rdu-31">rdu-31</option></select></div>
+<button class="btn btn-primary" type="submit">Add or move</button>
+</form>
+</div>
+</div>
+</main>
+<footer class="ftr">
+<div class="wrap ftr-in">
+<a href="https://dasch.swiss/legal-notice" target="_blank" rel="noopener noreferrer">Legal Notice</a>
+<a href="https://dasch.swiss/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+<a href="https://dasch.swiss/impressum" target="_blank" rel="noopener noreferrer">Impressum</a>
+<span>Version 2026.12.2</span>
+</div>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+    return { copied: (this.state && this.state.copied) ? 'Copied' : '', copy: () => this.setState({ copied: true }) };
+  }
+}
+</script>
+</body>
+</html>

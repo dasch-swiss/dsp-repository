@@ -764,7 +764,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `vre-bridge-store` (`store/`): the writing side of the stand-in contract, the only code that writes the
   `sync` and `media` subtrees: a generation per refresh written whole, the Ready tokens replaced by one rename
   each, `media` before `sync`, the rollback of a failed `sync` rename, recovery, removal of unlisted projects,
-  the lock and the nightly-run record, the sweep of leftover dump directories.
+  the lock and the nightly-run record, the sweep of leftover dump directories, and a path's free space
+  (`statvfs`).
   `vre-bridge-client` (`client/`): DSP-API with the service identity: Ed25519 service tokens, the project
   lookup, the change check, the export lifecycle, the dump's download and its unpacking into a private
   `0700` directory (`data.nq` and the ontologies only, both within a size cap), anonymous file downloads
@@ -774,7 +775,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   function each (`may_see_bridge`, `may_refresh`, `may_override`), all held by `staff`, and whether the
   bridge's header links to the editor (`has_editor_access`, not a right).
   `vre-bridge-web` (`web/`): the bridge's pages as `fn -> Markup` over `deposit-shell`'s `bridge_page`: the
-  status page (an active bridge's state, its projects table and the line per project pending removal, or the
+  status page (an active bridge's state with the storage bar, its projects table and the line per project pending removal, or the
   inactive page with the variable at fault) and the 403, and the bridge's navigation;
   no handler, no axum.
   `vre-bridge-server` (`server/`): the `VreBridge` facade `deposit-server` builds from its configuration
@@ -786,7 +787,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   one refresh of a project (`Refresher`), from recovery and the change check through the export, the lift,
   a DaTEI project's mapped files (their file values read from `data.nq` for the resources the snapshot
   holds, the texts downloaded anonymously) and both subtrees' new generation to the outcome's report, over the `Vre`, `Report` and `Clock` traits; the
-  outcome line and the metrics (meter scope `vre_bridge`); which panics' payloads a panic hook withholds.
+  outcome line and the metrics (meter scope `vre_bridge`); the free space of `sync`, `media` and the work
+  directory, sampled every 60 s into memory for the location gauges and the page; which panics' payloads a panic hook withholds.
 - **Key entities:** `lift`, `Lifted`, `Snapshot`, `Stats`, `LiftError`, `Violation`, `Problem`, `SubjectKind`,
   `ViolationReport`, `Kind`, `Handling`, `ValueKind`, `INTERIM_FORMAT_VERSION`, `TRANSFORMATION_VERSION`; internal:
   `Dump`, `Read`, `Index`, `Ontology`, `Selection`, `Rights`, `Violations`, `Rule` (`vre-bridge-lift`);
@@ -798,11 +800,11 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `has_editor_access`,
   `FakeAuthenticator`, `FakeDirectory` (`vre-bridge-ports`);
   `Subtrees`, `Subtree`, `GenerationWriter`, `Sizes`, `TokenState`, `TokenStatus`, `Broken`, `Lock`, `RecoveryReport`,
-  `RemovalReport`, `StoreError` (`vre-bridge-store`); `ServiceIdentity`, `Server`, `Timeouts`, `ExportTrigger`,
+  `RemovalReport`, `StoreError`, `Space` (`vre-bridge-store`); `ServiceIdentity`, `Server`, `Timeouts`, `ExportTrigger`,
   `ExportStatus`, `DeleteOutcome`, `Changes`, `DumpZip`, `DumpDir`, `ClientError`, `FileError`
   (`vre-bridge-client`); `VreBridge`, `Inactive`, `Refresher`, `Busy`, `Vre`, `Report`, `LogReport`,
-  `RefreshReport`, `RefreshSizes`, `Clock`, `SystemClock`; internal: `Active`, `OtelReport`, `ProjectLedger`, `Activity`, `Files`
-  (`vre-bridge-server`)
+  `RefreshReport`, `RefreshSizes`, `Clock`, `SystemClock`; internal: `Active`, `OtelReport`, `ProjectLedger`, `Activity`, `Spaces`,
+  `Location`, `Files` (`vre-bridge-server`); `Storage` (`vre-bridge-web`)
 - **Public interface:** the `vre_bridge_lift` library: `lift(dump_dir) -> Result<Lifted, LiftError>`,
   `Lifted { snapshot, stats, files }`, `SelectedFiles::of`, `SelectedFile`, `Snapshot::{write_to, reader}`, `Stats` and the key types of its counts,
   `LiftError::{Dump, Refused, ClosedWorld, Internal}`, `ViolationReport::counts`, the two version constants.
@@ -816,7 +818,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   The `vre_bridge_store` library: `new_generation_name`, `Subtrees::{new, root, begin, read_tokens, recover, recover_project,
   remove_unlisted, tokenless_projects}`, `GenerationWriter::{generation, write, write_from, copy_tree, copy_file,
   write_rights_record, sizes, commit, abort}`, `Lock::{try_acquire, nightly_done_on, record_nightly}`, `sweep_work_dir`, `is_swept`,
-  `RIGHTS_RECORD`, `RIGHTS_RECORD_FILE`, `Result`; synchronous `std::fs`. The `vre_bridge_client` library:
+  `free_space`, `Space`, `RIGHTS_RECORD`, `RIGHTS_RECORD_FILE`, `Result`; synchronous file-system calls. The `vre_bridge_client` library:
   `ServiceIdentity::{new, token}`; `Server::{new, with_file_base, project_iri, changes, export, export_status,
   wait_completed, wait_finished, download, delete_export, download_file}` (`download` and `download_file` with
   a byte cap); `private_work_dir`,
@@ -827,8 +829,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   (`from_raw(RawSettings, &Meter) -> VreBridge`; `start(&self)` returns at once and never panics;
   `operator_refresh(&self, shortcode) -> ExitCode`), `Inactive`, `EXIT_UNUSABLE` (64), `EXIT_LOCKED` (75), the
   re-exported `RawSettings` and `SigningKeyFiles`, `panic_payload_withheld`, `METER_SCOPE`; the instruments
-  `vre_bridge.refresh.outcomes`, `vre_bridge.refresh.duration`, `vre_bridge.refresh.size` and
-  `vre_bridge.active` on the meter `from_raw` is given; `Refresher::{new, refresh}` (`refresh(&Lock, &AllowlistEntry,
+  `vre_bridge.refresh.outcomes`, `vre_bridge.active`, the project gauges `vre_bridge.project.*` and the
+  location gauges `vre_bridge.location.free` and `.size` on the meter `from_raw` is given; `Refresher::{new, refresh}` (`refresh(&Lock, &AllowlistEntry,
   operator) -> Result<Outcome, Busy>`), the `Vre` trait (implemented for `BTreeMap<ServerId, Server>`), `Report` with
   `LogReport`, `Clock` with `SystemClock`, `sweep_dump_dirs`, `SNAPSHOT_FILE`; `VreBridge::{router, route_paths,
   inactive}` with `BridgeWeb`, and the route `GET /vre-bridge` (`has_editor_access` in `vre-bridge-ports`,
@@ -842,11 +844,12 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `areas/deposit/vre-bridge/server/src/refresh.rs` (one refresh, step by step),
   `areas/deposit/vre-bridge/core/src/datei.rs` (the file mapping and manifest),
   `areas/deposit/vre-bridge/server/src/nightly.rs` (the nightly run's order),
-  `areas/deposit/vre-bridge/server/src/report.rs` (the outcome line and the metrics)
+  `areas/deposit/vre-bridge/server/src/report.rs` (the outcome line and the metrics),
+  `areas/deposit/vre-bridge/server/src/space.rs` (the free-space sampler and the location gauges)
 - **Depends on:** shared/names (`vre-bridge-core`, `vre-bridge-store`), shared/stand-in (`vre-bridge-core`,
   `vre-bridge-store`, `vre-bridge-server`); third-party: oxigraph
   (no default features) and thiserror (`vre-bridge-lift`); chrono, serde, serde_json, sha2, thiserror (`vre-bridge-core`, which
-  also takes the two version constants from `vre-bridge-lift`); chrono, rand, thiserror, tracing
+  also takes the two version constants from `vre-bridge-lift`); chrono, rand, rustix (`fs`), thiserror, tracing
   (`vre-bridge-store`); `tempfile` in tests only; reqwest, jsonwebtoken, zip (reading only), tempfile, tokio,
   serde, serde_json, url, percent-encoding, chrono, uuid, thiserror, tracing and rustls, for the provider check
   (`vre-bridge-client`; base64 in tests only); areas/deposit/shell, maud (`vre-bridge-web`); the other six

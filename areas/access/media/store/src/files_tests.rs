@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 use cpe_ports::{DepositedFiles, FilesError};
-use shared_stand_in::{Generation, Provenance, ReadyToken};
+use shared_stand_in::{Generation, Provenance, ReadyToken, REPLACEMENT_RECORD_FILE};
 use tempfile::TempDir;
 
 use crate::LiveDepositedFiles;
@@ -106,6 +106,21 @@ fn test_file_comes_from_the_generation_the_token_names() {
     let bytes = LiveDepositedFiles::new(dir.path()).file("0803", "config.kdl").expect("served");
 
     assert_eq!(bytes, b"older");
+}
+
+#[test]
+fn test_file_project_with_the_bridges_replacement_record_served_from_the_named_generation() {
+    let dir = TempDir::new().expect("a temporary directory");
+    write(&dir.path().join("0803").join(OLDER), "config.kdl", "replaced");
+    deposit(dir.path(), "0803", "config.kdl", "current");
+    let record = format!("{OLDER} 2026-11-20T01:02:03Z\n");
+    write(dir.path(), &format!("0803/{REPLACEMENT_RECORD_FILE}"), &record);
+    write(dir.path(), &format!("0803/{REPLACEMENT_RECORD_FILE}.tmp"), &record);
+    let files = LiveDepositedFiles::new(dir.path());
+
+    assert_eq!(files.file("0803", "config.kdl").expect("served"), b"current");
+    let provenance = files.provenance("0803").expect("readable").expect("known");
+    assert_eq!(provenance.generation, GENERATION);
 }
 
 #[test]

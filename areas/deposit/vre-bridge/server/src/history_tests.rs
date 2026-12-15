@@ -12,6 +12,7 @@ use vre_bridge_store::history::{Event, EventKey, History, Kind, HISTORY_FILE};
 use vre_bridge_store::Lock;
 
 use crate::clock::FakeClock;
+use crate::history::HistoryState;
 use crate::refresh_tests::public_dump;
 use crate::test_support::{Dirs, FakeVre, Plays, Recording};
 use crate::{Trigger, VreBridge};
@@ -43,7 +44,7 @@ fn bridge(dirs: &Dirs, allowlist: &str, plays: Vec<(&str, Plays)>, history: &His
         Arc::new(vre),
         Arc::new(Recording::default()),
         clock,
-        Some(history.clone()),
+        HistoryState::Kept(history.clone()),
     )
 }
 
@@ -244,7 +245,7 @@ async fn test_a_bridge_started_while_the_lock_is_held_closes_the_rows_begun_befo
         vre,
         Arc::new(Recording::default()),
         clock,
-        Some(history.clone()),
+        HistoryState::Kept(history.clone()),
     );
 
     bridge.start();
@@ -291,7 +292,7 @@ async fn test_last_check_after_a_rebuilt_bridge_comes_from_the_history_when_late
         vre,
         Arc::new(Recording::default()),
         clock,
-        Some(history),
+        HistoryState::Kept(history),
     );
 
     bridge.start();

@@ -20,12 +20,13 @@ use vre_bridge_core::{AllowlistEntry, Outcome};
 use vre_bridge_ports::{has_editor_access, may_see_bridge, Authenticator, Directory, Principal};
 use vre_bridge_store::{Space, TokenStatus};
 use vre_bridge_web::status::{
-    LastRefresh, NextRun, ProjectRow, Running, Size, State as RowState, Status, Storage, Updated,
+    History, LastRefresh, NextRun, ProjectRow, Running, Size, State as RowState, Status, Storage, Updated,
 };
 use vre_bridge_web::Frame;
 
 use crate::activity::Activity;
 use crate::bridge::{Active, State, VreBridge};
+use crate::history::HistoryState;
 use crate::ledger::{ProjectState, Status as LedgerStatus};
 use crate::refresh::spawn_blocking;
 use crate::schedule::next_run;
@@ -45,6 +46,7 @@ pub struct BridgeWeb {
 #[derive(Clone)]
 pub(crate) struct WebState {
     bridge: State,
+    history: HistoryState,
     web: Arc<BridgeWeb>,
 }
 
@@ -61,7 +63,11 @@ impl VreBridge {
     /// The bridge's pages over this bridge, active or not. Untraced and without CSRF: the root
     /// wraps them in its layers.
     pub fn router(&self, web: BridgeWeb) -> axum::Router {
-        let state = WebState { bridge: self.0.clone(), web: Arc::new(web) };
+        let state = WebState {
+            bridge: self.state.clone(),
+            history: self.history.clone(),
+            web: Arc::new(web),
+        };
         routes()
             .into_iter()
             .fold(axum::Router::new(), |router, (path, handlers)| router.route(path, handlers))
@@ -197,6 +203,11 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>) ->
                 running,
                 projects: &projects,
                 pending_removal: &pending_removal,
+                history: match state.history {
+                    HistoryState::Kept(_) => History::Kept,
+                    HistoryState::Unavailable => History::Unavailable,
+                    HistoryState::NotKept => History::NotKept,
+                },
             },
         )
     })

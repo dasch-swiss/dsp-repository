@@ -12,6 +12,7 @@ use vre_bridge_core::{FailureReason, Outcome};
 use vre_bridge_ports::{FakeAuthenticator, FakeDirectory, Group, Groups, Principal};
 
 use crate::clock::FakeClock;
+use crate::history::HistoryState;
 use crate::test_support::{display, logs, Dirs, FakeVre, Plays, Recording};
 use crate::{BridgeWeb, Inactive, Online, OnlineSizes, RawSettings, RefreshReport, SigningKeyFiles, VreBridge};
 
@@ -625,4 +626,50 @@ fn test_shown_storage_one_file_system_or_the_smaller_free_fraction() {
     );
     assert_eq!(shown_storage(None, Some(space(30, 100, 2))), Storage::Unreadable);
     assert_eq!(shown_storage(Some(space(30, 100, 2)), None), Storage::Unreadable);
+}
+
+#[tokio::test]
+async fn test_with_the_history_file_unusable_the_nightly_run_goes_on_and_the_page_says_so() {
+    let dirs = Dirs::new();
+    // A directory where the file should be: unusable for root too, unlike a read-only directory.
+    let db_dir = crate::test_support::temp();
+    let file = db_dir.path().join(crate::HISTORY_FILE);
+    std::fs::create_dir(&file).unwrap();
+    let clock = Arc::new(FakeClock::at("2026-11-20T01:00:00Z"));
+    let vre =
+        Arc::new(FakeVre::new(Arc::clone(&clock)).plays("0803", Plays::Dump(crate::refresh_tests::public_dump())));
+    let recording = Arc::new(Recording::default());
+    let bridge = dirs.bridge_with(
+        dirs.settings("0803=prod"),
+        vre,
+        recording.clone(),
+        clock,
+        HistoryState::open(Some(&file)),
+    );
+
+    bridge.active().nightly_run("2026-11-20".parse().unwrap()).await;
+
+    assert_eq!(recording.outcomes(), [("0803".to_owned(), "refreshed")]);
+    let out = body(send(&app(&bridge), "GET", "/vre-bridge", "staff-only").await).await;
+    assert!(out.contains("History unavailable."), "{out}");
+    assert!(!out.contains("No history is kept"), "{out}");
+}
+
+#[tokio::test]
+async fn test_without_a_history_file_the_page_says_none_is_kept() {
+    let dirs = Dirs::new();
+    let out = body(
+        send(
+            &app(&active(&dirs, "2026-12-15T10:00:00Z", "06:00")),
+            "GET",
+            "/vre-bridge",
+            "staff-only",
+        )
+        .await,
+    )
+    .await;
+    assert!(
+        out.contains("No history is kept: <code>EDITOR_DB_DIR</code> is unset."),
+        "{out}"
+    );
 }

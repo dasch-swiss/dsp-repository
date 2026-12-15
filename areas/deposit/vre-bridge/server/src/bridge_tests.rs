@@ -17,7 +17,7 @@ const OLDER: &str = "20261118T010000Z-0000000b";
 
 /// The bridge `raw` configures, its instruments on the global meter, a no-op in tests.
 fn from_raw(raw: RawSettings) -> VreBridge {
-    VreBridge::from_raw(raw, &opentelemetry::global::meter(crate::METER_SCOPE))
+    VreBridge::from_raw(raw, &opentelemetry::global::meter(crate::METER_SCOPE), None)
 }
 
 fn reason(bridge: &VreBridge) -> String {

@@ -155,6 +155,101 @@ fn test_refresh_with_an_active_bridge_logs_nothing_about_metrics() {
     assert!(!all.contains("opentelemetry_sdk"), "{all}");
 }
 
+/// The history rows' kind, trigger, project, account and outcome, in insertion order.
+fn history_rows(db_dir: &Path) -> Vec<(String, String, String, Option<String>, String)> {
+    let conn = rusqlite::Connection::open(db_dir.join("vre-bridge.sqlite")).unwrap();
+    let mut stmt = conn
+        .prepare("SELECT kind, \"trigger\", project, account_id, outcome FROM events ORDER BY id")
+        .unwrap();
+    stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+#[test]
+fn test_refresh_appends_one_operator_row_and_keeps_its_exit_status_with_the_history_locked() {
+    let cwd = tempfile::tempdir().unwrap();
+    let db_dir = tempfile::tempdir().unwrap();
+    let bridge = Bridge::new();
+    let refresh = |server: Option<&str>| {
+        let mut command = deposit_server(cwd.path());
+        bridge
+            .configure(&mut command)
+            .env("EDITOR_DB_DIR", db_dir.path())
+            .args(["vre-bridge-refresh", "0803"]);
+        if let Some(server) = server {
+            command
+                .env("EDITOR_VRE_BRIDGE_SERVERS", format!("prod={server}"))
+                .env("EDITOR_VRE_BRIDGE_INPUTS_DIR", cwd.path());
+        }
+        assert_cmd::Command::from_std(command)
+            .timeout(Duration::from_secs(30))
+            .output()
+            .unwrap()
+    };
+
+    // No inputs directory: the refresh fails before any request, with status 1.
+    let first = refresh(None);
+    let all = format!(
+        "{}{}",
+        String::from_utf8_lossy(&first.stdout),
+        String::from_utf8_lossy(&first.stderr)
+    );
+    assert_eq!(first.status.code(), Some(1), "{all}");
+    let row = (
+        "refresh".to_owned(),
+        "operator".to_owned(),
+        "0803".to_owned(),
+        None,
+        "failed".to_owned(),
+    );
+    assert_eq!(history_rows(db_dir.path()), std::slice::from_ref(&row));
+
+    // The history opens with a write transaction, so the lock is taken only once the second
+    // refresh has opened it: at its first request, to a server the test holds. The test then
+    // closes that server, the refresh fails, and its row meets the held lock at the flush.
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", server.local_addr().unwrap());
+    let mut other = rusqlite::Connection::open(db_dir.path().join("vre-bridge.sqlite")).unwrap();
+    let (second, held) = std::thread::scope(|scope| {
+        let second = scope.spawn(|| refresh(Some(&url)));
+        server.set_nonblocking(true).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let request = loop {
+            match server.accept() {
+                Ok((request, _)) => break request,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(e) => panic!("no request: {e}"),
+            }
+            if second.is_finished() {
+                let output = second.join().unwrap();
+                panic!(
+                    "the refresh ended before its first request: {}{}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                );
+            }
+        };
+        let held = other
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Exclusive)
+            .unwrap();
+        drop((request, server));
+        (second.join().unwrap(), held)
+    });
+    held.rollback().unwrap();
+    let all = format!(
+        "{}{}",
+        String::from_utf8_lossy(&second.stdout),
+        String::from_utf8_lossy(&second.stderr)
+    );
+    assert_eq!(second.status.code(), Some(1), "{all}");
+    assert!(all.contains("the refresh's history row was not written in time"), "{all}");
+    assert_eq!(history_rows(db_dir.path()), [row]);
+}
+
 // ---------------------------------------------------------------- serve
 
 /// A running `serve`, killed when dropped; its stdout and stderr lines arrive on `lines`.

@@ -121,10 +121,11 @@ pub(crate) async fn serve() -> std::process::ExitCode {
     // not built, it logs why and does nothing, and its pages say so. Built on a blocking thread,
     // since it checks paths and signs a probe token per key; `start` returns at once.
     let raw = config.vre_bridge_settings();
+    let history = config.vre_bridge_history();
     let meter = opentelemetry::global::meter(vre_bridge_server::METER_SCOPE);
     let built = {
         let meter = meter.clone();
-        tokio::task::spawn_blocking(move || vre_bridge_server::VreBridge::from_raw(raw, &meter)).await
+        tokio::task::spawn_blocking(move || vre_bridge_server::VreBridge::from_raw(raw, &meter, history)).await
     };
     let bridge = bridge_or_inactive(built, &meter);
     let app = crate::router::build_app(

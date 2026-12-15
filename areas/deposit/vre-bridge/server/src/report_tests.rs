@@ -195,7 +195,7 @@ fn test_otel_report_counts_each_trigger_apart_and_the_outcome_line_names_it() {
 
 fn active_gauge(raw: RawSettings) -> Vec<f64> {
     let (provider, exported) = provider();
-    let bridge = VreBridge::from_raw(raw, &provider.meter(METER_SCOPE));
+    let bridge = VreBridge::from_raw(raw, &provider.meter(METER_SCOPE), None);
     drop(bridge);
     // After the bridge is gone: the callback outlives the gauge's handle.
     provider.force_flush().unwrap();

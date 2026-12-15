@@ -83,8 +83,8 @@ rust_test(
     ],
 )
 
-# The binary as the operator runs it: `vre-bridge-refresh`'s exit statuses, and `serve` with the VRE
-# bridge unconfigured and configured. `CARGO_BIN_EXE_*` is set by Cargo for integration tests and
+# The binary as the operator runs it: `vre-bridge-refresh`'s exit statuses and history row, and `serve`
+# with the VRE bridge unconfigured and configured. `CARGO_BIN_EXE_*` is set by Cargo for integration tests and
 # not by `rules_rust`.
 rust_test(
     name = "vre_bridge_test",
@@ -95,6 +95,7 @@ rust_test(
     rustc_env = {"CARGO_BIN_EXE_deposit_server": "$(rootpath :deposit_server)"},
     deps = [
         "@crates//:assert_cmd",
+        "@crates//:rusqlite",
         "@crates//:tempfile",
     ],
 )

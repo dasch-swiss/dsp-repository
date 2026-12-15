@@ -70,8 +70,9 @@ pub(crate) fn healthcheck(url: &str) -> std::process::ExitCode {
 }
 
 /// The operator's refresh, in its own process beside the server's: the configuration as `serve`
-/// loads it, the bridge's lock without waiting, and one forced refresh, whose outcome line is the
-/// record. It runs without `init_otel`, so it exports nothing.
+/// loads it, the bridge's lock without waiting, and one forced refresh, whose outcome line and
+/// history row (trigger `operator`, no account) are the record. It runs without `init_otel`, so
+/// it exports nothing.
 pub(crate) fn vre_bridge_refresh(shortcode: &str) -> ExitCode {
     crate::observability::install_tracing_panic_hook();
     crate::observability::install_crypto_provider();
@@ -95,7 +96,8 @@ pub(crate) fn vre_bridge_refresh(shortcode: &str) -> ExitCode {
     // No exporter: this process's series would collide with the server's. With no global provider
     // installed this is the no-op meter; an SDK provider with no reader logs an error per gauge.
     let meter = opentelemetry::global::meter(vre_bridge_server::METER_SCOPE);
-    let bridge = vre_bridge_server::VreBridge::from_raw(config.vre_bridge_settings(), &meter);
+    let bridge =
+        vre_bridge_server::VreBridge::from_raw(config.vre_bridge_settings(), &meter, config.vre_bridge_history());
     runtime.block_on(bridge.operator_refresh(shortcode))
 }
 

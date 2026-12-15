@@ -133,7 +133,7 @@ async fn test_refresh_of_0803_writes_its_shipped_inputs_and_their_digest() {
         work_dir: display(work.path()),
         ..RawSettings::default()
     };
-    let bridge = VreBridge::from_raw(raw, &opentelemetry::global::meter(METER_SCOPE));
+    let bridge = VreBridge::from_raw(raw, &opentelemetry::global::meter(METER_SCOPE), None);
     assert!(bridge.is_active(), "{:?}", bridge.inactive_reason());
 
     assert_eq!(bridge.operator_refresh("0803").await, ExitCode::from(0));

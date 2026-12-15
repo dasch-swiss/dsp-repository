@@ -790,6 +790,12 @@ impl EditorConfig {
         }
     }
 
+    /// The VRE bridge's history: `vre-bridge.sqlite` beside identity's and the editor's
+    /// databases, or none when `EDITOR_DB_DIR` is unset.
+    pub fn vre_bridge_history(&self) -> Option<std::path::PathBuf> {
+        self.db_dir.as_ref().map(|dir| dir.join(vre_bridge_server::HISTORY_FILE))
+    }
+
     /// The configured `busy_timeout`.
     pub fn db_busy_timeout(&self) -> std::time::Duration {
         std::time::Duration::from_millis(self.db_busy_timeout_ms)
@@ -860,6 +866,7 @@ mod tests {
             let config = EditorConfig::load().expect("config should load");
             assert!(matches!(config.identity_db_source(), identity_store::Source::Memory(_)));
             assert!(matches!(config.editor_db_source(), editor_store::Source::Memory(_)));
+            assert_eq!(config.vre_bridge_history(), None, "no history without a database directory");
             Ok(())
         });
     }
@@ -877,6 +884,10 @@ mod tests {
             assert_eq!(
                 config.editor_db_source(),
                 editor_store::Source::Directory(PathBuf::from("/data/editor"))
+            );
+            assert_eq!(
+                config.vre_bridge_history(),
+                Some(PathBuf::from("/data/editor/vre-bridge.sqlite"))
             );
             Ok(())
         });
@@ -1411,7 +1422,7 @@ mod tests {
             let raw = EditorConfig::load().expect("config should load").vre_bridge_settings();
             assert_eq!(vre_bridge_fields(&raw), [None; 22]);
             assert!(raw.signing_key_files.is_none());
-            let bridge = vre_bridge_server::VreBridge::from_raw(raw, &opentelemetry::global::meter("test"));
+            let bridge = vre_bridge_server::VreBridge::from_raw(raw, &opentelemetry::global::meter("test"), None);
             assert_eq!(bridge.inactive_reason(), Some(&vre_bridge_server::Inactive::NotConfigured));
             Ok(())
         });

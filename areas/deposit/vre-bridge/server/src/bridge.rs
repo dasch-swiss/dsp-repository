@@ -14,10 +14,11 @@ use tokio::time::Instant;
 use tracing::{error, info, warn};
 use vre_bridge_client::{Server, ServiceIdentity, Timeouts, DUMP_DIR_PREFIX};
 use vre_bridge_core::{AllowlistEntry, FailureReason, Outcome, RawSettings, ServerId, Settings, FILE_MAPPING};
-use vre_bridge_store::history::Trigger;
+use vre_bridge_store::history::{History, Trigger};
 use vre_bridge_store::{is_swept, Lock, Online, RecoveryReport, Subtrees};
 
 use crate::activity::Activity;
+use crate::history::{HistoryReport, Reports};
 use crate::ledger::{Ledgered, ProjectLedger};
 use crate::refresh::spawn_blocking;
 use crate::report::{observe_active, OtelReport};
@@ -32,6 +33,9 @@ pub const EXIT_UNUSABLE: u8 = 64;
 /// The operator's refresh's exit status when the lock is held, by a nightly run or another
 /// refresh (`EX_TEMPFAIL`): try again once it has ended.
 pub const EXIT_LOCKED: u8 = 75;
+
+/// How long the operator's refresh waits for its history row to be written before it exits.
+const FLUSH_BOUND: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Why the bridge does nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,6 +104,12 @@ pub(crate) struct Active {
     pub(crate) subtrees: Subtrees,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) time_zone: Tz,
+    /// The history every report and nightly run writes to; `None` when none is kept or it is
+    /// unavailable.
+    pub(crate) history: Option<History>,
+    /// When this bridge was built: a history row still open from before was left by another
+    /// process.
+    pub(crate) built_at: DateTime<Utc>,
 }
 
 impl VreBridge {
@@ -112,8 +122,11 @@ impl VreBridge {
     /// Its instruments are made on `meter`, scope [`METER_SCOPE`](crate::METER_SCOPE): from the
     /// process's meter provider once that is installed, since instruments made before stay no-ops,
     /// or from a provider with no reader where nothing may be exported.
+    ///
+    /// `history` is the history file, `<EDITOR_DB_DIR>/`[`HISTORY_FILE`](crate::HISTORY_FILE),
+    /// opened (and created) here; `None` keeps no history.
     #[must_use]
-    pub fn from_raw(raw: RawSettings, meter: &Meter) -> Self {
+    pub fn from_raw(raw: RawSettings, meter: &Meter, history: Option<PathBuf>) -> Self {
         let state = match Settings::parse(raw) {
             Ok(None) => State::Inactive(Inactive::NotConfigured),
             Err(e) => State::Inactive(invalid(e.var(), e.to_string())),
@@ -121,12 +134,14 @@ impl VreBridge {
                 let checked = check(&mut settings).and_then(|time_zone| Ok((time_zone, servers(&settings)?)));
                 match checked {
                     Ok((time_zone, servers)) => {
+                        let history = history.as_deref().and_then(crate::history::open);
                         let active = Active::new(
                             settings,
                             time_zone,
                             Arc::new(servers),
                             |ledger| Arc::new(OtelReport::new(meter, ledger)),
                             Arc::new(SystemClock),
+                            history,
                         );
                         observe_locations(meter, &active.spaces);
                         State::Active(Arc::new(active))
@@ -164,9 +179,10 @@ impl VreBridge {
         vre: Arc<dyn Vre>,
         report: Arc<dyn Report>,
         clock: Arc<dyn Clock>,
+        history: Option<History>,
     ) -> Self {
         Self(match check(&mut settings) {
-            Ok(time_zone) => State::Active(Arc::new(Active::new(settings, time_zone, vre, |_| report, clock))),
+            Ok(time_zone) => State::Active(Arc::new(Active::new(settings, time_zone, vre, |_| report, clock, history))),
             Err(why) => State::Inactive(why),
         })
     }
@@ -194,10 +210,12 @@ impl VreBridge {
     }
 
     /// Starts an active bridge in the background and returns at once; an inactive one spawns
-    /// nothing. Under the lock, if no one else holds it, the leftover dump directories are swept
-    /// and the allowlisted projects recovered; then the nightly runs are scheduled. The free
-    /// space of each location is sampled beside that, every minute. Called once, within a tokio
-    /// runtime; without one it logs an error and does nothing.
+    /// nothing. The history's rows a previous process left open are closed and the last checks
+    /// read from it, whoever holds the lock. Under the lock, if no one else holds it, the
+    /// leftover dump directories are swept and the allowlisted projects recovered; then the
+    /// nightly runs are scheduled. The free space of each location is sampled beside that, every
+    /// minute. Called once, within a tokio runtime; without one it logs an error and does
+    /// nothing.
     pub fn start(&self) {
         let State::Active(active) = &self.0 else {
             return;
@@ -209,6 +227,7 @@ impl VreBridge {
         runtime.spawn(withhold(sample_every(Arc::clone(active), SAMPLE_EVERY)));
         let active = Arc::clone(active);
         runtime.spawn(withhold(async move {
+            active.start_history().await;
             active.start_work().await;
             schedule::run(active).await;
         }));
@@ -217,7 +236,9 @@ impl VreBridge {
     /// The operator's forced refresh of one allowlisted project; the exit status is the outcome's
     /// (`0` unchanged or refreshed, `2` refused, `1` failed), [`EXIT_UNUSABLE`] when the bridge is
     /// inactive or the project not allowlisted, [`EXIT_LOCKED`] when the lock is held. It never
-    /// waits for the lock, and a busy dump slot fails it at once.
+    /// waits for the lock, and a busy dump slot fails it at once. Its history row is written
+    /// before it returns, or given up after [`FLUSH_BOUND`]; the exit status is the outcome's
+    /// either way.
     pub async fn operator_refresh(&self, shortcode: &str) -> ExitCode {
         let active = match &self.0 {
             State::Active(active) => Arc::clone(active),
@@ -255,6 +276,15 @@ impl VreBridge {
             Ok(outcome) => outcome,
             Err(Busy) => active.give_up(&entry, trigger, started),
         };
+        if let Some(history) = active.history.clone() {
+            let flushed = spawn_blocking(move || history.flush(FLUSH_BOUND)).await;
+            if !matches!(flushed, Ok(true)) {
+                warn!(
+                    project = %entry.shortcode,
+                    "the refresh's history row was not written in time; it may be missing"
+                );
+            }
+        }
         ExitCode::from(outcome.exit_code())
     }
 }
@@ -293,17 +323,23 @@ impl Active {
 
 impl Active {
     /// `report` is made over the bridge's ledger, and every report it receives writes that ledger
-    /// first.
+    /// first, then `report`, then the history.
     fn new(
         settings: Settings,
         time_zone: Tz,
         vre: Arc<dyn Vre>,
         report: impl FnOnce(&ProjectLedger) -> Arc<dyn Report>,
         clock: Arc<dyn Clock>,
+        history: Option<History>,
     ) -> Self {
         let settings = Arc::new(settings);
         let ledger = ProjectLedger::default();
-        let report: Arc<dyn Report> = Arc::new(Ledgered { ledger: ledger.clone(), inner: report(&ledger) });
+        let inner = report(&ledger);
+        let inner: Arc<dyn Report> = match &history {
+            Some(history) => Arc::new(Reports(vec![inner, Arc::new(HistoryReport(history.clone()))])),
+            None => inner,
+        };
+        let report: Arc<dyn Report> = Arc::new(Ledgered { ledger: ledger.clone(), inner });
         let subtrees = Subtrees::new(settings.sync_dir.clone(), settings.media_dir.clone());
         Self {
             refresher: Refresher::new(
@@ -319,8 +355,10 @@ impl Active {
             spaces: Spaces::default(),
             settings,
             subtrees,
+            built_at: clock.now(),
             clock,
             time_zone,
+            history,
         }
     }
 

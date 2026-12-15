@@ -19,6 +19,7 @@
 mod activity;
 mod bridge;
 mod clock;
+mod history;
 mod ledger;
 mod nightly;
 mod refresh;
@@ -39,7 +40,7 @@ pub use vre::Vre;
 pub use vre_bridge_core::{RawSettings, SigningKeyFiles};
 /// What started a refresh, and the key of the history row it opened, as a [`RefreshReport`]
 /// carries them.
-pub use vre_bridge_store::history::{EventKey, Trigger};
+pub use vre_bridge_store::history::{EventKey, Trigger, HISTORY_FILE};
 /// What a project has online, as [`Report::online`] is told.
 pub use vre_bridge_store::{Online, OnlineSizes};
 pub use web::BridgeWeb;
@@ -47,6 +48,8 @@ pub use withhold::panic_payload_withheld;
 
 #[cfg(test)]
 mod bridge_tests;
+#[cfg(test)]
+mod history_tests;
 #[cfg(test)]
 mod nightly_tests;
 #[cfg(test)]

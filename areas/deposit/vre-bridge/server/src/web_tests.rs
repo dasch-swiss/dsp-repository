@@ -232,7 +232,7 @@ async fn test_an_invalid_bridges_page_names_the_variable_and_no_key_id_key_path_
         time_zone: Some("Mars/Olympus_Mons".to_owned()),
         ..dirs.raw("0803=prod")
     };
-    let bridge = VreBridge::from_raw(raw, &opentelemetry::global::meter("test"));
+    let bridge = VreBridge::from_raw(raw, &opentelemetry::global::meter("test"), None);
     assert!(matches!(bridge.inactive_reason(), Some(Inactive::Invalid { .. })));
     let out = body(send(&app(&bridge), "GET", "/vre-bridge", "staff-only").await).await;
     assert!(out.contains("EDITOR_VRE_BRIDGE_TIME_ZONE"), "{out}");
@@ -249,7 +249,7 @@ async fn test_an_invalid_bridges_page_shows_no_path_or_io_error_and_the_log_has_
         sync_dir: Some(missing.display().to_string()),
         ..dirs.raw("0803=prod")
     };
-    let bridge = VreBridge::from_raw(raw, &opentelemetry::global::meter("test"));
+    let bridge = VreBridge::from_raw(raw, &opentelemetry::global::meter("test"), None);
     let Some(why @ Inactive::Invalid { .. }) = bridge.inactive_reason() else {
         panic!("not invalid: {:?}", bridge.inactive_reason());
     };

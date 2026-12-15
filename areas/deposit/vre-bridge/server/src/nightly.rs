@@ -24,7 +24,7 @@ const LOCK_WAIT_LOGGED: Duration = Duration::from_secs(600);
 
 /// The `project` of a failed removal's report when the locations could not be listed: not a
 /// shortcode, so it names no project.
-const NO_PROJECT: &str = "(none)";
+pub(crate) const NO_PROJECT: &str = "(none)";
 
 /// A project whose dump slot was busy, waiting for its next try.
 struct Waiting<'a> {
@@ -60,11 +60,13 @@ impl Active {
             let Some(prepared) = self.prepare(lock, today).await else {
                 return;
             };
+            let row = self.nightly_row();
             info!("the nightly run started");
             log_recovery(&prepared.recovered);
             self.report_removal(prepared.removed);
             self.report_online(prepared.online);
             self.refresh_all(lock).await;
+            row.finish();
             info!("the nightly run ended");
         }
         .instrument(span)

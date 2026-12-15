@@ -163,6 +163,7 @@ mod tests {
             "/projects/new",
             "/projects/0801/remove",
             "/depositors",
+            "/vre-bridge/projects/0803/refresh",
             "/depositors/x/edit",
             "/depositors/x/remove",
             "/approved/00000000-0000-0000-0000-000000000000/discard",

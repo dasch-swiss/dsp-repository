@@ -289,6 +289,54 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_the_bridge_refresh_is_refused_cross_site_and_to_any_session_but_staff() {
+        use identity_web::test_support::SESSION;
+
+        use crate::test_support::{a_session, a_user, body_string, location, post, with_cookie};
+
+        const REFRESH: &str = "/vre-bridge/projects/0803/refresh";
+        let (state, _) = test_state("router-bridge-refresh").await;
+        let app = app(state.clone());
+        let staff = a_session(&state, &a_user(&state, "staff@dasch.swiss", "A Member", "staff", &[]).await).await;
+        let depositor = a_session(
+            &state,
+            &a_user(&state, "dep@dasch.swiss", "A Depositor", "depositor", &[]).await,
+        )
+        .await;
+
+        let mut cross_site = with_cookie(post(REFRESH, ""), SESSION, &staff);
+        cross_site.headers_mut().insert("sec-fetch-site", "cross-site".parse().unwrap());
+        let refused = app.clone().oneshot(cross_site).await.unwrap();
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+        assert!(
+            !body_string(refused).await.contains("DaSCH VRE Bridge"),
+            "refused before the bridge"
+        );
+
+        let signed_out = app.clone().oneshot(post(REFRESH, "")).await.unwrap();
+        assert_eq!(signed_out.status(), StatusCode::SEE_OTHER);
+        assert_eq!(location(&signed_out).as_deref(), Some("/login?next=/vre-bridge"));
+
+        let response = app
+            .clone()
+            .oneshot(with_cookie(post(REFRESH, ""), SESSION, &depositor))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert!(body_string(response).await.contains(deposit_shell::STAFF_ONLY));
+
+        // The test app's bridge is inactive: staff's refresh starts nothing and returns to its
+        // page.
+        let response = app
+            .clone()
+            .oneshot(with_cookie(post(REFRESH, ""), SESSION, &staff))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(location(&response).as_deref(), Some("/vre-bridge"));
+    }
+
+    #[tokio::test]
     async fn test_a_bridge_refusal_logs_the_account_and_never_its_address() {
         use identity_web::test_support::SESSION;
 

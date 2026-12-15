@@ -5,11 +5,18 @@
 use deposit_shell::view::{bridge_page, BridgeViewer, Home};
 use maud::Markup;
 
+pub mod history;
 pub mod status;
+
+/// Secondary text: times, "Never", the line standing for a missing history.
+const MUTED: &str = "text-neutral-600";
 
 /// The bridge's navigation, `(label, href)` in display order. Every href is a route of
 /// `vre-bridge-server`, which its route test checks.
 pub const NAV: &[(&str, &str)] = &[("Status", "/vre-bridge")];
+
+/// The History page, linked from the status page and the inactive page.
+const HISTORY_HREF: &str = "/vre-bridge/history";
 
 /// What every bridge page needs besides its content: the document's parts and who is signed in.
 #[derive(Debug, Clone, Copy)]

@@ -7,7 +7,9 @@ use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
 use super::schema::{migrate, open_writer, MIGRATIONS};
-use super::{End, Event, EventKey, EventSizes, History, HistoryError, Kind, Trigger, HISTORY_FILE, OUTCOMES};
+use super::{
+    End, Event, EventKey, EventSizes, History, HistoryError, Kind, OverrideDetail, Trigger, HISTORY_FILE, OUTCOMES,
+};
 
 const FLUSH: Duration = Duration::from_secs(10);
 
@@ -327,6 +329,25 @@ fn test_projects_lists_each_named_project_once_sorted() {
     assert!(history.flush(FLUSH));
 
     assert_eq!(history.projects().unwrap(), ["0803", "0854"]);
+}
+
+#[test]
+fn test_an_override_detail_reads_back_as_written_and_other_text_as_none() {
+    for change in [
+        OverrideDetail::Add { shortcode: "0854", server: "rdu-31" },
+        OverrideDetail::Remove { shortcode: "0854" },
+        OverrideDetail::Server { shortcode: "0803", from: "stage", to: "rdu-31" },
+    ] {
+        let detail = change.to_detail();
+        assert_eq!(OverrideDetail::parse(&detail), Some(change), "{detail}");
+    }
+    assert_eq!(
+        OverrideDetail::Server { shortcode: "0803", from: "stage", to: "rdu-31" }.to_detail(),
+        "server 0803=stage>rdu-31"
+    );
+    for other in ["server 0803=stage", "rename 0803", "add 0803", ""] {
+        assert_eq!(OverrideDetail::parse(other), None, "{other}");
+    }
 }
 
 // ---------------------------------------------------------------- two writers

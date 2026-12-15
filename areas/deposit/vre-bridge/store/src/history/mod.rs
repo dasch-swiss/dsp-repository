@@ -150,6 +150,43 @@ pub struct EventSizes {
     pub media: u64,
 }
 
+/// An override's change as a row's `detail` holds it: `add <SC>=<server>`, `remove <SC>` or
+/// `server <SC>=<from>><to>`. An override row's writer builds it with `to_detail`; the pages read
+/// it with `parse`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverrideDetail<'a> {
+    Add { shortcode: &'a str, server: &'a str },
+    Remove { shortcode: &'a str },
+    Server { shortcode: &'a str, from: &'a str, to: &'a str },
+}
+
+impl<'a> OverrideDetail<'a> {
+    /// The `detail` text.
+    #[must_use]
+    pub fn to_detail(self) -> String {
+        match self {
+            Self::Add { shortcode, server } => format!("add {shortcode}={server}"),
+            Self::Remove { shortcode } => format!("remove {shortcode}"),
+            Self::Server { shortcode, from, to } => format!("server {shortcode}={from}>{to}"),
+        }
+    }
+
+    /// The change `detail` names; `None` for any other text.
+    #[must_use]
+    pub fn parse(detail: &'a str) -> Option<Self> {
+        let (action, rest) = detail.split_once(' ')?;
+        match (action, rest.split_once('=')) {
+            ("add", Some((shortcode, server))) => Some(Self::Add { shortcode, server }),
+            ("remove", None) => Some(Self::Remove { shortcode: rest }),
+            ("server", Some((shortcode, servers))) => {
+                let (from, to) = servers.split_once('>')?;
+                Some(Self::Server { shortcode, from, to })
+            }
+            _ => None,
+        }
+    }
+}
+
 /// One row. `outcome` and `reason` are the outcome line's words; no field holds an address.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {

@@ -25,6 +25,7 @@ mod nightly;
 mod refresh;
 mod report;
 mod schedule;
+mod shown_history;
 mod space;
 mod vre;
 mod web;

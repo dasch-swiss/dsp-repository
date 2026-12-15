@@ -385,6 +385,41 @@ fn test_an_override_detail_reads_back_as_written_and_other_text_as_none() {
     }
 }
 
+#[test]
+fn test_last_outcomes_take_each_projects_latest_ended_refresh() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = opened(&file(&dir));
+    history.append(refresh("0803", "2026-12-14T06:00:00Z", "refreshed"));
+    history.append(Event {
+        reason: Some("unreachable".to_owned()),
+        ..refresh("0803", "2026-12-15T06:00:00Z", "failed")
+    });
+    // Begun later, ended earlier: the latest to end wins.
+    history.append(Event {
+        ended_at: Some(utc("2026-12-15T05:00:00Z")),
+        ..refresh("0803", "2026-12-15T04:59:00Z", "unchanged")
+    });
+    history.append(refresh("0854", "2026-12-15T06:10:00Z", "unchanged"));
+    let (_key, open) = open_row(Kind::Refresh, Trigger::Page, "2026-12-15T09:00:00Z");
+    history.append(Event { project: Some("0854".to_owned()), ..open });
+    history.append(Event::new(Kind::Withdrawn, utc("2026-12-15T07:00:00Z")));
+    assert!(history.flush(FLUSH));
+
+    let read: Vec<_> = history
+        .last_outcomes()
+        .unwrap()
+        .into_iter()
+        .map(|last| (last.project, last.outcome, last.reason))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("0803".to_owned(), Some("failed".to_owned()), Some("unreachable".to_owned())),
+            ("0854".to_owned(), Some("unchanged".to_owned()), None),
+        ]
+    );
+}
+
 // ---------------------------------------------------------------- two writers
 
 #[test]

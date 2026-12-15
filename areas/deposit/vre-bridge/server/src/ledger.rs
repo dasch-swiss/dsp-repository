@@ -22,7 +22,8 @@ pub(crate) struct ProjectState {
     pub(crate) status: Status,
     /// The last refresh that ended `unchanged` or `refreshed`, or the token's write time.
     pub(crate) last_check: Option<u64>,
-    /// How the last refresh since the start ended; never [`Outcome::Removed`].
+    /// How the last refresh ended, since the start or, with a history, before it; never
+    /// [`Outcome::Removed`].
     pub(crate) last_outcome: Option<Outcome>,
 }
 
@@ -83,6 +84,14 @@ impl ProjectLedger {
         let mut entries = self.entries();
         let state = entries.entry(project.to_owned()).or_default();
         state.last_check = Some(state.last_check.map_or(at, |known| known.max(at)));
+    }
+
+    /// The last outcome the history holds from before this process, kept unless a refresh since
+    /// has set one.
+    pub(crate) fn seed_last_outcome(&self, project: &str, outcome: Outcome) {
+        let mut entries = self.entries();
+        let state = entries.entry(project.to_owned()).or_default();
+        state.last_outcome.get_or_insert(outcome);
     }
 
     /// Moves the project's entry on with a refresh report; a removal drops it.
@@ -164,6 +173,18 @@ mod tests {
 
         ledger.refresh(&report("0803", None, Outcome::Removed));
         assert_eq!(ledger.get("0803"), None);
+    }
+
+    #[test]
+    fn test_a_seeded_last_outcome_never_replaces_one_a_refresh_set() {
+        let ledger = ProjectLedger::default();
+        let failed = Outcome::Failed(FailureReason::Unreachable);
+        ledger.seed_last_outcome("0803", failed);
+        assert_eq!(ledger.get("0803").unwrap().last_outcome, Some(failed));
+
+        ledger.refresh(&report("0854", Some("prod"), Outcome::Unchanged));
+        ledger.seed_last_outcome("0854", failed);
+        assert_eq!(ledger.get("0854").unwrap().last_outcome, Some(Outcome::Unchanged));
     }
 
     #[test]

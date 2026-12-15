@@ -1074,3 +1074,40 @@ async fn test_without_a_history_the_history_page_is_its_h1_and_one_line_and_the_
         assert!(status_out.contains(line), "{status_out}");
     }
 }
+
+#[tokio::test]
+async fn test_after_a_rebuilt_bridge_the_failure_line_comes_from_the_historys_last_outcome() {
+    let dirs = Dirs::new();
+    for sc in ["0803", "081C", "0868"] {
+        online(&dirs, sc);
+    }
+    let (_dir, history) = kept_history();
+    let ended = |at: &str, project: &str, outcome: &str, reason: Option<&str>| Event {
+        reason: reason.map(str::to_owned),
+        ..row_at(Kind::Refresh, at, Some(project), Some(outcome))
+    };
+    history.append(ended("2026-12-14T06:05:00Z", "0803", "refreshed", None));
+    history.append(ended("2026-12-15T06:05:00Z", "0803", "failed", Some("unreachable")));
+    history.append(ended("2026-12-14T06:06:00Z", "081C", "refused", Some("public-guard")));
+    history.append(ended("2026-12-15T06:06:00Z", "081C", "unchanged", None));
+    history.append(ended("2026-12-15T06:07:00Z", "0868", "refused", Some("public-guard")));
+    // Not allowlisted: nothing to seed.
+    history.append(ended("2026-12-15T06:08:00Z", "0854", "failed", Some("busy")));
+    assert!(history.flush(Duration::from_secs(10)));
+    let clock = Arc::new(FakeClock::at("2026-12-15T10:05:00Z"));
+    let bridge = dirs.bridge_with(
+        dirs.settings("0803=stage,081C=stage,0868=stage"),
+        Arc::new(FakeVre::new(Arc::clone(&clock))),
+        Arc::new(Recording::default()),
+        clock,
+        HistoryState::Kept(history.clone()),
+    );
+
+    bridge.active().start_history().await;
+    let out = status_page(&bridge).await;
+
+    assert!(row(&out, "0803").contains("Last refresh failed: unreachable"), "{out}");
+    assert!(!row(&out, "081C").contains("Last refresh"), "{out}");
+    assert!(row(&out, "0868").contains("Last refresh refused: public guard"), "{out}");
+    assert_eq!(bridge.active().ledger.get("0854"), None);
+}

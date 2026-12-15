@@ -118,8 +118,8 @@ lock before the run does anything else, so a second process, or a restart that n
 **History**:
 The bridge's record of what it did, kept for 30 days in `<EDITOR_DB_DIR>/vre-bridge.sqlite`: one row per
 **Refresh**, withdrawal (see **Removal**), failed removal and **Nightly run**, with its **Trigger**, **Outcome** and
-reason. None is kept without `EDITOR_DB_DIR`; it is never the source of what is online, the **Ready tokens** are. It hands
-back one fact: a project's last check after a restart, when later than the token's.
+reason. None is kept without `EDITOR_DB_DIR`; it is never the source of what is online, the **Ready tokens** are. After
+a restart it hands back two facts: a project's last check, when later than the token's, and its last outcome.
 _Avoid_: log, audit log (the log is the outcome lines).
 
 **Trigger**:

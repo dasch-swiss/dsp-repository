@@ -87,9 +87,29 @@ impl Outcome {
             Self::Unchanged | Self::Refreshed | Self::Removed => None,
         }
     }
+
+    /// The refresh outcome that [`as_str`](Self::as_str) and [`reason`](Self::reason) wrote as
+    /// these words; `None` for any other pair, and for `removed`, which no refresh ends with.
+    #[must_use]
+    pub fn parse(outcome: &str, reason: Option<&str>) -> Option<Self> {
+        match (outcome, reason) {
+            ("unchanged", None) => Some(Self::Unchanged),
+            ("refreshed", None) => Some(Self::Refreshed),
+            ("refused", Some(why)) => RefusalReason::ALL.into_iter().find(|r| r.as_str() == why).map(Self::Refused),
+            ("failed", Some(why)) => FailureReason::ALL.into_iter().find(|r| r.as_str() == why).map(Self::Failed),
+            _ => None,
+        }
+    }
 }
 
 impl RefusalReason {
+    pub const ALL: [Self; 4] = [
+        Self::PublicGuard,
+        Self::ClosedWorld,
+        Self::Unauthorized,
+        Self::FileMapping,
+    ];
+
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -102,6 +122,18 @@ impl RefusalReason {
 }
 
 impl FailureReason {
+    pub const ALL: [Self; 9] = [
+        Self::Busy,
+        Self::Unreachable,
+        Self::Timeout,
+        Self::Server,
+        Self::Export,
+        Self::Dump,
+        Self::Inputs,
+        Self::Store,
+        Self::Internal,
+    ];
+
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -159,6 +191,29 @@ mod tests {
         ];
         for (outcome, word, reason) in cases {
             assert_eq!((outcome.as_str(), outcome.reason()), (word, reason), "{outcome:?}");
+        }
+        let reasons = cases.iter().filter(|case| case.2.is_some()).count();
+        assert_eq!(reasons, RefusalReason::ALL.len() + FailureReason::ALL.len());
+    }
+
+    #[test]
+    fn test_parse_reads_back_each_refresh_outcome_and_nothing_else() {
+        let reasons = RefusalReason::ALL
+            .map(Outcome::Refused)
+            .into_iter()
+            .chain(FailureReason::ALL.map(Outcome::Failed));
+        for outcome in [Outcome::Unchanged, Outcome::Refreshed].into_iter().chain(reasons) {
+            assert_eq!(Outcome::parse(outcome.as_str(), outcome.reason()), Some(outcome), "{outcome:?}");
+        }
+        for (word, reason) in [
+            ("removed", None),
+            ("interrupted", Some("restart")),
+            ("failed", None),
+            ("failed", Some("public-guard")),
+            ("refused", Some("busy")),
+            ("unchanged", Some("busy")),
+        ] {
+            assert_eq!(Outcome::parse(word, reason), None, "{word} {reason:?}");
         }
     }
 }

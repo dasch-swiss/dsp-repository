@@ -231,6 +231,14 @@ impl Event {
     }
 }
 
+/// A project's latest ended refresh, as [`History::last_outcomes`] reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LastOutcome {
+    pub project: String,
+    pub outcome: Option<String>,
+    pub reason: Option<String>,
+}
+
 /// How an opened row ends.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct End {
@@ -424,6 +432,32 @@ impl History {
             Ok((project, parsed(&at)?))
         })
         .collect()
+    }
+
+    /// Each project's latest ended refresh: the outcome its status line showed when the process
+    /// that wrote it ended. Blocks.
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be read.
+    pub fn last_outcomes(&self) -> Result<Vec<LastOutcome>, HistoryError> {
+        let conn = schema::open_reader(&self.0.path)?;
+        let mut stmt = conn.prepare(
+            "SELECT project, outcome, reason FROM events AS e \
+             WHERE kind = 'refresh' AND project IS NOT NULL AND ended_at IS NOT NULL \
+               AND id = (SELECT id FROM events AS f \
+                         WHERE f.kind = 'refresh' AND f.project = e.project AND f.ended_at IS NOT NULL \
+                         ORDER BY f.ended_at DESC, f.id DESC LIMIT 1) \
+             ORDER BY project",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(LastOutcome {
+                project: row.get(0)?,
+                outcome: row.get(1)?,
+                reason: row.get(2)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The row `key`, open or closed. Blocks.

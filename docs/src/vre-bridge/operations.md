@@ -34,7 +34,7 @@ An active bridge's page lists each allowlisted project, in allowlist order:
 |---|---|---|
 | Project | The shortcode | The allowlist |
 | Server | The allowlist entry's server id | The allowlist |
-| State | **Online** (both tokens valid, naming one generation), **Offline**, **Unreadable** (a token that cannot be read, is invalid or names a missing generation), or **Refreshing** while the nightly run refreshes it; beneath it one line when the last refresh failed or was refused ("Last refresh failed: unreachable") | The tokens, read when the page renders; the last outcome since the process started |
+| State | **Online** (both tokens valid, naming one generation), **Offline**, **Unreadable** (a token that cannot be read, is invalid or names a missing generation), or **Refreshing** while the nightly run refreshes it; beneath it one line when the last refresh failed or was refused ("Last refresh failed: unreachable") | The tokens, read when the page renders; the last refresh's outcome, after a restart from the history |
 | Last updated | When what is online was written, relative ("4 hours ago"), the UTC time on hover; "Never" when nothing is online | The `sync` token's write time, read at start and before each nightly run, or the last refresh |
 | Size | What is online in `sync` and `media` together; "None" when offline, "Not measured" when not yet measured since the start | The sizes the gauges read |
 
@@ -43,9 +43,10 @@ table, one line per shortcode directory in `sync` or `media` that the allowlist 
 withdraws its tokens, then deletes its data. With an empty allowlist nothing is withdrawn, and no line is shown.
 
 The page reads only the tokens, the two locations' listings and their free space, takes no lock and writes nothing; the rest is in
-memory, so after a restart the last outcome is unknown until the next refresh. That memory is the running
-process's: an [operator's refresh](#the-operators-refresh) runs in another process, so after one, Last updated, Size
-and the last outcome stay as they were until the next nightly run or a restart. It deliberately leaves out the
+memory; after a restart the last outcome comes from the history, and without one it is unknown until the next
+refresh. That memory is the running process's: an [operator's refresh](#the-operators-refresh) runs in another
+process, so after one, Last updated, Size and the last outcome stay as they were until the next nightly run or a
+restart. It deliberately leaves out the
 generation, T, the server a token records, the last check, the per-location sizes and the nightly-run record's
 date: the project gauges (`vre_bridge.project.*`) carry the last check, last write and sizes by location, and the
 outcome lines in the log carry everything about one refresh.
@@ -57,10 +58,11 @@ beside the editor's databases: one row per refresh (with its trigger: `nightly`,
 withdrawal, per failed removal and per nightly run, with its time, project, server, outcome and reason. Rows never
 carry an address. The rows older than 30 days are deleted at start and at the start of each nightly run; the
 history keeps no more, since a row a member starts names their account id. At start the bridge also closes the rows
-a stopped process left open, and takes each project's last check from the history when it is later than the token's.
-The bridge runs in a single `deposit-server` instance: a second one started beside it would close the first one's
-open rows as interrupted at its start. The operator's `vre-bridge-refresh` is not such an instance: it closes no
-row but its own.
+a stopped process left open, and takes from the history each project's last check, when it is later than the
+token's, and the outcome of its latest ended refresh, which the page shows beneath the project's state. An
+interrupted refresh shows no line. The bridge runs in a single `deposit-server` instance: a second one started
+beside it would close the first one's open rows as interrupted at its start. The operator's `vre-bridge-refresh`
+is not such an instance: it closes no row but its own.
 
 Without `EDITOR_DB_DIR` no history is kept, no file is created, and the page says "No history is kept:
 `EDITOR_DB_DIR` is unset." When the file cannot be opened (a directory in its place, no permission, a schema newer

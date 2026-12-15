@@ -20,7 +20,7 @@ use vre_bridge_core::{
     FILE_MAPPING,
 };
 use vre_bridge_lift::{LiftError, Lifted, SelectedFiles, Snapshot, Violation};
-use vre_bridge_store::history::Trigger;
+use vre_bridge_store::history::{EventKey, Trigger};
 use vre_bridge_store::{new_generation_name, Lock, StoreError, Subtree, Subtrees, TokenState};
 
 use crate::withhold::withheld;
@@ -135,7 +135,8 @@ impl Refresher {
     }
 
     /// Refreshes `entry`'s project from its server; `operator` forces it. `trigger` is what the
-    /// report records as having started it, given by the caller, never derived from `operator`. A
+    /// report records as having started it, given by the caller, never derived from `operator`;
+    /// `event_key` is the history row the caller opened for it, which the report closes. A
     /// refused or failed refresh leaves the project's tokens as they were, and every outcome is
     /// reported.
     ///
@@ -155,6 +156,7 @@ impl Refresher {
         entry: &AllowlistEntry,
         operator: bool,
         trigger: Trigger,
+        event_key: Option<EventKey>,
     ) -> Result<Outcome, Busy> {
         let started = Instant::now();
         let done = match self.run(entry, operator).await {
@@ -173,7 +175,7 @@ impl Refresher {
             ended_at: self.clock.now(),
             sizes: done.sizes,
             trigger,
-            event_key: None,
+            event_key,
         });
         Ok(done.outcome)
     }

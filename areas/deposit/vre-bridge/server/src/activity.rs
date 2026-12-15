@@ -16,18 +16,18 @@ pub(crate) enum Activity {
     Nightly { since: DateTime<Utc>, project: Option<String> },
 }
 
-/// The nightly run's lock, held with its [`Activity`]. Fields drop in order, so the lock is
+/// The lock of what runs, held with its [`Activity`]. Fields drop in order, so the lock is
 /// released before the page reads idle, as long as `lock` is the last clone: every refresh that
-/// clones it is awaited, so this holds on a return or a panic, but not if the run is cancelled.
-pub(crate) struct NightlyHeld<'a> {
+/// clones it is awaited, so this holds on a return or a panic, but not if the holder is cancelled.
+pub(crate) struct Held {
     pub(crate) lock: Arc<Lock>,
-    _idle: IdleOnDrop<'a>,
+    _idle: IdleOnDrop,
 }
 
 /// Resets the activity to idle when dropped, on a return, an early return or a panic alike.
-struct IdleOnDrop<'a>(&'a Mutex<Activity>);
+struct IdleOnDrop(Arc<Mutex<Activity>>);
 
-impl Drop for IdleOnDrop<'_> {
+impl Drop for IdleOnDrop {
     fn drop(&mut self) {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Activity::Idle;
     }
@@ -44,9 +44,9 @@ impl Active {
     }
 
     /// Marks the nightly run that holds `lock` as running from now until the result drops.
-    pub(crate) fn nightly_running(&self, lock: Arc<Lock>) -> NightlyHeld<'_> {
+    pub(crate) fn nightly_running(&self, lock: Arc<Lock>) -> Held {
         self.set_activity(Activity::Nightly { since: self.clock.now(), project: None });
-        NightlyHeld { lock, _idle: IdleOnDrop(&self.activity) }
+        Held { lock, _idle: IdleOnDrop(Arc::clone(&self.activity)) }
     }
 
     /// The project the running nightly run refreshes now, `None` between projects.

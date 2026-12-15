@@ -125,6 +125,11 @@ case without the `EDITOR_` prefix). Each is read as text and checked by the brid
 bridge inactive with the variable named, and never stops `deposit-server`. A blank value counts as unset. Lists are
 `key=value` entries separated by `,`; entries are trimmed, empty ones dropped, and each splits on its first `=`.
 
+A server is fully configured when `SERVERS`, `KEY_IDS` and `SIGNING_KEY_FILES` each have an entry for it. Every fully
+configured server gets a client at start, whether or not the allowlist uses it. A server
+configured in part is ignored, unless the allowlist uses it: then the missing variable is an error. An entry of
+`IIIF_BASES`, `KEY_IDS` or `SIGNING_KEY_FILES` for a server `SERVERS` does not list is an error.
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `EDITOR_VRE_BRIDGE_SYNC_DIR` | unset | `sync` location. Unset together with `MEDIA_DIR`: the bridge is inactive. One without the other is an error. |
@@ -374,7 +379,8 @@ openssl pkey -in vre-bridge.pem -pubout -outform DER | base64 | tr -d '\n'
 ```
 
 The bridge reads each key file and signs a probe token with its key at start; a file that is missing, cannot be
-read or holds no key that signs leaves the bridge inactive.
+read or holds no key that signs leaves the bridge inactive when the allowlist uses its server. For any other
+server it is logged at warning, and that server gets no client.
 
 ## Setting up and taking down a deployment
 

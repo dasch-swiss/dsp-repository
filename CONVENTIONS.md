@@ -62,6 +62,8 @@ The scope is the component of `ARCH-MAP.md` the change serves, not the crate or 
 
 Before opening a PR, read `git log origin/main` and recent merged PRs. Use them for two things: to confirm how the commit-message rules above are applied in practice (subject wording, which scope a kind of change takes), and to find reviewers: the people who recently authored or committed changes to the files the PR touches. This repo keeps no `CODEOWNERS`, so git history is the reviewer signal.
 
+**Adding another X the way Y was added**: find the commit that added Y and start from its `git show --stat`. Change the files it changed, and name a reason for every file beyond them; agents otherwise tend to add work the precedent did not need.
+
 ## Before Committing
 
 - `just fmt`, then `just check` (formatting, clippy, and the repo's static checks) and `just test`. While iterating, `bazel test //<package>/...` on the packages you changed.

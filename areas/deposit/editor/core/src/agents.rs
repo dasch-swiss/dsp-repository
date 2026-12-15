@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use shared_metadata::{Organization, Person};
 
-use crate::proposals::{EntityProposal, ProposalKind, entity_id_number};
+use crate::proposals::{entity_id_number, EntityProposal, ProposalKind};
 use crate::published::LoadError;
 
 /// One agent as a form needs it: the id it is stored as, and a name to show.
@@ -1016,13 +1016,11 @@ mod tests {
         let ids: Vec<&str> = found.offered().iter().map(|agent| agent.id.as_str()).collect();
         // The organization itself matches by label, the person by detail, in `all`'s id order.
         assert_eq!(ids, ["organization-2", "person-1"]);
-        assert!(
-            scope
-                .search("University of Basel", &[])
-                .offered()
-                .iter()
-                .any(|agent| agent.id == "organization-1")
-        );
+        assert!(scope
+            .search("University of Basel", &[])
+            .offered()
+            .iter()
+            .any(|agent| agent.id == "organization-1"));
     }
 
     #[test]

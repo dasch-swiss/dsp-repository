@@ -774,8 +774,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   function each (`may_see_bridge`, `may_refresh`, `may_override`), all held by `staff`, and whether the
   bridge's header links to the editor (`has_editor_access`, not a right).
   `vre-bridge-web` (`web/`): the bridge's pages as `fn -> Markup` over `deposit-shell`'s `bridge_page`: the
-  status page (an active bridge's summary row, or the inactive page with its reason) and the 403, and the
-  bridge's navigation; no handler, no axum.
+  status page (an active bridge's state, its projects table and the line per project pending removal, or the
+  inactive page with the variable at fault) and the 403, and the bridge's navigation;
+  no handler, no axum.
   `vre-bridge-server` (`server/`): the `VreBridge` facade `deposit-server` builds from its configuration
   and starts (inactive, with a named reason, when unconfigured or misconfigured); the bridge's routes
   (`GET /vre-bridge`) behind `VreBridge::router`, their `Staff` extractor over `vre-bridge-ports` (no session:

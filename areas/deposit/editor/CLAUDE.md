@@ -60,6 +60,8 @@ The E2E suite runs with JavaScript on and asserts outcomes: a test that clicks a
 
 Datastar calls `preventDefault` on the form's `submit` unconditionally, which **discards the submitter's URL**. A `data-on:submit` handler that posts the form's own `action` therefore turns every add and remove control on the page into a plain save. Post `evt.submitter?.formAction` instead: `datastar::post(action).submitter_first()` builds it. Server tests, rendering tests and snapshots all pass through this bug — only the E2E suite catches it.
 
+The same `formaction` makes Enter in a text field press the first row control, since implicit submission presses the form's first submit button. A form carrying row controls renders `form::widgets::implicit_save` before its fields.
+
 ### Datastar attribute syntax
 
 The delimiter is a **colon**, not a hyphen: `data-on:submit`, `data-attr:disabled`. The pre-RC.6 hyphen forms (`data-on-`, `data-attr-`, `data-class-`, `data-style-`) are inert — the failure mode is a console error and a dead control that still renders fine and still passes any snapshot test asserting the attribute is present.

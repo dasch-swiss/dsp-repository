@@ -36,7 +36,7 @@ use shared_datastar as datastar;
 
 use crate::entity::origin::{entity_url, Origin};
 use crate::entity::{entity_labels, Precedence};
-use crate::form::widgets::{field_row, finding_message, Mode, Rows, FOCUS_AUTOFOCUS};
+use crate::form::widgets::{field_row, finding_message, implicit_save, Mode, Rows, FOCUS_AUTOFOCUS};
 use crate::form::INTENT;
 
 /// The id a write's patch targets. Also the anchor a save returns to.
@@ -985,6 +985,11 @@ fn form(view: &SectionView<'_>) -> Markup {
             data-on:submit=(datastar::post(&action).submitter_first().form())
             "data-on:change__debounce.1s"=[autosave]
         {
+            // Before every row control, so Enter in a text field saves. Wherever a field is
+            // editable, a confirmation prompt included: its fields keep their row controls.
+            @if view.locked.is_none() && view.section.has_editable_field(view.audience) {
+                (implicit_save(SAVE))
+            }
             // The revision this form was rendered from; absent with no stored draft.
             @if let Some(baseline) = view.baseline {
                 input type="hidden" name=(BASELINE) value=(baseline);
@@ -1899,6 +1904,42 @@ mod tests {
             dataset.contains(r#"formaction="/projects/0801d/sections/dataset/fields/keywords/add""#),
             "{dataset}"
         );
+    }
+
+    /// The opening tag of the first submit button inside `#section-form`, and what follows it.
+    fn first_submit_in_form(out: &str) -> (&str, &str) {
+        let form = &out[out.find(r#"id="section-form""#).expect("the section form")..];
+        let at = form.find(r#"type="submit""#).expect("a submit in the form");
+        let start = form[..at].rfind('<').expect("the tag's start");
+        let end = at + form[at..].find('>').expect("the tag's end");
+        (&form[start..end], &form[end..])
+    }
+
+    #[test]
+    fn enter_in_a_text_field_presses_a_save_and_not_the_first_row_control() {
+        let draft = published_draft();
+        let mut view = view(&draft, "dataset", Audience::Everyone);
+        for confirming in [None, Some(Confirmation::Discard)] {
+            view.may_discard = true;
+            view.confirming = confirming;
+            let out = page(&view).into_string();
+            let (tag, rest) = first_submit_in_form(&out);
+            assert!(tag.contains(r#"name="intent" value="save""#), "{confirming:?}: {tag}");
+            assert!(!tag.contains("formaction"), "{confirming:?}: {tag}");
+            assert!(
+                rest.contains(r#"formaction="/projects/0801d/sections/dataset/fields/keywords/"#),
+                "{rest}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_locked_section_renders_no_save_for_enter_to_press() {
+        let draft = published_draft();
+        let mut locked = view(&draft, "dataset", Audience::Everyone);
+        locked.locked = Some(Locked::Submitted);
+        let out = page(&locked).into_string();
+        assert!(!out.contains(r#"value="save""#), "{out}");
     }
 
     #[test]

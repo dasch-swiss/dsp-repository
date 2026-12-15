@@ -5,10 +5,12 @@ use std::io::{self, Read};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
+use chrono::{DateTime, Utc};
 use shared_names::{is_file_name, is_shortcode};
 use shared_stand_in::{read_token, Generation, ReadyToken, TOKEN_FILE};
 
-use crate::{delete_generations_except, io_error, set_dir_mode, sync_dir, Result, StoreError, Subtree, Subtrees};
+use crate::record::delete_expired;
+use crate::{io_error, set_dir_mode, sync_dir, Result, StoreError, Subtree, Subtrees};
 
 /// The rights record's name in every `media` generation; a shipped input may not take it, so
 /// `vre-bridge-core`'s `RESERVED_NAMES` must list the same name.
@@ -233,8 +235,11 @@ impl GenerationWriter {
     }
 
     /// Makes the generation current: flushes its directories, replaces the `media` token, then
-    /// the `sync` token, each by one rename, and deletes every generation but `token`'s current
-    /// and previous one and those the replaced tokens named.
+    /// the `sync` token, each by one rename. Then, in `sync` before `media`, the replaced
+    /// generations go through `record::delete_expired` at the instant `now_after_rename` returns,
+    /// called once the `sync` token names the new generation. When a replaced token could not be
+    /// read, nothing is recorded or deleted: a reader may be serving what it named. A failure
+    /// there is logged; the commit stands.
     ///
     /// If the `sync` token cannot be replaced, the `media` token is restored to the bytes it had
     /// before (or removed, if there was none). Once a rename has been tried, the new generation
@@ -246,7 +251,7 @@ impl GenerationWriter {
     /// [`StoreError::Internal`] when `token` names another generation or does not survive its own
     /// encoding; an I/O error when the `media` token cannot be read before, or either token cannot
     /// be replaced.
-    pub fn commit(mut self, token: &ReadyToken) -> Result<()> {
+    pub fn commit(mut self, token: &ReadyToken, now_after_rename: impl FnOnce() -> DateTime<Utc>) -> Result<()> {
         if token.provenance.generation != self.generation {
             return Err(StoreError::Internal(format!(
                 "the token names {}, not the generation written, {}",
@@ -261,12 +266,8 @@ impl GenerationWriter {
         let sync_project = self.subtrees.root(Subtree::Sync).join(&self.shortcode);
         let media_project = self.subtrees.root(Subtree::Media).join(&self.shortcode);
         let captured = capture_token(&media_project.join(TOKEN_FILE))?;
-        // A generation a readable token names until now stays, whatever `previous_generation`
-        // says: a reader may be serving it.
-        let replaced = [
-            read_token(self.subtrees.root(Subtree::Sync), &self.shortcode).ok().flatten(),
-            captured.as_deref().and_then(|bytes| ReadyToken::parse(bytes).ok()),
-        ];
+        let replaced_readable = read_token(self.subtrees.root(Subtree::Sync), &self.shortcode).is_ok()
+            && captured.as_deref().is_none_or(|bytes| ReadyToken::parse(bytes).is_ok());
 
         for dir in self.created_dirs.iter().rev() {
             sync_dir(dir);
@@ -288,19 +289,18 @@ impl GenerationWriter {
             return Err(io_error(&sync_project.join(TOKEN_FILE))(e));
         }
 
-        let keep: Vec<Generation> = replaced
-            .into_iter()
-            .flatten()
-            .map(|old| old.provenance.generation)
-            .chain(
-                [Some(self.generation.clone()), token.previous_generation.clone()]
-                    .into_iter()
-                    .flatten(),
-            )
-            .collect();
+        if !replaced_readable {
+            tracing::warn!(
+                project = %self.shortcode,
+                "a replaced Ready token could not be read; every generation is left in place"
+            );
+            return Ok(());
+        }
+        let now = now_after_rename();
+        let current = [self.generation.clone()];
         for project in [&sync_project, &media_project] {
-            if let Err(e) = delete_generations_except(project, &keep) {
-                tracing::warn!(project = %self.shortcode, error = %e, "deleting old generations failed");
+            if let Err(e) = delete_expired(project, &current, now) {
+                tracing::warn!(project = %self.shortcode, error = %e, "recording or deleting replaced generations failed");
             }
         }
         Ok(())

@@ -5,8 +5,8 @@ use std::{fs, io};
 use shared_stand_in::{generation_dir, read_token, ReadyToken};
 
 use crate::test_support::{
-    commit, generation, generations, names, place, subtrees, temp_tokens, token, token_bytes, token_with, GEN_A, GEN_B,
-    GEN_C, SC,
+    at, commit, commit_at, generation, generations, line, names, place, record, subtrees, temp_tokens, token,
+    token_bytes, token_with, GEN_A, GEN_B, GEN_C, SC,
 };
 use crate::{StoreError, Subtree, Subtrees};
 
@@ -40,7 +40,7 @@ fn test_begin_before_commit_no_token_names_new_generation() {
     for subtree in [Subtree::Sync, Subtree::Media] {
         assert_eq!(read_token(subtrees.root(subtree), SC), Ok(None), "{subtree:?}");
     }
-    first.commit(&token(GEN_A, None)).expect("commit");
+    first.commit(&token(GEN_A, None), || at(0)).expect("commit");
 
     let mut second = subtrees.begin(SC, generation(GEN_B)).expect("begin");
     second.write(Subtree::Sync, "snapshot.nq", b"y").expect("write");
@@ -71,7 +71,7 @@ fn test_commit_between_the_renames_media_names_new_and_sync_old() {
         Ok(())
     }));
 
-    writer.commit(&token(GEN_B, Some(GEN_A))).expect("commit");
+    writer.commit(&token(GEN_B, Some(GEN_A)), || at(0)).expect("commit");
 
     assert!(seen.load(Ordering::SeqCst), "the hook ran");
 }
@@ -88,7 +88,7 @@ fn test_commit_sync_rename_fails_both_tokens_name_old_generation() {
     let mut writer = subtrees.begin(SC, generation(GEN_B)).expect("begin");
     writer.before_sync_rename = failing_sync_rename();
 
-    let result = writer.commit(&token(GEN_B, Some(GEN_A)));
+    let result = writer.commit(&token(GEN_B, Some(GEN_A)), || at(0));
 
     assert!(matches!(result, Err(StoreError::Io { .. })), "{result:?}");
     let after = [Subtree::Sync, Subtree::Media].map(|s| token_bytes(subtrees.root(s), SC));
@@ -110,18 +110,26 @@ fn test_commit_sync_rename_and_restore_fail_recovery_points_media_back() {
     let mut writer = subtrees.begin(SC, generation(GEN_B)).expect("begin");
     writer.before_sync_rename = failing_sync_rename();
 
-    assert!(writer.commit(&token(GEN_B, Some(GEN_A))).is_err());
+    assert!(writer.commit(&token(GEN_B, Some(GEN_A)), || at(0)).is_err());
     let (sync, media) = subtrees.read_tokens(SC);
     assert_ne!(sync, media, "the restore failed");
     fs::remove_dir(media_project.join(format!(".ready.{GEN_B}.rollback.tmp"))).expect("unblock");
 
-    let report = subtrees.recover(&[SC.to_owned()]);
+    let report = subtrees.recover(&[SC.to_owned()], at(0));
 
     assert_eq!(report.repointed, [SC.to_owned()]);
     for subtree in [Subtree::Sync, Subtree::Media] {
         let root = subtrees.root(subtree);
         assert_eq!(token_bytes(root, SC), Some(token(GEN_A, None).to_bytes()), "{subtree:?}");
-        assert_eq!(generations(root, SC), names(&[GEN_A]), "{subtree:?}");
+        assert_eq!(
+            generations(root, SC),
+            names(&[GEN_A, GEN_B]),
+            "kept for the grace period: {subtree:?}"
+        );
+    }
+    let _ = subtrees.recover(&[SC.to_owned()], at(61));
+    for subtree in [Subtree::Sync, Subtree::Media] {
+        assert_eq!(generations(subtrees.root(subtree), SC), names(&[GEN_A]), "{subtree:?}");
     }
 }
 
@@ -136,7 +144,7 @@ fn test_commit_success_leaves_no_temporary_token() {
 }
 
 #[test]
-fn test_commit_previous_generation_not_the_replaced_one_keeps_the_replaced_one() {
+fn test_commit_token_naming_no_previous_generation_keeps_the_replaced_one_for_the_grace_period() {
     let (_dir, subtrees) = subtrees();
     commit(&subtrees, SC, &token(GEN_A, None));
     commit(&subtrees, SC, &token(GEN_B, None));
@@ -180,7 +188,7 @@ fn test_commit_sync_rename_fails_on_first_generation_no_token_in_either_subtree(
     let mut writer = subtrees.begin(SC, generation(GEN_A)).expect("begin");
     writer.before_sync_rename = failing_sync_rename();
 
-    assert!(writer.commit(&token(GEN_A, None)).is_err());
+    assert!(writer.commit(&token(GEN_A, None), || at(0)).is_err());
 
     for subtree in [Subtree::Sync, Subtree::Media] {
         assert_eq!(token_bytes(subtrees.root(subtree), SC), None, "{subtree:?}");
@@ -196,7 +204,7 @@ fn test_commit_sync_rename_fails_with_diverged_tokens_media_keeps_its_old_bytes(
     let mut writer = subtrees.begin(SC, generation(GEN_C)).expect("begin");
     writer.before_sync_rename = failing_sync_rename();
 
-    assert!(writer.commit(&token(GEN_C, Some(GEN_A))).is_err());
+    assert!(writer.commit(&token(GEN_C, Some(GEN_A)), || at(0)).is_err());
 
     assert_eq!(token_bytes(subtrees.root(Subtree::Media), SC), media_before);
     assert_eq!(
@@ -234,26 +242,162 @@ fn test_writer_dropped_on_first_generation_removes_the_project_directory() {
 }
 
 #[test]
-fn test_commit_three_times_last_two_generations_remain() {
+fn test_commit_three_times_within_an_hour_every_replaced_generation_remains() {
     let (_dir, subtrees) = subtrees();
-    commit(&subtrees, SC, &token(GEN_A, None));
-    commit(&subtrees, SC, &token(GEN_B, Some(GEN_A)));
-    commit(&subtrees, SC, &token(GEN_C, Some(GEN_B)));
+    commit_at(&subtrees, SC, &token(GEN_A, None), at(0));
+    commit_at(&subtrees, SC, &token(GEN_B, Some(GEN_A)), at(20));
+    commit_at(&subtrees, SC, &token(GEN_C, Some(GEN_B)), at(40));
     for subtree in [Subtree::Sync, Subtree::Media] {
-        assert_eq!(generations(subtrees.root(subtree), SC), names(&[GEN_B, GEN_C]), "{subtree:?}");
+        let root = subtrees.root(subtree);
+        assert_eq!(generations(root, SC), names(&[GEN_A, GEN_B, GEN_C]), "{subtree:?}");
+        let expected = line(GEN_A, at(20)) + &line(GEN_B, at(40));
+        assert_eq!(record(root, SC), Some(expected), "{subtree:?}");
     }
 }
 
 #[test]
-fn test_commit_new_generation_with_older_time_last_two_generations_remain() {
+fn test_commit_after_the_grace_period_deletes_the_generations_past_it_and_keeps_the_current_one() {
+    const GEN_D: &str = "20261121T010203Z-0000000d";
+    let (_dir, subtrees) = subtrees();
+    commit_at(&subtrees, SC, &token(GEN_A, None), at(0));
+    commit_at(&subtrees, SC, &token(GEN_B, Some(GEN_A)), at(10));
+    commit_at(&subtrees, SC, &token(GEN_C, Some(GEN_B)), at(30));
+
+    commit_at(&subtrees, SC, &token(GEN_D, Some(GEN_C)), at(71));
+
+    for subtree in [Subtree::Sync, Subtree::Media] {
+        let root = subtrees.root(subtree);
+        assert_eq!(generations(root, SC), names(&[GEN_B, GEN_C, GEN_D]), "{subtree:?}");
+        let expected = line(GEN_B, at(30)) + &line(GEN_C, at(71));
+        assert_eq!(record(root, SC), Some(expected), "{subtree:?}");
+    }
+}
+
+#[test]
+fn test_commit_new_generation_with_older_time_generations_go_by_replacement_time() {
     const OLDER: &str = "20261101T000000Z-000000d0";
     let (_dir, subtrees) = subtrees();
-    commit(&subtrees, SC, &token(GEN_A, None));
-    commit(&subtrees, SC, &token(GEN_C, Some(GEN_A)));
-    commit(&subtrees, SC, &token(OLDER, Some(GEN_C)));
+    commit_at(&subtrees, SC, &token(GEN_A, None), at(0));
+    commit_at(&subtrees, SC, &token(GEN_C, Some(GEN_A)), at(0));
+    commit_at(&subtrees, SC, &token(OLDER, Some(GEN_C)), at(61));
     for subtree in [Subtree::Sync, Subtree::Media] {
         assert_eq!(generations(subtrees.root(subtree), SC), names(&[GEN_C, OLDER]), "{subtree:?}");
     }
+}
+
+#[test]
+fn test_commit_generation_without_a_line_gets_one_with_now_and_survives_the_next_commit() {
+    const ORPHAN: &str = "20261117T000000Z-000000ff";
+    let (_dir, subtrees) = subtrees();
+    commit_at(&subtrees, SC, &token(GEN_A, None), at(0));
+    for subtree in [Subtree::Sync, Subtree::Media] {
+        fs::create_dir(subtrees.root(subtree).join(SC).join(ORPHAN)).expect("a generation no token named");
+    }
+
+    commit_at(&subtrees, SC, &token(GEN_B, Some(GEN_A)), at(100));
+    commit_at(&subtrees, SC, &token(GEN_C, Some(GEN_B)), at(130));
+
+    for subtree in [Subtree::Sync, Subtree::Media] {
+        let root = subtrees.root(subtree);
+        assert_eq!(generations(root, SC), names(&[GEN_A, GEN_B, GEN_C, ORPHAN]), "{subtree:?}");
+        let expected = line(ORPHAN, at(100)) + &line(GEN_A, at(100)) + &line(GEN_B, at(130));
+        assert_eq!(record(root, SC), Some(expected), "{subtree:?}");
+    }
+}
+
+#[test]
+fn test_commit_line_more_than_five_minutes_ahead_is_treated_as_missing() {
+    let (_dir, subtrees) = subtrees();
+    commit_at(&subtrees, SC, &token(GEN_A, None), at(0));
+    commit_at(&subtrees, SC, &token(GEN_B, Some(GEN_A)), at(10));
+    let ahead = line(GEN_A, at(106));
+    let near = line(GEN_A, at(104));
+    for subtree in [Subtree::Sync, Subtree::Media] {
+        let record_path = subtrees.root(subtree).join(SC).join(".replaced");
+        let written = if subtree == Subtree::Sync { &ahead } else { &near };
+        fs::write(record_path, written).expect("a line ahead of the clock");
+    }
+
+    commit_at(&subtrees, SC, &token(GEN_C, Some(GEN_B)), at(100));
+
+    let sync = subtrees.root(Subtree::Sync);
+    assert_eq!(record(sync, SC), Some(line(GEN_A, at(100)) + &line(GEN_B, at(100))));
+    let media = subtrees.root(Subtree::Media);
+    assert_eq!(
+        record(media, SC),
+        Some(near + &line(GEN_B, at(100))),
+        "within 5 minutes, believed"
+    );
+    for subtree in [Subtree::Sync, Subtree::Media] {
+        assert_eq!(
+            generations(subtrees.root(subtree), SC),
+            names(&[GEN_A, GEN_B, GEN_C]),
+            "{subtree:?}"
+        );
+    }
+}
+
+#[test]
+fn test_commit_replaced_token_unreadable_deletes_nothing() {
+    for broken in [Subtree::Sync, Subtree::Media] {
+        let (_dir, subtrees) = subtrees();
+        commit_at(&subtrees, SC, &token(GEN_A, None), at(0));
+        commit_at(&subtrees, SC, &token(GEN_B, Some(GEN_A)), at(0));
+        fs::write(subtrees.root(broken).join(SC).join(".ready"), b"{").expect("break the token");
+
+        commit_at(&subtrees, SC, &token(GEN_C, Some(GEN_B)), at(200));
+
+        for subtree in [Subtree::Sync, Subtree::Media] {
+            let root = subtrees.root(subtree);
+            assert_eq!(token_bytes(root, SC), Some(token(GEN_C, Some(GEN_B)).to_bytes()));
+            assert_eq!(
+                generations(root, SC),
+                names(&[GEN_A, GEN_B, GEN_C]),
+                "{broken:?} broken, {subtree:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn test_commit_instant_is_taken_after_the_sync_rename() {
+    let (_dir, subtrees) = subtrees();
+    commit_at(&subtrees, SC, &token(GEN_A, None), at(0));
+    let writer = subtrees.begin(SC, generation(GEN_B)).expect("begin");
+    let sync_root = subtrees.root(Subtree::Sync).to_owned();
+
+    writer
+        .commit(&token(GEN_B, Some(GEN_A)), || {
+            let named = read_token(&sync_root, SC).expect("valid").expect("a token");
+            assert_eq!(named.provenance.generation, generation(GEN_B), "the sync token is replaced");
+            at(5)
+        })
+        .expect("commit");
+
+    for subtree in [Subtree::Sync, Subtree::Media] {
+        assert_eq!(record(subtrees.root(subtree), SC), Some(line(GEN_A, at(5))), "{subtree:?}");
+    }
+}
+
+#[test]
+fn test_commit_record_write_fails_tokens_stay_committed() {
+    let (_dir, subtrees) = subtrees();
+    commit_at(&subtrees, SC, &token(GEN_A, None), at(0));
+    let sync_project = subtrees.root(Subtree::Sync).join(SC);
+    // The temporary record cannot be written over a non-empty directory.
+    fs::create_dir(sync_project.join(".replaced.tmp")).expect("block the record");
+    fs::write(sync_project.join(".replaced.tmp").join("x"), b"x").expect("write");
+    let writer = subtrees.begin(SC, generation(GEN_B)).expect("begin");
+
+    writer.commit(&token(GEN_B, Some(GEN_A)), || at(10)).expect("the commit stands");
+
+    for subtree in [Subtree::Sync, Subtree::Media] {
+        let root = subtrees.root(subtree);
+        assert_eq!(token_bytes(root, SC), Some(token(GEN_B, Some(GEN_A)).to_bytes()), "{subtree:?}");
+        assert_eq!(generations(root, SC), names(&[GEN_A, GEN_B]), "{subtree:?}");
+    }
+    assert_eq!(record(subtrees.root(Subtree::Sync), SC), None);
+    assert_eq!(record(subtrees.root(Subtree::Media), SC), Some(line(GEN_A, at(10))));
 }
 
 #[test]
@@ -271,7 +415,7 @@ fn test_commit_media_generation_holds_the_rights_record_bytes() {
 fn test_commit_token_naming_another_generation_refused_tokens_untouched() {
     let (_dir, subtrees) = subtrees();
     let writer = subtrees.begin(SC, generation(GEN_A)).expect("begin");
-    let result = writer.commit(&token(GEN_B, None));
+    let result = writer.commit(&token(GEN_B, None), || at(0));
     assert!(matches!(result, Err(StoreError::Internal(_))), "{result:?}");
     for subtree in [Subtree::Sync, Subtree::Media] {
         assert_eq!(token_bytes(subtrees.root(subtree), SC), None, "{subtree:?}");
@@ -283,7 +427,7 @@ fn test_commit_token_readers_refuse_not_written() {
     let (_dir, subtrees) = subtrees();
     let writer = subtrees.begin(SC, generation(GEN_A)).expect("begin");
     let unreadable = token_with(GEN_A, None, "Not A Server Id");
-    let result = writer.commit(&unreadable);
+    let result = writer.commit(&unreadable, || at(0));
     assert!(matches!(result, Err(StoreError::Internal(_))), "{result:?}");
     assert_eq!(token_bytes(subtrees.root(Subtree::Media), SC), None);
 }

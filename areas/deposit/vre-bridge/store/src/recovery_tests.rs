@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use shared_stand_in::TOKEN_FILE;
 
 use crate::test_support::{
-    commit, generation, generations, names, place, subtrees, token, token_bytes, token_with, GEN_A, GEN_B, GEN_C, SC,
+    at, commit, commit_at, generation, generations, line, names, place, record, subtrees, token, token_bytes,
+    token_with, GEN_A, GEN_B, GEN_C, SC,
 };
 use crate::{Subtree, Subtrees};
 
@@ -42,18 +43,45 @@ fn test_recover_diverged_media_token_pointed_back_and_orphans_deleted() {
         }
     }
 
-    let report = subtrees.recover(&allowlist(&[SC]));
+    let report = subtrees.recover(&allowlist(&[SC]), at(10));
 
     assert_eq!(report.repointed, allowlist(&[SC]));
     assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert_eq!(report.deleted_generations, 0, "every generation is within the grace period");
     assert_eq!(token_bytes(media, SC), token_bytes(subtrees.root(Subtree::Sync), SC));
     assert_eq!(token_bytes(media, SC), Some(token(GEN_B, Some(GEN_A)).to_bytes()));
-    for root in both(&subtrees) {
-        let entries: BTreeSet<String> = fs::read_dir(root.join(SC))
+    let entries = |root: &Path| -> BTreeSet<String> {
+        fs::read_dir(root.join(SC))
             .expect("list")
             .map(|entry| entry.expect("entry").file_name().into_string().expect("UTF-8"))
-            .collect();
-        assert_eq!(entries, names(&[GEN_A, GEN_B, TOKEN_FILE]), "{}", root.display());
+            .collect()
+    };
+    for root in both(&subtrees) {
+        let kept = names(&[GEN_A, GEN_B, GEN_C, ORPHAN, TOKEN_FILE, ".replaced"]);
+        assert_eq!(entries(root), kept, "{}", root.display());
+    }
+
+    let report = subtrees.recover(&allowlist(&[SC]), at(71));
+
+    assert_eq!(report.deleted_generations, 6);
+    for root in both(&subtrees) {
+        assert_eq!(entries(root), names(&[GEN_B, TOKEN_FILE]), "{}", root.display());
+    }
+}
+
+#[test]
+fn test_recover_after_the_grace_period_deletes_the_generations_past_it_and_keeps_the_current_one() {
+    let (_dir, subtrees) = subtrees();
+    commit_at(&subtrees, SC, &token(GEN_A, None), at(0));
+    commit_at(&subtrees, SC, &token(GEN_B, Some(GEN_A)), at(10));
+    commit_at(&subtrees, SC, &token(GEN_C, Some(GEN_B)), at(30));
+
+    let report = subtrees.recover(&allowlist(&[SC]), at(71));
+
+    assert_eq!(report.deleted_generations, 2);
+    for root in both(&subtrees) {
+        assert_eq!(generations(root, SC), names(&[GEN_B, GEN_C]), "{}", root.display());
+        assert_eq!(record(root, SC), Some(line(GEN_B, at(30))), "{}", root.display());
     }
 }
 
@@ -65,7 +93,7 @@ fn test_recover_lone_media_token_and_its_generation_left_alone() {
     seed_generation(subtrees.root(Subtree::Sync), SC, GEN_A);
     let before = token_bytes(media, SC);
 
-    let report = subtrees.recover(&allowlist(&[SC]));
+    let report = subtrees.recover(&allowlist(&[SC]), at(0));
 
     assert!(report.repointed.is_empty());
     assert_eq!(token_bytes(media, SC), before);
@@ -85,7 +113,7 @@ fn assert_unreadable_sync_token_keeps_every_generation(break_token: impl FnOnce(
     }
     break_token(&subtrees.root(Subtree::Sync).join(SC).join(TOKEN_FILE));
 
-    let report = subtrees.recover(&allowlist(&[SC]));
+    let report = subtrees.recover(&allowlist(&[SC]), at(200));
 
     assert_eq!(report.skipped, allowlist(&[SC]));
     assert_eq!(report.deleted_generations, 0);
@@ -111,43 +139,63 @@ fn test_recover_token_of_a_later_version_keeps_every_generation() {
 }
 
 #[test]
-fn test_recover_token_naming_a_missing_generation_keeps_its_previous_generation() {
+fn test_recover_token_naming_a_missing_generation_keeps_the_others_for_the_grace_period() {
     let (_dir, subtrees) = subtrees();
-    commit(&subtrees, SC, &token(GEN_A, None));
-    commit(&subtrees, SC, &token(GEN_B, Some(GEN_A)));
+    commit_at(&subtrees, SC, &token(GEN_A, None), at(0));
+    commit_at(&subtrees, SC, &token(GEN_B, Some(GEN_A)), at(30));
     for root in both(&subtrees) {
         fs::remove_dir_all(root.join(SC).join(GEN_B)).expect("remove the current generation");
         seed_generation(root, SC, ORPHAN);
     }
 
-    let report = subtrees.recover(&allowlist(&[SC]));
+    let report = subtrees.recover(&allowlist(&[SC]), at(60));
 
     assert!(report.skipped.is_empty());
     for root in both(&subtrees) {
-        assert_eq!(generations(root, SC), names(&[GEN_A]), "{}", root.display());
+        assert_eq!(generations(root, SC), names(&[GEN_A, ORPHAN]), "{}", root.display());
+    }
+    let _ = subtrees.recover(&allowlist(&[SC]), at(91));
+    for root in both(&subtrees) {
+        assert_eq!(generations(root, SC), names(&[ORPHAN]), "{}", root.display());
     }
 }
 
 #[test]
-fn test_recover_project_without_tokens_deletes_its_generations() {
+fn test_recover_withdrawn_project_re_added_keeps_every_generation_on_that_pass() {
     let (_dir, subtrees) = subtrees();
+    commit_at(&subtrees, SC, &token(GEN_A, None), at(0));
     for root in both(&subtrees) {
-        seed_generation(root, SC, GEN_A);
+        seed_generation(root, SC, ORPHAN);
     }
-    subtrees.recover_project(SC).expect("recover");
+    let removed = subtrees
+        .remove_unlisted(&allowlist(&["0804"]), &BTreeSet::new())
+        .expect("remove");
+    assert_eq!(removed.withdrawn, allowlist(&[SC]));
+
+    subtrees.recover_project(SC, at(200)).expect("recover");
+
+    for root in both(&subtrees) {
+        assert_eq!(generations(root, SC), names(&[GEN_A, ORPHAN]), "{}", root.display());
+        let expected = line(ORPHAN, at(200)) + &line(GEN_A, at(200));
+        assert_eq!(record(root, SC), Some(expected), "{}", root.display());
+    }
+    subtrees.recover_project(SC, at(261)).expect("recover");
     for root in both(&subtrees) {
         assert_eq!(generations(root, SC), BTreeSet::new(), "{}", root.display());
     }
 }
 
 /// `0803` listed with tokens, `0804` unlisted with tokens, `0805` and `0806` unlisted without,
-/// and `lost+found` in both roots.
+/// and `lost+found` in both roots; each project but `0806` has a replacement record.
 fn removal_fixture() -> (tempfile::TempDir, Subtrees) {
     let (dir, subtrees) = subtrees();
-    commit(&subtrees, "0803", &token(GEN_A, None));
-    commit(&subtrees, "0804", &token(GEN_A, None));
+    for shortcode in ["0803", "0804"] {
+        commit_at(&subtrees, shortcode, &token(GEN_A, None), at(0));
+        commit_at(&subtrees, shortcode, &token(GEN_B, Some(GEN_A)), at(10));
+    }
     for root in both(&subtrees) {
         seed_generation(root, "0805", GEN_A);
+        fs::write(root.join("0805").join(".replaced"), line(GEN_A, at(0))).expect("write a record");
         seed_generation(root, "0806", GEN_A);
         fs::create_dir(root.join("lost+found")).expect("create lost+found");
     }
@@ -176,7 +224,8 @@ fn test_remove_unlisted_withdraws_tokens_keeps_data_and_deletes_tokenless_direct
     assert!(report.failed.is_empty(), "{:?}", report.failed);
     for root in both(&subtrees) {
         assert_eq!(token_bytes(root, "0804"), None, "{}", root.display());
-        assert_eq!(generations(root, "0804"), names(&[GEN_A]), "{}", root.display());
+        assert_eq!(generations(root, "0804"), names(&[GEN_A, GEN_B]), "{}", root.display());
+        assert_eq!(record(root, "0804"), Some(line(GEN_A, at(10))), "{}", root.display());
         assert!(!root.join("0805").exists(), "{}", root.display());
         assert!(root.join("0806").is_dir(), "tokenless now, but not at the run's start");
         assert!(root.join("lost+found").is_dir());
@@ -253,11 +302,11 @@ fn test_every_operation_writes_only_below_the_allowlisted_shortcode() {
     writer.copy_tree(Subtree::Media, &inputs).expect("copy");
     writer.write_rights_record().expect("write the rights record");
     confined("writing");
-    writer.commit(&token(GEN_B, Some(GEN_A))).expect("commit");
+    writer.commit(&token(GEN_B, Some(GEN_A)), || at(0)).expect("commit");
     confined("commit");
     drop(subtrees.begin(SC, generation(GEN_C)).expect("begin"));
     confined("a dropped writer");
-    let report = subtrees.recover(&listed);
+    let report = subtrees.recover(&listed, at(0));
     assert!(report.failed.is_empty(), "{:?}", report.failed);
     confined("recovery");
     let tokenless = subtrees.tokenless_projects();

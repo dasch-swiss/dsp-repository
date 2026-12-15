@@ -229,7 +229,12 @@ impl Refresher {
             .blocking("recovering the project", FailureReason::Store, {
                 let subtrees = self.subtrees.clone();
                 let shortcode = entry.shortcode.clone();
-                move || subtrees.recover_project(&shortcode).map(|()| subtrees.read_tokens(&shortcode))
+                let clock = Arc::clone(&self.clock);
+                move || {
+                    subtrees
+                        .recover_project(&shortcode, clock.now())
+                        .map(|()| subtrees.read_tokens(&shortcode))
+                }
             })
             .await?;
 
@@ -296,7 +301,12 @@ impl Refresher {
                 let subtrees = self.subtrees.clone();
                 let shortcode = entry.shortcode.clone();
                 let inputs = self.settings.inputs_dir.join(&entry.shortcode);
-                move || write_generation(&subtrees, &shortcode, t, &snapshot, &inputs, files.as_ref(), token)
+                let clock = Arc::clone(&self.clock);
+                move || {
+                    write_generation(&subtrees, &shortcode, t, &snapshot, &inputs, files.as_ref(), token, || {
+                        clock.now()
+                    })
+                }
             })
             .await?;
         Ok(Done {
@@ -593,7 +603,9 @@ fn read_mapping(inputs: &Path) -> Result<Option<(FileMapping, Vec<String>)>, Str
 
 /// Writes the new generation into both subtrees and makes it current: shipped inputs, the
 /// rights record, the downloaded files and the file manifest into `media`, the snapshot into
-/// `sync`, streamed from its lines.
+/// `sync`, streamed from its lines. `now_after_rename` is the commit's clock, read once the
+/// `sync` token names the new generation.
+#[allow(clippy::too_many_arguments)]
 fn write_generation(
     subtrees: &Subtrees,
     shortcode: &str,
@@ -602,6 +614,7 @@ fn write_generation(
     inputs: &Path,
     files: Option<&Files>,
     token: Token,
+    now_after_rename: impl FnOnce() -> DateTime<Utc>,
 ) -> Result<vre_bridge_store::Sizes, StoreError> {
     let mut attempt = 1;
     let mut writer = loop {
@@ -633,7 +646,7 @@ fn write_generation(
         },
         previous_generation: token.previous,
     };
-    writer.commit(&ready)?;
+    writer.commit(&ready, now_after_rename)?;
     Ok(sizes)
 }
 

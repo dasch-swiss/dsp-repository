@@ -444,12 +444,13 @@ impl Active {
         let work_dir = self.settings.work_dir.clone();
         let subtrees = self.subtrees.clone();
         let shortcodes = self.shortcodes();
+        let clock = Arc::clone(&self.clock);
         let done = spawn_blocking(move || {
             let Some(_lock) = Lock::try_acquire(&path)? else {
                 return Ok(None);
             };
             sweep_and_log(&work_dir);
-            let recovered = subtrees.recover(&shortcodes);
+            let recovered = subtrees.recover(&shortcodes, clock.now());
             let online = online_of(&subtrees, shortcodes);
             Ok::<_, vre_bridge_store::StoreError>(Some((recovered, online)))
         })

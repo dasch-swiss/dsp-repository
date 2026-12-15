@@ -198,8 +198,9 @@ async fn status(
 /// `spawn_blocking`, and samples the free space of `sync` and `media` as the sampler does; it
 /// takes no lock, writes nothing to disk and walks no generation. The rest comes from memory.
 async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>, notice: Option<Notice<'_>>) -> Response {
-    let entries = active.settings.allowlist.entries().to_vec();
-    let shortcodes: Vec<String> = entries.iter().map(|entry| entry.shortcode.clone()).collect();
+    let allowlist = active.allowlist();
+    let entries = allowlist.entries();
+    let shortcodes = allowlist.shortcodes();
     let subtrees = active.subtrees.clone();
     let read = spawn_blocking(move || {
         let tokens: Vec<TokenStatus> = shortcodes.iter().map(|shortcode| subtrees.token_status(shortcode)).collect();
@@ -366,7 +367,7 @@ async fn history(
     });
     let mut projects: BTreeSet<String> = in_history.into_iter().collect();
     if let State::Active(active) = &state.bridge {
-        projects.extend(active.settings.allowlist.entries().iter().map(|e| e.shortcode.clone()));
+        projects.extend(active.allowlist().shortcodes());
     }
     projects.extend(project.map(str::to_owned));
     let projects: Vec<String> = projects.into_iter().collect();

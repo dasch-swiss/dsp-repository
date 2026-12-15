@@ -253,7 +253,7 @@ impl Active {
                 return;
             }
         };
-        let allowlisted = self.shortcodes();
+        let allowlisted = self.allowlist().shortcodes();
         for (project, at) in last_checks.iter().filter(|(p, _)| allowlisted.contains(p)) {
             self.ledger.seed_last_check(project, *at);
         }

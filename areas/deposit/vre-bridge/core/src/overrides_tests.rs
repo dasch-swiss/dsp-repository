@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use crate::{Allowlist, AllowlistEntry, Applied, Delta, Overrides, Refusal, ServerId, ServerSettings};
+use crate::{Allowlist, AllowlistEntry, Applied, Delta, Difference, Overrides, Refusal, ServerId, ServerSettings};
 
 fn server(id: &str) -> ServerId {
     ServerId::parse(id).unwrap()
@@ -147,4 +147,26 @@ fn test_overrides_undone_leave_none() {
         };
         assert_eq!(Overrides::between(&environment, &after), Overrides::default(), "{undo:?}");
     }
+}
+
+#[test]
+fn test_differences_name_each_added_removed_and_moved_project_by_shortcode() {
+    let environment = list("0803=prod,083C=prod,0868=stage");
+    let effective = list("0803=prod,083C=stage,0854=prod");
+
+    let differences = Overrides::between(&environment, &effective).differences(&environment);
+
+    assert_eq!(
+        differences,
+        [
+            Difference::Moved {
+                shortcode: "083C".to_owned(),
+                from: server("prod"),
+                to: server("stage")
+            },
+            Difference::Added { shortcode: "0854".to_owned(), server: server("prod") },
+            Difference::Removed { shortcode: "0868".to_owned() },
+        ]
+    );
+    assert_eq!(Overrides::default().differences(&environment), []);
 }

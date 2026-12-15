@@ -23,8 +23,8 @@ pub use digest::{inputs_digest, shipped_names, DigestError, RESERVED_NAMES};
 pub use outcome::{FailureReason, Outcome, RefusalReason};
 pub use overrides::{Applied, Delta, Overrides, Refusal};
 pub use settings::{
-    Allowlist, AllowlistEntry, EntryRef, RawSettings, ServerId, ServerSettings, Settings, SettingsError,
-    SigningKeyFiles,
+    Allowlist, AllowlistEntry, EntryRef, OverridesSetting, RawSettings, ServerId, ServerSettings, Settings,
+    SettingsError, SigningKeyFiles,
 };
 
 #[cfg(test)]

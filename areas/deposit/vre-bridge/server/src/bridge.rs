@@ -15,8 +15,8 @@ use tokio::time::Instant;
 use tracing::{error, info, warn};
 use vre_bridge_client::{Server, ServiceIdentity, Timeouts, DUMP_DIR_PREFIX};
 use vre_bridge_core::{
-    Allowlist, AllowlistEntry, Applied, Delta, FailureReason, Outcome, Overrides, RawSettings, Refusal, ServerId,
-    ServerSettings, Settings, FILE_MAPPING,
+    Allowlist, AllowlistEntry, Applied, Delta, FailureReason, Outcome, Overrides, OverridesSetting, RawSettings,
+    Refusal, ServerId, ServerSettings, Settings, FILE_MAPPING,
 };
 use vre_bridge_store::history::{EventKey, History, Trigger};
 use vre_bridge_store::{is_swept, Lock, Online, RecoveryReport, Subtrees};
@@ -151,6 +151,12 @@ impl VreBridge {
     #[must_use]
     pub fn from_raw(raw: RawSettings, meter: &Meter, history: Option<PathBuf>) -> Self {
         let history = HistoryState::open(history.as_deref());
+        if raw.overrides_setting() == OverridesSetting::Unrecognised {
+            warn!(
+                variable = OverridesSetting::VAR,
+                "EDITOR_VRE_BRIDGE_OVERRIDES is neither `on` nor empty; the page's overrides are off"
+            );
+        }
         let state = match Settings::parse(raw) {
             Ok(None) => State::Inactive(Inactive::NotConfigured),
             Err(e) => State::Inactive(invalid(e.var(), e.to_string())),

@@ -156,6 +156,8 @@ pub struct VreBridgeConfig {
     pub vre_bridge_max_unpacked_bytes: Option<String>,
     #[serde(default, deserialize_with = "optional_text")]
     pub vre_bridge_max_file_bytes: Option<String>,
+    #[serde(default, deserialize_with = "optional_text")]
+    pub vre_bridge_overrides: Option<String>,
 }
 
 impl Secret {
@@ -831,6 +833,7 @@ impl EditorConfig {
             max_dump_bytes: c.vre_bridge_max_dump_bytes.clone(),
             max_unpacked_bytes: c.vre_bridge_max_unpacked_bytes.clone(),
             max_file_bytes: c.vre_bridge_max_file_bytes.clone(),
+            overrides: c.vre_bridge_overrides.clone(),
         }
     }
 }
@@ -1324,7 +1327,7 @@ mod tests {
     }
 
     /// Every `EDITOR_VRE_BRIDGE_*` variable with a value of its kind, and the field it lands in.
-    const VRE_BRIDGE: [(&str, &str); 22] = [
+    const VRE_BRIDGE: [(&str, &str); 23] = [
         ("SYNC_DIR", "/srv/stand-in/sync"),
         ("MEDIA_DIR", "/srv/stand-in/media"),
         ("LOCK_FILE", "/var/lib/deposit/vre-bridge.lock"),
@@ -1347,11 +1350,12 @@ mod tests {
         ("MAX_DUMP_BYTES", "1073741824"),
         ("MAX_UNPACKED_BYTES", "2147483648"),
         ("MAX_FILE_BYTES", "268435456"),
+        ("OVERRIDES", "on"),
     ];
 
     const SIGNING_KEY_FILES: &str = "prod=/run/secrets/vre_bridge_signing_key_prod.pem";
 
-    fn vre_bridge_fields(raw: &vre_bridge_server::RawSettings) -> [Option<&str>; 22] {
+    fn vre_bridge_fields(raw: &vre_bridge_server::RawSettings) -> [Option<&str>; 23] {
         [
             &raw.sync_dir,
             &raw.media_dir,
@@ -1375,6 +1379,7 @@ mod tests {
             &raw.max_dump_bytes,
             &raw.max_unpacked_bytes,
             &raw.max_file_bytes,
+            &raw.overrides,
         ]
         .map(Option::as_deref)
     }
@@ -1420,10 +1425,29 @@ mod tests {
     fn test_vre_bridge_unset_by_default_and_the_bridge_inactive() {
         figment::Jail::expect_with(|_| {
             let raw = EditorConfig::load().expect("config should load").vre_bridge_settings();
-            assert_eq!(vre_bridge_fields(&raw), [None; 22]);
+            assert_eq!(vre_bridge_fields(&raw), [None; 23]);
             assert!(raw.signing_key_files.is_none());
             let bridge = vre_bridge_server::VreBridge::from_raw(raw, &opentelemetry::global::meter("test"), None);
             assert_eq!(bridge.inactive_reason(), Some(&vre_bridge_server::Inactive::NotConfigured));
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn test_vre_bridge_overrides_an_empty_value_as_production_renders_it_is_off_and_on_is_on() {
+        figment::Jail::expect_with(|jail| {
+            let overrides_on = || {
+                EditorConfig::load()
+                    .expect("config should load")
+                    .vre_bridge_settings()
+                    .overrides_setting()
+                    .is_on()
+            };
+            assert!(!overrides_on(), "unset");
+            jail.set_env("EDITOR_VRE_BRIDGE_OVERRIDES", "");
+            assert!(!overrides_on(), "empty");
+            jail.set_env("EDITOR_VRE_BRIDGE_OVERRIDES", "on");
+            assert!(overrides_on(), "on");
             Ok(())
         });
     }

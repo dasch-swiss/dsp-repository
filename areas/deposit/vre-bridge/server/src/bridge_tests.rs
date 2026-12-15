@@ -42,6 +42,28 @@ fn test_shown_names_the_variable_and_never_the_reason() {
 }
 
 #[test]
+fn test_from_raw_warns_once_naming_the_variable_for_an_unrecognised_overrides_value_only() {
+    logs();
+    let warnings = || {
+        let text = String::from_utf8(logs().lock().unwrap().clone()).unwrap();
+        text.lines()
+            .filter(|line| line.contains("WARN") && line.contains("EDITOR_VRE_BRIDGE_OVERRIDES"))
+            .count()
+    };
+    for value in [None, Some(""), Some("on"), Some("ON")] {
+        let before = warnings();
+        from_raw(RawSettings {
+            overrides: value.map(str::to_owned),
+            ..RawSettings::default()
+        });
+        assert_eq!(warnings(), before, "{value:?}");
+    }
+    let before = warnings();
+    from_raw(RawSettings { overrides: Some("yes".to_owned()), ..RawSettings::default() });
+    assert_eq!(warnings(), before + 1);
+}
+
+#[test]
 fn test_from_raw_with_valid_settings_is_active() {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let dirs = Dirs::new();

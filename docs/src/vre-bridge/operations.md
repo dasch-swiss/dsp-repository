@@ -269,8 +269,9 @@ and points `SYNC_DATA_DIR` and `MEDIA_DATA_DIR` at it; unset, they point at `/ap
 
 From then on CPE serves each new generation without a restart: `sync` polls the Ready tokens every
 `SYNC_POLL_SECS` (30 seconds by default) and CPE re-activates on a changed token. A nightly run whose projects
-are all `unchanged` replaces no token, so `access-server` logs nothing for it. DaTEI reads new data only at start
-([DaTEI operations](../datei/operations.md#updating-a-project)).
+are all `unchanged` replaces no token, so `access-server` logs nothing for it. DaTEI serves each new generation
+without a restart too: `media` polls the same tokens every `MEDIA_POLL_SECS` and DaTEI rebuilds the project
+whose token changed ([DaTEI operations](../datei/operations.md#updating-a-project)).
 
 **Switching off**, in this order:
 

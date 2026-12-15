@@ -12,8 +12,9 @@ runs outside CI:
 bazel run //areas/access/datei/server:tei_compare -- <mode> --shortcode <SHORTCODE> [--query <q>]…
 ```
 
-A read model directory is what `DATEI_READ_MODEL_DIR` holds: one
-`{SHORTCODE}.sqlite` per project ([`operations.md`](operations.md)).
+A read model directory holds one `{SHORTCODE}.sqlite` per project: a model
+copied from `DATEI_READ_MODEL_DIR`, where it is `{SHORTCODE}.<n>.sqlite`
+([`operations.md`](operations.md)).
 
 ## The route set
 

@@ -210,7 +210,8 @@ fn toc_targets(c: &rusqlite::Connection, root: &ProjectRoot, toc: i64) -> Result
 }
 
 /// Serves the read-model directories `baseline` and `candidate` (each holding
-/// `{SHORTCODE}.sqlite`, as `DATEI_READ_MODEL_DIR` does) and compares what they answer for
+/// `{SHORTCODE}.sqlite`, a model copied from `DATEI_READ_MODEL_DIR`'s `{SHORTCODE}.<n>.sqlite`) and
+/// compares what they answer for
 /// `shortcode` over the union of their route sets, one route at a time.
 /// Status, content type and body are compared as served.
 pub async fn compare(

@@ -108,19 +108,28 @@ decision, phrased so a violation is describable in code:
 - **DaTEI activates in the background, after the bind.** `access-server` binds and reports healthy at once,
   then starts DaTEI's activation once CPE's first activation has ended, at once when CPE is not mounted, and
   also when CPE's activation panicked, so the two do not build at the same time and a CPE failure does not keep
-  DaTEI down. `datei-server` names no CPE type. DaTEI then asks its port for projects and
-  builds each read model from empty, one project at a time, into a writable directory, `DATEI_READ_MODEL_DIR`,
-  as `<shortcode>.sqlite`. A model is built under another name and renamed into place only when finished, so a
-  half-built model is never served.
+  DaTEI down. `datei-server` names no CPE type. DaTEI then subscribes to its port's announcements, asks it for
+  projects and builds each read model from empty, one project at a time, into a writable directory,
+  `DATEI_READ_MODEL_DIR`, as `<shortcode>.<n>.sqlite`, `n` counting the process's builds. A model is built
+  under another name and renamed into place only when finished, so a half-built model is never served, and
+  each build has a file of its own, so a model's file never changes under its readers.
 - **A project answers 503 until its model is ready, and fails alone**, as for CPE (ADR-0007). Every DaTEI route
   answers 503 with `Retry-After` until DaTEI knows its projects; then each project answers 503 until its model
   is ready, and a project whose Rebuild fails answers 503 while every other project keeps serving.
 - **A marker ends a crash loop.** A build writes `<shortcode>.rebuilding` and removes it when it ends; a marker
   survives only when the process dies during the build. A project whose marker shows two interrupted builds in a
   row is marked failed and not built, with a log line saying how to clear it.
-- **Models are rebuilt at every start.** After a restart a project is away until its model is rebuilt (minutes
-  for a large edition). Keeping a model across restarts and serving it during a rebuild is DEV-7938, before
-  production.
+- **Models are rebuilt at every start.** Start-up deletes every model and builds each from empty, so after a
+  restart a project is away until its model is rebuilt (minutes for a large edition).
+- **An announced project is rebuilt in place.** After start-up DaTEI follows its port's announcements
+  (ADR-0012) until shutdown, on the same thread, so builds never overlap. An announced project's served model
+  is dropped before its build, so the project answers 503 until the new model is loaded, and the old model's
+  file is deleted when its last reader drops it: disk never holds two models of one project. A project the port
+  answers `UnknownProject` for, or whose generation holds no `datei.toml`, is withdrawn and answers 404. Any
+  other port error keeps what was served; a failed build, and a round of the follow that panicked, leave the
+  project failed (503). A failed attempt, and each announced project of a panicked round, is tried once more
+  after ten poll intervals. The
+  binary is never restarted to refresh data.
 
 **The mount**
 
@@ -134,7 +143,8 @@ decision, phrased so a violation is describable in code:
 - **DaTEI's responses get the Access Area's baseline headers from `access-server`**, which keep a response's own
   header. The logo and the static files send the asset policy CPE sends on its SVG assets.
 - **An Unknown project answers 404 with `Cache-Control: no-store`.** For DaTEI it is a shortcode `projects()`
-  did not list when DaTEI asked for its projects (`areas/access/CONTEXT.md`, *Unknown project*). It carries no
+  did not list at start-up and no announcement has added since, or one an announcement withdrew
+  (`areas/access/CONTEXT.md`, *Unknown project*). It carries no
   `X-Robots-Tag`, even when the shortcode is hidden.
 - **Telemetry stays under `access-server`'s identity**, with spans named after the matched route.
 - **DaTEI keeps its own CSS**, as CPE keeps its own component library; it does not adopt Mosaic.
@@ -155,12 +165,9 @@ Each of these is accepted for the two projects above. Where its end is known, it
 - **Only the current configuration format.** DaTEI reads `datei.toml` in the format the Configurator writes,
   not version N and N-1 as ADR-0012 asks. Ends with a second DaTEI project, or a configuration DaSCH does
   not maintain.
-- **Data refreshed by restart.** New or changed files reach DaTEI at the next restart, not through a change its
-  port announces (ADR-0012). `media` announces on DaTEI's port; DaTEI does not subscribe yet. Ends with
-  DEV-8578.
 - **A pinned generation in place of provenance.** ADR-0012 asks both ports to serve a project's provenance with
   its data, so a reader can tell that a refresh happened during its rebuild. DaTEI's port serves none; instead
-  `project(shortcode)` pins one generation, so a Rebuild reads one refresh whole. Ends with DEV-7938.
+  `project(shortcode)` pins one generation, so a Rebuild reads one refresh whole. No end is scheduled.
 - **Fragments as `text/html` responses**, with `datastar-selector` and `datastar-mode` headers, not server-sent
   events as ADR-0004 describes, for DaTEI's two fragment endpoints, the search popover
   (`{base}/{shortcode}/search/popover`) and the unit list (`{base}/{shortcode}/{view}/units`). No end is
@@ -216,7 +223,8 @@ Not yet in code: the incubator's configurator builds against its own `datei-engi
 DaTEI's crates here (DEV-7937).
 Not yet in code: the image sets no `DATEI_BASE` or `DATEI_READ_MODEL_DIR`, and no deployment gives DaTEI a
 read-model directory (DEV-7935).
-Not yet in code: no model is kept across a restart, and none is served during its rebuild (DEV-7938).
+Not yet in code: an announced project's old model is not served while its new one builds, nor kept when that
+build fails (DEV-7938).
 
 Enforced by: Bazel `visibility` per ADR-0001 for the capability and port seams and the edges above: only
 `access-server` sees `datei-server`, and `media-store` and `dpe-store` reach DaTEI through `datei-ports` alone

@@ -1,4 +1,5 @@
-//! The answer for what DaTEI knows and cannot serve yet: status 503, a copy of `cpe-server`'s.
+//! The answer for what DaTEI knows and cannot serve yet: status 503, shaped as `cpe-server`'s. Its
+//! text names an update too, as a project also answers it while an announced rebuild runs.
 //!
 //! Before discovery every path, and afterwards a pending or failed project's prefix, answer 503
 //! with `Retry-After` and `Cache-Control: no-store`, so that no client and no cache takes the
@@ -22,7 +23,7 @@ const PAGE: &str = concat!(
     "h1{margin:0 0 1rem;font-size:1.5rem;line-height:1.25}",
     "p{margin:0}",
     "</style></head><body><main><h1>Temporarily unavailable</h1>",
-    "<p>This part of the site is starting or could not be loaded. Please try again shortly.</p>",
+    "<p>This part of the site is being updated or could not be loaded. Please try again shortly.</p>",
     "</main></body></html>",
 );
 

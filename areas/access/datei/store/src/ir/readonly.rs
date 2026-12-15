@@ -56,7 +56,7 @@
 //! admin operator regenerates the CSS.
 
 use std::future::Future;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use deadpool_sqlite::{Config, Hook, Pool, PoolError, QueueMode, Runtime, Timeouts};
 use rusqlite::Connection;
@@ -123,9 +123,49 @@ pub trait ReadDb: Send + Sync + 'static {
 /// immutable snapshot has no writer.
 pub struct ReadModel {
     pool: Pool,
+    /// The file the pool opens.
+    path: PathBuf,
     immutable: bool,
     /// Test seam: the next read panics inside the pool's `interact`.
     panic_next: std::sync::atomic::AtomicBool,
+    /// Declared after `pool`: fields drop in declaration order, so the pool is released before
+    /// its file is deleted.
+    file_guard: Option<FileGuard>,
+}
+
+/// Deletes a model's file when dropped, on a thread of its own: unlinking a file of several GB
+/// must not hold the dropping thread, which may be a Tokio worker. A connection or mapping still
+/// open keeps reading the unlinked file until it closes.
+struct FileGuard {
+    path: PathBuf,
+    project_id: String,
+}
+
+impl Drop for FileGuard {
+    fn drop(&mut self) {
+        let (path, project_id) = (std::mem::take(&mut self.path), std::mem::take(&mut self.project_id));
+        let (on_thread, id_on_thread) = (path.clone(), project_id.clone());
+        let spawned = std::thread::Builder::new()
+            .name("datei-model-delete".into())
+            .spawn(move || delete_model_file(&on_thread, &id_on_thread));
+        if spawned.is_err() {
+            delete_model_file(&path, &project_id);
+        }
+    }
+}
+
+/// Deletes `path`; one already gone is done, any other failure is logged.
+fn delete_model_file(path: &Path, project_id: &str) {
+    match std::fs::remove_file(path) {
+        Ok(()) => tracing::info!(project_id, file = %path.display(), "a read model's file is deleted"),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => tracing::warn!(
+            project_id,
+            file = %path.display(),
+            error = %e,
+            "a read model's file could not be deleted"
+        ),
+    }
 }
 
 /// The journal kind of the database file a [`ReadModel`] opens, as its
@@ -237,8 +277,10 @@ impl ReadModel {
             .map_err(|e| IrError::Pool(format!("pool build: {e}")))?;
         let db = Self {
             pool,
+            path: abs.clone(),
             immutable,
             panic_next: std::sync::atomic::AtomicBool::new(false),
+            file_guard: None,
         };
         let found = db
             .with_conn(|c| c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)))
@@ -267,6 +309,13 @@ impl ReadModel {
             }
             Err(e) => Err(pool_error(e)),
         }
+    }
+
+    /// Deletes the file this handle opened once the handle is dropped, after its pool, on a thread
+    /// of its own. The deletion is logged with `project_id`. For a model no other handle will open
+    /// again.
+    pub fn delete_file_when_dropped(&mut self, project_id: &str) {
+        self.file_guard = Some(FileGuard { path: self.path.clone(), project_id: project_id.to_owned() });
     }
 
     /// Whether the file was opened `immutable=1`.
@@ -405,6 +454,35 @@ mod tests {
         let model = finished_model(&dir).await;
         let result = model.with_read_conn(|c| Ok(c.execute("CREATE TEMP TABLE t (x)", [])?)).await;
         assert!(matches!(result, Err(IrError::Sqlite(_))), "{result:?}");
+    }
+
+    /// Catches a model's file deleted under a reader that still holds a clone, and an old model
+    /// left on disk once its last holder is gone.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_a_guarded_model_reads_through_a_clone_and_its_file_goes_with_the_last_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("model.sqlite");
+        let mut model = finished_model(&dir).await;
+        model.delete_file_when_dropped("0001");
+        let model = std::sync::Arc::new(model);
+        let clone = model.clone();
+
+        drop(model);
+        let one: i64 = clone
+            .with_read_conn(|c| Ok(c.query_row("SELECT 1", [], |r| r.get(0))?))
+            .await
+            .unwrap();
+        assert_eq!(one, 1);
+        assert!(path.exists(), "the file stays while a clone holds the model");
+
+        drop(clone);
+        for _ in 0..500 {
+            if !path.exists() {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("the file is not deleted after the last clone dropped");
     }
 
     #[tokio::test]

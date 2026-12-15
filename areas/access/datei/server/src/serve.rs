@@ -95,6 +95,17 @@ pub enum ProjectState {
     Failed,
 }
 
+/// Where a project stands with DaTEI, for the follow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Standing {
+    /// Discovery has not run.
+    NotDiscovered,
+    Unknown,
+    /// Pending or failed.
+    Unserved,
+    Ready,
+}
+
 /// What the gate does with a request, from the first segment of its path.
 pub(crate) enum Admission {
     /// Discovery has not run: 503 for every route.
@@ -262,16 +273,56 @@ impl ServeState {
     /// Records discovery: every project of `listed` is pending, every other shortcode Unknown.
     pub(crate) fn discovered(&self, listed: &[Shortcode]) {
         let pending = listed.iter().map(|sc| (sc.clone(), ProjectState::Pending)).collect();
-        *self.write() = Discovery::Ran(pending);
+        // Dropped after the lock is released, as [`Self::set`]'s caller drops what it replaced.
+        let replaced = std::mem::replace(&mut *self.write(), Discovery::Ran(pending));
+        drop(replaced);
     }
 
-    /// Sets the state of the listed project `shortcode`; a project discovery did not list stays
-    /// Unknown.
-    pub(crate) fn set(&self, shortcode: &Shortcode, state: ProjectState) {
-        if let Discovery::Ran(projects) = &mut *self.write() {
-            if let Some(slot) = projects.get_mut(shortcode) {
-                *slot = state;
-            }
+    /// Sets the state of the known project `shortcode`; an Unknown project stays Unknown. Returns
+    /// the state replaced, or `state` itself when the project is Unknown, for the caller to drop
+    /// after the lock is released: the last drop of a model must not hold every request waiting.
+    pub(crate) fn set(&self, shortcode: &Shortcode, state: ProjectState) -> ProjectState {
+        match &mut *self.write() {
+            Discovery::Ran(projects) => match projects.get_mut(shortcode) {
+                Some(slot) => std::mem::replace(slot, state),
+                None => state,
+            },
+            Discovery::NotRun => state,
+        }
+    }
+
+    /// Makes the Unknown project `shortcode` known and pending; returns whether it was Unknown.
+    /// Nothing changes before discovery.
+    pub(crate) fn add_pending(&self, shortcode: &Shortcode) -> bool {
+        let mut discovery = self.write();
+        let Discovery::Ran(projects) = &mut *discovery else {
+            return false;
+        };
+        if projects.contains_key(shortcode) {
+            return false;
+        }
+        projects.insert(shortcode.clone(), ProjectState::Pending);
+        true
+    }
+
+    /// Makes `shortcode` Unknown, so it answers 404. Returns the state it had, for the caller to
+    /// drop after the lock is released, as [`Self::set`].
+    pub(crate) fn withdraw(&self, shortcode: &Shortcode) -> Option<ProjectState> {
+        match &mut *self.write() {
+            Discovery::Ran(projects) => projects.remove(shortcode),
+            Discovery::NotRun => None,
+        }
+    }
+
+    /// Where `shortcode` stands.
+    pub(crate) fn standing(&self, shortcode: &Shortcode) -> Standing {
+        match &*self.read() {
+            Discovery::NotRun => Standing::NotDiscovered,
+            Discovery::Ran(projects) => match projects.get(shortcode) {
+                None => Standing::Unknown,
+                Some(ProjectState::Ready(_)) => Standing::Ready,
+                Some(ProjectState::Pending | ProjectState::Failed) => Standing::Unserved,
+            },
         }
     }
 

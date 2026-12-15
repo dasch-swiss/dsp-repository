@@ -11,7 +11,7 @@ use datei_ports::{DateiFiles, FileSource, LogicalPath, Shortcode};
 use datei_ports_fake::{FakeDateiFiles, FakeProject};
 use shared_stand_in::{Generation, Provenance, ReadyToken};
 
-/// The one generation [`write_project`] writes.
+/// A generation's name for [`write_project`].
 pub const GENERATION: &str = "20261201T000000Z-0d5e1a7b";
 
 /// The reproduction fixture with `configuration` as its `datei.toml`, and its files' logical
@@ -30,35 +30,39 @@ pub fn source_of(project: FakeProject) -> Box<dyn FileSource> {
     files.project(&shortcode).expect("the project put")
 }
 
-/// Writes `source`'s layout, configuration and the files at `paths` as `shortcode`'s current
-/// generation below `root`, each file under the stored name `f<n>.bin`, and the Ready token last.
+/// Writes `source`'s layout, configuration and the files at `paths` as `shortcode`'s generation
+/// `generation` below `root`, each file under the stored name `f<n>.bin`, and last the Ready token
+/// naming it, by a rename as the bridge writes it, so a poll never reads half a token.
 ///
 /// # Panics
 ///
-/// When a file cannot be read from `source` or written below `root`.
-pub fn write_project(root: &Path, shortcode: &str, source: &dyn FileSource, paths: &[LogicalPath]) {
-    let generation = root.join(shortcode).join(GENERATION);
-    fs::create_dir_all(&generation).expect("create the generation");
-    fs::write(generation.join("file-layout.xml"), source.layout().expect("the layout")).expect("write the layout");
+/// When `generation` is not a generation's name, or a file cannot be read from `source` or written
+/// below `root`.
+pub fn write_project(root: &Path, shortcode: &str, generation: &str, source: &dyn FileSource, paths: &[LogicalPath]) {
+    let name = Generation::parse(generation).expect("a generation name");
+    let generation_dir = root.join(shortcode).join(generation);
+    fs::create_dir_all(&generation_dir).expect("create the generation");
+    fs::write(generation_dir.join("file-layout.xml"), source.layout().expect("the layout")).expect("write the layout");
     fs::write(
-        generation.join("datei.toml"),
+        generation_dir.join("datei.toml"),
         source.configuration().expect("the configuration"),
     )
     .expect("write the configuration");
     let mut files = Vec::new();
     for (index, path) in paths.iter().enumerate() {
         let stored = format!("f{index:04}.bin");
-        fs::write(generation.join(&stored), source.file(path).expect("a file of the project")).expect("write a file");
+        fs::write(generation_dir.join(&stored), source.file(path).expect("a file of the project"))
+            .expect("write a file");
         files.push(format!(
             r#"{{"key":{},"iri":"http://rdfh.ch/{shortcode}/f{index}","stored":"{stored}"}}"#,
             json_string(path.as_str())
         ));
     }
     let manifest = format!(r#"{{"format":"file-manifest","version":1,"files":[{}]}}"#, files.join(","));
-    fs::write(generation.join("file-manifest.json"), manifest).expect("write the manifest");
+    fs::write(generation_dir.join("file-manifest.json"), manifest).expect("write the manifest");
     let token = ReadyToken {
         provenance: Provenance {
-            generation: Generation::parse(GENERATION).expect("a generation name"),
+            generation: name,
             as_of: "2026-12-01T00:00:00Z".to_string(),
             server: "fixture".to_string(),
             interim_format_version: 1,
@@ -67,7 +71,9 @@ pub fn write_project(root: &Path, shortcode: &str, source: &dyn FileSource, path
         },
         previous_generation: None,
     };
-    fs::write(root.join(shortcode).join(".ready"), token.to_bytes()).expect("write the Ready token");
+    let written = root.join(shortcode).join(".ready.tmp");
+    fs::write(&written, token.to_bytes()).expect("write the Ready token");
+    fs::rename(&written, root.join(shortcode).join(".ready")).expect("rename the Ready token into place");
 }
 
 /// `s` as a JSON string.

@@ -125,8 +125,7 @@ _Avoid_: public user, guest (a request's viewer; a bytes port has no request).
   bridge triggers by replacing the `sync` token after the `media` one. `LiveDepositedFiles` serves a project's
   provenance from its Ready token, equal to the `sync` token's when both subtrees hold the same generation. On
   DaTEI's port `media` announces (`LiveDateiFiles`) through its own Ready-token poll until the bucket exists,
-  and a reader rebuilds the one project named and grows no endpoint of its own (ADR-0012). Not yet in code:
-  DaTEI subscribes to nothing, so the poll does not start (DEV-8578).
+  and a reader rebuilds the one project named and grows no endpoint of its own (ADR-0012).
 - **Read the Access bucket.** The adapter that replaces `LiveDepositedFiles` there resolves a name without
   following a symbolic link (`openat2`, `cap-std`) rather than checking first.
 

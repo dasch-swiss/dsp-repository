@@ -118,8 +118,8 @@ exists. The decision, phrased so a violation is describable in code:
   `sync`'s `SYNC_DATA_DIR`; both name a subtree of the directory the VRE bridge writes.
 - ADR-0013 records the authorisation decision behind the presentation clause: the archive owns the policy
   data, one shared function decides, and each capability enforces in its own query layer.
-- DaTEI deviates from the clauses on rights, configuration versions, change subscription and provenance;
-  ADR-0009 lists each deviation with its end.
+- DaTEI deviates from the clauses on rights, configuration versions and provenance; ADR-0009 lists each
+  deviation with its end.
 
 Not yet in code: CPE's KDL configuration carries no format identifier or schema version, and no capability
 reads version N and N-1 (not scheduled).
@@ -129,7 +129,7 @@ Not yet in code: CPE re-activates every project instead of rebuilding the one `s
 Not yet in code: a project that fails to load, or whose provenance moved, keeps CPE's previous activation of
 every project, not only its own (DEV-7989).
 Not yet in code: CPE's bytes port against `media` carries no change subscription; `media` polls its Ready
-tokens and announces on DaTEI's port alone, and DaTEI does not subscribe to it yet (DEV-8578).
+tokens and announces on DaTEI's port alone.
 Not yet in code: CPE's rebuild test runs against `FakeArchiveProjection` only, with curated values passed in by
 hand; no rebuild test runs against a fake of the bytes port (not scheduled).
 Not yet in code: CPE reads Incunabula's `assets/` from `areas/access/cpe/projects/incunabula/` at activation

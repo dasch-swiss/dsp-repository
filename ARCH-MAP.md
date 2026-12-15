@@ -781,11 +781,13 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   no handler, no axum.
   `vre-bridge-server` (`server/`): the `VreBridge` facade `deposit-server` builds from its configuration
   and starts (inactive, with a named reason, when unconfigured or misconfigured); the bridge's routes
-  (`GET /vre-bridge`) behind `VreBridge::router`, their `Staff` extractor over `vre-bridge-ports` (no session:
+  (`GET /vre-bridge`, `GET /vre-bridge/history`, `POST /vre-bridge/projects/{shortcode}/refresh`) behind
+  `VreBridge::router`, their `Staff` extractor over `vre-bridge-ports` (no session:
   the sign-in redirect; outside `staff`: the 403 in the bridge's header, logged by account id and groups); start-time sweep and
   recovery under the lock; the expiry pass, a recovery every minute under the lock when it is free
   (`expiry.rs`); the schedule of the nightly run in its time zone; the nightly run (record, sweep,
-  recovery, removal, then each project, a busy one retried); the operator's refresh with its exit status; and
+  recovery, removal, then each project, a busy one retried); the operator's refresh with its exit status; a member's
+  refresh from the page (`page_refresh.rs`), in a background task under the same lock; and
   one refresh of a project (`Refresher`), from recovery and the change check through the export, the lift,
   a DaTEI project's mapped files (their file values read from `data.nq` for the resources the snapshot
   holds, the texts downloaded anonymously) and both subtrees' new generation to the outcome's report, over the `Vre`, `Report` and `Clock` traits; the
@@ -835,9 +837,10 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `METER_SCOPE`; the instruments
   `vre_bridge.refresh.outcomes`, `vre_bridge.active`, the project gauges `vre_bridge.project.*` and the
   location gauges `vre_bridge.location.free` and `.size` on the meter `from_raw` is given; `Refresher::{new, refresh}` (`refresh(&Lock, &AllowlistEntry,
-  operator, Trigger) -> Result<Outcome, Busy>`), the `Vre` trait (implemented for `BTreeMap<ServerId, Server>`), `Report` with
+  operator, Trigger, Option<EventKey>) -> Result<Outcome, Busy>`), the `Vre` trait (implemented for `BTreeMap<ServerId, Server>`), `Report` with
   `LogReport`, `Clock` with `SystemClock`, `sweep_dump_dirs`, `SNAPSHOT_FILE`; `VreBridge::{router, route_paths,
-  inactive}` with `BridgeWeb`, and the routes `GET /vre-bridge` and `GET /vre-bridge/history` (`has_editor_access`
+  inactive}` with `BridgeWeb`, and the routes `GET /vre-bridge`, `GET /vre-bridge/history` and
+  `POST /vre-bridge/projects/{shortcode}/refresh` (`has_editor_access`, `may_refresh`
   in `vre-bridge-ports`, `status::page`, `history::page`, `forbidden`, `not_found` and `NAV` in `vre-bridge-web`).
   No binary.
 - **Local-context kit:** `areas/deposit/vre-bridge/CLAUDE.md`, `areas/deposit/vre-bridge/CONTEXT.md`,

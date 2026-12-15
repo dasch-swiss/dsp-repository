@@ -26,7 +26,8 @@ decision, phrased so a violation is describable in code:
   DSP-API's unauthenticated changed-resources endpoint) and refreshes the projects that changed, that have no
   Ready token in one subtree or both, or whose token names another server, or another interim format version,
   transformation version or shipped-input digest than the running bridge's. An operator refreshes one project
-  on demand with a `deposit-server` subcommand. The nightly run and an operator's refresh take one lock file,
+  on demand with a `deposit-server` subcommand, and a DaSCH member from the bridge's page. The nightly run, an
+  operator's refresh and a member's refresh from the page take one lock file,
   a setting of its own on local disk, so a project has one refresh at a time and a night one run. A project
   that leaves a non-empty allowlist loses its Ready tokens first and its data after.
 - **A refresh takes a dump with DSP-API's service identity**, never a user account, skipping assets, deletes

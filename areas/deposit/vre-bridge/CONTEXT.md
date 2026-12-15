@@ -38,6 +38,13 @@ A **Forced refresh** of one allowlisted project that an operator starts in the b
 `deposit-server vre-bridge-refresh <SHORTCODE>`; it takes the **Lock file**'s lock without waiting and gives up on a **Busy** slot at once. Its exit statuses are
 listed under **Outcome**.
 
+**Page refresh**:
+A **Forced refresh** of one allowlisted project that a member in `staff` starts with its Refresh button on the
+bridge's page. Like the **Operator's refresh** it takes the **Lock file**'s lock without waiting and gives up on a
+**Busy** slot at once; it runs in `deposit-server`'s own process, so its log and metrics are the container's. It is
+refused when the free space of a subtree is below the project's size there at its last write.
+_Avoid_: manual refresh.
+
 **Inactive bridge**:
 A bridge that does nothing because no output location is set, because its configuration is invalid, or because
 building it did not finish; the reason names the variable. It never stops `deposit-server`, and its page still
@@ -110,8 +117,8 @@ holds its provenance and marks the project known; replaced by one file rename.
 
 **Lock file**:
 The file on local disk, named by a setting of its own, whose lock every **Refresh** runs
-under: the **Nightly run** waits for it; the **Operator's refresh**, and the bridge's start for its sweep and
-recovery, take it without waiting. So at most one refresh runs at a time across processes. It is never in a subtree; the subtrees themselves are never locked.
+under: the **Nightly run** waits for it; the **Operator's refresh**, the **Page refresh**, and the bridge's start for
+its sweep and recovery, and the expiry pass every minute, take it without waiting. So at most one refresh runs at a time across processes. It is never in a subtree; the subtrees themselves are never locked.
 _Avoid_: lock on the subtrees (there is none: they may be NFS).
 
 **Nightly-run record**:
@@ -206,7 +213,7 @@ _Avoid_: dump (the zip the export produces).
 Another caller's **Export** holds a server's slot, so a **Refresh** cannot start one (`vre-bridge-server`'s
 `Busy`). Not an **Outcome** in itself: the caller tries again or gives up, and only giving up is reported, as
 a **Failure** with the reason busy (`FailureReason::Busy`): by the **Nightly run** after its retries, by the
-**Operator's refresh** at once.
+**Operator's refresh** and the **Page refresh** at once.
 
 **Private work directory**:
 The directory `vre-bridge-dump-<random>`, mode `0700`, into which a **Dump** is downloaded and unpacked; deleted

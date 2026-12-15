@@ -23,7 +23,8 @@ Beside the state and the next run, a storage bar shows how full the file system 
 ("3.80 GiB of 10.0 GiB used"): their one file system when both report the same device and size, else the one with
 the smaller free fraction. Free is what an unprivileged process may still write (`statvfs`'s `f_bavail`), so blocks
 reserved for root count as used. Under 20 % free the bar turns to the warning colour and the text says so with the
-free share ("9.10 GiB of 10.0 GiB used, low: 9 % free"); low space refuses nothing, the bridge only reports it.
+free share ("9.10 GiB of 10.0 GiB used, low: 9 % free"); low space alone refuses nothing, but a page refresh is
+refused when the free space is below the project's last size (see [The page refresh](#the-page-refresh)).
 The bar is hidden from screen readers, which read the text. When either location cannot be read or does not
 answer within 5 s, "Storage unreadable" stands in its place.
 The work directory is not on the page; its free space is in the gauges.
@@ -34,11 +35,20 @@ An active bridge's page lists each allowlisted project, in allowlist order:
 |---|---|---|
 | Project | The shortcode | The allowlist |
 | Server | The allowlist entry's server id | The allowlist |
-| State | **Online** (both tokens valid, naming one generation), **Offline**, **Unreadable** (a token that cannot be read, is invalid or names a missing generation), or **Refreshing** while the nightly run refreshes it; beneath it one line when the last refresh failed or was refused ("Last refresh failed: unreachable") | The tokens, read when the page renders; the last refresh's outcome, after a restart from the history |
+| State | **Online** (both tokens valid, naming one generation), **Offline**, **Unreadable** (a token that cannot be read, is invalid or names a missing generation), or **Refreshing** while the nightly run or a page refresh refreshes it; beneath it one line when the last refresh failed or was refused ("Last refresh failed: unreachable") | The tokens, read when the page renders; the last refresh's outcome, after a restart from the history |
 | Last updated | When what is online was written, relative ("4 hours ago"), the UTC time on hover; "Never" when nothing is online | The `sync` token's write time, read at start and before each nightly run, or the last refresh |
 | Size | What is online in `sync` and `media` together; "None" when offline, "Not measured" when not yet measured since the start | The sizes the gauges read |
 
-While a nightly run holds the lock, a line above the table says so, with the project it refreshes. Below the
+Each row has a **Refresh** button while nothing runs: a forced refresh of that project from the page, which
+answers at once and runs in the background. While a nightly run or a page refresh holds the lock, a line above the
+table says what runs ("Nightly run since 06:00 UTC, now at 0803." or "Refreshing 0803 since 10:42 UTC (Lea
+Meier).") and that Refresh is available again when it ends, and no row has the button. A refresh that cannot
+start returns to the page with one line above the table: "Refresh of 0868 not started: a nightly run or another
+refresh is running." (the lock is held, also by an operator's refresh in another process, which the page does not
+see), "… not started: it is not on the allowlist.", "… not started: there is not enough free space for a new
+copy of the project. Replaced copies are deleted about an hour after a refresh; try again later." or, when the
+lock cannot be taken at all, "Refresh of 0868 could not start. Try again in a minute; if it fails again, the
+operator finds the cause in the log.". Below the
 table, one line per shortcode directory in `sync` or `media` that the allowlist no longer names: the nightly run
 withdraws its tokens, then deletes its data. With an empty allowlist nothing is withdrawn, and no line is shown.
 
@@ -210,6 +220,24 @@ of `iri` and `input`, fails it with reason `inputs`.
 
 **One writer per location.** The lock is a local file lock and does not reach across hosts: two deployments, stage
 and prod, must never share a location, a lock file or a work directory.
+
+## The page refresh
+
+The **Refresh** button on the page starts the same forced refresh as the operator's, in `deposit-server`'s own
+process: it takes the lock without waiting and a busy dump slot fails it at once. Unlike the operator's refresh it
+logs to the container's log and counts in `vre_bridge.refresh.outcomes` with `trigger=page`, and its history row
+names the member. The request itself logs one line, `a refresh was asked for from the page`, with `project`,
+`vre_bridge.trigger=page`, `auth.subject` (the account id, never an address) and `vre_bridge.result` (`started`,
+`lock_held`, `not_allowlisted`, `no_space`, `failed` when the lock cannot be taken, `inactive`). There is no minimum
+interval between refreshes; each keeps the generation it replaced for about an hour (see [Recovery](#recovery)).
+
+Since a page refresh is forced, it writes a whole new generation. Before it takes the lock it samples the free space
+of `sync` and `media` and is refused (`no_space`, with a `refresh_refused` history row "Refresh not started: not
+enough free space") when either is below the project's size there at its last write, or, when the two are one file
+system, below both sizes together. A project whose size is not known yet (nothing online since the start) is not
+checked, and a location whose free space cannot be read or does not answer within 5 s is not checked either: the
+bridge logs `the free space cannot be read; the page refresh is not checked against it` at warning level and starts
+the refresh. The operator's refresh and the nightly run do not check.
 
 ## The operator's refresh
 
@@ -410,9 +438,12 @@ remove the leftovers, `areas/deposit/vre-bridge/`, its settings in ops-deploy an
 - **The change check sees resources only.** A project whose ontology or lists change with no resource change, or
   whose resources were erased, is not refreshed until a resource changes or a release bumps the format, the
   transformation or its shipped inputs; an operator's refresh closes the gap at once.
-- **A busy dump slot** usually means another caller's export on that server, often the other deployment's nightly
-  run: stage and prod both dump from prod, so their `NIGHTLY_AT` differ. The retries cover an overlap; a project that
-  fails with reason `busy` every night needs the two times further apart.
+- **A busy dump slot** means another caller's export on that server: a leftover export of the bridge's own is
+  recognised and deleted. Stage dumps from `stage` and `rdu-31`, prod from `prod`, both at 06:00 UTC
+  (ops-deploy's `deposit` stack and its host_vars, December 2026), so the two deployments never wait on each
+  other. The nightly run's retries cover a short export; a page or operator's refresh fails at once and can be
+  started again once the slot is free. A project that fails with reason `busy` every night meets a regular export
+  on its server at that time: move `NIGHTLY_AT`.
 - **A format bump** (a new interim format version) releases `access-server` first, reading the new version and the
   old, then `deposit-server`. The other way round, `sync` answers the project as unavailable until it is released.
 - **CPE's held-back re-activation.** When a refreshed project does not load in CPE, CPE keeps serving what it served,
@@ -421,7 +452,8 @@ remove the leftovers, `areas/deposit/vre-bridge/`, its settings in ops-deploy an
 - **A burst of refreshes costs disk for an hour.** Each refresh keeps the generation it replaced for an hour, in
   both locations, on the quota of the dataset that holds the bridge's folder (see
   [Setting up](#setting-up-and-taking-down-a-deployment)); ten refreshes of one project in an hour keep ten generations,
-  each until about an hour after its replacement (the bridge checks every minute; see [Recovery](#recovery)). The storage bar and
+  each until about an hour after its replacement (the bridge checks every minute; see [Recovery](#recovery)), and a
+  page refresh is refused while the free space is below the project's last size. The storage bar and
   `vre_bridge.location.free` show it.
 - **A generation without a line goes an hour late.** The first recovery that finds a generation without a line in
   `.replaced` (a lost record, a killed refresh's leftover, a withdrawn project allowlisted again) deletes none of

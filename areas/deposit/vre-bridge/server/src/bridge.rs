@@ -14,7 +14,7 @@ use tokio::time::Instant;
 use tracing::{error, info, warn};
 use vre_bridge_client::{Server, ServiceIdentity, Timeouts, DUMP_DIR_PREFIX};
 use vre_bridge_core::{AllowlistEntry, FailureReason, Outcome, RawSettings, ServerId, Settings, FILE_MAPPING};
-use vre_bridge_store::history::{History, Trigger};
+use vre_bridge_store::history::{EventKey, History, Trigger};
 use vre_bridge_store::{is_swept, Lock, Online, RecoveryReport, Subtrees};
 
 use crate::activity::Activity;
@@ -103,7 +103,7 @@ pub(crate) struct Active {
     /// What each project has online and how its last refresh ended, for the gauges and the page.
     pub(crate) ledger: ProjectLedger,
     /// What runs now, for the page; see [`Activity`].
-    pub(crate) activity: Mutex<Activity>,
+    pub(crate) activity: Arc<Mutex<Activity>>,
     /// The free space of each location, for the gauges and the page.
     pub(crate) spaces: Spaces,
     pub(crate) settings: Arc<Settings>,
@@ -293,9 +293,12 @@ impl VreBridge {
         };
         let started = Instant::now();
         let trigger = Trigger::Operator;
-        let outcome = match active.refresh_guarded(&Arc::new(lock), &entry, true, trigger, started).await {
+        let outcome = match active
+            .refresh_guarded(&Arc::new(lock), &entry, true, trigger, None, started)
+            .await
+        {
             Ok(outcome) => outcome,
-            Err(Busy) => active.give_up(&entry, trigger, started),
+            Err(Busy) => active.give_up(&entry, trigger, None, started),
         };
         if let Some(history) = active.history.clone() {
             let flushed = spawn_blocking(move || history.flush(FLUSH_BOUND)).await;
@@ -318,24 +321,28 @@ impl Active {
     /// # Errors
     ///
     /// [`Busy`] as [`Refresher::refresh`]; the caller retries or gives up.
+    ///
+    /// `event_key` is the history row the caller opened for this refresh: every report made here
+    /// closes it, the panic's included, and so must the caller's `give_up`.
     pub(crate) async fn refresh_guarded(
         self: &Arc<Self>,
         lock: &Arc<Lock>,
         entry: &AllowlistEntry,
         operator: bool,
         trigger: Trigger,
+        event_key: Option<&EventKey>,
         started: Instant,
     ) -> Result<Outcome, Busy> {
         let refresh = tokio::spawn({
-            let (active, lock, entry) = (Arc::clone(self), Arc::clone(lock), entry.clone());
-            withhold(async move { active.refresher.refresh(&lock, &entry, operator, trigger).await })
+            let (active, lock, entry, key) = (Arc::clone(self), Arc::clone(lock), entry.clone(), event_key.cloned());
+            withhold(async move { active.refresher.refresh(&lock, &entry, operator, trigger, key).await })
         });
         match refresh.await {
             Ok(result) => result,
             Err(join) => {
                 error!(project = %entry.shortcode, panicked = join.is_panic(), "the refresh did not finish");
                 let outcome = Outcome::Failed(FailureReason::Internal);
-                self.report_unrefreshed(entry, outcome, trigger, started);
+                self.report_unrefreshed(entry, outcome, trigger, event_key, started);
                 Ok(outcome)
             }
         }
@@ -372,7 +379,7 @@ impl Active {
             ),
             report,
             ledger,
-            activity: Mutex::default(),
+            activity: Arc::default(),
             spaces: Spaces::default(),
             settings,
             subtrees,
@@ -402,13 +409,26 @@ impl Active {
     }
 
     /// Reports a project whose dump slot stayed busy as failed, and returns that outcome.
-    pub(crate) fn give_up(&self, entry: &AllowlistEntry, trigger: Trigger, started: Instant) -> Outcome {
+    pub(crate) fn give_up(
+        &self,
+        entry: &AllowlistEntry,
+        trigger: Trigger,
+        event_key: Option<&EventKey>,
+        started: Instant,
+    ) -> Outcome {
         let outcome = Outcome::Failed(FailureReason::Busy);
-        self.report_unrefreshed(entry, outcome, trigger, started);
+        self.report_unrefreshed(entry, outcome, trigger, event_key, started);
         outcome
     }
 
-    fn report_unrefreshed(&self, entry: &AllowlistEntry, outcome: Outcome, trigger: Trigger, started: Instant) {
+    fn report_unrefreshed(
+        &self,
+        entry: &AllowlistEntry,
+        outcome: Outcome,
+        trigger: Trigger,
+        event_key: Option<&EventKey>,
+        started: Instant,
+    ) {
         self.report.refresh(&RefreshReport {
             project: entry.shortcode.clone(),
             server: Some(entry.server.clone()),
@@ -417,7 +437,7 @@ impl Active {
             ended_at: self.clock.now(),
             sizes: None,
             trigger,
-            event_key: None,
+            event_key: event_key.cloned(),
         });
     }
 

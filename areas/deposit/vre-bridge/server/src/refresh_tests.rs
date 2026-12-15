@@ -347,7 +347,7 @@ impl Env {
         } else {
             crate::Trigger::Nightly
         };
-        let outcome = refresher.refresh(&lock, &self.entry(shortcode), operator, trigger).await;
+        let outcome = refresher.refresh(&lock, &self.entry(shortcode), operator, trigger, None).await;
         self.assert_work_dir_empty();
         outcome
     }

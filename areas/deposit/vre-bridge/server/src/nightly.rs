@@ -199,7 +199,7 @@ impl Active {
             let started = Instant::now();
             self.nightly_at(Some(&entry.shortcode));
             if self
-                .refresh_guarded(lock, entry, false, Trigger::Nightly, started)
+                .refresh_guarded(lock, entry, false, Trigger::Nightly, None, started)
                 .await
                 .is_err()
             {
@@ -215,7 +215,7 @@ impl Active {
             for waiting in due {
                 self.nightly_at(Some(&waiting.entry.shortcode));
                 if self
-                    .refresh_guarded(lock, waiting.entry, false, Trigger::Nightly, waiting.started)
+                    .refresh_guarded(lock, waiting.entry, false, Trigger::Nightly, None, waiting.started)
                     .await
                     .is_err()
                 {
@@ -228,12 +228,12 @@ impl Active {
     /// Queues a busy project for its next retry, or reports it failed once it has had them all.
     fn requeue<'a>(&self, queue: &mut Vec<Waiting<'a>>, entry: &'a AllowlistEntry, retries: u64, started: Instant) {
         if retries >= self.settings.dump_retries {
-            self.give_up(entry, Trigger::Nightly, started);
+            self.give_up(entry, Trigger::Nightly, None, started);
             return;
         }
         let Some(not_before) = self.later_by(self.settings.dump_retry) else {
             error!(project = %entry.shortcode, "the retry time is out of the clock's range");
-            self.give_up(entry, Trigger::Nightly, started);
+            self.give_up(entry, Trigger::Nightly, None, started);
             return;
         };
         warn!(project = %entry.shortcode, retries, "the dump slot is busy; the project is tried again later");

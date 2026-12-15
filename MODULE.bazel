@@ -333,6 +333,9 @@ crate.spec(package = "rsa", version = "0.9")
 # no hybrid post-quantum key exchange (X25519MLKEM768). Named directly by the crates that install
 # it as the process default.
 crate.spec(package = "rustls", version = "0.23", default_features = False, features = ["ring", "std"])
+
+# `fs` for `statvfs`: the VRE bridge samples the free space of its locations.
+crate.spec(package = "rustix", version = "1", features = ["fs"])
 crate.spec(package = "semver", version = "1")
 crate.spec(package = "serde", version = "1", features = ["derive"])
 

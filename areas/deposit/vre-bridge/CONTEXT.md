@@ -123,7 +123,8 @@ nothing and removes nothing.
 A project's files that come with the bridge rather than from its **Dump** (`config.kdl`, `curation.csv`,
 `narrative/…`), below the inputs directory in `<shortcode>/`; copied into each `media` **Generation**. None may be
 named `access-rights.json` or `file-manifest.json`, in any case, file or directory: the bridge writes those itself.
-An allowlisted project needs its directory, empty if it ships nothing: without one it is refused.
+A project without its directory ships nothing; it is looked for on every refresh. Only an inputs directory
+(`EDITOR_VRE_BRIDGE_INPUTS_DIR`) that is missing or not a directory fails each refresh, reason `inputs`.
 A DaTEI project's shipped inputs also hold `datei.toml`, `file-layout.xml` and its **File mapping**, and may hold
 the image maps and image tables the mapping names by `input`.
 
@@ -161,14 +162,14 @@ the **Nightly run**'s removal only, removed. The **Operator's refresh** exits `0
 allowlisted or `deposit-server`'s configuration does not load, `75` when the lock is held. A refused or failed refresh leaves the project's tokens as they were.
 
 **Refusal**:
-An **Outcome** the project causes: no **Shipped inputs** directory, the **Public guard**, the format's closed
-world, the server refusing the **Service identity** or an anonymous **Mapped file** download (`401`, `403`), a
+An **Outcome** the project causes: the **Public guard**, the format's closed world,
+the server refusing the **Service identity** or an anonymous **Mapped file** download (`401`, `403`), a
 **File mapping** that does not resolve.
 _Avoid_: failure.
 
 **Failure**:
 Every other unsuccessful **Outcome**: the transport, a time limit, a dump slot still busy when the caller gives up (**Busy**), any other answer of the
-server, unusable **Shipped inputs**, or the bridge itself.
+server, unusable **Shipped inputs** or a missing inputs directory, or the bridge itself.
 _Avoid_: refusal, error (the log's word for one step).
 
 **Service identity**:

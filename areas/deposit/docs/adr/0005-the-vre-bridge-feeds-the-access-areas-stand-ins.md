@@ -57,20 +57,26 @@ decision, phrased so a violation is describable in code:
   `<subtree>/<shortcode>/<generation>/`, in both subtrees, and makes it current by replacing the project's
   Ready token `<subtree>/<shortcode>/.ready` with one file rename, the `media` token before the `sync` token. A
   reader resolves a project through its token and reads only the generation it names, so it sees the previous
-  generation whole or the new one whole. The previous generation stays until the project's next successful
-  refresh, so a read that resolved the old token finishes on consistent data; older ones are deleted. The
-  token names the generation and its predecessor and records T, the server, the interim format's version, the
-  transformation's version and a digest of the project's shipped inputs, the same in both subtrees; a project
-  is known to `sync` and to `media` exactly when its Ready token exists. Nothing in this relies on a feature a
-  network file system lacks: no change notification, no exchange of directories, no symlink, no lock on the
-  subtrees. The Ready tokens are the bridge's only state about projects; beside them it keeps its lock file,
+  generation whole or the new one whole. A replaced generation stays for a grace period of one hour after its
+  replacement, so a read that resolved the old token, even through a network file system's stale cache, finishes
+  on consistent data; it is deleted about an hour after its replacement, by a commit, a recovery or the
+  bridge's recovery pass every minute, on every refresh path, and no refresh waits for it. The bridge records each replacement's instant, read from its own clock once the `sync`
+  token names the successor, in a per-project record `<subtree>/<shortcode>/.replaced` that it alone writes and
+  no reader opens; a generation no token names and no believable line records gets a line with the current
+  time, so a lost record makes a generation go late, never early. The token names the generation and its
+  predecessor and records T, the server, the interim format's version, the transformation's version and a digest of the
+  project's shipped inputs, the same in both subtrees; a project is known to `sync` and to `media` exactly when
+  its Ready token exists. Nothing in this relies on a feature a network file system lacks: no change
+  notification, no exchange of directories, no symlink, no lock on the subtrees. The Ready tokens and the
+  replacement records are the bridge's only state about projects; beside them it keeps its lock file,
   the date of its last nightly run and, with `EDITOR_DB_DIR` set, its history: a SQLite file of its own,
   `vre-bridge.sqlite`, one row per refresh, removal and nightly run, for its page. The history keeps 30
   days, since a row a member starts names their account id. It is never the source of what is online; the
   facts it hands back after a restart are each project's last check, when later than the token's, and its last
   outcome, for the page. A failed or refused refresh leaves the project's tokens, and so what
   readers see, in place, and the other projects go on; at start and before each nightly run the bridge points
-  a `media` token that disagrees with its `sync` token back, and deletes the generations no token names.
+  a `media` token that disagrees with its `sync` token back, and deletes the generations no token names once
+  their grace period has passed (one without a line is kept, and gets one).
 - **The bridge has a page of its own, behind its facade.** Its entry crate is `vre-bridge-server`, in ADR-0003's
   `server` role, exposing the `VreBridge` facade; `deposit-server` depends on it alone, held by Bazel
   `visibility`, and merges the router `VreBridge::router` returns. Its routes (`/vre-bridge` and below) and their
@@ -119,6 +125,8 @@ DSP-API service identity's contract (DEV-7936) is provisional until dsp-api merg
   network file system on another host. A symlink swap is ruled out because `media` refuses symlinks.
 - **Readers watching their subtree with file-system notifications** — rejected: notifications do not cross
   a network file system; `sync` polls its Ready tokens instead.
+- **A minimum interval between refreshes of one project** — rejected: it narrows the window in which a reader's
+  stale token names a deleted generation; the grace period removes it.
 - **The page reading its history from Grafana (the outcome lines and the metrics)** — rejected: the page would
   depend on the telemetry pipeline being up and reachable from `deposit-server`, and an outcome line names no
   account.
@@ -165,5 +173,10 @@ before its data, for a Ready token never naming an incomplete generation, and fo
 transformation or shipped-input mismatch (**static-analysis**); an ignored test, run by hand on a real dump,
 that the ported `dao-lift` produces the incubator's facts from the same dump (**static-analysis**, manual);
 `check-stand-in-fixture.sh`, run by `just check`, for the committed 0803 `media` fixture holding the shipped
-inputs byte for byte and both fixture tokens recording their digest (**static-analysis**); review for the bridge
-never deciding a right of its own and for the shipped inputs being the one copy.
+inputs byte for byte and both fixture tokens recording their digest (**static-analysis**); `vre-bridge-store`'s
+grace-period tests with explicit instants (commits and recoveries within and past the hour, a generation without a
+line, an unreadable token, the instant read after the `sync` rename) and `sync-store`'s and `media-store`'s tests
+reading a project beside its `.replaced` record (**static-analysis**); every deletion of a replaced generation
+going through `record::delete_expired`, the deleting function being private to that module (**structure**);
+review for the two other deletions, of a whole tokenless project and of a writer's own uncommitted generation,
+for the bridge never deciding a right of its own and for the shipped inputs being the one copy.

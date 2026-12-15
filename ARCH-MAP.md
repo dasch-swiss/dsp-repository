@@ -63,9 +63,11 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Public interface:** the HTTP routes of `dpe-server` (`/dpe/projects`, `/dpe/projects/{id}`,
   `/dpe/projects/{id}/metadata.jsonld` and `/dpe/projects/{id}/metadata.datacite.json`,
   `/dpe/projects/{id}/tab/{tab}` and `/dpe/projects/search` as SSE, `/dpe/records/{shortcode}/{record_id}/file`,
-  `/dpe/oai`, `/dpe/api/v2/projects[/{id}]`, `/dpe/about`, the permanent redirects from `/` and `/dpe`
-  to `/dpe/projects`, `/ark:/72163/1/{shortcode}` when `ark_resolver_base_url` is set, and a `ServeDir`
-  fallback for static assets: DPE answers every path outside `CPE_BASE`, `/` included); to areas/access/server only,
+  `/dpe/oai`, `/dpe/api/v2/projects[/{id}]`, `/dpe/about`, the permanent redirects from `/`, `/dpe`
+  and `/dpe/` to `/dpe/projects`, and from `/dpe/projects/` and `/dpe/projects/{id}/` to the same path
+  without the trailing slash (query string kept), `/ark:/72163/1/{shortcode}` when `ark_resolver_base_url`
+  is set, and a `ServeDir` fallback for static assets: DPE answers every path outside `CPE_BASE`, `/`
+  included); to areas/access/server only,
   `dpe-server`'s library surface `DpeConfig`, `Dpe::{new, router, warm, project_names}`, `validate`,
   `normalize_page_url`, which names no `dpe-core`/`dpe-web`/`dpe-api-oai`
   type except through `project_names`, whose `DpeProjectNames` the root sees only as DaTEI's

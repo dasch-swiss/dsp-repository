@@ -16,8 +16,10 @@
     deny(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::unreachable)
 )]
 
+mod activity;
 mod bridge;
 mod clock;
+mod ledger;
 mod nightly;
 mod refresh;
 mod report;

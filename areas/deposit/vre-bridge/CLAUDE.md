@@ -30,7 +30,13 @@ and an inactive bridge alike, its routes declared once in `routes()`, which `Vre
 `deposit-server`'s page-URL normalizer. Every handler takes the `Staff` extractor: no session redirects to
 `/login?next=<path>` (`/vre-bridge` for a non-`GET`), an account outside `staff` gets the 403 in the bridge's
 header, logged with `auth.subject` and `auth.groups`, never an address. Pages render in `deposit-shell`'s
-`bridge_page`, the bridge's own header and minimal footer, titled "<page> — DaSCH VRE Bridge";
+`bridge_page`, the bridge's own header and minimal footer, titled "<page> — DaSCH VRE Bridge". The status
+page reads the allowlisted projects' tokens (`Subtrees::token_status`) and lists the two subtree roots
+(`Subtrees::pending_removal`) in `spawn_blocking`; it takes no lock, writes nothing and walks no generation.
+Sizes, the last write and the last outcome come from the ledger; what runs now from `Activity`
+(`activity.rs`), which the nightly run sets once it holds the lock and which resets to idle after the lock is
+released, on any return or panic. An inactive bridge's page shows `Inactive::shown`, the variable and a fixed
+cause, never the logged reason's paths or errors.
 `vre-bridge-server` emits no markup of its own, so the editor stylesheet scans `vre-bridge-web` alone. A new
 route is listed in `web_tests.rs`' `ROUTES`, whose test fails for a route without an expectation per account
 kind. `vre-bridge-web` grants its library to `vre-bridge-server` alone. The crate's tests run on
@@ -94,9 +100,11 @@ it reports `vre_bridge.active` at `0` on the meter it is given.
 **Reporting** (`report.rs`): `from_raw` gives the bridge `OtelReport`, which writes `LogReport`'s outcome line and
 records `vre_bridge.refresh.outcomes` by `project`, `server` and `outcome` (a removal: `server` `(none)`), the
 gauge `vre_bridge.active`, and the project gauges `vre_bridge.project.online`, `.last_check`,
-`.last_write` and `.online_size`. Their callbacks read a map in `OtelReport`, fed by `Report::online` (what each
-allowlisted project has online, read after recovery at start and before each nightly run) and by the refresh
-reports, and never the file system. The instruments are made in `from_raw` on the meter it is given:
+`.last_write` and `.online_size`. Their callbacks read the bridge's `ProjectLedger` (`ledger.rs`), and never the
+file system. `Active::new` wraps the report it is given in `Ledgered`, which writes the ledger from
+`Report::online` (what each allowlisted project has online, read after recovery at start and before each nightly
+run) and from each refresh report, keeping the last refresh's outcome, before handing the report on; the status
+page reads the same ledger. The instruments are made in `from_raw` on the meter it is given:
 `serve` passes the global one after `init_otel` installs its provider, the operator's refresh one with no reader.
 An attribute's values come from the allowlist, a subtree's shortcode directories or a fixed set, never from
 the data.

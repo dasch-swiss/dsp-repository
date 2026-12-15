@@ -1,5 +1,5 @@
 //! The bridge's pages over `FakeAuthenticator`: who gets which answer on every route, the status
-//! page of an active and an inactive bridge, and the refusal's log line.
+//! page of an active and an inactive bridge, its projects, and the refusal's log line.
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -8,11 +8,12 @@ use axum::body::Body;
 use axum::http::{Request, Response, StatusCode};
 use chrono::NaiveTime;
 use tower::ServiceExt;
+use vre_bridge_core::{FailureReason, Outcome};
 use vre_bridge_ports::{FakeAuthenticator, FakeDirectory, Group, Groups, Principal};
 
 use crate::clock::FakeClock;
-use crate::test_support::{display, logs, Dirs, FakeVre, Recording};
-use crate::{BridgeWeb, Inactive, RawSettings, SigningKeyFiles, VreBridge};
+use crate::test_support::{display, logs, Dirs, FakeVre, Plays, Recording};
+use crate::{BridgeWeb, Inactive, Online, OnlineSizes, RawSettings, RefreshReport, SigningKeyFiles, VreBridge};
 
 /// The account kinds every route is checked for, by session cookie value; `None` is signed out.
 const KINDS: [(&str, Option<&[Group]>); 5] = [
@@ -268,4 +269,284 @@ async fn test_an_invalid_bridges_page_shows_no_path_or_io_error_and_the_log_has_
     ] {
         assert!(!out.contains(leak), "{leak}: {out}");
     }
+}
+
+// ---------------------------------------------------------------- the projects
+
+const GEN: &str = "20261107T010000Z-0000c0de";
+
+/// An active bridge over `dirs` with `allowlist`, its clock at `now`.
+fn active_at(dirs: &Dirs, allowlist: &str, now: &str) -> VreBridge {
+    let clock = Arc::new(FakeClock::at(now));
+    let vre = Arc::new(FakeVre::new(Arc::clone(&clock)));
+    dirs.bridge(dirs.settings(allowlist), vre, Arc::new(Recording::default()), clock)
+}
+
+/// Writes both tokens of `shortcode`, naming [`GEN`].
+fn online(dirs: &Dirs, shortcode: &str) {
+    dirs.seed(dirs.sync.path(), shortcode, GEN);
+    dirs.seed(dirs.media.path(), shortcode, GEN);
+}
+
+fn written(rfc3339: &str, sync: u64, media: u64) -> Option<Online> {
+    let at: chrono::DateTime<chrono::Utc> = rfc3339.parse().unwrap();
+    Some(Online {
+        written_at: at.into(),
+        sizes: Some(OnlineSizes { sync, media }),
+    })
+}
+
+fn ended(project: &str, server: &str, outcome: Outcome, at: &str) -> RefreshReport {
+    RefreshReport {
+        project: project.to_owned(),
+        server: Some(vre_bridge_core::ServerId::parse(server).unwrap()),
+        outcome,
+        duration: Duration::ZERO,
+        ended_at: at.parse().unwrap(),
+        sizes: None,
+    }
+}
+
+/// The text between `<tr>` and `</tr>` of the row whose header cell holds `shortcode`.
+fn row<'a>(out: &'a str, shortcode: &str) -> &'a str {
+    let marker = format!(r#"<span class="font-mono">{shortcode}</span>"#);
+    let at = out.find(&marker).unwrap_or_else(|| panic!("no row for {shortcode}: {out}"));
+    let start = out[..at].rfind("<tr>").unwrap();
+    let end = at + out[at..].find("</tr>").unwrap();
+    &out[start..end]
+}
+
+async fn status_page(bridge: &VreBridge) -> String {
+    let response = send(&app(bridge), "GET", "/vre-bridge", "staff-only").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    body(response).await
+}
+
+#[tokio::test]
+async fn test_the_table_lists_each_allowlisted_project_in_order_and_no_other_directory() {
+    let dirs = Dirs::new();
+    online(&dirs, "0803");
+    online(&dirs, "083C");
+    std::fs::create_dir_all(dirs.sync.path().join("0854").join(GEN)).unwrap();
+    let bridge = active_at(&dirs, "0803=stage,0868=stage,083C=rdu-31", "2026-12-15T10:05:00Z");
+    let report = &bridge.active().report;
+    report.refresh(&ended(
+        "083C",
+        "rdu-31",
+        Outcome::Failed(FailureReason::Unreachable),
+        "2026-12-15T06:09:00Z",
+    ));
+
+    let out = status_page(&bridge).await;
+
+    let heads: Vec<&str> = out
+        .split(r#"scope="col">"#)
+        .skip(1)
+        .map(|rest| &rest[..rest.find("</th>").unwrap()])
+        .collect();
+    assert_eq!(
+        heads,
+        [
+            "Project",
+            "Server",
+            "State",
+            "Last updated",
+            "Size",
+            r#"<span class="sr-only">Actions</span>"#
+        ]
+    );
+    // Allowlist order: sorted by shortcode.
+    let order: Vec<usize> = ["0803", "083C", "0868"]
+        .iter()
+        .map(|sc| out.find(&format!(r#"<span class="font-mono">{sc}</span>"#)).unwrap())
+        .collect();
+    assert!(order.is_sorted(), "{order:?}: {out}");
+    assert!(
+        row(&out, "0803").contains("Online") && row(&out, "0803").contains("<td class=\"data-table-cell\">stage</td>")
+    );
+    assert!(row(&out, "0868").contains("Offline"), "{out}");
+    assert!(row(&out, "083C").contains("Online"), "{out}");
+    assert!(row(&out, "083C").contains("rdu-31"), "{out}");
+    assert!(row(&out, "083C").contains("Last refresh failed: unreachable"), "{out}");
+    assert_eq!(out.matches("Last refresh").count(), 1, "{out}");
+    // The directory the allowlist does not name has no row: only the pending-removal line.
+    assert_eq!(out.matches("0854").count(), 1, "{out}");
+    assert!(
+        out.contains("0854 is no longer allowlisted; its data is being removed."),
+        "{out}"
+    );
+}
+
+#[tokio::test]
+async fn test_last_updated_is_relative_to_the_clock_and_size_sums_both_subtrees() {
+    let dirs = Dirs::new();
+    for sc in ["0803", "081C", "0868"] {
+        online(&dirs, sc);
+    }
+    let bridge = active_at(
+        &dirs,
+        "0803=stage,081C=stage,0868=stage,0869=stage,0870=stage",
+        "2026-12-15T10:05:00Z",
+    );
+    let report = &bridge.active().report;
+    report.online("0803", written("2026-12-15T06:05:00Z", 2_000_000_000, 405_181_686));
+    report.online("081C", written("2026-12-12T06:03:00Z", 200 * 1_048_576, 52 * 1_048_576));
+    report.online("0869", None);
+    // 0870 was online when last reported, but its tokens are gone now.
+    report.online("0870", written("2026-12-15T06:05:00Z", 1, 1));
+    // 0868 is online by its tokens, but its sizes were never reported.
+
+    let out = status_page(&bridge).await;
+
+    assert!(
+        row(&out, "0803").contains(r#"title="2026-12-15 06:05 UTC">4 hours ago</time>"#),
+        "{out}"
+    );
+    assert!(row(&out, "0803").contains("2.24 GiB"), "{out}");
+    assert!(
+        row(&out, "081C").contains(r#"title="2026-12-12 06:03 UTC">3 days ago</time>"#),
+        "{out}"
+    );
+    assert!(row(&out, "081C").contains("252 MiB"), "{out}");
+    assert!(row(&out, "0868").contains(">Never</span>"), "{out}");
+    assert!(row(&out, "0868").contains(">Not measured</span>"), "{out}");
+    assert!(row(&out, "0869").contains(">Never</span>"), "{out}");
+    assert!(row(&out, "0869").contains(">None</span>"), "{out}");
+    assert!(row(&out, "0870").contains(">Never</span>"), "{out}");
+    assert!(row(&out, "0870").contains(">None</span>"), "{out}");
+}
+
+/// Every file and directory below `root`, with each file's bytes.
+fn tree(root: &std::path::Path) -> Vec<(std::path::PathBuf, Option<Vec<u8>>)> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(root).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.push((path.clone(), None));
+            found.extend(tree(&path));
+        } else {
+            found.push((path.clone(), Some(std::fs::read(&path).unwrap())));
+        }
+    }
+    found.sort();
+    found
+}
+
+#[tokio::test]
+async fn test_the_page_renders_while_the_lock_is_held_and_writes_nothing() {
+    let dirs = Dirs::new();
+    online(&dirs, "0803");
+    std::fs::create_dir(dirs.sync.path().join("0854")).unwrap();
+    let bridge = active_at(&dirs, "0803=stage", "2026-12-15T10:05:00Z");
+    let _held = vre_bridge_store::Lock::try_acquire(&dirs.lock_file()).unwrap().unwrap();
+    let roots = [
+        dirs.sync.path(),
+        dirs.media.path(),
+        dirs.work.path(),
+        dirs.lock_dir.path(),
+    ];
+    let before: Vec<_> = roots.iter().map(|root| tree(root)).collect();
+
+    let out = status_page(&bridge).await;
+
+    assert!(row(&out, "0803").contains("Online"), "{out}");
+    let after: Vec<_> = roots.iter().map(|root| tree(root)).collect();
+    assert_eq!(before, after);
+}
+
+#[tokio::test]
+async fn test_an_unreadable_token_shows_its_project_unreadable_and_the_rest_renders() {
+    let dirs = Dirs::new();
+    online(&dirs, "0803");
+    online(&dirs, "081C");
+    std::fs::write(dirs.sync.path().join("0803").join(".ready"), "not a token").unwrap();
+    let bridge = active_at(&dirs, "0803=stage,081C=stage", "2026-12-15T10:05:00Z");
+
+    let out = status_page(&bridge).await;
+
+    assert!(row(&out, "0803").contains("Unreadable"), "{out}");
+    assert!(row(&out, "081C").contains("Online"), "{out}");
+}
+
+#[tokio::test]
+async fn test_the_page_shows_no_generation_t_token_server_last_check_location_size_or_record_date() {
+    let dirs = Dirs::new();
+    online(&dirs, "0803");
+    let bridge = active_at(&dirs, "0803=stage", "2026-12-15T10:05:00Z");
+    let report = &bridge.active().report;
+    report.online("0803", written("2026-12-15T06:05:00Z", 1_000, 2_000));
+    report.refresh(&ended("0803", "stage", Outcome::Unchanged, "2026-12-15T09:58:00Z"));
+    let lock = vre_bridge_store::Lock::try_acquire(&dirs.lock_file()).unwrap().unwrap();
+    lock.record_nightly("2026-11-07".parse().unwrap()).unwrap();
+    drop(lock);
+
+    let out = status_page(&bridge).await;
+
+    assert!(row(&out, "0803").contains("2.93 KiB"), "the total: {out}");
+    // The generation, T (the token's `as_of`), the token's server, the last check, each
+    // location's size and the nightly-run record's date.
+    for hidden in [
+        GEN,
+        "c0de",
+        "2026-11-19",
+        "prod",
+        "09:58",
+        "1000 B",
+        "1.95 KiB",
+        "2026-11-07",
+    ] {
+        assert!(!out.contains(hidden), "{hidden}: {out}");
+    }
+}
+
+/// The nightly run is held inside 0803's lookup until the test has read the page.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn test_a_running_nightly_run_shows_its_line_and_its_project_refreshing_then_idle() {
+    use std::sync::mpsc;
+    const WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+    let dirs = Dirs::new();
+    online(&dirs, "081C");
+    let (reached, at_lookup) = mpsc::channel::<()>();
+    let (go_on, release) = mpsc::channel::<()>();
+    let release = std::sync::Mutex::new(release);
+    let clock = Arc::new(FakeClock::at("2026-12-15T06:00:00Z"));
+    let vre = FakeVre::new(Arc::clone(&clock)).plays(
+        "0803",
+        Plays::Checks(Box::new(move || {
+            reached.send(()).unwrap();
+            release
+                .lock()
+                .unwrap()
+                .recv_timeout(WAIT)
+                .expect("the test released the lookup");
+        })),
+    );
+    let bridge = Arc::new(dirs.bridge(
+        dirs.settings("0803=stage,081C=stage"),
+        Arc::new(vre),
+        Arc::new(Recording::default()),
+        clock,
+    ));
+    let run = tokio::spawn({
+        let bridge = Arc::clone(&bridge);
+        async move { bridge.active().nightly_run("2026-12-15".parse().unwrap()).await }
+    });
+    tokio::task::spawn_blocking(move || at_lookup.recv_timeout(WAIT).expect("the run reached 0803's lookup"))
+        .await
+        .unwrap();
+
+    let out = status_page(&bridge).await;
+    go_on.send(()).unwrap();
+    run.await.unwrap();
+
+    assert!(
+        out.contains("Nightly run since 06:00 UTC, now at 0803. Refresh is available again when it ends."),
+        "{out}"
+    );
+    assert!(row(&out, "0803").contains("Refreshing"), "{out}");
+    assert!(row(&out, "081C").contains("Online"), "{out}");
+    let idle = status_page(&bridge).await;
+    assert!(!idle.contains("Nightly run since"), "{idle}");
+    assert!(!idle.contains("Refreshing"), "{idle}");
 }

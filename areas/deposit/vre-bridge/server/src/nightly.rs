@@ -46,21 +46,24 @@ impl Active {
     /// One nightly run of local date `today`, the date it was scheduled for. It waits for the
     /// lock, then does nothing if the nightly-run record holds that date; otherwise it records the
     /// date before anything else, so a run cut short is not run again that night. The lock is
-    /// held to the run's end, retries included.
+    /// held to the run's end, retries included, and the page shows the run from when it holds the
+    /// lock to when it releases it.
     pub(crate) async fn nightly_run(self: &Arc<Self>, today: NaiveDate) {
         let span = tracing::info_span!("nightly_run", date = %today);
         async {
             let Some(lock) = self.lock_waiting().await else {
                 return;
             };
-            let Some(prepared) = self.prepare(&lock, today).await else {
+            let held = self.nightly_running(lock);
+            let lock = &held.lock;
+            let Some(prepared) = self.prepare(lock, today).await else {
                 return;
             };
             info!("the nightly run started");
             log_recovery(&prepared.recovered);
             self.report_removal(prepared.removed);
             self.report_online(prepared.online);
-            self.refresh_all(&lock).await;
+            self.refresh_all(lock).await;
             info!("the nightly run ended");
         }
         .instrument(span)
@@ -188,16 +191,19 @@ impl Active {
         let mut queue = Vec::new();
         for entry in self.settings.allowlist.entries() {
             let started = Instant::now();
+            self.nightly_at(Some(&entry.shortcode));
             if self.refresh_guarded(lock, entry, false, started).await.is_err() {
                 self.requeue(&mut queue, entry, 0, started);
             }
         }
         while let Some(earliest) = queue.iter().map(|waiting| waiting.not_before).min() {
+            self.nightly_at(None);
             self.sleep_until(earliest).await;
             let now = self.clock.now();
             let (due, later): (Vec<_>, Vec<_>) = queue.into_iter().partition(|waiting| waiting.not_before <= now);
             queue = later;
             for waiting in due {
+                self.nightly_at(Some(&waiting.entry.shortcode));
                 if self.refresh_guarded(lock, waiting.entry, false, waiting.started).await.is_err() {
                     self.requeue(&mut queue, waiting.entry, waiting.retries + 1, waiting.started);
                 }

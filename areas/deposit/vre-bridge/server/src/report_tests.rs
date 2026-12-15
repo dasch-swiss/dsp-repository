@@ -12,6 +12,7 @@ use opentelemetry_sdk::metrics::exporter::PushMetricExporter;
 use opentelemetry_sdk::metrics::{PeriodicReader, SdkMeterProvider, Temporality};
 use vre_bridge_core::{FailureReason, Outcome, RawSettings, RefusalReason, ServerId};
 
+use crate::ledger::{Ledgered, ProjectLedger};
 use crate::report::{OtelReport, METER_SCOPE, NO_SERVER};
 use crate::test_support::Dirs;
 use crate::{Online, OnlineSizes, RefreshReport, RefreshSizes, Report, VreBridge};
@@ -86,6 +87,13 @@ fn provider() -> (SdkMeterProvider, Exported) {
     (SdkMeterProvider::builder().with_reader(reader).build(), exported)
 }
 
+/// `OtelReport` over a ledger that every report writes first, as an active bridge has it.
+fn otel(meter: &opentelemetry::metrics::Meter) -> Ledgered {
+    let ledger = ProjectLedger::default();
+    let inner = std::sync::Arc::new(OtelReport::new(meter, &ledger));
+    Ledgered { ledger, inner }
+}
+
 fn labels(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
     pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect()
 }
@@ -107,7 +115,7 @@ fn report(project: &str, outcome: Outcome, sizes: Option<RefreshSizes>) -> Refre
 #[test]
 fn test_otel_report_refreshed_and_failed_counted() {
     let (provider, exported) = provider();
-    let report_to = OtelReport::new(&provider.meter(METER_SCOPE));
+    let report_to = otel(&provider.meter(METER_SCOPE));
     let sizes = RefreshSizes { dump: 3_000, unpacked: 4_000, snapshot: 2_000, media: 1_000 };
     report_to.refresh(&report("0803", Outcome::Refreshed, Some(sizes)));
     report_to.refresh(&report("083C", Outcome::Failed(FailureReason::Busy), None));
@@ -126,7 +134,7 @@ fn test_otel_report_refreshed_and_failed_counted() {
 #[test]
 fn test_otel_report_removed_counted_with_no_server() {
     let (provider, exported) = provider();
-    let report_to = OtelReport::new(&provider.meter(METER_SCOPE));
+    let report_to = otel(&provider.meter(METER_SCOPE));
     report_to.refresh(&report("0803", Outcome::Removed, None));
     provider.force_flush().unwrap();
 
@@ -237,7 +245,7 @@ fn assert_shown(exported: &Exported, shown: &[Shown], offline: &[&str]) {
 #[test]
 fn test_refreshed_sets_check_and_write_to_its_end_and_the_size_to_its_generations() {
     let (provider, exported) = provider();
-    let report_to = OtelReport::new(&provider.meter(METER_SCOPE));
+    let report_to = otel(&provider.meter(METER_SCOPE));
     let sizes = RefreshSizes { dump: 3_000, unpacked: 4_000, snapshot: 2_000, media: 1_000 };
     report_to.refresh(&report("0803", Outcome::Refreshed, Some(sizes)));
     provider.force_flush().unwrap();
@@ -258,7 +266,7 @@ fn test_refreshed_sets_check_and_write_to_its_end_and_the_size_to_its_generation
 #[test]
 fn test_online_seeds_check_and_write_from_the_token_and_the_size_from_its_generations() {
     let (provider, exported) = provider();
-    let report_to = OtelReport::new(&provider.meter(METER_SCOPE));
+    let report_to = otel(&provider.meter(METER_SCOPE));
     report_to.online("0803", Some(online(SEEDED, 2_000, 1_000)));
     provider.force_flush().unwrap();
 
@@ -278,7 +286,7 @@ fn test_online_seeds_check_and_write_from_the_token_and_the_size_from_its_genera
 #[test]
 fn test_online_without_sizes_shows_online_with_its_times_and_no_size() {
     let (provider, exported) = provider();
-    let report_to = OtelReport::new(&provider.meter(METER_SCOPE));
+    let report_to = otel(&provider.meter(METER_SCOPE));
     let written_at = SEEDED.parse::<chrono::DateTime<chrono::Utc>>().unwrap().into();
     report_to.online("0803", Some(Online { written_at, sizes: None }));
     provider.force_flush().unwrap();
@@ -293,7 +301,7 @@ fn test_online_without_sizes_shows_online_with_its_times_and_no_size() {
 #[test]
 fn test_unchanged_moves_the_check_alone() {
     let (provider, exported) = provider();
-    let report_to = OtelReport::new(&provider.meter(METER_SCOPE));
+    let report_to = otel(&provider.meter(METER_SCOPE));
     report_to.online("0803", Some(online(SEEDED, 2_000, 1_000)));
     report_to.refresh(&report("0803", Outcome::Unchanged, None));
     provider.force_flush().unwrap();
@@ -314,7 +322,7 @@ fn test_unchanged_moves_the_check_alone() {
 #[test]
 fn test_refused_and_failed_change_nothing() {
     let (provider, exported) = provider();
-    let report_to = OtelReport::new(&provider.meter(METER_SCOPE));
+    let report_to = otel(&provider.meter(METER_SCOPE));
     report_to.online("0803", Some(online(SEEDED, 2_000, 1_000)));
     report_to.refresh(&report("0803", Outcome::Refused(RefusalReason::PublicGuard), None));
     report_to.refresh(&report("0803", Outcome::Failed(FailureReason::Busy), None));
@@ -336,7 +344,7 @@ fn test_refused_and_failed_change_nothing() {
 #[test]
 fn test_online_never_moves_the_check_back_and_replaces_write_and_size() {
     let (provider, exported) = provider();
-    let report_to = OtelReport::new(&provider.meter(METER_SCOPE));
+    let report_to = otel(&provider.meter(METER_SCOPE));
     report_to.refresh(&report("0803", Outcome::Unchanged, None));
     // Recovery before the next nightly run reads the token, written before the check above.
     report_to.online("0803", Some(online(SEEDED, 2_500, 1_500)));
@@ -358,7 +366,7 @@ fn test_online_never_moves_the_check_back_and_replaces_write_and_size() {
 #[test]
 fn test_a_project_found_offline_shows_as_offline_and_a_removed_one_is_no_longer_reported() {
     let (provider, exported) = provider();
-    let report_to = OtelReport::new(&provider.meter(METER_SCOPE));
+    let report_to = otel(&provider.meter(METER_SCOPE));
     for project in ["0801", "0802", "0803"] {
         report_to.online(project, Some(online(SEEDED, 2_000, 1_000)));
     }
@@ -384,7 +392,7 @@ fn test_a_project_found_offline_shows_as_offline_and_a_removed_one_is_no_longer_
 #[test]
 fn test_a_refresh_brings_an_offline_project_online() {
     let (provider, exported) = provider();
-    let report_to = OtelReport::new(&provider.meter(METER_SCOPE));
+    let report_to = otel(&provider.meter(METER_SCOPE));
     report_to.online("083C", None);
     let sizes = RefreshSizes { dump: 3_000, unpacked: 4_000, snapshot: 2_000, media: 1_000 };
     report_to.refresh(&report("083C", Outcome::Refreshed, Some(sizes)));
@@ -406,7 +414,7 @@ fn test_a_refresh_brings_an_offline_project_online() {
 #[test]
 fn test_an_offline_project_stays_offline_through_a_refusal() {
     let (provider, exported) = provider();
-    let report_to = OtelReport::new(&provider.meter(METER_SCOPE));
+    let report_to = otel(&provider.meter(METER_SCOPE));
     report_to.online("083C", None);
     report_to.refresh(&report("083C", Outcome::Refused(RefusalReason::FileMapping), None));
     provider.force_flush().unwrap();
@@ -417,7 +425,7 @@ fn test_an_offline_project_stays_offline_through_a_refusal() {
 #[test]
 fn test_no_project_known_reports_no_point() {
     let (provider, exported) = provider();
-    let _report_to = OtelReport::new(&provider.meter(METER_SCOPE));
+    let _report_to = otel(&provider.meter(METER_SCOPE));
     provider.force_flush().unwrap();
 
     assert_shown(&exported, &[], &[]);

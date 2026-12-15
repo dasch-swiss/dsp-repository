@@ -2,15 +2,15 @@
 //! [`METER_SCOPE`]. Every attribute value comes from the allowlist, a shortcode directory of a
 //! subtree or a fixed set, so the series stay few.
 
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use opentelemetry::metrics::{Counter, Meter};
 use opentelemetry::KeyValue;
 use vre_bridge_core::{Outcome, ServerId};
-use vre_bridge_store::{Online, OnlineSizes};
+use vre_bridge_store::Online;
+
+use crate::ledger::{ProjectLedger, ProjectState, Status};
 
 /// The meter scope of the bridge's instruments.
 pub const METER_SCOPE: &str = "vre_bridge";
@@ -93,58 +93,27 @@ impl Report for LogReport {
 /// `server` [`NO_SERVER`]). A refresh's duration and sizes are in its outcome line alone: about
 /// one refresh per project a night is too few for a histogram's buckets to pay for their series.
 ///
-/// It also holds what each project has online, fed by [`Report::online`] and the refresh reports,
-/// for the observable gauges `vre_bridge.project.online`, `.last_check`, `.last_write` and
-/// `.online_size`, whose callbacks read that map alone and never the file system.
+/// The observable gauges `vre_bridge.project.online`, `.last_check`, `.last_write` and
+/// `.online_size` read the bridge's [`ProjectLedger`] alone, never the file system; the ledger is
+/// written by [`Ledgered`](crate::ledger::Ledgered), not here.
 pub(crate) struct OtelReport {
     outcomes: Counter<u64>,
-    projects: Projects,
 }
-
-type Projects = Arc<Mutex<BTreeMap<String, ProjectState>>>;
 
 /// One gauge point: its value and attributes.
 type Point = (u64, Vec<KeyValue>);
 
-/// What the gauges show of one project; times are seconds since the epoch.
-#[derive(Debug, Clone, Copy, Default)]
-struct ProjectState {
-    status: Status,
-    /// The last refresh that ended `unchanged` or `refreshed`, or the token's write time; held in
-    /// memory only.
-    last_check: Option<u64>,
-}
-
-#[derive(Debug, Clone, Copy, Default)]
-enum Status {
-    /// Not reported yet: no point at all.
-    #[default]
-    Unknown,
-    /// Reported without a valid pair of tokens.
-    Offline,
-    /// Online; `sizes` is `None` when the generation could not be measured.
-    Online { last_write: u64, sizes: Option<OnlineSizes> },
-}
-
-fn epoch_secs(time: SystemTime) -> u64 {
-    time.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
-}
-
-fn epoch_secs_utc(time: DateTime<Utc>) -> u64 {
-    u64::try_from(time.timestamp()).unwrap_or(0)
-}
-
-/// Registers the gauge `name` on `meter`; its callback observes `points` of each known project,
-/// and nothing if the map's lock is poisoned.
+/// Registers the gauge `name` on `meter`; its callback observes `points` of each project the
+/// ledger knows.
 fn project_gauge(
     meter: &Meter,
-    projects: &Projects,
+    ledger: &ProjectLedger,
     name: &'static str,
     description: &'static str,
     unit: Option<&'static str>,
     points: fn(&str, &ProjectState) -> Vec<Point>,
 ) {
-    let projects = Arc::clone(projects);
+    let ledger = ledger.clone();
     let builder = meter.u64_observable_gauge(name).with_description(description);
     let builder = match unit {
         Some(unit) => builder.with_unit(unit),
@@ -152,14 +121,11 @@ fn project_gauge(
     };
     builder
         .with_callback(move |observer| {
-            let Ok(projects) = projects.lock() else {
-                return;
-            };
-            for (project, state) in projects.iter() {
+            ledger.each(|project, state| {
                 for (value, attributes) in points(project, state) {
                     observer.observe(value, &attributes);
                 }
-            }
+            });
         })
         .build();
 }
@@ -169,13 +135,12 @@ fn project_attr(project: &str) -> Vec<KeyValue> {
 }
 
 impl OtelReport {
-    /// The instruments on `meter`. Made after the process's meter provider is installed, since
-    /// instruments made before stay no-ops.
-    pub(crate) fn new(meter: &Meter) -> Self {
-        let projects = Projects::default();
+    /// The instruments on `meter`, the gauges over `ledger`. Made after the process's meter
+    /// provider is installed, since instruments made before stay no-ops.
+    pub(crate) fn new(meter: &Meter, ledger: &ProjectLedger) -> Self {
         project_gauge(
             meter,
-            &projects,
+            ledger,
             "vre_bridge.project.online",
             "1 when an allowlisted project has a current generation online, 0 when it has none",
             None,
@@ -187,7 +152,7 @@ impl OtelReport {
         );
         project_gauge(
             meter,
-            &projects,
+            ledger,
             "vre_bridge.project.last_check",
             "When the project was last checked (refreshed or unchanged), or its token written",
             Some("s"),
@@ -198,7 +163,7 @@ impl OtelReport {
         );
         project_gauge(
             meter,
-            &projects,
+            ledger,
             "vre_bridge.project.last_write",
             "When the project's current generation was written",
             Some("s"),
@@ -209,7 +174,7 @@ impl OtelReport {
         );
         project_gauge(
             meter,
-            &projects,
+            ledger,
             "vre_bridge.project.online_size",
             "The bytes of the project's current generation, by location",
             Some("By"),
@@ -226,7 +191,6 @@ impl OtelReport {
             },
         );
         Self {
-            projects,
             outcomes: meter
                 .u64_counter("vre_bridge.refresh.outcomes")
                 .with_description("Refreshes ended, and projects withdrawn, by outcome")
@@ -245,52 +209,6 @@ impl Report for OtelReport {
             KeyValue::new("outcome", r.outcome.as_str()),
         ];
         self.outcomes.add(1, &attributes);
-        self.track_refresh(r);
-    }
-
-    fn online(&self, project: &str, online: Option<Online>) {
-        let Ok(mut projects) = self.projects.lock() else {
-            return;
-        };
-        let state = projects.entry(project.to_owned()).or_default();
-        match online {
-            None => state.status = Status::Offline,
-            Some(online) => {
-                let written = epoch_secs(online.written_at);
-                state.status = Status::Online { last_write: written, sizes: online.sizes };
-                state.last_check = Some(state.last_check.map_or(written, |at| at.max(written)));
-            }
-        }
-    }
-}
-
-impl OtelReport {
-    /// Moves the project's gauges on with a refresh report.
-    fn track_refresh(&self, r: &RefreshReport) {
-        let Ok(mut projects) = self.projects.lock() else {
-            return;
-        };
-        let ended = epoch_secs_utc(r.ended_at);
-        match (r.outcome, r.sizes) {
-            (Outcome::Removed, _) => {
-                projects.remove(&r.project);
-            }
-            (Outcome::Refreshed, Some(sizes)) => {
-                let state = projects.entry(r.project.clone()).or_default();
-                state.status = Status::Online {
-                    last_write: ended,
-                    sizes: Some(OnlineSizes { sync: sizes.snapshot, media: sizes.media }),
-                };
-                state.last_check = Some(ended);
-            }
-            (Outcome::Unchanged, _) => {
-                let state = projects.entry(r.project.clone()).or_default();
-                if !matches!(state.status, Status::Offline) {
-                    state.last_check = Some(ended);
-                }
-            }
-            _ => {}
-        }
     }
 }
 

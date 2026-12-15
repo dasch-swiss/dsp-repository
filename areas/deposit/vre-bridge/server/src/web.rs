@@ -15,12 +15,17 @@ use chrono_tz::Tz;
 use deposit_shell::sign_in::{login_url, safe_next};
 use deposit_shell::view::Home;
 use maud::Markup;
-use tracing::info;
+use tracing::{error, info};
+use vre_bridge_core::{AllowlistEntry, Outcome};
 use vre_bridge_ports::{has_editor_access, may_see_bridge, Authenticator, Directory, Principal};
-use vre_bridge_web::status::{NextRun, Status};
+use vre_bridge_store::TokenStatus;
+use vre_bridge_web::status::{LastRefresh, NextRun, ProjectRow, Running, Size, State as RowState, Status, Updated};
 use vre_bridge_web::Frame;
 
-use crate::bridge::{State, VreBridge};
+use crate::activity::Activity;
+use crate::bridge::{Active, State, VreBridge};
+use crate::ledger::{ProjectState, Status as LedgerStatus};
+use crate::refresh::spawn_blocking;
 use crate::schedule::next_run;
 
 /// What the bridge's pages take from the composition root.
@@ -123,23 +128,146 @@ fn render(state: &WebState, staff: &Staff, status: StatusCode, view: impl FnOnce
     (status, Html(view(&frame).into_string())).into_response()
 }
 
-/// `GET /vre-bridge`: the summary row, or the inactive page with its shown reason (200 either way).
+/// `GET /vre-bridge`: the status page, or the inactive page with its shown reason (200 either
+/// way).
 async fn status(Shared(state): Shared<WebState>, staff: Staff) -> Response {
     match &state.bridge {
-        State::Active(active) => {
-            let shown = shown_next_run(active.clock.now(), active.settings.nightly_at, active.time_zone);
-            let next_run = shown
-                .as_ref()
-                .map(|(utc, local)| NextRun { utc: utc.as_str(), local: local.as_str() });
-            render(&state, &staff, StatusCode::OK, |frame| {
-                vre_bridge_web::status::page(frame, Status::Active { next_run })
-            })
-        }
+        State::Active(active) => active_status(&state, &staff, active).await,
         State::Inactive(why) => {
             let reason = why.shown();
             render(&state, &staff, StatusCode::OK, |frame| {
                 vre_bridge_web::status::page(frame, Status::Inactive { reason: &reason })
             })
+        }
+    }
+}
+
+/// An active bridge's status page. It reads the tokens and lists the two subtree roots in
+/// `spawn_blocking`, takes no lock, writes nothing and walks no generation; the rest comes from
+/// memory.
+async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>) -> Response {
+    let entries = active.settings.allowlist.entries().to_vec();
+    let shortcodes: Vec<String> = entries.iter().map(|entry| entry.shortcode.clone()).collect();
+    let subtrees = active.subtrees.clone();
+    let read = spawn_blocking(move || {
+        let tokens: Vec<TokenStatus> = shortcodes.iter().map(|shortcode| subtrees.token_status(shortcode)).collect();
+        (tokens, subtrees.pending_removal(&shortcodes))
+    })
+    .await;
+    let (tokens, pending_removal) = read.unwrap_or_else(|join| {
+        error!(panicked = join.is_panic(), "reading the projects' tokens did not finish");
+        (vec![TokenStatus::Unreadable; entries.len()], Vec::new())
+    });
+
+    let now = active.clock.now();
+    let activity = active.activity();
+    let (since, refreshing) = match &activity {
+        Activity::Nightly { since, project } => (Some(since.format("%H:%M").to_string()), project.as_deref()),
+        Activity::Idle => (None, None),
+    };
+    let shown: Vec<ShownProject> = entries
+        .iter()
+        .zip(tokens)
+        .map(|(entry, tokens)| ShownProject::new(entry, tokens, active.ledger.get(&entry.shortcode), now))
+        .collect();
+    let projects: Vec<ProjectRow<'_>> = shown
+        .iter()
+        .map(|project| project.row(refreshing == Some(project.shortcode.as_str())))
+        .collect();
+
+    let running = since.as_deref().map(|since| Running::Nightly { since, project: refreshing });
+    let next = shown_next_run(now, active.settings.nightly_at, active.time_zone);
+    let next_run = next
+        .as_ref()
+        .map(|(utc, local)| NextRun { utc: utc.as_str(), local: local.as_str() });
+    render(state, staff, StatusCode::OK, |frame| {
+        vre_bridge_web::status::page(
+            frame,
+            Status::Active {
+                next_run,
+                running,
+                projects: &projects,
+                pending_removal: &pending_removal,
+            },
+        )
+    })
+}
+
+/// One allowlisted project as the page shows it, owned for the view's borrowed row.
+struct ShownProject {
+    shortcode: String,
+    server: String,
+    tokens: TokenStatus,
+    last_refresh: Option<Outcome>,
+    last_write: Option<ShownWrite>,
+    size: Size,
+}
+
+/// The last write: how long ago, its UTC minute and its RFC 3339 instant.
+struct ShownWrite {
+    ago_secs: u64,
+    utc: String,
+    datetime: String,
+}
+
+impl ShownProject {
+    fn new(entry: &AllowlistEntry, tokens: TokenStatus, ledger: Option<ProjectState>, now: DateTime<Utc>) -> Self {
+        let online = ledger.and_then(|state| match state.status {
+            LedgerStatus::Online { last_write, sizes } => Some((last_write, sizes)),
+            LedgerStatus::Unknown | LedgerStatus::Offline => None,
+        });
+        // The tokens are read now and the ledger at the last report: a project the tokens show
+        // offline shows no write and the size None, whatever the ledger still holds.
+        let online = online.filter(|_| tokens != TokenStatus::Offline);
+        let last_write = online.and_then(|(at, _)| {
+            let at = DateTime::<Utc>::from_timestamp(i64::try_from(at).ok()?, 0)?;
+            Some(ShownWrite {
+                ago_secs: u64::try_from((now - at).num_seconds()).unwrap_or(0),
+                utc: at.format("%Y-%m-%d %H:%M UTC").to_string(),
+                datetime: at.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+            })
+        });
+        let size = match (tokens, online) {
+            (TokenStatus::Offline, _) => Size::None,
+            (_, Some((_, Some(sizes)))) => Size::Bytes(sizes.sync.saturating_add(sizes.media)),
+            _ => Size::NotMeasured,
+        };
+        Self {
+            shortcode: entry.shortcode.clone(),
+            server: entry.server.as_str().to_owned(),
+            tokens,
+            last_refresh: ledger.and_then(|state| state.last_outcome),
+            last_write,
+            size,
+        }
+    }
+
+    fn row(&self, refreshing: bool) -> ProjectRow<'_> {
+        let state = if refreshing {
+            RowState::Refreshing
+        } else {
+            match self.tokens {
+                TokenStatus::Online => RowState::Online,
+                TokenStatus::Offline => RowState::Offline,
+                TokenStatus::Unreadable => RowState::Unreadable,
+            }
+        };
+        let last_refresh = match self.last_refresh {
+            Some(Outcome::Failed(why)) => Some(LastRefresh::Failed(why.as_str())),
+            Some(Outcome::Refused(why)) => Some(LastRefresh::Refused(why.as_str())),
+            _ => None,
+        };
+        ProjectRow {
+            shortcode: &self.shortcode,
+            server: &self.server,
+            state,
+            last_refresh,
+            last_updated: self.last_write.as_ref().map(|write| Updated {
+                ago_secs: write.ago_secs,
+                utc: &write.utc,
+                datetime: &write.datetime,
+            }),
+            size: self.size,
         }
     }
 }

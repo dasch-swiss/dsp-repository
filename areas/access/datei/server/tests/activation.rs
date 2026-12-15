@@ -1,7 +1,7 @@
 //! DaTEI's activation: projects listed by the port, built one at a time into the read-model
 //! directory, each answering 503 until ready and failing alone; the directory's start-up cleanup,
 //! the Rebuild marker, cancellation and the gate's 503 before discovery; and the follow: an
-//! announced project rebuilt in place, added or withdrawn.
+//! announced project rebuilt beside its served model and swapped in, added or withdrawn.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -845,9 +845,9 @@ async fn caught_up(fake: &FakeDateiFiles, router: &Router, started: &str) {
     until_status(router, &format!("/datei/{LAST}"), 200).await;
 }
 
-/// Catches a project's old and new model taking disk side by side, and a half-built model served.
+/// Catches a project answering 503, or from a half-built model, while it is rebuilt.
 #[tokio::test(flavor = "multi_thread")]
-async fn while_an_announced_rebuild_is_held_the_old_model_is_gone_and_the_project_answers_503_then_from_the_new_one() {
+async fn while_an_announced_rebuild_is_held_the_project_answers_from_its_old_model_then_from_the_new_one() {
     let dir = tempfile::tempdir().unwrap();
     let datei = datei(dir.path(), &[]);
     let fake = port(vec![("0001", fixture_project())]);
@@ -861,25 +861,22 @@ async fn while_an_announced_rebuild_is_held_the_old_model_is_gone_and_the_projec
     hold.arm();
     fake.announce(&shortcode("0001"));
     until("the rebuild reads a file", || async { hold.reached() }).await;
-    until("the old model's file is deleted before the new one is built", || async {
-        listing(dir.path()).iter().all(|name| name != "0001.N.sqlite")
-    })
-    .await;
-    assert_eq!(
-        first_unit(&router, "0001").await.0,
-        503,
-        "the project answers 503 during its rebuild"
-    );
+    let (status, page) = first_unit(&router, "0001").await;
+    assert_eq!(status, 200, "the project answers during its rebuild");
+    assert!(page.contains(ONE), "from its old model");
 
     hold.latch.release();
     until("0001 shows UNO", || async { first_unit(&router, "0001").await.1.contains(UNO) }).await;
-    assert_eq!(listing(dir.path()), ["0001.N.sqlite"], "one model of the project");
+    until("the old model's file is deleted", || async {
+        listing(dir.path()) == ["0001.N.sqlite"]
+    })
+    .await;
     stop(activation).await;
 }
 
-/// Catches a failed build serving a model of the project.
+/// Catches a failed build replacing a served project.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_announced_build_whose_configuration_fails_leaves_the_project_answering_503() {
+async fn an_announced_build_whose_configuration_fails_keeps_the_old_model_answering() {
     let dir = tempfile::tempdir().unwrap();
     let datei = datei(dir.path(), &[]);
     let fake = port(vec![("0001", fixture_project())]);
@@ -893,7 +890,9 @@ async fn an_announced_build_whose_configuration_fails_leaves_the_project_answeri
     fake.announce(&shortcode("0001"));
     caught_up(&fake, &router, "0001").await;
     assert_eq!(files.configuration_reads("0001"), 2, "the announced build ran");
-    assert_eq!(first_unit(&router, "0001").await.0, 503);
+    let (status, page) = first_unit(&router, "0001").await;
+    assert_eq!(status, 200);
+    assert!(page.contains(ONE), "from its old model");
     stop(activation).await;
 }
 
@@ -1015,10 +1014,7 @@ async fn a_panic_in_one_round_does_not_stop_the_next_announcement_from_being_bui
     fake.announce(&shortcode("0001"));
     until("the panicking read", || async { files.configuration_reads("0001") == 2 }).await;
     caught_up(&fake, &router, "0001").await;
-
-    fake.put(shortcode("0001"), fixture_project());
-    fake.announce(&shortcode("0001"));
-    until_status(&router, "/datei/0001", 200).await;
+    assert_eq!(status(&router, "/datei/0001").await, 200);
     stop(activation).await;
 }
 
@@ -1041,12 +1037,11 @@ async fn setting_the_shutdown_flag_during_an_announced_build_makes_the_activatio
     shutdown.store(true, Ordering::SeqCst);
     hold.latch.release();
     stop(activation).await;
-    assert_eq!(first_unit(&router, "0001").await.0, 503, "the cancelled build served nothing");
-    // The dropped model's file goes on a thread of its own once its last holder drops it.
-    until("no model, no building file and no marker", || async {
-        listing(dir.path()).is_empty()
-    })
-    .await;
+    assert!(
+        first_unit(&router, "0001").await.1.contains(ONE),
+        "the cancelled build swapped nothing"
+    );
+    assert_eq!(listing(dir.path()), ["0001.N.sqlite"], "no building file and no marker");
 }
 
 /// Catches a project failed by its marker being built on an announcement, which would run the

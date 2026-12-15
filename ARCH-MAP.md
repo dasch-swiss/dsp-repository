@@ -263,7 +263,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     axum matched it, `GET /datei/{project}/{view}`; **static-analysis**: `serve.rs` tests), never by a path
     that matched no route.
 - **Durable state:** none.
-- **Fingerprint:** `352c280ee864`
+- **Fingerprint:** `b6bdf1f16750`
 
 ### areas/deposit/editor
 
@@ -1659,7 +1659,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   TEI-based digital editions, one project per route prefix, used instead of a CPE presentation where
   an edition project wants a custom one. Its store is a derived read model (ADR-0008), one SQLite file per
   project under `DATEI_READ_MODEL_DIR`, rebuilt from empty at activation, after the bind, and again for each
-  project `media` announces, after its served model is dropped, from the files its port
+  project `media` announces, beside the served model, which the new one replaces, from the files its port
   serves, the project's `datei.toml` Configuration among them. It stores no rights and filters on none, a
   deviation from ADR-0008, ADR-0012 and ADR-0013 that ADR-0009 records. Its projects: eHKKA (083C) and
   MSSL (086A). Mounted by `access-server` at `DATEI_BASE` (`/datei`): a project's pages under
@@ -1728,8 +1728,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     `datei_ports_fake` (**static-analysis**: `media-store`'s and `dpe-store`'s tests).
   - The Presenter never writes the read model; a project fails alone, before, during or after its build
     (ADR-0007; **static-analysis**: `datei-server`'s activation tests, panics included).
-  - One build at a time: start-up and the follow run on the one thread `activate` runs on, and an announced
-    project's served model is dropped before its build, so disk holds one model per project; a model's file is deleted only by its `ReadModel`'s
+  - One build at a time: start-up and the follow run on the one thread `activate` runs on, and a served
+    project keeps its model until a new one is loaded; a model's file is deleted only by its `ReadModel`'s
     file guard, once its last holder drops it, so no pool opens a file whose content changed
     (**static-analysis**: `datei-server`'s activation tests and `datei-store`'s `readonly` tests; **review**).
   - It filters on no rights until `media`'s port serves the rights the VRE bridge records (ADR-0009's
@@ -1762,7 +1762,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   drops it, and start-up deletes every model left. Beside it the project's Rebuild marker `<SC>.rebuilding`,
   single writer `datei-server`'s activation, which survives a restart only when a build was interrupted and is
   cleared by an operator deleting it. Nothing committed.
-- **Fingerprint:** `79e924b5ca3f`
+- **Fingerprint:** `269ca44ad250`
 
 ### areas/access/sync
 

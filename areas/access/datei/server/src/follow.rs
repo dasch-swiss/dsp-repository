@@ -2,11 +2,10 @@
 //! on the same thread, until the shutdown.
 //!
 //! One thread runs every build, so builds never overlap, and the announcements that queued up
-//! during one are handled in one round, one build per project. An announced project is rebuilt in
-//! place: its served model is dropped before the build, so it answers 503 until the new one is
-//! loaded, and no project's old and new model take disk side by side. A port error other than a
-//! definite absence keeps what is served, as nothing is dropped before the port gave the project;
-//! only `UnknownProject` or a missing `datei.toml` withdraws a project. The full rules are in
+//! during one are handled in one round, one build per project. An announced project is rebuilt
+//! beside the model it serves, which keeps answering until the new one is swapped in. A failed or
+//! cancelled build, or a port error other than a definite absence, keeps what was served; only
+//! `UnknownProject` or a missing `datei.toml` withdraws a project. The full rules are in
 //! `docs/src/datei/operations.md`, *Following announcements*; the retry delay is the host's
 //! (`DateiConfig::from_env`).
 
@@ -103,9 +102,10 @@ pub(crate) fn run(activation: &Activation, announced: &Receiver<(Shortcode, Inst
             tracing::error!(
                 panic = %panic_message(&*payload),
                 retry_after_secs = follow.retry_after.as_secs(),
-                "a round of DaTEI's follow panicked; the round's announced projects are tried once more later"
+                "a round of DaTEI's follow panicked; a served model stays served, and the round's announced projects \
+                 are tried once more later"
             );
-            // A project the round dropped to pending is built by nothing now: it is failed, as at
+            // A project the round added, pending, is built by nothing now: it is failed, as at
             // start-up, until its retry or next announcement.
             for shortcode in &in_round {
                 if activation.state.standing(shortcode) == Standing::Unserved {
@@ -186,15 +186,9 @@ impl Follow<'_, '_> {
         };
         if state.add_pending(shortcode) {
             tracing::info!(project_id = %shortcode, "an announced project is added; it answers 503 until built");
-        } else {
-            // In place: the served model goes before the build, so disk holds one model of the
-            // project at a time; its file is deleted once its last reader drops it.
-            drop(state.set(shortcode, ProjectState::Pending));
         }
         match cause {
-            Cause::Announced(_) => {
-                tracing::info!(project_id = %shortcode, "an announced project is rebuilt; it answers 503 until built")
-            }
+            Cause::Announced(_) => tracing::info!(project_id = %shortcode, "an announced project is rebuilt"),
             Cause::Retry => tracing::info!(project_id = %shortcode, "a failed announced project is tried once more"),
         }
         let started = Instant::now();
@@ -204,13 +198,15 @@ impl Follow<'_, '_> {
                 tracing::info!(
                     project_id = %shortcode,
                     elapsed_ms = elapsed_ms(started),
-                    "the rebuilt model is served"
+                    "the rebuilt model is swapped in"
                 );
             }
             BuildOutcome::Cancelled => {}
             BuildOutcome::Failed => {
-                drop(state.set(shortcode, ProjectState::Failed));
-                tracing::error!(project_id = %shortcode, "the announced rebuild failed; the project answers 503");
+                if standing != Standing::Ready {
+                    drop(state.set(shortcode, ProjectState::Failed));
+                }
+                tracing::error!(project_id = %shortcode, "the announced rebuild failed; a served model stays served");
                 self.retry_later(shortcode, cause);
             }
         }

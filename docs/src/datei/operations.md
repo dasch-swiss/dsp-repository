@@ -46,7 +46,7 @@ its marker, and the process exits. Every step of the Rebuild asks between its un
 edition, each file, view, chunk, table and analysed index, and each batch of rows. What runs between two checks
 is one unit, a single database statement, the commit that ends the first four steps, or the finishing checkpoint,
 `fsync` and rename, none of which can be cut; the stop grace period must cover the longest of them
-([Sizing](#sizing)). An announced build stopped this way leaves its project pending.
+([Sizing](#sizing)). An announced build stopped this way swaps nothing in.
 
 ## Following announcements
 
@@ -54,30 +54,29 @@ After start-up DaTEI handles `media`'s announcements on the same thread, until s
 time; the projects announced during a build are handled after it, one build each. For each announced project
 DaTEI asks `media` for its current generation:
 
-- **The generation holds `datei.toml`:** the project is rebuilt in place. Its served model is dropped first, so
-  it answers 503 until the new model is ready, as at start-up, and its old file is deleted once the last
-  request reading it ends. A project not served before (a new project, or one whose first `datei.toml`
-  arrived) answers 503 until its model is ready too. A project already built since the announcement is skipped.
+- **The generation holds `datei.toml`:** the project is rebuilt beside the model it serves, which keeps
+  answering until the new model is swapped in; requests never see a 503 for a served project. A project not
+  served before (a new project, or one whose first `datei.toml` arrived) answers 503 until its model is ready.
+  A project already built since the announcement is skipped.
 - **The project has no Ready token any more, or its generation holds no `datei.toml`:** a known project is
   withdrawn and answers 404 like an Unknown project; an unknown one is ignored.
-- **`media` cannot give the project** (an unreadable or invalid token, an unreadable `datei.toml`): nothing is
-  dropped, so what was served stays served, and a project with nothing served answers 503.
-- **The build fails** (an edition file `media` cannot read, a configuration DaTEI refuses) **or the round
-  handling it panics**: the project answers 503, as its served model was dropped before the build. The project is tried once more after ten poll
+- **The build fails** (an edition file `media` cannot read, a configuration DaTEI refuses), **`media`
+  cannot give the project** (an unreadable or invalid token, an unreadable `datei.toml`), **or the round
+  handling it panics**: what was served
+  stays served, and a project with nothing served answers 503. The project is tried once more after ten poll
   intervals (`MEDIA_POLL_SECS` × 10, 5 minutes by default); when that try fails too, it stays as it is until
   its next announcement or a restart.
 - **The Rebuild marker shows two interrupted builds** ([below](#the-rebuild-marker-and-how-to-clear-it)): the
   project is not built on an announcement either.
 
-A dropped model is deleted once the last request reading it ends. A withdrawal takes effect when an
+A swapped-out model is deleted once the last request reading it ends. A withdrawal takes effect when an
 announcement, or the one retry after a transient error, finds the token or `datei.toml` gone; confirm a
 takedown by its 404 and the log line `… it is withdrawn and answers 404`, and restart `access-server` when
 the 404 has not appeared after the retry.
 
-### What readers see across a rebuild
+### What readers see across a swap
 
-While an announced project rebuilds, a reader's request answers 503 (a request already running when the model
-was dropped finishes on it). The next request after the rebuild is answered from the new model. A link taken from a page of the old
+A reader's next request after the swap is answered from the new model. A link taken from a page of the old
 model (a unit's position, a view, a search mark) may point elsewhere in the new one, or answer 404 when the new
 generation no longer has it. Hidden projects keep their robots headers: `ACCESS_HIDDEN_PROJECTS` is read at
 start, not from the model, so a change to it takes a restart.
@@ -119,20 +118,20 @@ Every line about a project carries `project_id` (its shortcode):
 - A project left out of the listing is logged with its `project_id`: `a project's Ready token cannot be read`,
   `a project's Ready token names no generation directory` or `a project's datei.toml cannot be looked at`.
 - Following announcements: `an announced project is rebuilt`, then the build's own lines and `the rebuilt model
-  is served` (`elapsed_ms`, the build and the load); `an announced project is added; it answers 503 until
+  is swapped in` (`elapsed_ms`, the build and the load); `an announced project is added; it answers 503 until
   built` for a project not served before; `the port has no such project or it has no datei.toml: it is
   withdrawn and answers 404` (a warning).
-- Failed or kept, and retried: `the announced rebuild failed; the project answers 503` (an error) or `the port
-  cannot give the announced project; a served model stays served` (a warning, with `reason`), then `the project is
+- Kept and retried: `the announced rebuild failed; a served model stays served` (an error) or `the port cannot
+  give the announced project; a served model stays served` (a warning, with `reason`), then `the project is
   tried once more later` (`retry_after_secs`) and, when the time comes, `a failed announced project is tried
   once more`. `the project's retry failed too; it stays as it is until the next announcement or restart` (a
   warning) ends the retries. `an announced project is not built: its last builds were interrupted; …` (a
   warning) names a project its marker holds back.
-- `a read model's file is deleted` (`file`) once a dropped or withdrawn model's last request has ended;
+- `a read model's file is deleted` (`file`) once a swapped-out or withdrawn model's last request has ended;
   `a read model's file could not be deleted` is a warning, and the next start deletes it.
 - `a round of DaTEI's follow panicked; …` (an error): the round's announced projects are tried once more
-  after the retry delay, as a failed build is; a project the round had dropped is failed until then, and one it
-  had not reached keeps what it served.
+  after the retry delay, as a failed build is, served models stay served, and a project the round added is
+  failed until then.
 
 ## How a project gets DaTEI pages
 
@@ -161,8 +160,8 @@ Each step says where it happens.
    inputs directory, where it ships. A theme is written against the chrome contract
    (`areas/access/datei/core/src/chrome_contract.rs`) and loads only the bundled fonts
    (`areas/access/datei/core/resources/fonts/README.md`). DaTEI reads `datei.toml` only in its own format
-   (`[meta]` `schema_version` and `config_format_version`): one of another format fails the build, and the
-   project answers 503. A DaTEI change that changes the format therefore ships with the re-exported `datei.toml` of
+   (`[meta]` `schema_version` and `config_format_version`): one of another format fails the build, which
+   keeps a served model served and otherwise answers 503. A DaTEI change that changes the format therefore ships with the re-exported `datei.toml` of
    every DaTEI project.
 3. **Ship the inputs.** In this repository: a PR that updates
    `areas/deposit/vre-bridge/inputs/<shortcode>/`, which `deposit-server`'s image carries: on stage from the
@@ -171,10 +170,10 @@ Each step says where it happens.
    digest makes the bridge's next nightly run refresh the project; the operator's refresh of step 1 does it at
    once.
 5. **DaTEI rebuilds the project** once the bridge has written the new generation: `media` sees the replaced
-   Ready token within `MEDIA_POLL_SECS`, and DaTEI rebuilds the project in place
-   ([Following announcements](#following-announcements)). Nothing is restarted or deployed; the project answers
-   503 while it builds (Keller: minutes), every other project keeps answering.
-6. **Check** `/datei/<shortcode>`, the log lines for the project (`the rebuilt model is served`, the
+   Ready token within `MEDIA_POLL_SECS`, and DaTEI rebuilds the project beside the model it serves and swaps
+   the new one in ([Following announcements](#following-announcements)). Nothing is restarted or deployed, and
+   the project keeps answering from its old model while it builds.
+6. **Check** `/datei/<shortcode>`, the log lines for the project (`the rebuilt model is swapped in`, the
    `theme: …` reports; see *What an operator reads in the logs*), and that no Rebuild marker
    `<shortcode>.rebuilding` is left in `DATEI_READ_MODEL_DIR`.
 
@@ -187,11 +186,12 @@ An Unknown project's 404 and the 503 before discovery carry no robots header.
 
 ## Sizing
 
-Builds run one project at a time, at start-up and on announcements alike, and an announced project's served
-model is dropped before its build. A deployment's `DATEI_READ_MODEL_DIR` therefore needs room for the model of
-every project plus the peak WAL of one build; it never holds two models of one project, except while a request
-that started before the drop still reads the old one, which holds that space until it ends. The container needs
-the memory of one build beside DPE and CPE. The stop grace period must be longer than the longest stretch of a build without a
+Builds and swaps run one project at a time, at start-up and on announcements alike. A deployment's
+`DATEI_READ_MODEL_DIR` therefore needs room for the served model of every project plus one build of the
+largest project, its model and its peak WAL together; it never holds two models of every project. A
+swapped-out model stays on disk while a request that started before the swap is still reading it; a request
+held open across a swap holds that space until it ends. The container needs the memory of one build beside DPE and CPE, plus the mapped pages of a swapped-out model until
+its last request ends. The stop grace period must be longer than the longest stretch of a build without a
 cancellation check: a shutdown that outlasts it is an interrupted build, which the Rebuild marker counts.
 
 An example measurement, from a release build of `access-server` on a developer laptop, each project alone in a

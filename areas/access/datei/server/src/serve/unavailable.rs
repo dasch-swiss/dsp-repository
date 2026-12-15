@@ -1,5 +1,6 @@
 //! The answer for what DaTEI knows and cannot serve yet: status 503, shaped as `cpe-server`'s. Its
-//! text names an update too, as a project also answers it while an announced rebuild runs.
+//! text names an update too: a project answers it while its first model builds, at start-up after a
+//! deploy or when an announcement adds it.
 //!
 //! Before discovery every path, and afterwards a pending or failed project's prefix, answer 503
 //! with `Retry-After` and `Cache-Control: no-store`, so that no client and no cache takes the

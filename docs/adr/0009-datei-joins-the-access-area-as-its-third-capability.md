@@ -121,14 +121,13 @@ decision, phrased so a violation is describable in code:
   row is marked failed and not built, with a log line saying how to clear it.
 - **Models are rebuilt at every start.** Start-up deletes every model and builds each from empty, so after a
   restart a project is away until its model is rebuilt (minutes for a large edition).
-- **An announced project is rebuilt in place.** After start-up DaTEI follows its port's announcements
-  (ADR-0012) until shutdown, on the same thread, so builds never overlap. An announced project's served model
-  is dropped before its build, so the project answers 503 until the new model is loaded, and the old model's
-  file is deleted when its last reader drops it: disk never holds two models of one project. A project the port
-  answers `UnknownProject` for, or whose generation holds no `datei.toml`, is withdrawn and answers 404. Any
-  other port error keeps what was served; a failed build, and a round of the follow that panicked, leave the
-  project failed (503). A failed attempt, and each announced project of a panicked round, is tried once more
-  after ten poll intervals. The
+- **An announced project is rebuilt beside the served one and swapped in.** After start-up DaTEI follows its
+  port's announcements (ADR-0012) until shutdown, on the same thread, so builds never overlap. An announced
+  project is rebuilt while its served model keeps answering; the new model replaces it once loaded, and the
+  old model's file is deleted when its last reader drops it. A project the port answers `UnknownProject` for,
+  or whose generation holds no `datei.toml`, is withdrawn and answers 404. Any other port error, a failed
+  or cancelled build, and a round of the follow that panicked, keep what was served; a failed attempt, and each
+  announced project of a panicked round, is tried once more after ten poll intervals. The
   binary is never restarted to refresh data.
 
 **The mount**
@@ -223,8 +222,6 @@ Not yet in code: the incubator's configurator builds against its own `datei-engi
 DaTEI's crates here (DEV-7937).
 Not yet in code: the image sets no `DATEI_BASE` or `DATEI_READ_MODEL_DIR`, and no deployment gives DaTEI a
 read-model directory (DEV-7935).
-Not yet in code: an announced project's old model is not served while its new one builds, nor kept when that
-build fails (DEV-7938).
 
 Enforced by: Bazel `visibility` per ADR-0001 for the capability and port seams and the edges above: only
 `access-server` sees `datei-server`, and `media-store` and `dpe-store` reach DaTEI through `datei-ports` alone

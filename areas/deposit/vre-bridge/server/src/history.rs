@@ -17,14 +17,35 @@ use crate::nightly::NO_PROJECT;
 use crate::withhold::withheld;
 use crate::{RefreshReport, RefreshSizes, Report};
 
-/// Opens the history at `path`, its writer thread's panics withheld as the bridge's own; `None`
-/// when it cannot be opened, which is logged.
-pub(crate) fn open(path: &Path) -> Option<History> {
-    match History::open(path, withheld) {
-        Ok(history) => Some(history),
-        Err(e) => {
-            error!(path = %path.display(), error = %e, "the VRE bridge's history is unavailable");
-            None
+/// Whether the bridge keeps a history, and its handle when it does.
+#[derive(Debug, Clone)]
+pub(crate) enum HistoryState {
+    Kept(History),
+    /// The file could not be opened; the cause is logged.
+    Unavailable,
+    /// No file is configured (`EDITOR_DB_DIR` unset).
+    NotKept,
+}
+
+impl HistoryState {
+    /// The history at `path`, its writer thread's panics withheld as the bridge's own.
+    pub(crate) fn open(path: Option<&Path>) -> Self {
+        let Some(path) = path else {
+            return Self::NotKept;
+        };
+        match History::open(path, withheld) {
+            Ok(history) => Self::Kept(history),
+            Err(e) => {
+                error!(path = %path.display(), error = %e, "the VRE bridge's history is unavailable");
+                Self::Unavailable
+            }
+        }
+    }
+
+    pub(crate) fn history(&self) -> Option<&History> {
+        match self {
+            Self::Kept(history) => Some(history),
+            Self::Unavailable | Self::NotKept => None,
         }
     }
 }

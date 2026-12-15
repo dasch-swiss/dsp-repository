@@ -14,6 +14,7 @@ use vre_bridge_core::{inputs_digest, RawSettings, ServerId, Settings};
 use vre_bridge_lift::{INTERIM_FORMAT_VERSION, TRANSFORMATION_VERSION};
 
 use crate::clock::FakeClock;
+use crate::history::HistoryState;
 use crate::{Clock, LogReport, Online, RefreshReport, Report, Vre, VreBridge};
 
 pub(crate) const KEY: &str = include_str!("../../client/testdata/ed25519-private.pem");
@@ -210,7 +211,7 @@ impl Dirs {
         report: Arc<dyn Report>,
         clock: Arc<dyn Clock>,
     ) -> VreBridge {
-        self.bridge_with(settings, vre, report, clock, None)
+        self.bridge_with(settings, vre, report, clock, HistoryState::NotKept)
     }
 
     /// An active bridge as [`bridge`](Self::bridge) makes it, writing to `history`.
@@ -220,7 +221,7 @@ impl Dirs {
         vre: Arc<dyn Vre>,
         report: Arc<dyn Report>,
         clock: Arc<dyn Clock>,
-        history: Option<vre_bridge_store::history::History>,
+        history: HistoryState,
     ) -> VreBridge {
         let bridge = VreBridge::with_parts(settings, vre, report, clock, history);
         assert!(bridge.is_active(), "{:?}", bridge.inactive_reason());

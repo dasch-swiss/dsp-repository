@@ -249,4 +249,105 @@ mod tests {
         assert!(body.contains("The bridge is inactive"), "{body}");
         assert!(body.contains("the VRE bridge could not be built"), "{body}");
     }
+
+    /// An active bridge's settings over fresh directories in `root`, its one server's client
+    /// built and never reached.
+    fn active_settings(root: &std::path::Path) -> vre_bridge_server::RawSettings {
+        let path = |name: &str| root.join(name).display().to_string();
+        for dir in ["sync", "media", "work", "inputs"] {
+            std::fs::create_dir(root.join(dir)).unwrap();
+        }
+        let key = root.join("signing-key.pem");
+        std::fs::write(&key, include_str!("../../vre-bridge/client/testdata/ed25519-private.pem")).unwrap();
+        vre_bridge_server::RawSettings {
+            sync_dir: Some(path("sync")),
+            media_dir: Some(path("media")),
+            work_dir: Some(path("work")),
+            inputs_dir: Some(path("inputs")),
+            lock_file: Some(path("vre-bridge.lock")),
+            allowlist: Some("0803=prod".to_owned()),
+            servers: Some("prod=https://prod.example.test".to_owned()),
+            key_ids: Some("prod=test-kid".to_owned()),
+            signing_key_files: Some(format!("prod={}", key.display()).into()),
+            ..vre_bridge_server::RawSettings::default()
+        }
+    }
+
+    /// The bridge's status page as a `staff` account sees it in the assembled app, and the app's
+    /// `/healthz` status.
+    async fn status_page(bridge: &vre_bridge_server::VreBridge, label: &str) -> (String, axum::http::StatusCode) {
+        use identity_web::test_support::SESSION;
+        use tower::ServiceExt;
+
+        let (state, _) = test_state(label).await;
+        let app = crate::router::build_app(
+            crate::test_support::identity_router(&state),
+            crate::test_support::editor_router(&state),
+            crate::test_support::bridge_router_over(bridge, &state),
+            "/assets/app.css".to_owned(),
+            "nonexistent-test-dir".as_ref(),
+        );
+        let id = a_user(&state, "member@dasch.swiss", "A Member", "staff", &[]).await;
+        let session = a_session(&state, &id).await;
+        let page = app
+            .clone()
+            .oneshot(with_cookie(get("/vre-bridge"), SESSION, &session))
+            .await
+            .unwrap();
+        assert_eq!(page.status(), axum::http::StatusCode::OK);
+        let healthz = app.oneshot(get("/healthz")).await.unwrap().status();
+        (body_string(page).await, healthz)
+    }
+
+    #[tokio::test]
+    async fn test_without_editor_db_dir_no_history_file_is_created_and_the_page_says_none_is_kept() {
+        crate::observability::install_crypto_provider();
+        let root = tempfile::tempdir().unwrap();
+        let config = crate::config::EditorConfig::default();
+        assert_eq!(config.db_dir, None);
+        let meter = opentelemetry::global::meter(vre_bridge_server::METER_SCOPE);
+
+        let bridge =
+            vre_bridge_server::VreBridge::from_raw(active_settings(root.path()), &meter, config.vre_bridge_history());
+
+        assert!(bridge.is_active(), "{:?}", bridge.inactive_reason());
+        let (page, _) = status_page(&bridge, "bridge-no-history").await;
+        assert!(
+            page.contains("No history is kept: <code>EDITOR_DB_DIR</code> is unset."),
+            "{page}"
+        );
+        let mut seen = vec![root.path().to_owned()];
+        while let Some(dir) = seen.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                assert_ne!(
+                    path.file_name(),
+                    Some(vre_bridge_server::HISTORY_FILE.as_ref()),
+                    "{}",
+                    path.display()
+                );
+                if path.is_dir() {
+                    seen.push(path);
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_with_the_history_file_unusable_the_app_serves_and_the_page_says_it_is_unavailable() {
+        crate::observability::install_crypto_provider();
+        let root = tempfile::tempdir().unwrap();
+        // A directory where the file should be: unusable for root too, unlike a read-only
+        // directory.
+        let file = root.path().join(vre_bridge_server::HISTORY_FILE);
+        std::fs::create_dir(&file).unwrap();
+        let meter = opentelemetry::global::meter(vre_bridge_server::METER_SCOPE);
+
+        let bridge = vre_bridge_server::VreBridge::from_raw(active_settings(root.path()), &meter, Some(file));
+
+        assert!(bridge.is_active(), "{:?}", bridge.inactive_reason());
+        let (page, healthz) = status_page(&bridge, "bridge-history-unusable").await;
+        assert!(page.contains("History unavailable."), "{page}");
+        assert_eq!(healthz, axum::http::StatusCode::OK);
+    }
 }

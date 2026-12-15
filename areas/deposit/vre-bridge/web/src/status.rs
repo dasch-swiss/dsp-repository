@@ -19,9 +19,20 @@ pub enum Status<'a> {
         projects: &'a [ProjectRow<'a>],
         /// The shortcode directories the allowlist no longer names, sorted.
         pending_removal: &'a [String],
+        history: History,
     },
     /// The reason as the page may show it: the variable and a fixed cause, no path or error.
     Inactive { reason: &'a str },
+}
+
+/// Whether the bridge keeps a history the page can read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum History {
+    Kept,
+    /// The history file could not be opened.
+    Unavailable,
+    /// `EDITOR_DB_DIR` is unset.
+    NotKept,
 }
 
 /// The next nightly run, written by the caller.
@@ -130,9 +141,14 @@ const MUTED: &str = "text-neutral-600";
 #[must_use]
 pub fn page(frame: &Frame<'_>, status: Status<'_>) -> Markup {
     let content = match status {
-        Status::Active { next_run, storage, running, projects, pending_removal } => {
-            active(next_run, storage, running, projects, pending_removal)
-        }
+        Status::Active {
+            next_run,
+            storage,
+            running,
+            projects,
+            pending_removal,
+            history,
+        } => active(next_run, storage, running, projects, pending_removal, history),
         Status::Inactive { reason } => inactive(reason),
     };
     render(frame, "Status", NAV, content)
@@ -144,6 +160,7 @@ fn active(
     running: Option<Running<'_>>,
     projects: &[ProjectRow<'_>],
     pending_removal: &[String],
+    history: History,
 ) -> Markup {
     html! {
         div class="flex flex-col gap-12 py-12" {
@@ -182,7 +199,25 @@ fn active(
                     }
                 }
             }
+            (history_line(history))
         }
+    }
+}
+
+/// The one muted line that stands for the history where there is none to show.
+fn history_line(history: History) -> Markup {
+    match history {
+        History::Kept => html! {},
+        History::Unavailable => html! {
+            p class={ "text-sm " (MUTED) } { "History unavailable." }
+        },
+        History::NotKept => html! {
+            p class={ "text-sm " (MUTED) } {
+                "No history is kept: "
+                code { "EDITOR_DB_DIR" }
+                " is unset."
+            }
+        },
     }
 }
 
@@ -390,8 +425,35 @@ mod tests {
             running,
             projects,
             pending_removal: pending,
+            history: History::Kept,
         };
         page(&FRAME, status).into_string()
+    }
+
+    #[test]
+    fn test_the_history_line_says_unavailable_or_not_kept_and_nothing_when_kept() {
+        let with = |history| {
+            let status = Status::Active {
+                next_run: Some(NEXT),
+                storage: Storage::Unreadable,
+                running: None,
+                projects: &[],
+                pending_removal: &[],
+                history,
+            };
+            page(&FRAME, status).into_string()
+        };
+        assert!(with(History::Unavailable).contains("History unavailable."));
+        let not_kept = with(History::NotKept);
+        assert!(
+            not_kept.contains("No history is kept: <code>EDITOR_DB_DIR</code> is unset."),
+            "{not_kept}"
+        );
+        let kept = with(History::Kept);
+        assert!(
+            !kept.contains("History unavailable") && !kept.contains("No history is kept"),
+            "{kept}"
+        );
     }
 
     #[test]
@@ -419,6 +481,7 @@ mod tests {
             running: None,
             projects: &[],
             pending_removal: &[],
+            history: History::Kept,
         };
         let out = page(&FRAME, status).into_string();
         assert!(!out.contains("Next run"), "{out}");
@@ -431,6 +494,7 @@ mod tests {
             running: None,
             projects: &[],
             pending_removal: &[],
+            history: History::Kept,
         };
         page(&FRAME, status).into_string()
     }

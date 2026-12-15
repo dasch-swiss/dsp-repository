@@ -18,7 +18,7 @@ use vre_bridge_store::history::{History, Trigger};
 use vre_bridge_store::{is_swept, Lock, Online, RecoveryReport, Subtrees};
 
 use crate::activity::Activity;
-use crate::history::{HistoryReport, Reports};
+use crate::history::{HistoryReport, HistoryState, Reports};
 use crate::ledger::{Ledgered, ProjectLedger};
 use crate::refresh::spawn_blocking;
 use crate::report::{observe_active, OtelReport};
@@ -80,7 +80,11 @@ impl Inactive {
 /// The VRE bridge of one `deposit-server` process: active with checked settings, or inactive with
 /// the reason. It never stops its process: an inactive bridge does nothing, and an active one
 /// logs what fails.
-pub struct VreBridge(pub(crate) State);
+pub struct VreBridge {
+    pub(crate) state: State,
+    /// Beside the state, not in [`Active`], so an inactive bridge still has its history.
+    pub(crate) history: HistoryState,
+}
 
 #[derive(Clone)]
 pub(crate) enum State {
@@ -124,9 +128,10 @@ impl VreBridge {
     /// or from a provider with no reader where nothing may be exported.
     ///
     /// `history` is the history file, `<EDITOR_DB_DIR>/`[`HISTORY_FILE`](crate::HISTORY_FILE),
-    /// opened (and created) here; `None` keeps no history.
+    /// opened (and created) here, for an inactive bridge too; `None` keeps no history.
     #[must_use]
     pub fn from_raw(raw: RawSettings, meter: &Meter, history: Option<PathBuf>) -> Self {
+        let history = HistoryState::open(history.as_deref());
         let state = match Settings::parse(raw) {
             Ok(None) => State::Inactive(Inactive::NotConfigured),
             Err(e) => State::Inactive(invalid(e.var(), e.to_string())),
@@ -134,14 +139,13 @@ impl VreBridge {
                 let checked = check(&mut settings).and_then(|time_zone| Ok((time_zone, servers(&settings)?)));
                 match checked {
                     Ok((time_zone, servers)) => {
-                        let history = history.as_deref().and_then(crate::history::open);
                         let active = Active::new(
                             settings,
                             time_zone,
                             Arc::new(servers),
                             |ledger| Arc::new(OtelReport::new(meter, ledger)),
                             Arc::new(SystemClock),
-                            history,
+                            history.history().cloned(),
                         );
                         observe_locations(meter, &active.spaces);
                         State::Active(Arc::new(active))
@@ -159,16 +163,20 @@ impl VreBridge {
             State::Inactive(why @ Inactive::NotBuilt) => error!(reason = %why, "the VRE bridge is inactive"),
         }
         observe_active(meter, matches!(state, State::Active(_)));
-        Self(state)
+        Self { state, history }
     }
 
     /// A bridge that does nothing, for `why`: what `deposit-server` serves when building one did
-    /// not finish, so the bridge's pages still answer. It reports `vre_bridge.active` at `0` on
-    /// `meter`, as [`from_raw`](Self::from_raw) does for an inactive bridge.
+    /// not finish, so the bridge's pages still answer. Its history is unavailable. It reports
+    /// `vre_bridge.active` at `0` on `meter`, as [`from_raw`](Self::from_raw) does for an inactive
+    /// bridge.
     #[must_use]
     pub fn inactive(why: Inactive, meter: &Meter) -> Self {
         observe_active(meter, false);
-        Self(State::Inactive(why))
+        Self {
+            state: State::Inactive(why),
+            history: HistoryState::Unavailable,
+        }
     }
 
     /// An active bridge over the given parts, after the same checks as [`from_raw`](Self::from_raw)
@@ -179,17 +187,21 @@ impl VreBridge {
         vre: Arc<dyn Vre>,
         report: Arc<dyn Report>,
         clock: Arc<dyn Clock>,
-        history: Option<History>,
+        history: HistoryState,
     ) -> Self {
-        Self(match check(&mut settings) {
-            Ok(time_zone) => State::Active(Arc::new(Active::new(settings, time_zone, vre, |_| report, clock, history))),
+        let state = match check(&mut settings) {
+            Ok(time_zone) => {
+                let kept = history.history().cloned();
+                State::Active(Arc::new(Active::new(settings, time_zone, vre, |_| report, clock, kept)))
+            }
             Err(why) => State::Inactive(why),
-        })
+        };
+        Self { state, history }
     }
 
     #[cfg(test)]
     pub(crate) fn active(&self) -> &Arc<Active> {
-        match &self.0 {
+        match &self.state {
             State::Active(active) => active,
             State::Inactive(why) => panic!("the bridge is inactive: {why}"),
         }
@@ -197,13 +209,13 @@ impl VreBridge {
 
     #[must_use]
     pub fn is_active(&self) -> bool {
-        matches!(self.0, State::Active(_))
+        matches!(self.state, State::Active(_))
     }
 
     /// Why the bridge does nothing; `None` when it is active.
     #[must_use]
     pub fn inactive_reason(&self) -> Option<&Inactive> {
-        match &self.0 {
+        match &self.state {
             State::Active(_) => None,
             State::Inactive(why) => Some(why),
         }
@@ -217,7 +229,7 @@ impl VreBridge {
     /// minute. Called once, within a tokio runtime; without one it logs an error and does
     /// nothing.
     pub fn start(&self) {
-        let State::Active(active) = &self.0 else {
+        let State::Active(active) = &self.state else {
             return;
         };
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
@@ -240,7 +252,7 @@ impl VreBridge {
     /// before it returns, or given up after [`FLUSH_BOUND`]; the exit status is the outcome's
     /// either way.
     pub async fn operator_refresh(&self, shortcode: &str) -> ExitCode {
-        let active = match &self.0 {
+        let active = match &self.state {
             State::Active(active) => Arc::clone(active),
             State::Inactive(why) => {
                 error!(reason = %why, "the VRE bridge is inactive; nothing is refreshed");

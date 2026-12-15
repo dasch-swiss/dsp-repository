@@ -101,10 +101,10 @@ it reports `vre_bridge.active` at `0` on the meter it is given.
 records `vre_bridge.refresh.outcomes` by `project`, `server` and `outcome` (a removal: `server` `(none)`), the
 gauge `vre_bridge.active`, and the project gauges `vre_bridge.project.online`, `.last_check`,
 `.last_write` and `.online_size`. Their callbacks read the bridge's `ProjectLedger` (`ledger.rs`), and never the
-file system. `Active::new` wraps the report it is given in `Ledgered`, which writes the ledger from
-`Report::online` (what each allowlisted project has online, read after recovery at start and before each nightly
-run) and from each refresh report, keeping the last refresh's outcome, before handing the report on; the status
-page reads the same ledger. The instruments are made in `from_raw` on the meter it is given:
+file system. `Active::new` makes the ledger, has the report made over it and wraps that in `Ledgered`,
+which writes the ledger from `Report::online` (what each allowlisted project has online, read after recovery
+at start and before each nightly run) and from each refresh report, keeping the last refresh's outcome, before
+handing the report on; the status page reads the same ledger. The instruments are made in `from_raw` on the meter it is given:
 `serve` passes the global one after `init_otel` installs its provider, the operator's refresh one with no reader.
 An attribute's values come from the allowlist, a subtree's shortcode directories or a fixed set, never from
 the data.

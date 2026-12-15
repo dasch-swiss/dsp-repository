@@ -19,6 +19,26 @@ a minimal footer, on the same host and sign-in as the editor. The editor's heade
 for every account in `staff`, and its header links back (**Metadata Editor**) for an account with the editor.
 A bridge whose build did not finish serves the page as inactive ("the VRE bridge could not be built").
 
+An active bridge's page lists each allowlisted project, in allowlist order:
+
+| Column | Shows | From |
+|---|---|---|
+| Project | The shortcode | The allowlist |
+| Server | The allowlist entry's server id | The allowlist |
+| State | **Online** (both tokens valid, naming one generation), **Offline**, **Unreadable** (a token that cannot be read, is invalid or names a missing generation), or **Refreshing** while the nightly run refreshes it; beneath it one line when the last refresh failed or was refused ("Last refresh failed: unreachable") | The tokens, read when the page renders; the last outcome since the process started |
+| Last updated | When what is online was written, relative ("4 hours ago"), the UTC time on hover; "Never" when nothing is online | The `sync` token's write time, read at start and before each nightly run, or the last refresh |
+| Size | What is online in `sync` and `media` together; "None" when offline, "Not measured" when not yet measured since the start | The sizes the gauges read |
+
+While a nightly run holds the lock, a line above the table says so, with the project it refreshes. Below the
+table, one line per shortcode directory in `sync` or `media` that the allowlist no longer names: the nightly run
+withdraws its tokens, then deletes its data. With an empty allowlist nothing is withdrawn, and no line is shown.
+
+The page reads only the tokens and the two locations' listings, takes no lock and writes nothing; the rest is in
+memory, so after a restart the last outcome is unknown until the next refresh. It deliberately leaves out the
+generation, T, the server a token records, the last check, the per-location sizes and the nightly-run record's
+date: the project gauges (`vre_bridge.project.*`) carry the last check, last write and sizes by location, and the
+outcome lines in the log carry everything about one refresh.
+
 ## When it runs
 
 - **Inactive** with no output location set (`EDITOR_VRE_BRIDGE_SYNC_DIR` and `EDITOR_VRE_BRIDGE_MEDIA_DIR` both

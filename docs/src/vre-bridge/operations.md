@@ -19,6 +19,15 @@ a minimal footer, on the same host and sign-in as the editor. The editor's heade
 for every account in `staff`, and its header links back (**Metadata Editor**) for an account with the editor.
 A bridge whose build did not finish serves the page as inactive ("the VRE bridge could not be built").
 
+Beside the state and the next run, a storage bar shows how full the file system of `sync` and `media` is
+("3.80 GiB of 10.0 GiB used"): their one file system when both report the same device and size, else the one with
+the smaller free fraction. Free is what an unprivileged process may still write (`statvfs`'s `f_bavail`), so blocks
+reserved for root count as used. Under 20 % free the bar turns to the warning colour and the text says so with the
+free share ("9.10 GiB of 10.0 GiB used, low: 9 % free"); low space refuses nothing, the bridge only reports it.
+The bar is hidden from screen readers, which read the text. When either location cannot be read or does not
+answer within 5 s, "Storage unreadable" stands in its place.
+The work directory is not on the page; its free space is in the gauges.
+
 An active bridge's page lists each allowlisted project, in allowlist order:
 
 | Column | Shows | From |
@@ -33,8 +42,10 @@ While a nightly run holds the lock, a line above the table says so, with the pro
 table, one line per shortcode directory in `sync` or `media` that the allowlist no longer names: the nightly run
 withdraws its tokens, then deletes its data. With an empty allowlist nothing is withdrawn, and no line is shown.
 
-The page reads only the tokens and the two locations' listings, takes no lock and writes nothing; the rest is in
-memory, so after a restart the last outcome is unknown until the next refresh. It deliberately leaves out the
+The page reads only the tokens, the two locations' listings and their free space, takes no lock and writes nothing; the rest is in
+memory, so after a restart the last outcome is unknown until the next refresh. That memory is the running
+process's: an [operator's refresh](#the-operators-refresh) runs in another process, so after one, Last updated, Size
+and the last outcome stay as they were until the next nightly run or a restart. It deliberately leaves out the
 generation, T, the server a token records, the last check, the per-location sizes and the nightly-run record's
 date: the project gauges (`vre_bridge.project.*`) carry the last check, last write and sizes by location, and the
 outcome lines in the log carry everything about one refresh.
@@ -215,12 +226,21 @@ Exported with `deposit-server`'s other metrics over OTLP (`OTEL_EXPORTER_OTLP_EN
 | `vre_bridge.project.last_check` | gauge, `s` | `project` | When the project was last checked: the end of its last `refreshed` or `unchanged` refresh, in seconds since the epoch. |
 | `vre_bridge.project.last_write` | gauge, `s` | `project` | When its current generation was written: the end of its last `refreshed` refresh, or the `sync` token's modification time. |
 | `vre_bridge.project.online_size` | gauge, `By` | `project`, `location` (`sync`, `media`) | The bytes of the regular files in its current generation. |
+| `vre_bridge.location.free` | gauge, `By` | `location` (`sync`, `media`, `work`) | The bytes an unprivileged process may still write on the location's file system (`f_bavail`). |
+| `vre_bridge.location.size` | gauge, `By` | `location` (`sync`, `media`, `work`) | The size of the location's file system. |
 
 The Grafana dashboard **VRE Bridge** (folder VRE Bridge, `grafana-dashboards/vre-bridge/` in this repository)
 shows these metrics and the `refresh ended` lines per environment; its README explains its queries.
 
 Prometheus shows an instrument's name with underscores for the dots and the unit as a suffix:
-`vre_bridge_project_last_check_seconds`, `vre_bridge_project_online_size_bytes`, `vre_bridge_project_online`.
+`vre_bridge_project_last_check_seconds`, `vre_bridge_project_online_size_bytes`, `vre_bridge_project_online`,
+`vre_bridge_location_free_bytes`, `vre_bridge_location_size_bytes`.
+
+The location gauges are sampled every 60 s, and again whenever the page renders; a location that cannot be read,
+or whose sample has not answered within 5 s (a stalled mount), reports no point until it can, and logs
+`the free space of a location cannot be read` once as a warning (and
+`the free space of a location is readable again` at info when it recovers). Locations on one file system report
+the same values, so a per-location alert fires for each of them.
 
 A refresh's duration and sizes are not metrics: each project has about one refresh a night, too few for a
 histogram's buckets to pay for their series. They are in its `refresh ended` line (`duration_secs`, `dump_bytes`,
@@ -248,7 +268,11 @@ counter, or on `message="refresh ended"`, not on the level. Suggested alerts:
 - `vre_bridge.active` at `0` in a deployment that configures the bridge;
 - a project's last check older than 48 hours:
   `time() - max by (project) (max_over_time(vre_bridge_project_last_check_seconds[7d])) > 48 * 3600`;
-- an allowlisted project with `vre_bridge_project_online` at `0` for two nights.
+- an allowlisted project with `vre_bridge_project_online` at `0` for two nights;
+- a location under 20 % free for 15 minutes:
+  `max by (location) (vre_bridge_location_free_bytes) < 0.2 * max by (location) (vre_bridge_location_size_bytes)`,
+  pending for 15 minutes; and, since an unreadable location reports no point, the absence of
+  `vre_bridge_location_free_bytes` for `sync` or `media` for 15 minutes while the bridge is active.
 
 ## Keys
 

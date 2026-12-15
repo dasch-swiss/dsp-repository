@@ -8,7 +8,9 @@ online, and what the nightly runs did. Metrics and log lines are described in `d
 - **Metrics** (`grafanacloud-prom`), selected by `service_name="deposit"` and
   `deployment_environment_name="$environment"`: `vre_bridge_active` and the project gauges
   `vre_bridge_project_online`, `vre_bridge_project_last_check_seconds`, `vre_bridge_project_last_write_seconds`
-  and `vre_bridge_project_online_size_bytes`.
+  and `vre_bridge_project_online_size_bytes`. The location gauges `vre_bridge_location_free_bytes` and
+  `vre_bridge_location_size_bytes` (by `location`: `sync`, `media`, `work`) are exported too and have no panel;
+  `docs/src/vre-bridge/operations.md` suggests an alert on them.
 - **Logs** (`grafanacloud-logs`), stream `{service_name="deposit-$environment-01_deposit"}`, parsed with `json`:
   the `refresh ended` and `project withdrawn` lines, whose fields appear as `fields_project`, `fields_outcome`,
   `fields_reason`, `fields_duration_secs` and `fields_*_bytes`.

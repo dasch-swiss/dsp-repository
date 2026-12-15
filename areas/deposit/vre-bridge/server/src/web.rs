@@ -19,8 +19,9 @@ use tracing::{error, info};
 use vre_bridge_core::{AllowlistEntry, Outcome};
 use vre_bridge_ports::{has_editor_access, may_see_bridge, Authenticator, Directory, Principal};
 use vre_bridge_store::{Space, TokenStatus};
+use vre_bridge_web::history::NoHistory;
 use vre_bridge_web::status::{
-    History, LastRefresh, NextRun, ProjectRow, Running, Size, State as RowState, Status, Storage, Updated,
+    LastRefresh, NextRun, ProjectRow, Running, Size, State as RowState, Status, Storage, Updated,
 };
 use vre_bridge_web::Frame;
 
@@ -30,6 +31,7 @@ use crate::history::HistoryState;
 use crate::ledger::{ProjectState, Status as LedgerStatus};
 use crate::refresh::spawn_blocking;
 use crate::schedule::next_run;
+use crate::shown_history::{self, ShownEntry};
 use crate::space::Location;
 
 /// What the bridge's pages take from the composition root.
@@ -194,6 +196,8 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>) ->
     let next_run = next
         .as_ref()
         .map(|(utc, local)| NextRun { utc: utc.as_str(), local: local.as_str() });
+    let recent = recent(state).await;
+    let recent_entries = recent.as_deref().map(shown_history::entries).map_err(|why| *why);
     render(state, staff, StatusCode::OK, |frame| {
         vre_bridge_web::status::page(
             frame,
@@ -203,14 +207,34 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>) ->
                 running,
                 projects: &projects,
                 pending_removal: &pending_removal,
-                history: match state.history {
-                    HistoryState::Kept(_) => History::Kept,
-                    HistoryState::Unavailable => History::Unavailable,
-                    HistoryState::NotKept => History::NotKept,
-                },
+                history: recent_entries.as_deref().map_err(|why| *why),
             },
         )
     })
+}
+
+/// How many entries the status page shows.
+const RECENT: u32 = 5;
+
+/// The latest [`RECENT`] entries with their members' names, or why there are none to show.
+async fn recent(state: &WebState) -> Result<Vec<ShownEntry>, NoHistory> {
+    let history = match &state.history {
+        HistoryState::Kept(history) => history.clone(),
+        HistoryState::Unavailable => return Err(NoHistory::Unavailable),
+        HistoryState::NotKept => return Err(NoHistory::NotKept),
+    };
+    let events = match spawn_blocking(move || history.recent(RECENT)).await {
+        Ok(Ok(events)) => events,
+        Ok(Err(e)) => {
+            error!(error = %e, "the recent history cannot be read");
+            return Err(NoHistory::Unavailable);
+        }
+        Err(join) => {
+            error!(panicked = join.is_panic(), "reading the recent history did not finish");
+            return Err(NoHistory::Unavailable);
+        }
+    };
+    Ok(shown_history::shown(state.web.directory.as_ref(), events).await)
 }
 
 /// One allowlisted project as the page shows it, owned for the view's borrowed row.

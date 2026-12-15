@@ -10,6 +10,7 @@ use chrono::NaiveTime;
 use tower::ServiceExt;
 use vre_bridge_core::{FailureReason, Outcome};
 use vre_bridge_ports::{FakeAuthenticator, FakeDirectory, Group, Groups, Principal};
+use vre_bridge_store::history::{Event, History, Kind};
 
 use crate::clock::FakeClock;
 use crate::history::HistoryState;
@@ -48,9 +49,13 @@ fn authenticator() -> FakeAuthenticator {
 }
 
 fn app(bridge: &VreBridge) -> axum::Router {
+    app_with(bridge, FakeDirectory::new())
+}
+
+fn app_with(bridge: &VreBridge, directory: FakeDirectory) -> axum::Router {
     bridge.router(BridgeWeb {
         authenticator: Arc::new(authenticator()),
-        directory: Arc::new(FakeDirectory::new()),
+        directory: Arc::new(directory),
         css_href: "/assets/app.css".to_owned(),
         traceparent: || None,
     })
@@ -671,5 +676,161 @@ async fn test_without_a_history_file_the_page_says_none_is_kept() {
     assert!(
         out.contains("No history is kept: <code>EDITOR_DB_DIR</code> is unset."),
         "{out}"
+    );
+}
+
+// ---------------------------------------------------------------- the history on the page
+
+/// A history in its own directory, kept open by the returned guard.
+fn kept_history() -> (tempfile::TempDir, History) {
+    let dir = crate::test_support::temp();
+    let history = History::open(&dir.path().join(crate::HISTORY_FILE), |body| body()).unwrap();
+    (dir, history)
+}
+
+/// A finished row of `kind` at `at`, for `project`.
+fn row_at(kind: Kind, at: &str, project: Option<&str>, outcome: Option<&str>) -> Event {
+    let at: chrono::DateTime<chrono::Utc> = at.parse().unwrap();
+    Event {
+        ended_at: Some(at),
+        trigger: Some(crate::Trigger::Nightly),
+        project: project.map(str::to_owned),
+        outcome: outcome.map(str::to_owned),
+        ..Event::new(kind, at)
+    }
+}
+
+/// A member's page refresh of `project` at `at`, ended `refreshed`.
+fn by_member(at: &str, project: &str, account_id: &str) -> Event {
+    Event {
+        trigger: Some(crate::Trigger::Page),
+        account_id: Some(account_id.to_owned()),
+        ..row_at(Kind::Refresh, at, Some(project), Some("refreshed"))
+    }
+}
+
+/// An active bridge over `dirs` writing to `history`.
+fn with_history(dirs: &Dirs, history: &History) -> VreBridge {
+    let clock = Arc::new(FakeClock::at("2026-12-15T10:05:00Z"));
+    let vre = Arc::new(FakeVre::new(Arc::clone(&clock)));
+    dirs.bridge_with(
+        dirs.settings("0803=stage"),
+        vre,
+        Arc::new(Recording::default()),
+        clock,
+        HistoryState::Kept(history.clone()),
+    )
+}
+
+/// The page from the "Recent activity" heading on.
+fn recent_section(out: &str) -> &str {
+    let start = out
+        .find(">Recent activity</h2>")
+        .unwrap_or_else(|| panic!("no recent activity: {out}"));
+    &out[start..start + out[start..].find("</section>").unwrap()]
+}
+
+#[tokio::test]
+async fn test_recent_activity_shows_the_latest_five_newest_first_with_a_link_to_all_history() {
+    let dirs = Dirs::new();
+    let (_dir, history) = kept_history();
+    for (minute, project) in [
+        (1, "0801"),
+        (2, "0802"),
+        (3, "0803"),
+        (4, "0804"),
+        (5, "0805"),
+        (6, "0806"),
+    ] {
+        let at = format!("2026-12-15T06:0{minute}:00Z");
+        history.append(row_at(Kind::Refresh, &at, Some(project), Some("unchanged")));
+    }
+    history.append(row_at(Kind::NightlyRun, "2026-12-15T06:07:00Z", None, None));
+    assert!(history.flush(Duration::from_secs(10)));
+
+    let out = status_page(&with_history(&dirs, &history)).await;
+    let recent = recent_section(&out);
+
+    assert!(
+        recent.contains(r#"<a href="/vre-bridge/history" class="link ">All history</a>"#),
+        "{recent}"
+    );
+    let heads: Vec<&str> = recent
+        .split(r#"scope="col">"#)
+        .skip(1)
+        .map(|rest| &rest[..rest.find("</th>").unwrap()])
+        .collect();
+    assert_eq!(heads, ["When (UTC)", "Project", "What happened", "By"]);
+    let whens: Vec<&str> = recent
+        .split(r#"<time class="text-neutral-600" datetime=""#)
+        .skip(1)
+        .map(|rest| &rest[rest.find(">").unwrap() + 1..rest.find("</time>").unwrap()])
+        .collect();
+    assert_eq!(
+        whens,
+        [
+            "2026-12-15 06:07",
+            "2026-12-15 06:06",
+            "2026-12-15 06:05",
+            "2026-12-15 06:04",
+            "2026-12-15 06:03"
+        ]
+    );
+    assert!(recent.contains("Nightly run, 0 min"), "{recent}");
+    assert!(!recent.contains("0802"), "{recent}");
+}
+
+#[tokio::test]
+async fn test_recent_activity_shows_fewer_than_five_as_they_are_and_none_as_nothing_yet() {
+    let dirs = Dirs::new();
+    let (_dir, history) = kept_history();
+    let bridge = with_history(&dirs, &history);
+
+    let empty = status_page(&bridge).await;
+    let recent = recent_section(&empty);
+    assert!(recent.contains(">Nothing yet.</p>"), "{recent}");
+    assert!(!recent.contains("<table"), "{recent}");
+
+    history.append(row_at(Kind::Refresh, "2026-12-15T06:09:00Z", Some("083C"), Some("failed")));
+    history.append(row_at(Kind::Withdrawn, "2026-12-15T06:01:00Z", Some("0854"), None));
+    assert!(history.flush(Duration::from_secs(10)));
+    let out = status_page(&bridge).await;
+    let recent = recent_section(&out);
+    assert_eq!(recent.matches("<tr>").count(), 3, "a head row and two: {recent}");
+    assert!(
+        recent.contains(r#"<span class="text-danger-700">Refresh failed</span>"#),
+        "{recent}"
+    );
+    assert!(recent.contains("Removed from the Access Area"), "{recent}");
+}
+
+#[tokio::test]
+async fn test_names_come_through_the_directory_and_a_removed_account_reads_so() {
+    let dirs = Dirs::new();
+    let (_dir, history) = kept_history();
+    history.append(by_member("2026-12-15T09:58:00Z", "081C", "account-jonas"));
+    history.append(by_member("2026-12-15T09:59:00Z", "0803", "account-gone"));
+    assert!(history.flush(Duration::from_secs(10)));
+    let bridge = with_history(&dirs, &history);
+
+    let directory = FakeDirectory::new().with_account("account-jonas", "Jonas Frei");
+    let response = send(&app_with(&bridge, directory), "GET", "/vre-bridge", "staff-only").await;
+    let out = body(response).await;
+    let recent = recent_section(&out);
+    assert!(recent.contains(r#"<td class="data-table-cell">Jonas Frei</td>"#), "{recent}");
+    assert!(
+        recent.contains(r#"<td class="data-table-cell">A removed account</td>"#),
+        "{recent}"
+    );
+    assert!(!recent.contains("account-"), "no account id: {recent}");
+
+    let response = send(&app_with(&bridge, FakeDirectory::failing()), "GET", "/vre-bridge", "staff-only").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let out = body(response).await;
+    let recent = recent_section(&out);
+    assert_eq!(recent.matches("Name unavailable").count(), 2, "{recent}");
+    assert!(
+        recent.contains(r#"<span class="font-mono">081C</span>"#),
+        "the rows render: {recent}"
     );
 }

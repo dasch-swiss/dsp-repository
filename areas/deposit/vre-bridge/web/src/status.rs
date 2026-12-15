@@ -3,9 +3,11 @@
 
 use maud::{html, Markup};
 use mosaic_tiles::alert::{alert, AlertVariant};
+use mosaic_tiles::link::link;
 use mosaic_tiles::table::{table, table_cell, table_head_cell};
 
-use crate::{render, Frame, NAV};
+use crate::history::{entries_table, no_history_line, reason_words, Entry, NoHistory};
+use crate::{render, Frame, HISTORY_HREF, MUTED, NAV};
 
 /// What the status page shows.
 #[derive(Debug, Clone, Copy)]
@@ -19,20 +21,11 @@ pub enum Status<'a> {
         projects: &'a [ProjectRow<'a>],
         /// The shortcode directories the allowlist no longer names, sorted.
         pending_removal: &'a [String],
-        history: History,
+        /// The latest entries, newest first, or why there are none to show.
+        history: Result<&'a [Entry<'a>], NoHistory>,
     },
     /// The reason as the page may show it: the variable and a fixed cause, no path or error.
     Inactive { reason: &'a str },
-}
-
-/// Whether the bridge keeps a history the page can read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum History {
-    Kept,
-    /// The history file could not be opened.
-    Unavailable,
-    /// `EDITOR_DB_DIR` is unset.
-    NotKept,
 }
 
 /// The next nightly run, written by the caller.
@@ -100,15 +93,10 @@ impl LastRefresh<'_> {
         }
     }
 
-    /// The reason in words: `public-guard` reads "public guard".
-    fn reason(self) -> String {
-        let (Self::Failed(reason) | Self::Refused(reason)) = self;
-        reason.replace('-', " ")
-    }
-
     /// The projects table's line: "Last refresh failed: unreachable".
     fn last_line(self) -> String {
-        format!("Last refresh {}: {}", self.verb(), self.reason())
+        let (Self::Failed(reason) | Self::Refused(reason)) = self;
+        format!("Last refresh {}: {}", self.verb(), reason_words(reason))
     }
 }
 
@@ -135,7 +123,6 @@ pub enum Size {
 
 const H1: &str = "font-display font-semibold text-2xl text-neutral-900";
 const H2: &str = "font-display font-semibold text-lg text-neutral-900";
-const MUTED: &str = "text-neutral-600";
 
 /// The status page; titled "Status" whether the bridge is active or not.
 #[must_use]
@@ -160,7 +147,7 @@ fn active(
     running: Option<Running<'_>>,
     projects: &[ProjectRow<'_>],
     pending_removal: &[String],
-    history: History,
+    history: Result<&[Entry<'_>], NoHistory>,
 ) -> Markup {
     html! {
         div class="flex flex-col gap-12 py-12" {
@@ -199,25 +186,28 @@ fn active(
                     }
                 }
             }
-            (history_line(history))
+            (recent_activity(history))
         }
     }
 }
 
-/// The one muted line that stands for the history where there is none to show.
-fn history_line(history: History) -> Markup {
-    match history {
-        History::Kept => html! {},
-        History::Unavailable => html! {
-            p class={ "text-sm " (MUTED) } { "History unavailable." }
-        },
-        History::NotKept => html! {
-            p class={ "text-sm " (MUTED) } {
-                "No history is kept: "
-                code { "EDITOR_DB_DIR" }
-                " is unset."
+/// The latest entries with a link to the rest, "Nothing yet." for an empty history, or the line
+/// saying why there is none.
+fn recent_activity(history: Result<&[Entry<'_>], NoHistory>) -> Markup {
+    let entries = match history {
+        Ok(entries) => entries,
+        Err(why) => return no_history_line(why),
+    };
+    html! {
+        section class="flex flex-col gap-3" aria-labelledby="recent-h" {
+            div class="flex flex-wrap items-baseline justify-between gap-4" {
+                h2 id="recent-h" class=(H2) { "Recent activity" }
+                (link("All history", HISTORY_HREF))
             }
-        },
+            @if entries.is_empty() {
+                p class={ "text-sm " (MUTED) } { "Nothing yet." }
+            } @else { (entries_table("Recent activity", entries)) }
+        }
     }
 }
 
@@ -394,6 +384,7 @@ fn inactive(reason: &str) -> Markup {
         div class="flex flex-col gap-3 max-w-2xl py-12" {
             h1 class=(H1) { "The bridge is inactive" }
             p class="font-mono text-sm text-neutral-700 break-words" { (reason) }
+            p class="mt-3" { (link("View history", HISTORY_HREF)) }
         }
     }
 }
@@ -425,35 +416,64 @@ mod tests {
             running,
             projects,
             pending_removal: pending,
-            history: History::Kept,
+            history: Ok(&[]),
+        };
+        page(&FRAME, status).into_string()
+    }
+
+    fn with_history(history: Result<&[Entry<'_>], NoHistory>) -> String {
+        let status = Status::Active {
+            next_run: Some(NEXT),
+            storage: Storage::Unreadable,
+            running: None,
+            projects: &[],
+            pending_removal: &[],
+            history,
         };
         page(&FRAME, status).into_string()
     }
 
     #[test]
-    fn test_the_history_line_says_unavailable_or_not_kept_and_nothing_when_kept() {
-        let with = |history| {
-            let status = Status::Active {
-                next_run: Some(NEXT),
-                storage: Storage::Unreadable,
-                running: None,
-                projects: &[],
-                pending_removal: &[],
-                history,
-            };
-            page(&FRAME, status).into_string()
-        };
-        assert!(with(History::Unavailable).contains("History unavailable."));
-        let not_kept = with(History::NotKept);
+    fn test_without_a_history_one_muted_line_stands_for_recent_activity() {
+        for (why, line) in [
+            (NoHistory::Unavailable, "History unavailable."),
+            (NoHistory::NotKept, "No history is kept: <code>EDITOR_DB_DIR</code> is unset."),
+        ] {
+            let out = with_history(Err(why));
+            assert!(out.contains(line), "{out}");
+            assert!(!out.contains("Recent activity"), "{out}");
+            assert!(!out.contains("All history"), "{out}");
+        }
+    }
+
+    #[test]
+    fn test_recent_activity_is_a_table_headed_with_a_link_to_all_history() {
+        use crate::history::{By, What};
+
+        let entries = [Entry {
+            when: "2026-12-15 09:58",
+            datetime: "2026-12-15T09:58:00Z",
+            project: Some("081C"),
+            what: What::Unchanged,
+            by: By::Member("Jonas Frei"),
+        }];
+        let out = with_history(Ok(&entries));
+        assert!(out.contains(r#"<h2 id="recent-h""#), "{out}");
+        assert!(out.contains(">Recent activity</h2>"), "{out}");
         assert!(
-            not_kept.contains("No history is kept: <code>EDITOR_DB_DIR</code> is unset."),
-            "{not_kept}"
+            out.contains(r#"<a href="/vre-bridge/history" class="link ">All history</a>"#),
+            "{out}"
         );
-        let kept = with(History::Kept);
+        assert!(out.contains(r#"<caption class="sr-only">Recent activity</caption>"#), "{out}");
+        assert!(out.contains("Jonas Frei"), "{out}");
+        let empty = with_history(Ok(&[]));
+        assert!(empty.contains(">Recent activity</h2>"), "{empty}");
+        assert!(empty.contains(">Nothing yet.</p>"), "{empty}");
         assert!(
-            !kept.contains("History unavailable") && !kept.contains("No history is kept"),
-            "{kept}"
+            !empty.contains(">Recent activity</caption>"),
+            "no table without entries: {empty}"
         );
+        assert!(!empty.contains("History unavailable"), "{empty}");
     }
 
     #[test]
@@ -481,7 +501,7 @@ mod tests {
             running: None,
             projects: &[],
             pending_removal: &[],
-            history: History::Kept,
+            history: Ok(&[]),
         };
         let out = page(&FRAME, status).into_string();
         assert!(!out.contains("Next run"), "{out}");
@@ -494,7 +514,7 @@ mod tests {
             running: None,
             projects: &[],
             pending_removal: &[],
-            history: History::Kept,
+            history: Ok(&[]),
         };
         page(&FRAME, status).into_string()
     }
@@ -553,6 +573,11 @@ mod tests {
         assert!(!out.contains("Next run"), "{out}");
         assert!(!out.contains("<table"), "{out}");
         assert!(!out.contains(r#"role="img""#), "{out}");
+        assert!(!out.contains("Recent activity"), "{out}");
+        assert!(
+            out.contains(r#"<a href="/vre-bridge/history" class="link ">View history</a>"#),
+            "{out}"
+        );
     }
 
     #[test]
@@ -567,7 +592,8 @@ mod tests {
         assert!(out.contains(r#"<h2 id="projects-h""#), "{out}");
         assert!(out.contains(r#"<caption class="sr-only">Projects</caption>"#), "{out}");
         assert!(out.contains("data-table-middle"), "{out}");
-        let heads: Vec<&str> = out
+        let projects = &out[..out.find("Recent activity").unwrap()];
+        let heads: Vec<&str> = projects
             .split(r#"scope="col">"#)
             .skip(1)
             .map(|rest| &rest[..rest.find("</th>").unwrap()])

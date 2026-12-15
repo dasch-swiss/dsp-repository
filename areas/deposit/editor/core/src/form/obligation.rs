@@ -85,7 +85,7 @@ pub fn unsatisfied_required(audience: Audience, draft: &ProjectDraft) -> Vec<&'s
 }
 
 /// Whether a stored value is an answer rather than an empty state: the one emptiness rule the
-/// rail and the read-only rendering of a value share.
+/// rail, the read-only rendering of a value and the review page's rows share.
 #[must_use]
 pub fn has_value(value: &Value) -> bool {
     match value {

@@ -98,7 +98,7 @@ One editable contract member as the form knows it (`registry::Field`, in `editor
 How a posted body is read back into a Draft for one Field (`form::Shape`): a scalar, a language map, a closed choice, a URL slot, a list of strings, or one of four kinds of row. The widget (`editor-web`) is chosen by field id, the decoder by Shape, and a test ties each Shape to the names its widget posts so they cannot drift.
 
 **Obligation**:
-Whether a Field is required, and the count the rail shows; refusal happens at submit, never at save.
+Whether a Field is required, and the count the rail shows; refusal happens at submit, never at save. Not to be confused with a Field being needed before publication (`Field::needed_before_publication`, read from its hint): a flag on RDU's review page, not a tier, and no gate.
 
 **Finding**:
 A stored value the form would refuse (`form::format::Finding`), of two kinds. Format: a value without the format its kind needs, a web address, a DOI or web address, or a plan link or `not accessible`. Too long: a value over its field's character cap (`Field::max_chars`), counted in Unicode scalar values, unless it equals the published value. Computed from the Draft at every render and shown on its control, never stored, and refused only at submit and, over every field, at approve. A line with text and no language is not a Finding: the missing-language check in `form::submit` (`lines_without_language`) refuses it at submit.

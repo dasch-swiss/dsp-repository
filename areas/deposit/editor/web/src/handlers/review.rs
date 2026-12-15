@@ -33,7 +33,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Form;
 use chrono::{DateTime, Utc};
 use editor_core::agents::AgentScope;
-use editor_core::draft::ProjectDraft;
+use editor_core::draft::{ProjectDraft, UrlSlot};
 use editor_core::form::{registry, FormBody, Shape};
 use editor_core::proposals::{EntityProposal, ProposalOperation, ProposalStatus};
 use editor_core::records::{
@@ -1100,8 +1100,14 @@ fn page_title(context: &Context<'_>) -> String {
 /// field added to the contract without an editor change. A row labelled by its
 /// raw name is far better than no row at all, which would let the change
 /// through unseen.
+///
+/// Every top-level member a registry field names and neither side holds is appended as an
+/// unchanged row, in [`registry::SECTIONS`] order, so the reviewer sees what is missing. Added here
+/// and not in [`diff`]: approval, Online detection and submit's change count read the diff, and a
+/// row that changes nothing must not reach them. A secondary URL a `url` array holds positionally
+/// is not missing: the `url` row lists it, so it gets no row of its own.
 fn review_rows<'a>(context: &'a Context<'a>) -> Vec<page::ReviewRow<'a>> {
-    context
+    let mut rows: Vec<page::ReviewRow<'a>> = context
         .rows
         .iter()
         .map(|row| page::ReviewRow {
@@ -1116,7 +1122,24 @@ fn review_rows<'a>(context: &'a Context<'a>) -> Vec<page::ReviewRow<'a>> {
             decision: context.state.decision(&row.field),
             changed: row.changed(),
         })
-        .collect()
+        .collect();
+    for id in registry::SECTIONS.iter().flat_map(|section| section.fields) {
+        // A dotted id names a member inside its parent, and the diff compares parents.
+        let member = id.split_once('.').map_or(*id, |(parent, _)| parent);
+        if rows.iter().any(|row| row.field == member) || held_in_url(context, member) {
+            continue;
+        }
+        rows.push(page::ReviewRow::absent(member));
+    }
+    rows
+}
+
+/// Whether `member` is the secondary URL and either side holds it in its `url` array.
+fn held_in_url(context: &Context<'_>, member: &str) -> bool {
+    let secondary = Some(Shape::Url(UrlSlot::Secondary));
+    let held = |draft: &ProjectDraft| draft.url_slot(UrlSlot::Secondary).is_some();
+    registry::field(member).is_some_and(|field| field.shape == secondary)
+        && (held(&context.submitted) || context.published.as_ref().is_some_and(held))
 }
 
 /// Turn this submission's entity proposals into what the page renders.
@@ -1411,6 +1434,88 @@ mod tests {
         let record = the_record(&state, "0801d").await;
         assert!(record.payload.contains("A New Title"), "{}", record.payload);
         assert_eq!(the_round(&state, "0801d").await.outcome, ReviewOutcome::Approved);
+    }
+
+    #[tokio::test]
+    async fn a_field_neither_side_holds_has_a_row_and_does_not_gate_approval() {
+        let (state, _) = test_state("review-empty-field").await;
+        let (_, session) = a_reviewer(&state, "rdu@x.test", "An RDU Member").await;
+        let published = state.published.get("0801d").expect("0801d is in the corpus");
+        let published = ProjectDraft::from_raw(published);
+        for member in ["contactPoint", "provenance"] {
+            assert!(published.get(member).is_none(), "the premise of this test: {member}");
+        }
+        a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
+        let app = test_app(&state);
+
+        let body = body_string(as_session(&app, get("/review/0801d"), &session).await).await;
+        let contact_point = body
+            .split(r#"id="review-contactPoint-label""#)
+            .nth(1)
+            .expect("a Contact point row in the changed-only view");
+        let row_header = contact_point.split("</div>").next().unwrap_or_default();
+        assert!(row_header.contains("Needed before publication"), "{body}");
+        let body = body_string(as_session(&app, get("/review/0801d?show=all"), &session).await).await;
+        assert!(body.contains(r#"id="review-contactPoint-label""#), "{body}");
+        assert!(!body.contains(r#"name="decision.contactPoint""#), "{body}");
+        // `name` is a registry field the diff already holds: no second row for it.
+        assert_eq!(body.matches(r#"id="review-name-label""#).count(), 1, "{body}");
+        let position = |id: &str| {
+            body.find(&format!(r#"id="review-{id}-label""#))
+                .unwrap_or_else(|| panic!("a {id} row: {body}"))
+        };
+        assert!(
+            position("provenance") < position("contactPoint"),
+            "the appended rows keep the sections' order: {body}"
+        );
+
+        let body = body_string(
+            as_session(
+                &app,
+                enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+                &session,
+            )
+            .await,
+        )
+        .await;
+        assert!(body.contains("Approved"), "{body}");
+        assert_eq!(the_round(&state, "0801d").await.outcome, ReviewOutcome::Approved);
+    }
+
+    #[tokio::test]
+    async fn the_two_dotted_access_rights_fields_neither_side_holds_make_one_row() {
+        let (state, _) = test_state("review-empty-access-rights").await;
+        let (_, session) = a_reviewer(&state, "rdu@x.test", "An RDU Member").await;
+        assert!(state.published.get("9999").is_none(), "the premise of this test");
+        a_submission(&state, "9999", None, json!({ "name": "A brand new project" })).await;
+        let app = test_app(&state);
+
+        let body = body_string(as_session(&app, get("/review/9999?show=all"), &session).await).await;
+        assert_eq!(body.matches(r#"id="review-accessRights-label""#).count(), 1, "{body}");
+        assert!(
+            body.contains(r#"id="review-accessRights-label">Access rights</strong>"#),
+            "{body}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_secondary_url_held_in_the_url_array_gets_no_row_of_its_own() {
+        let (state, _) = test_state("review-legacy-url").await;
+        let (_, session) = a_reviewer(&state, "rdu@x.test", "An RDU Member").await;
+        let published = ProjectDraft::from_raw(state.published.get("0801d").expect("0801d is in the corpus"));
+        assert!(published.get("secondaryUrl").is_none(), "the premise of this test");
+        assert!(published.url_slot(UrlSlot::Secondary).is_some(), "the premise of this test");
+        a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
+        a_submission(&state, "9999", None, json!({ "url": ["https://example.org/a"] })).await;
+        let app = test_app(&state);
+
+        let body = body_string(as_session(&app, get("/review/0801d?show=all"), &session).await).await;
+        assert!(body.contains(r#"id="review-url-label""#), "{body}");
+        assert!(!body.contains(r#"id="review-secondaryUrl-label""#), "{body}");
+
+        // An array holding the primary alone leaves the secondary missing.
+        let body = body_string(as_session(&app, get("/review/9999?show=all"), &session).await).await;
+        assert!(body.contains(r#"id="review-secondaryUrl-label""#), "{body}");
     }
 
     #[tokio::test]

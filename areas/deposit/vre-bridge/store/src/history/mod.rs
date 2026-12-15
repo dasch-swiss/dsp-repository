@@ -115,6 +115,9 @@ impl Kind {
     }
 }
 
+/// The outcome words a row may hold; the schema's `CHECK` names the same set.
+pub const OUTCOMES: [&str; 5] = ["unchanged", "refreshed", "refused", "failed", "interrupted"];
+
 /// The key of a row opened when its event starts, by which its end closes it: the writer hands
 /// back no row id. 128 random bits as hex.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -322,14 +325,37 @@ impl History {
     ///
     /// When the file cannot be read.
     pub fn recent(&self, limit: u32) -> Result<Vec<Event>, HistoryError> {
+        self.page(None, 0, limit)
+    }
+
+    /// Up to `limit` events past the newest `offset`, newest first (ties in the order written),
+    /// only `project`'s when one is given. Blocks.
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be read.
+    pub fn page(&self, project: Option<&str>, offset: u64, limit: u32) -> Result<Vec<Event>, HistoryError> {
         let conn = schema::open_reader(&self.0.path)?;
         let mut stmt = conn.prepare(
             "SELECT event_key, at, ended_at, kind, \"trigger\", project, server, outcome, reason, duration_ms, \
              dump_bytes, unpacked_bytes, snapshot_bytes, media_bytes, account_id, detail \
-             FROM events ORDER BY at DESC, id DESC LIMIT ?1",
+             FROM events WHERE ?1 IS NULL OR project = ?1 ORDER BY at DESC, id DESC LIMIT ?2 OFFSET ?3",
         )?;
-        let rows = stmt.query_map([limit], raw_event)?;
+        let rows = stmt.query_map(params![project, limit, signed(offset)], raw_event)?;
         rows.map(|row| row?.event()).collect()
+    }
+
+    /// Every project a row names, sorted. Blocks.
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be read.
+    pub fn projects(&self) -> Result<Vec<String>, HistoryError> {
+        let conn = schema::open_reader(&self.0.path)?;
+        let mut stmt =
+            conn.prepare("SELECT DISTINCT project FROM events WHERE project IS NOT NULL ORDER BY project")?;
+        let rows = stmt.query_map([], |row| row.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Each project's last check by the history: the end of its latest refresh that ended

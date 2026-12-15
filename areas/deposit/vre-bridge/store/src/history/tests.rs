@@ -1,0 +1,329 @@
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use chrono::{DateTime, TimeDelta, Utc};
+use rusqlite::{Connection, TransactionBehavior};
+use sha2::{Digest, Sha256};
+use tempfile::TempDir;
+
+use super::schema::{migrate, open_writer, MIGRATIONS};
+use super::{End, Event, EventKey, EventSizes, History, HistoryError, Kind, Trigger, HISTORY_FILE};
+
+const FLUSH: Duration = Duration::from_secs(10);
+
+fn run(f: Box<dyn FnOnce() + Send>) {
+    f();
+}
+
+fn utc(rfc3339: &str) -> DateTime<Utc> {
+    rfc3339.parse().unwrap()
+}
+
+fn file(dir: &TempDir) -> PathBuf {
+    dir.path().join(HISTORY_FILE)
+}
+
+fn opened(path: &Path) -> History {
+    History::open(path, run).expect("the history opens")
+}
+
+fn user_version(conn: &Connection) -> i64 {
+    conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap()
+}
+
+fn refresh(project: &str, at: &str, outcome: &str) -> Event {
+    Event {
+        trigger: Some(Trigger::Nightly),
+        project: Some(project.to_owned()),
+        server: Some("prod".to_owned()),
+        outcome: Some(outcome.to_owned()),
+        ended_at: Some(utc(at) + TimeDelta::seconds(30)),
+        duration_ms: Some(30_000),
+        ..Event::new(Kind::Refresh, utc(at))
+    }
+}
+
+/// An open row of `kind`, by `trigger`, begun at `at`.
+fn open_row(kind: Kind, trigger: Trigger, at: &str) -> (EventKey, Event) {
+    let key = EventKey::new();
+    let event = Event {
+        event_key: Some(key.clone()),
+        trigger: Some(trigger),
+        ..Event::new(kind, utc(at))
+    };
+    (key, event)
+}
+
+// ---------------------------------------------------------------- the schema
+
+#[test]
+fn test_migrations_apply_to_an_empty_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_writer(&file(&dir)).unwrap();
+
+    let tables: Vec<(String, i64)> = conn
+        .prepare(
+            "SELECT name, strict FROM pragma_table_list WHERE schema = 'main' AND type = 'table' \
+             AND name NOT LIKE 'sqlite_%' ORDER BY name",
+        )
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(tables, [("events".to_owned(), 1)]);
+    assert_eq!(user_version(&conn), 1);
+    let mode: String = conn.pragma_query_value(None, "journal_mode", |row| row.get(0)).unwrap();
+    assert_eq!(mode, "wal");
+}
+
+#[test]
+fn test_migrations_are_idempotent_on_re_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = open_writer(&file(&dir)).unwrap();
+
+    assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 0);
+    assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 0);
+    drop(conn);
+    assert_eq!(user_version(&open_writer(&file(&dir)).unwrap()), 1);
+}
+
+#[test]
+fn test_open_applies_exactly_the_outstanding_migrations() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = Connection::open(file(&dir)).unwrap();
+    let later = "CREATE TABLE later (id INTEGER PRIMARY KEY) STRICT;";
+
+    assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 1);
+    assert_eq!(migrate(&mut conn, &[MIGRATIONS[0], later]).unwrap(), 1);
+    assert_eq!(user_version(&conn), 2);
+}
+
+#[test]
+fn test_merged_migrations_are_never_edited() {
+    const MERGED: &[&str] = &["60d17d287a74544eb98599207aaad29ff9006690a97d1bbff6bba099b5066251"];
+
+    for (i, (sql, pinned)) in MIGRATIONS.iter().zip(MERGED).enumerate() {
+        assert_eq!(
+            format!("{:x}", Sha256::digest(sql.as_bytes())),
+            *pinned,
+            "migration {:04} changed after it merged: revert it and make the change a new numbered migration",
+            i + 1
+        );
+    }
+    assert_eq!(
+        MIGRATIONS.len(),
+        MERGED.len(),
+        "a new migration appends its `shasum -a 256` to MERGED"
+    );
+}
+
+#[test]
+fn test_a_database_at_a_newer_version_is_refused_as_unavailable() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(opened(&file(&dir)));
+    Connection::open(file(&dir))
+        .unwrap()
+        .pragma_update(None, "user_version", 7)
+        .unwrap();
+
+    let refused = History::open(&file(&dir), run).unwrap_err();
+
+    assert!(matches!(refused, HistoryError::NewerSchema { found: 7, known: 1 }), "{refused}");
+    assert_eq!(user_version(&Connection::open(file(&dir)).unwrap()), 7, "never migrated back");
+}
+
+// ---------------------------------------------------------------- the store
+
+#[test]
+fn test_each_kind_appended_reads_back_as_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = opened(&file(&dir));
+    let mut written: Vec<Event> = Kind::ALL
+        .into_iter()
+        .zip(1..)
+        .map(|(kind, minute)| Event {
+            ended_at: Some(utc(&format!("2026-12-15T10:{minute:02}:30Z"))),
+            trigger: Some(Trigger::Page),
+            project: Some("0803".to_owned()),
+            server: Some("prod".to_owned()),
+            outcome: Some("failed".to_owned()),
+            reason: Some("unreachable".to_owned()),
+            duration_ms: Some(30_000),
+            sizes: Some(EventSizes { dump: 1, unpacked: 2, snapshot: 3, media: 4 }),
+            account_id: Some("u1".to_owned()),
+            detail: Some("add 0803=stage".to_owned()),
+            ..Event::new(kind, utc(&format!("2026-12-15T10:{minute:02}:00Z")))
+        })
+        .collect();
+    for event in &written {
+        history.append(event.clone());
+    }
+    assert!(history.flush(FLUSH));
+
+    written.reverse();
+    assert_eq!(history.recent(10).unwrap(), written, "newest first");
+}
+
+#[test]
+fn test_prune_deletes_the_rows_older_than_30_days_and_keeps_the_rest() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = opened(&file(&dir));
+    for at in ["2026-11-14T09:59:59Z", "2026-11-15T10:00:00Z", "2026-12-15T09:00:00Z"] {
+        history.append(refresh("0803", at, "unchanged"));
+    }
+
+    history.prune(utc("2026-12-15T10:00:00Z"));
+    assert!(history.flush(FLUSH));
+
+    let left: Vec<_> = history.recent(10).unwrap().into_iter().map(|e| e.at).collect();
+    assert_eq!(left, [utc("2026-12-15T09:00:00Z"), utc("2026-11-15T10:00:00Z")]);
+}
+
+#[test]
+fn test_close_interrupted_closes_only_the_open_page_refreshes_and_nightly_runs_begun_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = opened(&file(&dir));
+    let (page, page_row) = open_row(Kind::Refresh, Trigger::Page, "2026-12-15T09:00:00Z");
+    let (nightly, nightly_row) = open_row(Kind::NightlyRun, Trigger::Nightly, "2026-12-15T06:00:00Z");
+    let (operator, operator_row) = open_row(Kind::Refresh, Trigger::Operator, "2026-12-15T09:00:00Z");
+    let (later_page, later_page_row) = open_row(Kind::Refresh, Trigger::Page, "2026-12-15T10:00:01Z");
+    let (later_nightly, later_nightly_row) = open_row(Kind::NightlyRun, Trigger::Nightly, "2026-12-15T10:00:01Z");
+    for row in [page_row, nightly_row, operator_row, later_page_row, later_nightly_row] {
+        history.append(row);
+    }
+
+    history.close_interrupted(utc("2026-12-15T10:00:00Z"));
+    assert!(history.flush(FLUSH));
+
+    for key in [&page, &nightly] {
+        let row = history.by_key(key).unwrap().unwrap();
+        assert_eq!(row.ended_at, Some(utc("2026-12-15T10:00:00Z")), "{row:?}");
+        assert_eq!(
+            (row.outcome.as_deref(), row.reason.as_deref()),
+            (Some("interrupted"), Some("restart"))
+        );
+    }
+    for key in [&operator, &later_page, &later_nightly] {
+        let row = history.by_key(key).unwrap().unwrap();
+        assert_eq!((row.ended_at, row.outcome.as_deref()), (None, None), "{row:?}");
+    }
+}
+
+#[test]
+fn test_end_by_its_key_closes_exactly_that_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = opened(&file(&dir));
+    let (one, one_row) = open_row(Kind::Refresh, Trigger::Page, "2026-12-15T09:00:00Z");
+    let (other, other_row) = open_row(Kind::Refresh, Trigger::Page, "2026-12-15T09:01:00Z");
+    history.append(one_row);
+    history.append(other_row);
+    let end = End {
+        ended_at: utc("2026-12-15T09:05:00Z"),
+        outcome: Some("refreshed".to_owned()),
+        reason: None,
+        duration_ms: Some(300_000),
+        sizes: Some(EventSizes { dump: 10, unpacked: 20, snapshot: 30, media: 40 }),
+    };
+
+    history.end(&one, end.clone());
+    // A second end of a closed row changes nothing.
+    history.end(&one, End { outcome: Some("failed".to_owned()), ..end.clone() });
+    assert!(history.flush(FLUSH));
+
+    let closed = history.by_key(&one).unwrap().unwrap();
+    assert_eq!(
+        (closed.ended_at, closed.outcome.as_deref(), closed.duration_ms, closed.sizes),
+        (Some(end.ended_at), Some("refreshed"), Some(300_000), end.sizes)
+    );
+    let open = history.by_key(&other).unwrap().unwrap();
+    assert_eq!((open.ended_at, open.outcome.as_deref()), (None, None));
+}
+
+#[test]
+fn test_flush_returns_once_every_sent_entry_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = opened(&file(&dir));
+    for minute in 0..50 {
+        history.append(refresh("0803", &format!("2026-12-15T09:{minute:02}:00Z"), "unchanged"));
+    }
+
+    assert!(history.flush(FLUSH));
+    assert_eq!(history.recent(100).unwrap().len(), 50);
+}
+
+#[test]
+fn test_last_checks_take_each_projects_latest_refreshed_or_unchanged_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = opened(&file(&dir));
+    history.append(refresh("0803", "2026-12-14T06:00:00Z", "refreshed"));
+    history.append(refresh("0803", "2026-12-15T06:00:00Z", "unchanged"));
+    history.append(refresh("0803", "2026-12-15T07:00:00Z", "failed"));
+    history.append(refresh("0854", "2026-12-15T06:10:00Z", "refused"));
+    assert!(history.flush(FLUSH));
+
+    assert_eq!(
+        history.last_checks().unwrap(),
+        [("0803".to_owned(), utc("2026-12-15T06:00:30Z"))]
+    );
+}
+
+// ---------------------------------------------------------------- two writers
+
+#[test]
+fn test_two_connections_open_a_fresh_file_at_once_and_both_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = file(&dir);
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let writers: Vec<_> = ["0803", "0854"]
+        .into_iter()
+        .map(|project| {
+            let (path, barrier) = (path.clone(), std::sync::Arc::clone(&barrier));
+            std::thread::spawn(move || {
+                barrier.wait();
+                let history = opened(&path);
+                history.append(refresh(project, "2026-12-15T09:00:00Z", "unchanged"));
+                assert!(history.flush(FLUSH));
+            })
+        })
+        .collect();
+    for writer in writers {
+        writer.join().unwrap();
+    }
+
+    let mut projects: Vec<_> = opened(&path)
+        .recent(10)
+        .unwrap()
+        .into_iter()
+        .filter_map(|event| event.project)
+        .collect();
+    projects.sort();
+    assert_eq!(projects, ["0803", "0854"]);
+}
+
+#[test]
+fn test_a_writer_blocked_past_its_busy_timeout_drops_the_entry_and_goes_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = opened(&file(&dir));
+    let mut other = Connection::open(file(&dir)).unwrap();
+    let held = other.transaction_with_behavior(TransactionBehavior::Exclusive).unwrap();
+
+    history.append(refresh("0803", "2026-12-15T09:00:00Z", "unchanged"));
+    assert!(history.flush(FLUSH), "the blocked entry is dropped, not waited for");
+    held.rollback().unwrap();
+    history.append(refresh("0854", "2026-12-15T09:01:00Z", "unchanged"));
+    assert!(history.flush(FLUSH));
+
+    let projects: Vec<_> = history.recent(10).unwrap().into_iter().filter_map(|e| e.project).collect();
+    assert_eq!(projects, ["0854"]);
+}
+
+#[test]
+fn test_with_its_writer_thread_gone_an_entry_is_dropped_and_flush_returns_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    // The writer's body never runs, so its receiver is gone as a panicking writer's would be.
+    let history = History::open(&file(&dir), |_body| {}).unwrap();
+    history.append(Event::new(Kind::Refresh, utc("2026-11-20T01:00:00Z")));
+    assert!(history.flush(FLUSH));
+    assert!(history.recent(10).unwrap().is_empty());
+}

@@ -1,6 +1,7 @@
 //! The writing side of the stand-in contract, the VRE bridge's only code that writes the `sync`
 //! and `media` subtrees: a new generation per refresh, the Ready tokens that make it current,
-//! the rollback of a half-replaced pair, recovery, removal, and the lock and nightly-run record.
+//! the rollback of a half-replaced pair, the replacement record that keeps a replaced generation
+//! for an hour, recovery, removal, and the lock and nightly-run record.
 //!
 //! The reading side, the layout and the token's encoding, is `shared-stand-in`'s; this crate
 //! writes what it reads. A token is replaced by writing `.ready.<generation>.tmp` and renaming it
@@ -25,6 +26,7 @@ use shared_stand_in::{read_token, Generation, ReadyToken, TokenError, TOKEN_FILE
 pub mod history;
 mod lock;
 mod online;
+mod record;
 mod recovery;
 mod space;
 mod writer;
@@ -83,21 +85,15 @@ pub enum Broken {
 }
 
 impl TokenState {
-    /// The generations the token names as current and previous, or `None` when they cannot be
-    /// known (a missing token names none).
-    pub(crate) fn named_generations(&self) -> Option<Vec<Generation>> {
+    /// The generation the token names as current (none for a missing token), or `None` when it
+    /// cannot be known. Its `previous_generation` decides nothing: the replacement record does.
+    pub(crate) fn current_generation(&self) -> Option<Vec<Generation>> {
         match self {
             Self::Missing => Some(Vec::new()),
             Self::Broken(Broken::Token(_)) => None,
-            Self::Valid(token) | Self::Broken(Broken::MissingGeneration(token)) => Some(
-                [
-                    Some(token.provenance.generation.clone()),
-                    token.previous_generation.clone(),
-                ]
-                .into_iter()
-                .flatten()
-                .collect(),
-            ),
+            Self::Valid(token) | Self::Broken(Broken::MissingGeneration(token)) => {
+                Some(vec![token.provenance.generation.clone()])
+            }
         }
     }
 }
@@ -207,22 +203,6 @@ pub fn new_generation_name(as_of_utc: &DateTime<Utc>) -> Result<Generation> {
     Generation::parse(&name).ok_or_else(|| StoreError::Internal(format!("{name:?} is not a generation name")))
 }
 
-/// Deletes every generation directory in `project` but those in `keep`, and returns how many it
-/// deleted. Entries that are not a real directory named like a generation are left alone.
-pub(crate) fn delete_generations_except(project: &Path, keep: &[Generation]) -> Result<usize> {
-    let mut deleted = 0;
-    for (name, kind, path) in entries(project)? {
-        let Some(generation) = Generation::parse(&name) else {
-            continue;
-        };
-        if kind.is_dir() && !keep.contains(&generation) {
-            fs::remove_dir_all(&path).map_err(io_error(&path))?;
-            deleted += 1;
-        }
-    }
-    Ok(deleted)
-}
-
 /// Deletes every temporary token file, `.ready.*.tmp`, in `project`.
 pub(crate) fn delete_temp_tokens(project: &Path) -> Result<()> {
     let prefix = format!("{TOKEN_FILE}.");
@@ -239,7 +219,7 @@ pub(crate) fn delete_temp_tokens(project: &Path) -> Result<()> {
 
 /// The UTF-8-named entries of the real directory `dir` with their kind, symlinks not followed;
 /// none if `dir` does not exist.
-fn entries(dir: &Path) -> Result<Vec<(String, fs::FileType, PathBuf)>> {
+pub(crate) fn entries(dir: &Path) -> Result<Vec<(String, fs::FileType, PathBuf)>> {
     match fs::symlink_metadata(dir) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(io_error(dir)(e)),
@@ -278,6 +258,8 @@ mod lib_tests;
 mod lock_tests;
 #[cfg(test)]
 mod online_tests;
+#[cfg(test)]
+mod record_tests;
 #[cfg(test)]
 mod recovery_tests;
 #[cfg(test)]

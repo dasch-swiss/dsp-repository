@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
+use chrono::{DateTime, TimeDelta, Utc};
 use shared_stand_in::{Generation, Provenance, ReadyToken, TOKEN_FILE};
 use tempfile::TempDir;
 
@@ -46,14 +47,38 @@ pub fn subtrees() -> (TempDir, Subtrees) {
     (dir, Subtrees::new(sync, media))
 }
 
-/// Writes a generation with a snapshot and the rights record and commits `token` for it.
+/// `minutes` after a fixed instant, the tests' clock.
+pub fn at(minutes: i64) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339("2026-11-20T01:00:00Z")
+        .expect("an instant")
+        .with_timezone(&Utc)
+        + TimeDelta::minutes(minutes)
+}
+
+/// Writes a generation with a snapshot and the rights record and commits `token` for it at
+/// [`at(0)`](at).
 pub fn commit(subtrees: &Subtrees, shortcode: &str, token: &ReadyToken) {
+    commit_at(subtrees, shortcode, token, at(0));
+}
+
+/// As [`commit`], with the commit's instant `now`.
+pub fn commit_at(subtrees: &Subtrees, shortcode: &str, token: &ReadyToken, now: DateTime<Utc>) {
     let mut writer = subtrees.begin(shortcode, token.provenance.generation.clone()).expect("begin");
     writer
         .write(Subtree::Sync, "snapshot.nq", b"<a> <b> <c> <g> .\n")
         .expect("write the snapshot");
     writer.write_rights_record().expect("write the rights record");
-    writer.commit(token).expect("commit");
+    writer.commit(token, || now).expect("commit");
+}
+
+/// The replacement record's text in `<root>/<shortcode>/`, `None` when there is none.
+pub fn record(root: &Path, shortcode: &str) -> Option<String> {
+    fs::read_to_string(root.join(shortcode).join(crate::record::RECORD_FILE)).ok()
+}
+
+/// The record's line for `generation` replaced at `now`.
+pub fn line(generation: &str, now: DateTime<Utc>) -> String {
+    format!("{generation} {}\n", now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
 }
 
 /// The names of the generation directories in `<root>/<shortcode>/`.

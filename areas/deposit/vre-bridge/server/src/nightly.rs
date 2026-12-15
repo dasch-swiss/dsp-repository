@@ -121,6 +121,7 @@ impl Active {
         let work_dir = self.settings.work_dir.clone();
         let subtrees = self.subtrees.clone();
         let shortcodes = self.shortcodes();
+        let clock = Arc::clone(&self.clock);
         let prepared = spawn_blocking(move || {
             if lock.nightly_done_on(today) {
                 return Ok(None);
@@ -128,7 +129,7 @@ impl Active {
             lock.record_nightly(today)?;
             let tokenless = subtrees.tokenless_projects();
             sweep_and_log(&work_dir);
-            let recovered = subtrees.recover(&shortcodes);
+            let recovered = subtrees.recover(&shortcodes, clock.now());
             let removed = subtrees.remove_unlisted(&shortcodes, &tokenless);
             let online = online_of(&subtrees, shortcodes);
             Ok::<_, StoreError>(Some(Prepared { recovered, removed, online }))

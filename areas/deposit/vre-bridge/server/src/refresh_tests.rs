@@ -450,6 +450,22 @@ async fn test_operator_refresh_asks_one_day_ahead_whatever_t_is() {
     assert_eq!(env.token(env.media.path(), "0803").provenance.as_of, AS_OF);
 }
 
+#[tokio::test]
+async fn test_refresh_records_the_replaced_generation_at_the_clocks_now() {
+    let dsp = MockServer::start().await;
+    forced(&dsp, "0803", public_dump()).await;
+    let env = Env::one("0803", &dsp);
+    env.seed_both("0803");
+
+    assert_eq!(env.refresh("0803", true).await, Ok(Outcome::Refreshed));
+
+    for root in [env.sync.path(), env.media.path()] {
+        let record = std::fs::read_to_string(root.join("0803").join(".replaced")).expect("the record");
+        assert_eq!(record, format!("{OLD_GENERATION} {NOW}\n"), "{}", root.display());
+        assert!(root.join("0803").join(OLD_GENERATION).is_dir(), "{}", root.display());
+    }
+}
+
 // ---------------------------------------------------------------- recovery
 
 #[tokio::test]
@@ -467,9 +483,10 @@ async fn test_operator_refresh_of_diverged_tokens_points_media_back_first() {
     assert_eq!(outcome, Ok(Outcome::Refreshed));
     let media = env.token(env.media.path(), "0803");
     assert_eq!(media.previous_generation.as_ref().map(Generation::as_str), Some(OLD_GENERATION));
-    // Without recovery first, the replaced media token would have kept its generation.
-    assert!(!env.media.path().join("0803").join(media_only).exists());
-    assert!(env.media.path().join("0803").join(OLD_GENERATION).exists());
+    // Both replaced generations stay for the grace period.
+    for generation in [media_only, OLD_GENERATION] {
+        assert!(env.media.path().join("0803").join(generation).exists(), "{generation}");
+    }
 }
 
 // ---------------------------------------------------------------- success

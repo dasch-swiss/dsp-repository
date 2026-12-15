@@ -36,6 +36,7 @@ rust_test(
     deps = [
         ":vre_bridge_store",
         "//shared/stand-in:shared_stand_in",
+        "@crates//:chrono",
         "@crates//:tempfile",
     ],
 )

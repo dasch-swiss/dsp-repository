@@ -3,13 +3,15 @@
 use std::collections::BTreeSet;
 use std::{fs, io};
 
+use chrono::{DateTime, Utc};
 use shared_names::is_shortcode;
 use shared_stand_in::{Generation, TOKEN_FILE};
 
+use crate::record::delete_expired;
 use crate::writer::replace_token;
 use crate::{
-    delete_generations_except, delete_temp_tokens, has_token, io_error, list_project_dirs, sync_dir, Result,
-    StoreError, Subtree, Subtrees, TokenState,
+    delete_temp_tokens, has_token, io_error, list_project_dirs, sync_dir, Result, StoreError, Subtree, Subtrees,
+    TokenState,
 };
 
 #[derive(Debug, Default)]
@@ -43,10 +45,10 @@ impl Subtrees {
     /// Recovers each allowlisted project as [`recover_project`](Self::recover_project) does; a
     /// project that fails is reported and the others go on.
     #[must_use]
-    pub fn recover(&self, allowlist: &[String]) -> RecoveryReport {
+    pub fn recover(&self, allowlist: &[String], now: DateTime<Utc>) -> RecoveryReport {
         let mut report = RecoveryReport::default();
         for shortcode in allowlist {
-            match self.recover_one(shortcode) {
+            match self.recover_one(shortcode, now) {
                 Ok(Recovered { repointed, deleted }) => {
                     if repointed {
                         report.repointed.push(shortcode.clone());
@@ -64,19 +66,20 @@ impl Subtrees {
 
     /// Puts one project back into an agreeing state: when both tokens are valid with different
     /// provenance, the `media` token is rewritten from the `sync` token; then every generation
-    /// neither token names as current or previous, and every temporary token file, is deleted.
-    /// A lone token is left as it is. When a token cannot be read, no generation is deleted: what
-    /// it names is unknown, and a reader may be serving it.
+    /// neither token names as current that was replaced more than an hour before `now` (one
+    /// without a line in the replacement record gets one with `now`), and every temporary token
+    /// file, is deleted. A lone token is left as it is. When a token cannot be read, no
+    /// generation is deleted: what it names is unknown, and a reader may be serving it.
     ///
     /// # Errors
     ///
     /// [`StoreError::Shortcode`] for a name failing `is_shortcode`; an I/O error when a token
-    /// cannot be rewritten or a deletion fails.
-    pub fn recover_project(&self, shortcode: &str) -> Result<()> {
-        self.recover_one(shortcode).map(|_| ())
+    /// cannot be rewritten or a deletion fails (a record that cannot be written is logged).
+    pub fn recover_project(&self, shortcode: &str, now: DateTime<Utc>) -> Result<()> {
+        self.recover_one(shortcode, now).map(|_| ())
     }
 
-    fn recover_one(&self, shortcode: &str) -> Result<Recovered> {
+    fn recover_one(&self, shortcode: &str, now: DateTime<Utc>) -> Result<Recovered> {
         if !is_shortcode(shortcode) {
             return Err(StoreError::Shortcode(shortcode.to_owned()));
         }
@@ -92,18 +95,18 @@ impl Subtrees {
             }
             states => states,
         };
-        let (Some(sync_names), Some(media_names)) = (sync.named_generations(), media.named_generations()) else {
+        let (Some(sync_current), Some(media_current)) = (sync.current_generation(), media.current_generation()) else {
             tracing::warn!(
                 project = shortcode,
                 "a Ready token cannot be read; every generation is left in place"
             );
             return Ok(Recovered { repointed, deleted: None });
         };
-        let keep: Vec<Generation> = sync_names.into_iter().chain(media_names).collect();
+        let current: Vec<Generation> = sync_current.into_iter().chain(media_current).collect();
         let mut deleted = 0;
         for root in self.roots() {
             let project = root.join(shortcode);
-            deleted += delete_generations_except(&project, &keep)?;
+            deleted += delete_expired(&project, &current, now)?;
             delete_temp_tokens(&project)?;
         }
         Ok(Recovered { repointed, deleted: Some(deleted) })

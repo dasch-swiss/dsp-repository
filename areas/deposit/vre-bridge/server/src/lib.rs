@@ -24,6 +24,7 @@ mod nightly;
 mod refresh;
 mod report;
 mod schedule;
+mod space;
 mod vre;
 mod web;
 mod withhold;

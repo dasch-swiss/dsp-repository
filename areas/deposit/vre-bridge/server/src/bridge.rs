@@ -20,6 +20,7 @@ use crate::activity::Activity;
 use crate::ledger::{Ledgered, ProjectLedger};
 use crate::refresh::spawn_blocking;
 use crate::report::{observe_active, OtelReport};
+use crate::space::{observe_locations, sample_every, Spaces, SAMPLE_EVERY};
 use crate::withhold::withhold;
 use crate::{schedule, sweep_dump_dirs, Busy, Clock, RefreshReport, Refresher, Report, SystemClock, Vre};
 
@@ -92,6 +93,8 @@ pub(crate) struct Active {
     pub(crate) ledger: ProjectLedger,
     /// What runs now, for the page; see [`Activity`].
     pub(crate) activity: Mutex<Activity>,
+    /// The free space of each location, for the gauges and the page.
+    pub(crate) spaces: Spaces,
     pub(crate) settings: Arc<Settings>,
     pub(crate) subtrees: Subtrees,
     pub(crate) clock: Arc<dyn Clock>,
@@ -116,13 +119,17 @@ impl VreBridge {
             Ok(Some(mut settings)) => {
                 let checked = check(&mut settings).and_then(|time_zone| Ok((time_zone, servers(&settings)?)));
                 match checked {
-                    Ok((time_zone, servers)) => State::Active(Arc::new(Active::new(
-                        settings,
-                        time_zone,
-                        Arc::new(servers),
-                        |ledger| Arc::new(OtelReport::new(meter, ledger)),
-                        Arc::new(SystemClock),
-                    ))),
+                    Ok((time_zone, servers)) => {
+                        let active = Active::new(
+                            settings,
+                            time_zone,
+                            Arc::new(servers),
+                            |ledger| Arc::new(OtelReport::new(meter, ledger)),
+                            Arc::new(SystemClock),
+                        );
+                        observe_locations(meter, &active.spaces);
+                        State::Active(Arc::new(active))
+                    }
                     Err(why) => State::Inactive(why),
                 }
             }
@@ -187,8 +194,9 @@ impl VreBridge {
 
     /// Starts an active bridge in the background and returns at once; an inactive one spawns
     /// nothing. Under the lock, if no one else holds it, the leftover dump directories are swept
-    /// and the allowlisted projects recovered; then the nightly runs are scheduled. Called once,
-    /// within a tokio runtime; without one it logs an error and does nothing.
+    /// and the allowlisted projects recovered; then the nightly runs are scheduled. The free
+    /// space of each location is sampled beside that, every minute. Called once, within a tokio
+    /// runtime; without one it logs an error and does nothing.
     pub fn start(&self) {
         let State::Active(active) = &self.0 else {
             return;
@@ -197,6 +205,7 @@ impl VreBridge {
             error!("the VRE bridge is started outside a tokio runtime; it does nothing");
             return;
         };
+        runtime.spawn(withhold(sample_every(Arc::clone(active), SAMPLE_EVERY)));
         let active = Arc::clone(active);
         runtime.spawn(withhold(async move {
             active.start_work().await;
@@ -304,6 +313,7 @@ impl Active {
             report,
             ledger,
             activity: Mutex::default(),
+            spaces: Spaces::default(),
             settings,
             subtrees,
             clock,

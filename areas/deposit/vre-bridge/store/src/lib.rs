@@ -10,7 +10,7 @@
 //! file), and nothing deleted outside it but the leftover dump directories `sweep_work_dir`
 //! removes from the work directory.
 //!
-//! Every call is synchronous `std::fs`: an async caller runs it in `spawn_blocking`.
+//! Every call is a synchronous file-system call: an async caller runs it in `spawn_blocking`.
 
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
@@ -24,11 +24,13 @@ use shared_stand_in::{read_token, Generation, ReadyToken, TokenError, TOKEN_FILE
 mod lock;
 mod online;
 mod recovery;
+mod space;
 mod writer;
 
 pub use lock::{is_swept, sweep_work_dir, Lock};
 pub use online::{Online, OnlineSizes, TokenStatus};
 pub use recovery::{RecoveryReport, RemovalReport};
+pub use space::{free_space, Space};
 pub use writer::{GenerationWriter, Sizes, RIGHTS_RECORD, RIGHTS_RECORD_FILE};
 
 pub type Result<T> = std::result::Result<T, StoreError>;

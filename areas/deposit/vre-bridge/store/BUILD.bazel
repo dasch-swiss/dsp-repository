@@ -12,6 +12,7 @@ rust_library(
         "//shared/stand-in:shared_stand_in",
         "@crates//:chrono",
         "@crates//:rand",
+        "@crates//:rustix",
         "@crates//:thiserror",
         "@crates//:tracing",
     ],

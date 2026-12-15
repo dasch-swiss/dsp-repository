@@ -80,6 +80,7 @@ No variant and one or two required arguments → a plain function returning
 ```rust
 icon(IconType::Search, "w-4 h-4")
 copy_button(text)
+labelled_copy_button(text)
 loading()
 ```
 
@@ -222,8 +223,10 @@ all of them except `tab` implement the `ComponentBuilder` trait in
 `tiles/src/builder.rs` (`tab` is a 3-element compound with no single id target).
 `breadcrumb`/`breadcrumb_current`, the container `tabs`/`breadcrumb`, and the
 table's `table_head_cell`/`table_cell`/`table_cell_with_class` partials take
-`impl Render`. The trivial tiles (`icon`, `copy_button`, `loading`) intentionally
-remain plain functions — they have no variant or optional axes. No tile carries a
+`impl Render`. The trivial tiles (`icon`, `copy_button`, `labelled_copy_button`,
+`loading`) intentionally remain plain functions — they have no variant or optional
+axes; `labelled_copy_button` is `copy_button`'s fixed-shape sibling, sharing its
+status node, not an option of it. No tile carries a
 `*Props` struct anymore. New tiles should follow this shape from the start.
 
 Two of the form tiles take a **required** argument the others do not, and both

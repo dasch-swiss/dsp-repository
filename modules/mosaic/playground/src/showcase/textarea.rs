@@ -81,6 +81,15 @@ fn examples() -> Markup {
                 counter(),
             )
         })
+        ({
+            example(
+                "textarea-readonly",
+                "Read-only, to copy",
+                "`.readonly()` shows a value to select and copy: it stays focusable, never `disabled`. \
+                 `.label_hidden()` keeps the label for a screen reader where the surroundings title the field.",
+                readonly(),
+            )
+        })
     }
 }
 
@@ -174,6 +183,19 @@ fn counter() -> Markup {
                 .rows(2)
                 .hint("One line for cards and listings.")
                 .counter("You have 200 characters remaining")
+        })
+    };
+    form_column(fields)
+}
+
+fn readonly() -> Markup {
+    let fields = html! {
+        ({
+            textarea("target", "Target value")
+                .rows(1)
+                .value("0803=stage,081C=stage,0854=rdu-31")
+                .readonly()
+                .label_hidden()
         })
     };
     form_column(fields)

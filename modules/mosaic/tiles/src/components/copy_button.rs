@@ -33,6 +33,36 @@ this.setAttribute('data-tip', 'Copy failed');
 if (status) status.textContent = 'Copy failed';
 }";
 
+/// [`ON_CLICK`] for [`labelled_copy_button`]: the visible word, its
+/// `data-copy-label` span, shows the outcome where the other shows a tooltip.
+/// It says "Copied" only once the clipboard's promise resolves, so a refused
+/// write reads "Copy failed". The same security invariant holds: a static
+/// literal, caller input only through `data-copy-text`.
+const LABELLED_ON_CLICK: &str = "\
+var status = this.nextElementSibling;
+var label = this.querySelector('[data-copy-label]');
+function show(word, said) {
+label.textContent = word;
+if (status) status.textContent = said;
+}
+function failed() { show('Copy failed', 'Copy failed'); }
+try {
+navigator.clipboard.writeText(this.dataset.copyText).then(function() {
+show('Copied', 'Copied to clipboard');
+setTimeout(function() { show('Copy', ''); }, 2000);
+}, failed);
+} catch(e) {
+failed();
+}";
+
+/// The visually hidden status node both handlers write to
+/// (`this.nextElementSibling`): it must directly follow the button.
+fn status_node() -> Markup {
+    html! {
+        span class="sr-only" role="status" aria-live="polite" {}
+    }
+}
+
 /// Render a ghost button that copies `text` to the clipboard on click.
 ///
 /// Emitted with an adjacent visually-hidden `aria-live="polite"` status node so
@@ -48,7 +78,26 @@ pub fn copy_button(text: &str) -> Markup {
             data-copy-text=(text)
             onclick=(ON_CLICK)
         { (icon(CopyPaste, "w-4 h-4")) }
-        span class="sr-only" role="status" aria-live="polite" {}
+        (status_node())
+    }
+}
+
+/// [`copy_button`] as a compact outline button that shows the word "Copy" beside
+/// the icon, for a value the reader is asked to copy. The word is its accessible
+/// name, and shows the outcome in place of a tooltip.
+#[must_use]
+pub fn labelled_copy_button(text: &str) -> Markup {
+    html! {
+        button
+            type="button"
+            class="btn btn-outline btn-compact flex-shrink-0"
+            data-copy-text=(text)
+            onclick=(LABELLED_ON_CLICK)
+        {
+            (icon(CopyPaste, "w-4 h-4"))
+            span data-copy-label { "Copy" }
+        }
+        (status_node())
     }
 }
 
@@ -66,6 +115,18 @@ mod tests {
         assert!(out.contains(r#"class="icon w-4 h-4""#), "icon missing: {out}");
         assert!(out.contains(r#"aria-live="polite""#), "aria-live status region missing: {out}");
         assert!(out.contains(r#"role="status""#), "{out}");
+    }
+
+    #[test]
+    fn labelled_shows_the_word_as_its_name_beside_the_icon() {
+        let out = labelled_copy_button("0803=prod").into_string();
+        assert!(out.contains(r#"data-copy-text="0803=prod""#), "{out}");
+        assert!(
+            out.contains("<span data-copy-label>Copy</span></button>"),
+            "visible word missing: {out}"
+        );
+        assert!(!out.contains("aria-label"), "the visible word is the name: {out}");
+        assert!(out.contains(r#"aria-live="polite""#), "aria-live status region missing: {out}");
     }
 
     #[test]

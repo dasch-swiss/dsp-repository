@@ -39,6 +39,8 @@ pub struct TextareaBuilder {
     maxlength: Option<u32>,
     required: bool,
     autofocus: bool,
+    readonly: bool,
+    label_hidden: bool,
     id: Option<String>,
     test_id: Option<String>,
 }
@@ -61,6 +63,8 @@ pub fn textarea(name: impl Into<String>, label: impl Render) -> TextareaBuilder 
         maxlength: None,
         required: false,
         autofocus: false,
+        readonly: false,
+        label_hidden: false,
         id: None,
         test_id: None,
     }
@@ -133,6 +137,21 @@ impl TextareaBuilder {
         self
     }
 
+    /// Show a value that cannot be edited but can still be focused, selected and copied:
+    /// `readonly`, never `disabled`, which takes the control out of the tab order and out of a
+    /// submitted form.
+    pub fn readonly(mut self) -> Self {
+        self.readonly = true;
+        self
+    }
+
+    /// Keep the label for assistive technology but take it out of the layout. See
+    /// [`super::text_field::TextFieldBuilder::label_hidden`].
+    pub fn label_hidden(mut self) -> Self {
+        self.label_hidden = true;
+        self
+    }
+
     fn resolved_id(&self) -> &str {
         self.id.as_deref().unwrap_or(&self.name)
     }
@@ -145,7 +164,7 @@ impl TextareaBuilder {
             hint: self.hint.as_ref(),
             counter: self.counter.as_ref(),
             error: self.error.as_ref(),
-            label_hidden: false,
+            label_hidden: self.label_hidden,
         };
         let described_by = shell.described_by();
         // See the module docs. The spare is `PreEscaped` because a newline has
@@ -164,6 +183,7 @@ impl TextareaBuilder {
                 aria-invalid=[shell.aria_invalid()]
                 data-testid=[self.test_id.as_deref()]
                 required[self.required]
+                readonly[self.readonly]
                 autofocus[self.autofocus]
             {
                 @if leading_newline { (PreEscaped("\n")) }
@@ -376,6 +396,30 @@ mod tests {
         let testid_at = out.find("data-testid").expect("test id missing");
         let control_at = out.find("<textarea").expect("textarea missing");
         assert!(control_at < testid_at, "{out}");
+    }
+
+    #[test]
+    fn readonly_renders_readonly_and_never_disabled() {
+        let out = textarea("target", "Target")
+            .value("0803=stage")
+            .readonly()
+            .build()
+            .into_string();
+        let start = &out[out.find("<textarea").expect("textarea missing")..];
+        let start = &start[..start.find('>').expect("start tag closed")];
+        assert!(start.contains(" readonly"), "{out}");
+        assert!(!out.contains("disabled"), "{out}");
+        assert!(!textarea("d", "D").build().into_string().contains("readonly"));
+    }
+
+    #[test]
+    fn a_hidden_label_still_names_the_textarea_but_leaves_the_layout() {
+        let out = textarea("target", "Target").label_hidden().build().into_string();
+        assert!(
+            out.contains(r#"<label class="field-label sr-only" for="target">Target</label>"#),
+            "{out}"
+        );
+        assert!(!textarea("target", "Target").build().into_string().contains("sr-only"));
     }
 
     #[test]

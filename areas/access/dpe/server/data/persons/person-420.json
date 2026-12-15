@@ -1,22 +1,22 @@
 {
-    "id": "person-434",
+    "id": "person-420",
     "givenNames": [
-        "Noëlle"
+        "Nico"
     ],
     "familyNames": [
-        "Schnegg"
+        "Görlich"
     ],
     "affiliations": [
         "organization-131"
     ],
     "jobTitles": [
-        "Hilfsassistentin"
+        "Data Steward"
     ],
     "sameAs": [
         {
             "type": "ORCID",
-            "url": "https://orcid.org/0009-0008-5207-6652",
-            "text": "Noëlle Schnegg"
+            "url": "https://orcid.org/0000-0003-3860-1488",
+            "text": "Nico Görlich"
         }
     ]
 }

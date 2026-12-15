@@ -13,7 +13,7 @@ The ruleset:
 
 - `rules_rust` with `crate_universe` in `from_specs` mode. Third-party crates are declared in `MODULE.bazel`,
   there is no root `Cargo.toml` or `Cargo.lock`, and Bazel does all building. Load-bearing dependency notes (the
-  `serde_json` features `preserve_order` and `float_roundtrip`, the `rusqlite` 0.38 pin) sit beside the crate
+  `serde_json` features `preserve_order` and `float_roundtrip`, the `rusqlite` 0.40 pin) sit beside the crate
   specs.
 - A hermetic LLVM CC toolchain (the `llvm` module), never the host's autodetected C compiler. The production target is Linux and developers build on macOS; an autodetected compiler cannot resolve Apple-only link flags (`-liconv`) inside the sandbox. The toolchain is zero-sysroot: it fetches the Apple SDK on macOS and builds the Linux libc runtimes it links against from source, so one configuration links locally and cross-compiles to a real Linux binary. Compiled C is therefore acceptable as a dependency, because it is compiled hermetically.
 - The shipped Linux binaries are static musl (`//platforms:linux_x86_64_musl`), as under Cargo. `rules_rust` has no libc constraint of its own, so the Rust toolchains for Linux are told apart by the `llvm` module's (`@llvm//constraints/libc`) in `MODULE.bazel`. glibc is the target the CI platform `//platforms:linux_x86_64` builds and tests for.

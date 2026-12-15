@@ -84,8 +84,10 @@ pub fn unsatisfied_required(audience: Audience, draft: &ProjectDraft) -> Vec<&'s
         .collect()
 }
 
-/// Whether a stored value is an answer rather than an empty state.
-fn has_value(value: &Value) -> bool {
+/// Whether a stored value is an answer rather than an empty state: the one emptiness rule the
+/// rail and the read-only rendering of a value share.
+#[must_use]
+pub fn has_value(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::String(text) => !text.trim().is_empty() && !is_placeholder(text),

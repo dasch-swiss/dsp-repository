@@ -26,9 +26,7 @@ use editor_core::form::{
     stored_kind, stored_row_key, ChoiceSet, FormBody, Shape, GRANTS_KIND, MAX_VALUES_PER_FIELD, REFERENCE_KIND,
     SNSF_KIND, TEXT_KIND,
 };
-use editor_core::multilingual::{
-    as_multilingual, is_language_map, normalized_language_tag, DraftMultilingual, UI_LANGUAGES,
-};
+use editor_core::multilingual::{as_multilingual, normalized_language_tag, DraftMultilingual, UI_LANGUAGES};
 use editor_core::vocabulary::{self, List};
 use maud::{html, Markup, Render};
 use mosaic_tiles::badge::{badge, BadgeSize, BadgeVariant};
@@ -48,6 +46,10 @@ use shared_datastar as datastar;
 use shared_metadata::is_placeholder;
 use shared_metadata::project::CONTRIBUTOR_ROLES;
 
+use crate::entity::Precedence;
+use crate::form::read::{
+    language_name, read_only_value, Reading, FUNDER_LABEL, GRANT_NAME_LABEL, GRANT_NUMBER_LABEL, GRANT_URL_LABEL,
+};
 use crate::form::INTENT;
 use crate::pages::section::{
     add_agent_intent, added_agent, change_agent_intent, changed_agent, choose_agent_intent, chosen_agent, pick_intent,
@@ -81,18 +83,15 @@ const ACCEPTED_BY_RDU: &str = "RDU accepted this value, so it is fixed while you
 const NOT_READ_YET: &str = "This field is not editable here yet. Its current value is kept unchanged when you \
                             save, and the control arrives in a later release.";
 
-/// What is shown in place of a value the project does not have.
-pub(crate) const NO_VALUE: &str = "Not set";
-
 /// One field: its label, its obligation, and whichever of the three renderings
 /// applies.
 pub fn field_row(field: &Field, draft: &ProjectDraft, mode: Mode, rows: Rows<'_>) -> Markup {
     match (mode, field.shape) {
         (Mode::Editable, Some(shape)) => control(field, draft, shape, rows),
-        (Mode::Accepted, _) => stated_row(field, draft, Some(ACCEPTED_BY_RDU), rows.label_hidden, true),
+        (Mode::Accepted, _) => stated_row(field, draft, Some(ACCEPTED_BY_RDU), rows, true),
         // A locked field and a display-only one render the same way, which is
         // the point: neither posts, so neither can be cleared.
-        (Mode::ReadOnly, _) | (_, None) => stated(field, draft, None, rows.label_hidden),
+        (Mode::ReadOnly, _) | (_, None) => stated(field, draft, None, rows),
     }
 }
 
@@ -115,30 +114,37 @@ pub(crate) fn implicit_save(intent: &str) -> Markup {
 /// A field rendered as a value or as a note, with its own label above it. Not a
 /// `<label>`: there is no control for one to point at, and a `for` naming
 /// nothing is worse than none. `pub(crate)` because `crate::entity` reuses this
-/// for a proposal that is no longer live.
-pub(crate) fn stated(field: &Field, draft: &ProjectDraft, why: Option<&str>, label_hidden: bool) -> Markup {
-    stated_row(field, draft, why, label_hidden, false)
+/// for a proposal that is no longer live. Of `rows`, only the agent scope and
+/// [`Rows::label_hidden`] are read; agents are named as a depositor sees them,
+/// [`Precedence::Proposed`].
+pub(crate) fn stated(field: &Field, draft: &ProjectDraft, why: Option<&str>, rows: Rows<'_>) -> Markup {
+    stated_row(field, draft, why, rows, false)
 }
 
 /// The badge is the label's sibling, neither inside nor around it: inside, it would join the
 /// value's accessible name; around, it would change the label's parent, which holds the value.
-fn stated_row(field: &Field, draft: &ProjectDraft, why: Option<&str>, label_hidden: bool, fixed: bool) -> Markup {
+fn stated_row(field: &Field, draft: &ProjectDraft, why: Option<&str>, rows: Rows<'_>, fixed: bool) -> Markup {
     // Without an obligation no pill stays visible, so the whole label is sr-only: an empty
     // visible element would still take its gap.
-    let (label_class, label) = match (label_hidden, field.obligation) {
+    let (label_class, label) = match (rows.label_hidden, field.obligation) {
         (false, _) => ("field-label", labelled(field)),
         (true, Some(_)) => ("field-label", name_hidden(field)),
         (true, None) => ("sr-only", labelled(field)),
     };
     let editable_but_unbuilt = !field.display_only && field.shape.is_none();
     let label_id = format!("{}-label", field.id);
+    let reading = Reading {
+        agents: rows.agents,
+        precedence: Precedence::Proposed,
+        labelled_by: Some(&label_id),
+    };
     html! {
         div class="field" {
             p class=(label_class) id=(label_id) { (label) }
             @if fixed {
                 div { (fixed_badge()) }
             }
-            (value_display(field, draft, &label_id))
+            (value_display(field, draft, reading))
             @if editable_but_unbuilt {
                 p class="field-hint" { (NOT_READ_YET) }
             } @else if let Some(why) = why {
@@ -160,167 +166,14 @@ fn fixed_badge() -> Markup {
         .build()
 }
 
-/// The stored value, rendered for reading. `label_id` is the id of the field's
-/// label, for a rendering that is a group the label names.
-fn value_display(field: &Field, draft: &ProjectDraft, label_id: &str) -> Markup {
-    match field.id {
-        "legalInfo" => legal_info_display(draft.get(field.id), label_id),
-        _ => value_markup(draft.get(field.id)),
+/// The stored value, rendered for reading. A URL slot reads through
+/// [`ProjectDraft::url_slot`], which knows both places the pair may be stored.
+fn value_display(field: &Field, draft: &ProjectDraft, reading: Reading<'_>) -> Markup {
+    if let Some(Shape::Url(slot)) = field.shape {
+        let url = draft.url_slot(slot).map(|url| Value::String(url.to_string()));
+        return read_only_value(field.shape, field.id, url.as_ref(), reading);
     }
-}
-
-const LICENCE_URI: &str = "Licence URI";
-
-/// The licence, copyright holder and authorship of each legal-info entry, read-only.
-///
-/// Lives here and not in [`value_markup`]: the review surface shares that and
-/// keeps "N entries" for every structured field.
-///
-/// Members are read from the JSON rather than through `LegalInfo`, which fails a
-/// whole entry on one missing member and would make it vanish.
-fn legal_info_display(value: Option<&Value>, label_id: &str) -> Markup {
-    let entries: Vec<Vec<(&str, String)>> = match value {
-        Some(Value::Array(items)) => items
-            .iter()
-            .filter(|item| item.as_object().is_some_and(|members| !members.is_empty()))
-            .map(legal_info_rows)
-            .collect(),
-        _ => Vec::new(),
-    };
-    html! {
-        div role="group" aria-labelledby=(label_id) {
-            @if entries.is_empty() {
-                p class="italic text-neutral-600" { (NO_VALUE) }
-            } @else if entries.len() == 1 { (legal_info_entry(&entries[0], 1)) } @else {
-                ul class="flex flex-col gap-3" {
-                    @for (index, rows) in entries.iter().enumerate() {
-                        li class="border-t border-neutral-300 pt-3 first:border-t-0 first:pt-0" {
-                            (legal_info_entry(rows, index + 1))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-fn legal_info_rows(item: &Value) -> Vec<(&'static str, String)> {
-    let license = item.get("license");
-    let from_license = |key: &str| license.and_then(|license| member_text(license, key));
-    let authorship = item.get("authorship").and_then(Value::as_array).map(|names| {
-        names
-            .iter()
-            .filter_map(Value::as_str)
-            .filter(|name| is_shown(name))
-            .collect::<Vec<_>>()
-            .join(", ")
-    });
-    [
-        ("Licence", from_license("licenseIdentifier")),
-        ("Licence date", from_license("licenseDate")),
-        (LICENCE_URI, from_license("licenseURI")),
-        ("Copyright holder", member_text(item, "copyrightHolder")),
-        ("Authorship", authorship.filter(|names| !names.is_empty())),
-    ]
-    .into_iter()
-    .filter_map(|(label, text)| Some((label, text?)))
-    .collect()
-}
-
-fn member_text(parent: &Value, key: &str) -> Option<String> {
-    parent
-        .get(key)
-        .and_then(Value::as_str)
-        .filter(|text| is_shown(text))
-        .map(str::to_owned)
-}
-
-fn is_shown(text: &str) -> bool {
-    !is_placeholder(text) && !text.trim().is_empty()
-}
-
-/// The address is a link only when it is a web address: a stored value is not
-/// trusted to be one, and `javascript:` in an `href` would run.
-fn legal_info_entry(rows: &[(&str, String)], number: usize) -> Markup {
-    html! {
-        @if rows.is_empty() {
-            p class="italic text-neutral-600" { "Entry " (number) " could not be read." }
-        } @else {
-            dl class="grid grid-cols-1 sm:grid-cols-[10rem_minmax(0,1fr)] gap-x-3 gap-y-1" {
-                @for (label, text) in rows {
-                    dt class="text-sm font-bold text-neutral-600" { (label) }
-                    dd class="break-words text-neutral-900" {
-                        @if {
-                            *label == LICENCE_URI
-                                && (text.starts_with("https://")
-                                    || text.starts_with("http://"))
-                        } {
-                            a class="break-all underline" href=(text) rel="noopener noreferrer" {
-                                (text)
-                            }
-                        } @else { (text) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// Any project member, rendered for reading. Takes a `Value` because the review
-/// surface renders a published and a submitted one side by side; one rendering
-/// for both. A placeholder sentinel is not shown: `MISSING` and `CALCULATED` are
-/// filtered out of DPE's UI and OAI-PMH output, so showing one here would present
-/// an internal marker as a value.
-pub(crate) fn value_markup(value: Option<&Value>) -> Markup {
-    html! {
-        @match value {
-            Some(Value::String(text)) if !is_placeholder(text) && !text.trim().is_empty() => {
-                p class="whitespace-pre-line text-neutral-900" { (text) }
-            }
-            Some(value) if is_language_map(value) => { (language_list(&as_multilingual(value))) }
-            Some(Value::Array(items)) if !items.is_empty() => {
-                p class="text-neutral-900" { (count_summary(items.len())) }
-            }
-            Some(Value::Object(members)) if !members.is_empty() => {
-                p class="text-neutral-900" { (count_summary(members.len())) }
-            }
-            _ => {
-                p class="italic text-neutral-600" { (NO_VALUE) }
-            }
-        }
-    }
-}
-
-/// A read-only language map: one line per language, in the form's own order.
-pub(crate) fn language_list(value: &DraftMultilingual) -> Markup {
-    html! {
-        dl class="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1" {
-            @for (tag, text) in value.iter() {
-                @if !text.trim().is_empty() {
-                    dt class="text-sm font-bold text-neutral-600" { (language_name(tag)) }
-                    dd  lang=[normalized_language_tag(tag)]
-                        class="whitespace-pre-line text-neutral-900"
-                    { (text) }
-                }
-            }
-        }
-    }
-}
-
-/// "3 entries" — what a structured field this module does not render yet can
-/// still say truthfully.
-fn count_summary(count: usize) -> String {
-    if count == 1 {
-        "1 entry".to_string()
-    } else {
-        format!("{count} entries")
-    }
-}
-
-/// The language a tag names, or the tag itself when it is not in the bundled list:
-/// a wrong name is worse than a raw code.
-pub(crate) fn language_name(tag: &str) -> &str {
-    editor_core::languages::name_for_code(tag).unwrap_or(tag)
+    read_only_value(field.shape, field.id, draft.get(field.id), reading)
 }
 
 /// The control for one editable field, dispatched by id. `pub(crate)` because the
@@ -362,7 +215,7 @@ pub(crate) fn control(field: &Field, draft: &ProjectDraft, shape: Shape, rows: R
         // panicked, so a missing control does not take the whole section down.
         _ => {
             debug_assert!(false, "{} declares {shape:?} but no control", field.id);
-            stated(field, draft, None, rows.label_hidden)
+            stated(field, draft, None, rows)
         }
     }
 }
@@ -2044,11 +1897,7 @@ const PID_LABEL: &str = "Persistent identifier";
 const PID_HINT: &str = "Only if the publication has one.";
 const CITATION_HINT: &str = "The full citation: authors, year, title and publisher or journal.";
 const CITATION_EXAMPLE: &str = "Muster, A. (2020). Title. Publisher.";
-const FUNDER_LABEL: &str = "Funder";
 const ADD_FUNDER_LABEL: &str = "Add another funder";
-const GRANT_NUMBER_LABEL: &str = "Grant number";
-const GRANT_NAME_LABEL: &str = "Programme";
-const GRANT_URL_LABEL: &str = "Link";
 const FUNDING_VARIANT_LABEL: &str = "How funding is recorded";
 const FUNDING_VARIANT_HINT: &str = "Grants are listed one by one, each with its funder. A note is a single line, \
                                     for a project with nothing to list. Switching saves the form, and neither is \
@@ -3002,183 +2851,6 @@ mod tests {
 
         assert_eq!(out.matches(r#"role="option""#).count(), MAX_VOCABULARY_OPTIONS, "{out}");
         assert!(out.contains(&format!("showing the first {MAX_VOCABULARY_OPTIONS}")), "{out}");
-    }
-
-    fn legal_info_display_of(value: serde_json::Value) -> String {
-        let field = editor_core::form::registry::field("legalInfo").expect("legalInfo is a known field");
-        let mut draft = ProjectDraft::default();
-        draft.set("legalInfo", value);
-        value_display(field, &draft, "legalInfo-label").into_string()
-    }
-
-    #[test]
-    fn a_legal_info_entry_shows_its_licence_holder_and_a_link_not_a_count() {
-        let out = legal_info_display_of(serde_json::json!([{
-            "license": {
-                "licenseIdentifier": "CC BY 4.0",
-                "licenseDate": "2024-05-01",
-                "licenseURI": "https://creativecommons.org/licenses/by/4.0/"
-            },
-            "copyrightHolder": "University of Basel",
-            "authorship": ["Jane Doe", "John Roe"]
-        }]));
-
-        assert!(out.contains("CC BY 4.0"), "{out}");
-        assert!(out.contains("2024-05-01"), "{out}");
-        assert!(out.contains(r#"href="https://creativecommons.org/licenses/by/4.0/""#), "{out}");
-        assert!(out.contains("University of Basel"), "{out}");
-        assert!(out.contains("Jane Doe, John Roe"), "{out}");
-        assert!(!out.contains("entr"), "{out}");
-    }
-
-    #[test]
-    fn a_serialised_legal_info_shows_all_five_members() {
-        let legal_info = shared_metadata::project::LegalInfo {
-            license: shared_metadata::project::License {
-                license_identifier: "CC BY 4.0".to_owned(),
-                license_date: "2024-05-01".to_owned(),
-                license_uri: "https://creativecommons.org/licenses/by/4.0/".to_owned(),
-            },
-            copyright_holder: "University of Basel".to_owned(),
-            authorship: vec!["Jane Doe".to_owned()],
-        };
-        let value = serde_json::to_value([legal_info]).expect("LegalInfo serialises");
-
-        let out = legal_info_display_of(value);
-
-        for label in ["Licence", "Licence date", LICENCE_URI, "Copyright holder", "Authorship"] {
-            assert!(out.contains(label), "{label}: {out}");
-        }
-        for text in [
-            "CC BY 4.0",
-            "2024-05-01",
-            "https://creativecommons.org/licenses/by/4.0/",
-            "University of Basel",
-            "Jane Doe",
-        ] {
-            assert!(out.contains(text), "{text}: {out}");
-        }
-    }
-
-    #[test]
-    fn a_legal_info_placeholder_member_is_left_out_with_its_row() {
-        let out = legal_info_display_of(serde_json::json!([{
-            "license": {
-                "licenseIdentifier": "CC BY 4.0",
-                "licenseDate": "MISSING",
-                "licenseURI": "https://creativecommons.org/licenses/by/4.0/"
-            },
-            "copyrightHolder": "University of Basel",
-            "authorship": ["CALCULATED"]
-        }]));
-
-        assert!(out.contains("CC BY 4.0"), "{out}");
-        for absent in ["MISSING", "CALCULATED", "Licence date", "Authorship"] {
-            assert!(!out.contains(absent), "{absent} in {out}");
-        }
-    }
-
-    #[test]
-    fn a_legal_info_that_is_only_the_missing_placeholder_reads_as_no_value() {
-        let out = legal_info_display_of(serde_json::json!(["MISSING"]));
-
-        assert!(out.contains(NO_VALUE), "{out}");
-    }
-
-    #[test]
-    fn a_legal_info_address_that_is_not_a_web_address_is_text_not_a_link() {
-        let out = legal_info_display_of(serde_json::json!([{
-            "license": {
-                "licenseIdentifier": "CC BY 4.0",
-                "licenseDate": "2024-05-01",
-                "licenseURI": "javascript:alert(1)"
-            },
-            "copyrightHolder": "University of Basel",
-            "authorship": []
-        }]));
-
-        assert!(out.contains("javascript:alert(1)"), "{out}");
-        assert!(!out.contains("href"), "{out}");
-    }
-
-    #[test]
-    fn every_legal_info_entry_is_shown_in_a_list_and_a_link_opts_out_of_the_opener() {
-        let out = legal_info_display_of(serde_json::json!([
-            {
-                "license": {
-                    "licenseIdentifier": "CC BY 4.0",
-                    "licenseDate": "2024-05-01",
-                    "licenseURI": "https://creativecommons.org/licenses/by/4.0/"
-                },
-                "copyrightHolder": "University of Basel",
-                "authorship": ["Jane Doe"]
-            },
-            {
-                "license": {
-                    "licenseIdentifier": "CC0 1.0",
-                    "licenseDate": "2023-01-01",
-                    "licenseURI": "MISSING"
-                },
-                "copyrightHolder": "ETH Zurich",
-                "authorship": ["John Roe"]
-            }
-        ]));
-
-        for shown in [
-            "CC BY 4.0",
-            "University of Basel",
-            "Jane Doe",
-            "CC0 1.0",
-            "ETH Zurich",
-            "John Roe",
-        ] {
-            assert!(out.contains(shown), "{shown} in {out}");
-        }
-        assert_eq!(out.matches("<li").count(), 2, "{out}");
-        assert!(out.contains(r#"rel="noopener noreferrer""#), "{out}");
-        assert!(out.contains(r#"aria-labelledby="legalInfo-label""#), "{out}");
-    }
-
-    #[test]
-    fn a_legal_info_entry_with_only_a_holder_shows_only_the_holder() {
-        let out = legal_info_display_of(serde_json::json!([{
-            "license": {
-                "licenseIdentifier": "MISSING",
-                "licenseDate": "MISSING",
-                "licenseURI": "MISSING"
-            },
-            "copyrightHolder": "University of Basel",
-            "authorship": ["MISSING"]
-        }]));
-
-        assert!(out.contains("University of Basel"), "{out}");
-        for absent in ["Licence", "Authorship", "MISSING", "could not be read"] {
-            assert!(!out.contains(absent), "{absent} in {out}");
-        }
-    }
-
-    #[test]
-    fn a_legal_info_entry_missing_a_member_still_shows_the_rest() {
-        let out = legal_info_display_of(serde_json::json!([{
-            "license": {
-                "licenseIdentifier": "CC BY 4.0",
-                "licenseDate": "2024-05-01",
-                "licenseURI": "https://creativecommons.org/licenses/by/4.0/"
-            },
-            "copyrightHolder": "University of Basel"
-        }]));
-
-        assert!(out.contains("CC BY 4.0"), "{out}");
-        assert!(out.contains("University of Basel"), "{out}");
-        assert!(!out.contains("Authorship"), "{out}");
-    }
-
-    #[test]
-    fn a_legal_info_entry_with_nothing_readable_is_said_so_not_dropped() {
-        let out = legal_info_display_of(serde_json::json!([{ "licence": "CC BY 4.0" }]));
-
-        assert!(out.contains("Entry 1 could not be read."), "{out}");
-        assert!(!out.contains(NO_VALUE), "{out}");
     }
 
     #[test]
@@ -5379,29 +5051,6 @@ mod tests {
         ] {
             assert!(labels.contains(&name), "{name} among {labels:?}");
         }
-    }
-
-    #[test]
-    fn a_read_only_language_map_marks_each_value_with_its_language() {
-        let mut value = DraftMultilingual::new();
-        value.set("en", "Hello");
-        value.set("de", "Hallo");
-        value.set("not a tag", "Odd");
-
-        let out = language_list(&value).into_string();
-
-        assert!(
-            out.contains(r#"<dd lang="en" class="whitespace-pre-line text-neutral-900">Hello</dd>"#),
-            "{out}"
-        );
-        assert!(
-            out.contains(r#"<dd lang="de" class="whitespace-pre-line text-neutral-900">Hallo</dd>"#),
-            "{out}"
-        );
-        assert!(
-            out.contains(r#"<dd class="whitespace-pre-line text-neutral-900">Odd</dd>"#),
-            "{out}"
-        );
     }
 
     #[test]

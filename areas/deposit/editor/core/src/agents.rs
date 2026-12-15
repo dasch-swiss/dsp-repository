@@ -53,6 +53,15 @@ impl AgentKind {
     }
 }
 
+impl From<AgentKind> for ProposalKind {
+    fn from(kind: AgentKind) -> Self {
+        match kind {
+            AgentKind::Person => Self::Person,
+            AgentKind::Organization => Self::Organization,
+        }
+    }
+}
+
 /// The persons and organizations available to refer to, keyed by id.
 ///
 /// A `BTreeMap` so iteration is id order: an option order that depended on directory listing would

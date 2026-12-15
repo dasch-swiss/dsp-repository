@@ -24,7 +24,7 @@
 use editor_core::agents::AgentScope;
 use editor_core::draft::ProjectDraft;
 use editor_core::form::registry::Field;
-use editor_core::form::{format, FormBody};
+use editor_core::form::{format, FormBody, Shape};
 use editor_core::proposals::{EntityProposal, ProposalDecision, ProposalKind, ProposalOperation};
 use editor_core::records::SubmissionState;
 use editor_core::review::{Decision, DECISION_PREFIX};
@@ -41,7 +41,9 @@ use shared_datastar as datastar;
 
 use super::LIST_TABLE;
 use crate::entity;
-use crate::form::widgets::{control, value_markup};
+use crate::entity::Precedence;
+use crate::form::read::{member_label, read_only_value, Reading};
+use crate::form::widgets::control;
 use crate::form::INTENT;
 
 /// The id a write's patch targets, and the anchor a save returns to.
@@ -341,7 +343,7 @@ impl RowTone {
     }
 }
 
-const VALUE_COLUMNS: &str = "grid md:grid-cols-2";
+const VALUE_COLUMNS: &str = "grid grid-cols-1 md:grid-cols-2";
 
 const VALUE_COLUMN: &str = "px-4 py-3";
 
@@ -349,7 +351,36 @@ const SECOND_VALUE_COLUMN: &str = "px-4 py-3 border-t border-neutral-100 md:bord
 
 const VALUE_CAPTION: &str = "mb-2 text-xs font-bold uppercase tracking-wide text-neutral-600";
 
-const OLD_VALUE: &str = "line-through decoration-danger-600 [&_*]:text-neutral-600";
+/// The parts of a row a value is named by, each an id `{prefix}-{part}` under the row's prefix.
+const LABEL: &str = "label";
+const PUBLISHED: &str = "published";
+const SUBMITTED: &str = "submitted";
+const PROPOSED: &str = "proposed";
+const ORIGINAL: &str = "original";
+
+/// One value of a row, read for the reviewer and named by the row's label and the value's own
+/// caption, so the values of one row are told apart.
+fn read_value(
+    shape: Option<Shape>,
+    member: &str,
+    value: Option<&Value>,
+    agents: Option<&AgentScope<'_>>,
+    prefix: &str,
+    caption: &str,
+) -> Markup {
+    let names = format!("{prefix}-{LABEL} {prefix}-{caption}");
+    let reading = Reading {
+        agents,
+        precedence: Precedence::Published,
+        labelled_by: Some(&names),
+    };
+    read_only_value(shape, member, value, reading)
+}
+
+/// A link is exempt from the grey and struck itself: Mosaic's link is inline-flex, which the
+/// wrapper's strike does not reach, and grey would leave it looking like plain text.
+const OLD_VALUE: &str = "line-through decoration-danger-600 [&_*:not(a)]:text-neutral-600 [&_a]:line-through \
+                         [&_a]:decoration-danger-600";
 
 const NEW_VALUE: &str = "bg-success-50 pl-2 shadow-[inset_2px_0_0_var(--color-success-600)]";
 
@@ -431,7 +462,23 @@ impl ReviewRow<'_> {
 
     /// The registry's wording, falling back to the member's own name.
     fn label(&self) -> &str {
-        self.registry.map_or(self.field, |field| field.label)
+        self.registry.map_or_else(|| member_label(self.field), |field| field.label)
+    }
+
+    /// What the ids of the row's parts start with.
+    fn prefix(&self) -> String {
+        format!("review-{}", self.field)
+    }
+
+    /// The id of one of the row's parts: [`LABEL`], or the caption of a value.
+    fn id(&self, part: &str) -> String {
+        format!("{}-{part}", self.prefix())
+    }
+
+    /// One of the row's values, through [`read_value`].
+    fn read(&self, view: &ReviewView<'_>, value: Option<&Value>, caption: &str) -> Markup {
+        let shape = self.registry.and_then(|field| field.shape);
+        read_value(shape, self.field, value, view.agents, &self.prefix(), caption)
     }
 
     /// Whether the reviewer can edit this field in place — true exactly where
@@ -778,12 +825,12 @@ fn entity_rows_section(view: &ReviewView<'_>) -> Markup {
             h2 class="font-display font-semibold text-xl text-neutral-900" {
                 "Proposed people and organisations"
             }
-            @for row in view.entity_rows { (entity_row(row)) }
+            @for row in view.entity_rows { (entity_row(row, view.agents)) }
         }
     }
 }
 
-fn entity_row(row: &EntityRow<'_>) -> Markup {
+fn entity_row(row: &EntityRow<'_>, agents: Option<&AgentScope<'_>>) -> Markup {
     let tone = match row.proposal.decision {
         None => RowTone::ToReview,
         Some(ProposalDecision::Accept) => RowTone::Accepted,
@@ -801,8 +848,8 @@ fn entity_row(row: &EntityRow<'_>) -> Markup {
                 div class="ml-auto" { (entity_decision_control(row)) }
             }
             (cross_project_notice(row))
-            @for (label, member) in entity_members(row.proposal.kind) {
-                (entity_member_row(label, member, row))
+            @for member in entity_members(row.proposal.kind) {
+                (entity_member_row(member, row, agents))
             }
         }
     }
@@ -815,41 +862,58 @@ fn operation_label(operation: ProposalOperation) -> &'static str {
     }
 }
 
-/// This kind's members, label then JSON key: `editor_web::entity`'s field list plus
-/// `address` for an organisation, which that module renders as a flat group; the
-/// review row only reads a value, so `address` is one member like any other.
-fn entity_members(kind: ProposalKind) -> Vec<(&'static str, &'static str)> {
-    let mut members: Vec<(&'static str, &'static str)> =
-        entity::fields_for(kind).iter().map(|field| (field.label, field.id)).collect();
+/// This kind's members: `editor_web::entity`'s field list plus `address` for an organisation,
+/// which that module renders as a flat group and which has no shape; the review row only reads a
+/// value, so `address` is one member like any other.
+fn entity_members(kind: ProposalKind) -> Vec<EntityMember> {
+    let mut members: Vec<EntityMember> = entity::fields_for(kind)
+        .iter()
+        .map(|field| EntityMember { label: field.label, member: field.id, shape: field.shape })
+        .collect();
     if kind == ProposalKind::Organization {
-        members.push(("Address", "address"));
+        members.push(EntityMember {
+            label: entity::ADDRESS_LABEL,
+            member: entity::ADDRESS,
+            shape: None,
+        });
     }
     members
 }
 
-/// One member: what is published beside what is proposed, reusing [`value_markup`] rather than a
-/// second value renderer — the same reuse [`row_values`] makes for a project field.
-fn entity_member_row(label: &str, member: &str, row: &EntityRow<'_>) -> Markup {
+/// One proposed-entity member: its label, JSON key and shape.
+struct EntityMember {
+    label: &'static str,
+    member: &'static str,
+    shape: Option<Shape>,
+}
+
+/// One member: what is published beside what is proposed, read by the same renderer
+/// [`row_values`] uses for a project field.
+fn entity_member_row(entry: EntityMember, row: &EntityRow<'_>, agents: Option<&AgentScope<'_>>) -> Markup {
+    let EntityMember { label, member, shape } = entry;
     let proposed = row.payload.get(member);
     let changed = row.published.is_some_and(|published| published.get(member) != proposed);
+    let prefix = format!("{}-{member}", row.proposal.entity_id);
+    let id = |part: &str| format!("{prefix}-{part}");
+    let read = |value: Option<&Value>, caption: &str| read_value(shape, member, value, agents, &prefix, caption);
+    let published = row.published.map(|published| read(published.get(member), PUBLISHED));
+    let proposed = read(proposed, PROPOSED);
     html! {
         div class="border-t border-neutral-200" {
-            p class="px-4 pt-3 text-sm font-semibold" { (label) }
+            p class="px-4 pt-3 text-sm font-semibold" id=(id(LABEL)) { (label) }
             div class=(VALUE_COLUMNS) {
                 div class=(VALUE_COLUMN) {
-                    p class=(VALUE_CAPTION) { "Published" }
-                    @match row.published {
+                    p class=(VALUE_CAPTION) id=(id(PUBLISHED)) { "Published" }
+                    @match published {
                         Some(published) => {
-                            div class=[changed.then_some(OLD_VALUE)] {
-                                (value_markup(published.get(member)))
-                            }
+                            div class=[changed.then_some(OLD_VALUE)] { (published) }
                         }
                         None => p class="italic text-neutral-600" { "Not published yet" }
                     }
                 }
                 div class=(SECOND_VALUE_COLUMN) {
-                    p class=(VALUE_CAPTION) { "Proposed" }
-                    div class=[changed.then_some(NEW_VALUE)] { (value_markup(proposed)) }
+                    p class=(VALUE_CAPTION) id=(id(PROPOSED)) { "Proposed" }
+                    div class=[changed.then_some(NEW_VALUE)] { (proposed) }
                 }
             }
         }
@@ -1078,7 +1142,7 @@ fn diff_row(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     html! {
         div class=(tone.frame()) {
             div class=(tone.header()) {
-                strong { (row.label()) }
+                strong id=(row.id(LABEL)) { (row.label()) }
                 (row_state(row))
                 @if row.changed {
                     div class="ml-auto" { (decision_control(view, row)) }
@@ -1109,9 +1173,11 @@ fn row_values(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     html! {
         div class=(VALUE_COLUMNS) {
             div class=(VALUE_COLUMN) {
-                p class=(VALUE_CAPTION) { "Published" }
+                p class=(VALUE_CAPTION) id=(row.id(PUBLISHED)) { "Published" }
                 @if view.published {
-                    div class=[marked.then_some(OLD_VALUE)] { (value_markup(row.published)) }
+                    div class=[marked.then_some(OLD_VALUE)] {
+                        (row.read(view, row.published, PUBLISHED))
+                    }
                 } @else {
                     // No published project at all, not a published project holding no
                     // value: "Not set" would send a reader looking for the field.
@@ -1119,7 +1185,7 @@ fn row_values(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
                 }
             }
             div class=(SECOND_VALUE_COLUMN) {
-                p class=(VALUE_CAPTION) { "Submitted" }
+                p class=(VALUE_CAPTION) id=(row.id(SUBMITTED)) { "Submitted" }
                 div class=[marked.then_some(NEW_VALUE)] { (submitted_side(view, row)) }
             }
         }
@@ -1133,26 +1199,28 @@ fn submitted_side(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     let reverted = row.decision == Some(Decision::Revert);
     if !row.changed || reverted || !row.editable() {
         return html! {
-            (value_markup(row.outgoing()))
-            @if row.substitute.is_some() && !reverted { (submitted_original(row)) }
+            (row.read(view, row.outgoing(), SUBMITTED))
+            @if row.substitute.is_some() && !reverted { (submitted_original(view, row)) }
         };
     }
     html! {
         (editor(view, row))
-        (submitted_original(row))
+        (submitted_original(view, row))
     }
 }
 
 /// What the depositor sent, beneath the reviewer's replacement, only where they
 /// differ: no second approver sees a substituted value otherwise.
-fn submitted_original(row: &ReviewRow<'_>) -> Markup {
+fn submitted_original(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     if row.substitute.is_none() {
         return html! {};
     }
     html! {
         details class="mt-2 text-sm" {
-            summary class="cursor-pointer text-neutral-700" { "What the depositor submitted" }
-            div class="mt-1" { (value_markup(row.submitted)) }
+            summary class="cursor-pointer text-neutral-700" id=(row.id(ORIGINAL)) {
+                "What the depositor submitted"
+            }
+            div class="mt-1" { (row.read(view, row.submitted, ORIGINAL)) }
         }
     }
 }
@@ -1370,10 +1438,9 @@ mod tests {
             published: None,
             other_projects: &[],
         };
-        let out = entity_row(&row).into_string();
+        let out = entity_row(&row, None).into_string();
         assert!(out.contains("Person"), "{out}");
         assert!(out.contains("person-417"), "{out}");
-        // A repeatable member is summarised by value_markup, a scalar is plain.
         assert!(out.contains("ada@example.org"), "{out}");
         assert!(out.contains("Not published yet"), "{out}");
     }
@@ -1388,13 +1455,13 @@ mod tests {
             published: None,
             other_projects: &[],
         };
-        let out = entity_row(&named).into_string();
+        let out = entity_row(&named, None).into_string();
         assert!(out.contains("<strong>Ada Lovelace (person)</strong>"), "{out}");
         assert!(out.contains("Ada Lovelace (person) — decision"), "{out}");
         assert!(!out.contains("Person person-042"), "{out}");
 
         let unnamed = EntityRow { label: "Person person-042".to_string(), ..named };
-        let out = entity_row(&unnamed).into_string();
+        let out = entity_row(&unnamed, None).into_string();
         assert!(out.contains("<strong>Person person-042</strong>"), "{out}");
         assert!(out.contains("Person person-042 — decision"), "{out}");
     }
@@ -1411,7 +1478,7 @@ mod tests {
             published: Some(&published),
             other_projects: &[],
         };
-        let out = entity_row(&row).into_string();
+        let out = entity_row(&row, None).into_string();
         assert!(out.contains("Old Name"), "{out}");
         assert!(out.contains("New Name"), "{out}");
         assert!(!out.contains("Not published yet"), "{out}");
@@ -1427,7 +1494,7 @@ mod tests {
             published: None,
             other_projects: &[],
         };
-        let out = entity_row(&row).into_string();
+        let out = entity_row(&row, None).into_string();
         assert!(out.contains(r#"name="entity.person-417""#), "{out}");
         assert!(out.contains(r#"value="accept""#), "{out}");
         assert!(out.contains(r#"value="reject""#), "{out}");
@@ -1445,7 +1512,7 @@ mod tests {
             published: None,
             other_projects: &others,
         };
-        let out = entity_row(&row).into_string();
+        let out = entity_row(&row, None).into_string();
         assert!(out.contains("0803"), "{out}");
         assert!(out.contains("Proposed by another project too"), "{out}");
 
@@ -1456,7 +1523,7 @@ mod tests {
             published: None,
             other_projects: &[],
         };
-        let out = entity_row(&alone).into_string();
+        let out = entity_row(&alone, None).into_string();
         assert!(!out.contains("Proposed by another project too"), "{out}");
     }
 
@@ -1817,5 +1884,99 @@ mod tests {
         let mut view = view(&rows);
         view.notice = Some(Notice::Saved);
         insta::assert_snapshot!("review_diff_saved", region(&view).into_string());
+    }
+
+    fn agent_corpus() -> editor_core::agents::Agents {
+        let dir = editor_core::checkout_dpe_data_dir();
+        let (agents, errors) = editor_core::agents::Agents::load_from(&dir.join("persons"), &dir.join("organizations"));
+        assert!(errors.is_empty(), "the committed agent set should load: {errors:?}");
+        agents
+    }
+
+    #[test]
+    fn a_proposed_entity_reads_as_text_with_its_affiliations_named() {
+        let agents = agent_corpus();
+        let scope = AgentScope::published_only(&agents);
+        let organisation = scope.get("organization-008").expect("a corpus organisation").label.clone();
+        let person = an_entity_proposal(ProposalKind::Person, ProposalOperation::New, "person-417");
+        let person_row = EntityRow {
+            proposal: &person,
+            label: "Ada Lovelace (person)".to_string(),
+            payload: json!({
+                "givenNames": ["Ada", "Augusta"],
+                "familyNames": ["Lovelace"],
+                "affiliations": ["organization-008"],
+                "sameAs": [{ "type": "ORCID", "url": "https://orcid.org/0000-0002-1825-0097" }]
+            }),
+            published: None,
+            other_projects: &[],
+        };
+        let out = entity_row(&person_row, Some(&scope)).into_string();
+        assert!(out.contains("Ada") && out.contains("Augusta"), "{out}");
+        assert!(out.contains(&organisation), "{out}");
+        assert!(!out.contains(">organization-008<"), "{out}");
+        assert!(out.contains(r#"href="https://orcid.org/0000-0002-1825-0097""#), "{out}");
+        assert!(
+            out.contains(r#"aria-labelledby="person-417-givenNames-label person-417-givenNames-proposed""#),
+            "{out}"
+        );
+
+        let org = an_entity_proposal(ProposalKind::Organization, ProposalOperation::New, "organization-900");
+        let org_row = EntityRow {
+            proposal: &org,
+            label: "Basel Archive (organisation)".to_string(),
+            payload: json!({
+                "name": "Basel Archive",
+                "address": { "street": "Rheinsprung 1", "postalCode": "4051", "locality": "Basel", "country": "Switzerland" }
+            }),
+            published: None,
+            other_projects: &[],
+        };
+        let out = entity_row(&org_row, Some(&scope)).into_string();
+        for shown in [
+            "Street",
+            "Rheinsprung 1",
+            "Postal code",
+            "4051",
+            "Locality",
+            "Basel",
+            "Country",
+            "Switzerland",
+        ] {
+            assert!(out.contains(shown), "{shown} in {out}");
+        }
+        assert!(
+            out.find("Rheinsprung 1") < out.find("Switzerland"),
+            "address members keep their order: {out}"
+        );
+        for absent in ["entries", "postalCode"] {
+            assert!(!out.contains(absent), "{absent} in {out}");
+        }
+    }
+
+    #[test]
+    fn the_access_rights_row_is_labelled_access_rights_and_shows_the_choice() {
+        let published = json!({ "accessRights": "Full Open Access" });
+        let submitted = json!({ "accessRights": "Embargoed Access", "embargoDate": "2027-01-01" });
+        let rows = [ReviewRow {
+            field: "accessRights",
+            registry: editor_core::form::registry::field("accessRights"),
+            published: Some(&published),
+            submitted: Some(&submitted),
+            substitute: None,
+            decision: None,
+            changed: true,
+        }];
+        let out = page(&view(&rows)).into_string();
+        assert!(
+            out.contains(r#"<strong id="review-accessRights-label">Access rights</strong>"#),
+            "{out}"
+        );
+        assert!(out.contains("Access rights — decision"), "{out}");
+        assert!(out.contains("Full Open Access"), "{out}");
+        assert!(out.contains("Embargoed Access"), "{out}");
+        assert!(out.contains("Embargo release date"), "{out}");
+        assert!(out.contains("2027-01-01"), "{out}");
+        assert!(!out.contains(">accessRights<"), "{out}");
     }
 }

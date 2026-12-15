@@ -253,6 +253,74 @@ fn every_form_section_a_depositor_sees_carries_none_of_the_forbidden_words() {
 }
 
 #[test]
+fn a_locked_section_names_its_contributors_and_contact_point() {
+    // Locked, a field renders as a value, not a picker, and names its agents on a path the
+    // unlocked-section test does not reach.
+    let published = published();
+    let mut draft = ProjectDraft::from_raw(published.get("0801d").expect("the fixture project"));
+    draft.set(
+        "attributions",
+        serde_json::json!([
+            { "contributor": "person-001", "contributorType": ["Project leader"] },
+            { "contributor": "organization-008", "contributorType": ["Funder"] }
+        ]),
+    );
+    draft.set("contactPoint", serde_json::json!(["person-002"]));
+    let agents = agents();
+    let scope = AgentScope::published_only(&agents);
+    let contributors = registry::section("contributors").expect("the contributors section");
+    for locked in [section::Locked::Submitted, section::Locked::InReview] {
+        let view = section::SectionView {
+            shortcode: "0801d",
+            state: editor_core::status::ProjectState::InReview,
+            project_name: Some("A Project"),
+            created: false,
+            section: contributors,
+            audience: Audience::Everyone,
+            draft: &draft,
+            locked: Some(locked),
+            accepted_fields: &[],
+            may_withdraw: false,
+            may_discard: false,
+            confirming: None,
+            errors: &[],
+            proposal_findings: &[],
+            proposals: &[],
+            round: None,
+            last_editor: None,
+            signed_out_at: None,
+            baseline: None,
+            saved_at: None,
+            notice: None,
+            posted: None,
+            format_findings: Vec::new(),
+            findings_elsewhere: Vec::new(),
+            submitted: None,
+            adding_row: None,
+            focus_finding: false,
+            without_language: Vec::new(),
+            agents: Some(&scope),
+            rows_action: format!("/projects/0801d/sections/{}/fields", contributors.id),
+            awaiting_release: false,
+        };
+        let markup = section::page(&view).into_string();
+        for id in ["person-001", "organization-008", "person-002"] {
+            let name = &scope.get(id).expect("a corpus agent").label;
+            assert!(
+                read_text(&markup).contains(name.as_str()),
+                "{id} is not named, {locked:?}:\n{markup}"
+            );
+        }
+        assert!(
+            internal_identifiers_in(&markup).is_empty(),
+            "{:?} in the locked contributors section, {locked:?}:\n{markup}",
+            internal_identifiers_in(&markup)
+        );
+        assert!(forbidden_words_in(&markup).is_empty(), "{:?}", forbidden_words_in(&markup));
+    }
+}
+
+#[test]
 fn no_format_message_or_hint_uses_a_forbidden_word() {
     // A message renders only beside a value that fails its rule, which no fixture above holds.
     for kind in [ValueKind::Link, ValueKind::DoiOrLink, ValueKind::LinkOrNotAccessible] {

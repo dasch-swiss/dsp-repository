@@ -91,8 +91,14 @@ pub struct FieldReview {
     /// `Some(Value::Null)` is a reviewer clearing an `Option` field, a real
     /// substitution. With absence meaning "unchanged", `substitute.or(submitted)`
     /// could not express it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub value: Option<Value>,
+}
+
+/// A member that is present, `null` included, as `Some`. Plain `Option` reads a stored `null`
+/// back as `None`, which turns a reviewer's clear into "left alone" on the next load.
+fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(deserializer).map(Some)
 }
 
 impl FieldReview {
@@ -491,6 +497,18 @@ mod tests {
     use super::*;
     use crate::form::format::FindingKind;
     use crate::form::registry::SHORT_DESCRIPTION_MAX;
+
+    #[test]
+    fn a_cleared_substitute_survives_a_round_trip_through_storage() {
+        let mut state = ReviewState::new();
+        state.set("additionalMaterial", FieldReview { decision: None, value: Some(Value::Null) });
+        let stored = serde_json::to_string(&state).expect("a review state serializes");
+
+        let (read, error) = ReviewState::parse(Some(&stored));
+
+        assert!(error.is_none(), "{error:?}");
+        assert_eq!(read.substitute("additionalMaterial"), Some(&Value::Null), "{stored}");
+    }
 
     fn draft(value: serde_json::Value) -> ProjectDraft {
         serde_json::from_value(value).expect("an object deserializes as a draft")

@@ -1686,13 +1686,21 @@ remodel {
             assert_ne!(status, StatusCode::NOT_FOUND, "{base}: the beacon's route answers");
             assert_ne!(status, StatusCode::SERVICE_UNAVAILABLE, "{base}: the beacon's route answers");
 
-            let (status, _, body) = get(&router, &format!("{base}/things/")).await;
-            assert_eq!(status, StatusCode::OK, "{base}: CPE is under it: {body}");
+            let (status, headers, body) = get(&router, &format!("{base}/things/")).await;
+            if base == "/dpe/projects" {
+                assert_eq!(status, StatusCode::PERMANENT_REDIRECT, "{base}: {body}");
+                assert_eq!(headers[header::LOCATION], "/dpe/projects/things");
+                let (status, _, body) = get(&router, &format!("{base}/things/things/lamp")).await;
+                assert_eq!(status, StatusCode::OK, "{base}: CPE is under it: {body}");
+            } else {
+                assert_eq!(status, StatusCode::OK, "{base}: CPE is under it: {body}");
+            }
         }
     }
 
-    /// The one route the mount declares is `<base>/`, for every method. DPE
-    /// has no route that ends in a slash; here it is given such a one.
+    /// The one route the mount declares is `<base>/`, for every method. DPE's
+    /// slashed routes are under `/dpe`; `/cpe/` is declared here so the mount
+    /// meets a second handler for that path.
     #[tokio::test]
     async fn a_base_whose_mount_panics_is_not_mounted_and_dpe_is_served_alone() {
         use std::panic::{catch_unwind, AssertUnwindSafe};

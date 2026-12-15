@@ -546,9 +546,10 @@ mod tests {
         }
         assert_eq!(status_of(app.clone(), "/dpe/about/").await, StatusCode::NOT_FOUND);
         assert_ne!(
-            status_of(app, "/dpe/projects/0862/tab/overview").await,
+            status_of(app.clone(), "/dpe/projects/0862/tab/overview").await,
             StatusCode::PERMANENT_REDIRECT
         );
+        assert_eq!(status_of(app, "/dpe/projects/0862/tab/overview/").await, StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

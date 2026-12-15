@@ -134,7 +134,10 @@ in `history/tests.rs`; a file of a newer schema, or on a file system that refuse
 left open and seeds the ledger from the history: each project's `last_check` when later than the token's, and its
 last outcome (`Outcome::parse` of its latest ended refresh) unless a refresh since has set one. That sweep assumes
 one `deposit-server` instance per history file: a second live one would close the first's open rows as
-`interrupted`. Rows never carry an address; the nightly run deletes the rows older than 30 days as well.
+`interrupted`. Rows never carry an address; the nightly run deletes the rows older than 30 days as well, and an
+inactive bridge's `start` does, by the system clock. The pages' reads (`History::recent`, `page`, `projects`)
+take `now`, the bridge's clock or the system's, and leave out the rows older than `RETENTION` that no prune has
+deleted yet.
 
 **Panics** (`withhold.rs`): a panic's payload may quote the data a refresh handles. `spawn_blocking` runs every
 closure inside `withheld`, and every task this crate spawns (start, the free-space sampler, each nightly run,

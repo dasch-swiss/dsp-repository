@@ -653,10 +653,10 @@ just commit-lint &lt;base-ref&gt; # checks &lt;base-ref&gt;..HEAD
 <h3 id="principle"><a class="header" href="#principle">Principle</a></h3>
 <p>Shape the history for the agent that reads it later. An agent asks two questions of it: "why is this line the way it is?" (<code>git blame</code>, then the commit body) and "how did this component get here?" (<code>git log -- &lt;path&gt;</code>). Both are answered best by <strong>one commit per scope per slice</strong>:</p>
 <ul>
-<li><strong>Too fine</strong> (a commit per screen, per fix, per review round) makes <code>git log -- &lt;path&gt;</code> a list of steps the agent must replay to learn the current state, and each body explains one step rather than the design.</li>
-<li><strong>Too coarse</strong> (a multi-part PR as one commit) makes <code>git blame</code> land every line on one message that cannot explain any of them.</li>
+<li><strong>Too fine</strong> (a commit per fix, per review round, per formatting pass) records corrections rather than steps: <code>git log -- &lt;path&gt;</code> becomes a list of edits the agent must replay, and each body explains a correction rather than the design.</li>
+<li><strong>Too coarse</strong> (several steps of the plan folded into one commit) makes <code>git blame</code> land many lines on one message that cannot explain each of them, and removes the steps themselves: their separate diffs, their file sets and the states between them. No body brings those back.</li>
 </ul>
-<p>A slice is the unit the plan delivered: a phase, or a feature within it. Inside a slice, split by <a href="git-conventions.html#scopes">component</a>, so each commit stays within one component's paths and its scope names that component. A <code>shared-*</code> piece a slice adds lands in its own commit ahead of the commits that use it, so no commit uses something that lands after it. Each commit builds and passes <code>just check</code> on its own. Small work that is one slice in one scope is one commit.</p>
+<p>A slice is a step the plan delivered: a feature within a phase, or a step of it that builds and passes <code>just check</code> on its own. When in doubt, cut finer. An agent reads several commits at little cost, and a focused commit is the template it copies when it adds another of the same kind. Inside a slice, split by <a href="git-conventions.html#scopes">component</a>, so each commit stays within one component's paths and its scope names that component. A <code>shared-*</code> piece a slice adds lands in its own commit ahead of the commits that use it, so no commit uses something that lands after it. Each commit builds and passes <code>just check</code> on its own. Small work that is one slice in one scope is one commit.</p>
 <h3 id="the-body-is-written-for-an-agent"><a class="header" href="#the-body-is-written-for-an-agent">The body is written for an agent</a></h3>
 <p>The subject says what changed; the body carries what the diff cannot:</p>
 <ul>
@@ -666,6 +666,7 @@ just commit-lint &lt;base-ref&gt; # checks &lt;base-ref&gt;..HEAD
 <li>the stable sources behind them (an ADR, a <code>DEV-</code> id, a <code>docs/</code> page).</li>
 </ul>
 <p>It describes the end state of the slice, never the journey to it: no "first tried", no review-round history, no behaviour that existed only on the branch. A long body is fine; an agent reads all of it. A subject that says everything needs no body.</p>
+<p>When steps are folded into one commit after all, the body keeps each step's reasoning in its own section under a short heading. Restructure, do not condense: a summary rewritten from several bodies drops the details a later agent asks about.</p>
 <h3 id="rules"><a class="header" href="#rules">Rules</a></h3>
 <ol>
 <li>Each <code>feat:</code> or <code>fix:</code> commit = one changelog entry in the sections developers deploying the DPE read first.</li>

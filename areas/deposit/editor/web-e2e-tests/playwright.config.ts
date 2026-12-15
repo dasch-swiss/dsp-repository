@@ -104,6 +104,7 @@ export const DEPOSITOR_SHORTCODES = [
   "080E",
   "0816",
   "081B",
+  "0820",
 ] as const;
 
 /** Row add/remove assertions. */
@@ -217,6 +218,8 @@ export const ENTITY_DECISIONS_SHORTCODE = DEPOSITOR_SHORTCODES[25];
 export const PROPOSALS_NEW_SHORTCODE = DEPOSITOR_SHORTCODES[30];
 /** A section page measured at 320px with a repeatable row added to it. */
 export const REFLOW_SHORTCODE = DEPOSITOR_SHORTCODES[32];
+/** Enter in a text field: each press saves the draft, and a failing run loses a row here. */
+export const ENTER_SHORTCODE = DEPOSITOR_SHORTCODES[33];
 
 const PORT = Number(process.env.EDITOR_E2E_PORT ?? 4101);
 export const BASE_URL = `http://127.0.0.1:${PORT}`;

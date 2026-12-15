@@ -30,7 +30,8 @@ use serde_json::Value;
 use shared_datastar as datastar;
 
 use crate::form::widgets::{
-    agent_rows, formatted_text, multilingual, reference_rows, stated, string_rows, Mode, ReferenceWording, Rows,
+    agent_rows, formatted_text, implicit_save, multilingual, reference_rows, stated, string_rows, Mode,
+    ReferenceWording, Rows,
 };
 use crate::form::INTENT;
 
@@ -632,6 +633,8 @@ fn form(view: &EntityView<'_>) -> Markup {
             class="flex flex-col gap-6 mt-6"
             data-on:submit=(datastar::post(&action).submitter_first().form())
         {
+            // Before every row control, so Enter in a text field saves.
+            (implicit_save(SAVE))
             @if let Some(origin) = view.origin {
                 input type="hidden" name=(origin::SECTION) value=(origin.section.id);
                 @if let Some(field) = origin.field {
@@ -1226,6 +1229,20 @@ mod tests {
             ),
             "{out}"
         );
+    }
+
+    #[test]
+    fn enter_in_a_text_field_presses_a_save_and_not_the_first_row_control() {
+        let proposal = person_proposal();
+        let draft = ProjectDraft::default();
+        let out = form(&view_of(&proposal, &draft, None)).into_string();
+        let at = out.find(r#"type="submit""#).expect("a submit in the form");
+        let start = out[..at].rfind('<').expect("the tag's start");
+        let end = at + out[at..].find('>').expect("the tag's end");
+        let tag = &out[start..end];
+        assert!(tag.contains(r#"name="intent" value="save""#), "{tag}");
+        assert!(!tag.contains("formaction"), "{tag}");
+        assert!(out[end..].contains("formaction="), "{out}");
     }
 
     #[test]

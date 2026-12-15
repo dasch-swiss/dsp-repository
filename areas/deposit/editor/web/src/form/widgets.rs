@@ -96,6 +96,22 @@ pub fn field_row(field: &Field, draft: &ProjectDraft, mode: Mode, rows: Rows<'_>
     }
 }
 
+/// A save, out of sight and out of the tab order, that must be the first submit button of
+/// any form carrying row controls: Enter in a one-line input presses the first submit in
+/// tree order, and a row control there would post its own `formaction`.
+pub(crate) fn implicit_save(intent: &str) -> Markup {
+    html! {
+        button
+            type="submit"
+            name=(INTENT)
+            value=(intent)
+            class="sr-only"
+            tabindex="-1"
+            aria-hidden="true"
+        { "Save" }
+    }
+}
+
 /// A field rendered as a value or as a note, with its own label above it. Not a
 /// `<label>`: there is no control for one to point at, and a `for` naming
 /// nothing is worse than none. `pub(crate)` because `crate::entity` reuses this

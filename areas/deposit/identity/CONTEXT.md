@@ -23,7 +23,7 @@ The Research Data Unit, a team at DaSCH, and an account in `rdu`: the member who
 _Avoid_: admin, reviewer as a group name (a reviewer is what RDU does on a given round).
 
 **Staff**:
-The DaSCH members: an account in `staff`, which a `dasch.swiss` address joins at its **Google sign-in**, and every RDU member, by rule. `staff` alone grants nothing: an account whose only group is `staff` reaches the root, which says so, and sign-out; every other page answers it with the 403 page, and it signs in with Google only. User-facing text calls it a **DaSCH member**; Staff is the group's name in code and on RDU's account list.
+The DaSCH members: an account in `staff`, which a `dasch.swiss` address joins at its **Google sign-in**, and every RDU member, by rule. `staff` alone grants nothing: an account whose only group is `staff` reaches the root, which says so, and sign-out; every other page answers it with the 403 page, and it signs in with Google only. User-facing text calls it a **DaSCH member**; Staff is the group's name in code and on RDU's account list (`areas/deposit/ADR-0007`).
 _Avoid_: member as a group name (it says which group only in context), employee, guest.
 
 **Assigned project**:

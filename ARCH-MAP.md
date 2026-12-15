@@ -551,7 +551,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   callback with `keep_callback_query_out_of_spans`, identity's own `Authenticated`/`Rdu` extractors (which yield only `rdu` or `depositor`), the `Set-Cookie` glue (`replace_session`, `session_cookie`, shared by both sign-in methods), and the
   `Identity` facade the composition root starts and mounts. An account belongs to any of three groups, `rdu`, `depositor` and
   `staff`, the DaSCH members, which Google sign-in joins and which `rdu` implies (`Groups::has`); `staff` alone
-  grants no rights (`areas/deposit/ADR-0006`).
+  grants no rights (`areas/deposit/ADR-0007`).
 - **Key entities:** `User`, `Group`, `Groups`, `Session`, `LoginCode`, `UserRepository`,
   `SessionRepository`, `LoginCodeRepository`, `MailSendRepository`, `Attempt`, `Issued`,
   `IdentityRepositories`, `RepositoryError`, `AuthConfig`, `locked_out`,
@@ -636,7 +636,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - `Authenticated` and `Rdu` refuse a Staff-only account, and every route states its Staff expectation
     (**static-analysis** — `test_every_identity_route_refuses_a_staff_session_with_the_403_page`); `rdu` implies
     `staff` in `Groups::has` alone (**static-analysis** — `test_groups_has_rdu_always_counts_as_staff`); a right is
-    asked of the group that grants it, never "not RDU" (**review**).
+    asked of the group that grants it, never "not RDU" (**review**; `areas/deposit/ADR-0007`).
 - **Durable state:** the SQLite file `identity.sqlite` — `users`, `user_groups`, `user_shortcodes`,
   `sessions`, `login_codes`, `mail_sends`, all `STRICT`, with five internal foreign keys, created by the
   migrations under `identity/store/src/migrations/` guarded by its own `PRAGMA user_version`; a

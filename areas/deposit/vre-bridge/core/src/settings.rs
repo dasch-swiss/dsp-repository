@@ -149,8 +149,8 @@ pub struct Settings {
     /// On local disk; the nightly-run record is `<lock_file>.nightly`.
     pub lock_file: PathBuf,
     pub allowlist: Allowlist,
-    /// The servers the allowlist uses, each with its key id and signing key file. A configured
-    /// server no allowlist entry names is not kept.
+    /// Every fully configured server: one with a URL, a key id and a signing key file. Each
+    /// server the allowlist uses is one; a server configured in part is not kept.
     pub servers: BTreeMap<ServerId, ServerSettings>,
     /// The JWT's `iss` and `sub`; dsp-api tells the bridge's own exports by it.
     pub service_name: String,
@@ -474,15 +474,10 @@ fn parse_servers(
     }
 
     let mut servers = BTreeMap::new();
-    for entry in allowlist.entries() {
-        let id = &entry.server;
-        if servers.contains_key(id) {
+    for (id, base_url) in &urls {
+        let (Some(key_id), Some(signing_key_file)) = (key_ids.get(id), key_files.get(id)) else {
             continue;
-        }
-        let no_entry = |var| SettingsError::NoEntry { var, server: id.clone() };
-        let base_url = urls.get(id).ok_or_else(|| no_entry(SERVERS))?;
-        let key_id = key_ids.get(id).ok_or_else(|| no_entry(KEY_IDS))?;
-        let signing_key_file = key_files.get(id).ok_or_else(|| no_entry(SIGNING_KEY_FILES))?;
+        };
         servers.insert(
             id.clone(),
             ServerSettings {
@@ -492,6 +487,17 @@ fn parse_servers(
                 signing_key_file: PathBuf::from(signing_key_file),
             },
         );
+    }
+    if let Some(entry) = allowlist.entries().iter().find(|e| !servers.contains_key(&e.server)) {
+        let id = &entry.server;
+        let var = if !urls.contains_key(id) {
+            SERVERS
+        } else if !key_ids.contains_key(id) {
+            KEY_IDS
+        } else {
+            SIGNING_KEY_FILES
+        };
+        return Err(SettingsError::NoEntry { var, server: id.clone() });
     }
     Ok(servers)
 }

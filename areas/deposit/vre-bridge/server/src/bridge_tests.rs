@@ -1,5 +1,6 @@
 //! `VreBridge`: what makes it inactive, its start-time work, and the operator's refresh.
 
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -8,7 +9,7 @@ use vre_bridge_store::Lock;
 
 use crate::clock::FakeClock;
 use crate::refresh_tests::public_dump;
-use crate::test_support::{display, temp, Dirs, FakeVre, Plays, Recording, KEY};
+use crate::test_support::{display, logs, temp, Dirs, FakeVre, Plays, Recording, KEY};
 use crate::{Inactive, VreBridge, EXIT_LOCKED, EXIT_UNUSABLE};
 
 const NOW: &str = "2026-11-20T12:00:00Z";
@@ -257,6 +258,90 @@ fn test_from_raw_with_a_symlinked_key_file_reads_its_target() {
     std::os::unix::fs::symlink(dirs.key_file(), &link).unwrap();
 
     assert!(from_raw(with_key_file(&dirs, &link)).is_active());
+}
+
+/// `dirs.raw("0803=prod")` with server `id` fully configured beside `prod`, its key id
+/// `canary-kid-<id>` and its key file at `key_file`; no allowlist entry names it.
+fn with_unused_server(dirs: &Dirs, id: &str, key_file: &Path) -> RawSettings {
+    RawSettings {
+        servers: Some(format!("prod=https://prod.example.test,{id}=https://{id}.example.test")),
+        key_ids: Some(format!("prod=test-kid,{id}=canary-kid-{id}")),
+        signing_key_files: Some(format!("prod={},{id}={}", display(&dirs.key_file()), display(key_file)).into()),
+        ..dirs.raw("0803=prod")
+    }
+}
+
+fn configured_ids(bridge: &VreBridge) -> Vec<String> {
+    let servers = bridge.active().configured_servers();
+    servers.iter().map(|s| s.id.to_string()).collect()
+}
+
+#[test]
+fn test_from_raw_offers_an_unused_fully_configured_server_by_id_and_base_url_only() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let dirs = Dirs::new();
+    let key_file = dirs.lock_dir.path().join("canary-key-file.pem");
+    std::fs::write(&key_file, KEY).unwrap();
+
+    let bridge = from_raw(with_unused_server(&dirs, "stage", &key_file));
+
+    let servers = bridge.active().configured_servers();
+    let shown: Vec<_> = servers.iter().map(|s| (s.id.as_str(), s.base_url.as_str())).collect();
+    assert_eq!(
+        shown,
+        [
+            ("prod", "https://prod.example.test"),
+            ("stage", "https://stage.example.test")
+        ]
+    );
+    let debug = format!("{servers:?}");
+    for canary in ["canary-kid", "canary-key-file", "signing-key.pem"] {
+        assert!(!debug.contains(canary), "{debug}");
+    }
+}
+
+#[test]
+fn test_from_raw_with_an_unused_servers_failing_key_stays_active_and_does_not_offer_it() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let dirs = Dirs::new();
+    let missing = dirs.lock_dir.path().join("missing.pem");
+    let not_a_key = dirs.lock_dir.path().join("not-a-key.pem");
+    std::fs::write(
+        &not_a_key,
+        "-----BEGIN PRIVATE KEY-----\nbm90LWEta2V5\n-----END PRIVATE KEY-----\n",
+    )
+    .unwrap();
+
+    // Each id is used by this test alone: the captured log is the whole process's.
+    for (id, key_file) in [("unused-unreadable", &missing), ("unused-not-signing", &not_a_key)] {
+        let bridge = from_raw(with_unused_server(&dirs, id, key_file));
+
+        assert!(bridge.is_active(), "{id}");
+        assert_eq!(configured_ids(&bridge), ["prod"], "{id}");
+        let text = String::from_utf8(logs().lock().unwrap().clone()).unwrap();
+        let lines: Vec<_> = text.lines().filter(|l| l.contains(&format!("server={id}"))).collect();
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains("WARN"), "{lines:?}");
+        assert!(lines[0].contains("EDITOR_VRE_BRIDGE_SIGNING_KEY_FILES"), "{lines:?}");
+    }
+}
+
+#[test]
+fn test_from_raw_with_an_allowlisted_servers_unreadable_key_file_beside_a_good_one_is_inactive() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let dirs = Dirs::new();
+    let missing = dirs.lock_dir.path().join("missing.pem");
+    let raw = RawSettings {
+        allowlist: Some("0803=failing".to_owned()),
+        ..with_unused_server(&dirs, "failing", &missing)
+    };
+
+    let reason = reason(&from_raw(raw));
+
+    assert!(
+        reason.contains("EDITOR_VRE_BRIDGE_SIGNING_KEY_FILES") && reason.contains("`failing`"),
+        "{reason}"
+    );
 }
 
 // ---------------------------------------------------------------- start

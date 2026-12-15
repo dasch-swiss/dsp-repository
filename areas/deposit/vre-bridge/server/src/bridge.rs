@@ -1,7 +1,7 @@
 //! [`VreBridge`]: what `deposit-server` builds from its configuration, starts once, and calls for
 //! the operator's refresh.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
@@ -13,7 +13,9 @@ use opentelemetry::metrics::Meter;
 use tokio::time::Instant;
 use tracing::{error, info, warn};
 use vre_bridge_client::{Server, ServiceIdentity, Timeouts, DUMP_DIR_PREFIX};
-use vre_bridge_core::{AllowlistEntry, FailureReason, Outcome, RawSettings, ServerId, Settings, FILE_MAPPING};
+use vre_bridge_core::{
+    AllowlistEntry, FailureReason, Outcome, RawSettings, ServerId, ServerSettings, Settings, FILE_MAPPING,
+};
 use vre_bridge_store::history::{EventKey, History, Trigger};
 use vre_bridge_store::{is_swept, Lock, Online, RecoveryReport, Subtrees};
 
@@ -94,6 +96,15 @@ pub(crate) enum State {
     Inactive(Inactive),
 }
 
+/// A VRE server as the bridge's pages may name it: its id and base URL, never its key id or key
+/// file.
+#[cfg_attr(not(test), expect(dead_code))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ConfiguredServer {
+    pub(crate) id: ServerId,
+    pub(crate) base_url: String,
+}
+
 /// An active bridge's parts, shared by the start-time work, the scheduler, each nightly run and
 /// the operator's refresh.
 pub(crate) struct Active {
@@ -138,9 +149,12 @@ impl VreBridge {
             Ok(None) => State::Inactive(Inactive::NotConfigured),
             Err(e) => State::Inactive(invalid(e.var(), e.to_string())),
             Ok(Some(mut settings)) => {
-                let checked = check(&mut settings).and_then(|time_zone| Ok((time_zone, servers(&settings)?)));
+                let checked = check(&mut settings).and_then(|time_zone| Ok((time_zone, build_clients(&settings)?)));
                 match checked {
                     Ok((time_zone, servers)) => {
+                        // `configured_servers` reads `settings.servers`: only servers with a
+                        // client.
+                        settings.servers.retain(|id, _| servers.contains_key(id));
                         let active = Active::new(
                             settings,
                             time_zone,
@@ -399,6 +413,17 @@ impl Active {
             .cloned()
     }
 
+    /// The servers a project may be refreshed from: each fully configured one whose client
+    /// `from_raw` built (it keeps only those in `settings.servers`), by id and base URL alone.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) fn configured_servers(&self) -> Vec<ConfiguredServer> {
+        self.settings
+            .servers
+            .iter()
+            .map(|(id, server)| ConfiguredServer { id: id.clone(), base_url: server.base_url.clone() })
+            .collect()
+    }
+
     pub(crate) fn shortcodes(&self) -> Vec<String> {
         self.settings
             .allowlist
@@ -633,10 +658,10 @@ fn read_signing_key(id: &ServerId, path: &Path, settings: &Settings) -> Result<S
     std::fs::read_to_string(&file).map_err(|e| refused(format!("cannot be read: {}", e.kind())))
 }
 
-/// A client per server the allowlist uses. Each signing key is read from its file and signs a
-/// probe token here, so a key file that cannot be read or a key that cannot sign makes the bridge
-/// inactive at start.
-fn servers(settings: &Settings) -> Result<BTreeMap<ServerId, Server>, Inactive> {
+/// A client per fully configured server. Each signing key is read from its file and signs a probe
+/// token here. A server the allowlist uses whose client cannot be built makes the bridge inactive
+/// at start; any other is logged at warning and left out of the map.
+fn build_clients(settings: &Settings) -> Result<BTreeMap<ServerId, Server>, Inactive> {
     let timeouts = Timeouts {
         connect: Timeouts::default().connect.min(settings.request_timeout),
         read: settings.request_timeout,
@@ -644,20 +669,33 @@ fn servers(settings: &Settings) -> Result<BTreeMap<ServerId, Server>, Inactive> 
         download: settings.download_timeout,
         file: settings.file_timeout,
     };
-    settings
-        .servers
-        .iter()
-        .map(|(id, server)| {
-            let key = read_signing_key(id, &server.signing_key_file, settings)?;
-            let identity = ServiceIdentity::new(&settings.service_name, &server.key_id, &key).map_err(|e| {
-                invalid(SIGNING_KEY_FILES, format!("{SIGNING_KEY_FILES}: the key of server `{id}`: {e}"))
-            })?;
-            let client_error = |var| move |e| invalid(var, format!("the client of server `{id}`: {e}"));
-            let mut client = Server::new(&server.base_url, identity, timeouts).map_err(client_error(SERVERS))?;
-            if let Some(iiif_base) = &server.iiif_base {
-                client = client.with_file_base(iiif_base).map_err(client_error(IIIF_BASES))?;
+    let used: BTreeSet<&ServerId> = settings.allowlist.entries().iter().map(|entry| &entry.server).collect();
+    let mut clients = BTreeMap::new();
+    for (id, server) in &settings.servers {
+        match build_client(id, server, settings, timeouts) {
+            Ok(client) => {
+                clients.insert(id.clone(), client);
             }
-            Ok((id.clone(), client))
-        })
-        .collect()
+            Err(why) if used.contains(id) => return Err(why),
+            Err(why) => warn!(server = %id, reason = %why, "a VRE server no allowlist entry uses is not offered"),
+        }
+    }
+    Ok(clients)
+}
+
+fn build_client(
+    id: &ServerId,
+    server: &ServerSettings,
+    settings: &Settings,
+    timeouts: Timeouts,
+) -> Result<Server, Inactive> {
+    let key = read_signing_key(id, &server.signing_key_file, settings)?;
+    let identity = ServiceIdentity::new(&settings.service_name, &server.key_id, &key)
+        .map_err(|e| invalid(SIGNING_KEY_FILES, format!("{SIGNING_KEY_FILES}: the key of server `{id}`: {e}")))?;
+    let client_error = |var| move |e| invalid(var, format!("the client of server `{id}`: {e}"));
+    let mut client = Server::new(&server.base_url, identity, timeouts).map_err(client_error(SERVERS))?;
+    if let Some(iiif_base) = &server.iiif_base {
+        client = client.with_file_base(iiif_base).map_err(client_error(IIIF_BASES))?;
+    }
+    Ok(client)
 }

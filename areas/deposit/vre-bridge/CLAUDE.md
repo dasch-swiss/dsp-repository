@@ -104,13 +104,16 @@ gauge `vre_bridge.active`, and the project gauges `vre_bridge.project.online`, `
 file system. `Active::new` makes the ledger, has the report made over it and wraps that in `Ledgered`,
 which writes the ledger from `Report::online` (what each allowlisted project has online, read after recovery
 at start and before each nightly run) and from each refresh report, keeping the last refresh's outcome, before
-handing the report on; the status page reads the same ledger. The instruments are made in `from_raw` on the meter it is given:
+handing the report on; the status page reads the same ledger. The location gauges `vre_bridge.location.free`
+and `.size`, attribute `location` (`sync`, `media`, `work`), read `Spaces` (`space.rs`), which a task `start`
+spawns fills every 60 s through `free_space` in `spawn_blocking`, and which the status page refills when it
+renders. The instruments are made in `from_raw` on the meter it is given:
 `serve` passes the global one after `init_otel` installs its provider, the operator's refresh one with no reader.
 An attribute's values come from the allowlist, a subtree's shortcode directories or a fixed set, never from
 the data.
 
 **Panics** (`withhold.rs`): a panic's payload may quote the data a refresh handles. `spawn_blocking` runs every
-closure inside `withheld`, and every task this crate spawns (start, each nightly run, each refresh) is wrapped
+closure inside `withheld`, and every task this crate spawns (start, the free-space sampler, each nightly run, each refresh) is wrapped
 in `withhold`; `deposit-server`'s panic hook logs no payload while `panic_payload_withheld()` is true. A new
 `tokio::spawn` here wraps its future in `withhold`.
 

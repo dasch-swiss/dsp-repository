@@ -430,3 +430,116 @@ fn test_no_project_known_reports_no_point() {
 
     assert_shown(&exported, &[], &[]);
 }
+
+// ---------------------------------------------------------------- free space
+
+const FREE: &str = "vre_bridge.location.free";
+const SIZE: &str = "vre_bridge.location.size";
+
+#[tokio::test]
+async fn test_the_sampler_fills_the_spaces_and_the_gauges_report_each_location_from_memory() {
+    use crate::clock::FakeClock;
+    use crate::space::{observe_locations, sample_every, Location};
+    use crate::test_support::{FakeVre, Recording};
+
+    let dirs = Dirs::new();
+    let clock = Arc::new(FakeClock::at("2026-12-15T10:00:00Z"));
+    let vre = Arc::new(FakeVre::new(Arc::clone(&clock)));
+    let bridge = dirs.bridge(dirs.settings("0803=prod"), vre, Arc::new(Recording::default()), clock);
+    let active = Arc::clone(bridge.active());
+    let (provider, exported) = provider();
+    observe_locations(&provider.meter(METER_SCOPE), &active.spaces);
+
+    let sampler = tokio::spawn(sample_every(Arc::clone(&active), Duration::from_millis(10)));
+    let all = [Location::Sync, Location::Media, Location::Work];
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !all.iter().all(|&location| matches!(active.spaces.get(location), Some(Some(_)))) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the sampler read every location");
+    sampler.abort();
+    let _ = sampler.await;
+
+    // The callbacks read the samples: a location gone since still reports what was sampled.
+    let media_total = vre_bridge_store::free_space(dirs.media.path()).unwrap().total;
+    std::fs::remove_dir_all(dirs.media.path()).unwrap();
+    provider.force_flush().unwrap();
+
+    let locations = |name| -> Vec<String> {
+        gauge(&exported, name)
+            .into_iter()
+            .map(|(attributes, _)| {
+                assert_eq!(attributes.len(), 1, "{attributes:?}");
+                attributes["location"].clone()
+            })
+            .collect()
+    };
+    assert_eq!(locations(FREE), ["media", "sync", "work"]);
+    assert_eq!(locations(SIZE), ["media", "sync", "work"]);
+    let media = labels(&[("location", "media")]);
+    assert!(gauge(&exported, SIZE).contains(&(media.clone(), media_total as f64)));
+    let free = gauge(&exported, FREE).into_iter().find(|(a, _)| *a == media).unwrap().1;
+    assert!(free <= media_total as f64, "{free} of {media_total}");
+}
+
+#[test]
+fn test_an_unreadable_location_reports_no_point() {
+    use crate::space::{observe_locations, Location, Spaces};
+
+    let (provider, exported) = provider();
+    let spaces = Spaces::default();
+    observe_locations(&provider.meter(METER_SCOPE), &spaces);
+    let dir = crate::test_support::temp();
+    spaces.set(Location::Sync, &vre_bridge_store::free_space(dir.path()));
+    spaces.set(Location::Media, &vre_bridge_store::free_space(&dir.path().join("missing")));
+    provider.force_flush().unwrap();
+
+    let shown = |name| gauge(&exported, name).into_iter().map(|(a, _)| a).collect::<Vec<_>>();
+    let sync = labels(&[("location", "sync")]);
+    assert_eq!(shown(FREE), std::slice::from_ref(&sync));
+    assert_eq!(shown(SIZE), [sync]);
+}
+
+/// A `free_space` that answers late, like `statvfs` on a stalled mount.
+fn late_free_space(path: &std::path::Path) -> vre_bridge_store::Result<vre_bridge_store::Space> {
+    std::thread::sleep(Duration::from_millis(500));
+    vre_bridge_store::free_space(path)
+}
+
+#[tokio::test]
+async fn test_a_sample_that_does_not_answer_in_time_leaves_its_location_unreadable_until_it_returns() {
+    use crate::clock::FakeClock;
+    use crate::space::Location;
+    use crate::test_support::{FakeVre, Recording};
+
+    let dirs = Dirs::new();
+    let clock = Arc::new(FakeClock::at("2026-12-15T10:00:00Z"));
+    let vre = Arc::new(FakeVre::new(Arc::clone(&clock)));
+    let bridge = dirs.bridge(dirs.settings("0803=prod"), vre, Arc::new(Recording::default()), clock);
+    let active = bridge.active();
+    let sync = [Location::Sync];
+    let in_time = Duration::from_secs(5);
+    active.sample_spaces_with(&sync, vre_bridge_store::free_space, in_time).await;
+    assert!(matches!(active.spaces.get(Location::Sync), Some(Some(_))));
+
+    let started = std::time::Instant::now();
+    active
+        .sample_spaces_with(&sync, late_free_space, Duration::from_millis(50))
+        .await;
+    assert!(started.elapsed() < Duration::from_millis(400), "the caller stops waiting");
+    assert_eq!(active.spaces.get(Location::Sync), Some(None), "the last value does not stand");
+
+    // While the late sample still blocks its thread, no other starts, and the location stays
+    // unreadable.
+    active.sample_spaces_with(&sync, vre_bridge_store::free_space, in_time).await;
+    assert_eq!(active.spaces.get(Location::Sync), Some(None));
+
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    active.sample_spaces_with(&sync, vre_bridge_store::free_space, in_time).await;
+    assert!(
+        matches!(active.spaces.get(Location::Sync), Some(Some(_))),
+        "readable once it returned"
+    );
+}

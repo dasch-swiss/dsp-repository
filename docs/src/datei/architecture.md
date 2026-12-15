@@ -19,7 +19,7 @@ against the same engine crates.
 | `datei-store` | `areas/access/datei/store/` | the read model's schema and every read of it: queries, the read-side viewer, the search queries, the read-only handle (`ReadModel`) |
 | `datei-store-build` | `areas/access/datei/store-build/` | the Rebuild and every write to a read model: load, configuration apply, derived state, the search index and fields build, navigation preparation; no filesystem |
 | `datei-web` | `areas/access/datei/web/` | the viewer and the presenter's pages (Maud); it names no database crate and reads through `datei-store` |
-| `datei-server` | `areas/access/datei/server/` | activation, the router and its handlers, the search service; what `access-server` mounts |
+| `datei-server` | `areas/access/datei/server/` | activation, the follow that rebuilds an announced project in place, the router and its handlers, the search service; what `access-server` mounts |
 
 A module path such as `ir::view_config` can exist in more than one crate:
 the read side in `datei-store`, the writer in `datei-store-build`, the pure
@@ -64,7 +64,9 @@ behaviour name projected onto an element "just in case".
 
 1. **Activation** (`areas/access/datei/server/src/activation.rs`) lists the
    projects through `DateiFiles` once at start and builds each read model
-   from empty, one at a time ([`operations.md`](operations.md)).
+   from empty, one at a time. Then the follow (`follow.rs`) rebuilds each
+   project the port announces in place, its served model dropped first
+   ([`operations.md`](operations.md), *Following announcements*).
 2. **The Rebuild** (`areas/access/datei/store-build/src/rebuild.rs`) runs six
    steps over the project's files ([`file-port.md`](file-port.md)) and its
    configuration document: load the edition files (with the ODD and Project

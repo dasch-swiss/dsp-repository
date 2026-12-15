@@ -1,7 +1,8 @@
-//! DaTEI's host crate: the activation that builds each project's read model, the presenter's
-//! routes over those models, the project gate (the hidden set, Unknown projects, 503 until a
-//! project is ready), the presenter's own SQL until DEV-7939, and the facade `Datei` that
-//! `access-server` mounts (ADR-0009).
+//! DaTEI's host crate: the activation that builds each project's read model, the follow that
+//! rebuilds an announced one in place, the presenter's routes over those models,
+//! the project gate (the hidden set, Unknown projects, 503 until a project is ready), the
+//! presenter's own SQL until DEV-7939, and the facade `Datei` that `access-server` mounts
+//! (ADR-0009).
 
 // The modules are private: a host reaches DaTEI through `Datei` and `DateiConfig` alone. The
 // `testonly` variant (`datei_server_reproduction`, feature `reproduction`) opens them to the
@@ -10,6 +11,7 @@
 mod activation;
 #[cfg(feature = "reproduction")]
 pub mod activation;
+mod follow;
 #[cfg(not(feature = "reproduction"))]
 mod search_service;
 #[cfg(feature = "reproduction")]
@@ -19,11 +21,13 @@ mod serve;
 #[cfg(feature = "reproduction")]
 pub mod serve;
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
+use std::time::Duration;
 
 use activation::{Activation, Faults};
 use axum::Router;
@@ -32,19 +36,22 @@ use serve::{serve_router, ProjectState, ServeState};
 pub use serve::{Base, BaseError};
 
 /// What DaTEI is configured with: the base it is mounted at (`DATEI_BASE`), the directory it
-/// builds its read models in (`DATEI_READ_MODEL_DIR`, one `<SHORTCODE>.sqlite` each), and the
-/// hidden set the host hands every presenting capability.
+/// builds its read models in (`DATEI_READ_MODEL_DIR`, one `<SHORTCODE>.<n>.sqlite` each), the
+/// hidden set the host hands every presenting capability, and how long DaTEI waits before it tries
+/// a failed announced project once more.
 #[derive(Debug, Clone)]
 pub struct DateiConfig {
     pub base: Base,
     pub read_model_dir: PathBuf,
     pub hidden: BTreeSet<Shortcode>,
+    /// The host's alone to set, from the interval it gives the files port.
+    pub retry_after: Duration,
 }
 
 impl DateiConfig {
-    /// From `DATEI_BASE` and `DATEI_READ_MODEL_DIR`; `None` when `DATEI_BASE` is unset or empty,
-    /// which leaves DaTEI unmounted.
-    pub fn from_env(hidden: BTreeSet<Shortcode>) -> Result<Option<Self>, String> {
+    /// From `DATEI_BASE` and `DATEI_READ_MODEL_DIR`, with the `hidden` set and `retry_after` the
+    /// host gives; `None` when `DATEI_BASE` is unset or empty, which leaves DaTEI unmounted.
+    pub fn from_env(hidden: BTreeSet<Shortcode>, retry_after: Duration) -> Result<Option<Self>, String> {
         let base = std::env::var("DATEI_BASE").unwrap_or_default();
         if base.is_empty() {
             return Ok(None);
@@ -53,7 +60,12 @@ impl DateiConfig {
         let read_model_dir = std::env::var_os("DATEI_READ_MODEL_DIR")
             .filter(|dir| !dir.is_empty())
             .ok_or("DATEI_READ_MODEL_DIR is not set")?;
-        Ok(Some(Self { base, read_model_dir: PathBuf::from(read_model_dir), hidden }))
+        Ok(Some(Self {
+            base,
+            read_model_dir: PathBuf::from(read_model_dir),
+            hidden,
+            retry_after,
+        }))
     }
 }
 
@@ -62,6 +74,7 @@ impl DateiConfig {
 pub struct Datei {
     state: Arc<ServeState>,
     read_model_dir: PathBuf,
+    retry_after: Duration,
     activated: AtomicBool,
 }
 
@@ -71,6 +84,7 @@ impl Datei {
         Self {
             state: Arc::new(ServeState::new(config.base.clone(), config.hidden.clone())),
             read_model_dir: config.read_model_dir.clone(),
+            retry_after: config.retry_after,
             activated: AtomicBool::new(false),
         }
     }
@@ -85,11 +99,13 @@ impl Datei {
         serve_router(self.state.clone())
     }
 
-    /// Lists DaTEI's projects through `files` and builds each read model from empty, one at a
-    /// time, naming each through `names`; a project serves once its model is built and loaded.
-    /// Blocking: the host runs it on a blocking thread of its Tokio runtime after binding its
-    /// port. Returns when every project is built or failed, or at the first cancellation check
-    /// after `shutdown` is set. Runs once per process: a second call is refused and logged.
+    /// Subscribes to `files`' announcements, lists DaTEI's projects through it and builds each
+    /// read model from empty, one at a time, naming each through `names`; a project serves once its
+    /// model is built and loaded. Then follows the announcements on the same thread
+    /// (`docs/src/datei/operations.md`, *Following announcements*). Blocking: the host runs it on a
+    /// blocking thread of its Tokio runtime after binding its port. Returns only at the first check
+    /// after `shutdown` is set, or once `files` drops its listener. Runs once per process: a second
+    /// call is refused and logged.
     pub fn activate(&self, files: Arc<dyn DateiFiles>, names: Arc<dyn ProjectNames>, shutdown: Arc<AtomicBool>) {
         self.activate_with_faults(files, names, shutdown, &Faults::default());
     }
@@ -117,6 +133,9 @@ impl Datei {
             tracing::error!("DaTEI's activation runs once per process; a second call is refused");
             return;
         }
+        // Before the listing, so a change made while start-up runs is announced.
+        let (announce, announced) = mpsc::channel();
+        files.subscribe(Arc::new(follow::Announcements(announce)));
         let activation = Activation {
             state: &self.state,
             dir: &self.read_model_dir,
@@ -124,6 +143,7 @@ impl Datei {
             names: names.as_ref(),
             shutdown: &shutdown,
             faults,
+            build_started: RefCell::default(),
         };
         if let Err(payload) = catch_unwind(AssertUnwindSafe(|| activation.run())) {
             let pending = self.state.pending();
@@ -136,6 +156,7 @@ impl Datei {
                 self.state.set(&shortcode, ProjectState::Failed);
             }
         }
+        follow::run(&activation, &announced, self.retry_after);
     }
 }
 

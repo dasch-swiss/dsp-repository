@@ -12,6 +12,12 @@ fn main() {
     let configuration = std::fs::read(configuration).expect("read the configuration");
     let (project, paths) = datei_bridge_fixture::fixture(configuration);
     let root = PathBuf::from(root);
-    datei_bridge_fixture::write_project(&root, shortcode, &*datei_bridge_fixture::source_of(project), &paths);
+    datei_bridge_fixture::write_project(
+        &root,
+        shortcode,
+        datei_bridge_fixture::GENERATION,
+        &*datei_bridge_fixture::source_of(project),
+        &paths,
+    );
     println!("{}", root.join(shortcode).display());
 }

@@ -1,7 +1,8 @@
 //! `tei_compare` — what a read model directory serves differently from another.
 //!
 //! With `--baseline` and `--candidate` (read model directories, each holding
-//! `{SHORTCODE}.sqlite`, as `DATEI_READ_MODEL_DIR` does) it serves
+//! `{SHORTCODE}.sqlite`, a model copied from `DATEI_READ_MODEL_DIR`'s
+//! `{SHORTCODE}.<n>.sqlite`) it serves
 //! both in process and compares what they answer for `--shortcode` over the
 //! union of their route sets
 //! ([`datei_server::serve::reproduction::compare`]).

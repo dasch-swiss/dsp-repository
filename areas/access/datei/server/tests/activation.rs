@@ -1,17 +1,18 @@
 //! DaTEI's activation: projects listed by the port, built one at a time into the read-model
 //! directory, each answering 503 until ready and failing alone; the directory's start-up cleanup,
-//! the Rebuild marker, cancellation and the gate's 503 before discovery.
+//! the Rebuild marker, cancellation and the gate's 503 before discovery; and the follow: an
+//! announced project rebuilt in place, added or withdrawn.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use axum::Router;
 use datei_core_testing::ProjectBuilder;
-use datei_ports::{DateiFiles, FileSource, LogicalPath, PortError, ProjectNames, Shortcode};
-use datei_ports_fake::{FakeDateiFiles, FakeFile, FakeProject, FakeProjectNames};
+use datei_ports::{ChangeListener, DateiFiles, FileSource, LogicalPath, PortError, ProjectNames, Shortcode};
+use datei_ports_fake::{FakeDateiFiles, FakeFile, FakeProject, FakeProjectNames, Unannounced};
 use datei_server::activation::Faults;
 use datei_server::{Datei, DateiConfig};
 use datei_server_testing::{publish_all, shortcode};
@@ -54,10 +55,15 @@ fn port(projects: Vec<(&str, FakeProject)>) -> Arc<FakeDateiFiles> {
 }
 
 fn datei(dir: &Path, hidden: &[&str]) -> Arc<Datei> {
+    datei_retrying_after(dir, hidden, Duration::from_secs(3600))
+}
+
+fn datei_retrying_after(dir: &Path, hidden: &[&str], retry_after: Duration) -> Arc<Datei> {
     Arc::new(Datei::new(&DateiConfig {
         base: "/datei".parse().unwrap(),
         read_model_dir: dir.to_path_buf(),
         hidden: hidden.iter().map(|sc| shortcode(sc)).collect(),
+        retry_after,
     }))
 }
 
@@ -65,8 +71,9 @@ fn router(datei: &Datei) -> Router {
     Router::new().nest("/datei", datei.router())
 }
 
-/// Runs the activation on a blocking thread, as a host does, inside the test's span so that its
-/// logs are the test's.
+/// Runs the activation's start-up on a blocking thread, as a host does, inside the test's span so
+/// that its logs are the test's. The port announces nothing, so the activation returns once
+/// start-up is done.
 async fn activate_with(
     datei: &Arc<Datei>,
     files: Arc<dyn DateiFiles>,
@@ -75,12 +82,46 @@ async fn activate_with(
     faults: Faults,
 ) {
     let (datei, span) = (datei.clone(), tracing::Span::current());
+    let files: Arc<dyn DateiFiles> = Arc::new(Unannounced(files));
     tokio::task::spawn_blocking(move || {
         let _entered = span.enter();
         datei.activate_with(files, names, shutdown, &faults);
     })
     .await
     .expect("the activation returns");
+}
+
+/// Runs the whole activation, start-up and follow, on a blocking thread inside the test's span;
+/// it returns once `shutdown` is set, which dropping the result does too, so a failing test ends
+/// instead of the runtime waiting for the follow.
+fn following(datei: &Arc<Datei>, files: Arc<dyn DateiFiles>, shutdown: &Arc<AtomicBool>) -> Following {
+    let (datei, span, flag) = (datei.clone(), tracing::Span::current(), shutdown.clone());
+    let activation = tokio::task::spawn_blocking(move || {
+        let _entered = span.enter();
+        datei.activate(files, no_names(), flag);
+    });
+    Following { activation: Some(activation), shutdown: shutdown.clone() }
+}
+
+struct Following {
+    activation: Option<tokio::task::JoinHandle<()>>,
+    shutdown: Arc<AtomicBool>,
+}
+
+impl Drop for Following {
+    fn drop(&mut self) {
+        self.shutdown.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Sets the shutdown flag and waits for the activation to return.
+async fn stop(mut following: Following) {
+    following.shutdown.store(true, Ordering::SeqCst);
+    let activation = following.activation.take().expect("the activation");
+    tokio::time::timeout(Duration::from_secs(60), activation)
+        .await
+        .expect("the activation returns after the shutdown")
+        .expect("the activation does not panic");
 }
 
 async fn activate(datei: &Arc<Datei>, files: Arc<dyn DateiFiles>) {
@@ -95,14 +136,31 @@ fn no_shutdown() -> Arc<AtomicBool> {
     Arc::new(AtomicBool::new(false))
 }
 
-/// The names of the files and directories in `dir`, sorted.
+/// The names of the files and directories in `dir`, sorted, each model's build number written
+/// as `N` (`0001.N.sqlite`): the number counts the builds of the test process.
 fn listing(dir: &Path) -> Vec<String> {
+    let numbered = regex::Regex::new(r"^([0-9A-F]{4})\.[0-9]+\.sqlite").unwrap();
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .unwrap()
-        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .map(|e| {
+            let name = e.unwrap().file_name().into_string().unwrap();
+            numbered.replace(&name, "$1.N.sqlite").into_owned()
+        })
         .collect();
     names.sort();
     names
+}
+
+/// The path of the one model of `sc` in `dir`.
+fn model_of(dir: &Path, sc: &str) -> PathBuf {
+    let numbered = regex::Regex::new(&format!(r"^{sc}\.[0-9]+\.sqlite$")).unwrap();
+    let mut models = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|path| numbered.is_match(path.file_name().unwrap().to_str().unwrap()));
+    let model = models.next().expect("a model");
+    assert!(models.next().is_none(), "one model of {sc}");
+    model
 }
 
 async fn status(router: &Router, uri: &str) -> u16 {
@@ -119,36 +177,81 @@ async fn assert_unavailable(router: &Router, uri: &str) -> bool {
     headers.contains_key("x-robots-tag")
 }
 
-/// A port over a fake whose sources call `hook` before every file they read, and whose
-/// `projects()` may be replaced by an answer of its own.
+/// A port over a fake whose sources call `hook` before every file they read and count their
+/// configuration reads, whose `projects()` may be replaced by an answer of its own or fail a
+/// number of times, and which answers `project()` for the shortcodes in `unavailable` with
+/// [`PortError::Unavailable`]. Its fake's announcements reach the listeners it is subscribed.
 struct HookedPort {
     inner: Arc<FakeDateiFiles>,
     hook: Arc<dyn Fn(&Shortcode) + Send + Sync>,
     listing: Option<Result<Vec<Shortcode>, ()>>,
+    /// The next this many `projects()` fail.
+    listing_failures: AtomicU32,
+    /// Called before `projects()` answers.
+    before_listing: Option<Box<dyn Fn() + Send + Sync>>,
+    unavailable: Mutex<BTreeSet<Shortcode>>,
+    configuration_reads: Arc<Mutex<BTreeMap<Shortcode, usize>>>,
 }
 
 impl HookedPort {
     fn new(inner: Arc<FakeDateiFiles>, hook: impl Fn(&Shortcode) + Send + Sync + 'static) -> Self {
-        Self { inner, hook: Arc::new(hook), listing: None }
+        Self {
+            inner,
+            hook: Arc::new(hook),
+            listing: None,
+            listing_failures: AtomicU32::new(0),
+            before_listing: None,
+            unavailable: Mutex::default(),
+            configuration_reads: Arc::default(),
+        }
+    }
+
+    /// How often a source of `sc` has read its configuration.
+    fn configuration_reads(&self, sc: &str) -> usize {
+        self.configuration_reads
+            .lock()
+            .unwrap()
+            .get(&shortcode(sc))
+            .copied()
+            .unwrap_or(0)
     }
 }
 
 impl DateiFiles for HookedPort {
     fn projects(&self) -> Result<Vec<Shortcode>, PortError> {
+        if let Some(before) = &self.before_listing {
+            before();
+        }
+        let away = || PortError::unavailable(None, std::io::Error::other("the bucket is away"));
+        if self
+            .listing_failures
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+            .is_ok()
+        {
+            return Err(away());
+        }
         match &self.listing {
             None => self.inner.projects(),
             Some(Ok(listed)) => Ok(listed.clone()),
-            Some(Err(())) => Err(PortError::unavailable(None, std::io::Error::other("the bucket is away"))),
+            Some(Err(())) => Err(away()),
         }
     }
 
     fn project(&self, shortcode: &Shortcode) -> Result<Box<dyn FileSource>, PortError> {
+        if self.unavailable.lock().unwrap().contains(shortcode) {
+            return Err(PortError::unavailable(None, std::io::Error::other("the token is mid-write")));
+        }
         let inner = self.inner.project(shortcode)?;
         Ok(Box::new(HookedSource {
             shortcode: shortcode.clone(),
             inner,
             hook: self.hook.clone(),
+            configuration_reads: self.configuration_reads.clone(),
         }))
+    }
+
+    fn subscribe(&self, listener: Arc<dyn ChangeListener>) {
+        self.inner.subscribe(listener);
     }
 }
 
@@ -156,6 +259,7 @@ struct HookedSource {
     shortcode: Shortcode,
     inner: Box<dyn FileSource>,
     hook: Arc<dyn Fn(&Shortcode) + Send + Sync>,
+    configuration_reads: Arc<Mutex<BTreeMap<Shortcode, usize>>>,
 }
 
 impl FileSource for HookedSource {
@@ -164,6 +268,12 @@ impl FileSource for HookedSource {
     }
 
     fn configuration(&self) -> Result<Vec<u8>, PortError> {
+        *self
+            .configuration_reads
+            .lock()
+            .unwrap()
+            .entry(self.shortcode.clone())
+            .or_default() += 1;
         self.inner.configuration()
     }
 
@@ -196,15 +306,21 @@ impl Latch {
     }
 }
 
-/// Polls `uri` until it answers `want`, for up to a minute.
-async fn eventually(router: &Router, uri: &str, want: u16) {
-    for _ in 0..600 {
-        if status(router, uri).await == want {
+/// Polls `check` every 100 ms until it holds, for up to a minute; `what` names it if it never does.
+async fn until<F: std::future::Future<Output = bool>>(what: &str, check: impl Fn() -> F) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while std::time::Instant::now() < deadline {
+        if check().await {
             return;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    panic!("{uri} never answered {want}");
+    panic!("{what} never happened");
+}
+
+/// Polls `uri` until it answers `want`.
+async fn until_status(router: &Router, uri: &str, want: u16) {
+    until(&format!("{uri} answers {want}"), || async { status(router, uri).await == want }).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -262,11 +378,11 @@ async fn after_a_successful_build_the_directory_holds_only_the_model_and_serving
     let dir = tempfile::tempdir().unwrap();
     let datei = datei(dir.path(), &[]);
     activate(&datei, port(vec![("0001", fixture_project())])).await;
-    assert_eq!(listing(dir.path()), ["0001.sqlite"]);
+    assert_eq!(listing(dir.path()), ["0001.N.sqlite"]);
     let router = router(&datei);
     assert_eq!(status(&router, "/datei/0001/main/chunk/0").await, 200);
     assert_eq!(status(&router, "/datei/0001/search?q=Hello").await, 200);
-    assert_eq!(listing(dir.path()), ["0001.sqlite"]);
+    assert_eq!(listing(dir.path()), ["0001.N.sqlite"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -278,7 +394,7 @@ async fn a_project_whose_build_panics_fails_alone_leaving_no_marker_and_no_build
     let router = router(&datei);
     assert_eq!(status(&router, "/datei/0001/main/chunk/0").await, 200);
     assert_unavailable(&router, "/datei/0002/main/chunk/0").await;
-    assert_eq!(listing(dir.path()), ["0001.sqlite"]);
+    assert_eq!(listing(dir.path()), ["0001.N.sqlite"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -300,7 +416,7 @@ async fn while_one_project_builds_an_already_ready_project_serves() {
         tokio::spawn(async move { activate(&datei, Arc::new(files)).await })
     };
     let router = router(&datei);
-    eventually(&router, "/datei/0001/main/chunk/0", 200).await;
+    until_status(&router, "/datei/0001/main/chunk/0", 200).await;
     assert!(
         assert_unavailable(&router, "/datei/0002/main/chunk/0").await,
         "a hidden pending project carries the robots header"
@@ -330,7 +446,7 @@ async fn a_build_reads_every_file_from_the_generation_its_source_pinned() {
     activate(&datei, Arc::new(files)).await;
     let now = fake.project(&shortcode("0001")).unwrap().file(&css).unwrap();
     assert_eq!(now, b"p { margin: 9em; }\n", "the port serves the replacement");
-    let conn = rusqlite::Connection::open(dir.path().join("0001.sqlite")).unwrap();
+    let conn = rusqlite::Connection::open(model_of(dir.path(), "0001")).unwrap();
     let stored: String = conn
         .query_row(
             "SELECT content_hash FROM source_files WHERE original_path = 'style.css'",
@@ -365,7 +481,7 @@ async fn a_model_missing_when_its_pool_opens_makes_its_project_answer_503() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn start_up_removes_planted_models_building_files_and_sidecars_and_keeps_anything_else() {
+async fn start_up_removes_planted_models_of_either_name_building_files_and_sidecars_and_keeps_anything_else() {
     let dir = tempfile::tempdir().unwrap();
     for name in [
         "0001.sqlite",
@@ -373,6 +489,9 @@ async fn start_up_removes_planted_models_building_files_and_sidecars_and_keeps_a
         "0002.building.sqlite",
         "0002.building.sqlite-shm",
         "0003.sqlite-journal",
+        "0007.3.sqlite",
+        "0007.3.sqlite-wal",
+        "0008..sqlite",
         "notes.txt",
         "083c.sqlite",
         "0004.rebuilding.tmp",
@@ -392,6 +511,7 @@ async fn start_up_removes_planted_models_building_files_and_sidecars_and_keeps_a
             "0004.rebuilding.tmp",
             "0005.sqlite",
             "0006.sqlite",
+            "0008..sqlite",
             "083c.sqlite",
             "notes.txt"
         ]
@@ -411,7 +531,7 @@ async fn one_interrupted_build_is_retried_and_two_fail_the_project_without_build
     let router = router(&datei);
     assert_eq!(status(&router, "/datei/0001").await, 200);
     assert_unavailable(&router, "/datei/0002").await;
-    assert_eq!(listing(dir.path()), ["0001.sqlite", "0002.rebuilding"]);
+    assert_eq!(listing(dir.path()), ["0001.N.sqlite", "0002.rebuilding"]);
     assert!(logs_contain("project_id=0002"));
     assert!(logs_contain("1700000000"), "the log names when the interrupted build started");
     assert!(logs_contain("until its marker is deleted"));
@@ -475,7 +595,7 @@ async fn a_missing_read_model_directory_is_created() {
     let dir = parent.path().join("models").join("datei");
     let datei = datei(&dir, &[]);
     activate(&datei, port(vec![("0001", fixture_project())])).await;
-    assert_eq!(listing(&dir), ["0001.sqlite"]);
+    assert_eq!(listing(&dir), ["0001.N.sqlite"]);
     assert_eq!(status(&router(&datei), "/datei/0001").await, 200);
 }
 
@@ -513,7 +633,7 @@ async fn a_second_activation_is_refused_and_logged() {
     activate(&datei, port(vec![("0001", fixture_project())])).await;
     activate(&datei, port(vec![("0002", fixture_project())])).await;
     assert!(logs_contain("a second call is refused"));
-    assert_eq!(listing(dir.path()), ["0001.sqlite"]);
+    assert_eq!(listing(dir.path()), ["0001.N.sqlite"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -588,7 +708,7 @@ async fn a_listed_project_whose_file_layout_is_not_found_fails_alone() {
     let router = router(&datei);
     assert_eq!(status(&router, "/datei/0001").await, 200);
     assert_unavailable(&router, "/datei/0002").await;
-    assert_eq!(listing(dir.path()), ["0001.sqlite"]);
+    assert_eq!(listing(dir.path()), ["0001.N.sqlite"]);
 }
 
 /// The golden crawl's configuration: a theme with tokens, the bundled Jost and a logo.
@@ -662,4 +782,312 @@ async fn a_read_that_panics_inside_the_pool_answers_a_logged_500() {
     );
     assert!(logs_contain("a read panics"));
     assert_eq!(get(&router, "/datei/0001").await.0, 200, "the pool serves the next read");
+}
+
+/// Holds every file read of a port's builds once armed, until released, and tells that a read
+/// reached it.
+#[derive(Default)]
+struct Hold {
+    armed: AtomicBool,
+    reached: AtomicBool,
+    latch: Latch,
+}
+
+impl Hold {
+    fn port(self: &Arc<Self>, fake: Arc<FakeDateiFiles>) -> HookedPort {
+        let hold = self.clone();
+        HookedPort::new(fake, move |_| {
+            if hold.armed.load(Ordering::SeqCst) {
+                hold.reached.store(true, Ordering::SeqCst);
+                hold.latch.wait();
+            }
+        })
+    }
+
+    fn arm(&self) {
+        self.armed.store(true, Ordering::SeqCst);
+    }
+
+    fn reached(&self) -> bool {
+        self.reached.load(Ordering::SeqCst)
+    }
+}
+
+/// The first unit of `main` of the project `sc`, whose unit list shows each file's title:
+/// `a/one.xml`'s is "One".
+async fn first_unit(router: &Router, sc: &str) -> (u16, String) {
+    let (status, _, body) = get(router, &format!("/datei/{sc}/main/chunk/0")).await;
+    (status, String::from_utf8(body).unwrap())
+}
+
+/// The fixture with `a/one.xml`'s title "One" written as "Uno", as a new generation brings it.
+fn renamed() -> FakeProject {
+    let one = LogicalPath::new("a/one.xml").unwrap();
+    let fake = FakeDateiFiles::new();
+    fake.put(shortcode("0001"), fixture_project());
+    let text = String::from_utf8(fake.project(&shortcode("0001")).unwrap().file(&one).unwrap()).unwrap();
+    fixture_project().with_file(&one, text.replace("<title>One</title>", "<title>Uno</title>"))
+}
+
+/// What the first unit shows of `a/one.xml`'s title, before and after [`renamed`].
+const ONE: &str = ">One<";
+const UNO: &str = ">Uno<";
+
+/// The shortcode [`caught_up`] adds; it sorts after every other project of these tests.
+const LAST: &str = "0F00";
+
+/// Waits until start-up serves `started`, then announces the project [`LAST`] and waits until it
+/// is served: every announcement sent before has been handled by then.
+async fn caught_up(fake: &FakeDateiFiles, router: &Router, started: &str) {
+    until_status(router, &format!("/datei/{started}"), 200).await;
+    fake.put(shortcode(LAST), fixture_project());
+    fake.announce(&shortcode(LAST));
+    until_status(router, &format!("/datei/{LAST}"), 200).await;
+}
+
+/// Catches a project's old and new model taking disk side by side, and a half-built model served.
+#[tokio::test(flavor = "multi_thread")]
+async fn while_an_announced_rebuild_is_held_the_old_model_is_gone_and_the_project_answers_503_then_from_the_new_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let datei = datei(dir.path(), &[]);
+    let fake = port(vec![("0001", fixture_project())]);
+    let hold = Arc::new(Hold::default());
+    let shutdown = no_shutdown();
+    let activation = following(&datei, Arc::new(hold.port(fake.clone())), &shutdown);
+    let router = router(&datei);
+    until("0001 shows ONE", || async { first_unit(&router, "0001").await.1.contains(ONE) }).await;
+
+    fake.put(shortcode("0001"), renamed());
+    hold.arm();
+    fake.announce(&shortcode("0001"));
+    until("the rebuild reads a file", || async { hold.reached() }).await;
+    until("the old model's file is deleted before the new one is built", || async {
+        listing(dir.path()).iter().all(|name| name != "0001.N.sqlite")
+    })
+    .await;
+    assert_eq!(
+        first_unit(&router, "0001").await.0,
+        503,
+        "the project answers 503 during its rebuild"
+    );
+
+    hold.latch.release();
+    until("0001 shows UNO", || async { first_unit(&router, "0001").await.1.contains(UNO) }).await;
+    assert_eq!(listing(dir.path()), ["0001.N.sqlite"], "one model of the project");
+    stop(activation).await;
+}
+
+/// Catches a failed build serving a model of the project.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_announced_build_whose_configuration_fails_leaves_the_project_answering_503() {
+    let dir = tempfile::tempdir().unwrap();
+    let datei = datei(dir.path(), &[]);
+    let fake = port(vec![("0001", fixture_project())]);
+    let files = Arc::new(HookedPort::new(fake.clone(), |_| {}));
+    let shutdown = no_shutdown();
+    let activation = following(&datei, files.clone(), &shutdown);
+    let router = router(&datei);
+    until("0001 shows ONE", || async { first_unit(&router, "0001").await.1.contains(ONE) }).await;
+
+    fake.put(shortcode("0001"), project_with("this is = not [ toml"));
+    fake.announce(&shortcode("0001"));
+    caught_up(&fake, &router, "0001").await;
+    assert_eq!(files.configuration_reads("0001"), 2, "the announced build ran");
+    assert_eq!(first_unit(&router, "0001").await.0, 503);
+    stop(activation).await;
+}
+
+/// Catches a transient port error withdrawing a project, and the retry not running.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_announcement_while_the_port_cannot_give_the_project_keeps_the_old_model_and_tries_once_more() {
+    let dir = tempfile::tempdir().unwrap();
+    let datei = datei_retrying_after(dir.path(), &[], Duration::from_secs(5));
+    let fake = port(vec![("0001", fixture_project())]);
+    let files = Arc::new(HookedPort::new(fake.clone(), |_| {}));
+    let shutdown = no_shutdown();
+    let activation = following(&datei, files.clone(), &shutdown);
+    let router = router(&datei);
+    until("0001 shows ONE", || async { first_unit(&router, "0001").await.1.contains(ONE) }).await;
+
+    files.unavailable.lock().unwrap().insert(shortcode("0001"));
+    fake.put(shortcode("0001"), renamed());
+    fake.announce(&shortcode("0001"));
+    caught_up(&fake, &router, "0001").await;
+    let (status, page) = first_unit(&router, "0001").await;
+    assert_eq!(status, 200);
+    assert!(page.contains(ONE), "from its old model");
+
+    files.unavailable.lock().unwrap().clear();
+    until("0001 shows UNO", || async { first_unit(&router, "0001").await.1.contains(UNO) }).await;
+    stop(activation).await;
+}
+
+/// Catches one build per announcement.
+#[tokio::test(flavor = "multi_thread")]
+async fn announcements_for_a_project_during_its_held_build_lead_to_one_further_build() {
+    let dir = tempfile::tempdir().unwrap();
+    let datei = datei(dir.path(), &[]);
+    let fake = port(vec![("0001", fixture_project())]);
+    let hold = Arc::new(Hold::default());
+    let files = Arc::new(hold.port(fake.clone()));
+    let shutdown = no_shutdown();
+    let activation = following(&datei, files.clone(), &shutdown);
+    let router = router(&datei);
+    until_status(&router, "/datei/0001", 200).await;
+
+    hold.arm();
+    fake.announce(&shortcode("0001"));
+    until("the rebuild reads a file", || async { hold.reached() }).await;
+    for _ in 0..3 {
+        fake.announce(&shortcode("0001"));
+    }
+    hold.latch.release();
+    caught_up(&fake, &router, "0001").await;
+    assert_eq!(
+        files.configuration_reads("0001"),
+        3,
+        "start-up's build, the held build and one further build"
+    );
+    stop(activation).await;
+}
+
+/// Catches the redundant rebuild of a project start-up built after the announcement.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_announcement_sent_before_a_projects_start_up_build_began_leads_to_no_further_build() {
+    let dir = tempfile::tempdir().unwrap();
+    let datei = datei(dir.path(), &[]);
+    let fake = port(vec![("0001", fixture_project())]);
+    let mut files = HookedPort::new(fake.clone(), |_| {});
+    let announcing = fake.clone();
+    files.before_listing = Some(Box::new(move || announcing.announce(&shortcode("0001"))));
+    let files = Arc::new(files);
+    let shutdown = no_shutdown();
+    let activation = following(&datei, files.clone(), &shutdown);
+    let router = router(&datei);
+
+    caught_up(&fake, &router, "0001").await;
+    assert_eq!(files.configuration_reads("0001"), 1, "start-up's build alone");
+    stop(activation).await;
+}
+
+/// Catches the map knowing only start-up's listing.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_announced_project_start_up_did_not_list_is_added_and_one_the_port_no_longer_has_is_withdrawn() {
+    let dir = tempfile::tempdir().unwrap();
+    let datei = datei(dir.path(), &[]);
+    let fake = port(vec![("0001", fixture_project()), ("0002", fixture_project())]);
+    let hold = Arc::new(Hold::default());
+    let shutdown = no_shutdown();
+    let activation = following(&datei, Arc::new(hold.port(fake.clone())), &shutdown);
+    let router = router(&datei);
+    until_status(&router, "/datei/0002", 200).await;
+
+    fake.put(shortcode("0003"), fixture_project());
+    hold.arm();
+    fake.announce(&shortcode("0003"));
+    until("the build reads a file", || async { hold.reached() }).await;
+    assert_unavailable(&router, "/datei/0003").await;
+    hold.latch.release();
+    until_status(&router, "/datei/0003", 200).await;
+
+    fake.remove(&shortcode("0001"));
+    fake.announce(&shortcode("0001"));
+    until_status(&router, "/datei/0001", 404).await;
+    fake.put(shortcode("0002"), FakeProject::new().with_layout("<x/>"));
+    fake.announce(&shortcode("0002"));
+    until_status(&router, "/datei/0002", 404).await;
+    stop(activation).await;
+}
+
+/// Catches a panic of the port ending the follow.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_panic_in_one_round_does_not_stop_the_next_announcement_from_being_built() {
+    let dir = tempfile::tempdir().unwrap();
+    let datei = datei(dir.path(), &[]);
+    let fake = port(vec![("0001", fixture_project())]);
+    let files = Arc::new(HookedPort::new(fake.clone(), |_| {}));
+    let shutdown = no_shutdown();
+    let activation = following(&datei, files.clone(), &shutdown);
+    let router = router(&datei);
+    until_status(&router, "/datei/0001", 200).await;
+
+    fake.put(shortcode("0001"), fixture_project().with_configuration_answer(FakeFile::Panic));
+    fake.announce(&shortcode("0001"));
+    until("the panicking read", || async { files.configuration_reads("0001") == 2 }).await;
+    caught_up(&fake, &router, "0001").await;
+
+    fake.put(shortcode("0001"), fixture_project());
+    fake.announce(&shortcode("0001"));
+    until_status(&router, "/datei/0001", 200).await;
+    stop(activation).await;
+}
+
+/// Catches the follow holding the runtime open.
+#[tokio::test(flavor = "multi_thread")]
+async fn setting_the_shutdown_flag_during_an_announced_build_makes_the_activation_return() {
+    let dir = tempfile::tempdir().unwrap();
+    let datei = datei(dir.path(), &[]);
+    let fake = port(vec![("0001", fixture_project())]);
+    let hold = Arc::new(Hold::default());
+    let shutdown = no_shutdown();
+    let activation = following(&datei, Arc::new(hold.port(fake.clone())), &shutdown);
+    let router = router(&datei);
+    until("0001 shows ONE", || async { first_unit(&router, "0001").await.1.contains(ONE) }).await;
+
+    fake.put(shortcode("0001"), renamed());
+    hold.arm();
+    fake.announce(&shortcode("0001"));
+    until("the rebuild reads a file", || async { hold.reached() }).await;
+    shutdown.store(true, Ordering::SeqCst);
+    hold.latch.release();
+    stop(activation).await;
+    assert_eq!(first_unit(&router, "0001").await.0, 503, "the cancelled build served nothing");
+    // The dropped model's file goes on a thread of its own once its last holder drops it.
+    until("no model, no building file and no marker", || async {
+        listing(dir.path()).is_empty()
+    })
+    .await;
+}
+
+/// Catches a project failed by its marker being built on an announcement, which would run the
+/// build that crashed the process again.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_announced_project_whose_marker_failed_it_at_start_is_not_built() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("0002.rebuilding"), "attempts=2\nstarted=1700000000\n").unwrap();
+    let datei = datei(dir.path(), &[]);
+    let fake = port(vec![("0001", fixture_project()), ("0002", fixture_project())]);
+    let files = Arc::new(HookedPort::new(fake.clone(), |_| {}));
+    let shutdown = no_shutdown();
+    let activation = following(&datei, files.clone(), &shutdown);
+    let router = router(&datei);
+    until_status(&router, "/datei/0001", 200).await;
+
+    fake.announce(&shortcode("0002"));
+    caught_up(&fake, &router, "0001").await;
+    assert_eq!(files.configuration_reads("0002"), 0);
+    assert_unavailable(&router, "/datei/0002").await;
+    stop(activation).await;
+}
+
+/// Catches a port that failed start-up's listing leaving DaTEI at 503 until a restart.
+#[tokio::test(flavor = "multi_thread")]
+async fn when_start_up_could_not_list_the_projects_the_next_announcement_runs_start_up_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let datei = datei(dir.path(), &[]);
+    let fake = port(vec![("0001", fixture_project())]);
+    let mut files = HookedPort::new(fake.clone(), |_| {});
+    files.listing_failures = AtomicU32::new(1);
+    let listed = Arc::new(AtomicBool::new(false));
+    let listing_seen = listed.clone();
+    files.before_listing = Some(Box::new(move || listing_seen.store(true, Ordering::SeqCst)));
+    let shutdown = no_shutdown();
+    let activation = following(&datei, Arc::new(files), &shutdown);
+    let router = router(&datei);
+    until("start-up lists", || async { listed.load(Ordering::SeqCst) }).await;
+    assert_unavailable(&router, "/datei/0001").await;
+
+    fake.announce(&shortcode("0001"));
+    until_status(&router, "/datei/0001", 200).await;
+    stop(activation).await;
 }

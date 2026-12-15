@@ -64,7 +64,8 @@ pub(crate) fn cpe_setup_from_env() -> CpeSetup {
     }
 }
 
-/// In poll intervals.
+/// How long CPE and DaTEI each wait before they try a failed re-activation or rebuild once more,
+/// in intervals of the poll that announces to them.
 const RETRY_AFTER_POLLS: u32 = 10;
 
 /// `ACCESS_HIDDEN_PROJECTS`, split, trimmed and upper-cased; the entries that are
@@ -383,8 +384,9 @@ fn datei_hidden(hidden: &BTreeSet<String>) -> BTreeSet<datei_ports::Shortcode> {
 
 /// Starts DaTEI's activation and returns at once: once `cpe_activation`, CPE's first activation,
 /// has ended (at once without one, and also when it panicked), `Datei::activate` runs on the
-/// blocking pool, so a rebuild never competes with CPE's for memory. `shutdown` stops it at its
-/// next cancellation check; the runtime waits for it at exit.
+/// blocking pool, so a rebuild never competes with CPE's for memory. After start-up it follows the
+/// port's announcements until `shutdown` is set, which stops it at its next cancellation check;
+/// the runtime waits for it at exit.
 fn activate_datei_in_background(
     datei: Arc<Datei>,
     cpe_activation: Option<tokio::task::JoinHandle<()>>,
@@ -403,6 +405,17 @@ fn activate_datei_in_background(
             tracing::error!(%error, "DaTEI's activation did not end normally");
         }
     })
+}
+
+/// Sets DaTEI's shutdown flag when dropped. DaTEI's activation returns only once the flag is set
+/// (or its port drops the listener), and the runtime waits for it at exit, so `serve` holds one to
+/// end it however `serve` ends, a panic included.
+struct ShutdownOnDrop(Arc<AtomicBool>);
+
+impl Drop for ShutdownOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
 }
 
 #[tokio::main]
@@ -444,8 +457,6 @@ pub(crate) async fn serve() -> ExitCode {
     let datei_hidden = datei_hidden(&hidden);
     cpe_config.hidden_shortcodes = hidden;
     let cpe = Cpe::new(&cpe_config);
-    let datei =
-        datei_config(DateiConfig::from_env(datei_hidden), cpe.base()).map(|config| Arc::new(Datei::new(&config)));
 
     let addr: std::net::SocketAddr = std::env::var("DPE_SITE_ADDR")
         .unwrap_or_else(|_| "127.0.0.1:4000".to_string())
@@ -461,9 +472,15 @@ pub(crate) async fn serve() -> ExitCode {
         std::env::var("MEDIA_POLL_SECS").ok().as_deref(),
         media_store::DEFAULT_POLL_INTERVAL,
     );
+    let datei = datei_config(
+        DateiConfig::from_env(datei_hidden, media_poll.saturating_mul(RETRY_AFTER_POLLS)),
+        cpe.base(),
+    )
+    .map(|config| Arc::new(Datei::new(&config)));
 
     let App { router: app, cpe: cpe_is_mounted, datei: datei_is_mounted } = app(dpe.router(), &cpe, datei.as_deref());
     let shutdown = Arc::new(AtomicBool::new(false));
+    let _shutdown_on_drop = ShutdownOnDrop(shutdown.clone());
 
     tracing::info!("listening on http://{}", &addr);
     let listener = tokio::net::TcpListener::bind(&addr)
@@ -601,7 +618,7 @@ pub(crate) mod tests {
     };
     use cpe_server::{Cpe, CpeConfig};
     use datei_ports::{DateiFiles, FileSource, LogicalPath, PortError, ProjectNames, Shortcode};
-    use datei_ports_fake::{FakeDateiFiles, FakeProjectNames};
+    use datei_ports_fake::{FakeDateiFiles, FakeProjectNames, Unannounced};
     use datei_server::{Datei, DateiConfig};
     use media_store::LiveDepositedFiles;
     use sync_store::LiveArchiveProjection;
@@ -609,7 +626,7 @@ pub(crate) mod tests {
 
     use super::{
         activate_datei_in_background, activate_in_background, data_dir, datei_base_refusal, datei_config,
-        parse_hidden_projects, poll_interval, DEFAULT_MEDIA_DATA_DIR, DEFAULT_SYNC_DATA_DIR,
+        parse_hidden_projects, poll_interval, ShutdownOnDrop, DEFAULT_MEDIA_DATA_DIR, DEFAULT_SYNC_DATA_DIR,
     };
 
     const BASE: &str = "/cpe";
@@ -1992,6 +2009,7 @@ remodel {
             base: DATEI_BASE.parse().unwrap(),
             read_model_dir: read_model_dir.to_owned(),
             hidden: hidden.iter().map(|shortcode| shortcode.parse().unwrap()).collect(),
+            retry_after: Duration::from_secs(3600),
         }))
     }
 
@@ -2075,6 +2093,7 @@ remodel {
             base: base.parse().unwrap(),
             read_model_dir: PathBuf::from("/nowhere"),
             hidden: BTreeSet::new(),
+            retry_after: Duration::from_secs(3600),
         };
         let (config_of_none, logs) = logs_of(|| datei_config(Ok(None), BASE));
         assert!(config_of_none.is_none());
@@ -2373,7 +2392,7 @@ remodel {
         files.put("083C".parse().unwrap(), project.build());
         let (folder, cpe) = things_and_offline(BASE);
         let router = app_with_datei(dpe().router(), &cpe, &datei).router;
-        activate_datei_in_background(datei, None, Arc::new(files), no_names(), Arc::default())
+        activate_datei_in_background(datei, None, Arc::new(Unannounced(Arc::new(files))), no_names(), Arc::default())
             .await
             .expect("DaTEI's activation ends");
         (dir, folder, router)
@@ -2481,13 +2500,19 @@ remodel {
             std::fs::read(repository_root().join("areas/access/datei/server/tests/golden/datei.toml")).unwrap();
         let media = tempfile::tempdir().unwrap();
         let (delivered, paths) = datei_bridge_fixture::fixture(configuration.clone());
-        datei_bridge_fixture::write_project(media.path(), "0ABC", &*datei_bridge_fixture::source_of(delivered), &paths);
+        datei_bridge_fixture::write_project(
+            media.path(),
+            "0ABC",
+            datei_bridge_fixture::GENERATION,
+            &*datei_bridge_fixture::source_of(delivered),
+            &paths,
+        );
         let logical = FakeDateiFiles::new();
         logical.put("0ABC".parse().unwrap(), datei_bridge_fixture::fixture(configuration).0);
 
         let ports: [Arc<dyn DateiFiles>; 2] = [
-            Arc::new(media_store::LiveDateiFiles::new(media.path())),
-            Arc::new(logical),
+            Arc::new(Unannounced(Arc::new(media_store::LiveDateiFiles::new(media.path())))),
+            Arc::new(Unannounced(Arc::new(logical))),
         ];
         let mut served = Vec::new();
         for files in ports {
@@ -2511,5 +2536,79 @@ remodel {
             assert_eq!((status, expected_status), (StatusCode::OK, StatusCode::OK), "{uri}: {bridge}");
             assert_eq!(without_traceparent(&bridge), without_traceparent(&logical), "{uri}");
         }
+    }
+
+    /// `media`'s poll wired to DaTEI's follow: a project served from a generation the bridge
+    /// wrote serves the next one once its Ready token names it, without a restart; it answers 503
+    /// while the new model builds, never from a half-built one.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_bridge_written_project_serves_its_next_generation_once_its_ready_token_names_it() {
+        const HOME: &str = "https://example.org/edition";
+        const NEXT_HOME: &str = "https://example.org/next-edition";
+        const NEXT_GENERATION: &str = "20261202T000000Z-1e6f2b8c";
+        let configuration = String::from_utf8(
+            std::fs::read(repository_root().join("areas/access/datei/server/tests/golden/datei.toml")).unwrap(),
+        )
+        .unwrap();
+        assert!(configuration.contains(HOME), "the golden theme links its home page");
+        let media = tempfile::tempdir().unwrap();
+        let (delivered, paths) = datei_bridge_fixture::fixture(configuration.clone());
+        datei_bridge_fixture::write_project(
+            media.path(),
+            "0ABC",
+            datei_bridge_fixture::GENERATION,
+            &*datei_bridge_fixture::source_of(delivered),
+            &paths,
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let datei = datei(dir.path(), &[]);
+        let router = app_with_datei(dpe().router(), &Cpe::new(&CpeConfig::default()), &datei).router;
+        let files = media_store::LiveDateiFiles::new(media.path()).with_poll_interval(Duration::from_millis(50));
+        let shutdown = Arc::new(AtomicBool::new(false));
+        // A failed assertion still ends the follow, which the test's runtime waits for.
+        let _shutdown_on_drop = ShutdownOnDrop(shutdown.clone());
+        let activation = activate_datei_in_background(datei, None, Arc::new(files), no_names(), shutdown.clone());
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+        let first = loop {
+            let (status, _, page) = get(&router, "/datei/0ABC").await;
+            if status == StatusCode::OK {
+                break page;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "the first generation is served: {status}"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        };
+        assert!(first.contains(&format!("\"{HOME}\"")), "the first generation's home link");
+
+        let (next, _) = datei_bridge_fixture::fixture(configuration.replace(HOME, NEXT_HOME));
+        datei_bridge_fixture::write_project(
+            media.path(),
+            "0ABC",
+            NEXT_GENERATION,
+            &*datei_bridge_fixture::source_of(next),
+            &paths,
+        );
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            let (status, _, page) = get(&router, "/datei/0ABC").await;
+            assert!(
+                status == StatusCode::OK || status == StatusCode::SERVICE_UNAVAILABLE,
+                "a model or 503 while the new one builds: {status}"
+            );
+            if page.contains(NEXT_HOME) {
+                break;
+            }
+            assert!(tokio::time::Instant::now() < deadline, "the next generation is served");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+
+        shutdown.store(true, Ordering::SeqCst);
+        tokio::time::timeout(Duration::from_secs(60), activation)
+            .await
+            .expect("the follow ends at the shutdown")
+            .expect("DaTEI's activation ends");
     }
 }

@@ -157,7 +157,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   bundled picker options, so a new reference needs that regeneration (**static-analysis** — the editor's drift tests,
   which also run on `editor-pull-requests`' pull requests: one publishing a place or period a depositor typed outside
   the lists stays red until the bundles are regenerated on its branch).
-- **Fingerprint:** `32cccb9a0523`
+- **Fingerprint:** `5fdd7197da07`
 
 ### areas/access/server
 
@@ -171,7 +171,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   activate over them in the background, after the listener is bound.
 - **Key entities:** `app`, `App`, `try_mount`, `assemble`, `mount`, `mount_cpe`, `name_span_by_cpe_route`,
   `activate_in_background`, `activate_datei_in_background`, `datei_config`, `datei_base_refusal`, `NOT_DATEIS`,
-  `datei_hidden`, `serve`,
+  `datei_hidden`, `serve`, `ShutdownOnDrop`, `RETRY_AFTER_POLLS`,
   `cpe_setup_from_env` (CPE's configuration and data directories, for both verbs), `validate` (the verb), `DEFAULT_SYNC_DATA_DIR`, `DEFAULT_MEDIA_DATA_DIR`, `data_dir`, `poll_interval`, `parse_hidden_projects`, `shutdown_signal`,
   `init_otel`, `init_pyroscope`, `TELEMETRY_NAME`, `is_allowed_healthcheck_url`; `datei_bridge_fixture` (in the `testonly` package
   `testing/`, a library and its writer binary: a DaTEI project in the VRE bridge's layout, for the tests and
@@ -183,7 +183,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `SYNC_DATA_DIR`, `SYNC_POLL_SECS`, `MEDIA_DATA_DIR`, `MEDIA_POLL_SECS` and `ACCESS_HIDDEN_PROJECTS` are read here (an empty data directory variable is unset;
   the Hidden projects' shortcodes are handed to each capability that presents projects, CPE's
   `CpeConfig::hidden_shortcodes` and DaTEI's `DateiConfig`); `DPE_*`, `CPE_*` and `DATEI_*` by the capabilities'
-  own configurations. The
+  own configurations. `MEDIA_POLL_SECS` × `RETRY_AFTER_POLLS` is DaTEI's `DateiConfig::retry_after`, handed to `DateiConfig::from_env`, as
+  `SYNC_POLL_SECS` × `RETRY_AFTER_POLLS` is CPE's retry delay. The
   Docker image stays `daschswiss/dpe`.
 - **Local-context kit:** `areas/access/server/CLAUDE.md`, `areas/access/server/src/serve.rs`,
   `areas/access/server/src/observability.rs`, `areas/access/server/src/validate.rs`, `areas/access/server/BUILD.bazel` (its `deps`, the
@@ -243,12 +244,16 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     activation runs on the blocking pool after the bind (DaTEI's once CPE's first activation has ended, or
     panicked, and at once without CPE), and `app` tries each mount inside its own `catch_unwind` on a clone of
     the router before it: a base the router cannot be built with leaves the others served, with one error that
-    names `CPE_BASE` or `DATEI_BASE`. The shutdown signal sets DaTEI's cancellation flag before the graceful
-    shutdown completes. No base under a path of DPE's or of the binary's does that (the route keeps its
+    names `CPE_BASE` or `DATEI_BASE`. No base under a path of DPE's or of the binary's does that (the route keeps its
     answer); the one build known to panic is a second any-method route at exactly `<base>/`
     (**static-analysis** for the router: `serve.rs` tests hold an activation open, take the data
     directory away, mount CPE at bases that are routes and at one whose mount panics; **review** for
     `serve` itself, which no test runs).
+  - `serve` never ends with DaTEI's cancellation flag unset: DaTEI's activation follows `media`'s announcements
+    until the flag is set (or `media`'s adapter drops its listener), and the runtime waits for it at exit. The
+    shutdown signal sets the flag before the graceful shutdown completes, so a build stops while connections
+    drain, and `serve` sets it again from its `ShutdownOnDrop` guard however it ends (**review**: no test runs
+    `serve`).
   - Depends on `cpe-server` and `cpe-ports` and on no other CPE crate, and on `datei-server` and `datei-ports`
     and, in tests only, DaTEI's `testonly` libraries (**structure**: only those targets grant this package). `sync-store` and `media-store` grant it as the composition root; other
     capabilities see only their `testonly` variants (**structure**).
@@ -258,7 +263,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     axum matched it, `GET /datei/{project}/{view}`; **static-analysis**: `serve.rs` tests), never by a path
     that matched no route.
 - **Durable state:** none.
-- **Fingerprint:** `107ecf7f26d8`
+- **Fingerprint:** `352c280ee864`
 
 ### areas/deposit/editor
 
@@ -1653,8 +1658,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Purpose:** DaTEI, the Access Area's third capability (ADR-0009): a hypermedia server presenting
   TEI-based digital editions, one project per route prefix, used instead of a CPE presentation where
   an edition project wants a custom one. Its store is a derived read model (ADR-0008), one SQLite file per
-  project under `DATEI_READ_MODEL_DIR`, rebuilt from empty at activation, after the bind, from the files its
-  port serves, the project's `datei.toml` Configuration among them. It stores no rights and filters on none, a
+  project under `DATEI_READ_MODEL_DIR`, rebuilt from empty at activation, after the bind, and again for each
+  project `media` announces, after its served model is dropped, from the files its port
+  serves, the project's `datei.toml` Configuration among them. It stores no rights and filters on none, a
   deviation from ADR-0008, ADR-0012 and ADR-0013 that ADR-0009 records. Its projects: eHKKA (083C) and
   MSSL (086A). Mounted by `access-server` at `DATEI_BASE` (`/datei`): a project's pages under
   `/datei/<shortcode>`, its Theme at `/datei/<shortcode>/theme.css` and `logo.svg`, static files, fonts and the
@@ -1662,10 +1668,12 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Key entities:** `DateiFiles`, `ChangeListener`, `FileSource`, `ProjectNames`, `PortError`, `LogicalPath`,
   `Shortcode` (`datei-ports`); `contract::check`, `contract::check_names`, `FakeDateiFiles` with `announce`,
   `Unannounced` (`datei-ports-fake`);
-  `rebuild`, `rebuild_with`, `RebuildError` (`datei-store-build`); `ReadModel`, `IrDb` (`datei-store`);
-  `Datei::{new, base, router, activate}`, `DateiConfig::from_env`, `Base`, `ServeState`, `Discovery`,
-  `ProjectState`, `serve_router`, `route_patterns`, `Faults` (`datei-server`); (design vocabulary,
-  `CONTEXT.md`) Presenter, Rebuild, Read model, Rebuild marker, Configuration, Theme, Edition file, Driving
+  `rebuild`, `rebuild_with`, `RebuildError` (`datei-store-build`); `ReadModel` with
+  `delete_file_when_dropped`, `IrDb` (`datei-store`);
+  `Datei::{new, base, router, activate}`, `DateiConfig::from_env`, `DateiConfig::retry_after`, `Base`,
+  `ServeState`, `Discovery`, `ProjectState`, `Standing`, `Activation`, `BuildOutcome`, `follow::run`,
+  `Announcements`, `serve_router`, `route_patterns`, `Faults` (`datei-server`); (design vocabulary,
+  `CONTEXT.md`) Presenter, Rebuild, Read model, Rebuild marker, Announcement, Withdrawn, Configuration, Theme, Edition file, Driving
   file, Table of contents, Image map, Image table, Governed range; `ir::image_map`, `ir::image_table`
   (`datei-core`: the image map's format), `ir::image_resolve` (`datei-store-build`: binds the images and their governed ranges),
   `ir::image_query` (`BoundImage` in `datei-core`; the reads in `datei-store`: a unit's and a node's images,
@@ -1677,16 +1685,22 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Public interface:** to `access-server` only, `datei-server`'s `DateiConfig`, `Datei` and `Base`: its router
   (nested at `Datei::base()`; every path under the base is DaTEI's, a project not ready answers 503 with
   `Retry-After`, an unknown one 404 `no-store`, a Hidden one `X-Robots-Tag` on every answer under its
-  prefix) and `Datei::activate`, run once on the blocking pool with the two ports and the shutdown flag.
+  prefix) and `Datei::activate`, run once on the blocking pool with the two ports and the shutdown flag: it
+  subscribes to the files port, builds every project, then follows the port's announcements on the same
+  thread and returns only once the flag is set or the port drops its listener; the follow's rules (withdraw,
+  keep, retry once after `DateiConfig::retry_after`) are in `docs/src/datei/operations.md`.
   `datei-ports` is not an interface DaTEI offers but the two ports it consumes: `DateiFiles` (`projects()`,
   `project(shortcode)` pinning a `FileSource` with `layout()`, `configuration()`, `file(logical path)`, and
-  `subscribe` for a `ChangeListener`, to which DaTEI does not subscribe yet: DEV-8578),
+  `subscribe` for a `ChangeListener`),
   which areas/access/media implements, and `ProjectNames`, which areas/access/dpe's `dpe-store` implements.
-  `DATEI_BASE` and `DATEI_READ_MODEL_DIR` are read by `DateiConfig::from_env`.
+  `DATEI_BASE` and `DATEI_READ_MODEL_DIR` are read by `DateiConfig::from_env`, which takes the hidden set and
+  `retry_after` from the host.
 - **Local-context kit:** `areas/access/datei/CONTEXT.md`,
   `docs/adr/0009-datei-joins-the-access-area-as-its-third-capability.md`, `areas/access/datei/ports/src/lib.rs`,
-  `areas/access/datei/server/src/lib.rs`, `areas/access/datei/server/src/activation.rs`,
-  `areas/access/datei/server/src/serve.rs`, `areas/access/datei/store-build/src/rebuild.rs`
+  `areas/access/datei/server/src/activation.rs`, `areas/access/datei/server/src/follow.rs`,
+  `areas/access/datei/server/src/serve.rs`, `areas/access/datei/store/src/ir/readonly.rs`. The kit is at its
+  seven-file budget; the next reads are `areas/access/datei/server/src/lib.rs` (the facade) and
+  `areas/access/datei/store-build/src/rebuild.rs` (the Rebuild)
 - **Depends on:** shared/names (`datei-ports`: the shortcode and file-name rules), shared/datastar
   (`datei-web`), shared/image-viewer (`datei-server`: it serves the viewer's files under `_static/image-viewer/`;
   `datei-store`: it reads a configured viewer's options as `ViewerOptions`; `datei-web`: it renders a view's image pane and modal viewers); areas/access/cpe for data only (`datei-server` embeds `//areas/access/cpe:datastar_js`, the one
@@ -1714,6 +1728,10 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     `datei_ports_fake` (**static-analysis**: `media-store`'s and `dpe-store`'s tests).
   - The Presenter never writes the read model; a project fails alone, before, during or after its build
     (ADR-0007; **static-analysis**: `datei-server`'s activation tests, panics included).
+  - One build at a time: start-up and the follow run on the one thread `activate` runs on, and an announced
+    project's served model is dropped before its build, so disk holds one model per project; a model's file is deleted only by its `ReadModel`'s
+    file guard, once its last holder drops it, so no pool opens a file whose content changed
+    (**static-analysis**: `datei-server`'s activation tests and `datei-store`'s `readonly` tests; **review**).
   - It filters on no rights until `media`'s port serves the rights the VRE bridge records (ADR-0009's
     deviation; **review**).
   - Image data lives in the image-map tables, written and dropped only in `datei-store-build` (`ir::image_map`'s
@@ -1737,12 +1755,14 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     `serve/finder.rs`) do not name each other's modules and share only
     `ir::search_strings::TextFolder`; they meet only in the reading page shell and in `carried_find`
     (**static-analysis**: `datei-server`'s `toc_finder_self_contained`).
-- **Durable state:** one read model per project, `<DATEI_READ_MODEL_DIR>/<SC>.sqlite`, single writer the
-  Rebuild (built under another name and renamed into place; `datei-store` only finishes it), disposable and
-  rebuilt from empty at every start (ADR-0008, ADR-0009); beside it the project's Rebuild marker
-  `<SC>.rebuilding`, single writer `datei-server`'s activation, which survives a restart only when a build was
-  interrupted and is cleared by an operator deleting it. Nothing committed.
-- **Fingerprint:** `dc577c2a17a7`
+- **Durable state:** one served read model per project, `<DATEI_READ_MODEL_DIR>/<SC>.<n>.sqlite`, `n` counting
+  the process's builds, single writer the Rebuild (built as `<SC>.building.sqlite` and renamed into place;
+  `datei-store` only finishes it), disposable and rebuilt from empty at every start and on each announcement
+  (ADR-0008, ADR-0009); a replaced model's file is deleted by its `ReadModel`'s file guard once its last holder
+  drops it, and start-up deletes every model left. Beside it the project's Rebuild marker `<SC>.rebuilding`,
+  single writer `datei-server`'s activation, which survives a restart only when a build was interrupted and is
+  cleared by an operator deleting it. Nothing committed.
+- **Fingerprint:** `79e924b5ca3f`
 
 ### areas/access/sync
 
@@ -1934,7 +1954,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   the curation file is the only curation of Incunabula; it reaches the incubator when it re-vendors
   (**review**). `media-store` reads it on every call and holds nothing in between; an edit to the curation
   file changes the committed-data tests of `cpe-store-build` in the same commit (**review**).
-- **Fingerprint:** `ea4c126a086e`
+- **Fingerprint:** `64bf781c6d15`
 
 ## Conventions
 

@@ -23,8 +23,9 @@ must pass.
   appeared, changed or went from then on. `media` calls it from its Ready-token
   poll's thread, so the listener hands the shortcode off and returns. An
   announced shortcode may be one `projects()` does not list, or `project()` no
-  longer knows. The default announces nothing. Not yet in code: DaTEI subscribes
-  to nothing, so it reads new data only at start (DEV-8578).
+  longer knows: DaTEI asks the port again and withdraws a project that is gone
+  ([`operations.md`](operations.md), *Following announcements*). The default
+  announces nothing.
 
 `FileSource` serves one project's files, each whole or refused:
 `layout()` (the bytes of `file-layout.xml`), `configuration()` (the bytes of

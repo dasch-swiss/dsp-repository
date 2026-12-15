@@ -103,8 +103,12 @@ events and bodies under 32 bytes are left out, and so are the two untraced route
   `JoinHandle` of CPE's first activation (none when CPE is not mounted; a panic releases it too), then runs
   `Datei::activate` on the blocking pool over `media_store::LiveDateiFiles` on `MEDIA_DATA_DIR` and
   `Dpe::project_names()`, the adapter polling `MEDIA_DATA_DIR`'s Ready tokens every `MEDIA_POLL_SECS`
-  (`poll_interval`, default `media_store::DEFAULT_POLL_INTERVAL`) once subscribed. The graceful-shutdown future sets DaTEI's cancellation flag as the signal arrives;
-  the runtime waits for the blocking task at exit. Operations: `docs/src/datei/operations.md`.
+  (`poll_interval`, default `media_store::DEFAULT_POLL_INTERVAL`) once subscribed. `activate` subscribes, builds every
+  project, then follows `media`'s announcements on the same task until DaTEI's cancellation flag is set (or the
+  adapter drops its listener); `serve()` hands `DateiConfig::from_env` `RETRY_AFTER_POLLS` poll intervals as its
+  retry delay, and `docs/src/datei/operations.md` holds the follow's rules. The graceful-shutdown
+  future sets the flag as the signal arrives, and `serve()` sets it again from a drop guard (`ShutdownOnDrop`) however
+  it ends; the runtime waits for the blocking task at exit, so `serve()` must never end without the flag set. Operations: `docs/src/datei/operations.md`.
 - **The hidden set** is handed to DaTEI as `BTreeSet<datei_ports::Shortcode>`, from the same
   `ACCESS_HIDDEN_PROJECTS` read.
 - **Tests and the local recipe.** `//areas/access/server/testing:datei_bridge_fixture` (`testonly`, a package of its own:

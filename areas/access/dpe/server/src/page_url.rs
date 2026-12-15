@@ -58,6 +58,9 @@ mod tests {
         // answer sanely if one somehow did.
         assert_eq!(normalize_page_url("/"), "other");
         assert_eq!(normalize_page_url("/dpe"), "other");
+        assert_eq!(normalize_page_url("/dpe/"), "other");
+        assert_eq!(normalize_page_url("/dpe/projects/"), "other");
+        assert_eq!(normalize_page_url("/dpe/projects/0103/"), "other");
     }
 
     #[test]

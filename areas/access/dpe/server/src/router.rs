@@ -2,6 +2,8 @@
 //! setup) so the routing — including the per-route rate limiter — is
 //! unit-testable.
 
+use axum::http::Uri;
+use axum::response::Redirect;
 use axum::Router;
 use shared_rate_limit::RightmostXffKeyExtractor;
 
@@ -69,6 +71,21 @@ pub(crate) fn rate_limited_router(config: &DpeConfig, oai_state: dpe_api_oai::Oa
     rate_limited_router_with(oai_state, GovernorLayer { config: std::sync::Arc::new(governor_conf) })
 }
 
+fn location_keeping_query(path: &str, query: Option<&str>) -> String {
+    match query {
+        Some(query) => format!("{path}?{query}"),
+        None => path.to_owned(),
+    }
+}
+
+async fn redirect_slashed_dpe_to_projects(uri: Uri) -> Redirect {
+    Redirect::permanent(&location_keeping_query("/dpe/projects", uri.query()))
+}
+
+async fn redirect_without_trailing_slash(uri: Uri) -> Redirect {
+    Redirect::permanent(&location_keeping_query(uri.path().trim_end_matches('/'), uri.query()))
+}
+
 /// Assemble DPE's own router: pages, fragments, the JSON API, the rate-limited
 /// `/dpe/oai` and representation routes, `/ark:/` when configured, and the
 /// `ServeDir` fallback. `rate_limited` carries the (already rate-limited)
@@ -81,7 +98,6 @@ pub(crate) fn rate_limited_router(config: &DpeConfig, oai_state: dpe_api_oai::Oa
 /// `OtelAxumLayer` over this router's output, so the traced/untraced route
 /// order stays load-bearing at the composition root, not here.
 pub(crate) fn build_router(state: AppState, public_dir: &std::path::Path, rate_limited: Router<AppState>) -> Router {
-    use axum::response::Redirect;
     use axum::routing::get;
     use tower_http::services::ServeDir;
 
@@ -101,9 +117,12 @@ pub(crate) fn build_router(state: AppState, public_dir: &std::path::Path, rate_l
         // --- Traced routes (declared BEFORE .layer()) ---
         .route("/", get(|| async { Redirect::permanent("/dpe/projects") }))
         .route("/dpe", get(|| async { Redirect::permanent("/dpe/projects") }))
+        .route("/dpe/", get(redirect_slashed_dpe_to_projects))
         .route("/dpe/projects", get(projects_page_handler))
+        .route("/dpe/projects/", get(redirect_without_trailing_slash))
         .route("/dpe/about", get(about_page_handler))
         .route("/dpe/projects/{id}", get(project_page_handler))
+        .route("/dpe/projects/{id}/", get(redirect_without_trailing_slash))
         // Not under /dpe/oai: that is `?verb=`-dispatched, and its limiter must
         // not apply here.
         .route(
@@ -145,6 +164,16 @@ mod tests {
     async fn status_of(app: axum::Router, uri: &str) -> StatusCode {
         let req = Request::builder().uri(uri).body(Body::empty()).unwrap();
         app.oneshot(req).await.unwrap().status()
+    }
+
+    async fn status_and_location(app: axum::Router, uri: &str) -> (StatusCode, Option<String>) {
+        let req = Request::builder().uri(uri).body(Body::empty()).unwrap();
+        let response = app.oneshot(req).await.unwrap();
+        let location = response
+            .headers()
+            .get(axum::http::header::LOCATION)
+            .map(|value| value.to_str().unwrap().to_owned());
+        (response.status(), location)
     }
 
     /// `DenyAll` — a fake limiter that rejects every request with 429 without
@@ -483,6 +512,43 @@ mod tests {
         let oai_state = dpe_api_oai::OaiState::new(&config.oai_base_url, state.corpus);
         let app = build_router(state, NO_PUBLIC_DIR.as_ref(), rate_limited_router(&config, oai_state));
         assert_ne!(status_of(app, "/dpe/oai").await, StatusCode::TOO_MANY_REQUESTS);
+    }
+
+    #[tokio::test]
+    async fn slashed_paths_redirect_permanently_and_keep_the_query() {
+        let app = crate::router::build_router(test_state(), NO_PUBLIC_DIR.as_ref(), axum::Router::new());
+        for (uri, location) in [
+            ("/", "/dpe/projects"),
+            ("/dpe", "/dpe/projects"),
+            ("/dpe/", "/dpe/projects"),
+            ("/dpe/?from=meta", "/dpe/projects?from=meta"),
+            ("/dpe/projects/", "/dpe/projects"),
+            ("/dpe/projects/0103/", "/dpe/projects/0103"),
+            ("/dpe/projects/0119/", "/dpe/projects/0119"),
+            (
+                "/dpe/projects/?type_of_data=a&type_of_data=b",
+                "/dpe/projects?type_of_data=a&type_of_data=b",
+            ),
+            ("/dpe/projects/0119/?tab=overview", "/dpe/projects/0119?tab=overview"),
+        ] {
+            let (status, got) = status_and_location(app.clone(), uri).await;
+            assert_eq!(status, StatusCode::PERMANENT_REDIRECT, "{uri}");
+            assert_eq!(got.as_deref(), Some(location), "{uri}");
+        }
+        for uri in [
+            "/dpe/projects",
+            "/dpe/projects/0862",
+            "/dpe/projects/0103",
+            "/dpe/projects?type_of_data=a&type_of_data=b",
+            "/dpe/projects/0862?tab=overview",
+        ] {
+            assert_eq!(status_of(app.clone(), uri).await, StatusCode::OK, "{uri}");
+        }
+        assert_eq!(status_of(app.clone(), "/dpe/about/").await, StatusCode::NOT_FOUND);
+        assert_ne!(
+            status_of(app, "/dpe/projects/0862/tab/overview").await,
+            StatusCode::PERMANENT_REDIRECT
+        );
     }
 
     #[tokio::test]

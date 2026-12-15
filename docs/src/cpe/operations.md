@@ -31,9 +31,9 @@ to CPE.
   back until `sync`'s announces. An announcement for a shortcode without a
   folder is ignored. A file edited in place without a new token is not seen until a restart. While a
   re-activation builds, the stores it replaces are still in memory, so it needs about twice their memory.
-  Not yet in code: `media`'s
-  port announces nothing (DEV-7938), and CPE re-activates every project instead of rebuilding the one named
-  (DEV-7989).
+  `media`'s poll announces on DaTEI's port alone: CPE's bytes port has no subscription, so CPE re-activates on
+  `sync`'s announcements only. Not yet in code: CPE re-activates every project instead of
+  rebuilding the one named (DEV-7989).
 - **Static files**: CPE's stylesheets, scripts and logos are compiled into the binary and served at
   `/cpe/<project id>/_static/…`, and at `/cpe/_static/…` for the overview, CPE's not-found page and the
   offline page of a failed project; a project's own files at `/cpe/<project id>/_assets/…`. `cpe/cpe.js` is answered with

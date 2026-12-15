@@ -97,7 +97,9 @@ version 1, has a key that is no Logical path, gives a key twice, gives a Stored 
 Reserved name, `datei.toml` or `file-layout.xml` (in any case), gives one Stored name to keys of two resources, or to an
 entry without IRI and any other key, or has an `iiif` entry without IRI, refuses the project; two keys of one resource share its Stored name, as the
 bridge downloads it once, and an entry without IRI, a shipped input, shares its Stored name with none. No Logical path is reserved. DaTEI reads neither the
-manifest nor a Stored name. No file size is capped.
+manifest nor a Stored name. No file size is capped. `subscribe` runs the Ready-token poll (root `CONTEXT.md`,
+`## Shared`) over the subtree every `MEDIA_POLL_SECS`; a project is announced by its shortcode, and a directory
+name that is no shortcode never is.
 _Avoid_: DaTEI's media port (DaTEI declares the port; `media` implements it).
 
 **Anonymous consumer**:
@@ -118,14 +120,13 @@ _Avoid_: public user, guest (a request's viewer; a bytes port has no request).
   through `media`: the browser fetches them from the IIIF hosts their Image map names (ADR-0012).
 - **Render or derive.** Vitrinli is not here, and the Access Area's `media` never derives: the archive already
   did (`vitrinli/CONTEXT.md`).
-- **Announce change.** A generation written under `MEDIA_DATA_DIR` reaches CPE when `sync` announces the
-  project, which the bridge triggers by replacing the `sync` token after the `media` one. `LiveDepositedFiles`
-  serves a project's provenance from its Ready token, equal to
-  the `sync` token's when both subtrees hold the same generation. Not yet in code: `media` announces change on its bytes ports
-  (DEV-7938); until the bucket exists `media` owns the
-  Ready-token poll, which reads each project's Ready token in its subtree at a fixed interval and
-  makes its adapter announce, and a reader rebuilds the one project named and grows no endpoint of its own
-  (ADR-0012).
+- **Announce change on CPE's bytes port.** `DepositedFiles` has no subscription, so `LiveDepositedFiles` announces
+  nothing: a generation written under `MEDIA_DATA_DIR` reaches CPE when `sync` announces the project, which the
+  bridge triggers by replacing the `sync` token after the `media` one. `LiveDepositedFiles` serves a project's
+  provenance from its Ready token, equal to the `sync` token's when both subtrees hold the same generation. On
+  DaTEI's port `media` announces (`LiveDateiFiles`) through its own Ready-token poll until the bucket exists,
+  and a reader rebuilds the one project named and grows no endpoint of its own (ADR-0012). Not yet in code:
+  DaTEI subscribes to nothing, so the poll does not start (DEV-8578).
 - **Read the Access bucket.** The adapter that replaces `LiveDepositedFiles` there resolves a name without
   following a symbolic link (`openat2`, `cap-std`) rather than checking first.
 

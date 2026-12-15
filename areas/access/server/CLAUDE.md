@@ -65,12 +65,13 @@ events and bodies under 32 bytes are left out, and so are the two untraced route
   `LiveDepositedFiles` on `MEDIA_DATA_DIR` (default `areas/access/media/data`); `data_dir` takes an empty value
   for unset. Until the first activation finishes, and for a project that failed, CPE answers 503; a missing data directory is
   such a failure, not a start-up error, and a missing `MEDIA_DATA_DIR` is logged as a warning. Do not `.await` the activation and do not `expect` anything of CPE's in `serve()`.
-  `serve()` passes `SYNC_POLL_SECS` (`sync_poll_interval`) to `LiveArchiveProjection::with_poll_interval`, and
+  `serve()` passes `SYNC_POLL_SECS` (`poll_interval`, which takes the variable's name and default) to
+  `LiveArchiveProjection::with_poll_interval`, and
   `RETRY_AFTER_POLLS` poll intervals to `follow` as the wait before it retries a held-back re-activation; CPE re-activates on
   `sync`'s announcements on a thread of its own (`docs/src/cpe/operations.md`, *Refresh*). The Ready-token poll
-  belongs to `sync` and `media`, so add no reload endpoint or signal for CPE here (ADR-0012). Not yet in code:
-  `media`'s port announces nothing (DEV-7938), and CPE re-activates every project instead of rebuilding the
-  one named (DEV-7989).
+  belongs to `sync` and `media`, so add no reload endpoint or signal for CPE here (ADR-0012). CPE's bytes port has no
+  subscription, so CPE hears `sync` alone. Not yet in code: CPE re-activates every project instead of rebuilding
+  the one named (DEV-7989).
   `app` tries CPE's mount inside its own `catch_unwind` (`try_mount`, as DaTEI's below): if that build panics,
   it logs an error naming `CPE_BASE` and serves the others without CPE. No base does that today: a route of DPE's or the binary's under the base
   (`/healthz`, `/dpe/projects`) keeps answering, and only a second any-method route for `<base>/` panics.
@@ -101,7 +102,8 @@ events and bodies under 32 bytes are left out, and so are the two untraced route
 - **DaTEI never stops or delays DPE or CPE.** After the bind, `activate_datei_in_background` waits on the
   `JoinHandle` of CPE's first activation (none when CPE is not mounted; a panic releases it too), then runs
   `Datei::activate` on the blocking pool over `media_store::LiveDateiFiles` on `MEDIA_DATA_DIR` and
-  `Dpe::project_names()`. The graceful-shutdown future sets DaTEI's cancellation flag as the signal arrives;
+  `Dpe::project_names()`, the adapter polling `MEDIA_DATA_DIR`'s Ready tokens every `MEDIA_POLL_SECS`
+  (`poll_interval`, default `media_store::DEFAULT_POLL_INTERVAL`) once subscribed. The graceful-shutdown future sets DaTEI's cancellation flag as the signal arrives;
   the runtime waits for the blocking task at exit. Operations: `docs/src/datei/operations.md`.
 - **The hidden set** is handed to DaTEI as `BTreeSet<datei_ports::Shortcode>`, from the same
   `ACCESS_HIDDEN_PROJECTS` read.
@@ -149,7 +151,7 @@ built from.
 `normalize_page_url`), `datei-server`'s (`Datei`, `DateiConfig`), `datei-ports`' traits and `Shortcode`,
 `cpe-server`'s (`CpeConfig`, `Cpe`,
 `MatchedRoute`, `validate` and its `Validation`, `ProjectOutcome` and `InputsCheck`), the ports' traits and `is_shortcode` from `cpe-ports`, `sync-store`'s `LiveArchiveProjection` and
-`DEFAULT_POLL_INTERVAL`, and `media-store`'s `LiveDepositedFiles` and `LiveDateiFiles`;
+`DEFAULT_POLL_INTERVAL`, and `media-store`'s `LiveDepositedFiles`, `LiveDateiFiles` and `DEFAULT_POLL_INTERVAL`;
 reaching past them into a capability's internals defeats the boundary the capability crate exists
 to hold. Bazel `visibility` enforces this: no `core`, `web` or `api-*` target and not `cpe-store` grants this
 package, so such an edge fails analysis (ADR-0003, ADR-0007).

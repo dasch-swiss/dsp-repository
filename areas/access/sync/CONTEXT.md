@@ -43,16 +43,11 @@ _Avoid_: version (the format and transformation versions are two of its fields),
 fixture's file on where its bytes came from).
 
 **Ready-token poll**:
-How `sync` announces change before the projection stream exists (ADR-0012). The first `subscribe` on
-`LiveArchiveProjection` reads every known project's token as a baseline, then a thread of its own,
-`sync-ready-token-poll`, reads every token again each interval (`SYNC_POLL_SECS` in `access-server`, default 30 s)
-and tells each listener the shortcode of every project whose token appeared, changed or went. A token that cannot
-be read is skipped for the round and logged once when it starts and once when it stops failing. A poll, never a
-file-system notification: the subtree may be NFS. Dropping the adapter stops the thread. A project whose
+How `sync` announces change before the projection stream exists: `LiveArchiveProjection` runs the Ready-token poll
+(root `CONTEXT.md`, `## Shared`) over its subtree, every `SYNC_POLL_SECS` (`access-server`). A project whose
 token went was removed while the subtree still holds its directory or another project's; `location_present`
 answers `false` for a subtree that holds no project directory or cannot be read, as when a mount loses its
 target, and CPE then keeps what it served.
-_Avoid_: watcher, inotify, reload, refresh (the bridge's; the poll only announces).
 
 **Committed fixture**:
 `data/`, project 0803 laid out as the VRE bridge writes it: its token and one generation, whose `snapshot.nq` is

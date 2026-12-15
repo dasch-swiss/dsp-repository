@@ -25,19 +25,20 @@ fn data_dir(value: Option<String>, default: &str) -> String {
     value.filter(|value| !value.is_empty()).unwrap_or_else(|| default.to_owned())
 }
 
-/// The interval `SYNC_POLL_SECS` names in seconds. Unset or empty is `sync-store`'s default; `0` or
-/// a value that is not a whole number of seconds is logged and the default, never a stop.
-fn sync_poll_interval(value: Option<&str>) -> Duration {
-    let default = sync_store::DEFAULT_POLL_INTERVAL;
+/// The interval the poll variable `name` names in seconds, given its `value`. Unset or empty is
+/// `default`; `0` or a value that is not a whole number of seconds is logged and `default`, never a
+/// stop.
+fn poll_interval(name: &str, value: Option<&str>, default: Duration) -> Duration {
     match value.filter(|value| !value.is_empty()) {
         None => default,
         Some(value) => match value.parse::<u64>() {
             Ok(secs) if secs > 0 => Duration::from_secs(secs),
             _ => {
                 tracing::warn!(
+                    variable = name,
                     value,
                     default_secs = default.as_secs(),
-                    "SYNC_POLL_SECS is not a positive whole number of seconds: the default is used"
+                    "{name} is not a positive whole number of seconds: the default is used"
                 );
                 default
             }
@@ -450,7 +451,16 @@ pub(crate) async fn serve() -> ExitCode {
         .unwrap_or_else(|_| "127.0.0.1:4000".to_string())
         .parse()
         .expect("invalid site address (DPE_SITE_ADDR)");
-    let sync_poll = sync_poll_interval(std::env::var("SYNC_POLL_SECS").ok().as_deref());
+    let sync_poll = poll_interval(
+        "SYNC_POLL_SECS",
+        std::env::var("SYNC_POLL_SECS").ok().as_deref(),
+        sync_store::DEFAULT_POLL_INTERVAL,
+    );
+    let media_poll = poll_interval(
+        "MEDIA_POLL_SECS",
+        std::env::var("MEDIA_POLL_SECS").ok().as_deref(),
+        media_store::DEFAULT_POLL_INTERVAL,
+    );
 
     let App { router: app, cpe: cpe_is_mounted, datei: datei_is_mounted } = app(dpe.router(), &cpe, datei.as_deref());
     let shutdown = Arc::new(AtomicBool::new(false));
@@ -461,7 +471,7 @@ pub(crate) async fn serve() -> ExitCode {
         .unwrap_or_else(|e| panic!("failed to bind to {addr}: {e}"));
 
     // After the bind: the port takes connections before CPE or DaTEI reads anything.
-    let datei_files = media_store::LiveDateiFiles::new(&media_data_dir);
+    let datei_files = media_store::LiveDateiFiles::new(&media_data_dir).with_poll_interval(media_poll);
     let mut cpe_activation = None;
     if !cpe_is_mounted {
         // A base that CPE refused is logged by CPE, and one that cannot be
@@ -599,7 +609,7 @@ pub(crate) mod tests {
 
     use super::{
         activate_datei_in_background, activate_in_background, data_dir, datei_base_refusal, datei_config,
-        parse_hidden_projects, sync_poll_interval, DEFAULT_MEDIA_DATA_DIR, DEFAULT_SYNC_DATA_DIR,
+        parse_hidden_projects, poll_interval, DEFAULT_MEDIA_DATA_DIR, DEFAULT_SYNC_DATA_DIR,
     };
 
     const BASE: &str = "/cpe";
@@ -1880,18 +1890,20 @@ remodel {
         assert_eq!(data_dir(Some("/data".to_owned()), "default"), "/data");
     }
 
+    /// Catches a zero or unparseable value spinning or stopping a poll.
     #[test]
-    fn a_sync_poll_interval_that_is_unset_zero_or_no_number_is_thirty_seconds() {
-        assert_eq!(sync_store::DEFAULT_POLL_INTERVAL, Duration::from_secs(30));
+    fn a_poll_interval_that_is_unset_empty_zero_or_no_number_is_the_default() {
+        let default = Duration::from_secs(7);
         for value in [None, Some(""), Some("0"), Some("abc"), Some("-5"), Some("1.5")] {
-            assert_eq!(sync_poll_interval(value), Duration::from_secs(30), "{value:?}");
+            assert_eq!(poll_interval("MEDIA_POLL_SECS", value, default), default, "{value:?}");
         }
     }
 
     #[test]
-    fn a_sync_poll_interval_of_whole_seconds_is_taken() {
-        assert_eq!(sync_poll_interval(Some("1")), Duration::from_secs(1));
-        assert_eq!(sync_poll_interval(Some("120")), Duration::from_secs(120));
+    fn a_poll_interval_of_whole_seconds_is_taken() {
+        let default = Duration::from_secs(7);
+        assert_eq!(poll_interval("MEDIA_POLL_SECS", Some("1"), default), Duration::from_secs(1));
+        assert_eq!(poll_interval("MEDIA_POLL_SECS", Some("120"), default), Duration::from_secs(120));
     }
 
     /// Whether `path` is a regular file, not followed if a symlink, as the stand-in readers check.

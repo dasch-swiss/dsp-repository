@@ -3,14 +3,15 @@
 //! `testonly`: [`FakeDateiFiles`] serves projects held in memory, keyed by logical path, and can
 //! answer a file with [`PortError::NotFound`], [`PortError::Unavailable`] or a panic. Replacing a
 //! project's files after a [`FileSource`] was created leaves that source serving what it pinned, as
-//! a new generation does in `media`. [`FakeProjectNames`] answers names from a map. Std only, like
+//! a new generation does in `media`. Nothing is announced until a test calls
+//! [`FakeDateiFiles::announce`]. [`FakeProjectNames`] answers names from a map. Std only, like
 //! `datei_ports`.
 
 use std::collections::BTreeMap;
-use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::{fmt, io};
 
-use datei_ports::{DateiFiles, FileSource, LogicalPath, PortError, ProjectNames, Shortcode};
+use datei_ports::{ChangeListener, DateiFiles, FileSource, LogicalPath, PortError, ProjectNames, Shortcode};
 
 pub mod contract;
 
@@ -96,6 +97,17 @@ impl FakeProject {
 #[derive(Debug, Default)]
 pub struct FakeDateiFiles {
     projects: Mutex<BTreeMap<Shortcode, Arc<FakeProject>>>,
+    listeners: Listeners,
+}
+
+#[derive(Default)]
+struct Listeners(Mutex<Vec<Arc<dyn ChangeListener>>>);
+
+impl fmt::Debug for Listeners {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let count = self.0.lock().unwrap_or_else(PoisonError::into_inner).len();
+        write!(f, "Listeners({count})")
+    }
 }
 
 impl FakeDateiFiles {
@@ -113,6 +125,14 @@ impl FakeDateiFiles {
     /// Removes the project, as if it had no current generation.
     pub fn remove(&self, shortcode: &Shortcode) {
         self.lock().remove(shortcode);
+    }
+
+    /// Tells every subscribed listener that `shortcode` changed, on the caller's thread.
+    pub fn announce(&self, shortcode: &Shortcode) {
+        let listeners = self.listeners.0.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        for listener in listeners {
+            listener.changed(shortcode);
+        }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<Shortcode, Arc<FakeProject>>> {
@@ -137,6 +157,24 @@ impl DateiFiles for FakeDateiFiles {
             .cloned()
             .ok_or_else(|| PortError::UnknownProject { shortcode: shortcode.clone() })?;
         Ok(Box::new(FakeSource(pinned)))
+    }
+
+    fn subscribe(&self, listener: Arc<dyn ChangeListener>) {
+        self.listeners.0.lock().unwrap_or_else(PoisonError::into_inner).push(listener);
+    }
+}
+
+/// Wraps a port and drops every listener it is given, so a DaTEI activation over it returns once
+/// start-up is done instead of following until the shutdown.
+pub struct Unannounced(pub Arc<dyn DateiFiles>);
+
+impl DateiFiles for Unannounced {
+    fn projects(&self) -> Result<Vec<Shortcode>, PortError> {
+        self.0.projects()
+    }
+
+    fn project(&self, shortcode: &Shortcode) -> Result<Box<dyn FileSource>, PortError> {
+        self.0.project(shortcode)
     }
 }
 
@@ -249,6 +287,31 @@ mod tests {
         files.put(sc("083C"), FakeProject::new().with_layout("<x/>"));
 
         assert_eq!(files.projects().unwrap(), Vec::<Shortcode>::new());
+    }
+
+    #[derive(Default)]
+    struct Recording(Mutex<Vec<Shortcode>>);
+
+    impl ChangeListener for Recording {
+        fn changed(&self, shortcode: &Shortcode) {
+            self.0.lock().unwrap().push(shortcode.clone());
+        }
+    }
+
+    /// Catches a fake that drops its listeners, which would let DaTEI's tests of announcements
+    /// pass without one arriving.
+    #[test]
+    fn test_announce_reaches_every_subscribed_listener() {
+        let files = FakeDateiFiles::new();
+        let (first, second) = (Arc::new(Recording::default()), Arc::new(Recording::default()));
+        files.subscribe(first.clone());
+        files.subscribe(second.clone());
+
+        files.announce(&sc("0803"));
+        files.announce(&sc("083C"));
+
+        assert_eq!(*first.0.lock().unwrap(), [sc("0803"), sc("083C")]);
+        assert_eq!(*second.0.lock().unwrap(), [sc("0803"), sc("083C")]);
     }
 
     #[test]

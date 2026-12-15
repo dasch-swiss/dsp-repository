@@ -94,8 +94,8 @@ code:
 Not yet in code: DPE reads its corpus from disk, not through a port against `sync` (not scheduled).
 Not yet in code: CPE re-activates every project on a change the port against `sync` announces, and rebuilds
 no single named project (DEV-7989).
-Not yet in code: the bytes ports against `media` announce no change, so DaTEI rebuilds its read models only at a
-restart (DEV-7938).
+Not yet in code: DaTEI subscribes to no announcement of `media`'s, so it rebuilds its read models only at a
+restart (DEV-8578).
 Not yet in code: no port serves rights, no read model stores them per row, and no presenter filters on
 them (not scheduled).
 

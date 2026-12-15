@@ -17,9 +17,12 @@
 //! public files only, and until an authorisation mechanism exists the reader decides as the
 //! anonymous consumer.
 //!
-//! The composition root constructs the adapter over the directory `MEDIA_DATA_DIR` names, once, at
-//! start: an edit to it reaches a reader only on a restart. Not yet in code: the port announces
-//! change (DEV-7938). Nothing here writes to the subtree or watches it for changes: it may be NFS.
+//! The composition root constructs the adapters over the directory `MEDIA_DATA_DIR` names, once, at
+//! start: an edit to it reaches a reader only on a restart. `LiveDateiFiles` announces each project
+//! whose token appeared, changed or went on DaTEI's port, from a Ready-token poll of its own;
+//! `LiveDepositedFiles` announces nothing, as CPE's bytes port has no subscription and CPE learns
+//! of a change from `sync`. Nothing here writes to the subtree or watches it with file-system
+//! notifications: it may be NFS.
 
 use std::path::{Path, PathBuf};
 use std::{fs, io};
@@ -31,6 +34,7 @@ use shared_stand_in::{generation_dir, read_token, ReadyToken, TokenError, TOKEN_
 mod datei;
 
 pub use datei::LiveDateiFiles;
+pub use shared_stand_in::DEFAULT_POLL_INTERVAL;
 
 /// `media`'s adapter for CPE's bytes port: `<root>/<shortcode>/<generation>/<name>`, the generation
 /// the project's Ready token names, read whole on every call.

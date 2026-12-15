@@ -2,16 +2,20 @@
 //! and for one of them a file source pinned to the generation its Ready token names when the
 //! source is made. The source maps each Logical path to its Stored name through the generation's
 //! `file-manifest.json`, which the VRE bridge writes; DaTEI reads neither (`media/CONTEXT.md`,
-//! `LiveDateiFiles`).
+//! `LiveDateiFiles`). `subscribe` runs `shared_stand_in::ReadyTokenPoll` (through `LazyPoll`) over
+//! the subtree and announces each project whose token appeared, changed or went; the poll ends when
+//! the adapter is dropped.
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
-use datei_ports::{DateiFiles, FileSource, LogicalPath, PortError, Shortcode};
+use datei_ports::{ChangeListener, DateiFiles, FileSource, LogicalPath, PortError, Shortcode};
 use serde::Deserialize;
 use shared_names::is_file_name;
-use shared_stand_in::{generation_dir, known_projects};
+use shared_stand_in::{generation_dir, known_projects, LazyPoll};
 
 use crate::{check_generation, project_token, read_below, Read};
 
@@ -25,14 +29,28 @@ const MANIFEST: &str = "file-manifest.json";
 const RESERVED: [&str; 4] = [MANIFEST, CONFIGURATION, LAYOUT, "access-rights.json"];
 
 /// `media`'s adapter for DaTEI's port over the stand-in subtree at its root. It holds nothing
-/// between calls but the root; a [`FileSource`] holds its generation and manifest.
+/// between calls but the root and, once subscribed, its poll; a [`FileSource`] holds its generation
+/// and manifest.
 pub struct LiveDateiFiles {
     root: PathBuf,
+    poll: LazyPoll,
 }
 
 impl LiveDateiFiles {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        let root = root.into();
+        Self {
+            poll: LazyPoll::new("media-ready-token-poll", root.clone()),
+            root,
+        }
+    }
+
+    /// Poll the tokens every `interval` once subscribed instead of every
+    /// [`shared_stand_in::DEFAULT_POLL_INTERVAL`]; the poll takes no less than 10 ms.
+    #[must_use]
+    pub fn with_poll_interval(mut self, interval: Duration) -> Self {
+        self.poll = self.poll.with_interval(interval);
+        self
     }
 }
 
@@ -98,6 +116,18 @@ impl DateiFiles for LiveDateiFiles {
             Read::Failed(error) => return Err(PortError::unavailable(None, error)),
         };
         Ok(Box::new(PinnedSource { generation, manifest }))
+    }
+
+    /// The first call reads every token before it returns, and dropping the adapter waits for the
+    /// round in flight: call either off an async runtime's worker threads. A directory name that is
+    /// no shortcode is never announced, as `projects()` never lists it.
+    fn subscribe(&self, listener: Arc<dyn ChangeListener>) {
+        let callback: Arc<dyn Fn(&str) + Send + Sync> = Arc::new(move |name: &str| {
+            if let Ok(shortcode) = name.parse::<Shortcode>() {
+                listener.changed(&shortcode);
+            }
+        });
+        self.poll.subscribe(callback);
     }
 }
 

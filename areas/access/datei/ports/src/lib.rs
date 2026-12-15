@@ -1,9 +1,10 @@
 //! DaTEI's two ports onto the Access Area (ADR-0003, ADR-0009, ADR-0012).
 //!
 //! [`DateiFiles`] is what the Rebuild reads a project from: the projects that have DaTEI pages, and
-//! for one of them a [`FileSource`] pinned to the generation current when it was created. `media`
-//! implements it; DaTEI's tests use the fake in `datei_ports_fake`, and every adapter must pass
-//! that crate's contract check.
+//! for one of them a [`FileSource`] pinned to the generation current when it was created. Through
+//! [`DateiFiles::subscribe`] it tells a [`ChangeListener`] of a project whose files changed.
+//! `media` implements it; DaTEI's tests use the fake in `datei_ports_fake`, and every adapter must
+//! pass that crate's contract check.
 //!
 //! [`ProjectNames`] is what DaTEI asks for the name it shows for a project; DPE answers it.
 //!
@@ -14,6 +15,7 @@
 
 use std::error::Error;
 use std::fmt;
+use std::sync::Arc;
 
 mod logical_path;
 mod shortcode;
@@ -34,6 +36,21 @@ pub trait DateiFiles: Send + Sync {
     /// generations; a source whose generation lacks the configuration answers
     /// `configuration()` with [`PortError::NotFound`].
     fn project(&self, shortcode: &Shortcode) -> Result<Box<dyn FileSource>, PortError>;
+
+    /// Calls `listener` for every project whose current generation appeared, changed or went, from
+    /// now on: a change made before `subscribe` returns is not announced, and `subscribe` blocks
+    /// while the adapter reads the state it compares later changes with. An announced project may
+    /// be one `projects()` does not list, or `project()` no longer knows. The default announces
+    /// nothing.
+    fn subscribe(&self, _listener: Arc<dyn ChangeListener>) {}
+}
+
+/// Told the shortcode of a project whose files changed. Called on the announcing adapter's thread,
+/// so it hands the shortcode off and returns, reading the port on its own thread. It holds no
+/// handle on the adapter it subscribed to: the adapter owns its listeners, so such a handle keeps
+/// the adapter, and its poll, alive for good.
+pub trait ChangeListener: Send + Sync {
+    fn changed(&self, shortcode: &Shortcode);
 }
 
 /// One project's files, from the one generation the source pinned, each whole or refused.
@@ -110,7 +127,7 @@ impl Error for PortError {
 }
 
 /// The traits stay dyn-compatible: a generic method would fail this.
-const _: fn(&dyn DateiFiles, &dyn FileSource, &dyn ProjectNames) = |_, _, _| {};
+const _: fn(&dyn DateiFiles, &dyn FileSource, &dyn ProjectNames, &dyn ChangeListener) = |_, _, _, _| {};
 
 #[cfg(test)]
 mod tests {

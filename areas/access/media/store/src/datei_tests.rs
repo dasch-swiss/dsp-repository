@@ -1,8 +1,10 @@
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use std::{fs, thread};
 
-use datei_ports::{DateiFiles, LogicalPath, PortError, Shortcode};
+use datei_ports::{ChangeListener, DateiFiles, LogicalPath, PortError, Shortcode};
 use datei_ports_fake::contract::{self, Generation, Harness};
 use serde_json::json;
 use shared_stand_in::{Generation as GenerationName, Provenance, ReadyToken};
@@ -381,4 +383,34 @@ fn test_a_stored_name_that_is_a_symlink_is_not_found() {
     let result = source.file(&path("a.xml"));
 
     assert!(matches!(&result, Err(PortError::NotFound { .. })), "{result:?}");
+}
+
+#[derive(Default)]
+struct Recording(Mutex<Vec<Shortcode>>);
+
+impl ChangeListener for Recording {
+    fn changed(&self, shortcode: &Shortcode) {
+        self.0.lock().unwrap().push(shortcode.clone());
+    }
+}
+
+/// Catches the adapter not starting the poll, or not forwarding its announcements to a listener;
+/// the poll's own behaviour is tested in `shared-stand-in`.
+#[test]
+fn test_subscribe_token_written_after_is_announced_to_every_listener() {
+    let root = TempDir::new().expect("a temporary directory");
+    let files = LiveDateiFiles::new(root.path()).with_poll_interval(Duration::from_millis(50));
+    let (first, second) = (Arc::new(Recording::default()), Arc::new(Recording::default()));
+    files.subscribe(first.clone());
+    files.subscribe(second.clone());
+
+    write_token(root.path(), "0801", GENERATION);
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let told = || !first.0.lock().unwrap().is_empty() && !second.0.lock().unwrap().is_empty();
+    while !told() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(*first.0.lock().unwrap(), [sc("0801")]);
+    assert_eq!(*second.0.lock().unwrap(), [sc("0801")]);
 }

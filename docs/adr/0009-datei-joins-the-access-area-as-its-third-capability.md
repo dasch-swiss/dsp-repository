@@ -156,8 +156,8 @@ Each of these is accepted for the two projects above. Where its end is known, it
   not version N and N-1 as ADR-0012 asks. Ends with a second DaTEI project, or a configuration DaSCH does
   not maintain.
 - **Data refreshed by restart.** New or changed files reach DaTEI at the next restart, not through a change its
-  port announces (ADR-0012). Ends with DEV-7938, which also decides how DaTEI learns of a change through its
-  port.
+  port announces (ADR-0012). `media` announces on DaTEI's port; DaTEI does not subscribe yet. Ends with
+  DEV-8578.
 - **A pinned generation in place of provenance.** ADR-0012 asks both ports to serve a project's provenance with
   its data, so a reader can tell that a refresh happened during its rebuild. DaTEI's port serves none; instead
   `project(shortcode)` pins one generation, so a Rebuild reads one refresh whole. Ends with DEV-7938.

@@ -132,8 +132,9 @@ impl Error for ProjectionError {
 /// What CPE reads from the Access Area's `media`: the files a project deposited, by name, whole.
 ///
 /// It gives no file a meaning and refuses no file for want of a right: in the target each file
-/// comes with its rights attached and CPE decides at request time (ADR-0012, ADR-0013). Not yet in
-/// code: the rights, and a subscription to the change `media` announces (DEV-7938).
+/// comes with its rights attached and CPE decides at request time (ADR-0012, ADR-0013). It has no
+/// subscription: CPE learns of a change from [`ArchiveProjection::subscribe`]. Not yet in code: the
+/// rights.
 /// Synchronous and dyn-compatible like [`ArchiveProjection`]; CPE calls it inside
 /// `spawn_blocking`.
 pub trait DepositedFiles: Send + Sync {

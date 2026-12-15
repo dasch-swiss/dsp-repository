@@ -45,7 +45,8 @@
 //!
 //! The port's provenance of a project is its token's, read on every call. `subscribe` reads every
 //! token as a baseline and then polls them on a thread of its own, announcing each project whose
-//! token appeared, changed or went (`poll.rs`); the thread ends when the adapter is dropped.
+//! token appeared, changed or went (`shared_stand_in::ReadyTokenPoll`); the thread ends when the
+//! adapter is dropped.
 //! `location_present` tells a project the subtree no longer holds from a subtree that is gone.
 //!
 //! `access-server` constructs the adapter, over the directory `SYNC_DATA_DIR` names, and hands
@@ -56,7 +57,7 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 use std::{fs, io};
 
@@ -64,12 +65,12 @@ use cpe_ports::{contract, ArchiveProjection, ChangeListener, ProjectSnapshot, Pr
 use oxrdf::Quad;
 use oxttl::{NQuadsParser, TurtleParseError};
 use shared_names::is_shortcode;
-use shared_stand_in::{generation_dir, read_token, ReadyToken, TOKEN_FILE};
+pub use shared_stand_in::DEFAULT_POLL_INTERVAL;
+use shared_stand_in::{generation_dir, read_token, LazyPoll, ReadyToken, TOKEN_FILE};
 
 mod ark;
 mod error;
 mod mapping;
-mod poll;
 mod vocab;
 
 pub use ark::ArkError;
@@ -86,31 +87,23 @@ const SNAPSHOT_FILE: &str = "snapshot.nq";
 /// in the subtree at `root`, read from the generation the token names on every call.
 pub struct LiveArchiveProjection {
     root: PathBuf,
-    poll_interval: Duration,
-    poll: Mutex<Option<poll::Poll>>,
+    poll: LazyPoll,
 }
-
-/// How often the tokens are polled unless [`LiveArchiveProjection::with_poll_interval`] says
-/// otherwise.
-pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(30);
-
-/// The shortest interval [`LiveArchiveProjection::with_poll_interval`] takes, so the poll never
-/// spins on a subtree that may be NFS.
-const MIN_POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 impl LiveArchiveProjection {
     pub fn new(root: impl Into<PathBuf>) -> Self {
+        let root = root.into();
         Self {
-            root: root.into(),
-            poll_interval: DEFAULT_POLL_INTERVAL,
-            poll: Mutex::new(None),
+            poll: LazyPoll::new("sync-ready-token-poll", root.clone()),
+            root,
         }
     }
 
-    /// Poll the tokens every `interval`, but no more often than every 10 ms, once subscribed.
+    /// Poll the tokens every `interval` once subscribed instead of every
+    /// [`shared_stand_in::DEFAULT_POLL_INTERVAL`]; the poll takes no less than 10 ms.
     #[must_use]
     pub fn with_poll_interval(mut self, interval: Duration) -> Self {
-        self.poll_interval = interval.max(MIN_POLL_INTERVAL);
+        self.poll = self.poll.with_interval(interval);
         self
     }
 
@@ -212,11 +205,8 @@ impl ArchiveProjection for LiveArchiveProjection {
     /// The first call reads every token before it returns, and dropping the adapter waits for the
     /// round in flight: call either off an async runtime's worker threads.
     fn subscribe(&self, listener: Arc<dyn ChangeListener>) {
-        let mut poll = self.poll.lock().unwrap_or_else(PoisonError::into_inner);
-        match poll.as_ref() {
-            Some(running) => running.add(listener),
-            None => *poll = Some(poll::Poll::start(self.root.clone(), self.poll_interval, listener)),
-        }
+        let callback: Arc<dyn Fn(&str) + Send + Sync> = Arc::new(move |shortcode: &str| listener.changed(shortcode));
+        self.poll.subscribe(callback);
     }
 
     /// The project's directory is a real directory below the root, or, once the bridge has deleted
@@ -295,6 +285,6 @@ mod ark_tests;
 #[cfg(test)]
 mod mapping_tests;
 #[cfg(test)]
-mod poll_tests;
-#[cfg(test)]
 mod snapshot_tests;
+#[cfg(test)]
+mod subscribe_tests;

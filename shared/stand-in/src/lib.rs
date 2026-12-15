@@ -9,6 +9,10 @@
 //! A symbolic link found where a project directory or a token belongs is refused; whatever is read
 //! below a generation's directory must be refused the same way by its reader. Nothing assumes more
 //! of the file system than that a rename within one directory is atomic: the subtrees may be NFS.
+//!
+//! [`ReadyTokenPoll`] is the poll each reader of a subtree runs to announce a project whose token
+//! appeared, changed or went; each reader runs its own over its own subtree, started by its first
+//! subscriber through [`LazyPoll`].
 
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -16,6 +20,10 @@ use std::{fmt, fs};
 
 use serde::{Deserialize, Serialize};
 use shared_names::is_shortcode;
+
+mod poll;
+
+pub use poll::{LazyPoll, ReadyTokenPoll, DEFAULT_POLL_INTERVAL};
 
 /// The Ready token's file name in a project's directory. Dot-named, so `is_file_name` never
 /// serves it.
@@ -301,5 +309,7 @@ pub fn known_projects(root: &Path) -> io::Result<Vec<String>> {
     Ok(known)
 }
 
+#[cfg(test)]
+mod poll_tests;
 #[cfg(test)]
 mod stand_in_tests;

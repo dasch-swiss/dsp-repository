@@ -148,10 +148,10 @@ A second, **advisory** job asks a model whether the history reads well (squash /
 
 Shape the history for the agent that reads it later. An agent asks two questions of it: "why is this line the way it is?" (`git blame`, then the commit body) and "how did this component get here?" (`git log -- <path>`). Both are answered best by **one commit per scope per slice**:
 
-- **Too fine** (a commit per screen, per fix, per review round) makes `git log -- <path>` a list of steps the agent must replay to learn the current state, and each body explains one step rather than the design.
-- **Too coarse** (a multi-part PR as one commit) makes `git blame` land every line on one message that cannot explain any of them.
+- **Too fine** (a commit per fix, per review round, per formatting pass) records corrections rather than steps: `git log -- <path>` becomes a list of edits the agent must replay, and each body explains a correction rather than the design.
+- **Too coarse** (several steps of the plan folded into one commit) makes `git blame` land many lines on one message that cannot explain each of them, and removes the steps themselves: their separate diffs, their file sets and the states between them. No body brings those back.
 
-A slice is the unit the plan delivered: a phase, or a feature within it. Inside a slice, split by [component](#scopes), so each commit stays within one component's paths and its scope names that component. A `shared-*` piece a slice adds lands in its own commit ahead of the commits that use it, so no commit uses something that lands after it. Each commit builds and passes `just check` on its own. Small work that is one slice in one scope is one commit.
+A slice is a step the plan delivered: a feature within a phase, or a step of it that builds and passes `just check` on its own. When in doubt, cut finer. An agent reads several commits at little cost, and a focused commit is the template it copies when it adds another of the same kind. Inside a slice, split by [component](#scopes), so each commit stays within one component's paths and its scope names that component. A `shared-*` piece a slice adds lands in its own commit ahead of the commits that use it, so no commit uses something that lands after it. Each commit builds and passes `just check` on its own. Small work that is one slice in one scope is one commit.
 
 ### The body is written for an agent
 
@@ -163,6 +163,8 @@ The subject says what changed; the body carries what the diff cannot:
 - the stable sources behind them (an ADR, a `DEV-` id, a `docs/` page).
 
 It describes the end state of the slice, never the journey to it: no "first tried", no review-round history, no behaviour that existed only on the branch. A long body is fine; an agent reads all of it. A subject that says everything needs no body.
+
+When steps are folded into one commit after all, the body keeps each step's reasoning in its own section under a short heading. Restructure, do not condense: a summary rewritten from several bodies drops the details a later agent asks about.
 
 ### Rules
 

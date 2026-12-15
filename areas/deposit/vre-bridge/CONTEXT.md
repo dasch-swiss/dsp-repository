@@ -137,8 +137,20 @@ What started a **Refresh**: `nightly` (the **Nightly run**), `page` (a member on
 `operator` (the **Operator's refresh**). A withdrawal and a failed removal are always `nightly`.
 
 **Allowlist**:
-The deployment's list of projects the bridge refreshes, each with its VRE server. An empty allowlist refreshes
-nothing and removes nothing.
+The deployment's list of projects the bridge refreshes, each with its VRE server, set in its environment
+(`EDITOR_VRE_BRIDGE_ALLOWLIST`). An empty allowlist refreshes nothing and removes nothing.
+
+**Override**:
+One change a member makes to the **Effective allowlist** from the bridge's Overrides page, where the deployment
+enables it (`EDITOR_VRE_BRIDGE_OVERRIDES`): add a project, remove one, or move one to another fully configured
+server. It lasts until the process restarts; removing the last project is refused.
+_Avoid_: allowlist edit (the **Allowlist** is the environment's and does not change).
+
+**Effective allowlist**:
+The **Allowlist** with the **Overrides** applied: what the bridge runs. Every **Nightly run**, **Page refresh**,
+page and gauge reads it; the bridge's start-time checks and the **Operator's refresh**, another process, read the
+**Allowlist** itself. Without overrides they are the same. In code a single **Override** is a `Delta`, the set the
+process holds `Overrides`, and how one project differs from the **Allowlist** a `Difference`.
 
 **Shipped inputs**:
 A project's files that come with the bridge rather than from its **Dump** (`config.kdl`, `curation.csv`,

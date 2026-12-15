@@ -103,7 +103,11 @@ The file mapping and logical paths are DaTEI's contract with the bridge (ADR-000
 it (**File manifest** there, and `LiveDateiFiles` in `areas/access/media/CONTEXT.md`).
 
 The allowlist and the servers are `deposit-server`'s environment, and each signing key is a file mounted into its
-container, whose path that environment names; all are set per deployment. The
+container, whose path that environment names; all are set per deployment. The environment is the allowlist's
+source of truth. Where a deployment enables it (`EDITOR_VRE_BRIDGE_OVERRIDES`), a DaSCH member may override the
+allowlist from the bridge's page for the running process alone: add or remove a project, or move one to another
+fully configured server. The overrides are held in memory and lost at restart, and the page shows how the
+effective allowlist differs from the environment's and the value that would make it lasting. The
 DSP-API service identity's contract (DEV-7936) is provisional until dsp-api merges it.
 
 ## Considered Options
@@ -131,6 +135,9 @@ DSP-API service identity's contract (DEV-7936) is provisional until dsp-api merg
 - **The page reading its history from Grafana (the outcome lines and the metrics)** — rejected: the page would
   depend on the telemetry pipeline being up and reachable from `deposit-server`, and an outcome line names no
   account.
+- **A persistent override store** (overrides kept in the history's database or a file of their own, surviving a
+  restart) — rejected: the allowlist would have two sources of truth, the environment and the store, and a
+  deployment's settings would no longer say what it refreshes; a lasting change goes into the environment.
 - **An operator's refresh by a request file the running bridge picks up** — rejected: a subcommand gives the
   operator the outcome as its exit status, and takes the same lock without a second protocol.
 - **A public guard that drops what is not public instead of refusing the project** — *deferred*: it would

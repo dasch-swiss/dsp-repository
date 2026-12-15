@@ -15,8 +15,8 @@ Seven crates, each in its own directory.
 | `vre-bridge-store` | `store/` | `store` | the subtrees: generations, Ready tokens, the replacement record (`record.rs`), recovery, cleanup, the lock; the history's SQLite file (`history`); a path's free space (`free_space`, `Space`: `statvfs` through `rustix`) |
 | `vre-bridge-client` | `client/` | `client` | DSP-API with the service identity (`ServiceIdentity`, `Server`): project lookup, change check, export, the dump's download and private unpacking (`private_work_dir`, `unpack`), anonymous file downloads |
 | `vre-bridge-ports` | `ports/` | `ports` | what the bridge asks of identity: who is asking (`Principal`, `Group`, `Groups`, `Authenticator`), the names behind account ids (`Directory`), and the rights mapped from groups (`may_see_bridge`, `may_refresh`, `may_override`), the header's editor link (`has_editor_access`); `FakeAuthenticator` and `FakeDirectory` behind the `test-support` feature |
-| `vre-bridge-web` | `web/` | `web` | the bridge's pages as `fn(...) -> Markup` over `deposit-shell`'s `bridge_page` (`status::page`, `history::page`, `forbidden`, `not_found`), the history's vocabulary (`history::What::phrase`), its navigation (`NAV`); no handler and no axum |
-| `vre-bridge-server` | `server/` | `server` | the `VreBridge` facade (`from_raw`, `start`, `operator_refresh`, `router`, `route_paths`, `inactive`), the bridge's routes and their `Staff` extractor (`web.rs`), the schedule and the nightly run, one refresh (`Refresher`) over the `Vre`, `Report` and `Clock` traits, a DaTEI project's mapped files |
+| `vre-bridge-web` | `web/` | `web` | the bridge's pages as `fn(...) -> Markup` over `deposit-shell`'s `bridge_page` (`status::page`, `history::page`, `overrides::page`, `overrides::confirm`, `forbidden`, `not_found`), the drift banner (`overrides::banner`), the history's vocabulary (`history::What::phrase`), its navigation (`NAV`, `NAV_WITH_OVERRIDES`); no handler and no axum |
+| `vre-bridge-server` | `server/` | `server` | the `VreBridge` facade (`from_raw`, `start`, `operator_refresh`, `router`, `route_paths`, `every_route_path`, `inactive`), the bridge's routes and their `Staff` extractor (`web.rs`), the schedule and the nightly run, one refresh (`Refresher`) over the `Vre`, `Report` and `Clock` traits, a DaTEI project's mapped files |
 
 `vre-bridge-ports` depends on `std` alone: its role bans every `@crates//:` dependency (`check-capability-deps.sh`),
 and it may depend on no other ports crate, so it declares its own twins of `editor-ports`' `Groups`, `PortFuture` and
@@ -26,8 +26,10 @@ three functions, each keyed on `Group::Staff` (RDU holds `staff` through identit
 function, never `groups.has` itself. `has_editor_access` decides only the header's link to the editor, not a right.
 
 **The page** (`web.rs`, `vre-bridge-web`): `VreBridge::router(BridgeWeb)` serves `GET /vre-bridge`,
-`GET /vre-bridge/history` and `POST /vre-bridge/projects/{shortcode}/refresh` for an active and an inactive bridge alike, its routes declared once in `routes()`,
-which `VreBridge::route_paths` hands to `deposit-server`'s page-URL normalizer. A `project` that fails
+`GET /vre-bridge/history` and `POST /vre-bridge/projects/{shortcode}/refresh` for an active and an inactive bridge alike, and,
+with `EDITOR_VRE_BRIDGE_OVERRIDES` on, the override routes (below); its routes are declared once in `routes()`.
+`VreBridge::route_paths` lists one bridge's routes, `VreBridge::every_route_path` every route a bridge may serve, for
+`deposit-server`'s page-URL normalizer, which is built before any bridge. A `project` that fails
 `is_shortcode`, or a `page` that is not a number from 1, answers the bridge's own 404 (`not_found`). Every
 handler takes the `Staff` extractor: no session redirects to `/login?next=<path>` (`/vre-bridge` for a
 non-`GET`), an account outside `staff` gets the 403 in the bridge's header, logged with `auth.subject` and
@@ -169,11 +171,24 @@ occurs. A missed run is never caught up. Each nightly run is its own task, await
 date it was scheduled for.
 
 **The effective allowlist** is the environment's (`settings.allowlist`) with the overrides applied: `Active::allowlist`
-returns a snapshot, and `Active::apply` changes the overrides under their mutex, one delta at a time, checking only
-the entry the delta touches. Only `from_raw`'s checks and these two read `settings.allowlist`; everything else reads
-the effective list. A nightly run takes it once, when it holds the lock, and every step below works on that snapshot,
+returns a snapshot (`Active::effective` with the overrides beside it), `Active::check` says what a delta would do,
+and `Active::apply` changes the overrides under their mutex, one delta at a time, checking only the entry the delta
+touches; a change is logged with the member's `auth.subject` and written as an `override` row with their account
+id, under the lock. Only `from_raw`'s checks, these, `Active::differences` (the drift banner's) and
+`Active::environment_server` (what the confirmation says a restart returns to) read `settings.allowlist`; everything
+else reads the effective list. A nightly run takes it once, when it holds the lock, and every step below works on that snapshot,
 so an override applied meanwhile acts at the next run; `report_online` drops from the ledger every project that
 snapshot does not list, so the gauges stop reporting a project taken off. Overrides are lost at restart.
+
+**The overrides' pages** exist only with `EDITOR_VRE_BRIDGE_OVERRIDES` on (`RawSettings::overrides_setting`, read
+apart from `Settings::parse`; `VreBridge::overrides`): `GET /vre-bridge/overrides` lists the effective allowlist
+with one add-or-move form, `GET /vre-bridge/overrides/confirm` checks a change and asks to confirm it (an add of a
+listed project is a move), and `POST /vre-bridge/overrides` applies it. Each asks `may_override`; an inactive
+bridge answers 303 to its page. A refusal re-renders the Overrides page, 409, titled "Error: Overrides", with `Refusal`'s text
+alone, never a form field. The server choice is `configured_servers`', ids only. While the effective allowlist differs from the
+environment's, the Status, History and Overrides pages show the drift banner (`Overrides::differences` and the
+target `EDITOR_VRE_BRIDGE_ALLOWLIST` value), the confirmation never. The operator's refresh, another process,
+reads the environment's allowlist and no override.
 
 **A nightly run** (`nightly.rs`), in this order:
 

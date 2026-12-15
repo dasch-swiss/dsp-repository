@@ -62,7 +62,8 @@ date: the project gauges (`vre_bridge.project.*`) carry the last check, last wri
 outcome lines in the log carry everything about one refresh.
 
 Below the projects, **Recent activity** lists the history's latest five entries, newest first, with a link to
-**History** (`/vre-bridge/history`, also in the header). Both tables have four columns: when (UTC, to the minute),
+**History** (`/vre-bridge/history`, also in the header; with overrides on, the header has **Overrides** too, and
+both pages show the [drift banner](#overrides) while an override is in force). Both tables have four columns: when (UTC, to the minute),
 the project, what happened ("Refreshed", "Unchanged", "Refresh failed: unreachable", "Refresh refused: public
 guard", "Refresh running", "Refresh interrupted by a restart", "Removed from the Access Area", "Removal failed:
 store", "Nightly run, 9 min"), and by whom: "Nightly run", "Operator", or the member's name for a refresh started
@@ -78,10 +79,10 @@ still shows. Without a history, both pages show one line instead: "History unava
 
 With `EDITOR_DB_DIR` set, the bridge keeps a history in `<EDITOR_DB_DIR>/vre-bridge.sqlite`, its own SQLite file
 beside the editor's databases: one row per refresh (with its trigger: `nightly`, `page` or `operator`), per
-withdrawal, per failed removal and per nightly run, with its time, project, server, outcome and reason. Rows never
-carry an address. The rows older than 30 days are deleted at start, an inactive bridge's included, and at the
-start of each nightly run, and the pages never show one, deleted or not; the history keeps no more, since a row a
-member starts names their account id. At start the bridge also closes the rows
+withdrawal, per failed removal, per nightly run and per [override](#overrides), with its time, project, server,
+outcome and reason. Rows never carry an address. The rows older than 30 days are deleted at start, an inactive
+bridge's included, and at the start of each nightly run, and the pages never show one, deleted or not; the history
+keeps no more, since a row a member starts names their account id. At start the bridge also closes the rows
 a stopped process left open, and takes from the history each project's last check, when it is later than the
 token's, and the outcome of its latest ended refresh, which the page shows beneath the project's state. An
 interrupted refresh shows no line. The bridge runs in a single `deposit-server` instance: a second one started
@@ -155,6 +156,7 @@ configured in part is ignored, unless the allowlist uses it: then the missing va
 | `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES` | `268435456` (256 MiB) | Largest dump zip downloaded. |
 | `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES` | `536870912` (512 MiB) | Most the extracted entries of a dump may unpack to. |
 | `EDITOR_VRE_BRIDGE_MAX_FILE_BYTES` | `536870912` (512 MiB) | Largest single file downloaded. |
+| `EDITOR_VRE_BRIDGE_OVERRIDES` | unset (off) | `on`, in any case, enables the [Overrides page](#overrides). Unset or empty is off; any other value is off too and logs a warning naming the variable at start. On for stage only. |
 
 The time limits and the caps must be greater than 0.
 
@@ -226,6 +228,39 @@ of `iri` and `input`, fails it with reason `inputs`.
 **One writer per location.** The lock is a local file lock and does not reach across hosts: two deployments, stage
 and prod, must never share a location, a lock file or a work directory.
 
+## Overrides
+
+With `EDITOR_VRE_BRIDGE_OVERRIDES=on` (stage only), the header has **Overrides** (`/vre-bridge/overrides`): the
+allowlist the process runs, the *effective allowlist*, with a **Remove** button per project and one form, Project
+and Server, to add a project or move a listed one to another server. Any fully configured server is offered, used
+or not. Each change passes through a confirmation that says what the next nightly run does and what follows a
+restart ("The next nightly run fetches 0854 from rdu-31 and puts it online. A restart drops this override (on stage
+at every merge to main, about twice a day), and the nightly run after it takes 0854 offline and later deletes its
+data.") and is applied on **Confirm**. The page's
+projects, its **Refresh** buttons and their "not on the allowlist" refusal follow a change at once; the nightly run
+acts on it at its next start, while a nightly run already running keeps the list it began with, and a refresh
+already running finishes. A change the rules refuse (a malformed shortcode, a server not fully configured, a DaTEI project whose
+server has no IIIF base, removing the last project) returns to the page with the reason, 409, titled "Error: Overrides". Without the setting
+no override route exists (404), and an inactive bridge's override routes return to its page.
+
+Overrides live in the process: a restart reverts them, and stage restarts at every merge to `main`, which deploys
+it. While the effective allowlist differs from the environment's, the Status, History and Overrides pages show a
+warning banner: what differs ("added 0854 from rdu-31; removed 0868; 083C: rdu-31 › stage"), the target value of
+`EDITOR_VRE_BRIDGE_ALLOWLIST` with a **Copy** button, and where to set it. To make a change lasting, set that value
+in ops-deploy: the host variable `VRE_BRIDGE_ALLOWLIST` in `host_vars/deposit-stage-01.yml` or
+`host_vars/deposit-prod-01.yml`, which the `deposit` stack's `deposit.yml` passes as `EDITOR_VRE_BRIDGE_ALLOWLIST`.
+
+Each change logs `an override changed the effective allowlist` with `vre_bridge.override.action` (`add`, `remove`,
+`server`), `project`, `server` and `auth.subject` (the account id, never an address), and, with a history, writes
+an `override` row naming the member ("Override: added from rdu-31", "Override: removed from the allowlist",
+"Override: stage › rdu-31").
+
+The [operator's refresh](#the-operators-refresh) runs in another process and reads the environment's allowlist
+alone: it does not see an override, so a project added on the page exits `64` there, and a project moved on the
+page is refreshed from the server the environment's allowlist names, not the one the page chose. Its generation
+then stands until the next nightly run, which fetches the project again from the page's server. For a moved
+project, use the page's **Refresh** button instead.
+
 ## The page refresh
 
 The **Refresh** button on the page starts the same forced refresh as the operator's, in `deposit-server`'s own
@@ -264,7 +299,7 @@ not lose its output (`tmux`, or `docker exec … > file`).
 | `2` | Refused: the project's data does not pass the public guard or the format's closed world, or its file mapping does not resolve. Its tokens are unchanged. |
 | `1` | Failed, with the reason in the outcome line; a busy dump slot fails at once. Its tokens are unchanged. |
 | `75` | The lock is held by the nightly run or another refresh. Try again once it has ended. |
-| `64` | The bridge is inactive, the project is not on the allowlist, or the configuration does not load. |
+| `64` | The bridge is inactive, the project is not on the environment's allowlist (an [override](#overrides) is not seen), or the configuration does not load. |
 
 The nightly run holds the lock from its start to its end, through its retry waits, so `75` can last as long as
 the run: with the defaults, up to three waits of 20 minutes plus the refreshes themselves, so about an hour or
@@ -350,7 +385,7 @@ counter, or on `message="refresh ended"`, not on the level. Suggested alerts:
 - a project `refused` or `failed` two nights running (`trigger=nightly`; a refresh from the page is retried by
   hand, and the operator's refresh exports no metrics);
 - any `failed` outcome with `server=(none)`: a project no longer allowlisted could not be removed;
-- any `removed` outcome: a project left the allowlist, perhaps by a typo;
+- any `removed` outcome: a project left the allowlist, perhaps by a typo or by an [override](#overrides);
 - `vre_bridge.active` at `0` in a deployment that configures the bridge;
 - a project's last check older than 48 hours:
   `time() - max by (project) (max_over_time(vre_bridge_project_last_check_seconds[7d])) > 48 * 3600`;

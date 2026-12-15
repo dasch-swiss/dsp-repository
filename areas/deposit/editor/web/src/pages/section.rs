@@ -36,6 +36,7 @@ use shared_datastar as datastar;
 
 use crate::entity::origin::{entity_url, Origin};
 use crate::entity::{entity_labels, Precedence};
+use crate::form::read::{member_label, read_only_value, Reading};
 use crate::form::widgets::{field_row, finding_message, implicit_save, Mode, Rows, FOCUS_AUTOFOCUS};
 use crate::form::INTENT;
 
@@ -1040,11 +1041,11 @@ fn persistent_box(view: &SectionView<'_>) -> Markup {
     if let Some(round) =
         round.filter(|r| matches!(r.outcome, ReviewOutcome::ChangesRequested | ReviewOutcome::Rejected))
     {
-        return review_round(round.outcome, Some(round), view.audience);
+        return review_round(round.outcome, Some(round), view.audience, view.agents);
     }
     if view.awaiting_release {
         let approved = round.filter(|r| r.outcome == ReviewOutcome::Approved);
-        return review_round(ReviewOutcome::Approved, approved, view.audience);
+        return review_round(ReviewOutcome::Approved, approved, view.audience, view.agents);
     }
     html! {}
 }
@@ -1082,21 +1083,26 @@ fn rdu_locked_body(locked: Locked) -> Markup {
 
 /// `round` adds the date, RDU's note and any values RDU put in place of the
 /// depositor's own; it is `None` for an approval waiting on a release whose latest
-/// round is a later one.
-fn review_round(outcome: ReviewOutcome, round: Option<&RoundSummary<'_>>, audience: Audience) -> Markup {
+/// round is a later one. `agents` names the agents a substituted value refers to.
+fn review_round(
+    outcome: ReviewOutcome,
+    round: Option<&RoundSummary<'_>>,
+    audience: Audience,
+    agents: Option<&AgentScope<'_>>,
+) -> Markup {
     let (heading, meaning, next) = round_wording(outcome, audience);
     html! {
         ({
             let body = html! {
                 p { (meaning) } @ if let Some(next) = next { p { (next) } } @ if let
-                Some(round) = round { (round_details(round)) }
+                Some(round) = round { (round_details(round, agents)) }
             };
             alert(body).variant(round_variant(outcome)).title(heading)
         })
     }
 }
 
-fn round_details(round: &RoundSummary<'_>) -> Markup {
+fn round_details(round: &RoundSummary<'_>, agents: Option<&AgentScope<'_>>) -> Markup {
     html! {
         p class="text-sm mt-2" { (round.at) }
         @if let Some(note) = round.note {
@@ -1112,20 +1118,26 @@ fn round_details(round: &RoundSummary<'_>) -> Markup {
                 }
                 ul class="flex flex-col gap-2 mt-1" {
                     @for (field, value) in round.substitutions {
-                        li {
-                            strong {
-                                ({
-                                    editor_core::form::registry::field(field)
-                                        .map_or(field.as_str(), |f| f.label)
-                                })
-                            }
-                            ": "
-                            (crate::form::widgets::value_markup(Some(value)))
-                        }
+                        li { (substitution(field, value, agents)) }
                     }
                 }
             }
         }
+    }
+}
+
+/// One value RDU put in place of the depositor's, under the field's label.
+fn substitution(field: &str, value: &Value, agents: Option<&AgentScope<'_>>) -> Markup {
+    let label_id = format!("round-{field}-label");
+    let shape = editor_core::form::registry::field(field).and_then(|field| field.shape);
+    let reading = Reading {
+        agents,
+        precedence: Precedence::Proposed,
+        labelled_by: Some(&label_id),
+    };
+    html! {
+        strong id=(label_id) { (member_label(field)) }
+        (read_only_value(shape, field, Some(value), reading))
     }
 }
 
@@ -2168,6 +2180,28 @@ mod tests {
         let progress = section_progress(section("overview").expect("overview"), Audience::Everyone, &draft);
         assert!(filled.contains(&progress.summary()), "{filled}");
         assert!(empty.contains(&format!("0 of {} required", progress.required)), "{empty}");
+    }
+
+    #[test]
+    fn the_values_rdu_changed_name_a_substituted_contact_point_not_its_id() {
+        let draft = published_draft();
+        let substitutions = [("contactPoint".to_string(), json!(["organization-008"]))];
+        let mut view = view(&draft, "overview", Audience::Everyone);
+        view.agents = Some(agent_corpus());
+        view.round = Some(RoundSummary {
+            outcome: ReviewOutcome::ChangesRequested,
+            note: Some("Please check the contact."),
+            at: "1 January 2026",
+            substitutions: &substitutions,
+        });
+        let name = &agent_corpus().get("organization-008").expect("a corpus organisation").label;
+
+        let out = rail(&view).into_string();
+
+        assert!(out.contains("Values RDU changed before deciding"), "{out}");
+        assert!(out.contains("Contact point"), "{out}");
+        assert!(out.contains(name.as_str()), "{out}");
+        assert!(!out.contains("organization-008"), "{out}");
     }
 
     #[test]

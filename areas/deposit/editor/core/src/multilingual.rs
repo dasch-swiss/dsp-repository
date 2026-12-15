@@ -126,8 +126,7 @@ pub fn as_multilingual(value: &Value) -> DraftMultilingual {
 }
 
 /// Whether a stored object is a language map rather than a structured value:
-/// every member is a short lowercase tag holding a string. A structured value is
-/// summarised by its member count instead.
+/// every member is a short lowercase tag holding a string.
 pub fn is_language_map(value: &Value) -> bool {
     value.as_object().is_some_and(|members| {
         !members.is_empty() && members.iter().all(|(key, text)| text.is_string() && is_language_tag(key))

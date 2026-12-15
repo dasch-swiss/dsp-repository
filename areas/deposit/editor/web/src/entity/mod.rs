@@ -11,7 +11,7 @@
 pub mod origin;
 
 use deposit_shell::impact_card;
-use editor_core::agents::AgentScope;
+use editor_core::agents::{Agent, AgentScope};
 use editor_core::countries::{takes_canton, CANTONS, COUNTRIES, SWITZERLAND};
 use editor_core::draft::ProjectDraft;
 use editor_core::form::format::{self, Finding};
@@ -308,7 +308,10 @@ pub fn fields_for(kind: ProposalKind) -> &'static [Field] {
 }
 
 /// The address group's legend, which has no [`Field`] of its own.
-const ADDRESS_LABEL: &str = "Address";
+pub(crate) const ADDRESS_LABEL: &str = "Address";
+
+/// An organisation's `address` member, whose members [`ADDRESS_MEMBERS`] lists.
+pub(crate) const ADDRESS: &str = "address";
 
 /// What a proposal finding on `member` (an [`editor_core::proposals::EntityFinding::field`]) is
 /// named by: the form's label for it, or `None` for a member this kind's form does not show.
@@ -466,12 +469,18 @@ pub(crate) enum Precedence {
     Proposed,
 }
 
-fn resolved_name(agents: Option<&AgentScope<'_>>, entity_id: &str, precedence: Precedence) -> Option<String> {
-    let agents = agents?;
-    let agent = match precedence {
+/// The agent an id refers to, read from the side `precedence` names; `None` for an id nothing
+/// holds. For what the agent is, never for what it is called: naming goes through
+/// [`entity_label`] or [`entity_labels`].
+pub(crate) fn find_agent<'s>(agents: &'s AgentScope<'_>, entity_id: &str, precedence: Precedence) -> Option<&'s Agent> {
+    match precedence {
         Precedence::Published => agents.get(entity_id),
         Precedence::Proposed => agents.get_proposed_first(entity_id),
-    }?;
+    }
+}
+
+fn resolved_name(agents: Option<&AgentScope<'_>>, entity_id: &str, precedence: Precedence) -> Option<String> {
+    let agent = find_agent(agents?, entity_id, precedence)?;
     usable_name(&agent.label, entity_id)
 }
 
@@ -666,7 +675,7 @@ fn form(view: &EntityView<'_>) -> Markup {
 fn entity_field_row(field: &Field, draft: &ProjectDraft, mode: Mode, rows: Rows<'_>) -> Markup {
     if mode != Mode::Editable {
         // stated renders whatever Value is stored, whichever shape the field has.
-        return stated(field, draft, None, false);
+        return stated(field, draft, None, rows);
     }
     match field.shape {
         Some(Shape::Text(_)) => scalar_text(field, draft, rows),
@@ -743,11 +752,7 @@ fn address_group(view: &EntityView<'_>, read_only: bool) -> Markup {
                     @if read_only {
                         div class="field" {
                             p class="field-label" { (m.label) }
-                            ({
-                                crate::form::widgets::value_markup(
-                                    Some(&Value::String(value.clone())),
-                                )
-                            })
+                            (crate::form::read::text_value(&value))
                         }
                     } @else if m.swiss_only {
                         div data-show="$_swiss" { (control()) }

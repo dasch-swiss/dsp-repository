@@ -1546,10 +1546,7 @@ async fn propose(
                 span.record("form.outcome", "proposal_opened");
                 return navigate(&entity_url(shortcode, entity_id, origin));
             }
-            let kind = match agent.kind {
-                editor_core::agents::AgentKind::Person => ProposalKind::Person,
-                editor_core::agents::AgentKind::Organization => ProposalKind::Organization,
-            };
+            let kind = ProposalKind::from(agent.kind);
             // `published_body` and not "whatever this scope resolves": a proposal must be seeded
             // from the published entity, never from another proposal's payload. The agent resolved
             // above, and only the published store answers `seed_payload`, so a `None` here means
@@ -2629,7 +2626,7 @@ mod tests {
         assert!(body.contains("The title RDU wrote"), "{body}");
         // Named by its label, not its member name: the depositor knows the
         // field by what the form calls it.
-        assert!(body.contains("<strong>Name</strong>"), "{body}");
+        assert!(body.contains(r#"<strong id="round-name-label">Name</strong>"#), "{body}");
     }
 
     #[tokio::test]

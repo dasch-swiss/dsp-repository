@@ -1,0 +1,146 @@
+{
+"v": 3,
+"createdOnFiles": {
+"v": 1,
+"at": "2026-12-15T11:00:00Z"
+},
+"title": "VRE bridge admin page",
+"launch": {
+"view": "canvas"
+},
+"pages": [],
+"boards": {
+"Main.dc.html": {
+"x": 0,
+"y": 0,
+"w": 1280,
+"h": 1180,
+"title": "Status page, Staff-only member (RDU sees the same)",
+"expand": "fill",
+"is_interactive": true
+},
+"Inactive.dc.html": {
+"x": 1360,
+"y": 0,
+"w": 1280,
+"h": 560,
+"title": "Inactive bridge (200, reason names the variable)",
+"expand": "fill"
+},
+"Forbidden.dc.html": {
+"x": 2720,
+"y": 0,
+"w": 1280,
+"h": 560,
+"title": "403 for a depositor-only account",
+"expand": "fill"
+},
+"EditorHeader.dc.html": {
+"x": 2720,
+"y": 680,
+"w": 1280,
+"h": 120,
+"title": "Editor header: quiet VRE Bridge link for Staff accounts"
+},
+"History.dc.html": {
+"x": 0,
+"y": 1600,
+"w": 1280,
+"h": 1100,
+"title": "History page (filter works)",
+"expand": "fill",
+"is_interactive": true
+},
+"Refreshing.dc.html": {
+"x": 0,
+"y": 3120,
+"w": 1280,
+"h": 1220,
+"title": "A page refresh running, storage nearly full",
+"expand": "fill"
+},
+"Refused.dc.html": {
+"x": 1360,
+"y": 3120,
+"w": 1280,
+"h": 560,
+"title": "Refresh refused: lock held (409)",
+"expand": "fill"
+},
+"Overrides.dc.html": {
+"x": 0,
+"y": 4760,
+"w": 1280,
+"h": 1080,
+"title": "Overrides page with the drift banner (stage)",
+"expand": "fill",
+"is_interactive": true
+},
+"ConfirmOverride.dc.html": {
+"x": 1360,
+"y": 4760,
+"w": 1280,
+"h": 560,
+"title": "Confirm override",
+"expand": "fill",
+"is_interactive": true
+}
+},
+"order": [
+"Main.dc.html",
+"Inactive.dc.html",
+"Forbidden.dc.html",
+"EditorHeader.dc.html",
+"History.dc.html",
+"Refreshing.dc.html",
+"Refused.dc.html",
+"Overrides.dc.html",
+"ConfirmOverride.dc.html"
+],
+"notes": {
+"t1": {
+"x": 0,
+"y": -260,
+"text": "Layer 1: status page and access",
+"kind": "title1",
+"maxW": 4000
+},
+"t2": {
+"x": 0,
+"y": 1340,
+"text": "Layer 2: history",
+"kind": "title1",
+"maxW": 1280
+},
+"t3": {
+"x": 0,
+"y": 2860,
+"text": "Layer 3: refresh from the page",
+"kind": "title1",
+"maxW": 2640
+},
+"t4": {
+"x": 0,
+"y": 4500,
+"text": "Layer 4: overrides (EDITOR_VRE_BRIDGE_OVERRIDES=on)",
+"kind": "title1",
+"maxW": 2640
+},
+"s1": {
+"x": 1360,
+"y": 1600,
+"w": 360,
+"text": "Names, sizes and times are invented.",
+"fill": "orange"
+}
+},
+"designSystems": [
+{
+"title": "DPE Design System",
+"namespace": "dpe",
+"artifact": "https://claude.ai/artifact/BAhSAg7kuC2RUYaYLMCV1W",
+"version": "1793871177-86bb",
+"copiedAt": "2026-12-15T11:00:00Z"
+}
+]
+}

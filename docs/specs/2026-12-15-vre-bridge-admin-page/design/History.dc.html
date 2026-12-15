@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>History — DaSCH VRE Bridge</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/dpe/colors_and_type.css">
+<link rel="stylesheet" href="mosaic-tiles.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:var(--color-primary-600)}a:hover{color:var(--color-primary-500)}
+</style>
+</helmet>
+<div class="shell">
+<header class="hdr">
+<div class="wrap hdr-in">
+<a class="hdr-brand" href="Main.dc.html"><img src="ds/dpe/assets/logo.svg" alt="DaSCH logo"><span class="hdr-title">DaSCH VRE Bridge</span></a>
+<nav class="hdr-nav" aria-label="VRE bridge">
+<ul>
+<li><a href="Main.dc.html">Status</a></li>
+<li><a href="History.dc.html" aria-current="page">History</a></li>
+</ul>
+</nav>
+<div class="hdr-user">
+<a class="hdr-quiet" href="#main">Metadata Editor</a>
+<span>Mira Huber</span>
+<form method="post" action="/logout"><button class="btn btn-outline btn-compact" type="submit">Sign out</button></form>
+</div>
+</div>
+</header>
+<main id="main" class="main">
+<div class="wrap">
+<div class="stack" style="gap: 32px;">
+<div class="row" style="justify-content: space-between; gap: 16px;">
+<h1 class="page-h1">{{ heading }}</h1>
+<form method="get" action="/vre-bridge/history" class="row" style="gap: 8px;">
+<label class="sr-only" for="project">Project</label>
+<select class="field-input" id="project" name="project" onChange="{{ pick }}" style="padding: 6px 10px; font-size: 14px;">
+<option value="">All projects</option>
+<option value="0803">0803</option>
+<option value="081C">081C</option>
+<option value="083C">083C</option>
+<option value="0854">0854</option>
+<option value="0868">0868</option>
+</select>
+<button class="btn btn-secondary btn-compact" type="submit" onClick="{{ apply }}">Filter</button>
+</form>
+</div>
+<div class="data-table-scroll" role="region" aria-label="History" tabindex="0">
+<table class="plain">
+<caption class="sr-only">History</caption>
+<thead>
+<tr>
+<th scope="col" style="width: 20%;">When (UTC)</th>
+<th scope="col" style="width: 12%;">Project</th>
+<th scope="col" style="width: 44%;">What happened</th>
+<th scope="col" style="width: 24%;">By</th>
+</tr>
+</thead>
+<tbody>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="12">
+<tr>
+<td><span class="muted">{{ r.w }}</span></td>
+<td><span class="mono">{{ r.p }}</span></td>
+<td><span class="{{ r.c }}">{{ r.what }}</span></td>
+<td>{{ r.by }}</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<nav aria-label="History pages" class="row" style="justify-content: flex-end; gap: 24px;">
+<sc-if value="{{ more }}" hint-placeholder-val="{{ true }}"><a class="link" href="History.dc.html">Older entries</a></sc-if>
+</nav>
+</div>
+</div>
+</main>
+<footer class="ftr">
+<div class="wrap ftr-in">
+<a href="https://dasch.swiss/legal-notice" target="_blank" rel="noopener noreferrer">Legal Notice</a>
+<a href="https://dasch.swiss/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+<a href="https://dasch.swiss/impressum" target="_blank" rel="noopener noreferrer">Impressum</a>
+<span>Version 2026.12.2</span>
+</div>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() {
+    const all = [
+      { w: '2026-12-15 10:42', p: '0803', what: 'Refresh running', c: '', by: 'Lea Meier' },
+      { w: '2026-12-15 09:58', p: '081C', what: 'Unchanged', c: '', by: 'Jonas Frei' },
+      { w: '2026-12-15 06:09', p: '083C', what: 'Refresh failed: unreachable', c: 'text-danger', by: 'Nightly run' },
+      { w: '2026-12-15 06:07', p: '0868', what: 'Refresh failed: busy', c: 'text-danger', by: 'Nightly run' },
+      { w: '2026-12-15 06:06', p: '081C', what: 'Unchanged', c: '', by: 'Nightly run' },
+      { w: '2026-12-15 06:05', p: '0803', what: 'Refreshed', c: '', by: 'Nightly run' },
+      { w: '2026-12-15 06:01', p: '0854', what: 'Removed from the Access Area', c: '', by: 'Nightly run' },
+      { w: '2026-12-15 06:00', p: '', what: 'Nightly run, 9 min', c: '', by: 'Nightly run' },
+      { w: '2026-12-14 16:22', p: '0803', what: 'Refreshed', c: '', by: 'Operator' },
+      { w: '2026-12-14 14:05', p: '0854', what: 'Override: removed from the allowlist', c: '', by: 'A removed account' },
+      { w: '2026-12-14 11:31', p: '0854', what: 'Refresh interrupted by a restart', c: 'text-danger', by: 'Lea Meier' },
+      { w: '2026-12-14 06:03', p: '0868', what: 'Refresh refused: public guard', c: 'text-danger', by: 'Nightly run' },
+      { w: '2026-12-14 06:00', p: '', what: 'Nightly run, 4 min', c: '', by: 'Nightly run' }
+    ];
+    const chosen = (this.state && this.state.chosen) || '';
+    const filter = (this.state && this.state.filter) || '';
+    const rows = filter ? all.filter((r) => r.p === filter) : all;
+    return {
+      rows: rows,
+      heading: filter ? 'History: ' + filter : 'History',
+      more: !filter,
+      pick: (e) => this.setState({ chosen: e && e.target ? e.target.value : '' }),
+      apply: (e) => { if (e && e.preventDefault) e.preventDefault(); this.setState({ filter: chosen }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

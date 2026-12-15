@@ -5,6 +5,7 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 rust_library(
     name = "vre_bridge_store",
     srcs = glob(["src/**/*.rs"]),
+    compile_data = glob(["src/history/migrations/*.sql"]),
     crate_name = "vre_bridge_store",
     visibility = ["//areas/deposit/vre-bridge/server:__pkg__"],
     deps = [
@@ -12,6 +13,7 @@ rust_library(
         "//shared/stand-in:shared_stand_in",
         "@crates//:chrono",
         "@crates//:rand",
+        "@crates//:rusqlite",
         "@crates//:rustix",
         "@crates//:thiserror",
         "@crates//:tracing",
@@ -21,7 +23,10 @@ rust_library(
 rust_test(
     name = "vre_bridge_store_test",
     crate = ":vre_bridge_store",
-    deps = ["@crates//:tempfile"],
+    deps = [
+        "@crates//:sha2",
+        "@crates//:tempfile",
+    ],
 )
 
 # One test in a binary of its own: it re-runs that binary under `umask 077`.

@@ -7,10 +7,11 @@
 //! over `.ready`, `media` before `sync`; that rename within one directory is the only step
 //! assumed atomic, since the subtrees may be NFS. No symlink is ever created. Nothing is written
 //! outside `<root>/<shortcode>/` but the lock file and its record (with the record's temporary
-//! file), and nothing deleted outside it but the leftover dump directories `sweep_work_dir`
-//! removes from the work directory.
+//! file) and the [`history`] file, and nothing deleted outside it but the leftover dump
+//! directories `sweep_work_dir` removes from the work directory.
 //!
-//! Every call is a synchronous file-system call: an async caller runs it in `spawn_blocking`.
+//! Every call is synchronous, on the file system or the history's SQLite connection: an async
+//! caller runs it in `spawn_blocking`.
 
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
@@ -21,6 +22,7 @@ use chrono::{DateTime, Utc};
 use shared_names::is_shortcode;
 use shared_stand_in::{read_token, Generation, ReadyToken, TokenError, TOKEN_FILE};
 
+pub mod history;
 mod lock;
 mod online;
 mod recovery;

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use shared_metadata::{Organization, Person};
 
-use crate::proposals::{entity_id_number, EntityProposal, ProposalKind};
+use crate::proposals::{EntityProposal, ProposalKind, entity_id_number};
 use crate::published::LoadError;
 
 /// One agent as a form needs it: the id it is stored as, and a name to show.
@@ -513,6 +513,10 @@ mod tests {
     }
 
     /// Persons plus organizations in the committed store.
+    /// A person id far beyond the committed store, so a proposal under it is never
+    /// shadowed by a published person, however far the corpus grows.
+    const UNPUBLISHED_PERSON: &str = "person-999999";
+
     fn committed_total() -> usize {
         let dir = data_dir();
         json_files_in(&dir.join("persons")) + json_files_in(&dir.join("organizations"))
@@ -721,12 +725,12 @@ mod tests {
         let proposal = entity_proposal(
             ProposalKind::Person,
             ProposalOperation::New,
-            "person-417",
+            UNPUBLISHED_PERSON,
             payload,
             ProposalStatus::Withdrawn,
         );
         let agent = proposal_agent(&proposal).expect("the payload parses");
-        assert_eq!(agent.id, "person-417");
+        assert_eq!(agent.id, UNPUBLISHED_PERSON);
         assert_eq!(agent.label, "Ada Lovelace");
         assert_eq!(agent.kind, AgentKind::Person);
         assert_eq!(agent.detail, None);
@@ -737,7 +741,7 @@ mod tests {
         let proposal = entity_proposal(
             ProposalKind::Person,
             ProposalOperation::New,
-            "person-417",
+            UNPUBLISHED_PERSON,
             r#"{"givenNames":"not a list"}"#,
             ProposalStatus::Withdrawn,
         );
@@ -762,12 +766,15 @@ mod tests {
         let proposal = entity_proposal(
             ProposalKind::Person,
             ProposalOperation::New,
-            "person-417",
+            UNPUBLISHED_PERSON,
             payload,
             ProposalStatus::Submitted,
         );
         let scope = AgentScope::with_proposals(&agents, &[proposal]);
-        assert_eq!(scope.get("person-417").map(|agent| agent.label.as_str()), Some("Ada Lovelace"));
+        assert_eq!(
+            scope.get(UNPUBLISHED_PERSON).map(|agent| agent.label.as_str()),
+            Some("Ada Lovelace")
+        );
         assert_eq!(scope.len(), committed_total() + 1, "the proposed person is the only addition");
     }
 
@@ -776,9 +783,15 @@ mod tests {
         let (agents, _) = committed();
         let payload = r#"{"givenNames":["Ada"],"familyNames":["Lovelace"],"jobTitles":[]}"#;
         for status in [ProposalStatus::Rejected, ProposalStatus::Withdrawn] {
-            let proposal = entity_proposal(ProposalKind::Person, ProposalOperation::New, "person-417", payload, status);
+            let proposal = entity_proposal(
+                ProposalKind::Person,
+                ProposalOperation::New,
+                UNPUBLISHED_PERSON,
+                payload,
+                status,
+            );
             let scope = AgentScope::with_proposals(&agents, &[proposal]);
-            assert!(!scope.has("person-417"), "{status}");
+            assert!(!scope.has(UNPUBLISHED_PERSON), "{status}");
         }
     }
 
@@ -791,9 +804,15 @@ mod tests {
             ProposalStatus::Submitted,
             ProposalStatus::Accepted,
         ] {
-            let proposal = entity_proposal(ProposalKind::Person, ProposalOperation::New, "person-417", payload, status);
+            let proposal = entity_proposal(
+                ProposalKind::Person,
+                ProposalOperation::New,
+                UNPUBLISHED_PERSON,
+                payload,
+                status,
+            );
             let scope = AgentScope::with_proposals(&agents, &[proposal]);
-            assert!(scope.has("person-417"), "{status}");
+            assert!(scope.has(UNPUBLISHED_PERSON), "{status}");
         }
     }
 
@@ -846,12 +865,12 @@ mod tests {
         let proposal = entity_proposal(
             ProposalKind::Person,
             ProposalOperation::New,
-            "person-417",
+            UNPUBLISHED_PERSON,
             r#"{"id":"person-999","givenNames":["Ada"],"familyNames":["Lovelace"],"jobTitles":[]}"#,
             ProposalStatus::Submitted,
         );
         let scope = AgentScope::with_proposals(&agents, &[proposal]);
-        assert!(scope.get("person-417").is_some(), "the allocated id resolves");
+        assert!(scope.get(UNPUBLISHED_PERSON).is_some(), "the allocated id resolves");
         assert!(scope.get("person-999").is_none(), "the payload's id does not");
     }
 
@@ -862,12 +881,12 @@ mod tests {
             let proposal = entity_proposal(
                 ProposalKind::Person,
                 ProposalOperation::New,
-                "person-417",
+                UNPUBLISHED_PERSON,
                 payload,
                 ProposalStatus::Submitted,
             );
             let scope = AgentScope::with_proposals(&agents, &[proposal]);
-            assert!(!scope.has("person-417"), "{payload}");
+            assert!(!scope.has(UNPUBLISHED_PERSON), "{payload}");
             assert_eq!(scope.len(), committed_total());
         }
     }
@@ -879,7 +898,7 @@ mod tests {
         let proposal = entity_proposal(
             ProposalKind::Person,
             ProposalOperation::New,
-            "person-417",
+            UNPUBLISHED_PERSON,
             payload,
             ProposalStatus::Submitted,
         );
@@ -888,7 +907,7 @@ mod tests {
         // Boundary assertion rather than re-deriving the published set's own order, which
         // `the_committed_entity_store_loads_without_errors` and its siblings already pin.
         assert_eq!(ids.first(), Some(&"organization-001"));
-        assert_eq!(ids.last(), Some(&"person-417"));
+        assert_eq!(ids.last(), Some(&UNPUBLISHED_PERSON));
     }
 
     /// A store in a fresh temp directory: `(persons, organizations)` file bodies by file name.
@@ -997,11 +1016,13 @@ mod tests {
         let ids: Vec<&str> = found.offered().iter().map(|agent| agent.id.as_str()).collect();
         // The organization itself matches by label, the person by detail, in `all`'s id order.
         assert_eq!(ids, ["organization-2", "person-1"]);
-        assert!(scope
-            .search("University of Basel", &[])
-            .offered()
-            .iter()
-            .any(|agent| agent.id == "organization-1"));
+        assert!(
+            scope
+                .search("University of Basel", &[])
+                .offered()
+                .iter()
+                .any(|agent| agent.id == "organization-1")
+        );
     }
 
     #[test]

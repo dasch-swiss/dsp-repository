@@ -20,6 +20,7 @@ use vre_bridge_core::{
     FILE_MAPPING,
 };
 use vre_bridge_lift::{LiftError, Lifted, SelectedFiles, Snapshot, Violation};
+use vre_bridge_store::history::Trigger;
 use vre_bridge_store::{new_generation_name, Lock, StoreError, Subtree, Subtrees, TokenState};
 
 use crate::withhold::withheld;
@@ -133,8 +134,10 @@ impl Refresher {
         self
     }
 
-    /// Refreshes `entry`'s project from its server; `operator` forces it. A refused or failed
-    /// refresh leaves the project's tokens as they were, and every outcome is reported.
+    /// Refreshes `entry`'s project from its server; `operator` forces it. `trigger` is what the
+    /// report records as having started it, given by the caller, never derived from `operator`. A
+    /// refused or failed refresh leaves the project's tokens as they were, and every outcome is
+    /// reported.
     ///
     /// The future must run to its end, never be dropped early: a blocking step, the generation's
     /// writing included, cannot be stopped, and would go on after the caller released the lock.
@@ -146,7 +149,13 @@ impl Refresher {
     ///
     /// [`Busy`] when another caller's export holds the server's dump slot; nothing is reported.
     #[tracing::instrument(skip_all, fields(project = %entry.shortcode, server = %entry.server))]
-    pub async fn refresh(&self, _held: &Lock, entry: &AllowlistEntry, operator: bool) -> Result<Outcome, Busy> {
+    pub async fn refresh(
+        &self,
+        _held: &Lock,
+        entry: &AllowlistEntry,
+        operator: bool,
+        trigger: Trigger,
+    ) -> Result<Outcome, Busy> {
         let started = Instant::now();
         let done = match self.run(entry, operator).await {
             Ok(done) => done,
@@ -163,6 +172,8 @@ impl Refresher {
             duration: started.elapsed(),
             ended_at: self.clock.now(),
             sizes: done.sizes,
+            trigger,
+            event_key: None,
         });
         Ok(done.outcome)
     }

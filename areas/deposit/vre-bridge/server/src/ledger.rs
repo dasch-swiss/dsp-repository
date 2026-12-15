@@ -138,6 +138,8 @@ mod tests {
             duration: Duration::ZERO,
             ended_at: "2026-11-20T02:10:00Z".parse().unwrap(),
             sizes: None,
+            trigger: crate::Trigger::Nightly,
+            event_key: None,
         }
     }
 

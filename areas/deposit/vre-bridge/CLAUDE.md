@@ -100,8 +100,8 @@ sweeps the leftover dump directories and recovers every allowlisted project, the
 it reports `vre_bridge.active` at `0` on the meter it is given.
 
 **Reporting** (`report.rs`): `from_raw` gives the bridge `OtelReport`, which writes `LogReport`'s outcome line and
-records `vre_bridge.refresh.outcomes` by `project`, `server` and `outcome` (a removal: `server` `(none)`), the
-gauge `vre_bridge.active`, and the project gauges `vre_bridge.project.online`, `.last_check`,
+records `vre_bridge.refresh.outcomes` by `project`, `server`, `outcome` and `trigger` (a removal: `server`
+`(none)`, trigger `nightly`), the gauge `vre_bridge.active`, and the project gauges `vre_bridge.project.online`, `.last_check`,
 `.last_write` and `.online_size`. Their callbacks read the bridge's `ProjectLedger` (`ledger.rs`), and never the
 file system. `Active::new` makes the ledger, has the report made over it and wraps that in `Ledgered`,
 which writes the ledger from `Report::online` (what each allowlisted project has online, read after recovery

@@ -9,6 +9,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use tokio::time::Instant;
 use tracing::{error, info, warn, Instrument as _};
 use vre_bridge_core::{AllowlistEntry, FailureReason, Outcome};
+use vre_bridge_store::history::Trigger;
 use vre_bridge_store::{Lock, Online, RecoveryReport, RemovalReport, StoreError};
 
 use crate::bridge::{log_recovery, online_of, sweep_and_log, Active};
@@ -181,6 +182,8 @@ impl Active {
             duration: Duration::ZERO,
             ended_at: self.clock.now(),
             sizes: None,
+            trigger: Trigger::Nightly,
+            event_key: None,
         });
     }
 
@@ -192,7 +195,11 @@ impl Active {
         for entry in self.settings.allowlist.entries() {
             let started = Instant::now();
             self.nightly_at(Some(&entry.shortcode));
-            if self.refresh_guarded(lock, entry, false, started).await.is_err() {
+            if self
+                .refresh_guarded(lock, entry, false, Trigger::Nightly, started)
+                .await
+                .is_err()
+            {
                 self.requeue(&mut queue, entry, 0, started);
             }
         }
@@ -204,7 +211,11 @@ impl Active {
             queue = later;
             for waiting in due {
                 self.nightly_at(Some(&waiting.entry.shortcode));
-                if self.refresh_guarded(lock, waiting.entry, false, waiting.started).await.is_err() {
+                if self
+                    .refresh_guarded(lock, waiting.entry, false, Trigger::Nightly, waiting.started)
+                    .await
+                    .is_err()
+                {
                     self.requeue(&mut queue, waiting.entry, waiting.retries + 1, waiting.started);
                 }
             }
@@ -214,12 +225,12 @@ impl Active {
     /// Queues a busy project for its next retry, or reports it failed once it has had them all.
     fn requeue<'a>(&self, queue: &mut Vec<Waiting<'a>>, entry: &'a AllowlistEntry, retries: u64, started: Instant) {
         if retries >= self.settings.dump_retries {
-            self.give_up(entry, started);
+            self.give_up(entry, Trigger::Nightly, started);
             return;
         }
         let Some(not_before) = self.later_by(self.settings.dump_retry) else {
             error!(project = %entry.shortcode, "the retry time is out of the clock's range");
-            self.give_up(entry, started);
+            self.give_up(entry, Trigger::Nightly, started);
             return;
         };
         warn!(project = %entry.shortcode, retries, "the dump slot is busy; the project is tried again later");

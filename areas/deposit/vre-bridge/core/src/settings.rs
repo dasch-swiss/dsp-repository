@@ -38,6 +38,7 @@ const MAX_UNPACKED_BYTES: &str = "EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES";
 const MAX_FILE_BYTES: &str = "EDITOR_VRE_BRIDGE_MAX_FILE_BYTES";
 const DUMP_RETRIES: &str = "EDITOR_VRE_BRIDGE_DUMP_RETRIES";
 const DUMP_RETRY_SECS: &str = "EDITOR_VRE_BRIDGE_DUMP_RETRY_SECS";
+const OVERRIDES: &str = "EDITOR_VRE_BRIDGE_OVERRIDES";
 
 const GIB: u64 = 1024 * 1024 * 1024;
 
@@ -68,6 +69,39 @@ pub struct RawSettings {
     pub max_dump_bytes: Option<String>,
     pub max_unpacked_bytes: Option<String>,
     pub max_file_bytes: Option<String>,
+    pub overrides: Option<String>,
+}
+
+impl RawSettings {
+    /// Whether the page may override the allowlist, read apart from [`Settings::parse`]: an
+    /// inactive bridge needs it too, for its override routes.
+    #[must_use]
+    pub fn overrides_setting(&self) -> OverridesSetting {
+        match given(&self.overrides) {
+            None => OverridesSetting::Off,
+            Some(value) if value.eq_ignore_ascii_case("on") => OverridesSetting::On,
+            Some(_) => OverridesSetting::Unrecognised,
+        }
+    }
+}
+
+/// `EDITOR_VRE_BRIDGE_OVERRIDES`: `on` in any case enables; unset or blank disables; any other
+/// value is [`Unrecognised`](Self::Unrecognised) and disables too, which the caller logs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverridesSetting {
+    On,
+    Off,
+    Unrecognised,
+}
+
+impl OverridesSetting {
+    /// The variable's name.
+    pub const VAR: &'static str = OVERRIDES;
+
+    #[must_use]
+    pub fn is_on(self) -> bool {
+        self == Self::On
+    }
 }
 
 /// `EDITOR_VRE_BRIDGE_SIGNING_KEY_FILES` as read: `id=<absolute path of a PEM PKCS#8 Ed25519

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use chrono::NaiveTime;
 
-use crate::{EntryRef, RawSettings, ServerId, Settings, SettingsError};
+use crate::{EntryRef, OverridesSetting, RawSettings, ServerId, Settings, SettingsError};
 
 /// Stands in for a signing key pasted where a path belongs; the `=` padding is what a base64 key
 /// may end with.
@@ -554,4 +554,22 @@ fn test_var_names_the_variable_each_error_is_about() {
     for (error, var) in cases {
         assert_eq!(error.var(), var, "{error}");
     }
+}
+
+#[test]
+fn test_overrides_on_in_any_case_is_on_unset_or_empty_off_and_another_value_unrecognised() {
+    let setting =
+        |value: Option<&str>| RawSettings { overrides: value.map(str::to_owned), ..raw() }.overrides_setting();
+    for on in ["on", "ON", "On", " on "] {
+        assert_eq!(setting(Some(on)), OverridesSetting::On, "{on:?}");
+    }
+    // Production's deployment renders the variable with an empty value.
+    for off in [None, Some(""), Some("  ")] {
+        assert_eq!(setting(off), OverridesSetting::Off, "{off:?}");
+    }
+    for other in ["off", "true", "1", "yes", "onn"] {
+        assert_eq!(setting(Some(other)), OverridesSetting::Unrecognised, "{other:?}");
+    }
+    assert!(OverridesSetting::On.is_on());
+    assert!(!OverridesSetting::Unrecognised.is_on());
 }

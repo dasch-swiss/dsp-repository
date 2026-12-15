@@ -11,7 +11,7 @@ use std::time::SystemTime;
 
 use chrono::{DateTime, Utc};
 use identity_core::login::AuthConfig;
-use identity_core::records::Group;
+use identity_core::records::{Group, Groups};
 use identity_core::repository::{IdentityRepositories, UserRepository};
 use identity_core::session;
 use uuid::Uuid;
@@ -37,20 +37,24 @@ impl Authenticator for LiveBridgeAuthenticator {
             Some(Principal {
                 account_id: user.id.to_string(),
                 display_name: user.name,
-                // Every group `Groups::has` answers yes to, so an RDU account carries `staff`.
-                groups: Group::ALL
-                    .into_iter()
-                    .filter(|group| user.groups.has(*group))
-                    .map(|group| match group {
-                        Group::Depositor => vre_bridge_ports::Group::Depositor,
-                        Group::Staff => vre_bridge_ports::Group::Staff,
-                        Group::Rdu => vre_bridge_ports::Group::Rdu,
-                    })
-                    .collect(),
+                groups: bridge_groups(user.groups),
                 signed_out_at: viewer.signed_out_at.into(),
             })
         })
     }
+}
+
+/// Every group `Groups::has` answers yes to, so an RDU account carries `staff`.
+fn bridge_groups(groups: Groups) -> vre_bridge_ports::Groups {
+    Group::ALL
+        .into_iter()
+        .filter(|group| groups.has(*group))
+        .map(|group| match group {
+            Group::Depositor => vre_bridge_ports::Group::Depositor,
+            Group::Staff => vre_bridge_ports::Group::Staff,
+            Group::Rdu => vre_bridge_ports::Group::Rdu,
+        })
+        .collect()
 }
 
 /// The names behind account ids, from identity's account table.
@@ -171,6 +175,24 @@ mod tests {
             principal.groups,
             groups(&[vre_bridge_ports::Group::Staff, vre_bridge_ports::Group::Rdu])
         );
+    }
+
+    /// The bridge's header links to the editor exactly for the accounts the editor lets in.
+    #[test]
+    fn test_bridge_editor_access_matches_identitys_holds_rights_for_every_group_combination() {
+        for bits in 0..8u8 {
+            let identity_groups: identity_core::records::Groups = Group::ALL
+                .into_iter()
+                .enumerate()
+                .filter(|(index, _)| bits & (1 << index) != 0)
+                .map(|(_, group)| group)
+                .collect();
+            assert_eq!(
+                vre_bridge_ports::has_editor_access(bridge_groups(identity_groups)),
+                identity_groups.holds_rights(),
+                "for {identity_groups:?}"
+            );
+        }
     }
 
     #[tokio::test]

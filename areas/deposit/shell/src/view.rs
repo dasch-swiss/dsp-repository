@@ -19,6 +19,23 @@ pub struct Viewer<'a> {
     pub menu: Menu,
     /// The request path, without the query; the header uses it only for `aria-current`.
     pub path: &'a str,
+    /// Whether the header carries the quiet link to the VRE bridge. A link, not a right: the
+    /// bridge decides who may see its pages.
+    pub bridge_link: bool,
+}
+
+/// Who a VRE bridge page is rendered for: the bridge's own header (`/vre-bridge`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BridgeViewer<'a> {
+    /// The signed-in user's display name, never the address.
+    pub name: &'a str,
+    /// The request path, without the query; the header uses it only for `aria-current`.
+    pub path: &'a str,
+    /// The bridge's navigation, `(label, href)` in display order; the bridge passes its own, so
+    /// this crate names no bridge route but its home. Empty renders no `<nav>`.
+    pub nav: &'a [(&'a str, &'a str)],
+    /// Whether the header carries the quiet link to the metadata editor.
+    pub editor_link: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,6 +66,7 @@ pub struct Home {
 impl Home {
     pub const PROJECTS: Home = Home { href: "/projects", label: "Go to your projects" };
     pub const START: Home = Home { href: "/", label: "Go to the start page" };
+    pub const BRIDGE: Home = Home { href: "/vre-bridge", label: "Go to the VRE Bridge" };
 }
 
 impl Menu {
@@ -101,7 +119,7 @@ impl Menu {
     pub fn home(self) -> Home {
         match self {
             Menu::Depositor | Menu::Rdu { .. } => Home::PROJECTS,
-            Menu::Staff => Home::START,
+            Menu::Staff => Home::BRIDGE,
         }
     }
 }
@@ -128,7 +146,7 @@ fn head(title: &str, traceparent: Option<&str>, css_href: &str) -> Markup {
     }
 }
 
-/// The full HTML document: `<head>` plus the body shell.
+/// The editor's document: `<head>` plus the body shell with the editor's header and footer.
 ///
 /// Callers add the " — DaSCH Metadata Editor" suffix to `title` themselves, so
 /// a page can opt out. `css_href` is resolved once at startup, unhashed in dev
@@ -141,6 +159,44 @@ pub fn page(
     viewer: Option<Viewer<'_>>,
     content: Markup,
 ) -> Markup {
+    document(
+        title,
+        traceparent,
+        css_href,
+        components::header(viewer),
+        content,
+        components::footer(),
+    )
+}
+
+/// The VRE bridge's document: the same `<head>`, skip link and `main` as [`page`], with the
+/// bridge's own header and the minimal footer. Callers add " — DaSCH VRE Bridge" to `title`.
+pub fn bridge_page(
+    title: &str,
+    traceparent: Option<&str>,
+    css_href: &str,
+    viewer: Option<BridgeViewer<'_>>,
+    content: Markup,
+) -> Markup {
+    document(
+        title,
+        traceparent,
+        css_href,
+        components::bridge_header(viewer),
+        content,
+        components::minimal_footer(),
+    )
+}
+
+/// The one document both products render through; only the header and footer differ.
+fn document(
+    title: &str,
+    traceparent: Option<&str>,
+    css_href: &str,
+    header: Markup,
+    content: Markup,
+    footer: Markup,
+) -> Markup {
     html! {
         (DOCTYPE)
         html lang="en" {
@@ -152,9 +208,9 @@ pub fn page(
                     class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:bg-white focus:px-3 focus:py-2 focus:font-bold focus:shadow-xs focus:outline-2 focus:outline-primary-600"
                 { "Skip to content" }
                 div class="bg-neutral-50 min-h-screen flex flex-col gap-4" {
-                    (components::header(viewer))
+                    (header)
                     main id="main" class="flex-1 max-w-[1536px] mx-auto px-4 w-full" { (content) }
-                    (components::footer())
+                    (footer)
                 }
                 script type="module" src="/vendor/datastar.js" {}
                 script type="module" src="/telemetry.js" {}
@@ -169,17 +225,43 @@ mod tests {
 
     use super::*;
 
+    const DEPOSITOR: Viewer<'static> = Viewer {
+        name: "A Depositor",
+        menu: Menu::Depositor,
+        path: "/projects",
+        bridge_link: false,
+    };
+
+    const BRIDGE_NAV: &[(&str, &str)] = &[("Status", "/vre-bridge")];
+
+    const MEMBER: BridgeViewer<'static> = BridgeViewer {
+        name: "A Member",
+        path: "/vre-bridge",
+        nav: BRIDGE_NAV,
+        editor_link: false,
+    };
+
+    /// The editor's and the bridge's document over the same arguments, signed out: whatever one
+    /// document function renders, both carry.
+    fn both(title: &str, traceparent: Option<&str>, css_href: &str, content: &Markup) -> [String; 2] {
+        [
+            page(title, traceparent, css_href, None, content.clone()).into_string(),
+            bridge_page(title, traceparent, css_href, None, content.clone()).into_string(),
+        ]
+    }
+
     #[test]
     fn renders_doctype_html_head_and_body_shell() {
         let content = html! {
             p { "content" }
         };
-        let out = page("My Title", None, "/assets/app.css", None, content).into_string();
-        assert!(out.starts_with("<!DOCTYPE html><html lang=\"en\">"), "{out}");
-        assert!(out.contains("<title>My Title</title>"), "{out}");
-        assert!(out.contains(r#"<link rel="stylesheet" href="/assets/app.css">"#), "{out}");
-        assert!(out.contains(r#"<body class="font-body">"#), "{out}");
-        assert!(out.contains("<p>content</p>"), "{out}");
+        for out in both("My Title", None, "/assets/app.css", &content) {
+            assert!(out.starts_with("<!DOCTYPE html><html lang=\"en\">"), "{out}");
+            assert!(out.contains("<title>My Title</title>"), "{out}");
+            assert!(out.contains(r#"<link rel="stylesheet" href="/assets/app.css">"#), "{out}");
+            assert!(out.contains(r#"<body class="font-body">"#), "{out}");
+            assert!(out.contains("<p>content</p>"), "{out}");
+        }
     }
 
     #[test]
@@ -187,22 +269,24 @@ mod tests {
         let content = html! {
             p { "content" }
         };
-        let out = page("t", None, "/assets/app.css", None, content).into_string();
-        let header_at = out.find("DaSCH Metadata Editor").expect("header renders");
-        let main_at = out.find("<main").expect("main renders");
-        let footer_at = out.find("<footer").expect("footer renders");
-        assert!(header_at < main_at && main_at < footer_at, "{out}");
+        let [editor, bridge] = both("t", None, "/assets/app.css", &content);
+        for (out, product) in [(editor, "DaSCH Metadata Editor"), (bridge, "DaSCH VRE Bridge")] {
+            let header_at = out.find(product).expect("header renders");
+            let main_at = out.find("<main").expect("main renders");
+            let footer_at = out.find("<footer").expect("footer renders");
+            assert!(header_at < main_at && main_at < footer_at, "{out}");
+        }
     }
 
     #[test]
     fn one_banner_header_follows_a_skip_link_that_targets_main() {
-        let viewer = Viewer {
-            name: "A Depositor",
-            menu: Menu::Depositor,
-            path: "/projects",
-        };
-        for viewer in [None, Some(viewer)] {
-            let out = page("t", None, "/assets/app.css", viewer, html! {}).into_string();
+        let pages = [
+            page("t", None, "/assets/app.css", None, html! {}),
+            page("t", None, "/assets/app.css", Some(DEPOSITOR), html! {}),
+            bridge_page("t", None, "/assets/app.css", None, html! {}),
+            bridge_page("t", None, "/assets/app.css", Some(MEMBER), html! {}),
+        ];
+        for out in pages.map(Markup::into_string) {
             assert_eq!(out.matches("<header").count(), 1, "{out}");
             let body = &out[out.find("<body").expect("body renders")..];
             let first_link = body.find("<a").expect("a link renders");
@@ -215,53 +299,51 @@ mod tests {
 
     #[test]
     fn emits_traceparent_meta_only_when_present() {
-        let with = page("t", Some("00-abc-def-01"), "/assets/app.css", None, html! {}).into_string();
-        assert!(with.contains(r#"<meta name="traceparent" content="00-abc-def-01">"#), "{with}");
-        let without = page("t", None, "/assets/app.css", None, html! {}).into_string();
-        assert!(!without.contains("traceparent"), "{without}");
+        for with in both("t", Some("00-abc-def-01"), "/assets/app.css", &html! {}) {
+            assert!(with.contains(r#"<meta name="traceparent" content="00-abc-def-01">"#), "{with}");
+        }
+        for without in both("t", None, "/assets/app.css", &html! {}) {
+            assert!(!without.contains("traceparent"), "{without}");
+        }
     }
 
     #[test]
     fn uses_the_href_it_is_given_so_the_hashed_stylesheet_is_not_bypassed() {
         // The release stylesheet is content-hashed and discovered at startup; a
         // hardcoded /assets/app.css here would serve a 404 in production.
-        let out = page("t", None, "/assets/app.1a2b3c4d.css", None, html! {}).into_string();
-        assert!(out.contains(r#"href="/assets/app.1a2b3c4d.css""#), "{out}");
-        assert!(!out.contains(r#"href="/assets/app.css""#), "{out}");
+        for out in both("t", None, "/assets/app.1a2b3c4d.css", &html! {}) {
+            assert!(out.contains(r#"href="/assets/app.1a2b3c4d.css""#), "{out}");
+            assert!(!out.contains(r#"href="/assets/app.css""#), "{out}");
+        }
     }
 
     #[test]
     fn loads_datastar_and_the_telemetry_beacon_as_modules() {
         // Both are vendored, so the paths are local; `type="module"` matters
         // because telemetry.js imports web-vitals relatively.
-        let out = page("t", None, "/assets/app.css", None, html! {}).into_string();
-        assert!(out.contains(r#"<script type="module" src="/vendor/datastar.js">"#), "{out}");
-        assert!(out.contains(r#"<script type="module" src="/telemetry.js">"#), "{out}");
+        for out in both("t", None, "/assets/app.css", &html! {}) {
+            assert!(out.contains(r#"<script type="module" src="/vendor/datastar.js">"#), "{out}");
+            assert!(out.contains(r#"<script type="module" src="/telemetry.js">"#), "{out}");
+        }
     }
 
     #[test]
     fn the_shell_carries_the_viewer_into_the_header() {
-        let viewer = Viewer {
-            name: "A Depositor",
-            menu: Menu::Depositor,
-            path: "/projects",
-        };
-        let signed_in = page("t", None, "/assets/app.css", Some(viewer), html! {}).into_string();
+        let signed_in = page("t", None, "/assets/app.css", Some(DEPOSITOR), html! {}).into_string();
         assert!(signed_in.contains("A Depositor"), "{signed_in}");
         assert!(signed_in.contains("/logout"), "{signed_in}");
+        let member = bridge_page("t", None, "/assets/app.css", Some(MEMBER), html! {}).into_string();
+        assert!(member.contains("A Member"), "{member}");
+        assert!(member.contains("/logout"), "{member}");
 
-        let anonymous = page("t", None, "/assets/app.css", None, html! {}).into_string();
-        assert!(!anonymous.contains("/logout"), "{anonymous}");
+        for anonymous in both("t", None, "/assets/app.css", &html! {}) {
+            assert!(!anonymous.contains("/logout"), "{anonymous}");
+        }
     }
 
     #[test]
     fn the_two_nav_landmarks_are_told_apart_by_name() {
-        let viewer = Viewer {
-            name: "A Depositor",
-            menu: Menu::Depositor,
-            path: "/projects",
-        };
-        let out = page("t", None, "/assets/app.css", Some(viewer), html! {}).into_string();
+        let out = page("t", None, "/assets/app.css", Some(DEPOSITOR), html! {}).into_string();
         let navs: Vec<&str> = out.split("<nav").skip(1).collect();
         assert_eq!(navs.len(), 2, "{out}");
         let labels: Vec<&str> = navs
@@ -279,9 +361,39 @@ mod tests {
     }
 
     #[test]
+    fn test_bridge_page_has_the_bridge_header_the_minimal_footer_and_at_most_one_nav() {
+        let out = bridge_page("t", None, "/assets/app.css", Some(MEMBER), html! {}).into_string();
+        assert!(out.contains("DaSCH VRE Bridge"), "{out}");
+        assert!(!out.contains("DaSCH Metadata Editor"), "{out}");
+        assert_eq!(out.matches("<nav").count(), 1, "{out}");
+        assert!(out.contains("Legal Notice"), "{out}");
+        let no_nav = BridgeViewer { nav: &[], ..MEMBER };
+        let out = bridge_page("t", None, "/assets/app.css", Some(no_nav), html! {}).into_string();
+        assert!(!out.contains("<nav"), "{out}");
+    }
+
+    #[test]
+    fn test_page_keeps_the_editors_header_and_footer() {
+        let out = page("t", None, "/assets/app.css", Some(DEPOSITOR), html! {}).into_string();
+        assert!(out.contains("DaSCH Metadata Editor"), "{out}");
+        assert!(!out.contains("DaSCH VRE Bridge"), "{out}");
+        assert!(out.contains(r#"<nav aria-label="Legal""#), "{out}");
+    }
+
+    #[test]
+    fn test_menu_home_is_the_bridge_for_staff_and_projects_otherwise() {
+        assert_eq!(Menu::Staff.home(), Home::BRIDGE);
+        assert_eq!(Home::BRIDGE.href, "/vre-bridge");
+        assert_eq!(Home::BRIDGE.label, "Go to the VRE Bridge");
+        assert_eq!(Menu::Depositor.home(), Home::PROJECTS);
+        assert_eq!(Menu::Rdu { pending_reviews: None }.home(), Home::PROJECTS);
+    }
+
+    #[test]
     fn escapes_the_title() {
-        let out = page("<script>alert(1)</script>", None, "/assets/app.css", None, html! {}).into_string();
-        assert!(!out.contains("<script>alert(1)</script>"), "{out}");
-        assert!(out.contains("&lt;script&gt;"), "{out}");
+        for out in both("<script>alert(1)</script>", None, "/assets/app.css", &html! {}) {
+            assert!(!out.contains("<script>alert(1)</script>"), "{out}");
+            assert!(out.contains("&lt;script&gt;"), "{out}");
+        }
     }
 }

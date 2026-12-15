@@ -242,6 +242,29 @@ pub enum SettingsError {
     NoIiifBase { server: ServerId, shortcode: String },
 }
 
+impl SettingsError {
+    /// The variable the error is about.
+    #[must_use]
+    pub fn var(&self) -> &'static str {
+        match self {
+            Self::Missing { var }
+            | Self::NoEquals { var, .. }
+            | Self::Empty { var, .. }
+            | Self::Duplicate { var, .. }
+            | Self::Shortcode { var, .. }
+            | Self::ServerId { var, .. }
+            | Self::UnknownServer { var, .. }
+            | Self::NoEntry { var, .. }
+            | Self::RelativePath { var, .. }
+            | Self::Url { var, .. }
+            | Self::Time { var }
+            | Self::Zero { var }
+            | Self::Number { var } => var,
+            Self::NoIiifBase { .. } => IIIF_BASES,
+        }
+    }
+}
+
 impl Settings {
     /// The settings `raw` holds, with defaults for what it leaves unset.
     ///

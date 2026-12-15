@@ -302,7 +302,7 @@ pub(crate) fn observe_active(meter: &Meter, active: bool) {
     meter
         .u64_observable_gauge("vre_bridge.active")
         .with_description(
-            "1 when the VRE bridge is active, 0 when it is not configured or its configuration is invalid",
+            "1 when the VRE bridge is active, 0 when it is not configured, its configuration is invalid or it could not be built",
         )
         .with_callback(move |observer| observer.observe(value, &[]))
         .build();

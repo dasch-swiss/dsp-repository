@@ -10,7 +10,7 @@ DPE carries `/dpe/…` because it shares `repository.dasch.swiss` with other ser
 
 | Path | Method | Access | Purpose |
 |------|--------|--------|---------|
-| `/` | GET | any session, or none | Signed out, 303 to `/login`; an account in `rdu` or `depositor`, 303 to `/projects`; any other, the staff page, the only page an account that is only Staff reaches. |
+| `/` | GET | any session, or none | Signed out, 303 to `/login`; an account in `rdu` or `depositor`, 303 to `/projects`; any other (only Staff), 303 to `/vre-bridge`, the VRE bridge's page. |
 | `/login` | GET, POST | public | The address form, and issuing a one-time code. POST rate-limited per IP. |
 | `/login/code` | GET, POST | public | The code form, and spending the code. POST rate-limited per IP. |
 | `/login/google` | GET, POST | public, when Google is configured | POST starts a Google sign-in: sets the pre-auth cookie and redirects to Google. GET redirects to `/login`. POST rate-limited per IP. |
@@ -44,7 +44,7 @@ DPE carries `/dpe/…` because it shares `repository.dasch.swiss` with other ser
 | `/telemetry/collect` | POST | public | Browser telemetry beacon. Untraced, rate-limited per IP. |
 | `/api/v1/approved-records` | GET | public | Every approved record and its accepted entity proposals, as JSON, for the Pull-request run. Rate-limited per IP. |
 
-Everything else is served from the public asset directory, falling back to a 404 rendered in the page shell. The two Google routes are declared only when the three `EDITOR_GOOGLE_*` settings are set; otherwise they fall through to that 404. "Signed in" in the table means an RDU or depositor session: a Staff session gets the 403 page on every route but `/` and the public ones ([Authentication](./authentication.md#authorization)).
+Everything else is served from the public asset directory, falling back to a 404 rendered in the page shell. The two Google routes are declared only when the three `EDITOR_GOOGLE_*` settings are set; otherwise they fall through to that 404. "Signed in" in the table means an RDU or depositor session: a Staff session gets the 403 page on every route but `/` and the public ones ([Authentication](./authentication.md#authorization)). The VRE bridge's routes (`/vre-bridge`) are the bridge's, merged by `deposit-server` beside these and taking a session in `staff` ([VRE bridge operations](../vre-bridge/operations.md#the-page)).
 
 The row paths (the section's, the entity form's and the review's in-place editor's) are the one exception to the rule below, and deliberately: they are `POST`-only because each changes the form and a `GET` that did would be a state change on a `GET`. They never strand a refusal, because they re-render their form's region rather than redirecting, and a reload of one lands on that form's own `GET`.
 

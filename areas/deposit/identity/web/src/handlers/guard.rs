@@ -11,7 +11,8 @@
 //! takes any account. Everything else takes an `Authenticated`: this module's for identity's own
 //! pages (the depositor list), `editor-web`'s `handlers/auth.rs`, over the `Authenticator` port,
 //! for the editor's. Both yield only an account in `rdu` or `depositor`: Staff alone holds no
-//! rights, so `Authenticated` answers it with the 403 page.
+//! right here or in the editor (its right is the VRE bridge's page), so `Authenticated` answers it
+//! with the 403 page.
 
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
@@ -37,7 +38,12 @@ pub(crate) struct SignedIn {
 
 impl SignedIn {
     pub(crate) fn viewer(&self) -> Viewer<'_> {
-        Viewer { name: &self.user.name, menu: self.menu, path: &self.path }
+        Viewer {
+            name: &self.user.name,
+            menu: self.menu,
+            path: &self.path,
+            bridge_link: self.user.groups.has(Group::Staff),
+        }
     }
 
     pub(crate) fn home(&self) -> Home {
@@ -235,10 +241,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_identity_status_pages_link_staff_to_the_start_and_others_to_projects() {
+    async fn test_identity_status_pages_link_staff_to_the_bridge_and_others_to_projects() {
         let (state, _) = crate::fixtures::test_state("guard-home").await;
         for (group, href, label) in [
-            (Group::Staff, "/", "Go to the start page"),
+            (Group::Staff, "/vre-bridge", "Go to the VRE Bridge"),
             (Group::Depositor, "/projects", "Go to your projects"),
             (Group::Rdu, "/projects", "Go to your projects"),
         ] {

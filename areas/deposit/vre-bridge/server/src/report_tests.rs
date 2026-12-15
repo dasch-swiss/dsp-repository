@@ -159,6 +159,15 @@ fn test_active_gauge_one_for_an_active_bridge_zero_for_an_inactive_one() {
     assert_eq!(active_gauge(invalid), [0.0]);
 }
 
+#[test]
+fn test_active_gauge_zero_for_a_bridge_that_could_not_be_built() {
+    let (provider, exported) = provider();
+    drop(VreBridge::inactive(crate::Inactive::NotBuilt, &provider.meter(METER_SCOPE)));
+    provider.force_flush().unwrap();
+    let points: Vec<f64> = exported.points("vre_bridge.active").iter().map(|p| p.value).collect();
+    assert_eq!(points, [0.0]);
+}
+
 // ---------------------------------------------------------------- what is online
 
 const ONLINE: &str = "vre_bridge.project.online";

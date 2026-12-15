@@ -1,7 +1,8 @@
 //! What the VRE bridge needs from identity (ADR-0003's consumer-defined ports): who is asking
 //! ([`Authenticator`]) and the names behind the account ids it shows ([`Directory`]), and what
 //! each group may do on the bridge's pages ([`may_see_bridge`], [`may_refresh`],
-//! [`may_override`]). `identity-store` implements both ports beside identity's data; the bridge's
+//! [`may_override`]), and whether its header links to the editor ([`has_editor_access`]).
+//! `identity-store` implements both ports beside identity's data; the bridge's
 //! tests use `FakeAuthenticator` and `FakeDirectory` (feature `test-support`).
 //!
 //! The crate depends on `std` alone: a consumer's `ports` crate may reach only `std` and
@@ -121,6 +122,14 @@ pub const fn may_override(groups: Groups) -> bool {
     groups.has(Group::Staff)
 }
 
+/// Whether an account in `groups` has the metadata editor, so the bridge's header links to it.
+///
+/// A link, not a right: the editor decides who may see its pages.
+#[must_use]
+pub const fn has_editor_access(groups: Groups) -> bool {
+    groups.has(Group::Depositor) || groups.has(Group::Rdu)
+}
+
 /// Who is asking. Built by identity, consumed by the bridge's extractor.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Principal {
@@ -199,6 +208,21 @@ mod tests {
             assert_eq!(may_see_bridge(groups), staff, "may_see_bridge for `{groups}`");
             assert_eq!(may_refresh(groups), staff, "may_refresh for `{groups}`");
             assert_eq!(may_override(groups), staff, "may_override for `{groups}`");
+        }
+    }
+
+    #[test]
+    fn test_has_editor_access_every_group_combination_yes_exactly_with_depositor_or_rdu() {
+        let all = [Group::Depositor, Group::Staff, Group::Rdu];
+        for bits in 0..8u8 {
+            let groups: Groups = all
+                .into_iter()
+                .enumerate()
+                .filter(|(index, _)| bits & (1 << index) != 0)
+                .map(|(_, group)| group)
+                .collect();
+            let expected = groups.has(Group::Depositor) || groups.has(Group::Rdu);
+            assert_eq!(has_editor_access(groups), expected, "has_editor_access for `{groups}`");
         }
     }
 

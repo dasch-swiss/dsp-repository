@@ -11,13 +11,15 @@ is the set of groups it belongs to, not one role.
 - **Rights are asked per group, in one place per capability.** A check asks "has `rdu`?" or "has `depositor`?",
   never "is it not RDU", and never for "the role". Each capability maps groups to its rights in one place that its
   routes ask, never by a group check written into a route: identity and the editor in their `Authenticated` and
-  `Rdu` extractors. `rdu` holds every RDU right, `depositor` the depositor's over its assigned projects. RDU's
+  `Rdu` extractors, the VRE bridge in `vre-bridge-ports`' `may_see_bridge`, `may_refresh` and `may_override`,
+  which its `Staff` extractor asks. `rdu` holds every RDU right, `depositor` the depositor's over its assigned projects. RDU's
   rights include a depositor's, so an account in `rdu` and `depositor` is RDU, and one in `depositor` and `staff`
   is a depositor.
-- **Staff alone grants nothing.** An account whose only group is `staff` reaches `/`, which tells it that the
-  editor has nothing for it, and `/logout`; every other route answers it with the 403 page, through each
-  capability's `Authenticated` extractor, and it cannot use the emailed code (`areas/deposit/ADR-0006`). What
-  Staff may be granted is not decided.
+- **Staff's right is the VRE bridge's page, whole.** Every account in `staff`, RDU included, may see the VRE
+  bridge's page (`/vre-bridge`) and use all of it, its actions included; no other group may. An account whose only
+  group is `staff` has the bridge as its home: `/` redirects it there. The editor's and identity's routes answer
+  it with the 403 page, through each capability's `Authenticated` extractor, and it cannot use the emailed code
+  (`areas/deposit/ADR-0006`). What else Staff may be granted is not decided.
 - **Who joins which group.** `rdu`: an address in `EDITOR_RDU_EMAILS`, at startup. `depositor`: an account RDU
   creates. `staff`: an account signing in with Google. Joining adds a group and takes away none, so an existing
   account keeps what it holds. Whether RDU can add a Staff account to `depositor` is not decided.
@@ -39,6 +41,6 @@ is the set of groups it belongs to, not one role.
 Enforced by: `identity_core::records`' `test_groups_has_rdu_always_counts_as_staff` for the one rule between
 groups, and the `user_groups` `CHECK` and primary key with `identity-store`'s `schema.rs` tests for what is stored;
 the Staff-guard tests `test_every_identity_route_refuses_a_staff_session_with_the_403_page` and
-`test_every_editor_route_refuses_a_staff_session_with_the_403_page`, which fail for a route with no Staff
-expectation (**static-analysis**); a right asked of the group that grants it inside each capability's
+`test_every_editor_route_refuses_a_staff_session_with_the_403_page`, and the bridge's
+`test_every_route_answers_each_account_kind`, which fail for a route with no expectation (**static-analysis**); a right asked of the group that grants it inside each capability's
 `Authenticated` and `Rdu` extractors, never "not RDU" and never a group check in a route handler (**review**).

@@ -1,7 +1,8 @@
 //! The VRE bridge's entry crate (`areas/deposit/ADR-0005`, role `server`): [`VreBridge`], which
 //! `deposit-server` builds from its configuration and starts; the start-time recovery, the
 //! nightly run's schedule, the nightly run and the operator's refresh; and one refresh of an
-//! allowlisted project, from the change check to both subtrees' Ready tokens.
+//! allowlisted project, from the change check to both subtrees' Ready tokens; and the bridge's
+//! pages ([`VreBridge::router`]), over `vre-bridge-web`'s views and `vre-bridge-ports`.
 //!
 //! Every `vre-bridge-store` call, the unpacking, the lift, the shipped-input digest and the
 //! removal of the private work directory block, so they run in `spawn_blocking` with owned
@@ -22,6 +23,7 @@ mod refresh;
 mod report;
 mod schedule;
 mod vre;
+mod web;
 mod withhold;
 
 pub use bridge::{Inactive, VreBridge, EXIT_LOCKED, EXIT_UNUSABLE};
@@ -34,6 +36,7 @@ pub use vre::Vre;
 pub use vre_bridge_core::{RawSettings, SigningKeyFiles};
 /// What a project has online, as [`Report::online`] is told.
 pub use vre_bridge_store::{Online, OnlineSizes};
+pub use web::BridgeWeb;
 pub use withhold::panic_payload_withheld;
 
 #[cfg(test)]
@@ -48,3 +51,5 @@ mod report_tests;
 mod schedule_tests;
 #[cfg(test)]
 mod test_support;
+#[cfg(test)]
+mod web_tests;

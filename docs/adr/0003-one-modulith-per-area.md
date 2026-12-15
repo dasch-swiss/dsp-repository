@@ -46,8 +46,9 @@ The contract inside an area:
   details through the port, never by reading the other capability's tables.
 - **Request authentication crosses a capability boundary as a consumer-defined port.** A capability that needs
   to know who is asking declares the actor DTO and the authenticator port in its own `ports` crate; the
-  capability that owns sessions implements it in its store crate; the consumer's web crate builds its extractors
-  over that port. No area holds a shared extractor crate, and no composition root authenticates in a
+  capability that owns sessions implements it in its store crate; the consumer builds its extractors over that
+  port in the crate that holds its handlers: its `web` crate, or its `server` crate where the `web` crate holds
+  views only (the VRE bridge's `Staff` extractor is in `vre-bridge-server`, behind its facade). No area holds a shared extractor crate, and no composition root authenticates in a
   middleware: a handler's signature stays the place that says whether it is public.
 - **Shared concepts, not shapes.** A value that is the same concept across capabilities lives in a `shared-*`
   crate; a boundary DTO returned by a port belongs to the consumer's `ports` crate and is not shared code.
@@ -64,7 +65,8 @@ Within a capability, the crates are `{capability}-{role}`. The general roles:
 - `ports` — the ports the capability declares as a consumer.
 - `server` — the capability's host crate, holding its configuration, startup and, where the capability has any,
   its routes behind its facade. It may also depend on its area's shell and on `mosaic-tiles`. A capability
-  without routes and without a `web` crate (the VRE bridge) has a `server` crate as its entry crate.
+  whose host must run work beside its routes (the VRE bridge's nightly run) has a `server` crate as its entry
+  crate, with its views in a `web` crate beside it.
 - `api-*` — a machine-facing protocol surface of the capability (`dpe-api-oai`), depending on the capability's
   `core` and on `shared-*` crates alone.
 
@@ -155,8 +157,8 @@ a second copy of the projection (ADR-0008).
   root, or rewrite responses in a layer.
 - **A `server` host crate beside the `web` crate of every Deposit capability, the root depending on the hosts
   only, as in the Access Area** — rejected: for `identity` and `editor` it adds two crates whose only content
-  would be routes the `web` crate already holds. A capability with no `web` crate, such as the VRE bridge, takes
-  `server` as its entry crate instead.
+  would be routes the `web` crate already holds. A capability whose host runs work beside its routes, such as
+  the VRE bridge, takes `server` as its entry crate instead, with its views in a `web` crate beside it.
 - **Chischtli as a shared service (one triplestore process per area, reached over a socket)** — not chosen for
   the layout: whether the engine runs in-process or as a supervised sidecar of the area's binary is an
   operational choice inside the area's modulith and does not change who owns which graph or who may depend on

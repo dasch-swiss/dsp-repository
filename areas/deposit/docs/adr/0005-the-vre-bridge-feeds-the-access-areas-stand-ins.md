@@ -67,8 +67,12 @@ decision, phrased so a violation is describable in code:
   and the date of its last nightly run. A failed or refused refresh leaves the project's tokens, and so what
   readers see, in place, and the other projects go on; at start and before each nightly run the bridge points
   a `media` token that disagrees with its `sync` token back, and deletes the generations no token names.
-- **The bridge has no routes and no `web` crate.** Its entry crate is `vre-bridge-server`, in ADR-0003's `server`
-  role, exposing the `VreBridge` facade; `deposit-server` depends on it alone, held by Bazel `visibility`. Its
+- **The bridge has a page of its own, behind its facade.** Its entry crate is `vre-bridge-server`, in ADR-0003's
+  `server` role, exposing the `VreBridge` facade; `deposit-server` depends on it alone, held by Bazel
+  `visibility`, and merges the router `VreBridge::router` returns. Its routes (`/vre-bridge` and below) and their
+  `Staff` extractor are in `vre-bridge-server`; its views are in `vre-bridge-web`, ADR-0003's `web` role with no
+  handler; who is asking and the rights mapped from groups are its own `vre-bridge-ports`, which
+  `identity-store` implements; its pages carry their own header and footer from `deposit-shell`. Its
   other crates are `vre-bridge-core` (what to refresh and when, the shipped inputs' digest, outcomes),
   `vre-bridge-store` (the subtrees, generations, Ready tokens and the lock), and two roles this record adds to
   ADR-0003's: `lift`, the ported `dao-lift` with `FORMAT.md` and the public guard, which like `core` uses no
@@ -140,7 +144,10 @@ Not yet in code: DSP-API has no service identity, so no dump can be taken withou
 Not yet in code: `media` announces a changed project on DaTEI's port alone, not on CPE's bytes port.
 
 Enforced by: Bazel `visibility` per ADR-0001 for the bridge's crate edges, `deposit-server` granted
-`vre-bridge-server` alone (**structure**); `check-capability-deps.sh` for the `lift` and `client` roles'
+`vre-bridge-server` alone, `vre-bridge-web` granted to `vre-bridge-server` alone and `vre-bridge-ports` to the
+bridge and `identity-store` (**structure**); the bridge's route test
+`test_every_route_answers_each_account_kind`, which fails for a route with no expectation per account kind
+(**static-analysis**); `check-capability-deps.sh` for the `lift` and `client` roles'
 third-party bans (**static-analysis**); the single writer by the writing code living only in `vre-bridge-*`
 crates, so that no other crate has the write code (**structure**), and no other code writing the subtrees
 with `std::fs` (**review**); `access-server` mounting the subtrees read-only is deployment-level, in

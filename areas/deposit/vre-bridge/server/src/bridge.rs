@@ -34,15 +34,37 @@ pub const EXIT_LOCKED: u8 = 75;
 pub enum Inactive {
     /// Neither output location is set.
     NotConfigured,
-    /// A configuration error, naming the variable; it never holds a signing key.
-    Invalid(String),
+    /// A configuration error: the variable it is about, and the reason, which names it and never
+    /// holds a signing key but may name paths and `io::Error` text, so it goes to the log alone.
+    Invalid { var: &'static str, reason: String },
+    /// Building the bridge did not finish (its task panicked), so `deposit-server` serves an
+    /// inactive one.
+    NotBuilt,
 }
 
+const NOT_CONFIGURED: &str = "no output location is configured";
+const NOT_BUILT: &str = "the VRE bridge could not be built";
+
+/// The full reason, for the log only: a page shows [`Inactive::shown`].
 impl fmt::Display for Inactive {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotConfigured => f.write_str("no output location is configured"),
-            Self::Invalid(reason) => f.write_str(reason),
+            Self::NotConfigured => f.write_str(NOT_CONFIGURED),
+            Self::Invalid { reason, .. } => f.write_str(reason),
+            Self::NotBuilt => f.write_str(NOT_BUILT),
+        }
+    }
+}
+
+impl Inactive {
+    /// The reason as the status page shows it to every `staff` account: the variable and a fixed
+    /// cause, never the logged reason's paths or errors.
+    #[must_use]
+    pub fn shown(&self) -> String {
+        match self {
+            Self::NotConfigured => NOT_CONFIGURED.to_owned(),
+            Self::Invalid { var, .. } => format!("{var} is not valid; the log names the cause"),
+            Self::NotBuilt => NOT_BUILT.to_owned(),
         }
     }
 }
@@ -50,9 +72,10 @@ impl fmt::Display for Inactive {
 /// The VRE bridge of one `deposit-server` process: active with checked settings, or inactive with
 /// the reason. It never stops its process: an inactive bridge does nothing, and an active one
 /// logs what fails.
-pub struct VreBridge(State);
+pub struct VreBridge(pub(crate) State);
 
-enum State {
+#[derive(Clone)]
+pub(crate) enum State {
     Active(Arc<Active>),
     Inactive(Inactive),
 }
@@ -82,7 +105,7 @@ impl VreBridge {
     pub fn from_raw(raw: RawSettings, meter: &Meter) -> Self {
         let state = match Settings::parse(raw) {
             Ok(None) => State::Inactive(Inactive::NotConfigured),
-            Err(e) => State::Inactive(Inactive::Invalid(e.to_string())),
+            Err(e) => State::Inactive(invalid(e.var(), e.to_string())),
             Ok(Some(mut settings)) => {
                 let checked = check(&mut settings).and_then(|time_zone| Ok((time_zone, servers(&settings)?)));
                 match checked {
@@ -100,12 +123,22 @@ impl VreBridge {
         match &state {
             State::Active(_) => info!("the VRE bridge is active"),
             State::Inactive(why @ Inactive::NotConfigured) => info!(reason = %why, "the VRE bridge is inactive"),
-            State::Inactive(why @ Inactive::Invalid(_)) => {
+            State::Inactive(why @ Inactive::Invalid { .. }) => {
                 error!(reason = %why, "the VRE bridge is inactive: its configuration is invalid");
             }
+            State::Inactive(why @ Inactive::NotBuilt) => error!(reason = %why, "the VRE bridge is inactive"),
         }
         observe_active(meter, matches!(state, State::Active(_)));
         Self(state)
+    }
+
+    /// A bridge that does nothing, for `why`: what `deposit-server` serves when building one did
+    /// not finish, so the bridge's pages still answer. It reports `vre_bridge.active` at `0` on
+    /// `meter`, as [`from_raw`](Self::from_raw) does for an inactive bridge.
+    #[must_use]
+    pub fn inactive(why: Inactive, meter: &Meter) -> Self {
+        observe_active(meter, false);
+        Self(State::Inactive(why))
     }
 
     /// An active bridge over the given parts, after the same checks as [`from_raw`](Self::from_raw)
@@ -388,9 +421,11 @@ const WORK_DIR: &str = "EDITOR_VRE_BRIDGE_WORK_DIR";
 const LOCK_FILE: &str = "EDITOR_VRE_BRIDGE_LOCK_FILE";
 const TIME_ZONE: &str = "EDITOR_VRE_BRIDGE_TIME_ZONE";
 const SIGNING_KEY_FILES: &str = "EDITOR_VRE_BRIDGE_SIGNING_KEY_FILES";
+const SERVERS: &str = "EDITOR_VRE_BRIDGE_SERVERS";
+const IIIF_BASES: &str = "EDITOR_VRE_BRIDGE_IIIF_BASES";
 
-fn invalid(reason: String) -> Inactive {
-    Inactive::Invalid(reason)
+fn invalid(var: &'static str, reason: String) -> Inactive {
+    Inactive::Invalid { var, reason }
 }
 
 /// The checks `Settings::parse` leaves to the bridge: the time zone, which it returns; an IIIF
@@ -403,15 +438,15 @@ fn check(settings: &mut Settings) -> Result<Tz, Inactive> {
     let time_zone = settings
         .time_zone
         .parse::<Tz>()
-        .map_err(|_| invalid(format!("{TIME_ZONE} is not an IANA time zone name")))?;
+        .map_err(|_| invalid(TIME_ZONE, format!("{TIME_ZONE} is not an IANA time zone name")))?;
     let inputs = settings.inputs_dir.clone();
     settings
         .check_iiif_bases(|shortcode| std::fs::symlink_metadata(inputs.join(shortcode).join(FILE_MAPPING)).is_ok())
-        .map_err(|e| invalid(e.to_string()))?;
+        .map_err(|e| invalid(e.var(), e.to_string()))?;
 
-    let resolve = |var: &str, path: &Path| {
+    let resolve = |var: &'static str, path: &Path| {
         path.canonicalize()
-            .map_err(|e| invalid(format!("{var} {} cannot be resolved: {e}", path.display())))
+            .map_err(|e| invalid(var, format!("{var} {} cannot be resolved: {e}", path.display())))
     };
     let roots = [
         (SYNC_DIR, resolve(SYNC_DIR, &settings.sync_dir)?),
@@ -420,24 +455,29 @@ fn check(settings: &mut Settings) -> Result<Tz, Inactive> {
 
     for (var, path) in [(WORK_DIR, &settings.work_dir), (LOCK_FILE, &settings.lock_file)] {
         if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
-            return Err(invalid(format!("{var} {} is a symlink", path.display())));
+            return Err(invalid(var, format!("{var} {} is a symlink", path.display())));
         }
     }
     let work_dir = resolve(WORK_DIR, &settings.work_dir)?;
-    let lock_file = resolve_file(&settings.lock_file)
-        .map_err(|e| invalid(format!("{LOCK_FILE} {} cannot be resolved: {e}", settings.lock_file.display())))?;
+    let lock_file = resolve_file(&settings.lock_file).map_err(|e| {
+        invalid(
+            LOCK_FILE,
+            format!("{LOCK_FILE} {} cannot be resolved: {e}", settings.lock_file.display()),
+        )
+    })?;
 
     for (var, path) in [(WORK_DIR, &work_dir), (LOCK_FILE, &lock_file)] {
         if let Some((root_var, _)) = roots.iter().find(|(_, root)| path.starts_with(root)) {
-            return Err(invalid(format!("{var} is at or below the output location {root_var}")));
+            return Err(invalid(var, format!("{var} is at or below the output location {root_var}")));
         }
     }
     let kept = roots.iter().map(|(var, path)| (*var, path)).chain([(LOCK_FILE, &lock_file)]);
     for (var, path) in kept {
         if is_swept(&work_dir, DUMP_DIR_PREFIX, path) {
-            return Err(invalid(format!(
-                "{var} lies in a {WORK_DIR} entry named {DUMP_DIR_PREFIX}*, which the sweep deletes"
-            )));
+            return Err(invalid(
+                var,
+                format!("{var} lies in a {WORK_DIR} entry named {DUMP_DIR_PREFIX}*, which the sweep deletes"),
+            ));
         }
     }
     settings.work_dir = work_dir;
@@ -466,10 +506,13 @@ fn resolve_file(path: &Path) -> io::Result<PathBuf> {
 /// at or below an output location, whose contents are served. No error quotes the file's bytes.
 fn read_signing_key(id: &ServerId, path: &Path, settings: &Settings) -> Result<String, Inactive> {
     let refused = |reason: String| {
-        invalid(format!(
-            "{SIGNING_KEY_FILES}: the key file of server `{id}`, {}, {reason}",
-            path.display()
-        ))
+        invalid(
+            SIGNING_KEY_FILES,
+            format!(
+                "{SIGNING_KEY_FILES}: the key file of server `{id}`, {}, {reason}",
+                path.display()
+            ),
+        )
     };
     let file = path
         .canonicalize()
@@ -498,12 +541,13 @@ fn servers(settings: &Settings) -> Result<BTreeMap<ServerId, Server>, Inactive> 
         .iter()
         .map(|(id, server)| {
             let key = read_signing_key(id, &server.signing_key_file, settings)?;
-            let identity = ServiceIdentity::new(&settings.service_name, &server.key_id, &key)
-                .map_err(|e| invalid(format!("{SIGNING_KEY_FILES}: the key of server `{id}`: {e}")))?;
-            let client_error = |e| invalid(format!("the client of server `{id}`: {e}"));
-            let mut client = Server::new(&server.base_url, identity, timeouts).map_err(client_error)?;
+            let identity = ServiceIdentity::new(&settings.service_name, &server.key_id, &key).map_err(|e| {
+                invalid(SIGNING_KEY_FILES, format!("{SIGNING_KEY_FILES}: the key of server `{id}`: {e}"))
+            })?;
+            let client_error = |var| move |e| invalid(var, format!("the client of server `{id}`: {e}"));
+            let mut client = Server::new(&server.base_url, identity, timeouts).map_err(client_error(SERVERS))?;
             if let Some(iiif_base) = &server.iiif_base {
-                client = client.with_file_base(iiif_base).map_err(client_error)?;
+                client = client.with_file_base(iiif_base).map_err(client_error(IIIF_BASES))?;
             }
             Ok((id.clone(), client))
         })

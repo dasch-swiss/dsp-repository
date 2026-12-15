@@ -178,11 +178,39 @@ mod tests {
                 let body = body_string(response).await;
                 assert!(body.contains(deposit_shell::NOT_FOR_STAFF), "{method} {uri}: {body}");
                 assert!(
-                    body.contains(r#"<a href="/" class="text-primary-600"#),
+                    body.contains(r#"<a href="/vre-bridge" class="text-primary-600"#),
                     "{method} {uri}: {body}"
                 );
                 assert!(!body.contains("/projects"), "{method} {uri}: {body}");
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_identity_pages_carry_the_bridge_link_exactly_for_staff_accounts() {
+        use identity_core::records::Groups;
+
+        let (state, _) = test_state("bridge-link").await;
+        let app = test_app(&state);
+        for (index, (groups, linked)) in [
+            (&[Group::Staff][..], true),
+            (&[Group::Staff, Group::Rdu], true),
+            (&[Group::Depositor, Group::Staff], true),
+            (&[Group::Depositor], false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let held: Groups = groups.iter().copied().collect();
+            let user = a_user(&state, &format!("reader{index}@example.test"), "A Reader", held, &[]).await;
+            let session = a_session(&state, user.id).await;
+            let request = with_cookie(get("/depositors"), identity_core::cookie::SESSION, &session);
+            let body = body_string(app.clone().oneshot(request).await.unwrap()).await;
+            assert_eq!(
+                body.contains(r#"<a href="/vre-bridge" class="text-sm"#),
+                linked,
+                "{groups:?}: {body}"
+            );
         }
     }
 }

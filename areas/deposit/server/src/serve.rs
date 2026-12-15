@@ -112,21 +112,34 @@ pub(crate) async fn serve() -> std::process::ExitCode {
         config.editor_settings(css_href.clone()),
         editor_db,
         std::sync::Arc::new(identity_store::LiveAuthenticator::new(identity_db.clone(), auth)),
-        std::sync::Arc::new(identity_store::LiveUserDirectory::new(identity_db)),
+        std::sync::Arc::new(identity_store::LiveUserDirectory::new(identity_db.clone())),
     )
     .await;
-    let app = crate::router::build_app(identity.router(), editor.router(), css_href, &config.public_dir);
 
-    // After `init_otel`, which installs the meter provider its instruments come from. It never
-    // stops this process: unconfigured or misconfigured, it logs why and does nothing. Built on a
-    // blocking thread, since it checks paths and signs a probe token per key; `start` returns at
-    // once.
+    // After `init_otel`, which installs the meter provider its instruments come from, and before
+    // the app, which mounts its pages. It never stops this process: unconfigured, misconfigured or
+    // not built, it logs why and does nothing, and its pages say so. Built on a blocking thread,
+    // since it checks paths and signs a probe token per key; `start` returns at once.
     let raw = config.vre_bridge_settings();
     let meter = opentelemetry::global::meter(vre_bridge_server::METER_SCOPE);
-    match tokio::task::spawn_blocking(move || vre_bridge_server::VreBridge::from_raw(raw, &meter)).await {
-        Ok(bridge) => bridge.start(),
-        Err(join) => tracing::error!(panicked = join.is_panic(), "the VRE bridge could not be built; it does nothing"),
-    }
+    let built = {
+        let meter = meter.clone();
+        tokio::task::spawn_blocking(move || vre_bridge_server::VreBridge::from_raw(raw, &meter)).await
+    };
+    let bridge = bridge_or_inactive(built, &meter);
+    let app = crate::router::build_app(
+        identity.router(),
+        editor.router(),
+        bridge_router(
+            &bridge,
+            identity_store::LiveBridgeAuthenticator::new(identity_db.clone(), auth),
+            identity_store::LiveBridgeDirectory::new(identity_db),
+            css_href.clone(),
+        ),
+        css_href,
+        &config.public_dir,
+    );
+    bridge.start();
 
     tracing::info!("listening on http://{}", &addr);
     let listener = tokio::net::TcpListener::bind(&addr)
@@ -159,6 +172,33 @@ pub(crate) async fn serve() -> std::process::ExitCode {
     ExitCode::SUCCESS
 }
 
+/// The bridge the build task returned, or an inactive one when the task did not finish (a panic
+/// in `from_raw`), so `/vre-bridge` still answers and `vre_bridge.active` reports `0` on `meter`.
+pub(crate) fn bridge_or_inactive(
+    built: Result<vre_bridge_server::VreBridge, tokio::task::JoinError>,
+    meter: &opentelemetry::metrics::Meter,
+) -> vre_bridge_server::VreBridge {
+    built.unwrap_or_else(|join| {
+        tracing::error!(panicked = join.is_panic(), "the VRE bridge could not be built; it does nothing");
+        vre_bridge_server::VreBridge::inactive(vre_bridge_server::Inactive::NotBuilt, meter)
+    })
+}
+
+/// The bridge's pages over identity's adapters.
+pub(crate) fn bridge_router(
+    bridge: &vre_bridge_server::VreBridge,
+    authenticator: identity_store::LiveBridgeAuthenticator,
+    directory: identity_store::LiveBridgeDirectory,
+    css_href: String,
+) -> axum::Router {
+    bridge.router(vre_bridge_server::BridgeWeb {
+        authenticator: std::sync::Arc::new(authenticator),
+        directory: std::sync::Arc::new(directory),
+        css_href,
+        traceparent: crate::traceparent::extract_traceparent,
+    })
+}
+
 async fn shutdown_signal() {
     let ctrl_c = async {
         tokio::signal::ctrl_c().await.expect("failed to install Ctrl+C handler");
@@ -181,4 +221,31 @@ async fn shutdown_signal() {
     }
 
     tracing::info!("shutdown signal received, flushing telemetry");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{a_session, a_user, body_string, get, test_state, with_cookie};
+
+    #[tokio::test]
+    async fn test_a_bridge_whose_build_panics_still_serves_its_page_as_inactive() {
+        use identity_web::test_support::SESSION;
+        use tower::ServiceExt;
+
+        let built =
+            tokio::task::spawn_blocking(|| -> vre_bridge_server::VreBridge { panic!("from_raw panicked") }).await;
+        let bridge = bridge_or_inactive(built, &opentelemetry::global::meter("test"));
+        assert_eq!(bridge.inactive_reason(), Some(&vre_bridge_server::Inactive::NotBuilt));
+
+        let (state, _) = test_state("bridge-not-built").await;
+        let app = crate::test_support::bridge_router_over(&bridge, &state);
+        let id = a_user(&state, "member@dasch.swiss", "A Member", "staff", &[]).await;
+        let session = a_session(&state, &id).await;
+        let response = app.oneshot(with_cookie(get("/vre-bridge"), SESSION, &session)).await.unwrap();
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        let body = body_string(response).await;
+        assert!(body.contains("The bridge is inactive"), "{body}");
+        assert!(body.contains("the VRE bridge could not be built"), "{body}");
+    }
 }

@@ -8,8 +8,9 @@
 //! (`docs/src/repo_structure.md` → Shared Crates).
 //!
 //! The label is the template of the route axum would match, built from the
-//! editor's ([`editor_web::route_paths`]) and identity's
-//! ([`identity_web::route_paths`]) route tables with `matchit`, the path router
+//! editor's ([`editor_web::route_paths`]), identity's
+//! ([`identity_web::route_paths`]) and the VRE bridge's
+//! ([`vre_bridge_server::VreBridge::route_paths`]) route tables with `matchit`, the path router
 //! axum itself matches with. A route is labelled as
 //! soon as it is declared, so there is no second list to keep in step, and a
 //! variable segment (a shortcode, an account or entity id: unbounded sets)
@@ -23,12 +24,15 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-/// The paths of every traced route, the editor's and identity's.
+/// The paths of every traced route, the editor's, identity's and the VRE bridge's.
 ///
 /// Deduplicated: two entries may share a path with different methods, which
 /// axum merges and `matchit` would refuse as a conflict.
 fn route_paths() -> BTreeSet<&'static str> {
-    editor_web::route_paths().chain(identity_web::route_paths()).collect()
+    editor_web::route_paths()
+        .chain(identity_web::route_paths())
+        .chain(vre_bridge_server::VreBridge::route_paths())
+        .collect()
 }
 
 /// Every traced route's template, keyed by itself.
@@ -42,7 +46,7 @@ static ROUTES: LazyLock<matchit::Router<&'static str>> = LazyLock::new(|| {
     router
 });
 
-/// Normalize a page URL to the template of the editor or identity route it matches.
+/// Normalize a page URL to the template of the editor, identity or VRE bridge route it matches.
 /// Returns "other" for unrecognized paths to prevent metric cardinality explosion.
 pub fn normalize_page_url(url: &str) -> &'static str {
     // A query or a fragment has to come off first or it turns every page view
@@ -97,6 +101,8 @@ mod tests {
             "/projects/080C/sections/dataset/fields/keywords/r0/remove",
             "/projects/080C/entities/person-417/fields/givenNames/add",
             "/depositors//edit",
+            "/vre-bridge",
+            "/vre-bridge/",
             "/projects/x/sections/y/fields/a/b/c/add",
             "/projects/",
             "/nope",

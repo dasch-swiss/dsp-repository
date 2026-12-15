@@ -636,14 +636,83 @@ mod header_menu {
     /// A menu link to a path no capability declares is a dead link, and no one
     /// capability sees both the header and the other's routes.
     #[test]
-    fn test_every_header_menu_href_is_a_declared_route() {
-        let declared: BTreeSet<&str> = editor_web::route_paths().chain(identity_web::route_paths()).collect();
+    fn test_every_header_menu_href_and_cross_link_is_a_declared_route() {
+        let declared: BTreeSet<&str> = editor_web::route_paths()
+            .chain(identity_web::route_paths())
+            .chain(vre_bridge_server::VreBridge::route_paths())
+            .collect();
         for menu in [Menu::Depositor, Menu::Rdu { pending_reviews: Some(1) }] {
             for (label, href) in menu.items() {
                 assert!(
                     declared.contains(href),
                     "the {menu:?} menu links {label:?} to {href}, which no capability declares as a route"
                 );
+            }
+        }
+        let editor = deposit_shell::view::Viewer {
+            name: "A Member",
+            menu: Menu::Staff,
+            path: "/projects",
+            bridge_link: true,
+        };
+        let editor = deposit_shell::view::page("t", None, "/a.css", Some(editor), Default::default()).into_string();
+        let bridge = deposit_shell::view::BridgeViewer {
+            name: "A Member",
+            path: "/vre-bridge",
+            nav: &[],
+            editor_link: true,
+        };
+        let bridge =
+            deposit_shell::view::bridge_page("t", None, "/a.css", Some(bridge), Default::default()).into_string();
+        for (header, label) in [(editor, ">VRE Bridge</a>"), (bridge, ">Metadata Editor</a>")] {
+            let link = &header[..header.find(label).unwrap_or_else(|| panic!("{label} missing: {header}"))];
+            let href = link
+                .rsplit(r#"<a href=""#)
+                .next()
+                .and_then(|rest| rest.split('"').next())
+                .unwrap();
+            assert!(
+                declared.contains(href),
+                "{label} links {href}, which no capability declares as a route"
+            );
+        }
+    }
+}
+
+mod bridge_link {
+    use axum::http::StatusCode;
+    use identity_web::test_support::SESSION;
+    use tower::ServiceExt;
+
+    use crate::test_support::{a_session, body_string, get, test_app, test_state, with_cookie};
+
+    /// The editor and identity set the header's VRE Bridge link from their own groups, the bridge
+    /// admits through `may_see_bridge`: over every group combination, the link shows exactly for
+    /// the accounts the bridge's page admits.
+    #[tokio::test]
+    async fn test_the_header_links_the_bridge_exactly_for_the_accounts_its_page_admits() {
+        let (state, _) = test_state("bridge-link-groups").await;
+        let app = test_app(&state);
+        let all = ["depositor", "staff", "rdu"];
+        for mask in 0..(1 << all.len()) {
+            let groups: Vec<&str> = (0..all.len()).filter(|i| mask & (1 << i) != 0).map(|i| all[i]).collect();
+            let email = format!("member-{mask}@dasch.swiss");
+            let user =
+                identity_store::test_support::seed_user_in(&state.identity.store, &email, "A Member", &groups, &[])
+                    .await;
+            let session = a_session(&state, &user).await;
+            let ask = |path: &'static str| with_cookie(get(path), SESSION, &session);
+
+            let bridge = app.clone().oneshot(ask("/vre-bridge")).await.unwrap().status();
+            assert!(
+                [StatusCode::OK, StatusCode::FORBIDDEN].contains(&bridge),
+                "{groups:?}: /vre-bridge answered {bridge}"
+            );
+            let admitted = bridge == StatusCode::OK;
+            for path in ["/projects", "/depositors"] {
+                let body = body_string(app.clone().oneshot(ask(path)).await.unwrap()).await;
+                let linked = body.contains(r#"<a href="/vre-bridge" class="text-sm"#);
+                assert_eq!(linked, admitted, "{groups:?} on {path}: {body}");
             }
         }
     }

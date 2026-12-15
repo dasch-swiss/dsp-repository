@@ -23,6 +23,8 @@ rust_library(
         "//areas/deposit/editor/web:__pkg__",
         "//areas/deposit/identity/web:__pkg__",
         "//areas/deposit/server:__pkg__",
+        "//areas/deposit/vre-bridge/server:__pkg__",
+        "//areas/deposit/vre-bridge/web:__pkg__",
     ],
     deps = [
         "//modules/mosaic/tiles:mosaic_tiles",

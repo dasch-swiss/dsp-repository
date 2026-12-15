@@ -3,13 +3,15 @@
 //! turns it into a response.
 //!
 //! The routes it links are string literals, a coupling to the capabilities' route tables that
-//! no compiler checks: the status pages link `/projects`, the area's home route, or `/` for Staff
-//! and with no viewer ([`view::Home`]); the header links `/`, posts to `/logout` and its menu
-//! links `/projects`, `/review`, `/approved` and `/depositors`; [`sign_in::login_url`] builds
+//! no compiler checks: the status pages link `/projects`, the area's home route, `/vre-bridge`
+//! for Staff, or `/` with no viewer ([`view::Home`]); the editor's header links `/`, posts to
+//! `/logout`, its menu links `/projects`, `/review`, `/approved` and `/depositors`, and its quiet
+//! link `/vre-bridge`; the bridge's header links `/vre-bridge` and `/projects` and takes the rest
+//! of its navigation from the bridge; [`sign_in::login_url`] builds
 //! `/login`, and [`sign_in::safe_next`] refuses `/login` and `/login/…` as destinations. The
 //! document loads `/logo.svg`, `/vendor/datastar.js` and `/telemetry.js`, which the server serves.
-//! Only the menu hrefs are checked, by `cross_capability::header_menu` in `deposit-server`; no
-//! compiler or test checks the rest.
+//! Only the menu hrefs and the two cross-links are checked, by `cross_capability::header_menu` in
+//! `deposit-server`; no compiler or test checks the rest.
 
 mod components;
 pub mod pages;
@@ -25,4 +27,9 @@ pub use components::{form_card, impact_card};
 /// reader already knows.
 pub const RDU_ONLY: &str = "This page is available to RDU members only.";
 
-pub const NOT_FOR_STAFF: &str = "There is nothing here for a DaSCH member account yet.";
+/// What a DaSCH member account is told on an editor or identity page, whose home is the VRE
+/// bridge.
+pub const NOT_FOR_STAFF: &str = "This page is not available to a DaSCH member account.";
+
+/// What an account outside `staff` is told on a VRE bridge page.
+pub const STAFF_ONLY: &str = "This page is available to DaSCH members only.";

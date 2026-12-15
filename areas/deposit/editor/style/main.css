@@ -4,8 +4,9 @@
  * `source(none)` disables Tailwind's auto-detection; classes are collected ONLY from the explicit
  * `@source` globs below, which must cover EVERY crate that emits Tailwind classes — editor-web
  * (pages, the form and markup rendered in handlers), identity-web (the login and depositor pages), deposit-shell (the document
- * shell, header, footer and error pages) and mosaic-tiles. deposit-server renders no markup of
- * its own and is not scanned.
+ * shell, both headers, both footers and error pages), vre-bridge-web (the VRE bridge's pages) and
+ * mosaic-tiles. deposit-server and vre-bridge-server render no markup of their own and are not
+ * scanned.
  * A missing glob silently drops classes: no build error, just markup whose classes resolve to
  * nothing. Tailwind scans `.rs` files as plain text.
  *
@@ -32,6 +33,7 @@
 @source '../web/**/*.rs';
 @source '../../shell/**/*.rs';
 @source '../../identity/web/**/*.rs';
+@source '../../vre-bridge/web/**/*.rs';
 @source '../../../../modules/mosaic/tiles/src/**/*.rs';
 
 /* Keeps a scrolled-to or focused control clear of the sticky control row. Same media condition

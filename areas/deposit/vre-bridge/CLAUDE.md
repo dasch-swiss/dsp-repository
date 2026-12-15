@@ -12,7 +12,7 @@ Seven crates, each in its own directory.
 |---|---|---|---|
 | `vre-bridge-lift` | `lift/` | `lift` | the lift (`lift`, `Lifted`, `LiftError`, `Violation`, `SelectedFiles`): the selection, the selected file values, the public guard and dsp-incubator's `dao-lift` `snapshot` as a library; `FORMAT.md`; the format and transformation versions |
 | `vre-bridge-core` | `core/` | `core` | settings (`RawSettings`, `Settings::parse`), the allowlist and server ids, refresh decisions (`decide`), the shipped-input digest (`inputs_digest`), DaTEI's file mapping and file manifest (`FileMapping`, `plan_files`, `manifest_bytes`), outcomes and their exit status |
-| `vre-bridge-store` | `store/` | `store` | the subtrees: generations, Ready tokens, recovery, cleanup, the lock; a path's free space (`free_space`, `Space`: `statvfs` through `rustix`) |
+| `vre-bridge-store` | `store/` | `store` | the subtrees: generations, Ready tokens, recovery, cleanup, the lock; the history's SQLite file (`history`); a path's free space (`free_space`, `Space`: `statvfs` through `rustix`) |
 | `vre-bridge-client` | `client/` | `client` | DSP-API with the service identity (`ServiceIdentity`, `Server`): project lookup, change check, export, the dump's download and private unpacking (`private_work_dir`, `unpack`), anonymous file downloads |
 | `vre-bridge-ports` | `ports/` | `ports` | what the bridge asks of identity: who is asking (`Principal`, `Group`, `Groups`, `Authenticator`), the names behind account ids (`Directory`), and the rights mapped from groups (`may_see_bridge`, `may_refresh`, `may_override`), the header's editor link (`has_editor_access`); `FakeAuthenticator` and `FakeDirectory` behind the `test-support` feature |
 | `vre-bridge-web` | `web/` | `web` | the bridge's pages as `fn(...) -> Markup` over `deposit-shell`'s `bridge_page` (`status::page`, `forbidden`), its navigation (`NAV`); no handler and no axum |
@@ -48,8 +48,8 @@ kind. `vre-bridge-web` grants its library to `vre-bridge-server` alone. The crat
 `vre-bridge-lift` grants its library to `vre-bridge-core` and `vre-bridge-server` alone (Bazel `visibility`). Its
 role bans web frameworks, Maud, database crates, HTTP clients and `tokio` (`.github/scripts/check-capability-deps.sh`,
 `just check`): it reads an unzipped dump from a directory it is given and returns the snapshot in memory; the
-caller writes it. `vre-bridge-store` grants its library to `vre-bridge-server` alone; every call is a synchronous
-file-system call, for `spawn_blocking`.
+caller writes it. `vre-bridge-store` grants its library to `vre-bridge-server` alone; every call is synchronous,
+`std::fs` or the history's SQLite connection, for `spawn_blocking`.
 
 `vre-bridge-core` grants its library to `vre-bridge-server` alone. Its role bans web frameworks, Maud and database
 crates; it has no network code and reads no file but the shipped inputs, in `inputs_digest`, which blocks. It parses
@@ -114,6 +114,20 @@ unreadable, and while one still blocks its thread no other starts. The instrumen
 `serve` passes the global one after `init_otel` installs its provider, the operator's refresh one with no reader.
 An attribute's values come from the allowlist, a subtree's shortcode directories or a fixed set, never from
 the data.
+
+**The history** (`vre-bridge-store`'s `history`, `server/src/history.rs`): with a history file
+(`<EDITOR_DB_DIR>/vre-bridge.sqlite`, `HistoryState::Kept`), `HistoryReport` sits beside `OtelReport` behind the
+`Reports` fan-out and writes one row per refresh (with its `Trigger`), withdrawal and failed removal; the nightly
+run writes its own row (`NightlyRow`, closed on drop). One writer thread, fed by a channel, writes every row in
+`BEGIN IMMEDIATE`; a row it cannot store is dropped and logged, never retried, and the refresh goes on.
+`VreBridge` holds the `HistoryState` beside its state, so an inactive bridge keeps it too; the active status
+page says when it is unavailable or not kept. Migrations are forward-only, one SQL file each under
+`store/src/history/migrations/`, their digests pinned in `history/tests.rs`; a file of a newer schema, or on a file system
+that refuses WAL, is unavailable. `start()`'s task, before its lock attempt, deletes the rows older than 30 days,
+closes the rows a previous process left open and seeds each project's `last_check` in the ledger from the history
+when later than the token's, the one thing the history hands back. That sweep assumes one `deposit-server` instance
+per history file: a second live one would close the first's open rows as `interrupted`. Rows never carry an
+address; the nightly run deletes the rows older than 30 days as well.
 
 **Panics** (`withhold.rs`): a panic's payload may quote the data a refresh handles. `spawn_blocking` runs every
 closure inside `withheld`, and every task this crate spawns (start, the free-space sampler, each nightly run,

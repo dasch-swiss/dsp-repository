@@ -59,7 +59,7 @@ Locally the default is `127.0.0.1:4100`, deliberately not DPE's 4000, so `just d
 | `EDITOR_PUBLIC_DIR` | No | `areas/deposit/editor/public` | Directory served as static assets by `ServeDir` (favicon, logo, vendored JS, the telemetry module, and the compiled `app.<hash>.css`). |
 | `EDITOR_DATA_DIR` | Yes, to read records | *(none)* | Directory holding the published project/person/organization set baked into the image. No default — see [Data directory](#data-directory-a-deliberate-build-input). Reported at startup, as `<unset>` when absent. |
 | `EDITOR_ENV` | No | `DEV` | Deployment environment (`DEV` or `PROD`). Controls OTLP log export (see [Logging](#logging)). The Docker image sets `PROD`; **`PROD` requires `EDITOR_SMTP_HOST`** or startup is refused, because a relay-less production writes every login code to the log. **`PROD` with a relay also requires `EDITOR_DKIM_SELECTOR` and `EDITOR_DKIM_PRIVATE_KEY_FILE`**, because unsigned mail is quarantined and nothing in the editor would notice. The PR preview and `just run-docker-editor` override it to `DEV`. |
-| `EDITOR_DB_DIR` | No | *(none — in-memory)* | Directory holding the two SQLite databases, `identity.sqlite` and `editor.sqlite`. **Unset means in-memory**, not a path — see [Database](#database). Names the *directory*, never a database file. |
+| `EDITOR_DB_DIR` | No | *(none — in-memory)* | Directory holding the two SQLite databases, `identity.sqlite` and `editor.sqlite`, and the VRE bridge's history, `vre-bridge.sqlite` ([VRE bridge](../vre-bridge/operations.md#the-history)). **Unset means in-memory**, not a path — see [Database](#database). Names the *directory*, never a database file. |
 | `EDITOR_DB_READERS` | No | `4` | Size of each database's reader connection pool. Each writer pool is always one connection. |
 | `EDITOR_DB_BUSY_TIMEOUT_MS` | No | `5000` | SQLite `busy_timeout`, applied per connection, to both databases. |
 | `EDITOR_RDU_EMAILS` | No | *(none)* | Comma-separated addresses that always have an RDU account. Reconciled on every start: missing accounts are created, an existing account listed here is added to RDU and keeps its other groups. Removing an address **does not revoke** the account — see [Login and mail](#login-and-mail). |
@@ -241,7 +241,7 @@ The Docker image deliberately does **not** set `EDITOR_DB_DIR`, for the same rea
 
 ### Data volume
 
-- Mount the **directory**, not the database files, so SQLite can create their `-wal` and `-shm` siblings next to them. `EDITOR_DB_DIR` names the directory and the filenames are fixed at `identity.sqlite` and `editor.sqlite`, so pointing it at a file fails at startup with a message saying so rather than at the first WAL write.
+- Mount the **directory**, not the database files, so SQLite can create their `-wal` and `-shm` siblings next to them. `EDITOR_DB_DIR` names the directory and the filenames are fixed at `identity.sqlite`, `editor.sqlite` and the VRE bridge's `vre-bridge.sqlite`, so pointing it at a file fails at startup with a message saying so rather than at the first WAL write.
 - It must be **writable by uid 65532**. Chowning to 65534 produces `unable to open database file`, which reads like a wrong mount path and sends the reader hunting for a typo in a path that is perfectly correct.
 - Docker Swarm does **not** create missing bind-mount host directories the way `docker run -v` does, so Ansible must create *and* chown the directory before the stack starts.
 - Keep `replicas: 1` with `order: stop-first`, so a rolling update never briefly runs two processes against the same database files. Node pinning is unnecessary — there is no multi-node Swarm.
@@ -262,13 +262,13 @@ If virtiofs `mmap` ever misbehaves, the escape hatch is `locking_mode=EXCLUSIVE`
 
 ### Backups
 
-Optional. Git holds everything irreplaceable. Before deploying a release that carries a new migration, a copy is recommended: an older image refuses a database a newer one has migrated ([Persistence](./persistence.md#schema)), so without the copy a rollback across the migration means fixing forward. Back up both files, `identity.sqlite` and `editor.sqlite`, each with its `-wal` and `-shm` siblings. The two have no foreign key between them, so they need not be copied at the same instant, though a restore of only one can leave editor rows naming an account identity no longer has (pages render those as unknown). A total loss of the volume costs drafts, in-flight submissions, approved records not yet released and the depositor table, all re-creatable. `synchronous=NORMAL` is set with WAL on that basis: a commit no longer fsyncs, so an OS crash or power loss can lose the last transactions — never corrupt a database, and never on an application crash.
+Optional. Git holds everything irreplaceable. Before deploying a release that carries a new migration, a copy is recommended: an older image refuses a database a newer one has migrated ([Persistence](./persistence.md#schema)), so without the copy a rollback across the migration means fixing forward. Back up both files, `identity.sqlite` and `editor.sqlite`, each with its `-wal` and `-shm` siblings; the VRE bridge's `vre-bridge.sqlite` beside them holds only 30 days of its history and needs no copy. The two have no foreign key between them, so they need not be copied at the same instant, though a restore of only one can leave editor rows naming an account identity no longer has (pages render those as unknown). A total loss of the volume costs drafts, in-flight submissions, approved records not yet released and the depositor table, all re-creatable. `synchronous=NORMAL` is set with WAL on that basis: a commit no longer fsyncs, so an OS crash or power loss can lose the last transactions — never corrupt a database, and never on an application crash.
 
 ## Resource Requirements
 
 - **Memory**: ~50–100 MB typical
 - **CPU**: Minimal (server-side rendering; the published data set is cached in memory)
-- **Disk**: Data files + static assets, plus the two SQLite databases and their `-wal`/`-shm` siblings when `EDITOR_DB_DIR` is set
+- **Disk**: Data files + static assets, plus the two SQLite databases, the VRE bridge's history `vre-bridge.sqlite` and their `-wal`/`-shm` siblings when `EDITOR_DB_DIR` is set
 
 ## Logging
 

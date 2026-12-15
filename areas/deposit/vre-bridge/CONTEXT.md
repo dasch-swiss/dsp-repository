@@ -115,6 +115,17 @@ _Avoid_: lock on the subtrees (there is none: they may be NFS).
 `<lock file>.nightly`: the local date of the last **Nightly run** that started, written under the **Lock file**'s
 lock before the run does anything else, so a second process, or a restart that night, does not run it again.
 
+**History**:
+The bridge's record of what it did, kept for 30 days in `<EDITOR_DB_DIR>/vre-bridge.sqlite`: one row per
+**Refresh**, withdrawal (see **Removal**), failed removal and **Nightly run**, with its **Trigger**, **Outcome** and
+reason. None is kept without `EDITOR_DB_DIR`; it is never the source of what is online, the **Ready tokens** are. It hands
+back one fact: a project's last check after a restart, when later than the token's.
+_Avoid_: log, audit log (the log is the outcome lines).
+
+**Trigger**:
+What started a **Refresh**: `nightly` (the **Nightly run**), `page` (a member on the **Bridge page**) or
+`operator` (the **Operator's refresh**). A withdrawal and a failed removal are always `nightly`.
+
 **Allowlist**:
 The deployment's list of projects the bridge refreshes, each with its VRE server. An empty allowlist refreshes
 nothing and removes nothing.

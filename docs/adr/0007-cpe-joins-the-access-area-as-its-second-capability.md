@@ -97,7 +97,7 @@ repository. The decision, phrased so a violation is describable in code:
 - **The bytes port is built at the minimum ADR-0012 allows.** It serves every file the stand-in holds and
   refuses none for want of a right; the stand-in holds public files only, which the VRE bridge's public guard
   ensures (`areas/deposit/ADR-0005`), and CPE serves every request as the anonymous consumer. Activation runs for
-  every project at start and again for the one project `sync` or `media` announces when the bridge has replaced it
+  every project at start and again for the one project `sync` announces when the bridge has replaced it
   (ADR-0012); a project whose Ready token was removed is no longer presented; the Access binary is never restarted to refresh data.
 - **The project id names a project in CPE**: its URL segment and the key its hook and components are
   registered by. It is neither the project's shortname nor its Shortcode (`incunabula`, not `0803`).
@@ -330,7 +330,6 @@ neither store nor filter on them; the target is each file and resource with its 
 deciding at request time (ADR-0012, ADR-0013; not scheduled).
 Not yet in code: CPE re-activates every project on an announcement of `sync`'s port, and does not rebuild the
 one project it names (ADR-0012, DEV-7989).
-Not yet in code: `media` announces no project whose Ready token changed (ADR-0012, DEV-7938).
 Not yet in code: CPE serves Incunabula alone; the incubator's `alice-in-daschland` and `hdm` have not moved in
 (not scheduled).
 Not yet in code: CPE's record pages carry no ADR-0005 metadata, and no adapter feeds `shared-fair` from CPE's

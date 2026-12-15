@@ -137,7 +137,7 @@ Not yet in code: of the bridge's shared terms, the root `CONTEXT.md` has only Ac
 classification, Generation and Ready token (P-DEV-301).
 Not yet in code: DSP-API has no service identity, so no dump can be taken without a person's account
 (DEV-7936).
-Not yet in code: `media` announces no changed project (DEV-7938).
+Not yet in code: `media` announces a changed project on DaTEI's port alone, not on CPE's bytes port.
 
 Enforced by: Bazel `visibility` per ADR-0001 for the bridge's crate edges, `deposit-server` granted
 `vre-bridge-server` alone (**structure**); `check-capability-deps.sh` for the `lift` and `client` roles'

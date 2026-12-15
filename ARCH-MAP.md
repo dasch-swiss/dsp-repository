@@ -1,7 +1,7 @@
 ---
 dune_map: true
 schema_version: 2
-date: 2026-12-09
+date: 2026-12-14
 ---
 
 # Architecture Map
@@ -172,7 +172,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Key entities:** `app`, `App`, `try_mount`, `assemble`, `mount`, `mount_cpe`, `name_span_by_cpe_route`,
   `activate_in_background`, `activate_datei_in_background`, `datei_config`, `datei_base_refusal`, `NOT_DATEIS`,
   `datei_hidden`, `serve`,
-  `cpe_setup_from_env` (CPE's configuration and data directories, for both verbs), `validate` (the verb), `DEFAULT_SYNC_DATA_DIR`, `DEFAULT_MEDIA_DATA_DIR`, `data_dir`, `sync_poll_interval`, `parse_hidden_projects`, `shutdown_signal`,
+  `cpe_setup_from_env` (CPE's configuration and data directories, for both verbs), `validate` (the verb), `DEFAULT_SYNC_DATA_DIR`, `DEFAULT_MEDIA_DATA_DIR`, `data_dir`, `poll_interval`, `parse_hidden_projects`, `shutdown_signal`,
   `init_otel`, `init_pyroscope`, `TELEMETRY_NAME`, `is_allowed_healthcheck_url`; `datei_bridge_fixture` (in the `testonly` package
   `testing/`, a library and its writer binary: a DaTEI project in the VRE bridge's layout, for the tests and
   `just datei-fixture`)
@@ -180,7 +180,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `/healthz` and `POST /telemetry/collect` (untraced), every route DPE's router carries, and every
   path under `Cpe::base()` (`CPE_BASE`, `/cpe` in the image), which is CPE's, and every path under
   `Datei::base()` (`DATEI_BASE`), which is DaTEI's. `DPE_SITE_ADDR`,
-  `SYNC_DATA_DIR`, `SYNC_POLL_SECS`, `MEDIA_DATA_DIR` and `ACCESS_HIDDEN_PROJECTS` are read here (an empty data directory variable is unset;
+  `SYNC_DATA_DIR`, `SYNC_POLL_SECS`, `MEDIA_DATA_DIR`, `MEDIA_POLL_SECS` and `ACCESS_HIDDEN_PROJECTS` are read here (an empty data directory variable is unset;
   the Hidden projects' shortcodes are handed to each capability that presents projects, CPE's
   `CpeConfig::hidden_shortcodes` and DaTEI's `DateiConfig`); `DPE_*`, `CPE_*` and `DATEI_*` by the capabilities'
   own configurations. The
@@ -258,7 +258,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     axum matched it, `GET /datei/{project}/{view}`; **static-analysis**: `serve.rs` tests), never by a path
     that matched no route.
 - **Durable state:** none.
-- **Fingerprint:** `dc3462efd8fc`
+- **Fingerprint:** `107ecf7f26d8`
 
 ### areas/deposit/editor
 
@@ -1082,20 +1082,25 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `<root>/<shortcode>/`, with the Ready token `.ready` and one directory per generation in it; a
   reader resolves a project through its token and reads only below the generation it names. Ends
   with the stand-ins.
-- **Key entities:** `Generation`, `ReadyToken`, `Provenance`, `TokenError`, `InvalidToken`
+- **Key entities:** `Generation`, `ReadyToken`, `Provenance`, `TokenError`, `InvalidToken`, `ReadyTokenPoll`,
+  `LazyPoll`, `DEFAULT_POLL_INTERVAL`, `read_token`, `known_projects`
 - **Public interface:** `TOKEN_FILE`, `TOKEN_VERSION`; `Generation::parse(&str) -> Option<Generation>`;
   `is_server_id(&str) -> bool`;
   `ReadyToken::to_bytes` (the canonical encoding: compact JSON, fixed field order, one trailing
   newline) and `ReadyToken::parse(&[u8]) -> Result<ReadyToken, TokenError>`;
   `read_token(root, shortcode) -> Result<Option<ReadyToken>, TokenError>`,
   `generation_dir(root, shortcode, &Generation) -> Option<PathBuf>`,
-  `known_projects(root) -> io::Result<Vec<String>>`.
-- **Local-context kit:** `shared/stand-in/src/lib.rs`, `shared/README.md`, `CONTEXT.md` (Generation,
-  Ready token under Shared), `areas/deposit/docs/adr/0005-the-vre-bridge-feeds-the-access-areas-stand-ins.md`
-- **Depends on:** shared/names (`is_shortcode`); third-party `serde`, `serde_json`, `thiserror`;
-  `tempfile` in tests only
+  `known_projects(root) -> io::Result<Vec<String>>`;
+  `ReadyTokenPoll::start(thread_name, root, interval, Arc<dyn Fn(&str) + Send + Sync>)` and
+  `ReadyTokenPoll::add`, the Ready-token poll each reader runs over its own subtree;
+  `LazyPoll::{new(thread_name, root), with_interval, subscribe}`, which holds a reader's poll, started by its
+  first `subscribe` and every `DEFAULT_POLL_INTERVAL` (30 s) unless told otherwise.
+- **Local-context kit:** `shared/stand-in/src/lib.rs`, `shared/stand-in/src/poll.rs`, `shared/README.md`, `CONTEXT.md` (Generation,
+  Ready token, Ready-token poll under Shared), `areas/deposit/docs/adr/0005-the-vre-bridge-feeds-the-access-areas-stand-ins.md`
+- **Depends on:** shared/names (`is_shortcode`); third-party `serde`, `serde_json`, `thiserror`,
+  `tracing`; `tempfile` in tests only
 - **Used by:** areas/access/sync (`sync-store`) and areas/access/media (`media-store`), which resolve a
-  project through its token; areas/deposit/vre-bridge (`vre-bridge-store`, the writing side;
+  project through its token, and each runs a `ReadyTokenPoll` of its own over its subtree through a `LazyPoll`; areas/deposit/vre-bridge (`vre-bridge-store`, the writing side;
   `vre-bridge-core`, the token's type and `is_server_id`; `vre-bridge-server`, the token it builds);
   areas/access/server's `testonly` package `//areas/access/server/testing` (`datei_bridge_fixture`, which
   writes a DaTEI project and its token as the bridge does, for `access-server`'s tests and `just datei-fixture`)
@@ -1113,7 +1118,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - Nothing assumes more of the file system than an atomic rename within one directory: no
     file-system notifications, no directory exchange, since the subtrees may be NFS (**review**).
 - **Durable state:** none; it reads the stand-in subtrees, which the VRE bridge owns.
-- **Fingerprint:** `067504289621`
+- **Fingerprint:** `39b76bbf5227`
 
 ### shared/telemetry
 
@@ -1636,7 +1641,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   the project's developers (**review**); the process reads it at activation and never writes it. Its
   configuration, narrative and curation are `media`'s (areas/access/media). `cpe-ports`, `cpe-core`,
   `cpe-components` and `cpe-store-build` hold none; `cpe-web`'s `Project` holds a project's store in memory, and `cpe-server` keeps the loaded projects until the next activation replaces them.
-- **Fingerprint:** `4e4a12da99ce`
+- **Fingerprint:** `f84cd3a5e940`
 
 ### areas/access/datei
 
@@ -1654,8 +1659,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   MSSL (086A). Mounted by `access-server` at `DATEI_BASE` (`/datei`): a project's pages under
   `/datei/<shortcode>`, its Theme at `/datei/<shortcode>/theme.css` and `logo.svg`, static files, fonts and the
   image viewer's files under `/datei/_static/`, no overview at `/datei/`; it keeps its own CSS.
-- **Key entities:** `DateiFiles`, `FileSource`, `ProjectNames`, `PortError`, `LogicalPath`, `Shortcode`
-  (`datei-ports`); `contract::check`, `contract::check_names`, `FakeDateiFiles` (`datei-ports-fake`);
+- **Key entities:** `DateiFiles`, `ChangeListener`, `FileSource`, `ProjectNames`, `PortError`, `LogicalPath`,
+  `Shortcode` (`datei-ports`); `contract::check`, `contract::check_names`, `FakeDateiFiles` with `announce`,
+  `Unannounced` (`datei-ports-fake`);
   `rebuild`, `rebuild_with`, `RebuildError` (`datei-store-build`); `ReadModel`, `IrDb` (`datei-store`);
   `Datei::{new, base, router, activate}`, `DateiConfig::from_env`, `Base`, `ServeState`, `Discovery`,
   `ProjectState`, `serve_router`, `route_patterns`, `Faults` (`datei-server`); (design vocabulary,
@@ -1673,7 +1679,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Retry-After`, an unknown one 404 `no-store`, a Hidden one `X-Robots-Tag` on every answer under its
   prefix) and `Datei::activate`, run once on the blocking pool with the two ports and the shutdown flag.
   `datei-ports` is not an interface DaTEI offers but the two ports it consumes: `DateiFiles` (`projects()`,
-  `project(shortcode)` pinning a `FileSource` with `layout()`, `configuration()`, `file(logical path)`),
+  `project(shortcode)` pinning a `FileSource` with `layout()`, `configuration()`, `file(logical path)`, and
+  `subscribe` for a `ChangeListener`, to which DaTEI does not subscribe yet: DEV-8578),
   which areas/access/media implements, and `ProjectNames`, which areas/access/dpe's `dpe-store` implements.
   `DATEI_BASE` and `DATEI_READ_MODEL_DIR` are read by `DateiConfig::from_env`.
 - **Local-context kit:** `areas/access/datei/CONTEXT.md`,
@@ -1735,7 +1742,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   rebuilt from empty at every start (ADR-0008, ADR-0009); beside it the project's Rebuild marker
   `<SC>.rebuilding`, single writer `datei-server`'s activation, which survives a restart only when a build was
   interrupted and is cleared by an operator deleting it. Nothing committed.
-- **Fingerprint:** `330edc672d2c`
+- **Fingerprint:** `dc577c2a17a7`
 
 ### areas/access/sync
 
@@ -1759,7 +1766,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   The snapshot is interim-DAO N-Quads in an interim format version `READABLE` lists
   (ADR-0007, `areas/deposit/vre-bridge/lift/FORMAT.md`), read with a strict `oxttl` parse. DPE keeps reading its corpus
   directly; moving it onto `sync` is its own decision.
-- **Key entities:** `LiveArchiveProjection`, `read_snapshot`, `DEFAULT_POLL_INTERVAL`, the Ready-token poll (`poll.rs`), `READABLE`, `SnapshotError`, `InvalidFact`,
+- **Key entities:** `LiveArchiveProjection`, `read_snapshot`, `DEFAULT_POLL_INTERVAL` (re-exported from `shared-stand-in`), `READABLE`, `SnapshotError`, `InvalidFact`,
   `ArkError` (in `sync-store`; a resource IRI with no data ARK is `InvalidFact::NoDataArk`);
   (design vocabulary) Projection (`chischtli/CONTEXT.md`), Data product
   (`areas/archive/CONTEXT.md`)
@@ -1773,6 +1780,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   (the fixture's producer and its hand-written token), `areas/access/sync/store/src/lib.rs`,
   `areas/access/sync/store/src/ark.rs` (the one derivation of the data ARK),
   `areas/access/sync/store/src/vocab.rs` (the format's IRIs), `shared/stand-in/src/lib.rs` (the token),
+  `shared/stand-in/src/poll.rs` (the Ready-token poll),
   `areas/deposit/vre-bridge/lift/FORMAT.md` (the interim format),
   `docs/adr/0012-build-time-inputs-come-through-two-channels-one-consumer-each.md`,
   `docs/adr/0013-authorisation-is-decided-centrally-and-enforced-locally.md`,
@@ -1786,8 +1794,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   permitted capability-to-capability edge, ADR-0003); chischtli (planned; not in the minimum);
   shared/metadata (expected). Never CPE's or DPE's domain, store or web crates. Third-party:
   `oxttl` (the strict N-Quads parser) and `oxrdf` (its terms), with no triplestore at the
-  minimum; `thiserror`, `tracing`; `tempfile` and areas/access/media's committed data in tests only; shared/stand-in (the layout and the
-  Ready token) and shared/names (`is_shortcode`)
+  minimum; `thiserror`, `tracing`; `tempfile` and areas/access/media's committed data in tests only; shared/stand-in (the layout, the
+  Ready token and the Ready-token poll) and shared/names (`is_shortcode`)
 - **Used by:** areas/access/cpe (through `cpe-ports`; CPE's store is rebuilt from what `sync`
   serves, ADR-0008; the tests of `cpe-store-build` and of `cpe-server` link `sync_store_for_tests`, a `testonly`
   library over the same sources, and read the `data` filegroup through a `copy_to_directory`, ADR-0008);
@@ -1797,8 +1805,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   projection stream (ADR-0003, ADR-0008: the Access bucket is `media`'s channel, and `sync`
   never reads it); serves every resource with its rights attached and never pre-filters for a consumer (ADR-0012, ADR-0013;
   **review**; not yet in code, the port carries no rights); announces a project's new sequence through the port, and until the stream exists owns the
-  Ready-token poll that makes its adapter announce (ADR-0012; `sync-store`'s `poll.rs`, a thread that
-  `subscribe` starts and dropping the adapter stops); serves a project's provenance from its token; maps its
+  Ready-token poll that makes its adapter announce (ADR-0012; `sync-store` runs `shared-stand-in`'s
+  `ReadyTokenPoll`, a thread that `subscribe` starts and dropping the adapter stops); serves a project's provenance from its token; maps its
   data to each consumer's DTOs, archive-shaped, and holds no presentation remodelling (ADR-0007's guardrail);
   it serves no deposited file, a project's curation included (ADR-0012; **review**); readers reach the projection only through the
   ports it implements, never by opening its store; a reader's tests may build `sync-store`'s adapter,
@@ -1830,7 +1838,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   VRE dump and committed unedited, its token by hand (**review**). The test oracle `0803-arks.txt`, **single writer**
   the extraction `PROVENANCE` gives over the incubator's `data.sql`, never generated from `ark.rs`
   (**review**), is read only by the committed-file tests.
-- **Fingerprint:** `f3c5a6c89453`
+- **Fingerprint:** `977bcb1965ac`
 
 ### areas/access/media
 
@@ -1852,7 +1860,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   token, its files read from the generation the token names. It serves DaTEI's port `DateiFiles` from the same
   subtree (`LiveDateiFiles`): it lists the projects whose current generation holds `datei.toml`, pins a
   project's generation and its `file-manifest.json` at `project()`, and maps each of DaTEI's Logical paths to
-  its Stored name through that manifest. The Access bucket will later stand behind both ports. Not built:
+  its Stored name through that manifest; on `subscribe` it runs its own Ready-token poll and announces each
+  project whose token changed. The Access bucket will later stand behind both ports. Not built:
   Vitrinli, the tables, the routes (so CPE serves a project's `assets/` from its folder until then).
 - **Key entities:** `LiveDepositedFiles` (in `media-store`, CPE's `DepositedFiles` over the stand-in
   directory, its provenance the Ready token's); `LiveDateiFiles` (in `media-store`, DaTEI's `DateiFiles` over
@@ -1860,7 +1869,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   name); (design vocabulary) Stand-in directory, Anonymous consumer (`areas/access/media/CONTEXT.md`),
   Media capability, Access bucket, Byte source, Authorisation check (Vitrinli's traits)
 - **Public interface:** nothing to a browser yet. `media-store`'s `LiveDepositedFiles` for CPE's bytes
-  port and `LiveDateiFiles` for DaTEI's; planned: its routes for Service Files (the IIIF and download surface
+  port and `LiveDateiFiles` (`with_poll_interval`; `DEFAULT_POLL_INTERVAL` re-exported from `shared-stand-in`) for DaTEI's; planned: its routes for Service Files (the IIIF and download surface
   that CPE's IIIF URLs and DPE's record files will resolve to).
 - **Local-context kit:** `areas/access/media/CONTEXT.md`, `areas/access/media/store/src/lib.rs`,
   `areas/access/media/data/PROVENANCE`, `areas/deposit/vre-bridge/inputs/PROVENANCE` (the fixture's authoritative
@@ -1907,8 +1916,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   pre-filters (DaTEI's serves none, ADR-0009); change reaches a reader only through its port, which
   `media` announces, and until the bucket exists `media` owns the Ready-token poll (a poll of each project's
   Ready token in its subtree, triggered by the VRE bridge) that makes its adapter announce; a reader grows no
-  endpoint of its own (ADR-0012; **review**). Not yet in code: the announcement and the Ready-token poll;
-  until they land, a change under `MEDIA_DATA_DIR` reaches CPE only with a replaced `sync` token (DEV-7938). Not yet in code: rights on the
+  endpoint of its own (ADR-0012; **review**). `LiveDateiFiles` announces on DaTEI's port from `media-store`'s
+  own `shared_stand_in::ReadyTokenPoll`. Not yet in code: CPE's bytes port has no subscription, so a change
+  under `MEDIA_DATA_DIR` reaches CPE only with a replaced `sync` token. Not yet in code: rights on the
   port (not scheduled).
 - **Durable state:** the tables that say what is servable and where, **single writer** `media`
   (target design). Until the Access bucket: the `media` stand-in subtree, one directory per project with its
@@ -1924,7 +1934,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   the curation file is the only curation of Incunabula; it reaches the incubator when it re-vendors
   (**review**). `media-store` reads it on every call and holds nothing in between; an edit to the curation
   file changes the committed-data tests of `cpe-store-build` in the same commit (**review**).
-- **Fingerprint:** `3f14aae89bbc`
+- **Fingerprint:** `ea4c126a086e`
 
 ## Conventions
 

@@ -18,6 +18,13 @@ must pass.
 - `project(shortcode)` gives a `FileSource` pinned to the generation current
   then: every file it serves comes from that generation, whatever refresh
   follows. A project with no current generation is `UnknownProject`.
+- `subscribe(listener)` hands the adapter a `ChangeListener`, whose
+  `changed(&Shortcode)` it calls for every project whose current generation
+  appeared, changed or went from then on. `media` calls it from its Ready-token
+  poll's thread, so the listener hands the shortcode off and returns. An
+  announced shortcode may be one `projects()` does not list, or `project()` no
+  longer knows. The default announces nothing. Not yet in code: DaTEI subscribes
+  to nothing, so it reads new data only at start (DEV-8578).
 
 `FileSource` serves one project's files, each whole or refused:
 `layout()` (the bytes of `file-layout.xml`), `configuration()` (the bytes of

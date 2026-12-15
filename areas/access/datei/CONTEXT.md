@@ -109,7 +109,7 @@ _Avoid_: ready, marker (DaTEI's own `<shortcode>.rebuilding`, below), lock.
 ### How it is served
 
 **DaTEI's port** (`DateiFiles`, in `datei-ports`):
-Two operations, keyed like CPE's `DepositedFiles`: `projects()`, the projects whose current generation holds `datei.toml`, and `project(shortcode)`, a **File source** pinned to the generation current when it is created. It lists no files. `media` implements it.
+Keyed like CPE's `DepositedFiles`: `projects()`, the projects whose current generation holds `datei.toml`; `project(shortcode)`, a **File source** pinned to the generation current when it is created; and `subscribe(listener)`, through which it makes each **Announcement**. It lists no files. `media` implements it.
 _Avoid_: file port, the media port.
 
 **File source** (`FileSource`):
@@ -127,6 +127,10 @@ _Avoid_: IR (fine inside the code; as a concept name it says nothing about owner
 **Project state**:
 What DaTEI knows of a listed project, one of three: **pending**, until its Read model is built; **ready**, when the model and what the Presenter loads with it (views, search, finders, the Project name and the Theme) are swapped in; **failed**, when its Rebuild or that loading failed, or its **Rebuild marker** (`<shortcode>.rebuilding`) shows two interrupted builds in a row. A pending or failed project answers 503 with `Retry-After`; before DaTEI has asked its port for projects, every DaTEI route does. Projects are built one at a time, in the background, after `access-server` has bound its port.
 _Avoid_: loading, offline, disabled.
+
+**Announcement**:
+The port telling DaTEI the Shortcode of a project whose current generation appeared, changed or went, through the `ChangeListener` DaTEI subscribes; `media` makes one for each change its Ready-token poll (root `CONTEXT.md`) sees. It carries the Shortcode alone, which may name a project `projects()` does not list. Not yet in code: DaTEI subscribes to nothing, so it reads new data only at start (DEV-8578).
+_Avoid_: event, notification, reload, refresh (the bridge's).
 
 **Rebuild marker**:
 The file `<shortcode>.rebuilding` beside the Read models, holding an attempt count and a start time: written before a project's build starts and removed when it ends, so one survives only when the process died during the build. One that shows two interrupted builds in a row makes the project failed without a build, until an operator deletes it and DaTEI restarts. It works only where `DATEI_READ_MODEL_DIR` survives a restart.

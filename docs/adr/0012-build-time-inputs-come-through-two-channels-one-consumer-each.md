@@ -56,7 +56,8 @@ exists. The decision, phrased so a violation is describable in code:
   target, `sync`'s stream consumer announces a project's new sequence through the port, and `media` does the
   same for the bucket. For the stand-ins, `sync` and `media` each own a Ready-token poll, which reads each
   project's Ready token in its own subtree at a fixed interval and makes its adapter announce the project whose
-  token appeared, changed or was removed; the VRE bridge triggers it by replacing or removing a project's
+  token appeared, changed or was removed; the poll's code is `shared-stand-in`'s, and each provider runs its own
+  instance over its own subtree; the VRE bridge triggers it by replacing or removing a project's
   token. A poll, not a file-system notification, because the subtrees may be on a network file system. Both
   ports serve a project's provenance, from its Ready token, with the project's data, and a reader that finds
   the provenance changed during its rebuild, or differing between the two ports, keeps its previous build of
@@ -127,8 +128,8 @@ them; the port against `sync` and CPE's store carry no rights (not scheduled).
 Not yet in code: CPE re-activates every project instead of rebuilding the one `sync` announces (DEV-7989).
 Not yet in code: a project that fails to load, or whose provenance moved, keeps CPE's previous activation of
 every project, not only its own (DEV-7989).
-Not yet in code: the bytes port against `media` carries no change subscription and `media` polls no Ready
-token (DEV-7938).
+Not yet in code: CPE's bytes port against `media` carries no change subscription; `media` polls its Ready
+tokens and announces on DaTEI's port alone, and DaTEI does not subscribe to it yet (DEV-8578).
 Not yet in code: CPE's rebuild test runs against `FakeArchiveProjection` only, with curated values passed in by
 hand; no rebuild test runs against a fake of the bytes port (not scheduled).
 Not yet in code: CPE reads Incunabula's `assets/` from `areas/access/cpe/projects/incunabula/` at activation

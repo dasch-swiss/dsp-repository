@@ -76,6 +76,15 @@ impl ProjectLedger {
         }
     }
 
+    /// A last check the history holds from before this process, kept when later than the one
+    /// known.
+    pub(crate) fn seed_last_check(&self, project: &str, at: DateTime<Utc>) {
+        let at = epoch_secs_utc(at);
+        let mut entries = self.entries();
+        let state = entries.entry(project.to_owned()).or_default();
+        state.last_check = Some(state.last_check.map_or(at, |known| known.max(at)));
+    }
+
     /// Moves the project's entry on with a refresh report; a removal drops it.
     pub(crate) fn refresh(&self, r: &RefreshReport) {
         let mut entries = self.entries();

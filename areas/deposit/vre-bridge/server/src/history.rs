@@ -1,0 +1,182 @@
+//! What the bridge writes to its history (`vre_bridge_store::history`): each report, through
+//! [`HistoryReport`] beside `OtelReport`, and each nightly run's own row, through [`NightlyRow`].
+//! No row carries an address; an account id only for an event a member started.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use chrono::TimeDelta;
+use tokio::time::Instant;
+use tracing::error;
+use vre_bridge_core::Outcome;
+use vre_bridge_store::history::{End, Event, EventKey, EventSizes, History, Kind, Trigger};
+use vre_bridge_store::Online;
+
+use crate::bridge::Active;
+use crate::nightly::NO_PROJECT;
+use crate::withhold::withheld;
+use crate::{RefreshReport, RefreshSizes, Report};
+
+/// Opens the history at `path`, its writer thread's panics withheld as the bridge's own; `None`
+/// when it cannot be opened, which is logged.
+pub(crate) fn open(path: &Path) -> Option<History> {
+    match History::open(path, withheld) {
+        Ok(history) => Some(history),
+        Err(e) => {
+            error!(path = %path.display(), error = %e, "the VRE bridge's history is unavailable");
+            None
+        }
+    }
+}
+
+fn sizes(sizes: Option<RefreshSizes>) -> Option<EventSizes> {
+    sizes.map(|s| EventSizes {
+        dump: s.dump,
+        unpacked: s.unpacked,
+        snapshot: s.snapshot,
+        media: s.media,
+    })
+}
+
+fn millis(duration: std::time::Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// Writes one row per report: a withdrawal (`withdrawn`), a failed removal (`removal_failed`),
+/// and a refresh, which closes the row it opened when it carries an [`EventKey`] and is written
+/// finished otherwise.
+pub(crate) struct HistoryReport(pub(crate) History);
+
+impl Report for HistoryReport {
+    fn refresh(&self, r: &RefreshReport) {
+        let outcome = (r.outcome != Outcome::Removed).then(|| r.outcome.as_str().to_owned());
+        let reason = r.outcome.reason().map(str::to_owned);
+        let kind = match (r.outcome, &r.server) {
+            (Outcome::Removed, _) => Kind::Withdrawn,
+            // A removal names no server: its allowlist entry is gone.
+            (_, None) => Kind::RemovalFailed,
+            (_, Some(_)) => Kind::Refresh,
+        };
+        if let (Kind::Refresh, Some(key)) = (kind, &r.event_key) {
+            self.0.end(
+                key,
+                End {
+                    ended_at: r.ended_at,
+                    outcome,
+                    reason,
+                    duration_ms: Some(millis(r.duration)),
+                    sizes: sizes(r.sizes),
+                },
+            );
+            return;
+        }
+        let at = TimeDelta::from_std(r.duration)
+            .ok()
+            .and_then(|took| r.ended_at.checked_sub_signed(took))
+            .unwrap_or(r.ended_at);
+        self.0.append(Event {
+            ended_at: Some(r.ended_at),
+            trigger: Some(if kind == Kind::Refresh {
+                r.trigger
+            } else {
+                Trigger::Nightly
+            }),
+            project: (r.project != NO_PROJECT).then(|| r.project.clone()),
+            server: r.server.as_ref().map(|server| server.as_str().to_owned()),
+            outcome,
+            reason,
+            duration_ms: (kind == Kind::Refresh).then(|| millis(r.duration)),
+            sizes: sizes(r.sizes),
+            ..Event::new(kind, at)
+        });
+    }
+}
+
+/// Hands every report to each of its reports, in order.
+pub(crate) struct Reports(pub(crate) Vec<Arc<dyn Report>>);
+
+impl Report for Reports {
+    fn refresh(&self, report: &RefreshReport) {
+        for inner in &self.0 {
+            inner.refresh(report);
+        }
+    }
+
+    fn online(&self, project: &str, online: Option<Online>) {
+        for inner in &self.0 {
+            inner.online(project, online);
+        }
+    }
+}
+
+/// A nightly run's open row, closed when this drops: with its duration after
+/// [`finish`](Self::finish), as `interrupted` on any other return or a panic.
+pub(crate) struct NightlyRow<'a> {
+    active: &'a Active,
+    key: EventKey,
+    started: Instant,
+    finished: bool,
+}
+
+impl NightlyRow<'_> {
+    pub(crate) fn finish(mut self) {
+        self.finished = true;
+    }
+}
+
+impl Drop for NightlyRow<'_> {
+    fn drop(&mut self) {
+        let Some(history) = &self.active.history else {
+            return;
+        };
+        history.end(
+            &self.key,
+            End {
+                ended_at: self.active.clock.now(),
+                outcome: (!self.finished).then(|| "interrupted".to_owned()),
+                reason: None,
+                duration_ms: Some(millis(self.started.elapsed())),
+                sizes: None,
+            },
+        );
+    }
+}
+
+impl Active {
+    /// Opens the nightly run's row and prunes the history, at the run's start.
+    pub(crate) fn nightly_row(&self) -> NightlyRow<'_> {
+        let key = EventKey::new();
+        if let Some(history) = &self.history {
+            let now = self.clock.now();
+            history.prune(now);
+            history.append(Event {
+                event_key: Some(key.clone()),
+                trigger: Some(Trigger::Nightly),
+                ..Event::new(Kind::NightlyRun, now)
+            });
+        }
+        NightlyRow { active: self, key, started: Instant::now(), finished: false }
+    }
+
+    /// Before the start-time work: prunes the history, as a nightly run does, so a bridge that runs
+    /// none keeps no row past the retention either; closes the rows a previous process left open;
+    /// and takes each allowlisted project's last check from the history into the ledger.
+    pub(crate) async fn start_history(&self) {
+        let Some(history) = self.history.clone() else {
+            return;
+        };
+        history.prune(self.clock.now());
+        history.close_interrupted(self.built_at);
+        let last_checks = crate::refresh::spawn_blocking(move || history.last_checks()).await;
+        match last_checks {
+            Ok(Ok(last_checks)) => {
+                let allowlisted = self.shortcodes();
+                for (project, at) in last_checks.iter().filter(|(p, _)| allowlisted.contains(p)) {
+                    self.ledger.seed_last_check(project, *at);
+                }
+            }
+            Ok(Err(e)) => error!(error = %e, "the last checks cannot be read from the history"),
+            Err(join) => error!(panicked = join.is_panic(), "reading the last checks did not finish"),
+        }
+    }
+}

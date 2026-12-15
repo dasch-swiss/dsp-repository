@@ -210,7 +210,19 @@ impl Dirs {
         report: Arc<dyn Report>,
         clock: Arc<dyn Clock>,
     ) -> VreBridge {
-        let bridge = VreBridge::with_parts(settings, vre, report, clock);
+        self.bridge_with(settings, vre, report, clock, None)
+    }
+
+    /// An active bridge as [`bridge`](Self::bridge) makes it, writing to `history`.
+    pub(crate) fn bridge_with(
+        &self,
+        settings: Settings,
+        vre: Arc<dyn Vre>,
+        report: Arc<dyn Report>,
+        clock: Arc<dyn Clock>,
+        history: Option<vre_bridge_store::history::History>,
+    ) -> VreBridge {
+        let bridge = VreBridge::with_parts(settings, vre, report, clock, history);
         assert!(bridge.is_active(), "{:?}", bridge.inactive_reason());
         bridge
     }

@@ -107,10 +107,13 @@ alone, so `RawSettings` and `SigningKeyFiles` are re-exported. `from_raw` makes 
 naming the variable, when no output location is set (`Inactive::NotConfigured`: it then touches no file), or
 for a configuration error: `Settings::parse`'s, a `TIME_ZONE` `chrono-tz` does not know, a `WORK_DIR` or
 `LOCK_FILE` at or below an output location (compared after `canonicalize`, and kept canonical; either one a
-symlink is refused), an output location or `LOCK_FILE` the work directory's sweep would delete, a signing key file
-that cannot be read or lies at or below an output location (after `canonicalize`; a symlink is followed, since
-the file is only read), or a signing key that does not sign a probe token. It reads the file system and builds each server's client, so the binary calls it before
-serving, after installing the rustls provider. `start` returns at once; its task takes the lock without waiting and, if it gets it,
+symlink is refused), an output location or `LOCK_FILE` the work directory's sweep would delete, or, for a server
+the allowlist uses, a signing key file that cannot be read or lies at or below an output location (after
+`canonicalize`; a symlink is followed, since the file is only read) or a signing key that does not sign a probe
+token. It reads the file system and builds a client for every fully configured server (`Settings::servers`: URL,
+key id and key file); one the allowlist does not use whose client cannot be built is logged at warning and dropped
+from `Settings::servers`, which `Active::configured_servers` lists by id and base URL alone. The binary calls it
+before serving, after installing the rustls provider. `start` returns at once; its task takes the lock without waiting and, if it gets it,
 sweeps the leftover dump directories and recovers every allowlisted project, then runs the schedule; beside it,
 `start` spawns the free-space sampler and the expiry pass (`expiry.rs`, under **Rules**).
 `inactive` is the bridge `deposit-server` serves when building one did not finish; like an inactive `from_raw`,

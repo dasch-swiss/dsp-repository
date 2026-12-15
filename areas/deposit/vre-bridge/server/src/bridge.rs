@@ -4,17 +4,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::{fmt, io};
 
 use chrono::{DateTime, TimeDelta, Utc};
 use chrono_tz::Tz;
 use opentelemetry::metrics::Meter;
+use shared_names::is_shortcode;
 use tokio::time::Instant;
 use tracing::{error, info, warn};
 use vre_bridge_client::{Server, ServiceIdentity, Timeouts, DUMP_DIR_PREFIX};
 use vre_bridge_core::{
-    AllowlistEntry, FailureReason, Outcome, RawSettings, ServerId, ServerSettings, Settings, FILE_MAPPING,
+    Allowlist, AllowlistEntry, Applied, Delta, FailureReason, Outcome, Overrides, RawSettings, Refusal, ServerId,
+    ServerSettings, Settings, FILE_MAPPING,
 };
 use vre_bridge_store::history::{EventKey, History, Trigger};
 use vre_bridge_store::{is_swept, Lock, Online, RecoveryReport, Subtrees};
@@ -117,7 +119,11 @@ pub(crate) struct Active {
     pub(crate) activity: Arc<Mutex<Current>>,
     /// The free space of each location, for the gauges and the page.
     pub(crate) spaces: Spaces,
+    /// The environment's settings. Its `allowlist` is the environment's; what the bridge runs is
+    /// [`allowlist`](Self::allowlist).
     pub(crate) settings: Arc<Settings>,
+    /// Where the effective allowlist differs from the environment's; lost at restart.
+    overrides: Mutex<Overrides>,
     pub(crate) subtrees: Subtrees,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) time_zone: Tz,
@@ -263,7 +269,7 @@ impl VreBridge {
         let active = Arc::clone(active);
         runtime.spawn(withhold(async move {
             active.start_history().await;
-            active.start_work().await;
+            active.start_work(&active.allowlist()).await;
             schedule::run(active).await;
         }));
     }
@@ -396,6 +402,7 @@ impl Active {
             activity: Arc::default(),
             spaces: Spaces::default(),
             settings,
+            overrides: Mutex::default(),
             subtrees,
             built_at: clock.now(),
             clock,
@@ -404,9 +411,55 @@ impl Active {
         }
     }
 
+    /// The effective allowlist now: the environment's with the overrides applied. A caller that
+    /// reads it more than once takes it once and keeps it, so it never sees two lists.
+    pub(crate) fn allowlist(&self) -> Allowlist {
+        self.overrides().applied_to(&self.settings.allowlist)
+    }
+
+    /// The overrides; a poisoned lock is taken as is, since an update replaces them whole.
+    fn overrides(&self) -> std::sync::MutexGuard<'_, Overrides> {
+        self.overrides.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Applies `delta` to the effective allowlist as it is when the overrides' lock is taken, so
+    /// two deltas never undo each other; a nightly run already begun keeps the list it took.
+    /// Whether the delta's project ships a file mapping is read before, in `spawn_blocking`.
+    ///
+    /// # Errors
+    ///
+    /// The rule `delta` breaks ([`Allowlist::apply`]); nothing changes.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) async fn apply(&self, delta: &Delta) -> Result<Applied, Refusal> {
+        let shortcode = delta.shortcode().to_owned();
+        let ships = if is_shortcode(&shortcode) {
+            let inputs = self.settings.inputs_dir.clone();
+            // A project whose inputs could not be read is taken to ship a mapping: it needs an
+            // IIIF base.
+            spawn_blocking(move || ships_mapping(&inputs, &shortcode))
+                .await
+                .unwrap_or_else(|join| {
+                    error!(
+                        panicked = join.is_panic(),
+                        "reading whether the project ships a file mapping did not finish"
+                    );
+                    true
+                })
+        } else {
+            false
+        };
+        let mut overrides = self.overrides();
+        let applied = overrides
+            .applied_to(&self.settings.allowlist)
+            .apply(delta, &self.settings.servers, ships)?;
+        if let Applied::Changed(effective) = &applied {
+            *overrides = Overrides::between(&self.settings.allowlist, effective);
+        }
+        Ok(applied)
+    }
+
     pub(crate) fn entry(&self, shortcode: &str) -> Option<AllowlistEntry> {
-        self.settings
-            .allowlist
+        self.allowlist()
             .entries()
             .iter()
             .find(|entry| entry.shortcode == shortcode)
@@ -421,15 +474,6 @@ impl Active {
             .servers
             .iter()
             .map(|(id, server)| ConfiguredServer { id: id.clone(), base_url: server.base_url.clone() })
-            .collect()
-    }
-
-    pub(crate) fn shortcodes(&self) -> Vec<String> {
-        self.settings
-            .allowlist
-            .entries()
-            .iter()
-            .map(|entry| entry.shortcode.clone())
             .collect()
     }
 
@@ -466,8 +510,12 @@ impl Active {
         });
     }
 
-    /// Tells the report what each project has online, as [`online_of`] read it.
+    /// Tells the report what each project has online, as [`online_of`] read it. `online` names
+    /// every project of the allowlist read for it; the ledger keeps no other, so the gauges stop
+    /// reporting a project taken off.
     pub(crate) fn report_online(&self, online: Vec<(String, Option<Online>)>) {
+        let listed: BTreeSet<&str> = online.iter().map(|(project, _)| project.as_str()).collect();
+        self.ledger.keep_only(&listed);
         for (project, online) in online {
             self.report.online(&project, online);
         }
@@ -486,13 +534,13 @@ impl Active {
     }
 
     /// The start-time work: under the lock, if no one holds it, the sweep of leftover dump
-    /// directories, the recovery of every allowlisted project and the report of what each has
+    /// directories, the recovery of every project on `allowlist` and the report of what each has
     /// online.
-    async fn start_work(&self) {
+    async fn start_work(&self, allowlist: &Allowlist) {
         let path = self.settings.lock_file.clone();
         let work_dir = self.settings.work_dir.clone();
         let subtrees = self.subtrees.clone();
-        let shortcodes = self.shortcodes();
+        let shortcodes = allowlist.shortcodes();
         let clock = Arc::clone(&self.clock);
         let done = spawn_blocking(move || {
             let Some(_lock) = Lock::try_acquire(&path)? else {
@@ -514,6 +562,11 @@ impl Active {
             Err(join) => error!(panicked = join.is_panic(), "the start-time sweep and recovery did not finish"),
         }
     }
+}
+
+/// Whether project `shortcode` ships a file mapping in `inputs`. Blocking.
+fn ships_mapping(inputs: &Path, shortcode: &str) -> bool {
+    std::fs::symlink_metadata(inputs.join(shortcode).join(FILE_MAPPING)).is_ok()
 }
 
 /// Deletes the leftover dump directories in `work_dir`; the caller holds the lock. Blocking.
@@ -574,7 +627,7 @@ fn check(settings: &mut Settings) -> Result<Tz, Inactive> {
         .map_err(|_| invalid(TIME_ZONE, format!("{TIME_ZONE} is not an IANA time zone name")))?;
     let inputs = settings.inputs_dir.clone();
     settings
-        .check_iiif_bases(|shortcode| std::fs::symlink_metadata(inputs.join(shortcode).join(FILE_MAPPING)).is_ok())
+        .check_iiif_bases(|shortcode| ships_mapping(&inputs, shortcode))
         .map_err(|e| invalid(e.var(), e.to_string()))?;
 
     let resolve = |var: &'static str, path: &Path| {

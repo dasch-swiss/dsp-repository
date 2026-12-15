@@ -11,7 +11,7 @@ Seven crates, each in its own directory.
 | Crate | Directory | Role | Holds |
 |---|---|---|---|
 | `vre-bridge-lift` | `lift/` | `lift` | the lift (`lift`, `Lifted`, `LiftError`, `Violation`, `SelectedFiles`): the selection, the selected file values, the public guard and dsp-incubator's `dao-lift` `snapshot` as a library; `FORMAT.md`; the format and transformation versions |
-| `vre-bridge-core` | `core/` | `core` | settings (`RawSettings`, `Settings::parse`), the allowlist and server ids, refresh decisions (`decide`), the shipped-input digest (`inputs_digest`), DaTEI's file mapping and file manifest (`FileMapping`, `plan_files`, `manifest_bytes`), outcomes and their exit status |
+| `vre-bridge-core` | `core/` | `core` | settings (`RawSettings`, `Settings::parse`), the allowlist and server ids, the allowlist's overrides and their rules (`Delta`, `Allowlist::apply`, `Overrides`), refresh decisions (`decide`), the shipped-input digest (`inputs_digest`), DaTEI's file mapping and file manifest (`FileMapping`, `plan_files`, `manifest_bytes`), outcomes and their exit status |
 | `vre-bridge-store` | `store/` | `store` | the subtrees: generations, Ready tokens, the replacement record (`record.rs`), recovery, cleanup, the lock; the history's SQLite file (`history`); a path's free space (`free_space`, `Space`: `statvfs` through `rustix`) |
 | `vre-bridge-client` | `client/` | `client` | DSP-API with the service identity (`ServiceIdentity`, `Server`): project lookup, change check, export, the dump's download and private unpacking (`private_work_dir`, `unpack`), anonymous file downloads |
 | `vre-bridge-ports` | `ports/` | `ports` | what the bridge asks of identity: who is asking (`Principal`, `Group`, `Groups`, `Authenticator`), the names behind account ids (`Directory`), and the rights mapped from groups (`may_see_bridge`, `may_refresh`, `may_override`), the header's editor link (`has_editor_access`); `FakeAuthenticator` and `FakeDirectory` behind the `test-support` feature |
@@ -167,6 +167,13 @@ each refresh) is wrapped in `withhold`; `deposit-server`'s panic hook logs no pa
 that occurs twice takes its first occurrence, one in a gap moves forward 15 minutes at a time until it
 occurs. A missed run is never caught up. Each nightly run is its own task, awaited, and is given the local
 date it was scheduled for.
+
+**The effective allowlist** is the environment's (`settings.allowlist`) with the overrides applied: `Active::allowlist`
+returns a snapshot, and `Active::apply` changes the overrides under their mutex, one delta at a time, checking only
+the entry the delta touches. Only `from_raw`'s checks and these two read `settings.allowlist`; everything else reads
+the effective list. A nightly run takes it once, when it holds the lock, and every step below works on that snapshot,
+so an override applied meanwhile acts at the next run; `report_online` drops from the ledger every project that
+snapshot does not list, so the gauges stop reporting a project taken off. Overrides are lost at restart.
 
 **A nightly run** (`nightly.rs`), in this order:
 

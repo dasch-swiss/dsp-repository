@@ -8,7 +8,7 @@ use std::time::Duration;
 use chrono::{DateTime, NaiveDate, Utc};
 use tokio::time::Instant;
 use tracing::{error, info, warn, Instrument as _};
-use vre_bridge_core::{AllowlistEntry, FailureReason, Outcome};
+use vre_bridge_core::{Allowlist, AllowlistEntry, FailureReason, Outcome};
 use vre_bridge_store::history::Trigger;
 use vre_bridge_store::{Lock, Online, RecoveryReport, RemovalReport, StoreError};
 
@@ -48,7 +48,8 @@ impl Active {
     /// lock, then does nothing if the nightly-run record holds that date; otherwise it records the
     /// date before anything else, so a run cut short is not run again that night. The lock is
     /// held to the run's end, retries included, and the page shows the run from when it holds the
-    /// lock to when it releases it.
+    /// lock to when it releases it. The run reads the effective allowlist once, when it holds the
+    /// lock: an override applied meanwhile acts at the next run.
     pub(crate) async fn nightly_run(self: &Arc<Self>, today: NaiveDate) {
         let span = tracing::info_span!("nightly_run", date = %today);
         async {
@@ -57,7 +58,8 @@ impl Active {
             };
             let held = self.nightly_running(lock);
             let lock = &held.lock;
-            let Some(prepared) = self.prepare(lock, today).await else {
+            let allowlist = self.allowlist();
+            let Some(prepared) = self.prepare(lock, today, &allowlist).await else {
                 return;
             };
             let row = self.nightly_row();
@@ -65,7 +67,7 @@ impl Active {
             log_recovery(&prepared.recovered);
             self.report_removal(prepared.removed);
             self.report_online(prepared.online);
-            self.refresh_all(lock).await;
+            self.refresh_all(lock, &allowlist).await;
             row.finish();
             info!("the nightly run ended");
         }
@@ -116,11 +118,11 @@ impl Active {
     /// The record, the sweep, recovery and removal, in that order; `None` when the run is not
     /// to go on. The projects without a token are taken first, so removal deletes only a
     /// directory that had no token when the run began.
-    async fn prepare(&self, lock: &Arc<Lock>, today: NaiveDate) -> Option<Prepared> {
+    async fn prepare(&self, lock: &Arc<Lock>, today: NaiveDate, allowlist: &Allowlist) -> Option<Prepared> {
         let lock = Arc::clone(lock);
         let work_dir = self.settings.work_dir.clone();
         let subtrees = self.subtrees.clone();
-        let shortcodes = self.shortcodes();
+        let shortcodes = allowlist.shortcodes();
         let clock = Arc::clone(&self.clock);
         let prepared = spawn_blocking(move || {
             if lock.nightly_done_on(today) {
@@ -190,12 +192,12 @@ impl Active {
         });
     }
 
-    /// Refreshes each allowlisted project once; a busy one is queued and retried after
+    /// Refreshes each project on `allowlist` once; a busy one is queued and retried after
     /// `EDITOR_VRE_BRIDGE_DUMP_RETRY_SECS`, up to `EDITOR_VRE_BRIDGE_DUMP_RETRIES` times, then
     /// reported as failed. Between tries the run sleeps until the earliest one is due.
-    async fn refresh_all(self: &Arc<Self>, lock: &Arc<Lock>) {
+    async fn refresh_all(self: &Arc<Self>, lock: &Arc<Lock>, allowlist: &Allowlist) {
         let mut queue = Vec::new();
-        for entry in self.settings.allowlist.entries() {
+        for entry in allowlist.entries() {
             let started = Instant::now();
             self.nightly_at(Some(&entry.shortcode));
             if self

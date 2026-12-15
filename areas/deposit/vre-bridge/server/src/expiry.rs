@@ -34,7 +34,7 @@ impl Active {
     pub(crate) async fn expire_replaced(&self) -> Expiry {
         let path = self.settings.lock_file.clone();
         let subtrees = self.subtrees.clone();
-        let shortcodes = self.shortcodes();
+        let shortcodes = self.allowlist().shortcodes();
         let clock = Arc::clone(&self.clock);
         let done = spawn_blocking(move || {
             let Some(_lock) = Lock::try_acquire(&path)? else {

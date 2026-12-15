@@ -123,10 +123,27 @@ pub struct AllowlistEntry {
 pub struct Allowlist(Vec<AllowlistEntry>);
 
 impl Allowlist {
+    /// `entries` sorted by shortcode; the caller gives each shortcode once.
+    pub(crate) fn new(mut entries: Vec<AllowlistEntry>) -> Self {
+        entries.sort_by(|a, b| a.shortcode.cmp(&b.shortcode));
+        Self(entries)
+    }
+
     #[must_use]
     pub fn entries(&self) -> &[AllowlistEntry] {
         &self.0
     }
+
+    #[must_use]
+    pub fn shortcodes(&self) -> Vec<String> {
+        self.0.iter().map(|entry| entry.shortcode.clone()).collect()
+    }
+}
+
+/// Whether `server` is configured with an IIIF base, which a project that ships a file mapping
+/// needs.
+pub(crate) fn has_iiif_base(servers: &BTreeMap<ServerId, ServerSettings>, server: &ServerId) -> bool {
+    servers.get(server).is_some_and(|s| s.iiif_base.is_some())
 }
 
 /// What the bridge needs to reach one VRE server.
@@ -320,16 +337,18 @@ impl Settings {
     ///
     /// [`SettingsError::NoIiifBase`] for the first such project whose server has none.
     pub fn check_iiif_bases(&self, ships_mapping: impl Fn(&str) -> bool) -> Result<(), SettingsError> {
-        for entry in self.allowlist.entries() {
-            let has_base = self.servers.get(&entry.server).is_some_and(|s| s.iiif_base.is_some());
-            if !has_base && ships_mapping(&entry.shortcode) {
-                return Err(SettingsError::NoIiifBase {
-                    server: entry.server.clone(),
-                    shortcode: entry.shortcode.clone(),
-                });
-            }
+        let missing = self
+            .allowlist
+            .entries()
+            .iter()
+            .find(|entry| !has_iiif_base(&self.servers, &entry.server) && ships_mapping(&entry.shortcode));
+        match missing {
+            Some(entry) => Err(SettingsError::NoIiifBase {
+                server: entry.server.clone(),
+                shortcode: entry.shortcode.clone(),
+            }),
+            None => Ok(()),
         }
-        Ok(())
     }
 }
 
@@ -400,8 +419,7 @@ fn parse_allowlist(text: Option<&str>) -> Result<Allowlist, SettingsError> {
             .ok_or_else(|| SettingsError::ServerId { var: ALLOWLIST, entry: EntryRef::Key(shortcode.to_owned()) })?;
         entries.push(AllowlistEntry { shortcode: shortcode.to_owned(), server });
     }
-    entries.sort_by(|a, b| a.shortcode.cmp(&b.shortcode));
-    Ok(Allowlist(entries))
+    Ok(Allowlist::new(entries))
 }
 
 /// A list variable keyed by server id, each id one `SERVERS` lists (unless `var` is `SERVERS`).

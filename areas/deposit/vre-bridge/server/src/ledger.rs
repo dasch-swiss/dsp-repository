@@ -2,7 +2,7 @@
 //! project gauges and the status page read it; [`Ledgered`] writes it from every report, so no
 //! reader touches the file system for it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -61,6 +61,11 @@ impl ProjectLedger {
         for (project, state) in self.entries().iter() {
             f(project, state);
         }
+    }
+
+    /// Drops every project but `listed`.
+    pub(crate) fn keep_only(&self, listed: &BTreeSet<&str>) {
+        self.entries().retain(|project, _| listed.contains(project.as_str()));
     }
 
     /// What an allowlisted project has online, as read after recovery.

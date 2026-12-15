@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
-use vre_bridge_core::{FailureReason, Outcome};
+use vre_bridge_core::{Applied, Delta, FailureReason, Outcome};
 
 use crate::clock::FakeClock;
 use crate::refresh_tests::public_dump;
@@ -27,6 +27,23 @@ fn minutes(n: i64) -> DateTime<Utc> {
 /// The local date of [`NOW`] in Zurich.
 fn today() -> NaiveDate {
     "2026-11-20".parse().unwrap()
+}
+
+fn tomorrow() -> NaiveDate {
+    "2026-11-21".parse().unwrap()
+}
+
+fn add(shortcode: &str, server: &str) -> Delta {
+    Delta::Add { shortcode: shortcode.to_owned(), server: server.to_owned() }
+}
+
+fn remove(shortcode: &str) -> Delta {
+    Delta::Remove { shortcode: shortcode.to_owned() }
+}
+
+/// The projects looked up, in order.
+fn looked_up(vre: &FakeVre) -> Vec<String> {
+    vre.calls_of("lookup").into_iter().map(|(project, _)| project).collect()
 }
 
 /// A bridge over `dirs` with `allowlist`, a free-running clock at [`NOW`] and the fake VRE
@@ -289,4 +306,47 @@ async fn test_an_empty_allowlist_removes_nothing() {
     assert_eq!(dirs.token_bytes("0A12"), before);
     assert!(vre.calls().is_empty());
     assert!(recording.reports().is_empty());
+}
+
+#[tokio::test]
+async fn test_an_override_applied_mid_run_acts_at_the_next_run() {
+    let dirs = Dirs::new();
+    let mut settings = dirs.settings("0803=prod");
+    settings.dump_retries = 1;
+    let (clock, mut sleeps) = FakeClock::gated(NOW);
+    let clock = Arc::new(clock);
+    let vre = Arc::new(FakeVre::new(Arc::clone(&clock)).plays("0803", Plays::Busy));
+    let bridge = Arc::new(dirs.bridge(settings, vre.clone(), Arc::new(Recording::default()), clock.clone()));
+    let run = tokio::spawn({
+        let bridge = Arc::clone(&bridge);
+        async move { bridge.active().nightly_run(today()).await }
+    });
+
+    assert_eq!(sleeps.recv().await, Some(minutes(20)));
+    let active = bridge.active();
+    assert!(matches!(active.apply(&add("0854", "prod")).await, Ok(Applied::Changed(_))));
+    assert!(matches!(active.apply(&remove("0803")).await, Ok(Applied::Changed(_))));
+    clock.release(1);
+    run.await.unwrap();
+
+    // The running one retried 0803 and never asked for 0854.
+    assert_eq!(looked_up(&vre), ["0803", "0803"]);
+    active.nightly_run(tomorrow()).await;
+    assert_eq!(looked_up(&vre), ["0803", "0803", "0854"]);
+}
+
+#[tokio::test]
+async fn test_a_project_removed_by_override_leaves_the_ledger_at_the_next_run() {
+    let dirs = Dirs::new();
+    // 0854 has nothing online, so its removal withdraws nothing and reports no `removed`.
+    let (bridge, _, _, _) = bridge(&dirs, "0803=prod,0854=prod", FakeVre::new);
+    let active = bridge.active();
+    active.nightly_run(today()).await;
+    assert!(active.ledger.get("0854").is_some());
+
+    assert!(matches!(active.apply(&remove("0854")).await, Ok(Applied::Changed(_))));
+    active.nightly_run(tomorrow()).await;
+
+    assert_eq!(active.ledger.get("0854"), None);
+    assert!(active.ledger.get("0803").is_some());
 }

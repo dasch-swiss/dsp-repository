@@ -1,7 +1,7 @@
 //! The VRE bridge's pure logic: its settings, parsed from the strings `deposit-server`'s loader
-//! hands over; the allowlist and server ids; whether a project is refreshed and from which cutoff;
-//! the digest of a project's shipped inputs; DaTEI's file mapping and file manifest; and the
-//! outcome of a refresh.
+//! hands over; the allowlist, its overrides and server ids; whether a project is refreshed and from
+//! which cutoff; the digest of a project's shipped inputs; DaTEI's file mapping and file manifest;
+//! and the outcome of a refresh.
 //!
 //! No network and no tokio. The only file-system access is [`inputs_digest`] and
 //! [`shipped_names`], which read the shipped inputs and block, so an async caller runs them in
@@ -11,6 +11,7 @@ mod datei;
 mod decide;
 mod digest;
 mod outcome;
+mod overrides;
 mod settings;
 
 pub use datei::{
@@ -20,6 +21,7 @@ pub use datei::{
 pub use decide::{decide, Decision, RefreshReason, Running};
 pub use digest::{inputs_digest, shipped_names, DigestError, RESERVED_NAMES};
 pub use outcome::{FailureReason, Outcome, RefusalReason};
+pub use overrides::{Applied, Delta, Overrides, Refusal};
 pub use settings::{
     Allowlist, AllowlistEntry, EntryRef, RawSettings, ServerId, ServerSettings, Settings, SettingsError,
     SigningKeyFiles,
@@ -31,5 +33,7 @@ mod datei_tests;
 mod decide_tests;
 #[cfg(test)]
 mod digest_tests;
+#[cfg(test)]
+mod overrides_tests;
 #[cfg(test)]
 mod settings_tests;

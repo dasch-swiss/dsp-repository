@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 
 use async_trait::async_trait;
 use chrono::{DateTime, TimeDelta, Utc};
@@ -245,6 +245,53 @@ pub(crate) enum Plays {
     Busy,
     /// The export completes with this dump zip.
     Dump(Vec<u8>),
+}
+
+impl Plays {
+    /// A lookup that waits until the test releases it, then fails; the [`Gate`] says when the
+    /// lookup is reached and releases it. Its waits block a thread: a test that uses it runs on a
+    /// multi-threaded runtime.
+    pub(crate) fn gated() -> (Self, Gate) {
+        let (reached, at_lookup) = mpsc::channel::<()>();
+        let (go_on, release) = mpsc::channel::<()>();
+        let release = Mutex::new(release);
+        let plays = Self::Checks(Box::new(move || {
+            reached.send(()).unwrap();
+            release
+                .lock()
+                .unwrap()
+                .recv_timeout(GATE_WAIT)
+                .expect("the test released the lookup");
+        }));
+        (plays, Gate { at_lookup: Mutex::new(at_lookup), go_on })
+    }
+}
+
+/// How long a [`Gate`] waits on either side before the test fails.
+const GATE_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The test's side of [`Plays::gated`].
+pub(crate) struct Gate {
+    at_lookup: Mutex<mpsc::Receiver<()>>,
+    go_on: mpsc::Sender<()>,
+}
+
+impl Gate {
+    /// Returns once the lookup is reached.
+    pub(crate) fn reached(&self) {
+        tokio::task::block_in_place(|| {
+            self.at_lookup
+                .lock()
+                .unwrap()
+                .recv_timeout(GATE_WAIT)
+                .expect("the refresh reached the lookup");
+        });
+    }
+
+    /// Lets the lookup go on, and fail.
+    pub(crate) fn release(&self) {
+        self.go_on.send(()).unwrap();
+    }
 }
 
 /// One call to [`FakeVre`]: what was called, for which project, at which clock time.

@@ -5,12 +5,12 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use axum::extract::{FromRequestParts, Query, State as Shared};
+use axum::extract::{FromRequestParts, Path, Query, State as Shared};
 use axum::http::header::COOKIE;
 use axum::http::request::Parts;
 use axum::http::{Method, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
-use axum::routing::{get, MethodRouter};
+use axum::routing::{get, post, MethodRouter};
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use deposit_shell::sign_in::{login_url, safe_next};
@@ -19,12 +19,12 @@ use maud::Markup;
 use shared_names::is_shortcode;
 use tracing::{error, info};
 use vre_bridge_core::{AllowlistEntry, Outcome};
-use vre_bridge_ports::{has_editor_access, may_see_bridge, Authenticator, Directory, Principal};
+use vre_bridge_ports::{has_editor_access, may_refresh, may_see_bridge, Authenticator, Directory, Principal};
 use vre_bridge_store::history::History;
 use vre_bridge_store::{Space, TokenStatus};
 use vre_bridge_web::history::{Listing, NoHistory};
 use vre_bridge_web::status::{
-    LastRefresh, NextRun, ProjectRow, Running, Size, State as RowState, Status, Storage, Updated,
+    LastRefresh, NextRun, Notice, ProjectRow, Running, Size, State as RowState, Status, Storage, Updated,
 };
 use vre_bridge_web::{Frame, HISTORY_HREF};
 
@@ -33,6 +33,7 @@ use crate::bridge::{Active, State, VreBridge};
 use crate::clock::{Clock as _, SystemClock};
 use crate::history::HistoryState;
 use crate::ledger::{ProjectState, Status as LedgerStatus};
+use crate::page_refresh::PageRefresh;
 use crate::refresh::spawn_blocking;
 use crate::schedule::next_run;
 use crate::shown_history::{self, ShownEntry};
@@ -73,8 +74,15 @@ type Route = (&'static str, MethodRouter<WebState>);
 /// [`VreBridge::route_paths`] hands their paths to the root's page-URL normalizer. Every route
 /// takes [`Staff`]; one that changes state is `POST`.
 fn routes() -> Vec<Route> {
-    vec![("/vre-bridge", get(status)), (HISTORY_HREF, get(history))]
+    vec![
+        (STATUS_HREF, get(status)),
+        (HISTORY_HREF, get(history)),
+        ("/vre-bridge/projects/{shortcode}/refresh", post(refresh)),
+    ]
 }
+
+/// The status page, where a `POST` redirects to.
+const STATUS_HREF: &str = "/vre-bridge";
 
 impl VreBridge {
     /// The bridge's pages over this bridge, active or not. Untraced and without CSRF: the root
@@ -117,7 +125,7 @@ impl FromRequestParts<WebState> for Staff {
             let next = if parts.method == Method::GET {
                 safe_next(&path)
             } else {
-                Some("/vre-bridge")
+                Some(STATUS_HREF)
             };
             return Err(Redirect::to(&login_url(next)).into_response());
         };
@@ -125,20 +133,25 @@ impl FromRequestParts<WebState> for Staff {
         if may_see_bridge(staff.principal.groups) {
             return Ok(staff);
         }
-        info!(
-            auth.subject = %staff.principal.account_id,
-            auth.groups = %staff.principal.groups,
-            "refused a VRE bridge page to an account outside staff"
-        );
-        let home = if has_editor_access(staff.principal.groups) {
-            Home::PROJECTS
-        } else {
-            Home::START
-        };
-        Err(render(state, &staff, StatusCode::FORBIDDEN, |frame| {
-            vre_bridge_web::forbidden(frame, home)
-        }))
+        Err(forbidden(state, &staff))
     }
+}
+
+/// The 403 for an account without the right it asks for, logged by account id and groups.
+fn forbidden(state: &WebState, staff: &Staff) -> Response {
+    info!(
+        auth.subject = %staff.principal.account_id,
+        auth.groups = %staff.principal.groups,
+        "refused a VRE bridge page to an account outside staff"
+    );
+    let home = if has_editor_access(staff.principal.groups) {
+        Home::PROJECTS
+    } else {
+        Home::START
+    };
+    render(state, staff, StatusCode::FORBIDDEN, |frame| {
+        vre_bridge_web::forbidden(frame, home)
+    })
 }
 
 /// A page for `staff` as a response: the one place a view becomes one.
@@ -154,11 +167,24 @@ fn render(state: &WebState, staff: &Staff, status: StatusCode, view: impl FnOnce
     (status, Html(view(&frame).into_string())).into_response()
 }
 
-/// `GET /vre-bridge`: the status page, or the inactive page with its shown reason (200 either
-/// way).
-async fn status(Shared(state): Shared<WebState>, staff: Staff) -> Response {
+/// `GET /vre-bridge?notice=<why>&project=<SC>`: the status page, or the inactive page with its
+/// shown reason (200 either way). A `notice` it does not know shows nothing, and a `project`
+/// that fails `is_shortcode` is never shown.
+async fn status(
+    Shared(state): Shared<WebState>,
+    staff: Staff,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let project = query.get("project").map(String::as_str).filter(|p| is_shortcode(p));
+    let notice = match query.get("notice").map(String::as_str) {
+        Some(n) if n == PageRefresh::LockHeld.as_str() => Some(Notice::LockHeld { project }),
+        Some(n) if n == PageRefresh::NotAllowlisted.as_str() => Some(Notice::NotAllowlisted { project }),
+        Some(n) if n == PageRefresh::NoSpace.as_str() => Some(Notice::NoSpace { project }),
+        Some(n) if n == PageRefresh::Failed.as_str() => Some(Notice::Failed { project }),
+        _ => None,
+    };
     match &state.bridge {
-        State::Active(active) => active_status(&state, &staff, active).await,
+        State::Active(active) => active_status(&state, &staff, active, notice).await,
         State::Inactive(why) => {
             let reason = why.shown();
             render(&state, &staff, StatusCode::OK, |frame| {
@@ -171,7 +197,7 @@ async fn status(Shared(state): Shared<WebState>, staff: Staff) -> Response {
 /// An active bridge's status page. It reads the tokens and lists the two subtree roots in
 /// `spawn_blocking`, and samples the free space of `sync` and `media` as the sampler does; it
 /// takes no lock, writes nothing to disk and walks no generation. The rest comes from memory.
-async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>) -> Response {
+async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>, notice: Option<Notice<'_>>) -> Response {
     let entries = active.settings.allowlist.entries().to_vec();
     let shortcodes: Vec<String> = entries.iter().map(|entry| entry.shortcode.clone()).collect();
     let subtrees = active.subtrees.clone();
@@ -192,8 +218,15 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>) ->
 
     let now = active.clock.now();
     let activity = active.activity();
-    let (since, refreshing) = match &activity {
-        Activity::Nightly { since, project } => (Some(since.format("%H:%M").to_string()), project.as_deref()),
+    let since = activity.since().map(|at| at.format("%H:%M").to_string()).unwrap_or_default();
+    let (running, refreshing) = match &activity {
+        Activity::Nightly { project, .. } => {
+            let project = project.as_deref();
+            (Some(Running::Nightly { since: &since, project }), project)
+        }
+        Activity::Page { project, name, .. } => {
+            (Some(Running::Page { since: &since, project, name }), Some(project.as_str()))
+        }
         Activity::Idle => (None, None),
     };
     let shown: Vec<ShownProject> = entries
@@ -206,7 +239,6 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>) ->
         .map(|project| project.row(refreshing == Some(project.shortcode.as_str())))
         .collect();
 
-    let running = since.as_deref().map(|since| Running::Nightly { since, project: refreshing });
     let next = shown_next_run(now, active.settings.nightly_at, active.time_zone);
     let next_run = next
         .as_ref()
@@ -220,12 +252,46 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>) ->
                 next_run,
                 storage,
                 running,
+                notice,
                 projects: &projects,
                 pending_removal: &pending_removal,
                 history: recent_entries.as_deref().map_err(|why| *why),
             },
         )
     })
+}
+
+/// `POST /vre-bridge/projects/{shortcode}/refresh`: starts the member's forced refresh of an
+/// allowlisted project and answers 303 to the status page at once, which shows it running; a
+/// refusal, or a refresh that could not start, adds the `notice` and the project. An inactive
+/// bridge answers 303 to its page; a segment that is not a shortcode is the 404. Nothing starts but
+/// on an active bridge.
+async fn refresh(Shared(state): Shared<WebState>, staff: Staff, Path(shortcode): Path<String>) -> Response {
+    if !is_shortcode(&shortcode) {
+        return not_found(&state, &staff);
+    }
+    if !may_refresh(staff.principal.groups) {
+        return forbidden(&state, &staff);
+    }
+    let result = match &state.bridge {
+        State::Active(active) => active.page_refresh(&shortcode, &staff.principal).await,
+        State::Inactive(_) => PageRefresh::Inactive,
+    };
+    info!(
+        project = %shortcode,
+        vre_bridge.trigger = "page",
+        auth.subject = %staff.principal.account_id,
+        vre_bridge.result = result.as_str(),
+        "a refresh was asked for from the page"
+    );
+    // `shortcode` passed `is_shortcode`, so it needs no escaping in the URL.
+    let to = match result {
+        PageRefresh::LockHeld | PageRefresh::NotAllowlisted | PageRefresh::NoSpace | PageRefresh::Failed => {
+            format!("{STATUS_HREF}?notice={}&project={shortcode}", result.as_str())
+        }
+        PageRefresh::Started | PageRefresh::Inactive => STATUS_HREF.to_owned(),
+    };
+    Redirect::to(&to).into_response()
 }
 
 /// How many entries the status page shows.

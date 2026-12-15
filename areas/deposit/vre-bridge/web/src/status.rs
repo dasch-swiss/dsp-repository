@@ -3,11 +3,12 @@
 
 use maud::{html, Markup};
 use mosaic_tiles::alert::{alert, AlertVariant};
+use mosaic_tiles::button::{button, ButtonSize, ButtonType, ButtonVariant};
 use mosaic_tiles::link::link;
 use mosaic_tiles::table::{table, table_cell, table_head_cell};
 
 use crate::history::{entries_table, no_history_line, reason_words, Entry, NoHistory};
-use crate::{render, Frame, H1, HISTORY_HREF, MUTED, NAV};
+use crate::{refresh_href, render, Frame, H1, HISTORY_HREF, MUTED, NAV};
 
 /// What the status page shows.
 #[derive(Debug, Clone, Copy)]
@@ -16,7 +17,10 @@ pub enum Status<'a> {
         /// `None` only past the clock's range, when no next run can be computed.
         next_run: Option<NextRun<'a>>,
         storage: Storage,
+        /// While something runs, no row has a Refresh button.
         running: Option<Running<'a>>,
+        /// Why a member's refresh did not start, from the redirect after it.
+        notice: Option<Notice<'a>>,
         /// One row per allowlisted project, in allowlist order.
         projects: &'a [ProjectRow<'a>],
         /// The shortcode directories the allowlist no longer names, sorted.
@@ -53,6 +57,48 @@ pub enum Storage {
 pub enum Running<'a> {
     /// A nightly run since `since` (`06:00`, UTC), at `project` while it refreshes one.
     Nightly { since: &'a str, project: Option<&'a str> },
+    /// A member's refresh of `project` since `since` (`10:42`, UTC), started by `name`.
+    Page { since: &'a str, project: &'a str, name: &'a str },
+}
+
+/// Why a member's refresh did not start; `project` only when it is a shortcode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Notice<'a> {
+    /// A nightly run or another refresh holds the lock.
+    LockHeld { project: Option<&'a str> },
+    /// The project is not on the allowlist.
+    NotAllowlisted { project: Option<&'a str> },
+    /// The free space is below what the project's last write took.
+    NoSpace { project: Option<&'a str> },
+    /// The refresh could not start: the bridge could not take its lock.
+    Failed { project: Option<&'a str> },
+}
+
+impl Notice<'_> {
+    fn line(self) -> String {
+        let of = |project: Option<&str>| project.map(|project| format!(" of {project}")).unwrap_or_default();
+        match self {
+            Self::LockHeld { project } => {
+                format!(
+                    "Refresh{} not started: a nightly run or another refresh is running.",
+                    of(project)
+                )
+            }
+            Self::NotAllowlisted { project } => {
+                format!("Refresh{} not started: it is not on the allowlist.", of(project))
+            }
+            Self::NoSpace { project } => format!(
+                "Refresh{} not started: there is not enough free space for a new copy of the project. \
+                 Replaced copies are deleted about an hour after a refresh; try again later.",
+                of(project)
+            ),
+            Self::Failed { project } => format!(
+                "Refresh{} could not start. Try again in a minute; if it fails again, the operator finds the \
+                 cause in the log.",
+                of(project)
+            ),
+        }
+    }
 }
 
 /// One allowlisted project's row.
@@ -131,10 +177,11 @@ pub fn page(frame: &Frame<'_>, status: Status<'_>) -> Markup {
             next_run,
             storage,
             running,
+            notice,
             projects,
             pending_removal,
             history,
-        } => active(next_run, storage, running, projects, pending_removal, history),
+        } => active(next_run, storage, running, notice, projects, pending_removal, history),
         Status::Inactive { reason } => inactive(reason),
     };
     render(frame, "Status", NAV, content)
@@ -144,6 +191,7 @@ fn active(
     next_run: Option<NextRun<'_>>,
     storage: Storage,
     running: Option<Running<'_>>,
+    notice: Option<Notice<'_>>,
     projects: &[ProjectRow<'_>],
     pending_removal: &[String],
     history: Result<&[Entry<'_>], NoHistory>,
@@ -168,6 +216,9 @@ fn active(
                     (storage_bar(storage))
                 }
             }
+            @if let Some(notice) = notice {
+                (alert(notice.line()).variant(AlertVariant::Info).class("!mb-0"))
+            }
             @if let Some(running) = running {
                 ({
                     alert(running_line(running))
@@ -177,7 +228,7 @@ fn active(
             }
             section class="flex flex-col gap-3" aria-labelledby="projects-h" {
                 h2 id="projects-h" class=(H2) { "Projects" }
-                (projects_table(projects))
+                (projects_table(projects, running.is_none()))
                 @for shortcode in pending_removal {
                     p class={ "text-sm " (MUTED) } {
                         (shortcode)
@@ -253,11 +304,13 @@ fn running_line(running: Running<'_>) -> String {
             format!("Nightly run since {since} UTC, now at {project}.")
         }
         Running::Nightly { since, project: None } => format!("Nightly run since {since} UTC."),
+        Running::Page { since, project, name } => format!("Refreshing {project} since {since} UTC ({name})."),
     };
     format!("{what} Refresh is available again when it ends.")
 }
 
-fn projects_table(projects: &[ProjectRow<'_>]) -> Markup {
+/// The projects, each with a Refresh button when `refresh` (nothing runs).
+fn projects_table(projects: &[ProjectRow<'_>], refresh: bool) -> Markup {
     let actions = html! {
         span class="sr-only" { "Actions" }
     };
@@ -281,12 +334,24 @@ fn projects_table(projects: &[ProjectRow<'_>]) -> Markup {
                 (table_cell(state_cell(row)))
                 (table_cell(updated_cell(row.last_updated)))
                 (table_cell(size_cell(row.size)))
-                (table_cell(""))
+                @if refresh { (table_cell(refresh_form(row.shortcode))) } @else { (table_cell("")) }
             }
         }
     };
     html! {
         (table("Projects").head(head).body(body).align_middle())
+    }
+}
+
+/// A project's Refresh button: a form that posts to its refresh route, named with the shortcode.
+fn refresh_form(shortcode: &str) -> Markup {
+    let submit = button("Refresh")
+        .button_type(ButtonType::Submit)
+        .variant(ButtonVariant::Secondary)
+        .size(ButtonSize::Compact)
+        .aria_label(format!("Refresh {shortcode}"));
+    html! {
+        form method="post" action=(refresh_href(shortcode)) { (submit) }
     }
 }
 
@@ -413,6 +478,7 @@ mod tests {
             next_run: Some(NEXT),
             storage: Storage::Used { used: 38, total: 100 },
             running,
+            notice: None,
             projects,
             pending_removal: pending,
             history: Ok(&[]),
@@ -425,6 +491,7 @@ mod tests {
             next_run: Some(NEXT),
             storage: Storage::Unreadable,
             running: None,
+            notice: None,
             projects: &[],
             pending_removal: &[],
             history,
@@ -498,6 +565,7 @@ mod tests {
             next_run: None,
             storage: Storage::Unreadable,
             running: None,
+            notice: None,
             projects: &[],
             pending_removal: &[],
             history: Ok(&[]),
@@ -511,6 +579,7 @@ mod tests {
             next_run: Some(NEXT),
             storage,
             running: None,
+            notice: None,
             projects: &[],
             pending_removal: &[],
             history: Ok(&[]),
@@ -679,6 +748,109 @@ mod tests {
         assert!(out.contains("Nightly run since 06:00 UTC. Refresh is available"), "{out}");
         let idle = active_page(&[ONLINE], None, &[]);
         assert!(!idle.contains("alert-info"), "{idle}");
+    }
+
+    #[test]
+    fn test_idle_each_row_has_a_compact_secondary_refresh_button_posting_to_its_route() {
+        let other = ProjectRow { shortcode: "081C", ..ONLINE };
+        let out = active_page(&[ONLINE, other], None, &[]);
+        for shortcode in ["0803", "081C"] {
+            assert!(
+                row_of(&out, shortcode).contains(&format!(
+                    concat!(
+                        r#"<form method="post" action="/vre-bridge/projects/{sc}/refresh">"#,
+                        r#"<button class="btn btn-secondary btn-compact" type="submit" aria-label="Refresh {sc}">"#,
+                        "Refresh</button></form>"
+                    ),
+                    sc = shortcode
+                )),
+                "{shortcode}: {out}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_while_anything_runs_no_row_has_a_refresh_button() {
+        for running in [
+            Running::Nightly { since: "06:00", project: None },
+            Running::Page { since: "10:42", project: "0803", name: "Lea Meier" },
+        ] {
+            let out = active_page(&[ONLINE], Some(running), &[]);
+            assert!(!out.contains("/refresh\""), "{running:?}: {out}");
+            assert!(!out.contains(">Refresh</button>"), "{running:?}: {out}");
+        }
+    }
+
+    #[test]
+    fn test_the_running_line_names_the_page_refresh_its_start_and_its_member() {
+        let at = Running::Page { since: "10:42", project: "0803", name: "Lea Meier" };
+        let out = active_page(&[ONLINE], Some(at), &[]);
+        assert!(
+            out.contains("Refreshing 0803 since 10:42 UTC (Lea Meier). Refresh is available again when it ends."),
+            "{out}"
+        );
+        let named = Running::Page { since: "10:42", project: "0803", name: "<b>Lea</b>" };
+        let out = active_page(&[ONLINE], Some(named), &[]);
+        assert!(!out.contains("<b>Lea</b>"), "the name is escaped: {out}");
+    }
+
+    fn with_notice(notice: Notice<'_>) -> String {
+        let status = Status::Active {
+            next_run: Some(NEXT),
+            storage: Storage::Unreadable,
+            running: None,
+            notice: Some(notice),
+            projects: &[ONLINE],
+            pending_removal: &[],
+            history: Ok(&[]),
+        };
+        page(&FRAME, status).into_string()
+    }
+
+    #[test]
+    fn test_a_notice_is_one_info_line_above_the_projects() {
+        for (notice, line) in [
+            (
+                Notice::LockHeld { project: Some("0868") },
+                "Refresh of 0868 not started: a nightly run or another refresh is running.",
+            ),
+            (
+                Notice::LockHeld { project: None },
+                "Refresh not started: a nightly run or another refresh is running.",
+            ),
+            (
+                Notice::NotAllowlisted { project: Some("0868") },
+                "Refresh of 0868 not started: it is not on the allowlist.",
+            ),
+            (
+                Notice::NotAllowlisted { project: None },
+                "Refresh not started: it is not on the allowlist.",
+            ),
+            (
+                Notice::NoSpace { project: Some("0868") },
+                "Refresh of 0868 not started: there is not enough free space for a new copy of the project. \
+                 Replaced copies are deleted about an hour after a refresh; try again later.",
+            ),
+            (
+                Notice::Failed { project: None },
+                "Refresh could not start. Try again in a minute; if it fails again, the operator finds the cause \
+                 in the log.",
+            ),
+        ] {
+            let out = with_notice(notice);
+            let at = out.find(line).unwrap_or_else(|| panic!("{line}: {out}"));
+            assert!(at < out.find("projects-h").unwrap(), "above the projects: {out}");
+            assert_eq!(out.matches("alert alert-info").count(), 1, "{out}");
+        }
+    }
+
+    /// The text between `<tr>` and `</tr>` of the row whose header cell holds `shortcode`.
+    fn row_of<'a>(out: &'a str, shortcode: &str) -> &'a str {
+        let marker = format!(r#"<span class="font-mono">{shortcode}</span>"#);
+        let at = out.find(&marker).unwrap();
+        let start = out[..at].rfind("<tr>").unwrap();
+        let end = at + out[at..].find("</tr>").unwrap();
+        &out[start..end]
     }
 
     #[test]

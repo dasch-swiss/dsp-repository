@@ -18,6 +18,12 @@ pub const NAV: &[(&str, &str)] = &[("Status", "/vre-bridge"), ("History", HISTOR
 /// The History page.
 pub const HISTORY_HREF: &str = "/vre-bridge/history";
 
+/// Where a project's Refresh button posts; `shortcode` has passed `is_shortcode`.
+#[must_use]
+pub fn refresh_href(shortcode: &str) -> String {
+    format!("/vre-bridge/projects/{shortcode}/refresh")
+}
+
 const H1: &str = "font-display font-semibold text-2xl text-neutral-900";
 
 /// What every bridge page needs besides its content: the document's parts and who is signed in.

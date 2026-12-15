@@ -19,18 +19,18 @@ use crate::{Online, OnlineSizes, RefreshReport, RefreshSizes, Report, Trigger, V
 
 /// One exported point: the instrument, its attributes, and its value.
 #[derive(Debug, Clone, PartialEq)]
-struct Point {
+pub(crate) struct Point {
     name: String,
-    attributes: BTreeMap<String, String>,
-    value: f64,
+    pub(crate) attributes: BTreeMap<String, String>,
+    pub(crate) value: f64,
 }
 
 /// Keeps the points of the bridge's scope from the last export.
 #[derive(Clone, Default)]
-struct Exported(Arc<Mutex<Vec<Point>>>);
+pub(crate) struct Exported(Arc<Mutex<Vec<Point>>>);
 
 impl Exported {
-    fn points(&self, name: &str) -> Vec<Point> {
+    pub(crate) fn points(&self, name: &str) -> Vec<Point> {
         self.0.lock().unwrap().iter().filter(|p| p.name == name).cloned().collect()
     }
 }
@@ -81,7 +81,7 @@ impl PushMetricExporter for Exported {
     }
 }
 
-fn provider() -> (SdkMeterProvider, Exported) {
+pub(crate) fn provider() -> (SdkMeterProvider, Exported) {
     let exported = Exported::default();
     let reader = PeriodicReader::builder(exported.clone()).build();
     (SdkMeterProvider::builder().with_reader(reader).build(), exported)

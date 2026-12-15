@@ -26,11 +26,19 @@ const KINDS: [(&str, Option<&[Group]>); 5] = [
     ("signed-out", None),
 ];
 
-/// Every route of the bridge and the methods it answers. A route missing here fails
-/// [`test_every_route_answers_each_account_kind`].
-const ROUTES: &[(&str, &[&str])] = &[("/vre-bridge", &["GET"]), ("/vre-bridge/history", &["GET"])];
+/// Every route of the bridge, a path it matches, and the methods it answers. A route missing
+/// here fails [`test_every_route_answers_each_account_kind`].
+const ROUTES: &[(&str, &str, &[&str])] = &[
+    ("/vre-bridge", "/vre-bridge", &["GET"]),
+    ("/vre-bridge/history", "/vre-bridge/history", &["GET"]),
+    (
+        "/vre-bridge/projects/{shortcode}/refresh",
+        "/vre-bridge/projects/0803/refresh",
+        &["POST"],
+    ),
+];
 
-fn authenticator() -> FakeAuthenticator {
+pub(crate) fn authenticator() -> FakeAuthenticator {
     let fake = FakeAuthenticator::new();
     for (kind, groups) in KINDS {
         if let Some(groups) = groups {
@@ -48,11 +56,11 @@ fn authenticator() -> FakeAuthenticator {
     fake
 }
 
-fn app(bridge: &VreBridge) -> axum::Router {
+pub(crate) fn app(bridge: &VreBridge) -> axum::Router {
     app_with(bridge, FakeDirectory::new())
 }
 
-fn app_with(bridge: &VreBridge, directory: FakeDirectory) -> axum::Router {
+pub(crate) fn app_with(bridge: &VreBridge, directory: FakeDirectory) -> axum::Router {
     bridge.router(BridgeWeb {
         authenticator: Arc::new(authenticator()),
         directory: Arc::new(directory),
@@ -61,7 +69,7 @@ fn app_with(bridge: &VreBridge, directory: FakeDirectory) -> axum::Router {
     })
 }
 
-fn inactive() -> VreBridge {
+pub(crate) fn inactive() -> VreBridge {
     VreBridge::inactive(Inactive::NotConfigured, &opentelemetry::global::meter("test"))
 }
 
@@ -75,7 +83,7 @@ fn active(dirs: &Dirs, now: &str, nightly_at: &str) -> VreBridge {
     dirs.bridge(settings, vre, Arc::new(Recording::default()), clock)
 }
 
-async fn send(app: &axum::Router, method: &str, uri: &str, kind: &str) -> Response<Body> {
+pub(crate) async fn send(app: &axum::Router, method: &str, uri: &str, kind: &str) -> Response<Body> {
     let mut request = Request::builder().method(method).uri(uri);
     if kind != "signed-out" {
         request = request.header("cookie", format!("session={kind}"));
@@ -83,12 +91,12 @@ async fn send(app: &axum::Router, method: &str, uri: &str, kind: &str) -> Respon
     app.clone().oneshot(request.body(Body::empty()).unwrap()).await.unwrap()
 }
 
-async fn body(response: Response<Body>) -> String {
+pub(crate) async fn body(response: Response<Body>) -> String {
     let bytes = axum::body::to_bytes(response.into_body(), 1_000_000).await.unwrap();
     String::from_utf8(bytes.to_vec()).unwrap()
 }
 
-fn location(response: &Response<Body>) -> Option<&str> {
+pub(crate) fn location(response: &Response<Body>) -> Option<&str> {
     response.headers().get("location").and_then(|value| value.to_str().ok())
 }
 
@@ -96,15 +104,15 @@ fn location(response: &Response<Body>) -> Option<&str> {
 async fn test_every_route_answers_each_account_kind() {
     for path in VreBridge::route_paths() {
         assert!(
-            ROUTES.iter().any(|(listed, _)| *listed == path),
+            ROUTES.iter().any(|(listed, ..)| *listed == path),
             "{path} has no expectation: add it to ROUTES"
         );
     }
     let app = app(&inactive());
-    for (path, methods) in ROUTES {
+    for (route, path, methods) in ROUTES {
         assert!(
-            VreBridge::route_paths().any(|declared| declared == *path),
-            "{path} is no longer a route"
+            VreBridge::route_paths().any(|declared| declared == *route),
+            "{route} is no longer a route"
         );
         for method in ["GET", "POST"] {
             for (kind, _) in KINDS {
@@ -129,6 +137,11 @@ async fn test_every_route_answers_each_account_kind() {
                         assert!(!out.contains("DaSCH Metadata Editor"), "{method} {path}: {out}");
                         assert!(!out.contains("<nav"), "{method} {path}: {out}");
                         assert!(out.contains(r#"<a href="/projects" class="text-primary-600"#), "{out}");
+                    }
+                    // The bridge is inactive: a `POST` starts nothing and returns to its page.
+                    _ if method == "POST" => {
+                        assert_eq!(status, StatusCode::SEE_OTHER, "{method} {path} as {kind}");
+                        assert_eq!(location(&response), Some("/vre-bridge"), "{method} {path}");
                     }
                     _ => assert_eq!(status, StatusCode::OK, "{method} {path} as {kind}"),
                 }
@@ -289,7 +302,7 @@ fn active_at(dirs: &Dirs, allowlist: &str, now: &str) -> VreBridge {
 }
 
 /// Writes both tokens of `shortcode`, naming [`GEN`].
-fn online(dirs: &Dirs, shortcode: &str) {
+pub(crate) fn online(dirs: &Dirs, shortcode: &str) {
     dirs.seed(dirs.sync.path(), shortcode, GEN);
     dirs.seed(dirs.media.path(), shortcode, GEN);
 }
@@ -316,7 +329,7 @@ fn ended(project: &str, server: &str, outcome: Outcome, at: &str) -> RefreshRepo
 }
 
 /// The text between `<tr>` and `</tr>` of the row whose header cell holds `shortcode`.
-fn row<'a>(out: &'a str, shortcode: &str) -> &'a str {
+pub(crate) fn row<'a>(out: &'a str, shortcode: &str) -> &'a str {
     let marker = format!(r#"<span class="font-mono">{shortcode}</span>"#);
     let at = out.find(&marker).unwrap_or_else(|| panic!("no row for {shortcode}: {out}"));
     let start = out[..at].rfind("<tr>").unwrap();
@@ -324,7 +337,7 @@ fn row<'a>(out: &'a str, shortcode: &str) -> &'a str {
     &out[start..end]
 }
 
-async fn status_page(bridge: &VreBridge) -> String {
+pub(crate) async fn status_page(bridge: &VreBridge) -> String {
     let response = send(&app(bridge), "GET", "/vre-bridge", "staff-only").await;
     assert_eq!(response.status(), StatusCode::OK);
     body(response).await
@@ -682,7 +695,7 @@ async fn test_without_a_history_file_the_page_says_none_is_kept() {
 // ---------------------------------------------------------------- the history on the page
 
 /// A history in its own directory, kept open by the returned guard.
-fn kept_history() -> (tempfile::TempDir, History) {
+pub(crate) fn kept_history() -> (tempfile::TempDir, History) {
     let dir = crate::test_support::temp();
     let history = History::open(&dir.path().join(crate::HISTORY_FILE), |body| body()).unwrap();
     (dir, history)

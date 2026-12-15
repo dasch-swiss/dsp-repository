@@ -17,7 +17,7 @@ use vre_bridge_core::{AllowlistEntry, FailureReason, Outcome, RawSettings, Serve
 use vre_bridge_store::history::{EventKey, History, Trigger};
 use vre_bridge_store::{is_swept, Lock, Online, RecoveryReport, Subtrees};
 
-use crate::activity::Activity;
+use crate::activity::Current;
 use crate::expiry::{expire_every, EXPIRE_EVERY};
 use crate::history::{HistoryReport, HistoryState, Reports};
 use crate::ledger::{Ledgered, ProjectLedger};
@@ -102,8 +102,8 @@ pub(crate) struct Active {
     pub(crate) report: Arc<dyn Report>,
     /// What each project has online and how its last refresh ended, for the gauges and the page.
     pub(crate) ledger: ProjectLedger,
-    /// What runs now, for the page; see [`Activity`].
-    pub(crate) activity: Arc<Mutex<Activity>>,
+    /// What runs now, for the page; see [`Activity`](crate::activity::Activity).
+    pub(crate) activity: Arc<Mutex<Current>>,
     /// The free space of each location, for the gauges and the page.
     pub(crate) spaces: Spaces,
     pub(crate) settings: Arc<Settings>,
@@ -390,7 +390,7 @@ impl Active {
         }
     }
 
-    fn entry(&self, shortcode: &str) -> Option<AllowlistEntry> {
+    pub(crate) fn entry(&self, shortcode: &str) -> Option<AllowlistEntry> {
         self.settings
             .allowlist
             .entries()
@@ -421,7 +421,7 @@ impl Active {
         outcome
     }
 
-    fn report_unrefreshed(
+    pub(crate) fn report_unrefreshed(
         &self,
         entry: &AllowlistEntry,
         outcome: Outcome,

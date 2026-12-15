@@ -1,4 +1,4 @@
-//! What a project has online: read only, for the bridge's project gauges.
+//! What a project has online: read only, for the bridge's project gauges and its page.
 
 use std::path::Path;
 use std::time::SystemTime;
@@ -16,6 +16,17 @@ pub struct Online {
     pub written_at: SystemTime,
     /// The generation's sizes, `None` when they cannot be measured.
     pub sizes: Option<OnlineSizes>,
+}
+
+/// What a project's tokens say, without measuring anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenStatus {
+    /// Both tokens are valid and name one generation.
+    Online,
+    /// No token, a token in one subtree only, or two naming different generations.
+    Offline,
+    /// A token cannot be read, is invalid, or names a generation that is not there.
+    Unreadable,
 }
 
 /// The bytes of the regular files below the current generation, in each subtree.
@@ -58,6 +69,34 @@ impl Subtrees {
             .inspect_err(|e| tracing::warn!(project = shortcode, error = %e, "cannot measure what is online"))
             .ok();
         Some(Online { written_at, sizes })
+    }
+
+    /// The project's state by its tokens alone, as [`online`](Self::online) judges them but for
+    /// the sizes: it reads both tokens and checks their generations' directories exist, and walks
+    /// no generation. Writes nothing.
+    #[must_use]
+    pub fn token_status(&self, shortcode: &str) -> TokenStatus {
+        if !is_shortcode(shortcode) {
+            return TokenStatus::Offline;
+        }
+        match self.read_tokens(shortcode) {
+            (TokenState::Broken(_), _) | (_, TokenState::Broken(_)) => TokenStatus::Unreadable,
+            (TokenState::Valid(sync), TokenState::Valid(media))
+                if sync.provenance.generation == media.provenance.generation =>
+            {
+                TokenStatus::Online
+            }
+            _ => TokenStatus::Offline,
+        }
+    }
+
+    /// The shortcode directories in either subtree that the nightly run withdraws and then
+    /// deletes, sorted, by the selection `remove_unlisted` makes. Lists the two roots only.
+    #[must_use]
+    pub fn pending_removal(&self, allowlisted: &[String]) -> Vec<String> {
+        crate::recovery::unlisted(self.project_dirs(), allowlisted)
+            .into_iter()
+            .collect()
     }
 }
 

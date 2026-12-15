@@ -5571,6 +5571,13 @@ mod tests {
             .expect("proposals should read")
     }
 
+    /// The id a propose intent allocates `nth` (from 0) for `kind`: past the highest id the
+    /// committed corpus holds. Read from the store rather than written out, so publishing a
+    /// project, which grows the corpus, does not move the expected id under these tests.
+    fn next_free(state: &EditorState, kind: ProposalKind, nth: u32) -> String {
+        editor_core::proposals::format_entity_id(kind, state.agents.highest_id_number(kind) + 1 + nth)
+    }
+
     #[tokio::test]
     async fn propose_person_allocates_against_the_committed_corpus_and_names_the_id() {
         let (state, _) = test_state("section-propose-person").await;
@@ -5581,11 +5588,11 @@ mod tests {
         let response = as_session(&app, enhanced(OVERVIEW, "intent=propose-person"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_string(response).await;
-        assert!(body.contains("person-417"), "{body}");
+        assert!(body.contains(&next_free(&state, ProposalKind::Person, 0)), "{body}");
 
         let proposals = proposals_for(&state, "0801d").await;
         assert_eq!(proposals.len(), 1, "{proposals:?}");
-        assert_eq!(proposals[0].entity_id, "person-417");
+        assert_eq!(proposals[0].entity_id, next_free(&state, ProposalKind::Person, 0));
         assert_eq!(proposals[0].kind, ProposalKind::Person);
         assert_eq!(proposals[0].operation, ProposalOperation::New);
         assert_eq!(proposals[0].status, ProposalStatus::Draft);
@@ -5601,11 +5608,13 @@ mod tests {
 
         let response = as_session(&app, enhanced(OVERVIEW, "intent=propose-organization"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
-        assert!(body_string(response).await.contains("organization-143"));
+        assert!(body_string(response)
+            .await
+            .contains(&next_free(&state, ProposalKind::Organization, 0)));
 
         let proposals = proposals_for(&state, "0801d").await;
         assert_eq!(proposals.len(), 1, "{proposals:?}");
-        assert_eq!(proposals[0].entity_id, "organization-143");
+        assert_eq!(proposals[0].entity_id, next_free(&state, ProposalKind::Organization, 0));
         assert_eq!(proposals[0].kind, ProposalKind::Organization);
     }
 
@@ -5621,7 +5630,13 @@ mod tests {
 
         let mut ids: Vec<String> = proposals_for(&state, "0801d").await.into_iter().map(|p| p.entity_id).collect();
         ids.sort();
-        assert_eq!(ids, vec!["person-417".to_string(), "person-418".to_string()]);
+        assert_eq!(
+            ids,
+            vec![
+                next_free(&state, ProposalKind::Person, 0),
+                next_free(&state, ProposalKind::Person, 1)
+            ]
+        );
     }
 
     #[tokio::test]
@@ -5928,7 +5943,10 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_string(response).await;
         assert!(body.contains("has not been finished"), "{body}");
-        assert!(body.contains("person-417"), "names the proposal: {body}");
+        assert!(
+            body.contains(&next_free(&state, ProposalKind::Person, 0)),
+            "names the proposal: {body}"
+        );
         assert_eq!(
             SubmissionRepository::find_by_shortcode(&*state.editor, "0801d").await.unwrap(),
             None,
@@ -5998,7 +6016,7 @@ mod tests {
         // not: `contactPoint`/`attributions` are "contributors".
         const CONTRIBUTORS: &str = "/projects/0801d/sections/contributors";
         let opened = body_string(as_session(&app, get(CONTRIBUTORS), &session).await).await;
-        assert!(opened.contains("person-417"), "the summary names it: {opened}");
+        assert!(opened.contains(&proposal.entity_id), "the summary names it: {opened}");
 
         // And the picker's own search finds it by the name that payload gives it, which is what
         // a depositor has to type to reference it.
@@ -6012,14 +6030,17 @@ mod tests {
         )
         .await;
         assert!(
-            searched.contains(r#"contributor:person-417""#),
+            searched.contains(&format!(r#"contributor:{}""#, proposal.entity_id)),
             "the search must offer the proposal it just allocated: {searched}"
         );
 
         // And a field naming it is no longer refused as unresolvable.
         as_session(
             &app,
-            enhanced(CONTRIBUTORS, "contactPoint.row=0&contactPoint.0=person-417"),
+            enhanced(
+                CONTRIBUTORS,
+                &format!("contactPoint.row=0&contactPoint.0={}", proposal.entity_id),
+            ),
             &session,
         )
         .await;
@@ -6028,7 +6049,8 @@ mod tests {
             !body_string(refusal)
                 .await
                 .contains("is not a person or organisation the repository knows"),
-            "person-417 must resolve now that it has a name"
+            "{} must resolve now that it has a name",
+            proposal.entity_id
         );
     }
 
@@ -6060,7 +6082,7 @@ mod tests {
             after.contains(r#"<h2 class="font-display text-base mb-2">Proposed persons and organisations</h2>"#),
             "the summary heading must be an h2: {after}"
         );
-        assert!(after.contains("organization-143"), "{after}");
+        assert!(after.contains(&next_free(&state, ProposalKind::Organization, 0)), "{after}");
         assert!(after.contains("Organisation"), "the kind is named: {after}");
     }
 

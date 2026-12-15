@@ -169,13 +169,22 @@ Per location (`sync`, `media`) and project:
 ```
 <location>/<SHORTCODE>/.ready                    the Ready token, replaced by one rename
 <location>/<SHORTCODE>/.ready.<generation>.tmp   a token being written; never read
+<location>/<SHORTCODE>/.replaced                 when each replaced generation was replaced; never read by access-server
+<location>/<SHORTCODE>/.replaced.tmp             the record being written
 <location>/<SHORTCODE>/<generation>/             a generation, written whole before a token names it
     sync:  snapshot.nq
     media: access-rights.json, the shipped inputs, (DaTEI projects) the downloaded files and file-manifest.json
 ```
 
 `<generation>` is `YYYYMMDDTHHMMSSZ-xxxxxxxx`, the same in both locations. A refresh writes `media`'s generation,
-then `sync`'s, then replaces `media`'s token and then `sync`'s, and keeps the new generation and the previous one.
+then `sync`'s, then replaces `media`'s token and then `sync`'s. A replaced generation stays for an hour after its
+replacement, so a reader that still holds the old token finishes on it: once the `sync` token names the new
+generation, the bridge rewrites `.replaced` whole, by a rename, with a line `<generation> <UTC instant>` for each
+replaced generation (its own clock, never a reader's), and each commit and recovery, and a pass every minute
+between them, deletes the generations whose line is more than an hour old and drops their lines: a replaced
+generation goes about an hour after its replacement. A generation no token names and no line records (a lost
+record, a killed refresh's leftover) gets a line with the current time and stays an hour; so does one whose line
+is unreadable or more than 5 minutes in the future. There is no minimum interval between refreshes.
 Entries whose names are not shortcodes (`lost+found`, `PROVENANCE`) are never read or deleted. Directories are
 `0755` and files `0644`, so `access-server`'s user can read them.
 
@@ -233,9 +242,14 @@ exits; its exit status is the outcome's either way.
 ## Recovery
 
 At start and before each nightly run, under the lock, the bridge points a `media` token that disagrees with its
-`sync` token back to `sync`'s generation, deletes `.ready.*.tmp` files and the generations no token names, and
+`sync` token back to `sync`'s generation, deletes `.ready.*.tmp` files and the generations no token names that were
+replaced more than an hour ago (see [Layout](#layout)), and
 deletes every `vre-bridge-dump-*` directory in the work directory, left there by a killed process. A project whose
-token it cannot read is left as it is. It then reads what each allowlisted project has online, for the project
+token it cannot read is left as it is. Between them, every minute from a minute after the start, the bridge takes
+the lock if no one holds it and recovers every allowlisted project the same way (without the sweep), so replaced
+generations go about an hour after their replacement; while a nightly run or a refresh holds the lock, that
+minute's pass is skipped. A refresh asked for in the moment a pass holds the lock is refused as if a refresh ran
+(`lock_held`, exit status `75`). It then reads what each allowlisted project has online, for the project
 gauges (see [Metrics](#metrics)); before a nightly run, after the projects no longer allowlisted are removed.
 
 ## Logs
@@ -404,6 +418,16 @@ remove the leftovers, `areas/deposit/vre-bridge/`, its settings in ops-deploy an
 - **CPE's held-back re-activation.** When a refreshed project does not load in CPE, CPE keeps serving what it served,
   logs `CPE's re-activation is held back` and tries once more; beyond that, a restart of `access-server` is the lever
   ([CPE operations](../cpe/operations.md)).
-- **An accepted race.** Two refreshes of one project within a reader's NFS attribute-cache interval can delete the
-  generation a reader still reads through a stale token, since only the newest two are kept. Do not run the
-  operator's refresh twice in a row for a project on an NFS location.
+- **A burst of refreshes costs disk for an hour.** Each refresh keeps the generation it replaced for an hour, in
+  both locations, on the quota of the dataset that holds the bridge's folder (see
+  [Setting up](#setting-up-and-taking-down-a-deployment)); ten refreshes of one project in an hour keep ten generations,
+  each until about an hour after its replacement (the bridge checks every minute; see [Recovery](#recovery)). The storage bar and
+  `vre_bridge.location.free` show it.
+- **A generation without a line goes an hour late.** The first recovery that finds a generation without a line in
+  `.replaced` (a lost record, a killed refresh's leftover, a withdrawn project allowlisted again) deletes none of
+  them, however long the bridge was down: it gives each a line with the current time, and the first commit or
+  recovery after that hour, at most a minute later, deletes them.
+- **A record that cannot be written keeps its generations.** The bridge logs
+  `the replacement record cannot be written` (or `cannot be read`) at warning level and goes on: generations whose
+  lines are past the hour are still deleted, but one without a line is deleted only once a later commit or
+  recovery can write its line. Lines that do not parse or lie ahead are logged as ignored.

@@ -99,7 +99,10 @@ the VRE serves other media in full under it (DEV-7244).
 **Generation**:
 One **Refresh**'s output for a project in one subtree: the directory `<subtree>/<shortcode>/<generation>/`, written
 whole before any **Ready token** names it, and never changed after. The same generation name is used in both
-subtrees.
+subtrees. Once no token names it as current, it stays for a grace period of one hour after its replacement, the
+instant recorded by the bridge in `<subtree>/<shortcode>/.replaced` (one line per replaced generation), and is
+deleted about an hour after it, the bridge checking every minute; a generation without a line gets one with the
+current time.
 
 **Ready token**:
 The per-project, per-subtree file `<subtree>/<shortcode>/.ready` that names the project's current **Generation**,

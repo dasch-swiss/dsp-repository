@@ -763,7 +763,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   URLs and the file manifest's bytes, and a refresh's outcome with its exit status.
   `vre-bridge-store` (`store/`): the writing side of the stand-in contract, the only code that writes the
   `sync` and `media` subtrees: a generation per refresh written whole, the Ready tokens replaced by one rename
-  each, `media` before `sync`, the rollback of a failed `sync` rename, recovery, removal of unlisted projects,
+  each, `media` before `sync`, the rollback of a failed `sync` rename, the replacement record (`.replaced`)
+  that keeps a replaced generation for an hour, recovery, removal of unlisted projects,
   the lock and the nightly-run record, the sweep of leftover dump directories, a path's free space
   (`statvfs`), and the history, its own SQLite file `vre-bridge.sqlite`.
   `vre-bridge-client` (`client/`): DSP-API with the service identity: Ed25519 service tokens, the project
@@ -782,7 +783,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   and starts (inactive, with a named reason, when unconfigured or misconfigured); the bridge's routes
   (`GET /vre-bridge`) behind `VreBridge::router`, their `Staff` extractor over `vre-bridge-ports` (no session:
   the sign-in redirect; outside `staff`: the 403 in the bridge's header, logged by account id and groups); start-time sweep and
-  recovery under the lock; the schedule of the nightly run in its time zone; the nightly run (record, sweep,
+  recovery under the lock; the expiry pass, a recovery every minute under the lock when it is free
+  (`expiry.rs`); the schedule of the nightly run in its time zone; the nightly run (record, sweep,
   recovery, removal, then each project, a busy one retried); the operator's refresh with its exit status; and
   one refresh of a project (`Refresher`), from recovery and the change check through the export, the lift,
   a DaTEI project's mapped files (their file values read from `data.nq` for the resources the snapshot
@@ -1153,7 +1155,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   with the stand-ins.
 - **Key entities:** `Generation`, `ReadyToken`, `Provenance`, `TokenError`, `InvalidToken`, `ReadyTokenPoll`,
   `LazyPoll`, `DEFAULT_POLL_INTERVAL`, `read_token`, `known_projects`
-- **Public interface:** `TOKEN_FILE`, `TOKEN_VERSION`; `Generation::parse(&str) -> Option<Generation>`;
+- **Public interface:** `TOKEN_FILE`, `REPLACEMENT_RECORD_FILE` (the bridge's replacement record, which no reader opens), `TOKEN_VERSION`; `Generation::parse(&str) -> Option<Generation>`;
   `is_server_id(&str) -> bool`;
   `ReadyToken::to_bytes` (the canonical encoding: compact JSON, fixed field order, one trailing
   newline) and `ReadyToken::parse(&[u8]) -> Result<ReadyToken, TokenError>`;

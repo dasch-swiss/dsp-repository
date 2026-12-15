@@ -12,7 +12,7 @@ Seven crates, each in its own directory.
 |---|---|---|---|
 | `vre-bridge-lift` | `lift/` | `lift` | the lift (`lift`, `Lifted`, `LiftError`, `Violation`, `SelectedFiles`): the selection, the selected file values, the public guard and dsp-incubator's `dao-lift` `snapshot` as a library; `FORMAT.md`; the format and transformation versions |
 | `vre-bridge-core` | `core/` | `core` | settings (`RawSettings`, `Settings::parse`), the allowlist and server ids, refresh decisions (`decide`), the shipped-input digest (`inputs_digest`), DaTEI's file mapping and file manifest (`FileMapping`, `plan_files`, `manifest_bytes`), outcomes and their exit status |
-| `vre-bridge-store` | `store/` | `store` | the subtrees: generations, Ready tokens, recovery, cleanup, the lock; the history's SQLite file (`history`); a path's free space (`free_space`, `Space`: `statvfs` through `rustix`) |
+| `vre-bridge-store` | `store/` | `store` | the subtrees: generations, Ready tokens, the replacement record (`record.rs`), recovery, cleanup, the lock; the history's SQLite file (`history`); a path's free space (`free_space`, `Space`: `statvfs` through `rustix`) |
 | `vre-bridge-client` | `client/` | `client` | DSP-API with the service identity (`ServiceIdentity`, `Server`): project lookup, change check, export, the dump's download and private unpacking (`private_work_dir`, `unpack`), anonymous file downloads |
 | `vre-bridge-ports` | `ports/` | `ports` | what the bridge asks of identity: who is asking (`Principal`, `Group`, `Groups`, `Authenticator`), the names behind account ids (`Directory`), and the rights mapped from groups (`may_see_bridge`, `may_refresh`, `may_override`), the header's editor link (`has_editor_access`); `FakeAuthenticator` and `FakeDirectory` behind the `test-support` feature |
 | `vre-bridge-web` | `web/` | `web` | the bridge's pages as `fn(...) -> Markup` over `deposit-shell`'s `bridge_page` (`status::page`, `history::page`, `forbidden`, `not_found`), the history's vocabulary (`history::What::phrase`), its navigation (`NAV`); no handler and no axum |
@@ -97,7 +97,8 @@ symlink is refused), an output location or `LOCK_FILE` the work directory's swee
 that cannot be read or lies at or below an output location (after `canonicalize`; a symlink is followed, since
 the file is only read), or a signing key that does not sign a probe token. It reads the file system and builds each server's client, so the binary calls it before
 serving, after installing the rustls provider. `start` returns at once; its task takes the lock without waiting and, if it gets it,
-sweeps the leftover dump directories and recovers every allowlisted project, then runs the schedule.
+sweeps the leftover dump directories and recovers every allowlisted project, then runs the schedule; beside it,
+`start` spawns the free-space sampler and the expiry pass (`expiry.rs`, under **Rules**).
 `inactive` is the bridge `deposit-server` serves when building one did not finish; like an inactive `from_raw`,
 it reports `vre_bridge.active` at `0` on the meter it is given.
 
@@ -140,7 +141,7 @@ take `now`, the bridge's clock or the system's, and leave out the rows older tha
 deleted yet.
 
 **Panics** (`withhold.rs`): a panic's payload may quote the data a refresh handles. `spawn_blocking` runs every
-closure inside `withheld`, and every task this crate spawns (start, the free-space sampler, each nightly run,
+closure inside `withheld`, and every task this crate spawns (start, the free-space sampler, the expiry pass, each nightly run,
 each refresh) is wrapped in `withhold`; `deposit-server`'s panic hook logs no payload while `panic_payload_withheld()` is true. A new
 `tokio::spawn` here wraps its future in `withhold`.
 
@@ -176,6 +177,19 @@ refresh would release the lock while a blocking write goes on; a refresh that pa
 - **Only `vre-bridge-store` writes the subtrees.** No other crate, in the bridge or outside it, creates, replaces or
   removes anything below the `sync` and `media` output locations; a new write path is a function of
   `vre-bridge-store`.
+- **A replaced generation stays an hour.** A generation no token names as current is deleted only through
+  `record::delete_expired` (whose deleting function is private to `record.rs`), once its line in
+  `<subtree>/<shortcode>/.replaced` is more than an hour old; one without a line, or with a line unreadable or
+  more than 5 minutes ahead, gets a line with `now` and stays, and when a token cannot be read nothing is
+  recorded or deleted. Expired generations are deleted before the record is rewritten, and a record that cannot
+  be read (anything but a small regular file) or written is logged, never an error. `GenerationWriter::commit`
+  (`now_after_rename`, called once the `sync` token names the new generation) and
+  `Subtrees::recover`/`recover_project` (`now`) take the instant from the caller, the server's `Clock`; the store
+  reads no clock. Removal is unchanged: it withdraws tokens or deletes a whole tokenless project. Besides each
+  commit, the recovery at start and before each nightly run, `expiry.rs` runs `Subtrees::recover` over the
+  allowlist every minute (`EXPIRE_EVERY`, the first a minute after the start), under the lock taken without
+  waiting, skipping the pass when it is held, so a replaced generation goes about an hour after its replacement
+  and never beside a refresh.
 - **A dump is unpacked only into the private work directory**: a directory of its own, mode `0700`, under the
   configured work directory, which is never inside an output location. Only `data/rdf/data.nq` and
   `data/rdf/ontology-<n>.nq` are extracted, never `admin.nq` or `permission.nq`, the zip is deleted as soon as

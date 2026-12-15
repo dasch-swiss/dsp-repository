@@ -63,8 +63,11 @@ decision, phrased so a violation is describable in code:
   transformation's version and a digest of the project's shipped inputs, the same in both subtrees; a project
   is known to `sync` and to `media` exactly when its Ready token exists. Nothing in this relies on a feature a
   network file system lacks: no change notification, no exchange of directories, no symlink, no lock on the
-  subtrees. The Ready tokens are the bridge's only state about projects; beside them it keeps its lock file
-  and the date of its last nightly run. A failed or refused refresh leaves the project's tokens, and so what
+  subtrees. The Ready tokens are the bridge's only state about projects; beside them it keeps its lock file,
+  the date of its last nightly run and, with `EDITOR_DB_DIR` set, its history: a SQLite file of its own,
+  `vre-bridge.sqlite`, one row per refresh, removal and nightly run, for its page. The history keeps 30
+  days, since a row a member starts names their account id. It is never the source of what is online; the
+  one fact it hands back is each project's last check after a restart, when later than the token's. A failed or refused refresh leaves the project's tokens, and so what
   readers see, in place, and the other projects go on; at start and before each nightly run the bridge points
   a `media` token that disagrees with its `sync` token back, and deletes the generations no token names.
 - **The bridge has a page of its own, behind its facade.** Its entry crate is `vre-bridge-server`, in ADR-0003's
@@ -74,7 +77,7 @@ decision, phrased so a violation is describable in code:
   handler; who is asking and the rights mapped from groups are its own `vre-bridge-ports`, which
   `identity-store` implements; its pages carry their own header and footer from `deposit-shell`. Its
   other crates are `vre-bridge-core` (what to refresh and when, the shipped inputs' digest, outcomes),
-  `vre-bridge-store` (the subtrees, generations, Ready tokens and the lock), and two roles this record adds to
+  `vre-bridge-store` (the subtrees, generations, Ready tokens and the lock, and the history's SQLite file), and two roles this record adds to
   ADR-0003's: `lift`, the ported `dao-lift` with `FORMAT.md` and the public guard, which like `core` uses no
   web framework, network or database crate, and `client`, the DSP-API client (the service
   identity, the export, the change check, anonymous downloads and the dump's private unpacking), which no crate
@@ -115,6 +118,9 @@ DSP-API service identity's contract (DEV-7936) is provisional until dsp-api merg
   network file system on another host. A symlink swap is ruled out because `media` refuses symlinks.
 - **Readers watching their subtree with file-system notifications** — rejected: notifications do not cross
   a network file system; `sync` polls its Ready tokens instead.
+- **The page reading its history from Grafana (the outcome lines and the metrics)** — rejected: the page would
+  depend on the telemetry pipeline being up and reachable from `deposit-server`, and an outcome line names no
+  account.
 - **An operator's refresh by a request file the running bridge picks up** — rejected: a subcommand gives the
   operator the outcome as its exit status, and takes the same lock without a second protocol.
 - **A public guard that drops what is not public instead of refusing the project** — *deferred*: it would

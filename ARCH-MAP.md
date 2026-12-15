@@ -764,8 +764,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `vre-bridge-store` (`store/`): the writing side of the stand-in contract, the only code that writes the
   `sync` and `media` subtrees: a generation per refresh written whole, the Ready tokens replaced by one rename
   each, `media` before `sync`, the rollback of a failed `sync` rename, recovery, removal of unlisted projects,
-  the lock and the nightly-run record, the sweep of leftover dump directories, and a path's free space
-  (`statvfs`).
+  the lock and the nightly-run record, the sweep of leftover dump directories, a path's free space
+  (`statvfs`), and the history, its own SQLite file `vre-bridge.sqlite`.
   `vre-bridge-client` (`client/`): DSP-API with the service identity: Ed25519 service tokens, the project
   lookup, the change check, the export lifecycle, the dump's download and its unpacking into a private
   `0700` directory (`data.nq` and the ontologies only, both within a size cap), anonymous file downloads
@@ -826,12 +826,14 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Authenticator`, `Directory`, `PortFuture`, `Unavailable`, `may_see_bridge`, `may_refresh`, `may_override`;
   `FakeAuthenticator` and `FakeDirectory` behind `test-support`. The
   `vre_bridge_server` library: `VreBridge::{from_raw, start, operator_refresh, is_active, inactive_reason}`
-  (`from_raw(RawSettings, &Meter) -> VreBridge`; `start(&self)` returns at once and never panics;
+  (`from_raw(RawSettings, &Meter, Option<PathBuf>) -> VreBridge`, the last the history file or none;
+  `start(&self)` returns at once and never panics;
   `operator_refresh(&self, shortcode) -> ExitCode`), `Inactive`, `EXIT_UNUSABLE` (64), `EXIT_LOCKED` (75), the
-  re-exported `RawSettings` and `SigningKeyFiles`, `panic_payload_withheld`, `METER_SCOPE`; the instruments
+  re-exported `RawSettings`, `SigningKeyFiles`, `Trigger`, `EventKey` and `HISTORY_FILE`, `panic_payload_withheld`,
+  `METER_SCOPE`; the instruments
   `vre_bridge.refresh.outcomes`, `vre_bridge.active`, the project gauges `vre_bridge.project.*` and the
   location gauges `vre_bridge.location.free` and `.size` on the meter `from_raw` is given; `Refresher::{new, refresh}` (`refresh(&Lock, &AllowlistEntry,
-  operator) -> Result<Outcome, Busy>`), the `Vre` trait (implemented for `BTreeMap<ServerId, Server>`), `Report` with
+  operator, Trigger) -> Result<Outcome, Busy>`), the `Vre` trait (implemented for `BTreeMap<ServerId, Server>`), `Report` with
   `LogReport`, `Clock` with `SystemClock`, `sweep_dump_dirs`, `SNAPSHOT_FILE`; `VreBridge::{router, route_paths,
   inactive}` with `BridgeWeb`, and the route `GET /vre-bridge` (`has_editor_access` in `vre-bridge-ports`,
   `status::page`, `forbidden` and `NAV` in `vre-bridge-web`). No binary.
@@ -900,8 +902,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - A token names only a generation written whole and flushed, and is replaced by one rename within the
     project's directory, `media` before `sync`; nothing else is assumed atomic, and no symlink is created
     (**static-analysis** — the store's tests; **review** for NFS).
-  - The store writes only below `<root>/<shortcode>/` and the lock file and its record, and deletes below a
-    shortcode not on the allowlist only by removal (**static-analysis** — the confinement and removal tests).
+  - The store writes only below `<root>/<shortcode>/`, the lock file and its record, and the history's
+    `vre-bridge.sqlite` with its `-wal` and `-shm` siblings, and deletes below a shortcode not on the allowlist
+    only by removal (**static-analysis** — the confinement and removal tests).
   - A refused or failed refresh leaves the project's tokens as they were, deletes its export and leaves the
     work directory empty; its logs hold no literal of the dump, no key and no token (**static-analysis** —
     `vre-bridge-server`'s tests).
@@ -909,8 +912,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     `spawn_blocking` (**review**).
   - Metric attributes take their values from the allowlist, a subtree's shortcode directories or a fixed set
     (**review**; `report_tests.rs` pins the attributes).
-- **Durable state:** the `sync` and `media` subtrees, of which `vre-bridge-store` is the single writer, and the
-  lock file and its nightly-run record; the lift and core hold nothing between calls; the private work directory
+- **Durable state:** the `sync` and `media` subtrees, of which `vre-bridge-store` is the single writer, the
+  lock file and its nightly-run record, and the history, `<EDITOR_DB_DIR>/vre-bridge.sqlite` (30 days, one
+  writer thread in `vre-bridge-store`); the lift and core hold nothing between calls; the private work directory
   of a refresh in progress, which the server creates and removes through the client's `private_work_dir`.
 - **Fingerprint:** `79bd4c8b9396`
 

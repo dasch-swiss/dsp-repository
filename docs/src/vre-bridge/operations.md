@@ -50,6 +50,26 @@ generation, T, the server a token records, the last check, the per-location size
 date: the project gauges (`vre_bridge.project.*`) carry the last check, last write and sizes by location, and the
 outcome lines in the log carry everything about one refresh.
 
+## The history
+
+With `EDITOR_DB_DIR` set, the bridge keeps a history in `<EDITOR_DB_DIR>/vre-bridge.sqlite`, its own SQLite file
+beside the editor's databases: one row per refresh (with its trigger: `nightly`, `page` or `operator`), per
+withdrawal, per failed removal and per nightly run, with its time, project, server, outcome and reason. Rows never
+carry an address. The rows older than 30 days are deleted at start and at the start of each nightly run; the
+history keeps no more, since a row a member starts names their account id. At start the bridge also closes the rows
+a stopped process left open, and takes each project's last check from the history when it is later than the token's.
+The bridge runs in a single `deposit-server` instance: a second one started beside it would close the first one's
+open rows as interrupted at its start. The operator's `vre-bridge-refresh` is not such an instance: it closes no
+row but its own.
+
+Without `EDITOR_DB_DIR` no history is kept, no file is created, and the page says "No history is kept:
+`EDITOR_DB_DIR` is unset." When the file cannot be opened (a directory in its place, no permission, a schema newer
+than the running release knows, a file system that refuses WAL), the bridge logs `the VRE bridge's history is unavailable` with the cause, goes on
+refreshing, and the page says "History unavailable.": fix the cause, or move the file aside, and restart
+`deposit-server`. A row that cannot be stored, the file locked past its 2-second busy timeout for instance, is
+dropped and logged once per kind of error; the refresh goes on. Should the history's writer end, every later
+row is dropped until a restart, logged once (`the history's writer thread has ended`).
+
 ## When it runs
 
 - **Inactive** with no output location set (`EDITOR_VRE_BRIDGE_SYNC_DIR` and `EDITOR_VRE_BRIDGE_MEDIA_DIR` both
@@ -190,7 +210,9 @@ not lose its output (`tmux`, or `docker exec … > file`).
 
 The nightly run holds the lock from its start to its end, through its retry waits, so `75` can last as long as
 the run: with the defaults, up to three waits of 20 minutes plus the refreshes themselves, so about an hour or
-more. The operator's refresh exports no metrics; its outcome line is its record.
+more. The operator's refresh exports no metrics; its outcome line is its record, and, with `EDITOR_DB_DIR` set, a
+history row with trigger `operator` and no account. It waits up to 2 seconds for that row to be written before it
+exits; its exit status is the outcome's either way.
 
 ## Recovery
 

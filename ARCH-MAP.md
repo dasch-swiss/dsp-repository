@@ -796,11 +796,11 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Authenticator`, `Directory`, `PortFuture`, `Unavailable`, `may_see_bridge`, `may_refresh`, `may_override`,
   `has_editor_access`,
   `FakeAuthenticator`, `FakeDirectory` (`vre-bridge-ports`);
-  `Subtrees`, `Subtree`, `GenerationWriter`, `Sizes`, `TokenState`, `Broken`, `Lock`, `RecoveryReport`,
+  `Subtrees`, `Subtree`, `GenerationWriter`, `Sizes`, `TokenState`, `TokenStatus`, `Broken`, `Lock`, `RecoveryReport`,
   `RemovalReport`, `StoreError` (`vre-bridge-store`); `ServiceIdentity`, `Server`, `Timeouts`, `ExportTrigger`,
   `ExportStatus`, `DeleteOutcome`, `Changes`, `DumpZip`, `DumpDir`, `ClientError`, `FileError`
   (`vre-bridge-client`); `VreBridge`, `Inactive`, `Refresher`, `Busy`, `Vre`, `Report`, `LogReport`,
-  `RefreshReport`, `RefreshSizes`, `Clock`, `SystemClock`; internal: `Active`, `OtelReport`, `Files`
+  `RefreshReport`, `RefreshSizes`, `Clock`, `SystemClock`; internal: `Active`, `OtelReport`, `ProjectLedger`, `Activity`, `Files`
   (`vre-bridge-server`)
 - **Public interface:** the `vre_bridge_lift` library: `lift(dump_dir) -> Result<Lifted, LiftError>`,
   `Lifted { snapshot, stats, files }`, `SelectedFiles::of`, `SelectedFile`, `Snapshot::{write_to, reader}`, `Stats` and the key types of its counts,

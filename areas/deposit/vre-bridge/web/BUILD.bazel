@@ -9,6 +9,7 @@ rust_library(
     visibility = ["//areas/deposit/vre-bridge/server:__pkg__"],
     deps = [
         "//areas/deposit/shell:deposit_shell",
+        "//modules/mosaic/tiles:mosaic_tiles",
         "@crates//:maud",
     ],
 )

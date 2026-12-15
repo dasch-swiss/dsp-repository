@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::{fmt, io};
 
 use chrono::{DateTime, TimeDelta, Utc};
@@ -16,6 +16,8 @@ use vre_bridge_client::{Server, ServiceIdentity, Timeouts, DUMP_DIR_PREFIX};
 use vre_bridge_core::{AllowlistEntry, FailureReason, Outcome, RawSettings, ServerId, Settings, FILE_MAPPING};
 use vre_bridge_store::{is_swept, Lock, Online, RecoveryReport, Subtrees};
 
+use crate::activity::Activity;
+use crate::ledger::{Ledgered, ProjectLedger};
 use crate::refresh::spawn_blocking;
 use crate::report::{observe_active, OtelReport};
 use crate::withhold::withhold;
@@ -84,7 +86,12 @@ pub(crate) enum State {
 /// the operator's refresh.
 pub(crate) struct Active {
     pub(crate) refresher: Refresher,
+    /// Writes [`ledger`](Self::ledger), then reports on.
     pub(crate) report: Arc<dyn Report>,
+    /// What each project has online and how its last refresh ended, for the gauges and the page.
+    pub(crate) ledger: ProjectLedger,
+    /// What runs now, for the page; see [`Activity`].
+    pub(crate) activity: Mutex<Activity>,
     pub(crate) settings: Arc<Settings>,
     pub(crate) subtrees: Subtrees,
     pub(crate) clock: Arc<dyn Clock>,
@@ -113,7 +120,7 @@ impl VreBridge {
                         settings,
                         time_zone,
                         Arc::new(servers),
-                        Arc::new(OtelReport::new(meter)),
+                        |ledger| Arc::new(OtelReport::new(meter, ledger)),
                         Arc::new(SystemClock),
                     ))),
                     Err(why) => State::Inactive(why),
@@ -151,7 +158,7 @@ impl VreBridge {
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self(match check(&mut settings) {
-            Ok(time_zone) => State::Active(Arc::new(Active::new(settings, time_zone, vre, report, clock))),
+            Ok(time_zone) => State::Active(Arc::new(Active::new(settings, time_zone, vre, |_| report, clock))),
             Err(why) => State::Inactive(why),
         })
     }
@@ -273,14 +280,18 @@ impl Active {
 }
 
 impl Active {
+    /// `report` is made over the bridge's ledger, and every report it receives writes that ledger
+    /// first.
     fn new(
         settings: Settings,
         time_zone: Tz,
         vre: Arc<dyn Vre>,
-        report: Arc<dyn Report>,
+        report: impl FnOnce(&ProjectLedger) -> Arc<dyn Report>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         let settings = Arc::new(settings);
+        let ledger = ProjectLedger::default();
+        let report: Arc<dyn Report> = Arc::new(Ledgered { ledger: ledger.clone(), inner: report(&ledger) });
         let subtrees = Subtrees::new(settings.sync_dir.clone(), settings.media_dir.clone());
         Self {
             refresher: Refresher::new(
@@ -291,6 +302,8 @@ impl Active {
                 Arc::clone(&clock),
             ),
             report,
+            ledger,
+            activity: Mutex::default(),
             settings,
             subtrees,
             clock,

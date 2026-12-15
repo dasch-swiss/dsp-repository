@@ -1,7 +1,9 @@
-//! The status page, `GET /vre-bridge`: the summary row of an active bridge, or the inactive page
-//! with its reason.
+//! The status page, `GET /vre-bridge`: an active bridge's summary row, what runs now and its
+//! projects, or the inactive page with its reason.
 
 use maud::{html, Markup};
+use mosaic_tiles::alert::{alert, AlertVariant};
+use mosaic_tiles::table::{table, table_cell, table_head_cell};
 
 use crate::{render, Frame, NAV};
 
@@ -11,6 +13,11 @@ pub enum Status<'a> {
     Active {
         /// `None` only past the clock's range, when no next run can be computed.
         next_run: Option<NextRun<'a>>,
+        running: Option<Running<'a>>,
+        /// One row per allowlisted project, in allowlist order.
+        projects: &'a [ProjectRow<'a>],
+        /// The shortcode directories the allowlist no longer names, sorted.
+        pending_removal: &'a [String],
     },
     /// The reason as the page may show it: the variable and a fixed cause, no path or error.
     Inactive { reason: &'a str },
@@ -25,19 +32,106 @@ pub struct NextRun<'a> {
     pub local: &'a str,
 }
 
+/// What runs now in this process.
+#[derive(Debug, Clone, Copy)]
+pub enum Running<'a> {
+    /// A nightly run since `since` (`06:00`, UTC), at `project` while it refreshes one.
+    Nightly { since: &'a str, project: Option<&'a str> },
+}
+
+/// One allowlisted project's row.
+#[derive(Debug, Clone, Copy)]
+pub struct ProjectRow<'a> {
+    pub shortcode: &'a str,
+    /// The effective allowlist's server id.
+    pub server: &'a str,
+    pub state: State,
+    /// Shown beneath the state; only a failure or a refusal is.
+    pub last_refresh: Option<LastRefresh<'a>>,
+    /// The last write of what is online; `None` reads "Never".
+    pub last_updated: Option<Updated<'a>>,
+    pub size: Size,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Online,
+    Offline,
+    Refreshing,
+    Unreadable,
+}
+
+/// A refresh that did not take the project, with its reason as the outcome line writes it
+/// (`unreachable`, `public-guard`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LastRefresh<'a> {
+    Failed(&'a str),
+    Refused(&'a str),
+}
+
+impl LastRefresh<'_> {
+    fn verb(self) -> &'static str {
+        match self {
+            Self::Failed(_) => "failed",
+            Self::Refused(_) => "refused",
+        }
+    }
+
+    /// The reason in words: `public-guard` reads "public guard".
+    fn reason(self) -> String {
+        let (Self::Failed(reason) | Self::Refused(reason)) = self;
+        reason.replace('-', " ")
+    }
+
+    /// The projects table's line: "Last refresh failed: unreachable".
+    fn last_line(self) -> String {
+        format!("Last refresh {}: {}", self.verb(), self.reason())
+    }
+}
+
+/// A time shown relative to now, with the exact one beside it.
+#[derive(Debug, Clone, Copy)]
+pub struct Updated<'a> {
+    /// How long ago, in seconds; a time ahead of now counts as 0.
+    pub ago_secs: u64,
+    /// `2026-12-15 06:05 UTC`.
+    pub utc: &'a str,
+    /// `2026-12-15T06:05:00Z`, for `<time datetime>`.
+    pub datetime: &'a str,
+}
+
+/// What a project has online, `sync` and `media` together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Size {
+    /// Nothing is online.
+    None,
+    /// Online, but not measured since the start.
+    NotMeasured,
+    Bytes(u64),
+}
+
 const H1: &str = "font-display font-semibold text-2xl text-neutral-900";
+const H2: &str = "font-display font-semibold text-lg text-neutral-900";
+const MUTED: &str = "text-neutral-600";
 
 /// The status page; titled "Status" whether the bridge is active or not.
 #[must_use]
 pub fn page(frame: &Frame<'_>, status: Status<'_>) -> Markup {
     let content = match status {
-        Status::Active { next_run } => active(next_run),
+        Status::Active { next_run, running, projects, pending_removal } => {
+            active(next_run, running, projects, pending_removal)
+        }
         Status::Inactive { reason } => inactive(reason),
     };
     render(frame, "Status", NAV, content)
 }
 
-fn active(next_run: Option<NextRun<'_>>) -> Markup {
+fn active(
+    next_run: Option<NextRun<'_>>,
+    running: Option<Running<'_>>,
+    projects: &[ProjectRow<'_>],
+    pending_removal: &[String],
+) -> Markup {
     html! {
         div class="flex flex-col gap-12 py-12" {
             div class="flex flex-col gap-4" {
@@ -52,8 +146,154 @@ fn active(next_run: Option<NextRun<'_>>) -> Markup {
                     }
                 }
             }
+            @if let Some(running) = running {
+                ({
+                    alert(running_line(running))
+                        .variant(AlertVariant::Info)
+                        .class("!mb-0")
+                })
+            }
+            section class="flex flex-col gap-3" aria-labelledby="projects-h" {
+                h2 id="projects-h" class=(H2) { "Projects" }
+                (projects_table(projects))
+                @for shortcode in pending_removal {
+                    p class={ "text-sm " (MUTED) } {
+                        (shortcode)
+                        " is no longer allowlisted; its data is being removed."
+                    }
+                }
+            }
         }
     }
+}
+
+/// What runs, and that Refresh is available again when it ends.
+fn running_line(running: Running<'_>) -> String {
+    let what = match running {
+        Running::Nightly { since, project: Some(project) } => {
+            format!("Nightly run since {since} UTC, now at {project}.")
+        }
+        Running::Nightly { since, project: None } => format!("Nightly run since {since} UTC."),
+    };
+    format!("{what} Refresh is available again when it ends.")
+}
+
+fn projects_table(projects: &[ProjectRow<'_>]) -> Markup {
+    let actions = html! {
+        span class="sr-only" { "Actions" }
+    };
+    let head = html! {
+        tr {
+            (table_head_cell("Project"))
+            (table_head_cell("Server"))
+            (table_head_cell("State"))
+            (table_head_cell("Last updated"))
+            (table_head_cell("Size"))
+            (table_head_cell(actions))
+        }
+    };
+    let body = html! {
+        @for row in projects {
+            tr {
+                th class="data-table-cell font-normal text-left" scope="row" {
+                    span class="font-mono" { (row.shortcode) }
+                }
+                (table_cell(row.server))
+                (table_cell(state_cell(row)))
+                (table_cell(updated_cell(row.last_updated)))
+                (table_cell(size_cell(row.size)))
+                (table_cell(""))
+            }
+        }
+    };
+    html! {
+        (table("Projects").head(head).body(body).align_middle())
+    }
+}
+
+fn state_cell(row: &ProjectRow<'_>) -> Markup {
+    let (word, dot, text) = match row.state {
+        State::Online => ("Online", "bg-success-600", "text-neutral-900"),
+        State::Offline => ("Offline", "bg-neutral-400", "text-neutral-900"),
+        State::Refreshing => ("Refreshing", "bg-primary-600", "text-neutral-900"),
+        State::Unreadable => ("Unreadable", "bg-danger-600", "text-danger-700"),
+    };
+    html! {
+        div class="flex flex-col gap-0.5" {
+            span class={ "inline-flex items-center gap-2 " (text) } {
+                span class={ "size-2 rounded-full " (dot) } aria-hidden="true" {}
+                (word)
+            }
+            @if let Some(last) = row.last_refresh {
+                span class="text-sm text-danger-700" { (last.last_line()) }
+            }
+        }
+    }
+}
+
+fn updated_cell(updated: Option<Updated<'_>>) -> Markup {
+    match updated {
+        Some(updated) => html! {
+            time datetime=(updated.datetime) title=(updated.utc) { (relative(updated.ago_secs)) }
+        },
+        None => html! {
+            span class=(MUTED) { "Never" }
+        },
+    }
+}
+
+fn size_cell(size: Size) -> Markup {
+    match size {
+        Size::Bytes(bytes) => html! {
+            (binary_bytes(bytes))
+        },
+        Size::None => html! {
+            span class=(MUTED) { "None" }
+        },
+        Size::NotMeasured => html! {
+            span class=(MUTED) { "Not measured" }
+        },
+    }
+}
+
+/// How long ago, in whole units rounded down: "just now" under a minute, then minutes, hours
+/// and days.
+#[must_use]
+pub fn relative(ago_secs: u64) -> String {
+    let (n, unit) = match ago_secs {
+        0..60 => return "just now".to_owned(),
+        60..3_600 => (ago_secs / 60, "minute"),
+        3_600..86_400 => (ago_secs / 3_600, "hour"),
+        _ => (ago_secs / 86_400, "day"),
+    };
+    let plural = if n == 1 { "" } else { "s" };
+    format!("{n} {unit}{plural} ago")
+}
+
+/// Bytes in binary units to three significant digits: "17 B", "252 MiB", "2.24 GiB".
+#[must_use]
+pub fn binary_bytes(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["KiB", "MiB", "GiB", "TiB", "PiB"];
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    // Display only: three significant digits are far inside an f64's precision.
+    #[allow(clippy::cast_precision_loss)]
+    let mut value = bytes as f64 / 1024.0;
+    let mut unit = 0;
+    // The thresholds are the values that round up to the next unit or decimal place.
+    while value >= 1023.5 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    let decimals = if value >= 99.95 {
+        0
+    } else if value >= 9.995 {
+        1
+    } else {
+        2
+    };
+    format!("{value:.decimals$} {}", UNITS[unit])
 }
 
 fn inactive(reason: &str) -> Markup {
@@ -72,9 +312,32 @@ mod tests {
 
     const NEXT: NextRun<'static> = NextRun { utc: "2026-12-16 06:00", local: "07:00 Europe/Zurich" };
 
+    const ONLINE: ProjectRow<'static> = ProjectRow {
+        shortcode: "0803",
+        server: "stage",
+        state: State::Online,
+        last_refresh: None,
+        last_updated: Some(Updated {
+            ago_secs: 4 * 3_600,
+            utc: "2026-12-15 06:05 UTC",
+            datetime: "2026-12-15T06:05:00Z",
+        }),
+        size: Size::Bytes(2_405_181_686),
+    };
+
+    fn active_page(projects: &[ProjectRow<'_>], running: Option<Running<'_>>, pending: &[String]) -> String {
+        let status = Status::Active {
+            next_run: Some(NEXT),
+            running,
+            projects,
+            pending_removal: pending,
+        };
+        page(&FRAME, status).into_string()
+    }
+
     #[test]
     fn test_active_page_has_one_h1_the_state_and_the_next_run() {
-        let out = page(&FRAME, Status::Active { next_run: Some(NEXT) }).into_string();
+        let out = active_page(&[], None, &[]);
         assert!(out.contains("<title>Status — DaSCH VRE Bridge</title>"), "{out}");
         assert_eq!(out.matches("<h1").count(), 1, "{out}");
         assert!(out.contains(">Status</h1>"), "{out}");
@@ -88,13 +351,19 @@ mod tests {
 
     #[test]
     fn test_active_page_without_a_next_run_omits_it() {
-        let out = page(&FRAME, Status::Active { next_run: None }).into_string();
+        let status = Status::Active {
+            next_run: None,
+            running: None,
+            projects: &[],
+            pending_removal: &[],
+        };
+        let out = page(&FRAME, status).into_string();
         assert!(!out.contains("Next run"), "{out}");
     }
 
     #[test]
     fn test_inactive_page_shows_the_reason_and_no_summary_row() {
-        let reason = "EDITOR_VRE_BRIDGE_TIME_ZONE is not an IANA time zone name";
+        let reason = "EDITOR_VRE_BRIDGE_TIME_ZONE is not valid; the log names the cause";
         let out = page(&FRAME, Status::Inactive { reason }).into_string();
         assert!(out.contains("<title>Status — DaSCH VRE Bridge</title>"), "{out}");
         assert_eq!(out.matches("<h1").count(), 1, "{out}");
@@ -109,5 +378,146 @@ mod tests {
     fn test_the_reason_is_escaped() {
         let out = page(&FRAME, Status::Inactive { reason: "<script>alert(1)</script>" }).into_string();
         assert!(!out.contains("<script>alert(1)</script>"), "{out}");
+    }
+
+    #[test]
+    fn test_the_projects_table_has_six_columns_the_last_sr_only() {
+        let out = active_page(&[ONLINE], None, &[]);
+        assert!(out.contains(r#"<h2 id="projects-h""#), "{out}");
+        assert!(out.contains(r#"<caption class="sr-only">Projects</caption>"#), "{out}");
+        assert!(out.contains("data-table-middle"), "{out}");
+        let heads: Vec<&str> = out
+            .split(r#"scope="col">"#)
+            .skip(1)
+            .map(|rest| &rest[..rest.find("</th>").unwrap()])
+            .collect();
+        assert_eq!(
+            heads,
+            [
+                "Project",
+                "Server",
+                "State",
+                "Last updated",
+                "Size",
+                r#"<span class="sr-only">Actions</span>"#
+            ]
+        );
+        assert!(out.contains(r#"scope="row"><span class="font-mono">0803</span></th>"#), "{out}");
+        assert!(
+            out.contains(r#"<time datetime="2026-12-15T06:05:00Z" title="2026-12-15 06:05 UTC">4 hours ago</time>"#),
+            "{out}"
+        );
+        assert!(out.contains("2.24 GiB"), "{out}");
+    }
+
+    #[test]
+    fn test_a_failed_or_refused_last_refresh_is_one_danger_line_under_the_state() {
+        let failed = ProjectRow {
+            last_refresh: Some(LastRefresh::Failed("unreachable")),
+            ..ONLINE
+        };
+        let refused = ProjectRow {
+            shortcode: "0868",
+            state: State::Offline,
+            last_refresh: Some(LastRefresh::Refused("public-guard")),
+            last_updated: None,
+            size: Size::None,
+            ..ONLINE
+        };
+        let out = active_page(&[failed, refused], None, &[]);
+        assert!(
+            out.contains(r#"<span class="text-sm text-danger-700">Last refresh failed: unreachable</span>"#),
+            "{out}"
+        );
+        assert!(out.contains("Last refresh refused: public guard"), "{out}");
+        assert!(out.contains(r#"<span class="text-neutral-600">Never</span>"#), "{out}");
+        assert!(out.contains(r#"<span class="text-neutral-600">None</span>"#), "{out}");
+    }
+
+    #[test]
+    fn test_each_state_is_a_word_beside_a_decorative_dot() {
+        for (state, word) in [
+            (State::Online, "Online"),
+            (State::Offline, "Offline"),
+            (State::Refreshing, "Refreshing"),
+            (State::Unreadable, "Unreadable"),
+        ] {
+            let out = active_page(&[ProjectRow { state, ..ONLINE }], None, &[]);
+            assert!(
+                out.contains(&format!(r#"aria-hidden="true"></span>{word}</span>"#)),
+                "{word}: {out}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_size_not_measured_is_muted() {
+        let out = active_page(&[ProjectRow { size: Size::NotMeasured, ..ONLINE }], None, &[]);
+        assert!(out.contains(r#"<span class="text-neutral-600">Not measured</span>"#), "{out}");
+    }
+
+    #[test]
+    fn test_the_running_line_names_the_nightly_run_and_its_project() {
+        let at = Running::Nightly { since: "06:00", project: Some("0803") };
+        let out = active_page(&[ONLINE], Some(at), &[]);
+        assert!(
+            out.contains("Nightly run since 06:00 UTC, now at 0803. Refresh is available again when it ends."),
+            "{out}"
+        );
+        assert!(out.contains("alert alert-info"), "{out}");
+        let between = Running::Nightly { since: "06:00", project: None };
+        let out = active_page(&[ONLINE], Some(between), &[]);
+        assert!(out.contains("Nightly run since 06:00 UTC. Refresh is available"), "{out}");
+        let idle = active_page(&[ONLINE], None, &[]);
+        assert!(!idle.contains("alert-info"), "{idle}");
+    }
+
+    #[test]
+    fn test_each_project_pending_removal_is_one_muted_line() {
+        let out = active_page(&[ONLINE], None, &["0854".to_owned()]);
+        assert!(
+            out.contains(
+                r#"<p class="text-sm text-neutral-600">0854 is no longer allowlisted; its data is being removed.</p>"#
+            ),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn test_relative_across_the_minute_hour_and_day_boundaries() {
+        for (secs, shown) in [
+            (0, "just now"),
+            (59, "just now"),
+            (60, "1 minute ago"),
+            (119, "1 minute ago"),
+            (3_599, "59 minutes ago"),
+            (3_600, "1 hour ago"),
+            (4 * 3_600, "4 hours ago"),
+            (86_399, "23 hours ago"),
+            (86_400, "1 day ago"),
+            (3 * 86_400 + 5, "3 days ago"),
+        ] {
+            assert_eq!(relative(secs), shown, "{secs}");
+        }
+    }
+
+    #[test]
+    fn test_binary_bytes_across_kib_mib_and_gib() {
+        for (bytes, shown) in [
+            (0, "0 B"),
+            (1_023, "1023 B"),
+            (1_024, "1.00 KiB"),
+            (10 * 1_024, "10.0 KiB"),
+            (1_047_552, "1023 KiB"),
+            (1_048_575, "1.00 MiB"),
+            (102_351, "100 KiB"),
+            (10_235, "10.0 KiB"),
+            (1_048_576, "1.00 MiB"),
+            (264_241_152, "252 MiB"),
+            (2_405_181_686, "2.24 GiB"),
+            (10 * 1_073_741_824, "10.0 GiB"),
+        ] {
+            assert_eq!(binary_bytes(bytes), shown, "{bytes}");
+        }
     }
 }

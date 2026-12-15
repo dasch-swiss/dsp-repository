@@ -57,6 +57,13 @@ A first-party crate's `BUILD.bazel` is hand-written: `rust_library`, `rust_test`
 
 Never run `bazel mod tidy`, also when Bazel's output suggests it: it removes `use_repo` lines the `llvm` extension needs. `MODULE.bazel.lock` and `Cargo.Bazel.lock` are regenerated (`just repin`), never merged by hand; after a rebase conflict, take `main`'s side and repin.
 
+`just repin <crate>` is `cargo update --package <crate>`, which also re-resolves other packages' edges into that crate's dependency tree,
+each to the highest locked version its requirement admits. spareval requires `md-5`, `sha1` and `sha2` each as `>=0.10,<0.12` and compiles only
+when all three share one `digest`. The `md-5` and `sha1` 0.11 specs in `MODULE.bazel` keep 0.11 of all three in the lock, so every re-resolved edge
+of spareval lands on 0.11. Without them, a repin moved only its `sha2` edge, and spareval failed with
+``the trait bound `sha2::Sha256: md5::Digest` is not satisfied``. Read a repin's `Cargo.Bazel.lock` diff for edges of unrelated packages that moved.
+See `docs/learnings/build-errors/cargo-update-rewires-spareval-digest-edges.md`.
+
 CI runs with `--config=ci`, which sets `--lockfile_mode=error`: a `MODULE.bazel` change without the matching `MODULE.bazel.lock` fails.
 
 ## Tests and the files they read

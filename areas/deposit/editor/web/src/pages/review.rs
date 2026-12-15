@@ -357,6 +357,7 @@ const PUBLISHED: &str = "published";
 const SUBMITTED: &str = "submitted";
 const PROPOSED: &str = "proposed";
 const ORIGINAL: &str = "original";
+const EDIT: &str = "edit";
 
 /// One value of a row, read for the reviewer and named by the row's label and the value's own
 /// caption, so the values of one row are told apart.
@@ -479,12 +480,6 @@ impl ReviewRow<'_> {
     fn read(&self, view: &ReviewView<'_>, value: Option<&Value>, caption: &str) -> Markup {
         let shape = self.registry.and_then(|field| field.shape);
         read_value(shape, self.field, value, view.agents, &self.prefix(), caption)
-    }
-
-    /// Whether the reviewer can edit this field in place — true exactly where
-    /// the depositor's form has a control for it, since it is that control.
-    fn editable(&self) -> bool {
-        self.registry.is_some_and(|field| field.shape.is_some())
     }
 }
 
@@ -657,8 +652,8 @@ fn status(view: &ReviewView<'_>) -> Markup {
 
 /// What a project with no published counterpart means for this review, stated
 /// once at the top: it is a fact about the record, and a paragraph beside a
-/// control is not part of its accessible description. The per-row half is the
-/// "Not published yet" column.
+/// control is not part of its accessible description. Each row then shows the
+/// submitted column alone.
 fn unpublished_banner(view: &ReviewView<'_>) -> Markup {
     if view.published {
         return html! {};
@@ -888,7 +883,8 @@ struct EntityMember {
 }
 
 /// One member: what is published beside what is proposed, read by the same renderer
-/// [`row_values`] uses for a project field.
+/// [`row_values`] uses for a project field. A new entity has the proposed column alone, as an
+/// unpublished project has the submitted one.
 fn entity_member_row(entry: EntityMember, row: &EntityRow<'_>, agents: Option<&AgentScope<'_>>) -> Markup {
     let EntityMember { label, member, shape } = entry;
     let proposed = row.payload.get(member);
@@ -897,23 +893,27 @@ fn entity_member_row(entry: EntityMember, row: &EntityRow<'_>, agents: Option<&A
     let id = |part: &str| format!("{prefix}-{part}");
     let read = |value: Option<&Value>, caption: &str| read_value(shape, member, value, agents, &prefix, caption);
     let published = row.published.map(|published| read(published.get(member), PUBLISHED));
-    let proposed = read(proposed, PROPOSED);
+    let proposed = html! {
+        p class=(VALUE_CAPTION) id=(id(PROPOSED)) { "Proposed" }
+        div class=[changed.then_some(NEW_VALUE)] { (read(proposed, PROPOSED)) }
+    };
     html! {
         div class="border-t border-neutral-200" {
             p class="px-4 pt-3 text-sm font-semibold" id=(id(LABEL)) { (label) }
-            div class=(VALUE_COLUMNS) {
-                div class=(VALUE_COLUMN) {
-                    p class=(VALUE_CAPTION) id=(id(PUBLISHED)) { "Published" }
-                    @match published {
-                        Some(published) => {
-                            div class=[changed.then_some(OLD_VALUE)] { (published) }
+            @if row.proposal.operation == ProposalOperation::New {
+                div class=(VALUE_COLUMN) { (proposed) }
+            } @else {
+                div class=(VALUE_COLUMNS) {
+                    div class=(VALUE_COLUMN) {
+                        p class=(VALUE_CAPTION) id=(id(PUBLISHED)) { "Published" }
+                        @match published {
+                            Some(published) => {
+                                div class=[changed.then_some(OLD_VALUE)] { (published) }
+                            }
+                            None => p class="italic text-neutral-600" { "Not published yet" }
                         }
-                        None => p class="italic text-neutral-600" { "Not published yet" }
                     }
-                }
-                div class=(SECOND_VALUE_COLUMN) {
-                    p class=(VALUE_CAPTION) id=(id(PROPOSED)) { "Proposed" }
-                    div class=[changed.then_some(NEW_VALUE)] { (proposed) }
+                    div class=(SECOND_VALUE_COLUMN) { (proposed) }
                 }
             }
         }
@@ -1167,45 +1167,66 @@ fn row_state(row: &ReviewRow<'_>) -> Markup {
 
 /// The two columns: what is published, and what would be. A change still in play strikes the
 /// published value through and marks the submitted one; a reverted row marks neither, since the
-/// published value is the one it keeps.
+/// published value is the one it keeps. A project with nothing published has the submitted
+/// column alone, which the banner above the rows explains.
 fn row_values(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     let marked = row.changed && row.decision != Some(Decision::Revert);
+    let submitted = html! {
+        p class=(VALUE_CAPTION) id=(row.id(SUBMITTED)) { "Submitted" }
+        div class=[marked.then_some(NEW_VALUE)] { (submitted_side(view, row)) }
+    };
+    if !view.published {
+        return html! {
+            div class=(VALUE_COLUMN) { (submitted) }
+        };
+    }
     html! {
         div class=(VALUE_COLUMNS) {
             div class=(VALUE_COLUMN) {
                 p class=(VALUE_CAPTION) id=(row.id(PUBLISHED)) { "Published" }
-                @if view.published {
-                    div class=[marked.then_some(OLD_VALUE)] {
-                        (row.read(view, row.published, PUBLISHED))
-                    }
-                } @else {
-                    // No published project at all, not a published project holding no
-                    // value: "Not set" would send a reader looking for the field.
-                    p class="italic text-neutral-600" { "Not published yet" }
-                }
+                div class=[marked.then_some(OLD_VALUE)] { (row.read(view, row.published, PUBLISHED)) }
             }
-            div class=(SECOND_VALUE_COLUMN) {
-                p class=(VALUE_CAPTION) id=(row.id(SUBMITTED)) { "Submitted" }
-                div class=[marked.then_some(NEW_VALUE)] { (submitted_side(view, row)) }
-            }
+            div class=(SECOND_VALUE_COLUMN) { (submitted) }
         }
     }
 }
 
-/// The submitted value, as a control where the reviewer may edit it and as a
-/// reading elsewhere. A reverted row renders read-only whatever its shape: a
-/// control that posts into a decision it contradicts is a trap.
+/// The value that would be committed, as a reading, with the in-place editor behind "Edit" on a
+/// changed row. A reverted row has no editor whatever its shape: a control that posts into a
+/// decision it contradicts is a trap.
 fn submitted_side(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     let reverted = row.decision == Some(Decision::Revert);
-    if !row.changed || reverted || !row.editable() {
-        return html! {
-            (row.read(view, row.outgoing(), SUBMITTED))
-            @if row.substitute.is_some() && !reverted { (submitted_original(view, row)) }
-        };
-    }
     html! {
-        (editor(view, row))
-        (submitted_original(view, row))
+        (row.read(view, row.outgoing(), SUBMITTED))
+        @if row.changed && !reverted { (edit_disclosure(view, row)) }
+        @if !reverted { (submitted_original(view, row)) }
+    }
+}
+
+/// The in-place editor, where the field has one, open when its value has a format finding;
+/// otherwise the reader's open state survives a morph (a forced `open` is never preserved, or the
+/// server could not close it again). A closed editor still posts, and the vendored Datastar 1.0.2
+/// runs `checkValidity()` on the whole form first, so an invalid input in it silently refuses every
+/// save on the page: `no_in_place_editor_carries_a_new_validity_constraint` pins the controls'
+/// constraints.
+fn edit_disclosure(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
+    let Some((control, findings)) = editor(view, row) else {
+        return html! {};
+    };
+    let forced = findings > 0;
+    html! {
+        details
+            id=(row.id(EDIT))
+            class="mt-2"
+            open[forced]
+            data-preserve-attr=[(!forced).then_some("open")]
+        {
+            summary class="cursor-pointer py-1 text-sm font-semibold text-primary-700" {
+                "Edit"
+                span class="sr-only" { " " (row.label()) }
+            }
+            div class="mt-2" { (control) }
+        }
     }
 }
 
@@ -1217,21 +1238,24 @@ fn submitted_original(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     }
     html! {
         details class="mt-2 text-sm" {
-            summary class="cursor-pointer text-neutral-700" id=(row.id(ORIGINAL)) {
-                "What the depositor submitted"
+            summary class="cursor-pointer py-1 text-neutral-700" {
+                // The id names the value group beside the row's label, so it holds the caption alone.
+                span id=(row.id(ORIGINAL)) { "What the depositor submitted" }
+                span class="sr-only" { " " (row.label()) }
             }
             div class="mt-1" { (row.read(view, row.submitted, ORIGINAL)) }
         }
     }
 }
 
-/// The in-place editor for one row: the form's own control over the value that
-/// would be committed, not a second dispatch, which would diverge (a date field
-/// rendered as free text, a character cap lost). The control posts under the
-/// field's own name, so the appliers read a reviewer's edit as a depositor's.
-fn editor(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
-    let Some(field) = row.registry else { return html! {} };
-    let Some(shape) = field.shape else { return html! {} };
+/// The in-place editor for one row, with the number of format findings it shows: the form's own
+/// control over the value that would be committed, not a second dispatch, which would diverge (a
+/// date field rendered as free text, a character cap lost). The control posts under the field's
+/// own name, so the appliers read a reviewer's edit as a depositor's. `None` exactly where the
+/// depositor's form has no control for the field.
+fn editor(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Option<(Markup, usize)> {
+    let field = row.registry?;
+    let shape = field.shape?;
     // A one-member draft holding what would be committed; set with Null removes
     // the member, so a cleared substitution renders empty as the form's does.
     let mut outgoing = ProjectDraft::default();
@@ -1254,7 +1278,7 @@ fn editor(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
         adding: view.adding,
         ..Default::default()
     };
-    control(field, &outgoing, shape, rows)
+    Some((control(field, &outgoing, shape, rows), findings.len()))
 }
 
 /// Accept / revert / undecided for one field. A radio group, not buttons: the
@@ -1399,7 +1423,8 @@ mod tests {
             changed: true,
         };
 
-        let out = editor(&view(&[]), &row).into_string();
+        let (out, _) = editor(&view(&[]), &row).expect("an editable row");
+        let out = out.into_string();
 
         assert!(
             out.contains(r#"id="disciplines.r0.snsf" name="disciplines.r0.snsf""#),
@@ -1427,7 +1452,7 @@ mod tests {
     #[test]
     fn a_new_proposal_shows_only_the_proposed_side() {
         // The same situation an unpublished project is in: there is no published value to compare
-        // against, so the surface says so rather than rendering an empty "Published" column.
+        // against, so the row has no "Published" column at all.
         let proposal = an_entity_proposal(ProposalKind::Person, ProposalOperation::New, "person-417");
         let payload =
             json!({"givenNames": ["Ada"], "familyNames": ["Lovelace"], "jobTitles": [], "email": "ada@example.org"});
@@ -1442,7 +1467,9 @@ mod tests {
         assert!(out.contains("Person"), "{out}");
         assert!(out.contains("person-417"), "{out}");
         assert!(out.contains("ada@example.org"), "{out}");
-        assert!(out.contains("Not published yet"), "{out}");
+        assert!(out.contains(">Proposed</p>"), "{out}");
+        assert!(!out.contains(">Published</p>"), "{out}");
+        assert!(!out.contains("Not published yet"), "{out}");
     }
 
     #[test]
@@ -1721,17 +1748,126 @@ mod tests {
     }
 
     #[test]
+    fn a_changed_editable_row_reads_as_text_with_its_control_behind_a_closed_edit() {
+        let rows = rows();
+        let out = diff_row(&view(&rows), &rows[0]).into_string();
+        let disclosure = out
+            .find(r#"<details id="review-name-edit" class="mt-2" data-preserve-attr="open">"#)
+            .expect("a closed Edit disclosure that keeps the reader's state");
+        assert!(
+            out[disclosure..].contains(r#"Edit<span class="sr-only"> Name</span></summary>"#),
+            "{out}"
+        );
+        let reading = out.find(">New name<").expect("the value as text");
+        let control = out.find(r#"name="name""#).expect("the control");
+        assert!(reading < disclosure && disclosure < control, "{out}");
+    }
+
+    #[test]
+    fn an_outgoing_value_with_a_format_finding_opens_its_edit_and_does_not_preserve_it() {
+        let published = json!({ "type": "Website", "url": "https://old.example/" });
+        let submitted = json!({ "type": "Website", "url": "old.example" });
+        let rows = [ReviewRow {
+            field: "secondaryUrl",
+            registry: editor_core::form::registry::field("secondaryUrl"),
+            published: Some(&published),
+            submitted: Some(&submitted),
+            substitute: None,
+            decision: None,
+            changed: true,
+        }];
+        let out = diff_row(&view(&rows), &rows[0]).into_string();
+        assert!(
+            out.contains(r#"<details id="review-secondaryUrl-edit" class="mt-2" open>"#),
+            "{out}"
+        );
+        assert!(!out.contains("data-preserve-attr"), "{out}");
+    }
+
+    #[test]
+    fn a_reverted_row_and_an_unchanged_row_have_no_edit() {
+        let mut rows = rows();
+        rows[0].decision = Some(Decision::Revert);
+        for row in [&rows[0], &rows[2]] {
+            let out = diff_row(&view(&rows), row).into_string();
+            assert!(!out.contains("<details"), "{out}");
+        }
+    }
+
+    #[test]
+    fn no_in_place_editor_carries_a_new_validity_constraint() {
+        // The year's four-digit constraint is the one accepted: only a reviewer's own invalid
+        // typing, in an editor they then close, can trip it. A blank row is added so a row field
+        // renders its row's own inputs.
+        let accepted = r#" pattern="[0-9]{4}" maxlength="4""#;
+        let constraints = [
+            " required",
+            " pattern=",
+            " maxlength=",
+            " minlength=",
+            " min=",
+            " max=",
+            r#"type="url""#,
+            r#"type="email""#,
+            r#"type="number""#,
+        ];
+        for field in editor_core::form::registry::FIELDS.iter().filter(|field| field.is_editable()) {
+            let row = ReviewRow {
+                field: field.id,
+                registry: Some(field),
+                published: None,
+                submitted: None,
+                substitute: None,
+                decision: None,
+                changed: true,
+            };
+            let mut view = view(&[]);
+            view.adding = Some(field.id);
+            let (out, _) = editor(&view, &row).expect("an editable field has an editor");
+            let out = out.into_string().replace(accepted, "");
+            for constraint in constraints {
+                assert!(!out.contains(constraint), "{}: {constraint} in {out}", field.id);
+            }
+        }
+    }
+
+    #[test]
+    fn the_depositors_original_is_named_by_the_field_as_well() {
+        let substitute = json!("A reviewer's wording");
+        let mut rows = rows();
+        rows[0].substitute = Some(&substitute);
+        let out = diff_row(&view(&rows), &rows[0]).into_string();
+        assert!(
+            out.contains(
+                r#"<span id="review-name-original">What the depositor submitted</span><span class="sr-only"> Name</span>"#
+            ),
+            "{out}"
+        );
+    }
+
+    #[test]
     fn an_unpublished_project_offers_no_revert_and_says_why() {
         let rows = rows();
         let mut view = view(&rows);
         view.published = false;
         view.project_name = None;
         let out = page(&view).into_string();
-        assert!(out.contains("Not published yet"), "{out}");
         assert_eq!(out.matches("Nothing published to compare against").count(), 1, "{out}");
         assert!(out.contains("no field can be reverted"), "{out}");
         assert!(!out.contains(r#"value="revert""#), "{out}");
         assert!(out.contains(r#"value="accept""#), "{out}");
+    }
+
+    #[test]
+    fn only_a_published_projects_rows_have_a_published_column() {
+        let rows = rows();
+        let mut view = view(&rows);
+        let published = diff_row(&view, &rows[0]).into_string();
+        assert!(published.contains(">Published</p>"), "{published}");
+        view.published = false;
+        let unpublished = diff_row(&view, &rows[0]).into_string();
+        assert!(!unpublished.contains(">Published</p>"), "{unpublished}");
+        assert!(unpublished.contains(">Submitted</p>"), "{unpublished}");
     }
 
     #[test]

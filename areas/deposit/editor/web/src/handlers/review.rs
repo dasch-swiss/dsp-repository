@@ -2344,7 +2344,8 @@ mod tests {
         let response = as_session(&app, get("/review/9999"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_string(response).await;
-        assert!(body.contains("Not published yet"), "{body}");
+        assert!(body.contains("Nothing published to compare against"), "{body}");
+        assert!(!body.contains(">Published</p>"), "{body}");
         assert!(body.contains(r#"value="accept""#), "{body}");
         assert!(!body.contains(r#"value="revert""#), "{body}");
     }
@@ -2515,9 +2516,9 @@ mod tests {
     #[tokio::test]
     async fn a_revert_is_refused_on_a_project_with_no_published_counterpart() {
         // The surface never offers it, so one arriving came from a hand-built
-        // body. Stored, it renders "Reverted — keeps published" beside a "Not
-        // published yet" column, in a radio group with no matching option — so
-        // it shows as undecided and cannot be cleared.
+        // body. Stored, it renders "Reverted — keeps published" with no
+        // published column beside it, in a radio group with no matching option —
+        // so it shows as undecided and cannot be cleared.
         let (state, _) = test_state("review-revert-unpublished").await;
         let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
         a_submission(&state, "9999", None, json!({ "name": "A brand new project" })).await;

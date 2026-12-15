@@ -176,4 +176,35 @@ impl Overrides {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+
+    /// Each difference from `environment`, the allowlist these overrides were taken against, by
+    /// shortcode.
+    #[must_use]
+    pub fn differences(&self, environment: &Allowlist) -> Vec<Difference> {
+        self.0
+            .iter()
+            .map(|(shortcode, server)| {
+                let listed = environment.entries().iter().find(|entry| &entry.shortcode == shortcode);
+                let shortcode = shortcode.clone();
+                match (listed, server) {
+                    (_, None) => Difference::Removed { shortcode },
+                    (Some(listed), Some(to)) => {
+                        Difference::Moved { shortcode, from: listed.server.clone(), to: to.clone() }
+                    }
+                    (None, Some(server)) => Difference::Added { shortcode, server: server.clone() },
+                }
+            })
+            .collect()
+    }
+}
+
+/// One way an effective allowlist differs from the environment's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Difference {
+    /// Listed, and not by the environment.
+    Added { shortcode: String, server: ServerId },
+    /// Listed by the environment, and taken off.
+    Removed { shortcode: String },
+    /// Listed by both, with another server.
+    Moved { shortcode: String, from: ServerId, to: ServerId },
 }

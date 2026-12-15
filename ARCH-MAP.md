@@ -722,7 +722,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     `pages_are_not_stored_and_static_assets_stay_cacheable`). A new route
     is declared above the CSRF layer: one below the layers escapes both (**review**).
   - The `page.url` label is built in `page_url.rs` from `editor_web::route_paths()`,
-    `identity_web::route_paths()` and `VreBridge::route_paths()`, so a traced route cannot go unlabelled (**structure**); that
+    `identity_web::route_paths()` and `VreBridge::every_route_path()`, so a traced route cannot go unlabelled (**structure**); that
     `matchit`'s match is axum's is pinned by `every_label_is_the_route_axum_matches`
     (**static-analysis**).
   - `identity_web::keep_callback_query_out_of_spans` is the outermost layer of `build_router`, outside the OTel
@@ -777,11 +777,12 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   bridge's header links to the editor (`has_editor_access`, not a right).
   `vre-bridge-web` (`web/`): the bridge's pages as `fn -> Markup` over `deposit-shell`'s `bridge_page`: the
   status page (an active bridge's state with the storage bar, its projects table and the line per project pending removal, or the
-  inactive page with the variable at fault) and the 403, and the bridge's navigation;
-  no handler, no axum.
+  inactive page with the variable at fault), the history page, the Overrides page, its confirmation and the
+  drift banner, the 403, and the bridge's navigation; no handler, no axum.
   `vre-bridge-server` (`server/`): the `VreBridge` facade `deposit-server` builds from its configuration
   and starts (inactive, with a named reason, when unconfigured or misconfigured); the bridge's routes
-  (`GET /vre-bridge`, `GET /vre-bridge/history`, `POST /vre-bridge/projects/{shortcode}/refresh`) behind
+  (`GET /vre-bridge`, `GET /vre-bridge/history`, `POST /vre-bridge/projects/{shortcode}/refresh`, and with
+  `EDITOR_VRE_BRIDGE_OVERRIDES` on `GET`/`POST /vre-bridge/overrides` and `GET /vre-bridge/overrides/confirm`) behind
   `VreBridge::router`, their `Staff` extractor over `vre-bridge-ports` (no session:
   the sign-in redirect; outside `staff`: the 403 in the bridge's header, logged by account id and groups); start-time sweep and
   recovery under the lock; the expiry pass, a recovery every minute under the lock when it is free
@@ -839,9 +840,10 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   location gauges `vre_bridge.location.free` and `.size` on the meter `from_raw` is given; `Refresher::{new, refresh}` (`refresh(&Lock, &AllowlistEntry,
   operator, Trigger, Option<EventKey>) -> Result<Outcome, Busy>`), the `Vre` trait (implemented for `BTreeMap<ServerId, Server>`), `Report` with
   `LogReport`, `Clock` with `SystemClock`, `sweep_dump_dirs`, `SNAPSHOT_FILE`; `VreBridge::{router, route_paths,
-  inactive}` with `BridgeWeb`, and the routes `GET /vre-bridge`, `GET /vre-bridge/history` and
-  `POST /vre-bridge/projects/{shortcode}/refresh` (`has_editor_access`, `may_refresh`
-  in `vre-bridge-ports`, `status::page`, `history::page`, `forbidden`, `not_found` and `NAV` in `vre-bridge-web`).
+  every_route_path, inactive}` with `BridgeWeb`, and the routes `GET /vre-bridge`, `GET /vre-bridge/history`,
+  `POST /vre-bridge/projects/{shortcode}/refresh` and the override routes (`has_editor_access`, `may_refresh`,
+  `may_override` in `vre-bridge-ports`, `status::page`, `history::page`, `overrides::{page, confirm, banner}`,
+  `forbidden`, `not_found`, `NAV` and `NAV_WITH_OVERRIDES` in `vre-bridge-web`).
   No binary.
 - **Local-context kit:** `areas/deposit/vre-bridge/CLAUDE.md`, `areas/deposit/vre-bridge/CONTEXT.md`,
   `areas/deposit/vre-bridge/lift/FORMAT.md`, `areas/deposit/vre-bridge/lift/src/lib.rs` (select, guard, build),

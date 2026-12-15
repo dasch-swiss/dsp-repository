@@ -36,7 +36,10 @@ rust_library(
         "//areas/deposit/identity/web:__pkg__",
         "//areas/deposit/server:__pkg__",
     ],
-    deps = _DEPS + ["//areas/deposit/editor/ports:editor_ports"],
+    deps = _DEPS + [
+        "//areas/deposit/editor/ports:editor_ports",
+        "//areas/deposit/vre-bridge/ports:vre_bridge_ports",
+    ],
 )
 
 # The `test-support` feature, for other crates' tests only.
@@ -52,7 +55,10 @@ rust_library(
         "//areas/deposit/identity/web:__pkg__",
         "//areas/deposit/server:__pkg__",
     ],
-    deps = _DEPS + _TEST_SUPPORT_DEPS + ["//areas/deposit/editor/ports:editor_ports_test_support"],
+    deps = _DEPS + _TEST_SUPPORT_DEPS + [
+        "//areas/deposit/editor/ports:editor_ports_test_support",
+        "//areas/deposit/vre-bridge/ports:vre_bridge_ports_test_support",
+    ],
 )
 
 rust_test(

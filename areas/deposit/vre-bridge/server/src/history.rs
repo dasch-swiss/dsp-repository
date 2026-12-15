@@ -7,9 +7,9 @@ use std::sync::Arc;
 
 use chrono::TimeDelta;
 use tokio::time::Instant;
-use tracing::error;
+use tracing::{error, warn};
 use vre_bridge_core::Outcome;
-use vre_bridge_store::history::{End, Event, EventKey, EventSizes, History, Kind, Trigger};
+use vre_bridge_store::history::{End, Event, EventKey, EventSizes, History, HistoryError, Kind, Trigger};
 use vre_bridge_store::Online;
 
 use crate::bridge::Active;
@@ -181,23 +181,47 @@ impl Active {
 
     /// Before the start-time work: prunes the history, as a nightly run does, so a bridge that runs
     /// none keeps no row past the retention either; closes the rows a previous process left open;
-    /// and takes each allowlisted project's last check from the history into the ledger.
+    /// and takes each allowlisted project's last check and last outcome from the history into the
+    /// ledger.
     pub(crate) async fn start_history(&self) {
         let Some(history) = self.history.clone() else {
             return;
         };
         history.prune(self.clock.now());
         history.close_interrupted(self.built_at);
-        let last_checks = crate::refresh::spawn_blocking(move || history.last_checks()).await;
-        match last_checks {
-            Ok(Ok(last_checks)) => {
-                let allowlisted = self.shortcodes();
-                for (project, at) in last_checks.iter().filter(|(p, _)| allowlisted.contains(p)) {
-                    self.ledger.seed_last_check(project, *at);
-                }
+        let read = crate::refresh::spawn_blocking(move || {
+            // The writer thread closes the open rows; read only once it has, or an interrupted
+            // refresh would leave the outcome before it seeded.
+            if !history.flush(crate::bridge::FLUSH_BOUND) {
+                warn!("the history's start-time writes did not finish in time; the outcomes read may predate them");
             }
-            Ok(Err(e)) => error!(error = %e, "the last checks cannot be read from the history"),
-            Err(join) => error!(panicked = join.is_panic(), "reading the last checks did not finish"),
+            Ok::<_, HistoryError>((history.last_checks()?, history.last_outcomes()?))
+        })
+        .await;
+        let (last_checks, last_outcomes) = match read {
+            Ok(Ok(read)) => read,
+            Ok(Err(e)) => {
+                error!(error = %e, "the last checks and outcomes cannot be read from the history");
+                return;
+            }
+            Err(join) => {
+                error!(
+                    panicked = join.is_panic(),
+                    "reading the last checks and outcomes did not finish"
+                );
+                return;
+            }
+        };
+        let allowlisted = self.shortcodes();
+        for (project, at) in last_checks.iter().filter(|(p, _)| allowlisted.contains(p)) {
+            self.ledger.seed_last_check(project, *at);
+        }
+        for last in last_outcomes.iter().filter(|last| allowlisted.contains(&last.project)) {
+            // An interrupted refresh has no outcome of its own: the row shows none.
+            let outcome = last.outcome.as_deref();
+            if let Some(outcome) = outcome.and_then(|o| Outcome::parse(o, last.reason.as_deref())) {
+                self.ledger.seed_last_outcome(&last.project, outcome);
+            }
         }
     }
 }

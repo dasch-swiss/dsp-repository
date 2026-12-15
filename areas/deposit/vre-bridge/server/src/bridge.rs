@@ -34,8 +34,9 @@ pub const EXIT_UNUSABLE: u8 = 64;
 /// refresh (`EX_TEMPFAIL`): try again once it has ended.
 pub const EXIT_LOCKED: u8 = 75;
 
-/// How long the operator's refresh waits for its history row to be written before it exits.
-const FLUSH_BOUND: std::time::Duration = std::time::Duration::from_secs(2);
+/// How long the operator's refresh waits for its history row to be written before it exits, and
+/// the start waits for its history writes before reading the history.
+pub(crate) const FLUSH_BOUND: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Why the bridge does nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -223,8 +224,8 @@ impl VreBridge {
 
     /// Starts an active bridge in the background and returns at once; an inactive one spawns
     /// nothing. The history's rows a previous process left open are closed and the last checks
-    /// read from it, whoever holds the lock. Under the lock, if no one else holds it, the
-    /// leftover dump directories are swept and the allowlisted projects recovered; then the
+    /// and outcomes read from it, whoever holds the lock. Under the lock, if no one else holds it,
+    /// the leftover dump directories are swept and the allowlisted projects recovered; then the
     /// nightly runs are scheduled. The free space of each location is sampled beside that, every
     /// minute. Called once, within a tokio runtime; without one it logs an error and does
     /// nothing. An inactive bridge deletes its history's rows older than 30 days, as an active

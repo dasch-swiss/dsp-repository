@@ -67,7 +67,8 @@ decision, phrased so a violation is describable in code:
   the date of its last nightly run and, with `EDITOR_DB_DIR` set, its history: a SQLite file of its own,
   `vre-bridge.sqlite`, one row per refresh, removal and nightly run, for its page. The history keeps 30
   days, since a row a member starts names their account id. It is never the source of what is online; the
-  one fact it hands back is each project's last check after a restart, when later than the token's. A failed or refused refresh leaves the project's tokens, and so what
+  facts it hands back after a restart are each project's last check, when later than the token's, and its last
+  outcome, for the page. A failed or refused refresh leaves the project's tokens, and so what
   readers see, in place, and the other projects go on; at start and before each nightly run the bridge points
   a `media` token that disagrees with its `sync` token back, and deletes the generations no token names.
 - **The bridge has a page of its own, behind its facade.** Its entry crate is `vre-bridge-server`, in ADR-0003's

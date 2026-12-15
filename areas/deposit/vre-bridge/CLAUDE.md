@@ -124,15 +124,17 @@ run writes its own row (`NightlyRow`, closed on drop). One writer thread, fed by
 `BEGIN IMMEDIATE`; a row it cannot store is dropped and logged, never retried, and the refresh goes on.
 `VreBridge` holds the `HistoryState` beside its state, so an inactive bridge keeps it too and its History page
 shows the entries. The status page shows the latest five, the History page 50 a page (`History::page`, read in
-`spawn_blocking`); both name members through the `Directory` port (`shown_history.rs`), once per page, and say when
+`spawn_blocking`); both name members through the `Directory` port (`shown_history.rs`), once per page and within 2 s, and say when
 the history is unavailable or not kept. Each row's words are `vre-bridge-web`'s `What::phrase`, and
 `shown_history::what` reads every kind and outcome the schema's `CHECK` lists admit, a test holding the two
-equal. Migrations are forward-only, one SQL file each under `store/src/history/migrations/`, their digests pinned
-in `history/tests.rs`; a file of a newer schema, or on a file system that refuses WAL, is unavailable. `start()`'s task, before its lock attempt, deletes the rows older than 30 days,
-closes the rows a previous process left open and seeds each project's `last_check` in the ledger from the history
-when later than the token's, the one thing the history hands back. That sweep assumes one `deposit-server` instance
-per history file: a second live one would close the first's open rows as `interrupted`. Rows never carry an
-address; the nightly run deletes the rows older than 30 days as well.
+equal, and every refresh `Outcome`'s word is one of them. An override's `detail` is built and read through
+`OverrideDetail` alone. Migrations are forward-only, one SQL file each under `store/src/history/migrations/`, their digests pinned
+in `history/tests.rs`; a file of a newer schema, or on a file system that refuses WAL, is unavailable.
+`start()`'s task, before its lock attempt, deletes the rows older than 30 days, closes the rows a previous process
+left open and seeds the ledger from the history: each project's `last_check` when later than the token's, and its
+last outcome (`Outcome::parse` of its latest ended refresh) unless a refresh since has set one. That sweep assumes
+one `deposit-server` instance per history file: a second live one would close the first's open rows as
+`interrupted`. Rows never carry an address; the nightly run deletes the rows older than 30 days as well.
 
 **Panics** (`withhold.rs`): a panic's payload may quote the data a refresh handles. `spawn_blocking` runs every
 closure inside `withheld`, and every task this crate spawns (start, the free-space sampler, each nightly run,

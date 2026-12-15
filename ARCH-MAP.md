@@ -545,8 +545,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   which assigned shortcodes name no published or created project, and the review-queue count
   the header shows. `identity-store`: the SQLite file
   `identity.sqlite` behind the four ports, the mail transports, the Google adapter `GoogleOidc` over
-  `openidconnect` (its mock issuer in the `testonly` target only), and `LiveAuthenticator` and
-  `LiveUserDirectory` behind `editor-ports`. `identity-web`: the login and depositor pages
+  `openidconnect` (its mock issuer in the `testonly` target only), `LiveAuthenticator` and
+  `LiveUserDirectory` behind `editor-ports`, and `LiveBridgeAuthenticator` and `LiveBridgeDirectory` behind
+  `vre-bridge-ports`. `identity-web`: the login and depositor pages
   (which warn on an unknown shortcode and list Staff apart), their handlers and route table, the Google start and
   callback with `keep_callback_query_out_of_spans`, identity's own `Authenticated`/`Rdu` extractors (which yield only `rdu` or `depositor`), the `Set-Cookie` glue (`replace_session`, `session_cookie`, shared by both sign-in methods), and the
   `Identity` facade the composition root starts and mounts. An account belongs to any of three groups, `rdu`, `depositor` and
@@ -558,7 +559,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `is_plausible_address`, `delta`, `CODE_TTL`, `SEND_WINDOW`, `MAX_CODE_ATTEMPTS`, `begin`,
   `current`, `end`, `Viewer`, `Ended`, `TOUCH_INTERVAL`, `SESSION`, `LOGIN`, `Mailer`, `Mail`,
   `MailError`, `SmtpMailer`, `ConsoleMailer`, `OpenWork`, `LiveAuthenticator`,
-  `LiveUserDirectory`, `Identity`, `IdentitySettings`, `SmtpPassword`, `StartupError`,
+  `LiveUserDirectory`, `LiveBridgeAuthenticator`, `LiveBridgeDirectory`, `Identity`, `IdentitySettings`, `SmtpPassword`, `StartupError`,
   `IdentityState`, `Authenticated`, `Rdu`, `ensure_rdu`, `spawn_sweep`, `routes`, `route_paths`,
   `RecordingMailer`, `FakeOpenWork`, `OpenWork::unknown_projects`,
   `OpenWork::pending_reviews`, `GoogleSignIn`, `GoogleClaims`, `Admitted`, `admit`, `DASCH_DOMAIN`,
@@ -572,7 +573,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `failing_projects`, `with_pending_reviews`, `failing_pending_reviews`, …)
   behind `test-support`) and the `identity_store` library (`Database`, `Source`, `DbError`,
   `mail::mailer`, `SmtpSetupError`, `google::{GoogleOidc, GoogleSetupError, RETRY_INTERVAL}`, `LiveAuthenticator`,
-  `LiveUserDirectory`; behind `test-support`, `google::mock` (the mock issuer and the issuer-taking constructor), `test_support`'s plain-value seed helpers and readers (`seed_user`,
+  `LiveUserDirectory`, `LiveBridgeAuthenticator`, `LiveBridgeDirectory`; behind `test-support`, `google::mock` (the mock issuer and the issuer-taking constructor), `test_support`'s plain-value seed helpers and readers (`seed_user`,
   `seed_session`, `find_user`, `UserRow`, `session_exists`, …) and `FaultyStore`) and the `identity_web` library (`Identity::{start, router}`,
   `IdentitySettings`, `GoogleSettings`, `SmtpPassword`, `StartupError`, `route_paths`,
   `keep_callback_query_out_of_spans` and `CallbackQuery` for the root's router, and `CODE_TTL` and
@@ -586,7 +587,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `areas/deposit/identity/store/src/live.rs`, `areas/deposit/identity/web/src/lib.rs`,
   `areas/deposit/identity/web/src/handlers/google.rs`,
   `docs/src/editor/authentication.md`
-- **Depends on:** areas/deposit/editor (`identity-store` on `editor-ports` alone, the ports it answers; `identity-ports` on no crate at all), areas/deposit/shell, modules/mosaic,
+- **Depends on:** areas/deposit/editor (`identity-store` on `editor-ports` alone, the ports it answers; `identity-ports` on no crate at all), areas/deposit/vre-bridge (`identity-store` on `vre-bridge-ports` alone, the ports it answers), areas/deposit/shell, modules/mosaic,
   shared/metadata, shared/rate-limit and shared/telemetry (`identity-web`); third-party: async-trait, base64,
   chrono, rand + subtle, thiserror, tracing, uuid; rusqlite (`bundled`) + deadpool-sqlite and
   lettre + rsa, openidconnect + oauth2 (no `reqwest` feature) over reqwest, serde and tokio (`identity-store`; axum,
@@ -601,13 +602,14 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `editor-web` on no identity crate)
 - **Boundary rules:**
   - `identity-core` has no Axum, Maud or database dependency (**static-analysis** — `check-capability-deps.sh`, reading its `BUILD.bazel`).
-  - Depends on no `editor-*` crate but `editor-ports` (from `identity-store`), and neither
+  - Depends on no `editor-*` crate but `editor-ports`, and no `vre-bridge-*` crate but `vre-bridge-ports` (both
+    from `identity-store`), and neither
     `editor-core` nor `editor-web` depends on it: capabilities share no core (ADR-0003)
     (**structure** — `visibility`: `identity_ports` grants only `editor-store` and `identity-web`, `identity_core` only `identity-store` and `identity-web`).
   - One copy of the session rules: every caller authenticates through `session::current`,
     identity's extractor and login screens directly (`identity-web`'s `handlers/guard.rs`,
-    `handlers/login.rs`) and the editor through `LiveAuthenticator`, its only caller on the
-    editor's side (**review**).
+    `handlers/login.rs`), the editor through `LiveAuthenticator` and the VRE bridge through
+    `LiveBridgeAuthenticator`, each its consumer's only caller (**review**).
   - `identity-ports` depends on `std` alone: on no crate at all (**structure** for first-party crates, its `BUILD.bazel` has no `deps`; **static-analysis** for third-party crates, `check-capability-deps.sh`, the `ports` role).
   - `identity-web` depends on no `editor-*` crate: the removal confirmation's open work, the
     unknown-shortcode check and the header's review count come through `identity-ports` (**structure** — `editor_ports` grants `identity-store` and `editor-web` alone). Only its `handlers/`,
@@ -644,7 +646,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `test_merged_migrations_are_never_edited` pins each merged migration's hash). **Single writer:** `identity-store`, through
   `identity-core`'s repository ports, called by `identity-web`'s handlers, the RDU bootstrap and the hourly
   sweep, the Google callback (`find_or_create_staff`, one write that finds or inserts the account and adds it to
-  `staff`), and by `session::current`'s idle touch (also through `LiveAuthenticator`).
+  `staff`), and by `session::current`'s idle touch (also through `LiveAuthenticator` and `LiveBridgeAuthenticator`).
 - **Fingerprint:** `a993b42cab52`
 
 ### areas/deposit/server
@@ -754,6 +756,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   lookup, the change check, the export lifecycle, the dump's download and its unpacking into a private
   `0700` directory (`data.nq` and the ontologies only, both within a size cap), anonymous file downloads
   (only below the server's configured base and IIIF base, no redirect followed, within a size cap).
+  `vre-bridge-ports` (`ports/`): what the bridge asks of identity, `std` only: who is asking (`Principal`,
+  `Authenticator`), the names behind account ids (`Directory`), and the bridge's rights mapped from groups, one
+  function each (`may_see_bridge`, `may_refresh`, `may_override`), all held by `staff`.
   `vre-bridge-server` (`server/`): the `VreBridge` facade `deposit-server` builds from its configuration
   and starts (inactive, with a named reason, when unconfigured or misconfigured); start-time sweep and
   recovery under the lock; the schedule of the nightly run in its time zone; the nightly run (record, sweep,
@@ -768,7 +773,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `RawSettings`, `SigningKeyFiles`, `Settings`, `ServerSettings`, `SettingsError`, `EntryRef`,
   `ServerId`, `Allowlist`, `AllowlistEntry`, `Running`, `RefreshReason`, `Decision`, `DigestError`, `Outcome`,
   `RefusalReason`, `FailureReason`, `FileMapping`, `MappingEntry`, `Source`, `MappingError`, `FileValue`, `FilePlan`,
-  `ManifestEntry`, `Target`, `Download`, `FileRefusal` (`vre-bridge-core`);
+  `ManifestEntry`, `Target`, `Download`, `FileRefusal` (`vre-bridge-core`); `Principal`, `Group`, `Groups`,
+  `Authenticator`, `Directory`, `PortFuture`, `Unavailable`, `may_see_bridge`, `may_refresh`, `may_override`,
+  `FakeAuthenticator`, `FakeDirectory` (`vre-bridge-ports`);
   `Subtrees`, `Subtree`, `GenerationWriter`, `Sizes`, `TokenState`, `Broken`, `Lock`, `RecoveryReport`,
   `RemovalReport`, `StoreError` (`vre-bridge-store`); `ServiceIdentity`, `Server`, `Timeouts`, `ExportTrigger`,
   `ExportStatus`, `DeleteOutcome`, `Changes`, `DumpZip`, `DumpDir`, `ClientError`, `FileError`
@@ -792,7 +799,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `ServiceIdentity::{new, token}`; `Server::{new, with_file_base, project_iri, changes, export, export_status,
   wait_completed, wait_finished, download, delete_export, download_file}` (`download` and `download_file` with
   a byte cap); `private_work_dir`,
-  `unpack` (with a byte cap), `DUMP_DIR_PREFIX`. The
+  `unpack` (with a byte cap), `DUMP_DIR_PREFIX`. The `vre_bridge_ports` library: `Principal`, `Group`, `Groups`,
+  `Authenticator`, `Directory`, `PortFuture`, `Unavailable`, `may_see_bridge`, `may_refresh`, `may_override`;
+  `FakeAuthenticator` and `FakeDirectory` behind `test-support`. The
   `vre_bridge_server` library: `VreBridge::{from_raw, start, operator_refresh, is_active, inactive_reason}`
   (`from_raw(RawSettings, &Meter) -> VreBridge`; `start(&self)` returns at once and never panics;
   `operator_refresh(&self, shortcode) -> ExitCode`), `Inactive`, `EXIT_UNUSABLE` (64), `EXIT_LOCKED` (75), the
@@ -820,7 +829,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   (`vre-bridge-client`; base64 in tests only); the other four bridge crates, async-trait, chrono, chrono-tz, opentelemetry,
   tempfile, tokio and tracing (`vre-bridge-server`; `opentelemetry_sdk` in tests only)
 - **Used by:** areas/deposit/server (`vre-bridge-server`, which grants `deposit-server` alone; the `inputs`
-  filegroup, for its image); areas/access/datei for data only (`datei-store-build`'s Keller configuration test
+  filegroup, for its image), areas/deposit/identity (`identity-store` implements `vre-bridge-ports`); areas/access/datei for data only (`datei-store-build`'s Keller configuration test
   reads the exported `inputs/083C/datei.toml`, which is regenerated whenever DaTEI's configuration format changes,
   or that test fails). `vre-bridge-lift` grants `vre-bridge-core`, which takes its
   version constants, and `vre-bridge-server`. `vre-bridge-core`, `vre-bridge-store` and `vre-bridge-client`
@@ -832,6 +841,11 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - No `SettingsError`, and no `Debug` of `RawSettings` or `Settings`, holds a signing key; an entry of
     `EDITOR_VRE_BRIDGE_SIGNING_KEY_FILES` is named by its position only, so a key pasted where its path belongs is
     not quoted (**static-analysis** — `vre-bridge-core`'s tests; **review** for new variants).
+  - `vre-bridge-ports` depends on `std` alone (**structure** for first-party crates, its `BUILD.bazel` has no
+    `deps`; **static-analysis** for third-party crates, `check-capability-deps.sh`, the `ports` role). It grants
+    `identity-store`, `vre-bridge-server` and `deposit-server` (**structure** — `visibility`).
+  - A bridge right is asked through its function in `vre-bridge-ports`, never by testing a group ad hoc
+    (**review**; what each function grants is pinned by its table test over every group combination).
   - `vre-bridge-lift` uses no web framework, Maud, database crate, HTTP client or `tokio` (**static-analysis** —
     `check-capability-deps.sh`, the `lift` role).
   - Only the bridge's own crates link `vre-bridge-lift` (**structure** — `visibility`).

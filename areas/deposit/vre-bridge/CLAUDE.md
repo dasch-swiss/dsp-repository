@@ -6,7 +6,7 @@ Vocabulary: `areas/deposit/vre-bridge/CONTEXT.md`. The decision: `areas/deposit/
 
 ## Where the bridge lives
 
-Five crates, each in its own directory.
+Six crates, each in its own directory.
 
 | Crate | Directory | Role | Holds |
 |---|---|---|---|
@@ -14,7 +14,15 @@ Five crates, each in its own directory.
 | `vre-bridge-core` | `core/` | `core` | settings (`RawSettings`, `Settings::parse`), the allowlist and server ids, refresh decisions (`decide`), the shipped-input digest (`inputs_digest`), DaTEI's file mapping and file manifest (`FileMapping`, `plan_files`, `manifest_bytes`), outcomes and their exit status |
 | `vre-bridge-store` | `store/` | `store` | the subtrees: generations, Ready tokens, recovery, cleanup, the lock |
 | `vre-bridge-client` | `client/` | `client` | DSP-API with the service identity (`ServiceIdentity`, `Server`): project lookup, change check, export, the dump's download and private unpacking (`private_work_dir`, `unpack`), anonymous file downloads |
+| `vre-bridge-ports` | `ports/` | `ports` | what the bridge asks of identity: who is asking (`Principal`, `Group`, `Groups`, `Authenticator`), the names behind account ids (`Directory`), and the rights mapped from groups (`may_see_bridge`, `may_refresh`, `may_override`); `FakeAuthenticator` and `FakeDirectory` behind the `test-support` feature |
 | `vre-bridge-server` | `server/` | `server` | the `VreBridge` facade (`from_raw`, `start`, `operator_refresh`), the schedule and the nightly run, one refresh (`Refresher`) over the `Vre`, `Report` and `Clock` traits, a DaTEI project's mapped files |
+
+`vre-bridge-ports` depends on `std` alone: its role bans every `@crates//:` dependency (`check-capability-deps.sh`),
+and it may depend on no other ports crate, so it declares its own twins of `editor-ports`' `Groups`, `PortFuture` and
+`Unavailable`. `identity-store` implements it (`LiveBridgeAuthenticator`, `LiveBridgeDirectory`); it grants its
+library to that crate, `vre-bridge-server` and `deposit-server`. Every bridge right is one of its
+three functions, each keyed on `Group::Staff` (RDU holds `staff` through identity's rules); a handler asks the
+function, never `groups.has` itself.
 
 `vre-bridge-lift` grants its library to `vre-bridge-core` and `vre-bridge-server` alone (Bazel `visibility`). Its
 role bans web frameworks, Maud, database crates, HTTP clients and `tokio` (`.github/scripts/check-capability-deps.sh`,

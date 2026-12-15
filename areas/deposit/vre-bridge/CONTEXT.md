@@ -2,9 +2,10 @@
 
 The Deposit Area's VRE bridge capability: it takes an allowlisted project's dump from its VRE server, turns it into
 an interim snapshot and the project's media files, and writes them into the Access Area's stand-in locations, the
-`sync` and `media` subtrees (`areas/deposit/ADR-0005`). It is five crates: `vre-bridge-lift` (`lift/`), the
+`sync` and `media` subtrees (`areas/deposit/ADR-0005`). It is six crates: `vre-bridge-lift` (`lift/`), the
 transformation of a dump into an interim snapshot, with `FORMAT.md` beside it; `vre-bridge-core` (`core/`),
-`vre-bridge-store` (`store/`), `vre-bridge-client` (`client/`) and `vre-bridge-server` (`server/`). `CLAUDE.md`
+`vre-bridge-store` (`store/`), `vre-bridge-client` (`client/`), `vre-bridge-ports` (`ports/`) and
+`vre-bridge-server` (`server/`). `CLAUDE.md`
 beside this file lists what each holds and which exist. Terms both areas use, such as **Shortcode**, are in the
 root [`CONTEXT.md`](../../../CONTEXT.md).
 

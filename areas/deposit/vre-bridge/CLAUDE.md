@@ -25,8 +25,8 @@ library to that crate and `vre-bridge-server`. Every bridge right is one of its
 three functions, each keyed on `Group::Staff` (RDU holds `staff` through identity's rules); a handler asks the
 function, never `groups.has` itself. `has_editor_access` decides only the header's link to the editor, not a right.
 
-**The page** (`web.rs`, `vre-bridge-web`): `VreBridge::router(BridgeWeb)` serves `GET /vre-bridge` and
-`GET /vre-bridge/history` for an active and an inactive bridge alike, its routes declared once in `routes()`,
+**The page** (`web.rs`, `vre-bridge-web`): `VreBridge::router(BridgeWeb)` serves `GET /vre-bridge`,
+`GET /vre-bridge/history` and `POST /vre-bridge/projects/{shortcode}/refresh` for an active and an inactive bridge alike, its routes declared once in `routes()`,
 which `VreBridge::route_paths` hands to `deposit-server`'s page-URL normalizer. A `project` that fails
 `is_shortcode`, or a `page` that is not a number from 1, answers the bridge's own 404 (`not_found`). Every
 handler takes the `Staff` extractor: no session redirects to `/login?next=<path>` (`/vre-bridge` for a
@@ -35,11 +35,25 @@ non-`GET`), an account outside `staff` gets the 403 in the bridge's header, logg
 minimal footer, titled "<page> — DaSCH VRE Bridge". The status page reads the allowlisted projects' tokens
 (`Subtrees::token_status`), lists the two subtree roots (`Subtrees::pending_removal`) and reads the history's
 latest entries (below), each in `spawn_blocking`, and samples the free space of `sync` and `media` for the
-storage bar through `Active::sample_spaces`, as the sampler does; it takes no lock, writes nothing to disk and
-walks no generation.
+storage bar through `Active::sample_spaces`, as the sampler does; a `GET` takes no lock, writes nothing to disk
+and walks no generation.
+
+**The page refresh** (`page_refresh.rs`) goes through `refresh_guarded`, as every refresh does: it takes the
+lock without waiting, opens its history row with the member's account id, sets `Activity::Page` and spawns the
+refresh in a `withhold` task that is never aborted, so the `POST` answers 303 at once; every report it makes,
+`give_up`'s and the panic's included, carries `Trigger::Page` and that row's `EventKey`. A refusal (lock held, not
+allowlisted, `no_space`) starts nothing, writes one `refresh_refused` row and redirects with `?notice=`; a lock that
+cannot be taken (`Failed`) writes its failed `refresh` row and redirects with `?notice=failed`; the status page shows a
+known `notice` only, and its `project` only when it is a shortcode. `no_space`: before the lock, `lacks_space_for`
+samples `sync` and `media` through `Active::sample_spaces` and refuses when either's free space is below the
+ledger's size of the project's last write there (both together on one file system, `lacks_space`); no known size,
+or a location that cannot be read (logged), does not refuse. The refresh handler asks `may_refresh`
+itself, beside the `Staff` extractor's `may_see_bridge`.
+
 Sizes, the last write and the last outcome come from the ledger; what runs now from `Activity`
-(`activity.rs`), which the nightly run sets once it holds the lock and which resets to idle after the lock is
-released, on any return or panic. An inactive bridge's page shows `Inactive::shown`, the variable and a fixed
+(`activity.rs`), which the nightly run and the page refresh set once they hold the lock and which resets to idle
+after the lock is released, on any return or panic, unless a later holder has set it since (each `Held` resets
+only its own); while it is not idle, no row has a Refresh button. An inactive bridge's page shows `Inactive::shown`, the variable and a fixed
 cause, never the logged reason's paths or errors.
 `vre-bridge-server` emits no markup of its own, so the editor stylesheet scans `vre-bridge-web` alone. A new
 route is listed in `web_tests.rs`' `ROUTES`, whose test fails for a route without an expectation per account
@@ -121,7 +135,8 @@ the data.
 **The history** (`vre-bridge-store`'s `history`, `server/src/history.rs`): with a history file
 (`<EDITOR_DB_DIR>/vre-bridge.sqlite`, `HistoryState::Kept`), `HistoryReport` sits beside `OtelReport` behind the
 `Reports` fan-out and writes one row per refresh (with its `Trigger`), withdrawal and failed removal; the nightly
-run writes its own row (`NightlyRow`, closed on drop). One writer thread, fed by a channel, writes every row in
+run writes its own row (`NightlyRow`, closed on drop), and a page refresh opens its row, or writes its refused
+one, through `Active::page_row` and `refused_row`, all in `history.rs`. One writer thread, fed by a channel, writes every row in
 `BEGIN IMMEDIATE`; a row it cannot store is dropped and logged, never retried, and the refresh goes on.
 `VreBridge` holds the `HistoryState` beside its state, so an inactive bridge keeps it too and its History page
 shows the entries. The status page shows the latest five, the History page 50 a page (`History::page`, read in
@@ -164,11 +179,11 @@ date it was scheduled for.
    queues the project with a not-before time `DUMP_RETRY_SECS` later; the run sleeps until the earliest is
    due, retries those due, and gives up after `DUMP_RETRIES` retries with `Failed(Busy)`.
 
-The lock is held to the run's end, retry waits included, so an operator's refresh meanwhile exits `75` for up
-to the retries' length. **The operator's refresh** (`operator_refresh`) takes the lock without waiting:
+The lock is held to the run's end, retry waits included, so an operator's refresh meanwhile exits `75`, and a page
+refresh is refused with the `lock_held` notice, for up to the retries' length. **The operator's refresh** (`operator_refresh`) takes the lock without waiting:
 `64` (`EXIT_UNUSABLE`) for an inactive bridge or a project not on the allowlist, `75` (`EXIT_LOCKED`) for a
 held lock, else one forced refresh and the outcome's exit status; a busy slot fails it at once. Every refresh,
-the nightly run's and the operator's, runs in a spawned task that is awaited and never aborted, since a dropped
+the nightly run's, the operator's and the page's, runs in a spawned task that is awaited and never aborted, since a dropped
 refresh would release the lock while a blocking write goes on; a refresh that panics is reported as
 `Failed(Internal)` and the run goes on.
 

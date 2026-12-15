@@ -23,6 +23,7 @@ mod expiry;
 mod history;
 mod ledger;
 mod nightly;
+mod page_refresh;
 mod refresh;
 mod report;
 mod schedule;
@@ -56,6 +57,8 @@ mod expiry_tests;
 mod history_tests;
 #[cfg(test)]
 mod nightly_tests;
+#[cfg(test)]
+mod page_refresh_tests;
 #[cfg(test)]
 mod refresh_tests;
 #[cfg(test)]

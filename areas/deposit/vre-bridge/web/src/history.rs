@@ -111,7 +111,8 @@ pub enum What<'a> {
     RefreshInterrupted {
         restart: bool,
     },
-    /// A member's refresh that was refused before it began (`lock_held`, `not_allowlisted`).
+    /// A member's refresh that was refused before it began (`lock_held`, `not_allowlisted`,
+    /// `no_space`).
     RefreshNotStarted(Option<&'a str>),
     /// The project left the allowlist and its data was taken offline.
     Withdrawn,
@@ -187,6 +188,7 @@ impl What<'_> {
             Self::RefreshRunning => "Refresh running".to_owned(),
             Self::RefreshInterrupted { restart } => interrupted("Refresh", restart),
             Self::RefreshNotStarted(Some("not_allowlisted")) => "Refresh not started: not on the allowlist".to_owned(),
+            Self::RefreshNotStarted(Some("no_space")) => "Refresh not started: not enough free space".to_owned(),
             Self::RefreshNotStarted(reason) => with_reason("Refresh not started", reason),
             Self::Withdrawn => "Removed from the Access Area".to_owned(),
             Self::RemovalFailed(reason) => with_reason("Removal failed", reason),
@@ -334,6 +336,11 @@ mod tests {
             (
                 What::RefreshNotStarted(Some("not_allowlisted")),
                 "Refresh not started: not on the allowlist",
+                true,
+            ),
+            (
+                What::RefreshNotStarted(Some("no_space")),
+                "Refresh not started: not enough free space",
                 true,
             ),
             (What::Withdrawn, "Removed from the Access Area", false),

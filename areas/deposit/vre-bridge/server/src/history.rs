@@ -1,5 +1,6 @@
 //! What the bridge writes to its history (`vre_bridge_store::history`): each report, through
-//! [`HistoryReport`] beside `OtelReport`, and each nightly run's own row, through [`NightlyRow`].
+//! [`HistoryReport`] beside `OtelReport`, each nightly run's own row, through [`NightlyRow`], and
+//! a page refresh's opened or refused row.
 //! No row carries an address; an account id only for an event a member started.
 
 use std::path::Path;
@@ -8,7 +9,8 @@ use std::sync::Arc;
 use chrono::TimeDelta;
 use tokio::time::Instant;
 use tracing::{error, warn};
-use vre_bridge_core::Outcome;
+use vre_bridge_core::{AllowlistEntry, Outcome};
+use vre_bridge_ports::Principal;
 use vre_bridge_store::history::{End, Event, EventKey, EventSizes, History, HistoryError, Kind, Trigger};
 use vre_bridge_store::Online;
 
@@ -177,6 +179,45 @@ impl Active {
             });
         }
         NightlyRow { active: self, key, started: Instant::now(), finished: false }
+    }
+
+    /// Opens the page refresh's `refresh` row; `None` without a history.
+    pub(crate) fn page_row(&self, entry: &AllowlistEntry, member: &Principal) -> Option<EventKey> {
+        let history = self.history.as_ref()?;
+        let key = EventKey::new();
+        history.append(Event {
+            event_key: Some(key.clone()),
+            trigger: Some(Trigger::Page),
+            project: Some(entry.shortcode.clone()),
+            server: Some(entry.server.as_str().to_owned()),
+            account_id: Some(member.account_id.clone()),
+            ..Event::new(Kind::Refresh, self.clock.now())
+        });
+        Some(key)
+    }
+
+    /// A refused page refresh's `refresh_refused` row, with the refusal's `reason`.
+    pub(crate) fn refused_row(
+        &self,
+        shortcode: &str,
+        entry: Option<&AllowlistEntry>,
+        reason: &str,
+        member: &Principal,
+    ) {
+        let Some(history) = &self.history else {
+            return;
+        };
+        let now = self.clock.now();
+        history.append(Event {
+            ended_at: Some(now),
+            trigger: Some(Trigger::Page),
+            project: Some(shortcode.to_owned()),
+            server: entry.map(|entry| entry.server.as_str().to_owned()),
+            outcome: Some("refused".to_owned()),
+            reason: Some(reason.to_owned()),
+            account_id: Some(member.account_id.clone()),
+            ..Event::new(Kind::RefreshRefused, now)
+        });
     }
 
     /// Before the start-time work: prunes the history, as a nightly run does, so a bridge that runs

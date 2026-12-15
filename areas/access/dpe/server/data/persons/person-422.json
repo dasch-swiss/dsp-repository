@@ -1,22 +1,22 @@
 {
-    "id": "person-433",
+    "id": "person-422",
     "givenNames": [
-        "Moritz"
+        "Noëlle"
     ],
     "familyNames": [
-        "Twente"
+        "Schnegg"
     ],
     "affiliations": [
         "organization-131"
     ],
     "jobTitles": [
-        "Data Steward"
+        "Hilfsassistentin"
     ],
     "sameAs": [
         {
             "type": "ORCID",
-            "url": "https://orcid.org/0009-0005-7187-9774",
-            "text": "Moritz Twente"
+            "url": "https://orcid.org/0009-0008-5207-6652",
+            "text": "Noëlle Schnegg"
         }
     ]
 }

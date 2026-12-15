@@ -1,10 +1,10 @@
 {
-    "id": "person-432",
+    "id": "person-421",
     "givenNames": [
-        "Nico"
+        "Moritz"
     ],
     "familyNames": [
-        "Görlich"
+        "Twente"
     ],
     "affiliations": [
         "organization-131"
@@ -15,8 +15,8 @@
     "sameAs": [
         {
             "type": "ORCID",
-            "url": "https://orcid.org/0000-0003-3860-1488",
-            "text": "Nico Görlich"
+            "url": "https://orcid.org/0009-0005-7187-9774",
+            "text": "Moritz Twente"
         }
     ]
 }

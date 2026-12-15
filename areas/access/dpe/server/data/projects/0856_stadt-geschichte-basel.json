@@ -196,14 +196,14 @@
     ],
     "attributions": [
         {
-            "contributor": "person-429",
+            "contributor": "person-417",
             "contributorType": [
                 "Project Leader",
                 "Principal Investigator"
             ]
         },
         {
-            "contributor": "person-430",
+            "contributor": "person-418",
             "contributorType": [
                 "Project Leader",
                 "Data Curator",
@@ -212,7 +212,7 @@
             ]
         },
         {
-            "contributor": "person-431",
+            "contributor": "person-419",
             "contributorType": [
                 "Data Collector",
                 "Data Curator",
@@ -221,7 +221,7 @@
             ]
         },
         {
-            "contributor": "person-432",
+            "contributor": "person-420",
             "contributorType": [
                 "Data Collector",
                 "Data Curator",
@@ -230,7 +230,7 @@
             ]
         },
         {
-            "contributor": "person-433",
+            "contributor": "person-421",
             "contributorType": [
                 "Data Collector",
                 "Data Curator",
@@ -239,14 +239,14 @@
             ]
         },
         {
-            "contributor": "person-434",
+            "contributor": "person-422",
             "contributorType": [
                 "Annotator",
                 "Research Assistant"
             ]
         },
         {
-            "contributor": "person-435",
+            "contributor": "person-423",
             "contributorType": [
                 "Co-Project Leader (until 2022)"
             ]
@@ -259,8 +259,8 @@
         "it": "Stadt.Geschichte.Basel ha studiato la storia di Basilea dalle prime tracce archeologiche al XXI secolo. Nove volumi di ricerca, un volume di sintesi, fonti digitali, dati di ricerca e racconti basati sui dati ne documentano i risultati."
     },
     "contactPoint": [
-        "person-429",
-        "person-430"
+        "person-417",
+        "person-418"
     ],
     "publications": [
         {
@@ -405,14 +405,14 @@
     "funding": [
         {
             "funders": [
-                "organization-149"
+                "organization-144"
             ],
             "name": "Staatsbeitrag zur Erarbeitung einer neuen Basler Stadtgeschichte (CHF 4’400’000)",
             "url": "https://grosserrat.bs.ch/dokumente/100383/000000383709.pdf"
         },
         {
             "funders": [
-                "organization-150"
+                "organization-145"
             ],
             "name": "Schwerpunktprojekt Stadt.Geschichte.Basel (CHF 1’600’000)",
             "url": "https://www.bs.ch/medienmitteilungen/2016-unterstuetzung-durch-den-swisslos-fonds-10"

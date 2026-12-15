@@ -225,7 +225,7 @@ crate.spec(package = "kdl", version = "~6.5", features = ["span"])
 # features, whatever provider the rest of the graph enables.
 crate.spec(
     package = "lettre",
-    version = "0.11.23",
+    version = "0.11.26",
     default_features = False,
     features = [
         "builder",
@@ -269,6 +269,9 @@ crate.spec(package = "oxigraph", version = "=0.5.11", default_features = False)
 # vre-bridge-lift: the XSD types the store canonicalised literals with, for the data graph it streams past the
 # store. Pinned to the release oxigraph above takes.
 crate.spec(package = "oxsdatatypes", version = "=0.2.3")
+# No target names these two: they keep oxigraph's md-5, sha1 and sha2 on one `digest`, or it fails to build.
+crate.spec(package = "md-5", version = "0.11")
+crate.spec(package = "sha1", version = "0.11")
 crate.spec(package = "percent-encoding", version = "2")
 
 # DaTEI's engine (`datei-core`, `datei-store`, `datei-store-build`), as the incubator built it.

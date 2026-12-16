@@ -1034,8 +1034,8 @@ fn finish_cell(
         }
         None => (events, None),
     };
-    let (events, emptied) = realisation.apply_displayed(events);
-    let events = apply_whitespace_rules(events, whitespace, &load_markers, &emptied);
+    let (events, absent) = realisation.apply_displayed(events);
+    let events = apply_whitespace_rules(events, whitespace, &load_markers, &absent);
     // After the whitespace and text rules: a group prints no text and takes no part in them.
     let events = element_images.insert(conn, events, &reopened)?;
     let link_map = cell_link_map(conn, links, references, &events, &load_markers)?;

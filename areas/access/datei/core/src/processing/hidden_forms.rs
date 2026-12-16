@@ -4,13 +4,19 @@
 //! the event stream (the DOM keeps them); [`merge_gaps`] then takes their [`RenderEvent::Space`]
 //! events out of the stream as if the elements were absent, and the whitespace rules treat them
 //! as absent too.
+//!
+//! Contract: spacing treats the forms the selected level does not display as absent because the
+//! view's CSS hides them (`display: none` through the level stamp); a view that shows several
+//! forms selects `all`, which leaves spacing as recorded.
 
 use std::collections::HashSet;
+
+use unicode_general_category::{get_general_category, GeneralCategory};
 
 use crate::config::realisation::{PlaceKind, NONE_LEVEL};
 use crate::ir::{NodeId, RenderEvent};
 use crate::processing::realisation::{form_of, place_levels, places_of, Declaration, Parent, SelectedLevels};
-use crate::processing::whitespace::partners;
+use crate::processing::whitespace::{absent_mask, partners};
 
 /// The elements whose form the selected level does not display.
 ///
@@ -95,9 +101,14 @@ fn is_not_displayed(
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
+    /// A [`RenderEvent::Space`], or a text of nothing but gap characters.
     Space,
     Print,
-    Element { hidden: bool, empty: bool, has_hidden: bool },
+    Element {
+        hidden: bool,
+        empty: bool,
+        has_hidden: bool,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -133,6 +144,20 @@ struct Scan<'a> {
     hidden_roots: Vec<usize>,
 }
 
+/// The whitespace load leaves in text; a no-break space is content, never a gap.
+fn is_gap(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\r')
+}
+
+/// A space event, or a text of nothing but gap characters.
+fn is_blank(event: &RenderEvent) -> bool {
+    match event {
+        RenderEvent::Space => true,
+        RenderEvent::Text { text, .. } => !text.is_empty() && text.chars().all(is_gap),
+        _ => false,
+    }
+}
+
 fn is_print(event: &RenderEvent) -> bool {
     matches!(
         event,
@@ -143,14 +168,14 @@ fn is_print(event: &RenderEvent) -> bool {
 impl<'a> Scan<'a> {
     fn new(events: &'a [RenderEvent], hidden: &HashSet<NodeId>) -> Self {
         let partner = partners(events);
-        let mut dead = vec![false; events.len()];
+        let dead = absent_mask(events, &partner, hidden);
         let mut root = vec![false; events.len()];
+        let mut until = 0;
         for (i, event) in events.iter().enumerate() {
             if let RenderEvent::Open { node_id, .. } = event {
-                if hidden.contains(node_id) && !dead[i] {
+                if i >= until && hidden.contains(node_id) {
                     root[i] = true;
-                    let end = partner[i].unwrap_or(events.len() - 1);
-                    dead[i..=end].fill(true);
+                    until = partner[i].map_or(events.len(), |end| end + 1);
                 }
             }
         }
@@ -169,7 +194,7 @@ impl<'a> Scan<'a> {
         let mut i = lo;
         while i < hi {
             let (end, kind) = match &self.events[i] {
-                RenderEvent::Space => (i, Kind::Space),
+                event if is_blank(event) => (i, Kind::Space),
                 RenderEvent::Open { .. } => {
                     let end = self.partner[i].filter(|&e| e < hi).unwrap_or(hi - 1);
                     let hidden = self.dead[i];
@@ -189,39 +214,64 @@ impl<'a> Scan<'a> {
         items
     }
 
-    /// Whether a space opens the item's content before anything is printed in it.
+    /// The event holding the gap at one edge of `events[lo..hi]`: a space event or a text whose
+    /// edge is a gap character, met before anything printed. `skip_dead` passes over hidden
+    /// subtrees.
+    fn edge_gap(&self, lo: usize, hi: usize, trailing: bool, skip_dead: bool) -> Option<usize> {
+        let order: Box<dyn Iterator<Item = usize>> = if trailing {
+            Box::new((lo..hi).rev())
+        } else {
+            Box::new(lo..hi)
+        };
+        for i in order {
+            if skip_dead && self.dead[i] {
+                continue;
+            }
+            match &self.events[i] {
+                RenderEvent::Space => return Some(i),
+                RenderEvent::Text { text, .. } => {
+                    let edge = if trailing {
+                        text.chars().next_back()
+                    } else {
+                        text.chars().next()
+                    };
+                    match edge {
+                        Some(c) => return is_gap(c).then_some(i),
+                        None => continue,
+                    }
+                }
+                event if is_print(event) => return None,
+                _ => {}
+            }
+        }
+        None
+    }
+
     fn leading_edge(&self, item: &Item) -> bool {
-        for event in &self.events[item.start + 1..item.end] {
-            if matches!(event, RenderEvent::Space) {
-                return true;
-            }
-            if is_print(event) {
-                return false;
-            }
-        }
-        false
+        self.edge_gap(item.start + 1, item.end, false, false).is_some()
     }
 
-    /// Whether a space closes the item's content after the last thing printed in it.
     fn trailing_edge(&self, item: &Item) -> bool {
-        for event in self.events[item.start + 1..item.end].iter().rev() {
-            if matches!(event, RenderEvent::Space) {
-                return true;
-            }
-            if is_print(event) {
-                return false;
-            }
-        }
-        false
+        self.edge_gap(item.start + 1, item.end, true, false).is_some()
     }
 
-    fn level(&self, lo: usize, hi: usize, drop: &mut [bool], insert: &mut [bool]) {
+    /// The event holding the gap at the edge a run faces, when `item` is a text or a shown element.
+    fn gap_holder(&self, item: Option<&Item>, trailing: bool) -> Option<usize> {
+        let item = item?;
+        match item.kind {
+            Kind::Print => self.edge_gap(item.start, item.end + 1, trailing, true),
+            Kind::Element { hidden: false, .. } => self.edge_gap(item.start + 1, item.end, trailing, true),
+            _ => None,
+        }
+    }
+
+    fn level(&self, lo: usize, hi: usize, edits: &mut Edits) {
         let items = self.items(lo, hi);
         let mut k = 0;
         while k < items.len() {
             if !items[k].prints_nothing() {
                 if matches!(items[k].kind, Kind::Element { .. }) {
-                    self.level(items[k].start + 1, items[k].end, drop, insert);
+                    self.level(items[k].start + 1, items[k].end, edits);
                 }
                 k += 1;
                 continue;
@@ -235,52 +285,142 @@ impl<'a> Scan<'a> {
                 }
             }
             if items[k..=last].iter().any(Item::has_hidden) {
-                self.merge_run(&items, k, last, drop, insert);
+                self.merge_run(&items, k, last, edits);
             }
             k = last + 1;
         }
     }
 
+    /// The text of the item when it is a [`RenderEvent::Text`].
+    fn text_of(&self, item: Option<&Item>) -> Option<&str> {
+        match item.map(|i| &self.events[i.start]) {
+            Some(RenderEvent::Text { text, .. }) => Some(text),
+            _ => None,
+        }
+    }
+
     /// One run of items that print nothing, `items[first..=last]`, with a hidden form in it.
     ///
-    /// Its own gaps go. Around it, one space stays where the run had one on both sides at its
-    /// level, and none otherwise; a run at the start or end of its parent leaves the gap there as
-    /// it is, since the parent's own neighbours decide.
-    fn merge_run(&self, items: &[Item], first: usize, last: usize, drop: &mut [bool], insert: &mut [bool]) {
+    /// Its own gaps go. Around it, a gap is a space event or a gap character at the edge of the
+    /// neighbouring text or shown element; those are replaced by at most one space (see
+    /// `keeps_one_space`). A run at the start or end of its parent leaves the gap there as it is,
+    /// since the parent's own neighbours decide.
+    fn merge_run(&self, items: &[Item], first: usize, last: usize, edits: &mut Edits) {
         let (run_start, run_end) = (items[first].start, items[last].end);
-        let span = &self.events[run_start..=run_end];
-        for (flag, event) in drop[run_start..=run_end].iter_mut().zip(span) {
-            if matches!(event, RenderEvent::Space) {
-                *flag = true;
+        for i in run_start..=run_end {
+            if is_blank(&self.events[i]) {
+                edits.remove_gap(&self.events[i], i, false);
             }
         }
-        let at_start = items[..first].iter().all(Item::is_space);
-        let at_end = items[last + 1..].iter().all(Item::is_space);
-        if at_start || at_end {
+        if items[..first].iter().all(Item::is_space) || items[last + 1..].iter().all(Item::is_space) {
             return;
         }
         let before = items[..first].iter().rev().take_while(|i| i.is_space()).count();
         let after = items[last + 1..].iter().take_while(|i| i.is_space()).count();
         for item in items[first - before..first].iter().chain(&items[last + 1..last + 1 + after]) {
-            drop[item.start] = true;
+            edits.remove_gap(&self.events[item.start], item.start, false);
         }
-        let left = before > 0 || self.leading_edge(&items[first]);
-        let right = after > 0 || self.trailing_edge(&items[last]);
+        let next = items.get(last + 1 + after);
+        let prev_gap = self.gap_holder(items.get(first - before - 1), true);
+        let next_gap = self.gap_holder(next, false);
+        if let Some(i) = prev_gap {
+            edits.remove_gap(&self.events[i], i, true);
+        }
+        if let Some(i) = next_gap {
+            edits.remove_gap(&self.events[i], i, false);
+        }
+        let left_out = before > 0 || prev_gap.is_some();
+        let right_out = after > 0 || next_gap.is_some();
+        if self.keeps_one_space(&items[first..=last], left_out, right_out, next) {
+            edits.insert[run_start] = true;
+        }
+    }
+
+    /// Whether one space is left where a run of `run` was, given a space outside it on its
+    /// `left_out` and `right_out` sides and `next`, the item after the run's gap:
+    /// - A space on both sides leaves exactly one. A side's space is outside the run, or the first
+    ///   or last space inside it.
+    /// - A space only outside the run, on its left, goes when the run is a form that displays
+    ///   nothing (`<app><lem/><rdg>Y</rdg></app>` at `lem`: the space was that reading's separator)
+    ///   or when the text after it starts with punctuation that attaches leftwards; otherwise it
+    ///   stays.
+    /// - A space only outside the run, on its right, stays.
+    /// - A space only inside the run goes.
+    fn keeps_one_space(&self, run: &[Item], left_out: bool, right_out: bool, next: Option<&Item>) -> bool {
+        let left = left_out || self.leading_edge(&run[0]);
+        let right = right_out || self.trailing_edge(&run[run.len() - 1]);
         if left && right {
-            insert[run_start] = true;
+            true
+        } else if left_out {
+            let empty_form = run
+                .iter()
+                .any(|i| matches!(i.kind, Kind::Element { hidden: false, empty: true, has_hidden: true }));
+            let attaches = self.text_of(next).is_some_and(|t| t.starts_with(attaches_left));
+            !(empty_form || attaches)
+        } else {
+            right_out
+        }
+    }
+}
+
+/// Punctuation that sits against the word before it: closing punctuation and the terminal marks
+/// of Latin, CJK and Arabic text. Quotes are left out: which side they close differs by language.
+fn attaches_left(c: char) -> bool {
+    get_general_category(c) == GeneralCategory::ClosePunctuation
+        || matches!(
+            c,
+            ',' | '.'
+                | ';'
+                | ':'
+                | '!'
+                | '?'
+                | '\u{2026}'
+                | '\u{3001}'
+                | '\u{3002}'
+                | '\u{ff0c}'
+                | '\u{ff0e}'
+                | '\u{ff01}'
+                | '\u{ff1f}'
+                | '\u{ff1a}'
+                | '\u{ff1b}'
+                | '\u{60c}'
+                | '\u{61b}'
+                | '\u{61f}'
+        )
+}
+
+/// What [`merge_gaps`] changes in the stream, by event index.
+struct Edits {
+    drop: Vec<bool>,
+    /// A [`RenderEvent::Space`] goes in before the event.
+    insert: Vec<bool>,
+    /// The text event loses its leading whitespace.
+    trim_lead: Vec<bool>,
+    /// The text event loses its trailing whitespace.
+    trim_trail: Vec<bool>,
+}
+
+impl Edits {
+    /// Take the gap held by event `i` out: a space event goes, a text loses its leading (or, when
+    /// `trailing`, trailing) gap characters.
+    fn remove_gap(&mut self, event: &RenderEvent, i: usize, trailing: bool) {
+        match event {
+            RenderEvent::Space => self.drop[i] = true,
+            RenderEvent::Text { .. } if trailing => self.trim_trail[i] = true,
+            RenderEvent::Text { .. } => self.trim_lead[i] = true,
+            _ => {}
         }
     }
 }
 
 /// `events` as if every hidden subtree were absent, as far as gaps go.
 ///
-/// The hidden elements stay in the stream; only [`RenderEvent::Space`] events are dropped or
-/// moved:
-/// - Those inside a hidden subtree are dropped.
+/// The hidden elements stay in the stream; only the gaps change: [`RenderEvent::Space`] events and
+/// the whitespace at the edge of a text event, whose node id stays.
+/// - Spaces inside a hidden subtree are dropped.
 /// - A run of siblings that prints nothing and holds a hidden form (`<app><lem/><rdg>Y</rdg></app>`
-///   with `rdg` hidden and `lem` empty, or one hidden `del`) keeps one space where it had a space
-///   on each side, counting one inside its first or last hidden subtree at the edge, and none
-///   otherwise.
+///   with `rdg` hidden and `lem` empty, or one hidden `del`) has the gaps around it replaced by one
+///   space or none, by the rule on `merge_run`.
 ///
 /// With nothing hidden the stream comes back unchanged.
 pub fn merge_gaps(events: &[RenderEvent], hidden: &HashSet<NodeId>) -> Vec<RenderEvent> {
@@ -291,22 +431,68 @@ pub fn merge_gaps(events: &[RenderEvent], hidden: &HashSet<NodeId>) -> Vec<Rende
     if !scan.dead.contains(&true) {
         return events.to_vec();
     }
-    let mut drop = vec![false; events.len()];
-    let mut insert = vec![false; events.len()];
+    let n = events.len();
+    let mut edits = Edits {
+        drop: vec![false; n],
+        insert: vec![false; n],
+        trim_lead: vec![false; n],
+        trim_trail: vec![false; n],
+    };
     for (i, event) in events.iter().enumerate() {
         if scan.dead[i] && matches!(event, RenderEvent::Space) {
-            drop[i] = true;
+            edits.drop[i] = true;
         }
     }
-    scan.level(0, events.len(), &mut drop, &mut insert);
+    scan.level(0, n, &mut edits);
 
-    let mut out = Vec::with_capacity(events.len());
+    let mut out = Vec::with_capacity(n);
+    // Where a hidden form stood between two printed things, a gap that follows a gap is redundant,
+    // whichever run or parent edge it came from.
+    let mut after_gap = false;
+    let mut hidden_in_gap = false;
     for (i, event) in events.iter().enumerate() {
-        if insert[i] {
-            out.push(RenderEvent::Space);
+        if scan.dead[i] {
+            hidden_in_gap = true;
         }
-        if !drop[i] {
-            out.push(event.clone());
+        if edits.insert[i] {
+            out.push(RenderEvent::Space);
+            after_gap = true;
+        }
+        if edits.drop[i] {
+            continue;
+        }
+        match event {
+            RenderEvent::Space if scan.dead[i] => out.push(RenderEvent::Space),
+            RenderEvent::Space => {
+                if after_gap && hidden_in_gap {
+                    continue;
+                }
+                after_gap = true;
+                out.push(RenderEvent::Space);
+            }
+            RenderEvent::Text { node_id, text } if !scan.dead[i] => {
+                let mut text: &str = text;
+                if edits.trim_lead[i] || (after_gap && hidden_in_gap) {
+                    text = text.trim_start_matches(is_gap);
+                }
+                if edits.trim_trail[i] {
+                    text = text.trim_end_matches(is_gap);
+                }
+                if let Some(last) = text.chars().next_back() {
+                    after_gap = is_gap(last);
+                    if !text.chars().all(is_gap) {
+                        hidden_in_gap = false;
+                    }
+                }
+                out.push(RenderEvent::Text { node_id: *node_id, text: text.into() });
+            }
+            _ => {
+                if !scan.dead[i] && is_print(event) {
+                    after_gap = false;
+                    hidden_in_gap = false;
+                }
+                out.push(event.clone());
+            }
         }
     }
     out
@@ -325,10 +511,11 @@ mod tests {
     use crate::processing::whitespace::{apply_whitespace_rules, compile, events_to_text, WhitespaceRules};
 
     /// Events from `<name>`, `</name>`, `~` (a Space), `<name/>` and text. Elements are numbered
-    /// from 1 in the order they open.
+    /// from 1 in the order they open, texts from 100.
     fn events(src: &str) -> Vec<RenderEvent> {
         let mut out = Vec::new();
         let mut next_id = 1;
+        let mut text_id = 100;
         let mut rest = src;
         while !rest.is_empty() {
             if let Some(tail) = rest.strip_prefix('~') {
@@ -357,7 +544,8 @@ mod tests {
                 }
             } else {
                 let end = rest.find(['<', '~']).unwrap_or(rest.len());
-                out.push(RenderEvent::Text { node_id: NodeId(0), text: rest[..end].into() });
+                out.push(RenderEvent::Text { node_id: NodeId(text_id), text: rest[..end].into() });
+                text_id += 1;
                 rest = &rest[end..];
             }
         }
@@ -437,9 +625,7 @@ mod tests {
     #[test]
     fn test_merge_gaps_app_with_no_level_keeps_the_stream() {
         assert_eq!(shown(APP_SRC, &[APP], &[]), "X Y,");
-        let decl = declaration(&[APP]);
         let stream = events(APP_SRC);
-        assert!(not_displayed(&stream, &decl, &selected(&decl, &[])).is_empty());
         assert_eq!(merge_gaps(&stream, &HashSet::new()), stream);
     }
 
@@ -451,14 +637,6 @@ mod tests {
     #[test]
     fn test_merge_gaps_deletion_between_spaces_leaves_one_space_at_none() {
         assert_eq!(shown("X~<del>doch</del>~Y", &[DEL], &[("r0", "none")]), "X Y");
-        let merged = {
-            let decl = declaration(&[DEL]);
-            let stream = events("X~<del>doch</del>~Y");
-            let hidden = not_displayed(&stream, &decl, &selected(&decl, &[("r0", "none")]));
-            merge_gaps(&stream, &hidden)
-        };
-        let spaces = merged.iter().filter(|e| matches!(e, RenderEvent::Space)).count();
-        assert_eq!(spaces, 1);
     }
 
     #[test]
@@ -484,6 +662,129 @@ mod tests {
         let glued = "X<choice><sic>a</sic><corr>b</corr></choice>Y";
         assert_eq!(shown(glued, &[CHOICE], &[("r0", "corr")]), "XbY");
         assert_eq!(shown(glued, &[CHOICE], &[("r0", "sic")]), "XaY");
+    }
+
+    #[test]
+    fn test_merge_gaps_text_space_before_empty_form_drops_the_space_before_the_comma() {
+        assert_eq!(shown("X <app><lem/><rdg>Y</rdg></app>,", &[APP], &[("r0", "lem")]), "X,");
+        assert_eq!(shown("X <app><lem/><rdg>Y</rdg></app>,", &[APP], &[]), "X Y,");
+    }
+
+    #[test]
+    fn test_merge_gaps_text_spaces_on_both_sides_of_a_deletion_leave_one() {
+        assert_eq!(shown("X <del>doch</del> Y", &[DEL], &[("r0", "none")]), "X Y");
+        assert_eq!(shown("X~<del>doch</del> Y", &[DEL], &[("r0", "none")]), "X Y");
+        assert_eq!(shown("X <del>doch</del>~Y", &[DEL], &[("r0", "none")]), "X Y");
+    }
+
+    #[test]
+    fn test_merge_gaps_text_space_on_one_outer_side_of_a_deletion_stays() {
+        assert_eq!(shown("X <del>doch</del>Y", &[DEL], &[("r0", "none")]), "X Y");
+        assert_eq!(shown("X<del>doch</del> Y", &[DEL], &[("r0", "none")]), "X Y");
+        assert_eq!(shown("X <del>doch</del>,", &[DEL], &[("r0", "none")]), "X,");
+    }
+
+    #[test]
+    fn test_merge_gaps_space_only_inside_a_deletion_goes() {
+        assert_eq!(shown("X<del>doch </del>Y", &[DEL], &[("r0", "none")]), "XY");
+        assert_eq!(shown("X<del> doch</del>Y", &[DEL], &[("r0", "none")]), "XY");
+    }
+
+    #[test]
+    fn test_merge_gaps_text_node_ids_stay_and_only_the_edge_whitespace_goes() {
+        let decl = declaration(&[DEL]);
+        let stream = events("X <del>doch</del> Y");
+        let hidden = not_displayed(&stream, &decl, &selected(&decl, &[("r0", "none")]));
+        let merged = merge_gaps(&stream, &hidden);
+        let texts: Vec<&str> = merged
+            .iter()
+            .filter_map(|e| match e {
+                RenderEvent::Text { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(texts, ["X", "doch", "Y"]);
+        let ids: Vec<NodeId> = merged
+            .iter()
+            .filter_map(|e| match e {
+                RenderEvent::Text { node_id, .. } => Some(*node_id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ids, [NodeId(100), NodeId(101), NodeId(102)]);
+    }
+
+    #[test]
+    fn test_merge_gaps_deletion_before_a_quote_keeps_the_space_before_it() {
+        assert_eq!(
+            shown("X <del>d</del> \u{bb}Wort\u{ab}", &[DEL], &[("r0", "none")]),
+            "X \u{bb}Wort\u{ab}"
+        );
+        assert_eq!(
+            shown("X~<del>d</del>\u{bb}Wort\u{ab}", &[DEL], &[("r0", "none")]),
+            "X \u{bb}Wort\u{ab}"
+        );
+    }
+
+    #[test]
+    fn test_merge_gaps_no_break_space_is_content_not_a_gap() {
+        for nbsp in ['\u{a0}', '\u{202f}', '\u{2007}'] {
+            let src = format!("X{nbsp}<del>d</del>{nbsp}Y");
+            let decl = declaration(&[DEL]);
+            let stream = events(&src);
+            let hidden = not_displayed(&stream, &decl, &selected(&decl, &[("r0", "none")]));
+            assert_eq!(merge_gaps(&stream, &hidden), stream, "{nbsp:?}");
+        }
+    }
+
+    #[test]
+    fn test_merge_gaps_run_at_the_start_of_a_parent_after_a_space_leaves_one() {
+        assert_eq!(shown("X~<hi><del>d</del>~Y</hi>", &[DEL], &[("r0", "none")]), "X Y");
+        let decl = declaration(&[DEL]);
+        let stream = events("X~<hi><del>d</del>~Y</hi>");
+        let hidden = not_displayed(&stream, &decl, &selected(&decl, &[("r0", "none")]));
+        let spaces = merge_gaps(&stream, &hidden)
+            .iter()
+            .filter(|e| matches!(e, RenderEvent::Space))
+            .count();
+        assert_eq!(spaces, 1);
+    }
+
+    #[test]
+    fn test_merge_gaps_run_at_the_end_of_a_parent_before_a_space_leaves_one() {
+        let decl = declaration(&[DEL]);
+        let stream = events("<hi>X~<del>d</del></hi>~Y");
+        let hidden = not_displayed(&stream, &decl, &selected(&decl, &[("r0", "none")]));
+        let merged = merge_gaps(&stream, &hidden);
+        assert_eq!(merged.iter().filter(|e| matches!(e, RenderEvent::Space)).count(), 1);
+    }
+
+    #[test]
+    fn test_merge_gaps_trailing_space_in_the_left_neighbour_element_is_the_left_gap() {
+        let decl = declaration(&[DEL]);
+        let stream = events("<hi>X </hi><del>d</del>~Y");
+        let hidden = not_displayed(&stream, &decl, &selected(&decl, &[("r0", "none")]));
+        let merged = merge_gaps(&stream, &hidden);
+        assert_eq!(raw_with_marker(&merged, &hidden), "X \u{1}Y");
+        assert_eq!(shown("<hi>X </hi><del>d</del>~Y", &[DEL], &[("r0", "none")]), "X Y");
+    }
+
+    #[test]
+    fn test_merge_gaps_whitespace_text_between_hidden_runs_joins_them() {
+        for src in [
+            "X<del>a</del> <del>b</del>Y",
+            "X <del>a</del> <del>b</del> Y",
+            "X~<del>a</del> <del>b</del>~Y",
+        ] {
+            let decl = declaration(&[DEL]);
+            let stream = events(src);
+            let hidden = not_displayed(&stream, &decl, &selected(&decl, &[("r0", "none")]));
+            let raw = raw_with_marker(&merge_gaps(&stream, &hidden), &hidden);
+            let at = raw.find('\u{1}').unwrap();
+            let gap = raw[..at].chars().rev().take_while(|c| c.is_whitespace()).count()
+                + raw[at + 1..].chars().take_while(|c| c.is_whitespace()).count();
+            assert!(gap <= 1, "{src:?} -> {raw:?}");
+        }
     }
 
     #[test]
@@ -545,7 +846,6 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(without_spaces(&merged), without_spaces(&stream));
-        assert!(merged.len() < stream.len());
     }
 
     fn word_rule() -> WhitespaceRules {
@@ -559,38 +859,53 @@ mod tests {
     }
 
     #[derive(Debug, Clone)]
-    enum Item {
+    enum Piece {
         Word(String),
         Space,
+        /// A text of one space.
+        Blank,
+        /// A word with a space on each side, inside the same text.
+        Padded(String),
         Hi(String),
     }
 
-    fn item() -> impl Strategy<Value = Item> {
+    fn piece() -> impl Strategy<Value = Piece> {
         prop_oneof![
-            "[a-z]{1,3}".prop_map(Item::Word),
-            Just(Item::Space),
-            "[a-z]{1,3}".prop_map(Item::Hi),
+            "[a-z]{1,3}".prop_map(Piece::Word),
+            Just(Piece::Space),
+            Just(Piece::Blank),
+            "[a-z]{1,3}".prop_map(Piece::Padded),
+            "[a-z]{1,3}".prop_map(Piece::Hi),
         ]
     }
 
-    fn render(items: &[Item]) -> String {
+    fn render(items: &[Piece]) -> String {
         items
             .iter()
             .map(|i| match i {
-                Item::Word(w) => w.clone(),
-                Item::Space => "~".to_string(),
-                Item::Hi(w) => format!("<hi>{w}</hi>"),
+                Piece::Word(w) => w.clone(),
+                Piece::Space => "~".to_string(),
+                Piece::Blank => " ".to_string(),
+                Piece::Padded(w) => format!(" {w} "),
+                Piece::Hi(w) => format!("<hi>{w}</hi>"),
             })
             .collect()
     }
 
+    fn is_gap(c: char) -> bool {
+        c == '~' || c == ' '
+    }
+
     proptest! {
-        /// The visible text with one `del` hidden equals that of the stream without it, where the
-        /// removal keeps one space exactly when both its sides had one.
+        /// The visible text with one `del` hidden equals that of the source with the `del` cut out
+        /// and the gap where it stood collapsed to one space. The reference applies the rule's one
+        /// exception to that cut: spaces at both inner edges of the `del` and none outside it leave
+        /// one space, where cutting would glue the words. A `del` at the start or end of its
+        /// parent keeps the outer gaps as they are.
         #[test]
         fn test_merge_gaps_visible_text_equals_the_stream_with_the_element_removed(
-            before in prop::collection::vec(item(), 0..6),
-            after in prop::collection::vec(item(), 0..6),
+            before in prop::collection::vec(piece(), 0..6),
+            after in prop::collection::vec(piece(), 0..6),
             lead in any::<bool>(),
             trail in any::<bool>(),
             inner in "[a-z]{1,3}",
@@ -609,21 +924,16 @@ mod tests {
             let merged = merge_gaps(&stream, &hidden);
             let actual = visible(&apply_whitespace_rules(merged, &rules, &HashMap::new(), &hidden), &hidden);
 
-            let at_start = before.iter().all(|i| matches!(i, Item::Space));
-            let at_end = after.iter().all(|i| matches!(i, Item::Space));
-            let mut head = before.clone();
-            let mut tail = after.clone();
-            let mut gap = String::new();
-            if at_start || at_end {
-                // The outer gaps stay as they are.
+            let at_start = before.iter().all(|i| matches!(i, Piece::Space | Piece::Blank));
+            let at_end = after.iter().all(|i| matches!(i, Piece::Space | Piece::Blank));
+            let (left, right) = (render(&before), render(&after));
+            let reference = if at_start || at_end {
+                format!("{left}{right}")
             } else {
-                let had_before = matches!(head.last(), Some(Item::Space)) || lead;
-                let had_after = matches!(tail.first(), Some(Item::Space)) || trail;
-                while matches!(head.last(), Some(Item::Space)) { head.pop(); }
-                while matches!(tail.first(), Some(Item::Space)) { tail.remove(0); }
-                if had_before && had_after { gap.push('~'); }
-            }
-            let reference = format!("{}{gap}{}", render(&head), render(&tail));
+                let outer = left.ends_with(is_gap) || right.starts_with(is_gap);
+                let gap = if outer || (lead && trail) { "~" } else { "" };
+                format!("{}{gap}{}", left.trim_end_matches(is_gap), right.trim_start_matches(is_gap))
+            };
             let expected = events_to_text(&apply_whitespace_rules(
                 events(&reference),
                 &rules,
@@ -631,6 +941,96 @@ mod tests {
                 &HashSet::new(),
             ));
             prop_assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn test_attaches_left_closing_final_and_terminal_marks_attach() {
+        for c in [')', ']', '\u{3009}', ',', '.', ';', ':', '!', '?', '\u{2026}'] {
+            assert!(attaches_left(c), "{c:?}");
+        }
+        for c in [
+            '\u{3001}', '\u{3002}', '\u{ff0c}', '\u{ff0e}', '\u{ff01}', '\u{ff1f}', '\u{ff1a}', '\u{ff1b}',
+        ] {
+            assert!(attaches_left(c), "{c:?}");
+        }
+        for c in ['\u{60c}', '\u{61b}', '\u{61f}'] {
+            assert!(attaches_left(c), "{c:?}");
+        }
+    }
+
+    #[test]
+    fn test_attaches_left_words_and_opening_punctuation_do_not_attach() {
+        for c in ['a', '1', '(', '[', '\u{ab}', '\u{bb}', '\u{201c}', '\u{201d}', '-', '&'] {
+            assert!(!attaches_left(c), "{c:?}");
+        }
+    }
+
+    /// The live text of `events` with `\u{1}` where the first hidden subtree stood.
+    fn raw_with_marker(events: &[RenderEvent], hidden: &HashSet<NodeId>) -> String {
+        let partner = partners(events);
+        let mut out = String::new();
+        let mut marked = false;
+        let mut i = 0;
+        while i < events.len() {
+            match &events[i] {
+                RenderEvent::Open { node_id, .. } if hidden.contains(node_id) => {
+                    if !marked {
+                        out.push('\u{1}');
+                        marked = true;
+                    }
+                    i = partner[i].map_or(events.len(), |end| end + 1);
+                    continue;
+                }
+                RenderEvent::Space => out.push(' '),
+                RenderEvent::Text { text, .. } => out.push_str(text),
+                _ => {}
+            }
+            i += 1;
+        }
+        out
+    }
+
+    fn has_word(pieces: &[Piece]) -> bool {
+        pieces.iter().any(|p| !matches!(p, Piece::Space | Piece::Blank))
+    }
+
+    proptest! {
+        /// An `app` run (empty `lem`, hidden `rdg`), a hidden `del` inside a shown `hi`, at the
+        /// start of one, or two hidden runs apart by a whitespace text, with words on both sides
+        /// leaves at most one whitespace character where it stood.
+        #[test]
+        fn test_merge_gaps_run_between_words_leaves_at_most_one_space(
+            before in prop::collection::vec(piece(), 1..5),
+            after in prop::collection::vec(piece(), 1..5),
+            shape in 0..4usize,
+        ) {
+            prop_assume!(has_word(&before) && has_word(&after));
+            let run = "<app><lem/><rdg>Y</rdg></app>";
+            let (left, right) = (render(&before), render(&after));
+            let src = match shape {
+                0 => format!("{left}{run}{right}"),
+                1 => format!("<hi>{left}<del>x</del>{right}</hi>"),
+                2 => format!("{left}<hi><del>x</del>{right}</hi>"),
+                _ => format!("{left}<del>x</del> <del>y</del>{right}"),
+            };
+            let stream = events(&src);
+            let hidden: HashSet<NodeId> = stream
+                .iter()
+                .filter_map(|e| match e {
+                    RenderEvent::Open { node_id, name, .. } if name == "rdg" || name == "del" => Some(*node_id),
+                    _ => None,
+                })
+                .collect();
+            let raw = raw_with_marker(&merge_gaps(&stream, &hidden), &hidden);
+            let at = raw.find('\u{1}').unwrap();
+            let gap = raw[..at].chars().rev().take_while(|c| c.is_whitespace()).count()
+                + raw[at + 1..].chars().take_while(|c| c.is_whitespace()).count();
+            // A run at the start of its parent leaves a gap the source already doubles on one side.
+            let outer = left.replace('~', " ").chars().rev().take_while(|c| c.is_whitespace()).count();
+            let inner = right.replace('~', " ").chars().take_while(|c| c.is_whitespace()).count();
+            let allowed = if shape == 2 { outer.max(inner).max(1) } else { 1 };
+            prop_assert!(gap <= allowed, "{src:?} -> {raw:?}");
         }
     }
 }

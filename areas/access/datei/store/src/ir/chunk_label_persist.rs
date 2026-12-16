@@ -605,6 +605,7 @@ pub(crate) fn element_label_text(
         return Ok(text.into_text());
     }
     let (events, markers) = query::subtree_events(conn, node_id)?;
+    // Labels and sort keys read the stored text without realisations on purpose.
     Ok(events_to_text(&apply_whitespace_rules(
         events,
         rules,

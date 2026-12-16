@@ -155,13 +155,15 @@ jobs:
           issue-number: ${{ env.PR_NUMBER }}
           comment-id: ${{ steps.find-comment.outputs.comment-id }}
           edit-mode: replace
+          # One row per app the deposit host serves.
           body: |
             <!-- editor-preview -->
             ### Editor Preview
 
             | | |
             |---|---|
-            | **Preview URL** | ${{ steps.deploy.outputs.url }} |
+            | **Editor** | ${{ steps.deploy.outputs.url }}/editor/projects |
+            | **VRE Bridge** | ${{ steps.deploy.outputs.url }}/vre-bridge |
             | **Cloud Run Service** | `${{ env.SERVICE_NAME }}` |
             | **Commit** | ${{ github.event.pull_request.head.sha || github.sha }} |
 

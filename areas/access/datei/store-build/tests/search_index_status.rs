@@ -114,7 +114,13 @@ fn the_build_stores_the_fingerprint_parts() {
         })
         .expect("read");
     let names: Vec<Part> = fingerprint.parts.keys().copied().collect();
-    let mut expected = vec![Part::Engine, Part::Profile, Part::Views, Part::View(p.view.0)];
+    let mut expected = vec![
+        Part::Engine,
+        Part::Profile,
+        Part::Realisations,
+        Part::Views,
+        Part::View(p.view.0),
+    ];
     expected.extend(p.files.iter().map(|f| Part::File(f.0)));
     assert_eq!(names, expected);
     let mut parts: Vec<(String, String)> = fingerprint
@@ -225,6 +231,7 @@ fn cause_messages() {
     for (cause, message) in [
         (Cause::Engine, "search engine changed"),
         (Cause::Profile, "search profile changed"),
+        (Cause::Realisations, "realisations changed"),
         (Cause::Views, "views added or removed, or their search inclusion changed"),
         (view_cause(), "view 'view-1' changed"),
         (Cause::View { id: 7, name: None }, "view #7 (removed)"),

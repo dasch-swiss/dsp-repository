@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use datei_core::config::realisation::PlaceKind;
 use rusqlite::{params, Connection};
 
 use super::{tei_files, views, ENGINE_VERSION};
@@ -21,12 +22,13 @@ use crate::ir::search_strings::READINGS_CAP;
 use crate::ir::view_config::{self, UnitModel};
 
 /// One named part of the fingerprint. The derived order is the parts'
-/// order: `engine`, `profile`, `views`, then `view:<id>`
+/// order: `engine`, `profile`, `realisations`, `views`, then `view:<id>`
 /// and `file:<id>` by id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Part {
     Engine,
     Profile,
+    Realisations,
     Views,
     View(i64),
     File(i64),
@@ -38,6 +40,7 @@ impl Part {
         match self {
             Part::Engine => "engine".into(),
             Part::Profile => "profile".into(),
+            Part::Realisations => "realisations".into(),
             Part::Views => "views".into(),
             Part::View(id) => format!("view:{id}"),
             Part::File(id) => format!("file:{id}"),
@@ -49,6 +52,7 @@ impl Part {
         match name {
             "engine" => Some(Part::Engine),
             "profile" => Some(Part::Profile),
+            "realisations" => Some(Part::Realisations),
             "views" => Some(Part::Views),
             _ => {
                 let (kind, id) = name.split_once(':')?;
@@ -185,6 +189,44 @@ pub fn inputs(conn: &Connection) -> Result<Inputs, IrError> {
         e.str(to);
     }
     parts.insert(Part::Profile, e.finish());
+
+    // The declaration the index is built from, stored or default. Names and
+    // levels the search does not read (`level`) are left out.
+    let declared = IrDb::get_search_realisations_in_conn(conn)?;
+    let mut e = Encoder::new();
+    e.list(declared.len());
+    for r in &declared {
+        e.str(r.name().as_str());
+        e.list(r.places().len());
+        for place in r.places() {
+            e.str(place.element().as_str());
+            match place.kind() {
+                PlaceKind::Value { attribute } => {
+                    e.str("value");
+                    e.str(attribute.as_str());
+                }
+                PlaceKind::Pair { forms } => {
+                    e.str("pair");
+                    e.list(forms.len());
+                    for form in forms {
+                        e.str(form.as_str());
+                    }
+                }
+                PlaceKind::Optional => e.str("optional"),
+            }
+        }
+        match r.search() {
+            None => e.opt_str(None),
+            Some(search) => {
+                e.opt_str(Some("diplomatic"));
+                e.list(search.diplomatic().len());
+                for level in search.diplomatic() {
+                    e.str(level.as_str());
+                }
+            }
+        }
+    }
+    parts.insert(Part::Realisations, e.finish());
 
     let views = views(conn)?;
     let mut e = Encoder::new();

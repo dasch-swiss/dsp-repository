@@ -11,6 +11,7 @@ use datei_store_build::ir::view_files::ViewFileKind;
 use datei_store_build::ir::writes::*;
 use datei_store_build::ir::{IrDb, IrError, SourceFileId, ViewId};
 use datei_store_build::odd::conflict::ConflictMap;
+use datei_store_build_testing::support;
 use rusqlite::Connection;
 use tempfile::TempDir;
 
@@ -25,6 +26,8 @@ type Configure = fn(&Connection, ViewId, i64);
 fn project(files: &[(&str, &str)], configure: Configure) -> (TempDir, IrDb, ViewId) {
     let dir = TempDir::new().expect("tempdir");
     let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
+    db.with_lifecycle_tx(|tx| support::choices_as_readings(tx.conn()))
+        .expect("choice readings");
     let view = db.ensure_view("view-1").expect("view");
     for (i, (path, body)) in files.iter().enumerate() {
         let sf = db

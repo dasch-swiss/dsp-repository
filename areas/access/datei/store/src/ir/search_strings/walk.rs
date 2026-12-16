@@ -26,6 +26,8 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use datei_core::config::realisation::PlaceKind;
+use datei_core::processing::realisation::{self, Declaration, Parent};
 use rusqlite::{Connection, ToSql};
 
 use super::ancestors::AncestorSets;
@@ -34,6 +36,7 @@ use super::forms::Substitutions;
 use super::readings::{self, Item, Piece, Point};
 use super::windows::{self, WindowSets};
 use super::{ReadingLabel, ReadingRole, SearchString, Span, Token, READINGS_CAP};
+use crate::ir::db::IrDb;
 use crate::ir::error::IrError;
 use crate::ir::search_profile::{select_rule, ChildRole, InnerWhitespace, Role, Rule, RuleKind, SearchProfile, Trim};
 use crate::ir::types::{NodeId, SourceFileId, ViewId};
@@ -78,8 +81,16 @@ pub(super) fn run(
         .map(|b| b.source_file_id)
         .collect();
 
+    let declaration = realisation::analyse(&IrDb::get_search_realisations_in_conn(conn)?);
+    let mut decl_elements: HashSet<&str> = HashSet::new();
     let mut rules: HashMap<&str, Vec<&Rule>> = HashMap::new();
     let mut attr_names: BTreeSet<&str> = BTreeSet::from([WIT]);
+    for place in declaration.realisations.iter().flat_map(|r| r.places()) {
+        decl_elements.insert(place.element().as_str());
+        if let PlaceKind::Value { attribute } = place.kind() {
+            attr_names.insert(attribute.as_str());
+        }
+    }
     for r in &profile.rule {
         rules.entry(r.element.as_str()).or_default().push(r);
         attr_names.extend(r.attr.as_ref().map(|a| a.name.as_str()));
@@ -98,6 +109,8 @@ pub(super) fn run(
         classes: CharClasses::new(&profile.chars),
         substitutions: Substitutions::new(&profile.substitution),
         rules,
+        decl: &declaration,
+        decl_elements,
         segment_names: view_config::resolve_search_segment_elements(conn, view)?.into_iter().collect(),
         sets,
         window_sets,
@@ -281,9 +294,81 @@ fn shrink_last_text(seq: &mut Vec<Item>, t: &FileTree, keep: impl FnOnce(&str) -
     }
 }
 
-/// The attribute value an element with `rule` gives its normalized form.
-fn normalized_value<'a>(rule: Option<&Rule>, node: &'a Node) -> Option<&'a str> {
-    node.attr(rule?.normalized_from.as_deref()?)
+/// How an element carries its forms in the declaration.
+#[derive(Default)]
+struct Declared {
+    route: Option<Route>,
+    /// The first value place whose attribute the element carries.
+    value: Option<DeclaredValue>,
+    /// The element hosts a value place; the profile's `normalized_from`
+    /// does not apply.
+    has_value_place: bool,
+}
+
+enum Route {
+    /// The form children of a pair place, each with whether diplomatic
+    /// search finds it.
+    Pair(Vec<(String, bool)>),
+    /// An optional place; `found` is whether diplomatic search finds the
+    /// element's own level.
+    Optional { found: bool },
+}
+
+struct DeclaredValue {
+    attribute: String,
+    /// Diplomatic search finds the content (`text` level).
+    content: bool,
+    /// Diplomatic search finds the attribute's value.
+    value: bool,
+}
+
+/// An element's attribute value that stands for its content in one
+/// sequence, and where the content and the value go.
+#[derive(Clone, Copy)]
+struct ValuePlace<'a> {
+    text: &'a str,
+    content: Target,
+    /// `None`: the value enters no sequence.
+    value: Option<Target>,
+}
+
+/// The target of text inside a region read as `inner` within one read as
+/// `outer`; `None` when no sequence reads it.
+fn meet(outer: Target, inner: Target) -> Option<Target> {
+    match (outer, inner) {
+        (Target::Both, t) | (t, Target::Both) => Some(t),
+        (a, b) if a == b => Some(a),
+        _ => None,
+    }
+}
+
+/// The attribute value an element gives in place of its content: from its
+/// declared value place, else from its profile rule's `normalized_from`.
+fn value_place<'a>(declared: &Declared, rule: Option<&Rule>, node: &'a Node) -> Option<ValuePlace<'a>> {
+    if let Some(d) = &declared.value {
+        return Some(ValuePlace {
+            text: node.attr(&d.attribute)?,
+            content: if d.content {
+                Target::SourceOnly
+            } else {
+                Target::NormalizedOnly
+            },
+            value: match (d.content, d.value) {
+                (true, true) => Some(Target::Both),
+                (true, false) => Some(Target::NormalizedOnly),
+                (false, true) => Some(Target::SourceOnly),
+                (false, false) => None,
+            },
+        });
+    }
+    if declared.has_value_place {
+        return None;
+    }
+    Some(ValuePlace {
+        text: node.attr(rule?.normalized_from.as_deref()?)?,
+        content: Target::SourceOnly,
+        value: Some(Target::NormalizedOnly),
+    })
 }
 
 struct Frame {
@@ -308,6 +393,9 @@ struct Walker<'p, 's> {
     classes: CharClasses,
     substitutions: Substitutions,
     rules: HashMap<&'p str, Vec<&'p Rule>>,
+    decl: &'p Declaration,
+    /// The elements that host a place of `decl`.
+    decl_elements: HashSet<&'p str>,
     segment_names: HashSet<String>,
     sets: &'s mut AncestorSets,
     window_sets: &'s mut WindowSets,
@@ -330,8 +418,8 @@ struct Walker<'p, 's> {
     anchors: Vec<NodeId>,
     /// The segment's items, then one entry per reading under construction.
     seqs: Vec<Vec<Item>>,
-    /// The target of the text pieces pushed now: `SourceOnly` inside the
-    /// content of an element that gives its normalized form by attribute.
+    /// The target of the text pieces pushed now: the sequences the form
+    /// being walked enters.
     mode: Target,
     /// While such an element's content is walked inside the open segment,
     /// the index in `values` of the element's value: the source text nodes
@@ -339,7 +427,7 @@ struct Walker<'p, 's> {
     open_value: Option<usize>,
     /// The values of the open segment's `Piece::Value` pieces, with the
     /// source text each stands for.
-    values: Vec<(String, Vec<Span>)>,
+    values: Vec<(String, Vec<Span>, Target)>,
     /// Reading labels per point id of the open segment.
     labels: Vec<Vec<ReadingLabel>>,
     seg_unit: i64,
@@ -522,7 +610,8 @@ impl<'p> Walker<'p, '_> {
         let qualifier = rule
             .and_then(|r| r.qualifier.as_deref())
             .and_then(|q| node.attr(q).map(|v| format!("{name}@{q}={v}")));
-        let value = normalized_value(rule, node);
+        let declared = self.declared(t, idx);
+        let value = value_place(&declared, rule, node);
         let is_segment = !self.in_point() && self.segment_names.contains(name);
 
         if trim_before {
@@ -549,25 +638,31 @@ impl<'p> Walker<'p, '_> {
         self.settle_pending(t)?;
 
         let inner = Ctx { scope, formatting };
-        match kind {
-            RuleKind::Omit => {}
-            RuleKind::Join => self.children(t, idx, qualifier, inner, !formatting, value)?,
-            RuleKind::Split => {
+        match (kind, declared.route.as_ref()) {
+            (RuleKind::Omit, _) => {}
+            (_, Some(Route::Pair(forms))) => self.visit_pair(t, idx, forms, qualifier, formatting, scope)?,
+            (_, Some(&Route::Optional { found })) => {
+                let split = kind == RuleKind::Split;
+                if split {
+                    self.push_break(t)?;
+                }
+                self.visit_optional(t, idx, qualifier, inner, !formatting, value, found)?;
+                if split {
+                    self.push_break(t)?;
+                }
+            }
+            (RuleKind::Join, None) => self.children(t, idx, qualifier, inner, !formatting, value)?,
+            (RuleKind::Split, None) => {
                 self.push_break(t)?;
                 self.children(t, idx, qualifier, inner, !formatting, value)?;
                 self.push_break(t)?;
             }
-            RuleKind::Variants => {
+            (RuleKind::Variants, None) => {
                 let roles = rule.map_or(&[][..], |r| &r.children);
                 self.visit_variants(t, idx, roles, qualifier, formatting, scope)?;
             }
-            RuleKind::Optional => {
-                let label = |role| ReadingLabel { element: name.to_string(), role, wit: None };
-                self.open_point(t, vec![label(ReadingRole::Present), label(ReadingRole::Absent)])?;
-                self.seqs.push(Vec::new());
-                self.children(t, idx, qualifier, inner, !formatting, value)?;
-                let present = self.seqs.pop().unwrap_or_default();
-                self.push_item(Item::Point(Point { readings: vec![present, Vec::new()] }));
+            (RuleKind::Optional, None) => {
+                self.visit_optional(t, idx, qualifier, inner, !formatting, value, true)?;
             }
         }
         if is_segment {
@@ -588,8 +683,13 @@ impl<'p> Walker<'p, '_> {
         let node = &t.nodes[idx];
         let name = node.name.as_deref().unwrap_or_default();
         let rule = self.rule_for(t, idx);
+        let declared = self.declared(t, idx);
         match rule.map_or(RuleKind::Join, |r| r.kind) {
             RuleKind::Omit => return Ok(()),
+            _ if declared.route.is_some() => {
+                self.note_outside_subtree(t, idx);
+                return Ok(());
+            }
             RuleKind::Variants | RuleKind::Optional => {
                 self.note_outside_subtree(t, idx);
                 return Ok(());
@@ -606,7 +706,7 @@ impl<'p> Walker<'p, '_> {
         }
         self.reached(NodeId(node.id));
         let inner = Ctx { scope: Some(true), formatting };
-        self.children(t, idx, qualifier, inner, false, normalized_value(rule, node))?;
+        self.children(t, idx, qualifier, inner, false, value_place(&declared, rule, node))?;
         self.close_segment(t)?;
         if is_segment {
             self.anchors.pop();
@@ -640,15 +740,15 @@ impl<'p> Walker<'p, '_> {
     /// Walks the children of element `idx` inside its frame; with
     /// `trailing`, its `ws_trailing` is a break.
     ///
-    /// With `value` (the element's rule has `normalized_from` and the
-    /// element carries the attribute) the content goes to the source
-    /// sequence only, and the normalized sequence gets `value` at the
-    /// element's start, standing for the text nodes of the content that lie
-    /// in the same segment as the value. The value gives nothing when it is
-    /// empty or when no such text node exists: there is no source text for a
-    /// hit on the value to be placed or marked on. Inside such an element a
-    /// nested element's value is not used: the outer value stands for the
-    /// whole content.
+    /// With `value` (the element hosts a value place, or its rule has
+    /// `normalized_from`, and the element carries the attribute) the content
+    /// goes to the sequences `value.content` names, and the value enters
+    /// `value.value` at the element's start, standing for the text nodes of
+    /// the content that lie in the same segment as the value. The value
+    /// gives nothing when it is empty or when no such text node exists:
+    /// there is no source text for a hit on the value to be placed or
+    /// marked on. Inside a form read by one sequence only, or inside an
+    /// element with a value, a nested element's value is not used.
     fn children(
         &mut self,
         t: &FileTree,
@@ -656,13 +756,16 @@ impl<'p> Walker<'p, '_> {
         qualifier: Option<String>,
         inner: Ctx,
         trailing: bool,
-        value: Option<&str>,
+        value: Option<ValuePlace<'_>>,
     ) -> Result<(), IrError> {
         self.push_frame(t, idx, qualifier);
-        let value = value.filter(|_| self.mode != Target::SourceOnly);
-        let outer_mode = value.map(|_| std::mem::replace(&mut self.mode, Target::SourceOnly));
-        if let Some(value) = value.filter(|v| !v.is_empty()) {
-            self.values.push((value.to_string(), Vec::new()));
+        let value = value.filter(|_| self.mode == Target::Both);
+        let outer_mode = value.map(|v| std::mem::replace(&mut self.mode, v.content));
+        if let Some((text, target)) = value
+            .and_then(|v| v.value.map(|target| (v.text, target)))
+            .filter(|(v, _)| !v.is_empty())
+        {
+            self.values.push((text.to_string(), Vec::new(), target));
             let id = self.values.len() - 1;
             self.open_value = Some(id);
             self.push_item(Item::Leaf(Piece::Value { id }));
@@ -679,6 +782,171 @@ impl<'p> Walker<'p, '_> {
             self.push_break(t)?;
         }
         Ok(())
+    }
+
+    /// An element in `declared` position `optional`: its content is one
+    /// reading, absent the other. A form diplomatic search does not find
+    /// (`found` false) is read by the normalized sequence only.
+    #[allow(clippy::too_many_arguments)]
+    fn visit_optional(
+        &mut self,
+        t: &FileTree,
+        idx: usize,
+        qualifier: Option<String>,
+        inner: Ctx,
+        trailing: bool,
+        value: Option<ValuePlace<'_>>,
+        found: bool,
+    ) -> Result<(), IrError> {
+        let Some(mode) = meet(self.mode, if found { Target::Both } else { Target::NormalizedOnly }) else {
+            return Ok(());
+        };
+        let name = t.nodes[idx].name.clone().unwrap_or_default();
+        let label = |role| ReadingLabel { element: name.clone(), role, wit: None };
+        self.open_point(t, vec![label(ReadingRole::Present), label(ReadingRole::Absent)])?;
+        self.seqs.push(Vec::new());
+        let outer = std::mem::replace(&mut self.mode, mode);
+        self.children(t, idx, qualifier, inner, trailing, value)?;
+        self.mode = outer;
+        let present = self.seqs.pop().unwrap_or_default();
+        self.push_item(Item::Point(Point { readings: vec![present, Vec::new()] }));
+        Ok(())
+    }
+
+    /// An element hosting a pair place: its form children that diplomatic
+    /// search finds enter the source sequence, the others the normalized
+    /// sequence only. Forms entering one sequence are readings of one point;
+    /// forms entering different sequences are one search string.
+    fn visit_pair(
+        &mut self,
+        t: &FileTree,
+        idx: usize,
+        forms: &[(String, bool)],
+        qualifier: Option<String>,
+        formatting: bool,
+        scope: Option<bool>,
+    ) -> Result<(), IrError> {
+        let node = &t.nodes[idx];
+        let (mut found, mut other) = (Vec::new(), Vec::new());
+        for &c in &node.children {
+            let Some(name) = t.nodes[c].name.as_deref() else {
+                continue;
+            };
+            match forms.iter().find(|(form, _)| form == name) {
+                Some((_, true)) => found.push(c),
+                Some((_, false)) => other.push(c),
+                None => {}
+            }
+        }
+        let found_target = if other.is_empty() {
+            Target::Both
+        } else {
+            Target::SourceOnly
+        };
+        self.push_frame(t, idx, qualifier);
+        self.visit_forms(t, &found, found_target, formatting, scope)?;
+        self.visit_forms(t, &other, Target::NormalizedOnly, formatting, scope)?;
+        self.pop_frame();
+        if node.ws_trailing && !formatting {
+            self.push_break(t)?;
+        }
+        Ok(())
+    }
+
+    /// The form children `members`, read as `target`: several are the
+    /// readings of one point.
+    fn visit_forms(
+        &mut self,
+        t: &FileTree,
+        members: &[usize],
+        target: Target,
+        formatting: bool,
+        scope: Option<bool>,
+    ) -> Result<(), IrError> {
+        if members.is_empty() {
+            return Ok(());
+        }
+        let Some(mode) = meet(self.mode, target) else {
+            return Ok(());
+        };
+        let point = members.len() > 1;
+        if point {
+            let labels = members
+                .iter()
+                .map(|&c| ReadingLabel {
+                    element: t.nodes[c].name.clone().unwrap_or_default(),
+                    role: ReadingRole::Reading,
+                    wit: t.nodes[c].attr(WIT).map(str::to_string),
+                })
+                .collect();
+            self.open_point(t, labels)?;
+        }
+        let outer = std::mem::replace(&mut self.mode, mode);
+        let mut alternatives = Vec::with_capacity(members.len());
+        for &c in members {
+            let skip_ws = std::mem::take(&mut self.skip_ws_before);
+            self.strip_leading = false;
+            if point {
+                self.seqs.push(Vec::new());
+            }
+            self.reached(NodeId(t.nodes[c].id));
+            if t.nodes[c].ws_before && !formatting && !skip_ws {
+                self.push_break(t)?;
+            }
+            let inner = Ctx { scope, formatting: false };
+            self.children(t, c, None, inner, true, None)?;
+            if point {
+                alternatives.push(self.seqs.pop().unwrap_or_default());
+            }
+        }
+        self.mode = outer;
+        if point {
+            self.push_item(Item::Point(Point { readings: alternatives }));
+        }
+        Ok(())
+    }
+
+    /// How the declaration places element `idx`'s forms.
+    fn declared(&self, t: &FileTree, idx: usize) -> Declared {
+        let node = &t.nodes[idx];
+        let Some(name) = node.name.as_deref().filter(|n| self.decl_elements.contains(n)) else {
+            return Declared::default();
+        };
+        let element_names =
+            |n: &Node| -> Vec<&str> { n.children.iter().filter_map(|&c| t.nodes[c].name.as_deref()).collect() };
+        let children = element_names(node);
+        let parent_node = self.frames.last().map(|f| &t.nodes[f.node]);
+        let parent_children = parent_node.map(element_names).unwrap_or_default();
+        let parent = parent_node.and_then(|p| Some(Parent { element: p.name.as_deref()?, children: &parent_children }));
+        let mut out = Declared::default();
+        for m in realisation::places_of(self.decl, name, &children, parent) {
+            let Some(r) = self.decl.get(m.realisation) else {
+                continue;
+            };
+            match m.place.kind() {
+                PlaceKind::Pair { forms } if out.route.is_none() => {
+                    out.route = Some(Route::Pair(
+                        forms.iter().map(|f| (f.as_str().to_string(), r.finds(f.as_str()))).collect(),
+                    ));
+                }
+                PlaceKind::Pair { .. } => {}
+                PlaceKind::Value { attribute } => {
+                    out.has_value_place = true;
+                    if out.value.is_none() && node.attr(attribute.as_str()).is_some() {
+                        out.value = Some(DeclaredValue {
+                            attribute: attribute.as_str().to_string(),
+                            content: r.finds(datei_core::config::realisation::TEXT_LEVEL),
+                            value: r.finds(attribute.as_str()),
+                        });
+                    }
+                }
+                PlaceKind::Optional if out.route.is_none() => {
+                    out.route = Some(Route::Optional { found: r.finds(name) });
+                }
+                PlaceKind::Optional => {}
+            }
+        }
+        out
     }
 
     /// A `variants` element: each child element whose role is `reading` is
@@ -944,7 +1212,11 @@ impl<'p> Walker<'p, '_> {
                         ancestor_set_id: set,
                         target,
                     }),
-                    Piece::Value { id } => Some(Flat::Value { text: &values[id].0, spans: &values[id].1 }),
+                    Piece::Value { id } => Some(Flat::Value {
+                        text: &values[id].0,
+                        spans: &values[id].1,
+                        target: values[id].2,
+                    }),
                 })
                 .collect();
             let tokens = chars::tokenize(&self.classes, &flats, &self.substitutions);

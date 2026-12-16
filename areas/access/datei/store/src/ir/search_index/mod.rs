@@ -31,7 +31,7 @@ use super::view_files::{self, ViewFileKind};
 /// The version of the tokenization and the index layout; part of the
 /// fingerprint. Bump it when the tokenization, the placement of nodes into
 /// units, the index layout or a Unicode dependency changes.
-pub const ENGINE_VERSION: u32 = 8;
+pub const ENGINE_VERSION: u32 = 9;
 
 /// A case form as `search_case_fts` holds it: each ASCII capital `A`–`Z`
 /// as its tag character U+E0041–U+E005A, every other character as given.

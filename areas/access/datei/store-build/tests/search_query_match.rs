@@ -17,6 +17,7 @@ use datei_store_build::ir::view_files::ViewFileKind;
 use datei_store_build::ir::writes::*;
 use datei_store_build::ir::{search_index, IrDb, ViewId};
 use datei_store_build::odd::conflict::ConflictMap;
+use datei_store_build_testing::support;
 use rusqlite::Connection;
 use tempfile::TempDir;
 use MatchKind::{Approximate, Exact, Infix, Prefix, Suffix};
@@ -39,6 +40,8 @@ type ViewDef<'a> = (&'a str, bool, &'a [(&'a str, &'a str)]);
 fn indexed_with(defs: &[ViewDef], profile: Option<&SearchProfile>) -> (TempDir, IrDb, Vec<ViewId>) {
     let dir = TempDir::new().expect("tempdir");
     let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
+    db.with_lifecycle_tx(|tx| support::choices_as_readings(tx.conn()))
+        .expect("choice readings");
     if let Some(profile) = profile {
         db.with_lifecycle_tx(|tx| IrDb::set_search_profile_in_conn(tx.conn(), profile))
             .expect("profile");

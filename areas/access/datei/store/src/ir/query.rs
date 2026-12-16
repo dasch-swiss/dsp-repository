@@ -2701,6 +2701,7 @@ pub fn subtree_events(
                     namespace: n.namespace.clone(),
                     xml_id: n.xml_id,
                     durable_id: n.durable_id,
+                    datei_attrs: vec![],
                     attrs,
                 });
                 open.push((n.subtree_end, name, n.namespace, n.ws_trailing.is_boundary()));

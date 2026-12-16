@@ -134,7 +134,15 @@ pub fn render_events_to_html_dedup(
     let mut link_depth = 0_usize;
     for ev in events {
         match ev {
-            RenderEvent::Open { node_id, name, namespace, xml_id, durable_id, attrs } => {
+            RenderEvent::Open {
+                node_id,
+                name,
+                namespace,
+                xml_id,
+                durable_id,
+                attrs,
+                datei_attrs,
+            } => {
                 out.push('<');
                 push_tag_name(&mut out, namespace, name);
                 // First occurrence only — an HTML `id` is unique per page.
@@ -225,6 +233,13 @@ pub fn render_events_to_html_dedup(
                 for (k, v) in attrs {
                     out.push_str(" data-");
                     out.push_str(&attr_name_to_data(k));
+                    out.push_str("=\"");
+                    out.push_str(&attr_escape(v));
+                    out.push('"');
+                }
+                for (k, v) in datei_attrs {
+                    out.push(' ');
+                    out.push_str(k);
                     out.push_str("=\"");
                     out.push_str(&attr_escape(v));
                     out.push('"');
@@ -716,6 +731,7 @@ mod tests {
                 namespace: None,
                 xml_id: Some("p1".to_string()),
                 durable_id: None,
+                datei_attrs: vec![],
                 attrs: vec![
                     ("type".to_string(), "author".to_string()),
                     ("ref".to_string(), "#a & b".to_string()),
@@ -740,6 +756,7 @@ mod tests {
                 namespace: None,
                 xml_id: None,
                 durable_id: None,
+                datei_attrs: vec![],
                 attrs: vec![("xml:lang".to_string(), "de".to_string())],
             },
             RenderEvent::Close { name: "p".to_string(), namespace: None },
@@ -761,6 +778,7 @@ mod tests {
                 namespace: Some(svg_ns.to_string()),
                 xml_id: Some("fig1".to_string()),
                 durable_id: None,
+                datei_attrs: vec![],
                 attrs: vec![("width".to_string(), "100".to_string())],
             },
             RenderEvent::Close { name: "svg".to_string(), namespace: Some(svg_ns.to_string()) },
@@ -784,6 +802,7 @@ mod tests {
                 namespace: None,
                 xml_id: None,
                 durable_id: None,
+                datei_attrs: vec![],
                 attrs: vec![],
             },
             RenderEvent::Text { node_id: NodeId(0), text: "TEI title".to_string() },
@@ -794,6 +813,7 @@ mod tests {
                 namespace: Some(svg_ns.to_string()),
                 xml_id: None,
                 durable_id: None,
+                datei_attrs: vec![],
                 attrs: vec![],
             },
             RenderEvent::Text { node_id: NodeId(0), text: "SVG title".to_string() },
@@ -823,6 +843,7 @@ mod tests {
                 namespace: None,
                 xml_id: None,
                 durable_id: None,
+                datei_attrs: vec![],
                 attrs: vec![],
             },
             RenderEvent::Close { name: "hi".to_string(), namespace: None },
@@ -855,6 +876,7 @@ mod tests {
                 namespace: None,
                 xml_id: None,
                 durable_id: None,
+                datei_attrs: vec![],
                 attrs: vec![("rend".to_string(), "bold".to_string())],
             },
             RenderEvent::Close { name: "hi".to_string(), namespace: None },
@@ -880,6 +902,7 @@ mod tests {
                 namespace: None,
                 xml_id: None,
                 durable_id: None,
+                datei_attrs: vec![],
                 attrs: vec![("type".to_string(), "chapter".to_string())],
             },
             RenderEvent::Text { node_id: NodeId(0), text: "H".to_string() },
@@ -913,6 +936,7 @@ mod tests {
                 namespace: None,
                 xml_id: None,
                 durable_id: None,
+                datei_attrs: vec![],
                 attrs: vec![],
             },
             RenderEvent::Close { name: "head".to_string(), namespace: None },
@@ -938,6 +962,7 @@ mod tests {
                 namespace: None,
                 xml_id: None,
                 durable_id: None,
+                datei_attrs: vec![],
                 attrs: vec![],
             },
             RenderEvent::Close { name: "hi".to_string(), namespace: None },
@@ -960,6 +985,7 @@ mod tests {
                 namespace: None,
                 xml_id: Some("h1".to_string()),
                 durable_id: None,
+                datei_attrs: vec![],
                 attrs: vec![("type".to_string(), "x".to_string())],
             },
             RenderEvent::Close { name: "hi".to_string(), namespace: None },
@@ -979,8 +1005,33 @@ mod tests {
             namespace: None,
             xml_id: None,
             durable_id: durable.map(str::to_string),
+            datei_attrs: vec![],
             attrs: vec![],
         }
+    }
+
+    #[test]
+    fn datei_attrs_and_form_text_are_escaped() {
+        let hostile = "\"><script>";
+        let events = vec![
+            RenderEvent::Open {
+                node_id: NodeId(1),
+                name: "w".to_string(),
+                namespace: None,
+                xml_id: None,
+                durable_id: None,
+                datei_attrs: vec![("data-datei-form-text".to_string(), hostile.to_string())],
+                attrs: vec![("norm".to_string(), hostile.to_string())],
+            },
+            RenderEvent::Text { node_id: NodeId(2), text: hostile.to_string() },
+            RenderEvent::Close { name: "w".to_string(), namespace: None },
+        ];
+        let html = render_events_to_html(&events, &no_markers());
+        assert_eq!(
+            html,
+            r#"<tei-w data-norm="&quot;&gt;&lt;script&gt;" data-datei-form-text="&quot;&gt;&lt;script&gt;">"&gt;&lt;script&gt;</tei-w>"#
+        );
+        assert!(!html.contains("<script>"));
     }
 
     /// The durable id is the first attribute on the tag — before
@@ -1552,6 +1603,7 @@ mod tests {
             namespace: None,
             xml_id: xml_id.map(str::to_string),
             durable_id: None,
+            datei_attrs: vec![],
             attrs: attrs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
         }
     }

@@ -300,6 +300,7 @@ fn open_element(
         namespace: namespace.clone(),
         xml_id: n.xml_id.clone(),
         durable_id: n.durable_id.clone(),
+        datei_attrs: vec![],
         attrs,
     });
     if let Some(text) = start_label {

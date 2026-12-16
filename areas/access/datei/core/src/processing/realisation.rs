@@ -49,6 +49,12 @@ pub enum RealisationFinding {
         realisation: RealisationName,
         toggles: Vec<String>,
     },
+    /// A view opts in to substitution on a realisation with no value place;
+    /// the opt-in is ignored.
+    SubstituteOnElementForms { view: String, realisation: RealisationName },
+    /// A view opts in to substitution on a realisation for which it resolves
+    /// no level without toggles (none set, or `all`).
+    SubstituteWithoutLevel { view: String, realisation: RealisationName },
 }
 
 /// Refuse a list in which two realisations share a name; one problem per
@@ -184,7 +190,7 @@ pub fn view_report(
     view_realisations: &ViewRealisations,
     toggles: Option<&[Toggle]>,
 ) -> (Vec<RealisationFinding>, ViewLevels) {
-    let findings = toggles
+    let mut findings: Vec<RealisationFinding> = toggles
         .map(toggle_overlaps)
         .unwrap_or_default()
         .into_iter()
@@ -194,6 +200,23 @@ pub fn view_report(
             toggles,
         })
         .collect();
+    for realisation in &decl.realisations {
+        if !view_realisations.get(realisation.name()).is_some_and(|v| v.substitute) {
+            continue;
+        }
+        let has_value_place = realisation.places().iter().any(|p| matches!(p.kind(), PlaceKind::Value { .. }));
+        if !has_value_place {
+            findings.push(RealisationFinding::SubstituteOnElementForms {
+                view: view_name.to_string(),
+                realisation: realisation.name().clone(),
+            });
+        } else if level_without_toggles(realisation, view_realisations).is_none() {
+            findings.push(RealisationFinding::SubstituteWithoutLevel {
+                view: view_name.to_string(),
+                realisation: realisation.name().clone(),
+            });
+        }
+    }
     let levels = decl
         .realisations
         .iter()
@@ -732,6 +755,28 @@ places = [ { element = "w", attribute = "norm" } ]
 
         fn view(r: &str, level: &str) -> ViewRealisations {
             ViewRealisations::from([(rn(r), ViewRealisation { level: Some(sel(level)), substitute: false })])
+        }
+
+        #[test]
+        fn test_view_report_substitute_findings() {
+            let on = |level: Option<&str>| {
+                ViewRealisations::from([
+                    (rn("corrections"), ViewRealisation { level: level.map(sel), substitute: true }),
+                    (rn("spelling"), ViewRealisation { level: level.map(sel), substitute: true }),
+                ])
+            };
+            let (found, _) = view_report(&decl(), "v", &on(Some("norm")), None);
+            assert_eq!(
+                found,
+                vec![RealisationFinding::SubstituteOnElementForms { view: "v".into(), realisation: rn("corrections") }]
+            );
+            let (found, _) = view_report(&decl(), "v", &on(Some("all")), None);
+            assert!(found.contains(&RealisationFinding::SubstituteWithoutLevel {
+                view: "v".into(),
+                realisation: rn("spelling")
+            }));
+            let (found, _) = view_report(&decl(), "v", &ViewRealisations::new(), None);
+            assert!(found.is_empty());
         }
 
         fn active_options<'a>(held: &[(&'a Toggle, Option<&str>)]) -> Vec<&'a ToggleOption> {

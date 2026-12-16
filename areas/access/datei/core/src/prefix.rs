@@ -51,6 +51,16 @@ pub const TOGGLE_ATTR_PREFIX: &str = concat!("data-", datei_name!("toggle-"));
 /// edition: `data-datei-level-{realisation}`.
 pub const LEVEL_ATTR_PREFIX: &str = concat!("data-", datei_name!("level-"));
 
+/// The attribute that names the realisation a substituted element shows a
+/// form of.
+pub const SUBSTITUTED_REALISATION_ATTR: &str = concat!("data-", datei_name!("realisation"));
+
+/// The attribute that carries the level a substituted element shows.
+pub const SUBSTITUTED_LEVEL_ATTR: &str = concat!("data-", datei_name!("level"));
+
+/// The attribute that carries the text a substituted element replaced.
+pub const SUBSTITUTED_TEXT_ATTR: &str = concat!("data-", datei_name!("form-text"));
+
 /// The id of the control of the reader toggle `name`.
 pub fn toggle_control_id(name: &str) -> String {
     format!("{TOGGLE_CONTROL_ID_PREFIX}{name}")

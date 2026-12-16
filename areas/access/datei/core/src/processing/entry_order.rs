@@ -107,6 +107,7 @@ mod tests {
             namespace: None,
             xml_id: None,
             durable_id: None,
+            datei_attrs: vec![],
             attrs: Vec::new(),
         }
     }

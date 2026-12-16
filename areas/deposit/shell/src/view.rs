@@ -5,7 +5,7 @@ use std::borrow::Cow;
 
 use maud::{html, Markup, DOCTYPE};
 
-use crate::apps::VRE_BRIDGE;
+use crate::apps::{editor_path, VRE_BRIDGE};
 use crate::components;
 
 /// Who a page is rendered for, when anyone is signed in.
@@ -65,7 +65,10 @@ pub struct Home {
 }
 
 impl Home {
-    pub const PROJECTS: Home = Home { href: "/projects", label: "Go to your projects" };
+    pub const PROJECTS: Home = Home {
+        href: editor_path!("/projects"),
+        label: "Go to your projects",
+    };
     pub const START: Home = Home { href: "/", label: "Go to the start page" };
     pub const BRIDGE: Home = Home { href: VRE_BRIDGE, label: "Go to the VRE Bridge" };
 }
@@ -97,7 +100,7 @@ impl Menu {
 
     /// The menu's `(label, href)` list, in display order.
     pub fn items(self) -> Vec<(Cow<'static, str>, &'static str)> {
-        let projects = (Cow::Borrowed("Projects"), "/projects");
+        let projects = (Cow::Borrowed("Projects"), editor_path!("/projects"));
         match self {
             Menu::Depositor => vec![projects],
             Menu::Rdu { pending_reviews } => vec![
@@ -107,10 +110,10 @@ impl Menu {
                         Some(n) => Cow::Owned(format!("Review queue ({n})")),
                         None => Cow::Borrowed("Review queue"),
                     },
-                    "/review",
+                    editor_path!("/review"),
                 ),
-                (Cow::Borrowed("Approved records"), "/approved"),
-                (Cow::Borrowed("Accounts"), "/depositors"),
+                (Cow::Borrowed("Approved records"), editor_path!("/approved")),
+                (Cow::Borrowed("Accounts"), editor_path!("/depositors")),
             ],
             Menu::Staff => vec![],
         }
@@ -229,7 +232,7 @@ mod tests {
     const DEPOSITOR: Viewer<'static> = Viewer {
         name: "A Depositor",
         menu: Menu::Depositor,
-        path: "/projects",
+        path: "/editor/projects",
         bridge_link: false,
     };
 

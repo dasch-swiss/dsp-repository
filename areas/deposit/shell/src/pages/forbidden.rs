@@ -27,7 +27,7 @@ mod tests {
     #[test]
     fn test_the_page_offers_a_route_back() {
         let out = forbidden("nope", Home::PROJECTS).into_string();
-        assert!(out.contains(r#"<a href="/projects""#), "{out}");
+        assert!(out.contains(r#"<a href="/editor/projects""#), "{out}");
     }
 
     #[test]

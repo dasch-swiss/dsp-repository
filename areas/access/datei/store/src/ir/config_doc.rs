@@ -114,6 +114,33 @@ fn ensure_versions(schema: u32, format: u32) -> Result<(), IrError> {
     Ok(())
 }
 
+/// The stored search profile alone, read before the whole document; the
+/// fields are read only to be refused.
+#[derive(Deserialize)]
+#[allow(dead_code)]
+struct ProfileProbe {
+    #[serde(default)]
+    project: ProfileProject,
+}
+
+#[derive(Default, Deserialize)]
+#[allow(dead_code)]
+struct ProfileProject {
+    #[serde(default)]
+    search_profile: Option<crate::ir::search_profile::SearchProfile>,
+}
+
+/// Refuse a profile with a key or rule kind this format does not define,
+/// naming it and pointing to the converter, which lifts what an older format
+/// held there.
+fn check_profile(text: &str) -> Result<(), IrError> {
+    toml::from_str::<ProfileProbe>(text).map(drop).map_err(|e| {
+        IrError::InvalidConfig(format!(
+            "project.search_profile: {e}; a profile written for an older format is upgraded with the configuration converter"
+        ))
+    })
+}
+
 impl ConfigDoc {
     /// Read a configuration document. The `[meta]` versions are checked
     /// first, so a document of another format is refused as a version
@@ -124,6 +151,7 @@ impl ConfigDoc {
     pub fn parse(text: &str) -> Result<ConfigDoc, IrError> {
         let probe: VersionProbe = toml::from_str(text)?;
         ensure_versions(probe.meta.schema_version, probe.meta.config_format_version)?;
+        check_profile(text)?;
         Ok(toml::from_str(text)?)
     }
 }

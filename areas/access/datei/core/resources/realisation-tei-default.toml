@@ -1,0 +1,35 @@
+[[realisation]]
+name = "corrections"
+places = [ { element = "choice", forms = ["sic", "corr"] } ]
+
+[[realisation]]
+name = "abbreviations"
+places = [ { element = "choice", forms = ["abbr", "expan"] } ]
+
+[[realisation]]
+name = "regularisation"
+places = [ { element = "choice", forms = ["orig", "reg"] } ]
+
+[[realisation]]
+name = "substitution"
+places = [ { element = "subst", forms = ["del", "add"] } ]
+
+[[realisation]]
+name = "apparatus"
+places = [ { element = "app", forms = ["lem", "rdg"] } ]
+
+[[realisation]]
+name = "deletions"
+places = [ { element = "del", optional = true } ]
+
+[[realisation]]
+name = "additions"
+places = [ { element = "add", optional = true } ]
+
+[[realisation]]
+name = "supplied-text"
+places = [ { element = "supplied", optional = true } ]
+
+[[realisation]]
+name = "surplus-text"
+places = [ { element = "surplus", optional = true } ]

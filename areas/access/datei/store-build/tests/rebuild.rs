@@ -155,6 +155,34 @@ places = [ { element = "choice", forms = ["sic", "corr"] } ]
 }
 
 #[test]
+fn test_rebuild_segment_over_the_readings_cap_is_reported() {
+    use datei_store_build::ir::search_index::Diagnostic;
+
+    let apps = "<app><lem>a</lem><rdg>b</rdg></app> ".repeat(5);
+    let edition = format!(
+        r#"<TEI xmlns="http://www.tei-c.org/ns/1.0"><teiHeader><fileDesc><titleStmt><title>One</title></titleStmt><publicationStmt><p>P</p></publicationStmt><sourceDesc><p>S</p></sourceDesc></fileDesc></teiHeader><text><body><p xml:id="x">{apps}</p></body></text></TEI>"#
+    );
+    let mut project = builder_where(|p| p != "a/one.xml");
+    project
+        .insert(path("a/one.xml"), FileRole::Edition, edition.into_bytes())
+        .expect("a layout entry");
+    let files = ProjectFiles::open(project.into_source()).expect("the project opens");
+
+    let (_, report) = rebuilt(&files, &rebuild_fixture::config());
+
+    let search = report.search.expect("the search index is built");
+    let caps: Vec<(&str, u64)> = search
+        .diagnostics
+        .iter()
+        .filter_map(|d| match d {
+            Diagnostic::Cap { file, combinations, .. } => Some((file.as_str(), *combinations)),
+            Diagnostic::OutsideWindows { .. } => None,
+        })
+        .collect();
+    assert_eq!(caps, [("a/one.xml", 32)]);
+}
+
+#[test]
 fn rebuilding_the_fixture_twice_gives_the_same_rows() {
     let (files, doc) = fixture();
     let (mut first, _) = rebuilt(&files, &doc);

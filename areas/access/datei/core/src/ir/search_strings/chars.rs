@@ -117,8 +117,8 @@ pub enum Flat<'a> {
     /// sequence it enters: the normalized one for a value that gives the
     /// normalized form of the content.
     Value { text: &'a str, spans: &'a [Span], target: Target },
-    /// Ends any token in progress.
-    Break,
+    /// Ends the token in progress in each sequence `target` names.
+    Break { target: Target },
 }
 
 /// The part of the token in progress that lies in one text piece.
@@ -205,7 +205,7 @@ pub fn tokenize(classes: &CharClasses, input: &[Flat<'_>], substitutions: &Subst
 
 /// [`tokenize`] for the normalized sequence: `Both` and `NormalizedOnly`
 /// text and the `Value` pieces. A token's `case_form` is then the characters
-/// of the normalized sequence, the form a profile's `normalized_from`
+/// of the normalized sequence, the form a value place's
 /// attribute gives.
 pub fn tokenize_normalized(classes: &CharClasses, input: &[Flat<'_>], substitutions: &Substitutions) -> Vec<Token> {
     tokenize_form(classes, input, substitutions, Sequence::Normalized)
@@ -229,7 +229,11 @@ fn tokenize_form(
     let mut b = Builder::default();
     for piece in input {
         match *piece {
-            Flat::Break => b.finish(&mut out, substitutions),
+            Flat::Break { target } => {
+                if reads(form, target) {
+                    b.finish(&mut out, substitutions);
+                }
+            }
             Flat::Text { node, doc_order, text, char_offset, ancestor_set_id, target } => {
                 if !reads(form, target) {
                     continue;
@@ -363,7 +367,7 @@ mod tests {
                 ancestor_set_id: 2,
                 target: Target::Both,
             },
-            Flat::Break,
+            Flat::Break { target: Target::Both },
             Flat::Text {
                 node: NodeId(2),
                 doc_order: 2,

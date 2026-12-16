@@ -35,10 +35,9 @@ pub enum Piece {
     },
     /// The `id`th value the walker holds for the open segment, with the
     /// source text it stands for and the sequence it enters.
-    Value {
-        id: usize,
-    },
-    Break,
+    Value { id: usize },
+    /// Ends a token in the sequences `target` names.
+    Break { target: Target },
 }
 
 /// A piece, or a variant point.
@@ -332,7 +331,7 @@ mod tests {
                     .map(|p| match *p {
                         Piece::Text { node, .. } => WORDS[node],
                         Piece::Value { .. } => "=",
-                        Piece::Break => "|",
+                        Piece::Break { .. } => "|",
                     })
                     .collect::<Vec<_>>()
                     .join(" ")

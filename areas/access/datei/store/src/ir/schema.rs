@@ -1132,10 +1132,9 @@ const SCHEMA_DDL: &str = r##"
     -- (of that text node), u32 char_start, u32 char_end, u32
     -- ancestor_set_id.
     -- `norm`, `norm_case` and `norm_spans` are the normalized token
-    -- sequence: where a profile rule has `normalized_from`, an element
-    -- gives the value of that attribute in place of its content, and the
-    -- sequence differs from the source sequence (`case_forms`, `dipl`,
-    -- `spans`). `norm_case` is its tokens' case-kept normalized forms,
+    -- sequence: where a realisation's places route an element's forms to
+    -- one sequence only, it differs from the source sequence (`case_forms`,
+    -- `dipl`, `spans`). `norm_case` is its tokens' case-kept normalized forms,
     -- aligned with `norm`. `norm_spans` has the encoding of `spans`, over
     -- the normalized sequence, and is NULL when the two sequences are the
     -- same: the spans of the normalized form are then `spans`.

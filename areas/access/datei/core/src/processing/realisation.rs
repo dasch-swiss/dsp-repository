@@ -5,6 +5,7 @@
 //! refer to realisations and levels by name only.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 use crate::config::realisation::{
     LevelName, LevelSelector, Place, PlaceKind, Realisation, RealisationName, RealisationSearch, ViewRealisations,
@@ -330,43 +331,7 @@ impl AnalysedRealisation {
     }
 }
 
-const TEI_DEFAULT: &str = r#"
-[[realisation]]
-name = "corrections"
-places = [ { element = "choice", forms = ["sic", "corr"] } ]
-
-[[realisation]]
-name = "abbreviations"
-places = [ { element = "choice", forms = ["abbr", "expan"] } ]
-
-[[realisation]]
-name = "regularisation"
-places = [ { element = "choice", forms = ["orig", "reg"] } ]
-
-[[realisation]]
-name = "substitution"
-places = [ { element = "subst", forms = ["del", "add"] } ]
-
-[[realisation]]
-name = "apparatus"
-places = [ { element = "app", forms = ["lem", "rdg"] } ]
-
-[[realisation]]
-name = "deletions"
-places = [ { element = "del", optional = true } ]
-
-[[realisation]]
-name = "additions"
-places = [ { element = "add", optional = true } ]
-
-[[realisation]]
-name = "supplied-text"
-places = [ { element = "supplied", optional = true } ]
-
-[[realisation]]
-name = "surplus-text"
-places = [ { element = "surplus", optional = true } ]
-"#;
+const TEI_DEFAULT: &str = include_str!("../../resources/realisation-tei-default.toml");
 
 /// The declaration search indexes a project that declares no realisations:
 /// the TEI elements that carry alternative or optional forms.
@@ -375,9 +340,14 @@ pub fn tei_default_declaration() -> Vec<Realisation> {
     struct Doc {
         realisation: Vec<Realisation>,
     }
-    toml::from_str::<Doc>(TEI_DEFAULT)
-        .expect("the embedded TEI default declaration must parse")
-        .realisation
+    static PARSED: OnceLock<Vec<Realisation>> = OnceLock::new();
+    PARSED
+        .get_or_init(|| {
+            toml::from_str::<Doc>(TEI_DEFAULT)
+                .expect("embedded resources/realisation-tei-default.toml must parse")
+                .realisation
+        })
+        .clone()
 }
 
 /// A realisation list analysed, with what was found wanting.

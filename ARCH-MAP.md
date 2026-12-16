@@ -820,7 +820,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   (`vre-bridge-client`; base64 in tests only); the other four bridge crates, async-trait, chrono, chrono-tz, opentelemetry,
   tempfile, tokio and tracing (`vre-bridge-server`; `opentelemetry_sdk` in tests only)
 - **Used by:** areas/deposit/server (`vre-bridge-server`, which grants `deposit-server` alone; the `inputs`
-  filegroup, for its image). `vre-bridge-lift` grants `vre-bridge-core`, which takes its
+  filegroup, for its image); areas/access/datei for data only (`datei-store-build`'s Keller configuration test
+  reads the exported `inputs/083C/datei.toml`). `vre-bridge-lift` grants `vre-bridge-core`, which takes its
   version constants, and `vre-bridge-server`. `vre-bridge-core`, `vre-bridge-store` and `vre-bridge-client`
   each grant `vre-bridge-server` alone
 - **Boundary rules:**
@@ -864,6 +865,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Durable state:** the `sync` and `media` subtrees, of which `vre-bridge-store` is the single writer, and the
   lock file and its nightly-run record; the lift and core hold nothing between calls; the private work directory
   of a refresh in progress, which the server creates and removes through the client's `private_work_dir`.
+- **Fingerprint:** `e7563aef587d`
 
 ### modules/mosaic
 
@@ -1701,7 +1703,12 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   (`datei-core`: the forms the selected levels do not display and the load-time gaps merged around them),
   `RealisationReport` (`datei-store`) and `ApplyReport` (`datei-store-build`: what `apply_config` returns), and
   (vocabulary) Realisation, Level, Substitution; `ir::convert_config` (`datei-store-build`: lifts an older
-  Configuration format to the current one)
+  Configuration format to the current one); `tei_default_declaration` (`datei-core`, from
+  `core/resources/realisation-tei-default.toml`: the declaration search uses when a project stores none),
+  `ir::search_strings::walk` (`datei-store`: routes each form to the source or normalised token sequence by its
+  realisation's diplomatic levels), `TextRules` (`datei-core`: the profile and declaration the search readers
+  share), and the `src_norm` / `src_norm_case` columns of the search tables (the normalised forms of the source
+  sequence, read by normalised search beside `norm`)
 - **Public interface:** to `access-server` only, `datei-server`'s `DateiConfig`, `Datei` and `Base`: its router
   (nested at `Datei::base()`; every path under the base is DaTEI's, a project not ready answers 503 with
   `Retry-After`, an unknown one 404 `no-store`, a Hidden one `X-Robots-Tag` on every answer under its
@@ -1724,7 +1731,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Depends on:** shared/names (`datei-ports`: the shortcode and file-name rules), shared/datastar
   (`datei-web`), shared/image-viewer (`datei-server`: it serves the viewer's files under `_static/image-viewer/`;
   `datei-store`: it reads a configured viewer's options as `ViewerOptions`; `datei-web`: it renders a view's image pane and modal viewers); areas/access/cpe for data only (`datei-server` embeds `//areas/access/cpe:datastar_js`, the one
-  vendored Datastar script); never DPE's, `sync`'s or `media`'s crates, never Chischtli. Third-party: axum,
+  vendored Datastar script); areas/deposit/vre-bridge for data only (`datei-store-build`'s test
+  `keller_shipped_config` reads the exported `inputs/083C/datei.toml`, Keller's shipped Configuration); never DPE's, `sync`'s or `media`'s crates, never Chischtli. Third-party: axum,
   tokio, maud, rusqlite and deadpool-sqlite, quick-xml, roxmltree, toml / toml_edit, lightningcss,
   parcel_selectors, cel, fst and levenshtein_automata, icu_collator, regex, sha2, serde / serde_json,
   thiserror, tracing; `datei-server`'s `reproduction` variant also tower and ureq
@@ -1769,8 +1777,11 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     (**review**). Every writer validates the options as `shared-image-viewer`'s `ViewerOptions`, which
     `datei-store` only reads (**review**). A viewer is never in the edition's grid or a table: the chrome
     renders it (**review**).
-  - A project's realisation declaration lives only in `project_meta.realisations_json`, written only by
-    `IrDbWrites::set_realisations_in_conn` from the configuration apply and cleared by its wipe; views
+  - A project's realisation declaration is stored only in `project_meta.realisations_json`, written only by
+    `IrDbWrites::set_realisations_in_conn` from the configuration apply and cleared by its wipe. Configuration
+    and view code read it through `get_realisations_in_conn`; everything that indexes or queries search reads
+    `get_search_realisations_in_conn`, which falls back to `tei_default_declaration` when none is stored, and
+    the search fingerprint covers that declaration (**review**). Views
     (`view.realisation`) and toggle options (`levels`) name realisations and levels only, and are checked
     against the declaration on the view-config set and in `validate_definitions` (**review**).
   - Substitution and spacing around forms not displayed are decided in one step,

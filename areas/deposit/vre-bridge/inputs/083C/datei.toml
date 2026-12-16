@@ -58,7 +58,6 @@ standalone_chars = []
 [[project.search_profile.rule]]
 element = "w"
 kind = "split"
-normalized_from = "norm"
 
 [[project.search_profile.rule]]
 element = "lb"
@@ -121,7 +120,6 @@ kind = "join"
 
 [[project.search_profile.rule]]
 element = "choice"
-kind = "variants"
 inner_whitespace = "formatting"
 
 [[project.search_profile.rule.children]]
@@ -130,7 +128,6 @@ role = "omit"
 
 [[project.search_profile.rule]]
 element = "subst"
-kind = "variants"
 inner_whitespace = "formatting"
 
 [[project.search_profile.rule]]
@@ -141,22 +138,6 @@ inner_whitespace = "formatting"
 [[project.search_profile.rule]]
 element = "am"
 kind = "omit"
-
-[[project.search_profile.rule]]
-element = "del"
-kind = "optional"
-
-[[project.search_profile.rule]]
-element = "add"
-kind = "optional"
-
-[[project.search_profile.rule]]
-element = "supplied"
-kind = "optional"
-
-[[project.search_profile.rule]]
-element = "surplus"
-kind = "optional"
 
 [[project.search_profile.rule]]
 element = "note"
@@ -251,6 +232,42 @@ pages_of = "Seiten von {title}"
 previous_page = "Vorherige Seite von {title}"
 next_page = "Nächste Seite von {title}"
 entries_of = "Einträge zu"
+
+[[project.realisation]]
+name = "w-norm"
+places = [{ element = "w", attribute = "norm" }]
+
+[[project.realisation]]
+name = "corrections"
+places = [{ element = "choice", forms = ["sic", "corr"] }]
+
+[[project.realisation]]
+name = "abbreviations"
+places = [{ element = "choice", forms = ["abbr", "expan"] }]
+
+[[project.realisation]]
+name = "regularisation"
+places = [{ element = "choice", forms = ["orig", "reg"] }]
+
+[[project.realisation]]
+name = "substitution"
+places = [{ element = "subst", forms = ["del", "add"] }]
+
+[[project.realisation]]
+name = "deletions"
+places = [{ element = "del", optional = true }]
+
+[[project.realisation]]
+name = "additions"
+places = [{ element = "add", optional = true }]
+
+[[project.realisation]]
+name = "supplied-text"
+places = [{ element = "supplied", optional = true }]
+
+[[project.realisation]]
+name = "surplus-text"
+places = [{ element = "surplus", optional = true }]
 
 [[views]]
 name = "ueber-die-edition"

@@ -709,7 +709,6 @@ fn a_child_label_under_an_ancestor_rule_matches_the_result_set_label() {
         trim: None,
         inner_whitespace: None,
         qualifier: None,
-        normalized_from: None,
         children: Vec::new(),
     });
     db.with_lifecycle_tx(|tx| IrDb::set_search_profile_in_conn(tx.conn(), &profile))

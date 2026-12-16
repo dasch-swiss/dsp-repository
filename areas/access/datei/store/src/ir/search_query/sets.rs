@@ -12,7 +12,7 @@ use super::dimensions::{first_children, DimensionValues};
 use super::error::{Clock, Stop};
 use super::groups::{add_values, groups_of, ValueWords};
 use super::results::Routes;
-use super::text::{self as search_text, NodeRole};
+use super::text::{NodeRole, TextRules};
 use super::{occurrences, Form, MatchedRow, WordMatch};
 use crate::ir::search_profile::{AttrPredicate, RuleKind, SearchProfile};
 use crate::ir::search_result_sets::{attr_clause, source_xml_id, EntityCondition, Label, ResultSet};
@@ -659,6 +659,16 @@ impl RowSpans {
     }
 }
 
+/// The positions of the sequence the token at `at` belongs to, of `tokens`
+/// positions in all where a second sequence starts at `split`.
+pub(super) fn sequence_of(split: Option<usize>, tokens: usize, at: usize) -> std::ops::Range<usize> {
+    match split {
+        Some(split) if at < split => 0..split,
+        Some(split) => split..tokens,
+        None => 0..tokens,
+    }
+}
+
 /// The bytes of one span in a spans blob.
 const SPAN_BYTES: usize = 28;
 
@@ -705,10 +715,7 @@ impl Spans {
     /// An occurrence whose last token is `last` ends its sequence, which is
     /// the row's last token of it.
     pub(super) fn ends_row(&self, last: usize) -> bool {
-        match self.split {
-            Some(split) if last < split => last + 1 == split,
-            _ => last + 1 == self.tokens(),
-        }
+        super::matching::ends_row(last, sequence_of(self.split, self.tokens(), last).end)
     }
 
     /// The text ranges (text node id, start, end) of tokens `first..=last`,
@@ -946,7 +953,7 @@ struct Open<'p> {
     role: NodeRole<'p>,
     /// A space follows its end tag.
     trailing: bool,
-    /// For a `variants` element: a reading was taken.
+    /// For an element that hosts a pair place: a form was taken.
     taken: bool,
 }
 
@@ -967,10 +974,10 @@ fn child_texts(
     limit: usize,
     clock: &mut Clock,
 ) -> Result<Vec<Option<String>>, Stop> {
-    let profile = IrDb::get_search_profile_in_conn(conn)?;
+    let rules = IrDb::get_text_rules_in_conn(conn)?;
     let ids = serde_json::to_string(nodes).expect("integers serialize");
     let children = first_children(conn, &ids, name, clock)?;
-    let ancestors = has_ancestor_rule(&profile);
+    let ancestors = has_ancestor_rule(rules.profile());
     // The names open above an entity, by its parent: siblings share them.
     let mut open: HashMap<Option<i64>, Vec<String>> = HashMap::new();
     let mut texts = Vec::with_capacity(nodes.len());
@@ -988,7 +995,7 @@ fn child_texts(
         } else {
             &[]
         };
-        texts.push(Some(read_child(conn, &profile, names, child, limit)?.0));
+        texts.push(Some(read_child(conn, &rules, names, child, limit)?.0));
     }
     Ok(texts)
 }
@@ -1014,14 +1021,23 @@ pub(super) fn open_above(conn: &Connection, node: i64) -> Result<Vec<String>, St
         .collect::<Result<_, _>>()?)
 }
 
+/// The names of the element children of node `id`.
+pub(super) fn element_children(conn: &Connection, id: i64) -> Result<Vec<String>, Stop> {
+    Ok(conn
+        .prepare_cached("SELECT element_name FROM nodes WHERE parent_id = ?1 AND element_name IS NOT NULL")?
+        .query_map([id], |r| r.get(0))?
+        .collect::<Result<_, _>>()?)
+}
+
 /// A row's text, borrowed from the row.
 fn text_at<'r>(r: &'r rusqlite::Row<'_>, i: usize) -> rusqlite::Result<Option<&'r str>> {
     Ok(r.get_ref(i)?.as_str_or_null()?)
 }
 
 /// The text of the `child` element, read like the search strings read it:
-/// an element the profile omits is left out, a variant point gives its first
-/// reading (an `optional` element its content), and whitespace comes from
+/// an element the profile omits is left out, an element that hosts a pair
+/// place gives its first form in document order (an optional element its
+/// content), and whitespace comes from
 /// the gaps load records (`ws_before`, `ws_trailing`) or a `split` element
 /// unless it is formatting; collapsed, up to `limit` characters. The child itself
 /// takes no rule. `outer` names the elements open above the child (empty
@@ -1029,12 +1045,13 @@ fn text_at<'r>(r: &'r rusqlite::Row<'_>, i: usize) -> rusqlite::Result<Option<&'
 /// filled `limit`.
 pub(super) fn read_child(
     conn: &Connection,
-    profile: &SearchProfile,
+    rules: &TextRules,
     outer: &[String],
     child: &ChildRange,
     limit: usize,
 ) -> Result<(String, bool), Stop> {
     let ChildRange { file, start, end } = *child;
+    let profile = rules.profile();
     let mut stmt = conn.prepare_cached(
         "SELECT id, doc_order, subtree_end, kind, element_name, text_value, ws_before, \
                 ws_trailing \
@@ -1068,7 +1085,7 @@ pub(super) fn read_child(
         let formatting = parent.is_some_and(NodeRole::formatting);
         match kind {
             "text" => {
-                if parent.is_some_and(|p| p.kind() == Some(RuleKind::Variants)) {
+                if parent.is_some_and(NodeRole::hosts_pair) {
                     continue;
                 }
                 let value = text_at(r, 5)?.unwrap_or_default();
@@ -1100,20 +1117,25 @@ pub(super) fn read_child(
                     } else {
                         Vec::new()
                     };
-                let role = search_text::role(
-                    profile,
+                let children = if rules.hosts(element) {
+                    element_children(conn, id)?
+                } else {
+                    Vec::new()
+                };
+                let role = rules.role(
                     element,
                     parent,
+                    &children.iter().map(String::as_str).collect::<Vec<_>>(),
                     |a| attrs.iter().find(|(n, _)| n == a).map(|(_, v)| v.as_str()),
                     |anc| outer.iter().any(|n| n == anc) || open.iter().any(|o| o.name == anc),
                 );
-                if let NodeRole::Variant { reading } = role {
-                    let variants = open.last_mut().expect("a variant has a parent");
-                    if !reading || variants.taken {
+                if let NodeRole::Child { form } = role {
+                    let host = open.last_mut().expect("a child has a parent");
+                    if form.is_none() || host.taken {
                         skip_to = subtree_end;
                         continue;
                     }
-                    variants.taken = true;
+                    host.taken = true;
                 }
                 if ws_before && !formatting {
                     text.space();

@@ -211,6 +211,13 @@ impl Place {
     pub fn kind(&self) -> &PlaceKind {
         &self.kind
     }
+
+    /// Every field, so a caller that must account for each destructures the
+    /// result and stops compiling when a field is added.
+    pub fn parts(&self) -> (&XmlName, &PlaceKind) {
+        let Place { element, kind } = self;
+        (element, kind)
+    }
 }
 
 /// The file shape of a [`Place`].
@@ -385,6 +392,13 @@ impl Realisation {
 
     pub fn search(&self) -> Option<&RealisationSearch> {
         self.search.as_ref()
+    }
+
+    /// Every field, so a caller that must account for each destructures the
+    /// result and stops compiling when a field is added.
+    pub fn parts(&self) -> (&RealisationName, &[Place], Option<&LevelSelector>, Option<&RealisationSearch>) {
+        let Realisation { name, places, level, search } = self;
+        (name, places, level.as_ref(), search.as_ref())
     }
 }
 

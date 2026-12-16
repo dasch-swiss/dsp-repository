@@ -70,15 +70,18 @@ first. Two rules of equal specificity that can match the same element must
 prescribe identical behaviour (`kind`, `trim`, `inner_whitespace`,
 `qualifier`, `children`), unless their attribute predicates are mutually
 exclusive; otherwise storing the profile (`SearchProfile::validate`, when the
-configuration is applied) refuses it and names both rules. An element with no rule is `join`.
+configuration is applied) refuses it and names both rules. An element with no rule, and a rule with no `kind`, is `join`.
 
 | Kind | Effect |
 |---|---|
 | `join` | Its content continues the surrounding token. |
 | `split` | A token boundary before and after it. |
 | `omit` | Its content is dropped. |
-| `variants` | A variant point: each child is one reading. The rule's `children` give a child the role `reading` or `omit` (default `reading`); a child's own rule does not apply. |
-| `optional` | A variant point of two readings: the content present, or absent. |
+
+The rule's `children` list child elements the element leaves out
+(`{ element = "am", role = "omit" }`); `omit` is the only role. Variant
+points and attribute values come from the realisation declaration (below),
+not from rules.
 
 Further rule properties: `trim` (`before`, `after`, `both`) removes the
 whitespace boundary next to the element — `before` the trailing whitespace
@@ -88,9 +91,35 @@ or the segment ends first, nothing is removed; `inner_whitespace = formatting`
 treats whitespace inside the element as formatting (its whitespace-only text
 children are dropped and it adds no boundary); `qualifier` names an
 attribute whose value joins the element's ancestor-set entry as
-`element@attr=value`; `normalized_from` names an attribute whose value is the
-element's normalized form (see "Two token sequences"). A rule with
-`normalized_from` and kind `omit` or `variants` is refused.
+`element@attr=value`.
+
+A profile with a key or rule kind this format dropped (`normalized_from`,
+the kinds `variants` and `optional`, the child role `reading`) is refused
+naming it; the configuration converter lifts them into realisations when it
+brings a document of an older format current.
+
+## The realisation declaration
+
+The variant points and the attribute values the search reads come from the
+project's `[[project.realisation]]` list, or from a built-in TEI declaration
+when the project stores none. A **place** is one of three:
+
+- a **value** place `element/@attribute`: the attribute's value is the
+  element's normalized form;
+- a **pair** place `element/form|form`: the element's children of those names
+  are its forms;
+- an **optional** place `element`: its content is present or absent.
+
+Diplomatic search finds the forms of a place that a realisation's
+`search.diplomatic` names, or, by default, every form but the editorial ones
+(`corr`, `reg`, `expan`, `ex`, `supplied`). A form diplomatic search finds
+enters the source sequence, any other form the normalized sequence only. Forms
+of one place that enter the same sequence are the readings of a variant point;
+forms that enter different sequences (`sic` and `corr`) are one search string.
+Text directly inside a pair place's element, and children that are no form,
+are not read. Where a declaration and a profile rule both apply to an element,
+the declaration decides how its forms are read, and the rule its whitespace
+(`trim`, `inner_whitespace`, `qualifier`) and `omit`.
 
 ## Two token sequences
 
@@ -98,22 +127,22 @@ A search string keeps two token sequences. The **source** sequence holds the
 tokens of the text as the file has it: the case form, the diplomatic form and
 the spans. The **normalized** sequence holds the tokens of the text as the
 edition normalizes it: the normalized form, the normalized form with its case
-kept, and the spans. The two are one sequence unless a rule's
-`normalized_from` applies in the string.
+kept, and the spans. The two are one sequence unless a place of the
+declaration routes a form to one sequence only.
 
-An element whose rule has `normalized_from` and that carries the attribute
-gives the normalized sequence the attribute's value in place of its content;
-the source sequence keeps the content:
+An element with a value place whose attribute it carries gives the normalized
+sequence the attribute's value in place of its content; the source sequence
+keeps the content:
 
 - The value is tokenized at the element's start, in the normalized sequence.
   Its spans are the element's text nodes up to the first segment close: the
   tokens of the value are placed and marked on the source text they replace.
 - An empty value gives no token.
-- A nested element with `normalized_from` inside such an element gives
+- A nested element with a value place inside such an element gives
   nothing of its own; the outer value stands for the whole content.
 - An element with no text node in the value's segment gives no token.
 
-The property applies inside every reading: a segment's readings each carry
+The place applies inside every reading: a segment's readings each carry
 both sequences.
 
 ## Whitespace boundaries
@@ -163,8 +192,8 @@ An element in scope that lies in no unit, with units inside it — a `<p>`
 whose `<seg>`s are cells, a `<div>` holding chunks — keeps its rule for
 them: an omitted element is skipped, a segment element anchors the
 segments inside it, and its `inner_whitespace` and qualifier apply. A
-variant point belongs to the unit of its placement, so a `variants` or
-`optional` element that lies in no unit is not indexed.
+variant point belongs to the unit of its placement, so an element of a pair or
+optional place that lies in no unit is not indexed.
 
 A **unit boundary** is a node whose unit differs from the open segment's.
 It ends the segment at the next token boundary, so a token across it stays
@@ -575,12 +604,13 @@ dimension are united.
 in named **parts**, each the hex SHA-256 of one input group in a canonical
 encoding (fields in a fixed order, integers fixed-width little-endian,
 strings and lists length-prefixed, an optional string after a presence
-byte, every row read in order). The parts, in this order:
+byte, every row read in order). The six kinds of part, in this order:
 
 | Part | Input group |
 |---|---|
-| `engine` | `ENGINE_VERSION` (bumped when the tokenization, the placement of nodes into units, the index layout or a Unicode dependency changes); the Unicode versions of the general-category tables, case folding (`caseless`), normalization (`unicode-normalization`) and the standard library's lowercasing; `READINGS_CAP`. |
-| `profile` | The resolved search profile, every rule property included (`normalized_from` too; a stored default profile and an absent one hash the same). |
+| `engine` | `ENGINE_VERSION` (bumped when the tokenization, the placement of nodes into units, the index layout, including the `src_norm` and `src_norm_case` columns, or a Unicode dependency changes); the Unicode versions of the general-category tables, case folding (`caseless`), normalization (`unicode-normalization`) and the standard library's lowercasing; `READINGS_CAP`. |
+| `profile` | The resolved search profile, every rule property included (a stored default profile and an absent one hash the same). |
+| `realisations` | The declaration the index is built from, stored or the TEI default: each realisation's name and places (value place and attribute, pair place and forms, optional place), and its `search.diplomatic` levels where set. |
 | `views` | Every view by id, and whether it is searched. |
 | `view:<id>` | Per searched view, by id: its name, units (`resolve_unit_model`), segment elements and bound TEI files in bind order; for a `file_based` view its chunking and its `route_map`; for a `file_driven` view each distinct pair of a window and a node one of its cells resolves to, in any file. Reloading the same driving file resolves to the same pairs. |
 | `file:<id>` | Per TEI file bound to a searched view, by id: its `content_hash`. A file without a `content_hash` is an error naming it. |
@@ -619,6 +649,7 @@ The causes, in this order:
 |---|---|
 | `engine` | search engine changed |
 | `profile` | search profile changed |
+| `realisations` | realisations changed |
 | `views` | views added or removed, or their search inclusion changed |
 | `view:<id>` | view '`<name>`' changed, by the view's current name; view #`<id>` (removed) when it is gone; one per view, by id |
 | `file:<id>` | files changed: up to 5 `original_path`s by id (the id when the file is gone), then "and N more" — one cause for all files |
@@ -718,11 +749,10 @@ into the other.
 it, an optional `filter` and one deadline, and is row-level: a word yields the search strings it matches, enough for AND
 per entry, units and narrowing. Per word it runs one FTS `MATCH`. It
 compares a token's terms over the selected column of `search_fts`
-(`norm : (…) OR src_norm : (…)` or `dipl : (…)`), or under case-sensitive
+(`{norm src_norm} : (…)` or `{dipl} : (…)`), or under case-sensitive
 search the terms' case forms (`Term::case_forms`, the vocabulary case forms
-that match the query token) over `search_case_fts` (`case_forms : (…)`) or,
-for the normalized form, `search_norm_case_fts` (`norm_case : (…) OR
-src_norm_case : (…)`), each written as `case_term` writes it. The query is built only from double-quoted values
+that match the query token) over `search_case_fts` (`{case_forms} : (…)`) or,
+for the normalized form, `search_norm_case_fts` (`{norm_case src_norm_case} : (…)`), each written as `case_term` writes it. The query is built only from double-quoted values
 (`"` doubled), so reader text is never FTS syntax: a token's values are
 OR-ed; a phrase whose tokens each have one value is an FTS phrase,
 otherwise every token must have a value in the row. The `MATCH` is
@@ -851,8 +881,9 @@ display order, `segment_seq`), shown with the label of its unit; in a
 - `{"attribute": name}` reads the attribute; `xml:id` reads `nodes.xml_id`
   without its collision suffix (`__dupN`), the id as the source has it.
 - `{"child": element}` reads the entity's first child of that name as the
-  search strings read text: an element the profile omits is left out, a
-  `variants` element gives its first reading and an `optional` one its
+  search strings read text: an element the profile omits is left out, an
+  element that hosts a pair place gives its first form in document order
+  (text directly inside it is skipped) and an optional element its
   content; whitespace comes from the gaps load records (`ws_before`,
   `ws_trailing`) and `split` elements, not inside `formatting` content,
   and is collapsed; at most 200 characters. The child takes no rule of its
@@ -1107,12 +1138,13 @@ tokens, the source characters between them in the matched reading:
 
 A node between the two tokens belongs to the string's own content unless
 an element around it that also lies between them is left out of the
-string: an omitted element, a `variants` element holding text directly,
-a reading the string does not take or an `optional` element the string
-leaves absent. The string's reading labels decide: a reading lying
-between the tokens with its variant point is taken when it is the only
-reading of that point the labels name; an `optional` element is present
-when the labels name every `optional` element of its name present. So
+string: an omitted element, an element hosting a pair place that holds text
+directly, a form the string does not take, a form of the other token
+sequence (`sic` for a normalized match, `corr` for a source match) or an
+optional element the string leaves absent. The string's reading labels
+decide: a form lying between the tokens with its variant point is taken when
+it is the only form of that point the labels name; an optional element is
+present when the labels name every optional element of its name present. So
 `alpha<supplied>,</supplied> omega` shows `alpha, omega` in the string
 where `supplied` is present and `alpha omega` where it is absent, and a
 comma inside the taken reading of a `choice` or `app` is shown. Where the
@@ -1123,7 +1155,7 @@ last token, a snippet that does not cut the string there shows the
 punctuation of the first token's node before it and of the last token's
 node after it, edge whitespace trimmed.
 
-Text of readings the string does not take, of `optional` elements it
+Text of forms the string does not take, of optional elements it
 leaves absent and of omitted elements never appears: only the string's
 content is shown.
 
@@ -1174,8 +1206,8 @@ entries shown only. An entry whose place lies in no unit has no target.
 **Readings.** An entry's `readings` are the union of its shown places'
 readings, in display order. A place's readings are those of the string
 whose content holds its first text node, the outer first: each ancestor
-that is a reading child of a `variants` element (element, `reading`,
-`@wit`) or an `optional` element (element, `present`), as the string's
+that is a form of a pair place whose forms enter the same sequence (element,
+`reading`, `@wit`) or an optional element (element, `present`), as the string's
 labels name it.
 
 **Language** (`lang`) is the `xml:lang` of the nearest element around the

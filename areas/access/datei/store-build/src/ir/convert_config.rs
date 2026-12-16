@@ -18,6 +18,29 @@
 //! the entries the view already has, and the old key is dropped. The
 //! realisations made are reported in [`Conversion::Rewritten`].
 //!
+//! **Search profile (every format below 15).** The profile's `normalized_from`
+//! and its rule kinds `variants` and `optional` are lifted into realisations
+//! and removed. A rule with `normalized_from` gives a value place
+//! `{element}/@{attribute}`, in the realisation `{element}-{attribute}` the
+//! `text.from_attribute` step makes for the same pair, else in a new one.
+//! A `variants` rule gives pair places: the rule's child roles that name
+//! two or more `reading` children give one place with those forms, else the
+//! TEI pairs of the element (`choice`: `sic|corr`, `abbr|expan`,
+//! `orig|reg`; `subst`: `del|add`; `app`: `lem|rdg`); an element with
+//! neither is a leftover. An `optional` rule gives an optional place. Each
+//! place is its own realisation, named as the TEI default declaration names
+//! it, else `{element}-{forms}` or `{element}-optional`; a place another
+//! realisation already declares is not made twice. The rule keeps its
+//! `trim`, `inner_whitespace`, `qualifier` and `omit` children, with kind
+//! `join` where it had `variants` or `optional`; a rule left with nothing
+//! but its element and predicates is dropped. A rule's `attr` and `ancestor`
+//! predicates do not carry over to a place: the place applies wherever the
+//! element occurs, and the rule is reported as a leftover. A document with
+//! no stored profile lifts nothing: the TEI default declaration applies. One
+//! that gets realisations from `text.from_attribute` and no profile also
+//! gets the TEI default declaration's realisations, which a stored
+//! declaration would otherwise replace.
+//!
 //! **Index-page keys (every format below 14).** The step drops
 //! `project.indexes`, every `project.header` entry naming an `index`, and
 //! every `views[].config` entry with the key `occurrences.index`; format 14
@@ -66,7 +89,7 @@ use super::error::IrError;
 use super::page_setup::name_error;
 use super::schema::SCHEMA_VERSION;
 use super::view_config::ViewConfigKey;
-use crate::config::realisation::{XmlName, ALL, NONE_LEVEL, TEXT_LEVEL};
+use crate::config::realisation::{PlaceKind, XmlName, ALL, NONE_LEVEL, TEXT_LEVEL};
 use crate::files::LogicalPath;
 use crate::prefix::{
     css_tokens, Token, TokenKind, BEHAVIOUR_PREFIX, DATEI_PREFIX, DRIVEN_CLASS, DRIVEN_PREFIX, DRIVEN_VAR_PREFIX,
@@ -92,12 +115,17 @@ pub enum Conversion {
         /// Old-looking tokens the rewrite did not change, and strings that
         /// still hold the stripped name followed by `/` where a path starts.
         leftovers: Vec<Leftover>,
-        /// The realisations made from `text.from_attribute` rules.
+        /// The value realisations made from `text.from_attribute` rules and
+        /// the profile's `normalized_from`.
         realisations: Vec<CreatedRealisation>,
+        /// The pair and optional realisations made from the profile's
+        /// `variants` and `optional` rules.
+        places: Vec<CreatedPlace>,
     },
 }
 
-/// A realisation the converter made from `text.from_attribute` rules.
+/// A value realisation the converter made from `text.from_attribute` rules
+/// or a profile's `normalized_from`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CreatedRealisation {
     pub name: String,
@@ -105,6 +133,16 @@ pub struct CreatedRealisation {
     pub attribute: String,
     /// The views that substitute it.
     pub views: Vec<String>,
+}
+
+/// A realisation the converter made from a profile's `variants` or
+/// `optional` rule, or from the TEI default declaration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreatedPlace {
+    pub name: String,
+    pub element: String,
+    /// The forms of a pair place; empty for an optional place.
+    pub forms: Vec<String>,
 }
 
 /// An old-looking token, or a string still holding the stripped
@@ -423,7 +461,12 @@ fn wrap_unless_next(doc: &mut DocumentMut) -> Result<(), IrError> {
 const TEXT_FROM_ATTRIBUTE_KEY: &str = "text.from_attribute";
 
 fn realisation_name_for(element: &str, attribute: &str, taken: &[String]) -> String {
-    let base: String = format!("{element}-{attribute}")
+    unique_name(&format!("{element}-{attribute}"), taken)
+}
+
+/// `base` as a realisation name, with `-2`, `-3`, ... when `taken` holds it.
+fn unique_name(base: &str, taken: &[String]) -> String {
+    let base: String = base
         .chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() {
@@ -525,6 +568,10 @@ fn declare_value_realisation(doc: &mut DocumentMut, name: &str, element: &str, a
     let mut place = toml_edit::InlineTable::new();
     place.insert("element", Value::from(element));
     place.insert("attribute", Value::from(attribute));
+    declare_realisation(doc, name, place);
+}
+
+fn declare_realisation(doc: &mut DocumentMut, name: &str, place: toml_edit::InlineTable) {
     let mut places = toml_edit::Array::new();
     places.push(place);
     let mut table = toml_edit::Table::new();
@@ -584,7 +631,7 @@ fn lift_text_from_attribute(doc: &mut DocumentMut) -> Result<(Vec<CreatedRealisa
                     leftovers.push(Leftover { location: location.clone(), token: rule.to_string() });
                     continue;
                 }
-                let realisation = realisation_for(&mut created, &mut taken, &name, &element, &attribute);
+                let realisation = realisation_for(&mut created, &mut taken, Some(&name), &element, &attribute);
                 settings.insert(realisation, serde_json::json!({ "level": attribute, "substitute": true }));
             }
             merge_view_realisation(view, &name, settings)?;
@@ -607,12 +654,12 @@ fn is_usable_name(name: &str) -> bool {
 fn realisation_for(
     created: &mut Vec<CreatedRealisation>,
     taken: &mut Vec<String>,
-    view: &str,
+    view: Option<&str>,
     element: &str,
     attribute: &str,
 ) -> String {
     if let Some(c) = created.iter_mut().find(|c| c.element == element && c.attribute == attribute) {
-        if !c.views.iter().any(|v| v == view) {
+        if let Some(view) = view.filter(|view| !c.views.iter().any(|v| v == view)) {
             c.views.push(view.to_string());
         }
         return c.name.clone();
@@ -623,7 +670,7 @@ fn realisation_for(
         name: name.clone(),
         element: element.to_string(),
         attribute: attribute.to_string(),
-        views: vec![view.to_string()],
+        views: view.map(str::to_string).into_iter().collect(),
     });
     name
 }
@@ -651,6 +698,269 @@ fn merge_view_realisation(
     let text = serde_json::to_string(&Json::Object(merged)).map_err(|e| json_error(name, &key, e))?;
     put_config_entry(view, &key, &text);
     Ok(())
+}
+
+// ===== Search profile ==================================================
+
+/// What a profile rule held that the converter lifts.
+struct RuleInfo {
+    element: String,
+    kind: Option<String>,
+    normalized_from: Option<String>,
+    /// The elements the rule's child roles name as readings.
+    readings: Vec<String>,
+    predicate: bool,
+}
+
+/// A place the converter is to declare.
+enum Lifted {
+    Pair { element: String, forms: Vec<String> },
+    Optional { element: String },
+}
+
+fn tables_ref(item: &Item) -> Vec<&dyn TableLike> {
+    match item {
+        Item::ArrayOfTables(a) => a.iter().map(|t| t as &dyn TableLike).collect(),
+        Item::Value(Value::Array(a)) => a
+            .iter()
+            .filter_map(|v| v.as_inline_table().map(|t| t as &dyn TableLike))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn rule_info(rule: &dyn TableLike) -> RuleInfo {
+    RuleInfo {
+        element: str_of(rule, "element").unwrap_or_default(),
+        kind: str_of(rule, "kind"),
+        normalized_from: str_of(rule, "normalized_from"),
+        readings: rule
+            .get("children")
+            .map(tables_ref)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|c| str_of(*c, "role").as_deref() == Some("reading"))
+            .filter_map(|c| str_of(c, "element"))
+            .collect(),
+        predicate: rule.get("attr").is_some() || rule.get("ancestor").is_some(),
+    }
+}
+
+/// The TEI default declaration's single-place realisations: name, element
+/// and forms (empty for an optional place).
+fn tei_places() -> Vec<(String, String, Vec<String>)> {
+    datei_core::processing::realisation::tei_default_declaration()
+        .iter()
+        .filter_map(|r| {
+            let place = r.places().first()?;
+            let forms = match place.kind() {
+                PlaceKind::Pair { forms } => forms.iter().map(|f| f.as_str().to_string()).collect(),
+                _ => Vec::new(),
+            };
+            Some((r.name().as_str().to_string(), place.element().as_str().to_string(), forms))
+        })
+        .collect()
+}
+
+fn same_forms(a: &[String], b: &[String]) -> bool {
+    a.len() == b.len() && a.iter().all(|f| b.contains(f))
+}
+
+/// Remove from the profile the keys and kinds the format dropped, lifting
+/// them into realisations; returns the places made (value places are added to
+/// `created`) and what could not be lifted.
+fn lift_search_profile(
+    doc: &mut DocumentMut,
+    created: &mut Vec<CreatedRealisation>,
+) -> (Vec<CreatedPlace>, Vec<Leftover>) {
+    let mut places: Vec<CreatedPlace> = Vec::new();
+    let mut leftovers = Vec::new();
+    let mut taken = declared_realisation_names(doc);
+    let mut lifted: Vec<Lifted> = Vec::new();
+    let mut values: Vec<(String, String)> = Vec::new();
+    let tei = tei_places();
+    let note = |element: &str, what: &str| Leftover {
+        location: format!("project.search_profile.rule[{element}]"),
+        token: what.to_string(),
+    };
+
+    let Some(rules) = doc
+        .get_mut("project")
+        .and_then(Item::as_table_like_mut)
+        .and_then(|p| p.get_mut("search_profile"))
+        .and_then(Item::as_table_like_mut)
+        .and_then(|s| s.get_mut("rule"))
+    else {
+        return (places, leftovers);
+    };
+    let infos: Vec<RuleInfo> = tables_ref(rules).into_iter().map(rule_info).collect();
+
+    for info in &infos {
+        let element = info.element.as_str();
+        if let Some(attribute) = &info.normalized_from {
+            if is_usable_name(element) && is_usable_name(attribute) {
+                values.push((element.to_string(), attribute.clone()));
+            } else {
+                leftovers.push(note(element, &format!("normalized_from = {attribute:?}")));
+            }
+        }
+        match info.kind.as_deref() {
+            Some("variants") => {
+                let forms: Vec<Vec<String>> = if info.readings.len() >= 2 {
+                    vec![info.readings.clone()]
+                } else {
+                    tei.iter()
+                        .filter(|(_, e, forms)| e == element && !forms.is_empty())
+                        .map(|(_, _, forms)| forms.clone())
+                        .collect()
+                };
+                if forms.is_empty() || !is_usable_name(element) || forms.iter().flatten().any(|f| !is_usable_name(f)) {
+                    leftovers.push(note(element, "kind = \"variants\""));
+                }
+                for forms in forms {
+                    if is_usable_name(element) && forms.iter().all(|f| is_usable_name(f)) {
+                        lifted.push(Lifted::Pair { element: element.to_string(), forms });
+                    }
+                }
+            }
+            Some("optional") if is_usable_name(element) => {
+                lifted.push(Lifted::Optional { element: element.to_string() })
+            }
+            Some("optional") => leftovers.push(note(element, "kind = \"optional\"")),
+            _ => {}
+        }
+        if info.predicate
+            && (info.normalized_from.is_some() || matches!(info.kind.as_deref(), Some("variants" | "optional")))
+        {
+            leftovers.push(note(
+                element,
+                "attr or ancestor predicate; the place applies wherever the element occurs",
+            ));
+        }
+    }
+
+    // Edit the rules: drop the lifted keys and kinds.
+    let mut drop: Vec<usize> = Vec::new();
+    for (i, rule) in tables_mut(rules).into_iter().enumerate() {
+        let info = &infos[i];
+        let lifted_kind = matches!(info.kind.as_deref(), Some("variants" | "optional"));
+        if info.normalized_from.is_none() && !lifted_kind {
+            continue;
+        }
+        rule.remove("normalized_from");
+        if lifted_kind {
+            rule.remove("kind");
+        }
+        if let Some(children) = rule.get_mut("children") {
+            match children {
+                Item::ArrayOfTables(a) => {
+                    let readings: Vec<usize> = a
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, c)| str_of(*c, "role").as_deref() == Some("reading"))
+                        .map(|(i, _)| i)
+                        .collect();
+                    for at in readings.into_iter().rev() {
+                        a.remove(at);
+                    }
+                    if a.is_empty() {
+                        rule.remove("children");
+                    }
+                }
+                Item::Value(Value::Array(a)) => {
+                    let readings: Vec<usize> = a
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, c)| {
+                            c.as_inline_table().and_then(|t| str_of(t, "role")).as_deref() == Some("reading")
+                        })
+                        .map(|(i, _)| i)
+                        .collect();
+                    for at in readings.into_iter().rev() {
+                        a.remove(at);
+                    }
+                    if a.is_empty() {
+                        rule.remove("children");
+                    }
+                }
+                _ => {}
+            }
+        }
+        let alone = infos.iter().filter(|o| o.element == info.element).count() == 1;
+        let bare = rule.iter().all(|(k, _)| matches!(k, "element" | "kind" | "attr" | "ancestor"));
+        if lifted_kind && bare && alone {
+            drop.push(i);
+        } else if lifted_kind && !alone {
+            // Another rule of the element could apply in its place.
+            rule.insert("kind", toml_edit::value("join"));
+        }
+    }
+    for at in drop.into_iter().rev() {
+        match rules {
+            Item::ArrayOfTables(a) => a.remove(at),
+            Item::Value(Value::Array(a)) => {
+                a.remove(at);
+            }
+            _ => {}
+        }
+    }
+
+    for (element, attribute) in values {
+        if !created.iter().any(|c| c.element == element && c.attribute == attribute) {
+            let name = realisation_for(created, &mut taken, None, &element, &attribute);
+            declare_value_realisation(doc, &name, &element, &attribute);
+        }
+    }
+    for place in lifted {
+        let (element, forms) = match place {
+            Lifted::Pair { element, forms } => (element, forms),
+            Lifted::Optional { element } => (element, Vec::new()),
+        };
+        if places.iter().any(|p| p.element == element && same_forms(&p.forms, &forms)) {
+            continue;
+        }
+        declare_place(doc, &mut taken, &tei, &element, forms, &mut places);
+    }
+    (places, leftovers)
+}
+
+/// Declare the place `element` with `forms` (none for an optional place) in
+/// a realisation of its own, and record it in `places`.
+fn declare_place(
+    doc: &mut DocumentMut,
+    taken: &mut Vec<String>,
+    tei: &[(String, String, Vec<String>)],
+    element: &str,
+    forms: Vec<String>,
+    places: &mut Vec<CreatedPlace>,
+) {
+    let base = match tei.iter().find(|(_, e, f)| e == element && same_forms(f, &forms)) {
+        Some((name, ..)) => name.clone(),
+        None if forms.is_empty() => format!("{element}-optional"),
+        None => format!("{element}-{}", forms.join("-")),
+    };
+    let name = unique_name(&base, taken);
+    taken.push(name.clone());
+    let mut place = toml_edit::InlineTable::new();
+    place.insert("element", Value::from(element));
+    if forms.is_empty() {
+        place.insert("optional", Value::from(true));
+    } else {
+        place.insert("forms", Value::Array(forms.iter().map(|f| Value::from(f.as_str())).collect()));
+    }
+    declare_realisation(doc, &name, place);
+    places.push(CreatedPlace { name, element: element.to_string(), forms });
+}
+
+/// The TEI default declaration's realisations, for a project whose
+/// realisations come from conversion alone; they would otherwise be replaced
+/// by the realisations the conversion made.
+fn declare_tei_default(doc: &mut DocumentMut, places: &mut Vec<CreatedPlace>) {
+    let mut taken = declared_realisation_names(doc);
+    let tei = tei_places();
+    for (_, element, forms) in tei.iter() {
+        declare_place(doc, &mut taken, &tei, element, forms.clone(), places);
+    }
 }
 
 /// Rewrite the texts of every view; returns the number of tokens changed.
@@ -1052,7 +1362,14 @@ pub fn convert_config(text: &str, strip_prefix: Option<&str>) -> Result<Conversi
     }
     wrap_unless_next(&mut doc)?;
     replace_whitespace_mode(&mut doc);
-    let (realisations, lifted_leftovers) = lift_text_from_attribute(&mut doc)?;
+    let had_profile = doc.get("project").and_then(|p| p.get("search_profile")).is_some();
+    let had_realisations = !declared_realisation_names(&doc).is_empty();
+    let (mut realisations, mut lifted_leftovers) = lift_text_from_attribute(&mut doc)?;
+    let (mut places, profile_leftovers) = lift_search_profile(&mut doc, &mut realisations);
+    lifted_leftovers.extend(profile_leftovers);
+    if !had_profile && !had_realisations && !realisations.is_empty() {
+        declare_tei_default(&mut doc, &mut places);
+    }
     let rewritten = if names {
         let n = rewrite_views(&mut doc)?;
         check_table_names(&mut doc)?;
@@ -1097,5 +1414,6 @@ pub fn convert_config(text: &str, strip_prefix: Option<&str>) -> Result<Conversi
         stripped_paths,
         leftovers,
         realisations,
+        places,
     })
 }

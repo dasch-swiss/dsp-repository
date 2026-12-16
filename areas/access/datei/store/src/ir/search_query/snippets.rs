@@ -8,16 +8,17 @@
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 
+use datei_core::ir::search_strings::Target;
 use rusqlite::Connection;
 
 use super::dimensions::DimensionValues;
 use super::error::{Clock, Stop};
 use super::matching::ends_row;
 use super::results::{Routes, UnitRoute};
-use super::sets::{file_order, Ranges, ROWS_PER_READ};
-use super::text::{self as search_text, NodeRole};
+use super::sets::{element_children, file_order, sequence_of, Ranges, ROWS_PER_READ};
+use super::text::{Host, NodeRole, TextRules};
 use super::{occurrences, Form, MatchKind, MatchedRow, Occurrence, OccurrenceId, WordMatch};
-use crate::ir::search_profile::{RuleKind, SearchProfile};
+use crate::ir::search_profile::RuleKind;
 use crate::ir::search_strings::{ReadingLabel, ReadingRole};
 use crate::ir::text_collapse::Collapsed;
 use crate::ir::{view_config, IrDb, ViewId};
@@ -176,11 +177,7 @@ impl Row {
     /// The positions of the sequence the token at `at` belongs to, as a
     /// range.
     fn sequence(&self, at: usize) -> std::ops::Range<usize> {
-        match self.split {
-            Some(split) if at < split => 0..split,
-            Some(split) => split..self.tokens.len(),
-            None => 0..self.tokens.len(),
-        }
+        sequence_of(self.split, self.tokens.len(), at)
     }
 }
 
@@ -363,13 +360,12 @@ impl<'r> SetRows<'r> {
 }
 
 /// Builds the snippets of the entries a listing shows for the matched
-/// `words`; caches the rows it read and loads the search profile on first
-/// use.
+/// `words`; caches the rows it read and loads the text rules on first use.
 pub(super) struct Snippets<'c> {
     conn: &'c Connection,
     form: Form,
     words: &'c [WordMatch],
-    profile: Option<SearchProfile>,
+    text: Option<TextRules>,
     rows: HashMap<i64, Row>,
     /// Per view id, the places the view substitutes, read with the rows of
     /// the view.
@@ -399,7 +395,7 @@ impl<'c> Snippets<'c> {
             conn,
             form,
             words,
-            profile: None,
+            text: None,
             rows: HashMap::new(),
             rules: HashMap::new(),
             file_orders: HashMap::new(),
@@ -420,8 +416,8 @@ impl<'c> Snippets<'c> {
         routes: &Routes,
         clock: &mut Clock,
     ) -> Result<Hits, Stop> {
-        if self.profile.is_none() {
-            self.profile = Some(IrDb::get_search_profile_in_conn(self.conn)?);
+        if self.text.is_none() {
+            self.text = Some(IrDb::get_text_rules_in_conn(self.conn)?);
         }
         let words = self.words;
         let mut found = Vec::with_capacity(words.len());
@@ -721,7 +717,7 @@ impl<'c> Snippets<'c> {
         line_break: &str,
         clock: &mut Clock,
     ) -> Result<(Snippet, Vec<ReadingLabel>), Stop> {
-        let profile = self.profile.as_ref().expect("loaded by snippet_entry");
+        let text_rules = self.text.as_ref().expect("loaded by snippet_entry");
         let mut text = Collapsed::new(usize::MAX);
         let mut marks = Vec::new();
         let mut readings: Vec<ReadingLabel> = Vec::new();
@@ -729,7 +725,10 @@ impl<'c> Snippets<'c> {
         for (i, part) in parts.iter().enumerate() {
             let (row, window) = (part.row, &part.window);
             let rules = &self.rules[&row.view];
-            let tree = Tree::load(self.conn, profile, rules, &row.readings, row.file, window, clock)?;
+            // A normalized search reads the normalized sequence; where the row
+            // holds both sequences, the source one follows it.
+            let normalized = self.form == Form::Normalized && row.split.is_none_or(|split| window.tokens[0].0 < split);
+            let tree = Tree::load(self.conn, text_rules, rules, &row.readings, normalized, row.file, window, clock)?;
             // The separator before the part: between two parts, and at the
             // start where the window cuts the string.
             if i > 0 || window.cut_before {
@@ -974,7 +973,9 @@ enum Between {
 /// last text node, with every ancestor of each of them; read in the string
 /// whose `readings` are given.
 struct Tree<'a> {
-    profile: &'a SearchProfile,
+    text: &'a TextRules,
+    /// The string's tokens are read in the normalized sequence.
+    normalized: bool,
     /// The places the view the string is read in substitutes.
     rules: &'a [SubstitutingPlace],
     readings: &'a [ReadingLabel],
@@ -985,11 +986,13 @@ struct Tree<'a> {
 }
 
 impl<'a> Tree<'a> {
+    #[allow(clippy::too_many_arguments)]
     fn load(
         conn: &Connection,
-        profile: &'a SearchProfile,
+        text: &'a TextRules,
         rules: &'a [SubstitutingPlace],
         readings: &'a [ReadingLabel],
+        normalized: bool,
         file: i64,
         window: &Window,
         clock: &mut Clock,
@@ -1088,16 +1091,21 @@ impl<'a> Tree<'a> {
         order.sort_unstable();
         for (_, id) in order {
             let e = &elements[&id];
-            let role = search_text::role(
-                profile,
+            let children = if text.hosts(&e.name) {
+                element_children(conn, id)?
+            } else {
+                Vec::new()
+            };
+            let role = text.role(
                 &e.name,
                 e.parent.map(|p| elements[&p].role),
+                &children.iter().map(String::as_str).collect::<Vec<_>>(),
                 |a| find_attr(e, a),
                 |anc| std::iter::successors(e.parent, |x| elements[x].parent).any(|x| elements[&x].name == anc),
             );
             elements.get_mut(&id).expect("listed").role = role;
         }
-        Ok(Self { profile, rules, readings, texts, elements, between })
+        Ok(Self { text, normalized, rules, readings, texts, elements, between })
     }
 
     /// The element the view substitutes that holds text node `node`: the
@@ -1162,13 +1170,13 @@ impl<'a> Tree<'a> {
         find_attr(&self.elements[&id], name)
     }
 
-    /// The reading label element `id` would carry: a reading child of a
-    /// `variants` element, or an `optional` element (its content present).
+    /// The reading label element `id` would carry: a form of a pair place,
+    /// or an optional element (its content present).
     fn label(&self, id: i64) -> Option<ReadingLabel> {
         let element = &self.elements[&id];
         let (role, wit) = match element.role {
-            NodeRole::Variant { reading: true } => (ReadingRole::Reading, self.attr(id, WIT).map(str::to_string)),
-            NodeRole::Ruled { kind: RuleKind::Optional, .. } => (ReadingRole::Present, None),
+            NodeRole::Child { form: Some(_) } => (ReadingRole::Reading, self.attr(id, WIT).map(str::to_string)),
+            NodeRole::Ruled { host: Host::Optional { .. }, .. } => (ReadingRole::Present, None),
             _ => return None,
         };
         Some(ReadingLabel { element: element.name.clone(), role, wit })
@@ -1269,7 +1277,8 @@ impl<'a> Tree<'a> {
         e.subtree_end == e.doc_order
             && e.role.kind() == Some(RuleKind::Split)
             && self
-                .profile
+                .text
+                .profile()
                 .rule
                 .iter()
                 .any(|r| r.element == e.name && r.kind == RuleKind::Join)
@@ -1279,9 +1288,9 @@ impl<'a> Tree<'a> {
     /// Element `id`, or the parent of a text node, lying between the text
     /// nodes at `after` and `before`, is part of the string holding both:
     /// every element around it that lies between them too is in the
-    /// string — not omitted, not an `optional` element the string leaves
-    /// absent, not a reading the string does not take — and a text node's
-    /// parent is no `variants` element.
+    /// string — not omitted, not an optional element the string leaves
+    /// absent, not a form the string does not take, nor one of the other
+    /// token sequence — and a text node's parent hosts no pair place.
     fn in_content(&self, id: i64, after: i64, before: i64) -> bool {
         let mut x = id;
         loop {
@@ -1290,13 +1299,15 @@ impl<'a> Tree<'a> {
                 return true;
             }
             let shown = match e.role {
-                NodeRole::Variant { reading } => reading && self.taken(x, after, before),
-                NodeRole::Ruled { kind, .. } => match kind {
-                    RuleKind::Omit => false,
-                    RuleKind::Variants => x != id,
-                    RuleKind::Optional => self.present(&e.name),
-                    RuleKind::Join | RuleKind::Split => true,
-                },
+                NodeRole::Child { form } => {
+                    form.is_some_and(|f| self.enters(f.target) && (!f.point || self.taken(x, after, before)))
+                }
+                NodeRole::Ruled { kind: RuleKind::Omit, .. } => false,
+                NodeRole::Ruled { host: Host::Pair { .. }, .. } => x != id,
+                NodeRole::Ruled { host: Host::Optional { found }, .. } => {
+                    (found || self.normalized) && self.present(&e.name)
+                }
+                NodeRole::Ruled { .. } => true,
             };
             if !shown {
                 return false;
@@ -1305,6 +1316,16 @@ impl<'a> Tree<'a> {
                 return true;
             };
             x = p;
+        }
+    }
+
+    /// A form that enters the sequences `target` is in the sequence the
+    /// string is read in.
+    fn enters(&self, target: Target) -> bool {
+        match target {
+            Target::Both => true,
+            Target::SourceOnly => !self.normalized,
+            Target::NormalizedOnly => self.normalized,
         }
     }
 

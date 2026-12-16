@@ -15,3 +15,9 @@ filegroup(
         "//areas/deposit/vre-bridge/server:__pkg__",
     ],
 )
+
+# Keller's configuration, which DaTEI's tests parse and apply.
+exports_files(
+    ["083C/datei.toml"],
+    visibility = ["//areas/access/datei/store-build:__pkg__"],
+)

@@ -15,6 +15,7 @@ mod cross_capability;
 mod csrf;
 mod editor;
 mod identity;
+mod legacy;
 mod observability;
 mod page_url;
 #[cfg(test)]

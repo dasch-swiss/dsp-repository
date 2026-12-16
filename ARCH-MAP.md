@@ -424,8 +424,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     source. `places.json` and `periods.json` are derived data with one writer, `scripts/build-coverage-vocabularies.py`
     (from DPE's corpus, its slim `chronontology-periods.json`, which limits the periods offered to those submit
     resolves, and the gitignored full mirror of `scripts/fetch-chronontology-periods.py`, needed only for a new
-    period). Drift tests pin them: every committed SNSF code (group codes allowed) and place (by GeoNames id and
-    label) is an option, every committed period reference is one verbatim, every period option resolves to a
+    period). Drift tests pin them: every committed SNSF code (group codes allowed) and place (by GeoNames or DAI
+    Gazetteer id, and label) is an option, every committed period reference is one verbatim, every period option resolves to a
     structured date (**static-analysis**); that places and periods equal the script's output, never hand-edited (**review**).
   - A pick posts `pick:{prefix}:{value}` and is rewritten into the row's own posted pairs before the appliers run,
     so a pick and a typed value share one write path; each POST handler calls `apply_picker_intents` first

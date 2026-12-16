@@ -61,7 +61,7 @@
   },
   {
     "type": "Gazetteer",
-    "url": "https://gazetteer.dainst.org/app/#!/show/2043225",
+    "url": "https://gazetteer.dainst.org/place/2043225",
     "text": "Arabien",
     "detail": "DAI Gazetteer 2043225"
   },
@@ -73,7 +73,7 @@
   },
   {
     "type": "Gazetteer",
-    "url": "https://gazetteer.dainst.org/app/#!/show/2043307",
+    "url": "https://gazetteer.dainst.org/place/2043307",
     "text": "Armenien",
     "detail": "DAI Gazetteer 2043307"
   },
@@ -259,7 +259,7 @@
   },
   {
     "type": "Gazetteer",
-    "url": "https://gazetteer.dainst.org/app/#!/show/2359915",
+    "url": "https://gazetteer.dainst.org/place/2359915",
     "text": "East Africa",
     "detail": "DAI Gazetteer 2359915"
   },
@@ -277,7 +277,7 @@
   },
   {
     "type": "Gazetteer",
-    "url": "https://gazetteer.dainst.org/app/#!/show/2070079",
+    "url": "https://gazetteer.dainst.org/place/2070079",
     "text": "Ellada",
     "detail": "DAI Gazetteer 2070079"
   },
@@ -373,7 +373,7 @@
   },
   {
     "type": "Gazetteer",
-    "url": "https://gazetteer.dainst.org/app/#!/show/2043344",
+    "url": "https://gazetteer.dainst.org/place/2043344",
     "text": "Georgien",
     "detail": "DAI Gazetteer 2043344"
   },
@@ -475,7 +475,7 @@
   },
   {
     "type": "Gazetteer",
-    "url": "https://gazetteer.dainst.org/app/#!/show/2043054",
+    "url": "https://gazetteer.dainst.org/place/2043054",
     "text": "India",
     "detail": "DAI Gazetteer 2043054"
   },
@@ -571,7 +571,7 @@
   },
   {
     "type": "Gazetteer",
-    "url": "https://gazetteer.dainst.org/app/#!/show/2043735",
+    "url": "https://gazetteer.dainst.org/place/2043735",
     "text": "Kleinasien",
     "detail": "DAI Gazetteer 2043735"
   },
@@ -643,7 +643,7 @@
   },
   {
     "type": "Gazetteer",
-    "url": "https://gazetteer.dainst.org/app/#!/show/2042602",
+    "url": "https://gazetteer.dainst.org/place/2042602",
     "text": "Nordafrika",
     "detail": "DAI Gazetteer 2042602"
   },
@@ -811,7 +811,7 @@
   },
   {
     "type": "Gazetteer",
-    "url": "https://gazetteer.dainst.org/app/#!/show/2070074",
+    "url": "https://gazetteer.dainst.org/place/2070074",
     "text": "Southern Europe",
     "detail": "DAI Gazetteer 2070074"
   },
@@ -991,13 +991,13 @@
   },
   {
     "type": "Gazetteer",
-    "url": "https://gazetteer.dainst.org/app/#!/show/2043065",
+    "url": "https://gazetteer.dainst.org/place/2043065",
     "text": "Vorderasien",
     "detail": "DAI Gazetteer 2043065"
   },
   {
     "type": "Gazetteer",
-    "url": "https://gazetteer.dainst.org/app/#!/show/2075626",
+    "url": "https://gazetteer.dainst.org/place/2075626",
     "text": "Western Europe",
     "detail": "DAI Gazetteer 2075626"
   },
@@ -1045,7 +1045,7 @@
   },
   {
     "type": "Gazetteer",
-    "url": "https://gazetteer.dainst.org/app/#!/show/2283256",
+    "url": "https://gazetteer.dainst.org/place/2283256",
     "text": "Ägäis",
     "detail": "DAI Gazetteer 2283256"
   }

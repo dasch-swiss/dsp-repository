@@ -122,15 +122,71 @@ element in the reading text and its labels. A rule beside a gap that already
 holds a space adds none. The rules read element names, attributes, load
 markers and the printed text.
 
-In a view that substitutes a realisation ([`viewer.md`](viewer.md), "Text
-from an attribute") they run after the substitution, so `unless_own_text` and
-`unless_next` see the substituted text. The next-sibling lookahead looks past
-an element the substitution emptied (an empty attribute value), as it does
-past a `look_past` element: for `w` `lb` an emptied `w` and `w ","`, the first
-`w` sees `","` as its next sibling and the rule reads `Naturwissenschaften,`.
-Labels apply the whitespace rules to the stored text, without the
-substitution. A replaced element keeps its `ws_before`; its `ws_trailing`
-goes with its content.
+In a view that substitutes a realisation ([`realisation.md`](realisation.md),
+"Substitution") they run after the substitution, so `unless_own_text` and
+`unless_next` see the substituted text. The rules treat as absent every
+element the substitution emptied (an empty attribute value) and every form the
+selected level does not display ("Spacing around forms a level does not
+display", below): their text counts for nothing in `unless_own_text`, the
+next-sibling lookahead looks past them as it does past a `look_past` element,
+and no rule adds a space after their end tag. For `w` `lb` an emptied `w` and
+`w ","`, the first `w` sees `","` as its next sibling and the rule reads
+`Naturwissenschaften,`. Labels apply the whitespace rules to the stored text,
+without the substitution. A replaced element keeps its `ws_before`; its
+`ws_trailing` goes with its content.
+
+## Spacing around forms a level does not display
+
+A realisation's forms stay in the page whatever level the request shows;
+the view's CSS hides the ones the level leaves out
+([`realisation.md`](realisation.md), "The level stamp"). The gaps around such
+a form belong to a text it is not part of, so the spacing treats the form as
+absent: it stays in the DOM and in the event stream, and the gaps around it
+merge as if it were not there
+(`areas/access/datei/core/src/processing/hidden_forms.rs`).
+
+The forms not displayed are:
+
+- a form child of a pair place that is not at the selected level (`rdg` when
+  the level is `lem`), where the parent holds all the place's forms;
+- an optional element at level `none`;
+- everything inside such a form: nothing nested in it is looked at.
+
+A value place contributes nothing here: substitution handles it. A realisation
+that shows no level (none set, or `all`) leaves the spacing as recorded.
+
+For each run of siblings that prints nothing and holds a form not displayed
+(`<app><lem/><rdg>Y</rdg></app>` at level `lem` with `rdg` not displayed, or one
+`<del/>` at `none`):
+
+- spaces inside the run go;
+- the gap around the run is the space events and the gap characters (space,
+  tab, line feed, carriage return) at the edge of the neighbouring text or
+  element, replaced by at most one space;
+- a gap on both sides leaves one space;
+- a gap on the left only goes when the run holds a shown element that prints
+  nothing at the level (`<app><lem/><rdg>Y</rdg></app>` at `lem`: the space
+  was that reading's separator), or when the text after it starts with
+  punctuation that attaches leftwards; for a bare hidden element it stays;
+- a gap on the right only stays;
+- a gap inside the run only goes;
+- a run at the start or end of its parent leaves the gap there as recorded,
+  since the parent's own neighbours decide.
+
+Spaces inside a text node are only touched at its edge, where the text meets
+the run; a space between two words of the node stays. A no-break space is
+content and never a gap. Attaching punctuation is closing punctuation (the
+Unicode close-punctuation class) and the terminal marks of Latin, CJK and
+Arabic text; quotes are left out, since which side they close differs by
+language, so a space before a quote is never dropped on that account.
+
+The contract with the CSS: spacing counts the forms not displayed as absent
+because the view hides them. A view that shows several forms of a realisation
+selects `all`, which leaves the spacing as recorded.
+
+Chunk labels read the stored text, as above, and a snippet shows the matched
+token sequence ([`search-index.md`](search-index.md), "Snippets"); neither
+reads the level a page shows.
 
 ## What the operator decides
 

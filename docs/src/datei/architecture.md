@@ -270,7 +270,8 @@ gives the theme's JSON schema.
 | `ir::registers`, step C of `ir::resolve`, entity links | [`registers.md`](registers.md) |
 | `ir::fields`, `ir::fields_index`, the `finder.*` keys | [`fields.md`](fields.md) |
 | `serve::finder`, `presenter::finder`, `reading_state` | [`finder.md`](finder.md) |
-| load's whitespace handling, `content_model`, `spacing`, `processing::whitespace`, `query::element_text_run` | [`whitespace.md`](whitespace.md) |
+| load's whitespace handling, `content_model`, `spacing`, `processing::whitespace`, `processing::hidden_forms`, `query::element_text_run` | [`whitespace.md`](whitespace.md) |
+| `config::realisation`, `processing::realisation`, `processing::substitution`, the level stamp | [`realisation.md`](realisation.md) |
 | `datei-ports`, `files`, the ODD chain | [`file-port.md`](file-port.md) |
 | a preset, a list size, or a per-file or per-element scan | [`corpus-shape.md`](corpus-shape.md) |
 | activation, the read-model directory, the Rebuild marker | [`operations.md`](operations.md) |

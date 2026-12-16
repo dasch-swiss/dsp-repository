@@ -13,7 +13,6 @@ use std::sync::Arc;
 
 use rusqlite::{params, Connection};
 
-use crate::config::TextFromAttributeRule;
 use crate::ir::cross_view::{unit_positions_for_nodes, NodeTarget};
 use crate::ir::dt_file_selection::DtFileSelection;
 use crate::ir::dt_scope::{resolve_scope, DtScopeRange};
@@ -27,15 +26,11 @@ use crate::ir::query::{
     name_placeholders,
 };
 use crate::ir::types::{NodeId, RenderEvent, SourceFileId, ViewId};
-use crate::ir::view_config::{
-    resolve_chunking, resolve_realisation_render_for_params, resolve_text_from_attribute, resolve_whitespace_rules,
-    Chunking,
-};
+use crate::ir::view_config::{resolve_chunking, resolve_whitespace_rules, Chunking};
 use crate::processing::dt_condition::{DtConditionEnv, DtNodeBindings};
 use crate::processing::dt_filter::DtNodeFacts;
 use crate::processing::label_generator::RegexCache;
 use crate::processing::substitution::RealisationRender;
-use crate::processing::text_from_attribute;
 use crate::processing::whitespace::{apply_whitespace_rules, WhitespaceRules};
 use crate::viewer::dt_paint::{
     node_bindings, parse_containment_path, prune_excluded, table_guard_passes, CompiledTable, Firing, NodePaint, Read,
@@ -72,14 +67,13 @@ pub struct NodeReads {
     stamper: NodeStamper,
     regex_cache: RegexCache,
     whitespace: WhitespaceRules,
-    text_from_attribute: Vec<TextFromAttributeRule>,
     realisation: RealisationRender,
 }
 
 impl TableReads {
     /// Read `def`'s firings for the unit at `position`: `chunk_root` is the unit's root when the
     /// view pages chunks, `None` when it does not; `params` are the request's query parameters a
-    /// `param(…)` condition reads.
+    /// `param(…)` condition reads; `realisation` is what the request substitutes.
     pub fn read(
         conn: &impl Reads,
         view_id: ViewId,
@@ -87,6 +81,7 @@ impl TableReads {
         chunk_root: Option<NodeId>,
         position: usize,
         params: Arc<HashMap<String, String>>,
+        realisation: &RealisationRender,
     ) -> Result<Self, IrError> {
         let conn = crate::handle::conn(conn);
         // Both are chunk facts, so both are absent when the cell is rendered for a unit rather
@@ -112,8 +107,7 @@ impl TableReads {
                 stamper: NodeStamper::new(view_id),
                 regex_cache: RegexCache::new(),
                 whitespace: WhitespaceRules::default(),
-                text_from_attribute: Vec::new(),
-                realisation: RealisationRender::default(),
+                realisation: realisation.clone(),
             },
         };
         let scope = resolve_scope(
@@ -200,8 +194,6 @@ impl TableReads {
         }
         reads.firings = firings;
         reads.nodes.whitespace = resolve_whitespace_rules(conn, view_id)?;
-        reads.nodes.text_from_attribute = resolve_text_from_attribute(conn, view_id)?;
-        reads.nodes.realisation = resolve_realisation_render_for_params(conn, view_id, &reads.env.params)?;
         Ok(reads)
     }
 
@@ -218,21 +210,20 @@ impl TableReads {
 }
 
 impl NodeReads {
-    /// The node reads of `view`, with `stamper` for the milestones in force and the toggles held
-    /// as `params` name them.
+    /// The node reads of `view`, with `stamper` for the milestones in force and what the request
+    /// substitutes.
     pub fn new(
         conn: &impl Reads,
         view_id: ViewId,
         stamper: NodeStamper,
-        params: &HashMap<String, String>,
+        realisation: &RealisationRender,
     ) -> Result<Self, IrError> {
         let conn = crate::handle::conn(conn);
         Ok(Self {
             stamper,
             regex_cache: RegexCache::new(),
             whitespace: resolve_whitespace_rules(conn, view_id)?,
-            text_from_attribute: resolve_text_from_attribute(conn, view_id)?,
-            realisation: resolve_realisation_render_for_params(conn, view_id, params)?,
+            realisation: realisation.clone(),
         })
     }
 
@@ -313,9 +304,7 @@ impl NodeReads {
             })
             .collect();
         let markers = fetch_marker_classes_bulk(conn, &element_ids)?;
-        let (events, mut emptied) = text_from_attribute::apply(events, &self.text_from_attribute);
-        let (events, substituted_empty) = self.realisation.apply(events);
-        emptied.extend(substituted_empty);
+        let (events, emptied) = self.realisation.apply(events);
         let events = apply_whitespace_rules(events, &self.whitespace, &markers, &emptied);
         let link_map = match (claim_ids, links) {
             (true, Some(links)) => Some(links.link_map(conn, &events)?),

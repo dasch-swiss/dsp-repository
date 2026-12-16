@@ -41,7 +41,7 @@ mod slot_render_dom_equivalent_false;
 mod slot_render_picker_scope;
 mod slot_render_ref_filter;
 mod split_reconstruction;
-mod text_from_attribute_render;
+mod substitution_whitespace_render;
 mod value_variant_injection;
 mod viewer_handle_equivalence;
 mod whitespace_all_readers;

@@ -92,6 +92,7 @@ impl Fixture {
                     view_id: view,
                     chunk_root: None,
                     params: RequestParams(Arc::new(std::collections::HashMap::new())),
+                    realisation: &datei_store_build::processing::substitution::RealisationRender::default(),
                     emitted_ids: &mut emitted,
                     marks: None,
                     links: None,

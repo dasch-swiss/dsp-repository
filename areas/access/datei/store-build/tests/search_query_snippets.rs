@@ -757,7 +757,7 @@ const DIPL_CASE: Switches = Switches { case: Case::Sensitive, ..DIPL };
 fn normalised(body: &str, ruled: bool, sets: &str) -> (TempDir, IrDb) {
     let (dir, mut db, view) = bound(&[(body, 0)]);
     let mut profile = datei_store_build::ir::search_profile::SearchProfile::default_profile();
-    profile.rule.retain(|r| r.element != "w");
+    profile.rule.retain(|r| r.element != "w" && r.element != "note");
     let extra: datei_store_build::ir::search_profile::SearchProfile =
         toml::from_str("version = 1\n[[rule]]\nelement = \"w\"\nkind = \"split\"\nnormalized_from = \"norm\"\n")
             .expect("toml");
@@ -765,11 +765,18 @@ fn normalised(body: &str, ruled: bool, sets: &str) -> (TempDir, IrDb) {
     db.with_lifecycle_tx(|tx| {
         IrDb::set_search_profile_in_conn(tx.conn(), &profile)?;
         if ruled {
+            IrDb::set_realisations_in_conn(
+                tx.conn(),
+                &serde_json::from_str::<Vec<datei_store_build::config::realisation::Realisation>>(
+                    r#"[{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}]"#,
+                )
+                .expect("realisations"),
+            )?;
             datei_store_build::ir::view_config::set::<String>(
                 tx,
                 view,
-                &datei_store_build::ir::view_config::ViewConfigKey::TextFromAttribute,
-                &r#"[{"element":"w","attribute":"norm"}]"#.to_string(),
+                &datei_store_build::ir::view_config::ViewConfigKey::ViewRealisation,
+                &r#"{"spelling":{"level":"norm","substitute":true}}"#.to_string(),
             )?;
         }
         Ok(())
@@ -786,6 +793,13 @@ fn a_ruled_view_shows_and_marks_the_value_of_a_substituted_word() {
     assert_eq!(marked(&und), "Naturwissenschaften sind «und» «Und» «und»", "{und:?}");
     let natur = only(&mut db, "naturwissenschaften", "units");
     assert!(marked(&natur).starts_with("«Naturwissenschaften» sind"), "{natur:?}");
+}
+
+#[test]
+fn a_hit_over_a_note_inside_a_substituted_word_marks_the_note_text_as_written() {
+    let body = "<p><w norm=\"Outer\">alpha<note>beta</note></w> end</p>";
+    let (_dir, mut db) = normalised(body, true, NO_SETS);
+    assert_eq!(texts(&entries_with(&mut db, "alphabeta", DIPL, "units")), ["«Outerbeta» end"]);
 }
 
 #[test]

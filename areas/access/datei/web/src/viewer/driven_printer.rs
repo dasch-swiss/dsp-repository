@@ -101,7 +101,7 @@ pub fn render_driven_grid(
             .iter()
             .map(|&(file, doc_order, subtree_end)| (file, doc_order, subtree_end + 1)),
     );
-    let mut nodes = NodeReads::new(conn, ctx.view_id, stamper, &ctx.params.0)?;
+    let mut nodes = NodeReads::new(conn, ctx.view_id, stamper, ctx.realisation)?;
     // A first painting records the node reads, over a copy of the page's ids so both paintings
     // ask the same; the store answers them; the second painting claims the page's ids.
     let ids = ctx.emitted_ids.clone();

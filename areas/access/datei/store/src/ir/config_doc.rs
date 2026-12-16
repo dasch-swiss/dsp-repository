@@ -860,8 +860,6 @@ pub fn validate_definitions(doc: &ConfigDoc) -> Result<(), IrError> {
                 super::search_dimensions::parse_unit_listing_syntax(&view.name, &entry.value)?;
             } else if entry.key == ViewConfigKey::WhitespaceRules.to_dotted() {
                 super::view_config::parse_whitespace_rules_syntax(&view.name, &entry.value)?;
-            } else if entry.key == ViewConfigKey::TextFromAttribute.to_dotted() {
-                super::view_config::parse_text_from_attribute_syntax(&view.name, &entry.value)?;
             } else if entry.key == ViewConfigKey::LinksEntities.to_dotted() {
                 super::view_config::parse_entity_link_elements_syntax(&view.name, &entry.value)?;
             } else if entry.key == ViewConfigKey::ViewPopoverSlots.to_dotted() {

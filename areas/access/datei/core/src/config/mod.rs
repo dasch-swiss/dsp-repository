@@ -391,17 +391,6 @@ pub struct UnlessNext {
     pub text: Option<String>,
 }
 
-/// One `text.from_attribute` rule of a view: a rendered element named
-/// `element` that carries `attribute` shows the attribute's value as its
-/// whole content.
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
-pub struct TextFromAttributeRule {
-    /// Element name, as in the source (no `tei-` prefix).
-    pub element: String,
-    /// Name of the attribute whose value becomes the element's text.
-    pub attribute: String,
-}
-
 /// Which node in the evaluator's context an `AttributeRef` targets.
 ///
 /// Wire shape uses `type` as the serde tag to stay consistent with

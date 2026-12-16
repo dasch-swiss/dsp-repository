@@ -192,6 +192,7 @@ impl Fixture {
             view_id: self.view,
             chunk_root: Some(chunks[position].root_node_id),
             params: RequestParams::default(),
+            realisation: &datei_store_build::processing::substitution::RealisationRender::default(),
             emitted_ids: &mut ids,
             marks: None,
             links: None,

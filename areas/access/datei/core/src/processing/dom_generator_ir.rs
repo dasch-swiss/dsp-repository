@@ -230,9 +230,21 @@ pub fn render_events_to_html_dedup(
                     out.push_str(&attr_escape(l));
                     out.push('"');
                 }
+                for (name, _) in datei_attrs {
+                    debug_assert!(
+                        name.strip_prefix("data-datei-")
+                            .is_some_and(|rest| rest.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')),
+                        "a DaTEI attribute is `data-datei-` and lowercase letters and hyphens: {name}"
+                    );
+                }
                 for (k, v) in attrs {
-                    out.push_str(" data-");
-                    out.push_str(&attr_name_to_data(k));
+                    let html_name = format!("data-{}", attr_name_to_data(k));
+                    // DaTEI's own attribute wins over a TEI attribute that maps to the same name.
+                    if datei_attrs.iter().any(|(name, _)| *name == html_name) {
+                        continue;
+                    }
+                    out.push(' ');
+                    out.push_str(&html_name);
                     out.push_str("=\"");
                     out.push_str(&attr_escape(v));
                     out.push('"');
@@ -745,6 +757,24 @@ mod tests {
             html,
             r##"<tei-persname data-xml-id="p1" data-type="author" data-ref="#a &amp; b">Hello &lt; world</tei-persname>"##
         );
+    }
+
+    #[test]
+    fn test_open_tei_attribute_colliding_with_datei_attribute_loses() {
+        let events = vec![
+            RenderEvent::Open {
+                node_id: NodeId(1),
+                name: "w".to_string(),
+                namespace: None,
+                xml_id: None,
+                durable_id: None,
+                datei_attrs: vec![("data-datei-form-text".to_string(), "kept".to_string())],
+                attrs: vec![("datei-form-text".to_string(), "tei".to_string())],
+            },
+            RenderEvent::Close { name: "w".to_string(), namespace: None },
+        ];
+        let html = render_events_to_html(&events, &no_markers());
+        assert_eq!(html, r#"<tei-w data-datei-form-text="kept"></tei-w>"#);
     }
 
     #[test]

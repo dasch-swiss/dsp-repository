@@ -17,6 +17,7 @@ use super::{
 use crate::ir::search_profile::SearchProfile;
 use crate::ir::view_config::{self, UnitModel};
 use crate::ir::ViewId;
+use crate::processing::substitution::KEPT_ELEMENTS;
 
 /// The most occurrences one landing marks.
 pub const MAX_MARKED_OCCURRENCES: usize = 1000;
@@ -178,7 +179,7 @@ fn mark(
     hit: Option<OccurrenceId>,
     deadline: Instant,
 ) -> Result<Option<LandingMarks>, Stop> {
-    let rules = serde_json::to_string(&view_config::resolve_text_from_attribute(conn, view)?).expect("rules serialize");
+    let rules = serde_json::to_string(&view_config::resolve_substituting_places(conn, view)?).expect("rules serialize");
     let mut substituted: HashMap<i64, Option<Substituted>> = HashMap::new();
     let mut clock = Clock::new(Some(deadline));
     let mut rows = HashMap::new();
@@ -239,7 +240,7 @@ fn mark(
     Ok(Some(LandingMarks { occurrences, requested, capped }))
 }
 
-/// The text a view's `text.from_attribute` rule renders in place of an
+/// The text a view's substituting place renders in place of an
 /// element's content: the render pass gives it the id of the first text node
 /// of the content.
 #[derive(Clone, Copy)]
@@ -250,8 +251,11 @@ struct Substituted {
 }
 
 /// What the view renders in place of text node `text`: the value of the
-/// outermost element above it that a rule in `rules` (JSON) names and that
-/// carries the rule's attribute; `None` when no such element holds it.
+/// outermost element above it that a place in `rules` (a JSON list of
+/// `{element, attribute}`) names and that carries the place's attribute, the
+/// first place in the list where an element carries several; `None` when no such element holds it.
+/// The walk up ends at an element the substitution keeps ([`KEPT_ELEMENTS`]): its text is not the
+/// outer element's.
 /// `cache` keeps the answers by text node.
 fn substituted_text(
     conn: &Connection,
@@ -262,21 +266,23 @@ fn substituted_text(
     if let Some(found) = cache.get(&text) {
         return Ok(*found);
     }
+    let kept = serde_json::to_string(&KEPT_ELEMENTS).expect("names serialize");
     let mut stmt = conn.prepare_cached(
         "WITH RECURSIVE up(id, depth) AS ( \
            SELECT parent_id, 1 FROM nodes WHERE id = ?1 \
            UNION ALL \
            SELECT n.parent_id, up.depth + 1 FROM nodes n JOIN up ON n.id = up.id \
-           WHERE n.parent_id IS NOT NULL) \
+           WHERE n.parent_id IS NOT NULL \
+             AND n.element_name NOT IN (SELECT value FROM json_each(?3))) \
          SELECT n.source_file_id, n.doc_order, n.subtree_end, a.value \
          FROM up JOIN nodes n ON n.id = up.id \
            JOIN attributes a ON a.node_id = n.id \
            JOIN json_each(?2) r ON n.element_name = json_extract(r.value, '$.element') \
              AND a.name = json_extract(r.value, '$.attribute') \
-         ORDER BY up.depth DESC LIMIT 1",
+         ORDER BY up.depth DESC, r.key LIMIT 1",
     )?;
     let element: Option<(i64, i64, i64, String)> = stmt
-        .query_row(rusqlite::params![text, rules], |r| {
+        .query_row(rusqlite::params![text, rules, kept], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
         })
         .map(Some)
@@ -287,8 +293,6 @@ fn substituted_text(
     let found = match element {
         None => None,
         Some((file, start, end, value)) => {
-            // The join on `rules` relies on one rule per element (validated in
-            // view_config), so the element's value is unambiguous.
             let mut stmt = conn.prepare_cached(
                 "SELECT id FROM nodes INDEXED BY idx_nodes_source_doc_order \
                  WHERE source_file_id = ?1 AND doc_order > ?2 AND doc_order <= ?3 \

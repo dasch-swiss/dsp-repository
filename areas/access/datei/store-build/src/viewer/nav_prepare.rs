@@ -24,6 +24,7 @@ use std::sync::Arc;
 
 use rusqlite::Connection;
 
+use crate::config::realisation::{LevelSelector, NONE_LEVEL, TEXT_LEVEL};
 use crate::ir::cancel::Cancel;
 use crate::ir::db::published_views_in_conn;
 use crate::ir::dt_tables::{self, DtTableDef};
@@ -32,10 +33,13 @@ use crate::ir::nav_prepared::{self, PreparedTable, ROOT_MARK, SUFFIX_MARK};
 use crate::ir::route::list_route_map_ordered;
 use crate::ir::types::{NodeId, ViewId};
 use crate::ir::view_config::{
-    resolve_realisations, resolve_reference_rows, resolve_unit_model, resolve_view_realisations, UnitModel,
+    resolve_realisations, resolve_reference_rows, resolve_toggles, resolve_unit_model, resolve_view_realisations,
+    UnitModel,
 };
 use crate::ir::{IrDb, IrError};
+use crate::processing::realisation::{analyse, level_without_toggles};
 use crate::processing::references::CompiledRow as ReferenceRow;
+use crate::processing::substitution::RealisationRender;
 use crate::viewer::dt_paint::{depends_on_request, paint_table, ReadCursor, TablePaint};
 use crate::viewer::entity_links::{EntityLinkCtx, EntityLinks, LinkSurface};
 use crate::viewer::table_reads::TableReads;
@@ -111,16 +115,32 @@ pub fn prepare_with(db: &mut IrDb, cancel: Cancel<'_>) -> Result<PrepareReport, 
     })
 }
 
-/// Whether the view opts in to substitution on a realisation the project declares: its tables
-/// then paint the level the request's toggles hold, so they are left to the live path.
+/// Whether the view opts in to substitution on a realisation the project declares and a level
+/// other than `text` is reachable for it: the view's level, else the project's, or a level any
+/// toggle option binds. Its tables then paint the level the request's toggles hold, so they are
+/// left to the live path.
 fn view_substitutes(conn: &Connection, view: ViewId) -> Result<bool, IrError> {
     let declared = resolve_realisations(conn)?;
     if declared.is_empty() {
         return Ok(false);
     }
-    Ok(resolve_view_realisations(conn, view)?
+    let settings = resolve_view_realisations(conn, view)?;
+    let decl = analyse(&declared);
+    let toggles = resolve_toggles(conn, view)?;
+    let shows_form = |level: &str| level != TEXT_LEVEL && level != NONE_LEVEL;
+    Ok(settings
         .iter()
-        .any(|(name, setting)| setting.substitute && declared.iter().any(|r| r.name() == name)))
+        .filter(|(_, setting)| setting.substitute)
+        .filter_map(|(name, _)| decl.get(name))
+        .any(|realisation| {
+            let by_default = level_without_toggles(realisation, &settings).is_some_and(|l| shows_form(l.as_str()));
+            let by_toggle = toggles
+                .iter()
+                .flat_map(|toggle| &toggle.options)
+                .filter_map(|option| option.levels.get(realisation.name()))
+                .any(|selector| matches!(selector, LevelSelector::Named(l) if shows_form(l.as_str())));
+            by_default || by_toggle
+        }))
 }
 
 /// One table's rows for the unit at `position` with root `unit` (`None` for a table that paints
@@ -141,6 +161,7 @@ fn prepare_table(
         unit.map(|(_, root)| root),
         unit.map_or(0, |(position, _)| position),
         Arc::new(HashMap::new()),
+        &RealisationRender::default(),
     )?;
     let paint = TablePaint {
         def,

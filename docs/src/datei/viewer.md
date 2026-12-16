@@ -366,16 +366,18 @@ tei-head[data-type="main"]        { font-size: 1.5em; }
 tei-head[data-behaviour="heading"]{ /* optional behaviour-based styling */ }
 ```
 
-**Text from an attribute.** A view's `text.from_attribute` rule (`view_config`
-key `text.from_attribute`, a JSON list of `{ "element", "attribute" }` pairs,
-at most one per element; `areas/access/datei/core/src/processing/text_from_attribute.rs`)
-renders an element's content as the value of one of its attributes. For an
-element the rule names that carries the attribute, `apply` replaces the whole
-content (child elements and text) with one `RenderEvent::Text` holding the
-value; an empty value leaves no content. The element's tag and its `data-*`
-attributes stay. An element without a text node stays as in the source. The
-`Text` carries the node id of the first text node it replaced, which is the id
-search hit marks key on ([`search-index.md`](search-index.md), "Landing").
+**Text from an attribute.** A view shows an element's form from an attribute
+where a realisation names the element and attribute as a value place and the
+view opts in (`view.realisation`, `{ "<name>": { "level": "<attribute>",
+"substitute": true } }`; `areas/access/datei/core/src/processing/substitution.rs`).
+For an element such a place names that carries the attribute of the selected
+level, `RealisationRender::apply` replaces the text and the text-bearing inline
+markup with one `RenderEvent::Text` holding the value; an empty value leaves no
+text. Milestones, `note`, `ptr`, labels and images stay after the value. The
+element's tag and its `data-*` attributes stay, and it names the realisation,
+the level and the replaced text. The `Text` carries the node id of the first
+text node it replaced, which is the id search hit marks key on
+([`search-index.md`](search-index.md), "Landing").
 
 The pass runs on the event stream before the whitespace rules, in
 `finish_cell` (text slots and grid cells) and in the part rendering of
@@ -406,7 +408,7 @@ when finding that sibling, shared by all conditions of the rule):
 `apply_whitespace_rules` runs over the event stream as the last step before
 serialisation, in `finish_cell` (text slots and grid cells) and
 `paint_node_part` (table slots and file-driven cells), after filtering,
-pruning, milestone stamping and the `text.from_attribute` substitution, so it
+pruning, milestone stamping and the realisation substitution, so it
 decides on the rendered text ([`whitespace.md`](whitespace.md)). It inserts a `RenderEvent::Space`, written
 as a bare `" "`, directly after an element's end tag when at least one rule
 matching the element is not suppressed and no whitespace is printed on
@@ -1082,7 +1084,7 @@ chrome being loaded (the Configurator preview loads no chrome stylesheet).
 The HTML emitter itself is `processing::dom_generator_ir` (`datei-core`)
 (`RenderEvent[]` → `tei-{name} data-{attr}` HTML) — pure over slices, so
 it stays in `processing/`, as do the view-rule passes `whitespace.rs` and
-`text_from_attribute.rs`. Read-side query helpers stay in
+`substitution.rs`. Read-side query helpers stay in
 `ir::query` (`datei-store`, a shared read layer the build uses too);
 the viewer imports them.
 
@@ -1094,7 +1096,7 @@ the viewer imports them.
   `attributes`,
   `node_marker_classes`, `ref_edges`, page-setup
   tables, `view_config` (for the `milestone_prop.*` propagation keys
-  read by `milestone_stamp.rs`, the `whitespace.rules` and `text.from_attribute` lists and the
+  read by `milestone_stamp.rs`, the `whitespace.rules` list, the `view.realisation` settings and the
   `links.entities` list, the `links.references` rows), `project_meta.registers_json` (the registers an
   entity link resolves through), and (for value-variants) the
   render-only

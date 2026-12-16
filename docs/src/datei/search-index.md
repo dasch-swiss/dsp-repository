@@ -1134,8 +1134,8 @@ shows context with 8 tokens and a space at a line break; "Other passages"
 shows context with 8 tokens and its set's `line_break`; a set whose
 snippets are `off` shows none, in its "Other passages" too.
 
-**The view's text rule.** A snippet shows the text the searched view renders.
-In a view with a `text.from_attribute` rule for an element ([`viewer.md`](viewer.md),
+**The view's substitution.** A snippet shows the text the searched view renders.
+In a view that substitutes a realisation whose value place names an element ([`viewer.md`](viewer.md),
 "Text from an attribute"), a hit on the normalized form of that element writes
 the attribute's value in place of the element's source characters and marks
 it whole; in any other view, and for any other text, a snippet shows source
@@ -1347,8 +1347,8 @@ the path's view, and every occurrence of every query word in it
 (`MarkRange`: a text node's `nodes.id` and a range of its `text_value`, in
 Unicode scalar values) of every span of its tokens in document order, and
 whether it is approximate: every word that found it found it by typo
-tolerance. A token split by markup has several ranges. In a view with a
-`text.from_attribute` rule for an element, the ranges of a hit on that
+tolerance. A token split by markup has several ranges. In a view that
+substitutes a value place for an element, the ranges of a hit on that
 element's value are the whole value written on the page: the renderer keys
 them on the node the substituted text carries, the first text node of the
 element's content ([`viewer.md`](viewer.md), "Text from an attribute"). Ranges of

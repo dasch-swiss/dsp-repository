@@ -22,7 +22,6 @@ pub mod references;
 pub mod selector_match;
 pub mod sort_key;
 pub mod substitution;
-pub mod text_from_attribute;
 pub mod toggles;
 pub mod whitespace;
 

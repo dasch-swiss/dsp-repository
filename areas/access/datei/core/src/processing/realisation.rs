@@ -291,7 +291,7 @@ pub fn describe_place(place: &Place) -> String {
 
 /// A realisation after analysis: duplicate places dropped, the project level
 /// resolved.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct AnalysedRealisation {
     name: RealisationName,
     places: Vec<Place>,
@@ -326,7 +326,7 @@ impl AnalysedRealisation {
 }
 
 /// A realisation list analysed, with what was found wanting.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct Declaration {
     pub realisations: Vec<AnalysedRealisation>,
     pub findings: Vec<RealisationFinding>,

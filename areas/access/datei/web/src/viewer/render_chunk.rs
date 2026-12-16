@@ -32,7 +32,6 @@ use super::render::{render_unit_range, UnitEvents};
 use super::slot_render;
 use super::slot_toggles::popover_id;
 use super::toc_filter::TocFilter;
-use crate::config::TextFromAttributeRule;
 use crate::ir::error::IrError;
 use crate::ir::nav_prepared::fill_unit_route;
 use crate::ir::page_setup;
@@ -58,7 +57,6 @@ use crate::processing::entry_order::order_entries;
 use crate::processing::label_generator::RegexCache;
 use crate::processing::references::CompiledRow;
 use crate::processing::substitution::RealisationRender;
-use crate::processing::text_from_attribute;
 use crate::processing::whitespace::{apply_whitespace_rules, WhitespaceRules};
 use crate::viewer::destinations::PagePlace;
 use crate::viewer::entity_links::{EntityLinkCtx, EntityLinks, LinkSurface};
@@ -208,6 +206,7 @@ pub fn render_panel_table(
             CellPosition::Whole | CellPosition::Unit(_) => None,
         },
         params: params.clone(),
+        realisation: carried.realisation(),
         emitted_ids: &mut emitted_ids,
         marks: None,
         links: link_ctx.as_ref(),
@@ -344,7 +343,6 @@ fn render_html_for_chunk_grid(
     let carried = CarriedQuery::for_view(conn, view_id, &params.0)?;
     let carried_suffix = carried.to_query_suffix();
     let whitespace = crate::ir::view_config::resolve_whitespace_rules(conn, view_id)?;
-    let text_from_attribute = crate::ir::view_config::resolve_text_from_attribute(conn, view_id)?;
     let element_images = ElementImages::read(conn, view_id)?;
     let surface = LinkSurface::new(links, view_id, &carried_suffix);
     let link_ctx = match &surface {
@@ -398,7 +396,6 @@ fn render_html_for_chunk_grid(
         position_idx,
         value_variants,
         whitespace: &whitespace,
-        text_from_attribute: &text_from_attribute,
         realisation: carried.realisation(),
         element_images: &element_images,
         slots: &slots,
@@ -514,7 +511,6 @@ struct CellRenderCtx<'a> {
     position_idx: usize,
     value_variants: &'a [ValueVariant],
     whitespace: &'a WhitespaceRules,
-    text_from_attribute: &'a [TextFromAttributeRule],
     realisation: &'a RealisationRender,
     element_images: &'a ElementImages,
     slots: &'a [PageSetupSlot],
@@ -585,6 +581,7 @@ fn render_grid_cell_body(
                 view_id,
                 chunk_root: None,
                 params: params.clone(),
+                realisation: cx.realisation,
                 emitted_ids,
                 marks,
                 links,
@@ -611,6 +608,7 @@ fn render_grid_cell_body(
                     CellPosition::Whole | CellPosition::Unit(_) => None,
                 },
                 params: params.clone(),
+                realisation: cx.realisation,
                 emitted_ids,
                 marks: None,
                 links,
@@ -1004,7 +1002,6 @@ fn finish_cell(
     let &CellRenderCtx {
         conn,
         whitespace,
-        text_from_attribute,
         realisation,
         element_images,
         marks,
@@ -1037,9 +1034,7 @@ fn finish_cell(
         }
         None => (events, None),
     };
-    let (events, mut emptied) = text_from_attribute::apply(events, text_from_attribute);
-    let (events, substituted_empty) = realisation.apply(events);
-    emptied.extend(substituted_empty);
+    let (events, emptied) = realisation.apply(events);
     let events = apply_whitespace_rules(events, whitespace, &load_markers, &emptied);
     // After the whitespace and text rules: a group prints no text and takes no part in them.
     let events = element_images.insert(conn, events, &reopened)?;

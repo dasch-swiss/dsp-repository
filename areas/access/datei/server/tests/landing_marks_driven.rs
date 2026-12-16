@@ -236,6 +236,7 @@ fn paint(
         view_id: view,
         chunk_root: None,
         params: RequestParams(Arc::new(params)),
+        realisation: &datei_store_build::processing::substitution::RealisationRender::default(),
         emitted_ids: &mut emitted,
         marks,
         links: None,

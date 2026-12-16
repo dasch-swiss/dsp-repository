@@ -1,6 +1,6 @@
-//! A view's `text.from_attribute` rules reach the HTML of every printer
-//! (text slot, table slot, file-driven cell), before the whitespace rules,
-//! and leave chunk labels on the source text.
+//! A view's substitution reaches the HTML of every printer (text slot,
+//! table slot, file-driven cell), before the whitespace rules, and leaves
+//! chunk labels on the source text.
 
 #![allow(clippy::disallowed_methods)]
 
@@ -15,7 +15,8 @@ use tempfile::TempDir;
 use crate::support;
 use crate::support::render::RenderExt;
 
-const TEXT_RULES: &str = r#"[{"element":"w","attribute":"norm"}]"#;
+const SPELLING: &str = r#"{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}"#;
+const SUBSTITUTE_NORM: &str = r#"{"spelling":{"level":"norm","substitute":true}}"#;
 /// Keller-shaped: a word is followed by a space unless a punctuation word,
 /// a pointer or a variant anchor comes next.
 const WHITESPACE_RULES: &str = r#"[{"after":"tei-w","unless_next":[{"selector":"tei-w","text":"^[.,;:!?]+$"},{"selector":"tei-ptr"},{"selector":"tei-anchor[data-type=\"variant\"]"}],"look_past":["lb","anchor"]}]"#;
@@ -29,10 +30,13 @@ fn set(db: &mut IrDb, view: ViewId, key: ViewConfigKey, value: &str) {
         .expect("set");
 }
 
-fn configure(db: &mut IrDb, view: ViewId, text_rules: Option<&str>) {
+fn configure(db: &mut IrDb, view: ViewId, substituting: bool) {
     set(db, view, ViewConfigKey::WhitespaceRules, WHITESPACE_RULES);
-    if let Some(rules) = text_rules {
-        set(db, view, ViewConfigKey::TextFromAttribute, rules);
+    if substituting {
+        let realisations = support::realisations(&[SPELLING]);
+        db.with_lifecycle_tx(|tx| IrDb::set_realisations_in_conn(tx.conn(), &realisations))
+            .expect("declare");
+        set(db, view, ViewConfigKey::ViewRealisation, SUBSTITUTE_NORM);
     }
 }
 
@@ -91,14 +95,14 @@ fn assert_source(html: &str) {
 #[test]
 fn a_text_slot_renders_the_attribute_value() {
     let (_dir, mut db, view) = text_view(SPLIT_WORD);
-    configure(&mut db, view, Some(TEXT_RULES));
+    configure(&mut db, view, true);
     assert_substituted(&db.render_html_for_chunk(view, 0).expect("render"));
 }
 
 #[test]
-fn a_view_without_the_rule_renders_the_source() {
+fn a_view_without_the_opt_in_renders_the_source() {
     let (_dir, mut db, view) = text_view(SPLIT_WORD);
-    configure(&mut db, view, None);
+    configure(&mut db, view, false);
     assert_source(&db.render_html_for_chunk(view, 0).expect("render"));
 }
 
@@ -134,9 +138,9 @@ fn a_table_slot_renders_the_attribute_value() {
         dt_tables::save_definition(conn, table, &def)
     })
     .expect("table");
-    configure(&mut db, view, None);
+    configure(&mut db, view, false);
     assert_source(&db.render_html_for_chunk(view, 0).expect("render"));
-    configure(&mut db, view, Some(TEXT_RULES));
+    configure(&mut db, view, true);
     assert_substituted(&db.render_html_for_chunk(view, 0).expect("render"));
 }
 
@@ -196,8 +200,41 @@ fn a_file_driven_cell_renders_the_attribute_value() {
         Ok::<(), IrError>(())
     })
     .expect("bind slot");
-    configure(&mut db, view, None);
+    configure(&mut db, view, false);
     assert_source(&db.render_html_for_chunk(view, 0).expect("render"));
-    configure(&mut db, view, Some(TEXT_RULES));
+    configure(&mut db, view, true);
+    assert_substituted(&db.render_html_for_chunk(view, 0).expect("render"));
+}
+
+#[test]
+fn a_converted_format_14_document_applies_and_renders_the_substituted_form() {
+    use datei_store_build::ir::config_doc::{self, ConfigDoc, ConfigEntryDoc, CONFIG_FORMAT_VERSION};
+    use datei_store_build::ir::convert_config::{convert_config, Conversion};
+    use datei_store_build::ir::schema::SCHEMA_VERSION;
+
+    let (_dir, mut db, view) = text_view(SPLIT_WORD);
+    configure(&mut db, view, false);
+    let mut doc = db
+        .with_lifecycle_tx(|tx| config_doc::export_config(tx.conn(), "demo"))
+        .expect("export");
+    doc.views[0].config.push(ConfigEntryDoc {
+        key: "text.from_attribute".into(),
+        value: r#"[{"element":"w","attribute":"norm"}]"#.into(),
+    });
+    let old = toml::to_string(&doc)
+        .expect("serialise")
+        .replace(
+            &format!("config_format_version = {CONFIG_FORMAT_VERSION}"),
+            "config_format_version = 14",
+        )
+        .replace(&format!("schema_version = {SCHEMA_VERSION}"), "schema_version = 70");
+    let Conversion::Rewritten { text, .. } = convert_config(&old, None).expect("convert") else {
+        panic!("expected a rewrite");
+    };
+    let converted: ConfigDoc = ConfigDoc::parse(&text).expect("parse");
+    db.with_lifecycle_tx(|tx| config_doc::apply_config(tx, "demo", &converted))
+        .expect("apply");
+    db.rebuild_route_map(view).expect("route");
+    db.materialise_layer_b_identity(view).expect("layer b");
     assert_substituted(&db.render_html_for_chunk(view, 0).expect("render"));
 }

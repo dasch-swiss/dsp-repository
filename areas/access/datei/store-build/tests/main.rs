@@ -115,7 +115,7 @@ mod snapshot_backup_restore;
 mod sort_by_element_text_end_to_end;
 mod structural_nodes_query;
 mod structural_split_by_path;
-mod text_from_attribute_render;
+mod substituted_chunk_label;
 mod toc_load;
 mod toc_load_reports;
 mod toc_resolve;

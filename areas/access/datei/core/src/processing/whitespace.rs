@@ -332,9 +332,9 @@ pub fn partners(events: &[RenderEvent]) -> Vec<Option<usize>> {
 /// a rule asks for one and no whitespace already separates the printed text
 /// on either side. Returns `events` unchanged when `rules` is empty.
 ///
-/// `emptied` holds the elements whose content `text_from_attribute::apply`
-/// removed; the rules' next-sibling lookahead looks past them, as it does
-/// past a `look_past` element.
+/// `emptied` holds the elements whose content substitution removed; the
+/// rules' next-sibling lookahead looks past them, as it does past a
+/// `look_past` element.
 pub fn apply_whitespace_rules(
     events: Vec<RenderEvent>,
     rules: &WhitespaceRules,

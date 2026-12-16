@@ -330,6 +330,7 @@ fn render_driven(body: &str, prop_kind: &str, cells: &[&str], bands: Vec<DrivenB
             view_id: view,
             chunk_root: None,
             params: RequestParams(Arc::new(Default::default())),
+            realisation: &datei_store_build::processing::substitution::RealisationRender::default(),
             emitted_ids: &mut emitted,
             marks: None,
             links: None,

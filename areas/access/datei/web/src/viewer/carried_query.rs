@@ -219,7 +219,7 @@ impl PanelSet {
     }
 }
 
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Default, Clone)]
 pub struct CarriedQuery {
     columns: HiddenNames,
     slots: HiddenNames,

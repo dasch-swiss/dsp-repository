@@ -17,11 +17,11 @@ use super::results::{Routes, UnitRoute};
 use super::sets::{file_order, Ranges, ROWS_PER_READ};
 use super::text::{self as search_text, NodeRole};
 use super::{occurrences, Form, MatchKind, MatchedRow, Occurrence, OccurrenceId, WordMatch};
-use crate::config::TextFromAttributeRule;
 use crate::ir::search_profile::{RuleKind, SearchProfile};
 use crate::ir::search_strings::{ReadingLabel, ReadingRole};
 use crate::ir::text_collapse::Collapsed;
 use crate::ir::{view_config, IrDb, ViewId};
+use crate::processing::substitution::{SubstitutingPlace, KEPT_ELEMENTS};
 
 /// The most places a snippet shows.
 pub const PLACES_PER_SNIPPET: usize = 3;
@@ -355,9 +355,9 @@ pub(super) struct Snippets<'c> {
     words: &'c [WordMatch],
     profile: Option<SearchProfile>,
     rows: HashMap<i64, Row>,
-    /// Per view id, the view's `text.from_attribute` rules, read with the
-    /// rows of the view.
-    rules: HashMap<i64, Vec<TextFromAttributeRule>>,
+    /// Per view id, the places the view substitutes, read with the rows of
+    /// the view.
+    rules: HashMap<i64, Vec<SubstitutingPlace>>,
     /// Per view id, each file's `sort_index`.
     file_orders: HashMap<i64, HashMap<i64, i64>>,
 }
@@ -506,7 +506,7 @@ impl<'c> Snippets<'c> {
         for id in ids {
             if let Entry::Vacant(e) = self.rules.entry(self.rows[id].view) {
                 let view = ViewId(*e.key());
-                e.insert(view_config::resolve_text_from_attribute(self.conn, view)?);
+                e.insert(view_config::resolve_substituting_places(self.conn, view)?);
             }
         }
         Ok(())
@@ -942,8 +942,8 @@ enum Between {
 /// whose `readings` are given.
 struct Tree<'a> {
     profile: &'a SearchProfile,
-    /// The `text.from_attribute` rules of the view the string is read in.
-    rules: &'a [TextFromAttributeRule],
+    /// The places the view the string is read in substitutes.
+    rules: &'a [SubstitutingPlace],
     readings: &'a [ReadingLabel],
     texts: HashMap<i64, (i64, String, bool)>,
     elements: HashMap<i64, Element<'a>>,
@@ -955,7 +955,7 @@ impl<'a> Tree<'a> {
     fn load(
         conn: &Connection,
         profile: &'a SearchProfile,
-        rules: &'a [TextFromAttributeRule],
+        rules: &'a [SubstitutingPlace],
         readings: &'a [ReadingLabel],
         file: i64,
         window: &Window,
@@ -1068,21 +1068,32 @@ impl<'a> Tree<'a> {
     }
 
     /// The element the view substitutes that holds text node `node`: the
-    /// outermost element above it that a rule names and that carries the
-    /// rule's attribute, with that attribute's value.
+    /// outermost element above it that a place names and that carries the
+    /// place's attribute, with that attribute's value. An element the
+    /// substitution keeps ([`KEPT_ELEMENTS`]) ends the search: its text is not
+    /// the outer element's.
     fn substituted(&self, node: i64) -> Option<(i64, &str)> {
         self.substituted_above(self.texts[&node].0)
     }
 
     /// [`Self::substituted`] for a text node whose parent is `parent`.
     fn substituted_above(&self, parent: i64) -> Option<(i64, &str)> {
-        self.chain(parent)
-            .filter_map(|x| {
-                let e = &self.elements[&x];
-                let rule = self.rules.iter().find(|r| r.element == e.name)?;
-                Some((x, find_attr(e, &rule.attribute)?))
-            })
-            .last()
+        let mut found = None;
+        for x in self.chain(parent) {
+            let e = &self.elements[&x];
+            let value = self
+                .rules
+                .iter()
+                .filter(|r| r.element == e.name)
+                .find_map(|r| find_attr(e, &r.attribute));
+            if let Some(value) = value {
+                found = Some((x, value));
+            }
+            if KEPT_ELEMENTS.contains(&e.name.as_str()) {
+                break;
+            }
+        }
+        found
     }
 
     /// `id` and its ancestors, the innermost first.

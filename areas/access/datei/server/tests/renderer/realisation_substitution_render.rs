@@ -15,6 +15,7 @@ use datei_store_build::ir::writes::*;
 use datei_store_build::ir::{page_setup, IrDb, IrError, ViewId};
 use datei_store_build::processing::selector_match::parse as parse_selector;
 use datei_store_build::viewer::nav_prepare;
+use datei_web::viewer::carried_query::CarriedQuery;
 use datei_web::viewer::dt_printer::{render_table_cell_prepared, DtRenderCtx};
 use datei_web::viewer::{HighlightSpec, RequestParams};
 use tempfile::TempDir;
@@ -313,24 +314,34 @@ fn test_toggle_binding_spelling_to_norm_substitutes_only_when_active() {
     assert_source(&render(&db, view, &RequestParams::default()));
 }
 
-#[test]
-fn test_prepared_navigation_table_with_a_substituted_cell_follows_the_toggle() {
-    let (_dir, mut db, view) = text_view(WORD);
+fn published_table_view(setting: &str, toggles: Option<&str>) -> (TempDir, IrDb, ViewId, DtTableId) {
+    let (dir, mut db, view) = text_view(WORD);
     let table = table_slot(&mut db, view);
     db.with_lifecycle_tx(|tx| view_config::set::<bool>(tx, view, &ViewConfigKey::ViewPublished, &true))
         .expect("publish");
-    declare(&mut db, view, SUBSTITUTE_ALL, Some(NORM_TOGGLE));
+    declare(&mut db, view, setting, toggles);
+    (dir, db, view, table)
+}
+
+#[test]
+fn test_prepared_navigation_table_with_a_substituted_cell_follows_the_toggle() {
+    let (dir, mut db, view, table) = published_table_view(SUBSTITUTE_ALL, Some(NORM_TOGGLE));
     let report = nav_prepare::prepare(&mut db).expect("prepare");
     assert_eq!(report.live, vec!["painted".to_string()], "{report:?}");
 
-    let conn = rusqlite::Connection::open(_dir.path().join(".tei-ir.sqlite")).unwrap();
+    let conn = rusqlite::Connection::open(dir.path().join(".tei-ir.sqlite")).unwrap();
+    let handle = datei_web::ReadHandle::new(&conn);
     let chunk = db.list_route_map_ordered(view).unwrap()[0].root_node_id;
-    let cell = |request: RequestParams| {
+    let cell = |query: &[(&str, &str)]| {
+        let query: std::collections::HashMap<String, String> =
+            query.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let carried = CarriedQuery::for_view(&handle, view, &query).expect("carried");
         let mut ids = HashSet::new();
         let mut ctx = DtRenderCtx {
             view_id: view,
             chunk_root: Some(chunk),
-            params: request,
+            params: RequestParams::from_query_map(&query),
+            realisation: carried.realisation(),
             emitted_ids: &mut ids,
             marks: None,
             links: None,
@@ -338,10 +349,26 @@ fn test_prepared_navigation_table_with_a_substituted_cell_follows_the_toggle() {
             position: 0,
             carried_suffix: "",
         };
-        render_table_cell_prepared(&datei_web::ReadHandle::new(&conn), table, &mut ctx).expect("cell")
+        render_table_cell_prepared(&handle, table, &mut ctx).expect("cell")
     };
-    assert_substituted(&cell(params(&[("datei-norm", "on")])));
-    assert_source(&cell(RequestParams::default()));
+    assert_substituted(&cell(&[("datei-norm", "on")]));
+    assert_source(&cell(&[]));
+}
+
+#[test]
+fn test_prepared_navigation_view_with_a_reachable_non_text_level_keeps_its_tables_live() {
+    for (setting, toggles) in [(SUBSTITUTE_NORM, None), (SUBSTITUTE_TEXT, Some(NORM_TOGGLE))] {
+        let (_dir, mut db, _view, _table) = published_table_view(setting, toggles);
+        let report = nav_prepare::prepare(&mut db).expect("prepare");
+        assert_eq!(report.live, vec!["painted".to_string()], "{setting}: {report:?}");
+    }
+}
+
+#[test]
+fn test_prepared_navigation_view_whose_only_level_is_text_keeps_its_tables_prepared() {
+    let (_dir, mut db, _view, _table) = published_table_view(SUBSTITUTE_TEXT, None);
+    let report = nav_prepare::prepare(&mut db).expect("prepare");
+    assert!(report.live.is_empty(), "{report:?}");
 }
 
 #[test]

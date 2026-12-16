@@ -726,7 +726,16 @@ pub struct RealisationReport {
         datei_core::config::realisation::RealisationName,
         Vec<datei_core::config::realisation::LevelName>,
     )>,
+    /// The level each view shows per realisation with no toggle deciding:
+    /// the view's setting, else the project's, else none.
+    pub resolved: Vec<(String, ViewLevels)>,
 }
+
+/// One view's level per realisation, `None` where no level is selected.
+pub type ViewLevels = Vec<(
+    datei_core::config::realisation::RealisationName,
+    Option<datei_core::config::realisation::LevelName>,
+)>;
 
 /// Analyse the document's realisations. Pure over the parsed document, so
 /// a restore reports the same findings an apply does.
@@ -737,7 +746,39 @@ pub fn realisation_report(doc: &ConfigDoc) -> RealisationReport {
         .iter()
         .map(|r| (r.name().clone(), r.diplomatic().to_vec()))
         .collect();
-    RealisationReport { findings: declaration.findings, diplomatic }
+    let mut findings = declaration.findings.clone();
+    let mut resolved = Vec::new();
+    for view in &doc.views {
+        let value_of = |key: ViewConfigKey| view.config.iter().find(|e| e.key == key.to_dotted()).map(|e| &e.value);
+        let settings = value_of(ViewConfigKey::ViewRealisation)
+            .and_then(|json| datei_core::ir::view_config::parse_view_realisations(&view.name, json).ok())
+            .unwrap_or_default();
+        if let Some(toggles) = value_of(ViewConfigKey::ViewToggles)
+            .and_then(|json| datei_core::ir::view_config::parse_toggles(&view.name, json).ok())
+        {
+            for (realisation, names) in datei_core::processing::realisation::toggle_overlaps(&toggles) {
+                findings.push(datei_core::processing::realisation::RealisationFinding::ToggleOverlap {
+                    view: view.name.clone(),
+                    realisation,
+                    toggles: names,
+                });
+            }
+        }
+        if !declaration.realisations.is_empty() {
+            let levels = declaration
+                .realisations
+                .iter()
+                .map(|r| {
+                    (
+                        r.name().clone(),
+                        datei_core::processing::realisation::level_without_toggles(r, &settings),
+                    )
+                })
+                .collect();
+            resolved.push((view.name.clone(), levels));
+        }
+    }
+    RealisationReport { findings, diplomatic, resolved }
 }
 
 /// Refuse a document whose table or band definitions the authoring

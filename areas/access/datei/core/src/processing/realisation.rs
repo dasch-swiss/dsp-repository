@@ -4,11 +4,14 @@
 //! Pure over names; nothing here reads a document or a database. Callers
 //! refer to realisations and levels by name only.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::config::realisation::{
-    LevelName, LevelSelector, Place, PlaceKind, Realisation, RealisationName, RealisationSearch, NONE_LEVEL, TEXT_LEVEL,
+    LevelName, LevelSelector, Place, PlaceKind, Realisation, RealisationName, RealisationSearch, ViewRealisations,
+    NONE_LEVEL, TEXT_LEVEL,
 };
+use crate::config::{Toggle, ToggleOption};
+use crate::processing::toggles::RESERVED_OPTION;
 
 /// Element forms that diplomatic search does not find: the editorial ones.
 const EDITORIAL_FORMS: [&str; 6] = ["corr", "reg", "expan", "ex", "supplied", "me:norm"];
@@ -38,6 +41,13 @@ pub enum RealisationFinding {
     MixedLevelSets {
         realisation: RealisationName,
         places: Vec<(String, Vec<LevelName>)>,
+    },
+    /// Two toggles of one view bind the same realisation; when both are
+    /// active the toggle declared first decides.
+    ToggleOverlap {
+        view: String,
+        realisation: RealisationName,
+        toggles: Vec<String>,
     },
 }
 
@@ -106,6 +116,99 @@ pub fn check_binding(list: &[Realisation], realisation: &RealisationName, level:
         }
     }
     Ok(())
+}
+
+/// The level each realisation shows, by realisation name; a realisation
+/// that shows no level is absent.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SelectedLevels(BTreeMap<RealisationName, LevelName>);
+
+impl SelectedLevels {
+    pub fn level_of(&self, realisation: &RealisationName) -> Option<&LevelName> {
+        self.0.get(realisation)
+    }
+
+    /// The selected levels in realisation-name order.
+    pub fn iter(&self) -> impl Iterator<Item = (&RealisationName, &LevelName)> {
+        self.0.iter()
+    }
+}
+
+fn selected(selector: &LevelSelector) -> Option<LevelName> {
+    match selector {
+        LevelSelector::All => None,
+        LevelSelector::Named(name) => Some(name.clone()),
+    }
+}
+
+/// The level a realisation shows when no toggle decides: the view's
+/// setting, else the project's.
+pub fn level_without_toggles(realisation: &AnalysedRealisation, view: &ViewRealisations) -> Option<LevelName> {
+    let chosen = view
+        .get(realisation.name())
+        .and_then(|v| v.level.as_ref())
+        .or(realisation.level());
+    chosen.and_then(selected)
+}
+
+/// The level each realisation shows: the active toggle option's binding
+/// (the first declared toggle wins), else the view's setting, else the
+/// project's. `all` at any scope selects no level and ends the search.
+/// `active` holds `(toggle name, option name)`; a toggle absent from it, or
+/// at the reserved `off`, binds nothing.
+pub fn select_levels(
+    decl: &Declaration,
+    view: &ViewRealisations,
+    toggles: &[Toggle],
+    active: &[(String, String)],
+) -> SelectedLevels {
+    let mut levels = BTreeMap::new();
+    for realisation in &decl.realisations {
+        let from_toggle = toggles.iter().find_map(|toggle| {
+            let (_, option) = active.iter().find(|(name, _)| *name == toggle.name)?;
+            let option = toggle.options.iter().find(|o| o.name == *option)?;
+            option.levels.get(realisation.name())
+        });
+        let level = match from_toggle {
+            Some(selector) => selected(selector),
+            None => level_without_toggles(realisation, view),
+        };
+        if let Some(level) = level {
+            levels.insert(realisation.name().clone(), level);
+        }
+    }
+    SelectedLevels(levels)
+}
+
+/// The option a toggle holds: the URL's value when it names one of the
+/// toggle's options, else the toggle's default. `None` at the reserved
+/// `off` or when there is no default.
+pub fn active_option<'a>(toggle: &'a Toggle, url_value: Option<&str>) -> Option<&'a ToggleOption> {
+    let name = url_value
+        .filter(|value| toggle.options.iter().any(|o| o.name == *value))
+        .or(toggle.default.as_deref())
+        .unwrap_or(RESERVED_OPTION);
+    if name == RESERVED_OPTION {
+        return None;
+    }
+    toggle.options.iter().find(|o| o.name == name)
+}
+
+/// The realisations bound by more than one toggle, each with the names of
+/// those toggles in declaration order.
+pub fn toggle_overlaps(toggles: &[Toggle]) -> Vec<(RealisationName, Vec<String>)> {
+    let mut binders: BTreeMap<&RealisationName, Vec<String>> = BTreeMap::new();
+    for toggle in toggles {
+        let bound: BTreeSet<&RealisationName> = toggle.options.iter().flat_map(|o| o.levels.keys()).collect();
+        for name in bound {
+            binders.entry(name).or_default().push(toggle.name.clone());
+        }
+    }
+    binders
+        .into_iter()
+        .filter(|(_, names)| names.len() > 1)
+        .map(|(name, names)| (name.clone(), names))
+        .collect()
 }
 
 /// What makes two places the same place.
@@ -559,5 +662,161 @@ mod tests {
         assert!(
             matches!(&decl.findings[..], [RealisationFinding::UnknownDiplomaticLevel { level, .. }] if level.as_str() == "nope")
         );
+    }
+
+    mod select {
+        use super::*;
+        use crate::config::realisation::ViewRealisation;
+
+        fn rn(s: &str) -> RealisationName {
+            RealisationName::try_from(s.to_string()).unwrap()
+        }
+
+        fn sel(s: &str) -> LevelSelector {
+            LevelSelector::try_from(s.to_string()).unwrap()
+        }
+
+        fn decl() -> Declaration {
+            analyse(&parse(
+                r#"
+[[realisation]]
+name = "corrections"
+places = [ { element = "choice", forms = ["sic", "corr"] } ]
+level = "corr"
+[[realisation]]
+name = "spelling"
+places = [ { element = "w", attribute = "norm" } ]
+"#,
+            ))
+        }
+
+        fn toggle(name: &str, default: Option<&str>, options: &[(&str, &[(&str, &str)])]) -> Toggle {
+            Toggle {
+                name: name.into(),
+                label: name.into(),
+                default: default.map(String::from),
+                options: options
+                    .iter()
+                    .map(|(o, binds)| {
+                        let mut option = ToggleOption::new(*o, *o);
+                        for (r, l) in *binds {
+                            option.levels.insert(rn(r), sel(l));
+                        }
+                        option
+                    })
+                    .collect(),
+            }
+        }
+
+        fn view(r: &str, level: &str) -> ViewRealisations {
+            ViewRealisations::from([(rn(r), ViewRealisation { level: Some(sel(level)), substitute: false })])
+        }
+
+        fn active(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+            pairs.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+        }
+
+        fn level<'a>(s: &'a SelectedLevels, r: &str) -> Option<&'a str> {
+            s.level_of(&rn(r)).map(|l| l.as_str())
+        }
+
+        #[test]
+        fn test_select_levels_project_level_only_selects_project_level() {
+            let s = select_levels(&decl(), &ViewRealisations::new(), &[], &[]);
+            assert_eq!(level(&s, "corrections"), Some("corr"));
+            assert_eq!(level(&s, "spelling"), None);
+        }
+
+        #[test]
+        fn test_select_levels_view_level_beats_project_level() {
+            let s = select_levels(&decl(), &view("corrections", "sic"), &[], &[]);
+            assert_eq!(level(&s, "corrections"), Some("sic"));
+        }
+
+        #[test]
+        fn test_select_levels_toggle_beats_view_and_project() {
+            let t = [toggle("t", Some("a"), &[("a", &[("corrections", "sic")]), ("b", &[])])];
+            let s = select_levels(&decl(), &view("corrections", "corr"), &t, &active(&[("t", "a")]));
+            assert_eq!(level(&s, "corrections"), Some("sic"));
+        }
+
+        #[test]
+        fn test_select_levels_view_all_selects_none() {
+            let s = select_levels(&decl(), &view("corrections", "all"), &[], &[]);
+            assert_eq!(level(&s, "corrections"), None);
+        }
+
+        #[test]
+        fn test_select_levels_toggle_all_selects_none_despite_view_level() {
+            let t = [toggle("t", Some("a"), &[("a", &[("corrections", "all")]), ("b", &[])])];
+            let s = select_levels(&decl(), &view("corrections", "sic"), &t, &active(&[("t", "a")]));
+            assert_eq!(level(&s, "corrections"), None);
+        }
+
+        #[test]
+        fn test_select_levels_toggle_off_falls_back_to_view_then_project() {
+            let t = [toggle("t", None, &[("a", &[("corrections", "sic")])])];
+            let s = select_levels(&decl(), &view("spelling", "norm"), &t, &active(&[("t", "off")]));
+            assert_eq!(level(&s, "corrections"), Some("corr"));
+            assert_eq!(level(&s, "spelling"), Some("norm"));
+        }
+
+        #[test]
+        fn test_select_levels_two_toggles_bind_one_realisation_first_declared_wins() {
+            let t = [
+                toggle("one", Some("a"), &[("a", &[("corrections", "sic")]), ("b", &[])]),
+                toggle("two", Some("a"), &[("a", &[("corrections", "corr")]), ("b", &[])]),
+            ];
+            let s = select_levels(&decl(), &ViewRealisations::new(), &t, &active(&[("two", "a"), ("one", "a")]));
+            assert_eq!(level(&s, "corrections"), Some("sic"));
+        }
+
+        #[test]
+        fn test_select_levels_unbound_realisation_keeps_view_level() {
+            let t = [toggle("t", Some("a"), &[("a", &[("corrections", "sic")]), ("b", &[])])];
+            let s = select_levels(&decl(), &view("spelling", "norm"), &t, &active(&[("t", "a")]));
+            assert_eq!(level(&s, "spelling"), Some("norm"));
+        }
+
+        #[test]
+        fn test_select_levels_iterates_in_name_order() {
+            let s = select_levels(&decl(), &view("spelling", "norm"), &[], &[]);
+            let names: Vec<&str> = s.iter().map(|(r, _)| r.as_str()).collect();
+            assert_eq!(names, ["corrections", "spelling"]);
+        }
+
+        #[test]
+        fn test_active_option_url_value_naming_an_option_wins_over_default() {
+            let t = toggle("t", Some("a"), &[("a", &[]), ("b", &[])]);
+            assert_eq!(active_option(&t, Some("b")).map(|o| o.name.as_str()), Some("b"));
+        }
+
+        #[test]
+        fn test_active_option_unknown_url_value_falls_back_to_default() {
+            let t = toggle("t", Some("a"), &[("a", &[]), ("b", &[])]);
+            assert_eq!(active_option(&t, Some("zzz")).map(|o| o.name.as_str()), Some("a"));
+            assert_eq!(active_option(&t, None).map(|o| o.name.as_str()), Some("a"));
+        }
+
+        #[test]
+        fn test_active_option_off_or_no_default_is_none() {
+            let t = toggle("t", None, &[("a", &[])]);
+            assert!(active_option(&t, None).is_none());
+            assert!(active_option(&t, Some("off")).is_none());
+        }
+
+        #[test]
+        fn test_toggle_overlaps_two_toggles_binding_one_realisation_are_listed() {
+            let t = [
+                toggle("one", Some("a"), &[("a", &[("corrections", "sic")]), ("b", &[])]),
+                toggle(
+                    "two",
+                    Some("a"),
+                    &[("a", &[("corrections", "corr"), ("spelling", "norm")]), ("b", &[])],
+                ),
+            ];
+            let overlaps = toggle_overlaps(&t);
+            assert_eq!(overlaps, vec![(rn("corrections"), vec!["one".to_string(), "two".to_string()])]);
+        }
     }
 }

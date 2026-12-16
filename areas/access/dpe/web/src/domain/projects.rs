@@ -152,8 +152,8 @@ pub fn filter_and_paginate(projects: &[Project], query: &super::project::Project
     let nr_pages = (filtered_projects.len()).div_ceil(items_per_page).max(1) as i32;
 
     let page_index = (query.page() - 1).max(0) as usize;
-    let start_idx = page_index * items_per_page;
-    let end_idx = (start_idx + items_per_page).min(filtered_projects.len());
+    let start_idx = page_index.saturating_mul(items_per_page).min(filtered_projects.len());
+    let end_idx = start_idx.saturating_add(items_per_page).min(filtered_projects.len());
 
     let items: Vec<Project> = filtered_projects[start_idx..end_idx].iter().map(|p| (*p).clone()).collect();
 
@@ -636,6 +636,32 @@ mod tests {
         let query3 = ProjectQuery { page: Some(3), ..Default::default() };
         let page3 = filter_and_paginate(&projects, &query3, Some(5));
         assert_eq!(page3.items.len(), 1);
+        assert_eq!(page3.total_items, 11);
+        assert_eq!(page3.nr_pages, 3);
+    }
+
+    #[test]
+    fn pagination_past_the_last_page_is_empty() {
+        let projects: Vec<Project> = (0..20).map(|i| default_project(&format!("P{i:02}"))).collect();
+        let query = ProjectQuery { page: Some(9999), ..Default::default() };
+        let page = filter_and_paginate(&projects, &query, Some(5));
+        assert!(page.items.is_empty());
+        assert_eq!(page.total_items, 20);
+        assert_eq!(page.nr_pages, 4);
+    }
+
+    #[test]
+    fn pagination_past_the_end_of_an_empty_match_is_empty() {
+        let projects = vec![default_project("Alpha")];
+        let query = ProjectQuery {
+            search: Some("zzzzqq".to_string()),
+            page: Some(3),
+            ..Default::default()
+        };
+        let page = filter_and_paginate(&projects, &query, None);
+        assert!(page.items.is_empty());
+        assert_eq!(page.total_items, 0);
+        assert_eq!(page.nr_pages, 1);
     }
 
     #[test]

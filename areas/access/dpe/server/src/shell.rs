@@ -332,4 +332,16 @@ mod tests {
             assert!(!body.contains(r#"<meta name="robots""#), "{uri}");
         }
     }
+
+    #[tokio::test]
+    async fn a_page_past_the_last_returns_ok_and_renders_the_pagination_nav() {
+        let (status, _, body) = get("/dpe/projects?page=9999").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains(r#"aria-label="Pagination""#), "{body}");
+        assert!(body.contains(r#"aria-label="Previous page""#), "{body}");
+        assert!(
+            !body.contains(r#"aria-label="Next page""#),
+            "next stays disabled past the last page: {body}"
+        );
+    }
 }

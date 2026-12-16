@@ -2,6 +2,7 @@
 //! `fn(...) -> Markup` over `deposit-shell`'s bridge document. It holds no handler and no axum:
 //! `vre-bridge-server` decides what a request gets and calls these.
 
+use deposit_shell::apps::{bridge_path, VRE_BRIDGE};
 use deposit_shell::view::{bridge_page, BridgeViewer, Home};
 use maud::Markup;
 
@@ -14,22 +15,22 @@ const MUTED: &str = "text-neutral-600";
 
 /// The bridge's navigation, `(label, href)` in display order. Every href is a route of
 /// `vre-bridge-server`, which its route test checks.
-pub const NAV: &[(&str, &str)] = &[("Status", "/vre-bridge"), ("History", HISTORY_HREF)];
+pub const NAV: &[(&str, &str)] = &[("Status", VRE_BRIDGE), ("History", HISTORY_HREF)];
 
 /// [`NAV`] with the Overrides page, for an active bridge whose overrides are on.
 pub const NAV_WITH_OVERRIDES: &[(&str, &str)] = &[
-    ("Status", "/vre-bridge"),
+    ("Status", VRE_BRIDGE),
     ("History", HISTORY_HREF),
     ("Overrides", overrides::OVERRIDES_HREF),
 ];
 
 /// The History page.
-pub const HISTORY_HREF: &str = "/vre-bridge/history";
+pub const HISTORY_HREF: &str = bridge_path!("/history");
 
 /// Where a project's Refresh button posts; `shortcode` has passed `is_shortcode`.
 #[must_use]
 pub fn refresh_href(shortcode: &str) -> String {
-    format!("/vre-bridge/projects/{shortcode}/refresh")
+    format!("{VRE_BRIDGE}/projects/{shortcode}/refresh")
 }
 
 const H1: &str = "font-display font-semibold text-2xl text-neutral-900";

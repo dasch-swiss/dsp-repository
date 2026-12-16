@@ -110,12 +110,19 @@ when the project stores none. A **place** is one of three:
   are its forms;
 - an **optional** place `element`: its content is present or absent.
 
-Diplomatic search finds the forms of a place that a realisation's
-`search.diplomatic` names, or, by default, every form but the editorial ones
-(`corr`, `reg`, `expan`, `ex`, `supplied`). A form diplomatic search finds
-enters the source sequence, any other form the normalized sequence only. Forms
-of one place that enter the same sequence are the readings of a variant point;
-forms that enter different sequences (`sic` and `corr`) are one search string.
+Diplomatic search finds the levels of a realisation that its
+`search.diplomatic` names, or, by default: for a pair place every form but the
+editorial ones (`corr`, `reg`, `expan`, `ex`, `supplied`, `me:norm`); for an
+optional place the level `none` and the element's level unless the element is
+editorial; for a value place `text`, unless the attribute is `orig`, and the
+attribute's level only when the attribute is `orig`. A form diplomatic search
+finds enters the source sequence, and the normalized sequence too unless the
+place has a form it does not find, which stands for it there; a form it does
+not find enters the normalized sequence only. Forms of one place that enter
+the same sequence are the readings of a variant point; forms that enter
+different sequences (`sic` and `corr`) are one search string. A project that
+declares no realisation is read under the built-in TEI declaration; one that
+declares any uses its own alone ([`realisation.md`](realisation.md), "Search").
 Text directly inside a pair place's element, and children that are no form,
 are not read. Where a declaration and a profile rule both apply to an element,
 the declaration decides how its forms are read, and the rule its whitespace
@@ -130,11 +137,14 @@ edition normalizes it: the normalized form, the normalized form with its case
 kept, and the spans. The two are one sequence unless a place of the
 declaration routes a form to one sequence only.
 
-An element with a value place whose attribute it carries gives the normalized
-sequence the attribute's value in place of its content; the source sequence
-keeps the content:
+An element with a value place whose attribute it carries gives one sequence
+the attribute's value in place of its content: the normalized sequence where
+diplomatic search finds the `text` level, the source sequence where it finds
+the attribute's level but not `text`. The other sequence keeps the content
+(where diplomatic search finds neither, the source sequence holds nothing of
+the element):
 
-- The value is tokenized at the element's start, in the normalized sequence.
+- The value is tokenized at the element's start, in the sequence that holds it.
   Its spans are the element's text nodes up to the first segment close: the
   tokens of the value are placed and marked on the source text they replace.
 - An empty value gives no token.
@@ -142,8 +152,9 @@ keeps the content:
   nothing of its own; the outer value stands for the whole content.
 - An element with no text node in the value's segment gives no token.
 
-The place applies inside every reading: a segment's readings each carry
-both sequences.
+The place applies only where the text around it enters both sequences: not
+inside a form that one sequence reads, nor inside another element's value. It
+applies inside every reading: a segment's readings each carry both sequences.
 
 ## Whitespace boundaries
 
@@ -215,7 +226,10 @@ A node is indexed when its innermost ancestor-or-self `front`, `body` or
 ## Readings
 
 A segment with variant points has several **readings**: a choice of one
-reading per reachable point. Each reading is one search string, labelled with
+reading per reachable point. A point is a set of forms that enter the same
+sequence (an `app`'s `lem` and `rdg`, both found) or an optional element;
+forms that enter different sequences (`sic` and `corr`) are no readings of
+each other, and one string holds both. Each reading is one search string, labelled with
 the reading element, its role (`reading`, `present`, `absent`) and its
 `@wit`. At most `READINGS_CAP` (16) strings are produced per segment, in this
 order: uniform (every point takes reading k), coverage (each reading not yet
@@ -610,7 +624,7 @@ byte, every row read in order). The six kinds of part, in this order:
 |---|---|
 | `engine` | `ENGINE_VERSION` (bumped when the tokenization, the placement of nodes into units, the index layout, including the `src_norm` and `src_norm_case` columns, or a Unicode dependency changes); the Unicode versions of the general-category tables, case folding (`caseless`), normalization (`unicode-normalization`) and the standard library's lowercasing; `READINGS_CAP`. |
 | `profile` | The resolved search profile, every rule property included (a stored default profile and an absent one hash the same). |
-| `realisations` | The declaration the index is built from, stored or the TEI default: each realisation's name and places (value place and attribute, pair place and forms, optional place), and its `search.diplomatic` levels where set. |
+| `realisations` | The declaration the index is built from, stored or the TEI default: each realisation's name and places (value place and attribute, pair place and forms, optional place), and its `search.diplomatic` levels where set; a realisation's `level` is not part of it. |
 | `views` | Every view by id, and whether it is searched. |
 | `view:<id>` | Per searched view, by id: its name, units (`resolve_unit_model`), segment elements and bound TEI files in bind order; for a `file_based` view its chunking and its `route_map`; for a `file_driven` view each distinct pair of a window and a node one of its cells resolves to, in any file. Reloading the same driving file resolves to the same pairs. |
 | `file:<id>` | Per TEI file bound to a searched view, by id: its `content_hash`. A file without a `content_hash` is an error naming it. |

@@ -366,14 +366,18 @@ tei-head[data-type="main"]        { font-size: 1.5em; }
 tei-head[data-behaviour="heading"]{ /* optional behaviour-based styling */ }
 ```
 
-**Text from an attribute.** A view shows an element's form from an attribute
-where a realisation names the element and attribute as a value place and the
-view opts in (`view.realisation`, `{ "<name>": { "level": "<attribute>",
-"substitute": true } }`; `areas/access/datei/core/src/processing/substitution.rs`).
-For an element such a place names that carries the attribute of the selected
-level, `RealisationRender::apply` replaces the text and the text-bearing inline
+**Text from an attribute.** Substitution of a value place
+([`realisation.md`](realisation.md), "Substitution"): a view shows an
+element's attribute in place of its text where a realisation names the element
+and attribute as a value place, the view opts in (`view.realisation`,
+`{ "<name>": { "level": "<attribute>", "substitute": true } }`;
+`areas/access/datei/core/src/processing/substitution.rs`) and the selected
+level, from a toggle option, the view or the project, is that attribute. For
+an element such a place names that carries the attribute,
+`RealisationRender::apply` replaces the text and the text-bearing inline
 markup with one `RenderEvent::Text` holding the value; an empty value leaves no
-text. Milestones, `note`, `ptr`, labels and images stay after the value. The
+text. The milestones `lb`, `pb`, `cb`, `milestone` and `gb`, and `anchor`,
+`note` and `ptr`, labels and images stay after the value. The
 element's tag and its `data-*` attributes stay, and it names the realisation,
 the level and the replaced text. The `Text` carries the node id of the first
 text node it replaced, which is the id search hit marks key on
@@ -409,7 +413,10 @@ when finding that sibling, shared by all conditions of the rule):
 serialisation, in `finish_cell` (text slots and grid cells) and
 `paint_node_part` (table slots and file-driven cells), after filtering,
 pruning, milestone stamping and the realisation substitution, so it
-decides on the rendered text ([`whitespace.md`](whitespace.md)). It inserts a `RenderEvent::Space`, written
+decides on the rendered text ([`whitespace.md`](whitespace.md)); elements a
+substitution emptied and forms the selected level does not display are absent
+to it ([`whitespace.md`](whitespace.md), "Spacing around forms a level does not
+display"). It inserts a `RenderEvent::Space`, written
 as a bare `" "`, directly after an element's end tag when at least one rule
 matching the element is not suppressed and no whitespace is printed on
 either side of the gap already. Printed text is `Text` and `LabelInsert`.
@@ -427,7 +434,10 @@ either side of the gap already. Printed text is `Text` and `LabelInsert`.
 - Elements are not descended into: in `<w>x</w><hi><w>y</w></hi>` the
   sibling of the first `w` is `hi`. A space after a last child sits inside
   its parent, so `<hi><w>x</w></hi><w>y</w>` prints `x y`.
-- Hidden content counts as printed text.
+- Content the view's CSS hides counts as printed text, except the forms the
+  selected level does not display and the elements a substitution emptied;
+  those are absent ([`whitespace.md`](whitespace.md), "Spacing around forms a
+  level does not display").
 
 **A split chunk is the source tree reconstructed over its range.** When a
 chunk is split (e.g. at `<pb>`), the elements still open at its start are
@@ -564,8 +574,17 @@ The printer's own contract:
   every page. A table stays live when its conditions read a query
   parameter, when it paints the same rows in every unit but reads the
   unit's chunk or file, when it is restricted to the current chunk in a
-  view that does not step through chunks; a table restricted to the current
-  chunk is prepared per unit. A grid layout of entries is operator CSS on the row
+  view that does not step through chunks, and when its view substitutes a
+  realisation for which a level other than `text` or `none` is reachable: the
+  view's level, else the project's, or a level any toggle option of the view
+  binds. Such a table paints the level the request's toggles hold, so it
+  cannot be prepared once. A table restricted to the current
+  chunk is prepared per unit. The prepared rows are used while the fingerprint
+  of their inputs is current: the engine version, the registers, the bound
+  images, the declared realisations (the `realisations` part: the project's
+  `[[project.realisation]]` list as stored, levels included), the published
+  views, and per view its configuration, tables, viewers, bound files, chunks
+  and windows, and per file its content hash and path. A grid layout of entries is operator CSS on the row
   classes.
 - **A `node` value part** renders the matched element's subtree through
   the shared emitter with the page's `emitted_ids` set and its load
@@ -867,12 +886,20 @@ Three things differ, all following from the grid being a grid:
   (`#tei-preview-content`); both wrappers come from
   `viewer::toggle_controls::with_toggle_state`.
 
+  A toggle option may bind realisation levels (`levels`, by realisation name:
+  `{"corrections": "sic"}`); while the option is chosen, those levels win over
+  the view's and the project's. Where several active toggles bind one
+  realisation, the toggle declared first decides, and the option `off` binds
+  nothing ([`realisation.md`](realisation.md), "Which level a request shows").
+  Binding a realisation or level the project does not declare is refused when
+  the configuration is applied.
+
   The edition wrapper (and the TOC panel's own wrapper) also carries
   `data-datei-level-{realisation}="{level}"` for each realisation with a
   selected level, for the edition's CSS to select on. The level comes from
   the selected toggle option, else the view's `view.realisation`, else the
-  project level; `all` stamps nothing. It is unrelated to the load-time
-  marker class `datei-level-{n}`.
+  project level; `all` stamps nothing. DaTEI hides no form itself: the CSS
+  does. It is unrelated to the load-time marker class `datei-level-{n}`.
 
   A style row may be scoped to a toggle state: its selector is one leading
   `[data-datei-toggle-{name}="{state}"]`, whitespace, then an ordinary

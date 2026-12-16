@@ -12,6 +12,52 @@ use thiserror::Error;
 
 use crate::core::TeiParseError;
 
+/// A group of configuration documents the converter can bring current.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConvertibleConfig {
+    pub formats: std::ops::RangeInclusive<u32>,
+    pub schemas: &'static [u32],
+    /// The group predates the renamed selectors and tables.
+    pub renames: bool,
+    /// The group predates logical paths.
+    pub rewrites_paths: bool,
+}
+
+/// Every (format, schema) pair the converter accepts. The converter reads
+/// this table and the refusal message is derived from it, so a version bump
+/// edits one place.
+pub fn convertible_configs() -> [ConvertibleConfig; 6] {
+    let group =
+        |formats, schemas, renames, rewrites_paths| ConvertibleConfig { formats, schemas, renames, rewrites_paths };
+    [
+        group(6..=7, &[63, 64], true, true),
+        group(8..=8, &[65], false, true),
+        group(9..=11, &[66], false, false),
+        group(11..=12, &[67], false, false),
+        group(12..=12, &[68, 69], false, false),
+        group(13..=14, &[70], false, false),
+    ]
+}
+
+/// The group convertible from `format` at `schema`, if any.
+pub fn convertible_config(format: u32, schema: u32) -> Option<ConvertibleConfig> {
+    convertible_configs()
+        .into_iter()
+        .find(|g| g.formats.contains(&format) && g.schemas.contains(&schema))
+}
+
+fn convertible_summary() -> String {
+    let join = |numbers: Vec<u32>| numbers.iter().map(u32::to_string).collect::<Vec<_>>().join(" and ");
+    convertible_configs()
+        .iter()
+        .map(|g| {
+            let formats = join(g.formats.clone().collect());
+            format!("formats {formats} at schemas {}", join(g.schemas.to_vec()))
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// Errors raised by the IR layer.
 #[derive(Error, Debug)]
 pub enum IrError {
@@ -201,13 +247,6 @@ pub enum IrError {
     #[error("invalid realisations: {}", .0.iter().map(|p| p.to_string()).collect::<Vec<_>>().join("; "))]
     RealisationInvalid(Vec<datei_core::processing::realisation::RealisationProblem>),
 
-    /// The configuration uses a key this DaTEI replaced with realisations.
-    #[error(
-        "the configuration uses `{found_key}`, which this DaTEI replaced with realisations; \
-         convert the document with `convert-config`"
-    )]
-    ReconfigureForRealisations { found_key: String },
-
     /// An applied configuration references something the current state
     /// cannot resolve: a source-file `original_path` absent from the
     /// loaded snapshot, a page-setup slot name with no matching slot,
@@ -249,10 +288,8 @@ pub enum IrError {
     /// bring current.
     #[error(
         "cannot convert configuration: document is format v{found_format} \
-         at schema v{found_schema}; only formats 6 and 7 at schemas 63 and 64, \
-         format 8 at schema 65, formats 9 to 11 at schema 66, \
-         formats 11 and 12 at schema 67, format 12 at schemas 68 and 69, \
-         and formats 13 and 14 at schema 70, convert"
+         at schema v{found_schema}; only {} convert",
+        convertible_summary()
     )]
     ConfigConvertUnsupported { found_format: u32, found_schema: u32 },
 

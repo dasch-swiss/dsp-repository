@@ -15,7 +15,7 @@ use std::fmt;
 
 use crate::files::{ContentHash, FileRole, LogicalPath, ProjectFiles};
 use crate::ir::cancel::Cancel;
-use crate::ir::config_doc::{ConfigDoc, DroppedArtefact, ProjectDoc};
+use crate::ir::config_doc::{ApplyReport, ConfigDoc, DroppedArtefact, ProjectDoc};
 use crate::ir::db::register_source_file_in_conn;
 use crate::ir::lifecycle::{IrDbLifecycle, LifecycleTx};
 use crate::ir::view_config::{self, DisplayUnitKind};
@@ -149,6 +149,8 @@ pub struct RebuildReport {
     /// Search dimensions and groupings the project cannot hold, left out
     /// of the configuration.
     pub dropped: Vec<DroppedArtefact>,
+    /// The realisation declaration's findings and diplomatic levels.
+    pub realisations: config_doc::RealisationReport,
     pub chunk_state: ChunkStateReport,
     /// Each loaded driving file: its view's name and its path.
     pub driving_files: Vec<(String, LogicalPath, driving_file::LoadReport)>,
@@ -237,7 +239,7 @@ pub fn rebuild_with(
         if let Err(f) = control_step(&mut progress, control, step, tx.conn()) {
             return Err(set_aside(&mut failure, f));
         }
-        let dropped = config_doc::apply_config(tx, &doc.meta.project_id, doc)?;
+        let ApplyReport { dropped, realisations } = config_doc::apply_config(tx, &doc.meta.project_id, doc)?;
 
         step = RebuildStep::ComputeDerived;
         if let Err(f) = control_step(&mut progress, control, step, tx.conn()) {
@@ -254,9 +256,9 @@ pub fn rebuild_with(
             Ok(artefacts) => artefacts,
             Err(f) => return Err(set_aside(&mut failure, f)),
         };
-        Ok((dropped, chunk_state, artefacts))
+        Ok((dropped, realisations, chunk_state, artefacts))
     });
-    let (dropped, chunk_state, LoadedArtefacts { driving_files, tocs, image_maps }) = match result {
+    let (dropped, realisations, chunk_state, LoadedArtefacts { driving_files, tocs, image_maps }) = match result {
         Ok(done) => done,
         Err(e) => return Err(step_error(step, failure.unwrap_or(StepFailure::Ir(e)))),
     };
@@ -280,6 +282,7 @@ pub fn rebuild_with(
 
     Ok(RebuildReport {
         dropped,
+        realisations,
         chunk_state,
         driving_files,
         tocs,

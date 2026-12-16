@@ -134,6 +134,27 @@ fn the_fixture_rebuilds_and_every_source_file_has_its_layout_hash() {
 }
 
 #[test]
+fn test_rebuild_duplicate_place_reports_realisation_findings() {
+    let (files, mut doc) = fixture();
+    let table: toml::Table = r#"
+[[realisation]]
+name = "corrections"
+places = [ { element = "choice", forms = ["sic", "corr"] } ]
+[[realisation]]
+name = "also-corrections"
+places = [ { element = "choice", forms = ["sic", "corr"] } ]
+"#
+    .parse()
+    .expect("toml");
+    doc.project.realisation = table["realisation"].clone().try_into().expect("realisations");
+
+    let (_, report) = rebuilt(&files, &doc);
+
+    assert_eq!(report.realisations.findings.len(), 1, "{:?}", report.realisations.findings);
+    assert_eq!(report.realisations.diplomatic.len(), 2);
+}
+
+#[test]
 fn rebuilding_the_fixture_twice_gives_the_same_rows() {
     let (files, doc) = fixture();
     let (mut first, _) = rebuilt(&files, &doc);

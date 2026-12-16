@@ -85,6 +85,7 @@ rust_test(
     deps = [
         ":datei_store_build",
         ":datei_store_build_testing",
+        "//areas/access/datei/core:datei_core",
         "//areas/access/datei/core:datei_core_testing",
         "//areas/access/datei/ports:datei_ports",
         "@crates//:fst",

@@ -78,6 +78,7 @@ fn export(db: &mut IrDb) -> config_doc::ConfigDoc {
 fn apply(db: &mut IrDb, doc: &config_doc::ConfigDoc) -> Vec<DroppedArtefact> {
     db.with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, doc))
         .expect("apply")
+        .dropped
 }
 
 fn invalid(result: Result<(), IrError>) -> String {

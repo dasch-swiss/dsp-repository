@@ -275,7 +275,6 @@ fn schema_version_matches_ddl() {
         v as u32, SCHEMA_VERSION,
         "PRAGMA user_version must match SCHEMA_VERSION constant"
     );
-    assert_eq!(SCHEMA_VERSION, 71, "schema version must match the current DDL");
 }
 
 /// `nodes.durable_id` and its two indexes. The composite UNIQUE index

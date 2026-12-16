@@ -32,12 +32,9 @@ use crate::ir::db::IrDbWrites;
 /// and image maps, which load from their files. They are returned, read
 /// in this transaction just before the wipe, so the caller can say
 /// what has to be loaded again. Search dimensions and groupings the
-/// project cannot hold are left out and returned after them.
-pub fn apply_config(
-    tx: &mut LifecycleTx<'_>,
-    project_id: &str,
-    doc: &ConfigDoc,
-) -> Result<Vec<DroppedArtefact>, IrError> {
+/// project cannot hold are left out and returned after them, beside the
+/// document's realisation findings.
+pub fn apply_config(tx: &mut LifecycleTx<'_>, project_id: &str, doc: &ConfigDoc) -> Result<ApplyReport, IrError> {
     doc.meta.ensure_compatible(project_id)?;
     validate_definitions(doc)?;
     let shortcode = doc
@@ -65,7 +62,14 @@ pub fn apply_config(
     // affordances (which need on-disk source assets to re-extract from) are
     // withheld. `apply_config` is never called on the load path.
     crate::ir::IrDb::set_provenance_restored_in_conn(tx.conn())?;
-    Ok(dropped)
+    Ok(ApplyReport { dropped, realisations: realisation_report(doc) })
+}
+
+/// What [`apply_config`] reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApplyReport {
+    pub dropped: Vec<DroppedArtefact>,
+    pub realisations: RealisationReport,
 }
 
 /// Delete every configuration and derived row while keeping the

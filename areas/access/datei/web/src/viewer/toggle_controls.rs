@@ -117,11 +117,7 @@ mod tests {
     use crate::config::ToggleOption;
 
     fn opt(name: &str, label: &str) -> ToggleOption {
-        ToggleOption {
-            name: name.into(),
-            label: label.into(),
-            levels: Default::default(),
-        }
+        ToggleOption::new(name, label)
     }
 
     fn notes() -> Toggle {

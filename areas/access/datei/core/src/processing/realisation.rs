@@ -7,13 +7,8 @@
 use std::collections::BTreeSet;
 
 use crate::config::realisation::{
-    LevelName, LevelSelector, Place, PlaceKind, Realisation, RealisationName, RealisationSearch,
+    LevelName, LevelSelector, Place, PlaceKind, Realisation, RealisationName, RealisationSearch, NONE_LEVEL, TEXT_LEVEL,
 };
-
-/// Reserved level of a realisation whose element is optional: the element is absent.
-const NONE_LEVEL: &str = "none";
-/// Reserved level of an attribute place: the element's own text.
-const TEXT_LEVEL: &str = "text";
 
 /// Element forms that diplomatic search does not find: the editorial ones.
 const EDITORIAL_FORMS: [&str; 6] = ["corr", "reg", "expan", "ex", "supplied", "me:norm"];
@@ -36,6 +31,9 @@ pub enum RealisationFinding {
     },
     /// A realisation's `level` names no level the realisation has; it is ignored.
     UnknownProjectLevel { realisation: RealisationName, level: LevelName },
+    /// A realisation's `search.diplomatic` names a level the realisation does
+    /// not have; it is ignored.
+    UnknownDiplomaticLevel { realisation: RealisationName, level: LevelName },
     /// A realisation's places do not all give the same levels.
     MixedLevelSets {
         realisation: RealisationName,
@@ -47,11 +45,11 @@ pub enum RealisationFinding {
 /// repeated name.
 pub fn validate(list: &[Realisation]) -> Result<(), Vec<RealisationProblem>> {
     let mut problems: Vec<RealisationProblem> = Vec::new();
-    for (i, r) in list.iter().enumerate() {
-        let repeated = list[..i].iter().any(|earlier| earlier.name() == r.name());
-        let problem = RealisationProblem::DuplicateName { name: r.name().clone() };
-        if repeated && !problems.contains(&problem) {
-            problems.push(problem);
+    let mut seen: BTreeSet<&RealisationName> = BTreeSet::new();
+    let mut reported: BTreeSet<&RealisationName> = BTreeSet::new();
+    for r in list {
+        if !seen.insert(r.name()) && reported.insert(r.name()) {
+            problems.push(RealisationProblem::DuplicateName { name: r.name().clone() });
         }
     }
     if problems.is_empty() {
@@ -61,10 +59,6 @@ pub fn validate(list: &[Realisation]) -> Result<(), Vec<RealisationProblem>> {
     }
 }
 
-fn level(name: &str) -> Option<LevelName> {
-    LevelName::try_from(name.to_string()).ok()
-}
-
 /// The levels one place gives, in order.
 pub fn place_levels(place: &Place) -> Vec<LevelName> {
     let names: Vec<&str> = match place.kind() {
@@ -72,7 +66,7 @@ pub fn place_levels(place: &Place) -> Vec<LevelName> {
         PlaceKind::Pair { forms } => forms.iter().map(|f| f.as_str()).collect(),
         PlaceKind::Optional => vec![place.element().as_str(), NONE_LEVEL],
     };
-    names.into_iter().filter_map(level).collect()
+    names.into_iter().map(LevelName::from_valid).collect()
 }
 
 fn union_levels<'a>(places: impl IntoIterator<Item = &'a Place>) -> Vec<LevelName> {
@@ -116,13 +110,13 @@ pub fn check_binding(list: &[Realisation], realisation: &RealisationName, level:
 
 /// What makes two places the same place.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PlaceIdentity {
+enum PlaceIdentity {
     Value { element: String, attribute: String },
     Pair { element: String, forms: BTreeSet<String> },
     Optional { element: String },
 }
 
-pub fn place_identity(place: &Place) -> PlaceIdentity {
+fn place_identity(place: &Place) -> PlaceIdentity {
     let element = place.element().as_str().to_string();
     match place.kind() {
         PlaceKind::Value { attribute } => PlaceIdentity::Value { element, attribute: attribute.as_str().to_string() },
@@ -242,7 +236,15 @@ pub fn analyse(list: &[Realisation]) -> Declaration {
             other => other.cloned(),
         };
 
-        let diplomatic = diplomatic_for(&places, r.search());
+        if let Some(search) = r.search() {
+            for l in search.diplomatic().iter().filter(|l| !levels.contains(l)) {
+                findings.push(RealisationFinding::UnknownDiplomaticLevel {
+                    realisation: r.name().clone(),
+                    level: l.clone(),
+                });
+            }
+        }
+        let diplomatic = diplomatic_for(&places, &levels, r.search());
         realisations.push(AnalysedRealisation { name: r.name().clone(), places, levels, level, diplomatic });
     }
 
@@ -329,24 +331,19 @@ fn found_by_diplomatic(place: &Place, level: &str) -> bool {
     }
 }
 
-fn diplomatic_for(places: &[Place], search: Option<&RealisationSearch>) -> Vec<LevelName> {
+fn diplomatic_for(places: &[Place], levels: &[LevelName], search: Option<&RealisationSearch>) -> Vec<LevelName> {
     if let Some(search) = search {
-        return search.diplomatic().to_vec();
+        return search.diplomatic().iter().filter(|l| levels.contains(l)).cloned().collect();
     }
-    union_levels(places)
-        .into_iter()
+    levels
+        .iter()
         .filter(|l| {
             places
                 .iter()
                 .any(|p| place_levels(p).contains(l) && found_by_diplomatic(p, l.as_str()))
         })
+        .cloned()
         .collect()
-}
-
-/// The levels diplomatic search finds for a realisation: its
-/// `search.diplomatic` when set, else the default derived from TEI.
-pub fn diplomatic_levels(realisation: &Realisation) -> Vec<LevelName> {
-    diplomatic_for(realisation.places(), realisation.search())
 }
 
 #[cfg(test)]
@@ -533,7 +530,6 @@ mod tests {
         ];
         for (place, expected) in cases {
             let list = parse(&one("x", place));
-            assert_eq!(names(&diplomatic_levels(&list[0])), expected, "{place}");
             let decl = analyse(&list);
             assert_eq!(names(decl.realisations[0].diplomatic()), expected, "{place}");
         }
@@ -546,8 +542,22 @@ mod tests {
             one("corrections", CORRECTIONS),
             one("abbreviations", ABBREVIATIONS)
         );
-        let list = parse(&text);
-        assert_eq!(names(&diplomatic_levels(&list[0])), ["corr"]);
-        assert_eq!(names(&diplomatic_levels(&list[1])), ["abbr"]);
+        let decl = analyse(&parse(&text));
+        assert_eq!(names(decl.realisations[0].diplomatic()), ["corr"]);
+        assert_eq!(names(decl.realisations[1].diplomatic()), ["abbr"]);
+        assert!(decl.findings.is_empty());
+    }
+
+    #[test]
+    fn test_unknown_diplomatic_level_is_a_finding_and_ignored() {
+        let text = format!(
+            "{}search = {{ diplomatic = [\"corr\", \"nope\"] }}\n",
+            one("corrections", CORRECTIONS)
+        );
+        let decl = analyse(&parse(&text));
+        assert_eq!(names(decl.realisations[0].diplomatic()), ["corr"]);
+        assert!(
+            matches!(&decl.findings[..], [RealisationFinding::UnknownDiplomaticLevel { level, .. }] if level.as_str() == "nope")
+        );
     }
 }

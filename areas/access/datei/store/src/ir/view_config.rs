@@ -384,37 +384,29 @@ pub fn check_realisation_bindings(
     toggles: &[crate::config::Toggle],
     settings: &crate::config::realisation::ViewRealisations,
 ) -> Result<(), IrError> {
+    use crate::config::realisation::LevelSelector;
     use crate::processing::realisation::check_binding;
     for toggle in toggles {
         for option in &toggle.options {
             for (realisation, level) in &option.levels {
                 check_binding(declared, realisation, level).map_err(|problem| {
                     IrError::InvalidConfig(format!(
-                        "view {view:?}: toggle {:?}, option {:?}: binding {}={}: {problem}",
-                        toggle.name,
-                        option.name,
-                        realisation.as_str(),
-                        String::from(level.clone()),
+                        "view {view:?}: toggle {:?}, option {:?}: binding {realisation}={level}: {problem}",
+                        toggle.name, option.name,
                     ))
                 })?;
             }
         }
     }
     for (realisation, setting) in settings {
-        if let Some(level) = &setting.level {
-            check_binding(declared, realisation, level).map_err(|problem| {
-                IrError::InvalidConfig(format!(
-                    "view {view:?}: view.realisation: {}={}: {problem}",
-                    realisation.as_str(),
-                    String::from(level.clone()),
-                ))
-            })?;
-        } else if !declared.iter().any(|r| r.name() == realisation) {
-            return Err(IrError::InvalidConfig(format!(
-                "view {view:?}: view.realisation: realisation {:?} is not declared",
-                realisation.as_str()
-            )));
-        }
+        let level = setting.level.as_ref().unwrap_or(&LevelSelector::All);
+        check_binding(declared, realisation, level).map_err(|problem| {
+            let binding = match &setting.level {
+                Some(level) => format!("{realisation}={level}"),
+                None => realisation.to_string(),
+            };
+            IrError::InvalidConfig(format!("view {view:?}: view.realisation: {binding}: {problem}"))
+        })?;
     }
     Ok(())
 }

@@ -4,11 +4,35 @@
 //!
 //! Types and syntax checks only; nothing here reads a document.
 
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 
-/// Whether `s` is an XML name, optionally prefixed (`me:norm`).
+/// The level selector that stands for every level of a realisation.
+pub const ALL: &str = "all";
+/// Reserved level of an optional place: the element is absent.
+pub const NONE_LEVEL: &str = "none";
+/// Reserved level of an attribute place: the element's own text.
+pub const TEXT_LEVEL: &str = "text";
+
+const RESERVED: [&str; 3] = [ALL, TEXT_LEVEL, NONE_LEVEL];
+
+/// Whether `s` is an XML name without a prefix: an ASCII letter or `_`, then
+/// ASCII letters, digits, `-`, `_` and `.`.
+fn is_local_name(s: &str) -> bool {
+    let mut chars = s.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+/// Whether `s` is an XML name, optionally prefixed once (`me:norm`).
 fn is_xml_name(s: &str) -> bool {
-    crate::ir::search_profile::valid_name(s)
+    let mut parts = s.split(':');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(local), None, _) => is_local_name(local),
+        (Some(prefix), Some(local), None) => is_local_name(prefix) && is_local_name(local),
+        _ => false,
+    }
 }
 
 /// The name of a [`Realisation`]: lowercase letters, digits and `-`.
@@ -39,6 +63,12 @@ impl TryFrom<String> for RealisationName {
 impl From<RealisationName> for String {
     fn from(name: RealisationName) -> String {
         name.0
+    }
+}
+
+impl fmt::Display for RealisationName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
     }
 }
 
@@ -81,13 +111,20 @@ impl LevelName {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// A level name from a string already known to be valid: a name of a
+    /// validated [`Place`] or one of the reserved levels.
+    pub(crate) fn from_valid(name: &str) -> Self {
+        debug_assert!(name != ALL && is_xml_name(name), "{name:?}");
+        Self(name.to_string())
+    }
 }
 
 impl TryFrom<String> for LevelName {
     type Error = String;
 
     fn try_from(value: String) -> Result<Self, String> {
-        if value == "all" {
+        if value == ALL {
             return Err("\"all\" selects every level and cannot name one".to_string());
         }
         if value.is_empty() || !is_xml_name(&value) {
@@ -103,6 +140,12 @@ impl From<LevelName> for String {
     }
 }
 
+impl fmt::Display for LevelName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// The `level` of a [`Realisation`]: every level (`"all"`) or one named level.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(try_from = "String", into = "String")]
@@ -115,7 +158,7 @@ impl TryFrom<String> for LevelSelector {
     type Error = String;
 
     fn try_from(value: String) -> Result<Self, String> {
-        if value == "all" {
+        if value == ALL {
             Ok(Self::All)
         } else {
             LevelName::try_from(value).map(Self::Named)
@@ -126,8 +169,17 @@ impl TryFrom<String> for LevelSelector {
 impl From<LevelSelector> for String {
     fn from(selector: LevelSelector) -> String {
         match selector {
-            LevelSelector::All => "all".to_string(),
+            LevelSelector::All => ALL.to_string(),
             LevelSelector::Named(name) => name.0,
+        }
+    }
+}
+
+impl fmt::Display for LevelSelector {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::All => f.write_str(ALL),
+            Self::Named(name) => name.fmt(f),
         }
     }
 }
@@ -186,6 +238,27 @@ impl TryFrom<RawPlace> for Place {
             Some(true) => true,
             None => false,
         };
+        let reserved = |name: &XmlName, role: &str| -> Result<(), String> {
+            if RESERVED.contains(&name.as_str()) {
+                Err(format!(
+                    "place {:?}: {role} {:?} is a reserved word; reserved words are {}",
+                    element.as_str(),
+                    name.as_str(),
+                    RESERVED.join(", ")
+                ))
+            } else {
+                Ok(())
+            }
+        };
+        if let Some(attribute) = &raw.attribute {
+            reserved(attribute, "attribute")?;
+        }
+        for form in raw.forms.iter().flatten() {
+            reserved(form, "form")?;
+        }
+        if optional {
+            reserved(&element, "optional element")?;
+        }
         let stated = usize::from(raw.attribute.is_some()) + usize::from(raw.forms.is_some()) + usize::from(optional);
         let kind = match (raw.attribute, raw.forms, optional) {
             (Some(attribute), None, false) => PlaceKind::Value { attribute },
@@ -429,7 +502,45 @@ places = [ { element = "del", optional = true } ]
             let text = format!("[[realisation]]\nname = \"x\"\nplaces = [ {place} ]\n");
             assert!(toml::from_str::<Doc>(&text).is_err(), "{place} accepted");
         }
-        assert!(XmlName::try_from("me:norm".to_string()).is_ok());
+        for bad in ["1abc", "-x", ".", "a:b:c", ":", "a:", ":a", "a b"] {
+            assert!(XmlName::try_from(bad.to_string()).is_err(), "{bad:?} accepted");
+        }
+        for good in ["me:norm", "w", "_x", "a-b.c1"] {
+            assert!(XmlName::try_from(good.to_string()).is_ok(), "{good:?} refused");
+        }
+    }
+
+    #[test]
+    fn test_reserved_words_in_places_refused_naming_the_word() {
+        let cases = [
+            (r#"{ element = "w", attribute = "all" }"#, "all"),
+            (r#"{ element = "w", attribute = "text" }"#, "text"),
+            (r#"{ element = "w", attribute = "none" }"#, "none"),
+            (r#"{ element = "c", forms = ["a", "none"] }"#, "none"),
+            (r#"{ element = "c", forms = ["text", "b"] }"#, "text"),
+            (r#"{ element = "c", forms = ["all", "b"] }"#, "all"),
+            (r#"{ element = "none", optional = true }"#, "none"),
+            (r#"{ element = "text", optional = true }"#, "text"),
+            (r#"{ element = "all", optional = true }"#, "all"),
+        ];
+        for (place, word) in cases {
+            let text = format!("[[realisation]]\nname = \"x\"\nplaces = [ {place} ]\n");
+            let err = toml::from_str::<Doc>(&text).unwrap_err().to_string();
+            assert!(
+                err.contains("reserved word") && err.contains(&format!("{word:?}")),
+                "{place}: {err}"
+            );
+        }
+        let text = "[[realisation]]\nname = \"x\"\nplaces = [ { element = \"all\", attribute = \"norm\" } ]\n";
+        assert!(toml::from_str::<Doc>(text).is_ok());
+    }
+
+    #[test]
+    fn test_display_of_names_and_selectors() {
+        assert_eq!(LevelSelector::All.to_string(), "all");
+        assert_eq!(LevelSelector::try_from("corr".to_string()).unwrap().to_string(), "corr");
+        assert_eq!(RealisationName::try_from("a-1".to_string()).unwrap().to_string(), "a-1");
+        assert_eq!(LevelName::try_from("me:norm".to_string()).unwrap().to_string(), "me:norm");
     }
 
     #[test]

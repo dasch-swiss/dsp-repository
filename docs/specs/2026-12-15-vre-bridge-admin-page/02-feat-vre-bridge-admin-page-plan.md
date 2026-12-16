@@ -311,8 +311,9 @@ P10, P15 and P16 above were revised in place to match.
   next run "Next run 2026-12-16 06:00 UTC" with the configured zone's time in `title`, the storage bar); the running
   line (Info alert) while `Activity` is not `Idle`; the refusal notice (P10); the banner (P15); the **Projects** table
   (P26); **Recent activity** with the latest five entries and "All history". Nothing else: no nightly-run record date,
-  no generation, T, token server, last check, per-location sizes, pending-removal list or free-space table. Of
-  Phase 4's store work, `Subtrees::pending_removal` is dropped (nothing else needs it); `token_status` stays. The
+  no generation, T, token server, last check, per-location sizes or free-space table. The pending-removal line
+  under the projects table stays, as the Main and Refreshing artboards show it (owner, after Phase 3; it was
+  dropped here before), so Phase 4 adds `Subtrees::pending_removal` beside `token_status`. The
   ledger keeps `last_check` for the gauge and the per-location sizes for `vre_bridge.project.online_size`.
 - **P26. The projects table** (`Main.dc.html`, `Refreshing.dc.html`): six columns, Project (`th scope="row"`, mono),
   Server (the effective allowlist's), State, Last updated, Size, and an unlabeled actions column (`sr-only`
@@ -549,18 +550,18 @@ Layer 1. Commit `docs(identity,editor): record access as group membership in are
 
 ### dsp-repository
 
-- [ ] The spec commit lands first on the branch: `docs(docs): specify and plan the VRE bridge admin page (DEV-8575)`
+- [x] The spec commit lands first on the branch: `docs(docs): specify and plan the VRE bridge admin page (DEV-8575)`
   (already made when this plan was written; verify it is the branch's first commit above #701).
-- [ ] `areas/deposit/docs/adr/0006-dasch-members-sign-in-with-google.md`: H1 *DaSCH members sign in to the editor with
+- [x] `areas/deposit/docs/adr/0006-dasch-members-sign-in-with-google.md`: H1 *DaSCH members sign in to the editor with
   Google*; keeps the method, the two domain gates, matching by verified address, the library, edu-ID as successor, the
   sign-in Considered Options and `Enforced by:` lines (`test_admit_*`, the flow tests, the consent screen).
-- [ ] New `areas/deposit/docs/adr/0007-access-is-group-membership.md`: groups say who people are (`depositor`, `staff`,
+- [x] New `areas/deposit/docs/adr/0007-access-is-group-membership.md`: groups say who people are (`depositor`, `staff`,
   `rdu`, any combination); `rdu` counts as `staff` by `Groups::has`; rights are asked per group through one function per
   capability; Staff grants nothing yet beyond `/` and `/logout` (Phase 3 rewrites this clause). Considered Options:
   *deferred* roles beside groups (what brings them back), rejected one role per account, rejected a stored `staff` row
   for RDU, chosen group membership. `Enforced by:` `test_groups_has_rdu_always_counts_as_staff`, the `user_groups` schema
   tests, `test_every_editor_route_refuses_a_staff_session_with_the_403_page`, identity's twin.
-- [ ] Citations moved, each checked for which half it cites: `ARCH-MAP.md:537` → 0007; `ARCH-MAP.md:1989`, `:2044` stay
+- [x] Citations moved, each checked for which half it cites: `ARCH-MAP.md:537` → 0007; `ARCH-MAP.md:1989`, `:2044` stay
   0006; `docs/src/editor/architecture.md:113` split into both; `docs/src/repo_structure.md:7` split into both;
   `docs/src/decisions.md:72` retitled, a 0007 row added; `docs/src/editor/authentication.md` Authorization section cites
   0007; `areas/deposit/identity/CONTEXT.md` **Staff** term cites 0007. Sign-in citations that stay 0006:
@@ -568,9 +569,9 @@ Layer 1. Commit `docs(identity,editor): record access as group membership in are
   `docs/src/editor/google-oauth-client.md:4`. No blind replace: "ADR-0006" also names root ADR-0006 and dsp-cli's
   ADR-0006 (e.g. `docs/adr/CLAUDE.md:5`, `docs/src/decisions.md:33`, `ARCH-MAP.md:2019`, `check-adr-refs.sh:14`),
   which stay untouched.
-- [ ] `.github/scripts/check-adr-refs.sh` passes (it runs in `just check`).
-- [ ] Run `just check`; it passes.
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] `.github/scripts/check-adr-refs.sh` passes (it runs in `just check`).
+- [x] Run `just check`; it passes.
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 2: The bridge's ports and identity's adapters
 
@@ -578,24 +579,24 @@ Layer 1. Commit `feat(vre-bridge,identity): declare who is asking the VRE bridge
 
 ### dsp-repository
 
-- [ ] Table test in `vre-bridge-ports`: `may_see_bridge`, `may_refresh`, `may_override` over all eight combinations of
+- [x] Table test in `vre-bridge-ports`: `may_see_bridge`, `may_refresh`, `may_override` over all eight combinations of
   `depositor`, `staff`, `rdu`, the two with `rdu` but not `staff` included although identity never hands them over (RDU
   always comes with `staff`): yes exactly when `staff` is held (AC 3). Catches: a right granted to a depositor-only account or keyed on `rdu`.
-- [ ] Test: `Groups` displays as `editor_ports::Groups` does (`staff+rdu`, empty for none). Catches: log form drift.
-- [ ] `areas/deposit/vre-bridge/ports/` crate (`BUILD.bazel`, `src/lib.rs`, `fake.rs` behind a `test-support` feature
+- [x] Test: `Groups` displays as `editor_ports::Groups` does (`staff+rdu`, empty for none). Catches: log form drift.
+- [x] `areas/deposit/vre-bridge/ports/` crate (`BUILD.bazel`, `src/lib.rs`, `fake.rs` behind a `test-support` feature
   with `FakeAuthenticator`, `FakeDirectory`), `std` only, visibility per *Technical Considerations*.
-- [ ] Tests in `identity-store`: `LiveBridgeAuthenticator` returns the principal for a live session with every group
+- [x] Tests in `identity-store`: `LiveBridgeAuthenticator` returns the principal for a live session with every group
   (an RDU account carries `staff`), `None` for no, expired or ended session, and touches the idle timer as
   `LiveAuthenticator` does; `LiveBridgeDirectory` returns names for known ids and omits a removed one.
-- [ ] `identity-store` `live.rs` (or `live_bridge.rs`): both adapters, re-exported in `lib.rs`; `BUILD.bazel` deps on
+- [x] `identity-store` `live.rs` (or `live_bridge.rs`): both adapters, re-exported in `lib.rs`; `BUILD.bazel` deps on
   `vre-bridge-ports` for `identity_store` and `identity_store_test_support`.
-- [ ] `areas/deposit/identity/CLAUDE.md`: the two adapters in "Where identity lives".
-- [ ] `areas/deposit/vre-bridge/CLAUDE.md`: six crates; `ports`' role and ban (no `@crates`).
-- [ ] `ARCH-MAP.md` via `/dune:dune-map`: `vre-bridge-ports`, `identity-store → vre-bridge-ports`.
-- [ ] `docs/src/repo_structure.md`: the crate row.
-- [ ] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
-- [ ] Run `just check`; it passes.
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] `areas/deposit/identity/CLAUDE.md`: the two adapters in "Where identity lives".
+- [x] `areas/deposit/vre-bridge/CLAUDE.md`: six crates; `ports`' role and ban (no `@crates`).
+- [x] `ARCH-MAP.md` via `/dune:dune-map`: `vre-bridge-ports`, `identity-store → vre-bridge-ports`.
+- [x] `docs/src/repo_structure.md`: the crate row.
+- [x] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
+- [x] Run `just check`; it passes.
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 3: A bridge page that DaSCH members reach
 
@@ -607,28 +608,28 @@ inactive page (P29); Phase 4 adds the projects, Phase 5 the bar, Phase 7 the rec
 
 ### dsp-repository
 
-- [ ] `vre-bridge-server` route-table test: every route in `route_paths()` has an expectation for each account kind
+- [x] `vre-bridge-server` route-table test: every route in `route_paths()` has an expectation for each account kind
   (Staff only, RDU, depositor in `staff`, depositor only, signed out); a route without one fails the test (AC 2,
   REQ-A.8). Expectations: the first three 200 (or the route's own answer), depositor only 403 with `STAFF_ONLY` in
   the bridge's header with no `nav`, signed out 303 to `/login?next=<path>` for `GET`.
-- [ ] Test: each `POST` route's `GET` changes nothing and answers 303 to `/vre-bridge`, or its own page where the path
+- [x] Test: each `POST` route's `GET` changes nothing and answers 303 to `/vre-bridge`, or its own page where the path
   has one (`/vre-bridge/overrides`, Phase 12) (SR-2); the table grows with later phases' routes. Each nav href the
   bridge passes to `BridgeViewer` is in `route_paths()`.
-- [ ] Test: a refusal logs `auth.subject` and `auth.groups`, no address (capturing subscriber; a canary account address
+- [x] Test: a refusal logs `auth.subject` and `auth.groups`, no address (capturing subscriber; a canary account address
   `canary-addr@example.invalid` must appear nowhere).
-- [ ] Test (`Main.dc.html`): an active bridge's status page has the title "Status — DaSCH VRE Bridge", one `h1`
+- [x] Test (`Main.dc.html`): an active bridge's status page has the title "Status — DaSCH VRE Bridge", one `h1`
   "Status", the bridge's header (**DaSCH VRE Bridge**, Status with `aria-current="page"`, the account's name, Sign
   out; History joins the navigation in Phase 7, with its route), the text "DaSCH Metadata Editor" nowhere on the
   page; the minimal footer; the summary row's "Active" and "Next run … UTC".
-- [ ] Test (`Main.dc.html`, `Forbidden.dc.html`): the **Metadata Editor** link (to `/projects`) is in the bridge's header
+- [x] Test (`Main.dc.html`, `Forbidden.dc.html`): the **Metadata Editor** link (to `/projects`) is in the bridge's header
   for an RDU and a depositor-in-`staff` session and absent for a Staff-only one; `has_editor_access` decides it.
-- [ ] `vre-bridge-ports` test: `has_editor_access` over all eight combinations of groups: yes exactly with `depositor`
+- [x] `vre-bridge-ports` test: `has_editor_access` over all eight combinations of groups: yes exactly with `depositor`
   or `rdu` (beside Phase 2's table test, AC 3).
-- [ ] Test (`Inactive.dc.html`, P29): with an inactive bridge (`NotConfigured`, and `Invalid` naming the variable) the
+- [x] Test (`Inactive.dc.html`, P29): with an inactive bridge (`NotConfigured`, and `Invalid` naming the variable) the
   page answers 200 with the title "Status — DaSCH VRE Bridge", one `h1` "The bridge is inactive", the reason, no
   summary row and no project table (REQ-A.10; the "View history" link comes with the History page in Phase 7). With an `Invalid` reason over settings
   whose key id, key file path and a token are canaries, none of them appears in the page (SR-4).
-- [ ] `deposit-shell` tests: `bridge_page` renders the bridge's header and the minimal footer, one `header`, the skip
+- [x] `deposit-shell` tests: `bridge_page` renders the bridge's header and the minimal footer, one `header`, the skip
   link first and targeting `main`, the given nav with `aria-current` on exactly one entry (Status on `/vre-bridge`, History on `/vre-bridge/history`,
   Overrides on `/vre-bridge/overrides/confirm`: the longest match, P24), no `nav` for an empty list, and the
   **Metadata Editor** link only for `editor_link` (a depositor-only account's 403 carries it, with no `nav`,
@@ -638,75 +639,75 @@ inactive page (P29); Phase 4 adds the projects, Phase 5 the bar, Phase 7 the rec
   exactly when `bridge_link` is true, for each `Menu`; `Menu::home()` is `Home::BRIDGE` for `Staff` and
   `Home::PROJECTS` otherwise; `Home::START` for no viewer (AC 1, AC 4). The bridge's document has at most one
   `nav` (the minimal footer has none), so `the_two_nav_landmarks_are_told_apart_by_name` stays the editor's alone.
-- [ ] `editor-web` and `identity-web` tests: an account in `staff` (Staff only, RDU, depositor in `staff`) gets the
+- [x] `editor-web` and `identity-web` tests: an account in `staff` (Staff only, RDU, depositor in `staff`) gets the
   **VRE Bridge** link on their pages, a depositor-only account does not; the menu entries are unchanged (AC 1).
-- [ ] `vre-bridge-server` test: the next nightly run shows in UTC, with the configured time zone's time in the
+- [x] `vre-bridge-server` test: the next nightly run shows in UTC, with the configured time zone's time in the
   `title`, from the schedule's own computation (`schedule.rs`), with a fixed `FakeClock` on the day of a DST change
   (REQ-B.4).
-- [ ] `editor-web` `shell.rs` tests: `/` answers Staff only with 303 to `/vre-bridge`, RDU and depositor (also depositor
+- [x] `editor-web` `shell.rs` tests: `/` answers Staff only with 303 to `/vre-bridge`, RDU and depositor (also depositor
   in `staff`) with 303 to `/projects`, no session with 303 to `/login` (AC 4); replaces
   `test_root_staff_renders_the_staff_page` (`shell.rs:207`).
-- [ ] `editor-web` and `identity-web` Staff tests (`routes.rs:215`, identity `routes.rs:145`; their `NOT_FOR_STAFF`
+- [x] `editor-web` and `identity-web` Staff tests (`routes.rs:215`, identity `routes.rs:145`; their `NOT_FOR_STAFF`
   assertions at editor `routes.rs:261`, identity `routes.rs:179`, and `deposit-server` `router.rs:252`): the 403 for a
   Staff-only session carries the new `NOT_FOR_STAFF` text and links `/vre-bridge` (both routes tests assert
   `<a href="/"` today); `test_editor_status_pages_link_staff_to_the_start_and_others_to_projects`
   (`shell.rs:222`) updated.
-- [ ] `deposit-server` `router.rs` tests: a Staff-only session gets `/vre-bridge` 200 through `build_app`, a
+- [x] `deposit-server` `router.rs` tests: a Staff-only session gets `/vre-bridge` 200 through `build_app`, a
   depositor-only session 403 (REQ-A.8); `test_root_answers_each_role_through_the_live_session` expects the redirect;
   `cross_capability::header_menu` chains the bridge's route paths and checks the cross-links' hrefs (`/vre-bridge`
   from the editor's header, `/projects` from the bridge's) beside the menu hrefs.
-- [ ] `deposit-shell` (P24, P6): `view::bridge_page`, `BridgeViewer`, the shared private document function,
+- [x] `deposit-shell` (P24, P6): `view::bridge_page`, `BridgeViewer`, the shared private document function,
   `components::bridge_header`, `components::minimal_footer`; `Viewer::bridge_link` and its link in `header`;
   `Menu::home()` for `Staff` → `Home::BRIDGE` (`/vre-bridge`, "Go to the VRE Bridge"); `STAFF_ONLY = "This page is
   available to DaSCH members only."`, `NOT_FOR_STAFF = "This page is not available to a DaSCH member account."`;
   the `lib.rs` module doc's list of route literals gains `/vre-bridge`. `Menu`, `MenuRole` and `Menu::for_role` keep
   their shape; `test_header_staff_menu_renders_no_entries_and_skips_count` (`header.rs:166`) stays.
-- [ ] `editor-web` `handlers/auth.rs` (`Account::viewer`, :73) and `identity-web` `handlers/guard.rs`
+- [x] `editor-web` `handlers/auth.rs` (`Account::viewer`, :73) and `identity-web` `handlers/guard.rs`
   (`SignedIn::viewer`, :39): set `bridge_link` from `groups.has(Group::Staff)`; every test constructor of `Viewer`
   (`view.rs`, `header.rs`) follows. The `NOT_FOR_STAFF` uses (editor `handlers/projects.rs:120`, `handlers/auth.rs:131`,
   identity `handlers/guard.rs:92`) keep the constant, whose text changes.
-- [ ] `editor-web`: `shell::root` redirects Staff only; `pages/staff.rs` deleted.
-- [ ] `vre-bridge-ports`: `has_editor_access(groups)` (`Depositor` or `Rdu`), documented as the bridge header's link,
+- [x] `editor-web`: `shell::root` redirects Staff only; `pages/staff.rs` deleted.
+- [x] `vre-bridge-ports`: `has_editor_access(groups)` (`Depositor` or `Rdu`), documented as the bridge header's link,
   not a right.
-- [ ] `areas/deposit/vre-bridge/web/` crate: `status::page(...) -> Markup` for active (summary row) and inactive (P29),
+- [x] `areas/deposit/vre-bridge/web/` crate: `status::page(...) -> Markup` for active (summary row) and inactive (P29),
   over `deposit_shell::view::bridge_page` and Mosaic tiles, and the bridge's nav list (Status; History from
   Phase 7, Overrides from Phase 12); no axum (enforced by `check-capability-deps.sh`); a `tailwind_sources` filegroup.
-- [ ] Stylesheet: `areas/deposit/editor/style/main.css` gains `@source '../../vre-bridge/web/**/*.rs'` and
+- [x] Stylesheet: `areas/deposit/editor/style/main.css` gains `@source '../../vre-bridge/web/**/*.rs'` and
   `areas/deposit/editor/BUILD.bazel`'s CSS target the `//areas/deposit/vre-bridge/web:tailwind_sources` filegroup;
   `deposit-shell` and `mosaic_tiles` visibility grant `//areas/deposit/vre-bridge/web:__pkg__`, `deposit-shell` also
   `//areas/deposit/vre-bridge/server:__pkg__` (*Technical Considerations*). `just css-editor` builds; a class used
   only in `vre-bridge-web` is in `app.css` (nothing else checks `@source` coverage). The lists of covered crates
   follow: `main.css`'s header comment (l.4-8, 29-31), `tools/tailwind/defs.bzl:39`, `docs/src/editor/rendering.md`,
   `docs/src/editor/architecture.md`, `docs/src/bazel.md`.
-- [ ] `areas/deposit/vre-bridge/ports/BUILD.bazel`: both targets grant `//areas/deposit/vre-bridge/web:__pkg__` now that
+- [x] `areas/deposit/vre-bridge/ports/BUILD.bazel`: both targets grant `//areas/deposit/vre-bridge/web:__pkg__` now that
   the package exists (deferred from Phase 2, which granted only existing packages), and the bridge's `CLAUDE.md` and
   `ARCH-MAP.md` name the grant; `areas/deposit/docs/adr/0004-…` l.22 ("there is no `vre-bridge-web`") corrected.
-- [ ] `vre-bridge-server`: `web.rs` (or `routes.rs`) with `VreBridge::router`, `VreBridge::route_paths`, the `Staff`
+- [x] `vre-bridge-server`: `web.rs` (or `routes.rs`) with `VreBridge::router`, `VreBridge::route_paths`, the `Staff`
   extractor (no session → `login_url(Some(path))` for `GET`, `/login?next=/vre-bridge` for `POST`; capability `no` → 403
   with `STAFF_ONLY` in `bridge_page`, its `Home` `Home::PROJECTS` for an account with editor access, and a refusal
   log), the status handler; BUILD deps `axum`, `maud`, `vre-bridge-ports`, `vre-bridge-web`, `deposit-shell`.
-- [ ] `deposit-server` test: a bridge whose build task fails still serves `/vre-bridge` as an inactive page (P23). Seam:
+- [x] `deposit-server` test: a bridge whose build task fails still serves `/vre-bridge` as an inactive page (P23). Seam:
   the fallback is a function of the build task's `JoinError` result (e.g. `bridge_or_inactive(Result<VreBridge,
   JoinError>) -> VreBridge`), tested with a `spawn_blocking` closure that panics; `VreBridge::inactive` and
   `Inactive::NotBuilt` are added in `vre-bridge-server`, and `from_raw`'s exhaustive log `match` on `Inactive`
   (`bridge.rs:100-106`) gains its arm.
-- [ ] `deposit-server` test: `/vre-bridge` goes through `page_url`'s normalisation and the OTel layers (its span
+- [x] `deposit-server` test: `/vre-bridge` goes through `page_url`'s normalisation and the OTel layers (its span
   carries the normalised route), pinning the merge order of REQ-A.9.
-- [ ] `deposit-server`: build the bridge before `build_app` and keep it, an inactive one if the build task fails
+- [x] `deposit-server`: build the bridge before `build_app` and keep it, an inactive one if the build task fails
   (P23); `build_app`/`build_router` take the bridge's router (its callers follow: `serve.rs:118`, `router.rs:160`,
   `:169`, `:489`, `:522`, `test_support.rs:103`, `router_google_tests.rs:23`); `page_url.rs` chains its paths; `BUILD.bazel` adds `vre-bridge-ports`; `serve.rs` passes
   `LiveBridgeAuthenticator`, `LiveBridgeDirectory`, `css_href`.
-- [ ] `areas/deposit/docs/adr/0007-…`: Staff's first right, the VRE bridge page whole (actions included); `Enforced by:`
+- [x] `areas/deposit/docs/adr/0007-…`: Staff's first right, the VRE bridge page whole (actions included); `Enforced by:`
   gains the bridge's route test.
-- [ ] `areas/deposit/docs/adr/0005-…`: "The bridge has no routes and no `web` crate" rewritten to the shape (views in
+- [x] `areas/deposit/docs/adr/0005-…`: "The bridge has no routes and no `web` crate" rewritten to the shape (views in
   `vre-bridge-web`, routes in `vre-bridge-server` behind the facade, its own `ports` crate, its own header from
   `deposit-shell`); `Enforced by:` gains the route test and the `ports`/`web` visibility.
-- [ ] `areas/deposit/docs/adr/0004-…` shell bullet: `deposit-shell` renders the editor's and the bridge's header and
+- [x] `areas/deposit/docs/adr/0004-…` shell bullet: `deposit-shell` renders the editor's and the bridge's header and
   footer, one copy for the area, and names `/vre-bridge` as a literal (PRD *Decisions to record*).
-- [ ] Root `docs/adr/0003-one-modulith-per-area.md`: the VRE bridge examples at l.66-67 and l.158 corrected (P7);
+- [x] Root `docs/adr/0003-one-modulith-per-area.md`: the VRE bridge examples at l.66-67 and l.158 corrected (P7);
   the corrected text names the `Staff` extractor's place (`vre-bridge-server`, behind the facade, since the bridge's
   `web` crate holds views only), so the consumer-builds-its-extractor rule reads as kept.
-- [ ] Docs: `areas/deposit/identity/CONTEXT.md` **Staff** (grants the bridge page); `areas/deposit/editor/CLAUDE.md`;
+- [x] Docs: `areas/deposit/identity/CONTEXT.md` **Staff** (grants the bridge page); `areas/deposit/editor/CLAUDE.md`;
   `docs/src/editor/authentication.md` Authorization (Staff row, `/` redirect, staff page gone, Staff's `Home`, the
   **VRE Bridge** link); `docs/src/editor/routing.md` (the root's answers); `areas/deposit/server/CLAUDE.md` (a third
   router, bridge built before `build_app`); `areas/deposit/vre-bridge/CLAUDE.md` (seven crates, `web`'s role, the
@@ -714,12 +715,12 @@ inactive page (P29); Phase 4 adds the projects, Phase 5 the bar, Phase 7 the rec
   in `ARCH-MAP.md` and `server/BUILD.bazel`'s comment, now that it links `vre-bridge-ports` and `vre-bridge-web`);
   `areas/deposit/vre-bridge/CONTEXT.md` (**account group**, never "group" alone); `docs/src/vre-bridge/operations.md`
   ("It has no routes" goes; a *The page* section: who, where, its own header).
-- [ ] `ARCH-MAP.md` via `/dune:dune-map`: `vre-bridge-web`, the bridge's routes, `deposit-server → vre-bridge-ports`,
+- [x] `ARCH-MAP.md` via `/dune:dune-map`: `vre-bridge-web`, the bridge's routes, `deposit-server → vre-bridge-ports`,
   the shell's bridge header and cross-links, `STAFF_ONLY`.
-- [ ] `eng.yaml` via `/eng:eng-yaml`: the `areas/deposit/vre-bridge/**` binding (P19).
-- [ ] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
-- [ ] Run `just check`; it passes.
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] `eng.yaml` via `/eng:eng-yaml`: the `areas/deposit/vre-bridge/**` binding (P19).
+- [x] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
+- [x] Run `just check`; it passes.
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 4: Project status on the page
 
@@ -728,42 +729,46 @@ Layer 1. Commit `feat(vre-bridge): show each allowlisted project's state (DEV-85
 
 ### dsp-repository
 
-- [ ] Store test: `Subtrees::token_status` over a fixture reads `Valid`/`Missing`/`Broken` per subtree and never walks a
+- [x] Store test: `Subtrees::token_status` over a fixture reads `Valid`/`Missing`/`Broken` per subtree and never walks a
   generation. `read_tokens` already `stat`s the named generation directory (`token_state`, `store/src/lib.rs:179`: a
   missing one is `Broken(MissingGeneration)`), which REQ-B.5 allows; so the fixture creates the named generation
   directories empty, the project reads online, and the return type carries no sizes, so nothing measures them. A
   token naming a missing generation reads as broken, as `online` reads it.
-- [ ] Server test over a fixture with one project online, one offline, one whose last refresh failed (the ledger holds
+- [x] Server test over a fixture with one project online, one offline, one whose last refresh failed (the ledger holds
   `Failed(Unreachable)`), and one shortcode directory not allowlisted: the table has the six columns in order (Project,
   Server, State, Last updated, Size, `sr-only` Actions) and one row per allowlisted project in allowlist order;
   **Online** and **Offline** by `token_status`; the failure as one line "Last refresh failed: unreachable" under the
-  state; nothing about the non-allowlisted directory anywhere on the page (AC 5, P25).
-- [ ] Server test: Last updated is relative to the `FakeClock` ("4 hours ago", "3 days ago") with the exact UTC time in
+  state; the non-allowlisted directory has no row and appears only in the muted pending-removal line under the
+  table, "0854 is no longer allowlisted; its data is being removed." (AC 5; the line as the Main and Refreshing
+  artboards show it, kept by the owner where P25 and the PRD's REQ-B.2 drop it).
+- [x] Server test: Last updated is relative to the `FakeClock` ("4 hours ago", "3 days ago") with the exact UTC time in
   `title`, "Never" without a last write; Size is `sync` plus `media` in binary units, "None" with nothing online, "Not
   measured" when the ledger has no sizes (P26). Unit tests for the two formatters (relative time across the minute,
   hour and day boundaries; bytes across KiB, MiB, GiB).
-- [ ] Server test: rendering while the test holds the lock succeeds and writes no file (directory listings before and
+- [x] Server test: rendering while the test holds the lock succeeds and writes no file (directory listings before and
   after equal) (AC 5, REQ-B.5).
-- [ ] Server test: an unreadable token shows that project's state as **Unreadable** and the rest renders (AC 6).
-- [ ] Server test: with a nightly run mid-way (gated `FakeClock`), the running line names the run and its current
+- [x] Server test: an unreadable token shows that project's state as **Unreadable** and the rest renders (AC 6).
+- [x] Server test: with a nightly run mid-way (gated `FakeClock`), the running line names the run and its current
   project, that project's state reads **Refreshing**, and no row has a Refresh button; idle, there is no running line
   (`Activity`). (The Refresh button itself arrives in Phase 9; until then the actions column is empty.)
-- [ ] Server test: the page shows none of the generation, T, the token's server, last check, per-location sizes or
+- [x] Server test: the page shows none of the generation, T, the token's server, last check, per-location sizes or
   the nightly-run record's date (P25: a canary generation id and the record's date string appear nowhere).
-- [ ] `vre-bridge-store`: `token_status` (over `read_tokens`, P5), synchronous; the server calls it in
-  `spawn_blocking`. No `pending_removal` (P25).
-- [ ] `vre-bridge-server`: `ProjectLedger` (the map moved out of `OtelReport`, P5, its entry gaining the last outcome
+- [x] `vre-bridge-store`: `token_status` (over `read_tokens`, P5), synchronous; the server calls it in
+  `spawn_blocking`. `pending_removal(allowlisted)`, the shortcode directories of either root the allowlist does
+  not name (the two roots listed, nothing below them), for the pending-removal line the artboards show.
+- [x] `vre-bridge-server`: `ProjectLedger` (the map moved out of `OtelReport`, P5, its entry gaining the last outcome
   and reason), shared by `OtelReport` and the page; `Activity` set (once the lock is held, P22) and reset by the
   nightly run with a drop guard.
-- [ ] `vre-bridge-web`: the projects table (P26), the running line, the outcome phrase for the failure line (the
-  refresh half of P28's vocabulary, which Phase 7 extends).
-- [ ] `areas/deposit/vre-bridge/CONTEXT.md`: **Shipped inputs** and **Refusal** corrected (a missing project directory
+- [x] `vre-bridge-web`: the projects table (P26), the running line, the pending-removal line under the table (one
+  muted line per project, as `Main.dc.html` shows it), the outcome phrase for the failure line (the refresh half of
+  P28's vocabulary, which Phase 7 extends).
+- [x] `areas/deposit/vre-bridge/CONTEXT.md`: **Shipped inputs** and **Refusal** corrected (a missing project directory
   ships nothing; only a missing or non-directory inputs root fails, reason `inputs`).
-- [ ] `docs/src/vre-bridge/operations.md` *The page*: what the table shows and where each column comes from, and what
+- [x] `docs/src/vre-bridge/operations.md` *The page*: what the table shows and where each column comes from, and what
   is deliberately not on the page (where to find it: gauges, logs).
-- [ ] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
-- [ ] Run `just check`; it passes.
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
+- [x] Run `just check`; it passes.
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 5: Free space on the page and as a gauge
 
@@ -771,29 +776,31 @@ Layer 1. Commit `feat(vre-bridge): show and export the free space of the bridge'
 
 ### dsp-repository
 
-- [ ] Store test: `free_space(path)` returns free (`f_bavail`) and total bytes and the device id (`st_dev`) for a temp
+- [x] Store test: `free_space(path)` returns free (`f_bavail`) and total bytes and the device id (`st_dev`) for a temp
   directory (P4); a missing path is an error, not a panic.
-- [ ] Server test (`Main.dc.html`, `Refreshing.dc.html`, P4): the summary row has one storage bar, `role="img"` named
+- [x] Server test (`Main.dc.html`, `Refreshing.dc.html`, P4): the summary row has one storage bar, `role="img"` named
   "*used* of *total* used" with the same text beside it; `sync` and `media` on one file system give one bar; on two,
   the bar is the one with the smaller free fraction; the work directory is not on the page; under 20 % free the bar
   carries the warning tint; a `sync` or `media` location that cannot be read (a path that does not exist, not a
   permission trick a root runner ignores) shows "Storage unreadable" in place of the bar while the rest renders
   (AC 6).
-- [ ] Server test: the sampler task updates the ledger and the gauges (free and size) report one point each per location with attribute
+- [x] Server test: the sampler task updates the ledger and the gauges (free and size) report one point each per location with attribute
   `location` from the fixed set (AC 7); the gauge callback reads memory only (a location deleted after sampling still
   reports the sampled value).
-- [ ] `MODULE.bazel`: `crate.spec` for `rustix` with `features = ["fs"]`; `just repin`; lockfiles regenerated, never
+- [x] `MODULE.bazel`: `crate.spec` for `rustix` with `features = ["fs"]`; `just repin`; lockfiles regenerated, never
   hand-merged. Check that the alias builds, not `@crates//...` (learning
   `crates-hub-aliases-are-manual-wildcard-builds-nothing`): `bazel build @crates//:rustix` and with
   `--platforms=//platforms:linux_x86_64_musl`.
-- [ ] `vre-bridge-store` `free_space`; `vre-bridge-server` sampler (60 s, `withhold`, `spawn_blocking`) over `sync`,
+- [x] `vre-bridge-store` `free_space`.
+- [x] `vre-bridge-server` sampler (60 s, `withhold`, `spawn_blocking`) over `sync`,
   `media` and the work directory, `vre_bridge.location.free` and `vre_bridge.location.size` gauges in
-  `OtelReport::new`'s style; `vre-bridge-web` the storage bar in the summary row (P26).
-- [ ] `docs/src/vre-bridge/operations.md`: Metrics table rows, a Suggested alert (free under 20 % of size for 15 min).
-- [ ] `grafana-dashboards/vre-bridge/`: unchanged (PRD non-goal); the README names the new metric for a later panel.
-- [ ] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
-- [ ] Run `just check`; it passes.
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+  `OtelReport::new`'s style.
+- [x] `vre-bridge-web` the storage bar in the summary row (P26).
+- [x] `docs/src/vre-bridge/operations.md`: Metrics table rows, a Suggested alert (free under 20 % of size for 15 min).
+- [x] `grafana-dashboards/vre-bridge/`: unchanged (PRD non-goal); the README names the new metric for a later panel.
+- [x] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
+- [x] Run `just check`; it passes.
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 6: The bridge keeps a history
 

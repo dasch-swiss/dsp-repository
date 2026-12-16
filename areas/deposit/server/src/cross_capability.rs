@@ -72,11 +72,11 @@ mod sign_in {
             "the binding has done its job and must not outlive the code it addressed"
         );
 
-        // And the session actually works: `/projects` is behind the guard, so
+        // And the session actually works: `/editor/projects` is behind the guard, so
         // reaching it at all is the proof, and the header names the account.
         let projects = app
             .clone()
-            .oneshot(with_cookie(get("/projects"), SESSION, &session))
+            .oneshot(with_cookie(get("/editor/projects"), SESSION, &session))
             .await
             .unwrap();
         assert_eq!(projects.status(), StatusCode::OK);
@@ -93,20 +93,25 @@ mod sign_in {
         let app = test_app(&state);
 
         // The guard names the destination.
-        let guarded = app.clone().oneshot(get("/projects/0801")).await.unwrap();
-        assert_eq!(location(&guarded).as_deref(), Some("/login?next=/projects/0801"));
+        let guarded = app.clone().oneshot(get("/editor/projects/0801")).await.unwrap();
+        assert_eq!(location(&guarded).as_deref(), Some("/login?next=/editor/projects/0801"));
 
         // The address form carries it on its action.
-        let form = app.clone().oneshot(get("/login?next=/projects/0801")).await.unwrap();
-        assert!(body_string(form).await.contains(r#"action="/login?next=/projects/0801""#));
+        let form = app.clone().oneshot(get("/login?next=/editor/projects/0801")).await.unwrap();
+        assert!(body_string(form)
+            .await
+            .contains(r#"action="/login?next=/editor/projects/0801""#));
 
         // Issuing carries it on to the code screen.
         let issued = app
             .clone()
-            .oneshot(post("/login?next=/projects/0801", &format!("email={}", urlencode(KNOWN))))
+            .oneshot(post(
+                "/login?next=/editor/projects/0801",
+                &format!("email={}", urlencode(KNOWN)),
+            ))
             .await
             .unwrap();
-        assert_eq!(location(&issued).as_deref(), Some("/login/code?next=/projects/0801"));
+        assert_eq!(location(&issued).as_deref(), Some("/login/code?next=/editor/projects/0801"));
         let binding = cookie_set(&issued, LOGIN).expect("a binding");
         let code = mailer.last_code().expect("a code");
 
@@ -114,27 +119,27 @@ mod sign_in {
         let signed_in = app
             .clone()
             .oneshot(with_cookie(
-                post("/login/code?next=/projects/0801", &format!("code={code}")),
+                post("/login/code?next=/editor/projects/0801", &format!("code={code}")),
                 LOGIN,
                 &binding,
             ))
             .await
             .unwrap();
-        assert_eq!(location(&signed_in).as_deref(), Some("/projects/0801"));
+        assert_eq!(location(&signed_in).as_deref(), Some("/editor/projects/0801"));
         let session = cookie_set(&signed_in, SESSION).expect("a session");
 
-        // `/projects/{shortcode}` is a redirect into the form's first section, so
+        // `/editor/projects/{shortcode}` is a redirect into the form's first section, so
         // arriving is a 303 followed by a page — the point being that the
         // destination is reachable with the session just minted, not that it is
         // itself a page.
         let arrived = app
             .clone()
-            .oneshot(with_cookie(get("/projects/0801"), SESSION, &session))
+            .oneshot(with_cookie(get("/editor/projects/0801"), SESSION, &session))
             .await
             .unwrap();
         assert_eq!(arrived.status(), StatusCode::SEE_OTHER);
         let section = location(&arrived).expect("the project redirects into its form");
-        assert_eq!(section, "/projects/0801/sections/overview");
+        assert_eq!(section, "/editor/projects/0801/sections/overview");
 
         let form = app
             .clone()
@@ -161,7 +166,7 @@ mod sign_in {
 
         let refused = app
             .clone()
-            .oneshot(with_cookie(get("/projects"), SESSION, &session))
+            .oneshot(with_cookie(get("/editor/projects"), SESSION, &session))
             .await
             .unwrap();
         assert_eq!(
@@ -169,7 +174,7 @@ mod sign_in {
             StatusCode::SEE_OTHER,
             "an expired session must not reach a guarded page"
         );
-        assert_eq!(location(&refused).as_deref(), Some("/login?next=/projects"));
+        assert_eq!(location(&refused).as_deref(), Some("/login?next=/editor/projects"));
         assert!(!session_exists(&state.identity.store, &session).await, "and must not linger");
     }
 
@@ -190,11 +195,11 @@ mod sign_in {
 
         let refused = app
             .clone()
-            .oneshot(with_cookie(get("/projects"), SESSION, &session))
+            .oneshot(with_cookie(get("/editor/projects"), SESSION, &session))
             .await
             .unwrap();
         assert_eq!(refused.status(), StatusCode::SEE_OTHER);
-        assert_eq!(location(&refused).as_deref(), Some("/login?next=/projects"));
+        assert_eq!(location(&refused).as_deref(), Some("/login?next=/editor/projects"));
         assert!(!session_exists(&state.identity.store, &session).await);
     }
 
@@ -293,13 +298,13 @@ mod depositors {
         let response = app
             .clone()
             .oneshot(as_session(
-                post("/depositors", &form_body("A Depositor", DEPOSITOR_EMAIL, "0801, 080C")),
+                post("/editor/depositors", &form_body("A Depositor", DEPOSITOR_EMAIL, "0801, 080C")),
                 &session,
             ))
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        assert_eq!(location(&response).as_deref(), Some("/depositors"));
+        assert_eq!(location(&response).as_deref(), Some("/editor/depositors"));
 
         let created = find_user_by_email(&state.identity.store, DEPOSITOR_EMAIL)
             .await
@@ -321,7 +326,11 @@ mod depositors {
         depositor(&state, DEPOSITOR_EMAIL, &["9a01"]).await;
         let app = test_app(&state);
         let list = || async {
-            let response = app.clone().oneshot(as_session(get("/depositors"), &session)).await.unwrap();
+            let response = app
+                .clone()
+                .oneshot(as_session(get("/editor/depositors"), &session))
+                .await
+                .unwrap();
             assert_eq!(response.status(), StatusCode::OK);
             body_string(response).await
         };
@@ -333,7 +342,7 @@ mod depositors {
         let created = app
             .clone()
             .oneshot(as_session(
-                post("/projects/new", "shortcode=9A01&name=A+created+project"),
+                post("/editor/projects/new", "shortcode=9A01&name=A+created+project"),
                 &session,
             ))
             .await
@@ -362,7 +371,7 @@ mod depositors {
             .clone()
             .oneshot(as_session(
                 post(
-                    &format!("/depositors/{target}/edit"),
+                    &format!("/editor/depositors/{target}/edit"),
                     &form_body("A. Depositor", "renamed@example.test", "0812"),
                 ),
                 &session,
@@ -400,7 +409,7 @@ mod depositors {
         app.clone()
             .oneshot(as_session(
                 post(
-                    &format!("/depositors/{target}/edit"),
+                    &format!("/editor/depositors/{target}/edit"),
                     &form_body("A Depositor", DEPOSITOR_EMAIL, ""),
                 ),
                 &session,
@@ -428,11 +437,14 @@ mod depositors {
 
         let response = app
             .clone()
-            .oneshot(as_session(post(&format!("/depositors/{target}/remove"), ""), &rdu_session))
+            .oneshot(as_session(
+                post(&format!("/editor/depositors/{target}/remove"), ""),
+                &rdu_session,
+            ))
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        assert_eq!(location(&response).as_deref(), Some("/depositors"));
+        assert_eq!(location(&response).as_deref(), Some("/editor/depositors"));
 
         assert!(find_user(&state.identity.store, &target).await.is_none());
         for session in [&their_session, &second_session] {
@@ -445,11 +457,11 @@ mod depositors {
         // The session they were holding no longer opens anything.
         let after = app
             .clone()
-            .oneshot(as_session(get("/projects/0801"), &their_session))
+            .oneshot(as_session(get("/editor/projects/0801"), &their_session))
             .await
             .unwrap();
         assert_eq!(after.status(), StatusCode::SEE_OTHER);
-        assert_eq!(location(&after).as_deref(), Some("/login?next=/projects/0801"));
+        assert_eq!(location(&after).as_deref(), Some("/login?next=/editor/projects/0801"));
     }
 
     #[tokio::test]
@@ -465,7 +477,10 @@ mod depositors {
         let app = test_app(&state);
 
         app.clone()
-            .oneshot(as_session(post(&format!("/depositors/{target}/remove"), ""), &rdu_session))
+            .oneshot(as_session(
+                post(&format!("/editor/depositors/{target}/remove"), ""),
+                &rdu_session,
+            ))
             .await
             .unwrap();
 
@@ -495,7 +510,7 @@ mod depositors {
 
         let response = app
             .clone()
-            .oneshot(as_session(get(&format!("/depositors/{target}/remove")), &rdu_session))
+            .oneshot(as_session(get(&format!("/editor/depositors/{target}/remove")), &rdu_session))
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
@@ -528,9 +543,9 @@ mod depositors {
         let app = test_app(&state);
 
         for uri in [
-            "/depositors".to_string(),
-            format!("/depositors/{target}/edit"),
-            format!("/depositors/{target}/remove"),
+            "/editor/depositors".to_string(),
+            format!("/editor/depositors/{target}/edit"),
+            format!("/editor/depositors/{target}/remove"),
         ] {
             let response = app.clone().oneshot(as_session(get(&uri), &session)).await.unwrap();
             assert_eq!(response.status(), StatusCode::OK, "every write URL must answer GET: {uri}");
@@ -544,13 +559,13 @@ mod depositors {
         // update handler, which is the point.
         let gone = app
             .clone()
-            .oneshot(as_session(get(&format!("/depositors/{target}")), &session))
+            .oneshot(as_session(get(&format!("/editor/depositors/{target}")), &session))
             .await
             .unwrap();
         assert_eq!(gone.status(), StatusCode::NOT_FOUND);
         let gone = app
             .clone()
-            .oneshot(as_session(post(&format!("/depositors/{target}"), ""), &session))
+            .oneshot(as_session(post(&format!("/editor/depositors/{target}"), ""), &session))
             .await
             .unwrap();
         assert_eq!(gone.status(), StatusCode::METHOD_NOT_ALLOWED);
@@ -581,7 +596,7 @@ mod depositors {
         .await;
         let app = test_app(&state);
 
-        for uri in ["/depositors", "/review"] {
+        for uri in ["/editor/depositors", "/editor/review"] {
             let response = app.clone().oneshot(as_session(get(uri), &session)).await.unwrap();
             assert_eq!(response.status(), StatusCode::OK, "{uri}");
             let body = body_string(response).await;
@@ -601,7 +616,7 @@ mod sections {
 
     use crate::test_support::{a_session, a_user, test_app, test_state};
 
-    const OVERVIEW: &str = "/projects/0801d/sections/overview";
+    const OVERVIEW: &str = "/editor/projects/0801d/sections/overview";
 
     #[tokio::test]
     async fn a_save_with_no_sec_fetch_site_never_reaches_the_handler() {
@@ -652,7 +667,7 @@ mod header_menu {
         let editor = deposit_shell::view::Viewer {
             name: "A Member",
             menu: Menu::Staff,
-            path: "/projects",
+            path: "/editor/projects",
             bridge_link: true,
         };
         let editor = deposit_shell::view::page("t", None, "/a.css", Some(editor), Default::default()).into_string();
@@ -709,7 +724,7 @@ mod bridge_link {
                 "{groups:?}: /vre-bridge answered {bridge}"
             );
             let admitted = bridge == StatusCode::OK;
-            for path in ["/projects", "/depositors"] {
+            for path in ["/editor/projects", "/editor/depositors"] {
                 let body = body_string(app.clone().oneshot(ask(path)).await.unwrap()).await;
                 let linked = body.contains(r#"<a href="/vre-bridge" class="text-sm"#);
                 assert_eq!(linked, admitted, "{groups:?} on {path}: {body}");

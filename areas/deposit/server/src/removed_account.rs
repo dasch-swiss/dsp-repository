@@ -109,10 +109,13 @@ async fn page(fixture: &Fixture, uri: &str, session: &str) -> String {
 async fn a_deleted_authors_id_renders_as_a_missing_author() {
     let fixture = deleted_authors("removed_account_pages").await;
     for (uri, session) in [
-        ("/projects".to_owned(), &fixture.depositor_session),
-        (format!("/projects/{PROJECT_A}/sections/overview"), &fixture.depositor_session),
-        ("/review".to_owned(), &fixture.reviewer_session),
-        (format!("/review/{PROJECT_B}"), &fixture.reviewer_session),
+        ("/editor/projects".to_owned(), &fixture.depositor_session),
+        (
+            format!("/editor/projects/{PROJECT_A}/sections/overview"),
+            &fixture.depositor_session,
+        ),
+        ("/editor/review".to_owned(), &fixture.reviewer_session),
+        (format!("/editor/review/{PROJECT_B}"), &fixture.reviewer_session),
     ] {
         let body = page(&fixture, &uri, session).await;
         let main = main_of(&body);
@@ -120,7 +123,7 @@ async fn a_deleted_authors_id_renders_as_a_missing_author() {
             assert!(!main.contains(id.as_str()), "{uri} shows the deleted account's id {id}");
         }
         // The one page that names a draft's author says why there is no name.
-        if uri == "/review" {
+        if uri == "/editor/review" {
             assert!(main.contains("Account removed"), "{main}");
         }
     }

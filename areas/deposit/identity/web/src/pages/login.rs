@@ -94,7 +94,7 @@ fn known_addresses_hint(addresses: &[String]) -> Markup {
         }
         p class="mt-2" {
             "A depositor has to be created at "
-            code { "/depositors" }
+            code { (deposit_shell::apps::editor_path!("/depositors")) }
             " first."
         }
     };
@@ -127,7 +127,7 @@ fn no_code_hint() -> Markup {
         p class="mt-1" {
             "No live code is bound to this browser. Usually that means no account has this address: an RDU member \
              has to create it at "
-            code { "/depositors" }
+            code { (deposit_shell::apps::editor_path!("/depositors")) }
             " first, and this deployment forgets every account when it restarts. An expired or used code is not \
              shown either."
         }
@@ -278,7 +278,7 @@ mod tests {
     fn test_no_code_on_a_revealing_deployment_shows_the_hint() {
         let out = enter_code(None, None, &Revealed::NoCode).into_string();
         assert!(out.contains("No code to show"), "{out}");
-        assert!(out.contains("/depositors"), "{out}");
+        assert!(out.contains("/editor/depositors"), "{out}");
         assert!(!out.contains("alert-warning"), "{out}");
     }
 
@@ -316,19 +316,22 @@ mod tests {
     fn test_a_destination_survives_both_screens_and_the_way_back() {
         // Without it, someone who follows a link into a project and is sent to
         // sign in lands on the root afterwards and has to find their way again.
-        let first = request_code(Some("/projects/0801"), None, false, &[]).into_string();
-        assert!(first.contains(r#"action="/login?next=/projects/0801""#), "{first}");
+        let first = request_code(Some("/editor/projects/0801"), None, false, &[]).into_string();
+        assert!(first.contains(r#"action="/login?next=/editor/projects/0801""#), "{first}");
 
-        let second = enter_code(Some("/projects/0801"), None, &Revealed::Hidden).into_string();
-        assert!(second.contains(r#"action="/login/code?next=/projects/0801""#), "{second}");
-        assert!(second.contains(r#"<a href="/login?next=/projects/0801""#), "{second}");
+        let second = enter_code(Some("/editor/projects/0801"), None, &Revealed::Hidden).into_string();
+        assert!(
+            second.contains(r#"action="/login/code?next=/editor/projects/0801""#),
+            "{second}"
+        );
+        assert!(second.contains(r#"<a href="/login?next=/editor/projects/0801""#), "{second}");
     }
 
     #[test]
     fn test_the_destination_never_becomes_a_field_the_reader_can_edit() {
         // In the action, not the form body: an editable field invites a reader to
         // change where signing in sends them.
-        let out = request_code(Some("/projects/0801"), None, false, &[]).into_string();
+        let out = request_code(Some("/editor/projects/0801"), None, false, &[]).into_string();
         assert!(!out.contains(r#"name="next""#), "{out}");
         assert!(!out.contains(r#"type="hidden""#), "{out}");
     }
@@ -347,7 +350,7 @@ mod tests {
         assert_eq!(request_code(None, None, false, &[]).into_string(), plain.trim_end());
         let with_next_and_error = include_str!("../../testdata/login-without-google-next-and-error.html");
         assert_eq!(
-            request_code(Some("/projects/0801"), Some("Enter a valid email address."), false, &[]).into_string(),
+            request_code(Some("/editor/projects/0801"), Some("Enter a valid email address."), false, &[]).into_string(),
             with_next_and_error.trim_end()
         );
     }
@@ -356,7 +359,7 @@ mod tests {
     fn test_request_code_with_google_is_the_plain_page_plus_one_link_under_the_form() {
         for (next, error) in [
             (None, None),
-            (Some("/projects/0801"), Some("Enter a valid email address.")),
+            (Some("/editor/projects/0801"), Some("Enter a valid email address.")),
         ] {
             let out = request_code(next, error, true, &[]).into_string();
             let link = google_option(next).into_string();
@@ -391,10 +394,10 @@ mod tests {
 
     #[test]
     fn test_the_google_link_posts_to_login_google_carrying_next() {
-        let out = request_code(Some("/projects/0801"), None, true, &[]).into_string();
+        let out = request_code(Some("/editor/projects/0801"), None, true, &[]).into_string();
         assert!(
             out.contains(
-                r#"<form method="post" action="/login/google?next=/projects/0801" class="text-center"><button type="submit" class="link">DaSCH member? Sign in with Google</button></form>"#
+                r#"<form method="post" action="/login/google?next=/editor/projects/0801" class="text-center"><button type="submit" class="link">DaSCH member? Sign in with Google</button></form>"#
             ),
             "{out}"
         );

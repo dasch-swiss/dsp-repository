@@ -1,5 +1,61 @@
 # Changelog
 
+## [0.9.1](https://github.com/dasch-swiss/dsp-repository/compare/v0.9.0...v0.9.1) (2026-12-16)
+
+
+### Features
+
+* **datei:** Rebuild an announced project in place, without a restart (DEV-8578) ([823d1c2](https://github.com/dasch-swiss/dsp-repository/commit/823d1c27b63251ebee9b701296622d31430b2d63))
+* **dpe:** Add cover image for 0856 Stadt.Geschichte.Basel ([6a429c6](https://github.com/dasch-swiss/dsp-repository/commit/6a429c62a6eb0037abdd47b3b51bee3eeb5f401d))
+* **editor:** Show the submitted value as text, its editor behind "Edit" (DEV-8514) ([56aad60](https://github.com/dasch-swiss/dsp-repository/commit/56aad60e4591566396d53793f95ae2b63382ced5))
+* **identity,deposit-server,editor:** Sign DaSCH members in with Google (DEV-8569) ([7277569](https://github.com/dasch-swiss/dsp-repository/commit/72775695a3f6bb10c46c9fd9b6b5c508af348468))
+* **identity,editor,deposit-shell,deposit-server:** Model access as group membership with a Staff group (DEV-8569) ([444f0f5](https://github.com/dasch-swiss/dsp-repository/commit/444f0f597e4112134e91116b6add5f858eb8c44d))
+* **identity:** List the RDU addresses on a throwaway deployment's login page (DEV-8588) ([93adc76](https://github.com/dasch-swiss/dsp-repository/commit/93adc769c9fc6519771e5edd2929d45ef4589744))
+* **media:** Announce a changed DaTEI project on DaTEI's port (DEV-8577) ([1a37e2d](https://github.com/dasch-swiss/dsp-repository/commit/1a37e2dc7d0ec388846bf59d29ec87a944bfd3eb))
+
+
+### Bug Fixes
+
+* **dpe:** Redirect trailing-slash /dpe paths to the canonical page ([86c710e](https://github.com/dasch-swiss/dsp-repository/commit/86c710efb9efbef45591e097570f76d61a1c515e))
+* **dpe:** Return an empty page past the last page instead of panicking ([565a5a1](https://github.com/dasch-swiss/dsp-repository/commit/565a5a1dfcc3cdb8637d9c3a141d3b91fc401566))
+* **editor-core:** Format agents.rs with the repo's edition-2021 rustfmt ([f075cb1](https://github.com/dasch-swiss/dsp-repository/commit/f075cb1d83aebe6f1547dccf64a98f6a5a84bc2d))
+* **editor-core:** Use an id beyond the corpus for unpublished-person test fixtures ([2be6a4d](https://github.com/dasch-swiss/dsp-repository/commit/2be6a4df4df099d30665feddf4a26359e1c83149))
+* **editor-web:** Derive the next free entity id from the corpus in proposal tests ([68b5e15](https://github.com/dasch-swiss/dsp-repository/commit/68b5e15cf29ba0456f67b20e51a8684729a36313))
+* **editor:** Give every empty registry field a review row and flag the ones needed before publication (DEV-8521) ([669f918](https://github.com/dasch-swiss/dsp-repository/commit/669f91886591f75a73d898c10477c467611745e7))
+* **editor:** Keep a reviewer's cleared value across a reload ([e67d823](https://github.com/dasch-swiss/dsp-repository/commit/e67d823ba4577c918dbaeed6511bc058c9772dbd))
+* **editor:** Let "Not now" close the review's note prompt while the note is empty (DEV-8174) ([15e3a35](https://github.com/dasch-swiss/dsp-repository/commit/15e3a35813a61caf59f5237763504f35d1e9f816))
+* **editor:** Make Add and Remove in the review's in-place editor change the rows (DEV-8173) ([34861e9](https://github.com/dasch-swiss/dsp-repository/commit/34861e995c06b0215c52e2ac58ff5b23be67ef0f))
+* **editor:** Make Enter in a text field save instead of removing a row (DEV-8576) ([acf30ae](https://github.com/dasch-swiss/dsp-repository/commit/acf30aef31c9c9e7d80056075777e3cada40a2b2))
+* **editor:** Name contributors and funders in the review's in-place editor (DEV-8511) ([57a504a](https://github.com/dasch-swiss/dsp-repository/commit/57a504a598d40ef220b16bffa9ad6b906241ca57))
+* **editor:** Show every structured value as text, agents by name (DEV-8513) ([a56ae4d](https://github.com/dasch-swiss/dsp-repository/commit/a56ae4df85a0b5043e24a533b971aa93a5163ddc))
+
+
+### Documentation
+
+* **arch-map:** Map the editor's shared read-only rendering and the review page's Edit disclosures (DEV-8513, DEV-8514) ([7a80cf5](https://github.com/dasch-swiss/dsp-repository/commit/7a80cf58cff8d7f939f3994dcbcfeaa69f7d25ef))
+* **docs:** Keep one commit per plan step, and keep each step's reasoning when folding ([19cd521](https://github.com/dasch-swiss/dsp-repository/commit/19cd521d5942b46fda39e0b89a36f59dda6635b6))
+* **docs:** Plan the review page bug fixes (DEV-8511, DEV-8174, DEV-8173) ([3065156](https://github.com/dasch-swiss/dsp-repository/commit/3065156945628d02885c9e772dca1fb7c2152599))
+* **docs:** Plan the review page's values as text and its empty-field rows (DEV-8513, DEV-8514, DEV-8521) ([d3402dd](https://github.com/dasch-swiss/dsp-repository/commit/d3402ddab7c220773f29b129dbae6b9ad16032c5))
+* **docs:** Record that a paths filter also gates pull_request closed (DEV-8526) ([0ea4fa6](https://github.com/dasch-swiss/dsp-repository/commit/0ea4fa69d6ce14a4f68c5355491bf7962dca043d))
+* **docs:** Record why spareval needs the md-5 and sha1 0.11 specs to survive a repin ([7f908b9](https://github.com/dasch-swiss/dsp-repository/commit/7f908b981a33d032932d27acd5bc6cf3d58fe751))
+* **docs:** Specify and plan Google sign-in for DaSCH members in the metadata editor (DEV-8569) ([89c32ea](https://github.com/dasch-swiss/dsp-repository/commit/89c32ea084f57870dfd74baea7da7a6de8dc5a3c))
+
+
+### Tests
+
+* **access-server,dpe:** Keep CPE's pages when DPE owns a slashed path ([1163d85](https://github.com/dasch-swiss/dsp-repository/commit/1163d85dfb3af751972e9325710af9b06b715dbb))
+
+
+### Build System
+
+* **deps,dsp-cli:** Bump lettre to 0.11.26 and ecdsa to 0.17.1 to fix RustSec advisories ([5ff5d34](https://github.com/dasch-swiss/dsp-repository/commit/5ff5d34583a7c5bb7e7d88412920300ea90120d0))
+
+
+### Miscellaneous Chores
+
+* **ci:** Deploy PR previews only on their component's own sources (DEV-8526) ([f349839](https://github.com/dasch-swiss/dsp-repository/commit/f349839ad993f2ba53bb64239e494a01c27fe477))
+* **dpe-data:** Update the demo URL for 0854 (Alice in DaSCHland) ([f27a6ee](https://github.com/dasch-swiss/dsp-repository/commit/f27a6eed851b96f8ec8bd5e172d0b818637a734d))
+
 ## [0.9.0](https://github.com/dasch-swiss/dsp-repository/compare/v0.8.12...v0.9.0) (2026-12-13)
 
 

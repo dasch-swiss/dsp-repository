@@ -92,7 +92,7 @@ fn wipe_config_and_derived(conn: &Connection) -> Result<(), IrError> {
         "DELETE FROM project_meta WHERE key IN \
          ('pointer_config_json', 'whitespace_config_json', 'adopted_fonts_json', 'publisher_levels_enabled', \
          'view_filter_label', 'search_profile_toml', 'search_dimensions_json', 'registers_json', 'indexes_json', 'header_json', \
-         'shortcode', 'theme_toml', ?1)",
+         'shortcode', 'theme_toml', 'ui_labels_json', ?1)",
         [super::image_viewer::PROJECT_OPTIONS_KEY],
     )?;
     Ok(())
@@ -124,6 +124,9 @@ fn apply_project_meta(conn: &Connection, project: &ProjectDoc) -> Result<Vec<Dro
     }
     if !project.header.is_empty() {
         super::header::write(conn, &project.header)?;
+    }
+    if let Some(labels) = &project.ui_labels {
+        super::ui_labels::write(conn, labels)?;
     }
     let mut kept = Vec::new();
     let mut dropped = Vec::new();

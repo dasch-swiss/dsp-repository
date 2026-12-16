@@ -1740,7 +1740,8 @@ stale build, a busy server) it still links back.
   `SearchService::landing` for that view and position and renders it with
   `search_page::mark_map` (see `viewer.md`).
   Any failure on the search side shows the unit unmarked. The page has a
-  "← Back to results" bar beside the unit navigation, whose previous and
+  "← Back to results" bar (`back_to_results` of the project's labels)
+  beside the unit navigation, whose previous and
   next lead to the plain units (a window's by its `?w=` id); the requested
   mark is focused as "The hit is a selector" says. A mark sets its own colours (`background:#ffd84d`,
   `color:#000`); the `:target` mark has an outline, which fades after 2s

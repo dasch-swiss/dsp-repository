@@ -322,7 +322,10 @@ async fn an_all_hidden_window_still_renders_its_navigation() {
     let (status, body) = get(&assets, &format!("/0001/{slug}?w=W2&hide=wA,wB,wC")).await;
     assert_eq!(status, StatusCode::OK);
     let nav = nav(&body);
-    assert!(nav.contains("← Prev") && nav.contains("Next →"), "{nav}");
+    assert!(
+        nav.contains(r#"aria-label="Previous">←"#) && nav.contains(r#"aria-label="Next">→"#),
+        "{nav}"
+    );
     assert!(nav.contains("href="), "both arrows are links: {nav}");
     assert!(nav.contains("hide=wA,wB,wC"), "{nav}");
 }

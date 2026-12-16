@@ -535,7 +535,11 @@ The printer's own contract:
   current entry render open. A table shown in the view's panel
   (`panel.table`) renders each other branch's disclosure as a link
   (`a.datei-table-toggle`, `aria-expanded`) to the same unit with that
-  branch opened or closed, its children only when open; a branch's key in
+  branch opened or closed, its children only when open. The link reaches
+  under the branch's row, so a click anywhere on the row toggles the branch;
+  a link inside the row stays its own. Its accessible name is
+  `entries_of` of the project's labels before the row's cells
+  ("Entries of A"). A branch's key in
   `toc-open` is its row's node durable id (stable across units), else
   `r{index}`, which counts painted rows and so can shift in a table
   restricted to the unit. A branch holding
@@ -701,7 +705,8 @@ Three things differ, all following from the grid being a grid:
   `nav`. A project's `[[project.header]]` list (`ir::header`) gives the
   links in order. An entry names exactly one target, `view` (a
   published view's name) or `search = true`, and may carry a `label`,
-  else the link shows the view's label or "Search". The configuration
+  else the link shows the view's label or the search's name (`search` of
+  the project's labels, below). The configuration
   check refuses an entry naming no target or two, an unknown or
   unpublished view, a blank label and a repeated target, naming
   the entry by position and target (`header entry 2: view "briefe"`).
@@ -712,6 +717,23 @@ Three things differ, all following from the grid being a grid:
   link is `aria-current="page"` on the pages it stands for: a view link
   on the view's reading pages, the search link on the search pages. A header with no link has
   no `nav` and no menu button.
+
+  **The project's labels.** The words of the presenter's own controls
+  are English unless the project's `[project.ui_labels]` table
+  (`ir::ui_labels`, stored as `project_meta.ui_labels_json`) sets them;
+  each key it leaves out keeps its English default. The keys:
+  `previous_unit`, `next_unit` (the unit navigation's arrows),
+  `back_to_results`, `open_panel`, `close_panel`, `search` (the header
+  link, the search page's heading and submit button), `sort_by`,
+  `ascending`, `descending`, `show_filters`, `filters_set`,
+  `hide_filters`, `range_from`, `range_to`, `range_span` (`{low}`,
+  `{high}`), `page_of` (`{number}`, `{count}`), `pages_of`,
+  `previous_page`, `next_page` (each `{title}`) and `entries_of` (read
+  before a table group's name on its toggle). A label in braces is a
+  placeholder its key fills; the configuration check refuses a blank
+  label, a placeholder the key does not take and an unknown key. The
+  presenter reads the table once, when the project is loaded. The
+  search's help and the finder's help popovers stay English.
 
   The links are one `nav#datei-site-nav`, a native popover, behind a
   `button.site-menu` that targets it. At 800px and below the button
@@ -755,7 +777,9 @@ Three things differ, all following from the grid being a grid:
   ([images.md](images.md), "The image pane"). The unit
   navigation has four groups, each a `div` that takes no place when empty:
   `.nav-show` (the slots' show/hide form),
-  `.nav-units` (Prev, the unit's label or the unit filter, Next),
+  `.nav-units` (Prev, the unit's label or the unit filter, Next; Prev and
+  Next are the arrows ← and →, named by `previous_unit` and `next_unit` of
+  the project's labels),
   `.nav-choices` (the column control and the reader toggles) and
   `.nav-info` (the popover slots' buttons, each leading with an
   information sign, then the image pane's show/hide form and the modal

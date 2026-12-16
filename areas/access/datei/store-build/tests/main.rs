@@ -120,6 +120,7 @@ mod toc_load;
 mod toc_load_reports;
 mod toc_resolve;
 mod toc_restore;
+mod ui_labels;
 mod unit_positions_batch;
 mod variant_existence_queries;
 mod view_config_roundtrip;

@@ -35,6 +35,7 @@ pub(super) async fn search_handler(
         title: &target.title,
         links: gated.header_links(),
         theme: gated.page_theme(),
+        labels: gated.labels(),
     };
     let raw = query.as_deref().unwrap_or("");
     let focus = Focus::from_raw_query(raw);
@@ -148,7 +149,7 @@ pub(super) async fn popover_handler(
     match page {
         Ok(page) => {
             let model = page_model(&state.base, &project, &target.project, &page);
-            let (notices, content) = answer_content(&model);
+            let (notices, content) = answer_content(&model, gated.labels());
             (
                 [("datastar-selector", POPOVER_TARGET), ("datastar-mode", "replace")],
                 Html(popover_fragment(&notices, &model.filters, content).into_string()),
@@ -178,11 +179,19 @@ mod tests {
 
     use super::*;
 
+    static DEFAULT_LABELS: datei_web::ir::ui_labels::UiLabels = datei_web::ir::ui_labels::UiLabels::DEFAULT;
+
     static ROOT: std::sync::LazyLock<ProjectRoot> =
         std::sync::LazyLock::new(|| ProjectRoot::new(&Base::default(), "bibles"));
 
     fn edition() -> Edition<'static> {
-        Edition { root: &ROOT, title: "Bibles", links: Vec::new(), theme: None }
+        Edition {
+            root: &ROOT,
+            title: "Bibles",
+            links: Vec::new(),
+            theme: None,
+            labels: &DEFAULT_LABELS,
+        }
     }
 
     async fn body(response: Response) -> String {

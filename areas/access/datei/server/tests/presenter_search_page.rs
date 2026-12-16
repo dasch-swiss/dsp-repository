@@ -582,7 +582,7 @@ async fn a_listing_shown_on_its_own_pages_its_entries_and_leads_back() {
     let next = href_after(own, ">Page 1 of 3<");
     let body = page(&state, &next).await;
     assert!(body.contains(r#"<span aria-current="page">Page 2 of 3</span>"#));
-    assert!(body.contains("← Previous</a>"));
+    assert!(body.contains(">←</a>"));
 }
 
 #[tokio::test]

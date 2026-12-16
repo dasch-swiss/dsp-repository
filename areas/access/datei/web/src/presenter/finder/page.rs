@@ -6,11 +6,12 @@ use super::request::DATE_PATTERN;
 use super::{ChipNotice, ChipOutcome, ChipRefusal, Finder, FinderNotice, FinderRequest, Query};
 use crate::ir::fields::FieldType;
 use crate::ir::fields_index::{year_of_day, FinderField};
+use crate::ir::ui_labels::{fill, UiLabels};
 use crate::ir::view_config::Unavailable;
 use crate::presenter::project_root::ProjectRoot;
 use crate::presenter::reading_state::ReadingState;
 use crate::presenter::search::help::{chip_help_popover, help_frame, FINDER_TEXT_HELP_ID};
-use crate::presenter::search::results::{paging_at, resolved_notice};
+use crate::presenter::search::results::{page_of, paging_at, resolved_notice};
 use crate::presenter::search::{
     filter_focus, filter_option, notice_texts, option_id, option_prefix, thousands, Place, COMPACT_LABEL_CHARS,
 };
@@ -94,6 +95,7 @@ fn enc(id: &str) -> String {
 /// and paging in a sticky header, then the units). A unit's link and every
 /// other link of the panel keep the reading state with the finder state they stand for; the form
 /// restarts the list and every field's value pages.
+#[allow(clippy::too_many_arguments)]
 pub fn finder_panel(
     root: &ProjectRoot,
     view: &str,
@@ -102,6 +104,7 @@ pub fn finder_panel(
     notices: &[String],
     chips: &ChipOutcome,
     facts: Option<&HelpFacts<'_>>,
+    labels: &UiLabels,
 ) -> Markup {
     let label = finder.settings().label.as_str();
     let size = finder.settings().page_size as usize;
@@ -132,8 +135,8 @@ pub fn finder_panel(
         .fields()
         .filter(|f| f.filterable)
         .filter_map(|f| match f.kind {
-            FieldType::Text => text_filter(finder, request, &query, focus, f, &href),
-            FieldType::Date | FieldType::Number => range_filter(finder, request, focus, f, &href),
+            FieldType::Text => text_filter(finder, request, &query, focus, f, &href, labels),
+            FieldType::Date | FieldType::Number => range_filter(finder, request, focus, f, &href, labels),
         })
         .collect();
     let shown: Vec<&FinderField> = finder.fields().filter(|f| f.shown).collect();
@@ -169,6 +172,7 @@ pub fn finder_panel(
             filter_notices.is_some(),
             &chip_list(request, focus, chips, &href),
             facts,
+            labels,
         )
     });
     let filters_markup = if request.filters_hidden {
@@ -180,17 +184,18 @@ pub fn finder_panel(
         let target = href(&request.with_filters_hidden(filters_shown));
         let text = if filters_shown {
             html! {
-                "Hide filters"
+                (labels.hide_filters())
             }
         } else {
             match request.narrowing_count() {
                 0 => html! {
-                    "Show filters"
+                    (labels.show_filters())
                 },
                 n => html! {
-                    "Show filters ("
+                    (labels.show_filters())
+                    " ("
                     (n)
-                    span.sr-only { " set" }
+                    span.sr-only { " " (labels.filters_set()) }
                     ")"
                 },
             }
@@ -204,7 +209,7 @@ pub fn finder_panel(
         Some(count_label) => format!("{} {count_label}", thousands(found.len())),
         None => thousands(found.len()),
     };
-    let head = results_head(&count, chips.any_unanswered(), &links, label, focus);
+    let head = results_head(&count, chips.any_unanswered(), &links, label, focus, labels);
     let list = if found.is_empty() {
         html! {
             p.no-results { "Nothing found." }
@@ -302,7 +307,14 @@ fn filters_region(form: Option<Markup>, notices: Option<&Markup>, filters: &[Mar
 
 /// The sticky header of the results: the count and the chips notice in one
 /// live region; then the page notice and the paging.
-fn results_head(count: &str, chips_unanswered: bool, links: &PageLinks, label: &str, focus: &Focus) -> Markup {
+fn results_head(
+    count: &str,
+    chips_unanswered: bool,
+    links: &PageLinks,
+    label: &str,
+    focus: &Focus,
+    labels: &UiLabels,
+) -> Markup {
     html! {
         header.results-head {
             div.results-status role="status" {
@@ -317,8 +329,9 @@ fn results_head(count: &str, chips_unanswered: bool, links: &PageLinks, label: &
                     paging_at(
                         links,
                         label,
-                        &format!("Page {} of {}", links.number, links.count),
+                        &page_of(links, labels),
                         Some((RESULTS_PAGE, focus)),
+                        labels,
                     )
                 })
             }
@@ -386,6 +399,7 @@ fn chip_list(
 /// nor of values, so a submission starts the list again. The applied ranges
 /// travel as hidden inputs too, since their filters show a chip in place of
 /// the range inputs.
+#[allow(clippy::too_many_arguments)]
 fn finder_form(
     root: &ProjectRoot,
     view: &str,
@@ -394,6 +408,7 @@ fn finder_form(
     notices: bool,
     chips: &Markup,
     facts: Option<&HelpFacts<'_>>,
+    labels: &UiLabels,
 ) -> Markup {
     let label = finder.settings().label.as_str();
     let request = &state.find;
@@ -425,7 +440,7 @@ fn finder_form(
             input type="hidden" name=(FOCUS_PARAM) disabled autocomplete="off";
             @if !sortable.is_empty() {
                 div.finder-row.finder-sort {
-                    label #finder-panel-sort-label for=(SORT) { "Sort by" }
+                    label #finder-panel-sort-label for=(SORT) { (labels.sort_by()) }
                     select
                         id=(SORT)
                         name="find.sort"
@@ -453,8 +468,8 @@ fn finder_form(
                         autofocus[state.focus.is(DIR)]
                         data-on:change=(shared_datastar::submit_naming_focus())
                     {
-                        option value="asc" selected[!descending] { "ascending" }
-                        option value="desc" selected[descending] { "descending" }
+                        option value="asc" selected[!descending] { (labels.ascending()) }
+                        option value="desc" selected[descending] { (labels.descending()) }
                     }
                 }
             }
@@ -503,6 +518,7 @@ fn text_filter(
     focus: &Focus,
     field: &FinderField,
     href: &impl Fn(&FinderRequest) -> String,
+    labels: &UiLabels,
 ) -> Option<Markup> {
     let list = finder.value_list(&field.id);
     if list.is_empty() {
@@ -616,8 +632,9 @@ fn text_filter(
                         paging_at(
                             &links,
                             &field.name,
-                            &format!("Page {number} of {count}"),
+                            &page_of(&links, labels),
                             Some((&paging_prefix, focus)),
+                            labels,
                         )
                     })
                 }
@@ -644,6 +661,7 @@ fn range_filter(
     focus: &Focus,
     field: &FinderField,
     href: &impl Fn(&FinderRequest) -> String,
+    labels: &UiLabels,
 ) -> Option<Markup> {
     let id = &field.id;
     if (0..finder.units().len()).all(|unit| finder.values(id, unit).is_empty()) {
@@ -696,19 +714,16 @@ fn range_filter(
         None => html! {
             fieldset.range {
                 legend.sr-only { (field.name) }
-                label for=(from_id) { "from" }
+                label for=(from_id) { (labels.range_from()) }
                 (input("from", "find.from"))
-                label for=(format!("finder-panel-to-{}", enc(id))) { "to" }
+                label for=(format!("finder-panel-to-{}", enc(id))) { (labels.range_to()) }
                 (input("to", "find.to"))
             }
             @if span.is_some() || date {
                 div.range-foot {
                     @if let Some((low, high)) = &span {
                         p.range-span id=(span_id) {
-                            (low)
-                            " – "
-                            (high)
-                            " in this edition. Press Enter to apply."
+                            (fill(labels.range_span(), &[("low", low), ("high", high)]))
                         }
                     }
                     @if date {

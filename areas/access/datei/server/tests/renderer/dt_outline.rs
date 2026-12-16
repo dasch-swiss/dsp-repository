@@ -498,7 +498,7 @@ impl Fixture {
                 let href = |key: &str, open: bool| format!("/u?key={key}&open={open}");
                 let profile = datei_web::ir::IrDb::get_search_profile_in_conn(tx.conn())?;
                 let filter = TocFilter::new(TextFolder::new(&profile), carried.groups().filter());
-                let groups = PanelGroups::new(carried.groups(), &href, filter.as_ref());
+                let groups = PanelGroups::new(carried.groups(), &href, "Entries of", filter.as_ref());
                 render_panel_table_cell(&datei_web::ReadHandle::new(tx.conn()), table, &mut ctx, &groups)
             })
             .expect("paint")

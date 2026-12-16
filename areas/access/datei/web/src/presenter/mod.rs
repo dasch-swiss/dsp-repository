@@ -25,6 +25,7 @@ use reading_state::ReadingState;
 
 use crate::chrome_contract::Part;
 use crate::ir::toc_read::{LinkTarget, ResolvedEntry, ResolvedKind, ResolvedLink, ResolvedPart, Unresolved};
+use crate::ir::ui_labels::UiLabels;
 use crate::prefix::{POPOVER_CLOSE_CLASS, POPOVER_HEAD_CLASS, POPOVER_LABEL_CLASS};
 use crate::presenter::search_url::encode;
 use crate::viewer::carried_query::{Panel, PanelSet, GROUP_FILTER_PARAM};
@@ -173,6 +174,8 @@ pub struct Edition<'a> {
     pub links: Vec<header_links::HeaderLink>,
     /// Its chrome theme, when it has one.
     pub theme: Option<&'a theme::LoadedTheme>,
+    /// The words of its controls.
+    pub labels: &'a UiLabels,
 }
 
 /// Where in an edition a page is, for the header to mark.
@@ -503,7 +506,8 @@ pub fn view_reading_page(
     };
     let view_css = root.view_css(view);
     let label = page.labels.get(page.state.n).map(String::as_str).unwrap_or("");
-    let nav = chunk_nav(root, view, page);
+    let labels = edition.labels;
+    let nav = chunk_nav(root, view, page, labels);
     let heading = html! {
         (page.heading)
     };
@@ -535,6 +539,7 @@ pub fn view_reading_page(
                             notices,
                             chips,
                             help.as_ref(),
+                            labels,
                         )
                     })
                 }
@@ -569,7 +574,7 @@ pub fn view_reading_page(
             Panel::None => {}
         }
     };
-    let drawer = panel_drawer(root, view, page, panel);
+    let drawer = panel_drawer(root, view, page, panel, labels);
     // `data-ignore`: the edition carries every TEI attribute as
     // `data-{attr}` (`@ref` is `data-ref`, `@style` is
     // `data-style`), which Datastar would read as its own.
@@ -594,7 +599,7 @@ pub fn view_reading_page(
         (header)
         @if let Some(href) = back_to_results {
             div.landing-bar {
-                a.back href=(href) { "← Back to results" }
+                a.back href=(href) { "← " (labels.back_to_results()) }
                 (nav)
             }
         }
@@ -949,7 +954,7 @@ fn table_entries(table: &PanelTable) -> Markup {
 /// when the panel can be switched off, a handle on its right border that
 /// links to the same page with `panel=none`. While collapsed, a narrow rail
 /// holds the one link back. Every link carries the reading state.
-fn panel_drawer(root: &ProjectRoot, view: &str, page: &ViewPage, panel: Markup) -> Markup {
+fn panel_drawer(root: &ProjectRoot, view: &str, page: &ViewPage, panel: Markup, labels: &UiLabels) -> Markup {
     let shown = page.panels.shown(page.state.carried.panel());
     let finder = page.finder_label.as_deref();
     let toc = page.toc_name.as_deref().filter(|_| page.panels.toc);
@@ -959,9 +964,11 @@ fn panel_drawer(root: &ProjectRoot, view: &str, page: &ViewPage, panel: Markup) 
         Panel::None if switchable => {
             let back = page.panels.shown(None);
             html! {
-                a.panel-rail href=(href(back)) title="Open side panel" aria-label="Open side panel" {
-                    "\u{2630}"
-                }
+                a   .panel-rail
+                    href=(href(back))
+                    title=(labels.open_panel())
+                    aria-label=(labels.open_panel())
+                { "\u{2630}" }
             }
         }
         Panel::None => html! {},
@@ -981,8 +988,8 @@ fn panel_drawer(root: &ProjectRoot, view: &str, page: &ViewPage, panel: Markup) 
                 @if switchable {
                     a   .panel-handle
                         href=(href(Panel::None))
-                        title="Close side panel"
-                        aria-label="Close side panel"
+                        title=(labels.close_panel())
+                        aria-label=(labels.close_panel())
                     {
                         svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" {
                             path
@@ -1008,7 +1015,7 @@ fn panel_drawer(root: &ProjectRoot, view: &str, page: &ViewPage, panel: Markup) 
 /// that open a popover slot. A single-unit view shows just its label; a
 /// view whose `view.unit_nav` is hidden leaves the units' group empty.
 /// Every step link stays in the view, so each carries the reading state.
-fn chunk_nav(root: &ProjectRoot, view: &str, page: &ViewPage) -> Markup {
+fn chunk_nav(root: &ProjectRoot, view: &str, page: &ViewPage, labels: &UiLabels) -> Markup {
     let state = &page.state;
     let n = state.n;
     let total = page.labels.len();
@@ -1036,9 +1043,13 @@ fn chunk_nav(root: &ProjectRoot, view: &str, page: &ViewPage) -> Markup {
                 @if page.unit_nav == crate::ir::view_config::UnitNav::Shown {
                     @if total > 1 {
                         @if n > 0 {
-                            a.navlink href=(step(n - 1, &page.prev_window_id)) { "← Prev" }
+                            a   .navlink
+                                href=(step(n - 1, &page.prev_window_id))
+                                title=(labels.previous_unit())
+                                aria-label=(labels.previous_unit())
+                            { "←" }
                         } @else {
-                            span.navlink.disabled { "← Prev" }
+                            span.navlink.disabled aria-hidden="true" { "←" }
                         }
                         @let unit_select = &page.unit_select_label;
                         @match unit_select {
@@ -1046,9 +1057,13 @@ fn chunk_nav(root: &ProjectRoot, view: &str, page: &ViewPage) -> Markup {
                             None => span.navpos { (label) }
                         }
                         @if n + 1 < total {
-                            a.navlink href=(step(n + 1, &page.next_window_id)) { "Next →" }
+                            a   .navlink
+                                href=(step(n + 1, &page.next_window_id))
+                                title=(labels.next_unit())
+                                aria-label=(labels.next_unit())
+                            { "→" }
                         } @else {
-                            span.navlink.disabled { "Next →" }
+                            span.navlink.disabled aria-hidden="true" { "→" }
                         }
                     } @else {
                         span.navpos { (label) }
@@ -1272,7 +1287,13 @@ mod scoped_search_help_tests {
     #[test]
     fn the_scoped_form_has_a_help_button_naming_its_popover() {
         let root = ProjectRoot::new(&Base::default(), "bibles");
-        let edition = Edition { root: &root, title: "Bibles", links: Vec::new(), theme: None };
+        let edition = Edition {
+            root: &root,
+            title: "Bibles",
+            links: Vec::new(),
+            theme: None,
+            labels: &UiLabels::DEFAULT,
+        };
         let heading = html! {
             "Genesis"
         };
@@ -1319,7 +1340,13 @@ mod scoped_search_help_tests {
     #[test]
     fn the_scoped_form_searches_normalized_without_typo_tolerance() {
         let root = ProjectRoot::new(&Base::default(), "bibles");
-        let edition = Edition { root: &root, title: "Bibles", links: Vec::new(), theme: None };
+        let edition = Edition {
+            root: &root,
+            title: "Bibles",
+            links: Vec::new(),
+            theme: None,
+            labels: &UiLabels::DEFAULT,
+        };
         let heading = html! {
             "Genesis"
         };

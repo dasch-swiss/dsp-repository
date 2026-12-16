@@ -212,9 +212,9 @@ async fn every_hideable_slot_has_a_button_and_each_toggles_only_itself() {
             r#"<button class="slot-toggle" type="submit" name="hide-slot" value="links" aria-pressed="true">Links</button>"#,
             r#"<button class="slot-toggle" type="submit" name="hide-slot" value="side" aria-pressed="true">side</button>"#,
             r#"</form></div><div class="nav-units">"#,
-            r#"<a class="navlink" href="/0001/chapters/chunk/0">← Prev</a>"#,
+            r#"<a class="navlink" href="/0001/chapters/chunk/0" title="Previous" aria-label="Previous">←</a>"#,
             r#"<span class="navpos">Chunk 2</span>"#,
-            r#"<a class="navlink" href="/0001/chapters/chunk/2">Next →</a>"#,
+            r#"<a class="navlink" href="/0001/chapters/chunk/2" title="Next" aria-label="Next">→</a>"#,
             r#"</div><div class="nav-choices"></div><div class="nav-info"></div></nav>"#,
         )
     );
@@ -285,9 +285,9 @@ async fn a_view_without_a_hideable_item_has_the_plain_navigation() {
         nav(&body),
         concat!(
             r#"<nav class="chunknav"><div class="nav-show"></div><div class="nav-units">"#,
-            r#"<a class="navlink" href="/0001/driven?w=W1">← Prev</a>"#,
+            r#"<a class="navlink" href="/0001/driven?w=W1" title="Previous" aria-label="Previous">←</a>"#,
             r#"<span class="navpos">Window W2</span>"#,
-            r#"<a class="navlink" href="/0001/driven?w=W3">Next →</a>"#,
+            r#"<a class="navlink" href="/0001/driven?w=W3" title="Next" aria-label="Next">→</a>"#,
             r#"</div><div class="nav-choices"></div><div class="nav-info"></div></nav>"#,
         )
     );
@@ -299,21 +299,21 @@ async fn prev_and_next_carry_hide_slot_in_both_forms() {
     let (_, body) = get(&assets, "/0001/chapters/chunk/1?hide-slot=side,links").await;
     let chunked = nav(&body);
     assert!(
-        chunked.contains(r#"href="/0001/chapters/chunk/0?hide-slot=links,side">"#),
+        chunked.contains(r#"href="/0001/chapters/chunk/0?hide-slot=links,side" title="#),
         "{chunked}"
     );
     assert!(
-        chunked.contains(r#"href="/0001/chapters/chunk/2?hide-slot=links,side">"#),
+        chunked.contains(r#"href="/0001/chapters/chunk/2?hide-slot=links,side" title="#),
         "{chunked}"
     );
     let (_, body) = get(&assets, "/0001/driven?w=W2&hide=wA&hide-slot=syn").await;
     let windowed = nav(&body);
     assert!(
-        windowed.contains(r#"href="/0001/driven?w=W1&amp;hide=wA&amp;hide-slot=syn">"#),
+        windowed.contains(r#"href="/0001/driven?w=W1&amp;hide=wA&amp;hide-slot=syn" title="#),
         "{windowed}"
     );
     assert!(
-        windowed.contains(r#"href="/0001/driven?w=W3&amp;hide=wA&amp;hide-slot=syn">"#),
+        windowed.contains(r#"href="/0001/driven?w=W3&amp;hide=wA&amp;hide-slot=syn" title="#),
         "{windowed}"
     );
 }
@@ -340,7 +340,7 @@ async fn a_unit_link_address_keeps_the_hidden_slots_for_the_unit_it_resolves_to(
     let (status, body) = get(&assets, &format!("/0001/chapters?at={durable}&hide-slot=links")).await;
     assert_eq!(status, StatusCode::OK);
     let nav = nav(&body);
-    assert!(nav.contains(r#"href="/0001/chapters/chunk/0?hide-slot=links">"#), "{nav}");
+    assert!(nav.contains(r#"href="/0001/chapters/chunk/0?hide-slot=links" title="#), "{nav}");
     assert!(nav.contains(r#"action="/0001/chapters/chunk/1""#), "{nav}");
 }
 
@@ -413,8 +413,8 @@ async fn a_unit_filter_lists_every_unit_and_opens_the_chosen_one_keeping_the_sta
     );
     // It sits between Prev and Next.
     let nav = nav(&body);
-    assert!(nav.find("← Prev").unwrap() < nav.find("unit-select").unwrap());
-    assert!(nav.find("unit-select").unwrap() < nav.find("Next →").unwrap());
+    assert!(nav.find(r#"aria-label="Previous""#).unwrap() < nav.find("unit-select").unwrap());
+    assert!(nav.find("unit-select").unwrap() < nav.find(r#"aria-label="Next""#).unwrap());
 
     let query = submit(form, "Chunk 3");
     let (status, opened) = get(&assets, &format!("/0001/chapters?{query}")).await;
@@ -537,7 +537,7 @@ async fn submitting_a_slot_toggle_keeps_the_hidden_column() {
     assert_eq!(status, StatusCode::OK);
     let nav = nav(&after);
     assert!(
-        nav.contains(r#"href="/0001/driven?w=W1&amp;hide=wA&amp;hide-slot=syn">"#),
+        nav.contains(r#"href="/0001/driven?w=W1&amp;hide=wA&amp;hide-slot=syn" title="#),
         "{nav}"
     );
 }
@@ -567,11 +567,11 @@ async fn the_opened_panel_groups_ride_the_reading_forms_and_prev_next() {
     assert!(slots.contains(hidden), "slot toggles: {slots}");
     let windowed = nav(&body);
     assert!(
-        windowed.contains(r#"href="/0001/driven?w=W1&amp;hide-slot=syn&amp;toc-open=4">"#),
+        windowed.contains(r#"href="/0001/driven?w=W1&amp;hide-slot=syn&amp;toc-open=4" title="#),
         "{windowed}"
     );
     assert!(
-        windowed.contains(r#"href="/0001/driven?w=W3&amp;hide-slot=syn&amp;toc-open=4">"#),
+        windowed.contains(r#"href="/0001/driven?w=W3&amp;hide-slot=syn&amp;toc-open=4" title="#),
         "{windowed}"
     );
 }
@@ -590,7 +590,7 @@ async fn submitting_the_unit_select_keeps_the_hidden_column() {
     assert_eq!(status, StatusCode::OK);
     let nav = nav(&after);
     assert!(
-        nav.contains(r#"href="/0001/driven?w=W3&amp;hide=wA&amp;hide-slot=syn">"#),
+        nav.contains(r#"href="/0001/driven?w=W3&amp;hide=wA&amp;hide-slot=syn" title="#),
         "{nav}"
     );
 }

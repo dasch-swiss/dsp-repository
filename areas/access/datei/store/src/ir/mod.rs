@@ -41,6 +41,7 @@ pub mod spacing;
 pub mod toc;
 pub mod toc_read;
 pub mod types;
+pub mod ui_labels;
 pub mod unit_transfer;
 pub mod view_config;
 pub mod view_edited_styles;

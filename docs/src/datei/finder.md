@@ -179,8 +179,8 @@ remove links (each autofocuses itself), `finder-panel-from-{field}`
 the results (`finder-panel-page-prev`, `finder-panel-page-next`) and of a
 filter's values (`finder-panel-filter-{id}-page-prev`, `…-next`): each names
 as the focus of the page it leads to the same link there, or the other one
-when that page lacks it (the first page has no "Previous", the last no
-"Next"), and autofocuses it; a filter is open while the focus names one of
+when that page lacks it (the first page has no previous link, the last no
+next one; both are arrows), and autofocuses it; a filter is open while the focus names one of
 its paging links. The panel `details` is open when the focus names any of
 them or any element of a filter. The notices, the refusal of a chip among them,
 render in a `role="status"` region like the count.

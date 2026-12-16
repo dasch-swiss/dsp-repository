@@ -34,6 +34,7 @@ pub mod search_index;
 pub mod search_query;
 pub mod spacing;
 pub mod toc;
+pub mod ui_labels;
 pub mod unit_transfer;
 pub mod view_config;
 pub mod view_edited_styles;

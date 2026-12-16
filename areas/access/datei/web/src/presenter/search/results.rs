@@ -5,6 +5,7 @@ use maud::{html, Markup};
 
 use super::thousands;
 use crate::ir::search_query::{Mark, Snippet, GROUPS_PER_PAGE};
+use crate::ir::ui_labels::{fill, UiLabels};
 use crate::presenter::search_page::{
     ContentModel, EntriesModel, EntriesPage, EntryModel, GroupModel, GroupsModel, ListingModel, PageLinks, ViewModel,
 };
@@ -12,9 +13,9 @@ use crate::viewer::focus::{href_with, Focus};
 
 /// The results of `views`: the entries shown on their own when the page
 /// shows a listing's or a group's, else every view.
-pub fn results(views: &[ViewModel]) -> Markup {
+pub fn results(views: &[ViewModel], labels: &UiLabels) -> Markup {
     if let Some(own) = shown_on_its_own(views) {
-        return on_its_own(&own);
+        return on_its_own(&own, labels);
     }
     html! {
         div.result-views {
@@ -28,7 +29,7 @@ pub fn results(views: &[ViewModel]) -> Markup {
                     }
                     div.view-body {
                         @for listing in &view.listings {
-                            (listing_section(listing, view.listings.len() > 1))
+                            (listing_section(listing, view.listings.len() > 1, labels))
                         }
                     }
                 }
@@ -38,7 +39,7 @@ pub fn results(views: &[ViewModel]) -> Markup {
 }
 
 /// One listing; headed by its name and count when its view has several.
-fn listing_section(listing: &ListingModel, headed: bool) -> Markup {
+fn listing_section(listing: &ListingModel, headed: bool, labels: &UiLabels) -> Markup {
     html! {
         section.listing {
             @if headed {
@@ -52,7 +53,7 @@ fn listing_section(listing: &ListingModel, headed: bool) -> Markup {
                 ContentModel::Entries(entries) => {
                     (entries_list(entries, listing.at_least, &listing.name))
                 }
-                ContentModel::Groups(groups) => (groups_section(listing, groups))
+                ContentModel::Groups(groups) => (groups_section(listing, groups, labels))
             }
         }
     }
@@ -60,7 +61,7 @@ fn listing_section(listing: &ListingModel, headed: bool) -> Markup {
 
 /// A page of groups: the way back when the listing is shown on its own,
 /// then the paging above them when it has more than one.
-fn groups_section(listing: &ListingModel, groups: &GroupsModel) -> Markup {
+fn groups_section(listing: &ListingModel, groups: &GroupsModel, labels: &UiLabels) -> Markup {
     html! {
         @if let Some(href) = &groups.overview_href {
             a.back href=(href) { "← All results" }
@@ -79,6 +80,7 @@ fn groups_section(listing: &ListingModel, groups: &GroupsModel) -> Markup {
                         thousands(last),
                         thousands(groups.total),
                     ),
+                    labels,
                 )
             })
         }
@@ -247,7 +249,7 @@ fn shown_on_its_own(views: &[ViewModel]) -> Option<OnItsOwn<'_>> {
     })
 }
 
-fn on_its_own(own: &OnItsOwn<'_>) -> Markup {
+fn on_its_own(own: &OnItsOwn<'_>, labels: &UiLabels) -> Markup {
     let total = own.entries.total;
     let noun = if total == 1 && !own.at_least {
         "entry"
@@ -269,11 +271,8 @@ fn on_its_own(own: &OnItsOwn<'_>) -> Markup {
                 paging(
                     &own.page.links,
                     &own.title,
-                    &format!(
-                        "Page {} of {}",
-                        own.page.links.number,
-                        own.page.links.count,
-                    ),
+                    &page_of(&own.page.links, labels),
+                    labels,
                 )
             })
             (entry_items(&own.entries.items))
@@ -290,10 +289,18 @@ pub fn resolved_notice(page: &PageLinks) -> Markup {
     }
 }
 
+/// "Page 1 of 3": the place of `page` among its pages.
+pub fn page_of(page: &PageLinks, labels: &UiLabels) -> String {
+    fill(
+        labels.page_of(),
+        &[("number", &page.number.to_string()), ("count", &page.count.to_string())],
+    )
+}
+
 /// The previous and next links around `position`, the page's place among
 /// the pages of `title`.
-pub fn paging(page: &PageLinks, title: &str, position: &str) -> Markup {
-    paging_at(page, title, position, None)
+pub fn paging(page: &PageLinks, title: &str, position: &str, labels: &UiLabels) -> Markup {
+    paging_at(page, title, position, None, labels)
 }
 
 /// [`paging`] inside a region the reader can collapse. With a `place`, the
@@ -302,7 +309,14 @@ pub fn paging(page: &PageLinks, title: &str, position: &str) -> Markup {
 /// that page has no such link (the first has no "Previous", the last no
 /// "Next"), and the one the request names is autofocused, so the region that
 /// holds it stays open on that page.
-pub fn paging_at(page: &PageLinks, title: &str, position: &str, place: Option<(&str, &Focus)>) -> Markup {
+pub fn paging_at(
+    page: &PageLinks,
+    title: &str,
+    position: &str,
+    place: Option<(&str, &Focus)>,
+    labels: &UiLabels,
+) -> Markup {
+    let named = |template: &str| fill(template, &[("title", title)]);
     let link = |href: &str, side: &str| -> (String, Option<String>, bool) {
         match place {
             Some((prefix, focus)) => {
@@ -318,14 +332,15 @@ pub fn paging_at(page: &PageLinks, title: &str, position: &str, place: Option<(&
         }
     };
     html! {
-        nav.paging aria-label=(format!("Pages of {title}")) {
+        nav.paging aria-label=(named(labels.pages_of())) {
             @if let Some(href) = &page.prev_href {
                 @let (href, id, autofocus) = link(href, "prev");
                 a   id=[id]
                     href=(href)
                     autofocus[autofocus]
-                    aria-label=(format!("Previous page of {title}"))
-                { "← Previous" }
+                    aria-label=(named(labels.previous_page()))
+                    title=(named(labels.previous_page()))
+                { "←" }
             }
             span aria-current="page" { (position) }
             @if let Some(href) = &page.next_href {
@@ -333,8 +348,9 @@ pub fn paging_at(page: &PageLinks, title: &str, position: &str, place: Option<(&
                 a   id=[id]
                     href=(href)
                     autofocus[autofocus]
-                    aria-label=(format!("Next page of {title}"))
-                { "Next →" }
+                    aria-label=(named(labels.next_page()))
+                    title=(named(labels.next_page()))
+                { "→" }
             }
         }
     }

@@ -40,17 +40,27 @@ const TOGGLES: &str = r#"[{"name":"mode","label":"Mode","default":"base","option
     {"name":"norm","label":"norm","levels":{"spelling":"norm"}},
     {"name":"sic","label":"sic","levels":{"corrections":"sic"}}]}]"#;
 
+/// The value place `w/@norm`, as search indexes it by default.
+const SPELLING: &str = r#"{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}"#;
+
+/// The value place `w/@norm` with `search.diplomatic` routing the `norm` level into the source
+/// sequence.
+const ROUTED_SPELLING: &str =
+    r#"{"name":"spelling","places":[{"element":"w","attribute":"norm"}],"search":{"diplomatic":["norm"]}}"#;
+
 /// A view of one file holding `body`, indexed with the TEI default realisations and the value
 /// place `w/@norm`, `setting` as its `view.realisation` and [`TOGGLES`] as its toggles.
 fn fixture(body: &str, setting: &str) -> (TempDir, Connection, ViewId) {
+    fixture_declaring(body, setting, SPELLING)
+}
+
+/// [`fixture`] with the realisation `spelling` as given (JSON).
+fn fixture_declaring(body: &str, setting: &str, spelling: &str) -> (TempDir, Connection, ViewId) {
     let dir = TempDir::new().expect("tempdir");
     let path = dir.path().join(".tei-ir.sqlite");
     let mut db = IrDb::open(&path).expect("open");
     let mut declared = datei_store_build::processing::realisation::tei_default_declaration();
-    declared.push(
-        serde_json::from_str(r#"{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}"#)
-            .expect("realisation"),
-    );
+    declared.push(serde_json::from_str(spelling).expect("realisation"));
     db.with_lifecycle_tx(|tx| IrDb::set_realisations_in_conn(tx.conn(), &declared))
         .expect("declare");
     let view = db.ensure_view("Text").expect("view");
@@ -73,6 +83,7 @@ fn fixture(body: &str, setting: &str) -> (TempDir, Connection, ViewId) {
             page_setup::bind_item_to_slot(tx.conn(), item.id, Some(slot))?;
         }
         view_config::set::<String>(tx, view, &ViewConfigKey::ViewRealisation, &setting.to_string())?;
+        view_config::set::<String>(tx, view, &ViewConfigKey::SearchScopedLabel, &"Search the text".to_string())?;
         view_config::set::<String>(tx, view, &ViewConfigKey::ViewToggles, &TOGGLES.to_string())
     })
     .expect("configure");
@@ -172,6 +183,17 @@ fn test_landing_hit_in_replaced_text_marks_whole_element() {
 fn test_landing_hit_in_attribute_form_at_text_level_marks_whole_element() {
     let (_dir, conn, view) = fixture(r#"<p><w norm="Outermost">al<note>no</note>ha</w></p>"#, SUBSTITUTING);
     let (ranges, html) = landed(&conn, view, "outermost", NORM, &[]);
+    assert_eq!(ranges, [range("al", 0, 2), range("ha", 0, 2)], "{html}");
+}
+
+#[test]
+fn test_landing_hit_on_an_attribute_routed_into_the_source_sequence_marks_whole_element() {
+    let (_dir, conn, view) = fixture_declaring(
+        r#"<p><w norm="Outermost">al<note>no</note>ha</w></p>"#,
+        SUBSTITUTING,
+        ROUTED_SPELLING,
+    );
+    let (ranges, html) = landed(&conn, view, "outermost", DIPL, &[]);
     assert_eq!(ranges, [range("al", 0, 2), range("ha", 0, 2)], "{html}");
 }
 
@@ -282,4 +304,62 @@ fn test_landing_mark_keyed_to_an_element_marks_the_value_written_into_it() {
         html.contains(r#"<mark class="datei-search-hit" id="hit">Outer</mark></tei-w>"#),
         "{html}"
     );
+}
+
+/// The first `snippet-text` of a results page, with its marks as `<mark>`.
+fn snippet_of(results: &str) -> String {
+    let at = results.find(r#"<span class="snippet-text" dir="auto">"#).expect("a snippet");
+    let rest = &results[at + r#"<span class="snippet-text" dir="auto">"#.len()..];
+    rest[..rest.find("</span>").expect("snippet end")].to_string()
+}
+
+#[tokio::test]
+async fn test_toggle_levels_reach_the_page_its_landing_marks_and_the_snippet_alike() {
+    let (dir, conn, _view) = fixture(
+        r#"<p><w norm="Outermost">alpha</w> <w norm="Second">beta</w></p>"#,
+        SUBSTITUTING,
+    );
+    drop(conn);
+    let assets = support::publish_all(dir.path(), &support::shortcode("0001"));
+    let config = HashMap::from([(support::shortcode("0001"), "Edition".into())]);
+    let state = std::sync::Arc::new(support::state(assets.path(), config, Default::default()).await.expect("state"));
+    let get = |uri: String| {
+        let router = support::mount(state.clone());
+        async move {
+            let resp = router
+                .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+                .await
+                .expect("oneshot");
+            let status = resp.status();
+            let body = axum::body::to_bytes(resp.into_body(), 4 * 1024 * 1024).await.unwrap();
+            (status, String::from_utf8_lossy(&body).to_string())
+        }
+    };
+    // (the toggle in the URL, the snippet, the page's substituted text, the page's marked text)
+    let cases: [(&str, &str, &str, &str); 2] = [
+        (
+            "&datei-mode=norm",
+            "Outermost <mark>Second</mark>",
+            r#"data-datei-form-text="alpha">Outermost</tei-w>"#,
+            r#"data-datei-form-text="beta"><mark class="datei-search-hit" id="hit-1-1-1" tabindex="-1" autofocus>Second</mark></tei-w>"#,
+        ),
+        (
+            "",
+            "alpha <mark>Second</mark>",
+            r#"data-norm="Outermost">alpha</tei-w>"#,
+            r#"<mark class="datei-search-hit" id="hit-1-1-1" tabindex="-1" autofocus>beta</mark></tei-w>"#,
+        ),
+    ];
+    for (toggle, snippet, text, marked) in cases {
+        let (status, results) = get(format!("/0001/search?q=second&form=norm&scope=view-1{toggle}")).await;
+        assert_eq!(status, StatusCode::OK, "search{toggle}: {results}");
+        assert_eq!(snippet_of(&results), snippet, "snippet{toggle}: {results}");
+        let at = results.find(r#"<a class="entry" href=""#).expect("entry link");
+        let rest = &results[at + r#"<a class="entry" href=""#.len()..];
+        let href = rest[..rest.find('"').expect("end")].replace("&amp;", "&");
+        let (status, page) = get(href.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{href}: {page}");
+        assert!(page.contains(text), "page{toggle}: {page}");
+        assert!(page.contains(marked), "marks{toggle}: {page}");
+    }
 }

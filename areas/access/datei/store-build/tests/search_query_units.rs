@@ -109,9 +109,17 @@ fn words(conn: &Connection, input: &str) -> Vec<WordMatch> {
 fn listed(db: &mut IrDb, input: &str, listing: Listing<'_>) -> Results {
     db.with_lifecycle_tx(|tx| {
         let words = words(tx.conn(), input);
-        Ok(results(tx.conn(), NORM.form, &words, listing, None, Instant::now() + BUDGET)
-            .expect("results")
-            .expect("within the budget"))
+        Ok(results(
+            tx.conn(),
+            NORM.form,
+            &words,
+            listing,
+            None,
+            &Default::default(),
+            Instant::now() + BUDGET,
+        )
+        .expect("results")
+        .expect("within the budget"))
     })
     .expect("tx")
 }
@@ -256,12 +264,28 @@ fn a_passed_deadline_makes_results_too_broad_and_the_connection_still_works() {
     let (_dir, mut db, _) = indexed(&[("V", Units::PerFile, &[("a.xml", "<p>rot</p>")])]);
     db.with_lifecycle_tx(|tx| {
         let words = words(tx.conn(), "rot");
-        assert!(results(tx.conn(), NORM.form, &words, Listing::Overview, None, Instant::now())
-            .expect("results")
-            .is_none());
-        let again = results(tx.conn(), NORM.form, &words, Listing::Overview, None, Instant::now() + BUDGET)
-            .expect("results")
-            .expect("within the budget");
+        assert!(results(
+            tx.conn(),
+            NORM.form,
+            &words,
+            Listing::Overview,
+            None,
+            &Default::default(),
+            Instant::now()
+        )
+        .expect("results")
+        .is_none());
+        let again = results(
+            tx.conn(),
+            NORM.form,
+            &words,
+            Listing::Overview,
+            None,
+            &Default::default(),
+            Instant::now() + BUDGET,
+        )
+        .expect("results")
+        .expect("within the budget");
         assert_eq!(again.views.len(), 1);
         Ok(())
     })
@@ -388,11 +412,17 @@ fn a_capped_word_makes_the_totals_lower_bounds() {
             let mut words = words(tx.conn(), "rot");
             words[0].terms.matched = 1_200;
             words[0].terms.used = 1_000;
-            Ok(
-                results(tx.conn(), NORM.form, &words, Listing::Overview, None, Instant::now() + BUDGET)
-                    .expect("results")
-                    .expect("within the budget"),
+            Ok(results(
+                tx.conn(),
+                NORM.form,
+                &words,
+                Listing::Overview,
+                None,
+                &Default::default(),
+                Instant::now() + BUDGET,
             )
+            .expect("results")
+            .expect("within the budget"))
         })
         .expect("tx");
     assert!(r.incomplete());

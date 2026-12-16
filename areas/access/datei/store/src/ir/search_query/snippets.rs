@@ -15,14 +15,14 @@ use super::dimensions::DimensionValues;
 use super::error::{Clock, Stop};
 use super::matching::ends_row;
 use super::results::{Routes, UnitRoute};
-use super::sets::{element_children, file_order, sequence_of, Ranges, ROWS_PER_READ};
+use super::sets::{file_order, sequence_of, Ranges, ROWS_PER_READ};
 use super::text::{Host, NodeRole, TextRules};
 use super::{occurrences, Form, MatchKind, MatchedRow, Occurrence, OccurrenceId, WordMatch};
 use crate::ir::search_profile::RuleKind;
 use crate::ir::search_strings::{ReadingLabel, ReadingRole};
 use crate::ir::text_collapse::Collapsed;
 use crate::ir::{view_config, IrDb, ViewId};
-use crate::processing::substitution::{SubstitutingPlace, KEPT_ELEMENTS};
+use crate::processing::substitution::{Above, RealisationRender, TokenSequence};
 
 /// The most places a snippet shows.
 pub const PLACES_PER_SNIPPET: usize = 3;
@@ -174,10 +174,14 @@ pub(super) struct Row {
 }
 
 impl Row {
-    /// Whether the token at `at` belongs to the normalized sequence, which a
-    /// normalized search reads first.
-    pub(super) fn in_normalized_sequence(&self, form: Form, at: usize) -> bool {
-        form == Form::Normalized && self.split.is_none_or(|split| at < split)
+    /// The token sequence the token at `at` belongs to: a normalized search
+    /// reads the normalized sequence first.
+    pub(super) fn token_sequence(&self, form: Form, at: usize) -> TokenSequence {
+        if form == Form::Normalized && self.split.is_none_or(|split| at < split) {
+            TokenSequence::Normalised
+        } else {
+            TokenSequence::Source
+        }
     }
 
     /// The positions of the sequence the token at `at` belongs to, as a
@@ -373,9 +377,10 @@ pub(super) struct Snippets<'c> {
     words: &'c [WordMatch],
     text: Option<TextRules>,
     rows: HashMap<i64, Row>,
-    /// Per view id, the places the view substitutes, read with the rows of
-    /// the view.
-    rules: HashMap<i64, Vec<SubstitutingPlace>>,
+    /// Per view id, what the view renders: at the levels the request's toggles
+    /// select for the views it names, else at the levels the view shows with
+    /// no toggle held; read with the rows of the view.
+    renders: HashMap<i64, RealisationRender>,
     /// Per view id, each file's `sort_index`.
     file_orders: HashMap<i64, HashMap<i64, i64>>,
 }
@@ -396,14 +401,19 @@ struct Ranked {
 }
 
 impl<'c> Snippets<'c> {
-    pub(super) fn new(conn: &'c Connection, form: Form, words: &'c [WordMatch]) -> Self {
+    pub(super) fn new(
+        conn: &'c Connection,
+        form: Form,
+        words: &'c [WordMatch],
+        renders: &HashMap<ViewId, RealisationRender>,
+    ) -> Self {
         Self {
             conn,
             form,
             words,
             text: None,
             rows: HashMap::new(),
-            rules: HashMap::new(),
+            renders: renders.iter().map(|(view, render)| (view.0, render.clone())).collect(),
             file_orders: HashMap::new(),
         }
     }
@@ -522,9 +532,9 @@ impl<'c> Snippets<'c> {
     fn load(&mut self, ids: &[i64], clock: &mut Clock) -> Result<(), Stop> {
         load_rows(self.conn, self.form, ids, &mut self.rows, clock)?;
         for id in ids {
-            if let Entry::Vacant(e) = self.rules.entry(self.rows[id].view) {
+            if let Entry::Vacant(e) = self.renders.entry(self.rows[id].view) {
                 let view = ViewId(*e.key());
-                e.insert(view_config::resolve_substituting_places(self.conn, view)?);
+                e.insert(view_config::resolve_realisation_render(self.conn, view, &[])?);
             }
         }
         Ok(())
@@ -730,11 +740,20 @@ impl<'c> Snippets<'c> {
         let mut lang = None;
         for (i, part) in parts.iter().enumerate() {
             let (row, window) = (part.row, &part.window);
-            let rules = &self.rules[&row.view];
+            let render = &self.renders[&row.view];
             // A normalized search reads the normalized sequence; where the row
             // holds both sequences, the source one follows it.
             let normalized = self.form == Form::Normalized && row.split.is_none_or(|split| window.tokens[0].0 < split);
-            let tree = Tree::load(self.conn, text_rules, rules, &row.readings, normalized, row.file, window, clock)?;
+            let tree = Tree::load(
+                self.conn,
+                text_rules,
+                render,
+                &row.readings,
+                normalized,
+                row.file,
+                window,
+                clock,
+            )?;
             // The separator before the part: between two parts, and at the
             // start where the window cuts the string.
             if i > 0 || window.cut_before {
@@ -765,9 +784,12 @@ impl<'c> Snippets<'c> {
 /// Writes the tokens of `window` into `text`, with the punctuation before
 /// its first and after its last token where it does not cut the string, and
 /// marks each token a place of `places` covers: approximate when every
-/// place covering it is. Where the view substitutes an element's content by
-/// an attribute value, the value is written once in place of the content and
-/// a covered token inside the element marks the whole value.
+/// place covering it is. A covered token shows what matched: the source
+/// characters of its spans, or the attribute value it stands for in the
+/// sequence it was read in ([`Tree::attribute_form`]). Any other token shows
+/// what the view renders: where it substitutes an element's content by an
+/// attribute value, the value is written once in place of the content and a
+/// covered token inside the element marks the whole value.
 fn write_window(
     tree: &Tree<'_>,
     window: &Window,
@@ -782,29 +804,32 @@ fn write_window(
             text.push(&slice(&tree.texts[&first.node].1, 0, first.start));
         }
     }
-    // The characters each substituted element's value took.
+    // The characters each written value took, by the element it stands in for.
     let mut written: HashMap<i64, (usize, usize)> = HashMap::new();
     let mut previous: Option<Span> = None;
     for (k, spans) in &window.tokens {
-        let writes = spans.iter().any(|s| match tree.substituted(s.node) {
-            None => true,
-            Some((element, value)) => !written.contains_key(&element) && !value.is_empty(),
+        let covers = |o: &&Occurrence| (o.first..=o.last).contains(k);
+        let covered = places.iter().any(|o| covers(&o));
+        let shown_as: Vec<Shown<'_>> = spans.iter().map(|s| tree.shown(s.node, covered)).collect();
+        let writes = shown_as.iter().any(|shown| match shown {
+            Shown::Source => true,
+            Shown::Value(element, value) => !written.contains_key(element) && !value.is_empty(),
         });
         if let (Some(a), true) = (previous, writes) {
             text.push(&tree.gap(a, spans[0], line_break));
         }
         let from = text.at();
         let mut shown: Vec<(usize, usize)> = Vec::new();
-        let mut substituted = false;
-        for s in spans {
-            match tree.substituted(s.node) {
-                None => {
+        let mut value_written = false;
+        for (s, shown_as) in spans.iter().zip(shown_as) {
+            match shown_as {
+                Shown::Source => {
                     let at = text.at();
                     text.push(&slice(&tree.texts[&s.node].1, s.start, s.end));
                     shown.push((at, text.chars()));
                 }
-                Some((element, value)) => {
-                    substituted = true;
+                Shown::Value(element, value) => {
+                    value_written = true;
                     let range = *written.entry(element).or_insert_with(|| {
                         let at = text.at();
                         text.push(value);
@@ -814,9 +839,8 @@ fn write_window(
                 }
             }
         }
-        let covers = |o: &&Occurrence| (o.first..=o.last).contains(k);
-        if places.iter().any(|o| covers(&o)) {
-            let range = if substituted {
+        if covered {
+            let range = if value_written {
                 shown
                     .iter()
                     .filter(|(start, end)| start < end)
@@ -842,6 +866,14 @@ fn write_window(
             }
         }
     }
+}
+
+/// What a span of a token shows.
+enum Shown<'t> {
+    /// The source characters of the span.
+    Source,
+    /// A value in place of the characters of the element with this id.
+    Value(i64, &'t str),
 }
 
 /// Every character of `o` lies in the entity `[start, end]`.
@@ -960,6 +992,8 @@ struct Element<'p> {
     /// The gap before its end tag is a word boundary.
     ws_trailing: bool,
     attrs: Vec<(String, String)>,
+    /// The names of its element children; read only for an element that hosts or names a place.
+    children: Vec<String>,
     role: NodeRole<'p>,
 }
 
@@ -982,11 +1016,15 @@ struct Tree<'a> {
     text: &'a TextRules,
     /// The string's tokens are read in the normalized sequence.
     normalized: bool,
-    /// The places the view the string is read in substitutes.
-    rules: &'a [SubstitutingPlace],
     readings: &'a [ReadingLabel],
     texts: HashMap<i64, (i64, String, bool)>,
     elements: HashMap<i64, Element<'a>>,
+    /// Per element, the element above it (or itself) whose value the view shows
+    /// in place of its text, with the value.
+    substituted: HashMap<i64, Option<(i64, String)>>,
+    /// Per element, the element above it (or itself) whose attribute the
+    /// string's tokens stand for, with the value.
+    attribute_forms: HashMap<i64, Option<(i64, String)>>,
     /// The nodes between the first and the last text node, by `doc_order`.
     between: Vec<(i64, Between)>,
 }
@@ -996,7 +1034,7 @@ impl<'a> Tree<'a> {
     fn load(
         conn: &Connection,
         text: &'a TextRules,
-        rules: &'a [SubstitutingPlace],
+        render: &RealisationRender,
         readings: &'a [ReadingLabel],
         normalized: bool,
         file: i64,
@@ -1034,6 +1072,7 @@ impl<'a> Tree<'a> {
                 ws_before: crate::ir::types::get_gap(r, 6)?.is_boundary(),
                 ws_trailing: crate::ir::types::get_gap(r, 7)?.is_boundary(),
                 attrs: Vec::new(),
+                children: Vec::new(),
                 role: NodeRole::PLAIN,
             })
         };
@@ -1092,55 +1131,105 @@ impl<'a> Tree<'a> {
             elements.get_mut(&id).expect("queried").attrs.push(attr);
         }
 
+        let hosting: Vec<i64> = elements
+            .iter()
+            .filter(|(_, e)| text.hosts(&e.name) || render.names_place(&e.name))
+            .map(|(&id, _)| id)
+            .collect();
+        let mut stmt = conn.prepare_cached(
+            "SELECT parent_id, element_name FROM nodes \
+             WHERE parent_id IN (SELECT value FROM json_each(?1)) AND element_name IS NOT NULL",
+        )?;
+        let ids = serde_json::to_string(&hosting).expect("integers serialize");
+        let mut rows = stmt.query([ids])?;
+        while let Some(r) = rows.next()? {
+            clock.tick()?;
+            let id: i64 = r.get(0)?;
+            elements.get_mut(&id).expect("queried").children.push(r.get(1)?);
+        }
+
         // A parent comes before its children in document order.
         let mut order: Vec<(i64, i64)> = elements.iter().map(|(&id, e)| (e.doc_order, id)).collect();
         order.sort_unstable();
         for (_, id) in order {
             let e = &elements[&id];
-            let children = if text.hosts(&e.name) {
-                element_children(conn, id)?
-            } else {
-                Vec::new()
-            };
             let role = text.role(
                 &e.name,
                 e.parent.map(|p| elements[&p].role),
-                &children.iter().map(String::as_str).collect::<Vec<_>>(),
+                &e.children.iter().map(String::as_str).collect::<Vec<_>>(),
                 |a| find_attr(e, a),
                 |anc| std::iter::successors(e.parent, |x| elements[x].parent).any(|x| elements[&x].name == anc),
             );
             elements.get_mut(&id).expect("listed").role = role;
         }
-        Ok(Self { text, normalized, rules, readings, texts, elements, between })
+
+        let sequence = if normalized {
+            TokenSequence::Normalised
+        } else {
+            TokenSequence::Source
+        };
+        let mut substituted = HashMap::with_capacity(elements.len());
+        let mut attribute_forms = HashMap::with_capacity(elements.len());
+        for &id in elements.keys() {
+            let ids: Vec<i64> = std::iter::successors(Some(id), |x| elements[x].parent).collect();
+            let above: Vec<Above<'_>> = ids
+                .iter()
+                .map(|x| {
+                    let e = &elements[x];
+                    Above {
+                        element: &e.name,
+                        attributes: &e.attrs,
+                        children: &e.children,
+                    }
+                })
+                .collect();
+            let found = |at: Option<(usize, &str)>| at.map(|(at, value)| (ids[at], value.to_string()));
+            substituted.insert(id, found(render.replacement(&above)));
+            attribute_forms.insert(id, found(render.attribute_form(&above, sequence)));
+        }
+        Ok(Self {
+            text,
+            normalized,
+            readings,
+            texts,
+            elements,
+            substituted,
+            attribute_forms,
+            between,
+        })
     }
 
-    /// The element the view substitutes that holds text node `node`: the
-    /// outermost element above it that a place names and that carries the
-    /// place's attribute, with that attribute's value. An element the
-    /// substitution keeps ([`KEPT_ELEMENTS`]) ends the search: its text is not
-    /// the outer element's.
+    /// The element the view substitutes that holds text node `node`, with
+    /// the value it shows in place of its text: the outermost element above
+    /// the node the view's places name that carries the place's attribute
+    /// ([`RealisationRender::replacement`]).
     fn substituted(&self, node: i64) -> Option<(i64, &str)> {
         self.substituted_above(self.texts[&node].0)
     }
 
     /// [`Self::substituted`] for a text node whose parent is `parent`.
     fn substituted_above(&self, parent: i64) -> Option<(i64, &str)> {
-        let mut found = None;
-        for x in self.chain(parent) {
-            let e = &self.elements[&x];
-            let value = self
-                .rules
-                .iter()
-                .filter(|r| r.element == e.name)
-                .find_map(|r| find_attr(e, &r.attribute));
-            if let Some(value) = value {
-                found = Some((x, value));
-            }
-            if KEPT_ELEMENTS.contains(&e.name.as_str()) {
-                break;
-            }
-        }
-        found
+        self.substituted[&parent].as_ref().map(|(x, value)| (*x, value.as_str()))
+    }
+
+    /// The element whose attribute value the tokens of text node `node` stand
+    /// for in the sequence the string is read in, with that value
+    /// ([`RealisationRender::attribute_form`]).
+    fn attribute_form(&self, node: i64) -> Option<(i64, &str)> {
+        self.attribute_forms[&self.texts[&node].0]
+            .as_ref()
+            .map(|(x, value)| (*x, value.as_str()))
+    }
+
+    /// What a span of text node `node` shows: a token a place covers shows
+    /// what matched, any other what the view renders.
+    fn shown(&self, node: i64, covered: bool) -> Shown<'_> {
+        let value = if covered {
+            self.attribute_form(node)
+        } else {
+            self.substituted(node)
+        };
+        value.map_or(Shown::Source, |(element, value)| Shown::Value(element, value))
     }
 
     /// `id` and its ancestors, the innermost first.

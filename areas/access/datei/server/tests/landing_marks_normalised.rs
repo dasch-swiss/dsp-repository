@@ -271,7 +271,7 @@ async fn a_diplomatic_hit_on_an_emptied_word_is_listed_and_its_page_opens() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.contains(r#"<span class="entry-label">Chunk 1</span>"#), "{body}");
     assert!(
-        body.contains(r#"<span class="snippet-text" dir="auto">Naturwissenschaften sind</span>"#),
+        body.contains(r#"<span class="snippet-text" dir="auto">Naturwissenschaften <mark>schaften</mark> sind</span>"#),
         "{body}"
     );
     let at = body.find(r#"<a class="entry" href=""#).expect("entry link");

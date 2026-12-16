@@ -40,6 +40,12 @@ impl TextRules {
         self.hosts.contains(name)
     }
 
+    /// The names of the elements the declaration places, for which [`Self::role`] needs the names
+    /// of the children.
+    pub fn hosts_names(&self) -> impl Iterator<Item = &str> {
+        self.hosts.iter().map(String::as_str)
+    }
+
     /// What element `name` is below a parent that is `parent`: below an
     /// element that hosts a pair place, one of its forms or another child;
     /// else, under the profile's rule selected by the element's attributes

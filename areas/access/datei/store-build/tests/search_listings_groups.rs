@@ -164,9 +164,11 @@ fn listed(p: &mut Project, input: &str, selected: &[(&str, &str)], capped: bool,
             words[0].terms.matched = 1_200;
             words[0].terms.used = 1_000;
         }
-        Ok(results(conn, NORM.form, &words, listing, Some(&values), deadline)
-            .expect("results")
-            .expect("within the budget"))
+        Ok(
+            results(conn, NORM.form, &words, listing, Some(&values), &Default::default(), deadline)
+                .expect("results")
+                .expect("within the budget"),
+        )
     })
     .expect("tx")
 }
@@ -471,9 +473,11 @@ fn a_listing_without_the_values_of_its_grouping_is_plain() {
             else {
                 panic!("ojo matches");
             };
-            Ok(results(conn, NORM.form, &words, Listing::Overview, None, deadline)
-                .expect("results")
-                .expect("within the budget"))
+            Ok(
+                results(conn, NORM.form, &words, Listing::Overview, None, &Default::default(), deadline)
+                    .expect("results")
+                    .expect("within the budget"),
+            )
         })
         .expect("tx");
     let verses = listing(&r, "Reading text", "verses");
@@ -857,7 +861,7 @@ fn a_group_asked_without_the_values_of_its_grouping_is_reported() {
                 page: None,
                 groups_page: None,
             });
-            Ok(results(conn, NORM.form, &words, target, None, deadline)
+            Ok(results(conn, NORM.form, &words, target, None, &Default::default(), deadline)
                 .expect("results")
                 .expect("within the budget"))
         })

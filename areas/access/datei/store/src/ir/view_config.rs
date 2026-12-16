@@ -386,15 +386,6 @@ pub fn resolve_realisation_render(
     Ok(crate::processing::substitution::RealisationRender::new(decl, selected, view))
 }
 
-/// The places `view_id` substitutes at the levels it shows with no toggle deciding, in
-/// declaration order.
-pub fn resolve_substituting_places(
-    conn: &impl crate::Reads,
-    view_id: ViewId,
-) -> Result<Vec<crate::processing::substitution::SubstitutingPlace>, IrError> {
-    Ok(resolve_realisation_render(conn, view_id, &[])?.places())
-}
-
 /// Refuse a toggle binding or a view setting that names a realisation the
 /// declaration lacks, or a level the realisation does not have. Every refusal
 /// names the view, the toggle and option for a binding, and the binding.

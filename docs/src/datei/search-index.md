@@ -1175,18 +1175,23 @@ shows context with 8 tokens and a space at a line break; "Other passages"
 shows context with 8 tokens and its set's `line_break`; a set whose
 snippets are `off` shows none, in its "Other passages" too.
 
-**The view's substitution.** A snippet shows the text the searched view renders.
-In a view that substitutes a realisation whose value place names an element ([`viewer.md`](viewer.md),
-"Text from an attribute"), a hit on the normalized form of that element writes
-the attribute's value in place of the element's source characters and marks
-it whole; in any other view, and for any other text, a snippet shows source
+**What a snippet shows.** A token a place covers shows what matched, whatever
+levels the searched view selects: its source characters, or, where the token
+stands for an attribute (a normalized hit on a value place's attribute, or a
+diplomatic hit where `search.diplomatic` lists the attribute level without
+`text`), the attribute's value, marked whole. A hit in `sic` shows `sic` in a
+view that shows `corr`. The context around it is the text the searched view
+renders, read as the page reads it ([`viewer.md`](viewer.md), "Text from an
+attribute"): in a view that substitutes a realisation whose value place names
+an element, an element's content is written as the attribute's value; the
+levels are the request's toggles for a view-scoped search and the view's own
+levels, with no toggle held, for any other. Any other text is source
 characters.
 
 **Marks** (`marks`) are ranges of the snippet text in Unicode scalar
-values, one per token of every shown place: exactly its source characters,
+values, one per token of every shown place: exactly the text shown for it,
 whatever form the query compared (`hase` in normalized form marks
-`Haſe`), except where the view's text rule writes a value, which is marked
-whole. A mark is `approximate` when every place covering its token was
+`Haſe`), where an attribute's value is marked whole. A mark is `approximate` when every place covering its token was
 found by typo tolerance. The text keeps logical order, right-to-left
 scripts included.
 

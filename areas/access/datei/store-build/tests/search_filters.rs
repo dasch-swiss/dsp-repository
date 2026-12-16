@@ -7,8 +7,8 @@ use std::time::Instant;
 
 use datei_store_build::ir::search_dimensions::{Dimension, DimensionId};
 use datei_store_build::ir::search_query::{
-    landing_marks, load_dimension_values, results, search, Case, Filter, Form, LandingMarks, Listing, Results,
-    SearchOutcome, Selection, Switches, Vocabulary, WordMatch, BUDGET, UNITS,
+    landing_marks, load_dimension_values, results, search, Case, Filter, Form, LandingMarks, LandingQuery, Listing,
+    Results, SearchOutcome, Selection, Switches, Vocabulary, WordMatch, BUDGET, UNITS,
 };
 use datei_store_build::ir::view_files::ViewFileKind;
 use datei_store_build::ir::writes::*;
@@ -158,11 +158,9 @@ fn overview(p: &mut Project, input: &str, filter: Option<&Filter>) -> Results {
             SearchOutcome::Matched { words, .. } => words,
             other => panic!("{input}: {other:?}"),
         };
-        Ok(
-            results(conn, NORM.form, &words, Listing::Overview, None, &Default::default(), deadline)
-                .expect("results")
-                .expect("within the budget"),
-        )
+        Ok(results(conn, NORM.form, &words, Listing::Overview, None, deadline)
+            .expect("results")
+            .expect("within the budget"))
     })
     .expect("tx")
 }
@@ -185,13 +183,8 @@ fn marks(p: &mut Project, input: &str, position: usize, filter: Option<&Filter>)
             conn,
             &vocab,
             &profile,
-            input,
-            NORM,
-            view,
-            &datei_store_build::ir::view_config::resolve_realisation_render(conn, view, &[]).expect("render"),
-            position,
-            None,
-            filter,
+            &support::default_render(conn, view),
+            &LandingQuery { input, switches: NORM, view, position, hit: None, filter },
             Instant::now() + BUDGET,
         )
         .expect("landing"))

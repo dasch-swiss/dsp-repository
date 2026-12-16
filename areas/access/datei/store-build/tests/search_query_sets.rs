@@ -70,11 +70,9 @@ fn overview(db: &mut IrDb, input: &str) -> Results {
             SearchOutcome::Matched { words, .. } => words,
             other => panic!("{input}: {other:?}"),
         };
-        Ok(
-            results(conn, NORM.form, &words, Listing::Overview, None, &Default::default(), deadline)
-                .expect("results")
-                .expect("within the budget"),
-        )
+        Ok(results(conn, NORM.form, &words, Listing::Overview, None, deadline)
+            .expect("results")
+            .expect("within the budget"))
     })
     .expect("tx")
 }

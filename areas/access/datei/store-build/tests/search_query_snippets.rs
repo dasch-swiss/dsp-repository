@@ -105,17 +105,9 @@ fn entries_with(db: &mut IrDb, input: &str, switches: Switches, id: &str) -> Vec
             SearchOutcome::Matched { words, .. } => words,
             other => panic!("{input}: {other:?}"),
         };
-        let r = results(
-            conn,
-            switches.form,
-            &words,
-            Listing::Overview,
-            None,
-            &Default::default(),
-            deadline,
-        )
-        .expect("results")
-        .expect("within the budget");
+        let r = results(conn, switches.form, &words, Listing::Overview, None, deadline)
+            .expect("results")
+            .expect("within the budget");
         Ok(r.views
             .iter()
             .flat_map(|v| &v.listings)
@@ -470,7 +462,7 @@ fn snippets_are_built_for_the_entries_shown() {
             else {
                 panic!("rot matches");
             };
-            let r = results(conn, NORM.form, &words, listing, None, &Default::default(), deadline)
+            let r = results(conn, NORM.form, &words, listing, None, deadline)
                 .expect("results")
                 .expect("within the budget");
             let shown: Vec<Entry> = r.views[0].listings[0].shown().into_iter().cloned().collect();
@@ -842,19 +834,21 @@ fn a_diplomatic_hit_over_a_note_inside_a_substituted_word_shows_and_marks_the_so
 }
 
 #[test]
-fn an_unruled_view_marks_the_normalised_form_of_a_normalised_hit_and_shows_the_source_around_it() {
+fn test_snippet_normalised_hit_shows_the_normalised_sequence_whole() {
     let (_dir, mut db) = normalised(NORMALISED_BODY, false, NO_SETS);
     let und = only(&mut db, "und", "units");
-    assert_eq!(marked(&und), "Naturwissen- schaften sind «und» «Und» «und»", "{und:?}");
+    assert_eq!(marked(&und), "Naturwissenschaften sind «und» «Und» «und»", "{und:?}");
     let natur = only(&mut db, "naturwissenschaften", "units");
-    assert_eq!(marked(&natur), "«Naturwissenschaften» schaften sind vnd vnd und", "{natur:?}");
+    assert_eq!(marked(&natur), "«Naturwissenschaften» sind und Und und", "{natur:?}");
 }
 
 #[test]
-fn a_diplomatic_hit_in_a_ruled_view_shows_and_marks_the_source_word() {
+fn test_snippet_diplomatic_hit_in_a_ruled_view_shows_the_source_sequence_whole() {
     let (_dir, mut db) = normalised(NORMALISED_BODY, true, NO_SETS);
     let vnd = entries_with(&mut db, "vnd", DIPL, "units");
-    assert_eq!(texts(&vnd), ["Naturwissenschaften sind «vnd» «vnd» und"], "{vnd:?}");
+    assert_eq!(texts(&vnd), ["Naturwissen- schaften sind «vnd» «vnd» und"], "{vnd:?}");
+    let schaften = entries_with(&mut db, "schaften", DIPL, "units");
+    assert_eq!(texts(&schaften), ["Naturwissen- «schaften» sind vnd vnd und"], "{schaften:?}");
 }
 
 #[test]
@@ -952,4 +946,142 @@ fn test_snippet_hit_on_a_norm_attribute_shows_the_normalised_form_and_a_source_h
 fn test_snippet_diplomatic_hit_on_an_attribute_routed_into_the_source_sequence_shows_the_attribute() {
     let (_dir, mut db) = viewed(SPELLED, routed_declaration(), None, NO_SETS);
     assert_eq!(texts(&entries_with(&mut db, "zeit", DIPL, "units")), ["Es ist «Zeit» hier"]);
+}
+
+/// The levels a view can select, none of which a snippet reads.
+fn selected_levels() -> [(&'static str, Option<String>); 4] {
+    [
+        ("no setting", None),
+        ("spelling norm, substituted", Some(setting("spelling", "norm", true))),
+        ("corrections sic", Some(setting("corrections", "sic", false))),
+        ("corrections corr", Some(setting("corrections", "corr", false))),
+    ]
+}
+
+/// A word of a choice between two words.
+const CHOICE_CONTEXT: &str = "<p>a <choice><sic>teh</sic><corr>the</corr></choice> b c</p>";
+
+#[test]
+fn test_snippet_context_of_a_hit_shows_the_form_its_sequence_holds_whatever_level_the_view_selects() {
+    // (the form searched, the query, the snippet)
+    let cases: [(Switches, &str, &str); 2] = [(DIPL, "b", "a teh «b» c"), (NORM, "b", "a the «b» c")];
+    for (view, realisation) in &selected_levels() {
+        for (switches, input, expected) in cases {
+            let (_dir, mut db) = viewed(CHOICE_CONTEXT, spelling_declaration(), realisation.as_deref(), NO_SETS);
+            assert_eq!(
+                texts(&entries_with(&mut db, input, switches, "units")),
+                [expected],
+                "{view}, {input}"
+            );
+        }
+    }
+}
+
+/// Words with a normalised spelling around a word without.
+const SPELLED_CONTEXT: &str = "<p><w norm=\"Zeit\">Zeyt</w> und <w norm=\"Jahr\">Jar</w></p>";
+
+#[test]
+fn test_snippet_context_of_a_hit_on_a_plain_word_shows_the_normalised_values_of_the_other_words() {
+    for (view, realisation) in &selected_levels() {
+        let (_dir, mut db) = viewed(SPELLED_CONTEXT, spelling_declaration(), realisation.as_deref(), NO_SETS);
+        assert_eq!(
+            texts(&entries_with(&mut db, "und", NORM, "units")),
+            ["Zeit «und» Jahr"],
+            "{view}"
+        );
+        assert_eq!(
+            texts(&entries_with(&mut db, "und", DIPL, "units")),
+            ["Zeyt «und» Jar"],
+            "{view}"
+        );
+    }
+}
+
+#[test]
+fn test_snippet_normalised_hit_on_a_norm_attribute_marks_the_value_in_the_normalised_sequence() {
+    let (_dir, mut db) = viewed(SPELLED_CONTEXT, spelling_declaration(), None, NO_SETS);
+    let found = entries_with(&mut db, "jahr", NORM, "units");
+    let snippet = found[0].snippet.as_ref().expect("a snippet");
+    assert_eq!(snippet.text, "Zeit und Jahr");
+    assert_eq!(snippet.marks, [Mark { start: 9, end: 13, approximate: false }]);
+}
+
+/// Two words whose norm is the source text, so that both sequences hold them.
+const PHRASE_IN_BOTH: &str = "<p>Es <w norm=\"so\">so</w> <w norm=\"wol\">wol</w> hier</p>";
+
+#[test]
+fn test_snippet_match_found_in_both_sequences_is_one_snippet_with_one_mark_per_token() {
+    let (_dir, mut db) = viewed(PHRASE_IN_BOTH, spelling_declaration(), None, NO_SETS);
+    for switches in [NORM, DIPL] {
+        assert_eq!(
+            texts(&entries_with(&mut db, "wol", switches, "units")),
+            ["Es so «wol» hier"],
+            "{switches:?}"
+        );
+        assert_eq!(
+            texts(&entries_with(&mut db, "\"so wol\"", switches, "units")),
+            ["Es «so» «wol» hier"],
+            "{switches:?}"
+        );
+    }
+}
+
+#[test]
+fn test_snippet_two_hits_in_one_window_are_both_marked() {
+    let (_dir, mut db) = viewed(SPELLED_TWICE, spelling_declaration(), None, NO_SETS);
+    assert_eq!(texts(&entries_with(&mut db, "zeit", NORM, "units")), ["«Zeit» und «Zeit»"]);
+    assert_eq!(texts(&entries_with(&mut db, "zeyt", DIPL, "units")), ["«Zeyt» und «Zeyt»"]);
+}
+
+/// The same word with its normalised spelling twice in one window.
+const SPELLED_TWICE: &str = "<p><w norm=\"Zeit\">Zeyt</w> und <w norm=\"Zeit\">Zeyt</w></p>";
+
+/// A long s, an accented norm and an astral letter (4 bytes in UTF-8, one scalar value).
+const NON_ASCII: &str = "<p>ſo <w norm=\"Zeít\">Zeyt</w> \u{1D504}x</p>";
+
+#[test]
+fn test_snippet_hits_on_non_ascii_text_mark_exactly_their_scalar_values() {
+    let (_dir, mut db) = viewed(NON_ASCII, spelling_declaration(), None, NO_SETS);
+    // (the form searched, the query, the snippet text, the marked range)
+    let cases: [(Switches, &str, &str, (usize, usize)); 3] = [
+        (DIPL, "ſo", "ſo Zeyt \u{1D504}x", (0, 2)),
+        (NORM, "zeít", "ſo Zeít \u{1D504}x", (3, 7)),
+        (DIPL, "\u{1D504}x", "ſo Zeyt \u{1D504}x", (8, 10)),
+    ];
+    for (switches, input, text, (start, end)) in cases {
+        let found = entries_with(&mut db, input, switches, "units");
+        assert_eq!(found.len(), 1, "{input}");
+        let snippet = found[0].snippet.as_ref().expect("a snippet");
+        assert_eq!(snippet.text, text, "{input}");
+        assert_eq!(snippet.marks, [Mark { start, end, approximate: false }], "{input}");
+    }
+}
+
+#[test]
+fn test_snippet_attribute_and_text_both_in_the_source_sequence_show_the_text_once() {
+    let mut declared = datei_store_build::processing::realisation::tei_default_declaration();
+    declared.push(
+        serde_json::from_str(
+            r#"{"name":"spelling","places":[{"element":"w","attribute":"norm"}],"search":{"diplomatic":["text","norm"]}}"#,
+        )
+        .expect("realisation"),
+    );
+    let body = "<p>Es <w norm=\"Zeit hier\">Zeyt hier</w> da</p>";
+    let (_dir, mut db) = viewed(body, declared, None, NO_SETS);
+    assert_eq!(texts(&entries_with(&mut db, "zeit", DIPL, "units")), ["Es «Zeyt hier» da"]);
+    assert_eq!(texts(&entries_with(&mut db, "hier", DIPL, "units")), ["Es Zeyt «hier» da"]);
+    assert_eq!(texts(&entries_with(&mut db, "zeit", NORM, "units")), ["Es «Zeit» hier da"]);
+}
+
+#[test]
+fn test_snippet_phrase_found_in_both_sequences_over_one_text_is_one_snippet_with_one_mark_per_token() {
+    let (_dir, mut db) = normalised("<p><w norm=\"so wol\">so wol</w></p>", false, NO_SETS);
+    assert_eq!(texts(&entries_with(&mut db, "\"so wol\"", NORM, "units")), ["«so» «wol»"]);
+}
+
+#[test]
+fn test_snippet_marks_the_word_of_a_multi_word_value_the_hit_lies_in() {
+    let (_dir, mut db) = normalised("<p><w norm=\"so wol\">sowol</w></p>", false, NO_SETS);
+    assert_eq!(texts(&entries_with(&mut db, "wol", NORM, "units")), ["so «wol»"]);
+    assert_eq!(texts(&entries_with(&mut db, "so", NORM, "units")), ["«so» wol"]);
 }

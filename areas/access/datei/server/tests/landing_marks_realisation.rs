@@ -5,11 +5,15 @@
 #![allow(clippy::disallowed_methods)]
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Instant;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use datei_store_build::ir::search_query::{landing_marks, Case, Form, MarkRange, Switches, Vocabulary, BUDGET};
+use datei_server::serve::ServeState;
+use datei_store_build::ir::search_query::{
+    landing_marks, Case, Form, LandingQuery, MarkRange, Switches, Vocabulary, BUDGET,
+};
 use datei_store_build::ir::view_config::{self, ViewConfigKey};
 use datei_store_build::ir::view_files::ViewFileKind;
 use datei_store_build::ir::writes::*;
@@ -111,13 +115,8 @@ fn landed(
         conn,
         &vocab,
         &profile,
-        input,
-        switches,
-        view,
         carried.realisation(),
-        0,
-        None,
-        None,
+        &LandingQuery { input, switches, view, position: 0, hit: None, filter: None },
         Instant::now() + BUDGET,
     )
     .expect("landing")
@@ -222,53 +221,8 @@ fn test_landing_hit_in_form_the_level_does_not_show_marks_place_element() {
     }
 }
 
-#[tokio::test]
-async fn test_landing_toggle_levels_reach_the_page_and_its_marks() {
-    let (dir, conn, _view) = fixture(r#"<p>a <w norm="Outermost">alpha</w></p>"#, SUBSTITUTING);
-    drop(conn);
-    let assets = support::publish_all(dir.path(), &support::shortcode("0001"));
-    let config = HashMap::from([(support::shortcode("0001"), "Edition".into())]);
-    let state = std::sync::Arc::new(support::state(assets.path(), config, Default::default()).await.expect("state"));
-    let get = |uri: String| {
-        let router = support::mount(state.clone());
-        async move {
-            let resp = router
-                .oneshot(Request::get(uri).body(Body::empty()).unwrap())
-                .await
-                .expect("oneshot");
-            let status = resp.status();
-            let body = axum::body::to_bytes(resp.into_body(), 4 * 1024 * 1024).await.unwrap();
-            (status, String::from_utf8_lossy(&body).to_string())
-        }
-    };
-    let (_, results) = get("/0001/search?q=outermost&form=norm".into()).await;
-    let at = results.find(r#"<a class="entry" href=""#).expect("entry link");
-    let rest = &results[at + r#"<a class="entry" href=""#.len()..];
-    let href = rest[..rest.find('"').expect("end")].replace("&amp;", "&");
-
-    // The landing's link ends in the hit's fragment; the toggle goes before it.
-    let with_toggle = |href: &str| match href.split_once('#') {
-        Some((url, fragment)) => format!("{url}&datei-mode=norm#{fragment}"),
-        None => format!("{href}&datei-mode=norm"),
-    };
-    let (status, text) = get(href.clone()).await;
-    assert_eq!(status, StatusCode::OK, "{text}");
-    assert!(
-        text.contains(r#"<mark class="datei-search-hit""#) && text.contains(">alpha</mark>"),
-        "{text}"
-    );
-
-    let (status, norm) = get(with_toggle(&href)).await;
-    assert_eq!(status, StatusCode::OK, "{norm}");
-    assert!(
-        norm.contains(r#"data-datei-form-text="alpha"><mark class="datei-search-hit""#)
-            && norm.contains(">Outermost</mark>"),
-        "{norm}"
-    );
-}
-
 #[test]
-fn test_landing_mark_keyed_to_an_element_marks_the_value_written_into_it() {
+fn test_render_draws_a_mark_keyed_to_an_element_over_the_value_written_into_it() {
     let (_dir, conn, view) = fixture(r#"<p><w norm="Outer"/> <w>b</w></p>"#, SUBSTITUTING);
     let element: i64 = conn
         .query_row(
@@ -306,6 +260,92 @@ fn test_landing_mark_keyed_to_an_element_marks_the_value_written_into_it() {
     );
 }
 
+/// (case, body, view setting, request parameters, query, form searched, ranges marked)
+type LandedCase<'a> = (
+    &'a str,
+    &'a str,
+    &'a str,
+    &'a [(&'a str, &'a str)],
+    &'a str,
+    Switches,
+    Vec<(String, usize, usize)>,
+);
+
+#[test]
+fn test_landing_ranges_count_unicode_scalar_values() {
+    let cases: [LandedCase; 3] = [
+        (
+            "a form the page does not show, text nodes around a note",
+            r#"<p><w norm="Outermost">ſeín<note>n</note>𝔸b</w></p>"#,
+            SUBSTITUTING,
+            &[],
+            "outermost",
+            NORM,
+            vec![range("ſeín", 0, 4), range("𝔸b", 0, 2)],
+        ),
+        (
+            "a replaced text",
+            r#"<p><w norm="Zeít">ſoſtẽ</w></p>"#,
+            SUBSTITUTING,
+            &[("datei-mode", "norm")],
+            "zeít",
+            NORM,
+            vec![range("ſoſtẽ", 0, 4)],
+        ),
+        (
+            "an astral character",
+            r#"<p><w norm="Outermost">a𝔸b</w></p>"#,
+            SUBSTITUTING,
+            &[],
+            "outermost",
+            NORM,
+            vec![range("a𝔸b", 0, 3)],
+        ),
+    ];
+    for (name, body, setting, params, input, switches, expected) in cases {
+        let (_dir, conn, view) = fixture(body, setting);
+        let (ranges, html) = landed(&conn, view, input, switches, params);
+        assert_eq!(ranges, expected, "{name}: {html}");
+    }
+}
+
+#[test]
+fn test_landing_host_keeps_the_text_outside_kept_elements_and_the_value_the_first_of_them() {
+    let body = r#"<p><w norm="Xyz"><note>n</note>alpha<pb/>beta</w></p>"#;
+    // The page shows the text: the attribute form marks each text node outside the note.
+    let (_dir, conn, view) = fixture(body, SUBSTITUTING);
+    let (ranges, html) = landed(&conn, view, "xyz", NORM, &[]);
+    assert_eq!(ranges, [range("alpha", 0, 5), range("beta", 0, 4)], "{html}");
+    // The page shows the value: it is keyed to the first text node outside the note.
+    let (ranges, html) = landed(&conn, view, "xyz", NORM, &[("datei-mode", "norm")]);
+    assert_eq!(ranges, [range("alpha", 0, 3)], "{html}");
+}
+
+/// The shared state serving the published `dir`.
+async fn serve(dir: &std::path::Path) -> Arc<ServeState> {
+    let assets = support::publish_all(dir, &support::shortcode("0001"));
+    let config = HashMap::from([(support::shortcode("0001"), "Edition".into())]);
+    Arc::new(support::state(assets.path(), config, Default::default()).await.expect("state"))
+}
+
+/// What `uri` answers: the status and the body.
+async fn get(state: &Arc<ServeState>, uri: String) -> (StatusCode, String) {
+    let resp = support::mount(state.clone())
+        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .await
+        .expect("oneshot");
+    let status = resp.status();
+    let body = axum::body::to_bytes(resp.into_body(), 4 * 1024 * 1024).await.unwrap();
+    (status, String::from_utf8_lossy(&body).to_string())
+}
+
+/// The link of the first entry of a results page.
+fn entry_href(results: &str) -> String {
+    let at = results.find(r#"<a class="entry" href=""#).expect("entry link");
+    let rest = &results[at + r#"<a class="entry" href=""#.len()..];
+    rest[..rest.find('"').expect("end")].replace("&amp;", "&")
+}
+
 /// The first `snippet-text` of a results page, with its marks as `<mark>`.
 fn snippet_of(results: &str) -> String {
     let at = results.find(r#"<span class="snippet-text" dir="auto">"#).expect("a snippet");
@@ -314,50 +354,38 @@ fn snippet_of(results: &str) -> String {
 }
 
 #[tokio::test]
-async fn test_toggle_levels_reach_the_page_its_landing_marks_and_the_snippet_alike() {
+async fn test_toggle_levels_reach_the_page_and_its_landing_marks_but_not_the_snippet() {
     let (dir, conn, _view) = fixture(
         r#"<p><w norm="Outermost">alpha</w> <w norm="Second">beta</w></p>"#,
         SUBSTITUTING,
     );
     drop(conn);
-    let assets = support::publish_all(dir.path(), &support::shortcode("0001"));
-    let config = HashMap::from([(support::shortcode("0001"), "Edition".into())]);
-    let state = std::sync::Arc::new(support::state(assets.path(), config, Default::default()).await.expect("state"));
-    let get = |uri: String| {
-        let router = support::mount(state.clone());
-        async move {
-            let resp = router
-                .oneshot(Request::get(uri).body(Body::empty()).unwrap())
-                .await
-                .expect("oneshot");
-            let status = resp.status();
-            let body = axum::body::to_bytes(resp.into_body(), 4 * 1024 * 1024).await.unwrap();
-            (status, String::from_utf8_lossy(&body).to_string())
-        }
-    };
-    // (the toggle in the URL, the snippet, the page's substituted text, the page's marked text)
-    let cases: [(&str, &str, &str, &str); 2] = [
+    let state = serve(dir.path()).await;
+    // (the toggle in the URL, the page's substituted text, the page's marked text)
+    let cases: [(&str, &str, &str); 2] = [
         (
             "&datei-mode=norm",
-            "Outermost <mark>Second</mark>",
             r#"data-datei-form-text="alpha">Outermost</tei-w>"#,
             r#"data-datei-form-text="beta"><mark class="datei-search-hit" id="hit-1-1-1" tabindex="-1" autofocus>Second</mark></tei-w>"#,
         ),
         (
             "",
-            "alpha <mark>Second</mark>",
             r#"data-norm="Outermost">alpha</tei-w>"#,
             r#"<mark class="datei-search-hit" id="hit-1-1-1" tabindex="-1" autofocus>beta</mark></tei-w>"#,
         ),
     ];
-    for (toggle, snippet, text, marked) in cases {
-        let (status, results) = get(format!("/0001/search?q=second&form=norm&scope=view-1{toggle}")).await;
+    for (toggle, text, marked) in cases {
+        let (status, results) = get(&state, format!("/0001/search?q=second&form=norm&scope=view-1{toggle}")).await;
         assert_eq!(status, StatusCode::OK, "search{toggle}: {results}");
-        assert_eq!(snippet_of(&results), snippet, "snippet{toggle}: {results}");
-        let at = results.find(r#"<a class="entry" href=""#).expect("entry link");
-        let rest = &results[at + r#"<a class="entry" href=""#.len()..];
-        let href = rest[..rest.find('"').expect("end")].replace("&amp;", "&");
-        let (status, page) = get(href.clone()).await;
+        // The hit lies in the normalised sequence: the snippet shows it whole, whatever the page
+        // shows.
+        assert_eq!(
+            snippet_of(&results),
+            "Outermost <mark>Second</mark>",
+            "snippet{toggle}: {results}"
+        );
+        let href = entry_href(&results);
+        let (status, page) = get(&state, href.clone()).await;
         assert_eq!(status, StatusCode::OK, "{href}: {page}");
         assert!(page.contains(text), "page{toggle}: {page}");
         assert!(page.contains(marked), "marks{toggle}: {page}");

@@ -12,6 +12,8 @@ use crate::config::realisation::{
     NONE_LEVEL, TEXT_LEVEL,
 };
 use crate::config::{Toggle, ToggleOption};
+use crate::ir::search_strings::Target;
+use crate::processing::substitution::TokenSequence;
 use crate::processing::toggles::RESERVED_OPTION;
 
 /// Element forms that diplomatic search does not find: the editorial ones.
@@ -489,6 +491,44 @@ pub fn places_of<'a>(
     found
 }
 
+/// Why the selected levels do not display an element as text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hiding {
+    /// The element is a form of its parent's pair place, and the selected level is another form
+    /// of it: the parent is the place element.
+    Form,
+    /// The element is an optional place at level `none`: it is its own place element.
+    Itself,
+}
+
+/// Whether the selected levels leave `element`, with its element `children` and `parent`, out of
+/// what the page displays as text, and why. A form child whose level is selected and differs from
+/// the element hides ([`Hiding::Form`], which names the outer host, over [`Hiding::Itself`]); so
+/// does an optional place at level `none`. A value place contributes nothing.
+pub fn hiding(
+    decl: &Declaration,
+    selected: &SelectedLevels,
+    element: &str,
+    children: &[&str],
+    parent: Option<Parent<'_>>,
+) -> Option<Hiding> {
+    if let Some(found) = parent.and_then(|p| form_of(decl, p, element)) {
+        let shows_other = selected
+            .level_of(found.realisation)
+            .is_some_and(|level| place_levels(found.place).contains(level) && level.as_str() != element);
+        if shows_other {
+            return Some(Hiding::Form);
+        }
+    }
+    let optional_off = places_of(decl, element, children, parent).iter().any(|found| {
+        matches!(found.place.kind(), PlaceKind::Optional)
+            && selected
+                .level_of(found.realisation)
+                .is_some_and(|level| level.as_str() == NONE_LEVEL)
+    });
+    optional_off.then_some(Hiding::Itself)
+}
+
 fn found_by_diplomatic(place: &Place, level: &str) -> bool {
     match place.kind() {
         PlaceKind::Value { attribute } => {
@@ -519,9 +559,143 @@ fn diplomatic_for(places: &[Place], levels: &[LevelName], search: Option<&Realis
         .collect()
 }
 
+/// Where the search strings put what a place gives, from which levels diplomatic search finds. The
+/// search walker and the snippets route through these functions alone.
+///
+/// The sequences the form of a pair place enters: `found` is whether diplomatic search finds the
+/// form, `others` whether the place has a form it does not find. A form it finds enters the source
+/// sequence, and the normalised one too unless another form stands for it there.
+pub fn form_target(found: bool, others: bool) -> Target {
+    match (found, others) {
+        (true, false) => Target::Both,
+        (true, true) => Target::SourceOnly,
+        (false, _) => Target::NormalizedOnly,
+    }
+}
+
+/// The sequences the content of an optional place enters: both where diplomatic search finds the
+/// element's level, else the normalised one only.
+pub fn optional_target(found: bool) -> Target {
+    if found {
+        Target::Both
+    } else {
+        Target::NormalizedOnly
+    }
+}
+
+/// The sequences the text inside a region read as `inner` enters within one read as `outer`;
+/// `None` when no sequence reads it.
+pub fn meet(outer: Target, inner: Target) -> Option<Target> {
+    match (outer, inner) {
+        (Target::Both, t) | (t, Target::Both) => Some(t),
+        (a, b) if a == b => Some(a),
+        _ => None,
+    }
+}
+
+/// Whether the sequence `sequence` reads what enters `target`.
+pub fn enters(target: Target, sequence: TokenSequence) -> bool {
+    matches!(
+        (target, sequence),
+        (Target::Both, _)
+            | (Target::SourceOnly, TokenSequence::Source)
+            | (Target::NormalizedOnly, TokenSequence::Normalised)
+    )
+}
+
+/// Where the content of an element and the value of the attribute of its value place go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ValueRoute {
+    pub content: Target,
+    /// `None`: the value enters no sequence.
+    pub value: Option<Target>,
+}
+
+/// What a sequence holds of an element with a value place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValueShows {
+    /// The element's content.
+    Content,
+    /// The attribute's value in place of the content.
+    Value,
+    /// Neither.
+    Nothing,
+}
+
+/// The route of a value place, from whether diplomatic search finds the `text` level and whether it
+/// finds the attribute's level. The content enters the source sequence where diplomatic search
+/// finds it, else the normalised one; the value enters the sequences the content does not, and
+/// both where the content is found and the value too.
+pub fn value_route(text_found: bool, value_found: bool) -> ValueRoute {
+    ValueRoute {
+        content: if text_found {
+            Target::SourceOnly
+        } else {
+            Target::NormalizedOnly
+        },
+        value: match (text_found, value_found) {
+            (true, true) => Some(Target::Both),
+            (true, false) => Some(Target::NormalizedOnly),
+            (false, true) => Some(Target::SourceOnly),
+            (false, false) => None,
+        },
+    }
+}
+
+/// A value place's attribute applies only where the text around it enters both sequences: inside a
+/// region one sequence reads, or inside an element with a value, it does not.
+pub fn value_applies(mode: Target) -> bool {
+    mode == Target::Both
+}
+
+impl ValueRoute {
+    /// What `sequence` holds of the element. Where the content and the value both enter it, the
+    /// value's tokens stand on the content's text: the content.
+    pub fn shows(self, sequence: TokenSequence) -> ValueShows {
+        if enters(self.content, sequence) {
+            ValueShows::Content
+        } else if self.value.is_some_and(|t| enters(t, sequence)) {
+            ValueShows::Value
+        } else {
+            ValueShows::Nothing
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_form_target_found_form_with_another_form_stands_for_it_in_the_normalised_sequence() {
+        assert_eq!(form_target(true, false), Target::Both);
+        assert_eq!(form_target(true, true), Target::SourceOnly);
+        assert_eq!(form_target(false, true), Target::NormalizedOnly);
+    }
+
+    #[test]
+    fn test_meet_of_disjoint_sequences_is_none() {
+        assert_eq!(meet(Target::Both, Target::SourceOnly), Some(Target::SourceOnly));
+        assert_eq!(meet(Target::NormalizedOnly, Target::Both), Some(Target::NormalizedOnly));
+        assert_eq!(meet(Target::SourceOnly, Target::NormalizedOnly), None);
+    }
+
+    #[test]
+    fn test_value_route_shows_each_sequence_the_content_or_the_value() {
+        use TokenSequence::{Normalised, Source};
+        // (text found, value found, shown in the source sequence, shown in the normalised one)
+        let cases = [
+            (true, false, ValueShows::Content, ValueShows::Value),
+            (true, true, ValueShows::Content, ValueShows::Value),
+            (false, true, ValueShows::Value, ValueShows::Content),
+            (false, false, ValueShows::Nothing, ValueShows::Content),
+        ];
+        for (text, value, source, normalised) in cases {
+            let route = value_route(text, value);
+            assert_eq!(route.shows(Source), source, "text {text}, value {value}");
+            assert_eq!(route.shows(Normalised), normalised, "text {text}, value {value}");
+        }
+    }
 
     #[derive(serde::Deserialize)]
     struct Doc {

@@ -30,7 +30,7 @@ use datei_web::viewer::carried_query::{CarriedQuery, Panel, PanelSet};
 use datei_web::viewer::focus::Focus;
 use datei_web::viewer::{HighlightSpec, RequestParams};
 
-use crate::search_service::{ProjectSearch, SearchService};
+use crate::search_service::{LandingAt, ProjectSearch, SearchService};
 
 mod finder;
 mod gate;
@@ -1154,10 +1154,7 @@ async fn serve_view_chunk(
                     db.clone(),
                     search.project.clone(),
                     landing.clone(),
-                    &view,
-                    n,
-                    params.clone(),
-                    arrived,
+                    LandingAt { view: &view, position: n, params: params.clone(), arrived },
                 )
                 .await
                 .ok()

@@ -10,7 +10,7 @@ use std::time::Instant;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use datei_store_build::ir::search_profile::SearchProfile;
-use datei_store_build::ir::search_query::{landing_marks, Case, Form, Switches, Vocabulary, BUDGET};
+use datei_store_build::ir::search_query::{landing_marks, Case, Form, LandingQuery, Switches, Vocabulary, BUDGET};
 use datei_store_build::ir::view_config::{self, ViewConfigKey};
 use datei_store_build::ir::view_files::ViewFileKind;
 use datei_store_build::ir::writes::*;
@@ -101,13 +101,15 @@ fn marked_page(conn: &Connection, view: ViewId, input: &str) -> String {
         conn,
         &vocab,
         &profile,
-        input,
-        NORM,
-        view,
-        &datei_store_build::ir::view_config::resolve_realisation_render(conn, view, &[]).expect("render"),
-        0,
-        None,
-        None,
+        &support::default_render(conn, view),
+        &LandingQuery {
+            input,
+            switches: NORM,
+            view,
+            position: 0,
+            hit: None,
+            filter: None,
+        },
         Instant::now() + BUDGET,
     )
     .expect("landing")
@@ -171,13 +173,15 @@ fn a_hit_on_a_value_with_a_nested_child_is_marked_on_the_first_text_node() {
         &conn,
         &vocab,
         &profile,
-        "vnd2",
-        NORM,
-        view,
-        &datei_store_build::ir::view_config::resolve_realisation_render(&conn, view, &[]).expect("render"),
-        0,
-        None,
-        None,
+        &support::default_render(&conn, view),
+        &LandingQuery {
+            input: "vnd2",
+            switches: NORM,
+            view,
+            position: 0,
+            hit: None,
+            filter: None,
+        },
         Instant::now() + BUDGET,
     )
     .expect("landing")
@@ -216,13 +220,15 @@ fn a_hit_inside_a_note_in_a_substituted_word_is_marked_on_the_note_text() {
         &conn,
         &vocab,
         &profile,
-        "alphabeta",
-        DIPL,
-        view,
-        &datei_store_build::ir::view_config::resolve_realisation_render(&conn, view, &[]).expect("render"),
-        0,
-        None,
-        None,
+        &support::default_render(&conn, view),
+        &LandingQuery {
+            input: "alphabeta",
+            switches: DIPL,
+            view,
+            position: 0,
+            hit: None,
+            filter: None,
+        },
         Instant::now() + BUDGET,
     )
     .expect("landing")
@@ -271,7 +277,7 @@ async fn a_diplomatic_hit_on_an_emptied_word_is_listed_and_its_page_opens() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.contains(r#"<span class="entry-label">Chunk 1</span>"#), "{body}");
     assert!(
-        body.contains(r#"<span class="snippet-text" dir="auto">Naturwissenschaften <mark>schaften</mark> sind</span>"#),
+        body.contains(r#"<span class="snippet-text" dir="auto">Naturwissen- <mark>schaften</mark> sind</span>"#),
         "{body}"
     );
     let at = body.find(r#"<a class="entry" href=""#).expect("entry link");

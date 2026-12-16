@@ -7,6 +7,7 @@
 //! rows: keep it that way, since reading text is what makes a broad query
 //! slow.
 
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::time::Instant;
 
@@ -542,11 +543,11 @@ fn fts_rows(
 /// the word's tokens in order, a token through its term, or under
 /// case-sensitive search through its case form. The normalized form also
 /// matches the source sequence's normalized forms, at positions after the
-/// normalized sequence's. A source-column match is dropped only when it
-/// covers exactly the text ranges of a normalized-column match: a value
-/// token (`<w norm="x y">a b</w>`) and per-word source tokens cover
-/// different ranges, so both stay. Reads the rows' text, so it is for the
-/// few rows a display needs. A word without tokens has none.
+/// normalized sequence's. A source-column match is dropped when it covers
+/// the same source text as a normalized-column match, whitespace between
+/// ranges aside: a value token (`<w norm="so wol">so wol</w>`) and per-word
+/// source tokens cover different ranges of one text, and count once. Reads the rows' text, so it is
+/// for the few rows a display needs. A word without tokens has none.
 pub fn occurrences(
     conn: &Connection,
     form: Form,
@@ -573,6 +574,7 @@ pub fn occurrences(
     let ids = serde_json::to_string(row_ids).expect("integers serialize");
     let mut rows = stmt.query([ids])?;
     let mut out = Vec::new();
+    let mut blanks = HashMap::new();
     while let Some(r) = rows.next()? {
         let (own, source) = positions.texts(r, SEGMENT_TEXT)?;
         let (own_tokens, found) = positions.runs_in(&own, &source);
@@ -588,7 +590,8 @@ pub fn occurrences(
             let last = first + positions.sets.len() - 1;
             if let Some(spans) = &spans {
                 let ranges = spans.spans_for(Form::Normalized).ranges(first, last);
-                if is_source_duplicate(&mut counted, ranges, first >= own_tokens) {
+                let covered = covered_text(conn, &mut blanks, &ranges)?;
+                if is_source_duplicate(&mut counted, covered, first >= own_tokens) {
                     continue;
                 }
             }
@@ -608,18 +611,43 @@ pub fn occurrences(
     Ok(out)
 }
 
-/// Whether a match covering `ranges` repeats one already `counted`, and is a
-/// match of the source column (`in_source`). A match covering no text never
+/// The characters of the text nodes `ranges` cover that are not whitespace, as (text node id,
+/// character position), ascending. `blanks` keeps per text node which characters are whitespace.
+fn covered_text(
+    conn: &Connection,
+    blanks: &mut HashMap<i64, Vec<bool>>,
+    ranges: &[(i64, u32, u32)],
+) -> Result<Vec<(i64, u32)>, SearchError> {
+    let mut covered = Vec::new();
+    for &(node, start, end) in ranges {
+        let blank = match blanks.entry(node) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(unknown) => {
+                let text: Option<String> = conn
+                    .prepare_cached("SELECT text_value FROM nodes WHERE id = ?1")?
+                    .query_row([node], |r| r.get(0))?;
+                unknown.insert(text.unwrap_or_default().chars().map(char::is_whitespace).collect())
+            }
+        };
+        covered.extend(
+            (start..end)
+                .filter(|&at| !blank.get(at as usize).copied().unwrap_or(false))
+                .map(|at| (node, at)),
+        );
+    }
+    covered.sort_unstable();
+    covered.dedup();
+    Ok(covered)
+}
+
+/// Whether a match covering the text `covered` (see [`covered_text`]) repeats one already
+/// `counted`, and is a match of the source column (`in_source`). A match covering no text never
 /// repeats another.
-fn is_source_duplicate(
-    counted: &mut HashSet<Vec<(i64, u32, u32)>>,
-    ranges: Vec<(i64, u32, u32)>,
-    in_source: bool,
-) -> bool {
-    if ranges.is_empty() {
+fn is_source_duplicate(counted: &mut HashSet<Vec<(i64, u32)>>, covered: Vec<(i64, u32)>, in_source: bool) -> bool {
+    if covered.is_empty() {
         return false;
     }
-    !counted.insert(ranges) && in_source
+    !counted.insert(covered) && in_source
 }
 
 /// A column text's tokens.

@@ -1053,8 +1053,7 @@ pub(super) fn read_child(
          FROM nodes INDEXED BY idx_nodes_source_doc_order \
          WHERE source_file_id = ?1 AND doc_order BETWEEN ?2 AND ?3 ORDER BY doc_order",
     )?;
-    let hosts = serde_json::to_string(&rules.hosts_names().collect::<Vec<_>>()).expect("names serialize");
-    let mut rows = stmt.query(rusqlite::params![file, start, end, hosts])?;
+    let mut rows = stmt.query(rusqlite::params![file, start, end, rules.hosts_json()])?;
     let mut text = Collapsed::new(limit);
     let mut open: Vec<Open> = Vec::new();
     // Nodes up to this `doc_order` are left out.

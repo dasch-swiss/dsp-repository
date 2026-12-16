@@ -4,10 +4,10 @@
 
 use std::collections::HashSet;
 
-use crate::config::realisation::{PlaceKind, Realisation, XmlName};
+use crate::config::realisation::{PlaceKind, Realisation, XmlName, TEXT_LEVEL};
 use crate::ir::search_profile::{select_rule, ChildRole, InnerWhitespace, Role, RuleKind, SearchProfile};
 use crate::ir::search_strings::Target;
-use crate::processing::realisation::{self, AnalysedRealisation, Declaration};
+use crate::processing::realisation::{self, AnalysedRealisation, Declaration, ValueRoute};
 
 /// The profile and the declaration the search strings are read under.
 pub struct TextRules {
@@ -15,19 +15,24 @@ pub struct TextRules {
     declaration: Declaration,
     /// The elements that host a place of the declaration.
     hosts: HashSet<String>,
+    /// The names of `hosts` as a JSON array, ascending.
+    hosts_json: String,
 }
 
 impl TextRules {
     /// `declared` is the declaration the search index is built from.
     pub fn new(profile: SearchProfile, declared: &[Realisation]) -> Self {
         let declaration = realisation::analyse(declared);
-        let hosts = declaration
+        let hosts: HashSet<String> = declaration
             .realisations
             .iter()
             .flat_map(|r| r.places())
             .map(|p| p.element().as_str().to_string())
             .collect();
-        Self { profile, declaration, hosts }
+        let mut names: Vec<&str> = hosts.iter().map(String::as_str).collect();
+        names.sort_unstable();
+        let hosts_json = serde_json::to_string(&names).expect("names serialize");
+        Self { profile, declaration, hosts, hosts_json }
     }
 
     pub fn profile(&self) -> &SearchProfile {
@@ -41,9 +46,9 @@ impl TextRules {
     }
 
     /// The names of the elements the declaration places, for which [`Self::role`] needs the names
-    /// of the children.
-    pub fn hosts_names(&self) -> impl Iterator<Item = &str> {
-        self.hosts.iter().map(String::as_str)
+    /// of the children, as a JSON array.
+    pub fn hosts_json(&self) -> &str {
+        &self.hosts_json
     }
 
     /// What element `name` is below a parent that is `parent`: below an
@@ -64,16 +69,12 @@ impl TextRules {
         if let Some(NodeRole::Ruled { host: Host::Pair { forms, realisation, found, others }, .. }) = parent {
             let form = forms.iter().any(|f| f.as_str() == name).then(|| {
                 let finds = realisation.finds(name);
-                let target = match (finds, others > 0) {
-                    (true, false) => Target::Both,
-                    (true, true) => Target::SourceOnly,
-                    (false, _) => Target::NormalizedOnly,
-                };
+                let target = realisation::form_target(finds, others > 0);
                 FormRole { target, point: (if finds { found } else { others }) > 1 }
             });
             return NodeRole::Child { form };
         }
-        let rule = select_rule(self.profile.rule.iter().filter(|r| r.element == name), attr, open);
+        let rule = select_rule(self.profile.rule.iter().filter(|r| r.element == name), &attr, open);
         let omitted = matches!(
             parent,
             Some(NodeRole::Ruled { omit, .. }) if omit.iter().any(|c| c.element == name && c.role == Role::Omit)
@@ -87,7 +88,33 @@ impl TextRules {
             formatting: rule.is_some_and(|r| r.inner_whitespace == Some(InnerWhitespace::Formatting)),
             omit: rule.map_or(&[][..], |r| r.children.as_slice()),
             host: self.host(name, children),
+            value: self.value(name, children, &attr),
         }
+    }
+
+    /// The value place element `name` hosts whose attribute it carries (`attr`): the first.
+    fn value<'v>(
+        &self,
+        name: &str,
+        children: &[&str],
+        attr: &impl Fn(&str) -> Option<&'v str>,
+    ) -> Option<ValueHost<'_>> {
+        if !self.hosts(name) {
+            return None;
+        }
+        realisation::places_of(&self.declaration, name, children, None)
+            .into_iter()
+            .find_map(|m| {
+                let PlaceKind::Value { attribute } = m.place.kind() else {
+                    return None;
+                };
+                attr(attribute.as_str())?;
+                let r = self.declaration.get(m.realisation)?;
+                Some(ValueHost {
+                    attribute: attribute.as_str(),
+                    route: realisation::value_route(r.finds(TEXT_LEVEL), r.finds(attribute.as_str())),
+                })
+            })
     }
 
     fn host<'p>(&'p self, name: &str, children: &[&str]) -> Host<'p> {
@@ -136,7 +163,17 @@ pub enum NodeRole<'p> {
         omit: &'p [ChildRole],
         /// Its declared place.
         host: Host<'p>,
+        /// Its value place, when it carries the attribute.
+        value: Option<ValueHost<'p>>,
     },
+}
+
+/// The value place an element hosts: the attribute that stands for its content, and where each
+/// goes.
+#[derive(Debug, Clone, Copy)]
+pub struct ValueHost<'p> {
+    pub attribute: &'p str,
+    pub route: ValueRoute,
 }
 
 /// How a form of a pair place is read.
@@ -174,6 +211,7 @@ impl NodeRole<'_> {
         formatting: false,
         omit: &[],
         host: Host::Plain,
+        value: None,
     };
 
     /// Whitespace inside the element is formatting.

@@ -13,9 +13,8 @@ use std::collections::HashSet;
 
 use unicode_general_category::{get_general_category, GeneralCategory};
 
-use crate::config::realisation::{PlaceKind, NONE_LEVEL};
 use crate::ir::{NodeId, RenderEvent};
-use crate::processing::realisation::{form_of, place_levels, places_of, Declaration, Parent, SelectedLevels};
+use crate::processing::realisation::{hiding, Declaration, Parent, SelectedLevels};
 use crate::processing::whitespace::{absent_mask, partners};
 
 /// The elements whose form the selected level does not display.
@@ -59,7 +58,7 @@ pub fn not_displayed(events: &[RenderEvent], decl: &Declaration, selected: &Sele
                     RenderEvent::Open { name, .. } => Parent { element: name, children: &children[p] },
                     _ => unreachable!("a parent index points at an Open"),
                 });
-                if is_not_displayed(decl, selected, name, &children[i], parent) {
+                if hiding(decl, selected, name, &children[i], parent).is_some() {
                     hidden.insert(*node_id);
                     i = partner[i].map_or(events.len(), |end| end + 1);
                     continue;
@@ -74,29 +73,6 @@ pub fn not_displayed(events: &[RenderEvent], decl: &Declaration, selected: &Sele
         i += 1;
     }
     hidden
-}
-
-fn is_not_displayed(
-    decl: &Declaration,
-    selected: &SelectedLevels,
-    element: &str,
-    children: &[&str],
-    parent: Option<Parent<'_>>,
-) -> bool {
-    if let Some(found) = parent.and_then(|p| form_of(decl, p, element)) {
-        if let Some(level) = selected.level_of(found.realisation) {
-            let levels = place_levels(found.place);
-            if levels.contains(level) && level.as_str() != element {
-                return true;
-            }
-        }
-    }
-    places_of(decl, element, children, parent).iter().any(|found| {
-        matches!(found.place.kind(), PlaceKind::Optional)
-            && selected
-                .level_of(found.realisation)
-                .is_some_and(|level| level.as_str() == NONE_LEVEL)
-    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

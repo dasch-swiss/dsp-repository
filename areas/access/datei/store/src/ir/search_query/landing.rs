@@ -2,7 +2,8 @@
 //! in the unit, as ranges of text nodes. See
 //! `docs/src/datei/search-index.md` ("Landing").
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
 use std::time::Instant;
 
 use rusqlite::Connection;
@@ -10,20 +11,20 @@ use rusqlite::Connection;
 use super::error::{settle, Clock, Stop};
 use super::results::{chunk_places, Routes};
 use super::search::Interrupt;
-use super::snippets::{load_rows, Extent, Scope, ROWS_PER_BATCH};
+use super::snippets::{load_rows, read_attributes, read_children, Extent, Scope, ROWS_PER_BATCH};
 use super::{
     occurrences, search, Filter, MatchKind, OccurrenceId, SearchError, SearchOutcome, Switches, Vocabulary, WordMatch,
 };
 use crate::ir::search_profile::SearchProfile;
 use crate::ir::view_config::{self, UnitModel};
 use crate::ir::ViewId;
-use crate::processing::substitution::{Above, Hosted, Hosting, RealisationRender, TokenSequence, KEPT_ELEMENTS};
+use crate::processing::substitution::{is_kept, Hosted, OwnedAbove, RealisationRender, TokenSequence, KEPT_ELEMENTS};
 
 /// The most occurrences one landing marks.
 pub const MAX_MARKED_OCCURRENCES: usize = 1000;
 
 /// A range of a text node's stored `text_value`, in Unicode scalar values.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MarkRange {
     /// The text node's `nodes.id`.
     pub node: i64,
@@ -56,37 +57,60 @@ pub struct LandingMarks {
     pub capped: bool,
 }
 
-/// The marks of the unit at display `position` of `view` for the query
-/// `input`, under `deadline`; `hit` selects one occurrence of them (see
-/// `docs/src/datei/search-index.md`, "Landing"). `None` when the query
-/// is blocked or too broad, finds nothing in the unit, `position` is no
-/// unit of the view or the deadline passed. Only the occurrences `filter`
-/// keeps are marked, on what the page shows at the levels `render` selects. The caller holds no
-/// other [`Interrupt`] on `conn`.
-#[allow(clippy::too_many_arguments)]
+/// What a landing asks for: the query, the unit and the hit.
+#[derive(Debug, Clone, Copy)]
+pub struct LandingQuery<'a> {
+    pub input: &'a str,
+    pub switches: Switches,
+    pub view: ViewId,
+    /// The unit's display position in `view`.
+    pub position: usize,
+    /// The occurrence the landing is for.
+    pub hit: Option<OccurrenceId>,
+    /// Only the occurrences it keeps are marked.
+    pub filter: Option<&'a Filter>,
+}
+
+impl<'a> LandingQuery<'a> {
+    /// The query `input` at position 0 of `view`, with no hit and no filter.
+    pub fn new(input: &'a str, switches: Switches, view: ViewId) -> Self {
+        Self { input, switches, view, position: 0, hit: None, filter: None }
+    }
+}
+
+/// The marks of the unit `query` names for the query `query.input`, under `deadline`; the hit
+/// selects one occurrence of them (see `docs/src/datei/search-index.md`, "Landing"). `None`
+/// when the query is blocked or too broad, finds nothing in the unit, the position is no unit of
+/// the view or the deadline passed. Only the occurrences the filter keeps are marked, on what the
+/// page shows at the levels `render` selects. The caller holds no other [`Interrupt`] on `conn`.
 pub fn landing_marks(
     conn: &Connection,
     vocab: &Vocabulary,
     profile: &SearchProfile,
-    input: &str,
-    switches: Switches,
-    view: ViewId,
     render: &RealisationRender,
-    position: usize,
-    hit: Option<OccurrenceId>,
-    filter: Option<&Filter>,
+    query: &LandingQuery<'_>,
     deadline: Instant,
 ) -> Result<Option<LandingMarks>, SearchError> {
     // The unit first: a position that is no unit costs no search.
-    let Some(Some((unit, routes))) = settle(unit_at(conn, view, position))? else {
+    let Some(Some((unit, routes))) = settle(unit_at(conn, query.view, query.position))? else {
         return Ok(None);
     };
-    let words = match search(conn, vocab, profile, input, switches, Some(&[view]), filter, deadline)? {
+    let found = search(
+        conn,
+        vocab,
+        profile,
+        query.input,
+        query.switches,
+        Some(&[query.view]),
+        query.filter,
+        deadline,
+    )?;
+    let words = match found {
         SearchOutcome::Matched { words, .. } => words,
         SearchOutcome::Blocked(_) | SearchOutcome::TooBroad => return Ok(None),
     };
     let _interrupt = Interrupt::install(conn, deadline);
-    let found = settle(mark(conn, render, switches, &words, unit, &routes, hit, deadline))?;
+    let found = settle(mark(conn, render, query, &words, unit, &routes, deadline))?;
     Ok(found.flatten())
 }
 
@@ -170,18 +194,17 @@ fn unit_at(conn: &Connection, view: ViewId, position: usize) -> Result<Option<(i
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 fn mark(
     conn: &Connection,
     render: &RealisationRender,
-    switches: Switches,
+    query: &LandingQuery<'_>,
     words: &[WordMatch],
     unit: i64,
     routes: &Routes,
-    hit: Option<OccurrenceId>,
     deadline: Instant,
 ) -> Result<Option<LandingMarks>, Stop> {
-    let mut hosted: HashMap<(i64, TokenSequence), Option<Vec<MarkRange>>> = HashMap::new();
+    let (switches, hit) = (query.switches, query.hit);
+    let mut hosts = Hosts::new(conn, render);
     let mut clock = Clock::new(Some(deadline));
     let mut rows = HashMap::new();
     let scope = Scope { extent: Extent::Unit(unit), in_value: None };
@@ -223,17 +246,18 @@ fn mark(
     let mut occurrences = Vec::new();
     for (occurrence, approximate) in found.ordered() {
         let mut ranges: Vec<MarkRange> = Vec::new();
+        let mut seen: HashSet<MarkRange> = HashSet::new();
         let row = &rows[&occurrence.row_id];
         for at in occurrence.first..=occurrence.last {
             let sequence = row.token_sequence(switches.form, at);
             for s in &row.tokens[at] {
                 clock.tick()?;
-                let marked = match hosted_ranges(conn, render, s.node, sequence, &mut hosted)? {
+                let marked = match hosts.ranges(s.node, sequence, &mut clock)? {
                     Some(host) => host,
                     None => vec![MarkRange { node: s.node, start: s.start, end: s.end }],
                 };
                 for range in marked {
-                    if range.start < range.end && !ranges.contains(&range) {
+                    if range.start < range.end && seen.insert(range) {
                         ranges.push(range);
                     }
                 }
@@ -244,118 +268,194 @@ fn mark(
     Ok(Some(LandingMarks { occurrences, requested, capped }))
 }
 
-/// The ranges that mark what the page shows for text node `text` when it does not show the
-/// node's own text there: the host element's whole text, or the value that replaces it (see
-/// [`RealisationRender::host_of`]); `None` when the page displays the node's text.
-/// `sequence` is the token sequence the hit lies in. `cache` keeps the answers by text node and
-/// sequence.
-fn hosted_ranges(
-    conn: &Connection,
-    render: &RealisationRender,
-    text: i64,
-    sequence: TokenSequence,
-    cache: &mut HashMap<(i64, TokenSequence), Option<Vec<MarkRange>>>,
-) -> Result<Option<Vec<MarkRange>>, Stop> {
-    if let Some(found) = cache.get(&(text, sequence)) {
-        return Ok(found.clone());
-    }
-    let chain = elements_above(conn, render, text)?;
-    let above: Vec<Above<'_>> = chain
-        .iter()
-        .map(|e| Above {
-            element: &e.name,
-            attributes: &e.attributes,
-            children: &e.children,
-        })
-        .collect();
-    let found = match render.host_of(&above, sequence) {
-        None => None,
-        Some(Hosted { at, hosting }) => {
-            let texts = text_nodes_of(conn, chain[at].id)?;
-            Some(match hosting {
-                Hosting::Replaced { chars } => {
-                    // The render pass gives the value the id of the element's first text node, or
-                    // the element's own when it has none.
-                    let first = texts.first().map_or(chain[at].id, |&(node, _)| node);
-                    vec![MarkRange { node: first, start: 0, end: chars }]
-                }
-                Hosting::Hidden | Hosting::Attribute => texts
-                    .into_iter()
-                    .map(|(node, chars)| MarkRange { node, start: 0, end: chars })
-                    .collect(),
-            })
-        }
-    };
-    cache.insert((text, sequence), found.clone());
-    Ok(found)
-}
-
-/// An element above a text node, as [`Above`] holds it; the attributes and children are read only
-/// for an element a place names.
-struct Element {
+/// An element above a text node with where its subtree lies in its file.
+struct Link {
     id: i64,
-    name: String,
-    attributes: Vec<(String, String)>,
-    children: Vec<String>,
+    file: i64,
+    doc_order: i64,
+    subtree_end: i64,
+    shape: Rc<OwnedAbove>,
 }
 
-/// The elements above text node `text`, nearest first.
-fn elements_above(conn: &Connection, render: &RealisationRender, text: i64) -> Result<Vec<Element>, Stop> {
-    let mut stmt = conn.prepare_cached(
-        "WITH RECURSIVE up(id, depth) AS ( \
-           SELECT parent_id, 1 FROM nodes WHERE id = ?1 \
-           UNION ALL \
-           SELECT n.parent_id, up.depth + 1 FROM nodes n JOIN up ON n.id = up.id \
-           WHERE n.parent_id IS NOT NULL) \
-         SELECT n.id, n.element_name FROM up JOIN nodes n ON n.id = up.id \
-         WHERE n.element_name IS NOT NULL ORDER BY up.depth",
-    )?;
-    let named: Vec<(i64, String)> = stmt
-        .query_map([text], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .collect::<Result<_, _>>()?;
-    let mut attributes = conn.prepare_cached("SELECT name, value FROM attributes WHERE node_id = ?1")?;
-    let mut children =
-        conn.prepare_cached("SELECT element_name FROM nodes WHERE parent_id = ?1 AND element_name IS NOT NULL")?;
-    let mut chain = Vec::with_capacity(named.len());
-    for (id, name) in named {
-        let (attributes, children) = if render.names_place(&name) {
-            (
-                attributes
-                    .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
-                    .collect::<Result<_, _>>()?,
-                children.query_map([id], |r| r.get(0))?.collect::<Result<_, _>>()?,
-            )
-        } else {
-            (Vec::new(), Vec::new())
-        };
-        chain.push(Element { id, name, attributes, children });
+/// The element hosting a text node's form, with where its subtree lies; `replaced` is the length
+/// of the value it shows in place of its text.
+#[derive(Debug, Clone, Copy)]
+struct Placed {
+    id: i64,
+    file: i64,
+    doc_order: i64,
+    subtree_end: i64,
+    replaced: Option<usize>,
+}
+
+/// What the IR says of the places the page does not show as text, each read once per landing.
+struct Hosts<'c> {
+    conn: &'c Connection,
+    render: &'c RealisationRender,
+    /// [`KEPT_ELEMENTS`] as a JSON array.
+    kept: String,
+    /// The shape of each element read, by node id.
+    shapes: HashMap<i64, Rc<OwnedAbove>>,
+    /// The host of each text node read in a sequence.
+    placed: HashMap<(i64, TokenSequence), Option<Placed>>,
+    /// The marks of each host, by element id and replaced length.
+    marks: HashMap<(i64, Option<usize>), Vec<MarkRange>>,
+}
+
+impl<'c> Hosts<'c> {
+    fn new(conn: &'c Connection, render: &'c RealisationRender) -> Self {
+        Self {
+            conn,
+            render,
+            kept: serde_json::to_string(&KEPT_ELEMENTS).expect("names serialize"),
+            shapes: HashMap::new(),
+            placed: HashMap::new(),
+            marks: HashMap::new(),
+        }
     }
-    Ok(chain)
+
+    /// The ranges that mark what the page shows for text node `text` when it does not show the
+    /// node's own text there: the host element's whole text, or the value that replaces it (see
+    /// [`RealisationRender::host_of`]); `None` when the page displays the node's text. `sequence`
+    /// is the token sequence the hit lies in.
+    fn ranges(
+        &mut self,
+        text: i64,
+        sequence: TokenSequence,
+        clock: &mut Clock,
+    ) -> Result<Option<Vec<MarkRange>>, Stop> {
+        let placed = match self.placed.get(&(text, sequence)) {
+            Some(placed) => *placed,
+            None => {
+                let placed = self.place(text, sequence, clock)?;
+                self.placed.insert((text, sequence), placed);
+                placed
+            }
+        };
+        let Some(host) = placed else {
+            return Ok(None);
+        };
+        let key = (host.id, host.replaced);
+        if !self.marks.contains_key(&key) {
+            let texts = self.text_nodes(&host, host.replaced.is_some(), clock)?;
+            self.marks.insert(key, marks_of(host.id, host.replaced, &texts));
+        }
+        Ok(Some(self.marks[&key].clone()))
+    }
+
+    fn place(&mut self, text: i64, sequence: TokenSequence, clock: &mut Clock) -> Result<Option<Placed>, Stop> {
+        let chain = self.elements_above(text, clock)?;
+        let above: Vec<_> = chain.iter().map(|l| l.shape.above()).collect();
+        Ok(self.render.host_of(&above, sequence).map(|hosted| {
+            let host = &chain[hosted.at()];
+            Placed {
+                id: host.id,
+                file: host.file,
+                doc_order: host.doc_order,
+                subtree_end: host.subtree_end,
+                replaced: match hosted {
+                    Hosted::Replaced { chars, .. } => Some(chars),
+                    Hosted::Whole(_) => None,
+                },
+            }
+        }))
+    }
+
+    /// The elements above text node `text`, nearest first, up to and including the first one
+    /// substitution keeps ([`KEPT_ELEMENTS`]): the walk past it would not reach the text's host.
+    /// The attributes and children are read only for an element a place names.
+    fn elements_above(&mut self, text: i64, clock: &mut Clock) -> Result<Vec<Link>, Stop> {
+        let mut stmt = self.conn.prepare_cached(
+            "WITH RECURSIVE up(id, depth) AS ( \
+               SELECT parent_id, 1 FROM nodes WHERE id = ?1 \
+               UNION ALL \
+               SELECT n.parent_id, up.depth + 1 FROM nodes n JOIN up ON n.id = up.id \
+               WHERE n.parent_id IS NOT NULL \
+                 AND (n.element_name IS NULL OR n.element_name NOT IN (SELECT value FROM json_each(?2)))) \
+             SELECT n.id, n.source_file_id, n.doc_order, n.subtree_end, n.element_name \
+             FROM up JOIN nodes n ON n.id = up.id \
+             WHERE n.element_name IS NOT NULL ORDER BY up.depth",
+        )?;
+        let mut named: Vec<(i64, i64, i64, i64, String)> = Vec::new();
+        let mut rows = stmt.query(rusqlite::params![text, self.kept])?;
+        while let Some(r) = rows.next()? {
+            clock.tick()?;
+            named.push((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?));
+        }
+        let unread: Vec<i64> = named
+            .iter()
+            .filter(|(id, _, _, _, name)| !self.shapes.contains_key(id) && self.render.names_place(name))
+            .map(|(id, ..)| *id)
+            .collect();
+        let mut attributes = read_attributes(self.conn, &unread, clock)?;
+        let mut children = read_children(self.conn, &unread, clock)?;
+        let mut chain = Vec::with_capacity(named.len());
+        for (id, file, doc_order, subtree_end, name) in named {
+            let shape = self
+                .shapes
+                .entry(id)
+                .or_insert_with(|| {
+                    Rc::new(OwnedAbove {
+                        element: name,
+                        attributes: attributes.remove(&id).unwrap_or_default(),
+                        children: children.remove(&id).unwrap_or_default(),
+                    })
+                })
+                .clone();
+            chain.push(Link { id, file, doc_order, subtree_end, shape });
+        }
+        Ok(chain)
+    }
+
+    /// The text nodes inside `host` in document order, with their lengths in Unicode scalar
+    /// values; the text of what substitution keeps ([`is_kept`]), a note's among them, is not
+    /// the host's. With `first_only`, the first.
+    fn text_nodes(&self, host: &Placed, first_only: bool, clock: &mut Clock) -> Result<Vec<(i64, usize)>, Stop> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT id, doc_order, subtree_end, kind, element_name, length(text_value) \
+             FROM nodes INDEXED BY idx_nodes_source_doc_order \
+             WHERE source_file_id = ?1 AND doc_order > ?2 AND doc_order <= ?3 ORDER BY doc_order",
+        )?;
+        let mut rows = stmt.query(rusqlite::params![host.file, host.doc_order, host.subtree_end])?;
+        let mut found = Vec::new();
+        // The nodes up to this `subtree_end` are inside a kept element.
+        let mut inside = i64::MIN;
+        while let Some(r) = rows.next()? {
+            clock.tick()?;
+            if r.get::<_, i64>(1)? <= inside {
+                continue;
+            }
+            if let Some(name) = r.get::<_, Option<String>>(4)? {
+                if is_kept(&name) {
+                    inside = r.get(2)?;
+                }
+            } else if r.get::<_, String>(3)? == "text" {
+                found.push((r.get(0)?, r.get::<_, Option<i64>>(5)?.unwrap_or(0) as usize));
+                if first_only {
+                    break;
+                }
+            }
+        }
+        Ok(found)
+    }
 }
 
-/// The text nodes inside element `element` in document order, with their lengths in Unicode
-/// scalar values; the text of what substitution keeps ([`KEPT_ELEMENTS`]), a note's among them,
-/// is not the element's.
-fn text_nodes_of(conn: &Connection, element: i64) -> Result<Vec<(i64, usize)>, Stop> {
-    let kept = serde_json::to_string(&KEPT_ELEMENTS).expect("names serialize");
-    let mut stmt = conn.prepare_cached(
-        "SELECT t.id, length(t.text_value) FROM nodes e \
-         JOIN nodes t INDEXED BY idx_nodes_source_doc_order \
-           ON t.source_file_id = e.source_file_id AND t.doc_order > e.doc_order \
-          AND t.doc_order <= e.subtree_end AND t.kind = 'text' \
-         WHERE e.id = ?1 \
-           AND NOT EXISTS (SELECT 1 FROM nodes k INDEXED BY idx_nodes_source_doc_order \
-                           WHERE k.source_file_id = e.source_file_id AND k.doc_order > e.doc_order \
-                             AND k.doc_order < t.doc_order AND k.subtree_end >= t.doc_order \
-                             AND k.element_name IN (SELECT value FROM json_each(?2))) \
-         ORDER BY t.doc_order",
-    )?;
-    let found = stmt
-        .query_map(rusqlite::params![element, kept], |r| {
-            Ok((r.get(0)?, r.get::<_, i64>(1)? as usize))
-        })?
-        .collect::<Result<_, _>>()?;
-    Ok(found)
+/// The ranges that mark a host: the value it shows, keyed to its first text node (`texts`) or to
+/// the element when it has none, where the host `replaced` its text; else its text nodes, or the
+/// element itself when it has none.
+fn marks_of(host: i64, replaced: Option<usize>, texts: &[(i64, usize)]) -> Vec<MarkRange> {
+    match (replaced, texts.first()) {
+        (Some(chars), first) => vec![MarkRange {
+            node: first.map_or(host, |&(node, _)| node),
+            start: 0,
+            end: chars,
+        }],
+        (None, None) => vec![MarkRange { node: host, start: 0, end: 1 }],
+        (None, Some(_)) => texts
+            .iter()
+            .map(|&(node, chars)| MarkRange { node, start: 0, end: chars })
+            .collect(),
+    }
 }
 
 #[cfg(test)]
@@ -407,5 +507,28 @@ mod tests {
         found.add(id(2, 0), false);
         assert!(found.full_through(3));
         assert!(!found.full_through(2));
+    }
+
+    fn range(node: i64, start: usize, end: usize) -> MarkRange {
+        MarkRange { node, start, end }
+    }
+
+    #[test]
+    fn a_whole_host_is_marked_by_each_text_node_or_by_its_id_when_it_has_none() {
+        assert_eq!(marks_of(7, None, &[(8, 2), (9, 3)]), [range(8, 0, 2), range(9, 0, 3)]);
+        assert_eq!(marks_of(7, None, &[]), [range(7, 0, 1)]);
+    }
+
+    #[test]
+    fn a_replaced_host_is_marked_by_its_value_on_the_first_text_node_or_its_id() {
+        assert_eq!(marks_of(7, Some(4), &[(8, 2), (9, 3)]), [range(8, 0, 4)]);
+        assert_eq!(marks_of(7, Some(4), &[]), [range(7, 0, 4)]);
+    }
+
+    #[test]
+    fn lengths_are_in_unicode_scalar_values() {
+        let conn = Connection::open_in_memory().expect("open");
+        let length: i64 = conn.query_row("SELECT length('ſ𝔸é')", [], |r| r.get(0)).expect("length");
+        assert_eq!(length, 3);
     }
 }

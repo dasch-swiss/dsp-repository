@@ -1,15 +1,14 @@
 //! The presenter's search service: what one project's searches share, the
 //! limit on searches running at once, and a search's answer.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
 use datei_web::ir::readonly::ReadModel;
 use datei_web::ir::search_dimensions::BUILT_IN_VIEW_NAME;
 use datei_web::ir::search_query::{
-    self, unit_hits, Availability, Filter, LandingMarks, Listing, OccurrenceId, SearchError, SearchOutcome, Selected,
-    UnknownTarget, Vocabulary, BUDGET,
+    self, unit_hits, Availability, Filter, LandingMarks, LandingQuery, Listing, OccurrenceId, SearchError,
+    SearchOutcome, Selected, UnknownTarget, Vocabulary, BUDGET,
 };
 use datei_web::ir::view_config::{
     resolve_search_result_sets, resolve_search_scoped_filters, resolve_search_scoped_label,
@@ -18,7 +17,6 @@ use datei_web::ir::view_config::{
 use datei_web::ir::{IrDb, ViewId};
 pub use datei_web::presenter::search_service::*;
 use datei_web::presenter::search_url::{clip, Build, Landing, SearchRequest, UrlNotice};
-use datei_web::processing::substitution::RealisationRender;
 use datei_web::viewer::carried_query::CarriedQuery;
 use datei_web::viewer::RequestParams;
 use datei_web::ReadHandle;
@@ -30,6 +28,16 @@ pub const MAX_CONCURRENT_SEARCHES: usize = 4;
 
 /// The `Retry-After` seconds of a [`SearchFailure::Busy`] answer.
 pub const RETRY_AFTER_SECS: u64 = 2;
+
+/// Where a landing lands: the unit at display `position` of the view `view` (a slug), as a
+/// request holding `params` shows it, arrived at `arrived`.
+#[derive(Debug, Clone)]
+pub struct LandingAt<'a> {
+    pub view: &'a str,
+    pub position: usize,
+    pub params: RequestParams,
+    pub arrived: Instant,
+}
 
 /// Limits the searches running at once. Cloning shares the limit.
 #[derive(Debug, Clone)]
@@ -100,7 +108,7 @@ impl SearchService {
         Ok(SearchPage { request, notices, availability, state })
     }
 
-    /// The marks of the unit at display `position` of the view `view_slug`
+    /// The marks of the unit `at` names (a position of a view by its slug)
     /// for the search `landing` carries, under the same slot and budget as
     /// [`run`](Self::run). `Ok(None)`, with nothing run, when the landing's
     /// build is not the project's (the unit is shown without marks), the
@@ -111,17 +119,14 @@ impl SearchService {
     /// deadline passed while compiling them marks nothing. Any `Err`
     /// ([`SearchFailure::Busy`], [`SearchFailure::Internal`]) means the
     /// caller shows the unit without marks, never an error page.
-    #[allow(clippy::too_many_arguments)]
     pub async fn landing(
         &self,
         db: Arc<ReadModel>,
         project: Arc<ProjectSearch>,
         landing: Landing,
-        view_slug: &str,
-        position: usize,
-        params: RequestParams,
-        arrived: Instant,
+        at: LandingAt<'_>,
     ) -> Result<Option<LandingMarks>, SearchFailure> {
+        let LandingAt { view: view_slug, position, params, arrived } = at;
         let Some(view) = project.views.iter().find(|v| v.slug == view_slug) else {
             return Ok(None);
         };
@@ -140,27 +145,21 @@ impl SearchService {
             };
             let filter = selected.filter();
             // The levels the page renders at: the view's toggles as `params` hold them.
-            let render = CarriedQuery::for_view(&ReadHandle::new(conn), view, &params.0)?
-                .realisation()
-                .clone();
+            let render = CarriedQuery::realisation_for(&ReadHandle::new(conn), view, &params.0)?;
             let hit = landing.hit.map(|h| OccurrenceId {
                 row_id: h.row,
                 first: h.first as usize,
                 last: h.last as usize,
             });
-            search_query::landing_marks(
-                conn,
-                &project.vocab,
-                &project.profile,
-                &request.q,
-                request.switches(),
+            let query = LandingQuery {
+                input: &request.q,
+                switches: request.switches(),
                 view,
-                &render,
                 position,
                 hit,
-                filter.as_ref(),
-                deadline,
-            )
+                filter: filter.as_ref(),
+            };
+            search_query::landing_marks(conn, &project.vocab, &project.profile, &render, &query, deadline)
         })
         .await
     }
@@ -251,33 +250,11 @@ fn search(
         .target
         .as_ref()
         .map_or(Listing::Overview, |t| Listing::Target(t.as_listing()));
-    let renders = scoped_render(conn, project, request)?;
-    let Some(results) =
-        search_query::results(conn, switches.form, &words, listing, Some(&project.values), &renders, deadline)?
+    let Some(results) = search_query::results(conn, switches.form, &words, listing, Some(&project.values), deadline)?
     else {
         return Ok(SearchState::TooBroad);
     };
     Ok(SearchState::Found { notices, results })
-}
-
-/// What the scoped view renders at the levels the request's toggles select, as the page and the
-/// landing resolve them; empty for the project search, whose views render at the levels they
-/// show with no toggle held.
-fn scoped_render(
-    conn: &Connection,
-    project: &ProjectSearch,
-    request: &SearchRequest,
-) -> Result<HashMap<ViewId, RealisationRender>, SearchError> {
-    let Some(view) = request
-        .scope
-        .as_deref()
-        .and_then(|slug| project.views.iter().find(|v| v.slug == slug))
-    else {
-        return Ok(HashMap::new());
-    };
-    let query: HashMap<String, String> = request.carried.clone().into_iter().collect();
-    let carried = CarriedQuery::for_view(&ReadHandle::new(conn), view.id, &query)?;
-    Ok(HashMap::from([(view.id, carried.realisation().clone())]))
 }
 
 /// `None` unless the project has a built index and at least one view

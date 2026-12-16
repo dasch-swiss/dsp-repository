@@ -107,6 +107,7 @@ mod search_query_sets;
 mod search_query_snippets;
 mod search_query_unit_hits;
 mod search_query_units;
+mod search_realisation_sequences;
 mod search_tokenization_cases;
 mod search_view_config;
 mod slot_relocation_membership;

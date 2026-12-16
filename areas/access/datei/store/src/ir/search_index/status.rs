@@ -44,6 +44,7 @@ pub enum IndexStatus {
 pub enum Cause {
     Engine,
     Profile,
+    Realisations,
     /// Views were added or removed, or a view's search inclusion changed.
     Views,
     /// A searched view's settings, bound files, chunks or windows' cells;
@@ -74,6 +75,7 @@ impl fmt::Display for Cause {
         match self {
             Cause::Engine => write!(f, "search engine changed"),
             Cause::Profile => write!(f, "search profile changed"),
+            Cause::Realisations => write!(f, "realisations changed"),
             Cause::Views => write!(f, "views added or removed, or their search inclusion changed"),
             Cause::View { name: Some(name), .. } => write!(f, "view '{name}' changed"),
             Cause::View { id, name: None } => write!(f, "view #{id} (removed)"),
@@ -240,6 +242,7 @@ fn causes(conn: &Connection, current: &Inputs) -> Result<Vec<Cause>, IrError> {
         match part {
             Part::Engine => causes.push(Cause::Engine),
             Part::Profile => causes.push(Cause::Profile),
+            Part::Realisations => causes.push(Cause::Realisations),
             Part::Views => causes.push(Cause::Views),
             Part::View(id) => causes.push(Cause::View {
                 id,

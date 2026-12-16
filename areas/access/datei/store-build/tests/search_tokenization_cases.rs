@@ -21,6 +21,7 @@ use datei_store_build::ir::view_files::ViewFileKind;
 use datei_store_build::ir::writes::*;
 use datei_store_build::ir::{IrDb, IrError, ViewId};
 use datei_store_build::odd::conflict::ConflictMap;
+use datei_store_build_testing::support;
 use tempfile::TempDir;
 
 struct Emitted {
@@ -164,6 +165,14 @@ fn run(body: &str, profile: Option<&SearchProfile>) -> Run {
     walk(&mut db, view, profile)
 }
 
+/// [`run`] under a declaration that makes the forms of each `choice` readings.
+fn run_choice_readings(body: &str) -> Run {
+    let (_dir, mut db, view) = load(&tei(body), whole);
+    db.with_lifecycle_tx(|tx| support::choices_as_readings(tx.conn()))
+        .expect("choice readings");
+    walk(&mut db, view, None)
+}
+
 fn default_run(body: &str) -> Vec<String> {
     run(body, None).segments()
 }
@@ -292,7 +301,7 @@ fn case_d_editorial_interventions_inside_a_word() {
              <p><w>Br<gap extent=\"1 character\"/>hlg.</w></p>"
         ),
         [
-            "monate | monte",
+            "monte | monte",
             "bewerchstellilligen | bewerchstelligen",
             "ideenmäßig",
             "br hlg",
@@ -370,7 +379,7 @@ fn choices(n: usize) -> (String, Vec<String>) {
 #[test]
 fn case_g1_combinations_within_the_cap() {
     let (body, expected) = choices(4);
-    let r = run(&body, None);
+    let r = run_choice_readings(&body);
     assert_eq!(r.segments(), [expected.join(" | ")]);
     assert_eq!(r.strings.len(), 16);
     assert!(r.strings.iter().all(|s| s.combinations == 16 && !s.capped));
@@ -379,7 +388,7 @@ fn case_g1_combinations_within_the_cap() {
 #[test]
 fn case_g2_combinations_above_the_cap() {
     let (body, expected) = choices(5);
-    let r = run(&body, None);
+    let r = run_choice_readings(&body);
     assert_eq!(r.segments(), [expected.join(" | ")]);
     assert_eq!(r.strings.len(), 16);
     assert!(r.strings.iter().all(|s| s.combinations == 32 && s.capped));
@@ -451,10 +460,9 @@ fn case_m_canonical_equivalence() {
 
 #[test]
 fn case_n_nested_variant_points() {
-    let r = run(
+    let r = run_choice_readings(
         "<lg><l><app><lem>der <choice><orig>helt</orig><reg>held</reg></choice></lem>\
          <rdg>die frouwe</rdg></app> sprach</l></lg>",
-        None,
     );
     assert_eq!(r.segments(), ["der helt sprach | die frouwe sprach | der held sprach"]);
     assert!(r.strings.iter().all(|s| s.combinations == 3 && !s.capped));

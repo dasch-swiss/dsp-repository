@@ -323,6 +323,61 @@ impl AnalysedRealisation {
     pub fn diplomatic(&self) -> &[LevelName] {
         &self.diplomatic
     }
+
+    /// Whether diplomatic search finds the level `name`.
+    pub fn finds(&self, name: &str) -> bool {
+        self.diplomatic.iter().any(|l| l.as_str() == name)
+    }
+}
+
+const TEI_DEFAULT: &str = r#"
+[[realisation]]
+name = "corrections"
+places = [ { element = "choice", forms = ["sic", "corr"] } ]
+
+[[realisation]]
+name = "abbreviations"
+places = [ { element = "choice", forms = ["abbr", "expan"] } ]
+
+[[realisation]]
+name = "regularisation"
+places = [ { element = "choice", forms = ["orig", "reg"] } ]
+
+[[realisation]]
+name = "substitution"
+places = [ { element = "subst", forms = ["del", "add"] } ]
+
+[[realisation]]
+name = "apparatus"
+places = [ { element = "app", forms = ["lem", "rdg"] } ]
+
+[[realisation]]
+name = "deletions"
+places = [ { element = "del", optional = true } ]
+
+[[realisation]]
+name = "additions"
+places = [ { element = "add", optional = true } ]
+
+[[realisation]]
+name = "supplied-text"
+places = [ { element = "supplied", optional = true } ]
+
+[[realisation]]
+name = "surplus-text"
+places = [ { element = "surplus", optional = true } ]
+"#;
+
+/// The declaration search indexes a project that declares no realisations:
+/// the TEI elements that carry alternative or optional forms.
+pub fn tei_default_declaration() -> Vec<Realisation> {
+    #[derive(serde::Deserialize)]
+    struct Doc {
+        realisation: Vec<Realisation>,
+    }
+    toml::from_str::<Doc>(TEI_DEFAULT)
+        .expect("the embedded TEI default declaration must parse")
+        .realisation
 }
 
 /// A realisation list analysed, with what was found wanting.
@@ -520,6 +575,26 @@ mod tests {
     const ABBREVIATIONS: &str = r#"{ element = "choice", forms = ["abbr", "expan"] }"#;
     const SUBST: &str = r#"{ element = "subst", forms = ["del", "add"] }"#;
     const DELETIONS: &str = r#"{ element = "del", optional = true }"#;
+
+    #[test]
+    fn test_tei_default_declaration_finds_witness_forms_only() {
+        let list = tei_default_declaration();
+        assert!(validate(&list).is_ok());
+        let decl = analyse(&list);
+        assert!(decl.findings.is_empty());
+        let finds = |realisation: &str, level: &str| {
+            decl.realisations
+                .iter()
+                .find(|r| r.name().as_str() == realisation)
+                .is_some_and(|r| r.finds(level))
+        };
+        assert!(finds("corrections", "sic") && !finds("corrections", "corr"));
+        assert!(finds("abbreviations", "abbr") && !finds("abbreviations", "expan"));
+        assert!(finds("regularisation", "orig") && !finds("regularisation", "reg"));
+        assert!(finds("substitution", "del") && finds("substitution", "add"));
+        assert!(finds("apparatus", "lem") && finds("apparatus", "rdg"));
+        assert!(!finds("supplied-text", "supplied") && finds("deletions", "del"));
+    }
 
     #[test]
     fn test_levels_per_place_kind_are_derived() {

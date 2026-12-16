@@ -29,6 +29,8 @@ const NORM: Switches = Switches {
 fn indexed(files: &[&str], sets: &str) -> (TempDir, IrDb) {
     let dir = TempDir::new().expect("tempdir");
     let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
+    db.with_lifecycle_tx(|tx| support::choices_as_readings(tx.conn()))
+        .expect("choice readings");
     let view = db.ensure_view("Edition").expect("view");
     for (i, body) in files.iter().enumerate() {
         let path = format!("{i}.xml");

@@ -313,6 +313,19 @@ impl IrDb {
         }
     }
 
+    /// The declaration the search index is built from: the stored
+    /// realisations, or the TEI default when the project declares none.
+    pub fn get_search_realisations_in_conn(
+        conn: &Connection,
+    ) -> Result<Vec<datei_core::config::realisation::Realisation>, IrError> {
+        let stored = Self::get_realisations_in_conn(conn)?;
+        Ok(if stored.is_empty() {
+            datei_core::processing::realisation::tei_default_declaration()
+        } else {
+            stored
+        })
+    }
+
     /// The project's search profile; the shipped default when none is stored.
     pub fn get_search_profile_in_conn(conn: &Connection) -> Result<crate::ir::search_profile::SearchProfile, IrError> {
         Ok(Self::get_stored_search_profile_in_conn(conn)?

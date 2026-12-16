@@ -71,3 +71,20 @@ pub fn target<'a>(view: Option<&'a str>, listing: &'a str, page: Option<u32>) ->
         groups_page: None,
     })
 }
+
+/// Declares the `choice` pairs `orig|reg`, `sic|corr` and `abbr|expan` with both forms found by
+/// diplomatic search, so that the forms of each are readings of one variant point. From inside a
+/// lifecycle transaction, before the index is built or walked.
+pub fn choices_as_readings(conn: &Connection) -> Result<(), IrError> {
+    const DECLARATION: &str = r#"[{"name":"choice-forms","places":[
+        {"element":"choice","forms":["orig","reg"]},
+        {"element":"choice","forms":["sic","corr"]},
+        {"element":"choice","forms":["abbr","expan"]}],
+        "search":{"diplomatic":["orig","reg","sic","corr","abbr","expan"]}}]"#;
+    conn.execute(
+        "INSERT INTO project_meta(key, value) VALUES('realisations_json', ?1) \
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [DECLARATION],
+    )?;
+    Ok(())
+}

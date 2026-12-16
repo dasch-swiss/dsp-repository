@@ -57,6 +57,8 @@ fn whole_view(files: &[(&str, i32)]) -> (TempDir, IrDb) {
 fn bound(files: &[(&str, i32)]) -> (TempDir, IrDb, ViewId) {
     let dir = TempDir::new().expect("tempdir");
     let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
+    db.with_lifecycle_tx(|tx| support::choices_as_readings(tx.conn()))
+        .expect("choice readings");
     let view = db.ensure_view("Edition").expect("view");
     for (i, (body, sort_index)) in files.iter().enumerate() {
         let path = format!("{i}.xml");

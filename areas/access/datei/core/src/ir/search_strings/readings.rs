@@ -33,8 +33,8 @@ pub enum Piece {
         /// The token sequences the slice belongs to.
         target: Target,
     },
-    /// Normalized sequence only: the `id`th value the walker holds for the
-    /// open segment, with the source text it stands for.
+    /// The `id`th value the walker holds for the open segment, with the
+    /// source text it stands for and the sequence it enters.
     Value {
         id: usize,
     },

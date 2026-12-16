@@ -44,6 +44,8 @@ type ViewDef<'a> = (&'a str, Units, &'a str, &'a [&'a str]);
 fn indexed(defs: &[ViewDef]) -> (TempDir, IrDb, Vec<ViewId>) {
     let dir = TempDir::new().expect("tempdir");
     let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
+    db.with_lifecycle_tx(|tx| support::choices_as_readings(tx.conn()))
+        .expect("choice readings");
     let mut views = Vec::new();
     let mut registered = 0;
     for (label, units, sets, files) in defs {

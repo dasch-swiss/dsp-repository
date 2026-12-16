@@ -83,10 +83,11 @@ impl CharClasses {
 pub enum Target {
     /// The source and the normalized sequence.
     Both,
-    /// The source sequence only: the content of an element that gives its
-    /// normalized form by attribute.
+    /// The source sequence only: the form of a place that diplomatic search
+    /// finds while another form of the place stands for it in the normalized
+    /// sequence.
     SourceOnly,
-    /// The normalized sequence only.
+    /// The normalized sequence only: a form diplomatic search does not find.
     NormalizedOnly,
 }
 
@@ -111,10 +112,11 @@ pub enum Flat<'a> {
         ancestor_set_id: u32,
         target: Target,
     },
-    /// An attribute value standing for source text: normalized sequence
-    /// only. Every token made from it carries `spans`, the source text it
-    /// stands for.
-    Value { text: &'a str, spans: &'a [Span] },
+    /// An attribute value standing for source text. Every token made from it
+    /// carries `spans`, the source text it stands for. `target` is the
+    /// sequence it enters: the normalized one for a value that gives the
+    /// normalized form of the content.
+    Value { text: &'a str, spans: &'a [Span], target: Target },
     /// Ends any token in progress.
     Break,
 }
@@ -209,6 +211,14 @@ pub fn tokenize_normalized(classes: &CharClasses, input: &[Flat<'_>], substituti
     tokenize_form(classes, input, substitutions, Sequence::Normalized)
 }
 
+/// Whether the sequence `form` reads a piece with `target`.
+fn reads(form: Sequence, target: Target) -> bool {
+    matches!(
+        (form, target),
+        (_, Target::Both) | (Sequence::Source, Target::SourceOnly) | (Sequence::Normalized, Target::NormalizedOnly)
+    )
+}
+
 fn tokenize_form(
     classes: &CharClasses,
     input: &[Flat<'_>],
@@ -221,13 +231,7 @@ fn tokenize_form(
         match *piece {
             Flat::Break => b.finish(&mut out, substitutions),
             Flat::Text { node, doc_order, text, char_offset, ancestor_set_id, target } => {
-                let read = matches!(
-                    (form, target),
-                    (_, Target::Both)
-                        | (Sequence::Source, Target::SourceOnly)
-                        | (Sequence::Normalized, Target::NormalizedOnly)
-                );
-                if !read {
+                if !reads(form, target) {
                     continue;
                 }
                 b.close_fragment();
@@ -245,8 +249,8 @@ fn tokenize_form(
                     }
                 }
             }
-            Flat::Value { text, spans } => {
-                if form == Sequence::Source {
+            Flat::Value { text, spans, target } => {
+                if !reads(form, target) {
                     continue;
                 }
                 b.close_fragment();

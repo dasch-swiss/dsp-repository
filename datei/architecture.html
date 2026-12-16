@@ -258,7 +258,7 @@ against the same engine crates.</p>
 <tr><td><code>datei-store</code></td><td><code>areas/access/datei/store/</code></td><td>the read model's schema and every read of it: queries, the read-side viewer, the search queries, the read-only handle (<code>ReadModel</code>)</td></tr>
 <tr><td><code>datei-store-build</code></td><td><code>areas/access/datei/store-build/</code></td><td>the Rebuild and every write to a read model: load, configuration apply, derived state, the search index and fields build, navigation preparation; no filesystem</td></tr>
 <tr><td><code>datei-web</code></td><td><code>areas/access/datei/web/</code></td><td>the viewer and the presenter's pages (Maud); it names no database crate and reads through <code>datei-store</code></td></tr>
-<tr><td><code>datei-server</code></td><td><code>areas/access/datei/server/</code></td><td>activation, the router and its handlers, the search service; what <code>access-server</code> mounts</td></tr>
+<tr><td><code>datei-server</code></td><td><code>areas/access/datei/server/</code></td><td>activation, the follow that rebuilds an announced project in place, the router and its handlers, the search service; what <code>access-server</code> mounts</td></tr>
 </tbody></table>
 </div>
 <p>A module path such as <code>ir::view_config</code> can exist in more than one crate:
@@ -297,7 +297,9 @@ behaviour name projected onto an element "just in case".</p>
 <ol>
 <li><strong>Activation</strong> (<code>areas/access/datei/server/src/activation.rs</code>) lists the
 projects through <code>DateiFiles</code> once at start and builds each read model
-from empty, one at a time (<a href="operations.html"><code>operations.md</code></a>).</li>
+from empty, one at a time. Then the follow (<code>follow.rs</code>) rebuilds each
+project the port announces in place, its served model dropped first
+(<a href="operations.html"><code>operations.md</code></a>, <em>Following announcements</em>).</li>
 <li><strong>The Rebuild</strong> (<code>areas/access/datei/store-build/src/rebuild.rs</code>) runs six
 steps over the project's files (<a href="file-port.html"><code>file-port.md</code></a>) and its
 configuration document: load the edition files (with the ODD and Project

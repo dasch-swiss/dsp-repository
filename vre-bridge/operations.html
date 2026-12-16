@@ -470,8 +470,9 @@ count (<a href="../cpe/operations.html#start-up-and-what-cpe-answers-when-someth
 </ol>
 <p>From then on CPE serves each new generation without a restart: <code>sync</code> polls the Ready tokens every
 <code>SYNC_POLL_SECS</code> (30 seconds by default) and CPE re-activates on a changed token. A nightly run whose projects
-are all <code>unchanged</code> replaces no token, so <code>access-server</code> logs nothing for it. DaTEI reads new data only at start
-(<a href="../datei/operations.html#updating-a-project">DaTEI operations</a>).</p>
+are all <code>unchanged</code> replaces no token, so <code>access-server</code> logs nothing for it. DaTEI serves each new generation
+without a restart too: <code>media</code> polls the same tokens every <code>MEDIA_POLL_SECS</code> and DaTEI rebuilds the project
+whose token changed (<a href="../datei/operations.html#updating-a-project">DaTEI operations</a>).</p>
 <p><strong>Switching off</strong>, in this order:</p>
 <ol>
 <li><strong>Stop the bridge</strong>: empty <code>VRE_BRIDGE_HOST_DIR</code> on the deposit host and deploy it. The bridge is gone with

@@ -252,8 +252,9 @@ the command line is <code>areas/access/datei/server/tools/tei_compare.rs</code>)
 runs outside CI:</p>
 <pre><code class="language-bash">bazel run //areas/access/datei/server:tei_compare -- &lt;mode&gt; --shortcode &lt;SHORTCODE&gt; [--query &lt;q&gt;]…
 </code></pre>
-<p>A read model directory is what <code>DATEI_READ_MODEL_DIR</code> holds: one
-<code>{SHORTCODE}.sqlite</code> per project (<a href="operations.html"><code>operations.md</code></a>).</p>
+<p>A read model directory holds one <code>{SHORTCODE}.sqlite</code> per project: a model
+copied from <code>DATEI_READ_MODEL_DIR</code>, where it is <code>{SHORTCODE}.&lt;n&gt;.sqlite</code>
+(<a href="operations.html"><code>operations.md</code></a>).</p>
 <h2 id="the-route-set"><a class="header" href="#the-route-set">The route set</a></h2>
 <p><code>serve::reproduction::routes</code> lists, sorted, every route the project serves,
 derived from its read model and its configuration: the chrome stylesheet

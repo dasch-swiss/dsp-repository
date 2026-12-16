@@ -51,6 +51,7 @@ mod tests {
         assert_eq!(editor_path!(""), EDITOR);
         assert_eq!(bridge_path!(""), VRE_BRIDGE);
     }
+
     #[test]
     fn test_each_macro_appends_the_rest_to_its_base() {
         assert_eq!(editor_path!("/projects"), "/editor/projects");

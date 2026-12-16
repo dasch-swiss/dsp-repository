@@ -390,6 +390,25 @@ fn render_html_for_chunk_grid(
         (cells, Some(ctx))
     };
 
+    let cell_ctx = CellRenderCtx {
+        conn,
+        view_id,
+        position,
+        position_idx,
+        value_variants,
+        whitespace: &whitespace,
+        text_from_attribute: &text_from_attribute,
+        element_images: &element_images,
+        slots: &slots,
+        highlight,
+        params,
+        marks,
+        links: link_ctx.as_ref(),
+        references: references.as_ref(),
+        carried_suffix: &carried_suffix,
+        prepared_navigation: links.reads_prepared_navigation(),
+    };
+
     let mut out = String::new();
     if hidden.is_empty() {
         out.push_str(&format!("<div class=\"{GRID_CLASS}\">"));
@@ -431,26 +450,11 @@ fn render_html_for_chunk_grid(
             *left == 0
         });
         out.push_str(&render_grid_cell_body(
-            conn,
-            view_id,
-            position,
-            position_idx,
-            value_variants,
-            &whitespace,
-            &text_from_attribute,
-            &element_images,
+            &cell_ctx,
             item.slot_id,
-            &slots,
-            highlight,
-            params,
-            marks,
-            link_ctx.as_ref(),
-            references.as_ref(),
             &mut text_cells,
             last_binding,
-            &carried_suffix,
             &mut emitted_ids,
-            links.reads_prepared_navigation(),
         )?);
         out.push_str("</div>");
     }
@@ -477,26 +481,11 @@ fn render_html_for_chunk_grid(
              <div class=\"{POPOVER_BODY_CLASS}\">"
         ));
         out.push_str(&render_grid_cell_body(
-            conn,
-            view_id,
-            position,
-            position_idx,
-            value_variants,
-            &whitespace,
-            &text_from_attribute,
-            &element_images,
+            &cell_ctx,
             Some(slot.id),
-            &slots,
-            highlight,
-            params,
-            marks,
-            link_ctx.as_ref(),
-            references.as_ref(),
             &mut text_cells,
             true,
-            &carried_suffix,
             &mut emitted_ids,
-            links.reads_prepared_navigation(),
         )?);
         out.push_str("</div></div>");
     }
@@ -513,33 +502,55 @@ fn slot_label<'a>(carried: &'a CarriedQuery, name: &'a str) -> &'a str {
         .map_or(name, |hideable| hideable.label.as_str())
 }
 
+/// What every cell of one page render reads: the connection, the reading
+/// position, the view's rules and the page's carried state. Per-cell values
+/// (the slot, the pre-read cells, the emitted ids) stay arguments.
+struct CellRenderCtx<'a> {
+    conn: &'a ReadHandle<'a>,
+    view_id: ViewId,
+    position: CellPosition,
+    position_idx: usize,
+    value_variants: &'a [ValueVariant],
+    whitespace: &'a WhitespaceRules,
+    text_from_attribute: &'a [TextFromAttributeRule],
+    element_images: &'a ElementImages,
+    slots: &'a [PageSetupSlot],
+    highlight: &'a HighlightSpec,
+    params: &'a RequestParams,
+    marks: Option<&'a MarkMap>,
+    links: Option<&'a EntityLinkCtx<'a>>,
+    references: Option<&'a ReferenceCtx<'a>>,
+    carried_suffix: &'a str,
+    prepared_navigation: bool,
+}
+
 /// Returns the contents of one grid cell; the positioned wrapper is
 /// the caller's. A text slot's cell comes from `text_cells` when the page
 /// pre-read it — moved out when `last_binding`, else copied — and is read
 /// here otherwise.
-#[allow(clippy::too_many_arguments)]
 fn render_grid_cell_body(
-    conn: &ReadHandle<'_>,
-    view_id: ViewId,
-    position: CellPosition,
-    position_idx: usize,
-    value_variants: &[ValueVariant],
-    whitespace: &WhitespaceRules,
-    text_from_attribute: &[TextFromAttributeRule],
-    element_images: &ElementImages,
+    cx: &CellRenderCtx<'_>,
     slot_id: Option<SlotId>,
-    slots: &[PageSetupSlot],
-    highlight: &HighlightSpec,
-    params: &RequestParams,
-    marks: Option<&MarkMap>,
-    links: Option<&EntityLinkCtx<'_>>,
-    references: Option<&ReferenceCtx<'_>>,
     text_cells: &mut HashMap<SlotId, Option<CellEvents>>,
     last_binding: bool,
-    carried_suffix: &str,
     emitted_ids: &mut HashSet<String>,
-    prepared_navigation: bool,
 ) -> Result<String, IrError> {
+    let CellRenderCtx {
+        conn,
+        view_id,
+        position,
+        position_idx,
+        value_variants,
+        slots,
+        highlight,
+        params,
+        marks,
+        links,
+        references,
+        carried_suffix,
+        prepared_navigation,
+        ..
+    } = *cx;
     // Empty grid item — no bound slot.
     let Some(slot_id) = slot_id else {
         return Ok(String::new());
@@ -625,18 +636,7 @@ fn render_grid_cell_body(
             let Some(cell) = cell else {
                 return Ok(String::new());
             };
-            finish_cell(
-                conn,
-                cell,
-                slot,
-                whitespace,
-                text_from_attribute,
-                element_images,
-                marks,
-                links,
-                references,
-                emitted_ids,
-            )
+            finish_cell(cx, cell, slot, emitted_ids)
         }
     }
 }
@@ -992,19 +992,22 @@ fn add_class(map: &mut HashMap<NodeId, Vec<String>>, node_id: NodeId, class: &st
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn finish_cell(
-    conn: &ReadHandle<'_>,
+    cx: &CellRenderCtx<'_>,
     cell: CellEvents,
     slot: &PageSetupSlot,
-    whitespace: &WhitespaceRules,
-    text_from_attribute: &[TextFromAttributeRule],
-    element_images: &ElementImages,
-    marks: Option<&MarkMap>,
-    links: Option<&EntityLinkCtx<'_>>,
-    references: Option<&ReferenceCtx<'_>>,
     emitted_ids: &mut HashSet<String>,
 ) -> Result<String, IrError> {
+    let CellRenderCtx {
+        conn,
+        whitespace,
+        text_from_attribute,
+        element_images,
+        marks,
+        links,
+        references,
+        ..
+    } = *cx;
     let CellEvents { events, load_markers, slot_markers, matched, reopened } = cell;
     // With the view's reference rows (`references`) entries link back in
     // every text cell; `matched` is set only for a footnote slot, whose

@@ -17,6 +17,7 @@ pub mod dt_value;
 pub mod entry_order;
 pub mod label_generator;
 pub mod link_text;
+pub mod realisation;
 pub mod references;
 pub mod selector_match;
 pub mod sort_key;

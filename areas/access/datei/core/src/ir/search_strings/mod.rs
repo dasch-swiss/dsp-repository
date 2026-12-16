@@ -21,7 +21,7 @@ pub mod forms;
 pub mod readings;
 
 pub use ancestors::AncestorSets;
-pub use chars::{tokenize, tokenize_normalized, CharClass, CharClasses, Flat, Target};
+pub use chars::{tokenize, tokenize_normalized, CharClass, CharClasses, Flat, Sequence, Target};
 pub use fold::TextFolder;
 pub use forms::{diplomatic, normalized, normalized_case_kept, Substitutions};
 

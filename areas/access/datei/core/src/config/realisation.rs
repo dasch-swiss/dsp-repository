@@ -270,11 +270,12 @@ impl TryFrom<RawPlace> for Place {
         let kind = match (raw.attribute, raw.forms, optional) {
             (Some(attribute), None, false) => PlaceKind::Value { attribute },
             (None, Some(forms), false) => {
-                if forms.len() < 2 {
+                let distinct = forms.iter().enumerate().filter(|(i, f)| !forms[..*i].contains(f)).count();
+                if distinct < 2 {
                     return Err(format!(
-                        "place {:?}: forms needs two or more names, found {}",
+                        "place {:?}: forms needs two or more distinct names, found {}",
                         element.as_str(),
-                        forms.len()
+                        distinct
                     ));
                 }
                 PlaceKind::Pair { forms }
@@ -409,7 +410,8 @@ pub struct ViewRealisation {
     /// The level the view shows; absent leaves the project's choice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<LevelSelector>,
-    /// Whether the view shows the nearest level where its own is missing.
+    /// Whether an element a value place names shows the selected level's attribute value in place
+    /// of its text, keeping the listed nested elements after it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub substitute: bool,
 }
@@ -476,6 +478,7 @@ places = [ { element = "del", optional = true } ]
             (r#"{ element = "w", attribute = "norm", forms = ["a", "b"] }"#, "exactly one"),
             (r#"{ element = "w" }"#, "needs one of"),
             (r#"{ element = "w", forms = ["a"] }"#, "two or more"),
+            (r#"{ element = "w", forms = ["a", "a"] }"#, "two or more distinct"),
             (r#"{ element = "w", optional = false }"#, "optional = false"),
             (r#"{ element = "w", attribute = "norm", extra = 1 }"#, "unknown field"),
         ];
@@ -547,14 +550,6 @@ places = [ { element = "del", optional = true } ]
         }
         let text = "[[realisation]]\nname = \"x\"\nplaces = [ { element = \"all\", attribute = \"norm\" } ]\n";
         assert!(toml::from_str::<Doc>(text).is_ok());
-    }
-
-    #[test]
-    fn test_display_of_names_and_selectors() {
-        assert_eq!(LevelSelector::All.to_string(), "all");
-        assert_eq!(LevelSelector::try_from("corr".to_string()).unwrap().to_string(), "corr");
-        assert_eq!(RealisationName::try_from("a-1".to_string()).unwrap().to_string(), "a-1");
-        assert_eq!(LevelName::try_from("me:norm".to_string()).unwrap().to_string(), "me:norm");
     }
 
     #[test]

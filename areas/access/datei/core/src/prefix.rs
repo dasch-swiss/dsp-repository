@@ -43,6 +43,10 @@ pub fn toggle_param(name: &str) -> String {
 pub const TOGGLE_CLASS: &str = datei_name!("toggle");
 const TOGGLE_CONTROL_ID_PREFIX: &str = datei_name!("toggle-");
 
+/// The namespace of the attributes DaTEI stamps on the edition (`data-datei-`): a TEI attribute
+/// never emits a name inside it.
+pub const ATTR_NAMESPACE: &str = concat!("data-", datei_name!());
+
 /// Prefix of the attribute that carries a toggle's state on the edition:
 /// `data-datei-toggle-{name}`.
 pub const TOGGLE_ATTR_PREFIX: &str = concat!("data-", datei_name!("toggle-"));

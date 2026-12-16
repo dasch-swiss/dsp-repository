@@ -322,7 +322,7 @@ impl IrDb {
     ) -> Result<Vec<datei_core::config::realisation::Realisation>, IrError> {
         let stored = Self::get_realisations_in_conn(conn)?;
         Ok(if stored.is_empty() {
-            datei_core::processing::realisation::tei_default_declaration()
+            datei_core::processing::realisation::tei_default_declaration().to_vec()
         } else {
             stored
         })

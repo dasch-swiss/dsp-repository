@@ -74,7 +74,7 @@ fn profile(attribute: Option<&str>) -> Setup {
     profile.validate().expect("valid profile");
     let mut realisations = Vec::new();
     if let Some(a) = attribute {
-        realisations = datei_store_build::processing::realisation::tei_default_declaration();
+        realisations = datei_store_build::processing::realisation::tei_default_declaration().to_vec();
         realisations.push(
             serde_json::from_str(&format!(
                 r#"{{"name":"spelling","places":[{{"element":"w","attribute":"{a}"}}]}}"#

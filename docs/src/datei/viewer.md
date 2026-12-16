@@ -574,11 +574,11 @@ The printer's own contract:
   every page. A table stays live when its conditions read a query
   parameter, when it paints the same rows in every unit but reads the
   unit's chunk or file, when it is restricted to the current chunk in a
-  view that does not step through chunks, and when its view substitutes a
-  realisation for which a level other than `text` or `none` is reachable: the
-  view's level, else the project's, or a level any toggle option of the view
-  binds. Such a table paints the level the request's toggles hold, so it
-  cannot be prepared once. A table restricted to the current
+  view that does not step through chunks, and when a level other than `text`
+  is reachable for a declared realisation in its view, substituting or not:
+  the view's level, else the project's, or a level any toggle option of the
+  view binds. Such a table hides and spaces forms by the level the request's
+  toggles hold, so it cannot be prepared once. A table restricted to the current
   chunk is prepared per unit. The prepared rows are used while the fingerprint
   of their inputs is current: the engine version, the registers, the bound
   images, the declared realisations (the `realisations` part: the project's

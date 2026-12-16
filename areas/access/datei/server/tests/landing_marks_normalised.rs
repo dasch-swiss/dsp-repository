@@ -46,7 +46,7 @@ fn fixture(body: &str, ruled: bool) -> (TempDir, Connection, ViewId) {
     let mut db = IrDb::open(&path).expect("open");
     let mut profile = SearchProfile::default_profile();
     profile.rule.retain(|r| r.element != "note");
-    let mut declared = datei_store_build::processing::realisation::tei_default_declaration();
+    let mut declared = datei_store_build::processing::realisation::tei_default_declaration().to_vec();
     declared.push(
         serde_json::from_str(r#"{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}"#)
             .expect("realisation"),

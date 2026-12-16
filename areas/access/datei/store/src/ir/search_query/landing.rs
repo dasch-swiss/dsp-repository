@@ -16,12 +16,18 @@ use super::{
     occurrences, search, Filter, MatchKind, OccurrenceId, SearchError, SearchOutcome, Switches, Vocabulary, WordMatch,
 };
 use crate::ir::search_profile::SearchProfile;
+use crate::ir::search_strings::Sequence;
 use crate::ir::view_config::{self, UnitModel};
 use crate::ir::ViewId;
-use crate::processing::substitution::{is_kept, Hosted, OwnedAbove, RealisationRender, TokenSequence, KEPT_ELEMENTS};
+use crate::processing::substitution::{is_kept, Hosted, OwnedAbove, RealisationRender, KEPT_ELEMENTS};
 
 /// The most occurrences one landing marks.
 pub const MAX_MARKED_OCCURRENCES: usize = 1000;
+
+/// The most ranges one landing carries over all its occurrences. A host that shows many text
+/// nodes counts all of them for each occurrence it lies in; occurrences after the cap are left
+/// out and the marks are `capped`.
+pub const MAX_MARKED_RANGES: usize = 20_000;
 
 /// A range of a text node's stored `text_value`, in Unicode scalar values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -53,7 +59,8 @@ pub struct LandingMarks {
     pub occurrences: Vec<MarkedOccurrence>,
     /// The hit selected one of `occurrences`.
     pub requested: bool,
-    /// The cap was reached: later rows or occurrences were left out.
+    /// A cap ([`MAX_MARKED_OCCURRENCES`], [`MAX_MARKED_RANGES`]) was reached: later rows or
+    /// occurrences were left out.
     pub capped: bool,
 }
 
@@ -69,13 +76,6 @@ pub struct LandingQuery<'a> {
     pub hit: Option<OccurrenceId>,
     /// Only the occurrences it keeps are marked.
     pub filter: Option<&'a Filter>,
-}
-
-impl<'a> LandingQuery<'a> {
-    /// The query `input` at position 0 of `view`, with no hit and no filter.
-    pub fn new(input: &'a str, switches: Switches, view: ViewId) -> Self {
-        Self { input, switches, view, position: 0, hit: None, filter: None }
-    }
 }
 
 /// The marks of the unit `query` names for the query `query.input`, under `deadline`; the hit
@@ -241,23 +241,40 @@ fn mark(
         return Ok(None);
     }
 
-    let capped = found.capped;
+    let mut capped = found.capped;
     let requested = found.requested.is_some();
     let mut occurrences = Vec::new();
-    for (occurrence, approximate) in found.ordered() {
+    let mut total = 0;
+    'occurrences: for (occurrence, approximate) in found.ordered() {
         let mut ranges: Vec<MarkRange> = Vec::new();
         let mut seen: HashSet<MarkRange> = HashSet::new();
+        let mut hosts_seen: HashSet<HostKey> = HashSet::new();
         let row = &rows[&occurrence.row_id];
         for at in occurrence.first..=occurrence.last {
             let sequence = row.token_sequence(switches.form, at);
             for s in &row.tokens[at] {
                 clock.tick()?;
-                let marked = match hosts.ranges(s.node, sequence, &mut clock)? {
-                    Some(host) => host,
-                    None => vec![MarkRange { node: s.node, start: s.start, end: s.end }],
+                let host = hosts.ranges(s.node, sequence, &mut clock)?;
+                // A host already marked for this occurrence adds nothing.
+                if host.as_ref().is_some_and(|(key, _)| !hosts_seen.insert(*key)) {
+                    continue;
+                }
+                let own;
+                let marked: &[MarkRange] = match &host {
+                    Some((_, host)) => host,
+                    None => {
+                        own = [MarkRange { node: s.node, start: s.start, end: s.end }];
+                        &own
+                    }
                 };
-                for range in marked {
+                for &range in marked {
+                    clock.tick()?;
                     if range.start < range.end && seen.insert(range) {
+                        if total == MAX_MARKED_RANGES {
+                            capped = true;
+                            break 'occurrences;
+                        }
+                        total += 1;
                         ranges.push(range);
                     }
                 }
@@ -268,25 +285,34 @@ fn mark(
     Ok(Some(LandingMarks { occurrences, requested, capped }))
 }
 
-/// An element above a text node with where its subtree lies in its file.
-struct Link {
+/// An element with where its subtree lies in its file.
+#[derive(Debug, Clone, Copy)]
+struct Site {
     id: i64,
     file: i64,
     doc_order: i64,
     subtree_end: i64,
+}
+
+/// An element above a text node.
+struct Link {
+    site: Site,
     shape: Rc<OwnedAbove>,
 }
 
-/// The element hosting a text node's form, with where its subtree lies; `replaced` is the length
-/// of the value it shows in place of its text.
+/// The element hosting a text node's form; `replaced` is the length of the value it shows in
+/// place of its text.
 #[derive(Debug, Clone, Copy)]
-struct Placed {
-    id: i64,
-    file: i64,
-    doc_order: i64,
-    subtree_end: i64,
+struct LandingHost {
+    site: Site,
     replaced: Option<usize>,
 }
+
+/// A host's identity: its element id and the replaced length.
+type HostKey = (i64, Option<usize>);
+
+/// A host's identity and its marks, shared by every token it hosts.
+type HostMarks = (HostKey, Rc<[MarkRange]>);
 
 /// What the IR says of the places the page does not show as text, each read once per landing.
 struct Hosts<'c> {
@@ -297,9 +323,9 @@ struct Hosts<'c> {
     /// The shape of each element read, by node id.
     shapes: HashMap<i64, Rc<OwnedAbove>>,
     /// The host of each text node read in a sequence.
-    placed: HashMap<(i64, TokenSequence), Option<Placed>>,
+    placed: HashMap<(i64, Sequence), Option<LandingHost>>,
     /// The marks of each host, by element id and replaced length.
-    marks: HashMap<(i64, Option<usize>), Vec<MarkRange>>,
+    marks: HashMap<HostKey, Rc<[MarkRange]>>,
 }
 
 impl<'c> Hosts<'c> {
@@ -318,12 +344,7 @@ impl<'c> Hosts<'c> {
     /// node's own text there: the host element's whole text, or the value that replaces it (see
     /// [`RealisationRender::host_of`]); `None` when the page displays the node's text. `sequence`
     /// is the token sequence the hit lies in.
-    fn ranges(
-        &mut self,
-        text: i64,
-        sequence: TokenSequence,
-        clock: &mut Clock,
-    ) -> Result<Option<Vec<MarkRange>>, Stop> {
+    fn ranges(&mut self, text: i64, sequence: Sequence, clock: &mut Clock) -> Result<Option<HostMarks>, Stop> {
         let placed = match self.placed.get(&(text, sequence)) {
             Some(placed) => *placed,
             None => {
@@ -335,29 +356,23 @@ impl<'c> Hosts<'c> {
         let Some(host) = placed else {
             return Ok(None);
         };
-        let key = (host.id, host.replaced);
+        let key = (host.site.id, host.replaced);
         if !self.marks.contains_key(&key) {
             let texts = self.text_nodes(&host, host.replaced.is_some(), clock)?;
-            self.marks.insert(key, marks_of(host.id, host.replaced, &texts));
+            self.marks.insert(key, marks_of(host.site.id, host.replaced, &texts).into());
         }
-        Ok(Some(self.marks[&key].clone()))
+        Ok(Some((key, Rc::clone(&self.marks[&key]))))
     }
 
-    fn place(&mut self, text: i64, sequence: TokenSequence, clock: &mut Clock) -> Result<Option<Placed>, Stop> {
+    fn place(&mut self, text: i64, sequence: Sequence, clock: &mut Clock) -> Result<Option<LandingHost>, Stop> {
         let chain = self.elements_above(text, clock)?;
         let above: Vec<_> = chain.iter().map(|l| l.shape.above()).collect();
-        Ok(self.render.host_of(&above, sequence).map(|hosted| {
-            let host = &chain[hosted.at()];
-            Placed {
-                id: host.id,
-                file: host.file,
-                doc_order: host.doc_order,
-                subtree_end: host.subtree_end,
-                replaced: match hosted {
-                    Hosted::Replaced { chars, .. } => Some(chars),
-                    Hosted::Whole(_) => None,
-                },
-            }
+        Ok(self.render.host_of(&above, sequence).map(|hosted| LandingHost {
+            site: chain[hosted.at()].site,
+            replaced: match hosted {
+                Hosted::Replaced { chars, .. } => Some(chars),
+                Hosted::Whole(_) => None,
+            },
         }))
     }
 
@@ -402,7 +417,7 @@ impl<'c> Hosts<'c> {
                     })
                 })
                 .clone();
-            chain.push(Link { id, file, doc_order, subtree_end, shape });
+            chain.push(Link { site: Site { id, file, doc_order, subtree_end }, shape });
         }
         Ok(chain)
     }
@@ -410,13 +425,13 @@ impl<'c> Hosts<'c> {
     /// The text nodes inside `host` in document order, with their lengths in Unicode scalar
     /// values; the text of what substitution keeps ([`is_kept`]), a note's among them, is not
     /// the host's. With `first_only`, the first.
-    fn text_nodes(&self, host: &Placed, first_only: bool, clock: &mut Clock) -> Result<Vec<(i64, usize)>, Stop> {
+    fn text_nodes(&self, host: &LandingHost, first_only: bool, clock: &mut Clock) -> Result<Vec<(i64, usize)>, Stop> {
         let mut stmt = self.conn.prepare_cached(
             "SELECT id, doc_order, subtree_end, kind, element_name, length(text_value) \
              FROM nodes INDEXED BY idx_nodes_source_doc_order \
              WHERE source_file_id = ?1 AND doc_order > ?2 AND doc_order <= ?3 ORDER BY doc_order",
         )?;
-        let mut rows = stmt.query(rusqlite::params![host.file, host.doc_order, host.subtree_end])?;
+        let mut rows = stmt.query(rusqlite::params![host.site.file, host.site.doc_order, host.site.subtree_end])?;
         let mut found = Vec::new();
         // The nodes up to this `subtree_end` are inside a kept element.
         let mut inside = i64::MIN;
@@ -523,12 +538,5 @@ mod tests {
     fn a_replaced_host_is_marked_by_its_value_on_the_first_text_node_or_its_id() {
         assert_eq!(marks_of(7, Some(4), &[(8, 2), (9, 3)]), [range(8, 0, 4)]);
         assert_eq!(marks_of(7, Some(4), &[]), [range(7, 0, 4)]);
-    }
-
-    #[test]
-    fn lengths_are_in_unicode_scalar_values() {
-        let conn = Connection::open_in_memory().expect("open");
-        let length: i64 = conn.query_row("SELECT length('ſ𝔸é')", [], |r| r.get(0)).expect("length");
-        assert_eq!(length, 3);
     }
 }

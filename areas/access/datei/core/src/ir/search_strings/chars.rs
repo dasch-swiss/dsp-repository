@@ -92,10 +92,20 @@ pub enum Target {
 }
 
 /// The two token sequences of a segment reading.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Sequence {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Sequence {
     Source,
     Normalized,
+}
+
+impl Target {
+    /// Whether `sequence` reads a piece with this target.
+    pub fn reads(self, sequence: Sequence) -> bool {
+        matches!(
+            (self, sequence),
+            (Target::Both, _) | (Target::SourceOnly, Sequence::Source) | (Target::NormalizedOnly, Sequence::Normalized)
+        )
+    }
 }
 
 /// One piece of the linear input the tokenizer reads.
@@ -211,14 +221,6 @@ pub fn tokenize_normalized(classes: &CharClasses, input: &[Flat<'_>], substituti
     tokenize_form(classes, input, substitutions, Sequence::Normalized)
 }
 
-/// Whether the sequence `form` reads a piece with `target`.
-fn reads(form: Sequence, target: Target) -> bool {
-    matches!(
-        (form, target),
-        (_, Target::Both) | (Sequence::Source, Target::SourceOnly) | (Sequence::Normalized, Target::NormalizedOnly)
-    )
-}
-
 fn tokenize_form(
     classes: &CharClasses,
     input: &[Flat<'_>],
@@ -230,12 +232,12 @@ fn tokenize_form(
     for piece in input {
         match *piece {
             Flat::Break { target } => {
-                if reads(form, target) {
+                if target.reads(form) {
                     b.finish(&mut out, substitutions);
                 }
             }
             Flat::Text { node, doc_order, text, char_offset, ancestor_set_id, target } => {
-                if !reads(form, target) {
+                if !target.reads(form) {
                     continue;
                 }
                 b.close_fragment();
@@ -254,7 +256,7 @@ fn tokenize_form(
                 }
             }
             Flat::Value { text, spans, target } => {
-                if !reads(form, target) {
+                if !target.reads(form) {
                     continue;
                 }
                 b.close_fragment();

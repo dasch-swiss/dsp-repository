@@ -4,10 +4,10 @@
 //! The rows are the ones a reading page paints live; the page then applies the current entry, the
 //! carried query suffix and the panel's groups to them. A table whose conditions read a query
 //! parameter, or, for a table that paints the same rows in every unit, the unit's chunk or file,
-//! is left to the live path, as is any table of a view that substitutes a declared realisation
-//! (it paints the level the request's toggles hold), as is a table restricted to the current chunk
-//! in a view that does not page chunks. A table restricted to the current chunk is prepared per
-//! unit.
+//! is left to the live path, as is any table of a view in which a declared realisation can show a
+//! form other than `text` (it paints hiding and spacing by the level the request's toggles hold),
+//! as is a table restricted to the current chunk in a view that does not page chunks. A table
+//! restricted to the current chunk is prepared per unit.
 //!
 //! A `node` part paints with the view's entity links, as the presenter addresses a view: the
 //! project's root and the carried query suffix are markers the page fills. A reference link
@@ -24,7 +24,6 @@ use std::sync::Arc;
 
 use rusqlite::Connection;
 
-use crate::config::realisation::{LevelSelector, NONE_LEVEL, TEXT_LEVEL};
 use crate::ir::cancel::Cancel;
 use crate::ir::db::published_views_in_conn;
 use crate::ir::dt_tables::{self, DtTableDef};
@@ -37,7 +36,7 @@ use crate::ir::view_config::{
     UnitModel,
 };
 use crate::ir::{IrDb, IrError};
-use crate::processing::realisation::{analyse, level_without_toggles};
+use crate::processing::realisation::{analyse, reaches_a_form};
 use crate::processing::references::CompiledRow as ReferenceRow;
 use crate::processing::substitution::RealisationRender;
 use crate::viewer::dt_paint::{depends_on_request, paint_table, ReadCursor, TablePaint};
@@ -81,13 +80,13 @@ pub fn prepare_with(db: &mut IrDb, cancel: Cancel<'_>) -> Result<PrepareReport, 
             };
             let reference_rows = resolve_reference_rows(conn, view)?;
             let paged_chunks = resolve_unit_model(conn, view)? == UnitModel::Chunks;
-            let substitutes = view_substitutes(conn, view)?;
+            let live_levels = view_reaches_a_form(conn, view)?;
             for table in dt_tables::list_tables(conn, view)? {
                 cancel.check()?;
                 let Some(def) = dt_tables::get_definition(conn, table.id)? else {
                     continue;
                 };
-                if depends_on_request(&def) || substitutes || (def.restrict_to_current_chunk && !paged_chunks) {
+                if depends_on_request(&def) || live_levels || (def.restrict_to_current_chunk && !paged_chunks) {
                     report.live.push(table.name.clone());
                     continue;
                 }
@@ -115,32 +114,18 @@ pub fn prepare_with(db: &mut IrDb, cancel: Cancel<'_>) -> Result<PrepareReport, 
     })
 }
 
-/// Whether the view opts in to substitution on a realisation the project declares and a level
-/// other than `text` is reachable for it: the view's level, else the project's, or a level any
-/// toggle option binds. Its tables then paint the level the request's toggles hold, so they are
-/// left to the live path.
-fn view_substitutes(conn: &Connection, view: ViewId) -> Result<bool, IrError> {
+/// Whether a level other than `text` is reachable for a realisation the project declares in the
+/// view: the view's level, else the project's, or a level any toggle option binds. Its tables then
+/// paint hiding and spacing by the level the request's toggles hold, so they are left to the live
+/// path.
+fn view_reaches_a_form(conn: &Connection, view: ViewId) -> Result<bool, IrError> {
     let declared = resolve_realisations(conn)?;
     if declared.is_empty() {
         return Ok(false);
     }
     let settings = resolve_view_realisations(conn, view)?;
-    let decl = analyse(&declared);
     let toggles = resolve_toggles(conn, view)?;
-    let shows_form = |level: &str| level != TEXT_LEVEL && level != NONE_LEVEL;
-    Ok(settings
-        .iter()
-        .filter(|(_, setting)| setting.substitute)
-        .filter_map(|(name, _)| decl.get(name))
-        .any(|realisation| {
-            let by_default = level_without_toggles(realisation, &settings).is_some_and(|l| shows_form(l.as_str()));
-            let by_toggle = toggles
-                .iter()
-                .flat_map(|toggle| &toggle.options)
-                .filter_map(|option| option.levels.get(realisation.name()))
-                .any(|selector| matches!(selector, LevelSelector::Named(l) if shows_form(l.as_str())));
-            by_default || by_toggle
-        }))
+    Ok(reaches_a_form(&analyse(&declared), &settings, &toggles))
 }
 
 /// One table's rows for the unit at `position` with root `unit` (`None` for a table that paints

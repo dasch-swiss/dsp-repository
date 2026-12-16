@@ -25,7 +25,7 @@ use crate::config::LinkAt;
 use crate::ir::types::NodeId;
 use crate::ir::RenderEvent;
 use crate::prefix::{
-    BEHAVIOUR_PREFIX, FOREIGN_PREFIX, LABEL_CLASS, LEVEL_PREFIX, LINK_BACK_CLASS, LINK_CONTENT_CLASS,
+    ATTR_NAMESPACE, BEHAVIOUR_PREFIX, FOREIGN_PREFIX, LABEL_CLASS, LEVEL_PREFIX, LINK_BACK_CLASS, LINK_CONTENT_CLASS,
     LINK_ENTITY_CLASS, LINK_EXTERNAL_CLASS, LINK_MARKER_TAG, LINK_NUMBER_CLASS, LINK_POPOVER_CLASS, LINK_SIGN_CLASS,
     LINK_TRIGGER_CLASS, SEARCH_HIT_APPROXIMATE_CLASS, SEARCH_HIT_CLASS, TEI_PREFIX,
 };
@@ -230,17 +230,11 @@ pub fn render_events_to_html_dedup(
                     out.push_str(&attr_escape(l));
                     out.push('"');
                 }
-                for (name, _) in datei_attrs {
-                    debug_assert!(
-                        name.strip_prefix("data-datei-")
-                            .is_some_and(|rest| rest.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')),
-                        "a DaTEI attribute is `data-datei-` and lowercase letters and hyphens: {name}"
-                    );
-                }
                 for (k, v) in attrs {
                     let html_name = format!("data-{}", attr_name_to_data(k));
-                    // DaTEI's own attribute wins over a TEI attribute that maps to the same name.
-                    if datei_attrs.iter().any(|(name, _)| *name == html_name) {
+                    // The `data-datei-` namespace is DaTEI's own: a TEI attribute never claims a
+                    // name in it.
+                    if html_name.starts_with(ATTR_NAMESPACE) {
                         continue;
                     }
                     out.push(' ');
@@ -249,7 +243,7 @@ pub fn render_events_to_html_dedup(
                     out.push_str(&attr_escape(v));
                     out.push('"');
                 }
-                for (k, v) in datei_attrs {
+                for (k, v) in datei_attrs.iter().filter(|(name, _)| is_datei_attr(name)) {
                     out.push(' ');
                     out.push_str(k);
                     out.push_str("=\"");
@@ -694,6 +688,14 @@ fn attr_name_to_data(name: &str) -> String {
     name.to_lowercase().replace(':', "-")
 }
 
+/// Whether `name` is an attribute DaTEI may stamp: inside [`ATTR_NAMESPACE`], then lowercase
+/// letters, digits and hyphens.
+fn is_datei_attr(name: &str) -> bool {
+    name.strip_prefix(ATTR_NAMESPACE).is_some_and(|rest| {
+        !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    })
+}
+
 /// HTML-escape an attribute value (`&`, `"`, `<`, `>`).
 pub fn attr_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -775,6 +777,50 @@ mod tests {
         ];
         let html = render_events_to_html(&events, &no_markers());
         assert_eq!(html, r#"<tei-w data-datei-form-text="kept"></tei-w>"#);
+    }
+
+    #[test]
+    fn test_open_tei_attribute_inside_the_datei_namespace_is_dropped() {
+        let events = vec![
+            RenderEvent::Open {
+                node_id: NodeId(1),
+                name: "w".to_string(),
+                namespace: None,
+                xml_id: None,
+                durable_id: None,
+                datei_attrs: vec![],
+                attrs: vec![
+                    ("datei-level-corrections".to_string(), "sic".to_string()),
+                    ("DATEI-x".to_string(), "y".to_string()),
+                    ("norm".to_string(), "n".to_string()),
+                ],
+            },
+            RenderEvent::Close { name: "w".to_string(), namespace: None },
+        ];
+        let html = render_events_to_html(&events, &no_markers());
+        assert_eq!(html, r#"<tei-w data-norm="n"></tei-w>"#);
+    }
+
+    #[test]
+    fn test_open_datei_attribute_with_an_invalid_name_is_skipped() {
+        let events = vec![
+            RenderEvent::Open {
+                node_id: NodeId(1),
+                name: "w".to_string(),
+                namespace: None,
+                xml_id: None,
+                durable_id: None,
+                datei_attrs: vec![
+                    ("onclick".to_string(), "x".to_string()),
+                    ("data-datei-a b".to_string(), "x".to_string()),
+                    ("data-datei-ok".to_string(), "v".to_string()),
+                ],
+                attrs: vec![],
+            },
+            RenderEvent::Close { name: "w".to_string(), namespace: None },
+        ];
+        let html = render_events_to_html(&events, &no_markers());
+        assert_eq!(html, r#"<tei-w data-datei-ok="v"></tei-w>"#);
     }
 
     #[test]

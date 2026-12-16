@@ -29,7 +29,7 @@ const DIPL: Switches = Switches { form: Form::Diplomatic, ..NORM };
 /// The TEI default declaration with a value place `w/@norm`, which gives the
 /// normalized form by `@norm`.
 fn declaration() -> Vec<datei_store_build::config::realisation::Realisation> {
-    let mut list = datei_store_build::processing::realisation::tei_default_declaration();
+    let mut list = datei_store_build::processing::realisation::tei_default_declaration().to_vec();
     list.push(
         serde_json::from_str(r#"{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}"#)
             .expect("realisation"),

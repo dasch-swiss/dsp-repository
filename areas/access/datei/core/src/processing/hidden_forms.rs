@@ -5,16 +5,16 @@
 //! events out of the stream as if the elements were absent, and the whitespace rules treat them
 //! as absent too.
 //!
-//! Contract: spacing treats the forms the selected level does not display as absent because the
-//! view's CSS hides them (`display: none` through the level stamp); a view that shows several
-//! forms selects `all`, which leaves spacing as recorded.
+//! The view's CSS hides the forms the selected level does not display, so spacing treats them as
+//! absent; the rules are in `docs/src/datei/whitespace.md`, "Spacing around forms a level does
+//! not display".
 
 use std::collections::HashSet;
 
 use unicode_general_category::{get_general_category, GeneralCategory};
 
 use crate::ir::{NodeId, RenderEvent};
-use crate::processing::realisation::{hiding, Declaration, Parent, SelectedLevels};
+use crate::processing::realisation::{hiding, Declaration, Parent, ParentForms, SelectedLevels};
 use crate::processing::whitespace::{absent_mask, partners};
 
 /// The elements whose form the selected level does not display.
@@ -49,21 +49,18 @@ pub fn not_displayed(events: &[RenderEvent], decl: &Declaration, selected: &Sele
         }
     }
 
-    let mut parents: Vec<usize> = Vec::new();
+    // The forms each open element hosts, built once when it opens.
+    let mut parents: Vec<ParentForms<'_>> = Vec::new();
     let mut i = 0;
     while i < events.len() {
         match &events[i] {
             RenderEvent::Open { node_id, name, .. } => {
-                let parent = parents.last().map(|&p| match &events[p] {
-                    RenderEvent::Open { name, .. } => Parent { element: name, children: &children[p] },
-                    _ => unreachable!("a parent index points at an Open"),
-                });
-                if hiding(decl, selected, name, &children[i], parent).is_some() {
+                if hiding(decl, selected, name, &children[i], parents.last()).is_some() {
                     hidden.insert(*node_id);
                     i = partner[i].map_or(events.len(), |end| end + 1);
                     continue;
                 }
-                parents.push(i);
+                parents.push(ParentForms::of(decl, Parent { element: name, children: &children[i] }));
             }
             RenderEvent::Close { .. } => {
                 parents.pop();
@@ -194,30 +191,36 @@ impl<'a> Scan<'a> {
     /// edge is a gap character, met before anything printed. `skip_dead` passes over hidden
     /// subtrees.
     fn edge_gap(&self, lo: usize, hi: usize, trailing: bool, skip_dead: bool) -> Option<usize> {
-        let order: Box<dyn Iterator<Item = usize>> = if trailing {
-            Box::new((lo..hi).rev())
-        } else {
-            Box::new(lo..hi)
-        };
-        for i in order {
+        // `Some(found)` ends the scan with `found`.
+        let visit = |i: usize| -> Option<Option<usize>> {
             if skip_dead && self.dead[i] {
-                continue;
+                return None;
             }
             match &self.events[i] {
-                RenderEvent::Space => return Some(i),
+                RenderEvent::Space => Some(Some(i)),
                 RenderEvent::Text { text, .. } => {
                     let edge = if trailing {
                         text.chars().next_back()
                     } else {
                         text.chars().next()
                     };
-                    match edge {
-                        Some(c) => return is_gap(c).then_some(i),
-                        None => continue,
-                    }
+                    edge.map(|c| is_gap(c).then_some(i))
                 }
-                event if is_print(event) => return None,
-                _ => {}
+                event if is_print(event) => Some(None),
+                _ => None,
+            }
+        };
+        if trailing {
+            for i in (lo..hi).rev() {
+                if let Some(found) = visit(i) {
+                    return found;
+                }
+            }
+        } else {
+            for i in lo..hi {
+                if let Some(found) = visit(i) {
+                    return found;
+                }
             }
         }
         None
@@ -312,16 +315,9 @@ impl<'a> Scan<'a> {
         }
     }
 
-    /// Whether one space is left where a run of `run` was, given a space outside it on its
-    /// `left_out` and `right_out` sides and `next`, the item after the run's gap:
-    /// - A space on both sides leaves exactly one. A side's space is outside the run, or the first
-    ///   or last space inside it.
-    /// - A space only outside the run, on its left, goes when the run is a form that displays
-    ///   nothing (`<app><lem/><rdg>Y</rdg></app>` at `lem`: the space was that reading's separator)
-    ///   or when the text after it starts with punctuation that attaches leftwards; otherwise it
-    ///   stays.
-    /// - A space only outside the run, on its right, stays.
-    /// - A space only inside the run goes.
+    /// Whether one space is left where the run `run` was, given a space outside it on its
+    /// `left_out` and `right_out` sides and `next`, the item after the run's gap; the cases are
+    /// in `docs/src/datei/whitespace.md`, "Spacing around forms a level does not display".
     fn keeps_one_space(&self, run: &[Item], left_out: bool, right_out: bool, next: Option<&Item>) -> bool {
         let left = left_out || self.leading_edge(&run[0]);
         let right = right_out || self.trailing_edge(&run[run.len() - 1]);
@@ -1008,5 +1004,36 @@ mod tests {
             let allowed = if shape == 2 { outer.max(inner).max(1) } else { 1 };
             prop_assert!(gap <= allowed, "{src:?} -> {raw:?}");
         }
+    }
+
+    #[test]
+    fn test_not_displayed_unclosed_elements_and_stray_close_do_not_panic() {
+        let decl = declaration(&[APP, DEL]);
+        let sel = selected(&decl, &[("r0", "lem"), ("r1", "none")]);
+        for src in [
+            "<app><lem>a",
+            "<app><rdg>a</rdg>",
+            "<app><lem>a</lem><rdg>b",
+            "</app>a</lem>",
+            "<p></app><app><lem>a</lem><rdg>b</rdg></p>",
+            "<del>x",
+            "</del></del>",
+        ] {
+            let stream = events(src);
+            let hidden = not_displayed(&stream, &decl, &sel);
+            let merged = merge_gaps(&stream, &hidden);
+            assert!(merged.len() <= stream.len() + 1, "{src}");
+        }
+    }
+
+    #[test]
+    fn test_not_displayed_truncated_stream_hides_the_unclosed_form_to_the_end() {
+        let decl = declaration(&[APP]);
+        let sel = selected(&decl, &[("r0", "lem")]);
+        let stream = events("<app><lem>a</lem><rdg>b");
+        let hidden = not_displayed(&stream, &decl, &sel);
+        assert_eq!(hidden, HashSet::from([NodeId(3)]));
+        let merged = merge_gaps(&stream, &hidden);
+        assert_eq!(merged.len(), stream.len());
     }
 }

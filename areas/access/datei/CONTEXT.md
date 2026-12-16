@@ -213,7 +213,7 @@ A named dimension, declared once per project in the Configuration's `[[realisati
 _Avoid_: variant (the apparatus's word), reading (one search string), rendering.
 
 **Level**:
-One option of a Realisation, named mechanically after where its form comes from: `text` for the element's own content, the attribute's name, a form child's name, or an optional element's name and `none`. A level is selected per Realisation, by the active toggle option, else the View's `view.realisation` setting, else the Realisation's project `level`; `all` selects none and is a selector, never a level. A selected level is stamped on the edition wrapper and decides spacing and landing marks; it never hides anything, CSS does.
+One option of a Realisation, named mechanically after where its form comes from: `text` for the element's own content, the attribute's name, a form child's name, or an optional element's name and `none`. A level is selected per Realisation, by the active toggle option, else the View's `view.realisation` setting, else the Realisation's project `level`; `all` selects none and is a selector, never a level. A selected level is stamped on the edition wrapper and decides spacing and landing marks; it never hides anything, CSS does. A level is presentation, not redaction: every form stays in the HTML and in search, so content that must not be published is withheld in the source.
 _Avoid_: mode, state (a toggle's), version.
 
 **Substitution**:

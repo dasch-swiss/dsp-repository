@@ -1,4 +1,4 @@
-//! `GET /projects`, and the `/projects/{shortcode}` redirect into the form.
+//! `GET /editor/projects`, and the `/editor/projects/{shortcode}` redirect into the form.
 //!
 //! What lands here is the **scope**: a depositor is confined to the shortcodes
 //! assigned to them, and anything else is a 403. Both routes read the published
@@ -14,6 +14,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
+use deposit_shell::apps::EDITOR;
 use editor_core::draft::ProjectDraft;
 use editor_core::published::ProjectSummary;
 use editor_core::records::{normalize_shortcode, CreatedProject, DraftRecord};
@@ -38,13 +39,14 @@ pub(crate) const NOT_ASSIGNED: &str =
     "This project is not assigned to your account. RDU assigns projects to depositors; ask \
                             them if you should have access to it.";
 
-/// `GET /projects`'s query: `removed` names the created project a removal just redirected from.
+/// `GET /editor/projects`'s query: `removed` names the created project a removal just redirected
+/// from.
 #[derive(Debug, Default, serde::Deserialize)]
 pub(crate) struct ListParams {
     removed: Option<String>,
 }
 
-/// `GET /projects` — what this account may edit.
+/// `GET /editor/projects` — what this account may edit.
 pub(crate) async fn list(
     State(state): State<EditorState>,
     Authenticated(user): Authenticated,
@@ -122,7 +124,7 @@ pub(crate) async fn list(
     crate::shell::render(&state, &title, axum::http::StatusCode::OK, Some(&user), content)
 }
 
-/// `GET /projects/{shortcode}` — a redirect to the first form section.
+/// `GET /editor/projects/{shortcode}` — a redirect to the first form section.
 ///
 /// A redirect rather than a page, so exactly one place decides where a project
 /// link lands, and the scheme in `docs/src/editor/routing.md` keeps the
@@ -137,7 +139,7 @@ pub(crate) async fn detail(
     Path(shortcode): Path<String>,
 ) -> Response {
     // Shape first, so a path segment that could never name a project is a 404
-    // rather than a 403. A 403 for `/projects/../etc/passwd` would assert that
+    // rather than a 403. A 403 for `/editor/projects/../etc/passwd` would assert that
     // such a project exists and is merely closed to this account.
     if !is_valid_shortcode(&shortcode) {
         return crate::shell::not_found(&state, &user);
@@ -163,10 +165,10 @@ pub(crate) async fn detail(
     }
     let audience = crate::handlers::sections::audience_of(&user);
     let section = editor_core::form::registry::first_section(audience);
-    axum::response::Redirect::to(&format!("/projects/{shortcode}/sections/{}", section.id)).into_response()
+    axum::response::Redirect::to(&format!("{EDITOR}/projects/{shortcode}/sections/{}", section.id)).into_response()
 }
 
-/// `GET /states` — what each state means and how long Online takes.
+/// `GET /editor/states` — what each state means and how long Online takes.
 ///
 /// Behind [`Authenticated`] like the rest: it explains a depositor's own
 /// projects, and the editor has no public pages besides the login flow.
@@ -182,8 +184,8 @@ pub(crate) async fn states(State(state): State<EditorState>, Authenticated(user)
 
 const NEW_PROJECT_TITLE: &str = "Create a project — DaSCH Metadata Editor";
 
-/// `GET /projects/new` — the empty create form. RDU only: [`Rdu`] answers a depositor with the
-/// 403 page.
+/// `GET /editor/projects/new` — the empty create form. RDU only: [`Rdu`] answers a depositor with
+/// the 403 page.
 pub(crate) async fn new_form(State(state): State<EditorState>, Rdu(user): Rdu) -> Response {
     crate::shell::render(
         &state,
@@ -204,7 +206,8 @@ pub(crate) struct NewProjectForm {
     name: String,
 }
 
-/// `POST /projects/new` — register a project and open its seeded draft, landing on its overview.
+/// `POST /editor/projects/new` — register a project and open its seeded draft, landing on its
+/// overview.
 #[tracing::instrument(
     skip_all,
     fields(
@@ -259,7 +262,7 @@ pub(crate) async fn create(
             span.record("form.outcome", "created");
             tracing::info!("created a project");
             let section = editor_core::form::registry::first_section(editor_core::form::registry::Audience::RduOnly);
-            Redirect::to(&format!("/projects/{shortcode}/sections/{}", section.id)).into_response()
+            Redirect::to(&format!("{EDITOR}/projects/{shortcode}/sections/{}", section.id)).into_response()
         }
         // A registration or a draft written between the checks and this write.
         Err(RepositoryError::Conflict { .. }) => {
@@ -288,8 +291,8 @@ async fn creation_refusals(
             shared_metadata::MAX_SHORTCODE_LEN
         ))
     } else if shortcode.eq_ignore_ascii_case(RESERVED_SHORTCODE) {
-        // `/projects/new` is the create form, so a project under this shortcode has no overview
-        // link.
+        // `/editor/projects/new` is the create form, so a project under this shortcode has no
+        // overview link.
         Some(format!(
             "\"{shortcode}\" cannot be a shortcode: the editor uses it for this form."
         ))
@@ -313,7 +316,7 @@ async fn creation_refusals(
         } else if DraftRepository::find(&*state.editor, &key).await?.is_some() {
             Some(format!(
                 "Project {shortcode} already has a draft in the editor, saved by a depositor the shortcode is \
-                 assigned to. Open it at /projects/{shortcode} and discard the draft there to create the project."
+                 assigned to. Open it at {EDITOR}/projects/{shortcode} and discard the draft there to create the project."
             ))
         } else {
             None
@@ -373,8 +376,9 @@ async fn created_rows(state: &EditorState) -> Result<Vec<CreatedRow>, Repository
 const REMOVAL_REFUSED: &str = "This project has a submission or an approved record, so it cannot be removed. Reject \
                                the submission, or discard the approved record, first.";
 
-/// `GET /projects/{shortcode}/remove` — the confirmation before a created project is removed.
-/// Checks what makes it removable, so the confirmation never offers what the write would refuse.
+/// `GET /editor/projects/{shortcode}/remove` — the confirmation before a created project is
+/// removed. Checks what makes it removable, so the confirmation never offers what the write would
+/// refuse.
 pub(crate) async fn remove_form(
     State(state): State<EditorState>,
     Rdu(user): Rdu,
@@ -392,7 +396,7 @@ pub(crate) async fn remove_form(
     confirm_removal(&state, &user, &shortcode, &project.name, refusal)
 }
 
-/// `POST /projects/{shortcode}/remove` — remove a created project
+/// `POST /editor/projects/{shortcode}/remove` — remove a created project
 /// ([`CreatedProjectRepository::remove`]) while it has no submission and no approved record.
 #[tracing::instrument(
     skip_all,
@@ -420,7 +424,7 @@ pub(crate) async fn remove(
         Ok(Removal::Removed) => {
             span.record("form.outcome", "removed");
             tracing::info!("removed a created project and its draft");
-            Redirect::to(&format!("/projects?removed={shortcode}")).into_response()
+            Redirect::to(&format!("{EDITOR}/projects?removed={shortcode}")).into_response()
         }
         Ok(Removal::Pending) => {
             span.record("form.outcome", "refused");
@@ -544,9 +548,9 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, "/projects/0801", &session).await;
+        let response = as_session(&app, "/editor/projects/0801", &session).await;
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        assert_eq!(location(&response).as_deref(), Some("/projects/0801/sections/overview"));
+        assert_eq!(location(&response).as_deref(), Some("/editor/projects/0801/sections/overview"));
     }
 
     #[tokio::test]
@@ -559,10 +563,10 @@ mod tests {
 
         for user in [depositor, rdu] {
             let session = a_session(&state, user.id).await;
-            let response = as_session(&app, "/projects/0801", &session).await;
+            let response = as_session(&app, "/editor/projects/0801", &session).await;
             assert_eq!(
                 location(&response).as_deref(),
-                Some("/projects/0801/sections/overview"),
+                Some("/editor/projects/0801/sections/overview"),
                 "{}",
                 user.name
             );
@@ -578,12 +582,12 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, "/projects/0803", &session).await;
+        let response = as_session(&app, "/editor/projects/0803", &session).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         let body = body_string(response).await;
         assert!(body.starts_with("<!DOCTYPE html>"), "{body}");
         assert!(body.contains("not assigned to your account"), "{body}");
-        assert!(body.contains(r#"<a href="/projects""#), "{body}");
+        assert!(body.contains(r#"<a href="/editor/projects""#), "{body}");
     }
 
     #[tokio::test]
@@ -597,15 +601,15 @@ mod tests {
         let app = test_app(&state);
 
         assert_eq!(
-            as_session(&app, "/projects/080C", &session).await.status(),
+            as_session(&app, "/editor/projects/080C", &session).await.status(),
             StatusCode::SEE_OTHER
         );
         assert_eq!(
-            as_session(&app, "/projects/080c", &session).await.status(),
+            as_session(&app, "/editor/projects/080c", &session).await.status(),
             StatusCode::SEE_OTHER
         );
         assert_eq!(
-            as_session(&app, "/projects/080E", &session).await.status(),
+            as_session(&app, "/editor/projects/080E", &session).await.status(),
             StatusCode::FORBIDDEN
         );
     }
@@ -620,11 +624,11 @@ mod tests {
         let app = test_app(&state);
 
         assert_eq!(
-            as_session(&app, "/projects/0803", &session).await.status(),
+            as_session(&app, "/editor/projects/0803", &session).await.status(),
             StatusCode::SEE_OTHER
         );
         assert_eq!(
-            as_session(&app, "/projects/0801a", &session).await.status(),
+            as_session(&app, "/editor/projects/0801a", &session).await.status(),
             StatusCode::SEE_OTHER
         );
     }
@@ -638,7 +642,11 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        for uri in ["/projects/not%20a%20code", "/projects/a-b", "/projects/%2e%2e"] {
+        for uri in [
+            "/editor/projects/not%20a%20code",
+            "/editor/projects/a-b",
+            "/editor/projects/%2e%2e",
+        ] {
             let response = as_session(&app, uri, &session).await;
             assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
         }
@@ -652,10 +660,10 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, "/projects", &session).await).await;
-        assert!(body.contains(r#"href="/projects/0801d""#), "{body}");
-        assert!(body.contains(r#"href="/projects/080C""#), "{body}");
-        assert!(!body.contains("/projects/0803"), "{body}");
+        let body = body_string(as_session(&app, "/editor/projects", &session).await).await;
+        assert!(body.contains(r#"href="/editor/projects/0801d""#), "{body}");
+        assert!(body.contains(r#"href="/editor/projects/080C""#), "{body}");
+        assert!(!body.contains("/editor/projects/0803"), "{body}");
     }
 
     #[tokio::test]
@@ -673,7 +681,7 @@ mod tests {
             .expect("0801d is in the committed corpus")
             .name
             .clone();
-        let body = body_string(as_session(&app, "/projects", &session).await).await;
+        let body = body_string(as_session(&app, "/editor/projects", &session).await).await;
         assert!(body.contains(&expected), "the list should name the project: {body}");
     }
 
@@ -684,7 +692,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, "/projects", &session).await).await;
+        let body = body_string(as_session(&app, "/editor/projects", &session).await).await;
         assert!(body.contains("DaSCH has no project with the shortcode"), "{body}");
         assert!(!body.contains("No projects are assigned"), "{body}");
         assert!(!body.contains("<table"), "{body}");
@@ -698,16 +706,24 @@ mod tests {
         let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["08ab", "0801d"]).await;
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
-        post_as(&app, "/projects/new", "shortcode=08AB&name=Basler+Fotoarchiv", &rdu_session).await;
+        post_as(
+            &app,
+            "/editor/projects/new",
+            "shortcode=08AB&name=Basler+Fotoarchiv",
+            &rdu_session,
+        )
+        .await;
 
-        let body = body_string(as_session(&app, "/projects", &session).await).await;
-        assert!(body.contains(r#"href="/projects/08AB""#), "{body}");
+        let body = body_string(as_session(&app, "/editor/projects", &session).await).await;
+        assert!(body.contains(r#"href="/editor/projects/08AB""#), "{body}");
         assert!(body.contains("Basler Fotoarchiv"), "{body}");
         assert!(body.contains("Not published yet"), "{body}");
-        assert!(body.contains(r#"href="/projects/0801d""#), "{body}");
+        assert!(body.contains(r#"href="/editor/projects/0801d""#), "{body}");
         assert!(!body.contains("DaSCH has no project"), "{body}");
         assert_eq!(
-            as_session(&app, "/projects/08AB/sections/overview", &session).await.status(),
+            as_session(&app, "/editor/projects/08AB/sections/overview", &session)
+                .await
+                .status(),
             StatusCode::OK
         );
     }
@@ -719,11 +735,11 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, "/projects", &session).await).await;
+        let body = body_string(as_session(&app, "/editor/projects", &session).await).await;
         // Every project in the corpus is a row, not just the reader's own.
         for shortcode in ["0801a", "0801d", "080C"] {
             assert!(
-                body.contains(&format!(r#"href="/projects/{shortcode}""#)),
+                body.contains(&format!(r#"href="/editor/projects/{shortcode}""#)),
                 "{shortcode}: {body}"
             );
         }
@@ -738,7 +754,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, "/projects", &session).await).await;
+        let body = body_string(as_session(&app, "/editor/projects", &session).await).await;
         assert!(body.contains("role-based"), "{body}");
         assert!(!body.contains("No projects are assigned"), "{body}");
         assert!(!body.contains("DaSCH has no project"), "{body}");
@@ -751,11 +767,11 @@ mod tests {
 
         let response = app
             .clone()
-            .oneshot(get("/projects/0801"))
+            .oneshot(get("/editor/projects/0801"))
             .await
             .expect("the request should complete");
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        assert_eq!(location(&response).as_deref(), Some("/login?next=/projects/0801"));
+        assert_eq!(location(&response).as_deref(), Some("/login?next=/editor/projects/0801"));
     }
 
     #[tokio::test]
@@ -766,7 +782,7 @@ mod tests {
         let app = test_app(&state);
 
         let (logs, guard) = capture_logs();
-        let _ = as_session(&app, "/projects/0803", &session).await;
+        let _ = as_session(&app, "/editor/projects/0803", &session).await;
         drop(guard);
 
         let lines = logs.lines();
@@ -805,7 +821,7 @@ mod tests {
         .expect("upsert");
 
         let app = test_app(&state);
-        let body = body_string(as_session(&app, "/projects", &session).await).await;
+        let body = body_string(as_session(&app, "/editor/projects", &session).await).await;
 
         assert!(
             body.contains("Draft"),
@@ -821,7 +837,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, "/projects", &session).await).await;
+        let body = body_string(as_session(&app, "/editor/projects", &session).await).await;
 
         assert!(body.contains("Online"), "{body}");
         assert!(body.contains("Your changes"), "the state column must be labelled: {body}");
@@ -836,13 +852,13 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let list = body_string(as_session(&app, "/projects", &session).await).await;
+        let list = body_string(as_session(&app, "/editor/projects", &session).await).await;
         assert!(
-            list.contains(r#"href="/states""#),
+            list.contains(r#"href="/editor/states""#),
             "the list must link to the explanation: {list}"
         );
 
-        let response = as_session(&app, "/states", &session).await;
+        let response = as_session(&app, "/editor/states", &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_string(response).await;
         for label in ["Draft", "Submitted", "In review", "Approved", "Online"] {
@@ -856,11 +872,11 @@ mod tests {
         // Every page but the login flow is behind `Authenticated`.
         let (state, _) = test_state("project-state-guarded").await;
         let app = test_app(&state);
-        let response = app.oneshot(get("/states")).await.expect("response");
+        let response = app.oneshot(get("/editor/states")).await.expect("response");
         assert_ne!(
             response.status(),
             StatusCode::OK,
-            "/states must not answer an unauthenticated request"
+            "/editor/states must not answer an unauthenticated request"
         );
     }
 
@@ -873,10 +889,12 @@ mod tests {
 
     #[test]
     fn every_static_segment_under_projects_is_a_refused_shortcode() {
-        // A route `/projects/<x>` shadows the overview link of a project created as `<x>`.
+        // A route `/editor/projects/<x>` shadows the overview link of a project created as `<x>`.
+        let under_projects = format!("{}/projects/", deposit_shell::apps::EDITOR);
+        let mut checked = 0;
         for path in crate::routes::route_paths() {
             let Some(segment) = path
-                .strip_prefix("/projects/")
+                .strip_prefix(under_projects.as_str())
                 .map(|rest| rest.split('/').next().unwrap_or(rest))
             else {
                 continue;
@@ -886,8 +904,10 @@ mod tests {
                     segment.eq_ignore_ascii_case(super::RESERVED_SHORTCODE),
                     "{path}: refuse {segment} at creation"
                 );
+                checked += 1;
             }
         }
+        assert!(checked > 0, "no static segment under {under_projects} was checked");
     }
 
     #[tokio::test]
@@ -898,10 +918,10 @@ mod tests {
         let app = test_app(&state);
 
         assert_eq!(
-            as_session(&app, "/projects/new", &session).await.status(),
+            as_session(&app, "/editor/projects/new", &session).await.status(),
             StatusCode::FORBIDDEN
         );
-        let response = post_as(&app, "/projects/new", "shortcode=1111&name=Mine", &session).await;
+        let response = post_as(&app, "/editor/projects/new", "shortcode=1111&name=Mine", &session).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert!(CreatedProjectRepository::list(&*state.editor).await.unwrap().is_empty());
         assert!(DraftRepository::find(&*state.editor, "1111").await.unwrap().is_none());
@@ -914,9 +934,15 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let response = post_as(&app, "/projects/new", "shortcode=+08ab+&name=Basler+Fotoarchiv", &session).await;
+        let response = post_as(
+            &app,
+            "/editor/projects/new",
+            "shortcode=+08ab+&name=Basler+Fotoarchiv",
+            &session,
+        )
+        .await;
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        assert_eq!(location(&response).as_deref(), Some("/projects/08AB/sections/overview"));
+        assert_eq!(location(&response).as_deref(), Some("/editor/projects/08AB/sections/overview"));
 
         let created = CreatedProjectRepository::find(&*state.editor, "08ab").await.unwrap().unwrap();
         assert_eq!(created.name, "Basler Fotoarchiv");
@@ -929,7 +955,7 @@ mod tests {
             Some(&serde_json::json!("https://ark.dasch.swiss/ark:/72163/1/08AB"))
         );
 
-        let body = body_string(as_session(&app, "/projects/08AB/sections/overview", &session).await).await;
+        let body = body_string(as_session(&app, "/editor/projects/08AB/sections/overview", &session).await).await;
         assert!(body.contains("Basler Fotoarchiv"), "{body}");
     }
 
@@ -981,7 +1007,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let first = post_as(&app, "/projects/new", "shortcode=5555&name=First", &session).await;
+        let first = post_as(&app, "/editor/projects/new", "shortcode=5555&name=First", &session).await;
         assert_eq!(first.status(), StatusCode::SEE_OTHER);
 
         for (shortcode, expected) in [
@@ -996,14 +1022,20 @@ mod tests {
             ("4444", "an approved record"),
             ("5555", "already been created"),
         ] {
-            let response = post_as(&app, "/projects/new", &format!("shortcode={shortcode}&name=Again"), &session).await;
+            let response = post_as(
+                &app,
+                "/editor/projects/new",
+                &format!("shortcode={shortcode}&name=Again"),
+                &session,
+            )
+            .await;
             assert_eq!(response.status(), StatusCode::OK, "{shortcode}");
             let body = body_string(response).await;
             assert!(body.contains(expected), "{shortcode}: {body}");
             assert!(body.contains(r#"aria-invalid="true""#), "{shortcode}: {body}");
             assert!(body.contains(r#"value="Again""#), "the typed name is kept: {body}");
         }
-        let blank = body_string(post_as(&app, "/projects/new", "shortcode=6666&name=+", &session).await).await;
+        let blank = body_string(post_as(&app, "/editor/projects/new", "shortcode=6666&name=+", &session).await).await;
         assert!(
             blank.contains("Enter the project&#39;s name") || blank.contains("Enter the project's name"),
             "{blank}"
@@ -1031,45 +1063,45 @@ mod tests {
         let depositor = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["08AB"]).await;
         let depositor_session = a_session(&state, depositor.id).await;
         let app = test_app(&state);
-        post_as(&app, "/projects/new", "shortcode=08AB&name=Basler+Fotoarchiv", &session).await;
+        post_as(&app, "/editor/projects/new", "shortcode=08AB&name=Basler+Fotoarchiv", &session).await;
 
-        let list = body_string(as_session(&app, "/projects", &session).await).await;
-        assert!(list.contains(r#"href="/projects/new""#), "{list}");
+        let list = body_string(as_session(&app, "/editor/projects", &session).await).await;
+        assert!(list.contains(r#"href="/editor/projects/new""#), "{list}");
         let new_projects = list.find("New projects").expect("a New projects group");
         let published = list.find("Every published project").expect("the published list");
         assert!(new_projects < published, "the created projects come first: {list}");
-        assert!(list.contains(r#"href="/projects/08AB""#), "{list}");
-        assert!(list.contains(r#"href="/projects/08AB/remove""#), "{list}");
+        assert!(list.contains(r#"href="/editor/projects/08AB""#), "{list}");
+        assert!(list.contains(r#"href="/editor/projects/08AB/remove""#), "{list}");
 
         for response in [
-            as_session(&app, "/projects/08AB/remove", &depositor_session).await,
-            post_as(&app, "/projects/08AB/remove", "", &depositor_session).await,
+            as_session(&app, "/editor/projects/08AB/remove", &depositor_session).await,
+            post_as(&app, "/editor/projects/08AB/remove", "", &depositor_session).await,
         ] {
             assert_eq!(response.status(), StatusCode::FORBIDDEN);
         }
 
-        let confirm = body_string(as_session(&app, "/projects/08AB/remove", &session).await).await;
-        assert!(confirm.contains(r#"action="/projects/08AB/remove""#), "{confirm}");
+        let confirm = body_string(as_session(&app, "/editor/projects/08AB/remove", &session).await).await;
+        assert!(confirm.contains(r#"action="/editor/projects/08AB/remove""#), "{confirm}");
         assert!(confirm.contains("Basler Fotoarchiv"), "{confirm}");
         assert!(CreatedProjectRepository::find(&*state.editor, "08ab").await.unwrap().is_some());
 
-        let removed = post_as(&app, "/projects/08AB/remove", "", &session).await;
+        let removed = post_as(&app, "/editor/projects/08AB/remove", "", &session).await;
         assert_eq!(removed.status(), StatusCode::SEE_OTHER);
-        assert_eq!(location(&removed).as_deref(), Some("/projects?removed=08AB"));
-        let after = body_string(as_session(&app, "/projects?removed=08AB", &session).await).await;
+        assert_eq!(location(&removed).as_deref(), Some("/editor/projects?removed=08AB"));
+        let after = body_string(as_session(&app, "/editor/projects?removed=08AB", &session).await).await;
         assert!(after.contains("Project 08AB removed."), "{after}");
         assert!(
             after.contains("<title>Project 08AB removed — Projects"),
             "announced by the title: {after}"
         );
-        let spoofed = body_string(as_session(&app, "/projects?removed=0101", &session).await).await;
+        let spoofed = body_string(as_session(&app, "/editor/projects?removed=0101", &session).await).await;
         assert!(
             !spoofed.contains("removed."),
             "a published project was never removed: {spoofed}"
         );
         assert!(CreatedProjectRepository::find(&*state.editor, "08ab").await.unwrap().is_none());
         assert!(DraftRepository::find(&*state.editor, "08ab").await.unwrap().is_none());
-        let again = post_as(&app, "/projects/08AB/remove", "", &session).await;
+        let again = post_as(&app, "/editor/projects/08AB/remove", "", &session).await;
         assert_eq!(again.status(), StatusCode::NOT_FOUND, "a repeated removal is not a 500");
     }
 
@@ -1079,7 +1111,7 @@ mod tests {
         let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let session = a_session(&state, rdu.id).await;
         let app = test_app(&state);
-        post_as(&app, "/projects/new", "shortcode=1111&name=Pending", &session).await;
+        post_as(&app, "/editor/projects/new", "shortcode=1111&name=Pending", &session).await;
         editor_core::repository::SubmissionRepository::create(
             &*state.editor,
             &editor_core::records::Submission {
@@ -1098,13 +1130,13 @@ mod tests {
         .await
         .unwrap();
 
-        let list = body_string(as_session(&app, "/projects", &session).await).await;
-        assert!(!list.contains(r#"href="/projects/1111/remove""#), "{list}");
+        let list = body_string(as_session(&app, "/editor/projects", &session).await).await;
+        assert!(!list.contains(r#"href="/editor/projects/1111/remove""#), "{list}");
         assert!(list.contains("Submitted or approved"), "{list}");
 
-        let refused = body_string(post_as(&app, "/projects/1111/remove", "", &session).await).await;
+        let refused = body_string(post_as(&app, "/editor/projects/1111/remove", "", &session).await).await;
         assert!(refused.contains("cannot be removed"), "{refused}");
-        assert!(!refused.contains(r#"action="/projects/1111/remove""#), "{refused}");
+        assert!(!refused.contains(r#"action="/editor/projects/1111/remove""#), "{refused}");
         assert!(CreatedProjectRepository::find(&*state.editor, "1111").await.unwrap().is_some());
         assert!(DraftRepository::find(&*state.editor, "1111").await.unwrap().is_some());
     }
@@ -1115,7 +1147,7 @@ mod tests {
         let rdu = a_user(&state, "rdu@dasch.swiss", "An Admin", Group::Rdu, &[]).await;
         let session = a_session(&state, rdu.id).await;
         let app = test_app(&state);
-        let response = post_as(&app, "/projects/0101/remove", "", &session).await;
+        let response = post_as(&app, "/editor/projects/0101/remove", "", &session).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 }

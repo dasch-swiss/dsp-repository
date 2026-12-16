@@ -2,7 +2,7 @@
 //!
 //! This page owns the scoping: a depositor sees exactly the projects assigned to
 //! them, named from the published set. The editing surface is
-//! [`crate::pages::section`], which `/projects/{shortcode}` redirects into, so
+//! [`crate::pages::section`], which `/editor/projects/{shortcode}` redirects into, so
 //! exactly one place decides where a project link lands.
 //!
 //! An assigned shortcode matching no published project is skipped rather than rendered as
@@ -10,6 +10,7 @@
 //! exists only locally, is a real state. The two empty states say different
 //! things, because they send the reader to different people.
 
+use deposit_shell::apps::{editor_path, EDITOR};
 use deposit_shell::form_card;
 use editor_core::published::ProjectSummary;
 use editor_core::status::ProjectState;
@@ -38,7 +39,7 @@ pub struct AssignedProject<'a> {
 /// `finished`.
 pub const NOT_PUBLISHED_YET: &str = "Not published yet";
 
-/// `GET /projects` for a depositor: their published and created projects, and every assigned
+/// `GET /editor/projects` for a depositor: their published and created projects, and every assigned
 /// shortcode that names neither, so a mistyped assignment is visible rather than silently missing.
 pub fn assigned(rows: &[AssignedProject<'_>], unknown: &[&str]) -> Markup {
     html! {
@@ -48,7 +49,9 @@ pub fn assigned(rows: &[AssignedProject<'_>], unknown: &[&str]) -> Markup {
                 p class="text-neutral-600 mb-6" { "These are the projects you may edit." }
                 (assigned_cards("The projects assigned to your account", rows))
                 p class="mt-4" {
-                    a href="/states" class=(TEXT_LINK) { "What do these states mean?" }
+                    a href=(editor_path!("/states")) class=(TEXT_LINK) {
+                        "What do these states mean?"
+                    }
                 }
             } @else if unknown.is_empty() {
                 p class="text-neutral-600" {
@@ -81,8 +84,8 @@ pub struct CreatedRow {
     pub removable: bool,
 }
 
-/// `GET /projects` for an RDU member: the created projects, then the whole published set, since
-/// RDU access is role-based and the account's `assigned_shortcodes` is empty by design.
+/// `GET /editor/projects` for an RDU member: the created projects, then the whole published set,
+/// since RDU access is role-based and the account's `assigned_shortcodes` is empty by design.
 ///
 /// `removed` is the shortcode of a created project just removed, for the line that confirms it.
 pub fn rdu_overview(rows: &[ProjectSummary<'_>], created: &[CreatedRow], removed: Option<&str>) -> Markup {
@@ -99,7 +102,7 @@ pub fn rdu_overview(rows: &[ProjectSummary<'_>], created: &[CreatedRow], removed
             }
             p class="mb-6" {
                 ({
-                    link("Create a project", "/projects/new")
+                    link("Create a project", editor_path!("/projects/new"))
                         .as_button(ButtonVariant::Primary)
                 })
             }
@@ -120,7 +123,7 @@ pub fn rdu_overview(rows: &[ProjectSummary<'_>], created: &[CreatedRow], removed
                 p class="text-neutral-600 mb-4" {
                     "This deployment carries no published project set, so there is nothing to list. A project \
                      is still reachable by shortcode at "
-                    code class="font-mono" { "/projects/{shortcode}" }
+                    code class="font-mono" { (EDITOR) "/projects/{shortcode}" }
                     "."
                 }
             } @else {
@@ -166,7 +169,7 @@ fn created_table(rows: &[CreatedRow]) -> Markup {
 fn removal_cell(row: &CreatedRow) -> Markup {
     html! {
         @if row.removable {
-            a   href={ "/projects/" (row.shortcode) "/remove" }
+            a   href={ (EDITOR) "/projects/" (row.shortcode) "/remove" }
                 class=(TEXT_LINK)
                 aria-label={ "Remove project " (row.shortcode) }
             { "Remove" }
@@ -176,15 +179,15 @@ fn removal_cell(row: &CreatedRow) -> Markup {
     }
 }
 
-/// `GET /projects/{shortcode}/remove`: the confirmation before the `POST` that deletes a created
-/// project and its draft. `refusal` says why a `POST` did not remove it.
+/// `GET /editor/projects/{shortcode}/remove`: the confirmation before the `POST` that deletes a
+/// created project and its draft. `refusal` says why a `POST` did not remove it.
 pub fn confirm_removal(shortcode: &str, name: &str, refusal: Option<&str>) -> Markup {
     html! {
         div class="max-w-lg py-8 flex flex-col gap-4" {
             h1 class="font-display text-2xl" { "Remove project " (shortcode) "?" }
             @if let Some(refusal) = refusal {
                 p { (refusal) }
-                p { (link("Back to the projects", "/projects")) }
+                p { (link("Back to the projects", editor_path!("/projects"))) }
             } @else {
                 p class="text-gray-600" {
                     "This deletes the project "
@@ -195,7 +198,7 @@ pub fn confirm_removal(shortcode: &str, name: &str, refusal: Option<&str>) -> Ma
                 }
                 form
                     method="post"
-                    action={ "/projects/" (shortcode) "/remove" }
+                    action={ (EDITOR) "/projects/" (shortcode) "/remove" }
                     class="flex items-center gap-4"
                 {
                     ({
@@ -203,7 +206,7 @@ pub fn confirm_removal(shortcode: &str, name: &str, refusal: Option<&str>) -> Ma
                             .button_type(ButtonType::Submit)
                             .variant(ButtonVariant::Danger)
                     })
-                    (link("Cancel", "/projects"))
+                    (link("Cancel", editor_path!("/projects")))
                 }
             }
         }
@@ -224,8 +227,8 @@ pub struct NewProjectErrors {
     pub name: Option<String>,
 }
 
-/// `GET /projects/new`, and a refused `POST` to it: RDU enters the shortcode and the name, and
-/// everything else is either derived or the depositor's to fill in.
+/// `GET /editor/projects/new`, and a refused `POST` to it: RDU enters the shortcode and the name,
+/// and everything else is either derived or the depositor's to fill in.
 pub fn new_project(fields: NewProjectFields<'_>, errors: &NewProjectErrors) -> Markup {
     let shortcode_hint = html! {
         "Letters and digits, for example "
@@ -251,15 +254,15 @@ pub fn new_project(fields: NewProjectFields<'_>, errors: &NewProjectErrors) -> M
     let body = html! {
         p class="text-neutral-600" {
             "The project is held in the editor until it is published. Assign it to its depositors on "
-            a href="/depositors" class=(TEXT_LINK) { "Manage depositor accounts" }
+            a href=(editor_path!("/depositors")) class=(TEXT_LINK) { "Manage depositor accounts" }
             "."
         }
-        form method="post" action="/projects/new" class="flex flex-col gap-4" {
+        form method="post" action=(editor_path!("/projects/new")) class="flex flex-col gap-4" {
             (shortcode)
             (name)
             div class="flex items-center gap-3" {
                 (button("Create project").button_type(ButtonType::Submit))
-                a href="/projects" class=(TEXT_LINK) { "Cancel" }
+                a href=(editor_path!("/projects")) class=(TEXT_LINK) { "Cancel" }
             }
         }
     };
@@ -342,7 +345,7 @@ fn project_link(row: &ProjectSummary<'_>) -> Markup {
 
 fn shortcode_link(shortcode: &str) -> Markup {
     html! {
-        a href={ "/projects/" (shortcode) } class={ (TEXT_LINK) " font-mono font-bold" } {
+        a href={ (EDITOR) "/projects/" (shortcode) } class={ (TEXT_LINK) " font-mono font-bold" } {
             (shortcode)
         }
     }
@@ -381,9 +384,9 @@ mod tests {
             row("080C", "Anton Webern", "finished"),
         ];
         let out = assigned(&rows, &[]).into_string();
-        assert!(out.contains(r#"<a href="/projects/0801d""#), "{out}");
+        assert!(out.contains(r#"<a href="/editor/projects/0801d""#), "{out}");
         assert!(out.contains("Bernoulli-Euler Online"), "{out}");
-        assert!(out.contains(r#"<a href="/projects/080C""#), "{out}");
+        assert!(out.contains(r#"<a href="/editor/projects/080C""#), "{out}");
         assert!(out.contains("Anton Webern"), "{out}");
     }
 
@@ -447,7 +450,7 @@ mod tests {
         assert!(out.contains("Bernoulli-Euler Online"), "{out}");
         assert!(out.contains("Anton Webern"), "{out}");
         // The header menu carries these; the overview body does not repeat them.
-        for href in ["/review", "/approved", "/depositors"] {
+        for href in ["/editor/review", "/editor/approved", "/editor/depositors"] {
             assert!(!out.contains(&format!(r#"href="{href}""#)), "{href} in {out}");
         }
     }
@@ -458,7 +461,7 @@ mod tests {
         assert!(out.contains("carries no published project set"), "{out}");
         assert!(!out.contains("<table"), "{out}");
         // The way in by shortcode is still stated, since it still works.
-        assert!(out.contains("/projects/{shortcode}"), "{out}");
+        assert!(out.contains("/editor/projects/{shortcode}"), "{out}");
     }
 
     #[test]

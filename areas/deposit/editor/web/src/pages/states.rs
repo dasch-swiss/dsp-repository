@@ -1,4 +1,4 @@
-//! `GET /states`: what each state means and how long Online takes.
+//! `GET /editor/states`: what each state means and how long Online takes.
 //!
 //! Every label and explanation comes from [`ProjectState`], which the list
 //! column and the waiting notice also read, so the three cannot drift. The page

@@ -13,6 +13,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::Json;
+use deposit_shell::apps::editor_path;
 use editor_core::approved_records_api::{ApprovedRecordView, ApprovedRecordsResponse, BRANCH_PREFIX};
 use editor_core::records::{normalize_shortcode, ApprovedRecord};
 use editor_core::repository::{ApprovedRecordRepository, EntityProposalRepository, RepositoryError};
@@ -75,7 +76,8 @@ struct RowStrings {
     classification: RecordClassification,
 }
 
-/// `GET /approved`: every approved record and how it compares with the published set, for RDU.
+/// `GET /editor/approved`: every approved record and how it compares with the published set, for
+/// RDU.
 pub(crate) async fn overview(State(state): State<EditorState>, Rdu(user): Rdu) -> Response {
     let records = match ApprovedRecordRepository::list_all(&*state.editor).await {
         Ok(records) => records,
@@ -147,7 +149,7 @@ async fn find_record(state: &EditorState, id: &str) -> Result<Option<ApprovedRec
     Ok(records.into_iter().find(|record| record.id == id))
 }
 
-/// `GET /approved/{id}/discard`: the confirmation, naming what would be destroyed.
+/// `GET /editor/approved/{id}/discard`: the confirmation, naming what would be destroyed.
 pub(crate) async fn discard_form(State(state): State<EditorState>, Rdu(user): Rdu, Path(id): Path<String>) -> Response {
     let record = match find_record(&state, &id).await {
         Ok(Some(record)) => record,
@@ -186,7 +188,7 @@ pub(crate) async fn discard_form(State(state): State<EditorState>, Rdu(user): Rd
     )
 }
 
-/// `POST /approved/{id}/discard` — delete the record.
+/// `POST /editor/approved/{id}/discard` — delete the record.
 ///
 /// Not gated on the record's classification: every row offers Discard. The record's pull request is
 /// not touched. `delete` answering `false` (already gone) is not an error: a second submission of
@@ -196,7 +198,7 @@ pub(crate) async fn discard(State(state): State<EditorState>, Rdu(user): Rdu, Pa
         return no_such_record(&state, &user);
     };
     match ApprovedRecordRepository::delete(&*state.editor, record_id).await {
-        Ok(_) => Redirect::to("/approved").into_response(),
+        Ok(_) => Redirect::to(editor_path!("/approved")).into_response(),
         Err(error) => {
             tracing::error!(error = %error, "could not discard an approved record");
             storage_error(&state, &user, SURFACE, "discard the record", &error)
@@ -210,7 +212,7 @@ fn no_such_record(state: &EditorState, user: &Account) -> Response {
         h1 class="font-display text-2xl mb-2" { "Nothing to discard" }
         p class="mb-4" { (NO_SUCH_RECORD) }
         p {
-            a href="/approved" class="underline" { "Back to approved records" }
+            a href=(editor_path!("/approved")) class="underline" { "Back to approved records" }
         }
     };
     crate::shell::render(
@@ -468,9 +470,9 @@ mod tests {
         let app = test_app(&state);
 
         for request in [
-            get("/approved"),
-            get(&format!("/approved/{}/discard", record.id)),
-            post(&format!("/approved/{}/discard", record.id), ""),
+            get("/editor/approved"),
+            get(&format!("/editor/approved/{}/discard", record.id)),
+            post(&format!("/editor/approved/{}/discard", record.id), ""),
         ] {
             let response = app.clone().oneshot(as_session(request, &session)).await.unwrap();
             assert_eq!(response.status(), axum::http::StatusCode::FORBIDDEN);
@@ -489,7 +491,13 @@ mod tests {
             .await
             .expect("seed a record");
 
-        let body = body_string(test_app(&state).oneshot(as_session(get("/approved"), &session)).await.unwrap()).await;
+        let body = body_string(
+            test_app(&state)
+                .oneshot(as_session(get("/editor/approved"), &session))
+                .await
+                .unwrap(),
+        )
+        .await;
         assert!(body.contains("Waiting for release"), "{body}");
         assert!(body.contains("pulls?q=is%3Apr+head%3Aeditor%2F0801d\""), "{body}");
     }
@@ -503,11 +511,11 @@ mod tests {
             .await
             .expect("seed a record");
         let app = test_app(&state);
-        let uri = format!("/approved/{}/discard", record.id);
+        let uri = format!("/editor/approved/{}/discard", record.id);
 
         let first = app.clone().oneshot(as_session(post(&uri, ""), &session)).await.unwrap();
         assert_eq!(first.status(), axum::http::StatusCode::SEE_OTHER);
-        assert_eq!(location(&first).as_deref(), Some("/approved"));
+        assert_eq!(location(&first).as_deref(), Some("/editor/approved"));
         assert!(ApprovedRecordRepository::find_by_shortcode(&*state.editor, PUBLISHED_SHORTCODE)
             .await
             .unwrap()
@@ -547,7 +555,10 @@ mod tests {
         let (_, session) = an_rdu_session(&state).await;
         let app = test_app(&state);
 
-        for uri in ["/approved".to_string(), format!("/approved/{}/discard", record.id)] {
+        for uri in [
+            "/editor/approved".to_string(),
+            format!("/editor/approved/{}/discard", record.id),
+        ] {
             let response = app.clone().oneshot(as_session(get(&uri), &session)).await.unwrap();
             let body = body_string(response).await;
             assert!(body.contains("Waiting for release"), "{uri}: {body}");

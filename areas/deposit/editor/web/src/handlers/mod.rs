@@ -63,6 +63,13 @@ fn page_of(uri: &Uri) -> String {
 /// The answer to a write whose result is another page: Datastar processes a body only on a 200,
 /// and runs a `text/javascript` one as a script, once per response.
 pub(crate) fn navigate(url: &str) -> axum::response::Response {
+    // Every handler test that navigates checks its target is under the editor's base.
+    #[cfg(test)]
+    assert!(
+        url.strip_prefix(deposit_shell::apps::EDITOR)
+            .is_some_and(|rest| rest.starts_with('/')),
+        "navigate to {url}, outside the editor's base"
+    );
     // A JSON string is a JavaScript string literal, so the URL cannot end the expression.
     let target = serde_json::to_string(url).unwrap_or_default();
     (
@@ -185,19 +192,22 @@ mod tests {
     #[test]
     fn a_plain_write_is_sent_back_to_the_page_it_belongs_to() {
         let page = |uri: &str| page_of(&uri.parse::<Uri>().expect("a uri"));
-        assert_eq!(page("/review/0801"), "/review/0801");
-        assert_eq!(page("/projects/0801/sections/dataset"), "/projects/0801/sections/dataset");
+        assert_eq!(page("/editor/review/0801"), "/editor/review/0801");
         assert_eq!(
-            page("/projects/0801/sections/dataset/fields/keywords/add"),
-            "/projects/0801/sections/dataset"
+            page("/editor/projects/0801/sections/dataset"),
+            "/editor/projects/0801/sections/dataset"
         );
         assert_eq!(
-            page("/projects/0801/entities/person-1/fields/sameAs/r0/remove"),
-            "/projects/0801/entities/person-1"
+            page("/editor/projects/0801/sections/dataset/fields/keywords/add"),
+            "/editor/projects/0801/sections/dataset"
         );
         assert_eq!(
-            page("/projects/0801/entities/person-1?section=contributors"),
-            "/projects/0801/entities/person-1?section=contributors"
+            page("/editor/projects/0801/entities/person-1/fields/sameAs/r0/remove"),
+            "/editor/projects/0801/entities/person-1"
+        );
+        assert_eq!(
+            page("/editor/projects/0801/entities/person-1?section=contributors"),
+            "/editor/projects/0801/entities/person-1?section=contributors"
         );
     }
 
@@ -218,27 +228,27 @@ mod tests {
         // Plain `<form method="post">` forms, which answer a post without the header by design;
         // posting them here would create or remove a project.
         const PLAIN_POSTS: [&str; 3] = [
-            "/projects/new",
-            "/projects/{shortcode}/remove",
-            "/approved/{id}/discard",
+            "/editor/projects/new",
+            "/editor/projects/{shortcode}/remove",
+            "/editor/approved/{id}/discard",
         ];
         const DATASTAR_WRITES: [&str; 9] = [
-            "/projects/{shortcode}/sections/{section}",
-            "/projects/{shortcode}/sections/{section}/fields/{field}/add",
-            "/projects/{shortcode}/sections/{section}/fields/{field}/{key}/remove",
-            "/projects/{shortcode}/entities/{proposal}",
-            "/projects/{shortcode}/entities/{proposal}/fields/{field}/add",
-            "/projects/{shortcode}/entities/{proposal}/fields/{field}/{key}/remove",
-            "/review/{shortcode}",
-            "/review/{shortcode}/fields/{field}/add",
-            "/review/{shortcode}/fields/{field}/{key}/remove",
+            "/editor/projects/{shortcode}/sections/{section}",
+            "/editor/projects/{shortcode}/sections/{section}/fields/{field}/add",
+            "/editor/projects/{shortcode}/sections/{section}/fields/{field}/{key}/remove",
+            "/editor/projects/{shortcode}/entities/{proposal}",
+            "/editor/projects/{shortcode}/entities/{proposal}/fields/{field}/add",
+            "/editor/projects/{shortcode}/entities/{proposal}/fields/{field}/{key}/remove",
+            "/editor/review/{shortcode}",
+            "/editor/review/{shortcode}/fields/{field}/add",
+            "/editor/review/{shortcode}/fields/{field}/{key}/remove",
         ];
 
         let (state, _) = test_state("plain-post-every-route").await;
         let app = test_app(&state);
         let depositor = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
         let depositor_session = a_session(&state, depositor.id).await;
-        let mut propose = post("/projects/0801d/sections/overview", "intent=propose-person");
+        let mut propose = post("/editor/projects/0801d/sections/overview", "intent=propose-person");
         propose
             .headers_mut()
             .insert(DATASTAR_REQUEST, "true".parse().expect("a header value"));

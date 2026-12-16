@@ -201,7 +201,7 @@ const NEEDED_BEFORE_PUBLICATION: &str = "before the project can be published";
 /// A group of fields, in the order they are shown.
 #[derive(Debug, Clone, Copy)]
 pub struct Section {
-    /// The URL segment: `/projects/{shortcode}/sections/{id}`.
+    /// The URL segment: `/editor/projects/{shortcode}/sections/{id}`.
     pub id: &'static str,
     /// A single-field section whose field label equals this title shows that label to screen
     /// readers only.
@@ -699,7 +699,7 @@ pub fn sections_for(audience: Audience) -> impl Iterator<Item = &'static Section
         .filter(move |section| audience == Audience::RduOnly || section.audience == Audience::Everyone)
 }
 
-/// The first section this audience sees — where `/projects/{shortcode}` lands.
+/// The first section this audience sees — where `/editor/projects/{shortcode}` lands.
 #[must_use]
 pub fn first_section(audience: Audience) -> &'static Section {
     sections_for(audience).next().expect("every audience sees at least one section")
@@ -1199,7 +1199,7 @@ mod tests {
 
     #[test]
     fn every_section_id_is_unique_and_url_safe() {
-        // Section ids are a URL segment: `/projects/{shortcode}/sections/{id}`.
+        // Section ids are a URL segment: `/editor/projects/{shortcode}/sections/{id}`.
         let mut seen = BTreeSet::new();
         for section in SECTIONS {
             assert!(seen.insert(section.id), "duplicate section id {}", section.id);
@@ -1271,7 +1271,7 @@ mod tests {
 
     #[test]
     fn the_first_section_is_the_same_one_for_both_audiences() {
-        // `/projects/{shortcode}` redirects there, and a redirect that depends
+        // `/editor/projects/{shortcode}` redirects there, and a redirect that depends
         // on the role is one more thing to get wrong in a shared link.
         assert_eq!(first_section(Audience::Everyone).id, "overview");
         assert_eq!(first_section(Audience::RduOnly).id, "overview");

@@ -236,11 +236,60 @@ pub(crate) fn location<T>(response: &Response<T>) -> Option<String> {
         .map(str::to_string)
 }
 
+/// The body as text, checked by [`assert_current_paths`], so every page and `navigate` answer a
+/// handler test reads is held to the editor's base.
 pub(crate) async fn body_string(response: Response<Body>) -> String {
     let bytes = axum::body::to_bytes(response.into_body(), 1_000_000)
         .await
         .expect("the body should read");
-    String::from_utf8_lossy(&bytes).into_owned()
+    let body = String::from_utf8_lossy(&bytes).into_owned();
+    assert_current_paths(&body);
+    body
+}
+
+/// No path `body` links, posts to or sends a Datastar action to is an editor page outside the
+/// editor's base, and its text, tags stripped, names none. Catches a link or a path hint left
+/// outside the base.
+pub(crate) fn assert_current_paths(body: &str) {
+    const PAGES: &[&str] = &["/projects", "/states", "/review", "/approved", "/depositors"];
+    let an_old_page = |path: &str| {
+        PAGES.iter().any(|page| {
+            path.strip_prefix(page)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#', '"', '\'']))
+        })
+    };
+
+    // `('` is a Datastar action's argument; `|| '` its `formAction` fallback.
+    for marker in [r#"href=""#, r#"action=""#, r#"formaction=""#, "('", "|| '"] {
+        for (at, _) in body.match_indices(marker) {
+            let path = &body[at + marker.len()..];
+            assert!(
+                !an_old_page(path),
+                "{marker}{} is an old editor path: {body}",
+                &path[..path.len().min(60)]
+            );
+        }
+    }
+
+    let mut text = String::with_capacity(body.len());
+    let mut in_tag = false;
+    for c in body.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => text.push(c),
+            _ => {}
+        }
+    }
+    for page in PAGES {
+        for (at, _) in text.match_indices(page) {
+            let before = text[..at].chars().next_back();
+            let after = text[at + page.len()..].chars().next();
+            let a_path_hint = before.is_none_or(|c| c.is_whitespace() || "(\"'`".contains(c))
+                && after.is_none_or(|c| !c.is_alphanumeric() && c != '-' && c != '_');
+            assert!(!a_path_hint, "the text names {page} outside the editor's base: {text}");
+        }
+    }
 }
 
 /// The document `<title>`'s text, for a full page's body. Panics if there is

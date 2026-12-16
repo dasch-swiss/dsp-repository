@@ -73,7 +73,7 @@ pub(crate) fn forbidden(
 }
 
 /// `GET /`. The shell's logo links here from every page: each account goes to its home, an
-/// account in `rdu` or `depositor` to `/projects`, one that is only Staff to the VRE bridge.
+/// account in `rdu` or `depositor` to `/editor/projects`, one that is only Staff to the VRE bridge.
 pub(crate) async fn root(viewer: Option<crate::handlers::auth::AnyAccount>) -> axum::response::Response {
     use axum::response::{IntoResponse, Redirect};
 
@@ -81,6 +81,13 @@ pub(crate) async fn root(viewer: Option<crate::handlers::auth::AnyAccount>) -> a
         return Redirect::to(&deposit_shell::sign_in::login_url(None)).into_response();
     };
     Redirect::to(account.home().href).into_response()
+}
+
+/// `GET /editor` and `GET /editor/`: a `303` to the project list, a page choice rather than a
+/// moved resource, as [`root`] answers. Takes no extractor: the project list decides who may see
+/// it.
+pub(crate) async fn editor_home() -> axum::response::Redirect {
+    axum::response::Redirect::to(deposit_shell::apps::editor_path!("/projects"))
 }
 
 /// An instant as a page shows it: UTC, and labelled so. Shared so the surfaces that render
@@ -104,9 +111,10 @@ pub(crate) async fn created_projects(
 }
 
 /// A project's shortcode spelling (`080C`) and name as RDU's lists and pages show them, from the
-/// stored, folded key (`080c`): the published set's; for a created project, the rule `/projects`
-/// uses ([`editor_core::creation::shown`]) over `draft`, the payload the row is about, and the
-/// registration; otherwise the key and no name. One copy, shared by `review` and `approved`.
+/// stored, folded key (`080c`): the published set's; for a created project, the rule
+/// `/editor/projects` uses ([`editor_core::creation::shown`]) over `draft`, the payload the row is
+/// about, and the registration; otherwise the key and no name. One copy, shared by `review` and
+/// `approved`.
 pub(crate) fn project_label(
     state: &EditorState,
     created: &std::collections::BTreeMap<String, editor_core::records::CreatedProject>,
@@ -153,7 +161,7 @@ mod tests {
         let body = fixtures::body_string(response).await;
         assert!(body.starts_with("<!DOCTYPE html>"), "{body}");
         assert!(body.contains("This project is not assigned to your account."), "{body}");
-        assert!(body.contains(r#"<a href="/projects""#), "{body}");
+        assert!(body.contains(r#"<a href="/editor/projects""#), "{body}");
         assert!(body.contains("A Depositor"), "{body}");
     }
 
@@ -187,7 +195,7 @@ mod tests {
         for groups in [&[Staff, Rdu][..], &[Depositor], &[Depositor, Staff]] {
             let response = root_as(Some(groups)).await;
             assert_eq!(response.status(), axum::http::StatusCode::SEE_OTHER, "{groups:?}");
-            assert_eq!(fixtures::location(&response).as_deref(), Some("/projects"), "{groups:?}");
+            assert_eq!(fixtures::location(&response).as_deref(), Some("/editor/projects"), "{groups:?}");
         }
     }
 
@@ -207,13 +215,22 @@ mod tests {
         let app = fixtures::test_app(&state);
         for (groups, menu_hrefs, linked) in [
             (&[Staff][..], &[][..], true),
-            (&[Staff, Rdu], &["/projects", "/review", "/approved", "/depositors"], true),
-            (&[Depositor, Staff], &["/projects"], true),
-            (&[Depositor], &["/projects"], false),
+            (
+                &[Staff, Rdu],
+                &[
+                    "/editor/projects",
+                    "/editor/review",
+                    "/editor/approved",
+                    "/editor/depositors",
+                ],
+                true,
+            ),
+            (&[Depositor, Staff], &["/editor/projects"], true),
+            (&[Depositor], &["/editor/projects"], false),
         ] {
             let user = fixtures::a_user_in(&state, "A Reader", groups.iter().copied().collect(), &["0801"]).await;
             let session = fixtures::a_session(&state, user.id).await;
-            let request = fixtures::with_cookie(fixtures::get("/projects"), fixtures::SESSION, &session);
+            let request = fixtures::with_cookie(fixtures::get("/editor/projects"), fixtures::SESSION, &session);
             let body = fixtures::body_string(app.clone().oneshot(request).await.unwrap()).await;
             assert_eq!(
                 body.contains(r#"<a href="/vre-bridge" class="text-sm"#),
@@ -247,11 +264,11 @@ mod tests {
             ),
             (
                 editor_ports::Group::Depositor,
-                r#"<a href="/projects" class="text-primary-600 underline underline-offset-2">Go to your projects</a>"#,
+                r#"<a href="/editor/projects" class="text-primary-600 underline underline-offset-2">Go to your projects</a>"#,
             ),
             (
                 editor_ports::Group::Rdu,
-                r#"<a href="/projects" class="text-primary-600 underline underline-offset-2">Go to your projects</a>"#,
+                r#"<a href="/editor/projects" class="text-primary-600 underline underline-offset-2">Go to your projects</a>"#,
             ),
         ] {
             let user = fixtures::a_user(&state, "x@x.test", "A Reader", role, &[]).await;

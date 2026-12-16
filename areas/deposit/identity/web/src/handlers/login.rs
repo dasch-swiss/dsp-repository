@@ -1133,10 +1133,13 @@ mod tests {
         let app = test_app(&state);
         let session = sign_in(&app, &mailer, KNOWN).await;
 
-        for uri in ["/login?next=/projects/0801", "/login/code?next=/projects/0801"] {
+        for uri in [
+            "/login?next=/editor/projects/0801",
+            "/login/code?next=/editor/projects/0801",
+        ] {
             let response = app.clone().oneshot(with_cookie(get(uri), SESSION, &session)).await.unwrap();
             assert_eq!(response.status(), StatusCode::SEE_OTHER, "{uri}");
-            assert_eq!(location(&response).as_deref(), Some("/projects/0801"), "{uri}");
+            assert_eq!(location(&response).as_deref(), Some("/editor/projects/0801"), "{uri}");
         }
     }
 

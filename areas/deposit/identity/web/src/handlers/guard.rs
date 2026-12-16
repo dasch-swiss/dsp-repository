@@ -191,8 +191,14 @@ mod tests {
 
     #[test]
     fn test_a_destination_is_read_back_out_of_a_login_url() {
-        assert_eq!(next_from(&uri("/login?next=/projects/0801")), Some("/projects/0801"));
-        assert_eq!(next_from(&uri("/login?a=1&next=/projects&b=2")), Some("/projects"));
+        assert_eq!(
+            next_from(&uri("/login?next=/editor/projects/0801")),
+            Some("/editor/projects/0801")
+        );
+        assert_eq!(
+            next_from(&uri("/login?a=1&next=/editor/projects&b=2")),
+            Some("/editor/projects")
+        );
     }
 
     #[test]
@@ -225,19 +231,25 @@ mod tests {
 
     #[test]
     fn test_a_get_is_sent_back_to_where_it_was_going() {
-        assert_eq!(destination(&parts("GET", "/projects/0801")), Some("/projects/0801"));
+        assert_eq!(
+            destination(&parts("GET", "/editor/projects/0801")),
+            Some("/editor/projects/0801")
+        );
     }
 
     #[test]
     fn test_a_get_with_a_query_keeps_only_its_path() {
-        assert_eq!(destination(&parts("GET", "/projects/0801?x=1")), Some("/projects/0801"));
+        assert_eq!(
+            destination(&parts("GET", "/editor/projects/0801?x=1")),
+            Some("/editor/projects/0801")
+        );
     }
 
     #[test]
     fn test_a_write_is_not_sent_back_to_itself() {
         // A POST's destination is a side effect, not a page.
-        assert_eq!(destination(&parts("POST", "/depositors")), None);
-        assert_eq!(destination(&parts("DELETE", "/depositors/x")), None);
+        assert_eq!(destination(&parts("POST", "/editor/depositors")), None);
+        assert_eq!(destination(&parts("DELETE", "/editor/depositors/x")), None);
     }
 
     #[tokio::test]
@@ -245,8 +257,8 @@ mod tests {
         let (state, _) = crate::fixtures::test_state("guard-home").await;
         for (group, href, label) in [
             (Group::Staff, "/vre-bridge", "Go to the VRE Bridge"),
-            (Group::Depositor, "/projects", "Go to your projects"),
-            (Group::Rdu, "/projects", "Go to your projects"),
+            (Group::Depositor, "/editor/projects", "Go to your projects"),
+            (Group::Rdu, "/editor/projects", "Go to your projects"),
         ] {
             let user = crate::fixtures::a_user(&state, &format!("{group}@example.test"), "A Reader", group, &[]).await;
             let signed_in = SignedIn { menu: menu(&user, &state).await, user, path: "/x".to_owned() };
@@ -265,7 +277,7 @@ mod tests {
     #[test]
     fn test_a_signed_in_user_lands_on_the_root_when_there_is_nowhere_better() {
         assert_eq!(destination_or_root(None), "/");
-        assert_eq!(destination_or_root(Some("/projects")), "/projects");
+        assert_eq!(destination_or_root(Some("/editor/projects")), "/editor/projects");
         // Re-checked at the point of use, not trusted from wherever it was
         // carried: the value crossed a query string on the way here.
         assert_eq!(destination_or_root(Some("https://evil.example")), "/");

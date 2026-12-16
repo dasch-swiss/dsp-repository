@@ -1,6 +1,7 @@
 //! Every route that changes state is `POST`: the root's `Sec-Fetch-Site` control exempts `GET`.
 
 use axum::routing::MethodRouter;
+use deposit_shell::apps::editor_path;
 use shared_rate_limit::RightmostXffKeyExtractor;
 
 use crate::shell::IdentityState;
@@ -82,10 +83,16 @@ pub(crate) fn routes(google: bool) -> Vec<Route> {
         // redirects to login, and a depositor's session gets the 403 page. Each write shares a
         // URL with the `GET` that renders its form, so a rejected submission re-renders somewhere
         // bookmarkable rather than on a bare 405.
-        ("/depositors", get(depositors::list).post(depositors::create)),
-        ("/depositors/new", get(depositors::create_form)),
-        ("/depositors/{id}/edit", get(depositors::edit_form).post(depositors::update)),
-        ("/depositors/{id}/remove", get(depositors::remove_form).post(depositors::remove)),
+        (editor_path!("/depositors"), get(depositors::list).post(depositors::create)),
+        (editor_path!("/depositors/new"), get(depositors::create_form)),
+        (
+            editor_path!("/depositors/{id}/edit"),
+            get(depositors::edit_form).post(depositors::update),
+        ),
+        (
+            editor_path!("/depositors/{id}/remove"),
+            get(depositors::remove_form).post(depositors::remove),
+        ),
     ];
     if google {
         routes.extend([
@@ -135,10 +142,10 @@ mod tests {
     ];
 
     const GUARDED: &[(&str, &[&str])] = &[
-        ("/depositors", &["GET", "POST"]),
-        ("/depositors/new", &["GET"]),
-        ("/depositors/{id}/edit", &["GET", "POST"]),
-        ("/depositors/{id}/remove", &["GET", "POST"]),
+        ("/editor/depositors", &["GET", "POST"]),
+        ("/editor/depositors/new", &["GET"]),
+        ("/editor/depositors/{id}/edit", &["GET", "POST"]),
+        ("/editor/depositors/{id}/remove", &["GET", "POST"]),
     ];
 
     #[tokio::test]
@@ -186,6 +193,19 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_the_depositors_pages_are_under_the_editor_base_and_sign_in_stays_at_the_root() {
+        let base = format!("{}/", deposit_shell::apps::EDITOR);
+        for path in route_paths() {
+            let sign_in = path == "/logout" || path == "/login" || path.starts_with("/login/");
+            assert_eq!(!sign_in, path.starts_with(&base), "{path}");
+        }
+        assert!(
+            route_paths().any(|path| path.starts_with(&base)),
+            "no depositors route was checked"
+        );
+    }
+
     #[tokio::test]
     async fn test_identity_pages_carry_the_bridge_link_exactly_for_staff_accounts() {
         use identity_core::records::Groups;
@@ -204,7 +224,7 @@ mod tests {
             let held: Groups = groups.iter().copied().collect();
             let user = a_user(&state, &format!("reader{index}@example.test"), "A Reader", held, &[]).await;
             let session = a_session(&state, user.id).await;
-            let request = with_cookie(get("/depositors"), identity_core::cookie::SESSION, &session);
+            let request = with_cookie(get("/editor/depositors"), identity_core::cookie::SESSION, &session);
             let body = body_string(app.clone().oneshot(request).await.unwrap()).await;
             assert_eq!(
                 body.contains(r#"<a href="/vre-bridge" class="text-sm"#),

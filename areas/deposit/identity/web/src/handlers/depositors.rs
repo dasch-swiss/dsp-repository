@@ -26,6 +26,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::Form;
 use chrono::Utc;
+use deposit_shell::apps::editor_path;
 use identity_core::records::{Group, User};
 use identity_core::repository::{RepositoryError, UserRepository};
 use serde::Deserialize;
@@ -133,7 +134,7 @@ async fn unknown_projects(state: &IdentityState, shortcodes: &[String]) -> Optio
     }
 }
 
-/// `GET /depositors` — every account.
+/// `GET /editor/depositors` — every account.
 pub(crate) async fn list(State(state): State<IdentityState>, Rdu(viewer): Rdu) -> Response {
     let users = match UserRepository::list(&*state.store).await {
         Ok(users) => users,
@@ -187,13 +188,13 @@ pub(crate) async fn list(State(state): State<IdentityState>, Rdu(viewer): Rdu) -
     )
 }
 
-/// `GET /depositors/new` — the empty create form.
+/// `GET /editor/depositors/new` — the empty create form.
 pub(crate) async fn create_form(State(state): State<IdentityState>, Rdu(viewer): Rdu) -> Response {
     let fields = page::DepositorFields { name: "", email: "", shortcodes: "" };
     crate::shell::render(&state, CREATE_TITLE, StatusCode::OK, Some(&viewer), page::create(&fields, None))
 }
 
-/// `POST /depositors` — create a depositor.
+/// `POST /editor/depositors` — create a depositor.
 #[tracing::instrument(
     skip_all,
     fields(
@@ -239,7 +240,7 @@ pub(crate) async fn create(
             span.record("auth.subject", tracing::field::display(user.id));
             span.record("auth.outcome", "created");
             tracing::info!(shortcodes = user.shortcodes.len(), "created a depositor account");
-            Redirect::to("/depositors").into_response()
+            Redirect::to(editor_path!("/depositors")).into_response()
         }
         // `email_normalized` is the only unique index on the table, so a conflict
         // here is a duplicate address and nothing else.
@@ -256,7 +257,7 @@ pub(crate) async fn create(
     }
 }
 
-/// `GET /depositors/{id}/edit` — the form, filled in.
+/// `GET /editor/depositors/{id}/edit` — the form, filled in.
 pub(crate) async fn edit_form(
     State(state): State<IdentityState>,
     Rdu(viewer): Rdu,
@@ -282,7 +283,7 @@ pub(crate) async fn edit_form(
     )
 }
 
-/// `POST /depositors/{id}` — change name, address and assigned projects.
+/// `POST /editor/depositors/{id}` — change name, address and assigned projects.
 ///
 /// See the module docs for why update exists.
 #[tracing::instrument(
@@ -332,7 +333,7 @@ pub(crate) async fn update(
         Ok(()) => {
             span.record("auth.outcome", "updated");
             tracing::info!(shortcodes = updated.shortcodes.len(), "updated a depositor account");
-            Redirect::to("/depositors").into_response()
+            Redirect::to(editor_path!("/depositors")).into_response()
         }
         Err(RepositoryError::Conflict { .. }) => {
             span.record("auth.outcome", "duplicate_email");
@@ -352,7 +353,7 @@ pub(crate) async fn update(
     }
 }
 
-/// `GET /depositors/{id}/remove` — the confirmation.
+/// `GET /editor/depositors/{id}/remove` — the confirmation.
 ///
 /// A `GET` because it changes nothing: it reads what the account holds so the
 /// consequences are visible before the `POST` that does the work.
@@ -395,7 +396,7 @@ pub(crate) async fn remove_form(
     )
 }
 
-/// `POST /depositors/{id}/remove` — delete the account and its sessions.
+/// `POST /editor/depositors/{id}/remove` — delete the account and its sessions.
 #[tracing::instrument(
     skip_all,
     fields(
@@ -427,12 +428,12 @@ pub(crate) async fn remove(State(state): State<IdentityState>, Rdu(viewer): Rdu,
             // `ON DELETE CASCADE`, which is the "and every session belonging to it" half.
             span.record("auth.outcome", "removed");
             tracing::info!("removed a depositor account and its sessions");
-            Redirect::to("/depositors").into_response()
+            Redirect::to(editor_path!("/depositors")).into_response()
         }
         Err(RepositoryError::NotFound { .. }) => {
             span.record("auth.outcome", "gone");
             tracing::info!("a removal named an account that was already gone");
-            Redirect::to("/depositors").into_response()
+            Redirect::to(editor_path!("/depositors")).into_response()
         }
         Err(error) => {
             span.record("auth.outcome", "delete_failed");
@@ -666,7 +667,7 @@ mod route_tests {
         let (_, session) = rdu(&state).await;
         let app = test_app(&state);
 
-        for uri in ["/depositors", "/depositors/new"] {
+        for uri in ["/editor/depositors", "/editor/depositors/new"] {
             let response = app.clone().oneshot(as_session(get(uri), &session)).await.unwrap();
             assert_eq!(response.status(), StatusCode::OK, "{uri}");
         }
@@ -683,10 +684,10 @@ mod route_tests {
         let id = target.id;
 
         let reads = [
-            "/depositors".to_string(),
-            "/depositors/new".to_string(),
-            format!("/depositors/{id}/edit"),
-            format!("/depositors/{id}/remove"),
+            "/editor/depositors".to_string(),
+            "/editor/depositors/new".to_string(),
+            format!("/editor/depositors/{id}/edit"),
+            format!("/editor/depositors/{id}/remove"),
         ];
         for uri in &reads {
             let response = app.clone().oneshot(as_session(get(uri), &session)).await.unwrap();
@@ -694,9 +695,9 @@ mod route_tests {
         }
 
         let writes = [
-            ("/depositors".to_string(), form_body("X", "x@example.test", "")),
-            (format!("/depositors/{id}/edit"), form_body("X", "x@example.test", "")),
-            (format!("/depositors/{id}/remove"), String::new()),
+            ("/editor/depositors".to_string(), form_body("X", "x@example.test", "")),
+            (format!("/editor/depositors/{id}/edit"), form_body("X", "x@example.test", "")),
+            (format!("/editor/depositors/{id}/remove"), String::new()),
         ];
         for (uri, body) in &writes {
             let response = app.clone().oneshot(as_session(post(uri, body), &session)).await.unwrap();
@@ -716,9 +717,9 @@ mod route_tests {
         let (state, _) = test_state("dep-anonymous").await;
         let app = test_app(&state);
 
-        let response = app.clone().oneshot(get("/depositors")).await.unwrap();
+        let response = app.clone().oneshot(get("/editor/depositors")).await.unwrap();
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        assert_eq!(location(&response).as_deref(), Some("/login?next=/depositors"));
+        assert_eq!(location(&response).as_deref(), Some("/login?next=/editor/depositors"));
     }
 
     // ---- Creation -----------------------------------------------------------
@@ -735,7 +736,10 @@ mod route_tests {
         let response = app
             .clone()
             .oneshot(as_session(
-                post("/depositors", &form_body("Someone Else", "A.Depositor@Example.TEST", "0801")),
+                post(
+                    "/editor/depositors",
+                    &form_body("Someone Else", "A.Depositor@Example.TEST", "0801"),
+                ),
                 &session,
             ))
             .await
@@ -767,7 +771,7 @@ mod route_tests {
         for (body, expected) in cases {
             let response = app
                 .clone()
-                .oneshot(as_session(post("/depositors", &body), &session))
+                .oneshot(as_session(post("/editor/depositors", &body), &session))
                 .await
                 .unwrap();
             assert_eq!(response.status(), StatusCode::OK);
@@ -805,11 +809,11 @@ mod route_tests {
         let body = form_body("A Depositor", DEPOSITOR_EMAIL, "0801, 9999");
         let response = app
             .clone()
-            .oneshot(as_session(post("/depositors", &body), &session))
+            .oneshot(as_session(post("/editor/depositors", &body), &session))
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        assert_eq!(location(&response).as_deref(), Some("/depositors"));
+        assert_eq!(location(&response).as_deref(), Some("/editor/depositors"));
         let saved = UserRepository::list(&*state.store)
             .await
             .unwrap()
@@ -818,12 +822,12 @@ mod route_tests {
             .expect("a warning, not a refusal: the account is saved");
         assert_eq!(saved.shortcodes, vec!["0801".to_string(), "9999".to_string()]);
 
-        let list = page(&app, "/depositors", &session).await;
+        let list = page(&app, "/editor/depositors", &session).await;
         assert!(
             list.contains(r#"Neither published nor created: <code class="font-mono">9999</code>."#),
             "{list}"
         );
-        let edit = page(&app, &format!("/depositors/{}/edit", saved.id), &session).await;
+        let edit = page(&app, &format!("/editor/depositors/{}/edit", saved.id), &session).await;
         assert!(
             edit.contains(r#"Neither published nor created: <code class="font-mono">9999</code>."#),
             "{edit}"
@@ -840,12 +844,18 @@ mod route_tests {
         let body = form_body("A Depositor", DEPOSITOR_EMAIL, "0801");
         let response = app
             .clone()
-            .oneshot(as_session(post(&format!("/depositors/{}/edit", target.id), &body), &session))
+            .oneshot(as_session(
+                post(&format!("/editor/depositors/{}/edit", target.id), &body),
+                &session,
+            ))
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
 
-        for uri in ["/depositors".to_string(), format!("/depositors/{}/edit", target.id)] {
+        for uri in [
+            "/editor/depositors".to_string(),
+            format!("/editor/depositors/{}/edit", target.id),
+        ] {
             let rendered = page(&app, &uri, &session).await;
             assert!(!rendered.contains("Neither published nor created"), "{uri}: {rendered}");
         }
@@ -859,7 +869,10 @@ mod route_tests {
         let (target, _) = depositor(&state, DEPOSITOR_EMAIL, &["0801"]).await;
         let app = test_app(&state);
 
-        for uri in ["/depositors".to_string(), format!("/depositors/{}/edit", target.id)] {
+        for uri in [
+            "/editor/depositors".to_string(),
+            format!("/editor/depositors/{}/edit", target.id),
+        ] {
             let response = app.clone().oneshot(as_session(get(&uri), &session)).await.unwrap();
             assert_eq!(response.status(), StatusCode::OK, "{uri}");
             let body = body_string(response).await;
@@ -884,7 +897,7 @@ mod route_tests {
             .clone()
             .oneshot(as_session(
                 post(
-                    &format!("/depositors/{}/edit", second.id),
+                    &format!("/editor/depositors/{}/edit", second.id),
                     &form_body("Second", "FIRST@Example.TEST", "0801"),
                 ),
                 &session,
@@ -924,13 +937,13 @@ mod route_tests {
 
         for id in [admin.id, other.id] {
             for request in [
-                as_session(get(&format!("/depositors/{id}/edit")), &session),
-                as_session(get(&format!("/depositors/{id}/remove")), &session),
+                as_session(get(&format!("/editor/depositors/{id}/edit")), &session),
+                as_session(get(&format!("/editor/depositors/{id}/remove")), &session),
                 as_session(
-                    post(&format!("/depositors/{id}/edit"), &form_body("X", "x@example.test", "")),
+                    post(&format!("/editor/depositors/{id}/edit"), &form_body("X", "x@example.test", "")),
                     &session,
                 ),
-                as_session(post(&format!("/depositors/{id}/remove"), ""), &session),
+                as_session(post(&format!("/editor/depositors/{id}/remove"), ""), &session),
             ] {
                 let response = app.clone().oneshot(request).await.unwrap();
                 assert_eq!(response.status(), StatusCode::FORBIDDEN, "{id}");
@@ -951,9 +964,12 @@ mod route_tests {
         let app = test_app(&state);
 
         for (uri, body) in [
-            ("/depositors".to_string(), form_body("Someone", "Member@Dasch.Swiss", "0801")),
             (
-                format!("/depositors/{}/edit", other.id),
+                "/editor/depositors".to_string(),
+                form_body("Someone", "Member@Dasch.Swiss", "0801"),
+            ),
+            (
+                format!("/editor/depositors/{}/edit", other.id),
                 form_body("Other", "member@dasch.swiss", ""),
             ),
         ] {
@@ -976,13 +992,16 @@ mod route_tests {
         let id = staff.id;
 
         for request in [
-            as_session(get(&format!("/depositors/{id}/edit")), &session),
-            as_session(get(&format!("/depositors/{id}/remove")), &session),
+            as_session(get(&format!("/editor/depositors/{id}/edit")), &session),
+            as_session(get(&format!("/editor/depositors/{id}/remove")), &session),
             as_session(
-                post(&format!("/depositors/{id}/edit"), &form_body("X", "x@example.test", "0801")),
+                post(
+                    &format!("/editor/depositors/{id}/edit"),
+                    &form_body("X", "x@example.test", "0801"),
+                ),
                 &session,
             ),
-            as_session(post(&format!("/depositors/{id}/remove"), ""), &session),
+            as_session(post(&format!("/editor/depositors/{id}/remove"), ""), &session),
         ] {
             let response = app.clone().oneshot(request).await.unwrap();
             assert_eq!(response.status(), StatusCode::FORBIDDEN);
@@ -999,7 +1018,13 @@ mod route_tests {
         let staff = a_user(&state, "member@dasch.swiss", "A Member", Group::Staff, &[]).await;
         let app = test_app(&state);
 
-        let body = body_string(app.clone().oneshot(as_session(get("/depositors"), &session)).await.unwrap()).await;
+        let body = body_string(
+            app.clone()
+                .oneshot(as_session(get("/editor/depositors"), &session))
+                .await
+                .unwrap(),
+        )
+        .await;
         let section = &body[body.find(">Staff</h2>").expect("a Staff section")..];
         assert!(section.contains("member@dasch.swiss"), "{section}");
         assert!(section.contains(&format_instant(staff.created_at)), "{section}");
@@ -1019,14 +1044,20 @@ mod route_tests {
         let both = a_user(&state, "both@dasch.swiss", "Both", both_groups, &["0801"]).await;
         let app = test_app(&state);
 
-        let body = body_string(app.clone().oneshot(as_session(get("/depositors"), &session)).await.unwrap()).await;
+        let body = body_string(
+            app.clone()
+                .oneshot(as_session(get("/editor/depositors"), &session))
+                .await
+                .unwrap(),
+        )
+        .await;
         let split = body.find(">Staff</h2>").expect("a Staff section");
         let (accounts, staff) = body.split_at(split);
         assert!(!accounts.contains(&admin.email), "RDU is not a depositor row: {accounts}");
         let admin_row = &staff[staff.find(&admin.email).expect("RDU is listed as Staff")..];
         assert!(admin_row[..admin_row.find("</tr>").unwrap()].contains(">RDU</td>"), "{staff}");
         assert!(staff.contains("both@dasch.swiss"), "{staff}");
-        assert!(accounts.contains(&format!("/depositors/{}/edit", both.id)), "{accounts}");
+        assert!(accounts.contains(&format!("/editor/depositors/{}/edit", both.id)), "{accounts}");
     }
 
     #[tokio::test]
@@ -1038,7 +1069,13 @@ mod route_tests {
         let (target, _) = depositor(&state, DEPOSITOR_EMAIL, &["0801"]).await;
         let app = test_app(&state);
 
-        let body = body_string(app.clone().oneshot(as_session(get("/depositors"), &session)).await.unwrap()).await;
+        let body = body_string(
+            app.clone()
+                .oneshot(as_session(get("/editor/depositors"), &session))
+                .await
+                .unwrap(),
+        )
+        .await;
         assert!(body.contains("rdu@dasch.swiss"), "{body}");
         assert!(body.contains(DEPOSITOR_EMAIL), "{body}");
         assert!(
@@ -1046,8 +1083,8 @@ mod route_tests {
             "{body}"
         );
         assert!(!body.contains("EDITOR_RDU_EMAILS"), "{body}");
-        assert!(body.contains(&format!("/depositors/{}/edit", target.id)), "{body}");
-        assert!(!body.contains(&format!("/depositors/{}/edit", admin.id)), "{body}");
+        assert!(body.contains(&format!("/editor/depositors/{}/edit", target.id)), "{body}");
+        assert!(!body.contains(&format!("/editor/depositors/{}/edit", admin.id)), "{body}");
     }
 
     #[tokio::test]
@@ -1060,13 +1097,25 @@ mod route_tests {
         let (target, _) = depositor(&state, DEPOSITOR_EMAIL, &[]).await;
         let app = test_app(&state);
 
-        let before = body_string(app.clone().oneshot(as_session(get("/depositors"), &session)).await.unwrap()).await;
+        let before = body_string(
+            app.clone()
+                .oneshot(as_session(get("/editor/depositors"), &session))
+                .await
+                .unwrap(),
+        )
+        .await;
         assert!(before.contains("never"), "{before}");
 
         UserRepository::record_code_issued(&*state.store, target.id, Utc::now())
             .await
             .unwrap();
-        let after = body_string(app.clone().oneshot(as_session(get("/depositors"), &session)).await.unwrap()).await;
+        let after = body_string(
+            app.clone()
+                .oneshot(as_session(get("/editor/depositors"), &session))
+                .await
+                .unwrap(),
+        )
+        .await;
         assert!(after.contains("UTC"), "{after}");
     }
 
@@ -1080,9 +1129,9 @@ mod route_tests {
 
         for id in [Uuid::new_v4().to_string(), "not-a-uuid".to_string()] {
             for request in [
-                as_session(get(&format!("/depositors/{id}/edit")), &session),
-                as_session(get(&format!("/depositors/{id}/remove")), &session),
-                as_session(post(&format!("/depositors/{id}/remove"), ""), &session),
+                as_session(get(&format!("/editor/depositors/{id}/edit")), &session),
+                as_session(get(&format!("/editor/depositors/{id}/remove")), &session),
+                as_session(post(&format!("/editor/depositors/{id}/remove"), ""), &session),
             ] {
                 let response = app.clone().oneshot(request).await.unwrap();
                 assert_eq!(response.status(), StatusCode::NOT_FOUND, "{id}");
@@ -1105,14 +1154,14 @@ mod route_tests {
         // Create, then a duplicate, then an edit, then a removal.
         app.clone()
             .oneshot(as_session(
-                post("/depositors", &form_body("A Depositor", DEPOSITOR_EMAIL, "0801")),
+                post("/editor/depositors", &form_body("A Depositor", DEPOSITOR_EMAIL, "0801")),
                 &session,
             ))
             .await
             .unwrap();
         app.clone()
             .oneshot(as_session(
-                post("/depositors", &form_body("Someone Else", DEPOSITOR_EMAIL, "")),
+                post("/editor/depositors", &form_body("Someone Else", DEPOSITOR_EMAIL, "")),
                 &session,
             ))
             .await
@@ -1124,7 +1173,7 @@ mod route_tests {
         app.clone()
             .oneshot(as_session(
                 post(
-                    &format!("/depositors/{}/edit", created.id),
+                    &format!("/editor/depositors/{}/edit", created.id),
                     &form_body("A Depositor", "renamed@example.test", ""),
                 ),
                 &session,
@@ -1132,7 +1181,10 @@ mod route_tests {
             .await
             .unwrap();
         app.clone()
-            .oneshot(as_session(post(&format!("/depositors/{}/remove", created.id), ""), &session))
+            .oneshot(as_session(
+                post(&format!("/editor/depositors/{}/remove", created.id), ""),
+                &session,
+            ))
             .await
             .unwrap();
         drop(guard);
@@ -1166,7 +1218,7 @@ mod route_tests {
         state.open_work = std::sync::Arc::new(identity_ports::FakeOpenWork::new().with_pending_reviews(3));
         let (_, session) = rdu(&state).await;
 
-        let rendered = page(&test_app(&state), "/depositors", &session).await;
+        let rendered = page(&test_app(&state), "/editor/depositors", &session).await;
         let nav = main_nav(&rendered);
         for expected in ["Projects", "Review queue (3)", "Approved records", "Accounts"] {
             assert!(nav.contains(expected), "{expected:?} missing from {nav}");
@@ -1181,7 +1233,7 @@ mod route_tests {
         state.open_work = std::sync::Arc::new(identity_ports::FakeOpenWork::new().failing_pending_reviews());
         let (_, session) = rdu(&state).await;
 
-        let rendered = page(&test_app(&state), "/depositors", &session).await;
+        let rendered = page(&test_app(&state), "/editor/depositors", &session).await;
         let nav = main_nav(&rendered);
         assert!(nav.contains("Review queue"), "{nav}");
         assert!(!nav.contains("Review queue ("), "{nav}");
@@ -1193,14 +1245,14 @@ mod route_tests {
         let (_, session) = depositor(&state, DEPOSITOR_EMAIL, &[]).await;
 
         let response = test_app(&state)
-            .oneshot(as_session(get("/depositors"), &session))
+            .oneshot(as_session(get("/editor/depositors"), &session))
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         let rendered = body_string(response).await;
         let nav = main_nav(&rendered);
         assert!(nav.contains("Projects"), "{nav}");
-        for href in ["/review", "/approved", "/depositors"] {
+        for href in ["/editor/review", "/editor/approved", "/editor/depositors"] {
             assert!(!nav.contains(&format!(r#"href="{href}""#)), "{href} in {nav}");
         }
     }

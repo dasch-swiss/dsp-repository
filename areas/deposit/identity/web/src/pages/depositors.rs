@@ -11,6 +11,7 @@
 //! once. Named fields rather than positional
 //! `&str` arguments, since three adjacent strings are silently interchangeable.
 
+use deposit_shell::apps::{editor_path, EDITOR};
 use deposit_shell::impact_card;
 use maud::{html, Markup};
 use mosaic_tiles::alert::{alert, AlertVariant};
@@ -44,7 +45,7 @@ pub struct StaffRow<'a> {
 /// without a warning would read as every shortcode being known.
 pub const PROJECTS_UNCHECKED: &str = "Could not check the assigned projects.";
 
-/// `GET /depositors` — the depositors, with the controls for managing one, then the Staff.
+/// `GET /editor/depositors` — the depositors, with the controls for managing one, then the Staff.
 /// `projects_checked` is false when the unknown shortcodes could not be read, so the rows name
 /// none.
 pub fn list(rows: &[DepositorRow<'_>], staff: &[StaffRow<'_>], projects_checked: bool) -> Markup {
@@ -53,7 +54,7 @@ pub fn list(rows: &[DepositorRow<'_>], staff: &[StaffRow<'_>], projects_checked:
             div class="flex items-center gap-4 mb-2" {
                 h1 class="font-display text-2xl flex-1" { "Accounts" }
                 ({
-                    link("Add depositor", "/depositors/new")
+                    link("Add depositor", editor_path!("/depositors/new"))
                         .as_button(ButtonVariant::Primary)
                 })
             }
@@ -144,8 +145,8 @@ fn list_row(row: &DepositorRow<'_>) -> Markup {
         }
     };
     let controls = html! {
-        a href={ "/depositors/" (row.id) "/edit" } class="underline mr-3" { "Edit" }
-        a href={ "/depositors/" (row.id) "/remove" } class="underline" { "Remove" }
+        a href={ (EDITOR) "/depositors/" (row.id) "/edit" } class="underline mr-3" { "Edit" }
+        a href={ (EDITOR) "/depositors/" (row.id) "/remove" } class="underline" { "Remove" }
     };
     html! {
         tr {
@@ -166,9 +167,9 @@ pub struct DepositorFields<'a> {
     pub shortcodes: &'a str,
 }
 
-/// `GET /depositors/new`.
+/// `GET /editor/depositors/new`.
 pub fn create(fields: &DepositorFields<'_>, error: Option<&str>) -> Markup {
-    let form = depositor_form("/depositors", "Create depositor", fields, error);
+    let form = depositor_form(editor_path!("/depositors"), "Create depositor", fields, error);
     html! {
         div class="max-w-lg py-8" {
             h1 class="font-display text-2xl mb-2" { "Add a depositor" }
@@ -180,7 +181,7 @@ pub fn create(fields: &DepositorFields<'_>, error: Option<&str>) -> Markup {
     }
 }
 
-/// `GET /depositors/{id}/edit`, which is also where it posts: a rejected
+/// `GET /editor/depositors/{id}/edit`, which is also where it posts: a rejected
 /// submission re-renders at the path it posted to, so that path has to answer
 /// `GET` or a reload lands on a bare 405.
 ///
@@ -188,7 +189,7 @@ pub fn create(fields: &DepositorFields<'_>, error: Option<&str>) -> Markup {
 /// when they could not be read; a re-rendered rejection passes none, since its fields are what
 /// was typed, not what is stored.
 pub fn edit(id: &str, fields: &DepositorFields<'_>, error: Option<&str>, unknown: Option<&[String]>) -> Markup {
-    let form = depositor_form(&format!("/depositors/{id}/edit"), "Save changes", fields, error);
+    let form = depositor_form(&format!("{EDITOR}/depositors/{id}/edit"), "Save changes", fields, error);
     html! {
         div class="max-w-lg py-8" {
             h1 class="font-display text-2xl mb-2" { "Edit " (fields.name) }
@@ -273,7 +274,7 @@ fn depositor_form(action: &str, submit_label: &str, fields: &DepositorFields<'_>
             (shortcodes_field)
             div class="flex items-center gap-3" {
                 (button(submit_label).button_type(ButtonType::Submit))
-                (link("Cancel", "/depositors"))
+                (link("Cancel", editor_path!("/depositors")))
             }
         }
     }
@@ -289,7 +290,7 @@ pub struct RemovalImpact<'a> {
     pub submission_shortcodes: &'a [String],
 }
 
-/// `GET /depositors/{id}/remove`: the confirmation.
+/// `GET /editor/depositors/{id}/remove`: the confirmation.
 ///
 /// Removal deletes the account and its sessions unconditionally, so this page
 /// makes the two irreversible consequences visible first: the address goes with
@@ -315,7 +316,7 @@ pub fn confirm_removal(id: &str, impact: &RemovalImpact<'_>) -> Markup {
             (impact_card(destroyed))
             form
                 method="post"
-                action={ "/depositors/" (id) "/remove" }
+                action={ (EDITOR) "/depositors/" (id) "/remove" }
                 class="flex items-center gap-4"
             {
                 ({
@@ -323,7 +324,7 @@ pub fn confirm_removal(id: &str, impact: &RemovalImpact<'_>) -> Markup {
                         .button_type(ButtonType::Submit)
                         .variant(ButtonVariant::Danger)
                 })
-                (link("Cancel", "/depositors"))
+                (link("Cancel", editor_path!("/depositors")))
             }
         }
     }
@@ -382,9 +383,9 @@ mod tests {
     fn test_the_list_offers_edit_and_remove_for_a_depositor() {
         let shortcodes = codes(&["0801"]);
         let out = list(&[depositor_row("abc", &shortcodes, None)], &[], true).into_string();
-        assert!(out.contains(r#"href="/depositors/abc/edit""#), "{out}");
-        assert!(out.contains(r#"href="/depositors/abc/remove""#), "{out}");
-        assert!(out.contains(r#"href="/depositors/new""#), "{out}");
+        assert!(out.contains(r#"href="/editor/depositors/abc/edit""#), "{out}");
+        assert!(out.contains(r#"href="/editor/depositors/abc/remove""#), "{out}");
+        assert!(out.contains(r#"href="/editor/depositors/new""#), "{out}");
     }
 
     #[test]
@@ -505,7 +506,7 @@ mod tests {
         assert!(admin.contains(">RDU</td>"), "the RDU member is marked: {section}");
         let member = &section[section.find("A Member").unwrap()..section.find("An Admin").unwrap()];
         assert!(!member.contains("RDU"), "a member outside RDU is not: {section}");
-        assert!(!section.contains("/depositors/"), "{section}");
+        assert!(!section.contains("/editor/depositors/"), "{section}");
         assert!(!section.contains("<button"), "{section}");
     }
 
@@ -527,7 +528,7 @@ mod tests {
     fn test_the_create_form_posts_name_email_and_shortcodes() {
         let fields = DepositorFields { name: "", email: "", shortcodes: "" };
         let out = create(&fields, None).into_string();
-        assert!(out.contains(r#"<form method="post" action="/depositors""#), "{out}");
+        assert!(out.contains(r#"<form method="post" action="/editor/depositors""#), "{out}");
         assert!(out.contains(r#"name="name""#), "{out}");
         assert!(out.contains(r#"name="email""#), "{out}");
         assert!(out.contains(r#"name="shortcodes""#), "{out}");
@@ -559,7 +560,10 @@ mod tests {
             shortcodes: "0801",
         };
         let out = edit("abc", &fields, None, Some(&[])).into_string();
-        assert!(out.contains(r#"<form method="post" action="/depositors/abc/edit""#), "{out}");
+        assert!(
+            out.contains(r#"<form method="post" action="/editor/depositors/abc/edit""#),
+            "{out}"
+        );
         assert!(out.contains("Save changes"), "{out}");
     }
 
@@ -574,7 +578,7 @@ mod tests {
         };
         let out = confirm_removal("abc", &impact).into_string();
         assert!(out.contains("a.depositor@example.test"), "{out}");
-        assert!(out.contains(r#"action="/depositors/abc/remove""#), "{out}");
+        assert!(out.contains(r#"action="/editor/depositors/abc/remove""#), "{out}");
     }
 
     #[test]
@@ -617,8 +621,11 @@ mod tests {
             submission_shortcodes: &[],
         };
         let out = confirm_removal("abc", &impact).into_string();
-        assert!(!out.contains(r#"<a href="/depositors/abc/remove""#), "{out}");
-        assert!(out.contains(r#"<form method="post" action="/depositors/abc/remove""#), "{out}");
+        assert!(!out.contains(r#"<a href="/editor/depositors/abc/remove""#), "{out}");
+        assert!(
+            out.contains(r#"<form method="post" action="/editor/depositors/abc/remove""#),
+            "{out}"
+        );
     }
 
     #[test]

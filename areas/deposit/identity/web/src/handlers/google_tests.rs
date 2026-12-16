@@ -100,7 +100,7 @@ fn pre_auth(next: Option<&str>) -> PreAuth {
 
 #[test]
 fn test_pre_auth_round_trips_through_its_cookie_value() {
-    for next in [None, Some("/projects/0801"), Some("/projects/a.b")] {
+    for next in [None, Some("/editor/projects/0801"), Some("/editor/projects/a.b")] {
         let parsed: PreAuth = pre_auth(next).cookie_value().parse().unwrap();
         assert_eq!(parsed.state.secret(), "c3RhdGU");
         assert_eq!(parsed.nonce.secret(), "bm9uY2U");
@@ -152,7 +152,10 @@ async fn test_middleware_moves_only_the_callback_query_into_the_extension() {
             "/login/google/callback|/login/google/callback|code=c0de&state=st4te",
         ),
         ("/login/google/callback", "/login/google/callback|/login/google/callback|"),
-        ("/login?next=/projects", "/login?next=/projects|/login?next=/projects|none"),
+        (
+            "/login?next=/editor/projects",
+            "/login?next=/editor/projects|/login?next=/editor/projects|none",
+        ),
     ] {
         let request = axum::http::Request::builder().uri(uri).body(Body::empty()).unwrap();
         let response = app.clone().oneshot(request).await.unwrap();
@@ -201,8 +204,11 @@ async fn test_login_with_google_configured_offers_the_link_carrying_next() {
     let fixture = google_state("google-login-link").await;
     let app = test_app(&fixture.state);
 
-    let login = body_string(app.oneshot(get("/login?next=/projects/0801")).await.unwrap()).await;
-    assert!(login.contains(r#"action="/login/google?next=/projects/0801""#), "{login}");
+    let login = body_string(app.oneshot(get("/login?next=/editor/projects/0801")).await.unwrap()).await;
+    assert!(
+        login.contains(r#"action="/login/google?next=/editor/projects/0801""#),
+        "{login}"
+    );
     assert!(login.contains("DaSCH member? Sign in with Google"), "{login}");
     assert_eq!(fixture.issuer.discovery_hits(), 0, "rendering the link reaches no issuer");
 }
@@ -212,7 +218,7 @@ async fn test_start_redirects_with_every_parameter_and_sets_the_pre_auth_cookie(
     let fixture = google_state("google-start").await;
     let app = test_app(&fixture.state);
 
-    let response = start_sign_in(&app, Some("/projects/0801"), None).await;
+    let response = start_sign_in(&app, Some("/editor/projects/0801"), None).await;
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
     let url = location(&response).unwrap();
     assert!(url.starts_with(&format!("{}/authorize?", fixture.issuer.url())), "{url}");
@@ -244,7 +250,7 @@ async fn test_start_redirects_with_every_parameter_and_sets_the_pre_auth_cookie(
     assert_eq!(query_value(&url, "nonce").as_deref(), Some(bound.nonce.secret()));
     assert!(query_value(&url, "code_challenge").is_some(), "{url}");
     assert!(bound.verifier.secret().len() >= 43, "{bound:?}");
-    assert_eq!(bound.next.as_deref(), Some("/projects/0801"));
+    assert_eq!(bound.next.as_deref(), Some("/editor/projects/0801"));
 
     let again: PreAuth = cookie_set(&start_sign_in(&app, None, None).await, GOOGLE)
         .unwrap()
@@ -280,7 +286,7 @@ async fn test_callback_new_address_creates_one_staff_account_and_lands_on_the_ro
     let fixture = google_state("google-new").await;
     let app = test_app(&fixture.state);
 
-    let response = sign_in(&app, Some("/projects/0801"), None).await;
+    let response = sign_in(&app, Some("/editor/projects/0801"), None).await;
 
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
     assert_eq!(
@@ -305,9 +311,9 @@ async fn test_callback_rdu_lands_on_next_as_rdu_whatever_the_claim_case() {
     });
     let app = test_app(&fixture.state);
 
-    let response = sign_in(&app, Some("/projects/0801"), None).await;
+    let response = sign_in(&app, Some("/editor/projects/0801"), None).await;
 
-    assert_eq!(location(&response).as_deref(), Some("/projects/0801"));
+    assert_eq!(location(&response).as_deref(), Some("/editor/projects/0801"));
     let user = find_user_by_email(&fixture.store, MEMBER).await.unwrap();
     assert_eq!(
         (user.groups, user.name.as_str()),
@@ -318,15 +324,30 @@ async fn test_callback_rdu_lands_on_next_as_rdu_whatever_the_claim_case() {
 }
 
 #[tokio::test]
+async fn test_callback_lands_on_an_editor_page_and_on_a_path_without_the_base_as_carried() {
+    // A carried path without `/editor` lands unchanged; the root's redirect takes it on.
+    for next in ["/editor/review", "/projects/0801"] {
+        let fixture = google_state("google-next").await;
+        seed_user(&fixture.store, MEMBER, "Ada", "rdu", &[]).await;
+        let app = test_app(&fixture.state);
+
+        let response = sign_in(&app, Some(next), None).await;
+
+        assert_eq!(response.status(), StatusCode::SEE_OTHER, "{next}");
+        assert_eq!(location(&response).as_deref(), Some(next));
+    }
+}
+
+#[tokio::test]
 async fn test_callback_dasch_depositor_joins_staff_and_keeps_its_projects_and_next() {
     let fixture = google_state("google-depositor").await;
     let id = seed_user(&fixture.store, MEMBER, "A Depositor", "depositor", &["0801"]).await;
     let before = find_user_by_email(&fixture.store, MEMBER).await.unwrap();
     let app = test_app(&fixture.state);
 
-    let response = sign_in(&app, Some("/projects/0801"), None).await;
+    let response = sign_in(&app, Some("/editor/projects/0801"), None).await;
 
-    assert_eq!(location(&response).as_deref(), Some("/projects/0801"));
+    assert_eq!(location(&response).as_deref(), Some("/editor/projects/0801"));
     let after = find_user_by_email(&fixture.store, MEMBER).await.unwrap();
     assert_eq!(after.groups, ["depositor", "staff"]);
     assert_eq!(UserRow { groups: before.groups.clone(), ..after.clone() }, before);
@@ -664,12 +685,12 @@ async fn test_callback_success_location_carries_nothing_from_the_query() {
     let fixture = google_state("google-location").await;
     seed_user(&fixture.store, MEMBER, "Ada", "rdu", &[]).await;
     let app = test_app(&fixture.state);
-    let (binding, uri) = at_callback(&app, Some("/projects/0801")).await;
-    let uri = format!("{uri}&next=/depositors&extra=1");
+    let (binding, uri) = at_callback(&app, Some("/editor/projects/0801")).await;
+    let uri = format!("{uri}&next=/editor/depositors&extra=1");
 
     let response = callback(&app, &uri, Some(&binding), None).await;
 
-    assert_eq!(location(&response).as_deref(), Some("/projects/0801"));
+    assert_eq!(location(&response).as_deref(), Some("/editor/projects/0801"));
 }
 
 #[tokio::test]

@@ -315,26 +315,6 @@ impl Realisation {
     }
 }
 
-/// Refuse a list in which two realisations share a name; one message per
-/// repeated name.
-pub fn check_unique_names(list: &[Realisation]) -> Result<(), Vec<String>> {
-    let mut problems = Vec::new();
-    for (i, r) in list.iter().enumerate() {
-        let repeated = list[..i].iter().any(|earlier| earlier.name == r.name);
-        let reported = problems
-            .iter()
-            .any(|p: &String| p == &format!("realisation name {:?} is used more than once", r.name.as_str()));
-        if repeated && !reported {
-            problems.push(format!("realisation name {:?} is used more than once", r.name.as_str()));
-        }
-    }
-    if problems.is_empty() {
-        Ok(())
-    } else {
-        Err(problems)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -386,17 +366,6 @@ places = [ { element = "del", optional = true } ]
             assert!(toml::from_str::<Doc>(&one(bad)).is_err(), "{bad:?} accepted");
         }
         assert!(toml::from_str::<Doc>(&one("my-name-2")).is_ok());
-    }
-
-    #[test]
-    fn test_duplicate_name_refused_by_uniqueness_check() {
-        let both = format!("{}{}", one("a"), one("a"));
-        let doc: Doc = toml::from_str(&both).unwrap();
-        let problems = check_unique_names(&doc.realisation).unwrap_err();
-        assert_eq!(problems.len(), 1);
-        assert!(problems[0].contains("\"a\""));
-        let doc: Doc = toml::from_str(&format!("{}{}", one("a"), one("b"))).unwrap();
-        assert!(check_unique_names(&doc.realisation).is_ok());
     }
 
     #[test]

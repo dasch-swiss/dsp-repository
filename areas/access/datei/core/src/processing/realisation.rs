@@ -1,0 +1,531 @@
+//! Realisation logic over the configuration: level derivation, place identity,
+//! declaration analysis, element matching and the diplomatic search default.
+//!
+//! Pure over names; nothing here reads a document or a database. Callers
+//! refer to realisations and levels by name only.
+
+use std::collections::BTreeSet;
+
+use crate::config::realisation::{
+    LevelName, LevelSelector, Place, PlaceKind, Realisation, RealisationName, RealisationSearch,
+};
+
+/// Reserved level of a realisation whose element is optional: the element is absent.
+const NONE_LEVEL: &str = "none";
+/// Reserved level of an attribute place: the element's own text.
+const TEXT_LEVEL: &str = "text";
+
+/// Element forms that diplomatic search does not find: the editorial ones.
+const EDITORIAL_FORMS: [&str; 6] = ["corr", "reg", "expan", "ex", "supplied", "me:norm"];
+
+/// A realisation list refused outright.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RealisationProblem {
+    #[error("realisation name {name:?} is used more than once", name = .name.as_str())]
+    DuplicateName { name: RealisationName },
+}
+
+/// A realisation list's shortcoming that does not stop the project.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RealisationFinding {
+    /// Two realisations declare the same place; the first is kept.
+    DuplicatePlace {
+        kept: RealisationName,
+        dropped: RealisationName,
+        place: String,
+    },
+    /// A realisation's `level` names no level the realisation has; it is ignored.
+    UnknownProjectLevel { realisation: RealisationName, level: LevelName },
+    /// A realisation's places do not all give the same levels.
+    MixedLevelSets {
+        realisation: RealisationName,
+        places: Vec<(String, Vec<LevelName>)>,
+    },
+}
+
+/// Refuse a list in which two realisations share a name; one problem per
+/// repeated name.
+pub fn validate(list: &[Realisation]) -> Result<(), Vec<RealisationProblem>> {
+    let mut problems: Vec<RealisationProblem> = Vec::new();
+    for (i, r) in list.iter().enumerate() {
+        let repeated = list[..i].iter().any(|earlier| earlier.name() == r.name());
+        let problem = RealisationProblem::DuplicateName { name: r.name().clone() };
+        if repeated && !problems.contains(&problem) {
+            problems.push(problem);
+        }
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems)
+    }
+}
+
+fn level(name: &str) -> Option<LevelName> {
+    LevelName::try_from(name.to_string()).ok()
+}
+
+/// The levels one place gives, in order.
+pub fn place_levels(place: &Place) -> Vec<LevelName> {
+    let names: Vec<&str> = match place.kind() {
+        PlaceKind::Value { attribute } => vec![TEXT_LEVEL, attribute.as_str()],
+        PlaceKind::Pair { forms } => forms.iter().map(|f| f.as_str()).collect(),
+        PlaceKind::Optional => vec![place.element().as_str(), NONE_LEVEL],
+    };
+    names.into_iter().filter_map(level).collect()
+}
+
+fn union_levels<'a>(places: impl IntoIterator<Item = &'a Place>) -> Vec<LevelName> {
+    let mut levels: Vec<LevelName> = Vec::new();
+    for place in places {
+        for l in place_levels(place) {
+            if !levels.contains(&l) {
+                levels.push(l);
+            }
+        }
+    }
+    levels
+}
+
+/// The levels of a realisation: its places' levels united, first seen first.
+pub fn realisation_levels(realisation: &Realisation) -> Vec<LevelName> {
+    union_levels(realisation.places())
+}
+
+/// What makes two places the same place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlaceIdentity {
+    Value { element: String, attribute: String },
+    Pair { element: String, forms: BTreeSet<String> },
+    Optional { element: String },
+}
+
+pub fn place_identity(place: &Place) -> PlaceIdentity {
+    let element = place.element().as_str().to_string();
+    match place.kind() {
+        PlaceKind::Value { attribute } => PlaceIdentity::Value { element, attribute: attribute.as_str().to_string() },
+        PlaceKind::Pair { forms } => PlaceIdentity::Pair {
+            element,
+            forms: forms.iter().map(|f| f.as_str().to_string()).collect(),
+        },
+        PlaceKind::Optional => PlaceIdentity::Optional { element },
+    }
+}
+
+/// A place as written in a message: `w/@norm`, `choice/sic|corr`, `del`.
+pub fn describe_place(place: &Place) -> String {
+    let element = place.element().as_str();
+    match place.kind() {
+        PlaceKind::Value { attribute } => format!("{element}/@{}", attribute.as_str()),
+        PlaceKind::Pair { forms } => {
+            let forms: Vec<&str> = forms.iter().map(|f| f.as_str()).collect();
+            format!("{element}/{}", forms.join("|"))
+        }
+        PlaceKind::Optional => element.to_string(),
+    }
+}
+
+/// A realisation after analysis: duplicate places dropped, the project level
+/// resolved.
+#[derive(Debug, Clone)]
+pub struct AnalysedRealisation {
+    name: RealisationName,
+    places: Vec<Place>,
+    levels: Vec<LevelName>,
+    level: Option<LevelSelector>,
+    diplomatic: Vec<LevelName>,
+}
+
+impl AnalysedRealisation {
+    pub fn name(&self) -> &RealisationName {
+        &self.name
+    }
+
+    pub fn places(&self) -> &[Place] {
+        &self.places
+    }
+
+    /// The levels the realisation offers, first seen first.
+    pub fn levels(&self) -> &[LevelName] {
+        &self.levels
+    }
+
+    /// The project's chosen level; `None` when absent or unknown.
+    pub fn level(&self) -> Option<&LevelSelector> {
+        self.level.as_ref()
+    }
+
+    /// The levels diplomatic search finds.
+    pub fn diplomatic(&self) -> &[LevelName] {
+        &self.diplomatic
+    }
+}
+
+/// A realisation list analysed, with what was found wanting.
+#[derive(Debug, Clone, Default)]
+pub struct Declaration {
+    pub realisations: Vec<AnalysedRealisation>,
+    pub findings: Vec<RealisationFinding>,
+}
+
+impl Declaration {
+    pub fn get(&self, name: &RealisationName) -> Option<&AnalysedRealisation> {
+        self.realisations.iter().find(|r| &r.name == name)
+    }
+}
+
+/// Analyse a realisation list. Names are assumed unique (see [`validate`]).
+pub fn analyse(list: &[Realisation]) -> Declaration {
+    let mut findings = Vec::new();
+    let mut seen: Vec<(PlaceIdentity, RealisationName)> = Vec::new();
+    let mut realisations = Vec::new();
+
+    for r in list {
+        let mut places: Vec<Place> = Vec::new();
+        for place in r.places() {
+            let id = place_identity(place);
+            if let Some((_, kept)) = seen.iter().find(|(seen_id, _)| seen_id == &id) {
+                findings.push(RealisationFinding::DuplicatePlace {
+                    kept: kept.clone(),
+                    dropped: r.name().clone(),
+                    place: describe_place(place),
+                });
+            } else {
+                seen.push((id, r.name().clone()));
+                places.push(place.clone());
+            }
+        }
+
+        let levels = union_levels(&places);
+
+        let per_place: Vec<(String, Vec<LevelName>)> =
+            places.iter().map(|p| (describe_place(p), place_levels(p))).collect();
+        let first_set: Option<BTreeSet<&str>> =
+            per_place.first().map(|(_, ls)| ls.iter().map(|l| l.as_str()).collect());
+        let mixed = per_place
+            .iter()
+            .any(|(_, ls)| Some(ls.iter().map(|l| l.as_str()).collect::<BTreeSet<_>>()) != first_set);
+        if mixed {
+            findings.push(RealisationFinding::MixedLevelSets { realisation: r.name().clone(), places: per_place });
+        }
+
+        let level = match r.level() {
+            Some(LevelSelector::Named(name)) if !levels.contains(name) => {
+                findings.push(RealisationFinding::UnknownProjectLevel {
+                    realisation: r.name().clone(),
+                    level: name.clone(),
+                });
+                None
+            }
+            other => other.cloned(),
+        };
+
+        let diplomatic = diplomatic_for(&places, r.search());
+        realisations.push(AnalysedRealisation { name: r.name().clone(), places, levels, level, diplomatic });
+    }
+
+    Declaration { realisations, findings }
+}
+
+/// A place found for an element, by realisation name.
+#[derive(Debug, Clone, Copy)]
+pub struct PlaceMatch<'a> {
+    pub realisation: &'a RealisationName,
+    pub place: &'a Place,
+}
+
+/// The parent of an element: its name and the names of its element children.
+#[derive(Debug, Clone, Copy)]
+pub struct Parent<'a> {
+    pub element: &'a str,
+    pub children: &'a [&'a str],
+}
+
+fn all_places(decl: &Declaration) -> impl Iterator<Item = PlaceMatch<'_>> {
+    decl.realisations
+        .iter()
+        .flat_map(|r| r.places.iter().map(move |place| PlaceMatch { realisation: &r.name, place }))
+}
+
+/// The pair place on `parent` of which `child` is a form: the parent has all
+/// of the place's forms among its children, and `child` is one of them.
+pub fn form_of<'a>(decl: &'a Declaration, parent: Parent<'_>, child: &str) -> Option<PlaceMatch<'a>> {
+    all_places(decl).find(|m| match m.place.kind() {
+        PlaceKind::Pair { forms } => {
+            m.place.element().as_str() == parent.element
+                && forms.iter().any(|f| f.as_str() == child)
+                && forms.iter().all(|f| parent.children.contains(&f.as_str()))
+        }
+        _ => false,
+    })
+}
+
+/// The places an element hosts, pair places before value places before the
+/// optional place. A pair place matches when all its forms are among
+/// `children`. An element that is a form of its parent's pair place hosts no
+/// optional place.
+pub fn places_of<'a>(
+    decl: &'a Declaration,
+    element: &str,
+    children: &[&str],
+    parent: Option<Parent<'_>>,
+) -> Vec<PlaceMatch<'a>> {
+    let is_form = parent.is_some_and(|p| form_of(decl, p, element).is_some());
+    let on_element = |m: &PlaceMatch<'_>| m.place.element().as_str() == element;
+    let mut found: Vec<PlaceMatch<'a>> = Vec::new();
+    found.extend(all_places(decl).filter(on_element).filter(|m| match m.place.kind() {
+        PlaceKind::Pair { forms } => forms.iter().all(|f| children.contains(&f.as_str())),
+        _ => false,
+    }));
+    found.extend(
+        all_places(decl)
+            .filter(on_element)
+            .filter(|m| matches!(m.place.kind(), PlaceKind::Value { .. })),
+    );
+    if !is_form {
+        found.extend(
+            all_places(decl)
+                .filter(on_element)
+                .filter(|m| matches!(m.place.kind(), PlaceKind::Optional)),
+        );
+    }
+    found
+}
+
+fn found_by_diplomatic(place: &Place, level: &str) -> bool {
+    match place.kind() {
+        PlaceKind::Value { attribute } => {
+            let orig = attribute.as_str() == "orig";
+            if level == TEXT_LEVEL {
+                !orig
+            } else {
+                orig && level == "orig"
+            }
+        }
+        PlaceKind::Pair { .. } => !EDITORIAL_FORMS.contains(&level),
+        PlaceKind::Optional => level == NONE_LEVEL || !EDITORIAL_FORMS.contains(&level),
+    }
+}
+
+fn diplomatic_for(places: &[Place], search: Option<&RealisationSearch>) -> Vec<LevelName> {
+    if let Some(search) = search {
+        return search.diplomatic().to_vec();
+    }
+    union_levels(places)
+        .into_iter()
+        .filter(|l| {
+            places
+                .iter()
+                .any(|p| place_levels(p).contains(l) && found_by_diplomatic(p, l.as_str()))
+        })
+        .collect()
+}
+
+/// The levels diplomatic search finds for a realisation: its
+/// `search.diplomatic` when set, else the default derived from TEI.
+pub fn diplomatic_levels(realisation: &Realisation) -> Vec<LevelName> {
+    diplomatic_for(realisation.places(), realisation.search())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(serde::Deserialize)]
+    struct Doc {
+        realisation: Vec<Realisation>,
+    }
+
+    fn parse(text: &str) -> Vec<Realisation> {
+        toml::from_str::<Doc>(text).unwrap().realisation
+    }
+
+    fn one(name: &str, places: &str) -> String {
+        format!("[[realisation]]\nname = {name:?}\nplaces = [ {places} ]\n")
+    }
+
+    fn names(levels: &[LevelName]) -> Vec<&str> {
+        levels.iter().map(|l| l.as_str()).collect()
+    }
+
+    const SPELLING: &str = r#"{ element = "w", attribute = "norm" }, { element = "pc", attribute = "norm" }"#;
+    const CORRECTIONS: &str = r#"{ element = "choice", forms = ["sic", "corr"] }"#;
+    const ABBREVIATIONS: &str = r#"{ element = "choice", forms = ["abbr", "expan"] }"#;
+    const SUBST: &str = r#"{ element = "subst", forms = ["del", "add"] }"#;
+    const DELETIONS: &str = r#"{ element = "del", optional = true }"#;
+
+    #[test]
+    fn test_levels_per_place_kind_are_derived() {
+        let cases = [
+            (r#"{ element = "w", attribute = "norm" }"#, vec!["text", "norm"]),
+            (r#"{ element = "choice", forms = ["sic", "corr"] }"#, vec!["sic", "corr"]),
+            (r#"{ element = "choice", forms = ["c", "b", "a"] }"#, vec!["c", "b", "a"]),
+            (r#"{ element = "supplied", optional = true }"#, vec!["supplied", "none"]),
+        ];
+        for (place, expected) in cases {
+            let list = parse(&one("x", place));
+            assert_eq!(names(&realisation_levels(&list[0])), expected, "{place}");
+        }
+    }
+
+    #[test]
+    fn test_levels_of_two_attribute_places_are_united() {
+        let list = parse(&one("spelling", SPELLING));
+        assert_eq!(names(&realisation_levels(&list[0])), ["text", "norm"]);
+    }
+
+    #[test]
+    fn test_place_identity_ignores_form_order_only_for_pairs() {
+        let list = parse(&one(
+            "x",
+            r#"{ element = "c", forms = ["a", "b"] }, { element = "c", forms = ["b", "a"] },
+               { element = "c", attribute = "a" }, { element = "d", optional = true }"#,
+        ));
+        let ids: Vec<PlaceIdentity> = list[0].places().iter().map(place_identity).collect();
+        assert_eq!(ids[0], ids[1]);
+        assert_ne!(ids[0], ids[2]);
+        assert_ne!(ids[2], ids[3]);
+    }
+
+    #[test]
+    fn test_pair_places_on_one_element_match_by_their_forms() {
+        let text = format!("{}{}", one("corrections", CORRECTIONS), one("abbreviations", ABBREVIATIONS));
+        let decl = analyse(&parse(&text));
+        let cases = [
+            (vec!["sic", "corr"], vec!["corrections"]),
+            (vec!["abbr", "expan"], vec!["abbreviations"]),
+            (vec!["abbr", "expan", "sic", "corr"], vec!["corrections", "abbreviations"]),
+            (vec!["sic"], vec![]),
+            (vec!["foo"], vec![]),
+        ];
+        for (children, expected) in cases {
+            let got: Vec<&str> = places_of(&decl, "choice", &children, None)
+                .iter()
+                .map(|m| m.realisation.as_str())
+                .collect();
+            assert_eq!(got, expected, "{children:?}");
+        }
+    }
+
+    #[test]
+    fn test_child_form_of_pair_goes_to_pair_not_optional() {
+        let text = format!("{}{}", one("substitution", SUBST), one("deletions", DELETIONS));
+        let decl = analyse(&parse(&text));
+        let parent = Parent { element: "subst", children: &["del", "add"] };
+
+        let owner = form_of(&decl, parent, "del").unwrap();
+        assert_eq!(owner.realisation.as_str(), "substitution");
+        assert!(places_of(&decl, "del", &[], Some(parent)).is_empty());
+
+        let standalone = places_of(&decl, "del", &[], None);
+        assert_eq!(standalone.len(), 1);
+        assert_eq!(standalone[0].realisation.as_str(), "deletions");
+
+        let other = Parent { element: "p", children: &["del"] };
+        assert!(form_of(&decl, other, "del").is_none());
+        assert_eq!(places_of(&decl, "del", &[], Some(other)).len(), 1);
+    }
+
+    #[test]
+    fn test_duplicate_place_keeps_first_and_records_finding() {
+        let text = format!(
+            "{}{}",
+            one("a", r#"{ element = "c", forms = ["x", "y"] }"#),
+            one("b", r#"{ element = "c", forms = ["y", "x"] }"#)
+        );
+        let decl = analyse(&parse(&text));
+        assert_eq!(decl.realisations[0].places().len(), 1);
+        assert!(decl.realisations[1].places().is_empty());
+        assert_eq!(
+            decl.findings,
+            vec![RealisationFinding::DuplicatePlace {
+                kept: decl.realisations[0].name().clone(),
+                dropped: decl.realisations[1].name().clone(),
+                place: "c/y|x".to_string(),
+            }]
+        );
+    }
+
+    #[test]
+    fn test_unknown_project_level_is_a_finding_and_ignored() {
+        let text = format!("{}level = \"nope\"\n", one("x", CORRECTIONS));
+        let decl = analyse(&parse(&text));
+        assert!(decl.realisations[0].level().is_none());
+        assert!(
+            matches!(&decl.findings[..], [RealisationFinding::UnknownProjectLevel { level, .. }] if level.as_str() == "nope")
+        );
+
+        for known in ["corr", "all"] {
+            let text = format!("{}level = \"{known}\"\n", one("x", CORRECTIONS));
+            let decl = analyse(&parse(&text));
+            assert!(decl.realisations[0].level().is_some(), "{known}");
+            assert!(decl.findings.is_empty(), "{known}");
+        }
+    }
+
+    #[test]
+    fn test_mixed_level_sets_are_a_finding() {
+        let mixed = analyse(&parse(&one(
+            "x",
+            r#"{ element = "w", attribute = "norm" }, { element = "del", optional = true }"#,
+        )));
+        match &mixed.findings[..] {
+            [RealisationFinding::MixedLevelSets { places, .. }] => {
+                assert_eq!(places.len(), 2);
+                assert_eq!(places[0].0, "w/@norm");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(analyse(&parse(&one("x", SPELLING))).findings.is_empty());
+    }
+
+    #[test]
+    fn test_validate_refuses_repeated_names_once_each() {
+        let both = format!("{}{}{}", one("a", SPELLING), one("a", SPELLING), one("a", SPELLING));
+        let problems = validate(&parse(&both)).unwrap_err();
+        assert_eq!(problems.len(), 1);
+        assert!(problems[0].to_string().contains("\"a\""));
+        assert!(validate(&parse(&format!("{}{}", one("a", SPELLING), one("b", DELETIONS)))).is_ok());
+    }
+
+    #[test]
+    fn test_diplomatic_default_per_level() {
+        let cases: [(&str, Vec<&str>); 14] = [
+            (r#"{ element = "w", attribute = "norm" }"#, vec!["text"]),
+            (r#"{ element = "w", attribute = "value" }"#, vec!["text"]),
+            (r#"{ element = "w", attribute = "orig" }"#, vec!["orig"]),
+            (r#"{ element = "choice", forms = ["sic", "corr"] }"#, vec!["sic"]),
+            (r#"{ element = "choice", forms = ["orig", "reg"] }"#, vec!["orig"]),
+            (r#"{ element = "choice", forms = ["abbr", "expan"] }"#, vec!["abbr"]),
+            (r#"{ element = "choice", forms = ["am", "ex"] }"#, vec!["am"]),
+            (r#"{ element = "subst", forms = ["del", "add"] }"#, vec!["del", "add"]),
+            (r#"{ element = "app", forms = ["lem", "rdg"] }"#, vec!["lem", "rdg"]),
+            (
+                r#"{ element = "c", forms = ["me:facs", "me:dipl", "me:norm"] }"#,
+                vec!["me:facs", "me:dipl"],
+            ),
+            (r#"{ element = "c", forms = ["surplus", "supplied"] }"#, vec!["surplus"]),
+            (r#"{ element = "c", forms = ["unclear", "other"] }"#, vec!["unclear", "other"]),
+            (r#"{ element = "supplied", optional = true }"#, vec!["none"]),
+            (r#"{ element = "del", optional = true }"#, vec!["del", "none"]),
+        ];
+        for (place, expected) in cases {
+            let list = parse(&one("x", place));
+            assert_eq!(names(&diplomatic_levels(&list[0])), expected, "{place}");
+            let decl = analyse(&list);
+            assert_eq!(names(decl.realisations[0].diplomatic()), expected, "{place}");
+        }
+    }
+
+    #[test]
+    fn test_diplomatic_search_setting_replaces_default_for_its_realisation_only() {
+        let text = format!(
+            "{}search = {{ diplomatic = [\"corr\"] }}\n{}",
+            one("corrections", CORRECTIONS),
+            one("abbreviations", ABBREVIATIONS)
+        );
+        let list = parse(&text);
+        assert_eq!(names(&diplomatic_levels(&list[0])), ["corr"]);
+        assert_eq!(names(&diplomatic_levels(&list[1])), ["abbr"]);
+    }
+}

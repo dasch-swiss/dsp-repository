@@ -808,65 +808,65 @@ Layer 2. Commit `feat(vre-bridge,deposit-server): keep a 30-day history of the b
 
 ### dsp-repository
 
-- [ ] Schema tests (as identity's `schema.rs`): migrations apply to an empty database; idempotent on re-run; the open
+- [x] Schema tests (as identity's `schema.rs`): migrations apply to an empty database; idempotent on re-run; the open
   applies exactly the outstanding ones; `test_merged_migrations_are_never_edited` pins 0001's SHA-256; a database at a
   newer `user_version` is refused as unavailable (REQ-C.10).
-- [ ] Store tests: append and read back each kind; `prune(now)` deletes rows older than 30 days and keeps the rest;
+- [x] Store tests: append and read back each kind; `prune(now)` deletes rows older than 30 days and keeps the rest;
   `close_interrupted(started_before)` closes open `page` refresh and `nightly_run` rows only, with outcome `interrupted`,
   reason `restart` (P3, REQ-C.8), and leaves an open `page` refresh row and an open `nightly_run` row that began after
   `started_before` open; an open row's end
   update by its `event_key` closes exactly that row; `flush` returns once every sent entry is written.
-- [ ] Store test: two connections from two threads (standing in for two processes) both open a fresh file at once
+- [x] Store test: two connections from two threads (standing in for two processes) both open a fresh file at once
   (`busy_timeout` before `journal_mode`, P2's schema paragraph) and both write under WAL; a writer blocked past
   `busy_timeout` drops its entry and logs, no panic.
-- [ ] Server test (P3): with an open `page` refresh row, `operator_refresh` runs on a second bridge over the same file
+- [x] Server test (P3): with an open `page` refresh row, `operator_refresh` runs on a second bridge over the same file
   and the row stays open; a bridge started while the lock is held still closes rows older than its `from_raw`.
-- [ ] Server tests (each event of REQ-C.2 appends one row with its trigger; AC 8): a nightly run's refresh
+- [x] Server tests (each event of REQ-C.2 appends one row with its trigger; AC 8): a nightly run's refresh
   (`nightly`), a withdrawal, a failed removal, a nightly run's start and end, each with P3's trigger for its kind; the
   account id is absent for these. A nightly run that returns early after its row is inserted still sets `ended_at`.
-- [ ] Server test: entries older than 30 days are gone after a nightly run (AC 9).
-- [ ] Server test: `last_check` after a rebuilt bridge comes from the history when later than the token's write time
+- [x] Server test: entries older than 30 days are gone after a nightly run (AC 9).
+- [x] Server test: `last_check` after a rebuilt bridge comes from the history when later than the token's write time
   (AC 9, REQ-C.9, P18).
-- [ ] Server test: with the history file unusable (a directory where `vre-bridge.sqlite` should be, which fails as
+- [x] Server test: with the history file unusable (a directory where `vre-bridge.sqlite` should be, which fails as
   root too, unlike a mode-`0500` directory), a nightly run's refreshes go on, the page says the history is unavailable
   (AC 10). The same fixture in a `deposit-server` router test shows the app still serving (AC 10's last clause).
-- [ ] `deposit-server` test (`tests/vre_bridge.rs`): the operator's refresh appends one row with trigger `operator`, no
+- [x] `deposit-server` test (`tests/vre_bridge.rs`): the operator's refresh appends one row with trigger `operator`, no
   account id, and its exit status is unchanged with the file locked by another connection (AC 9, REQ-C.2a).
-- [ ] `deposit-server` test: with `EDITOR_DB_DIR` unset no file is created and the page says there is no history
+- [x] `deposit-server` test: with `EDITOR_DB_DIR` unset no file is created and the page says there is no history
   (REQ-C.7).
-- [ ] `RefreshReport` gains `trigger: Trigger` (`Nightly`, `Page`, `Operator`; P21) and `event_key: Option<EventKey>`
+- [x] `RefreshReport` gains `trigger: Trigger` (`Nightly`, `Page`, `Operator`; P21) and `event_key: Option<EventKey>`
   (P3; `None` until Phase 9's page refresh sets it); `refresh_guarded` and `Refresher::refresh` take the trigger as a
   parameter, never derived from `operator`, which a page refresh also sets (Phase 9); `LogReport`'s `refresh ended`
   line carries `vre_bridge.trigger`; `OtelReport` adds the `trigger` attribute to `vre_bridge.refresh.outcomes` (P17);
   the dashboard JSON's queries and operations.md's Suggested alerts checked to sum over it.
-- [ ] `vre-bridge-store` `history` module: schema, migrations in `store/src/history/migrations/`, `compile_data`, the
+- [x] `vre-bridge-store` `history` module: schema, migrations in `store/src/history/migrations/`, `compile_data`, the
   writer thread and channel (every write in `BEGIN IMMEDIATE`, P2), `event_key` and `flush` (P3), `prune`,
   `close_interrupted`, reads; BUILD deps `rusqlite` (dev: `sha2`).
-- [ ] `vre-bridge-server`: `HistoryReport` composed with `OtelReport` (a `Reports` fan-out), nightly start/end rows,
+- [x] `vre-bridge-server`: `HistoryReport` composed with `OtelReport` (a `Reports` fan-out), nightly start/end rows,
   removal rows, the start-time sweep (in `start()`'s task before the lock attempt, P3) and `last_check` seeding
   before `report_online`, prune at the nightly run's start; the `History` handle on `VreBridge`, outside `Active`.
-- [ ] `vre-bridge-web`: one muted line on the status page, where Phase 7 puts **Recent activity**, stating the
+- [x] `vre-bridge-web`: one muted line on the status page, where Phase 7 puts **Recent activity**, stating the
   history's state ("History unavailable.", "No history is kept: `EDITOR_DB_DIR` is unset."), so this phase's AC 10
   and REQ-C.7 tests have text to assert; Phase 7 shows the entries in its place when there is a history.
-- [ ] `VreBridge::from_raw(raw, meter, history: Option<PathBuf>)`; `deposit-server` `serve.rs:126`, `cli.rs:98` and the
+- [x] `VreBridge::from_raw(raw, meter, history: Option<PathBuf>)`; `deposit-server` `serve.rs:126`, `cli.rs:98` and the
   `config.rs` test (`:1414`) pass `<EDITOR_DB_DIR>/vre-bridge.sqlite` or `None`; the bridge's own callers follow
   (`bridge_tests.rs:20`, `report_tests.rs:143`, `tests/refresh_0803.rs:136`) and the test constructor
   `VreBridge::with_parts` (`bridge.rs:114`) takes an `Option<History>` too; the operator's process
   flushes the writer with a 2 s bound.
-- [ ] Root `docs/adr/0001-bazel-builds-the-monorepo.md`: its "`rusqlite` 0.38 pin" corrected to 0.40, as
+- [x] Root `docs/adr/0001-bazel-builds-the-monorepo.md`: its "`rusqlite` 0.38 pin" corrected to 0.40, as
   `MODULE.bazel:199` pins it (a fact, read by whoever adds the next SQLite user).
-- [ ] `areas/deposit/vre-bridge/CLAUDE.md`: the store's rule now "synchronous: `std::fs` and the history's SQLite
+- [x] `areas/deposit/vre-bridge/CLAUDE.md`: the store's rule now "synchronous: `std::fs` and the history's SQLite
   connection" (P2); the history in *Reporting*.
-- [ ] `areas/deposit/vre-bridge/CONTEXT.md`: **History**, **Trigger**.
-- [ ] `areas/deposit/docs/adr/0005-…`: "the Ready tokens are the bridge's only state … lock file and the date of its
+- [x] `areas/deposit/vre-bridge/CONTEXT.md`: **History**, **Trigger**.
+- [x] `areas/deposit/docs/adr/0005-…`: "the Ready tokens are the bridge's only state … lock file and the date of its
   last nightly run" gains the history file, its 30 days and why (account ids); Considered Options gains Grafana as the
   page's source (rejected).
-- [ ] `docs/src/vre-bridge/operations.md`: the history file, its retention, the operator's refresh writing to it,
+- [x] `docs/src/vre-bridge/operations.md`: the history file, its retention, the operator's refresh writing to it,
   "unavailable" and what to do.
-- [ ] `ARCH-MAP.md` via `/dune:dune-map`: the bridge's durable state gains `vre-bridge.sqlite`.
-- [ ] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
-- [ ] Run `just check`; it passes.
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] `ARCH-MAP.md` via `/dune:dune-map`: the bridge's durable state gains `vre-bridge.sqlite`.
+- [x] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
+- [x] Run `just check`; it passes.
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 7: The history on the page
 
@@ -875,40 +875,40 @@ Layer 2. Commit `feat(vre-bridge): show the bridge's history, paged and filterab
 
 ### dsp-repository
 
-- [ ] Server test (`Main.dc.html`): the status page's **Recent activity** shows the latest 5 entries newest first in
+- [x] Server test (`Main.dc.html`): the status page's **Recent activity** shows the latest 5 entries newest first in
   the four columns, with "All history" linking `/vre-bridge/history`; fewer than 5 show as many; none shows an empty
   table (REQ-B.4a).
-- [ ] Server test (`History.dc.html`, P8): `/vre-bridge/history` shows 50 per page in the four columns (When (UTC),
+- [x] Server test (`History.dc.html`, P8): `/vre-bridge/history` shows 50 per page in the four columns (When (UTC),
   Project, What happened, By) with stable order; "Older entries" links `page=2` exactly when a 51st entry exists and
   keeps `project`; the last page and a page past the end show no pager link (a page past the end an empty table);
   `project=0803` filters, hides project-less rows and makes the `h1` "History: 0803" and the title "History: 0803 —
   DaSCH VRE Bridge"; a malformed `project` is 404; the filter offers "All projects", the effective allowlist and the
   history's other projects (a withdrawn project stays filterable), with the current filter selected (REQ-C.4).
-- [ ] Unit test for P28's vocabulary: every kind, outcome and trigger the schema admits maps to its phrase and its
+- [x] Unit test for P28's vocabulary: every kind, outcome and trigger the schema admits maps to its phrase and its
   colour (danger for failures, refusals and interruptions), and the By column to name, "Nightly run" or "Operator";
   a test over the schema's `CHECK` lists fails when a kind or outcome has no phrase.
-- [ ] Server test: names come through the `Directory` port; an id the directory omits shows "A removed account"; a
+- [x] Server test: names come through the `Directory` port; an id the directory omits shows "A removed account"; a
   directory that fails shows "Name unavailable" in those rows and renders the rest (REQ-C.3).
-- [ ] Server test: after a rebuilt bridge with a history, the status page's failure line comes from the history's last
+- [x] Server test: after a rebuilt bridge with a history, the status page's failure line comes from the history's last
   outcome (P5).
-- [ ] Server test: an inactive bridge with a history serves the History page with its entries, and its status page
+- [x] Server test: an inactive bridge with a history serves the History page with its entries, and its status page
   gains the "View history" link to it (REQ-A.10, P29).
-- [ ] Server test (P29a): with no history (`EDITOR_DB_DIR` unset, and the unusable-file fixture of Phase 6) the History
+- [x] Server test (P29a): with no history (`EDITOR_DB_DIR` unset, and the unusable-file fixture of Phase 6) the History
   entry stays in the header and `/vre-bridge/history` answers 200 with its `h1` and the one muted line in place of the
   filter and table (REQ-C.6, REQ-C.7). With this phase, PRD AC 1's header (Status and History) and AC 4's inactive
   page (with its history link) are complete; layer 1 ships Status alone.
-- [ ] Server test: the titles "History — DaSCH VRE Bridge" and, filtered, "History: 0803 — DaSCH VRE Bridge"; one
+- [x] Server test: the titles "History — DaSCH VRE Bridge" and, filtered, "History: 0803 — DaSCH VRE Bridge"; one
   `h1` each; the header's History entry carries `aria-current="page"` on both.
-- [ ] Route-table and `GET`-only expectations for `/vre-bridge/history` (Phase 3's test grows); the bridge's nav list
+- [x] Route-table and `GET`-only expectations for `/vre-bridge/history` (Phase 3's test grows); the bridge's nav list
   gains History (Phase 3's nav-href test covers it).
-- [ ] `vre-bridge-web`: the History page, its filter form and pager, **Recent activity**, P28's phrase function
+- [x] `vre-bridge-web`: the History page, its filter form and pager, **Recent activity**, P28's phrase function
   (Accessibility table).
-- [ ] `vre-bridge-server`: the history handler, reads in `spawn_blocking`; at start, the ledger's last outcome and
+- [x] `vre-bridge-server`: the history handler, reads in `spawn_blocking`; at start, the ledger's last outcome and
   reason seeded from each project's latest `refresh` row (beside Phase 6's `last_check` seeding).
-- [ ] `docs/src/vre-bridge/operations.md` *The page*: the History page and the recent entries.
-- [ ] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
-- [ ] Run `just check`; it passes.
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] `docs/src/vre-bridge/operations.md` *The page*: the History page and the recent entries.
+- [x] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
+- [x] Run `just check`; it passes.
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 8: Replaced generations are kept for an hour
 

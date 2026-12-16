@@ -34,6 +34,8 @@ autonomy: decide
 | 3 | reviewed | dsp-repository@10323131 | 2 |
 | 4 | reviewed | dsp-repository@886f4077 | 2 |
 | 5 | reviewed | dsp-repository@59c38455 | 2 |
+| 6 | reviewed | dsp-repository@59395c2a | 2 |
+| 7 | reviewed | dsp-repository@76d0fd9d | 2 |
 
 ## Archived phases
 
@@ -42,6 +44,8 @@ autonomy: decide
 - Phase 3: 5 chunks, ids 3.1 to 3.R2, highest number 3.3, in 02-feat-vre-bridge-admin-page-plan-journal-archive.md
 - Phase 4: 9 chunks, ids 4.1 to 4.R2, highest number 4.6, in 02-feat-vre-bridge-admin-page-plan-journal-archive.md
 - Phase 5: 7 chunks, ids 5.1 to 5.R2, highest number 5.5, in 02-feat-vre-bridge-admin-page-plan-journal-archive.md
+- Phase 6: 8 chunks, ids 6.1 to 6.R2, highest number 6.6, in 02-feat-vre-bridge-admin-page-plan-journal-archive.md
+- Phase 7: 7 chunks, ids 7.1 to 7.7, highest number 7.7, in 02-feat-vre-bridge-admin-page-plan-journal-archive.md
 
 ## Chunk queue
 
@@ -56,6 +60,7 @@ autonomy: decide
 ## Deferrals
 
 - Phase 3: scope (Warning): no test ties the bridge header's `has_editor_access` (depositor or rdu) to the editor's `Authenticated`, nor the editor's `bridge_link` (`groups.has(Staff)`) to `may_see_bridge`; a group change on one side alone fails nothing (dune review). A test in `deposit-server` over every group combination, named in ADR-0007's `Enforced by:`, needs `deposit-server`'s tests to name `vre-bridge-ports`, a new edge the plan does not name.
+- Phase 6: scope (Warning): no metric for the history: a `vre_bridge.history.dropped` counter (by `write`) and a `vre_bridge.history.available` gauge would make a dropped row or an unavailable file alertable; today each is a log line (observability review). New instruments the plan does not name.
 
 ## Deviations
 
@@ -80,6 +85,15 @@ autonomy: decide
 - Phase 4: provisional: the next run's local time and each project's exact last-update time are also in an `sr-only` span inside their element (decided design: shown in `title` only; the Phase 3 proposal to show the local time visibly is still open). Alternatives: leave title-only; `aria-label` on `<time>` (prohibited on its generic role). Why: screen-reader users reach the time with no visible change; touch and keyboard users still do not (the open proposal covers them). Commit 698fbc44.
 - Phase 4: provisional: the pending-removal line ("<SC> is no longer allowlisted; its data is being removed.", one per shortcode directory the allowlist does not name) is on the status page as the session's correction (O11) directs; this makes the PRD's REQ-B.2/AC 5 ("nothing for the directory") and plan P25 untrue, which the plan's Phase 4 and P25 wording now say. Commits 96929e39 (`pending_removal`), 87179f0a (the line).
 - Phase 5: provisional: ARCH-MAP.md's VRE bridge entry edited by hand in `/dune:dune-map`'s format (no `AskUserQuestion` confirmation, no fingerprints), as in Phases 2 and 3; it also now lists the instruments that exist (`vre_bridge.refresh.duration`/`.size` were named but are not made). Alternatives: leave the map stale. Why: targeted entry edits a revert undoes. Commit 72eb5b80 (a `fixup!` of 3496f484).
+- Phase 6: provisional: ARCH-MAP.md edited by hand in `/dune:dune-map`'s format, as in Phases 2 and 3 (no `AskUserQuestion` confirmation, no fingerprints): the bridge's durable state gains `vre-bridge.sqlite`. Alternatives: block the checkbox. Why: a targeted entry edit a revert undoes. Commit 66abb0a9, now 3a67d651.
+- Phase 6: proposed (dune review DUNE-002): rows are pruned only at a nightly run's start (decided O3), so a bridge that runs no nightly run (inactive, `prepare` stopping early, the lock held for days) keeps rows with account ids past 30 days. Proposed: prune also in `start()`'s sweep. Not changed.
+- Phase 6: proposed (principles, rust and security reviews): `close_interrupted(built_at)` runs before the lock attempt (plan P3), so a second live `deposit-server` (a rolling deploy) would close the first's open page and nightly rows as `interrupted`. Refreshes are unaffected. Proposed: sweep only once the lock is taken, or note the single-server assumption. Not changed.
+
+- Phase 7: provisional: an override's `detail` forms are fixed as `add <SC>=<server>`, `remove <SC>`, `server <SC>=<from>><to>` (plan names only `add 0803=stage`), read by `shown_history::change`; Phase 12 must write these. Alternatives: leave overrides unreadable until Phase 12 (the vocabulary test would then not cover `override`). Why: P28 names the three phrases and the test covers every kind. Also: a closed `interrupted` row whose reason is not `restart` (a nightly run that returned early or panicked) reads "… interrupted" without "by a restart", a phrase the design does not show. Commit 97a7e14f (now ca5f24fd; the grammar moved to store's `OverrideDetail` in review).
+
+- Phase 7: provisional: a malformed `page` (not a whole number from 1, or too large) answers the bridge's 404 like a malformed `project` (plan P8 names only `project`). Alternatives: ignore it and show page 1; axum's 400. Why: one refusal for a bad query value, no guessing. ARCH-MAP's shared-names and bridge entries edited by hand in `/dune:dune-map`'s format, as in earlier phases. Commit 90d7d310 (now b945eb10).
+
+- Phase 7: provisional: `areas/deposit/ADR-0005`'s sentence "the one fact it hands back is each project's last check" now names the last outcome too, which plan P5 makes true; the decision (history is never the source of what is online) is unchanged. Alternatives: leave the ADR sentence untrue. Commit 9a5d1dff (now b1827c5e).
 
 ## Side findings
 
@@ -108,6 +122,14 @@ autonomy: decide
 - Phase 5 review, not acted on (owner-approved design, P26 and the Accessibility table): the warning tint is colour only, the visible text does not change (a11y: WCAG 1.4.1; a "low space" word would change the design); the `role="img"` name repeats the visible text, so it is announced twice (a11y, maud); `role="meter"` would be more exact than `img`. For the browser check: contrast of both fills on the track, the bar at 320 px.
 - Phase 5 review, not acted on (Suggestions): the page keeps sampling on render (plan P4) rather than reading the sampler's last value (principles, security: two statvfs per page view; a hung NFS mount would hold blocking threads); the log names the path through `StoreError`'s text (security: operator-set, logs already carry paths); a `vre_bridge.location.last_sample` gauge to see a stalled sampler (observability); the store test's `used()` and `device == dev()` lines mirror the code (simplicity); the sampler test polls a spawned task where one `sample_spaces` call would do; `Storage::Unreadable` for a zero-size file system; the unreadable text unstyled.
 - Phase 5 re-review, not acted on (Suggestions, cap reached): an `Active::path(Location)` helper in `sample_spaces`; `Location::STORAGE_BAR` for the page's literal pair; a panicked page sample leaves the previous sample shown (was "Storage unreadable" before the paths merged); ARCH-MAP fingerprints still not recomputed (`/dune:dune-map update`); a test pinning the alert's 20 % to `LOW_FREE_PERCENT`. Review fix commits are `fixup!`s for the finalizer's autosquash.
+- Phase 6: chunk SHAs after the review round's autosquash: 6.1 6ad8bad2 → af4d07a1, 6.2 7c509ceb → 143bbd37, 6.3 63fb0a07 → b8dad680, 6.4 92ff8d39 → e8778adf, 6.5 ebcd1665 → 63cedf90, 6.6 66abb0a9 → 44ffa741. After round 2: 6.1 → a50738fb, 6.2 → ee35e127, 6.3 → 6b4e2ae2, 6.4 → 3ef46336, 6.5 → 8a356a0c, 6.6 → 3a67d651 (final).
+- Phase 6 re-review, not acted on (Suggestions, cap reached): ARCH-MAP bridge bullet's ragged wraps and fingerprints not recomputed (`/dune:dune-map update`); a note on `send`'s `pending` once the writer is gone; the history-row test's reliance on equal `at` for its order; `use` inside the new test body; a writer that has ended still reads as kept on the page.
+- Phase 6 review, not acted on: `HistoryReport` infers the row kind from `server == None` (removal failed) and `Outcome::Removed` (withdrawn); every report today fits, but an explicit kind on `RefreshReport` would not depend on it (rust, principles). `FLUSH_BOUND` equals `BUSY_TIMEOUT` (2 s each, plan-fixed), so an operator's row waiting the full busy timeout may be cut off by the flush bound (rust). The history file, like `identity.sqlite` and `editor.sqlite`, is created under the umask, not 0600 (security; decide once for all three). The schema's CHECK lists and the not-yet-written kinds `refresh_refused`/`override` and `detail` (plan schema) need a table rebuild to change (principles). Simplicity: a `Write::Flush` marker could replace the pending counter and Condvar; `RawEvent` could fold into one row mapper; `RefreshSizes`/`EventSizes` duplicate. `trigger` (metric) vs `vre_bridge.trigger` (log field) naming (observability). `detail` is free text guarded by prose only (security, dune).
+
+- Phase 7: chunk SHAs after the review rounds' autosquash: 7.1 71b6f695 (unchanged), 7.2 97a7e14f → ca5f24fd, 7.3 90d7d310 → b945eb10, 7.4 9a5d1dff → b1827c5e, 7.5 e3b0c0ff → c1d1b6ff.
+- Phase 7 review, not acted on (plan- or design-decided): one pager link "Older entries" and no Newer link (P8); an empty table with bare headers when nothing is recorded (REQ-B.4a); the no-history line replaces the Recent activity section, h2 included (P29a); blank cells for no project or no By, and the `›` glyph (the History artboard).
+- Phase 7 review, not acted on (Suggestions): `role="search"` on the filter form and `<time>` for the When cell; a canonical `page` parse (`+2`, `0002` accepted today); a cap on `page`; a malformed query string answers axum's 400, not the bridge 404; the `ShownBy` mirror enum; a test for the 2 s names timeout (a never-answering `Directory` under paused time); `parse("remove ")` accepts an empty shortcode; an interrupted latest refresh hides an older failure in the seeded last outcome; the `mt-3` on the inactive page's View history link.
+- Phase 7 re-review, not acted on: `OverrideDetail::to_detail` has no production caller until Phase 12 writes override rows (simplicity asked to drop it; kept as the one owner of the grammar the dune review asked for, used by the reader's test fixture).
 
 ## Owner decisions
 

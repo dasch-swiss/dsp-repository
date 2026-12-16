@@ -97,3 +97,49 @@
 | 5.5 | dsp-repository | done | 3496f484 | operations.md: storage bar under *The page*, two Metrics rows, sampling note, suggested alert; Grafana README names the metrics | — |
 | 5.R1 | dsp-repository | done | 40e84b0e, 7315e270, 07f67f04, b41eca6d, 72eb5b80 | review round 1 as `fixup!`s: one sampling path `Active::sample_spaces(&[Location])` for sampler and page (simplicity, dune, principles, security); `LOW_FREE_PERCENT`; bar row wraps (a11y reflow); recovery info log; ARCH-MAP entry (dune); rustix comment, quota claim, Prometheus names, absence alert, README status word (reference, observability); store row in CLAUDE.md (consistency) | — |
 | 5.R2 | dsp-repository | done | c38ecdf9, 9b0d9c7f, 6fcaebef | re-review (consistency, simplicity, dune) round 2 as `fixup!`s: "synchronous `std::fs`" left in store `lib.rs` and `docs/src/repo_structure.md`; a restating doc line cut; an operations.md sentence; checked inline, cap reached; `just test`, `just check` pass, store and server build for musl | — |
+
+## Phase 6
+
+### Chunk queue
+| id | repo | files | depends_on | checkboxes | acceptance | context | replaces |
+|----|------|-------|------------|------------|------------|---------|----------|
+| 6.1 | dsp-repository | store/src/history/{mod,schema,writer,read}.rs, store/src/history/migrations/0001_history.sql, store/BUILD.bazel, store/src/lib.rs | — | schema tests; store tests; two-connection test; `history` module | schema, store and concurrency tests pass | plan Phase 6, Technical Considerations § History schema; identity store/src/schema.rs | — |
+| 6.2 | dsp-repository | docs/adr/0001-bazel-builds-the-monorepo.md | — | ADR-0001 rusqlite pin 0.40 | the ADR names 0.40 as MODULE.bazel pins | docs/adr/0001…:16; MODULE.bazel:199 | — |
+| 6.3 | dsp-repository | server/src/{report,refresh,bridge,nightly,ledger}.rs + tests, docs/src/vre-bridge/operations.md, dashboard JSON | 6.1 | `RefreshReport` gains trigger and event_key | outcome line and counter carry trigger; every caller passes it | server/src/report.rs; refresh.rs:149; bridge.rs:266 | — |
+| 6.4 | dsp-repository | server/src/{history,bridge,nightly,ledger,lib}.rs + tests, server/BUILD.bazel, deposit server serve.rs, cli.rs, config.rs, tests/vre_bridge.rs, server BUILD.bazel | 6.3 | `HistoryReport`, nightly/removal rows, sweep, seeding, prune, `History` on `VreBridge`; `from_raw(raw, meter, history)`; server tests (P3, REQ-C.2, AC 9); deposit-server operator test | rows written per event, swept at start, pruned nightly; operator row with trigger operator | bridge.rs from_raw/start/operator_refresh; nightly.rs nightly_run | — |
+| 6.5 | dsp-repository | web/src/status.rs, server/src/web.rs + tests, deposit-server router/tests | 6.4 | `vre-bridge-web` muted line; AC 10 and REQ-C.7 tests | status page says history unavailable / not kept | web/src/status.rs active() | — |
+| 6.6 | dsp-repository | areas/deposit/vre-bridge/{CLAUDE,CONTEXT}.md, areas/deposit/docs/adr/0005-…, docs/src/vre-bridge/operations.md, ARCH-MAP.md | 6.5 | bridge CLAUDE.md, CONTEXT.md, ADR-0005, operations.md, ARCH-MAP | docs name the history file, retention, triggers | plan Phase 6 doc checkboxes | — |
+
+### Chunks
+| id | repo | status | commit(s) | summary | blocker |
+|----|------|--------|-----------|---------|---------|
+| 6.1 | dsp-repository | done | 6ad8bad2 | `history` module in vre-bridge-store: schema 0001 (pinned), writer thread, event keys, prune, close_interrupted, flush, reads; schema, store and two-writer tests | — |
+| 6.2 | dsp-repository | done | 7c509ceb | ADR-0001 names the rusqlite pin as 0.40, as MODULE.bazel pins it | — |
+| 6.3 | dsp-repository | done | 63fb0a07 | RefreshReport gains trigger and event_key; callers pass the trigger; outcome line and counter carry it; dashboard queries no counter (unchanged), alert names trigger=nightly | — |
+| 6.4 | dsp-repository | done | 92ff8d39 | from_raw takes the history path (deposit-server passes <EDITOR_DB_DIR>/vre-bridge.sqlite); HistoryReport beside OtelReport; nightly_run row with drop guard and prune; start-time sweep and last_check seeding; operator flush 2 s; server and binary tests | — |
+| 6.5 | dsp-repository | done | ebcd1665 | HistoryState on VreBridge beside Active (inactive bridges keep it; NotBuilt unavailable); status page's muted history line; AC 10 and no-EDITOR_DB_DIR tests in server and deposit-server | — |
+| 6.6 | dsp-repository | done | 66abb0a9 | operations.md The history; ADR-0005 state + Grafana rejected; CONTEXT History/Trigger; CLAUDE.md store rule + history; ARCH-MAP durable state by hand | — |
+| 6.R1 | dsp-repository | done | af4d07a1, e8778adf, 44ffa741 (fixups autosquashed) | review round 1: writer's end releases flush waiters (`writer::Feed`), send failure notifies and logs once, logged-error set clears after a good write, WAL refusal makes the history unavailable; test that every outcome word is stored; operator flush warning names the project; ARCH-MAP signatures and re-exports, ADR-0005/CONTEXT/CLAUDE.md say the history hands back the last check, ADR-0004 and the editor guide name the file | — |
+| 6.R2 | dsp-repository | done | a50738fb, 3a67d651 (fixups autosquashed) | review round 2: `Feed` holds the receiver plainly and closes it before zeroing `pending`; operations.md names WAL refusal and a writer that has ended; CLAUDE.md wording | — |
+
+## Phase 7
+
+### Chunk queue
+| id | repo | files | depends_on | checkboxes | acceptance | context | replaces |
+|----|------|-------|------------|------------|------------|---------|----------|
+| 7.1 | dsp-repository | store/src/history/{mod.rs,tests.rs} | — | (prep for vre-bridge-web/server items) | `History::page`, `projects`, `OUTCOMES`; schema CHECK lists pinned to `Kind::ALL`/`OUTCOMES` | plan P8, schema | — |
+| 7.2 | dsp-repository | web/src/{history.rs,status.rs,lib.rs}, server/src/{web.rs,shown.rs,web_tests.rs} | 7.1 | Recent activity test; P28 vocabulary test; Directory names test | status page shows latest 5 in P28's phrases, names via `Directory` | plan P28, Main.dc.html | — |
+| 7.3 | dsp-repository | web/src/history.rs, server/src/web.rs, web_tests.rs | 7.2 | History page test; inactive View history; P29a; titles; route table; vre-bridge-web | `/vre-bridge/history` paged, filtered, 404 on bad project | plan P8, P29, P29a, History.dc.html | — |
+| 7.4 | dsp-repository | core/src/outcome.rs, store history, server/src/{history.rs,ledger.rs}, history_tests.rs | 7.1 | failure line from history; vre-bridge-server | ledger's last outcome seeded at start | plan P5 | — |
+| 7.5 | dsp-repository | docs/src/vre-bridge/operations.md | 7.3 | operations.md *The page* | History page and recent entries described | — | — |
+
+### Chunks
+| id | repo | status | commit(s) | summary | blocker |
+|----|------|--------|-----------|---------|---------|
+| 7.1 | dsp-repository | done | 71b6f695 | store: `History::page`, `projects`, `OUTCOMES`; CHECK lists pinned | — |
+| 7.2 | dsp-repository | done | 97a7e14f | Recent activity on the status page; P28 vocabulary (`What::phrase`) and `shown_history`; names via `Directory`; inactive page's View history link | — |
+| 7.3 | dsp-repository | done | 90d7d310 | History page: route, filter, pager, bridge 404, no-history line, NAV entry; server uses `shared-names`; ARCH-MAP and bridge CLAUDE.md | — |
+| 7.4 | dsp-repository | done | 9a5d1dff | last outcome seeded from the history (`last_outcomes`, `Outcome::parse`, `seed_last_outcome`); ADR-0005, CONTEXT, CLAUDE, operations updated | — |
+| 7.5 | dsp-repository | done | e3b0c0ff | operations.md: History page and recent entries | — |
+| 7.6 | dsp-repository | done | ca5f24fd, b945eb10, b1827c5e, c1d1b6ff | review round 1 (autosquashed): `OverrideDetail` in store (grammar's one owner, round-trip test); directory names bounded at 2 s; core `Outcome` words pinned to `OUTCOMES`; `kept()` helper; `saturating_add`; stale doc sentences | — |
+| 7.7 | dsp-repository | done | ca5f24fd, b1827c5e, c1d1b6ff | review round 2 (autosquashed): outcome-word test exhaustive over `Outcome`; `OverrideDetail` doc as a rule; docs name the 2 s bound and the names lookup | — |

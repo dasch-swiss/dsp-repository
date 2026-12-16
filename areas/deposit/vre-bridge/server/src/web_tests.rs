@@ -145,7 +145,7 @@ async fn test_every_route_answers_each_account_kind() {
                         assert!(out.contains("DaSCH VRE Bridge"), "{method} {path}: {out}");
                         assert!(!out.contains("DaSCH Metadata Editor"), "{method} {path}: {out}");
                         assert!(!out.contains("<nav"), "{method} {path}: {out}");
-                        assert!(out.contains(r#"<a href="/projects" class="text-primary-600"#), "{out}");
+                        assert!(out.contains(r#"<a href="/editor/projects" class="text-primary-600"#), "{out}");
                     }
                     // The bridge is inactive: a `POST` starts nothing and returns to its page, and
                     // so does any override route.
@@ -214,7 +214,7 @@ async fn test_the_editor_link_is_shown_exactly_to_accounts_with_editor_access() 
     let app = app(&inactive());
     for (kind, shown) in [("staff-only", false), ("rdu", true), ("depositor-in-staff", true)] {
         let out = body(send(&app, "GET", "/vre-bridge", kind).await).await;
-        assert_eq!(out.contains(r#"<a href="/projects""#), shown, "{kind}: {out}");
+        assert_eq!(out.contains(r#"<a href="/editor/projects""#), shown, "{kind}: {out}");
         assert_eq!(out.contains(">Metadata Editor</a>"), shown, "{kind}: {out}");
     }
 }

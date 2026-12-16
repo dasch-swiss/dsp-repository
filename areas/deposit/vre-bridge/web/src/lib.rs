@@ -124,7 +124,7 @@ mod tests {
         assert!(out.contains("<title>No access — DaSCH VRE Bridge</title>"), "{out}");
         assert!(out.contains(deposit_shell::STAFF_ONLY), "{out}");
         assert!(!out.contains("<nav"), "{out}");
-        assert!(out.contains(r#"<a href="/projects" class="text-primary-600"#), "{out}");
+        assert!(out.contains(r#"<a href="/editor/projects" class="text-primary-600"#), "{out}");
         assert!(out.contains("Metadata Editor"), "{out}");
         assert!(out.contains("Pat Keller"), "{out}");
     }

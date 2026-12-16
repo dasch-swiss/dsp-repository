@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 use crate::config::realisation::{PlaceKind, RealisationName, ViewRealisations};
 use crate::ir::{NodeId, RenderEvent};
 use crate::prefix::{SUBSTITUTED_LEVEL_ATTR, SUBSTITUTED_REALISATION_ATTR, SUBSTITUTED_TEXT_ATTR};
+use crate::processing::hidden_forms::{merge_gaps, not_displayed};
 use crate::processing::realisation::{Declaration, SelectedLevels};
 
 /// The one place deciding which nested elements survive a substitution; everything else is
@@ -19,6 +20,7 @@ pub const KEPT_ELEMENTS: [&str; 8] = ["lb", "pb", "cb", "milestone", "gb", "anch
 /// element name. Built once per request; the default substitutes nothing.
 #[derive(Debug, Clone, Default)]
 pub struct RealisationRender {
+    decl: Declaration,
     selected: SelectedLevels,
     places: Vec<SubstitutingPlace>,
     rules: HashMap<String, Vec<Rule>>,
@@ -28,7 +30,7 @@ impl RealisationRender {
     pub fn new(decl: Declaration, selected: SelectedLevels, view: ViewRealisations) -> Self {
         let found = substituting(&decl, &selected, &view);
         if found.is_empty() {
-            return Self { selected, ..Self::default() };
+            return Self { decl, selected, ..Self::default() };
         }
         let mut places = Vec::with_capacity(found.len());
         let mut rules: HashMap<String, Vec<Rule>> = HashMap::new();
@@ -36,7 +38,7 @@ impl RealisationRender {
             places.push(SubstitutingPlace { element: element.clone(), attribute: rule.attribute.clone() });
             rules.entry(element).or_default().push(rule);
         }
-        Self { selected, places, rules }
+        Self { decl, selected, places, rules }
     }
 
     /// The level each realisation shows.
@@ -70,6 +72,24 @@ impl RealisationRender {
         }
         let out = substitute(events, &self.rules, &mut emptied);
         (out, emptied)
+    }
+
+    /// [`Self::apply`], then the gaps around the forms the selected levels do not display: the
+    /// forms stay in the stream, their spaces merge as if they were absent, and the returned set
+    /// holds the elements the whitespace rules look past (emptied by substitution or not
+    /// displayed). A request with no selected level is left as [`Self::apply`] returns it.
+    pub fn apply_displayed(&self, events: Vec<RenderEvent>) -> (Vec<RenderEvent>, HashSet<NodeId>) {
+        let (events, mut absent) = self.apply(events);
+        if self.selected.iter().next().is_none() {
+            return (events, absent);
+        }
+        let hidden = not_displayed(&events, &self.decl, &self.selected);
+        if hidden.is_empty() {
+            return (events, absent);
+        }
+        let events = merge_gaps(&events, &hidden);
+        absent.extend(hidden);
+        (events, absent)
     }
 }
 

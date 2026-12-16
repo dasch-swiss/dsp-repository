@@ -1034,7 +1034,7 @@ fn finish_cell(
         }
         None => (events, None),
     };
-    let (events, emptied) = realisation.apply(events);
+    let (events, emptied) = realisation.apply_displayed(events);
     let events = apply_whitespace_rules(events, whitespace, &load_markers, &emptied);
     // After the whitespace and text rules: a group prints no text and takes no part in them.
     let events = element_images.insert(conn, events, &reopened)?;

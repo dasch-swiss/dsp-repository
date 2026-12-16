@@ -304,7 +304,7 @@ impl NodeReads {
             })
             .collect();
         let markers = fetch_marker_classes_bulk(conn, &element_ids)?;
-        let (events, emptied) = self.realisation.apply(events);
+        let (events, emptied) = self.realisation.apply_displayed(events);
         let events = apply_whitespace_rules(events, &self.whitespace, &markers, &emptied);
         let link_map = match (claim_ids, links) {
             (true, Some(links)) => Some(links.link_map(conn, &events)?),

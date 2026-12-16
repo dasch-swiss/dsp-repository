@@ -13,7 +13,7 @@ use super::error::{Clock, Stop};
 use super::groups::{add_values, groups_of, ValueWords};
 use super::results::Routes;
 use super::text::{self as search_text, NodeRole};
-use super::{matching, occurrences, Form, MatchedRow, WordMatch};
+use super::{occurrences, Form, MatchedRow, WordMatch};
 use crate::ir::search_profile::{AttrPredicate, RuleKind, SearchProfile};
 use crate::ir::search_result_sets::{attr_clause, source_xml_id, EntityCondition, Label, ResultSet};
 use crate::ir::text_collapse::Collapsed;
@@ -603,7 +603,7 @@ pub fn occurrence_positions(
                 let blob = spans[&o.row_id].spans_for(form);
                 out.entry((i, o.row_id)).or_default().push(Place {
                     at: blob.text_nodes(o.first, o.last),
-                    ends_row: matching::ends_row(o.last, blob.tokens()),
+                    ends_row: blob.ends_row(o.last),
                 });
             }
         }
@@ -634,20 +634,23 @@ pub(super) fn spans(conn: &Connection, ids: &BTreeSet<i64>, clock: &mut Clock) -
 /// the form it compares through [`RowSpans::spans_for`], never a column.
 pub(super) struct RowSpans {
     source: Spans,
-    /// `None` where the normalized sequence is the source sequence.
+    /// `None` where the normalized sequence is the source sequence;
+    /// otherwise the normalized sequence's tokens followed by the source
+    /// sequence's, the positions normalized search matches in.
     normalized: Option<Spans>,
 }
 
 impl RowSpans {
     pub(super) fn new(source: Vec<u8>, normalized: Option<Vec<u8>>) -> Self {
         Self {
+            normalized: normalized.map(|n| Spans::concat(&n, &source)),
             source: Spans::new(source),
-            normalized: normalized.map(Spans::new),
         }
     }
 
-    /// The spans of the token sequence `form` compares: the source sequence
-    /// for the diplomatic form, the normalized sequence for the normalized.
+    /// The spans of the token positions `form` compares: the source
+    /// sequence for the diplomatic form; for the normalized, the normalized
+    /// sequence, followed by the source sequence where the two differ.
     pub(super) fn spans_for(&self, form: Form) -> &Spans {
         match form {
             Form::Diplomatic => &self.source,
@@ -668,6 +671,8 @@ pub(super) struct Spans {
     blob: Vec<u8>,
     /// Per token, the offset of its span count.
     tokens: Vec<usize>,
+    /// Where two sequences were joined, the first one's token count.
+    split: Option<usize>,
 }
 
 impl Spans {
@@ -679,12 +684,50 @@ impl Spans {
             tokens.push(at);
             at += 4 + u32_at(&blob, at) as usize * SPAN_BYTES;
         }
-        Self { blob, tokens }
+        Self { blob, tokens, split: None }
+    }
+
+    /// The tokens of `first` followed by those of `second`.
+    pub(super) fn concat(first: &[u8], second: &[u8]) -> Self {
+        let split = u32_at(first, 0) as usize;
+        let mut blob = Vec::with_capacity(first.len() + second.len() - 4);
+        blob.extend(((split + u32_at(second, 0) as usize) as u32).to_le_bytes());
+        blob.extend(&first[4..]);
+        blob.extend(&second[4..]);
+        Self { split: Some(split), ..Self::new(blob) }
     }
 
     /// The number of tokens.
     pub(super) fn tokens(&self) -> usize {
         self.tokens.len()
+    }
+
+    /// An occurrence whose last token is `last` ends its sequence, which is
+    /// the row's last token of it.
+    pub(super) fn ends_row(&self, last: usize) -> bool {
+        match self.split {
+            Some(split) if last < split => last + 1 == split,
+            _ => last + 1 == self.tokens(),
+        }
+    }
+
+    /// The text ranges (text node id, start, end) of tokens `first..=last`,
+    /// ascending and distinct.
+    pub(super) fn ranges(&self, first: usize, last: usize) -> Vec<(i64, u32, u32)> {
+        let mut out = Vec::new();
+        for &at in &self.tokens[first..=last] {
+            for span in 0..u32_at(&self.blob, at) as usize {
+                let field = at + 4 + span * SPAN_BYTES;
+                out.push((
+                    i64::from_le_bytes(self.blob[field..field + 8].try_into().expect("8 bytes")),
+                    u32_at(&self.blob, field + 16),
+                    u32_at(&self.blob, field + 20),
+                ));
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
     }
 
     /// The `doc_order`s of the text nodes of tokens `first..=last`,

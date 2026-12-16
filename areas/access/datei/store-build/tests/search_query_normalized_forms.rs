@@ -274,3 +274,42 @@ fn a_diplomatic_hit_on_a_word_the_view_renders_from_an_attribute_marks_the_value
         [("vnd".to_string(), 0, 3), ("vnd".to_string(), 0, 3)]
     );
 }
+
+#[test]
+fn test_value_normalized_search_finds_the_value_and_the_source_word_diplomatic_only_the_source() {
+    let (_d, mut db, _v) = indexed("<p><w norm=\"Zeit\">Zeyt</w></p>", false);
+    // The normalized sequence is position 0, the source sequence follows it.
+    assert_eq!(at(&mut db, "Zeit", NORM), [(0, 0)]);
+    assert_eq!(at(&mut db, "Zeyt", NORM), [(1, 1)]);
+    assert_eq!(at(&mut db, "Zeit", NORM_CASE), [(0, 0)]);
+    assert_eq!(at(&mut db, "Zeyt", NORM_CASE), [(1, 1)]);
+    assert!(at(&mut db, "zeyt", NORM_CASE).is_empty(), "case sensitive");
+    assert_eq!(at(&mut db, "Zeyt", DIPL), [(0, 0)]);
+    assert!(at(&mut db, "Zeit", DIPL).is_empty());
+}
+
+#[test]
+fn test_choice_sic_corr_normalized_search_finds_both_diplomatic_only_the_sic() {
+    let (_d, mut db, _v) = indexed("<p>a <choice><sic>Zeyt</sic><corr>Zeit</corr></choice> b</p>", false);
+    assert_eq!(at(&mut db, "Zeit", NORM), [(1, 1)]);
+    assert_eq!(at(&mut db, "Zeyt", NORM), [(4, 4)]);
+    assert_eq!(at(&mut db, "Zeyt", DIPL), [(1, 1)]);
+    assert!(at(&mut db, "Zeit", DIPL).is_empty());
+}
+
+#[test]
+fn test_word_in_both_sequences_is_one_occurrence() {
+    let (_d, mut db, _v) = indexed("<p><w norm=\"Zeit\">Zeyt</w> und</p>", false);
+    let (rows, found) = found(&mut db, "und", NORM);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(found, [(1, 1)], "the normalized sequence's, not also the source's");
+}
+
+#[test]
+fn test_phrase_in_both_sequences_is_one_occurrence() {
+    let (_d, mut db, _v) = indexed("<p>a <w norm=\"Zeit\">Zeyt</w> b c</p>", false);
+    assert_eq!(at(&mut db, "\"b c\"", NORM), [(2, 3)]);
+    // A phrase only the source sequence has.
+    assert_eq!(at(&mut db, "\"a zeyt\"", NORM), [(4, 5)]);
+    assert_eq!(at(&mut db, "\"a zeit\"", NORM), [(0, 1)]);
+}

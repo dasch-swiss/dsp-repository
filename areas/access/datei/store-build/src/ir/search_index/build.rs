@@ -172,12 +172,13 @@ fn index_file(
 ) -> Result<(), IrError> {
     let mut insert_segment = conn.prepare_cached(
         "INSERT INTO search_segments (id, view_id, file_id, segment_seq, reading_index, \
-         unit, anchor_node_id, readings, case_forms, dipl, norm, spans, norm_case, norm_spans) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+         unit, anchor_node_id, readings, case_forms, dipl, norm, spans, norm_case, norm_spans, \
+         src_norm, src_norm_case) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
     )?;
     let mut insert_case = conn.prepare_cached("INSERT INTO search_case_fts (rowid, case_forms) VALUES (?1, ?2)")?;
     let mut insert_norm_case =
-        conn.prepare_cached("INSERT INTO search_norm_case_fts (rowid, norm_case) VALUES (?1, ?2)")?;
+        conn.prepare_cached("INSERT INTO search_norm_case_fts (rowid, norm_case, src_norm_case) VALUES (?1, ?2, ?3)")?;
     let mut pending: Vec<PendingRow> = Vec::new();
     for_each_search_string_in_file(conn, view.id, file, profile, sets, window_sets, |s| {
         cancel.check_row(totals.row_count as usize)?;
@@ -205,9 +206,22 @@ fn index_file(
             .map(|t| norm_case_form(t, substitutions))
             .collect::<Vec<_>>();
         let norm_case_text = norm_case.join(" ");
-        insert_norm_case.execute(params![id, case_term(&norm_case_text)])?;
-        // The sequences are one unless a rule's `normalized_from` applied.
-        let norm_spans = (s.tokens != s.norm_tokens).then(|| spans_blob(s.norm_tokens));
+        // The sequences are one unless a rule's `normalized_from` applied;
+        // only then are the source sequence's normalized forms stored.
+        let differ = s.tokens != s.norm_tokens;
+        let src_norm_case: Vec<String> = if differ {
+            s.tokens.iter().map(|t| norm_case_form(t, substitutions)).collect()
+        } else {
+            Vec::new()
+        };
+        let src_norm_case_text = src_norm_case.join(" ");
+        insert_norm_case.execute(params![id, case_term(&norm_case_text), case_term(&src_norm_case_text)])?;
+        let norm_spans = differ.then(|| spans_blob(s.norm_tokens));
+        let src_norm = if differ {
+            join(s.tokens, |t| &t.normalized)
+        } else {
+            String::new()
+        };
         insert_segment.execute(params![
             id,
             view.id.0,
@@ -223,11 +237,16 @@ fn index_file(
             spans_blob(s.tokens),
             norm_case_text,
             norm_spans,
+            src_norm,
+            src_norm_case_text,
         ])?;
         for t in s.tokens {
             count_token(&mut totals.vocab, t);
         }
         for (t, case_kept) in s.norm_tokens.iter().zip(norm_case) {
+            *totals.norm_vocab.entry((case_kept, t.normalized.clone())).or_default() += 1;
+        }
+        for (t, case_kept) in s.tokens.iter().zip(src_norm_case) {
             *totals.norm_vocab.entry((case_kept, t.normalized.clone())).or_default() += 1;
         }
         pending.push(pending_row(id, s));
@@ -256,8 +275,8 @@ fn index_file(
 }
 
 /// Write `search_vocab` and `search_norm_vocab`, the ancestor atoms and
-/// sets, the FST of the distinct normalized terms (of the normalized
-/// sequence) and the diagnostics; returns the term count.
+/// sets, the FST of the distinct normalized terms (of both sequences) and the diagnostics; returns
+/// the term count.
 fn write_dictionaries(
     conn: &Connection,
     totals: &Totals,
@@ -375,7 +394,8 @@ pub struct Totals {
     /// Keyed by case form: under one profile a token's other forms are
     /// functions of its case form.
     vocab: HashMap<String, VocabEntry>,
-    /// The normalized sequence's tokens, keyed by case-kept and folded
+    /// The normalized sequence's tokens and, where the sequences differ,
+    /// the source sequence's normalized forms, keyed by case-kept and folded
     /// normalized form, with their counts.
     norm_vocab: HashMap<(String, String), i64>,
     segment_count: u64,

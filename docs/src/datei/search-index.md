@@ -250,13 +250,13 @@ view, and the Rebuild skips the build then (its fifth step,
 
 | Table | What it holds |
 |---|---|
-| `search_segments` | One row per search string: view, file, `segment_seq` (per view and file), reading index, unit, anchor node (`NULL` for loose text), the reading labels, the source token forms (`case_forms`, `dipl`, each the tokens joined by single spaces) and the spans as a little-endian blob: per token its spans, each with its text node and that node's `doc_order`; the normalized token forms (`norm`, `norm_case` — the case-kept normalized forms, aligned with `norm`) and `norm_spans`, the spans of the normalized sequence in the same encoding, `NULL` when the two sequences agree (the spans are then `spans`). |
-| `search_fts` | FTS5 over `norm` and `dipl`, with `search_segments` as external content. Its `ascii` tokenizer counts every ASCII punctuation character as a token character, so whitespace alone splits and each term is one token. |
+| `search_segments` | One row per search string: view, file, `segment_seq` (per view and file), reading index, unit, anchor node (`NULL` for loose text), the reading labels, the source token forms (`case_forms`, `dipl`, each the tokens joined by single spaces) and the spans as a little-endian blob: per token its spans, each with its text node and that node's `doc_order`; the normalized token forms (`norm`, `norm_case` — the case-kept normalized forms, aligned with `norm`) and `norm_spans`, the spans of the normalized sequence in the same encoding, `NULL` when the two sequences agree (the spans are then `spans`); and the source sequence's own normalized forms, `src_norm` and `src_norm_case` (aligned with `spans`), empty when the two sequences agree, since `norm` and `norm_case` then hold them. |
+| `search_fts` | FTS5 over `norm`, `dipl` and `src_norm`, with `search_segments` as external content. Its `ascii` tokenizer counts every ASCII punctuation character as a token character, so whitespace alone splits and each term is one token. |
 | `search_case_fts` | FTS5 over each `search_segments` row's `case_forms` (same rowid), contentless, with `search_fts`'s tokenizer. Each ASCII capital A–Z is written as its tag character U+E0041–U+E005A (`search_index::case_term`), which `ascii` does not fold, so its terms keep their case. |
-| `search_norm_case_fts` | FTS5 over each `search_segments` row's `norm_case` (same rowid), contentless, with `search_case_fts`'s tokenizer and tag-character writing. |
+| `search_norm_case_fts` | FTS5 over each `search_segments` row's `norm_case` and `src_norm_case` (same rowid), contentless, with `search_case_fts`'s tokenizer and tag-character writing. |
 | `search_rows` | 1:1 with `search_segments`: view, file, `segment_seq`, unit, last unit, the ancestor mask — bit *n* for ancestor atom *n* below 63, bit 63 for any higher atom (stored `u64 as i64`) — and the row's document range: `doc_first` and `doc_last`, the `doc_order` of the first and the last text node of its spans (across a unit boundary too). |
 | `search_vocab` | One row per distinct (case form, diplomatic, normalized) token of the source sequence, with its count. |
-| `search_norm_vocab` | One row per distinct (`norm_case`, `norm`) token of the normalized sequence, with its count. |
+| `search_norm_vocab` | One row per distinct (`norm_case`, `norm`) token of the normalized sequence and, where the two sequences differ, of the source sequence's normalized forms, with its count. |
 | `search_ancestor_atoms`, `search_ancestor_sets` | The interned atoms and sets the spans name. |
 | `search_window_sets` | Per `file_driven` view, its window sets: one row per set id and `window_id` of the set. The `unit` and `last_unit` of the view's rows are set ids; `search_index::window_sets` reads them. |
 | `search_fst` | An `fst::Set` of the distinct terms of `search_norm_vocab.norm`. |
@@ -304,7 +304,7 @@ previous index stays as it was.
    when a view starts and every 500 files of it, and after its last. After
    a view's files, its window sets are written to `search_window_sets`.
 5. `search_vocab` (each token of the source sequence of every string
-   counted), `search_norm_vocab` (each token of the normalized sequence), the
+   counted), `search_norm_vocab` (each token of the normalized sequence and of the source sequence's normalized forms), the
    ancestor atoms and sets, the FST of the distinct terms of
    `search_norm_vocab.norm` (sorted by UTF-8 bytes) and the diagnostics are written.
 6. `search_fts` is rebuilt from `search_segments` with automerge off, then
@@ -690,8 +690,9 @@ a transposition is one edit.
 
 **The form decides the sequence.** Diplomatic search, case-insensitive or
 case-sensitive, compares the source sequence (`dipl`, or `case_forms` over
-`search_case_fts`). Normalized search compares the normalized sequence:
-case-insensitive and fuzzy on `norm`, case-sensitive on `norm_case` over
+`search_case_fts`). Normalized search compares the normalized sequence and
+the source sequence's normalized forms: case-insensitive and fuzzy on `norm`
+and `src_norm`, case-sensitive on `norm_case` and `src_norm_case` over
 `search_norm_case_fts`. The vocabulary a word expands against is the form's
 own (`search_vocab`, `search_norm_vocab`). A token expands to the term
 equal to it, or by its wildcard to the terms that start with it (a range
@@ -701,19 +702,27 @@ token is never typo-tolerant. Under case-sensitive search the term's case
 forms are compared the same way. Each token's terms are capped at
 `MAX_TERMS` (1,000). A word's matched and used counts (`WordTerms`) are
 those of its token with the most terms, so a phrase reports the token the
-cap applies to. A phrase is adjacent in the
-sequence of the form searched, and token positions and occurrences are
-positions in that sequence; the spans are `norm_spans` for the normalized
-form (`spans` when it is `NULL`) and `spans` for the diplomatic one.
+cap applies to. A phrase is adjacent in one
+sequence. For the diplomatic form, token positions and occurrences are
+positions in the source sequence, with its `spans`. For the normalized form
+they are positions in the normalized sequence followed, where the two
+sequences differ, by the source sequence's: a match in `src_norm` has its
+position there plus the normalized sequence's token count, and its spans are
+`spans` (those of a match in `norm` are `norm_spans`, or `spans` when that is
+`NULL`). Matches of the two sequences that cover the same source text ranges
+are one occurrence, the normalized sequence's, so a word present in both is
+marked and shown once; a snippet's context never crosses from one sequence
+into the other.
 
 **Matching** (`match_words`) takes each word's terms, the `views` that limit
 it, an optional `filter` and one deadline, and is row-level: a word yields the search strings it matches, enough for AND
 per entry, units and narrowing. Per word it runs one FTS `MATCH`. It
 compares a token's terms over the selected column of `search_fts`
-(`norm : (…)` or `dipl : (…)`), or under case-sensitive search the terms'
-case forms (`Term::case_forms`, the vocabulary case forms that match the
-query token) over `search_case_fts` (`case_forms : (…)`, each written as
-`case_term` writes it). The query is built only from double-quoted values
+(`norm : (…) OR src_norm : (…)` or `dipl : (…)`), or under case-sensitive
+search the terms' case forms (`Term::case_forms`, the vocabulary case forms
+that match the query token) over `search_case_fts` (`case_forms : (…)`) or,
+for the normalized form, `search_norm_case_fts` (`norm_case : (…) OR
+src_norm_case : (…)`), each written as `case_term` writes it. The query is built only from double-quoted values
 (`"` doubled), so reader text is never FTS syntax: a token's values are
 OR-ed; a phrase whose tokens each have one value is an FTS phrase,
 otherwise every token must have a value in the row. The `MATCH` is

@@ -1,7 +1,7 @@
 ---
 dune_map: true
 schema_version: 2
-date: 2026-12-14
+date: 2026-12-16
 ---
 
 # Architecture Map
@@ -314,6 +314,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `editor_core::form::registry::GIT_OWNED`, `editor_core::form::format::{findings, Finding, FindingKind, ValueKind, Member}`,
   `editor_core::form::registry::Field::max_chars`, `editor_core::review::published_draft`,
   `editor_web::form::widgets::{format_message, format_hint, finding_message}`,
+  `editor_web::form::read::{read_only_value, Reading, NO_VALUE}` (the one read-only rendering of a stored value, by the
+  field's `Shape`, which the review page, the depositor's locked and accepted fields and "Values RDU changed" share),
+  `entity::find_agent`, `editor_core::form::obligation::has_value`, `Field::needed_before_publication`,
   `Agent.detail` (a person's affiliations or an organisation's alternative name, matched by `AgentScope::search`),
   `agents::proposal_agent`, `form::submit::drop_agent`, `EntityProposalRepository::withdraw_rewriting_draft`,
   `entity::origin::Origin`, `handlers::navigate`,
@@ -362,9 +365,16 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Used by:** areas/deposit/server (`editor-web`'s facade and `editor-store`; `editor-ports`
   in its tests), areas/deposit/identity (`identity-store` on `editor-ports`, the ports it answers)
 - **Boundary rules:**
-  - No setting name on a depositor's screen, and no entity id except for an entity with no name yet ("Person person-042") or as the tiebreak between two colliding labels ("Ada Lovelace (person, person-042)"); an entity is named through `entity::entity_label` or `entity_labels` with a precedence (depositor views `Proposed`, RDU review `Published`)
+  - No setting name on a depositor's screen, and no entity id except for an entity with no name yet ("Person person-042"), as the tiebreak between two colliding labels ("Ada Lovelace (person, person-042)"), or for an id nothing resolves (the editable field adds "No person or organisation with this id", a read-only value "(not found)"); an entity is named through `entity::entity_label` or `entity_labels` with a precedence (depositor views `Proposed`, RDU review `Published`)
     (**static-analysis** — `web/tests/depositor_vocabulary.rs` rejects `person-NNN`, `organization-NNN` and
-    `EDITOR_*` in rendered text, beside REQ-2.2's forbidden words; its fixtures name every entity and keep the names distinct, so the two id cases are not rendered there).
+    `EDITOR_*` in rendered text, beside REQ-2.2's forbidden words; its fixtures name every entity, keep the names distinct and resolve every id, so none of the three id cases is rendered there).
+  - A stored value is rendered for reading only through `form::read::read_only_value`, so the review page and the
+    depositor's read-only views cannot disagree on what a value says (**review**).
+  - The review page's in-place editors sit in server-rendered "Edit" `<details>` that still post when closed, and the
+    vendored Datastar 1.0.2 runs `checkValidity()` on the whole form first: a new browser validity constraint
+    (`required`, `pattern`, `min`/`max`, a typed `url`/`email`/`number` input) on an editable field would let a closed
+    editor block every save; the year's four-digit pattern is the one accepted (**static-analysis** — `pages/review.rs`'s
+    `no_in_place_editor_carries_a_new_validity_constraint`).
   - Never depends on a `dpe-*` crate (**structure** — no target grants the other area; the corpus filegroup is the one cross-area grant, data only).
     `core/src/agents.rs` states why it avoids `dpe-core`'s process-wide caches.
   - `EDITOR_DATA_DIR` has no default on purpose: the only plausible one would be a relative path
@@ -464,7 +474,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Editor::start`), approve's own transaction, which supersedes the project's earlier record, so a
   project holds at most one, and RDU's discard
   (`POST /approved/{id}/discard`).
-- **Fingerprint:** `49ba53e0cbaa`
+- **Fingerprint:** `5b259a5d517e`
 
 ### areas/deposit/shell
 

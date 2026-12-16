@@ -917,38 +917,38 @@ the button, so no build of the page refresh exists without it.
 
 ### dsp-repository
 
-- [ ] Store tests (AC 11a), with explicit `now` values: three commits of one project within an hour leave every
+- [x] Store tests (AC 11a), with explicit `now` values: three commits of one project within an hour leave every
   replaced generation; a commit after the grace period deletes those past it and keeps the current one; a recovery after
   the grace period does the same; a generation with no line gets one with `now` and survives the next commit; an
   unreadable `sync` or `media` token deletes nothing; a line more than 5 minutes in the future is treated as missing;
   a withdrawn project (both tokens `Missing`, its generations without lines) re-added and recovered keeps every
   generation on that pass (each gets a line with `now`).
-- [ ] Store test: the instant is taken after the `sync` rename: the `now_after_rename` closure asserts the `sync` token
+- [x] Store test: the instant is taken after the `sync` rename: the `now_after_rename` closure asserts the `sync` token
   already names the new generation when it is called; a failing record write leaves the tokens committed and is logged.
-- [ ] Store test: `.replaced` and `.replaced.tmp` survive `delete_generations_except` and `delete_temp_tokens`.
-- [ ] Reader tests: `sync-store` and `media-store` with a `.replaced` file in the project directory read the project as
+- [x] Store test: `.replaced` and `.replaced.tmp` survive `delete_generations_except` and `delete_temp_tokens`.
+- [x] Reader tests: `sync-store` and `media-store` with a `.replaced` file in the project directory read the project as
   before (one test each, beside the existing `.ready.tmp` tests).
-- [ ] Removal unchanged: an existing `remove_unlisted` test runs with a `.replaced` file present (REQ-D1.14).
-- [ ] `vre-bridge-store`: the record module (parse, append, drop lines, rewrite by temp and rename);
+- [x] Removal unchanged: an existing `remove_unlisted` test runs with a `.replaced` file present (REQ-D1.14).
+- [x] `vre-bridge-store`: the record module (parse, append, drop lines, rewrite by temp and rename);
   `GenerationWriter::commit(token, now_after_rename)` replacing the `keep` list; `Subtrees::recover(…, now)` likewise
   (`recovery.rs:46`), and `recover_project` (`:75`), the other path into `recover_one`. Both `commit` and
   `recover_one` compute what to keep through one shared function (token-named, lines younger than an hour, lines just
   stamped) before `delete_generations_except`, so the two paths cannot diverge. `remove_unlisted` does not reach
   `recover_one` (it withdraws tokens or deletes a whole tokenless project) and takes no `now`.
-- [ ] `vre-bridge-server`: passes the `Clock`'s `now` to all of them (`start_work`, `nightly.rs` `prepare`, the
+- [x] `vre-bridge-server`: passes the `Clock`'s `now` to all of them (`start_work`, `nightly.rs` `prepare`, the
   refresh's recovery step at `refresh.rs:221`), and `Refresher`'s `writer.commit` (`refresh.rs:625`)
   gets a `now_after_rename` closure over `Refresher`'s own `clock`, cloned into the `spawn_blocking` closure.
-- [ ] `areas/deposit/docs/adr/0005-…`: "The previous generation stays until the project's next successful refresh …"
+- [x] `areas/deposit/docs/adr/0005-…`: "The previous generation stays until the project's next successful refresh …"
   becomes the grace period and its record; the same bullet's "at start and before each nightly run the bridge …
   deletes the generations no token names" gains the grace period (a generation without a line is kept); "the Ready
   tokens are the bridge's only state about projects" gains the `.replaced` records; Considered Options gains a
   minimum interval between refreshes (rejected).
-- [ ] `areas/deposit/vre-bridge/CLAUDE.md` and `CONTEXT.md` **Generation**: the grace period and its record.
-- [ ] `docs/src/vre-bridge/operations.md` *Layout*: the record and the hour; *What to know*: "An accepted race" goes,
+- [x] `areas/deposit/vre-bridge/CLAUDE.md` and `CONTEXT.md` **Generation**: the grace period and its record.
+- [x] `docs/src/vre-bridge/operations.md` *Layout*: the record and the hour; *What to know*: "An accepted race" goes,
   disk cost of a burst, first recovery after a long outage deletes nothing (P11).
-- [ ] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
-- [ ] Run `just check`; it passes.
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
+- [x] Run `just check`; it passes.
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 9: Refresh a project from the page
 
@@ -958,56 +958,56 @@ superseded by the notice (P10).
 
 ### dsp-repository
 
-- [ ] Server test (AC 11): with the lock free, a `POST` answers 303 to `/vre-bridge` at once, runs one forced refresh
+- [x] Server test (AC 11): with the lock free, a `POST` answers 303 to `/vre-bridge` at once, runs one forced refresh
   (`operator = true`) through `refresh_guarded`, and the status page shows the running line ("Refreshing 0803 since
   … UTC (<member>). Refresh is available again when it ends."), the row's state **Refreshing**, and no Refresh button
   in any row until it ends (`FakeVre` has no gated play today: `test_support.rs` gains one, e.g. a play that blocks
   until the test releases it).
-- [ ] Server test (`Main.dc.html`): idle, each row has a Secondary Compact Refresh button in a `form method="post"`
+- [x] Server test (`Main.dc.html`): idle, each row has a Secondary Compact Refresh button in a `form method="post"`
   to `/vre-bridge/projects/<SC>/refresh`, named "Refresh <SC>"; none while the bridge is inactive.
-- [ ] Server test (P22): with a gated page refresh running, the nightly run's time comes; the run waits for the lock,
+- [x] Server test (P22): with a gated page refresh running, the nightly run's time comes; the run waits for the lock,
   `Activity` stays `Page`, no `nightly_run` row is written until the run holds the lock, and the run then proceeds once.
-- [ ] Server test: with the lock held (the test holds it) nothing starts and the `POST` answers 303 to
+- [x] Server test: with the lock held (the test holds it) nothing starts and the `POST` answers 303 to
   `/vre-bridge?notice=lock_held&project=0868`, whose page shows the one-line Info notice "Refresh of 0868 not started:
   a nightly run or another refresh is running." above the projects table (REQ-D1.3, P10); no page of its own.
-- [ ] Server test (P10, SR-5): an unknown `notice` value shows no notice; a `project` that fails `is_shortcode` (e.g.
+- [x] Server test (P10, SR-5): an unknown `notice` value shows no notice; a `project` that fails `is_shortcode` (e.g.
   `<script>`) shows the notice without a project and never echoes the value. While `Activity` is `Nightly`, no row has
   a Refresh button and the running line says why. When the task ends, the lock is released before `Activity` reads
   idle (a `POST` right after idle starts).
-- [ ] Server test: a busy dump slot ends it at once as `Failed(Busy)` (REQ-D1.2), and its history row is closed with
+- [x] Server test: a busy dump slot ends it at once as `Failed(Busy)` (REQ-D1.2), and its history row is closed with
   that outcome, not left open.
-- [ ] Server test: an inactive bridge answers 303 to `/vre-bridge` (the inactive page); a well-formed shortcode not
+- [x] Server test: an inactive bridge answers 303 to `/vre-bridge` (the inactive page); a well-formed shortcode not
   allowlisted answers 303 to `/vre-bridge?notice=not_allowlisted&project=<SC>`, whose notice reads "Refresh of <SC>
   not started: it is not on the allowlist."; neither starts anything; a malformed segment 404 (REQ-D1.6, P9).
-- [ ] Server test: a panicking refresh is reported `Failed(Internal)`, `Activity` returns to idle, the lock is released,
+- [x] Server test: a panicking refresh is reported `Failed(Internal)`, `Activity` returns to idle, the lock is released,
   and its history row is closed with `Failed(Internal)`.
-- [ ] Server test (AC 12): the request's log line carries `project`, `vre_bridge.trigger = "page"`, `auth.subject`,
+- [x] Server test (AC 12): the request's log line carries `project`, `vre_bridge.trigger = "page"`, `auth.subject`,
   `vre_bridge.result`; `refresh ended` carries the trigger; the counter increments with `trigger = page`; no address in
   any line (canary).
-- [ ] Server test: the history gets one `refresh` row at the start with the account id, updated at the end through the
+- [x] Server test: the history gets one `refresh` row at the start with the account id, updated at the end through the
   report's `event_key` and never a second row (P3); a refused
   request one `refresh_refused` row; a bridge rebuilt over an open row closes it as interrupted (AC 8, 9); with no
   history (`None`) the page refresh runs and reports the same (P1).
-- [ ] Route-table, CSRF (cross-site `POST` refused) and `GET`-changes-nothing expectations for the refresh route; a
+- [x] Route-table, CSRF (cross-site `POST` refused) and `GET`-changes-nothing expectations for the refresh route; a
   signed-out `POST` answers 303 to `/login?next=/vre-bridge`, a depositor-only `POST` 403 with `STAFF_ONLY` (P9; the
   first `POST` route, so Phase 3's extractor branch is tested here).
-- [ ] `vre-bridge-server`: the handler (P10, as `operator_refresh` does it: `spawn_blocking(Lock::try_acquire)`, then
+- [x] `vre-bridge-server`: the handler (P10, as `operator_refresh` does it: `spawn_blocking(Lock::try_acquire)`, then
   `refresh_guarded`, calling `give_up` on `Err(Busy)`; every report the page task makes, `give_up`'s and the panic
   report included, carries `Trigger::Page` and the row's `event_key`, so `report_unrefreshed` takes both), `Activity::Page`, the background task (`withhold`, the outer
   task never aborted, the inner `refresh_guarded` awaited).
-- [ ] `vre-bridge-web`: the row's Refresh button, the page refresh's running line, the refusal notice (P10); the
+- [x] `vre-bridge-web`: the row's Refresh button, the page refresh's running line, the refusal notice (P10); the
   history's "Refresh running", "Refresh not started: …" and "Refresh interrupted by a restart" phrases are already in
   P28's function from Phase 7.
-- [ ] `areas/deposit/docs/adr/0005-…`: "An operator refreshes one project on demand with a `deposit-server` subcommand"
+- [x] `areas/deposit/docs/adr/0005-…`: "An operator refreshes one project on demand with a `deposit-server` subcommand"
   gains the page refresh.
-- [ ] `areas/deposit/vre-bridge/CLAUDE.md`: every page refresh goes through `refresh_guarded`; `CONTEXT.md` **Page
+- [x] `areas/deposit/vre-bridge/CLAUDE.md`: every page refresh goes through `refresh_guarded`; `CONTEXT.md` **Page
   refresh**.
-- [ ] `docs/src/vre-bridge/operations.md`: the page refresh (in the container's log and metrics, unlike the operator's);
+- [x] `docs/src/vre-bridge/operations.md`: the page refresh (in the container's log and metrics, unlike the operator's);
   *What to know*: the stale "stage and prod both dump from prod" bullet corrected (stage from `stage` and `rdu-31`, prod
   from `prod`, both at 06:00 UTC) and the busy-slot advice rewritten for that.
-- [ ] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
-- [ ] Run `just check`; it passes.
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
+- [x] Run `just check`; it passes.
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 10: A client for every fully configured server
 

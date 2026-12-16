@@ -504,8 +504,20 @@ fn landed(db: &mut IrDb, input: &str, position: usize) -> Option<Vec<String>> {
         let vocab = Vocabulary::load(conn).expect("load").expect("built");
         let deadline = Instant::now() + BUDGET;
         let view = datei_store_build::ir::db::list_views_with_slug_and_label_in_conn(conn).expect("views")[0].0;
-        let found =
-            landing_marks(conn, &vocab, &profile, input, NORM, view, position, None, None, deadline).expect("landing");
+        let found = landing_marks(
+            conn,
+            &vocab,
+            &profile,
+            input,
+            NORM,
+            view,
+            &datei_store_build::ir::view_config::resolve_realisation_render(conn, view, &[]).expect("render"),
+            position,
+            None,
+            None,
+            deadline,
+        )
+        .expect("landing");
         Ok(found.map(|m| {
             m.occurrences
                 .iter()

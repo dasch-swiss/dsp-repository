@@ -18,6 +18,7 @@ use datei_store_build::ir::writes::*;
 use datei_store_build::ir::{db as ir_db, driving_file, search_index, IrDb, ViewId};
 use datei_store_build::odd::conflict::ConflictMap;
 use datei_web::presenter::search_url::{Build, Hit, Landing, SearchRequest, TargetRequest, UrlNotice};
+use datei_web::viewer::RequestParams;
 use tempfile::TempDir;
 
 use crate::support;
@@ -540,7 +541,15 @@ async fn marks(
     position: usize,
 ) -> Result<Option<LandingMarks>, SearchFailure> {
     SearchService::new()
-        .landing(p.db.clone(), p.project.clone(), landing, slug, position, Instant::now())
+        .landing(
+            p.db.clone(),
+            p.project.clone(),
+            landing,
+            slug,
+            position,
+            RequestParams::default(),
+            Instant::now(),
+        )
         .await
 }
 
@@ -603,7 +612,15 @@ async fn a_landing_that_runs_nothing_takes_no_permit() {
         landing_of(&p, "  ", None),
     ] {
         let found = service
-            .landing(p.db.clone(), p.project.clone(), landing, &slug, 0, Instant::now())
+            .landing(
+                p.db.clone(),
+                p.project.clone(),
+                landing,
+                &slug,
+                0,
+                RequestParams::default(),
+                Instant::now(),
+            )
             .await;
         assert_eq!(found, Ok(None));
     }
@@ -1315,7 +1332,15 @@ mod results_model {
         let (landing, notices) = Landing::parse(query_of(&link)).expect("a landing");
         assert!(notices.is_empty(), "{notices:?}");
         let marks = service
-            .landing(p.db.clone(), p.project.clone(), landing.clone(), &views[0], 0, Instant::now())
+            .landing(
+                p.db.clone(),
+                p.project.clone(),
+                landing.clone(),
+                &views[0],
+                0,
+                RequestParams::default(),
+                Instant::now(),
+            )
             .await
             .expect("marks")
             .expect("some");

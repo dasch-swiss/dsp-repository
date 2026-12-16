@@ -17,7 +17,7 @@ use super::{
 use crate::ir::search_profile::SearchProfile;
 use crate::ir::view_config::{self, UnitModel};
 use crate::ir::ViewId;
-use crate::processing::substitution::KEPT_ELEMENTS;
+use crate::processing::substitution::{Above, Hosted, Hosting, RealisationRender, KEPT_ELEMENTS};
 
 /// The most occurrences one landing marks.
 pub const MAX_MARKED_OCCURRENCES: usize = 1000;
@@ -61,7 +61,8 @@ pub struct LandingMarks {
 /// `docs/src/datei/search-index.md`, "Landing"). `None` when the query
 /// is blocked or too broad, finds nothing in the unit, `position` is no
 /// unit of the view or the deadline passed. Only the occurrences `filter`
-/// keeps are marked. The caller holds no other [`Interrupt`] on `conn`.
+/// keeps are marked, on what the page shows at the levels `render` selects. The caller holds no
+/// other [`Interrupt`] on `conn`.
 #[allow(clippy::too_many_arguments)]
 pub fn landing_marks(
     conn: &Connection,
@@ -70,6 +71,7 @@ pub fn landing_marks(
     input: &str,
     switches: Switches,
     view: ViewId,
+    render: &RealisationRender,
     position: usize,
     hit: Option<OccurrenceId>,
     filter: Option<&Filter>,
@@ -84,7 +86,7 @@ pub fn landing_marks(
         SearchOutcome::Blocked(_) | SearchOutcome::TooBroad => return Ok(None),
     };
     let _interrupt = Interrupt::install(conn, deadline);
-    let found = settle(mark(conn, switches, &words, view, unit, &routes, hit, deadline))?;
+    let found = settle(mark(conn, render, switches, &words, unit, &routes, hit, deadline))?;
     Ok(found.flatten())
 }
 
@@ -171,16 +173,15 @@ fn unit_at(conn: &Connection, view: ViewId, position: usize) -> Result<Option<(i
 #[allow(clippy::too_many_arguments)]
 fn mark(
     conn: &Connection,
+    render: &RealisationRender,
     switches: Switches,
     words: &[WordMatch],
-    view: ViewId,
     unit: i64,
     routes: &Routes,
     hit: Option<OccurrenceId>,
     deadline: Instant,
 ) -> Result<Option<LandingMarks>, Stop> {
-    let rules = serde_json::to_string(&view_config::resolve_substituting_places(conn, view)?).expect("rules serialize");
-    let mut substituted: HashMap<i64, Option<Substituted>> = HashMap::new();
+    let mut hosted: HashMap<(i64, bool), Option<Vec<MarkRange>>> = HashMap::new();
     let mut clock = Clock::new(Some(deadline));
     let mut rows = HashMap::new();
     let scope = Scope { extent: Extent::Unit(unit), in_value: None };
@@ -222,17 +223,20 @@ fn mark(
     let mut occurrences = Vec::new();
     for (occurrence, approximate) in found.ordered() {
         let mut ranges: Vec<MarkRange> = Vec::new();
-        let spans = rows[&occurrence.row_id].tokens[occurrence.first..=occurrence.last]
-            .iter()
-            .flatten();
-        for s in spans {
-            clock.tick()?;
-            let range = match substituted_text(conn, &rules, s.node, &mut substituted)? {
-                Some(t) => MarkRange { node: t.node, start: 0, end: t.chars },
-                None => MarkRange { node: s.node, start: s.start, end: s.end },
-            };
-            if range.start < range.end && !ranges.contains(&range) {
-                ranges.push(range);
+        let row = &rows[&occurrence.row_id];
+        for at in occurrence.first..=occurrence.last {
+            let attribute_form = row.in_normalized_sequence(switches.form, at);
+            for s in &row.tokens[at] {
+                clock.tick()?;
+                let marked = match hosted_ranges(conn, render, s.node, attribute_form, &mut hosted)? {
+                    Some(host) => host,
+                    None => vec![MarkRange { node: s.node, start: s.start, end: s.end }],
+                };
+                for range in marked {
+                    if range.start < range.end && !ranges.contains(&range) {
+                        ranges.push(range);
+                    }
+                }
             }
         }
         occurrences.push(MarkedOccurrence { occurrence, ranges, approximate });
@@ -240,69 +244,117 @@ fn mark(
     Ok(Some(LandingMarks { occurrences, requested, capped }))
 }
 
-/// The text a view's substituting place renders in place of an
-/// element's content: the render pass gives it the id of the first text node
-/// of the content.
-#[derive(Clone, Copy)]
-struct Substituted {
-    node: i64,
-    /// The value's length in Unicode scalar values.
-    chars: usize,
+/// The ranges that mark what the page shows for text node `text` when it does not show the
+/// node's own text there: the host element's whole text, or the value that replaces it (see
+/// [`RealisationRender::host_of`]); `None` when the page displays the node's text.
+/// `attribute_form` says the token stands for an attribute's value. `cache` keeps the answers by
+/// text node.
+fn hosted_ranges(
+    conn: &Connection,
+    render: &RealisationRender,
+    text: i64,
+    attribute_form: bool,
+    cache: &mut HashMap<(i64, bool), Option<Vec<MarkRange>>>,
+) -> Result<Option<Vec<MarkRange>>, Stop> {
+    if let Some(found) = cache.get(&(text, attribute_form)) {
+        return Ok(found.clone());
+    }
+    let chain = elements_above(conn, render, text)?;
+    let above: Vec<Above<'_>> = chain
+        .iter()
+        .map(|e| Above {
+            element: &e.name,
+            attributes: &e.attributes,
+            children: &e.children,
+        })
+        .collect();
+    let found = match render.host_of(&above, attribute_form) {
+        None => None,
+        Some(Hosted { at, hosting }) => {
+            let texts = text_nodes_of(conn, chain[at].id)?;
+            Some(match hosting {
+                Hosting::Replaced { chars } => {
+                    // The render pass gives the value the id of the element's first text node, or
+                    // the element's own when it has none.
+                    let first = texts.first().map_or(chain[at].id, |&(node, _)| node);
+                    vec![MarkRange { node: first, start: 0, end: chars }]
+                }
+                Hosting::Hidden | Hosting::Attribute => texts
+                    .into_iter()
+                    .map(|(node, chars)| MarkRange { node, start: 0, end: chars })
+                    .collect(),
+            })
+        }
+    };
+    cache.insert((text, attribute_form), found.clone());
+    Ok(found)
 }
 
-/// What the view renders in place of text node `text`: the value of the
-/// outermost element above it that a place in `rules` (a JSON list of
-/// `{element, attribute}`) names and that carries the place's attribute, the
-/// first place in the list where an element carries several; `None` when no such element holds it.
-/// The walk up ends at an element the substitution keeps ([`KEPT_ELEMENTS`]): its text is not the
-/// outer element's.
-/// `cache` keeps the answers by text node.
-fn substituted_text(
-    conn: &Connection,
-    rules: &str,
-    text: i64,
-    cache: &mut HashMap<i64, Option<Substituted>>,
-) -> Result<Option<Substituted>, Stop> {
-    if let Some(found) = cache.get(&text) {
-        return Ok(*found);
-    }
-    let kept = serde_json::to_string(&KEPT_ELEMENTS).expect("names serialize");
+/// An element above a text node, as [`Above`] holds it; the attributes and children are read only
+/// for an element a place names.
+struct Element {
+    id: i64,
+    name: String,
+    attributes: Vec<(String, String)>,
+    children: Vec<String>,
+}
+
+/// The elements above text node `text`, nearest first.
+fn elements_above(conn: &Connection, render: &RealisationRender, text: i64) -> Result<Vec<Element>, Stop> {
     let mut stmt = conn.prepare_cached(
         "WITH RECURSIVE up(id, depth) AS ( \
            SELECT parent_id, 1 FROM nodes WHERE id = ?1 \
            UNION ALL \
            SELECT n.parent_id, up.depth + 1 FROM nodes n JOIN up ON n.id = up.id \
-           WHERE n.parent_id IS NOT NULL \
-             AND n.element_name NOT IN (SELECT value FROM json_each(?3))) \
-         SELECT n.source_file_id, n.doc_order, n.subtree_end, a.value \
-         FROM up JOIN nodes n ON n.id = up.id \
-           JOIN attributes a ON a.node_id = n.id \
-           JOIN json_each(?2) r ON n.element_name = json_extract(r.value, '$.element') \
-             AND a.name = json_extract(r.value, '$.attribute') \
-         ORDER BY up.depth DESC, r.key LIMIT 1",
+           WHERE n.parent_id IS NOT NULL) \
+         SELECT n.id, n.element_name FROM up JOIN nodes n ON n.id = up.id \
+         WHERE n.element_name IS NOT NULL ORDER BY up.depth",
     )?;
-    let element: Option<(i64, i64, i64, String)> = stmt
-        .query_row(rusqlite::params![text, rules, kept], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
-        })
-        .map(Some)
-        .or_else(|e| match e {
-            rusqlite::Error::QueryReturnedNoRows => Ok(None),
-            e => Err(e),
-        })?;
-    let found = match element {
-        None => None,
-        Some((file, start, end, value)) => {
-            let mut stmt = conn.prepare_cached(
-                "SELECT id FROM nodes INDEXED BY idx_nodes_source_doc_order \
-                 WHERE source_file_id = ?1 AND doc_order > ?2 AND doc_order <= ?3 \
-                   AND kind = 'text' ORDER BY doc_order LIMIT 1",
-            )?;
-            let first: i64 = stmt.query_row([file, start, end], |r| r.get(0))?;
-            Some(Substituted { node: first, chars: value.chars().count() })
-        }
-    };
-    cache.insert(text, found);
+    let named: Vec<(i64, String)> = stmt
+        .query_map([text], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut attributes = conn.prepare_cached("SELECT name, value FROM attributes WHERE node_id = ?1")?;
+    let mut children =
+        conn.prepare_cached("SELECT element_name FROM nodes WHERE parent_id = ?1 AND element_name IS NOT NULL")?;
+    let mut chain = Vec::with_capacity(named.len());
+    for (id, name) in named {
+        let (attributes, children) = if render.names_place(&name) {
+            (
+                attributes
+                    .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .collect::<Result<_, _>>()?,
+                children.query_map([id], |r| r.get(0))?.collect::<Result<_, _>>()?,
+            )
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        chain.push(Element { id, name, attributes, children });
+    }
+    Ok(chain)
+}
+
+/// The text nodes inside element `element` in document order, with their lengths in Unicode
+/// scalar values; the text of what substitution keeps ([`KEPT_ELEMENTS`]), a note's among them,
+/// is not the element's.
+fn text_nodes_of(conn: &Connection, element: i64) -> Result<Vec<(i64, usize)>, Stop> {
+    let kept = serde_json::to_string(&KEPT_ELEMENTS).expect("names serialize");
+    let mut stmt = conn.prepare_cached(
+        "SELECT t.id, length(t.text_value) FROM nodes e \
+         JOIN nodes t INDEXED BY idx_nodes_source_doc_order \
+           ON t.source_file_id = e.source_file_id AND t.doc_order > e.doc_order \
+          AND t.doc_order <= e.subtree_end AND t.kind = 'text' \
+         WHERE e.id = ?1 \
+           AND NOT EXISTS (SELECT 1 FROM nodes k INDEXED BY idx_nodes_source_doc_order \
+                           WHERE k.source_file_id = e.source_file_id AND k.doc_order > e.doc_order \
+                             AND k.doc_order < t.doc_order AND k.subtree_end >= t.doc_order \
+                             AND k.element_name IN (SELECT value FROM json_each(?2))) \
+         ORDER BY t.doc_order",
+    )?;
+    let found = stmt
+        .query_map(rusqlite::params![element, kept], |r| {
+            Ok((r.get(0)?, r.get::<_, i64>(1)? as usize))
+        })?
+        .collect::<Result<_, _>>()?;
     Ok(found)
 }
 

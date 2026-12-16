@@ -123,10 +123,20 @@ fn marks_by(
         let conn = tx.conn();
         let profile = IrDb::get_search_profile_in_conn(conn).expect("profile");
         let vocab = Vocabulary::load(conn).expect("load").expect("built");
-        Ok(
-            landing_marks(conn, &vocab, &profile, input, switches, view, position, hit, None, deadline)
-                .expect("landing"),
+        Ok(landing_marks(
+            conn,
+            &vocab,
+            &profile,
+            input,
+            switches,
+            view,
+            &datei_store_build::ir::view_config::resolve_realisation_render(conn, view, &[]).expect("render"),
+            position,
+            hit,
+            None,
+            deadline,
         )
+        .expect("landing"))
     })
     .expect("tx")
 }

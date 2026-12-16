@@ -1150,7 +1150,15 @@ async fn serve_view_chunk(
         if let Ok(Some(n)) = position {
             let marks = search
                 .service
-                .landing(db.clone(), search.project.clone(), landing.clone(), &view, n, arrived)
+                .landing(
+                    db.clone(),
+                    search.project.clone(),
+                    landing.clone(),
+                    &view,
+                    n,
+                    params.clone(),
+                    arrived,
+                )
                 .await
                 .ok()
                 .flatten();

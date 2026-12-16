@@ -1139,6 +1139,10 @@ const SCHEMA_DDL: &str = r##"
     -- aligned with `norm`. `norm_spans` has the encoding of `spans`, over
     -- the normalized sequence, and is NULL when the two sequences are the
     -- same: the spans of the normalized form are then `spans`.
+    -- `src_norm` and `src_norm_case` are the source sequence's tokens in
+    -- their normalized and case-kept normalized forms, aligned with
+    -- `spans`; both are empty when the two sequences are the same, since
+    -- `norm` and `norm_case` then hold them.
     CREATE TABLE IF NOT EXISTS search_segments (
         id             INTEGER PRIMARY KEY,
         view_id        INTEGER NOT NULL,
@@ -1153,12 +1157,14 @@ const SCHEMA_DDL: &str = r##"
         norm           TEXT    NOT NULL,
         spans          BLOB    NOT NULL,
         norm_case      TEXT    NOT NULL,
-        norm_spans     BLOB
+        norm_spans     BLOB,
+        src_norm       TEXT    NOT NULL,
+        src_norm_case  TEXT    NOT NULL
     ) STRICT;
     CREATE INDEX IF NOT EXISTS idx_search_segments_seq
         ON search_segments(view_id, file_id, segment_seq);
 
-    -- The FTS5 index over `search_segments.norm` and `.dipl`. A token
+    -- The FTS5 index over `search_segments.norm`, `.dipl` and `.src_norm`. A token
     -- holds no whitespace, and every ASCII punctuation character is a
     -- token character here, so whitespace alone splits and each FTS term
     -- is one token as `search_strings` produced it. `ascii` keeps every
@@ -1166,7 +1172,7 @@ const SCHEMA_DDL: &str = r##"
     -- ẞ to ß even with `remove_diacritics 0`). `search_case_fts` uses the
     -- same tokenizer: keep the two identical.
     CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
-        norm, dipl,
+        norm, dipl, src_norm,
         content = 'search_segments', content_rowid = 'id',
         detail = full, columnsize = 0,
         tokenize = "ascii tokenchars '!""#$%&''()*+,-./:;<=>?@[\]^_`{|}~'"
@@ -1185,11 +1191,12 @@ const SCHEMA_DDL: &str = r##"
         tokenize = "ascii tokenchars '!""#$%&''()*+,-./:;<=>?@[\]^_`{|}~'"
     );
 
-    -- The FTS5 index over `search_segments.norm_case` (same rowid): the
-    -- case-sensitive index of the normalized sequence, written like
+    -- The FTS5 index over `search_segments.norm_case` and `.src_norm_case`
+    -- (same rowid): the case-sensitive index of the normalized sequence and
+    -- of the source sequence's normalized forms, written like
     -- `search_case_fts`.
     CREATE VIRTUAL TABLE IF NOT EXISTS search_norm_case_fts USING fts5(
-        norm_case,
+        norm_case, src_norm_case,
         content = '',
         detail = full, columnsize = 0,
         tokenize = "ascii tokenchars '!""#$%&''()*+,-./:;<=>?@[\]^_`{|}~'"
@@ -1226,9 +1233,10 @@ const SCHEMA_DDL: &str = r##"
     CREATE INDEX IF NOT EXISTS idx_search_vocab_dipl ON search_vocab(dipl);
     CREATE INDEX IF NOT EXISTS idx_search_vocab_norm ON search_vocab(norm);
 
-    -- The tokens of the normalized sequence (`search_segments.norm_case`):
-    -- one row per distinct (norm_case, norm), with its token count. The
-    -- FST is built from its `norm`.
+    -- The tokens of the normalized sequence (`search_segments.norm_case`)
+    -- and, where the two sequences differ, the normalized forms of the
+    -- source sequence (`src_norm_case`): one row per distinct (norm_case,
+    -- norm), with its token count. The FST is built from its `norm`.
     CREATE TABLE IF NOT EXISTS search_norm_vocab (
         norm_case TEXT    NOT NULL,
         norm      TEXT    NOT NULL,

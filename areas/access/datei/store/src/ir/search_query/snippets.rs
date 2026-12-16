@@ -165,8 +165,23 @@ pub(super) struct Row {
     last_unit: i64,
     readings: Vec<ReadingLabel>,
     /// Per token of the sequence of the form searched, its spans; the
-    /// positions of an occurrence index it.
+    /// positions of an occurrence index it. Normalized search reads the
+    /// normalized sequence followed, where the two differ, by the source
+    /// sequence (`split` is where it starts).
     pub(super) tokens: Vec<Vec<Span>>,
+    split: Option<usize>,
+}
+
+impl Row {
+    /// The positions of the sequence the token at `at` belongs to, as a
+    /// range.
+    fn sequence(&self, at: usize) -> std::ops::Range<usize> {
+        match self.split {
+            Some(split) if at < split => 0..split,
+            Some(split) => split..self.tokens.len(),
+            None => 0..self.tokens.len(),
+        }
+    }
 }
 
 impl Scope<'_> {
@@ -175,7 +190,8 @@ impl Scope<'_> {
     pub(super) fn keeps(&self, row: &Row, o: &Occurrence, routes: &Routes) -> bool {
         let at = || row.tokens[o.first..=o.last].iter().flatten().map(|s| s.doc_order);
         let in_unit = |unit: i64| {
-            routes.holds(o.unit, unit) || (routes.holds(row.last_unit, unit) && ends_row(o.last, row.tokens.len()))
+            routes.holds(o.unit, unit)
+                || (routes.holds(row.last_unit, unit) && ends_row(o.last, row.sequence(o.last).end))
         };
         let in_window = |window: Option<i64>| window.is_none_or(in_unit);
         let within = match self.extent {
@@ -585,20 +601,26 @@ impl<'c> Snippets<'c> {
             first: usize,
             last: usize,
             places: Vec<Occurrence>,
+            sequence: std::ops::Range<usize>,
         }
         let mut reaches: Vec<Reach<'_>> = Vec::new();
         for &o in places {
             let row = &self.rows[&o.row_id];
-            let first = o.first.saturating_sub(context);
-            let last = (o.last + context).min(row.tokens.len() - 1);
+            let sequence = row.sequence(o.first);
+            let first = o.first.saturating_sub(context).max(sequence.start);
+            let last = (o.last + context).min(sequence.end - 1);
             // Display order keeps a row's places together: only the last
             // reach can share a window.
             match reaches.last_mut() {
-                Some(r) if r.places[0].row_id == o.row_id && first <= r.last + 1 + MERGE_TOKENS => {
+                Some(r)
+                    if r.places[0].row_id == o.row_id
+                        && r.sequence == sequence
+                        && first <= r.last + 1 + MERGE_TOKENS =>
+                {
                     r.last = r.last.max(last);
                     r.places.push(o.clone());
                 }
-                _ => reaches.push(Reach { row, first, last, places: vec![o.clone()] }),
+                _ => reaches.push(Reach { row, first, last, places: vec![o.clone()], sequence }),
             }
         }
         reaches
@@ -607,8 +629,8 @@ impl<'c> Snippets<'c> {
                 row: r.row,
                 window: Window {
                     tokens: (r.first..=r.last).map(|k| (k, r.row.tokens[k].clone())).collect(),
-                    cut_before: r.first > 0,
-                    cut_after: r.last + 1 < r.row.tokens.len(),
+                    cut_before: r.first > r.sequence.start,
+                    cut_after: r.last + 1 < r.sequence.end,
                 },
                 places: r.places,
             })
@@ -633,10 +655,12 @@ impl<'c> Snippets<'c> {
             return Ok(None);
         }
         let inside = |s: &Span| (start..=end).contains(&s.doc_order);
+        let sequence = row.sequence(first.first);
         let tokens = row
             .tokens
             .iter()
             .enumerate()
+            .filter(|(k, _)| sequence.contains(k))
             .filter_map(|(k, spans)| {
                 let kept: Vec<Span> = spans.iter().copied().filter(inside).collect();
                 (!kept.is_empty()).then_some((k, kept))
@@ -648,6 +672,7 @@ impl<'c> Snippets<'c> {
             for o in occurrences(self.conn, self.form, &w.terms, &[first.row_id])? {
                 clock.tick()?;
                 if w.keeps(&o)
+                    && sequence.contains(&o.first)
                     && lies_in(row, &o, start, end)
                     && in_value.is_none_or(|v| v.holds(row, &o, Some((start, end))))
                 {
@@ -839,12 +864,12 @@ pub(super) fn load_rows(
     if missing.is_empty() {
         return Ok(());
     }
-    let spans = match form {
-        Form::Diplomatic => "s.spans",
-        Form::Normalized => "COALESCE(s.norm_spans, s.spans)",
+    let norm_spans = match form {
+        Form::Diplomatic => "NULL",
+        Form::Normalized => "s.norm_spans",
     };
     let mut stmt = conn.prepare_cached(&format!(
-        "SELECT s.id, s.view_id, s.file_id, s.segment_seq, r.last_unit, s.readings, {spans} \
+        "SELECT s.id, s.view_id, s.file_id, s.segment_seq, r.last_unit, s.readings, s.spans, {norm_spans} \
          FROM search_segments s JOIN search_rows r ON r.id = s.id \
          WHERE s.id IN (SELECT value FROM json_each(?1))"
     ))?;
@@ -852,6 +877,13 @@ pub(super) fn load_rows(
     let mut found = stmt.query([ids])?;
     while let Some(r) = found.next()? {
         clock.tick()?;
+        let mut tokens = Vec::new();
+        let mut split = None;
+        if let Some(norm_spans) = r.get::<_, Option<Vec<u8>>>(7)? {
+            tokens = decode_spans(&norm_spans);
+            split = Some(tokens.len());
+        }
+        tokens.extend(decode_spans(&r.get::<_, Vec<u8>>(6)?));
         rows.insert(
             r.get(0)?,
             Row {
@@ -860,7 +892,8 @@ pub(super) fn load_rows(
                 segment_seq: r.get(3)?,
                 last_unit: r.get(4)?,
                 readings: parse_readings(&r.get::<_, String>(5)?),
-                tokens: decode_spans(&r.get::<_, Vec<u8>>(6)?),
+                tokens,
+                split,
             },
         );
     }

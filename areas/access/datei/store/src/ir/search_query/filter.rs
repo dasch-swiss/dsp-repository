@@ -13,7 +13,7 @@ use rusqlite::Connection;
 
 use super::dimensions::Region;
 use super::error::{Clock, Stop};
-use super::matching::{self, KeptOccurrences};
+use super::matching::KeptOccurrences;
 use super::sets::{spans, ROWS_PER_READ};
 use super::{occurrences, Form, MatchedRow, ProjectValues, WordTerms};
 use crate::ir::search_dimensions::DimensionId;
@@ -357,8 +357,8 @@ pub(super) fn keep(
                 let Some(at) = by_row.remove(&r.row_id) else {
                     continue;
                 };
-                let tokens = blobs[&r.row_id].spans_for(form).tokens();
-                let ends_row = at.iter().any(|&(_, last)| matching::ends_row(last, tokens));
+                let blob = blobs[&r.row_id].spans_for(form);
+                let ends_row = at.iter().any(|&(_, last)| blob.ends_row(last));
                 kept.push(MatchedRow { kept: Some(KeptOccurrences { at, ends_row }), ..r.clone() });
             }
         }

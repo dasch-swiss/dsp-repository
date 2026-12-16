@@ -36,7 +36,8 @@ fn count(conn: &Connection, sql: &str) -> i64 {
 fn insert_segment(conn: &Connection, dipl: &str, norm: &str) {
     conn.execute(
         "INSERT INTO search_segments (view_id, file_id, segment_seq, reading_index, unit, \
-         readings, case_forms, dipl, norm, spans, norm_case) VALUES (1, 1, 0, 0, 0, '', ?1, ?1, ?2, x'', ?2)",
+         readings, case_forms, dipl, norm, spans, norm_case, src_norm, src_norm_case) \
+         VALUES (1, 1, 0, 0, 0, '', ?1, ?1, ?2, x'', ?2, '', '')",
         [dipl, norm],
     )
     .expect("segment");

@@ -7,7 +7,7 @@
 //! rows: keep it that way, since reading text is what makes a broad query
 //! slow.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::time::Instant;
 
 use rusqlite::Connection;
@@ -15,18 +15,18 @@ use rusqlite::Connection;
 use super::error::{settle, Clock, Stop};
 use super::filter::{self, Filter};
 use super::results::Routes;
-use super::sets::{spans, ROWS_PER_READ};
+use super::sets::{spans, RowSpans, ROWS_PER_READ};
 use super::{Form, MatchKind, OccurrenceId, SearchError, Term, WordTerms};
 use crate::ir::search_index::case_term;
 use crate::ir::view_config::{self, UnitModel};
 use crate::ir::{SourceFileId, ViewId};
 
-/// The index of the text column in the row query of [`fts_rows`], after
-/// the row's columns.
+/// The index of the first text column in the row query of [`fts_rows`],
+/// after the row's columns.
 const ROW_TEXT: usize = 9;
 
-/// The index of the text column in the segment query of [`occurrences`],
-/// after the segment's identifying columns.
+/// The index of the first text column in the segment query of
+/// [`occurrences`], after the segment's identifying columns.
 const SEGMENT_TEXT: usize = 6;
 
 /// The occurrences a filter keeps in a row it splits.
@@ -204,7 +204,7 @@ fn note_crossing_ends(
             let blobs = spans(conn, &ids, &mut clock)?;
             for o in occurrences(conn, form, word, chunk)? {
                 clock.tick()?;
-                if ends_row(o.last, blobs[&o.row_id].spans_for(form).tokens()) {
+                if blobs[&o.row_id].spans_for(form).ends_row(o.last) {
                     ends.insert(o.row_id);
                 }
             }
@@ -334,16 +334,22 @@ fn pattern(word: &WordTerms) -> Pattern<'_> {
     word.tokens.iter().map(|ts| ts.iter().collect()).collect()
 }
 
-/// How a row's token positions are compared with a pattern: the column
+/// How a row's token positions are compared with a pattern: the columns
 /// compared and, per token, the values that match it with their kind. With
 /// `case`, that is the form's case-kept column (`case_forms`, or
 /// `norm_case` for the normalized form) and the terms' case forms,
-/// otherwise the form column and the terms. The column is read from
-/// `search_segments` and matched in the FTS table that indexes it
-/// ([`Positions::table`]); its token positions are the positions in the
-/// form's own sequence.
+/// otherwise the form column and the terms. The normalized form also
+/// compares the source sequence's normalized forms (`src_norm`,
+/// `src_norm_case`). The columns are read from `search_segments` and
+/// matched in the FTS table that indexes them ([`Positions::table`]). A
+/// match in the form's own column has its position in that sequence; one in
+/// the source sequence's column has its position there plus the token count
+/// of the form's own column, the positions of [`RowSpans`].
 struct Positions<'w> {
     column: &'static str,
+    /// The column of the source sequence's normalized forms; `None` for the
+    /// diplomatic form, whose own column is the source sequence.
+    source_column: Option<&'static str>,
     form: Form,
     case: bool,
     sets: Vec<HashMap<&'w str, MatchKind>>,
@@ -358,8 +364,14 @@ impl<'w> Positions<'w> {
                 vec![t.term.as_str()]
             }
         };
+        let source_column = match (form, case) {
+            (Form::Diplomatic, _) => None,
+            (Form::Normalized, false) => Some("src_norm"),
+            (Form::Normalized, true) => Some("src_norm_case"),
+        };
         Self {
             column: if case { form.case_column() } else { form.column() },
+            source_column,
             form,
             case,
             sets: tokens
@@ -374,10 +386,27 @@ impl<'w> Positions<'w> {
         }
     }
 
-    /// Each start position of a match in a row's `column` text, with its
-    /// weakest kind.
-    fn runs(&self, text: &str) -> Vec<(usize, MatchKind)> {
-        runs(&text.split(' ').collect::<Vec<_>>(), &self.sets)
+    /// Each start position of a match in a row's two columns, the source
+    /// column's after the `column` text's tokens, with its weakest kind.
+    fn runs_in(&self, text: &str, source: &str) -> Vec<(usize, MatchKind)> {
+        let own = words(text);
+        let mut out = runs(&own, &self.sets);
+        out.extend(
+            runs(&words(source), &self.sets)
+                .into_iter()
+                .map(|(at, kind)| (own.len() + at, kind)),
+        );
+        out
+    }
+
+    /// The columns of `search_segments` to read, each prefixed by `alias`:
+    /// `column`, then the source column.
+    fn read_columns(&self, alias: &str) -> String {
+        std::iter::once(self.column)
+            .chain(self.source_column)
+            .map(|c| format!("{alias}{c}"))
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 
     /// The FTS table indexing `column`.
@@ -426,14 +455,19 @@ impl<'w> Positions<'w> {
                 .collect::<Vec<_>>()
                 .join(" AND ")
         };
-        format!("{} : ({body})", self.column)
+        std::iter::once(self.column)
+            .chain(self.source_column)
+            .map(|column| format!("{column} : ({body})"))
+            .collect::<Vec<_>>()
+            .join(" OR ")
     }
 }
 
 /// The word's rows inside `scopes`, in row order. Under case-sensitive
-/// search FTS matches the case forms, otherwise the form. A row FTS returns
-/// is verified on its text only for a phrase with alternative values at a
-/// position.
+/// search FTS matches the case forms, otherwise the form, in the form's own
+/// column and, for the normalized form, the source sequence's normalized
+/// forms. A row FTS returns is verified on its text only for a phrase with
+/// alternative values at a position.
 fn rows(
     conn: &Connection,
     form: Form,
@@ -447,7 +481,7 @@ fn rows(
 }
 
 /// The rows FTS matches for `positions` inside `scopes`, in row order; with
-/// `verify`, only those whose `positions.column` text has a run.
+/// `verify`, only those whose column texts have a run.
 fn fts_rows(
     conn: &Connection,
     positions: &Positions,
@@ -456,7 +490,10 @@ fn fts_rows(
     deadline: Instant,
 ) -> Result<Vec<MatchedRow>, Stop> {
     let (text, join) = if verify {
-        (format!(", s.{}", positions.column), "JOIN search_segments s ON s.id = r.id")
+        (
+            format!(", {}", positions.read_columns("s.")),
+            "JOIN search_segments s ON s.id = r.id",
+        )
     } else {
         (String::new(), "")
     };
@@ -488,8 +525,14 @@ fn fts_rows(
         if !scopes.contains(&row) {
             continue;
         }
-        if verify && positions.runs(&r.get::<_, String>(ROW_TEXT)?).is_empty() {
-            continue;
+        if verify {
+            let source = match positions.source_column {
+                Some(_) => r.get::<_, String>(ROW_TEXT + 1)?,
+                None => String::new(),
+            };
+            if positions.runs_in(&r.get::<_, String>(ROW_TEXT)?, &source).is_empty() {
+                continue;
+            }
         }
         out.push(row);
     }
@@ -499,9 +542,12 @@ fn fts_rows(
 /// The occurrences of `word` in the `search_segments` rows `row_ids`, in
 /// row order, then token order: each run of consecutive tokens matching
 /// the word's tokens in order, a token through its term, or under
-/// case-sensitive search through its case form. Reads the rows' text, so
-/// it is for the few rows a display needs. A word without tokens has
-/// none.
+/// case-sensitive search through its case form. The normalized form also
+/// matches the source sequence's normalized forms, at positions after the
+/// normalized sequence's; where such a match covers the same source text
+/// ranges as a normalized sequence's, it is the same occurrence and only
+/// the latter is returned. Reads the rows' text, so it is for the few rows
+/// a display needs. A word without tokens has none.
 pub fn occurrences(
     conn: &Connection,
     form: Form,
@@ -516,27 +562,65 @@ pub fn occurrences(
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT id, view_id, file_id, segment_seq, reading_index, unit, {} \
          FROM search_segments WHERE id IN (SELECT value FROM json_each(?1)) ORDER BY id",
-        positions.column
+        positions.read_columns("")
     ))?;
     let ids = serde_json::to_string(row_ids).expect("integers serialize");
     let mut rows = stmt.query([ids])?;
     let mut out = Vec::new();
     while let Some(r) = rows.next()? {
-        for (first, kind) in positions.runs(&r.get::<_, String>(SEGMENT_TEXT)?) {
+        let source = match positions.source_column {
+            Some(_) => r.get::<_, String>(SEGMENT_TEXT + 1)?,
+            None => String::new(),
+        };
+        let own = r.get::<_, String>(SEGMENT_TEXT)?;
+        let found = positions.runs_in(&own, &source);
+        let row_id: i64 = r.get(0)?;
+        let own_tokens = words(&own).len();
+        let mut counted = HashSet::new();
+        let mut spans = None;
+        for (first, kind) in found {
+            let last = first + positions.sets.len() - 1;
+            if positions.source_column.is_some() && !source.is_empty() {
+                // Both sequences are read: a source match is the normalized
+                // sequence's when it covers the same text.
+                if spans.is_none() {
+                    spans = Some(row_spans(conn, row_id)?);
+                }
+                let spans = spans.as_ref().expect("read above");
+                let ranges = spans.spans_for(Form::Normalized).ranges(first, last);
+                if !counted.insert(ranges) && first >= own_tokens {
+                    continue;
+                }
+            }
             out.push(Occurrence {
-                row_id: r.get(0)?,
+                row_id,
                 view_id: ViewId(r.get(1)?),
                 file_id: SourceFileId(r.get(2)?),
                 segment_seq: r.get(3)?,
                 reading_index: r.get(4)?,
                 unit: r.get(5)?,
                 first,
-                last: first + positions.sets.len() - 1,
+                last,
                 kind,
             });
         }
     }
     Ok(out)
+}
+
+/// The spans of the `search_segments` row `id`.
+fn row_spans(conn: &Connection, id: i64) -> Result<RowSpans, SearchError> {
+    let mut stmt = conn.prepare_cached("SELECT spans, norm_spans FROM search_segments WHERE id = ?1")?;
+    Ok(stmt.query_row([id], |r| Ok(RowSpans::new(r.get(0)?, r.get(1)?)))?)
+}
+
+/// A column text's tokens.
+fn words(text: &str) -> Vec<&str> {
+    if text.is_empty() {
+        Vec::new()
+    } else {
+        text.split(' ').collect()
+    }
 }
 
 /// Each start position where `sets` match consecutive `terms`, with the
@@ -585,7 +669,7 @@ mod tests {
     fn terms_are_quoted_and_column_scoped() {
         assert_eq!(
             expression(Form::Normalized, &word(&[&[("a\"b", Exact), ("or", Prefix)]])),
-            r#"norm : ("a""b" OR "or")"#
+            r#"norm : ("a""b" OR "or") OR src_norm : ("a""b" OR "or")"#
         );
         assert_eq!(
             expression(Form::Diplomatic, &word(&[&[("near", Exact)], &[("-x*", Exact)]])),
@@ -593,7 +677,7 @@ mod tests {
         );
         assert_eq!(
             expression(Form::Normalized, &word(&[&[("a", Exact)], &[("b", Exact), ("bc", Prefix)]])),
-            r#"norm : (("a") AND ("b" OR "bc"))"#
+            r#"norm : (("a") AND ("b" OR "bc")) OR src_norm : (("a") AND ("b" OR "bc"))"#
         );
     }
 
@@ -615,7 +699,9 @@ mod tests {
         let (r, o, t, w_) = ('\u{E0052}', '\u{E004F}', '\u{E0054}', '\u{E0057}');
         assert_eq!(
             p.expression(),
-            format!(r#"norm_case : (("{r}{o}{t}" OR "{r}ot") AND ("{w_}ein"))"#)
+            format!(
+                r#"norm_case : (("{r}{o}{t}" OR "{r}ot") AND ("{w_}ein")) OR src_norm_case : (("{r}{o}{t}" OR "{r}ot") AND ("{w_}ein"))"#
+            )
         );
         assert_eq!(p.table(), "search_norm_case_fts");
     }

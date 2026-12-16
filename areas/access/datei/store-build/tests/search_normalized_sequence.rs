@@ -362,9 +362,21 @@ fn the_index_holds_both_sequences_and_their_vocabularies() {
     );
     assert_eq!(vocab, ["Naturwissen/naturwissen/naturwissen/1", "schaften/schaften/schaften/1"]);
     let norm_vocab = strings(&mut db, "SELECT norm_case || '/' || norm || '/' || freq FROM search_norm_vocab");
-    assert_eq!(norm_vocab, ["Naturwissenschaften/naturwissenschaften/1"]);
+    assert_eq!(
+        norm_vocab,
+        [
+            "Naturwissen/naturwissen/1",
+            "Naturwissenschaften/naturwissenschaften/1",
+            "schaften/schaften/1"
+        ],
+        "the normalized sequence's tokens and the source sequence's normalized forms"
+    );
+    assert_eq!(
+        strings(&mut db, "SELECT src_norm || '|' || src_norm_case FROM search_segments"),
+        ["naturwissen schaften|Naturwissen schaften"]
+    );
 
-    // The FST holds the normalized sequence's terms.
+    // The FST holds the terms of both sequences.
     let bytes: Vec<u8> = db
         .with_lifecycle_tx(|tx| Ok(tx.conn().query_row("SELECT bytes FROM search_fst", [], |r| r.get(0))?))
         .expect("fst");
@@ -378,7 +390,10 @@ fn the_index_holds_both_sequences_and_their_vocabularies() {
         }
         out
     };
-    assert_eq!(terms, BTreeSet::from(["naturwissenschaften".to_string()]));
+    assert_eq!(
+        terms,
+        BTreeSet::from(["naturwissen", "naturwissenschaften", "schaften"].map(String::from))
+    );
 
     // The case-sensitive normalized index finds the row by its case-kept form.
     let tag = |c: char| char::from_u32(0xE0000 + u32::from(c)).expect("tag");
@@ -403,6 +418,11 @@ fn a_profile_without_the_property_indexes_as_before() {
     assert_eq!(strings(&mut db, "SELECT dipl FROM search_segments"), ["vnd sind"]);
     assert_eq!(strings(&mut db, "SELECT norm FROM search_segments"), ["vnd sind"]);
     assert_eq!(strings(&mut db, "SELECT norm_case FROM search_segments"), ["vnd Sind"]);
+    assert_eq!(
+        strings(&mut db, "SELECT src_norm || src_norm_case FROM search_segments"),
+        [""],
+        "the sequences are one: the normalized columns hold them"
+    );
     let (_d2, _db2, _v2, out) = run(body, &profile(None), whole);
     assert_eq!(blobs(&mut db, "spans"), [Some(blob(&out[0].tokens))]);
     assert_eq!(blobs(&mut db, "norm_spans"), [None]);

@@ -144,7 +144,6 @@ pub fn inputs(conn: &Connection) -> Result<Inputs, IrError> {
         trim,
         inner_whitespace,
         qualifier,
-        normalized_from,
         children,
     } in &rule
     {
@@ -161,8 +160,6 @@ pub fn inputs(conn: &Connection) -> Result<Inputs, IrError> {
             RuleKind::Join => "join",
             RuleKind::Split => "split",
             RuleKind::Omit => "omit",
-            RuleKind::Variants => "variants",
-            RuleKind::Optional => "optional",
         });
         e.opt_str(trim.map(|t| match t {
             Trim::Before => "before",
@@ -173,12 +170,10 @@ pub fn inputs(conn: &Connection) -> Result<Inputs, IrError> {
             InnerWhitespace::Formatting => "formatting",
         }));
         e.opt_str(qualifier.as_deref());
-        e.opt_str(normalized_from.as_deref());
         e.list(children.len());
         for ChildRole { element, role } in children {
             e.str(element);
             e.str(match role {
-                Role::Reading => "reading",
                 Role::Omit => "omit",
             });
         }
@@ -190,17 +185,20 @@ pub fn inputs(conn: &Connection) -> Result<Inputs, IrError> {
     }
     parts.insert(Part::Profile, e.finish());
 
-    // The declaration the index is built from, stored or default. Names and
-    // levels the search does not read (`level`) are left out.
+    // The declaration the index is built from, stored or default. The tuple
+    // of each `parts()` is destructured in full, so a new field fails to
+    // compile here until it is encoded or ignored by name.
     let declared = IrDb::get_search_realisations_in_conn(conn)?;
     let mut e = Encoder::new();
     e.list(declared.len());
     for r in &declared {
-        e.str(r.name().as_str());
-        e.list(r.places().len());
-        for place in r.places() {
-            e.str(place.element().as_str());
-            match place.kind() {
+        let (name, places, _level, search) = r.parts();
+        e.str(name.as_str());
+        e.list(places.len());
+        for place in places {
+            let (element, kind) = place.parts();
+            e.str(element.as_str());
+            match kind {
                 PlaceKind::Value { attribute } => {
                     e.str("value");
                     e.str(attribute.as_str());
@@ -215,7 +213,7 @@ pub fn inputs(conn: &Connection) -> Result<Inputs, IrError> {
                 PlaceKind::Optional => e.str("optional"),
             }
         }
-        match r.search() {
+        match search {
             None => e.opt_str(None),
             Some(search) => {
                 e.opt_str(Some("diplomatic"));

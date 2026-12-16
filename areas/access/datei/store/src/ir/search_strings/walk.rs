@@ -5,20 +5,8 @@
 //! - `run` resolves the view's units and files, then reads each file into a `FileTree` (one node
 //!   query, one attribute query) and its units, walks it and drops it before the next.
 //! - `Walker::visit_element` applies an element's rule; `children` walks an element's content
-//!   inside its frame, `visit_variants` a `variants` element's readings.
-//! - `Walker::seqs` holds the open segment's items, then one entry per reading under construction;
-//!   `close_segment` enumerates the readings and tokenizes each into a search string.
-//! - `pending` marks a unit boundary inside the open segment; the segment closes at the next token
-//!   boundary.
-//!
-//!   The IR walk behind `for_each_search_string`. The semantics (scope,
-//!   rules, whitespace, segments, units, anchors) are in
-//!   `docs/src/datei/search-index.md`; the implementation:
-//!
-//! - `run` resolves the view's units and files, then reads each file into a `FileTree` (one node
-//!   query, one attribute query) and its units, walks it and drops it before the next.
-//! - `Walker::visit_element` applies an element's rule; `children` walks an element's content
-//!   inside its frame, `visit_variants` a `variants` element's readings.
+//!   inside its frame, `visit_pair` a pair place's forms, `visit_optional` an optional place's
+//!   content.
 //! - `Walker::seqs` holds the open segment's items, then one entry per reading under construction;
 //!   `close_segment` enumerates the readings and tokenizes each into a search string.
 //! - `pending` marks a unit boundary inside the open segment; the segment closes at the next token
@@ -38,7 +26,7 @@ use super::windows::{self, WindowSets};
 use super::{ReadingLabel, ReadingRole, SearchString, Span, Token, READINGS_CAP};
 use crate::ir::db::IrDb;
 use crate::ir::error::IrError;
-use crate::ir::search_profile::{select_rule, ChildRole, InnerWhitespace, Role, Rule, RuleKind, SearchProfile, Trim};
+use crate::ir::search_profile::{select_rule, InnerWhitespace, Role, Rule, RuleKind, SearchProfile, Trim};
 use crate::ir::types::{NodeId, SourceFileId, ViewId};
 use crate::ir::view_config::{self, Chunking, UnitModel};
 use crate::ir::view_files::{self, ViewFileKind};
@@ -95,7 +83,6 @@ pub(super) fn run(
         rules.entry(r.element.as_str()).or_default().push(r);
         attr_names.extend(r.attr.as_ref().map(|a| a.name.as_str()));
         attr_names.extend(r.qualifier.as_deref());
-        attr_names.extend(r.normalized_from.as_deref());
     }
     let attr_query = format!(
         "SELECT a.node_id, a.name, a.value \
@@ -296,26 +283,23 @@ fn shrink_last_text(seq: &mut Vec<Item>, t: &FileTree, keep: impl FnOnce(&str) -
 
 /// How an element carries its forms in the declaration.
 #[derive(Default)]
-struct Declared {
-    route: Option<Route>,
+struct Declared<'p> {
+    route: Option<Route<'p>>,
     /// The first value place whose attribute the element carries.
-    value: Option<DeclaredValue>,
-    /// The element hosts a value place; the profile's `normalized_from`
-    /// does not apply.
-    has_value_place: bool,
+    value: Option<DeclaredValue<'p>>,
 }
 
-enum Route {
+enum Route<'p> {
     /// The form children of a pair place, each with whether diplomatic
     /// search finds it.
-    Pair(Vec<(String, bool)>),
+    Pair(Vec<(&'p str, bool)>),
     /// An optional place; `found` is whether diplomatic search finds the
     /// element's own level.
     Optional { found: bool },
 }
 
-struct DeclaredValue {
-    attribute: String,
+struct DeclaredValue<'p> {
+    attribute: &'p str,
     /// Diplomatic search finds the content (`text` level).
     content: bool,
     /// Diplomatic search finds the attribute's value.
@@ -342,41 +326,46 @@ fn meet(outer: Target, inner: Target) -> Option<Target> {
     }
 }
 
-/// The attribute value an element gives in place of its content: from its
-/// declared value place, else from its profile rule's `normalized_from`.
-fn value_place<'a>(declared: &Declared, rule: Option<&Rule>, node: &'a Node) -> Option<ValuePlace<'a>> {
-    if let Some(d) = &declared.value {
-        return Some(ValuePlace {
-            text: node.attr(&d.attribute)?,
-            content: if d.content {
-                Target::SourceOnly
-            } else {
-                Target::NormalizedOnly
-            },
-            value: match (d.content, d.value) {
-                (true, true) => Some(Target::Both),
-                (true, false) => Some(Target::NormalizedOnly),
-                (false, true) => Some(Target::SourceOnly),
-                (false, false) => None,
-            },
-        });
-    }
-    if declared.has_value_place {
-        return None;
-    }
+/// The attribute value an element gives in place of its content, from its
+/// declared value place.
+fn value_place<'a>(declared: &Declared<'_>, node: &'a Node) -> Option<ValuePlace<'a>> {
+    let d = declared.value.as_ref()?;
     Some(ValuePlace {
-        text: node.attr(rule?.normalized_from.as_deref()?)?,
-        content: Target::SourceOnly,
-        value: Some(Target::NormalizedOnly),
+        text: node.attr(d.attribute)?,
+        content: if d.content {
+            Target::SourceOnly
+        } else {
+            Target::NormalizedOnly
+        },
+        value: match (d.content, d.value) {
+            (true, true) => Some(Target::Both),
+            (true, false) => Some(Target::NormalizedOnly),
+            (false, true) => Some(Target::SourceOnly),
+            (false, false) => None,
+        },
     })
 }
 
-struct Frame {
+struct Frame<'p> {
     node: usize,
+    /// The element's rule: its `children` leave out child elements.
+    rule: Option<&'p Rule>,
     name_atom: u32,
     qualifier_atom: Option<u32>,
     /// The ancestor set of text directly inside this element.
     set: Option<u32>,
+}
+
+/// How an element's content is walked.
+struct Content<'a, 'p> {
+    /// The element's rule.
+    rule: Option<&'p Rule>,
+    qualifier: Option<String>,
+    inner: Ctx,
+    /// The element's `ws_trailing` is a break.
+    trailing: bool,
+    /// The element hosts a value place and carries the attribute.
+    value: Option<ValuePlace<'a>>,
 }
 
 /// What a node inherits from its parent.
@@ -411,7 +400,7 @@ struct Walker<'p, 's> {
     /// The view splits its files: an element is placed at its first leaf
     /// (see `ir::presence`), not its start tag.
     split: bool,
-    frames: Vec<Frame>,
+    frames: Vec<Frame<'p>>,
     /// Open elements per name atom, for ancestor predicates.
     ancestor_counts: HashMap<u32, u32>,
     /// Open segment elements, innermost last.
@@ -521,7 +510,7 @@ impl<'p> Walker<'p, '_> {
             .rev()
             .find(|i| !matches!(i, Item::Leaf(Piece::Value { .. })));
         let at_boundary = match last {
-            None | Some(Item::Leaf(Piece::Break | Piece::Value { .. })) => true,
+            None | Some(Item::Leaf(Piece::Break { .. } | Piece::Value { .. })) => true,
             Some(Item::Leaf(Piece::Text { node, start, end, .. })) => t.nodes[*node].text[*start..*end]
                 .chars()
                 .rev()
@@ -593,12 +582,29 @@ impl<'p> Walker<'p, '_> {
                 return self.visit_unitless(t, idx);
             }
             let inner = Ctx { scope, formatting: false };
-            self.children(t, idx, None, inner, false, None)?;
+            let content = Content {
+                rule: self.rule_for(t, idx),
+                qualifier: None,
+                inner,
+                trailing: false,
+                value: None,
+            };
+            self.children(t, idx, content)?;
             return self.close_segment(t);
         }
 
         let rule = self.rule_for(t, idx);
-        let kind = rule.map_or(RuleKind::Join, |r| r.kind);
+        let left_out = self.frames.last().and_then(|f| f.rule).is_some_and(|parent| {
+            parent
+                .children
+                .iter()
+                .any(|c| c.role == Role::Omit && Some(c.element.as_str()) == node.name.as_deref())
+        });
+        let kind = if left_out {
+            RuleKind::Omit
+        } else {
+            rule.map_or(RuleKind::Join, |r| r.kind)
+        };
         if kind == RuleKind::Omit {
             // Contributes nothing, so it is no unit boundary.
             (self.pending, self.cur_unit) = before;
@@ -611,7 +617,7 @@ impl<'p> Walker<'p, '_> {
             .and_then(|r| r.qualifier.as_deref())
             .and_then(|q| node.attr(q).map(|v| format!("{name}@{q}={v}")));
         let declared = self.declared(t, idx);
-        let value = value_place(&declared, rule, node);
+        let value = value_place(&declared, node);
         let is_segment = !self.in_point() && self.segment_names.contains(name);
 
         if trim_before {
@@ -637,32 +643,28 @@ impl<'p> Walker<'p, '_> {
         }
         self.settle_pending(t)?;
 
-        let inner = Ctx { scope, formatting };
+        let content = Content {
+            rule,
+            qualifier,
+            inner: Ctx { scope, formatting },
+            trailing: !formatting,
+            value,
+        };
         match (kind, declared.route.as_ref()) {
             (RuleKind::Omit, _) => {}
-            (_, Some(Route::Pair(forms))) => self.visit_pair(t, idx, forms, qualifier, formatting, scope)?,
-            (_, Some(&Route::Optional { found })) => {
+            (_, Some(Route::Pair(forms))) => self.visit_pair(t, idx, forms, content)?,
+            (_, route) => {
                 let split = kind == RuleKind::Split;
                 if split {
                     self.push_break(t)?;
                 }
-                self.visit_optional(t, idx, qualifier, inner, !formatting, value, found)?;
+                match route {
+                    Some(&Route::Optional { found }) => self.visit_optional(t, idx, content, found)?,
+                    _ => self.children(t, idx, content)?,
+                }
                 if split {
                     self.push_break(t)?;
                 }
-            }
-            (RuleKind::Join, None) => self.children(t, idx, qualifier, inner, !formatting, value)?,
-            (RuleKind::Split, None) => {
-                self.push_break(t)?;
-                self.children(t, idx, qualifier, inner, !formatting, value)?;
-                self.push_break(t)?;
-            }
-            (RuleKind::Variants, None) => {
-                let roles = rule.map_or(&[][..], |r| &r.children);
-                self.visit_variants(t, idx, roles, qualifier, formatting, scope)?;
-            }
-            (RuleKind::Optional, None) => {
-                self.visit_optional(t, idx, qualifier, inner, !formatting, value, true)?;
             }
         }
         if is_segment {
@@ -690,10 +692,6 @@ impl<'p> Walker<'p, '_> {
                 self.note_outside_subtree(t, idx);
                 return Ok(());
             }
-            RuleKind::Variants | RuleKind::Optional => {
-                self.note_outside_subtree(t, idx);
-                return Ok(());
-            }
             RuleKind::Join | RuleKind::Split => {}
         }
         let formatting = rule.is_some_and(|r| r.inner_whitespace == Some(InnerWhitespace::Formatting));
@@ -705,8 +703,14 @@ impl<'p> Walker<'p, '_> {
             self.anchors.push(NodeId(node.id));
         }
         self.reached(NodeId(node.id));
-        let inner = Ctx { scope: Some(true), formatting };
-        self.children(t, idx, qualifier, inner, false, value_place(&declared, rule, node))?;
+        let content = Content {
+            rule,
+            qualifier,
+            inner: Ctx { scope: Some(true), formatting },
+            trailing: false,
+            value: value_place(&declared, node),
+        };
+        self.children(t, idx, content)?;
         self.close_segment(t)?;
         if is_segment {
             self.anchors.pop();
@@ -737,28 +741,19 @@ impl<'p> Walker<'p, '_> {
         }
     }
 
-    /// Walks the children of element `idx` inside its frame; with
-    /// `trailing`, its `ws_trailing` is a break.
+    /// Walks the children of element `idx` inside its frame.
     ///
-    /// With `value` (the element hosts a value place, or its rule has
-    /// `normalized_from`, and the element carries the attribute) the content
-    /// goes to the sequences `value.content` names, and the value enters
-    /// `value.value` at the element's start, standing for the text nodes of
-    /// the content that lie in the same segment as the value. The value
-    /// gives nothing when it is empty or when no such text node exists:
-    /// there is no source text for a hit on the value to be placed or
-    /// marked on. Inside a form read by one sequence only, or inside an
-    /// element with a value, a nested element's value is not used.
-    fn children(
-        &mut self,
-        t: &FileTree,
-        idx: usize,
-        qualifier: Option<String>,
-        inner: Ctx,
-        trailing: bool,
-        value: Option<ValuePlace<'_>>,
-    ) -> Result<(), IrError> {
-        self.push_frame(t, idx, qualifier);
+    /// With a `content.value` the content goes to the sequences
+    /// `value.content` names, and the value enters `value.value` at the
+    /// element's start, standing for the text nodes of the content that lie
+    /// in the same segment as the value. The value gives nothing when it is
+    /// empty or when no such text node exists: there is no source text for a
+    /// hit on the value to be placed or marked on. Inside a form read by one
+    /// sequence only, or inside an element with a value, a nested element's
+    /// value is not used.
+    fn children(&mut self, t: &FileTree, idx: usize, content: Content<'_, 'p>) -> Result<(), IrError> {
+        let Content { rule, qualifier, inner, trailing, value } = content;
+        self.push_frame(t, idx, qualifier, rule);
         let value = value.filter(|_| self.mode == Target::Both);
         let outer_mode = value.map(|v| std::mem::replace(&mut self.mode, v.content));
         if let Some((text, target)) = value
@@ -784,18 +779,14 @@ impl<'p> Walker<'p, '_> {
         Ok(())
     }
 
-    /// An element in `declared` position `optional`: its content is one
-    /// reading, absent the other. A form diplomatic search does not find
-    /// (`found` false) is read by the normalized sequence only.
-    #[allow(clippy::too_many_arguments)]
+    /// An element hosting an optional place: its content is one reading,
+    /// absent the other. A form diplomatic search does not find (`found`
+    /// false) is read by the normalized sequence only.
     fn visit_optional(
         &mut self,
         t: &FileTree,
         idx: usize,
-        qualifier: Option<String>,
-        inner: Ctx,
-        trailing: bool,
-        value: Option<ValuePlace<'_>>,
+        content: Content<'_, 'p>,
         found: bool,
     ) -> Result<(), IrError> {
         let Some(mode) = meet(self.mode, if found { Target::Both } else { Target::NormalizedOnly }) else {
@@ -806,7 +797,7 @@ impl<'p> Walker<'p, '_> {
         self.open_point(t, vec![label(ReadingRole::Present), label(ReadingRole::Absent)])?;
         self.seqs.push(Vec::new());
         let outer = std::mem::replace(&mut self.mode, mode);
-        self.children(t, idx, qualifier, inner, trailing, value)?;
+        self.children(t, idx, content)?;
         self.mode = outer;
         let present = self.seqs.pop().unwrap_or_default();
         self.push_item(Item::Point(Point { readings: vec![present, Vec::new()] }));
@@ -821,18 +812,17 @@ impl<'p> Walker<'p, '_> {
         &mut self,
         t: &FileTree,
         idx: usize,
-        forms: &[(String, bool)],
-        qualifier: Option<String>,
-        formatting: bool,
-        scope: Option<bool>,
+        forms: &[(&str, bool)],
+        content: Content<'_, 'p>,
     ) -> Result<(), IrError> {
+        let Ctx { scope, formatting } = content.inner;
         let node = &t.nodes[idx];
         let (mut found, mut other) = (Vec::new(), Vec::new());
         for &c in &node.children {
             let Some(name) = t.nodes[c].name.as_deref() else {
                 continue;
             };
-            match forms.iter().find(|(form, _)| form == name) {
+            match forms.iter().find(|(form, _)| *form == name) {
                 Some((_, true)) => found.push(c),
                 Some((_, false)) => other.push(c),
                 None => {}
@@ -843,7 +833,7 @@ impl<'p> Walker<'p, '_> {
         } else {
             Target::SourceOnly
         };
-        self.push_frame(t, idx, qualifier);
+        self.push_frame(t, idx, content.qualifier, content.rule);
         self.visit_forms(t, &found, found_target, formatting, scope)?;
         self.visit_forms(t, &other, Target::NormalizedOnly, formatting, scope)?;
         self.pop_frame();
@@ -893,8 +883,14 @@ impl<'p> Walker<'p, '_> {
             if t.nodes[c].ws_before && !formatting && !skip_ws {
                 self.push_break(t)?;
             }
-            let inner = Ctx { scope, formatting: false };
-            self.children(t, c, None, inner, true, None)?;
+            let content = Content {
+                rule: self.rule_for(t, c),
+                qualifier: None,
+                inner: Ctx { scope, formatting: false },
+                trailing: true,
+                value: None,
+            };
+            self.children(t, c, content)?;
             if point {
                 alternatives.push(self.seqs.pop().unwrap_or_default());
             }
@@ -907,105 +903,49 @@ impl<'p> Walker<'p, '_> {
     }
 
     /// How the declaration places element `idx`'s forms.
-    fn declared(&self, t: &FileTree, idx: usize) -> Declared {
+    fn declared(&self, t: &FileTree, idx: usize) -> Declared<'p> {
         let node = &t.nodes[idx];
+        let decl: &'p Declaration = self.decl;
         let Some(name) = node.name.as_deref().filter(|n| self.decl_elements.contains(n)) else {
             return Declared::default();
         };
         let element_names =
             |n: &Node| -> Vec<&str> { n.children.iter().filter_map(|&c| t.nodes[c].name.as_deref()).collect() };
         let children = element_names(node);
-        let parent_node = self.frames.last().map(|f| &t.nodes[f.node]);
+        // The parent matters only where it hosts a place: a form of its pair.
+        let parent_node = self
+            .frames
+            .last()
+            .map(|f| &t.nodes[f.node])
+            .filter(|p| p.name.as_deref().is_some_and(|n| self.decl_elements.contains(n)));
         let parent_children = parent_node.map(element_names).unwrap_or_default();
         let parent = parent_node.and_then(|p| Some(Parent { element: p.name.as_deref()?, children: &parent_children }));
         let mut out = Declared::default();
-        for m in realisation::places_of(self.decl, name, &children, parent) {
-            let Some(r) = self.decl.get(m.realisation) else {
+        for m in realisation::places_of(decl, name, &children, parent) {
+            let Some(r) = decl.get(m.realisation) else {
                 continue;
             };
             match m.place.kind() {
-                PlaceKind::Pair { forms } if out.route.is_none() => {
-                    out.route = Some(Route::Pair(
-                        forms.iter().map(|f| (f.as_str().to_string(), r.finds(f.as_str()))).collect(),
-                    ));
+                PlaceKind::Pair { forms } => {
+                    out.route.get_or_insert_with(|| {
+                        Route::Pair(forms.iter().map(|f| (f.as_str(), r.finds(f.as_str()))).collect())
+                    });
                 }
-                PlaceKind::Pair { .. } => {}
                 PlaceKind::Value { attribute } => {
-                    out.has_value_place = true;
-                    if out.value.is_none() && node.attr(attribute.as_str()).is_some() {
-                        out.value = Some(DeclaredValue {
-                            attribute: attribute.as_str().to_string(),
+                    if node.attr(attribute.as_str()).is_some() {
+                        out.value.get_or_insert_with(|| DeclaredValue {
+                            attribute: attribute.as_str(),
                             content: r.finds(datei_core::config::realisation::TEXT_LEVEL),
                             value: r.finds(attribute.as_str()),
                         });
                     }
                 }
-                PlaceKind::Optional if out.route.is_none() => {
-                    out.route = Some(Route::Optional { found: r.finds(name) });
+                PlaceKind::Optional => {
+                    out.route.get_or_insert_with(|| Route::Optional { found: r.finds(name) });
                 }
-                PlaceKind::Optional => {}
             }
         }
         out
-    }
-
-    /// A `variants` element: each child element whose role is `reading` is
-    /// one reading, walked without its own rule.
-    fn visit_variants(
-        &mut self,
-        t: &FileTree,
-        idx: usize,
-        roles: &[ChildRole],
-        qualifier: Option<String>,
-        formatting: bool,
-        scope: Option<bool>,
-    ) -> Result<(), IrError> {
-        let node = &t.nodes[idx];
-        let readers: Vec<usize> = node
-            .children
-            .iter()
-            .copied()
-            .filter(|&c| {
-                t.nodes[c].name.as_deref().is_some_and(|n| {
-                    roles
-                        .iter()
-                        .find(|cr| cr.element == n)
-                        .is_none_or(|cr| cr.role == Role::Reading)
-                })
-            })
-            .collect();
-        if readers.is_empty() {
-            return Ok(());
-        }
-        let labels = readers
-            .iter()
-            .map(|&c| ReadingLabel {
-                element: t.nodes[c].name.clone().unwrap_or_default(),
-                role: ReadingRole::Reading,
-                wit: t.nodes[c].attr(WIT).map(str::to_string),
-            })
-            .collect();
-        self.open_point(t, labels)?;
-        self.push_frame(t, idx, qualifier);
-        let mut alternatives = Vec::with_capacity(readers.len());
-        for c in readers {
-            let skip_ws = std::mem::take(&mut self.skip_ws_before);
-            self.strip_leading = false;
-            self.seqs.push(Vec::new());
-            self.reached(NodeId(t.nodes[c].id));
-            if t.nodes[c].ws_before && !formatting && !skip_ws {
-                self.push_break(t)?;
-            }
-            let inner = Ctx { scope, formatting: false };
-            self.children(t, c, None, inner, true, None)?;
-            alternatives.push(self.seqs.pop().unwrap_or_default());
-        }
-        self.pop_frame();
-        self.push_item(Item::Point(Point { readings: alternatives }));
-        if node.ws_trailing && !formatting {
-            self.push_break(t)?;
-        }
-        Ok(())
     }
 
     fn rule_for(&self, t: &FileTree, idx: usize) -> Option<&'p Rule> {
@@ -1023,11 +963,12 @@ impl<'p> Walker<'p, '_> {
         )
     }
 
-    fn push_frame(&mut self, t: &FileTree, idx: usize, qualifier: Option<String>) {
+    fn push_frame(&mut self, t: &FileTree, idx: usize, qualifier: Option<String>, rule: Option<&'p Rule>) {
         let name_atom = self.sets.atom(t.nodes[idx].name.as_deref().unwrap_or_default());
         let qualifier_atom = qualifier.map(|q| self.sets.atom(&q));
         *self.ancestor_counts.entry(name_atom).or_default() += 1;
-        self.frames.push(Frame { node: idx, name_atom, qualifier_atom, set: None });
+        self.frames
+            .push(Frame { node: idx, rule, name_atom, qualifier_atom, set: None });
     }
 
     fn pop_frame(&mut self) {
@@ -1073,16 +1014,17 @@ impl<'p> Walker<'p, '_> {
             return self.close_segment(t);
         }
         let top = !self.in_point();
+        let target = self.mode;
         let Some(seq) = self.seqs.last_mut() else {
             return Ok(());
         };
         let redundant = match seq.last() {
             None => top,
-            Some(Item::Leaf(Piece::Break)) => true,
+            Some(Item::Leaf(Piece::Break { target: last })) => *last == Target::Both || *last == target,
             Some(_) => false,
         };
         if !redundant {
-            seq.push(Item::Leaf(Piece::Break));
+            seq.push(Item::Leaf(Piece::Break { target }));
         }
         Ok(())
     }
@@ -1202,7 +1144,7 @@ impl<'p> Walker<'p, '_> {
             let flats: Vec<Flat<'_>> = readings::flatten(&items, sel)
                 .into_iter()
                 .filter_map(|p| match *p {
-                    Piece::Break => Some(Flat::Break),
+                    Piece::Break { target } => Some(Flat::Break { target }),
                     Piece::Value { id } if values[id].1.is_empty() => None,
                     Piece::Text { node, start, end, char_offset, set, target } => Some(Flat::Text {
                         node: NodeId(t.nodes[node].id),
@@ -1228,7 +1170,7 @@ impl<'p> Walker<'p, '_> {
             let split = flats.iter().any(|f| match f {
                 Flat::Text { target, .. } => *target != Target::Both,
                 Flat::Value { .. } => true,
-                Flat::Break => false,
+                Flat::Break { .. } => false,
             });
             let norm_owned: Vec<Token>;
             let norm_tokens: &[Token] = if split {

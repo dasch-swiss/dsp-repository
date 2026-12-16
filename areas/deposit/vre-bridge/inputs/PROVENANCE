@@ -96,10 +96,13 @@ Source
   configurator:    dasch-swiss/dsp-incubator da-tei, at commit 400ccb451d08af0f6584374b4887d37fdff42131,
                    its vendored DaTEI at this repository's commit f275ffab130f25d07a3f7a5179520c4f8adf8941
 
-datei.toml: the project's configuration, exported with `da-tei backup`; [meta] schema_version 71,
-config_format_version 15, shortcode 083C. It names the image map keller-images.toml under
-[[project.image_maps]]. Generated: re-exported, never edited by hand, with one exception:
-DEV-8601's project settings, `view_filter_label = "Text"` and the [project.ui_labels] table, were
+datei.toml: the project's configuration at config_format_version 15 ([meta] schema_version 71, shortcode 083C).
+It names the image map keller-images.toml under [[project.image_maps]]. DaTEI's configuration converter
+converted it to format 15, so it is not a raw `da-tei backup` export: its search profile and
+[[project.realisation]] list are what the converter makes of the profile the export held (`normalized_from`,
+`variants` and `optional` rules). Regenerate it (re-export, then re-convert) rather than editing it by hand.
+`app` stays a search `join` rule and is deliberately not a declared variant point. One exception to
+regenerating: DEV-8601's project settings, `view_filter_label = "Text"` and the [project.ui_labels] table, were
 copied from an export of dasch-swiss/083C-eHKKA#56, in the place and form that export gives them.
 That export was built from newer cleaned data than rdu-31 holds, so its stored Personen units
 differ, and they were not taken.

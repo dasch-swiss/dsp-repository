@@ -423,3 +423,34 @@ fn nested_entities_touched_in_part_are_evaluated_independently() {
     assert_eq!(entries(&mut db, "grün", "segs"), ["other: Chunk 1"]);
     assert!(entries(&mut db, "rot grün", "segs").is_empty());
 }
+
+const CHOICE_HEAD: &str = r#"<div type="letter"><head>Der <choice>stray<corr>Brief</corr><am>x</am><sic>Breif</sic></choice> an <del>alten</del> Hans<note>n</note></head><p>rot</p></div>"#;
+
+const HEAD_SETS: &str = r#"[{"id":"letters","name":"Letters","element":"div",
+    "attr":{"name":"type","equals":"letter"},"label":{"child":"head"}}]"#;
+
+#[test]
+fn test_child_label_reads_the_first_form_in_document_order_under_a_stored_declaration() {
+    let (_dir, mut db) = indexed(&[CHOICE_HEAD], HEAD_SETS);
+    assert_eq!(entries(&mut db, "rot", "letters"), ["Der Brief an alten Hans"]);
+}
+
+#[test]
+fn test_child_label_reads_the_first_form_in_document_order_under_the_tei_default() {
+    let (_dir, mut db) = indexed(&[CHOICE_HEAD], HEAD_SETS);
+    db.with_lifecycle_tx(|tx| {
+        tx.conn()
+            .execute("DELETE FROM project_meta WHERE key = 'realisations_json'", [])?;
+        Ok(())
+    })
+    .expect("no stored declaration");
+    assert_eq!(entries(&mut db, "rot", "letters"), ["Der Brief an alten Hans"]);
+}
+
+#[test]
+fn test_child_label_reads_a_sic_before_its_corr_as_the_sic() {
+    let head =
+        r#"<div type="letter"><head><choice><sic>Breif</sic><corr>Brief</corr></choice> an</head><p>rot</p></div>"#;
+    let (_dir, mut db) = indexed(&[head], HEAD_SETS);
+    assert_eq!(entries(&mut db, "rot", "letters"), ["Breif an"]);
+}

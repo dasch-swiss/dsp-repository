@@ -59,7 +59,7 @@ pub struct Token {
 /// Which reading of a variant point a search string took.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadingLabel {
-    /// The reading element (a `variants` child), or the `optional` element.
+    /// The reading element (a form of a pair place), or the optional element.
     pub element: String,
     pub role: ReadingRole,
     /// The reading element's `@wit`, verbatim.
@@ -68,11 +68,11 @@ pub struct ReadingLabel {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadingRole {
-    /// A child of a `variants` element.
+    /// A form of a pair place that enters the same sequence as another.
     Reading,
-    /// An `optional` element's content is present.
+    /// An optional element's content is present.
     Present,
-    /// An `optional` element's content is absent.
+    /// An optional element's content is absent.
     Absent,
 }
 
@@ -103,10 +103,9 @@ pub struct SearchString<'a> {
     pub readings: &'a [ReadingLabel],
     /// The source sequence: the content of every element, as written.
     pub tokens: &'a [Token],
-    /// The normalized sequence: `tokens`, except that an element whose
-    /// profile rule has `normalized_from` contributes that attribute's value
-    /// instead of its content. Equal to `tokens` when no such element is in
-    /// the reading.
+    /// The normalized sequence: `tokens`, except where a realisation's
+    /// places route a form to one sequence only. Equal to `tokens` when no
+    /// such element is in the reading.
     pub norm_tokens: &'a [Token],
     /// All combinations of the segment, saturating.
     pub combinations: u64,

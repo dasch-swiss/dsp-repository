@@ -29,9 +29,8 @@ qualifier = "rend"
 
 [[rule]]
 element = "choice"
-kind = "variants"
 inner_whitespace = "formatting"
-children = [{ element = "am", role = "omit" }, { element = "ex", role = "reading" }]
+children = [{ element = "am", role = "omit" }, { element = "ex", role = "omit" }]
 
 [[substitution]]
 from = "ſ"
@@ -54,19 +53,6 @@ fn toml_round_trip_every_field() {
     assert_eq!(v.profile, again);
     assert_eq!(v.profile.rule[2].children.len(), 2);
     assert_eq!(v.profile.rule[1].attr.as_ref().unwrap().equals, None);
-}
-
-#[test]
-fn normalized_from_round_trips_through_toml() {
-    let v = SearchProfile::from_toml(
-        "version = 1\n[[rule]]\nelement = \"w\"\nkind = \"split\"\nnormalized_from = \"norm\"\n",
-    )
-    .unwrap();
-    let out = v.profile.to_toml().unwrap();
-    assert!(out.contains("normalized_from = \"norm\""));
-    let again = SearchProfile::from_toml(&out).unwrap().profile;
-    assert_eq!(v.profile, again);
-    assert_eq!(again.rule[0].normalized_from.as_deref(), Some("norm"));
 }
 
 #[test]
@@ -133,15 +119,6 @@ fn identical_behaviour_rules_may_coexist() {
             vec![ProfileProblem::ConflictingRules { first: 1, second: 2, element: "lb".into() }]
         );
     }
-}
-
-#[test]
-fn children_on_non_variants_is_an_error() {
-    let p = problems(
-        "version = 1\n[[rule]]\nelement = \"am\"\nkind = \"omit\"\n\
-         children = [{ element = \"x\", role = \"omit\" }]\n",
-    );
-    assert_eq!(p, vec![ProfileProblem::ChildrenOnNonVariants { rule: 1, element: "am".into() }]);
 }
 
 #[test]
@@ -258,12 +235,12 @@ fn unknown_fields_inside_a_rule_and_an_attr_are_rejected() {
 }
 
 #[test]
-fn variants_rules_coexist_only_with_identical_children() {
+fn test_rules_with_children_coexist_only_with_identical_children() {
     let rules = |children: &str| {
         format!(
             "version = 1\n\
-             [[rule]]\nelement = \"choice\"\nattr = {{ name = \"type\", equals = \"a\" }}\nkind = \"variants\"\nchildren = [{{ element = \"am\", role = \"omit\" }}]\n\
-             [[rule]]\nelement = \"choice\"\nattr = {{ name = \"rend\" }}\nkind = \"variants\"\nchildren = [{children}]\n"
+             [[rule]]\nelement = \"choice\"\nattr = {{ name = \"type\", equals = \"a\" }}\nchildren = [{{ element = \"am\", role = \"omit\" }}]\n\
+             [[rule]]\nelement = \"choice\"\nattr = {{ name = \"rend\" }}\nchildren = [{children}]\n"
         )
     };
     SearchProfile::from_toml(&rules("{ element = \"am\", role = \"omit\" }")).unwrap();

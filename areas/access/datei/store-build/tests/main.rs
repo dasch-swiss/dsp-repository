@@ -62,6 +62,7 @@ mod ir_two_stage_resolution;
 mod ir_unicode;
 mod ir_whitespace_config;
 mod ir_whitespace_tei;
+mod keller_shipped_config;
 mod layer_b_complete_after_rebuild;
 mod list_attributes_for_element;
 mod load_writes_markers;

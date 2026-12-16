@@ -298,7 +298,9 @@ impl IrDb {
     }
 
     /// The realisations stored in `project_meta.realisations_json`, in
-    /// declaration order; empty when none are stored.
+    /// declaration order; empty when none are stored. For configuration and
+    /// view code; anything that indexes or queries search reads
+    /// [`Self::get_search_realisations_in_conn`].
     pub fn get_realisations_in_conn(
         conn: &Connection,
     ) -> Result<Vec<datei_core::config::realisation::Realisation>, IrError> {
@@ -313,8 +315,8 @@ impl IrDb {
         }
     }
 
-    /// The declaration the search index is built from: the stored
-    /// realisations, or the TEI default when the project declares none.
+    /// The declaration everything that indexes or queries search reads: the
+    /// stored realisations, or the TEI default when the project declares none.
     pub fn get_search_realisations_in_conn(
         conn: &Connection,
     ) -> Result<Vec<datei_core::config::realisation::Realisation>, IrError> {
@@ -324,6 +326,14 @@ impl IrDb {
         } else {
             stored
         })
+    }
+
+    /// The profile and the declaration the search strings are read under.
+    pub fn get_text_rules_in_conn(conn: &Connection) -> Result<datei_core::ir::search_query::text::TextRules, IrError> {
+        Ok(datei_core::ir::search_query::text::TextRules::new(
+            Self::get_search_profile_in_conn(conn)?,
+            &Self::get_search_realisations_in_conn(conn)?,
+        ))
     }
 
     /// The project's search profile; the shipped default when none is stored.

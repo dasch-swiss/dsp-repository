@@ -1,7 +1,7 @@
 //! The per-project search profile: tokenization rules as data.
 //!
-//! A profile says how element boundaries, variants and omissions shape
-//! search tokens. It is a TOML document (`version = 1`), stored as
+//! A profile says how element boundaries and omissions shape search
+//! tokens. It is a TOML document (`version = 1`), stored as
 //! project configuration in `project_meta.search_profile_toml`; an absent
 //! row means the shipped default (`resources/search-profile-default.toml`).
 
@@ -51,6 +51,8 @@ pub struct Rule {
     pub attr: Option<AttrPredicate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ancestor: Option<String>,
+    /// What the element does to the token flow; absent means `join`.
+    #[serde(default)]
     pub kind: RuleKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trim: Option<Trim>,
@@ -58,11 +60,7 @@ pub struct Rule {
     pub inner_whitespace: Option<InnerWhitespace>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub qualifier: Option<String>,
-    /// The attribute whose value the element contributes to the normalized
-    /// form instead of its content; illegal on `omit` and `variants`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub normalized_from: Option<String>,
-    /// Child roles; legal only for `variants` rules (checked by validation).
+    /// Child elements the element leaves out of its content.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<ChildRole>,
 }
@@ -76,14 +74,13 @@ pub struct AttrPredicate {
     pub equals: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RuleKind {
+    #[default]
     Join,
     Split,
     Omit,
-    Variants,
-    Optional,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,11 +100,10 @@ pub enum InnerWhitespace {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
-    Reading,
     Omit,
 }
 
-/// The role one child element plays inside a `variants` rule.
+/// The role one child element plays inside the element of a rule.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChildRole {
@@ -174,15 +170,6 @@ pub enum ProfileProblem {
         second: usize,
         element: String,
     },
-    ChildrenOnNonVariants {
-        rule: usize,
-        element: String,
-    },
-    /// `normalized_from` on a rule whose kind has no content to replace.
-    NormalizedFromOnOmitOrVariants {
-        rule: usize,
-        element: String,
-    },
     BadCharEntry {
         list: &'static str,
         entry: String,
@@ -216,13 +203,6 @@ impl fmt::Display for ProfileProblem {
                 f,
                 "rules #{first} and #{second} on element `{element}` have equal specificity, \
                  are not mutually exclusive and prescribe different behaviour"
-            ),
-            Self::ChildrenOnNonVariants { rule, element } => {
-                write!(f, "rule #{rule} on element `{element}` has `children` but is not `variants`")
-            }
-            Self::NormalizedFromOnOmitOrVariants { rule, element } => write!(
-                f,
-                "rule #{rule} on element `{element}` has `normalized_from` but is `omit` or `variants`"
             ),
             Self::BadCharEntry { list, entry } => {
                 write!(f, "`{list}` entry {entry:?} is not exactly one non-whitespace character")
@@ -291,7 +271,6 @@ fn same_behaviour(a: &Rule, b: &Rule) -> bool {
         trim,
         inner_whitespace,
         qualifier,
-        normalized_from,
         children,
     } = a;
     let Rule {
@@ -302,14 +281,12 @@ fn same_behaviour(a: &Rule, b: &Rule) -> bool {
         trim: trim_b,
         inner_whitespace: inner_whitespace_b,
         qualifier: qualifier_b,
-        normalized_from: normalized_from_b,
         children: children_b,
     } = b;
     kind == kind_b
         && trim == trim_b
         && inner_whitespace == inner_whitespace_b
         && qualifier == qualifier_b
-        && normalized_from == normalized_from_b
         && children == children_b
 }
 
@@ -395,9 +372,6 @@ impl SearchProfile {
             if let Some(q) = &r.qualifier {
                 check("qualifier attribute", q);
             }
-            if let Some(n) = &r.normalized_from {
-                check("normalized_from attribute", n);
-            }
             for c in &r.children {
                 check("child element", &c.element);
             }
@@ -407,13 +381,6 @@ impl SearchProfile {
     /// Rule numbers in problems are 1-based.
     fn check_rules(&self, problems: &mut Vec<ProfileProblem>) {
         for (i, r) in self.rule.iter().enumerate() {
-            if r.kind != RuleKind::Variants && !r.children.is_empty() {
-                problems.push(ProfileProblem::ChildrenOnNonVariants { rule: i + 1, element: r.element.clone() });
-            }
-            if r.normalized_from.is_some() && matches!(r.kind, RuleKind::Omit | RuleKind::Variants) {
-                problems
-                    .push(ProfileProblem::NormalizedFromOnOmitOrVariants { rule: i + 1, element: r.element.clone() });
-            }
             for (j, other) in self.rule.iter().enumerate().skip(i + 1) {
                 if r.element == other.element
                     && r.specificity() == other.specificity()
@@ -458,7 +425,6 @@ mod tests {
             trim: None,
             inner_whitespace: None,
             qualifier: None,
-            normalized_from: None,
             children: vec![],
         };
         assert_eq!(r.specificity(), 1);
@@ -474,58 +440,42 @@ mod tests {
         SearchProfile::from_toml(&format!("version = 1\n{rules}"))
     }
 
-    fn problems(e: CoreError) -> Vec<ProfileProblem> {
-        match e {
-            CoreError::SearchProfileInvalid(p) => p,
-            other => panic!("expected invalid profile, got {other:?}"),
+    #[test]
+    fn test_rule_without_kind_joins() {
+        let v = parse("[[rule]]\nelement = \"choice\"\ninner_whitespace = \"formatting\"\n").unwrap();
+        assert_eq!(v.profile.rule[0].kind, RuleKind::Join);
+    }
+
+    #[test]
+    fn test_removed_kind_is_refused_naming_it() {
+        for kind in ["variants", "optional"] {
+            let e = SearchProfile::from_toml(&format!("version = 1\n[[rule]]\nelement = \"x\"\nkind = \"{kind}\"\n"))
+                .unwrap_err();
+            assert!(e.to_string().contains(kind), "{e}");
         }
     }
 
     #[test]
-    fn normalized_from_parses_with_join_split_and_optional() {
-        for kind in ["join", "split", "optional"] {
-            let v = parse(&format!(
-                "[[rule]]\nelement = \"w\"\nkind = \"{kind}\"\nnormalized_from = \"norm\"\n"
-            ))
-            .unwrap();
-            assert_eq!(v.profile.rule[0].normalized_from.as_deref(), Some("norm"));
-        }
-    }
-
-    #[test]
-    fn normalized_from_is_refused_on_omit_and_variants_naming_the_rule() {
-        for kind in ["omit", "variants"] {
-            let e = parse(&format!(
-                "[[rule]]\nelement = \"x\"\nkind = \"join\"\n\
-                 [[rule]]\nelement = \"w\"\nkind = \"{kind}\"\nnormalized_from = \"norm\"\n"
-            ))
-            .unwrap_err();
-            assert_eq!(
-                problems(e),
-                [ProfileProblem::NormalizedFromOnOmitOrVariants { rule: 2, element: "w".into() }]
-            );
-        }
-    }
-
-    #[test]
-    fn normalized_from_needs_a_valid_attribute_name() {
-        let e = parse("[[rule]]\nelement = \"w\"\nkind = \"join\"\nnormalized_from = \"a b\"\n").unwrap_err();
-        assert_eq!(
-            problems(e),
-            [ProfileProblem::BadName { what: "normalized_from attribute", name: "a b".into() }]
-        );
-    }
-
-    #[test]
-    fn rules_differing_only_in_normalized_from_conflict() {
-        let e = parse(
-            "[[rule]]\nelement = \"w\"\nkind = \"join\"\n\
-             [[rule]]\nelement = \"w\"\nkind = \"join\"\nnormalized_from = \"norm\"\n",
+    fn test_removed_key_is_refused_naming_it() {
+        let e = SearchProfile::from_toml(
+            "version = 1\n[[rule]]\nelement = \"w\"\nkind = \"join\"\nnormalized_from = \"norm\"\n",
         )
         .unwrap_err();
-        assert_eq!(
-            problems(e),
-            [ProfileProblem::ConflictingRules { first: 1, second: 2, element: "w".into() }]
-        );
+        assert!(e.to_string().contains("normalized_from"), "{e}");
+    }
+
+    #[test]
+    fn test_removed_child_role_is_refused_naming_it() {
+        let e = SearchProfile::from_toml(
+            "version = 1\n[[rule]]\nelement = \"x\"\nchildren = [{ element = \"y\", role = \"reading\" }]\n",
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("reading"), "{e}");
+    }
+
+    #[test]
+    fn test_children_are_legal_on_any_kind() {
+        parse("[[rule]]\nelement = \"x\"\nkind = \"split\"\nchildren = [{ element = \"y\", role = \"omit\" }]\n")
+            .unwrap();
     }
 }

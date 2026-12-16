@@ -753,27 +753,26 @@ const NORMALISED_BODY: &str = "<p><w norm=\"Naturwissenschaften\">Naturwissen-</
 const DIPL: Switches = Switches { form: Form::Diplomatic, ..NORM };
 const DIPL_CASE: Switches = Switches { case: Case::Sensitive, ..DIPL };
 
-/// One view over `body`, indexed under a profile whose `w` rule gives the
-/// normalized form by `@norm`; with `ruled` the view renders `w` from
-/// `@norm`.
+/// The TEI default declaration with the value place `w/@norm`.
+fn spelling_declaration() -> Vec<datei_store_build::config::realisation::Realisation> {
+    let mut list = datei_store_build::processing::realisation::tei_default_declaration();
+    list.push(
+        serde_json::from_str(r#"{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}"#)
+            .expect("realisation"),
+    );
+    list
+}
+
+/// One view over `body`, indexed with the value place `w/@norm`; with `ruled`
+/// the view renders `w` from `@norm`.
 fn normalised(body: &str, ruled: bool, sets: &str) -> (TempDir, IrDb) {
     let (dir, mut db, view) = bound(&[(body, 0)]);
     let mut profile = datei_store_build::ir::search_profile::SearchProfile::default_profile();
-    profile.rule.retain(|r| r.element != "w" && r.element != "note");
-    let extra: datei_store_build::ir::search_profile::SearchProfile =
-        toml::from_str("version = 1\n[[rule]]\nelement = \"w\"\nkind = \"split\"\nnormalized_from = \"norm\"\n")
-            .expect("toml");
-    profile.rule.extend(extra.rule);
+    profile.rule.retain(|r| r.element != "note");
     db.with_lifecycle_tx(|tx| {
         IrDb::set_search_profile_in_conn(tx.conn(), &profile)?;
+        IrDb::set_realisations_in_conn(tx.conn(), &spelling_declaration())?;
         if ruled {
-            IrDb::set_realisations_in_conn(
-                tx.conn(),
-                &serde_json::from_str::<Vec<datei_store_build::config::realisation::Realisation>>(
-                    r#"[{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}]"#,
-                )
-                .expect("realisations"),
-            )?;
             datei_store_build::ir::view_config::set::<String>(
                 tx,
                 view,

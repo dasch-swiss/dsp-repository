@@ -7,12 +7,13 @@ use datei_store_build::ir::config_doc::{
     self, ChunkDoc, ConfigDoc, ConfigEntryDoc, DtFilesDoc, DtTableDoc, EditedStyleDoc, FileBindingDoc, SplitEntryDoc,
     ViewDoc, CONFIG_FORMAT_VERSION,
 };
-use datei_store_build::ir::convert_config::{convert_config, Conversion, CreatedRealisation, Leftover};
+use datei_store_build::ir::convert_config::{convert_config, Conversion, CreatedPlace, CreatedRealisation, Leftover};
 use datei_store_build::ir::durable_id::file_token;
 use datei_store_build::ir::registers::Register;
 use datei_store_build::ir::schema::SCHEMA_VERSION;
 use datei_store_build::ir::writes::*;
 use datei_store_build::ir::{IrDb, IrError};
+use datei_store_build::processing::realisation::tei_default_declaration;
 use tempfile::TempDir;
 
 const PROJECT_ID: &str = "demo-project";
@@ -1085,7 +1086,10 @@ fn test_convert_text_from_attribute_becomes_realisations_and_view_settings() {
         ]
     );
     let names: Vec<&str> = doc.project.realisation.iter().map(|r| r.name().as_str()).collect();
-    assert_eq!(names, ["w-norm", "pc-xml-norm"]);
+    // The TEI default declaration follows: a stored declaration replaces it, and the document had
+    // no stored profile.
+    assert_eq!(names[..2], ["w-norm", "pc-xml-norm"]);
+    assert_eq!(names.len(), 2 + tei_default_declaration().len());
     assert!(doc.views[0].config.iter().all(|e| e.key != "text.from_attribute"));
     let setting = doc.views[0]
         .config
@@ -1182,7 +1186,7 @@ fn test_convert_text_from_attribute_reserved_attribute_is_a_leftover_not_a_reali
     let (doc, created) = converted_realisations(&text);
     let names: Vec<&str> = created.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, ["w-norm"]);
-    assert_eq!(doc.project.realisation.len(), 1);
+    assert_eq!(doc.project.realisation.len(), 1 + tei_default_declaration().len());
     let left = leftovers_of(&text);
     assert_eq!(left.len(), 2, "{left:?}");
     assert!(left
@@ -1216,4 +1220,282 @@ fn test_convert_text_from_attribute_malformed_rules_refused_naming_the_key() {
     let text = doc_text(14, 70, vec![view(&[], &[("text.from_attribute", "not json")])]);
     let err = convert_config(&text, None).unwrap_err();
     assert!(err.to_string().contains("text.from_attribute"), "{err}");
+}
+
+// ===== Search profile ==================================================
+
+/// A format 14 document whose project stores the search profile `profile` (the rest of the
+/// `[project.search_profile]` table, after its `version`), with views `views`.
+fn with_profile(format: u32, views: Vec<ViewDoc>, profile: &str) -> String {
+    let text = doc_text(
+        format,
+        if format == CONFIG_FORMAT_VERSION {
+            SCHEMA_VERSION
+        } else {
+            70
+        },
+        views,
+    );
+    format!("{text}\n[project.search_profile]\nversion = 1\n{profile}")
+}
+
+fn converted_places(text: &str) -> (ConfigDoc, Vec<CreatedRealisation>, Vec<CreatedPlace>, Vec<Leftover>) {
+    match convert_config(text, None).expect("convert") {
+        Conversion::Rewritten { text, realisations, places, leftovers, .. } => {
+            (parse(&text), realisations, places, leftovers)
+        }
+        Conversion::Unchanged => panic!("expected a rewrite"),
+    }
+}
+
+fn rule<'a>(doc: &'a ConfigDoc, element: &str) -> Option<&'a datei_store_build::ir::search_profile::Rule> {
+    doc.project
+        .search_profile
+        .as_ref()
+        .and_then(|p| p.rule.iter().find(|r| r.element == element))
+}
+
+fn declared(doc: &ConfigDoc) -> Vec<String> {
+    use datei_store_build::config::realisation::PlaceKind;
+    doc.project
+        .realisation
+        .iter()
+        .flat_map(|r| r.places().iter().map(move |p| (r.name().as_str().to_string(), p)))
+        .map(|(name, p)| match p.kind() {
+            PlaceKind::Value { attribute } => format!("{name}: {}/@{}", p.element().as_str(), attribute.as_str()),
+            PlaceKind::Pair { forms } => {
+                let forms: Vec<&str> = forms.iter().map(|f| f.as_str()).collect();
+                format!("{name}: {}/{}", p.element().as_str(), forms.join("|"))
+            }
+            PlaceKind::Optional => format!("{name}: {}", p.element().as_str()),
+        })
+        .collect()
+}
+
+const OLD_PROFILE: &str = r#"
+[[project.search_profile.rule]]
+element = "w"
+kind = "split"
+normalized_from = "norm"
+
+[[project.search_profile.rule]]
+element = "choice"
+kind = "variants"
+inner_whitespace = "formatting"
+children = [{ element = "am", role = "omit" }]
+
+[[project.search_profile.rule]]
+element = "subst"
+kind = "variants"
+inner_whitespace = "formatting"
+
+[[project.search_profile.rule]]
+element = "am"
+kind = "omit"
+
+[[project.search_profile.rule]]
+element = "del"
+kind = "optional"
+
+[[project.search_profile.rule]]
+element = "supplied"
+kind = "optional"
+"#;
+
+#[test]
+fn test_convert_profile_normalized_from_becomes_a_value_realisation() {
+    let text = with_profile(
+        14,
+        vec![view(&[], &[])],
+        "[[project.search_profile.rule]]\nelement = \"w\"\nkind = \"split\"\nnormalized_from = \"norm\"\n",
+    );
+    let (doc, created, places, leftovers) = converted_places(&text);
+    assert_eq!(declared(&doc), ["w-norm: w/@norm"]);
+    assert_eq!((created[0].name.as_str(), created[0].views.len()), ("w-norm", 0));
+    assert!(places.is_empty() && leftovers.is_empty(), "{places:?} {leftovers:?}");
+    let w = rule(&doc, "w").expect("the rule stays");
+    assert_eq!(w.kind, datei_store_build::ir::search_profile::RuleKind::Split);
+}
+
+#[test]
+fn test_convert_profile_normalized_from_shares_the_realisation_of_text_from_attribute() {
+    let text = with_profile(
+        14,
+        vec![view(
+            &[],
+            &[("text.from_attribute", r#"[{"element":"w","attribute":"norm"}]"#)],
+        )],
+        "[[project.search_profile.rule]]\nelement = \"w\"\nkind = \"split\"\nnormalized_from = \"norm\"\n",
+    );
+    let (doc, created, _, _) = converted_places(&text);
+    assert_eq!(declared(&doc), ["w-norm: w/@norm"]);
+    assert_eq!(created.len(), 1);
+    assert_eq!(created[0].views, ["reading"]);
+}
+
+#[test]
+fn test_convert_profile_variants_and_optional_become_places_and_keep_the_rest_of_the_rule() {
+    use datei_store_build::ir::search_profile::{InnerWhitespace, RuleKind};
+    let (doc, _, places, leftovers) = converted_places(&with_profile(14, vec![view(&[], &[])], OLD_PROFILE));
+    assert_eq!(
+        declared(&doc),
+        [
+            "w-norm: w/@norm",
+            "corrections: choice/sic|corr",
+            "abbreviations: choice/abbr|expan",
+            "regularisation: choice/orig|reg",
+            "substitution: subst/del|add",
+            "deletions: del",
+            "supplied-text: supplied",
+        ]
+    );
+    assert_eq!(places.len(), 6);
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+    let choice = rule(&doc, "choice").expect("kept for its whitespace and child roles");
+    assert_eq!(choice.kind, RuleKind::Join);
+    assert_eq!(choice.inner_whitespace, Some(InnerWhitespace::Formatting));
+    assert_eq!(choice.children.len(), 1);
+    assert!(rule(&doc, "subst").is_some_and(|r| r.inner_whitespace.is_some()));
+    assert_eq!(rule(&doc, "am").map(|r| r.kind), Some(RuleKind::Omit));
+    assert!(
+        rule(&doc, "del").is_none() && rule(&doc, "supplied").is_none(),
+        "bare rules are dropped"
+    );
+    assert_eq!(rule(&doc, "w").map(|r| r.kind), Some(RuleKind::Split));
+}
+
+#[test]
+fn test_convert_profile_variants_with_listed_readings_give_one_place_of_them() {
+    let profile = r#"
+[[project.search_profile.rule]]
+element = "choice"
+kind = "variants"
+children = [{ element = "sic", role = "reading" }, { element = "corr", role = "reading" }, { element = "am", role = "omit" }]
+
+[[project.search_profile.rule]]
+element = "group"
+kind = "variants"
+children = [{ element = "left", role = "reading" }, { element = "right", role = "reading" }]
+"#;
+    let (doc, _, places, leftovers) = converted_places(&with_profile(14, vec![view(&[], &[])], profile));
+    assert_eq!(
+        declared(&doc),
+        ["corrections: choice/sic|corr", "group-left-right: group/left|right"]
+    );
+    assert_eq!(places.len(), 2);
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+    assert_eq!(
+        rule(&doc, "choice").map(|r| r.children.len()),
+        Some(1),
+        "only the omit role stays"
+    );
+    assert!(rule(&doc, "group").is_none());
+}
+
+#[test]
+fn test_convert_profile_variants_without_readings_or_tei_pairs_is_a_leftover() {
+    let profile = "[[project.search_profile.rule]]\nelement = \"unknown\"\nkind = \"variants\"\n";
+    let (doc, _, places, leftovers) = converted_places(&with_profile(14, vec![view(&[], &[])], profile));
+    assert!(places.is_empty() && doc.project.realisation.is_empty());
+    assert_eq!(leftovers.len(), 1, "{leftovers:?}");
+    assert_eq!(leftovers[0].location, "project.search_profile.rule[unknown]");
+    assert!(rule(&doc, "unknown").is_none());
+}
+
+#[test]
+fn test_convert_profile_rule_predicates_are_reported_and_not_carried_over() {
+    let profile = r#"
+[[project.search_profile.rule]]
+element = "choice"
+kind = "variants"
+
+[project.search_profile.rule.attr]
+name = "type"
+equals = "a"
+"#;
+    let (doc, _, places, leftovers) = converted_places(&with_profile(14, vec![view(&[], &[])], profile));
+    assert_eq!(places.len(), 3);
+    assert_eq!(leftovers.len(), 1, "{leftovers:?}");
+    assert!(leftovers[0].token.contains("predicate"), "{leftovers:?}");
+    assert!(rule(&doc, "choice").is_none());
+}
+
+#[test]
+fn test_convert_profile_absent_lifts_nothing() {
+    let text = doc_text(14, 70, vec![view(&[], &[])]);
+    let (doc, created, places, leftovers) = converted_places(&text);
+    assert!(doc.project.realisation.is_empty() && doc.project.search_profile.is_none());
+    assert!(created.is_empty() && places.is_empty() && leftovers.is_empty());
+}
+
+#[test]
+fn test_convert_profile_without_lifted_keys_is_left_as_written() {
+    let profile = "[[project.search_profile.rule]]\nelement = \"note\"\nkind = \"omit\"\n";
+    let (doc, created, places, _) = converted_places(&with_profile(14, vec![view(&[], &[])], profile));
+    assert!(doc.project.realisation.is_empty() && created.is_empty() && places.is_empty());
+    assert!(rule(&doc, "note").is_some());
+}
+
+#[test]
+fn test_convert_profile_places_avoid_a_declared_realisation_and_its_places() {
+    let text = doc_with(14, 70, |doc| {
+        doc.project.realisation = serde_json::from_str(
+            r#"[{"name":"corrections","places":[{"element":"del","optional":true}]},
+                {"name":"mine","places":[{"element":"choice","forms":["abbr","expan"]}]}]"#,
+        )
+        .unwrap();
+    });
+    let text = format!(
+        "{text}\n[project.search_profile]\nversion = 1\n[[project.search_profile.rule]]\nelement = \"choice\"\nkind = \"variants\"\n"
+    );
+    let (doc, ..) = converted_places(&text);
+    let names: Vec<String> = declared(&doc);
+    assert!(names.contains(&"corrections-2: choice/sic|corr".to_string()), "{names:?}");
+}
+
+#[test]
+fn test_convert_text_from_attribute_without_a_profile_keeps_the_tei_default_declaration() {
+    let text = doc_text(14, 70, vec![view(&[], &[("text.from_attribute", RULES)])]);
+    let (doc, _, places, _) = converted_places(&text);
+    assert_eq!(places.len(), tei_default_declaration().len());
+    assert!(declared(&doc).contains(&"corrections: choice/sic|corr".to_string()));
+}
+
+#[test]
+fn test_current_document_with_a_removed_profile_key_or_kind_is_refused_naming_it() {
+    for (profile, named) in [
+        ("[[project.search_profile.rule]]\nelement = \"w\"\nkind = \"split\"\nnormalized_from = \"norm\"\n", "normalized_from"),
+        ("[[project.search_profile.rule]]\nelement = \"choice\"\nkind = \"variants\"\n", "variants"),
+        ("[[project.search_profile.rule]]\nelement = \"del\"\nkind = \"optional\"\n", "optional"),
+        (
+            "[[project.search_profile.rule]]\nelement = \"choice\"\nchildren = [{ element = \"sic\", role = \"reading\" }]\n",
+            "reading",
+        ),
+    ] {
+        let text = with_profile(CONFIG_FORMAT_VERSION, vec![view(&[], &[])], profile);
+        let err = ConfigDoc::parse(&text).expect_err("refused");
+        let message = err.to_string();
+        assert!(message.contains(named), "{named}: {message}");
+        assert!(message.contains("converter"), "{named}: {message}");
+    }
+}
+
+#[test]
+fn test_converted_document_with_the_old_profile_parses_and_applies() {
+    let text = with_profile(14, vec![], OLD_PROFILE);
+    let Conversion::Rewritten { text, .. } = convert_config(&text, None).expect("convert") else {
+        panic!("expected a rewrite");
+    };
+    let doc = parse(&text);
+    config_doc::validate_definitions(&doc).expect("valid");
+    let dir = TempDir::new().unwrap();
+    let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).unwrap();
+    db.with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &doc))
+        .expect("apply");
+    let stored = db.get_search_profile().expect("profile");
+    assert!(stored.rule.iter().any(|r| r.element == "choice"));
+    let exported = db
+        .with_lifecycle_tx(|tx| config_doc::export_config(tx.conn(), PROJECT_ID))
+        .unwrap();
+    assert_eq!(exported.project.realisation.len(), doc.project.realisation.len());
 }

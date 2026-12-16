@@ -14,9 +14,9 @@ use rusqlite::{Connection, OptionalExtension};
 use super::error::{settle, Clock, Stop};
 use super::search::Interrupt;
 use super::sets::{file_order, has_ancestor_rule, open_above, read_child, set_entities, ChildRange, Ranges};
+use super::text::TextRules;
 use super::SearchError;
 use crate::ir::search_dimensions::{normalise_value, Dimension, DimensionId};
-use crate::ir::search_profile::SearchProfile;
 use crate::ir::search_result_sets::{source_xml_id, Label};
 use crate::ir::{IrDb, IrError, ViewId};
 
@@ -323,8 +323,8 @@ fn load(
     }
     let whole_files: BTreeMap<i64, (i64, i64)> = files.iter().map(|&file| (file, (i64::MIN, i64::MAX))).collect();
 
-    let profile = if dimensions.iter().any(|d| matches!(d.condition.label, Some(Label::Child(_)))) {
-        Some(IrDb::get_search_profile_in_conn(conn)?)
+    let rules = if dimensions.iter().any(|d| matches!(d.condition.label, Some(Label::Child(_)))) {
+        Some(IrDb::get_text_rules_in_conn(conn)?)
     } else {
         None
     };
@@ -335,7 +335,7 @@ fn load(
         unused_labels: Vec::new(),
     };
     for dimension in dimensions {
-        let loaded = load_dimension(conn, dimension, profile.as_ref(), &files, &whole_files, clock)?;
+        let loaded = load_dimension(conn, dimension, rules.as_ref(), &files, &whole_files, clock)?;
         project.dimensions.push(loaded.values);
         project.capped.extend(loaded.capped);
         project.unused_labels.extend(loaded.unused_labels);
@@ -388,7 +388,7 @@ impl Read {
 fn load_dimension(
     conn: &Connection,
     dimension: &Dimension,
-    profile: Option<&SearchProfile>,
+    rules: Option<&TextRules>,
     files: &[i64],
     whole_files: &BTreeMap<i64, (i64, i64)>,
     clock: &mut Clock,
@@ -419,7 +419,7 @@ fn load_dimension(
         .collect();
     let mut position: HashMap<String, usize> = HashMap::new();
     let mut pending: Vec<Pending> = Vec::new();
-    for (f, read) in found.iter().zip(read_labels(conn, profile, &found, label, clock)?) {
+    for (f, read) in found.iter().zip(read_labels(conn, rules, &found, label, clock)?) {
         clock.tick()?;
         let Some(read) = read else { continue };
         let value = normalise_value(&read.text);
@@ -477,10 +477,10 @@ fn load_dimension(
 }
 
 /// The label text of each of `found`, in order, cut to [`VALUE_CHARS`];
-/// `None` where the entity has none. `profile` is set for a child label.
+/// `None` where the entity has none. `rules` is set for a child label.
 fn read_labels(
     conn: &Connection,
-    profile: Option<&SearchProfile>,
+    rules: Option<&TextRules>,
     found: &[Found],
     label: &Label,
     clock: &mut Clock,
@@ -498,9 +498,9 @@ fn read_labels(
                 .collect())
         }
         Label::Child(name) => {
-            let profile = profile.expect("the profile is loaded for a child label");
+            let rules = rules.expect("the rules are loaded for a child label");
             let children = first_children(conn, &nodes, name, clock)?;
-            let ancestors = has_ancestor_rule(profile);
+            let ancestors = has_ancestor_rule(rules.profile());
             // The names open above an entity, by its parent: siblings share
             // them.
             let mut open: HashMap<Option<i64>, Vec<String>> = HashMap::new();
@@ -520,7 +520,7 @@ fn read_labels(
                     &[]
                 };
                 // One character more than is kept shows the value went on.
-                let (text, more) = read_child(conn, profile, names, child, VALUE_CHARS + 1)?;
+                let (text, more) = read_child(conn, rules, names, child, VALUE_CHARS + 1)?;
                 texts.push(Some(Read::new(text, more)));
             }
             Ok(texts)

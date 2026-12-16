@@ -72,19 +72,25 @@ pub fn target<'a>(view: Option<&'a str>, listing: &'a str, page: Option<u32>) ->
     })
 }
 
-/// Declares the `choice` pairs `orig|reg`, `sic|corr` and `abbr|expan` with both forms found by
-/// diplomatic search, so that the forms of each are readings of one variant point. From inside a
-/// lifecycle transaction, before the index is built or walked.
+/// Declares the TEI default declaration, except that the `choice` pairs `orig|reg`, `sic|corr` and
+/// `abbr|expan` have both forms found by diplomatic search, so that the forms of each are readings
+/// of one variant point. From inside a lifecycle transaction, before the index is built or walked.
 pub fn choices_as_readings(conn: &Connection) -> Result<(), IrError> {
-    const DECLARATION: &str = r#"[{"name":"choice-forms","places":[
+    const CHOICES: &str = r#"{"name":"choice-forms","places":[
         {"element":"choice","forms":["orig","reg"]},
         {"element":"choice","forms":["sic","corr"]},
         {"element":"choice","forms":["abbr","expan"]}],
-        "search":{"diplomatic":["orig","reg","sic","corr","abbr","expan"]}}]"#;
+        "search":{"diplomatic":["orig","reg","sic","corr","abbr","expan"]}}"#;
+    let mut declaration: Vec<serde_json::Value> = datei_core::processing::realisation::tei_default_declaration()
+        .iter()
+        .filter(|r| r.places().iter().all(|p| p.element().as_str() != "choice"))
+        .map(|r| serde_json::to_value(r).expect("a realisation serialises"))
+        .collect();
+    declaration.push(serde_json::from_str(CHOICES).expect("the choice declaration parses"));
     conn.execute(
         "INSERT INTO project_meta(key, value) VALUES('realisations_json', ?1) \
          ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        [DECLARATION],
+        [serde_json::to_string(&declaration).expect("a declaration serialises")],
     )?;
     Ok(())
 }

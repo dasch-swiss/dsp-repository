@@ -334,17 +334,12 @@ fn pattern(word: &WordTerms) -> Pattern<'_> {
     word.tokens.iter().map(|ts| ts.iter().collect()).collect()
 }
 
-/// How a row's token positions are compared with a pattern: the columns
-/// compared and, per token, the values that match it with their kind. With
-/// `case`, that is the form's case-kept column (`case_forms`, or
-/// `norm_case` for the normalized form) and the terms' case forms,
-/// otherwise the form column and the terms. The normalized form also
-/// compares the source sequence's normalized forms (`src_norm`,
-/// `src_norm_case`). The columns are read from `search_segments` and
-/// matched in the FTS table that indexes them ([`Positions::table`]). A
-/// match in the form's own column has its position in that sequence; one in
-/// the source sequence's column has its position there plus the token count
-/// of the form's own column, the positions of [`RowSpans`].
+/// A pattern read against a row's columns: per token, the values that match
+/// it with their kind. `case` selects the case-kept columns and the terms'
+/// case forms. The normalized form also reads the source sequence's
+/// normalized forms (`source_column`); a match there has its position in
+/// that column plus the token count of the form's own column, the positions
+/// of [`RowSpans`].
 struct Positions<'w> {
     column: &'static str,
     /// The column of the source sequence's normalized forms; `None` for the
@@ -386,9 +381,14 @@ impl<'w> Positions<'w> {
         }
     }
 
-    /// Each start position of a match in a row's two columns, the source
-    /// column's after the `column` text's tokens, with its weakest kind.
-    fn runs_in(&self, text: &str, source: &str) -> Vec<(usize, MatchKind)> {
+    /// The columns a row is matched in: `column`, then the source column.
+    fn columns(&self) -> impl Iterator<Item = &'static str> {
+        std::iter::once(self.column).chain(self.source_column)
+    }
+
+    /// The token count of the `column` text, and each start position of a
+    /// match in the two columns' texts with its weakest kind.
+    fn runs_in(&self, text: &str, source: &str) -> (usize, Vec<(usize, MatchKind)>) {
         let own = words(text);
         let mut out = runs(&own, &self.sets);
         out.extend(
@@ -396,17 +396,22 @@ impl<'w> Positions<'w> {
                 .into_iter()
                 .map(|(at, kind)| (own.len() + at, kind)),
         );
-        out
+        (own.len(), out)
     }
 
-    /// The columns of `search_segments` to read, each prefixed by `alias`:
-    /// `column`, then the source column.
+    /// The columns of `search_segments` to read, each prefixed by `alias`.
     fn read_columns(&self, alias: &str) -> String {
-        std::iter::once(self.column)
-            .chain(self.source_column)
-            .map(|c| format!("{alias}{c}"))
-            .collect::<Vec<_>>()
-            .join(", ")
+        self.columns().map(|c| format!("{alias}{c}")).collect::<Vec<_>>().join(", ")
+    }
+
+    /// The texts of the columns read at `at` in `row`: the `column` text and
+    /// the source column's, empty for a form without one.
+    fn texts(&self, row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<(String, String)> {
+        let source = match self.source_column {
+            Some(_) => row.get(at + 1)?,
+            None => String::new(),
+        };
+        Ok((row.get(at)?, source))
     }
 
     /// The FTS table indexing `column`.
@@ -424,10 +429,10 @@ impl<'w> Positions<'w> {
     }
 
     /// The FTS query: the values double-quoted (`"` doubled; a case form as
-    /// [`case_term`] writes it) and column-scoped. One token ORs its
+    /// [`case_term`] writes it), filtered to the columns. One token ORs its
     /// values. A phrase whose tokens each have one value is an FTS phrase;
     /// otherwise every token must have a value in the row (FTS phrases take
-    /// no alternatives per token).
+    /// no alternatives per token) and the row text is verified.
     fn expression(&self) -> String {
         let quote = |value: &str| {
             let value = if self.case { case_term(value) } else { value.to_string() };
@@ -455,11 +460,7 @@ impl<'w> Positions<'w> {
                 .collect::<Vec<_>>()
                 .join(" AND ")
         };
-        std::iter::once(self.column)
-            .chain(self.source_column)
-            .map(|column| format!("{column} : ({body})"))
-            .collect::<Vec<_>>()
-            .join(" OR ")
+        format!("{{{}}} : ({body})", self.columns().collect::<Vec<_>>().join(" "))
     }
 }
 
@@ -526,11 +527,8 @@ fn fts_rows(
             continue;
         }
         if verify {
-            let source = match positions.source_column {
-                Some(_) => r.get::<_, String>(ROW_TEXT + 1)?,
-                None => String::new(),
-            };
-            if positions.runs_in(&r.get::<_, String>(ROW_TEXT)?, &source).is_empty() {
+            let (own, source) = positions.texts(r, ROW_TEXT)?;
+            if positions.runs_in(&own, &source).1.is_empty() {
                 continue;
             }
         }
@@ -544,10 +542,11 @@ fn fts_rows(
 /// the word's tokens in order, a token through its term, or under
 /// case-sensitive search through its case form. The normalized form also
 /// matches the source sequence's normalized forms, at positions after the
-/// normalized sequence's; where such a match covers the same source text
-/// ranges as a normalized sequence's, it is the same occurrence and only
-/// the latter is returned. Reads the rows' text, so it is for the few rows
-/// a display needs. A word without tokens has none.
+/// normalized sequence's. A source-column match is dropped only when it
+/// covers exactly the text ranges of a normalized-column match: a value
+/// token (`<w norm="x y">a b</w>`) and per-word source tokens cover
+/// different ranges, so both stay. Reads the rows' text, so it is for the
+/// few rows a display needs. A word without tokens has none.
 pub fn occurrences(
     conn: &Connection,
     form: Form,
@@ -559,8 +558,15 @@ pub fn occurrences(
     }
     let tokens = pattern(word);
     let positions = Positions::new(form, &tokens, word.case_sensitive);
+    // The spans, for the rows with a source column text only.
+    let span_columns = match positions.source_column {
+        Some(source) => {
+            format!(", CASE WHEN {source} <> '' THEN spans END, CASE WHEN {source} <> '' THEN norm_spans END")
+        }
+        None => String::new(),
+    };
     let mut stmt = conn.prepare_cached(&format!(
-        "SELECT id, view_id, file_id, segment_seq, reading_index, unit, {} \
+        "SELECT id, view_id, file_id, segment_seq, reading_index, unit, {}{span_columns} \
          FROM search_segments WHERE id IN (SELECT value FROM json_each(?1)) ORDER BY id",
         positions.read_columns("")
     ))?;
@@ -568,27 +574,21 @@ pub fn occurrences(
     let mut rows = stmt.query([ids])?;
     let mut out = Vec::new();
     while let Some(r) = rows.next()? {
-        let source = match positions.source_column {
-            Some(_) => r.get::<_, String>(SEGMENT_TEXT + 1)?,
-            None => String::new(),
-        };
-        let own = r.get::<_, String>(SEGMENT_TEXT)?;
-        let found = positions.runs_in(&own, &source);
+        let (own, source) = positions.texts(r, SEGMENT_TEXT)?;
+        let (own_tokens, found) = positions.runs_in(&own, &source);
         let row_id: i64 = r.get(0)?;
-        let own_tokens = words(&own).len();
+        let spans = if source.is_empty() {
+            None
+        } else {
+            let at = SEGMENT_TEXT + 2;
+            Some(RowSpans::new(r.get(at)?, r.get(at + 1)?))
+        };
         let mut counted = HashSet::new();
-        let mut spans = None;
         for (first, kind) in found {
             let last = first + positions.sets.len() - 1;
-            if positions.source_column.is_some() && !source.is_empty() {
-                // Both sequences are read: a source match is the normalized
-                // sequence's when it covers the same text.
-                if spans.is_none() {
-                    spans = Some(row_spans(conn, row_id)?);
-                }
-                let spans = spans.as_ref().expect("read above");
+            if let Some(spans) = &spans {
                 let ranges = spans.spans_for(Form::Normalized).ranges(first, last);
-                if !counted.insert(ranges) && first >= own_tokens {
+                if is_source_duplicate(&mut counted, ranges, first >= own_tokens) {
                     continue;
                 }
             }
@@ -608,10 +608,18 @@ pub fn occurrences(
     Ok(out)
 }
 
-/// The spans of the `search_segments` row `id`.
-fn row_spans(conn: &Connection, id: i64) -> Result<RowSpans, SearchError> {
-    let mut stmt = conn.prepare_cached("SELECT spans, norm_spans FROM search_segments WHERE id = ?1")?;
-    Ok(stmt.query_row([id], |r| Ok(RowSpans::new(r.get(0)?, r.get(1)?)))?)
+/// Whether a match covering `ranges` repeats one already `counted`, and is a
+/// match of the source column (`in_source`). A match covering no text never
+/// repeats another.
+fn is_source_duplicate(
+    counted: &mut HashSet<Vec<(i64, u32, u32)>>,
+    ranges: Vec<(i64, u32, u32)>,
+    in_source: bool,
+) -> bool {
+    if ranges.is_empty() {
+        return false;
+    }
+    !counted.insert(ranges) && in_source
 }
 
 /// A column text's tokens.
@@ -669,15 +677,15 @@ mod tests {
     fn terms_are_quoted_and_column_scoped() {
         assert_eq!(
             expression(Form::Normalized, &word(&[&[("a\"b", Exact), ("or", Prefix)]])),
-            r#"norm : ("a""b" OR "or") OR src_norm : ("a""b" OR "or")"#
+            r#"{norm src_norm} : ("a""b" OR "or")"#
         );
         assert_eq!(
             expression(Form::Diplomatic, &word(&[&[("near", Exact)], &[("-x*", Exact)]])),
-            r#"dipl : ("near" + "-x*")"#
+            r#"{dipl} : ("near" + "-x*")"#
         );
         assert_eq!(
             expression(Form::Normalized, &word(&[&[("a", Exact)], &[("b", Exact), ("bc", Prefix)]])),
-            r#"norm : (("a") AND ("b" OR "bc")) OR src_norm : (("a") AND ("b" OR "bc"))"#
+            r#"{norm src_norm} : (("a") AND ("b" OR "bc"))"#
         );
     }
 
@@ -699,9 +707,7 @@ mod tests {
         let (r, o, t, w_) = ('\u{E0052}', '\u{E004F}', '\u{E0054}', '\u{E0057}');
         assert_eq!(
             p.expression(),
-            format!(
-                r#"norm_case : (("{r}{o}{t}" OR "{r}ot") AND ("{w_}ein")) OR src_norm_case : (("{r}{o}{t}" OR "{r}ot") AND ("{w_}ein"))"#
-            )
+            format!(r#"{{norm_case src_norm_case}} : (("{r}{o}{t}" OR "{r}ot") AND ("{w_}ein"))"#)
         );
         assert_eq!(p.table(), "search_norm_case_fts");
     }

@@ -1,5 +1,5 @@
-# The shipped default search profile: how element boundaries, variants and
-# omissions shape the search tokens. Operators replace it per project.
+# The shipped default search profile: how element boundaries and omissions
+# shape the search tokens. Operators replace it per project.
 version = 1
 
 [chars]
@@ -63,39 +63,20 @@ kind = "join"
 
 [[rule]]
 element = "choice"
-kind = "variants"
 inner_whitespace = "formatting"
 children = [{ element = "am", role = "omit" }]
 
 [[rule]]
 element = "subst"
-kind = "variants"
 inner_whitespace = "formatting"
 
 [[rule]]
 element = "app"
-kind = "variants"
 inner_whitespace = "formatting"
 
 [[rule]]
 element = "am"
 kind = "omit"
-
-[[rule]]
-element = "del"
-kind = "optional"
-
-[[rule]]
-element = "add"
-kind = "optional"
-
-[[rule]]
-element = "supplied"
-kind = "optional"
-
-[[rule]]
-element = "surplus"
-kind = "optional"
 
 [[rule]]
 element = "note"

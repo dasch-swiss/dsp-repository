@@ -60,6 +60,7 @@ rust_library(
         "//areas/access/datei/core:datei_core",
         "//areas/access/datei/core:datei_core_testing",
         "@crates//:rusqlite",
+        "@crates//:serde_json",
     ],
 )
 
@@ -80,6 +81,7 @@ rust_test(
         "//areas/access/datei/core:tests/fixtures/hi_unconditional_fallback.odd",
         "//areas/access/datei/store:srcs",
         "//areas/access/datei/web:srcs",
+        "//areas/deposit/vre-bridge/inputs:083C/datei.toml",
     ],
     rustc_env = {"CARGO_MANIFEST_DIR": "areas/access/datei/store-build"},
     deps = [

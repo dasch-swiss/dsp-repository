@@ -1,12 +1,11 @@
 //! Queries read the token sequence of the form they search: normalized
-//! (case-insensitive, fuzzy, case-sensitive) against the sequence a rule's
-//! `normalized_from` attribute gives, diplomatic against the source
+//! (case-insensitive, fuzzy, case-sensitive) against the sequence a value
+//! place's attribute gives, diplomatic against the source
 //! sequence; phrases are adjacent in the searched sequence; a hit is placed
 //! and marked by the spans of that sequence.
 
 use std::time::Instant;
 
-use datei_store_build::ir::search_profile::{Rule, SearchProfile};
 use datei_store_build::ir::search_query::{
     expand_word, landing_marks, match_words, occurrences, parse, Case, Form, MatchOutcome, MatchedRow, ParseOutcome,
     Switches, Vocabulary, BUDGET,
@@ -26,26 +25,24 @@ const FUZZY: Switches = Switches { fuzzy: true, ..NORM };
 const NORM_CASE: Switches = Switches { case: Case::Sensitive, ..NORM };
 const DIPL: Switches = Switches { form: Form::Diplomatic, ..NORM };
 
-/// The default profile with a `split` rule for `w` that gives the
+/// The TEI default declaration with a value place `w/@norm`, which gives the
 /// normalized form by `@norm`.
-fn profile() -> SearchProfile {
-    let mut p = SearchProfile::default_profile();
-    p.rule.retain(|r: &Rule| r.element != "w");
-    let extra: SearchProfile =
-        toml::from_str("version = 1\n[[rule]]\nelement = \"w\"\nkind = \"split\"\nnormalized_from = \"norm\"\n")
-            .expect("toml");
-    p.rule.extend(extra.rule);
-    p.validate().expect("valid profile");
-    p
+fn declaration() -> Vec<datei_store_build::config::realisation::Realisation> {
+    let mut list = datei_store_build::processing::realisation::tei_default_declaration();
+    list.push(
+        serde_json::from_str(r#"{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}"#)
+            .expect("realisation"),
+    );
+    list
 }
 
-/// One view of one file with `body`, indexed under [`profile`]; chunked at
+/// One view of one file with `body`, indexed under [`declaration`]; chunked at
 /// `pb` when `split_at_pb`.
 fn indexed(body: &str, split_at_pb: bool) -> (TempDir, IrDb, ViewId) {
     let dir = TempDir::new().expect("tempdir");
     let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
-    db.with_lifecycle_tx(|tx| IrDb::set_search_profile_in_conn(tx.conn(), &profile()))
-        .expect("profile");
+    db.with_lifecycle_tx(|tx| IrDb::set_realisations_in_conn(tx.conn(), &declaration()))
+        .expect("realisations");
     let view = db.ensure_view("view-1").expect("view");
     let sf = db
         .register_source_file(
@@ -312,4 +309,55 @@ fn test_phrase_in_both_sequences_is_one_occurrence() {
     // A phrase only the source sequence has.
     assert_eq!(at(&mut db, "\"a zeyt\"", NORM), [(4, 5)]);
     assert_eq!(at(&mut db, "\"a zeit\"", NORM), [(0, 1)]);
+}
+
+/// The first row's last token crosses the second `pb` into the next unit. Its
+/// normalized sequence is `ein ding ganz`; its source sequence, `a ganz`,
+/// follows it at positions 3 and 4.
+const SPLIT_VALUE: &str = "<pb n=\"1\"/><p><w norm=\"Ein Ding\">a</w> Ga-<pb n=\"2\" break=\"no\"/>nz</p>";
+
+#[test]
+fn test_crossing_row_a_normalized_value_hit_before_the_last_token_does_not_end_the_row() {
+    let (_d, mut db, _v) = indexed(SPLIT_VALUE, true);
+    let (rows, hit) = found(&mut db, "ding", NORM);
+    assert_eq!(hit, [(1, 1)]);
+    assert_eq!(rows.len(), 1);
+    assert_ne!(rows[0].unit, rows[0].last_unit);
+    assert!(!rows[0].match_ends_row && !rows[0].crosses());
+}
+
+#[test]
+fn test_crossing_row_a_normalized_hit_on_the_last_token_ends_the_row() {
+    let (_d, mut db, _v) = indexed(SPLIT_VALUE, true);
+    let (rows, hit) = found(&mut db, "ganz", NORM);
+    assert_eq!(hit, [(2, 2)], "the source sequence's `ganz` covers the same text");
+    assert!(rows[0].match_ends_row && rows[0].crosses());
+}
+
+#[test]
+fn test_crossing_row_a_source_only_hit_in_normalized_search_ends_the_row_by_the_source_sequence() {
+    let (_d, mut db, _v) = indexed(SPLIT_VALUE, true);
+    let (rows, hit) = found(&mut db, "a", NORM);
+    assert_eq!(hit, [(3, 3)], "`a` is in the source sequence only");
+    assert!(
+        !rows[0].match_ends_row && !rows[0].crosses(),
+        "it is not the source sequence's last token"
+    );
+    let (rows, hit) = found(&mut db, "a", DIPL);
+    assert_eq!(hit, [(0, 0)]);
+    assert!(!rows[0].match_ends_row);
+    let (rows, hit) = found(&mut db, "ganz", DIPL);
+    assert_eq!(hit, [(1, 1)]);
+    assert!(rows[0].match_ends_row && rows[0].crosses());
+}
+
+#[test]
+fn test_crossing_row_hits_are_marked_on_the_text_of_their_sequence() {
+    let (_d, mut db, view) = indexed(SPLIT_VALUE, true);
+    assert_eq!(
+        landing_ranges(&mut db, view, "ding", NORM),
+        [("a".to_string(), 0, 1)],
+        "the value stands for the text it replaces"
+    );
+    assert_eq!(landing_ranges(&mut db, view, "a", NORM), [("a".to_string(), 0, 1)]);
 }

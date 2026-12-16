@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use datei_store_build::ir::search_profile::{Rule, RuleKind, SearchProfile};
+use datei_store_build::ir::search_profile::SearchProfile;
 use datei_store_build::ir::search_query::{landing_marks, Case, Form, Switches, Vocabulary, BUDGET};
 use datei_store_build::ir::view_config::{self, ViewConfigKey};
 use datei_store_build::ir::view_files::ViewFileKind;
@@ -38,28 +38,24 @@ const DIPL: Switches = Switches { form: Form::Diplomatic, ..NORM };
 const BODY: &str = "<p><w norm=\"Naturwissenschaften\">Naturwissen-</w><lb/><anchor/>\
                     <w norm=\"\">schaften</w> <w>sind</w></p>";
 
-/// A view of one file holding `body`, indexed with a `w` rule that gives
-/// the normalized form by `@norm`; with `ruled` the view renders `w` from
-/// `@norm`.
+/// A view of one file holding `body`, indexed with the value place `w/@norm`; with `ruled` the view
+/// renders `w` from `@norm`.
 fn fixture(body: &str, ruled: bool) -> (TempDir, Connection, ViewId) {
     let dir = TempDir::new().expect("tempdir");
     let path = dir.path().join(".tei-ir.sqlite");
     let mut db = IrDb::open(&path).expect("open");
     let mut profile = SearchProfile::default_profile();
-    profile.rule.retain(|r| r.element != "w" && r.element != "note");
-    profile.rule.push(Rule {
-        element: "w".into(),
-        attr: None,
-        ancestor: None,
-        kind: RuleKind::Split,
-        trim: None,
-        inner_whitespace: None,
-        qualifier: None,
-        normalized_from: Some("norm".into()),
-        children: Vec::new(),
-    });
-    db.with_lifecycle_tx(|tx| IrDb::set_search_profile_in_conn(tx.conn(), &profile))
-        .expect("profile");
+    profile.rule.retain(|r| r.element != "note");
+    let mut declared = datei_store_build::processing::realisation::tei_default_declaration();
+    declared.push(
+        serde_json::from_str(r#"{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}"#)
+            .expect("realisation"),
+    );
+    db.with_lifecycle_tx(|tx| {
+        IrDb::set_search_profile_in_conn(tx.conn(), &profile)?;
+        IrDb::set_realisations_in_conn(tx.conn(), &declared)
+    })
+    .expect("profile");
     let view = db.ensure_view("Text").expect("view");
     let sf = db
         .register_source_file(
@@ -80,13 +76,6 @@ fn fixture(body: &str, ruled: bool) -> (TempDir, Connection, ViewId) {
             page_setup::bind_item_to_slot(tx.conn(), item.id, Some(slot))?;
         }
         if ruled {
-            IrDb::set_realisations_in_conn(
-                tx.conn(),
-                &serde_json::from_str::<Vec<datei_store_build::config::realisation::Realisation>>(
-                    r#"[{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}]"#,
-                )
-                .expect("realisations"),
-            )?;
             view_config::set::<String>(
                 tx,
                 view,

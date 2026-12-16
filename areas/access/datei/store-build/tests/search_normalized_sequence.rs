@@ -1,12 +1,13 @@
-//! The normalized token sequence: a profile rule's `normalized_from` makes an
-//! element give an attribute's value to the normalized form in place of its
+//! The normalized token sequence: a value place `w/@norm` makes an element
+//! give an attribute's value to the normalized form in place of its
 //! content. Each fixture is walked (the two sequences of a search string) and
-//! built (the columns and tables of the index). A profile without the
-//! property indexes as before.
+//! built (the columns and tables of the index). A project without the place
+//! indexes as before.
 
 use std::collections::BTreeSet;
 
-use datei_store_build::ir::search_profile::{Rule, SearchProfile};
+use datei_store_build::config::realisation::Realisation;
+use datei_store_build::ir::search_profile::SearchProfile;
 use datei_store_build::ir::search_strings::{for_each_search_string, AncestorSets, Span, Token, WindowSets};
 use datei_store_build::ir::view_files::ViewFileKind;
 use datei_store_build::ir::writes::*;
@@ -61,19 +62,34 @@ fn split_at_pb(conn: &Connection, view: ViewId, sf: i64) {
     }
 }
 
-/// The default profile, its `w` rule replaced by a `split` rule that gives
-/// the normalized form by `@norm` (or by nothing, for `None`).
-fn profile(normalized_from: Option<&str>) -> SearchProfile {
-    let mut p = SearchProfile::default_profile();
-    p.rule.retain(|r: &Rule| r.element != "w");
-    let attr = normalized_from
-        .map(|a| format!("normalized_from = \"{a}\"\n"))
-        .unwrap_or_default();
-    let extra: SearchProfile =
-        toml::from_str(&format!("version = 1\n[[rule]]\nelement = \"w\"\nkind = \"split\"\n{attr}")).expect("toml");
-    p.rule.extend(extra.rule);
-    p.validate().expect("valid profile");
-    p
+/// The default profile and, for `Some(attribute)`, the TEI default
+/// declaration with a value place `w/@attribute` added.
+struct Setup {
+    profile: SearchProfile,
+    realisations: Vec<Realisation>,
+}
+
+fn profile(attribute: Option<&str>) -> Setup {
+    let profile = SearchProfile::default_profile();
+    profile.validate().expect("valid profile");
+    let mut realisations = Vec::new();
+    if let Some(a) = attribute {
+        realisations = datei_store_build::processing::realisation::tei_default_declaration();
+        realisations.push(
+            serde_json::from_str(&format!(
+                r#"{{"name":"spelling","places":[{{"element":"w","attribute":"{a}"}}]}}"#
+            ))
+            .expect("realisation"),
+        );
+    }
+    Setup { profile, realisations }
+}
+
+fn declare(db: &mut IrDb, setup: &Setup) {
+    if !setup.realisations.is_empty() {
+        db.with_lifecycle_tx(|tx| IrDb::set_realisations_in_conn(tx.conn(), &setup.realisations))
+            .expect("realisations");
+    }
 }
 
 /// One search string's two sequences.
@@ -98,7 +114,9 @@ fn join(tokens: &[Token], form: impl Fn(&Token) -> &str) -> String {
     tokens.iter().map(form).collect::<Vec<_>>().join(" ")
 }
 
-fn walk(db: &mut IrDb, view: ViewId, profile: &SearchProfile) -> Vec<Emitted> {
+fn walk(db: &mut IrDb, view: ViewId, setup: &Setup) -> Vec<Emitted> {
+    declare(db, setup);
+    let profile = &setup.profile;
     db.with_lifecycle_tx(|tx| {
         let mut out = Vec::new();
         for_each_search_string(
@@ -122,15 +140,16 @@ fn walk(db: &mut IrDb, view: ViewId, profile: &SearchProfile) -> Vec<Emitted> {
     .expect("walk")
 }
 
-fn run(body: &str, profile: &SearchProfile, configure: Configure) -> (TempDir, IrDb, ViewId, Vec<Emitted>) {
+fn run(body: &str, setup: &Setup, configure: Configure) -> (TempDir, IrDb, ViewId, Vec<Emitted>) {
     let (dir, mut db, view) = project(body, configure);
-    let out = walk(&mut db, view, profile);
+    let out = walk(&mut db, view, setup);
     (dir, db, view, out)
 }
 
-fn set_profile(db: &mut IrDb, profile: &SearchProfile) {
-    db.with_lifecycle_tx(|tx| IrDb::set_search_profile_in_conn(tx.conn(), profile))
+fn set_profile(db: &mut IrDb, setup: &Setup) {
+    db.with_lifecycle_tx(|tx| IrDb::set_search_profile_in_conn(tx.conn(), &setup.profile))
         .expect("profile");
+    declare(db, setup);
 }
 
 fn strings(db: &mut IrDb, q: &str) -> Vec<String> {
@@ -198,7 +217,7 @@ fn a_split_word_gives_its_normalized_form_from_the_first_half() {
 }
 
 #[test]
-fn the_source_sequence_is_what_the_same_profile_without_the_property_gives() {
+fn the_source_sequence_is_what_the_same_project_without_the_place_gives() {
     let (_d, _db, _v, with) = run(KELLER_PAIR, &profile(Some("norm")), whole);
     let (_d2, _db2, _v2, without) = run(KELLER_PAIR, &profile(None), whole);
     assert_eq!(with[0].tokens, without[0].tokens);
@@ -313,7 +332,7 @@ fn an_inner_element_inside_the_content_gives_no_value_of_its_own() {
     assert_eq!(out[0].normalized(), "ab");
 }
 
-fn fingerprint_with(profile: &SearchProfile) -> String {
+fn fingerprint_with(profile: &Setup) -> String {
     let (_d, mut db, _view) = project("<p><w norm=\"und\">vnd</w></p>", whole);
     set_profile(&mut db, profile);
     db.with_lifecycle_tx(|tx| search_index::fingerprint(tx.conn()))
@@ -322,11 +341,11 @@ fn fingerprint_with(profile: &SearchProfile) -> String {
 }
 
 #[test]
-fn the_fingerprint_differs_with_and_without_the_property() {
+fn the_fingerprint_differs_with_and_without_the_place() {
     assert_ne!(fingerprint_with(&profile(Some("norm"))), fingerprint_with(&profile(None)));
 }
 
-fn built(body: &str, p: &SearchProfile, configure: Configure) -> (TempDir, IrDb) {
+fn built(body: &str, p: &Setup, configure: Configure) -> (TempDir, IrDb) {
     let (dir, mut db, _view) = project(body, configure);
     set_profile(&mut db, p);
     search_index::build(&mut db, |_| {}).expect("build");
@@ -411,7 +430,7 @@ fn the_index_holds_both_sequences_and_their_vocabularies() {
 }
 
 #[test]
-fn a_profile_without_the_property_indexes_as_before() {
+fn a_project_without_the_place_indexes_as_before() {
     let body = "<p><w norm=\"und\">vnd</w> <w>Sind</w></p>";
     let (_d, mut db) = built(body, &profile(None), whole);
     assert_eq!(strings(&mut db, "SELECT case_forms FROM search_segments"), ["vnd Sind"]);

@@ -206,7 +206,7 @@ fn index_file(
             .map(|t| norm_case_form(t, substitutions))
             .collect::<Vec<_>>();
         let norm_case_text = norm_case.join(" ");
-        // The sequences are one unless a rule's `normalized_from` applied;
+        // The sequences are one unless a place routed a form to one sequence only;
         // only then are the source sequence's normalized forms stored.
         let differ = s.tokens != s.norm_tokens;
         let src_norm_case: Vec<String> = if differ {

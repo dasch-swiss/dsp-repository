@@ -283,6 +283,25 @@ mod tests {
         }
     }
 
+    /// What the editor stores (`form::stable_place_link`), so a hand-edited project file holds it
+    /// too.
+    #[test]
+    fn every_committed_gazetteer_place_is_its_stable_place_link() {
+        let urls: Vec<String> = corpus_references("spatialCoverage")
+            .into_iter()
+            .map(|(_, url, _)| url)
+            .filter(|url| url.contains("gazetteer.dainst.org"))
+            .collect();
+        assert!(
+            !urls.is_empty(),
+            "no Gazetteer place in the corpus, so this test checks nothing"
+        );
+        for url in urls {
+            let id = gazetteer_id(&url).expect("a Gazetteer place url holds its id");
+            assert_eq!(url, format!("https://gazetteer.dainst.org/place/{id}"));
+        }
+    }
+
     #[test]
     fn every_committed_period_reference_is_an_option_verbatim() {
         let references = corpus_references("temporalCoverage");

@@ -1034,7 +1034,7 @@ fn reference_row(body: &FormBody, stored: &[String], prefix: &str, types: &[&str
     }
     // A reference is its URL: without one there is nothing to dereference, and
     // the type alone would publish a link to nowhere.
-    let url = resolve_against(stored, url)?;
+    let url = stable_place_link(resolve_against(stored, url)?);
     let mut row = Map::new();
     // `AuthorityFileReference`'s declaration order.
     row.insert("type".to_string(), Value::String(kind.to_string()));
@@ -1043,6 +1043,24 @@ fn reference_row(body: &FormBody, stored: &[String], prefix: &str, types: &[&str
         row.insert("text".to_string(), Value::String(label));
     }
     Some(Value::Object(row))
+}
+
+/// A DAI Gazetteer app-view link, `https://gazetteer.dainst.org/app/#!/show/<id>`, as the place's
+/// stable `https://gazetteer.dainst.org/place/<id>`; any other link as it is. The app view's `#!`
+/// route is the website's and can change; `scripts/build-coverage-vocabularies.py` writes the same
+/// form into the place list.
+fn stable_place_link(url: String) -> String {
+    let id = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .and_then(|rest| rest.strip_prefix("gazetteer.dainst.org/app/#!/show/"))
+        .map(|id| id.strip_suffix('/').unwrap_or(id));
+    match id {
+        Some(id) if !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()) => {
+            format!("https://gazetteer.dainst.org/place/{id}")
+        }
+        _ => url,
+    }
 }
 
 pub(crate) fn apply_reference_rows(body: &FormBody, draft: &mut ProjectDraft, field: &str, types: &[&str]) {
@@ -2317,6 +2335,44 @@ mod tests {
             draft.get("spatialCoverage"),
             Some(&json!([
                 { "type": "Geonames", "url": "https://www.geonames.org/2658434", "text": "Switzerland" }
+            ]))
+        );
+    }
+
+    #[test]
+    fn a_gazetteer_app_view_link_is_stored_as_its_stable_place_link() {
+        let mut draft = draft();
+        apply_reference_rows(
+            &body(&[
+                ("spatialCoverage.row", "r0"),
+                ("spatialCoverage.r0.ref.type", "Gazetteer"),
+                (
+                    "spatialCoverage.r0.ref.url",
+                    " https://gazetteer.dainst.org/app/#!/show/2043054 ",
+                ),
+                ("spatialCoverage.r0.ref.label", "India"),
+                // Whatever source the depositor chose, the link is the same place.
+                ("spatialCoverage.row", "r1"),
+                ("spatialCoverage.r1.ref.type", "URL"),
+                ("spatialCoverage.r1.ref.url", "http://gazetteer.dainst.org/app/#!/show/2043225/"),
+                // Not an app-view place link: kept as typed.
+                ("spatialCoverage.row", "r2"),
+                ("spatialCoverage.r2.ref.type", "URL"),
+                (
+                    "spatialCoverage.r2.ref.url",
+                    "https://gazetteer.dainst.org/app/#!/search?q=Basel",
+                ),
+            ]),
+            &mut draft,
+            "spatialCoverage",
+            PLACES,
+        );
+        assert_eq!(
+            draft.get("spatialCoverage"),
+            Some(&json!([
+                { "type": "Gazetteer", "url": "https://gazetteer.dainst.org/place/2043054", "text": "India" },
+                { "type": "URL", "url": "https://gazetteer.dainst.org/place/2043225" },
+                { "type": "URL", "url": "https://gazetteer.dainst.org/app/#!/search?q=Basel" }
             ]))
         );
     }

@@ -29,6 +29,8 @@ DEFAULT_MIRROR = ".claude/tmp/chronontology-periods.json"
 OUTPUT_DIR = ROOT / "areas/deposit/editor/core/data"
 PLACE_TYPES = {"Geonames", "Pleiades", "Gazetteer", "URL"}
 PERIOD_URL = "https://chronontology.dainst.org/period/{}"
+GAZETTEER_APP_VIEW = re.compile(r"https?://gazetteer\.dainst\.org/app/#!/show/([0-9]+)/?")
+GAZETTEER_PLACE = "https://gazetteer.dainst.org/place/{}"
 PERIOD_ID = re.compile(r"[A-Za-z0-9_-]+")
 UNSAFE_URL = re.compile(r"[\s\"'<>\\]")
 UNSAFE_NAME = re.compile(r"[<>\x00-\x1f\x7f]")
@@ -36,7 +38,7 @@ UNSAFE_NAME = re.compile(r"[<>\x00-\x1f\x7f]")
 # `geonames_id`'s.
 PLACE_HOSTS = {
     "pleiades.stoa.org": ("Pleiades", re.compile(r"/places/(\d+)")),
-    "gazetteer.dainst.org": ("DAI Gazetteer", re.compile(r"/show/(\d+)")),
+    "gazetteer.dainst.org": ("DAI Gazetteer", re.compile(r"/(?:place|show)/([0-9]+)")),
     "vocab.getty.edu": ("Getty TGN", re.compile(r"/tgn/(\d+)")),
 }
 SOURCE_NAMES = {
@@ -74,6 +76,13 @@ def geonames_id(url: str) -> str | None:
     return match.group(1) if match else None
 
 
+def stable_place_url(url: str) -> str:
+    """A DAI Gazetteer app-view link (`/app/#!/show/<id>`) as its stable `/place/<id>`, the form the
+    editor stores (`editor_core::form`); any other url as it is."""
+    found = GAZETTEER_APP_VIEW.fullmatch(url)
+    return GAZETTEER_PLACE.format(found.group(1)) if found else url
+
+
 def place_detail(url: str) -> str:
     """What tells a place apart from another of the same name: its source and id, else the url's host."""
     host = (urlparse(url).hostname or "").removeprefix("www.")
@@ -91,6 +100,7 @@ def place_entries_of(references: dict[str, tuple[str, Counter]]) -> list[dict]:
     """One entry per place and label, the place being a GeoNames id or a url."""
     groups: dict[tuple[str, str, str], Counter] = {}
     for url, (type_, texts) in references.items():
+        url = stable_place_url(url)
         place = geonames_id(url) if type_ == "Geonames" else None
         for text, count in texts.items():
             groups.setdefault((type_, place or url, text), Counter())[url] += count

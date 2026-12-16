@@ -235,13 +235,23 @@ mod tests {
             .find(|segment| !segment.is_empty() && segment.bytes().all(|byte| byte.is_ascii_digit()))
     }
 
+    /// The numeric id in a DAI Gazetteer url, in the app view (`/app/#!/show/<id>`) or the
+    /// `/place/<id>` the list offers.
+    fn gazetteer_id(url: &str) -> Option<&str> {
+        let (_, path) = url.split_once("gazetteer.dainst.org")?;
+        let id = path.rsplit_once("/show/").or_else(|| path.rsplit_once("/place/"))?.1;
+        let id = id.trim_end_matches('/');
+        (!id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit())).then_some(id)
+    }
+
     #[test]
     fn every_committed_place_reference_is_an_option_by_place_and_label() {
         let references = corpus_references("spatialCoverage");
         assert!(!references.is_empty(), "no spatialCoverage references in the corpus");
         for (type_, url, text) in &references {
-            let same_place = |option: &Entry| match (type_.as_str(), geonames_id(url)) {
-                ("Geonames", Some(id)) => geonames_id(&option.url) == Some(id),
+            let same_place = |option: &Entry| match (type_.as_str(), geonames_id(url), gazetteer_id(url)) {
+                ("Geonames", Some(id), _) => geonames_id(&option.url) == Some(id),
+                ("Gazetteer", _, Some(id)) => gazetteer_id(&option.url) == Some(id),
                 _ => &option.url == url,
             };
             assert!(
@@ -261,6 +271,35 @@ mod tests {
             ["Suisse", "Switzerland"]
         );
         assert!(switzerland.iter().all(|option| option.type_ == "Geonames"), "{switzerland:?}");
+    }
+
+    #[test]
+    fn every_gazetteer_place_is_offered_as_its_stable_place_link() {
+        let gazetteer: Vec<&Entry> = places().iter().filter(|option| option.type_ == "Gazetteer").collect();
+        assert!(!gazetteer.is_empty(), "no Gazetteer place in the list");
+        for option in gazetteer {
+            let id = gazetteer_id(&option.url).expect("a Gazetteer place url holds its id");
+            assert_eq!(option.url, format!("https://gazetteer.dainst.org/place/{id}"), "{option:?}");
+        }
+    }
+
+    /// What the editor stores (`form::stable_place_link`), so a hand-edited project file holds it
+    /// too.
+    #[test]
+    fn every_committed_gazetteer_place_is_its_stable_place_link() {
+        let urls: Vec<String> = corpus_references("spatialCoverage")
+            .into_iter()
+            .map(|(_, url, _)| url)
+            .filter(|url| url.contains("gazetteer.dainst.org"))
+            .collect();
+        assert!(
+            !urls.is_empty(),
+            "no Gazetteer place in the corpus, so this test checks nothing"
+        );
+        for url in urls {
+            let id = gazetteer_id(&url).expect("a Gazetteer place url holds its id");
+            assert_eq!(url, format!("https://gazetteer.dainst.org/place/{id}"));
+        }
     }
 
     #[test]

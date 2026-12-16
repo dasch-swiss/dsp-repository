@@ -22,7 +22,7 @@ use super::error::IrError;
 /// - `IrDb::schema_version()` can be asserted in tests as the acceptance gate for a schema bump.
 /// - A file of another version is detected in one cheap PRAGMA read and refused by
 ///   [`ensure_schema_version`].
-pub const SCHEMA_VERSION: u32 = 70;
+pub const SCHEMA_VERSION: u32 = 71;
 
 /// Refuse a database whose `PRAGMA user_version` (`on_disk`) is not
 /// [`SCHEMA_VERSION`]. The single place a version comparison is made.

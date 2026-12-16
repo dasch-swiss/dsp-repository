@@ -57,10 +57,11 @@ use crate::processing::dt_value::{parse_value_json, DtValuePart, IiifImageSpec};
 /// project's whitespace configuration holds `honour_xml_space`,
 /// `content_model` and `override` entries; a view may list its image
 /// viewers (`view.image_viewers`) and the project may set
-/// `[project.image_viewer]`.
+/// `[project.image_viewer]`. Format 15 adds the project `realisation`
+/// section, the view `view.realisation` key and the toggle option `levels`.
 ///
 /// [`ConfigDoc::parse`] enforces it.
-pub const CONFIG_FORMAT_VERSION: u32 = 14;
+pub const CONFIG_FORMAT_VERSION: u32 = 15;
 
 // ===== Document DTOs ===================================================
 

@@ -1,11 +1,11 @@
-//! Configuration converter: brings a configuration document to format 14
+//! Configuration converter: brings a configuration document to format 15
 //! in up to five steps, run in order in one call. The whitespace rule step
 //! changes nothing in a format 11 document, and the whitespace
 //! configuration step nothing in a format 12 one. At schema 66 a format 9
 //! or 10 document gets both whitespace steps and the stamp; at schema 66
 //! or 67 a format 11 document gets the whitespace configuration step and
 //! the stamp; at schema 67 to 69 a format 12 document, and at schema 70
-//! a format 13 one, gets the stamp.
+//! a format 13 or 14 one, gets the stamp.
 //!
 //! **Index-page keys (every format below 14).** The step drops
 //! `project.indexes`, every `project.header` entry naming an `index`, and
@@ -760,7 +760,7 @@ fn meta_u32(doc: &DocumentMut, key: &str) -> Result<u32, IrError> {
 /// whitespace configuration without `mode`. Formats 6 and 7 at schema 63
 /// or 64 then get the new names, then logical paths; format 8 at schema 65
 /// gets logical paths; formats 9 to 11 at schema 66, formats 11 and 12
-/// at schema 67, format 12 at schema 68 or 69, and format 13 at schema 70
+/// at schema 67, format 12 at schema 68 or 69, and formats 13 and 14 at schema 70
 /// have logical paths already and get the stamp. `strip_prefix` names the
 /// directory to drop from the front of every path; `Some("")` drops
 /// nothing, and `None` drops the first segment all paths share, refusing
@@ -785,7 +785,7 @@ pub fn convert_config(text: &str, strip_prefix: Option<&str>) -> Result<Conversi
     let (names, paths) = match (format, schema) {
         (6 | 7, 63 | 64) => (true, true),
         (8, 65) => (false, true),
-        (9..=11, 66) | (11 | 12, 67) | (12, 68 | 69) | (13, 70) => (false, false),
+        (9..=11, 66) | (11 | 12, 67) | (12, 68 | 69) | (13 | 14, 70) => (false, false),
         _ => return Err(IrError::ConfigConvertUnsupported { found_format: format, found_schema: schema }),
     };
 

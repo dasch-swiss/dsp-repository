@@ -7,13 +7,14 @@
 use std::time::Instant;
 
 use datei_store_build::ir::search_query::{
-    expand_word, landing_marks, match_words, occurrences, parse, Case, Form, MatchOutcome, MatchedRow, ParseOutcome,
-    Switches, Vocabulary, BUDGET,
+    expand_word, landing_marks, match_words, occurrences, parse, Case, Form, LandingQuery, MatchOutcome, MatchedRow,
+    ParseOutcome, Switches, Vocabulary, BUDGET,
 };
 use datei_store_build::ir::view_files::ViewFileKind;
 use datei_store_build::ir::writes::*;
 use datei_store_build::ir::{search_index, IrDb, ViewId};
 use datei_store_build::odd::conflict::ConflictMap;
+use datei_store_build_testing::support;
 use tempfile::TempDir;
 
 const NORM: Switches = Switches {
@@ -178,13 +179,15 @@ fn a_normalized_hit_is_marked_on_the_source_text_it_covers() {
                 conn,
                 &vocab,
                 &profile,
-                "naturwissenschaften",
-                NORM,
-                view,
-                &datei_store_build::ir::view_config::resolve_realisation_render(conn, view, &[]).expect("render"),
-                0,
-                None,
-                None,
+                &support::default_render(conn, view),
+                &LandingQuery {
+                    input: "naturwissenschaften",
+                    switches: NORM,
+                    view,
+                    position: 0,
+                    hit: None,
+                    filter: None,
+                },
                 Instant::now() + BUDGET,
             )
             .expect("landing")
@@ -214,13 +217,15 @@ fn landing_ranges(db: &mut IrDb, view: ViewId, input: &str, sw: Switches) -> Vec
             conn,
             &vocab,
             &profile,
-            input,
-            sw,
-            view,
-            &datei_store_build::ir::view_config::resolve_realisation_render(conn, view, &[]).expect("render"),
-            0,
-            None,
-            None,
+            &support::default_render(conn, view),
+            &LandingQuery {
+                input,
+                switches: sw,
+                view,
+                position: 0,
+                hit: None,
+                filter: None,
+            },
             Instant::now() + BUDGET,
         )
         .expect("landing")
@@ -373,4 +378,14 @@ fn test_crossing_row_hits_are_marked_on_the_text_of_their_sequence() {
         "the value stands for the text it replaces"
     );
     assert_eq!(landing_ranges(&mut db, view, "a", NORM), [("a".to_string(), 0, 1)]);
+}
+
+#[test]
+fn a_phrase_found_in_both_sequences_over_one_text_counts_once() {
+    let (_dir, mut db, view) = indexed("<p><w norm=\"so wol\">so wol</w></p>", false);
+    assert_eq!(at(&mut db, "\"so wol\"", NORM), [(0, 1)]);
+    assert_eq!(
+        landing_ranges(&mut db, view, "\"so wol\"", NORM),
+        [("so wol".to_string(), 0, 6)]
+    );
 }

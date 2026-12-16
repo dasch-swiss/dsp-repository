@@ -15,7 +15,7 @@ use axum::http::{HeaderMap, Request};
 use axum::Router;
 use datei_server::serve::{build_readonly_state, serve_router};
 use datei_server_testing::{fixture_model, Names};
-pub use datei_store_build_testing::support::{seed_default_with_main_text_slot, slug, Shown};
+pub use datei_store_build_testing::support::{default_render, seed_default_with_main_text_slot, slug, Shown};
 pub use presenter::{
     mark_all_published, mark_published, mount, publish, publish_all, set_published_views, shortcode, state,
 };

@@ -9,6 +9,7 @@ use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use datei_core::ir::search_strings::Target;
+use datei_core::processing::realisation::{self, ValueShows};
 use rusqlite::Connection;
 
 use super::dimensions::DimensionValues;
@@ -16,13 +17,13 @@ use super::error::{Clock, Stop};
 use super::matching::ends_row;
 use super::results::{Routes, UnitRoute};
 use super::sets::{file_order, sequence_of, Ranges, ROWS_PER_READ};
-use super::text::{Host, NodeRole, TextRules};
+use super::text::{Host, NodeRole, TextRules, ValueHost};
 use super::{occurrences, Form, MatchKind, MatchedRow, Occurrence, OccurrenceId, WordMatch};
 use crate::ir::search_profile::RuleKind;
 use crate::ir::search_strings::{ReadingLabel, ReadingRole};
 use crate::ir::text_collapse::Collapsed;
-use crate::ir::{view_config, IrDb, ViewId};
-use crate::processing::substitution::{Above, RealisationRender, TokenSequence};
+use crate::ir::{IrDb, ViewId};
+use crate::processing::substitution::TokenSequence;
 
 /// The most places a snippet shows.
 pub const PLACES_PER_SNIPPET: usize = 3;
@@ -44,8 +45,8 @@ pub(super) const ROWS_PER_BATCH: usize = 16;
 /// An entry's places shown in the text of their readings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snippet {
-    /// The source characters of the shown tokens, whitespace collapsed;
-    /// windows that do not merge are joined by `…`.
+    /// The text of the shown tokens in the sequence that matched, whitespace
+    /// collapsed; windows that do not merge are joined by `…`.
     pub text: String,
     /// One per token of every shown place, ascending.
     pub marks: Vec<Mark>,
@@ -54,8 +55,8 @@ pub struct Snippet {
     pub lang: Option<String>,
 }
 
-/// A range of a snippet's text in Unicode scalar values: exactly the source
-/// characters of one token of a shown place.
+/// A range of a snippet's text in Unicode scalar values: exactly the text
+/// shown for one token of a shown place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Mark {
     pub start: usize,
@@ -377,10 +378,6 @@ pub(super) struct Snippets<'c> {
     words: &'c [WordMatch],
     text: Option<TextRules>,
     rows: HashMap<i64, Row>,
-    /// Per view id, what the view renders: at the levels the request's toggles
-    /// select for the views it names, else at the levels the view shows with
-    /// no toggle held; read with the rows of the view.
-    renders: HashMap<i64, RealisationRender>,
     /// Per view id, each file's `sort_index`.
     file_orders: HashMap<i64, HashMap<i64, i64>>,
 }
@@ -401,19 +398,13 @@ struct Ranked {
 }
 
 impl<'c> Snippets<'c> {
-    pub(super) fn new(
-        conn: &'c Connection,
-        form: Form,
-        words: &'c [WordMatch],
-        renders: &HashMap<ViewId, RealisationRender>,
-    ) -> Self {
+    pub(super) fn new(conn: &'c Connection, form: Form, words: &'c [WordMatch]) -> Self {
         Self {
             conn,
             form,
             words,
             text: None,
             rows: HashMap::new(),
-            renders: renders.iter().map(|(view, render)| (view.0, render.clone())).collect(),
             file_orders: HashMap::new(),
         }
     }
@@ -530,14 +521,7 @@ impl<'c> Snippets<'c> {
 
     /// Reads the rows of `ids` not read yet.
     fn load(&mut self, ids: &[i64], clock: &mut Clock) -> Result<(), Stop> {
-        load_rows(self.conn, self.form, ids, &mut self.rows, clock)?;
-        for id in ids {
-            if let Entry::Vacant(e) = self.renders.entry(self.rows[id].view) {
-                let view = ViewId(*e.key());
-                e.insert(view_config::resolve_realisation_render(self.conn, view, &[])?);
-            }
-        }
-        Ok(())
+        load_rows(self.conn, self.form, ids, &mut self.rows, clock)
     }
 
     /// `file`'s `sort_index` in `view`; a file bound to no `tei` file comes
@@ -740,20 +724,9 @@ impl<'c> Snippets<'c> {
         let mut lang = None;
         for (i, part) in parts.iter().enumerate() {
             let (row, window) = (part.row, &part.window);
-            let render = &self.renders[&row.view];
-            // A normalized search reads the normalized sequence; where the row
-            // holds both sequences, the source one follows it.
-            let normalized = self.form == Form::Normalized && row.split.is_none_or(|split| window.tokens[0].0 < split);
-            let tree = Tree::load(
-                self.conn,
-                text_rules,
-                render,
-                &row.readings,
-                normalized,
-                row.file,
-                window,
-                clock,
-            )?;
+            // A window lies in one sequence: the text it shows is that sequence's.
+            let sequence = row.token_sequence(self.form, window.tokens[0].0);
+            let tree = Tree::load(self.conn, text_rules, &row.readings, sequence, row.file, window, clock)?;
             // The separator before the part: between two parts, and at the
             // start where the window cuts the string.
             if i > 0 || window.cut_before {
@@ -761,7 +734,7 @@ impl<'c> Snippets<'c> {
                 text.push(ELLIPSIS);
                 text.space();
             }
-            write_window(&tree, window, &part.places, line_break, &mut text, &mut marks);
+            write_window(&tree, row, window, &part.places, line_break, &mut text, &mut marks);
             for o in &part.places {
                 for label in tree.readings(row, o) {
                     if !readings.contains(&label) {
@@ -777,6 +750,7 @@ impl<'c> Snippets<'c> {
             text.space();
             text.push(ELLIPSIS);
         }
+        marks.sort_by_key(|m| (m.start, m.end));
         Ok((Snippet { text: text.into_text(), marks, lang }, readings))
     }
 }
@@ -784,14 +758,16 @@ impl<'c> Snippets<'c> {
 /// Writes the tokens of `window` into `text`, with the punctuation before
 /// its first and after its last token where it does not cut the string, and
 /// marks each token a place of `places` covers: approximate when every
-/// place covering it is. A covered token shows what matched: the source
-/// characters of its spans, or the attribute value it stands for in the
-/// sequence it was read in ([`Tree::attribute_form`]). Any other token shows
-/// what the view renders: where it substitutes an element's content by an
-/// attribute value, the value is written once in place of the content and a
-/// covered token inside the element marks the whole value.
+/// place covering it is. The whole window is the text of the sequence it
+/// lies in: an element's attribute value stands where the sequence holds the
+/// value in place of the content ([`Tree::shown`]), written once, and a
+/// covered token inside the element marks the word of the value it is, or
+/// the whole value where the words cannot be told; any other text is the
+/// source characters. A span of a text node already written in the
+/// window is not written again; a token over it marks the text written.
 fn write_window(
     tree: &Tree<'_>,
+    row: &Row,
     window: &Window,
     places: &[Occurrence],
     line_break: &str,
@@ -800,37 +776,55 @@ fn write_window(
 ) {
     if !window.cut_before {
         let first = window.tokens[0].1[0];
-        if tree.substituted(first.node).is_none() {
+        if tree.is_content(first.node) {
             text.push(&slice(&tree.texts[&first.node].1, 0, first.start));
         }
     }
     // The characters each written value took, by the element it stands in for.
-    let mut written: HashMap<i64, (usize, usize)> = HashMap::new();
+    let mut values: HashMap<i64, (usize, usize)> = HashMap::new();
+    // The characters each span of source text took, by text node.
+    let mut written = Written::new();
+    // Where `s` was written: inside the characters of a span written before, at its place there
+    // when the characters were written as they are, else as the whole of that span.
+    let written_before = |written: &Written, s: &Span| {
+        written
+            .get(&s.node)
+            .and_then(|w| w.iter().find(|(w, _)| w.start <= s.start && s.end <= w.end))
+            .map(|&(w, (start, end))| {
+                if end - start == w.end - w.start {
+                    (start + s.start - w.start, start + s.end - w.start)
+                } else {
+                    (start, end)
+                }
+            })
+    };
     let mut previous: Option<Span> = None;
     for (k, spans) in &window.tokens {
         let covers = |o: &&Occurrence| (o.first..=o.last).contains(k);
         let covered = places.iter().any(|o| covers(&o));
-        let shown_as: Vec<Shown<'_>> = spans.iter().map(|s| tree.shown(s.node, covered)).collect();
-        let writes = shown_as.iter().any(|shown| match shown {
-            Shown::Source => true,
-            Shown::Value(element, value) => !written.contains_key(element) && !value.is_empty(),
+        let shown_as: Vec<Shown<'_>> = spans.iter().map(|s| tree.shown(s.node)).collect();
+        let writes = spans.iter().zip(&shown_as).any(|(s, shown)| match shown {
+            Shown::Source => written_before(&written, s).is_none(),
+            Shown::Value(element, value) => !values.contains_key(element) && !value.is_empty(),
         });
         if let (Some(a), true) = (previous, writes) {
             text.push(&tree.gap(a, spans[0], line_break));
         }
-        let from = text.at();
         let mut shown: Vec<(usize, usize)> = Vec::new();
-        let mut value_written = false;
-        for (s, shown_as) in spans.iter().zip(shown_as) {
-            match shown_as {
+        for (s, shown_as) in spans.iter().zip(&shown_as) {
+            match *shown_as {
                 Shown::Source => {
-                    let at = text.at();
-                    text.push(&slice(&tree.texts[&s.node].1, s.start, s.end));
-                    shown.push((at, text.chars()));
+                    let range = written_before(&written, s).unwrap_or_else(|| {
+                        let at = text.at();
+                        text.push(&slice(&tree.texts[&s.node].1, s.start, s.end));
+                        let range = (at, text.chars());
+                        written.entry(s.node).or_default().push((*s, range));
+                        range
+                    });
+                    shown.push(range);
                 }
                 Shown::Value(element, value) => {
-                    value_written = true;
-                    let range = *written.entry(element).or_insert_with(|| {
+                    let range = *values.entry(element).or_insert_with(|| {
                         let at = text.at();
                         text.push(value);
                         (at, text.chars())
@@ -840,15 +834,17 @@ fn write_window(
             }
         }
         if covered {
-            let range = if value_written {
-                shown
-                    .iter()
-                    .filter(|(start, end)| start < end)
-                    .copied()
-                    .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
-            } else {
-                Some((from, text.chars()))
+            let whole = shown
+                .iter()
+                .filter(|(start, end)| start < end)
+                .copied()
+                .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
+            // A token of a value is one of its words.
+            let word = match (shown_as.first(), whole) {
+                (Some(&Shown::Value(_, value)), Some(written)) => word_of(row, *k, spans, value, written),
+                _ => None,
             };
+            let range = word.or(whole);
             let approximate = places.iter().filter(covers).all(|o| o.kind == MatchKind::Approximate);
             if let Some((start, end)) = range {
                 match marks.iter_mut().find(|m| (m.start, m.end) == (start, end)) {
@@ -861,12 +857,55 @@ fn write_window(
     }
     if !window.cut_after {
         if let Some(a) = previous {
-            if tree.substituted(a.node).is_none() {
+            if tree.is_content(a.node) {
                 text.push(&slice(&tree.texts[&a.node].1, a.end, usize::MAX));
             }
         }
     }
 }
+
+/// The characters of the word of `value` that token `k` of `row`, over `spans`, stands for, given
+/// `value` was written at `written`. The tokens of a value share its spans; the word is told only
+/// where `value` was written as it is and has as many words as the value has tokens.
+fn word_of(row: &Row, k: usize, spans: &[Span], value: &str, written: (usize, usize)) -> Option<(usize, usize)> {
+    if written.1 - written.0 != value.chars().count() {
+        return None;
+    }
+    let sequence = row.sequence(k);
+    let same = |p: usize| {
+        let other = &row.tokens[p];
+        other.len() == spans.len()
+            && other
+                .iter()
+                .zip(spans)
+                .all(|(a, b)| (a.node, a.start, a.end) == (b.node, b.start, b.end))
+    };
+    let first = (sequence.start..k).rev().take_while(|&p| same(p)).last().unwrap_or(k);
+    let last = (k + 1..sequence.end).take_while(|&p| same(p)).last().unwrap_or(k);
+    let mut words: Vec<(usize, usize)> = Vec::new();
+    let mut start = None;
+    let mut chars = 0;
+    for (at, c) in value.chars().enumerate() {
+        chars = at + 1;
+        match (c.is_whitespace(), start) {
+            (false, None) => start = Some(at),
+            (true, Some(from)) => {
+                words.push((from, at));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    words.extend(start.map(|from| (from, chars)));
+    if words.len() != last - first + 1 {
+        return None;
+    }
+    let (from, to) = words[k - first];
+    Some((written.0 + from, written.0 + to))
+}
+
+/// The spans of source text written into a snippet, by text node, with the characters each took.
+type Written = HashMap<i64, Vec<(Span, (usize, usize))>>;
 
 /// What a span of a token shows.
 enum Shown<'t> {
@@ -1008,23 +1047,61 @@ enum Between {
     },
 }
 
+/// The attributes of the elements `ids`, by element id, in the order stored; an element without
+/// one is absent.
+pub(super) fn read_attributes(
+    conn: &Connection,
+    ids: &[i64],
+    clock: &mut Clock,
+) -> Result<HashMap<i64, Vec<(String, String)>>, Stop> {
+    let mut found: HashMap<i64, Vec<(String, String)>> = HashMap::new();
+    let mut stmt = conn.prepare_cached(
+        "SELECT node_id, name, value FROM attributes \
+         WHERE node_id IN (SELECT value FROM json_each(?1))",
+    )?;
+    let ids = serde_json::to_string(ids).expect("integers serialize");
+    let mut rows = stmt.query([ids])?;
+    while let Some(r) = rows.next()? {
+        clock.tick()?;
+        found.entry(r.get(0)?).or_default().push((r.get(1)?, r.get(2)?));
+    }
+    Ok(found)
+}
+
+/// The names of the element children of the elements `ids`, by element id; an element without
+/// one is absent.
+pub(super) fn read_children(
+    conn: &Connection,
+    ids: &[i64],
+    clock: &mut Clock,
+) -> Result<HashMap<i64, Vec<String>>, Stop> {
+    let mut found: HashMap<i64, Vec<String>> = HashMap::new();
+    let mut stmt = conn.prepare_cached(
+        "SELECT parent_id, element_name FROM nodes \
+         WHERE parent_id IN (SELECT value FROM json_each(?1)) AND element_name IS NOT NULL",
+    )?;
+    let ids = serde_json::to_string(ids).expect("integers serialize");
+    let mut rows = stmt.query([ids])?;
+    while let Some(r) = rows.next()? {
+        clock.tick()?;
+        found.entry(r.get(0)?).or_default().push(r.get(1)?);
+    }
+    Ok(found)
+}
+
 /// The IR around a snippet: its text nodes (parent, `text_value`), the
 /// elements above its first text node and the nodes between its first and
 /// last text node, with every ancestor of each of them; read in the string
 /// whose `readings` are given.
 struct Tree<'a> {
     text: &'a TextRules,
-    /// The string's tokens are read in the normalized sequence.
-    normalized: bool,
+    /// The token sequence the string is read in.
+    sequence: TokenSequence,
     readings: &'a [ReadingLabel],
     texts: HashMap<i64, (i64, String, bool)>,
     elements: HashMap<i64, Element<'a>>,
-    /// Per element, the element above it (or itself) whose value the view shows
-    /// in place of its text, with the value.
-    substituted: HashMap<i64, Option<(i64, String)>>,
-    /// Per element, the element above it (or itself) whose attribute the
-    /// string's tokens stand for, with the value.
-    attribute_forms: HashMap<i64, Option<(i64, String)>>,
+    /// Per element, what the sequence holds of the text inside it.
+    reads: HashMap<i64, Reads>,
     /// The nodes between the first and the last text node, by `doc_order`.
     between: Vec<(i64, Between)>,
 }
@@ -1034,9 +1111,8 @@ impl<'a> Tree<'a> {
     fn load(
         conn: &Connection,
         text: &'a TextRules,
-        render: &RealisationRender,
         readings: &'a [ReadingLabel],
-        normalized: bool,
+        sequence: TokenSequence,
         file: i64,
         window: &Window,
         clock: &mut Clock,
@@ -1118,34 +1194,17 @@ impl<'a> Tree<'a> {
         }
 
         let ids: Vec<i64> = elements.keys().copied().collect();
-        let mut stmt = conn.prepare_cached(
-            "SELECT node_id, name, value FROM attributes \
-             WHERE node_id IN (SELECT value FROM json_each(?1))",
-        )?;
-        let ids = serde_json::to_string(&ids).expect("integers serialize");
-        let mut rows = stmt.query([ids])?;
-        while let Some(r) = rows.next()? {
-            clock.tick()?;
-            let id: i64 = r.get(0)?;
-            let attr = (r.get(1)?, r.get(2)?);
-            elements.get_mut(&id).expect("queried").attrs.push(attr);
+        for (id, attrs) in read_attributes(conn, &ids, clock)? {
+            elements.get_mut(&id).expect("queried").attrs = attrs;
         }
 
         let hosting: Vec<i64> = elements
             .iter()
-            .filter(|(_, e)| text.hosts(&e.name) || render.names_place(&e.name))
+            .filter(|(_, e)| text.hosts(&e.name))
             .map(|(&id, _)| id)
             .collect();
-        let mut stmt = conn.prepare_cached(
-            "SELECT parent_id, element_name FROM nodes \
-             WHERE parent_id IN (SELECT value FROM json_each(?1)) AND element_name IS NOT NULL",
-        )?;
-        let ids = serde_json::to_string(&hosting).expect("integers serialize");
-        let mut rows = stmt.query([ids])?;
-        while let Some(r) = rows.next()? {
-            clock.tick()?;
-            let id: i64 = r.get(0)?;
-            elements.get_mut(&id).expect("queried").children.push(r.get(1)?);
+        for (id, children) in read_children(conn, &hosting, clock)? {
+            elements.get_mut(&id).expect("queried").children = children;
         }
 
         // A parent comes before its children in document order.
@@ -1163,73 +1222,37 @@ impl<'a> Tree<'a> {
             elements.get_mut(&id).expect("listed").role = role;
         }
 
-        let sequence = if normalized {
-            TokenSequence::Normalised
-        } else {
-            TokenSequence::Source
-        };
-        let mut substituted = HashMap::with_capacity(elements.len());
-        let mut attribute_forms = HashMap::with_capacity(elements.len());
-        for &id in elements.keys() {
-            let ids: Vec<i64> = std::iter::successors(Some(id), |x| elements[x].parent).collect();
-            let above: Vec<Above<'_>> = ids
-                .iter()
-                .map(|x| {
-                    let e = &elements[x];
-                    Above {
-                        element: &e.name,
-                        attributes: &e.attrs,
-                        children: &e.children,
-                    }
-                })
-                .collect();
-            let found = |at: Option<(usize, &str)>| at.map(|(at, value)| (ids[at], value.to_string()));
-            substituted.insert(id, found(render.replacement(&above)));
-            attribute_forms.insert(id, found(render.attribute_form(&above, sequence)));
+        let reads = elements.keys().map(|&id| (id, reads_inside(&elements, id, sequence))).collect();
+        Ok(Self { text, sequence, readings, texts, elements, reads, between })
+    }
+
+    /// What the sequence holds of the text of node `node`.
+    fn reads(&self, node: i64) -> &Reads {
+        self.reads_above(self.texts[&node].0)
+    }
+
+    /// [`Self::reads`] for a text node whose parent is `parent`.
+    fn reads_above(&self, parent: i64) -> &Reads {
+        &self.reads[&parent]
+    }
+
+    /// The sequence holds the source characters of text node `node`.
+    fn is_content(&self, node: i64) -> bool {
+        matches!(self.reads(node), Reads::Content)
+    }
+
+    /// [`Self::is_content`] for a text node whose parent is `parent`.
+    fn is_content_above(&self, parent: i64) -> bool {
+        matches!(self.reads_above(parent), Reads::Content)
+    }
+
+    /// What a span of text node `node` shows: the source characters, or the
+    /// value the sequence holds in place of them.
+    fn shown(&self, node: i64) -> Shown<'_> {
+        match self.reads(node) {
+            Reads::Value(element, value) => Shown::Value(*element, value),
+            Reads::Content | Reads::Nothing => Shown::Source,
         }
-        Ok(Self {
-            text,
-            normalized,
-            readings,
-            texts,
-            elements,
-            substituted,
-            attribute_forms,
-            between,
-        })
-    }
-
-    /// The element the view substitutes that holds text node `node`, with
-    /// the value it shows in place of its text: the outermost element above
-    /// the node the view's places name that carries the place's attribute
-    /// ([`RealisationRender::replacement`]).
-    fn substituted(&self, node: i64) -> Option<(i64, &str)> {
-        self.substituted_above(self.texts[&node].0)
-    }
-
-    /// [`Self::substituted`] for a text node whose parent is `parent`.
-    fn substituted_above(&self, parent: i64) -> Option<(i64, &str)> {
-        self.substituted[&parent].as_ref().map(|(x, value)| (*x, value.as_str()))
-    }
-
-    /// The element whose attribute value the tokens of text node `node` stand
-    /// for in the sequence the string is read in, with that value
-    /// ([`RealisationRender::attribute_form`]).
-    fn attribute_form(&self, node: i64) -> Option<(i64, &str)> {
-        self.attribute_forms[&self.texts[&node].0]
-            .as_ref()
-            .map(|(x, value)| (*x, value.as_str()))
-    }
-
-    /// What a span of text node `node` shows: a token a place covers shows
-    /// what matched, any other what the view renders.
-    fn shown(&self, node: i64, covered: bool) -> Shown<'_> {
-        let value = if covered {
-            self.attribute_form(node)
-        } else {
-            self.substituted(node)
-        };
-        value.map_or(Shown::Source, |(element, value)| Shown::Value(element, value))
     }
 
     /// `id` and its ancestors, the innermost first.
@@ -1283,21 +1306,21 @@ impl<'a> Tree<'a> {
     /// end of `a`'s node, the text nodes between them that belong to the
     /// string's own content (punctuation), one space for each gap between
     /// them that is a word boundary in that content, the start of `b`'s node
-    /// (the text of a substituted element is none of these), with
+    /// (the text of an element shown as its value is none of these), with
     /// `line_break` at the first line break between them, placed between
     /// the text before it and the text after it, and else a space after
     /// the punctuation where no whitespace separates the words. Not
     /// collapsed.
     fn gap(&self, a: Span, b: Span, line_break: &str) -> String {
         if a.node == b.node {
-            if self.substituted(a.node).is_some() {
+            if !self.is_content(a.node) {
                 return String::new();
             }
             return slice(&self.texts[&a.node].1, a.end, b.start);
         }
         let (after, before) = (a.doc_order, b.doc_order);
         let mut gap = String::new();
-        if self.substituted(a.node).is_none() {
+        if self.is_content(a.node) {
             gap = slice(&self.texts[&a.node].1, a.end, usize::MAX);
         }
         let mut broke = false;
@@ -1310,7 +1333,7 @@ impl<'a> Tree<'a> {
             .filter(|(&x, e)| {
                 e.ws_trailing
                     && (after..before).contains(&e.subtree_end)
-                    && self.substituted_above(x).is_none()
+                    && self.is_content_above(x)
                     && self.in_content(x, after, before)
             })
             .map(|(_, e)| e.subtree_end)
@@ -1324,7 +1347,7 @@ impl<'a> Tree<'a> {
             }
             match node {
                 Between::Text { parent, text, gap: boundary } => {
-                    if self.substituted_above(*parent).is_none() && self.in_content(*parent, after, before) {
+                    if self.is_content_above(*parent) && self.in_content(*parent, after, before) {
                         if *boundary {
                             gap.push(' ');
                         }
@@ -1334,12 +1357,12 @@ impl<'a> Tree<'a> {
                 Between::Element(id) => {
                     let parent = self.elements[id].parent.expect("a node between has a parent");
                     if self.elements[id].ws_before
-                        && self.substituted_above(parent).is_none()
+                        && self.is_content_above(parent)
                         && self.in_content(parent, after, before)
                     {
                         gap.push(' ');
                     }
-                    if !broke && self.substituted_above(*id).is_none() && self.line_break(*id, after, before) {
+                    if !broke && self.is_content_above(*id) && self.line_break(*id, after, before) {
                         gap.push_str(line_break);
                         broke = true;
                     }
@@ -1348,13 +1371,13 @@ impl<'a> Tree<'a> {
         }
         gap.extend(ends.map(|_| ' '));
         let (parent, _, boundary) = &self.texts[&b.node];
-        if *boundary && self.substituted_above(*parent).is_none() {
+        if *boundary && self.is_content_above(*parent) {
             gap.push(' ');
         }
-        if self.substituted(b.node).is_none() {
+        if self.is_content(b.node) {
             gap.push_str(&slice(&self.texts[&b.node].1, 0, b.start));
         }
-        // Text of a word the view substitutes can follow the break; it must
+        // Text of a word shown as its value can follow the break; it must
         // not run into the next token.
         let runs_on = broke && gap.chars().last().is_some_and(char::is_alphanumeric);
         if runs_on || (!broke && !gap.contains(char::is_whitespace)) {
@@ -1400,7 +1423,7 @@ impl<'a> Tree<'a> {
                 NodeRole::Ruled { kind: RuleKind::Omit, .. } => false,
                 NodeRole::Ruled { host: Host::Pair { .. }, .. } => x != id,
                 NodeRole::Ruled { host: Host::Optional { found }, .. } => {
-                    (found || self.normalized) && self.present(&e.name)
+                    (found || self.sequence == TokenSequence::Normalised) && self.present(&e.name)
                 }
                 NodeRole::Ruled { .. } => true,
             };
@@ -1417,11 +1440,7 @@ impl<'a> Tree<'a> {
     /// A form that enters the sequences `target` is in the sequence the
     /// string is read in.
     fn enters(&self, target: Target) -> bool {
-        match target {
-            Target::Both => true,
-            Target::SourceOnly => !self.normalized,
-            Target::NormalizedOnly => self.normalized,
-        }
+        realisation::enters(target, self.sequence)
     }
 
     /// Reading `id`, between the text nodes at `after` and `before`, is
@@ -1457,6 +1476,57 @@ impl<'a> Tree<'a> {
             .map(|l| l.role)
             .peekable();
         roles.peek().is_some() && roles.all(|r| r == ReadingRole::Present)
+    }
+}
+
+/// What a token sequence holds of the text inside an element.
+enum Reads {
+    /// The source characters.
+    Content,
+    /// The value of the attribute of the element with this id, in place of
+    /// the characters of the content.
+    Value(i64, String),
+    /// Nothing: the sequence does not read the text.
+    Nothing,
+}
+
+/// What `sequence` holds of the text inside element `id`, by the routing the
+/// search walker applies down the elements around it: a form or an optional
+/// element narrows the sequences read, and the outermost value place read
+/// by both of them gives its value or its content to the sequence.
+fn reads_inside(elements: &HashMap<i64, Element<'_>>, id: i64, sequence: TokenSequence) -> Reads {
+    let mut around: Vec<i64> = std::iter::successors(Some(id), |x| elements[x].parent).collect();
+    around.reverse();
+    let mut mode = Target::Both;
+    for x in around {
+        let e = &elements[&x];
+        let entered = match e.role {
+            NodeRole::Child { form: Some(f) } => Some(f.target),
+            NodeRole::Ruled { host: Host::Optional { found }, .. } => Some(realisation::optional_target(found)),
+            _ => None,
+        };
+        if let Some(target) = entered {
+            match realisation::meet(mode, target) {
+                Some(met) => mode = met,
+                None => return Reads::Nothing,
+            }
+        }
+        let NodeRole::Ruled { value: Some(ValueHost { attribute, route }), .. } = e.role else {
+            continue;
+        };
+        let Some(value) = find_attr(e, attribute).filter(|_| realisation::value_applies(mode)) else {
+            continue;
+        };
+        match route.shows(sequence) {
+            ValueShows::Value => return Reads::Value(x, value.to_string()),
+            ValueShows::Content => mode = route.content,
+            ValueShows::Nothing => return Reads::Nothing,
+        }
+    }
+    if realisation::enters(mode, sequence) {
+        Reads::Content
+    } else {
+        Reads::Nothing
     }
 }
 

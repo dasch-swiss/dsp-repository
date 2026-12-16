@@ -131,6 +131,19 @@ fn resolve_toggle_states(toggles: &[Toggle], request_value: impl Fn(&str) -> Opt
         .collect()
 }
 
+/// The view's toggles as `query` resolves them, and what substitution reads at the options they
+/// hold.
+fn resolve_toggles_and_realisation(
+    conn: &ReadHandle<'_>,
+    view_id: ViewId,
+    query: &HashMap<String, String>,
+) -> Result<(Vec<ToggleState>, RealisationRender), IrError> {
+    let view_toggles = crate::ir::view_config::resolve_toggles(conn, view_id)?;
+    let toggles = resolve_toggle_states(&view_toggles, |key| query.get(key).cloned());
+    let realisation = resolve_realisation(conn, view_id, &view_toggles, &toggles)?;
+    Ok((toggles, realisation))
+}
+
 /// What substitution reads, from the project's declaration, the view's
 /// settings and the options the resolved toggle `states` hold.
 fn resolve_realisation(
@@ -247,9 +260,7 @@ impl CarriedQuery {
     /// panel's groups, with `toc-q` only when the view's panel has a fast
     /// filter (`panel.filter_label`).
     pub fn for_view(conn: &ReadHandle<'_>, view_id: ViewId, query: &HashMap<String, String>) -> Result<Self, IrError> {
-        let view_toggles = crate::ir::view_config::resolve_toggles(conn, view_id)?;
-        let toggles = resolve_toggle_states(&view_toggles, |key| query.get(key).cloned());
-        let realisation = resolve_realisation(conn, view_id, &view_toggles, &toggles)?;
+        let (toggles, realisation) = resolve_toggles_and_realisation(conn, view_id, query)?;
         let axis = crate::ir::driven_grid_read::union_axis(conn, view_id)?;
         let hideable = crate::ir::page_setup::list_hideable_slots(conn, view_id)?;
         let slot_names: Vec<String> = hideable.iter().map(|slot| slot.name.clone()).collect();
@@ -272,6 +283,16 @@ impl CarriedQuery {
             realisation,
             pane_hidden,
         })
+    }
+
+    /// What substitution reads for a request of `view_id` holding `query`: [`Self::for_view`]'s
+    /// [`Self::realisation`] without the rest of the carried query.
+    pub fn realisation_for(
+        conn: &ReadHandle<'_>,
+        view_id: ViewId,
+        query: &HashMap<String, String>,
+    ) -> Result<RealisationRender, IrError> {
+        resolve_toggles_and_realisation(conn, view_id, query).map(|(_, realisation)| realisation)
     }
 
     /// Take the request's `panel` when the view has that panel to show or

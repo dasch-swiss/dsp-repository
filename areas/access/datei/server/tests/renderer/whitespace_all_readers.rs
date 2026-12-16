@@ -297,17 +297,9 @@ fn snippet(p: &mut Project, input: &str) -> Vec<String> {
                 SearchOutcome::Matched { words, .. } => words,
                 other => panic!("{input}: {other:?}"),
             };
-            let r = results(
-                conn,
-                switches.form,
-                &matched,
-                Listing::Overview,
-                None,
-                &Default::default(),
-                deadline,
-            )
-            .expect("results")
-            .expect("within the budget");
+            let r = results(conn, switches.form, &matched, Listing::Overview, None, deadline)
+                .expect("results")
+                .expect("within the budget");
             Ok(r.views
                 .iter()
                 .flat_map(|v| &v.listings)

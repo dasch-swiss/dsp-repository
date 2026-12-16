@@ -8,8 +8,8 @@ use std::time::Instant;
 
 use datei_store_build::ir::search_dimensions::{Dimension, DimensionId};
 use datei_store_build::ir::search_query::{
-    landing_marks, load_dimension_values, results, search, Case, Content, Entry, Filter, Form, Listing, ListingResults,
-    Results, SearchOutcome, Selection, Switches, Vocabulary, BUDGET, OVERVIEW_ENTRIES,
+    landing_marks, load_dimension_values, results, search, Case, Content, Entry, Filter, Form, LandingQuery, Listing,
+    ListingResults, Results, SearchOutcome, Selection, Switches, Vocabulary, BUDGET, OVERVIEW_ENTRIES,
 };
 use datei_store_build::ir::view_config::{self, DisplayUnitKind, ViewConfigKey};
 use datei_store_build::ir::view_files::ViewFileKind;
@@ -137,17 +137,9 @@ fn filtered(db: &mut IrDb, input: &str, selected: &[(&str, &str)]) -> Results {
             SearchOutcome::Matched { words, .. } => words,
             other => panic!("{input}: {other:?}"),
         };
-        Ok(results(
-            conn,
-            NORM.form,
-            &words,
-            Listing::Overview,
-            Some(&values),
-            &Default::default(),
-            deadline,
-        )
-        .expect("results")
-        .expect("within the budget"))
+        Ok(results(conn, NORM.form, &words, Listing::Overview, Some(&values), deadline)
+            .expect("results")
+            .expect("within the budget"))
     })
     .expect("tx")
 }
@@ -187,11 +179,9 @@ fn overview(db: &mut IrDb, input: &str) -> Results {
             SearchOutcome::Matched { words, .. } => words,
             other => panic!("{input}: {other:?}"),
         };
-        Ok(
-            results(conn, NORM.form, &words, Listing::Overview, None, &Default::default(), deadline)
-                .expect("results")
-                .expect("within the budget"),
-        )
+        Ok(results(conn, NORM.form, &words, Listing::Overview, None, deadline)
+            .expect("results")
+            .expect("within the budget"))
     })
     .expect("tx")
 }
@@ -518,13 +508,15 @@ fn landed(db: &mut IrDb, input: &str, position: usize) -> Option<Vec<String>> {
             conn,
             &vocab,
             &profile,
-            input,
-            NORM,
-            view,
-            &datei_store_build::ir::view_config::resolve_realisation_render(conn, view, &[]).expect("render"),
-            position,
-            None,
-            None,
+            &support::default_render(conn, view),
+            &LandingQuery {
+                input,
+                switches: NORM,
+                view,
+                position,
+                hit: None,
+                filter: None,
+            },
             deadline,
         )
         .expect("landing");

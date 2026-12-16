@@ -6,6 +6,7 @@ use std::path::Path;
 use datei_store_build::ir::db::checkpoint_wal;
 use datei_store_build::ir::search_query::{Content, Entry, Listing, ListingResults, Target};
 use datei_store_build::ir::{page_setup, IrDb, IrError, SlotKind, ViewId};
+use datei_store_build::processing::substitution::RealisationRender;
 use rusqlite::Connection;
 
 /// Copies the read model at `db_path` to `out_path` with `VACUUM INTO`: one standalone SQLite
@@ -93,4 +94,10 @@ pub fn choices_as_readings(conn: &Connection) -> Result<(), IrError> {
         [serde_json::to_string(&declaration).expect("a declaration serialises")],
     )?;
     Ok(())
+}
+
+/// What `view` shows with no toggle held: the project's declaration at the levels its settings
+/// select.
+pub fn default_render(conn: &Connection, view: ViewId) -> RealisationRender {
+    datei_store_build::ir::view_config::resolve_realisation_render(conn, view, &[]).expect("render")
 }

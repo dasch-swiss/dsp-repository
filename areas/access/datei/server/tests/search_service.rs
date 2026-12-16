@@ -9,7 +9,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use datei_server::search_service::{PageNotice, ProjectSearch, SearchFailure, SearchPage, SearchService, SearchState};
+use datei_server::search_service::{
+    LandingAt, PageNotice, ProjectSearch, SearchFailure, SearchPage, SearchService, SearchState,
+};
 use datei_store_build::ir::readonly::{JournalMode, ReadDb, ReadModel};
 use datei_store_build::ir::search_dimensions::Dimension;
 use datei_store_build::ir::search_query::{Content, LandingMarks, Notice, Wildcard, BUDGET, UNITS};
@@ -545,10 +547,12 @@ async fn marks(
             p.db.clone(),
             p.project.clone(),
             landing,
-            slug,
-            position,
-            RequestParams::default(),
-            Instant::now(),
+            LandingAt {
+                view: slug,
+                position,
+                params: RequestParams::default(),
+                arrived: Instant::now(),
+            },
         )
         .await
 }
@@ -616,10 +620,12 @@ async fn a_landing_that_runs_nothing_takes_no_permit() {
                 p.db.clone(),
                 p.project.clone(),
                 landing,
-                &slug,
-                0,
-                RequestParams::default(),
-                Instant::now(),
+                LandingAt {
+                    view: &slug,
+                    position: 0,
+                    params: RequestParams::default(),
+                    arrived: Instant::now(),
+                },
             )
             .await;
         assert_eq!(found, Ok(None));
@@ -1336,10 +1342,12 @@ mod results_model {
                 p.db.clone(),
                 p.project.clone(),
                 landing.clone(),
-                &views[0],
-                0,
-                RequestParams::default(),
-                Instant::now(),
+                LandingAt {
+                    view: &views[0],
+                    position: 0,
+                    params: RequestParams::default(),
+                    arrived: Instant::now(),
+                },
             )
             .await
             .expect("marks")

@@ -316,33 +316,15 @@ struct ValuePlace<'a> {
     value: Option<Target>,
 }
 
-/// The target of text inside a region read as `inner` within one read as
-/// `outer`; `None` when no sequence reads it.
-fn meet(outer: Target, inner: Target) -> Option<Target> {
-    match (outer, inner) {
-        (Target::Both, t) | (t, Target::Both) => Some(t),
-        (a, b) if a == b => Some(a),
-        _ => None,
-    }
-}
-
 /// The attribute value an element gives in place of its content, from its
 /// declared value place.
 fn value_place<'a>(declared: &Declared<'_>, node: &'a Node) -> Option<ValuePlace<'a>> {
     let d = declared.value.as_ref()?;
+    let route = realisation::value_route(d.content, d.value);
     Some(ValuePlace {
         text: node.attr(d.attribute)?,
-        content: if d.content {
-            Target::SourceOnly
-        } else {
-            Target::NormalizedOnly
-        },
-        value: match (d.content, d.value) {
-            (true, true) => Some(Target::Both),
-            (true, false) => Some(Target::NormalizedOnly),
-            (false, true) => Some(Target::SourceOnly),
-            (false, false) => None,
-        },
+        content: route.content,
+        value: route.value,
     })
 }
 
@@ -754,7 +736,7 @@ impl<'p> Walker<'p, '_> {
     fn children(&mut self, t: &FileTree, idx: usize, content: Content<'_, 'p>) -> Result<(), IrError> {
         let Content { rule, qualifier, inner, trailing, value } = content;
         self.push_frame(t, idx, qualifier, rule);
-        let value = value.filter(|_| self.mode == Target::Both);
+        let value = value.filter(|_| realisation::value_applies(self.mode));
         let outer_mode = value.map(|v| std::mem::replace(&mut self.mode, v.content));
         if let Some((text, target)) = value
             .and_then(|v| v.value.map(|target| (v.text, target)))
@@ -789,7 +771,7 @@ impl<'p> Walker<'p, '_> {
         content: Content<'_, 'p>,
         found: bool,
     ) -> Result<(), IrError> {
-        let Some(mode) = meet(self.mode, if found { Target::Both } else { Target::NormalizedOnly }) else {
+        let Some(mode) = realisation::meet(self.mode, realisation::optional_target(found)) else {
             return Ok(());
         };
         let name = t.nodes[idx].name.clone().unwrap_or_default();
@@ -828,14 +810,10 @@ impl<'p> Walker<'p, '_> {
                 None => {}
             }
         }
-        let found_target = if other.is_empty() {
-            Target::Both
-        } else {
-            Target::SourceOnly
-        };
+        let found_target = realisation::form_target(true, !other.is_empty());
         self.push_frame(t, idx, content.qualifier, content.rule);
         self.visit_forms(t, &found, found_target, formatting, scope)?;
-        self.visit_forms(t, &other, Target::NormalizedOnly, formatting, scope)?;
+        self.visit_forms(t, &other, realisation::form_target(false, true), formatting, scope)?;
         self.pop_frame();
         if node.ws_trailing && !formatting {
             self.push_break(t)?;
@@ -856,7 +834,7 @@ impl<'p> Walker<'p, '_> {
         if members.is_empty() {
             return Ok(());
         }
-        let Some(mode) = meet(self.mode, target) else {
+        let Some(mode) = realisation::meet(self.mode, target) else {
             return Ok(());
         };
         let point = members.len() > 1;

@@ -1117,8 +1117,9 @@ with its context.
 
 **Text.** A snippet is built from each place's own search string: each
 token as the source characters of its spans (the stored `text_value`, as
-stored — NFD stays NFD, `ſ` stays `ſ`), the spans of one token joined
-without a gap (`tier<lb break="no"/>ra` gives `tierra`). Between two
+stored — NFD stays NFD, `ſ` stays `ſ`) or, where the sequence holds an
+attribute's value for it, the value (see "What a snippet shows"), the spans of
+one token joined without a gap (`tier<lb break="no"/>ra` gives `tierra`). Between two
 tokens, the source characters between them in the matched reading:
 
 - in one text node, the characters between the two spans;
@@ -1175,25 +1176,39 @@ shows context with 8 tokens and a space at a line break; "Other passages"
 shows context with 8 tokens and its set's `line_break`; a set whose
 snippets are `off` shows none, in its "Other passages" too.
 
-**What a snippet shows.** A token a place covers shows what matched, whatever
-levels the searched view selects: its source characters, or, where the token
-stands for an attribute (a normalized hit on a value place's attribute, or a
-diplomatic hit where `search.diplomatic` lists the attribute level without
-`text`), the attribute's value, marked whole. A hit in `sic` shows `sic` in a
-view that shows `corr`. The context around it is the text the searched view
-renders, read as the page reads it ([`viewer.md`](viewer.md), "Text from an
-attribute"): in a view that substitutes a realisation whose value place names
-an element, an element's content is written as the attribute's value; the
-levels are the request's toggles for a view-scoped search and the view's own
-levels, with no toggle held, for any other. Any other text is source
-characters.
+**What a snippet shows.** A snippet shows its whole window, context and hits,
+in the token sequence that matched, whatever levels the searched view selects
+and whether the view substitutes a form: no level of the view is read. A hit
+in the source sequence shows the source sequence, a hit in the normalized
+sequence the normalized one, and a window never crosses from one into the
+other. The window is the text of that sequence, by the routing the index is
+built with (`realisation::form_target`, `optional_target`, `meet` and
+`value_route`, called by the walk and the snippets alike):
 
-**Marks** (`marks`) are ranges of the snippet text in Unicode scalar
-values, one per token of every shown place: exactly the text shown for it,
-whatever form the query compared (`hase` in normalized form marks
-`Haſe`), where an attribute's value is marked whole. A mark is `approximate` when every place covering its token was
-found by typo tolerance. The text keeps logical order, right-to-left
-scripts included.
+- a form of a pair place is shown in the sequences it enters: `sic` in a
+  source-sequence snippet, `corr` in a normalized-sequence one, never both;
+- an optional element's content is shown in the sequence that reads it;
+- an element with a value place whose attribute it carries shows the
+  attribute's value, written once in place of its content, in the sequence
+  that holds the value and not the content (the normalized sequence where
+  diplomatic search finds the `text` level; the source sequence where it finds
+  the attribute's level but not `text`); in any other sequence it shows its
+  content. Where the source sequence holds both, it shows the content, and a
+  hit on the value is shown there as a hit on the content. Where the
+  attribute is empty, or nested in a form or an element with a value, the
+  content is shown by the sequence that reads it and no value is used.
+
+A sequence may hold the same characters twice (`und` in `und und`), but no
+element's text is written twice. Only the tokens a place covers are marked;
+several hits in one window are each marked.
+
+**Marks** (`marks`) are ranges of the snippet text in Unicode scalar values,
+one per token of every shown place: exactly the text shown for it, whatever
+form the query compared (`hase` in normalized form marks `Haſe`); where an
+attribute's value is written as it is, a token of it marks its word of the
+value, and the whole value where the words cannot be told. A mark is `approximate` when every place
+covering its token was found by typo tolerance. The text keeps logical order,
+right-to-left scripts included.
 
 **Link target.** An entry's `target` is the occurrence and route its link
 opens (`OccurrenceId`: the row and the first and last token positions,
@@ -1393,13 +1408,26 @@ the path's view, and every occurrence of every query word in it
 (`MarkRange`: a text node's `nodes.id` and a range of its `text_value`, in
 Unicode scalar values) of every span of its tokens in document order, and
 whether it is approximate: every word that found it found it by typo
-tolerance. A token split by markup has several ranges. In a view that
-substitutes a value place for an element, the ranges of a hit on that
-element's value are the whole value written on the page: the renderer keys
-them on the node the substituted text carries, the first text node of the
-element's content ([`viewer.md`](viewer.md), "Text from an attribute"). Ranges of
+tolerance. A token split by markup has several ranges. Ranges of
 different occurrences can overlap on one node (a phrase and one of its
 words); the renderer draws their union.
+
+**Levels.** Landing reads the toggle levels of the request from the unit
+URL's parameters, as the page does (`CarriedQuery::realisation_for`), and
+marks what the page shows at them. Inside displayed text only the hit is
+marked. A hit in a form the page does not display as text marks the place
+element instead (`RealisationRender::host_of`): the element whose form
+the selected level leaves out (a form of a pair place at another level,
+an optional element at level `none`), the element that carries the
+attribute the hit lies in, or the element a view substitutes a value for.
+The outermost such element is the host; the walk up from the hit ends at
+the first `lb`, `pb`, `cb`, `milestone`, `gb`, `anchor`, `note` or `ptr`
+above it, whose text is not the outer element's. The host's mark is one
+range per text node inside it that is not inside one of those kept
+elements. A replaced text keeps its substituted range: the whole value
+written on the page, keyed on the node the substituted text carries, the
+first text node of the element's content ([`viewer.md`](viewer.md), "Text
+from an attribute"). A host without a text node is marked by its own id.
 
 The unit is found by the rule of the results' routes (the position in the
 view's `chunk_orders` order, or in a `file_driven` view the window at that

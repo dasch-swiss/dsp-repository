@@ -6,8 +6,8 @@
 use std::time::Instant;
 
 use datei_store_build::ir::search_query::{
-    landing_marks, results, search, Case, Form, LandingMarks, Listing, OccurrenceId, Results, SearchOutcome, Switches,
-    Vocabulary, BUDGET, MAX_MARKED_OCCURRENCES, UNITS,
+    landing_marks, results, search, Case, Form, LandingMarks, LandingQuery, Listing, OccurrenceId, Results,
+    SearchOutcome, Switches, Vocabulary, BUDGET, MAX_MARKED_OCCURRENCES, UNITS,
 };
 use datei_store_build::ir::view_files::ViewFileKind;
 use datei_store_build::ir::writes::*;
@@ -127,13 +127,8 @@ fn marks_by(
             conn,
             &vocab,
             &profile,
-            input,
-            switches,
-            view,
-            &datei_store_build::ir::view_config::resolve_realisation_render(conn, view, &[]).expect("render"),
-            position,
-            hit,
-            None,
+            &support::default_render(conn, view),
+            &LandingQuery { input, switches, view, position, hit, filter: None },
             deadline,
         )
         .expect("landing"))
@@ -151,11 +146,9 @@ fn overview(db: &mut IrDb, input: &str) -> Results {
             SearchOutcome::Matched { words, .. } => words,
             other => panic!("{input}: {other:?}"),
         };
-        Ok(
-            results(conn, NORM.form, &words, Listing::Overview, None, &Default::default(), deadline)
-                .expect("results")
-                .expect("within the budget"),
-        )
+        Ok(results(conn, NORM.form, &words, Listing::Overview, None, deadline)
+            .expect("results")
+            .expect("within the budget"))
     })
     .expect("tx")
 }

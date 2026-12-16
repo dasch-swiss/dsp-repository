@@ -741,7 +741,7 @@ fn a_child_label_under_an_ancestor_rule_matches_the_result_set_label() {
                 SearchOutcome::Matched { words, .. } => words,
                 other => panic!("{other:?}"),
             };
-            let r = results(conn, norm.form, &words, Listing::Overview, None, &Default::default(), deadline)
+            let r = results(conn, norm.form, &words, Listing::Overview, None, deadline)
                 .expect("results")
                 .expect("within the budget");
             Ok(r.views

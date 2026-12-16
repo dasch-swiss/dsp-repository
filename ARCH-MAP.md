@@ -1699,7 +1699,13 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `select_levels` / `active_option` / `SelectedLevels`, the one rule for a toggle's active option and a
   request's selected levels), `prefix::LEVEL_ATTR_PREFIX` (the `data-datei-level-{realisation}` stamp), `processing::substitution` (`datei-core`: `RealisationRender`, built once per request, prints a
   substituting realisation's selected form; `KEPT_ELEMENTS` decides which nested elements survive; DaTEI's own
-  attributes travel in `RenderEvent::Open::datei_attrs`, never as TEI `data-*`), `processing::hidden_forms`
+  attributes travel in `RenderEvent::Open::datei_attrs`, never as TEI `data-*`; `host_of` / `Hosted` tell the
+  landing which place element a hit's text belongs to when the page does not display it as text),
+  `processing::realisation`'s `hiding` (the one predicate for a form the selected levels hide) and its routing
+  (`form_target`, `optional_target`, `value_route`: which forms and values each search token sequence reads,
+  shared by the search walker, `TextRules::role` and snippets), `search_query::landing` (`LandingQuery`:
+  marks at the request's levels) and `CarriedQuery::realisation_for` (`datei-web`: the request's
+  `RealisationRender`, which `for_view` and the landing share), `processing::hidden_forms`
   (`datei-core`: the forms the selected levels do not display and the load-time gaps merged around them),
   `RealisationReport` (`datei-store`) and `ApplyReport` (`datei-store-build`: what `apply_config` returns), and
   (vocabulary) Realisation, Level, Substitution; `ir::convert_config` (`datei-store-build`: lifts an older
@@ -1784,6 +1790,11 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     the search fingerprint covers that declaration (**review**). Views
     (`view.realisation`) and toggle options (`levels`) name realisations and levels only, and are checked
     against the declaration on the view-config set and in `validate_definitions` (**review**).
+  - Whether a form is hidden is decided by `processing::realisation`'s `hiding` and which value replaces an
+    element's text by one lookup in `processing::substitution`; the painters and the landing share both
+    (parity tests in `datei-core`). Landing marks take the request's `RealisationRender` from
+    `CarriedQuery::realisation_for`; snippets read no view levels and show the token sequence that matched,
+    through the same routing the search walker uses (**review**).
   - Substitution and spacing around forms not displayed are decided in one step,
     `RealisationRender::apply_displayed`, and every painter (unit text, popover slots,
     table cells, the file-driven grid) takes the request's `RealisationRender` from the carried query; a view that

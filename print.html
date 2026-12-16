@@ -16910,6 +16910,7 @@ GET  /login/google/callback   code → account → session, 303 to the destinati
 <li><strong>A real disclosure, not a token one.</strong> The code shown is the genuine CSPRNG value bound to the requesting browser's token. Anyone who can reach such a deployment can start a sign-in for any address and read that address's code. What makes it acceptable is not the size of the disclosure but where it can happen: no relay, no durable accounts, nothing that outlives the process.</li>
 <li><strong>Anti-enumeration does not hold on this page in this mode.</strong> The code-entry screen now differs between an address with an account and one without, because a binding that owns no live code shows no code, only a hint saying so. That is inherent to showing a code at all; the hint spells out the same difference rather than adding one. Everywhere else — including every <code>POST /login</code> — the identical-response property is untouched.</li>
 <li><strong>A spent or expired code is never shown</strong>, and a browser only ever sees the code its own binding owns.</li>
+<li><strong>The login page lists the RDU addresses</strong> (<code>EDITOR_RDU_EMAILS</code>) under the same condition, so a reviewer need not remember the seeded one. It adds nothing to the disclosure above: whoever can reach the page can already read the code of any account. <code>Identity::start</code> applies the gate; with the code hidden the list is empty.</li>
 </ul>
 <h3 id="what-was-rejected-and-why"><a class="header" href="#what-was-rejected-and-why">What was rejected, and why</a></h3>
 <p>A <strong>fixed code known to the team upfront</strong> — for example from a repository secret — was considered and rejected. On the preview the outcome is the same, so the objection is not about that deployment:</p>
@@ -17437,10 +17438,10 @@ run this image publicly, and must neither write nor dump from DSP.</p>
 </ol>
 <p>Unsetting <code>EDITOR_SMTP_HOST</code> entirely is the heavier version of the same escape hatch: it routes everything to the log without trying the relay at all, and needs a second redeploy to undo. <code>EDITOR_DKIM_SELECTOR</code> and <code>EDITOR_DKIM_PRIVATE_KEY_FILE</code> must be unset with it, since they are refused without a relay.</p>
 <h3 id="signing-in-locally"><a class="header" href="#signing-in-locally">Signing in locally</a></h3>
-<p>A fresh database has <strong>no accounts</strong>, and <code>POST /login</code> answers identically whether an address is known or not — so with none configured you reach the code screen and no mail is sent. With an in-memory database the screen says so ("No code to show"); with <code>EDITOR_DB_DIR</code> set it stays blank, which looks like a broken relay and is not. Name an address first:</p>
+<p><code>just dev-editor</code> and <code>just dev-editor-otel</code> seed the PR preview's account, <strong><code>editor-preview@dasch.swiss</code></strong>, and the login page lists it, as on a preview. Set <code>EDITOR_RDU_EMAILS</code> to use another address instead:</p>
 <pre><code class="language-bash">EDITOR_RDU_EMAILS=you@dasch.swiss just dev-editor
 </code></pre>
-<p>That account is created at startup and is an RDU member, so it can reach <code>/depositors</code> and create depositors to test against.</p>
+<p>That account is created at startup and is an RDU member, so it can reach <code>/depositors</code> and create depositors to test against. A fresh database has no other accounts, and <code>POST /login</code> answers identically whether an address is known or not — so an unknown address reaches the code screen and no mail is sent. With an in-memory database the screen says so ("No code to show"); with <code>EDITOR_DB_DIR</code> set it stays blank, which looks like a broken relay and is not.</p>
 <p>With no relay and no <code>EDITOR_DB_DIR</code>, <strong>the code is shown on the code-entry page</strong> — nothing has to be read from anywhere. It is also written to the log; <code>just dev-editor</code> runs under bacon, so it appears in the output pane.</p>
 <p>Setting <code>EDITOR_DB_DIR</code> to keep accounts across restarts <strong>turns the on-screen code off</strong> — a durable database is one of the three conditions, because it is what separates a throwaway deployment from a real one. In that case read the code from the log instead:</p>
 <pre><code class="language-bash">EDITOR_RDU_EMAILS=you@dasch.swiss \
@@ -17460,10 +17461,10 @@ grep -o 'is:\\n\\n *[0-9]\{6\}' editor.log | tail -1 | grep -o '[0-9]\{6\}'
 <h3 id="signing-in-to-a-pr-preview"><a class="header" href="#signing-in-to-a-pr-preview">Signing in to a PR preview</a></h3>
 <ol>
 <li>Open the preview URL from the PR comment.</li>
-<li>Enter <strong><code>editor-preview@dasch.swiss</code></strong> — the account the workflow seeds (<code>.github/workflows/cloud-run-editor-pull-request.yml</code>), an RDU member, so it can reach <code>/depositors</code> too.</li>
+<li>Copy the address listed above the form, <strong><code>editor-preview@dasch.swiss</code></strong> — the account the workflow seeds (<code>.github/workflows/cloud-run-editor-pull-request.yml</code>), an RDU member, so it can reach <code>/depositors</code> too. The login page lists every <code>EDITOR_RDU_EMAILS</code> address under the same condition that shows the code.</li>
 <li><strong>The code is shown on the next page.</strong> The preview has no mail relay and no persistent database, which is the condition under which the editor displays it rather than sending it — see <a href="editor/./authentication.html#showing-the-code-instead-of-sending-it">Authentication</a>.</li>
 </ol>
-<p>Nothing has to be read from Cloud Run logs, and nothing has to be known in advance. An earlier version of this page said to find the code in the log; that procedure required project log access nobody on the team has, so it could not be followed.</p>
+<p>Nothing has to be read from Cloud Run logs, and no address has to be remembered. An earlier version of this page said to find the code in the log; that procedure required project log access nobody on the team has, so it could not be followed.</p>
 <p>Everything in a preview dies with it: the database is in-memory, no mail can leave (there is no relay), and the service is deleted when the PR closes.</p>
 <h3 id="testing-as-a-depositor"><a class="header" href="#testing-as-a-depositor">Testing as a depositor</a></h3>
 <p>On both stage and a PR preview, an RDU member creates the depositor at <code>/depositors</code> <strong>before</strong> the first sign-in: until then the address has no account and no code is issued (a <code>dasch.swiss</code> address can still sign in with Google, and becomes Staff).</p>

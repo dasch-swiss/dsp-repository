@@ -183,3 +183,56 @@
 | 9.4 | dsp-repository | done | fc19e870 | ADR-0005, CONTEXT **Page refresh**, vre-bridge CLAUDE.md, operations.md (page refresh section, busy-slot advice) | — |
 | 9.R1 | dsp-repository | done | b3b07fb8, f681bea5, c23a3e27 (fixups) | activity holder generation (idle clobber race), history rows moved to history.rs, running/notice mapping simplified, error lines carry trigger+subject, CSRF list, ARCH-MAP, CLAUDE.md, sourced deploy claim | — |
 | 9.R2 | dsp-repository | done | fixups autosquashed: ad6cc09e refactor, 50c1aa4d feat (was cc11ed97), 8dfd56e3 test (was 3caf3932), 475bc07e docs (was fc19e870) | holder test driven through Active (canary: fails without the holder check); CLAUDE.md holder rule; commit bodies reworded for the fixes | — |
+
+## Phase 10
+
+### Chunk queue
+| id | repo | files | depends_on | checkboxes | acceptance | context | replaces |
+|----|------|-------|------------|------------|------------|---------|----------|
+| 10.1 | dsp-repository | core/src/settings.rs, core/src/settings_tests.rs | — | P10 core tests; P10 `parse_servers` | every fully configured server kept; partial ones dropped unless allowlisted; unknown ids still `UnknownServer` | plan Phase 10, P14 | — |
+| 10.2 | dsp-repository | server/src/bridge.rs, server/src/bridge_tests.rs, vre-bridge/CLAUDE.md | 10.1 | P10 server tests; P10 `servers()` + configured set | unused server's failing key warns, not offered, bridge active; allowlisted one inactive; set holds ids and URLs only | plan Phase 10, P14, SR-4 | — |
+| 10.3 | dsp-repository | docs/src/vre-bridge/operations.md | 10.2 | P10 operations.md; just test; just check | *Settings* says every fully configured server gets a client | plan Phase 10 | — |
+
+### Chunks
+| id | repo | status | commit(s) | summary | blocker |
+|----|------|--------|-----------|---------|---------|
+| 10.1 | dsp-repository | done | 54186bf3 | core keeps every fully configured server; partial ones ignored unless allowlisted (shared commit with 10.2, the plan's one feat commit) | — |
+| 10.2 | dsp-repository | done | 54186bf3 | `servers()` builds a client per configured server; an unused failing one warns and is dropped; `Active::configured_servers` (ids, URLs) | — |
+| 10.3 | dsp-repository | done | 5bf7fe21 | operations.md *Settings*/*Keys* and the bridge's CLAUDE.md | — |
+| 10.R1 | dsp-repository | done | b667bcfc, f25cd485 (amended) | review round 1: `build_clients` takes `&Settings`, `from_raw` retains only servers with a client; used-server set built once; unused key that does not sign tested; CLAUDE.md clause scoped to key checks | — |
+
+## Phase 11
+
+### Chunk queue
+| id | repo | files | depends_on | checkboxes | acceptance | context | replaces |
+|----|------|-------|------------|------------|------------|---------|----------|
+| 11.1 | dsp-repository | core/src/overrides.rs, core/src/overrides_tests.rs, core/src/settings.rs, core/src/lib.rs | — | P11 core tests; P11 `vre-bridge-core` | `Allowlist::apply` refuses bad shortcode, unknown/partial server, DaTEI without IIIF base, emptying delta; reports a no-op as unchanged; `Overrides` stays minimal | plan Phase 11, P12 | — |
+| 11.2 | dsp-repository | server/src/bridge.rs, nightly.rs, web.rs, history.rs, ledger.rs, nightly_tests.rs, vre-bridge/CLAUDE.md | 11.1 | P11 server tests (2); P11 `vre-bridge-server`; just test; just check | a nightly run reads one snapshot when it holds the lock; a mid-run delta acts at the next run; a removed project leaves the ledger at the next `report_online` | plan Phase 11, P12 | — |
+
+### Chunks
+| id | repo | status | commit(s) | summary | blocker |
+|----|------|--------|-----------|---------|---------|
+| 11.1 | dsp-repository | done | ceda70ea | `Delta`, `Allowlist::apply` (refusals, `Unchanged`), `Overrides` as the minimal difference; `without_iiif_base` shared with `check_iiif_bases` (shared commit with 11.2, the plan's one refactor commit) | — |
+| 11.2 | dsp-repository | done | ceda70ea | `Active::overrides`/`allowlist()`/`apply()`; every reader on the effective list; the nightly run's snapshot taken once it holds the lock; `report_online` keeps only snapshot projects in the ledger; CLAUDE.md | — |
+| 11.R1 | dsp-repository | done | ceda70ea (amended; 11.1/11.2 a886f08b → ceda70ea) | review round 1 (one round, O13): the IIIF rule checks only the entry a delta adds or moves (`has_iiif_base` shared with `check_iiif_bases`), so `Active::apply` reads one `bool` and a removal is never refused for another entry; `Allowlist::apply` matched per variant; CLAUDE.md's effective-allowlist paragraph made exact | — |
+
+## Phase 12
+
+### Chunk queue
+| id | repo | files | depends_on | checkboxes | acceptance | context | replaces |
+|----|------|-------|------------|------------|------------|---------|----------|
+| 12.1 | dsp-repository | modules/mosaic/tiles/src/components/form/textarea/mod.rs, modules/mosaic/playground/src/showcase/textarea.rs | — | Mosaic test (textarea) | `readonly()` renders `readonly` never `disabled`; `label_hidden()` keeps `label for`, sr-only | plan Phase 12, P15 | — |
+| 12.2 | dsp-repository | core/src/settings.rs, core/src/settings_tests.rs, core/src/lib.rs, server/src/bridge.rs, server/src/bridge_tests.rs, areas/deposit/server/src/config.rs | — | Core test OVERRIDES parse; config.rs table; RawSettings.overrides + VreBridgeConfig | on/ON on; unset/empty off; other unrecognised, one warning in from_raw | plan P13 | — |
+| 12.3 | dsp-repository | core/src/overrides.rs, core/src/overrides_tests.rs | — | (part of server/web checkbox) | `Overrides::differences` lists added/removed/moved vs environment | plan P15, P30 | — |
+| 12.4 | dsp-repository | server/src/{web.rs,bridge.rs,history.rs,lib.rs}, server tests, web/src/{lib.rs,overrides.rs,status.rs,history.rs}, areas/deposit/server/src/{page_url.rs,cross_capability.rs,csrf.rs,router.rs} | 12.1-12.3 | AC 13, Overrides page, AC 14, banner, AC 15, AC 16, inactive/history/log, route-table/CSRF, banner copy_button, confirm race, server/web checkbox | per plan Phase 12 bullets | plan P8-P10, P15, P16, P27-P30 | — |
+| 12.5 | dsp-repository | areas/deposit/docs/adr/0005-*, areas/deposit/vre-bridge/{CONTEXT.md,CLAUDE.md}, docs/src/vre-bridge/operations.md | 12.4 | operator refresh doc; ADR-0005; CONTEXT/CLAUDE; operations.md | docs state overrides, banner, lasting change, operator refresh | plan Phase 12 | — |
+
+### Chunks
+| id | repo | status | commit(s) | summary | blocker |
+|----|------|--------|-----------|---------|---------|
+| 12.1 | dsp-repository | done | 91c72b3c | mosaic textarea gains readonly() and label_hidden(), tests (revert-checked) and playground example | — |
+| 12.2 | dsp-repository | done | e31e23ec | RawSettings.overrides + overrides_setting (On/Off/Unrecognised), from_raw warning, loader field and tests (empty = off) | — |
+| 12.3 | dsp-repository | done | 23ea4970 | core Overrides::differences (Added/Removed/Moved) for banner and table column | — |
+| 12.4 | dsp-repository | done | 80eeba5b | override routes behind the setting (route_paths per bridge, every_route_path for the normalizer), page, confirmation, apply with member log and override row, banner on Status/History/Overrides, CSRF and router tests | — |
+| 12.5 | dsp-repository | done | 8cf98ff7 | ADR-0005 source of truth and rejected persistent store; CONTEXT Override/Effective allowlist; CLAUDE.md; operations.md Overrides section, setting row, operator's refresh sees no override (exit 64) | — |
+| 12.R1 | dsp-repository | done | 8af97acb, 0e7113f3 | review round 1, autosquashed into 12.4 and 12.5 (unpushed): a non-form POST answers its rejection (415) not 404; token-read failure at confirm logged; override log line and row written under the lock, from the delta (no second lookup, no dead branch); NoIiifBase marks the Server field; Project/Server required; one ShownDrift::drift call per page, web Drift owns its list; Active::differences so only bridge.rs reads settings.allowlist; ARCH-MAP, CLAUDE.md, CONTEXT.md, operations.md brought in line; two test names corrected | — |

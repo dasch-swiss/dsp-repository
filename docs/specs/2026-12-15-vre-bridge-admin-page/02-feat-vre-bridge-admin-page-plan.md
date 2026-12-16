@@ -1015,20 +1015,20 @@ Layer 4. Commit `feat(vre-bridge): build a client for every fully configured ser
 
 ### dsp-repository
 
-- [ ] Core tests (`settings_tests.rs`): a server with URL, key id and key file configured but named by no allowlist
+- [x] Core tests (`settings_tests.rs`): a server with URL, key id and key file configured but named by no allowlist
   entry is kept; one configured in part (a URL in `SERVERS` but no key id or no key file) is not kept and is not an
   error unless the allowlist names it. A key id, IIIF base or key file for a server id `SERVERS` does not name stays
   `UnknownServer`, as today (`settings.rs`, `by_server`).
-- [ ] Server tests: a client is built for an unused fully configured server; one whose key file is unreadable is not
+- [x] Server tests: a client is built for an unused fully configured server; one whose key file is unreadable is not
   offered, logged at warning, and the bridge stays active (P14); an allowlisted server's failing key still makes the
   bridge inactive. The configured server set handed to the page holds ids and base URLs only: a canary key id and key
   file path appear nowhere in it or its `Debug` (SR-4).
-- [ ] `vre-bridge-core` `parse_servers`; `vre-bridge-server` `servers()` with the unused-server rule; the configured
+- [x] `vre-bridge-core` `parse_servers`; `vre-bridge-server` `servers()` with the unused-server rule; the configured
   server set exposed to the page (ids and base URLs only, SR-4).
-- [ ] `docs/src/vre-bridge/operations.md` *Settings*: every fully configured server gets a client.
-- [ ] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
-- [ ] Run `just check`; it passes.
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] `docs/src/vre-bridge/operations.md` *Settings*: every fully configured server gets a client.
+- [x] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
+- [x] Run `just check`; it passes.
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 11: One effective allowlist
 
@@ -1037,24 +1037,24 @@ no overrides the effective allowlist is the environment's.
 
 ### dsp-repository
 
-- [ ] Core tests: `Allowlist::apply` for `add`, `remove`, `server` (P12): refuses a bad shortcode, an unknown or partly
+- [x] Core tests: `Allowlist::apply` for `add`, `remove`, `server` (P12): refuses a bad shortcode, an unknown or partly
   configured server, a DaTEI project without an IIIF base, a delta that empties the list (REQ-D2.5, D2.6); a delta that
   changes nothing is reported as such.
-- [ ] Server test: a nightly run reads the effective allowlist once when it begins (an override applied mid-run through
+- [x] Server test: a nightly run reads the effective allowlist once when it begins (an override applied mid-run through
   `Active::apply(delta)`, which this phase adds and Phase 12's handler calls, takes effect at the next run, gated
   `FakeClock`).
-- [ ] Server test: after a removal by delta, the next nightly run's `report_online` drops the project from the
+- [x] Server test: after a removal by delta, the next nightly run's `report_online` drops the project from the
   ledger, so its `vre_bridge.project.*` gauges stop reporting it.
-- [ ] `vre-bridge-core`: `Delta`, `Allowlist::apply`, `Overrides` (the deltas relative to the environment, kept minimal:
+- [x] `vre-bridge-core`: `Delta`, `Allowlist::apply`, `Overrides` (the deltas relative to the environment, kept minimal:
   removing an added project drops the add; setting a server back to the environment's drops the change).
-- [ ] `vre-bridge-server`: `Active::overrides: Mutex<Overrides>`, `Active::allowlist()`, `Active::apply(delta)`
+- [x] `vre-bridge-server`: `Active::overrides: Mutex<Overrides>`, `Active::allowlist()`, `Active::apply(delta)`
   (until Phase 12 only tests call it; a `#[cfg_attr(not(test), expect(dead_code))]` there, removed in Phase 12);
   `entry`, `shortcodes`, the page and the page refresh read it; the ledger keeps only effective-allowlist projects at
   each `report_online` (the gauges read the ledger, not the allowlist); `start_work`, `nightly.rs` `prepare` and `refresh_all` take the run's
   owned snapshot as a parameter (P12).
-- [ ] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
-- [ ] Run `just check`; it passes.
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
+- [x] Run `just check`; it passes.
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 12: Override the allowlist from the page
 
@@ -1063,20 +1063,20 @@ Artboards: `Overrides.dc.html` (the page and the banner), `ConfirmOverride.dc.ht
 
 ### dsp-repository
 
-- [ ] Core test: `EDITOR_VRE_BRIDGE_OVERRIDES` parses `on` in any case as on; unset and empty as off; another value as
+- [x] Core test: `EDITOR_VRE_BRIDGE_OVERRIDES` parses `on` in any case as on; unset and empty as off; another value as
   unrecognised (off). Server test: `from_raw` logs one warning naming the variable for unrecognised, none otherwise
   (P13).
-- [ ] `deposit-server` `config.rs` test table: the new variable passes through.
-- [ ] Server test (AC 13): with the setting off, every override route (`/vre-bridge/overrides`, its confirm route)
+- [x] `deposit-server` `config.rs` test table: the new variable passes through.
+- [x] Server test (AC 13): with the setting off, every override route (`/vre-bridge/overrides`, its confirm route)
   answers 404 for `GET` and `POST` for every account kind, signed out included, is absent from `route_paths()`, and
   the header has no **Overrides** entry (P8).
-- [ ] Server test (`Overrides.dc.html`, P30): with it on, the header has **Overrides** after History, with
+- [x] Server test (`Overrides.dc.html`, P30): with it on, the header has **Overrides** after History, with
   `aria-current="page"` on the Overrides page and its confirmation; the page has the title "Overrides — DaSCH VRE
   Bridge", one `h1` "Overrides", the **Allowlist** table (Project, Server, the override column reading "added", "was
   <server>" or nothing, a "Remove <SC>" button per row in a `form method="get"` to the confirm route with
   `action=remove`), and one `form method="get"` to the confirm route with `action=add`, Project, Server (the configured
   servers, P14) and **Add or move**.
-- [ ] Server tests (AC 14): with it on, add, remove and move each change what the next nightly run reads (fake `Vre`,
+- [x] Server tests (AC 14): with it on, add, remove and move each change what the next nightly run reads (fake `Vre`,
   gated `FakeClock`); **Add or move** of a listed project with another server confirms a move (`action=server` in the
   confirmation's form, `h1` "Move <SC> to <server>?"), with its own server a 303 to
   `/vre-bridge/overrides?notice=unchanged` showing "Nothing changed."; a fully configured server the environment
@@ -1085,49 +1085,49 @@ Artboards: `Overrides.dc.html` (the page and the banner), `ConfirmOverride.dc.ht
   the `POST`: the one-line Danger alert always, the project or server field's `.error()` when that field is at fault,
   the form keeping its values (P9); an applied delta answers 303 to `/vre-bridge/overrides`, whose table shows it, one
   that by then changes nothing `?notice=unchanged`.
-- [ ] Server test (P15, P27): with the lists differing, the banner (Warning) holds the one sentence with each
+- [x] Server test (P15, P27): with the lists differing, the banner (Warning) holds the one sentence with each
   difference in P15's vocabulary ("added 0854 from rdu-31", "removed 0868", "083C: rdu-31 › stage"; no "→"), the
   readonly textarea with the full target value and its `sr-only` label, **Copy**, and the line naming
   `EDITOR_VRE_BRIDGE_ALLOWLIST`, the `deposit` stack and both host_vars files; it is on the Status, History and
   Overrides pages and not on the confirmation; a net-zero sequence shows no banner.
-- [ ] Server test (AC 15): a bridge built again from the same settings (`from_raw` twice on one cloned `RawSettings`) has
+- [x] Server test (AC 15): a bridge built again from the same settings (`from_raw` twice on one cloned `RawSettings`) has
   no overrides.
-- [ ] Rendering test (AC 16, `ConfirmOverride.dc.html`, P16): each confirmation has the title "Confirm override — DaSCH
+- [x] Rendering test (AC 16, `ConfirmOverride.dc.html`, P16): each confirmation has the title "Confirm override — DaSCH
   VRE Bridge", the question as its one `h1`, one sentence stating its public effect with P16's branches (online or
   not; add, move, remove) ending "a restart reverts it", **Confirm** (Danger for a removal, else Primary) in a `form
   method="post"` to `/vre-bridge/overrides` with hidden `action`, `shortcode`, `server`, and **Cancel** linking
   `/vre-bridge/overrides`; no banner.
-- [ ] Server tests: an inactive bridge refuses every override, its header has no **Overrides** entry, and `GET` and
+- [x] Server tests: an inactive bridge refuses every override, its header has no **Overrides** entry, and `GET` and
   `POST` on each override route answer 303 to `/vre-bridge` (REQ-D2.9, P29); two members' deltas both apply (no lost
   update); each change logs `auth.subject` with no address and appends an `override` row with the account id
   (REQ-D2.8), shown in the history in P28's phrases; with no history the override applies and logs the same (P1).
-- [ ] Route-table, CSRF and `GET`-changes-nothing expectations for the override routes (`GET /vre-bridge/overrides`
+- [x] Route-table, CSRF and `GET`-changes-nothing expectations for the override routes (`GET /vre-bridge/overrides`
   renders the page and changes nothing).
-- [ ] Mosaic test (`modules/mosaic/tiles/src/components/form/textarea/mod.rs`): `.readonly()` renders `readonly` and
+- [x] Mosaic test (`modules/mosaic/tiles/src/components/form/textarea/mod.rs`): `.readonly()` renders `readonly` and
   never `disabled`, `.label_hidden()` keeps the `label for` but visually hidden (as `select`'s does); then the
   setters, and the playground's textarea showcase (`playground/src/showcase/textarea.rs`)
   gains a read-only example (P15). Run `bazel test //modules/mosaic/tiles/...` while iterating.
-- [ ] Banner uses `copy_button` beside the readonly textarea; the CSP test at `router.rs:506` stays as the guard that
+- [x] Banner uses `copy_button` beside the readonly textarea; the CSP test at `router.rs:506` stays as the guard that
   the tile's inline handler keeps running (P15).
-- [ ] Server tests: a confirm whose state changed before its `POST` (another member's delta in between) re-renders the
+- [x] Server tests: a confirm whose state changed before its `POST` (another member's delta in between) re-renders the
   Overrides page with the current reason, 409; a page refresh in flight finishes when an override removes its project.
-- [ ] `vre-bridge-core` `RawSettings.overrides` and its parse; `deposit-server` `VreBridgeConfig` and
+- [x] `vre-bridge-core` `RawSettings.overrides` and its parse; `deposit-server` `VreBridgeConfig` and
   `vre_bridge_settings` line (`areas/deposit/vre-bridge/CLAUDE.md`'s path for a new variable).
-- [ ] `vre-bridge-server`: the Overrides page, confirm and apply handlers, the add-to-move turn at confirm (P8);
+- [x] `vre-bridge-server`: the Overrides page, confirm and apply handlers, the add-to-move turn at confirm (P8);
   `vre-bridge-web`: the Overrides page, its form, the confirmation, the banner (on every page but the confirmation),
   the nav list's Overrides entry when on.
-- [ ] The operator's refresh unchanged (reads the environment only); a test that it ignores an override is not possible
+- [x] The operator's refresh unchanged (reads the environment only); a test that it ignores an override is not possible
   across processes, so `operations.md` states it (REQ-D2.11).
-- [ ] `areas/deposit/docs/adr/0005-…`: "The allowlist and the servers are `deposit-server`'s environment" gains the
+- [x] `areas/deposit/docs/adr/0005-…`: "The allowlist and the servers are `deposit-server`'s environment" gains the
   environment as source of truth and in-memory overrides lost at restart; Considered Options gains a persistent override
   store (rejected).
-- [ ] `areas/deposit/vre-bridge/CONTEXT.md`: **Override**, **Effective allowlist**; `CLAUDE.md`: the effective allowlist.
-- [ ] `docs/src/vre-bridge/operations.md`: the Overrides page, `EDITOR_VRE_BRIDGE_OVERRIDES` in *Settings*, the banner
+- [x] `areas/deposit/vre-bridge/CONTEXT.md`: **Override**, **Effective allowlist**; `CLAUDE.md`: the effective allowlist.
+- [x] `docs/src/vre-bridge/operations.md`: the Overrides page, `EDITOR_VRE_BRIDGE_OVERRIDES` in *Settings*, the banner
   and how to make a change lasting (the ops-deploy host variable `VRE_BRIDGE_ALLOWLIST` and `deposit.yml`, which the
   page does not name), stage reverting at every merge to `main`, the operator's refresh not seeing overrides.
-- [ ] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
-- [ ] Run `just check`; it passes.
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] Run `just test`; it passes (Bazel reruns only the tests whose inputs changed).
+- [x] Run `just check`; it passes.
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase O: ops-deploy enables overrides on stage
 
@@ -1137,18 +1137,18 @@ Separate draft PR in ops-deploy (not part of the stack), assigned to Balduin, DE
 
 ### ops-deploy
 
-- [ ] `deposit.yml` `deposit_vre_bridge_env`: `- key: EDITOR_VRE_BRIDGE_OVERRIDES` with
+- [x] `deposit.yml` `deposit_vre_bridge_env`: `- key: EDITOR_VRE_BRIDGE_OVERRIDES` with
   `value: "{{ VRE_BRIDGE_OVERRIDES | default('') }}"` and a one-line comment (an empty value is off; learning
   `empty-composite-input-beats-compose-env-file`: confirm from the template that prod, which does not set
   `VRE_BRIDGE_OVERRIDES`, renders an empty value, which the bridge reads as off; no prod access needed).
-- [ ] `host_vars/deposit-stage-01.yml`: `VRE_BRIDGE_OVERRIDES: "on"` beside the other `VRE_BRIDGE_*` values, one-line
+- [x] `host_vars/deposit-stage-01.yml`: `VRE_BRIDGE_OVERRIDES: "on"` beside the other `VRE_BRIDGE_*` values, one-line
   comment; `host_vars/deposit-prod-01.yml` unchanged.
-- [ ] PR body: what the setting does, that it reverts at each restart, and that the PR merges only after a deposit
+- [x] PR body: what the setting does, that it reverts at each restart, and that the PR merges only after a deposit
   release containing layer 4 has reached stage (before that the variable is ignored, so an earlier merge is harmless but
   reads as if overrides existed).
 - [ ] Run `just lint ALL` (ansible-lint over the repository; `just install` first if it is missing; a bare `just lint`
   from the root fails, since it derives a role from the working directory); it passes.
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 ## Final review (after Phase 12 and O)
 

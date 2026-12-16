@@ -47,6 +47,10 @@ const TOGGLE_CONTROL_ID_PREFIX: &str = datei_name!("toggle-");
 /// `data-datei-toggle-{name}`.
 pub const TOGGLE_ATTR_PREFIX: &str = concat!("data-", datei_name!("toggle-"));
 
+/// Prefix of the attribute that carries the level a realisation shows on the
+/// edition: `data-datei-level-{realisation}`.
+pub const LEVEL_ATTR_PREFIX: &str = concat!("data-", datei_name!("level-"));
+
 /// The id of the control of the reader toggle `name`.
 pub fn toggle_control_id(name: &str) -> String {
     format!("{TOGGLE_CONTROL_ID_PREFIX}{name}")

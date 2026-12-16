@@ -1241,3 +1241,21 @@ async fn a_suffix_and_an_infix_are_found_from_the_search_page_and_the_quick_sear
         }
     }
 }
+
+#[tokio::test]
+async fn test_landing_renders_inside_the_level_stamped_element() {
+    let assets = assets(true);
+    let live = assets.path().join("0001.sqlite");
+    let mut db = IrDb::open(&live).expect("open");
+    let spelling = support::realisations(&[support::SPELLING_REALISATION]);
+    db.with_lifecycle_tx(|tx| IrDb::set_realisations_in_conn(tx.conn(), &spelling))
+        .expect("declare");
+    db.close().expect("close");
+    let state = state(&assets).await;
+    let results = page(&state, "/0001/search?q=ojo&f.book=EXO").await;
+    let (url, fragment) = first_landing(&results);
+    let body = page(&state, &url).await;
+    let stamp = body.find(r#"data-datei-level-spelling="norm""#).expect("stamp");
+    let mark = body.find(&format!(r#"id="{fragment}""#)).expect("mark");
+    assert!(stamp < mark, "the mark sits inside the stamped element");
+}

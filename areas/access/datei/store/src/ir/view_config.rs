@@ -363,6 +363,12 @@ pub fn resolve_toggles(conn: &impl crate::Reads, view_id: ViewId) -> Result<Vec<
     }
 }
 
+/// The project's realisation declaration, in declaration order; empty when
+/// none is stored.
+pub fn resolve_realisations(conn: &impl crate::Reads) -> Result<Vec<crate::config::realisation::Realisation>, IrError> {
+    super::db::IrDb::get_realisations_in_conn(crate::handle::conn(conn))
+}
+
 /// The view's realisation settings (`view.realisation`); absent reads as none.
 pub fn resolve_view_realisations(
     conn: &impl crate::Reads,

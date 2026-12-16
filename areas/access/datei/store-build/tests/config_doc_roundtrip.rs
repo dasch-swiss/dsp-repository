@@ -3345,6 +3345,7 @@ const REALISATIONS_TOML: &str = r#"
 [[realisation]]
 name = "spelling"
 places = [ { element = "w", attribute = "norm" } ]
+level = "norm"
 [[realisation]]
 name = "corrections"
 places = [ { element = "choice", forms = ["sic", "corr"] } ]
@@ -3356,6 +3357,7 @@ search = { diplomatic = ["abbr", "expan"] }
 [[realisation]]
 name = "deletions"
 places = [ { element = "del", optional = true } ]
+level = "del"
 "#;
 
 fn declare_realisations(doc: &mut ConfigDoc, toml_text: &str) {
@@ -3450,7 +3452,7 @@ fn test_apply_config_reports_duplicate_place_and_diplomatic_levels() {
 }
 
 #[test]
-fn test_realisation_report_lists_toggle_overlap_and_resolved_levels_per_view() {
+fn test_realisation_report_lists_toggle_overlap_and_levels_without_toggles_per_view() {
     use datei_core::processing::realisation::RealisationFinding;
     use datei_store_build::ir::view_config::ViewConfigKey;
 
@@ -3489,7 +3491,7 @@ fn test_realisation_report_lists_toggle_overlap_and_resolved_levels_per_view() {
         report.findings
     );
     let (_, levels) = report
-        .resolved
+        .levels_without_toggles
         .iter()
         .find(|(view, _)| *view == doc.views[0].name)
         .expect("view resolved");
@@ -3503,7 +3505,11 @@ fn test_realisation_report_lists_toggle_overlap_and_resolved_levels_per_view() {
             .map(|l| l.as_str().to_string())
     };
     assert_eq!(level_of("corrections").as_deref(), Some("sic"));
-    assert_eq!(level_of("deletions"), None);
-    assert_eq!(level_of("spelling"), None);
+    assert_eq!(level_of("deletions"), None, "view all beats the project level");
+    assert_eq!(
+        level_of("spelling").as_deref(),
+        Some("norm"),
+        "the toggles' bindings do not reach it"
+    );
     db.close().unwrap();
 }

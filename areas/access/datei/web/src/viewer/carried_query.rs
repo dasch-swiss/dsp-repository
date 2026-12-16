@@ -17,9 +17,10 @@ use std::sync::Arc;
 
 use super::dt_printer::RequestParams;
 use super::hidden::HiddenNames;
-use crate::config::Toggle;
+use crate::config::{Toggle, ToggleOption};
 use crate::ir::page_setup::HideableSlot;
 use crate::ir::{IrError, ViewId};
+use crate::processing::realisation::{active_option, analyse, select_levels, SelectedLevels};
 use crate::ReadHandle;
 
 /// The query names of the unit's reading state besides the toggles
@@ -111,18 +112,48 @@ fn toggle_default(toggle: &Toggle) -> String {
         .unwrap_or_else(|| crate::processing::toggles::RESERVED_OPTION.to_string())
 }
 
-/// Each toggle's state: the request's value when it names one of the
-/// toggle's options, else the default.
+/// Each toggle's state: the option [`active_option`] holds for the request's
+/// value, else `off`.
 fn resolve_toggle_states(toggles: &[Toggle], request_value: impl Fn(&str) -> Option<String>) -> Vec<ToggleState> {
     toggles
         .iter()
         .map(|toggle| {
-            let default = toggle_default(toggle);
-            let state = request_value(&crate::prefix::toggle_param(&toggle.name))
-                .filter(|value| toggle.options.iter().any(|option| option.name == *value))
-                .unwrap_or_else(|| default.clone());
-            ToggleState { name: toggle.name.clone(), state, default }
+            let value = request_value(&crate::prefix::toggle_param(&toggle.name));
+            let state = active_option(toggle, value.as_deref())
+                .map_or_else(|| crate::processing::toggles::RESERVED_OPTION.to_string(), |o| o.name.clone());
+            ToggleState {
+                name: toggle.name.clone(),
+                state,
+                default: toggle_default(toggle),
+            }
         })
+        .collect()
+}
+
+/// The level each realisation shows, from the project's declaration, the
+/// view's settings and the options the resolved toggle `states` hold. A
+/// project without realisations reads nothing further.
+fn resolve_selected_levels(
+    conn: &ReadHandle<'_>,
+    view_id: ViewId,
+    toggles: &[Toggle],
+    states: &[ToggleState],
+) -> Result<SelectedLevels, IrError> {
+    let declared = crate::ir::view_config::resolve_realisations(conn)?;
+    if declared.is_empty() {
+        return Ok(SelectedLevels::default());
+    }
+    let view = crate::ir::view_config::resolve_view_realisations(conn, view_id)?;
+    Ok(select_levels(&analyse(&declared), &view, &held_options(toggles, states)))
+}
+
+/// The option each toggle holds in its resolved state, in toggle order; a
+/// toggle at `off` holds none.
+fn held_options<'a>(toggles: &'a [Toggle], states: &[ToggleState]) -> Vec<&'a ToggleOption> {
+    toggles
+        .iter()
+        .zip(states)
+        .filter_map(|(toggle, state)| toggle.options.iter().find(|o| o.name == state.state))
         .collect()
 }
 
@@ -207,6 +238,8 @@ pub struct CarriedQuery {
     groups: GroupStates,
     /// The view's reader toggles as resolved, in definition order.
     toggles: Vec<ToggleState>,
+    /// The level each realisation shows for this request.
+    levels: SelectedLevels,
     /// Whether the reader hid the image pane; only on a view with one.
     pane_hidden: bool,
 }
@@ -218,9 +251,9 @@ impl CarriedQuery {
     /// panel's groups, with `toc-q` only when the view's panel has a fast
     /// filter (`panel.filter_label`).
     pub fn for_view(conn: &ReadHandle<'_>, view_id: ViewId, query: &HashMap<String, String>) -> Result<Self, IrError> {
-        let toggles = resolve_toggle_states(&crate::ir::view_config::resolve_toggles(conn, view_id)?, |key| {
-            query.get(key).cloned()
-        });
+        let view_toggles = crate::ir::view_config::resolve_toggles(conn, view_id)?;
+        let toggles = resolve_toggle_states(&view_toggles, |key| query.get(key).cloned());
+        let levels = resolve_selected_levels(conn, view_id, &view_toggles, &toggles)?;
         let axis = crate::ir::driven_grid_read::union_axis(conn, view_id)?;
         let hideable = crate::ir::page_setup::list_hideable_slots(conn, view_id)?;
         let slot_names: Vec<String> = hideable.iter().map(|slot| slot.name.clone()).collect();
@@ -240,6 +273,7 @@ impl CarriedQuery {
             panel: None,
             groups,
             toggles,
+            levels,
             pane_hidden,
         })
     }
@@ -278,6 +312,7 @@ impl CarriedQuery {
             panel: None,
             groups: GroupStates::default(),
             toggles: Vec::new(),
+            levels: SelectedLevels::default(),
             pane_hidden: false,
         }
     }
@@ -293,6 +328,11 @@ impl CarriedQuery {
     /// The resolved toggles in definition order, defaults included.
     pub fn toggle_states(&self) -> &[ToggleState] {
         &self.toggles
+    }
+
+    /// The level each realisation shows for this request.
+    pub fn selected_levels(&self) -> &SelectedLevels {
+        &self.levels
     }
 
     /// `params` with each of the view's toggles holding its resolved
@@ -434,7 +474,6 @@ impl CarriedQuery {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::ToggleOption;
 
     fn carried(columns: &str, slots: &str) -> CarriedQuery {
         CarriedQuery::of(columns, slots)
@@ -733,5 +772,16 @@ mod tests {
         assert!(c.groups().shown_open("7", true));
         let closed = c.with_group("7", false);
         assert!(!closed.groups().shown_open("7", true));
+    }
+
+    #[test]
+    fn test_toggle_state_and_held_option_unknown_url_value_both_use_default() {
+        let toggles = vec![select("t", &["a", "b"], "a")];
+        let request = HashMap::from([("datei-t".to_string(), "zzz".to_string())]);
+        let states = resolve_toggle_states(&toggles, |key| request.get(key).cloned());
+        assert_eq!(states[0].state, "a");
+        let held = held_options(&toggles, &states);
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].name, "a");
     }
 }

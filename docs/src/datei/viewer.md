@@ -865,6 +865,13 @@ Three things differ, all following from the grid being a grid:
   (`#tei-preview-content`); both wrappers come from
   `viewer::toggle_controls::with_toggle_state`.
 
+  The edition wrapper (and the TOC panel's own wrapper) also carries
+  `data-datei-level-{realisation}="{level}"` for each realisation with a
+  selected level, for the edition's CSS to select on. The level comes from
+  the selected toggle option, else the view's `view.realisation`, else the
+  project level; `all` stamps nothing. It is unrelated to the load-time
+  marker class `datei-level-{n}`.
+
   A style row may be scoped to a toggle state: its selector is one leading
   `[data-datei-toggle-{name}="{state}"]`, whitespace, then an ordinary
   `tei-` selector. `name` must be a toggle of the view and `state` one of

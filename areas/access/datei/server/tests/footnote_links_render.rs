@@ -1337,7 +1337,11 @@ impl Fx {
         let toggles = serde_json::to_string(&[Toggle {
             name: "x".into(),
             label: "X".into(),
-            options: vec![ToggleOption { name: "on".into(), label: "On".into() }],
+            options: vec![ToggleOption {
+                name: "on".into(),
+                label: "On".into(),
+                levels: Default::default(),
+            }],
             default: None,
         }])
         .expect("toggles");
@@ -1686,7 +1690,11 @@ impl Fx {
             label: name.into(),
             options: options
                 .iter()
-                .map(|o| ToggleOption { name: (*o).into(), label: (*o).into() })
+                .map(|o| ToggleOption {
+                    name: (*o).into(),
+                    label: (*o).into(),
+                    levels: Default::default(),
+                })
                 .collect(),
             default: Some("all".into()),
         };

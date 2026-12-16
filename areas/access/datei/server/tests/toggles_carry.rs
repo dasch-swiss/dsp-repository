@@ -72,7 +72,11 @@ fn link_row() -> DtRowDef {
 }
 
 fn toggles() -> String {
-    let option = |name: &str| ToggleOption { name: name.into(), label: name.into() };
+    let option = |name: &str| ToggleOption {
+        name: name.into(),
+        label: name.into(),
+        levels: Default::default(),
+    };
     serde_json::to_string(&[
         Toggle {
             name: "mode".into(),

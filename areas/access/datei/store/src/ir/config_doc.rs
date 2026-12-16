@@ -803,6 +803,7 @@ pub fn validate_definitions(doc: &ConfigDoc) -> Result<(), IrError> {
             }
         }
         let mut toggles = Vec::new();
+        let mut view_realisations = datei_core::config::realisation::ViewRealisations::new();
         let mut viewers = Vec::new();
         // A grouping naming a dimension the project lacks is dropped on
         // apply; one that is not well-formed is refused.
@@ -824,6 +825,8 @@ pub fn validate_definitions(doc: &ConfigDoc) -> Result<(), IrError> {
                     super::image_viewer::validate_image_viewers(&view.name, &entry.value, &project_viewer_options)?;
             } else if entry.key == ViewConfigKey::ViewToggles.to_dotted() {
                 toggles = super::view_config::parse_toggles(&view.name, &entry.value)?;
+            } else if entry.key == ViewConfigKey::ViewRealisation.to_dotted() {
+                view_realisations = super::view_config::parse_view_realisations(&view.name, &entry.value)?;
             } else if entry.key == ViewConfigKey::ViewColumnControlCss.to_dotted() {
                 crate::processing::css_root_url::ensure_none(&entry.value)
                     .map_err(|e| IrError::InvalidConfig(format!("view `{}`: column control CSS {e}", view.name)))?;
@@ -850,6 +853,12 @@ pub fn validate_definitions(doc: &ConfigDoc) -> Result<(), IrError> {
                 }
             }
         }
+        super::view_config::check_realisation_bindings(
+            &view.name,
+            &doc.project.realisation,
+            &toggles,
+            &view_realisations,
+        )?;
         for style in &view.edited_styles {
             crate::processing::toggles::split_state_prefix(&toggles, &style.selector).map_err(|e| {
                 IrError::InvalidConfig(format!("view `{}`, selector `{}`: {e}", view.name, style.selector))

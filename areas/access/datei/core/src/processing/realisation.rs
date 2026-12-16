@@ -92,6 +92,28 @@ pub fn realisation_levels(realisation: &Realisation) -> Vec<LevelName> {
     union_levels(realisation.places())
 }
 
+/// Why a view setting or toggle binding does not fit the declaration, if it
+/// does not: the realisation is not declared, or has no such level (`all`
+/// fits every realisation).
+pub fn check_binding(list: &[Realisation], realisation: &RealisationName, level: &LevelSelector) -> Result<(), String> {
+    let Some(declared) = list.iter().find(|r| r.name() == realisation) else {
+        return Err(format!("realisation {:?} is not declared", realisation.as_str()));
+    };
+    if let LevelSelector::Named(name) = level {
+        let levels = realisation_levels(declared);
+        if !levels.contains(name) {
+            let have: Vec<&str> = levels.iter().map(|l| l.as_str()).collect();
+            return Err(format!(
+                "realisation {:?} has no level {:?}; its levels are {}",
+                realisation.as_str(),
+                name.as_str(),
+                have.join(", ")
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// What makes two places the same place.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlaceIdentity {

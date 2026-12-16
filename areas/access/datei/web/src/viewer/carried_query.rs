@@ -447,7 +447,11 @@ mod tests {
     fn options(names: &[&str]) -> Vec<ToggleOption> {
         names
             .iter()
-            .map(|name| ToggleOption { name: name.to_string(), label: name.to_string() })
+            .map(|name| ToggleOption {
+                name: name.to_string(),
+                label: name.to_string(),
+                levels: Default::default(),
+            })
             .collect()
     }
 

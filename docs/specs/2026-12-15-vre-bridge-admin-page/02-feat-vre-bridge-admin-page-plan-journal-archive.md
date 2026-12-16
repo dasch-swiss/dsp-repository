@@ -143,3 +143,43 @@
 | 7.5 | dsp-repository | done | e3b0c0ff | operations.md: History page and recent entries | — |
 | 7.6 | dsp-repository | done | ca5f24fd, b945eb10, b1827c5e, c1d1b6ff | review round 1 (autosquashed): `OverrideDetail` in store (grammar's one owner, round-trip test); directory names bounded at 2 s; core `Outcome` words pinned to `OUTCOMES`; `kept()` helper; `saturating_add`; stale doc sentences | — |
 | 7.7 | dsp-repository | done | ca5f24fd, b1827c5e, c1d1b6ff | review round 2 (autosquashed): outcome-word test exhaustive over `Outcome`; `OverrideDetail` doc as a rule; docs name the 2 s bound and the names lookup | — |
+
+## Phase 8
+
+### Chunk queue
+| id | repo | files | depends_on | checkboxes | acceptance | context | replaces |
+|----|------|-------|------------|------------|------------|---------|----------|
+| 8.1 | dsp-repository | areas/access/sync/store/src/snapshot_tests.rs | — | Phase 8 "Reader tests" (sync half) | sync-store reads a project with a `.replaced` file as before | plan Phase 8 | — |
+| 8.2 | dsp-repository | areas/access/media/store/src/files_tests.rs | — | Phase 8 "Reader tests" (media half) | media-store serves a project with a `.replaced` file as before | plan Phase 8 | — |
+| 8.3 | dsp-repository | areas/deposit/vre-bridge/store/{src/record.rs,src/lib.rs,src/writer.rs,src/recovery.rs,src/*_tests.rs,src/test_support.rs,tests/modes.rs,BUILD.bazel}, areas/deposit/vre-bridge/server/src/{refresh.rs,bridge.rs,nightly.rs} | — | Phase 8 store tests (AC 11a), instant-after-rename, `.replaced` survives, removal unchanged, `vre-bridge-store` record module, `vre-bridge-server` passes now | grace period on commit and recovery through one function; store + server tests green | plan Phase 8, Technical Considerations *Grace record format*, P11 | — |
+| 8.4 | dsp-repository | areas/deposit/docs/adr/0005-…, areas/deposit/vre-bridge/{CLAUDE.md,CONTEXT.md}, docs/src/vre-bridge/operations.md | 8.3 | Phase 8 ADR-0005, CLAUDE.md/CONTEXT.md, operations.md | docs say the grace period and its record; "An accepted race" gone | plan Phase 8 | — |
+
+### Chunks
+| id | repo | status | commit(s) | summary | blocker |
+|----|------|--------|-----------|---------|---------|
+| 8.1 | dsp-repository | done | 35665e1c | sync-store reads a project with `.replaced` and `.replaced.tmp` beside its generations as before | — |
+| 8.2 | dsp-repository | done | 3b8d6d17 | media-store serves a project with `.replaced` and `.replaced.tmp` beside its generations as before | — |
+| 8.3 | dsp-repository | done | 12d41312 | `record::delete_expired` (one function for commit and recovery), `commit(token, now_after_rename)`, `recover(…, now)`/`recover_project(…, now)`; server passes `Clock::now()`; store tests with explicit instants; one refresh test of the record's instant | — |
+| 8.4 | dsp-repository | done | 2400edfa | ADR-0005 grace period, its record and the rejected minimum interval; bridge CLAUDE.md rule, CONTEXT.md Generation, ARCH-MAP store bullet, operations.md Layout/Recovery/What to know | — |
+| 8.R1 | dsp-repository | done | a7394bed, 23ed4608 (autosquashed into 8.3 12d41312 and 8.4 2400edfa) | review round 1: expired generations deleted before the record is rewritten, a record write failure logged (recovery no longer fails on it); record read only as a regular file ≤ 64 KiB; ignored lines logged; `current_generation` back to `Option<Vec>`; docs: "rewrites" not "appends", dataset wording, ADR "believable line" and `Enforced by:` names the grace and reader tests; tests for exactly an hour, a symlinked record, a failed record write | — |
+| 8.R2 | dsp-repository | done | 09e957d2, dd584059 (round-2 fixups autosquashed into the feat and docs commits; feat message reworded) | review round 2: `delete_generations_except` private in `record.rs`, so every generation deletion goes through `delete_expired` (ADR-0005 `Enforced by:` now **structure** for replaced generations, review for whole-project removal and a writer's own uncommitted generation); one warning per ignored line instead of counts; `read_record` warns directly; size-cap test; survival test through `delete_expired`; operations.md: an unwritable record keeps line-less generations; ADR/CLAUDE.md lines rewrapped | — |
+
+## Phase 9
+
+### Chunk queue
+| id | repo | files | depends_on | checkboxes | acceptance | context | replaces |
+|----|------|-------|------------|------------|------------|---------|----------|
+| 9.1 | dsp-repository | server/src/{refresh,bridge,nightly,activity}.rs, refresh_tests.rs | — | (prep for handler) | a refresh's report carries a given event_key; the activity guard owns its mutex; all tests green | plan Phase 9 handler item | — |
+| 9.2 | dsp-repository | server/src/{web,bridge,activity}.rs, web_tests.rs, nightly_tests.rs, test_support.rs; web/src/status.rs | 9.1 | Phase 9 server tests (AC 11, Main, P22, lock held, notice, busy, inactive/not allowlisted/404, panic, AC 12 log, history rows, route table), handler, vre-bridge-web | POST /vre-bridge/projects/{sc}/refresh as the plan says; just test green | plan Phase 9 | — |
+| 9.3 | dsp-repository | areas/deposit/server/src/router.rs | 9.2 | route-table/CSRF item (cross-site POST through the assembled app) | cross-site POST 403, signed-out 303, depositor 403 through live session | router.rs bridge tests | — |
+| 9.4 | dsp-repository | areas/deposit/docs/adr/0005-…, vre-bridge/CLAUDE.md, CONTEXT.md, docs/src/vre-bridge/operations.md | 9.2 | ADR, CLAUDE/CONTEXT, operations items | docs say what the code does | plan Phase 9 | — |
+
+### Chunks
+| id | repo | status | commit(s) | summary | blocker |
+|----|------|--------|-----------|---------|---------|
+| 9.1 | dsp-repository | done | ad6cc09e | event_key through refresh/refresh_guarded/give_up; activity guard owns Arc<Mutex<Activity>> (Held) | — |
+| 9.2 | dsp-repository | done | cc11ed97 | POST /vre-bridge/projects/{sc}/refresh; page_refresh.rs (lock, row with account id, Activity::Page, withhold task); notice + buttons + running line in status view; page_refresh_tests.rs with Plays::gated | — |
+| 9.3 | dsp-repository | done | 3caf3932 | router.rs: cross-site POST 403, signed-out 303 login, depositor 403, staff 303 on inactive | — |
+| 9.4 | dsp-repository | done | fc19e870 | ADR-0005, CONTEXT **Page refresh**, vre-bridge CLAUDE.md, operations.md (page refresh section, busy-slot advice) | — |
+| 9.R1 | dsp-repository | done | b3b07fb8, f681bea5, c23a3e27 (fixups) | activity holder generation (idle clobber race), history rows moved to history.rs, running/notice mapping simplified, error lines carry trigger+subject, CSRF list, ARCH-MAP, CLAUDE.md, sourced deploy claim | — |
+| 9.R2 | dsp-repository | done | fixups autosquashed: ad6cc09e refactor, 50c1aa4d feat (was cc11ed97), 8dfd56e3 test (was 3caf3932), 475bc07e docs (was fc19e870) | holder test driven through Active (canary: fails without the holder check); CLAUDE.md holder rule; commit bodies reworded for the fixes | — |

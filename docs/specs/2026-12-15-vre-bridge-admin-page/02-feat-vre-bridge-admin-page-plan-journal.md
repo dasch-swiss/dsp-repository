@@ -36,6 +36,8 @@ autonomy: decide
 | 5 | reviewed | dsp-repository@59c38455 | 2 |
 | 6 | reviewed | dsp-repository@59395c2a | 2 |
 | 7 | reviewed | dsp-repository@76d0fd9d | 2 |
+| 8 | reviewed | dsp-repository@1378f72f | 2 |
+| 9 | reviewed | dsp-repository@9dd655f0 | 2 |
 
 ## Archived phases
 
@@ -46,6 +48,8 @@ autonomy: decide
 - Phase 5: 7 chunks, ids 5.1 to 5.R2, highest number 5.5, in 02-feat-vre-bridge-admin-page-plan-journal-archive.md
 - Phase 6: 8 chunks, ids 6.1 to 6.R2, highest number 6.6, in 02-feat-vre-bridge-admin-page-plan-journal-archive.md
 - Phase 7: 7 chunks, ids 7.1 to 7.7, highest number 7.7, in 02-feat-vre-bridge-admin-page-plan-journal-archive.md
+- Phase 8: 6 chunks, ids 8.1 to 8.R2, highest number 8.4, in 02-feat-vre-bridge-admin-page-plan-journal-archive.md
+- Phase 9: 6 chunks, ids 9.1 to 9.R2, highest number 9.4, in 02-feat-vre-bridge-admin-page-plan-journal-archive.md
 
 ## Chunk queue
 
@@ -60,6 +64,7 @@ autonomy: decide
 ## Deferrals
 
 - Phase 3: scope (Warning): no test ties the bridge header's `has_editor_access` (depositor or rdu) to the editor's `Authenticated`, nor the editor's `bridge_link` (`groups.has(Staff)`) to `may_see_bridge`; a group change on one side alone fails nothing (dune review). A test in `deposit-server` over every group combination, named in ADR-0007's `Enforced by:`, needs `deposit-server`'s tests to name `vre-bridge-ports`, a new edge the plan does not name.
+- Phase 8: scope (Warning): a replacement record that can never be written (a directory at `.replaced`/`.replaced.tmp`, a full or read-only file system) now only logs a warning at each commit and recovery; generations without a line are then never stamped and older ones keep their lines, so nothing visible says the record is stuck (security review). A metric or gauge for it is a new instrument the plan does not name.
 - Phase 6: scope (Warning): no metric for the history: a `vre_bridge.history.dropped` counter (by `write`) and a `vre_bridge.history.available` gauge would make a dropped row or an unavailable file alertable; today each is a log line (observability review). New instruments the plan does not name.
 
 ## Deviations
@@ -94,6 +99,11 @@ autonomy: decide
 - Phase 7: provisional: a malformed `page` (not a whole number from 1, or too large) answers the bridge's 404 like a malformed `project` (plan P8 names only `project`). Alternatives: ignore it and show page 1; axum's 400. Why: one refusal for a bad query value, no guessing. ARCH-MAP's shared-names and bridge entries edited by hand in `/dune:dune-map`'s format, as in earlier phases. Commit 90d7d310 (now b945eb10).
 
 - Phase 7: provisional: `areas/deposit/ADR-0005`'s sentence "the one fact it hands back is each project's last check" now names the last outcome too, which plan P5 makes true; the decision (history is never the source of what is online) is unchanged. Alternatives: leave the ADR sentence untrue. Commit 9a5d1dff (now b1827c5e).
+
+- Phase 8: proposed (security review): no cap on how many replaced generations a project keeps within the hour (decided O4: no minimum interval; a generation goes only once replaced for longer than an hour). A burst of page refreshes of a large project multiplies its size on the dataset's quota, and a full quota fails every project's refresh. Proposed: keep the hour but count retained generations in a free-space check before a refresh, or refuse a page refresh while N replaced generations of that project are within their hour; a newest-N cap would delete within the hour and reopen the race. Not changed; operations.md *What to know* names the disk cost.
+- Phase 8: provisional: a token's `previous_generation` no longer keeps a generation by name in commit or recovery; it is kept only by its line (PRD REQ-D1.10 "no valid token names as current … replaces keep the newest two"); this applies to a `Broken::MissingGeneration` token too, whose predecessor now goes an hour after its replacement where it used to stay. Also: a commit whose replaced `sync` or `media` token cannot be read records and deletes nothing (it used to delete, ignoring the unreadable token), matching the plan's test "an unreadable `sync` or `media` token deletes nothing". And a record write failure is logged, not an error, and expired generations are deleted before the record is rewritten (rust review: recovery used to fail every refresh of the project on a record it could not write). Alternatives: keep previous by name (the grace period would then never shorten retention); fail recovery on a record write error. Commit 12d41312, now 09e957d2.
+- Phase 8: provisional: ARCH-MAP.md's `vre-bridge-store` bullet edited by hand (the replacement record), as in earlier phases; the plan's Phase 8 names no ARCH-MAP change. Commit 2400edfa, now dd584059.
+- Phase 9: provisional: ARCH-MAP.md's `vre-bridge-server` entry (routes, page refresh, `refresh`'s `Option<EventKey>`) was edited by hand in `/dune:dune-map`'s format, as in Phase 2, after the dune and consistency reviews found it stale; no fingerprints refreshed. Alternatives set aside: leave it stale; run `/dune:dune-map update` (needs the user's overwrite confirmation). Commit 475bc07e.
 
 ## Side findings
 
@@ -130,6 +140,12 @@ autonomy: decide
 - Phase 7 review, not acted on (plan- or design-decided): one pager link "Older entries" and no Newer link (P8); an empty table with bare headers when nothing is recorded (REQ-B.4a); the no-history line replaces the Recent activity section, h2 included (P29a); blank cells for no project or no By, and the `›` glyph (the History artboard).
 - Phase 7 review, not acted on (Suggestions): `role="search"` on the filter form and `<time>` for the When cell; a canonical `page` parse (`+2`, `0002` accepted today); a cap on `page`; a malformed query string answers axum's 400, not the bridge 404; the `ShownBy` mirror enum; a test for the 2 s names timeout (a never-answering `Directory` under paused time); `parse("remove ")` accepts an empty shortcode; an interrupted latest refresh hides an older failure in the seeded last outcome; the `mt-3` on the inactive page's View history link.
 - Phase 7 re-review, not acted on: `OverrideDetail::to_detail` has no production caller until Phase 12 writes override rows (simplicity asked to drop it; kept as the one owner of the grammar the dune review asked for, used by the reader's test fixture).
+
+- Phase 8: chunk SHAs after both review rounds' autosquash: 8.1 35665e1c, 8.2 3b8d6d17 (unchanged), 8.3 12d41312 → 09e957d2, 8.4 2400edfa → dd584059 (final).
+- Phase 8 review, not acted on (Suggestions, cap reached): `read_record`'s `unreadable` closure and `parse_lines`' inner closure could be free functions (simplicity Warnings judged readability nits); the unparsed-line warning names no line number; a blank line in a hand-edited record warns on every run; ignored-line warnings repeat on every run until the record is rewritten; a duplicate line for one generation is resolved first-wins; no test at exactly 5 minutes ahead; `current_generation`'s `Option<Vec>` could be an enum; `write_generation`'s `#[allow(clippy::too_many_arguments)]` vs a parameter struct; a forward clock jump expires every replaced generation at once; `.replaced` is named only in vre-bridge-store, not in `shared-stand-in`; `ReadyToken::previous_generation` doc could say it is informational; the plan and PRD still name `delete_generations_except` as a `lib.rs` function (historic specs, left as is).
+- Phase 8: the executor once ran a `cd … && python3 - <<EOF` command, against the brief's shell rules; it changed nothing beyond the intended edit.
+- Phase 9 review, not acted on (Suggestions): `trigger` and `event_key` travel as two parameters through `refresh_guarded`/`give_up`/`report_unrefreshed` (an `Origin` value would bind them); the page refresh's request line shares no trace with the background refresh's `refresh ended` line (an `event_key` field or an instrumented span would join them); `forbidden`'s log message says "page" for a refused `POST` too; `?notice=` is a stateless flash, shown again on reload or a shared link; a lock that cannot be taken redirects without a notice (the row's "Last refresh failed: store" line says it); any staff account can append `refresh_refused` rows (pruned after 30 days like every row); the running line could hint at reloading.
+- Phase 9: browser checks of the Refresh button (target size, border and text contrast, focus ring) and the Info notice's contrast are for the final review's browser pass.
 
 ## Owner decisions
 

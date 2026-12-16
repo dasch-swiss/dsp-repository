@@ -170,12 +170,12 @@ that occurs twice takes its first occurrence, one in a gap moves forward 15 minu
 occurs. A missed run is never caught up. Each nightly run is its own task, awaited, and is given the local
 date it was scheduled for.
 
-**The effective allowlist** is the environment's (`settings.allowlist`) with the overrides applied: `Active::allowlist`
+**The effective allowlist** is the environment's (`settings.environment_allowlist`) with the overrides applied: `Active::allowlist`
 returns a snapshot (`Active::effective` with the overrides beside it), `Active::check` says what a delta would do,
 and `Active::apply` changes the overrides under their mutex, one delta at a time, checking only the entry the delta
 touches; a change is logged with the member's `auth.subject` and written as an `override` row with their account
 id, under the lock. Only `from_raw`'s checks, these, `Active::differences` (the drift banner's) and
-`Active::environment_server` (what the confirmation says a restart returns to) read `settings.allowlist`; everything
+`Active::environment_server` (what the confirmation says a restart returns to) read `settings.environment_allowlist`; everything
 else reads the effective list. A nightly run takes it once, when it holds the lock, and every step below works on that snapshot,
 so an override applied meanwhile acts at the next run; `report_online` drops from the ledger every project that
 snapshot does not list, so the gauges stop reporting a project taken off. Overrides are lost at restart.

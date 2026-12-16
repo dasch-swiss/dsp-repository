@@ -148,7 +148,7 @@ fn test_parse_list_grammar_trims_drops_empty_entries_and_sorts() {
     });
 
     let entries: Vec<_> = settings
-        .allowlist
+        .environment_allowlist
         .entries()
         .iter()
         .map(|e| (e.shortcode.as_str(), e.server.as_str()))
@@ -191,7 +191,7 @@ fn test_parse_server_configured_in_part_not_kept_and_no_error() {
 fn test_parse_empty_allowlist_accepted() {
     let settings = parse(RawSettings { allowlist: None, ..raw() });
 
-    assert!(settings.allowlist.entries().is_empty());
+    assert!(settings.environment_allowlist.entries().is_empty());
     assert_eq!(settings.servers.keys().collect::<Vec<_>>(), [&server("prod")]);
 }
 

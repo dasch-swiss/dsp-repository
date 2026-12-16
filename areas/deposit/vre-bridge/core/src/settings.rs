@@ -199,7 +199,9 @@ pub struct Settings {
     pub media_dir: PathBuf,
     /// On local disk; the nightly-run record is `<lock_file>.nightly`.
     pub lock_file: PathBuf,
-    pub allowlist: Allowlist,
+    /// The environment's allowlist, `EDITOR_VRE_BRIDGE_ALLOWLIST`: what the bridge runs only
+    /// without overrides. The running process reads the effective one (`Active::allowlist`).
+    pub environment_allowlist: Allowlist,
     /// Every fully configured server: one with a URL, a key id and a signing key file. Each
     /// server the allowlist uses is one; a server configured in part is not kept.
     pub servers: BTreeMap<ServerId, ServerSettings>,
@@ -344,7 +346,7 @@ impl Settings {
             sync_dir,
             media_dir,
             lock_file,
-            allowlist,
+            environment_allowlist: allowlist,
             servers,
             service_name: given(&raw.service_name).unwrap_or("dsp-repository").to_owned(),
             inputs_dir: PathBuf::from(given(&raw.inputs_dir).unwrap_or("areas/deposit/vre-bridge/inputs")),
@@ -372,7 +374,7 @@ impl Settings {
     /// [`SettingsError::NoIiifBase`] for the first such project whose server has none.
     pub fn check_iiif_bases(&self, ships_mapping: impl Fn(&str) -> bool) -> Result<(), SettingsError> {
         let missing = self
-            .allowlist
+            .environment_allowlist
             .entries()
             .iter()
             .find(|entry| !has_iiif_base(&self.servers, &entry.server) && ships_mapping(&entry.shortcode));

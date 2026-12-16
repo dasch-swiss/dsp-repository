@@ -174,6 +174,12 @@ pub(super) struct Row {
 }
 
 impl Row {
+    /// Whether the token at `at` belongs to the normalized sequence, which a
+    /// normalized search reads first.
+    pub(super) fn in_normalized_sequence(&self, form: Form, at: usize) -> bool {
+        form == Form::Normalized && self.split.is_none_or(|split| at < split)
+    }
+
     /// The positions of the sequence the token at `at` belongs to, as a
     /// range.
     fn sequence(&self, at: usize) -> std::ops::Range<usize> {

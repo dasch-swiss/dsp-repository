@@ -186,6 +186,7 @@ fn marks(p: &mut Project, input: &str, position: usize, filter: Option<&Filter>)
             input,
             NORM,
             view,
+            &datei_store_build::ir::view_config::resolve_realisation_render(conn, view, &[]).expect("render"),
             position,
             None,
             filter,

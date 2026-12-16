@@ -17,6 +17,9 @@ use datei_web::ir::view_config::{
 use datei_web::ir::{IrDb, ViewId};
 pub use datei_web::presenter::search_service::*;
 use datei_web::presenter::search_url::{clip, Build, Landing, SearchRequest, UrlNotice};
+use datei_web::viewer::carried_query::CarriedQuery;
+use datei_web::viewer::RequestParams;
+use datei_web::ReadHandle;
 use rusqlite::{Connection, OptionalExtension};
 use tokio::sync::Semaphore;
 
@@ -106,6 +109,7 @@ impl SearchService {
     /// deadline passed while compiling them marks nothing. Any `Err`
     /// ([`SearchFailure::Busy`], [`SearchFailure::Internal`]) means the
     /// caller shows the unit without marks, never an error page.
+    #[allow(clippy::too_many_arguments)]
     pub async fn landing(
         &self,
         db: Arc<ReadModel>,
@@ -113,6 +117,7 @@ impl SearchService {
         landing: Landing,
         view_slug: &str,
         position: usize,
+        params: RequestParams,
         arrived: Instant,
     ) -> Result<Option<LandingMarks>, SearchFailure> {
         let Some(view) = project.views.iter().find(|v| v.slug == view_slug) else {
@@ -132,6 +137,10 @@ impl SearchService {
                 return Ok(None);
             };
             let filter = selected.filter();
+            // The levels the page renders at: the view's toggles as `params` hold them.
+            let render = CarriedQuery::for_view(&ReadHandle::new(conn), view, &params.0)?
+                .realisation()
+                .clone();
             let hit = landing.hit.map(|h| OccurrenceId {
                 row_id: h.row,
                 first: h.first as usize,
@@ -144,6 +153,7 @@ impl SearchService {
                 &request.q,
                 request.switches(),
                 view,
+                &render,
                 position,
                 hit,
                 filter.as_ref(),

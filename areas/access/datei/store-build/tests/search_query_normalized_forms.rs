@@ -181,6 +181,7 @@ fn a_normalized_hit_is_marked_on_the_source_text_it_covers() {
                 "naturwissenschaften",
                 NORM,
                 view,
+                &datei_store_build::ir::view_config::resolve_realisation_render(conn, view, &[]).expect("render"),
                 0,
                 None,
                 None,
@@ -209,9 +210,21 @@ fn landing_ranges(db: &mut IrDb, view: ViewId, input: &str, sw: Switches) -> Vec
         let conn = tx.conn();
         let profile = IrDb::get_search_profile_in_conn(conn).expect("profile");
         let vocab = Vocabulary::load(conn).expect("load").expect("built");
-        let found = landing_marks(conn, &vocab, &profile, input, sw, view, 0, None, None, Instant::now() + BUDGET)
-            .expect("landing")
-            .expect("marks");
+        let found = landing_marks(
+            conn,
+            &vocab,
+            &profile,
+            input,
+            sw,
+            view,
+            &datei_store_build::ir::view_config::resolve_realisation_render(conn, view, &[]).expect("render"),
+            0,
+            None,
+            None,
+            Instant::now() + BUDGET,
+        )
+        .expect("landing")
+        .expect("marks");
         let mut out = Vec::new();
         for o in &found.occurrences {
             for r in &o.ranges {

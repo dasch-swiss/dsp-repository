@@ -28,7 +28,7 @@ async function saveDraft(page: Page): Promise<void> {
 test("a role group grows no controls and carries no empty value across round trips", async ({
   page,
 }) => {
-  const url = `/projects/${PICKER_SHORTCODE}/sections/contributors`;
+  const url = `/editor/projects/${PICKER_SHORTCODE}/sections/contributors`;
   await page.goto(url);
 
   const roleControls = page.locator('input[name$=".role"]');
@@ -74,7 +74,7 @@ test("a role group grows no controls and carries no empty value across round tri
 test("a funder group grows no controls across round trips", async ({
   page,
 }) => {
-  const url = `/projects/${PICKER_SHORTCODE}/sections/access`;
+  const url = `/editor/projects/${PICKER_SHORTCODE}/sections/access`;
   await page.goto(url);
 
   const funderControls = page.locator('[name^="funding."][name*="funder"]');

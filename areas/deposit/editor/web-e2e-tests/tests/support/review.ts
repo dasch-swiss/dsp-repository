@@ -18,12 +18,12 @@ export async function claimReview(
   page: Page,
   shortcode: string,
 ): Promise<void> {
-  await page.goto("/review");
+  await page.goto("/editor/review");
   await page
     .locator("tr", { hasText: shortcode })
     .getByRole("button", { name: /start review/i })
     .click();
-  await expect(page).toHaveURL(new RegExp(`/review/${shortcode}`));
+  await expect(page).toHaveURL(new RegExp(`/editor/review/${shortcode}`));
 }
 
 /** On a review page, a field's decision radio, scoped by its group's legend. */
@@ -55,7 +55,7 @@ export async function saveDecisions(page: Page): Promise<void> {
   await expect(page.locator("main")).toContainText("Review decisions saved.");
 }
 
-/** The "Your changes" cell for `code` on the depositor's `/projects`, which the caller has loaded. */
+/** The "Your changes" cell for `code` on the depositor's `/editor/projects`, which the caller has loaded. */
 export const stateCell = (page: Page, code: string) =>
   page.locator("tr", { hasText: code }).locator("td").last();
 
@@ -74,7 +74,7 @@ export async function submitAs(
   shortcode: string,
   edit: (page: Page) => Promise<void>,
 ): Promise<void> {
-  const overview = `/projects/${shortcode}/sections/overview`;
+  const overview = `/editor/projects/${shortcode}/sections/overview`;
   const context = await browser.newContext({ storageState: DEPOSITOR_STATE });
   try {
     const page = await context.newPage();

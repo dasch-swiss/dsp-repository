@@ -21,7 +21,7 @@ const SECTIONS = [
 ];
 
 const sectionUrl = (shortcode: string, section: string) =>
-  `/projects/${shortcode}/sections/${section}`;
+  `/editor/projects/${shortcode}/sections/${section}`;
 
 /**
  * How many rows a repeatable field currently renders.

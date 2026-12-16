@@ -8,7 +8,7 @@ test.describe.configure({ mode: "serial", retries: 0 });
 
 test.use({ storageState: RDU_STATE });
 
-const review = `/review/${NOT_NOW_SHORTCODE}`;
+const review = `/editor/review/${NOT_NOW_SHORTCODE}`;
 const note = (page: Page) => page.locator('textarea[name="note"]');
 
 /** Open `verb`'s prompt, leave the note empty, press "Not now" and await its own post. */

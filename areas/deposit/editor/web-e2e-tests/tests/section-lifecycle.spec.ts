@@ -13,16 +13,16 @@ test.describe.configure({ mode: "serial", retries: 0 });
 
 test.use({ storageState: DEPOSITOR_STATE });
 
-const overview = `/projects/${LIFECYCLE_SHORTCODE}/sections/overview`;
+const overview = `/editor/projects/${LIFECYCLE_SHORTCODE}/sections/overview`;
 const nameInput = (page: Page) => page.locator('input[name="name"]');
 const submittedName = `Lifecycle submitted ${LIFECYCLE_SHORTCODE}`;
 
 /** Read by the first test before any draft exists; the server's database starts empty. */
 let published = "";
 
-/** This pass's project's "Your changes" cell, read from a fresh load of `/projects`. */
+/** This pass's project's "Your changes" cell, read from a fresh load of `/editor/projects`. */
 async function state(page: Page): Promise<string> {
-  await page.goto("/projects");
+  await page.goto("/editor/projects");
   return (await stateCell(page, LIFECYCLE_SHORTCODE).innerText()).trim();
 }
 
@@ -139,13 +139,13 @@ test("taking it back while In review sets the state Draft and leaves RDU's pendi
       queue
         .getByRole("table", { name: "Pending submissions" })
         .locator("tr", { hasText: LIFECYCLE_SHORTCODE });
-    await queue.goto("/review");
+    await queue.goto("/editor/review");
     await expect(pendingRow(), "the premise: it is pending").toBeVisible();
 
     await takeBack(page);
     await expect.poll(() => state(page)).toBe("Draft");
 
-    await queue.goto("/review");
+    await queue.goto("/editor/review");
     // With nothing pending the table is not rendered, so the row's absence
     // alone would also fit a page that failed to load.
     await expect(

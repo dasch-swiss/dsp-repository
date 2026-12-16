@@ -14,7 +14,7 @@ test.describe.configure({ mode: "serial", retries: 0 });
 
 test.use({ storageState: RDU_STATE });
 
-const overview = (code: string) => `/projects/${code}/sections/overview`;
+const overview = (code: string) => `/editor/projects/${code}/sections/overview`;
 const nameInput = (page: Page) => page.locator('input[name="name"]');
 
 const submittedName = (code: string) => `Outcomes name ${code}`;
@@ -42,7 +42,7 @@ async function finishWithNote(page: Page, verb: string, note: string) {
 }
 
 async function expectPending(page: Page, code: string, pending: boolean) {
-  await page.goto("/review");
+  await page.goto("/editor/review");
   // With nothing pending the table is not rendered, so a row's absence alone
   // would also fit a page that failed to load.
   await expect(
@@ -89,7 +89,7 @@ test("Request changes with a note, after accepting Name, returns a Draft with th
   browser,
   page,
 }) => {
-  await page.goto(`/review/${CHANGES_REQUESTED_SHORTCODE}`);
+  await page.goto(`/editor/review/${CHANGES_REQUESTED_SHORTCODE}`);
   await decision(page, "Name", "Accept").check();
   await finishWithNote(page, "Request changes", changesNote);
   await expect(
@@ -97,7 +97,7 @@ test("Request changes with a note, after accepting Name, returns a Draft with th
   ).toBeVisible();
 
   await asDepositor(browser, async (depositor) => {
-    await depositor.goto("/projects");
+    await depositor.goto("/editor/projects");
     await expect(stateCell(depositor, CHANGES_REQUESTED_SHORTCODE)).toHaveText(
       "Draft",
     );
@@ -139,7 +139,7 @@ test("Reject with a note leaves the queue, keeps the depositor's draft, and show
   browser,
   page,
 }) => {
-  await page.goto(`/review/${REJECTED_SHORTCODE}`);
+  await page.goto(`/editor/review/${REJECTED_SHORTCODE}`);
   await finishWithNote(page, "Reject", rejectNote);
   await expect(
     page.getByRole("heading", { name: "Rejected", level: 1 }),

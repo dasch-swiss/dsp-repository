@@ -10,7 +10,7 @@ import {
 // One ordered journey across two roles, so the steps share the record's state.
 test.describe.configure({ mode: "serial" });
 
-const OVERVIEW = `/projects/${JOURNEY_SHORTCODE}/sections/overview`;
+const OVERVIEW = `/editor/projects/${JOURNEY_SHORTCODE}/sections/overview`;
 const EDITED_NAME = `Edited by the E2E suite ${JOURNEY_SHORTCODE}`;
 
 test.describe("edit, submit, review, approve", () => {
@@ -46,7 +46,7 @@ test.describe("edit, submit, review, approve", () => {
     try {
       const page = await context.newPage();
 
-      await page.goto("/review");
+      await page.goto("/editor/review");
       const queue = page.locator("main");
       await expect(
         queue,
@@ -61,7 +61,9 @@ test.describe("edit, submit, review, approve", () => {
         .locator("tr", { hasText: JOURNEY_SHORTCODE })
         .getByRole("button", { name: /start review/i })
         .click();
-      await expect(page).toHaveURL(new RegExp(`/review/${JOURNEY_SHORTCODE}`));
+      await expect(page).toHaveURL(
+        new RegExp(`/editor/review/${JOURNEY_SHORTCODE}`),
+      );
 
       const acceptAll = page.getByRole("button", { name: /accept all/i });
       if ((await acceptAll.count()) > 0) {
@@ -101,7 +103,7 @@ test.describe("RDU creates a project, a depositor edits it", () => {
     const context = await browser.newContext({ storageState: RDU_STATE });
     try {
       const page = await context.newPage();
-      await page.goto("/projects");
+      await page.goto("/editor/projects");
       await page.getByRole("link", { name: "Create a project" }).click();
       await page.getByLabel("Shortcode", { exact: true }).fill(code);
       await page.getByLabel("Name", { exact: true }).fill(createdName);
@@ -111,16 +113,16 @@ test.describe("RDU creates a project, a depositor edits it", () => {
         .click();
 
       // A retry finds the project already created; that refusal is the only other outcome.
-      const created = page.url().includes(`/projects/${code}/sections/`);
+      const created = page.url().includes(`/editor/projects/${code}/sections/`);
       if (!created) {
         await expect(page.locator("main")).toContainText(
           "has already been created",
         );
-        await page.goto(`/projects/${code}/sections/overview`);
+        await page.goto(`/editor/projects/${code}/sections/overview`);
       }
       await expect(page.locator("h1")).toContainText(createdName);
 
-      await page.goto("/projects");
+      await page.goto("/editor/projects");
       await expect(
         page.locator("tr", { hasText: code }),
         "the created project is not listed under New projects",
@@ -135,20 +137,20 @@ test.describe("RDU creates a project, a depositor edits it", () => {
     const context = await browser.newContext({ storageState: DEPOSITOR_STATE });
     try {
       const page = await context.newPage();
-      await page.goto("/projects");
+      await page.goto("/editor/projects");
       const row = page.locator("tr", { hasText: code });
       await expect(row).toContainText("Not published yet");
       await expect(row).toContainText("Draft");
 
       await row.getByRole("link", { name: code }).click();
       await expect(page).toHaveURL(
-        new RegExp(`/projects/${code}/sections/overview`),
+        new RegExp(`/editor/projects/${code}/sections/overview`),
       );
       const edited = `${createdName}, edited`;
       await page.fill('input[name="name"]', edited);
       await page.getByRole("button", { name: "Save draft" }).click();
 
-      await page.goto(`/projects/${code}/sections/overview`);
+      await page.goto(`/editor/projects/${code}/sections/overview`);
       await expect(page.locator('input[name="name"]')).toHaveValue(edited);
     } finally {
       await context.close();

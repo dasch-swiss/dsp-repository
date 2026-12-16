@@ -37,7 +37,7 @@ test("Save changes lands on the list with the new name and shortcodes, and the e
     .getByRole("button", { name: "Save changes" })
     .click();
 
-  await expect(page).toHaveURL(/\/depositors$/);
+  await expect(page).toHaveURL(/\/editor\/depositors$/);
   const row = depositorRow(page, email);
   await expect(row).toContainText(name);
   await expect(row).toContainText(shortcodes);
@@ -60,7 +60,7 @@ test("an unknown shortcode is saved, and the list and the edit form warn about i
     .getByRole("button", { name: "Save changes" })
     .click();
 
-  await expect(page).toHaveURL(/\/depositors$/);
+  await expect(page).toHaveURL(/\/editor\/depositors$/);
   const row = depositorRow(page, email);
   await expect(row).toContainText(warning);
 
@@ -76,7 +76,7 @@ test("cancelling the remove confirmation keeps the account", async ({
   await depositorRow(page, email).getByRole("link", { name: "Remove" }).click();
   await page.locator("main").getByRole("link", { name: "Cancel" }).click();
 
-  await expect(page).toHaveURL(/\/depositors$/);
+  await expect(page).toHaveURL(/\/editor\/depositors$/);
   await expect(depositorRow(page, email)).toHaveCount(1);
 });
 
@@ -92,7 +92,7 @@ test("a removed account is unlisted and can no longer sign in", async ({
     .getByRole("button", { name: "Remove permanently" })
     .click();
 
-  await expect(page).toHaveURL(/\/depositors$/);
+  await expect(page).toHaveURL(/\/editor\/depositors$/);
   await expect(page.getByRole("heading", { name: "Accounts" })).toBeVisible();
   await expect(depositorRow(page, email)).toHaveCount(0);
 
@@ -112,8 +112,8 @@ test("a removed account is unlisted and can no longer sign in", async ({
     await enterCode(attempt, "000000");
 
     await expect(attempt.getByText(CODE_REJECTED)).toBeVisible();
-    await attempt.goto("/projects");
-    await expect(attempt).toHaveURL(/\/login\?next=\/projects$/);
+    await attempt.goto("/editor/projects");
+    await expect(attempt).toHaveURL(/\/login\?next=\/editor\/projects$/);
   } finally {
     await signedOut.close();
   }

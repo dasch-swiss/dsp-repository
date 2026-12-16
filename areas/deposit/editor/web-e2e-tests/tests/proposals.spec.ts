@@ -5,7 +5,7 @@ import { appendAgent, cards, trimCards } from "./support/agents";
 
 test.use({ storageState: DEPOSITOR_STATE });
 
-const CONTRIBUTORS = `/projects/${PICKER_SHORTCODE}/sections/contributors`;
+const CONTRIBUTORS = `/editor/projects/${PICKER_SHORTCODE}/sections/contributors`;
 
 /** The section and the entity form answer a script that navigates, which only a browser runs. */
 test("proposing changes starts on the card and returns to it, and a discard ends there", async ({

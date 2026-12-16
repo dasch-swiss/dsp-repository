@@ -6,7 +6,7 @@ test.use({ storageState: DEPOSITOR_STATE });
 
 // Read-only on purpose: nothing here edits, blurs or submits, so no draft is touched.
 const SECTION = (name: string) =>
-  `/projects/${DEPOSITOR_SHORTCODE}/sections/${name}`;
+  `/editor/projects/${DEPOSITOR_SHORTCODE}/sections/${name}`;
 
 const box = async (locator: Locator) => {
   const b = await locator.boundingBox();

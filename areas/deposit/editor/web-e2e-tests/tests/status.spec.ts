@@ -22,12 +22,12 @@ import { expectNoForbiddenVocabulary } from "./support/vocabulary";
 // reads. Serial for the same reason `journey.spec.ts` is.
 test.describe.configure({ mode: "serial" });
 
-const overview = `/projects/${STATUS_SHORTCODE}/sections/overview`;
+const overview = `/editor/projects/${STATUS_SHORTCODE}/sections/overview`;
 const editedName = `Status spec ${STATUS_SHORTCODE}`;
 
 /** The "Your changes" cell for the spec's project on the list page. */
 async function stateCell(page: import("@playwright/test").Page) {
-  await page.goto("/projects");
+  await page.goto("/editor/projects");
   const row = page.locator("tr", { hasText: STATUS_SHORTCODE });
   return (await row.locator("td").last().innerText()).trim();
 }
@@ -40,12 +40,14 @@ async function stateCell(page: import("@playwright/test").Page) {
  * happened to sort first — silently reviewing another spec's record.
  */
 async function claimReview(page: import("@playwright/test").Page) {
-  await page.goto("/review");
+  await page.goto("/editor/review");
   await page
     .locator("tr", { hasText: STATUS_SHORTCODE })
     .getByRole("button", { name: /start review/i })
     .click();
-  await expect(page).toHaveURL(new RegExp(`/review/${STATUS_SHORTCODE}`));
+  await expect(page).toHaveURL(
+    new RegExp(`/editor/review/${STATUS_SHORTCODE}`),
+  );
 }
 
 test.describe("depositor-visible status", () => {
@@ -57,11 +59,11 @@ test.describe("depositor-visible status", () => {
     const context = await browser.newContext({ storageState: DEPOSITOR_STATE });
     try {
       const page = await context.newPage();
-      await page.goto("/projects");
+      await page.goto("/editor/projects");
       await page
         .getByRole("link", { name: /what do these states mean/i })
         .click();
-      await expect(page).toHaveURL(/\/states$/);
+      await expect(page).toHaveURL(/\/editor\/states$/);
 
       const main = page.locator("main");
       for (const label of [
@@ -76,7 +78,7 @@ test.describe("depositor-visible status", () => {
       await expect(main, "REQ-2.6 requires the expected wait").toContainText(
         /same working day/i,
       );
-      await expectNoForbiddenVocabulary(page, "/states");
+      await expectNoForbiddenVocabulary(page, "/editor/states");
     } finally {
       await context.close();
     }
@@ -91,10 +93,10 @@ test.describe("depositor-visible status", () => {
     const context = await browser.newContext({ storageState: DEPOSITOR_STATE });
     try {
       const page = await context.newPage();
-      await page.goto("/projects");
+      await page.goto("/editor/projects");
       await expect(page.locator("main")).toContainText("Your changes");
       expect(await stateCell(page)).toBe("Online");
-      await expectNoForbiddenVocabulary(page, "/projects");
+      await expectNoForbiddenVocabulary(page, "/editor/projects");
     } finally {
       await context.close();
     }
@@ -169,7 +171,7 @@ test.describe("depositor-visible status", () => {
     });
     try {
       const rduPage = await rdu.newPage();
-      await rduPage.goto(`/review/${STATUS_SHORTCODE}`);
+      await rduPage.goto(`/editor/review/${STATUS_SHORTCODE}`);
       const acceptAll = rduPage.getByRole("button", { name: /accept all/i });
       if ((await acceptAll.count()) > 0) {
         await acceptAll.first().click();

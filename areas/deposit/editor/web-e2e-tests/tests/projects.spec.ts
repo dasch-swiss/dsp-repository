@@ -20,7 +20,7 @@ async function postNewProject(
   shortcode: string,
   name: string,
 ): Promise<void> {
-  await page.goto("/projects/new");
+  await page.goto("/editor/projects/new");
   await page.getByLabel("Shortcode", { exact: true }).fill(shortcode);
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page
@@ -36,14 +36,14 @@ async function createProject(page: Page, shortcode: string): Promise<void> {
     `Created by the E2E suite ${shortcode}`,
   );
   // A retry finds the project already created; that refusal is the only other outcome.
-  if (!page.url().includes(`/projects/${shortcode}/sections/`)) {
+  if (!page.url().includes(`/editor/projects/${shortcode}/sections/`)) {
     await expect(page.locator("main")).toContainText(
       `Project ${shortcode} has already been created.`,
     );
   }
 }
 
-/** `shortcode`'s row under New projects on RDU's `/projects`, which the caller has loaded. */
+/** `shortcode`'s row under New projects on RDU's `/editor/projects`, which the caller has loaded. */
 const createdRow = (page: Page, shortcode: string) =>
   page
     .getByRole("table", { name: "Projects created in the editor" })
@@ -55,7 +55,7 @@ const removeLink = (page: Page, shortcode: string) =>
   page.getByRole("link", { name: `Remove project ${shortcode}` });
 
 async function expectNotCreated(page: Page, shortcode: string): Promise<void> {
-  await page.goto("/projects");
+  await page.goto("/editor/projects");
   await expect(
     createdRow(page, shortcode),
     `${shortcode} is listed under New projects`,
@@ -76,7 +76,7 @@ async function submitComplete(browser: Browser, shortcode: string) {
     const page = await context.newPage();
     const main = page.locator("main");
     const open = (section: string) =>
-      page.goto(`/projects/${shortcode}/sections/${section}`);
+      page.goto(`/editor/projects/${shortcode}/sections/${section}`);
     const add = async (field: string) => {
       await page.locator(`button[formaction$="/fields/${field}/add"]`).click();
       await expect(
@@ -166,7 +166,7 @@ test("the depositor's list holds its assigned projects and no other", async ({
   const context = await browser.newContext({ storageState: DEPOSITOR_STATE });
   try {
     const page = await context.newPage();
-    await page.goto("/projects");
+    await page.goto("/editor/projects");
     const listed = (
       await page
         .getByRole("table", { name: "The projects assigned to your account" })
@@ -197,7 +197,7 @@ test("a malformed shortcode is refused on the form and creates nothing", async (
   const malformed = "08-1";
   await postNewProject(page, malformed, "Malformed shortcode");
 
-  await expect(page).toHaveURL(/\/projects\/new$/);
+  await expect(page).toHaveURL(/\/editor\/projects\/new$/);
   const shortcode = page.getByLabel("Shortcode", { exact: true });
   await expect(shortcode).toHaveAttribute("aria-invalid", "true");
   // "only": the field's hint also says "letters and digits".
@@ -212,7 +212,7 @@ test("a published shortcode is refused and creates nothing", async ({
 }) => {
   await postNewProject(page, PUBLISHED_SHORTCODE, "Published shortcode");
 
-  await expect(page).toHaveURL(/\/projects\/new$/);
+  await expect(page).toHaveURL(/\/editor\/projects\/new$/);
   await expect(page.locator("main")).toContainText(
     `Project ${PUBLISHED_SHORTCODE} is already published.`,
   );
@@ -227,11 +227,11 @@ test.describe("removing a created project", () => {
     const shortcode = REMOVED_SHORTCODE;
     await createProject(page, shortcode);
 
-    await page.goto("/projects");
+    await page.goto("/editor/projects");
     await removeLink(page, shortcode).click();
     await page.locator("main").getByRole("link", { name: "Cancel" }).click();
 
-    await expect(page).toHaveURL(/\/projects$/);
+    await expect(page).toHaveURL(/\/editor\/projects$/);
     await expect(createdRow(page, shortcode)).toHaveCount(1);
   });
 
@@ -240,19 +240,19 @@ test.describe("removing a created project", () => {
   }) => {
     const shortcode = REMOVED_SHORTCODE;
 
-    await page.goto("/projects");
+    await page.goto("/editor/projects");
     await removeLink(page, shortcode).click();
     await page
       .locator("main")
       .getByRole("button", { name: "Remove project" })
       .click();
 
-    await expect(page).toHaveURL((url) => url.pathname === "/projects");
+    await expect(page).toHaveURL((url) => url.pathname === "/editor/projects");
     await expect(page.locator("main")).toContainText(
       `Project ${shortcode} removed.`,
     );
     await expect(createdRow(page, shortcode)).toHaveCount(0);
-    const remove = await page.goto(`/projects/${shortcode}/remove`);
+    const remove = await page.goto(`/editor/projects/${shortcode}/remove`);
     expect(remove?.status()).toBe(404);
   });
 });
@@ -265,7 +265,7 @@ test("a created project holding a submission shows it is submitted and offers no
   await createProject(page, shortcode);
   await submitComplete(browser, shortcode);
 
-  await page.goto("/projects");
+  await page.goto("/editor/projects");
   await expect(createdRow(page, shortcode)).toContainText(
     "Submitted or approved",
   );

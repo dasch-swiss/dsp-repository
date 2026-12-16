@@ -46,7 +46,7 @@ export async function proposePerson(
   shortcode: string,
   family: string,
 ): Promise<string> {
-  await page.goto(`/projects/${shortcode}/sections/contributors`);
+  await page.goto(`/editor/projects/${shortcode}/sections/contributors`);
   const open = await startProposal(page, "contactPoint", "person");
   await open.click();
   await expect(page).toHaveURL(/\/entities\/person-\d+\?/);

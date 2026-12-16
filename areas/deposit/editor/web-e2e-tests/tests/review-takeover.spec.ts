@@ -17,7 +17,7 @@ test.describe.configure({ mode: "serial", retries: 0 });
 
 test.use({ storageState: RDU_STATE });
 
-const review = `/review/${TAKEOVER_SHORTCODE}`;
+const review = `/editor/review/${TAKEOVER_SHORTCODE}`;
 
 const HELD_ELSEWHERE = "Somebody else is reviewing this";
 const heldBy = (name: string) => `${name} picked this submission up`;

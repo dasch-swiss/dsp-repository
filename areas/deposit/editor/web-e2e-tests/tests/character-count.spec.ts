@@ -15,7 +15,7 @@ const sentence = (remaining: number) => {
 test("the short description counter counts characters and never truncates", async ({
   page,
 }) => {
-  await page.goto(`/projects/${DEPOSITOR_SHORTCODE}/sections/overview`);
+  await page.goto(`/editor/projects/${DEPOSITOR_SHORTCODE}/sections/overview`);
 
   const textarea = page.locator('textarea[name="shortDescription"]');
   const counter = page.locator("#shortDescription-counter");

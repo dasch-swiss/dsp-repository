@@ -23,12 +23,14 @@ test.describe("approved records: waiting for release and discard", () => {
     const context = await browser.newContext({ storageState: RDU_STATE });
     try {
       const page = await context.newPage();
-      await page.goto("/review");
+      await page.goto("/editor/review");
       await page
         .locator("tr", { hasText: APPROVED_SHORTCODE })
         .getByRole("button", { name: /start review/i })
         .click();
-      await expect(page).toHaveURL(new RegExp(`/review/${APPROVED_SHORTCODE}`));
+      await expect(page).toHaveURL(
+        new RegExp(`/editor/review/${APPROVED_SHORTCODE}`),
+      );
 
       const acceptAll = page.getByRole("button", { name: /accept all/i });
       if ((await acceptAll.count()) > 0) {
@@ -65,7 +67,7 @@ test.describe("approved records: waiting for release and discard", () => {
     const context = await browser.newContext({ storageState: RDU_STATE });
     try {
       const page = await context.newPage();
-      await page.goto("/approved");
+      await page.goto("/editor/approved");
       const row = page.locator("tr", { hasText: APPROVED_SHORTCODE });
       await expect(
         row,
@@ -88,14 +90,14 @@ test.describe("approved records: waiting for release and discard", () => {
     const context = await browser.newContext({ storageState: RDU_STATE });
     try {
       const page = await context.newPage();
-      await page.goto("/approved");
+      await page.goto("/editor/approved");
       const row = page.locator("tr", { hasText: APPROVED_SHORTCODE });
 
       // A link with a real `href`: the discard page is its own page.
       const discard = row.getByRole("link", { name: "Discard" });
       await expect(discard).toHaveAttribute(
         "href",
-        /^\/approved\/[^/]+\/discard$/,
+        /^\/editor\/approved\/[^/]+\/discard$/,
       );
       await discard.click();
 
@@ -103,7 +105,7 @@ test.describe("approved records: waiting for release and discard", () => {
       await expect(main.locator(`a[href*="${PROJECT_BRANCH}"]`)).toHaveCount(1);
       await main.getByRole("button", { name: /discard/i }).click();
 
-      await expect(page).toHaveURL(/\/approved$/);
+      await expect(page).toHaveURL(/\/editor\/approved$/);
       await expect(
         page.locator("tr", { hasText: APPROVED_SHORTCODE }),
       ).toHaveCount(0);

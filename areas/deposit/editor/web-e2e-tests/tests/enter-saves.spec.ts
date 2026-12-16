@@ -5,7 +5,7 @@ import { DEPOSITOR_STATE, ENTER_SHORTCODE } from "../playwright.config";
 test.use({ storageState: DEPOSITOR_STATE });
 
 const sectionPath = (section: string) =>
-  `/projects/${ENTER_SHORTCODE}/sections/${section}`;
+  `/editor/projects/${ENTER_SHORTCODE}/sections/${section}`;
 
 /** Rows of a repeatable field; see `row-controls.spec.ts` for why the child combinators. */
 const rowCount = (page: Page, field: string) =>

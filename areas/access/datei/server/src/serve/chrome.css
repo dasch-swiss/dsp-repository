@@ -952,7 +952,8 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
    the group; a link of the row stays its own. */
 .chrome .panel-table .datei-table-branch { display: grid; grid-template-columns: calc(10px + 1.2em) minmax(0, 1fr);
     align-items: baseline; }
-.chrome .panel-table .datei-table-branch > .datei-table-toggle { grid-row: 1; grid-column: 1 / -1; padding: 6px 0 6px 10px; }
+.chrome .panel-table .datei-table-branch > .datei-table-toggle { grid-row: 1; grid-column: 1 / -1; align-self: stretch;
+    padding: 6px 0 6px 10px; }
 .chrome .panel-table .datei-table-branch > .datei-table-row { grid-row: 1; grid-column: 2; pointer-events: none; }
 .chrome .panel-table .datei-table-branch > .datei-table-row :any-link { pointer-events: auto; }
 .chrome .panel-table .datei-table-branch > .datei-table-children { grid-column: 1 / -1; }

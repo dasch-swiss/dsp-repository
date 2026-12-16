@@ -15,6 +15,7 @@ pub mod dt_condition;
 pub mod dt_filter;
 pub mod dt_value;
 pub mod entry_order;
+pub mod hidden_forms;
 pub mod label_generator;
 pub mod link_text;
 pub mod realisation;

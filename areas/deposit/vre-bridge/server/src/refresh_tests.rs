@@ -275,7 +275,7 @@ impl Env {
         };
         let mut settings = Settings::parse(raw).unwrap().unwrap();
         // Every allowlisted project has its inputs directory, empty unless a test fills it.
-        for entry in settings.allowlist.entries() {
+        for entry in settings.environment_allowlist.entries() {
             std::fs::create_dir(inputs.path().join(&entry.shortcode)).unwrap();
         }
         settings.export_poll = Duration::from_millis(20);
@@ -332,7 +332,7 @@ impl Env {
 
     fn entry(&self, shortcode: &str) -> AllowlistEntry {
         self.settings
-            .allowlist
+            .environment_allowlist
             .entries()
             .iter()
             .find(|e| e.shortcode == shortcode)

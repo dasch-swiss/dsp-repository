@@ -432,7 +432,7 @@ impl Active {
     /// The effective allowlist now: the environment's with the overrides applied. A caller that
     /// reads it more than once takes it once and keeps it, so it never sees two lists.
     pub(crate) fn allowlist(&self) -> Allowlist {
-        self.overrides().applied_to(&self.settings.allowlist)
+        self.overrides().applied_to(&self.settings.environment_allowlist)
     }
 
     /// The overrides; a poisoned lock is taken as is, since an update replaces them whole.
@@ -443,7 +443,7 @@ impl Active {
     /// The effective allowlist and the overrides it is made of, taken together.
     pub(crate) fn effective(&self) -> (Allowlist, Overrides) {
         let overrides = self.overrides().clone();
-        (overrides.applied_to(&self.settings.allowlist), overrides)
+        (overrides.applied_to(&self.settings.environment_allowlist), overrides)
     }
 
     /// What `delta` would do to the effective allowlist now, changing nothing: what the
@@ -469,7 +469,7 @@ impl Active {
     pub(crate) async fn apply(&self, delta: &Delta, member: &Principal) -> Result<Applied, Refusal> {
         let ships = self.ships_mapping(delta.shortcode()).await;
         let mut overrides = self.overrides();
-        let effective = overrides.applied_to(&self.settings.allowlist);
+        let effective = overrides.applied_to(&self.settings.environment_allowlist);
         let from = effective
             .entries()
             .iter()
@@ -477,7 +477,7 @@ impl Active {
             .map(|entry| entry.server.clone());
         let applied = effective.apply(delta, &self.settings.servers, ships)?;
         if let Applied::Changed(effective) = &applied {
-            *overrides = Overrides::between(&self.settings.allowlist, effective);
+            *overrides = Overrides::between(&self.settings.environment_allowlist, effective);
             self.record_override(delta, from.as_ref(), member);
         }
         Ok(applied)
@@ -487,7 +487,7 @@ impl Active {
     /// restart returns the project to.
     pub(crate) fn environment_server(&self, shortcode: &str) -> Option<ServerId> {
         self.settings
-            .allowlist
+            .environment_allowlist
             .entries()
             .iter()
             .find(|entry| entry.shortcode == shortcode)
@@ -496,7 +496,7 @@ impl Active {
 
     /// How the effective allowlist differs from the environment's under `overrides`.
     pub(crate) fn differences(&self, overrides: &Overrides) -> Vec<Difference> {
-        overrides.differences(&self.settings.allowlist)
+        overrides.differences(&self.settings.environment_allowlist)
     }
 
     /// Whether `shortcode`'s shipped inputs hold a file mapping, read in `spawn_blocking`; `false`
@@ -782,7 +782,12 @@ fn build_clients(settings: &Settings) -> Result<BTreeMap<ServerId, Server>, Inac
         download: settings.download_timeout,
         file: settings.file_timeout,
     };
-    let used: BTreeSet<&ServerId> = settings.allowlist.entries().iter().map(|entry| &entry.server).collect();
+    let used: BTreeSet<&ServerId> = settings
+        .environment_allowlist
+        .entries()
+        .iter()
+        .map(|entry| &entry.server)
+        .collect();
     let mut clients = BTreeMap::new();
     for (id, server) in &settings.servers {
         match build_client(id, server, settings, timeouts) {

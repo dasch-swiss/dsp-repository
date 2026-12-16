@@ -1,4 +1,4 @@
-//! The entity form: `GET` and `POST /projects/{shortcode}/entities/{proposal}`.
+//! The entity form: `GET` and `POST /editor/projects/{shortcode}/entities/{proposal}`.
 //!
 //! `{proposal}` is a proposal's **`entity_id`** (`person-417`, `organization-143`), not its row
 //! `id` — the same value `pages::section` links to and the propose-changes intent carries
@@ -17,6 +17,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Form;
 use chrono::Utc;
+use deposit_shell::apps::EDITOR;
 use editor_core::agents::AgentScope;
 use editor_core::draft::ProjectDraft;
 use editor_core::form::registry::{first_section, Field};
@@ -131,7 +132,7 @@ pub(crate) struct ShowParams {
     field: Option<String>,
 }
 
-/// `GET /projects/{shortcode}/entities/{proposal}`.
+/// `GET /editor/projects/{shortcode}/entities/{proposal}`.
 pub(crate) async fn show(
     State(state): State<EditorState>,
     Authenticated(user): Authenticated,
@@ -156,8 +157,9 @@ fn picker_field(context: &Context<'_>, name: &str) -> Option<&'static Field> {
         .filter(|field| field.shape.is_some_and(Shape::has_agent_picker))
 }
 
-/// `GET /projects/{shortcode}/entities/{proposal}/agents?for=<picker>&q=<query>`: the results of
-/// one type-ahead search, as the fragment the combobox's results container is morphed to.
+/// `GET /editor/projects/{shortcode}/entities/{proposal}/agents?for=<picker>&q=<query>`: the
+/// results of one type-ahead search, as the fragment the combobox's results container is morphed
+/// to.
 ///
 /// Reads and never writes, like `sections.rs::agent_search`, whose answer-200-for-every-`q`
 /// contract it keeps. The access checks are [`show`]'s, through [`context`]. No propose buttons:
@@ -200,8 +202,8 @@ pub(crate) async fn agent_search(
     agent_search_response(unique, field, &context.draft, &context.agents, params.q.as_deref(), false)
 }
 
-/// `POST /projects/{shortcode}/entities/{proposal}` — save the proposal, discard it, or re-render
-/// it with an agent card's search open.
+/// `POST /editor/projects/{shortcode}/entities/{proposal}` — save the proposal, discard it, or
+/// re-render it with an agent card's search open.
 ///
 /// A choice, an append and a role removal save like any other write, and keep the posted body in
 /// the answer (see [`Rendering::keep_posted`]).
@@ -309,7 +311,7 @@ pub(crate) async fn act(
     }
 }
 
-/// `POST /projects/{shortcode}/entities/{proposal}/fields/{field}/add` — one more blank row.
+/// `POST /editor/projects/{shortcode}/entities/{proposal}/fields/{field}/add` — one more blank row.
 pub(crate) async fn add_row(
     State(state): State<EditorState>,
     Authenticated(user): Authenticated,
@@ -320,7 +322,8 @@ pub(crate) async fn add_row(
     row_action(&state, &user, &shortcode, &entity_id, &field_id, pairs, None).await
 }
 
-/// `POST /projects/{shortcode}/entities/{proposal}/fields/{field}/{key}/remove` — drop one row.
+/// `POST /editor/projects/{shortcode}/entities/{proposal}/fields/{field}/{key}/remove` — drop one
+/// row.
 pub(crate) async fn remove_row(
     State(state): State<EditorState>,
     Authenticated(user): Authenticated,
@@ -652,7 +655,7 @@ fn view<'a>(shortcode: &'a str, context: &'a Context<'a>, rendering: Rendering<'
         adding_row: rendering.adding_row,
         agents: Some(&context.agents),
         format_findings,
-        rows_action: format!("/projects/{shortcode}/entities/{}/fields", context.proposal.entity_id),
+        rows_action: format!("{EDITOR}/projects/{shortcode}/entities/{}/fields", context.proposal.entity_id),
         origin: context.origin,
     }
 }
@@ -706,7 +709,7 @@ mod tests {
         shortcode: &str,
         intent: &str,
     ) -> String {
-        let uri = format!("/projects/{shortcode}/sections/overview");
+        let uri = format!("/editor/projects/{shortcode}/sections/overview");
         as_session(app, enhanced(&uri, &format!("intent={intent}")), session).await;
         proposals_for(state, shortcode)
             .await
@@ -742,7 +745,7 @@ mod tests {
         let app = test_app(&state);
 
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
-        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let uri = format!("/editor/projects/0801d/entities/{entity_id}");
         let before = stored_payload(&state, "0801d").await;
         for (target, form) in [
             (uri.clone(), "givenNames.row=r0&givenNames.r0=Ada"),
@@ -770,7 +773,7 @@ mod tests {
         let app = test_app(&state);
 
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
-        let response = as_session(&app, get(&format!("/projects/0801d/entities/{entity_id}")), &session).await;
+        let response = as_session(&app, get(&format!("/editor/projects/0801d/entities/{entity_id}")), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_string(response).await;
         assert!(body.contains("Given names"), "{body}");
@@ -787,7 +790,7 @@ mod tests {
 
         // A fresh proposal renders no rows, so store one value per field first.
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
-        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let uri = format!("/editor/projects/0801d/entities/{entity_id}");
         let typed = "givenNames.row=r0&givenNames.r0=Ada&familyNames.row=r0&familyNames.r0=Lovelace\
                      &jobTitles.row=r0&jobTitles.r0=Archivist";
         as_session(&app, enhanced(&uri, typed), &session).await;
@@ -816,7 +819,7 @@ mod tests {
         let app = test_app(&state);
 
         let entity_id = an_organization_proposal(&app, &state, &session, "0801d").await;
-        let response = as_session(&app, get(&format!("/projects/0801d/entities/{entity_id}")), &session).await;
+        let response = as_session(&app, get(&format!("/editor/projects/0801d/entities/{entity_id}")), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_string(response).await;
         assert!(body.contains(r#"name="name""#), "{body}");
@@ -838,7 +841,7 @@ mod tests {
         let app = test_app(&state);
 
         let entity_id = an_organization_proposal(&app, &state, &session, "0801d").await;
-        let response = as_session(&app, get(&format!("/projects/0801d/entities/{entity_id}")), &session).await;
+        let response = as_session(&app, get(&format!("/editor/projects/0801d/entities/{entity_id}")), &session).await;
         let body = body_string(response).await;
 
         assert!(
@@ -858,7 +861,7 @@ mod tests {
         let app = test_app(&state);
 
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
-        let response = as_session(&app, get(&format!("/projects/0803/entities/{entity_id}")), &session).await;
+        let response = as_session(&app, get(&format!("/editor/projects/0803/entities/{entity_id}")), &session).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
@@ -872,7 +875,12 @@ mod tests {
 
         let stranger = a_user(&state, "e@example.test", "Another Depositor", Group::Depositor, &["0803"]).await;
         let stranger_session = a_session(&state, stranger.id).await;
-        let response = as_session(&app, get(&format!("/projects/0801d/entities/{entity_id}")), &stranger_session).await;
+        let response = as_session(
+            &app,
+            get(&format!("/editor/projects/0801d/entities/{entity_id}")),
+            &stranger_session,
+        )
+        .await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 
@@ -883,7 +891,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, get("/projects/0801d/entities/person-999999"), &session).await;
+        let response = as_session(&app, get("/editor/projects/0801d/entities/person-999999"), &session).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
@@ -905,7 +913,7 @@ mod tests {
         .await
         .expect("the payload should update");
 
-        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let uri = format!("/editor/projects/0801d/entities/{entity_id}");
         as_session(&app, enhanced(&uri, "givenNames.row=r0&givenNames.r0=Ada"), &session).await;
 
         let payload = stored_payload(&state, "0801d").await;
@@ -920,7 +928,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = an_organization_proposal(&app, &state, &session, "0801d").await;
-        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let uri = format!("/editor/projects/0801d/entities/{entity_id}");
 
         as_session(&app, enhanced(&uri, "name=Test+Org&url=https%3A%2F%2Fexample.org%2F"), &session).await;
 
@@ -941,7 +949,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = an_organization_proposal(&app, &state, &session, "0801d").await;
-        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let uri = format!("/editor/projects/0801d/entities/{entity_id}");
 
         let saved = as_session(&app, enhanced(&uri, "name=Test+Org&url=www.example.org"), &session).await;
         assert_eq!(saved.status(), StatusCode::OK);
@@ -964,7 +972,7 @@ mod tests {
         let app = test_app(&state);
         const ID: &str = "organization-008";
         let published_name = state.agents.get(ID).expect("a published agent").label.clone();
-        let contributors = "/projects/0801d/sections/contributors";
+        let contributors = "/editor/projects/0801d/sections/contributors";
         as_session(
             &app,
             enhanced(
@@ -980,7 +988,7 @@ mod tests {
             &session,
         )
         .await;
-        let uri = format!("/projects/0801d/entities/{ID}");
+        let uri = format!("/editor/projects/0801d/entities/{ID}");
 
         let before = body_string(as_session(&app, get(&uri), &session).await).await;
         assert!(
@@ -1015,7 +1023,7 @@ mod tests {
         .await
         .expect("the payload should update");
 
-        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let uri = format!("/editor/projects/0801d/entities/{entity_id}");
         let body = "name=Test+Org&url=https%3A%2F%2Fexample.org%2F&address.street=&address.postalCode=\
                     &address.locality=&address.country=&address.canton=&address.additional=";
         as_session(&app, enhanced(&uri, body), &session).await;
@@ -1034,7 +1042,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = an_organization_proposal(&app, &state, &session, "0801d").await;
-        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let uri = format!("/editor/projects/0801d/entities/{entity_id}");
         let address = |country: &str| {
             format!(
                 "name=Test+Org&url=https%3A%2F%2Fexample.org%2F&address.street=Main+St&address.postalCode=1000\
@@ -1072,7 +1080,7 @@ mod tests {
         .expect("the payload should update");
 
         // The form re-posts the stored country, since its select keeps a stored value selected.
-        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let uri = format!("/editor/projects/0801d/entities/{entity_id}");
         let body = "name=Renamed+Org&url=https%3A%2F%2Fexample.org%2F&address.street=Main+St&address.postalCode=1000\
                     &address.locality=Town&address.country=Switzerland+&address.canton=Zurich&address.additional=";
 
@@ -1091,7 +1099,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = an_organization_proposal(&app, &state, &session, "0801d").await;
-        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let uri = format!("/editor/projects/0801d/entities/{entity_id}");
 
         as_session(
             &app,
@@ -1124,7 +1132,7 @@ mod tests {
         .await
         .expect("the payload should update");
 
-        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let uri = format!("/editor/projects/0801d/entities/{entity_id}");
         as_session(&app, enhanced(&uri, "givenNames.row=r0&givenNames.r0=Ada"), &session).await;
 
         let payload = stored_payload(&state, "0801d").await;
@@ -1143,7 +1151,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
-        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let uri = format!("/editor/projects/0801d/entities/{entity_id}");
 
         let fresh = body_string(as_session(&app, get(&uri), &session).await).await;
         let fallback = format!("Person {entity_id}");
@@ -1166,7 +1174,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
-        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let uri = format!("/editor/projects/0801d/entities/{entity_id}");
 
         let confirm = as_session(&app, enhanced(&uri, "intent=discard-confirm"), &session).await;
         assert_eq!(confirm.status(), StatusCode::OK);
@@ -1193,7 +1201,7 @@ mod tests {
         let target = navigated(discard).await;
         assert_eq!(
             target,
-            format!("/projects/0801d/sections/overview?discarded_proposal={entity_id}")
+            format!("/editor/projects/0801d/sections/overview?discarded_proposal={entity_id}")
         );
         assert_eq!(proposals_for(&state, "0801d").await[0].status, ProposalStatus::Withdrawn);
 
@@ -1217,7 +1225,7 @@ mod tests {
     /// Start a change to `organization-008` from its contributor card, as the card's control posts
     /// it, and return the entity form's URL the section navigates to.
     async fn a_change_from_the_card(app: &axum::Router, session: &str) -> String {
-        let contributors = "/projects/0801d/sections/contributors";
+        let contributors = "/editor/projects/0801d/sections/contributors";
         as_session(
             app,
             enhanced(
@@ -1255,8 +1263,8 @@ mod tests {
         let app = test_app(&state);
         let name = state.agents.get("organization-008").expect("a published agent").label.clone();
         let opened = a_change_from_the_card(&app, &session).await;
-        let uri = "/projects/0801d/entities/organization-008";
-        let returned = "/projects/0801d/sections/contributors?discarded_proposal=organization-008";
+        let uri = "/editor/projects/0801d/entities/organization-008";
+        let returned = "/editor/projects/0801d/sections/contributors?discarded_proposal=organization-008";
 
         let form = body_string(as_session(&app, get(&opened), &session).await).await;
         assert!(form.contains(r#"name="section" value="contributors""#), "{form}");
@@ -1297,7 +1305,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         a_change_from_the_card(&app, &session).await;
-        let uri = "/projects/0801d/entities/organization-008";
+        let uri = "/editor/projects/0801d/entities/organization-008";
 
         let saved = as_session(
             &app,
@@ -1318,7 +1326,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
-        let contributors = "/projects/0801d/sections/contributors";
+        let contributors = "/editor/projects/0801d/sections/contributors";
         as_session(
             &app,
             enhanced(
@@ -1333,7 +1341,7 @@ mod tests {
         )
         .await;
 
-        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let uri = format!("/editor/projects/0801d/entities/{entity_id}");
         as_session(&app, enhanced(&uri, "intent=discard"), &session).await;
 
         let draft = DraftRepository::find(&*state.editor, "0801d").await.unwrap().expect("a draft");
@@ -1350,7 +1358,7 @@ mod tests {
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
 
-        let uri = format!("/projects/0801d/sections/overview?discarded_proposal={entity_id}");
+        let uri = format!("/editor/projects/0801d/sections/overview?discarded_proposal={entity_id}");
         let rendered = body_string(as_session(&app, get(&uri), &session).await).await;
         assert!(!rendered.contains("was discarded"), "{rendered}");
         assert!(
@@ -1367,7 +1375,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
-        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let uri = format!("/editor/projects/0801d/entities/{entity_id}");
 
         let response = as_session(&app, enhanced(&uri, "givenNames.row=r0&givenNames.r0=Ada"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
@@ -1392,7 +1400,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
-        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let uri = format!("/editor/projects/0801d/entities/{entity_id}");
         as_session(&app, enhanced(&uri, "intent=discard"), &session).await;
         assert_eq!(
             proposals_for(&state, "0801d").await[0].status,
@@ -1429,7 +1437,7 @@ mod tests {
         let session = a_session(&state, user.id).await;
         let app = test_app(&state);
         let entity_id = a_person_proposal(&app, &state, &session, "0801d").await;
-        let uri = format!("/projects/0801d/entities/{entity_id}");
+        let uri = format!("/editor/projects/0801d/entities/{entity_id}");
         as_session(
             &app,
             enhanced(&uri, "affiliations.row=r0&affiliations.r0=organization-008"),

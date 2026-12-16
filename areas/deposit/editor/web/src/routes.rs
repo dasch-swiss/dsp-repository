@@ -3,11 +3,13 @@
 //! state is a `GET` nothing protects. Rust cannot check the converse (a `MethodRouter` cannot be
 //! asked which methods it serves), so the assertions live with the handlers.
 //!
-//! The editor runs on its own hostname, so paths are root-mounted: there is no `/editor`
-//! prefix. A shared origin would defeat the `Sec-Fetch-Site` CSRF control. See
-//! `docs/src/editor/routing.md`.
+//! The deposit host serves two apps, the editor and the VRE bridge, so the editor's pages are under
+//! its base, [`deposit_shell::apps::EDITOR`]; only `/` and `/api/v1/approved-records` stay at the
+//! root. The host is an origin of its own: a shared origin would defeat the `Sec-Fetch-Site`
+//! CSRF control. See `docs/src/editor/routing.md`.
 
 use axum::routing::MethodRouter;
+use deposit_shell::apps::editor_path;
 use shared_rate_limit::RightmostXffKeyExtractor;
 
 use crate::shell::EditorState;
@@ -58,6 +60,10 @@ pub(crate) fn routes() -> Vec<Route> {
         // The service root. The shell's header links here from every page, so without it the
         // 404 page's own header is another 404.
         ("/", get(crate::shell::root)),
+        // The base itself names no page; it opens the project list, which answers anyone signed
+        // out or without a right itself.
+        (editor_path!(""), get(crate::shell::editor_home)),
+        (editor_path!("/"), get(crate::shell::editor_home)),
         // Public and unauthenticated on purpose — `crate::handlers::approved::list` takes no
         // `Authenticated`/`Rdu` extractor, which is what "public" looks like from a handler
         // signature. Traced, unlike `/telemetry/collect`: this is the one thing a CI poller
@@ -74,24 +80,24 @@ pub(crate) fn routes() -> Vec<Route> {
         // Every handler below takes `Authenticated`, which is what performs the
         // check: a handler that omits it is public, visibly, in its signature.
         // They take [`crate::handlers::auth`]'s pair.
-        ("/projects", get(crate::handlers::projects::list)),
-        ("/states", get(crate::handlers::projects::states)),
+        (editor_path!("/projects"), get(crate::handlers::projects::list)),
+        (editor_path!("/states"), get(crate::handlers::projects::states)),
         // A redirect to the first section. Sections are real URLs rather than
         // fragment swaps, so the form is bookmarkable and Back-friendly.
-        ("/projects/{shortcode}", get(crate::handlers::projects::detail)),
+        (editor_path!("/projects/{shortcode}"), get(crate::handlers::projects::detail)),
         // The form. One URL for the section and the save, so a rejected save
         // re-renders at a path that still answers `GET`.
         (
-            "/projects/{shortcode}/sections/{section}",
+            editor_path!("/projects/{shortcode}/sections/{section}"),
             get(crate::handlers::sections::show).post(crate::handlers::sections::act),
         ),
         // The agent pickers' type-ahead: a fragment, so a `GET` that never writes.
         (
-            "/projects/{shortcode}/sections/{section}/agents",
+            editor_path!("/projects/{shortcode}/sections/{section}/agents"),
             get(crate::handlers::sections::agent_search),
         ),
         (
-            "/projects/{shortcode}/sections/{section}/vocabulary",
+            editor_path!("/projects/{shortcode}/sections/{section}/vocabulary"),
             get(crate::handlers::sections::vocabulary_search),
         ),
         // Adding and removing a row of a repeatable field. Under the section's
@@ -100,11 +106,11 @@ pub(crate) fn routes() -> Vec<Route> {
         // shortcode fold are the section's rather than a second copy of the rule
         // that decides who may write what.
         (
-            "/projects/{shortcode}/sections/{section}/fields/{field}/add",
+            editor_path!("/projects/{shortcode}/sections/{section}/fields/{field}/add"),
             post(crate::handlers::sections::add_row),
         ),
         (
-            "/projects/{shortcode}/sections/{section}/fields/{field}/{key}/remove",
+            editor_path!("/projects/{shortcode}/sections/{section}/fields/{field}/{key}/remove"),
             post(crate::handlers::sections::remove_row),
         ),
         // The entity form: one person or organisation proposal. `{proposal}` is the
@@ -112,20 +118,20 @@ pub(crate) fn routes() -> Vec<Route> {
         // `entities.rs`'s module docs for why. One `GET`/`POST` pair, like the section
         // form's.
         (
-            "/projects/{shortcode}/entities/{proposal}",
+            editor_path!("/projects/{shortcode}/entities/{proposal}"),
             get(crate::handlers::entities::show).post(crate::handlers::entities::act),
         ),
         // The affiliations picker's type-ahead: a fragment, so a `GET` that never writes.
         (
-            "/projects/{shortcode}/entities/{proposal}/agents",
+            editor_path!("/projects/{shortcode}/entities/{proposal}/agents"),
             get(crate::handlers::entities::agent_search),
         ),
         (
-            "/projects/{shortcode}/entities/{proposal}/fields/{field}/add",
+            editor_path!("/projects/{shortcode}/entities/{proposal}/fields/{field}/add"),
             post(crate::handlers::entities::add_row),
         ),
         (
-            "/projects/{shortcode}/entities/{proposal}/fields/{field}/{key}/remove",
+            editor_path!("/projects/{shortcode}/entities/{proposal}/fields/{field}/{key}/remove"),
             post(crate::handlers::entities::remove_row),
         ),
         // --- RDU-only routes ---
@@ -139,28 +145,31 @@ pub(crate) fn routes() -> Vec<Route> {
         // pair on one `POST` URL per submission, for the same reason. The
         // in-place editor's row controls are the exception, as on the section
         // form: each posts its own `formaction`, and those URLs are POST-only.
-        ("/review", get(crate::handlers::review::queue)),
+        (editor_path!("/review"), get(crate::handlers::review::queue)),
         (
-            "/review/{shortcode}",
+            editor_path!("/review/{shortcode}"),
             get(crate::handlers::review::show).post(crate::handlers::review::act),
         ),
-        ("/review/{shortcode}/fields/{field}/add", post(crate::handlers::review::add_row)),
         (
-            "/review/{shortcode}/fields/{field}/{key}/remove",
+            editor_path!("/review/{shortcode}/fields/{field}/add"),
+            post(crate::handlers::review::add_row),
+        ),
+        (
+            editor_path!("/review/{shortcode}/fields/{field}/{key}/remove"),
             post(crate::handlers::review::remove_row),
         ),
-        ("/approved", get(crate::handlers::approved::overview)),
+        (editor_path!("/approved"), get(crate::handlers::approved::overview)),
         (
-            "/approved/{id}/discard",
+            editor_path!("/approved/{id}/discard"),
             get(crate::handlers::approved::discard_form).post(crate::handlers::approved::discard),
         ),
-        // Matched before `/projects/{shortcode}`: a static segment outranks a parameter.
+        // Matched before `/editor/projects/{shortcode}`: a static segment outranks a parameter.
         (
-            "/projects/new",
+            editor_path!("/projects/new"),
             get(crate::handlers::projects::new_form).post(crate::handlers::projects::create),
         ),
         (
-            "/projects/{shortcode}/remove",
+            editor_path!("/projects/{shortcode}/remove"),
             get(crate::handlers::projects::remove_form).post(crate::handlers::projects::remove),
         ),
     ]
@@ -181,8 +190,13 @@ mod tests {
     use super::*;
     use crate::fixtures::{a_session, a_user, body_string, get, post, test_app, test_state, with_cookie, SESSION};
 
+    /// The editor's base, a `303` to the project list for anyone (no auth extractor).
+    const TO_PROJECTS: &[&str] = &["/editor", "/editor/"];
+
     const OPEN_TO_STAFF: &[&str] = &[
         "/",
+        "/editor",
+        "/editor/",
         "/logout",
         "/login",
         "/login/code",
@@ -192,32 +206,32 @@ mod tests {
     ];
 
     const GUARDED: &[(&str, &[&str])] = &[
-        ("/projects", &["GET"]),
-        ("/states", &["GET"]),
-        ("/projects/{shortcode}", &["GET"]),
-        ("/projects/{shortcode}/sections/{section}", &["GET", "POST"]),
-        ("/projects/{shortcode}/sections/{section}/agents", &["GET"]),
-        ("/projects/{shortcode}/sections/{section}/vocabulary", &["GET"]),
-        ("/projects/{shortcode}/sections/{section}/fields/{field}/add", &["POST"]),
+        ("/editor/projects", &["GET"]),
+        ("/editor/states", &["GET"]),
+        ("/editor/projects/{shortcode}", &["GET"]),
+        ("/editor/projects/{shortcode}/sections/{section}", &["GET", "POST"]),
+        ("/editor/projects/{shortcode}/sections/{section}/agents", &["GET"]),
+        ("/editor/projects/{shortcode}/sections/{section}/vocabulary", &["GET"]),
+        ("/editor/projects/{shortcode}/sections/{section}/fields/{field}/add", &["POST"]),
         (
-            "/projects/{shortcode}/sections/{section}/fields/{field}/{key}/remove",
+            "/editor/projects/{shortcode}/sections/{section}/fields/{field}/{key}/remove",
             &["POST"],
         ),
-        ("/projects/{shortcode}/entities/{proposal}", &["GET", "POST"]),
-        ("/projects/{shortcode}/entities/{proposal}/agents", &["GET"]),
-        ("/projects/{shortcode}/entities/{proposal}/fields/{field}/add", &["POST"]),
+        ("/editor/projects/{shortcode}/entities/{proposal}", &["GET", "POST"]),
+        ("/editor/projects/{shortcode}/entities/{proposal}/agents", &["GET"]),
+        ("/editor/projects/{shortcode}/entities/{proposal}/fields/{field}/add", &["POST"]),
         (
-            "/projects/{shortcode}/entities/{proposal}/fields/{field}/{key}/remove",
+            "/editor/projects/{shortcode}/entities/{proposal}/fields/{field}/{key}/remove",
             &["POST"],
         ),
-        ("/review", &["GET"]),
-        ("/review/{shortcode}", &["GET", "POST"]),
-        ("/review/{shortcode}/fields/{field}/add", &["POST"]),
-        ("/review/{shortcode}/fields/{field}/{key}/remove", &["POST"]),
-        ("/approved", &["GET"]),
-        ("/approved/{id}/discard", &["GET", "POST"]),
-        ("/projects/new", &["GET", "POST"]),
-        ("/projects/{shortcode}/remove", &["GET", "POST"]),
+        ("/editor/review", &["GET"]),
+        ("/editor/review/{shortcode}", &["GET", "POST"]),
+        ("/editor/review/{shortcode}/fields/{field}/add", &["POST"]),
+        ("/editor/review/{shortcode}/fields/{field}/{key}/remove", &["POST"]),
+        ("/editor/approved", &["GET"]),
+        ("/editor/approved/{id}/discard", &["GET", "POST"]),
+        ("/editor/projects/new", &["GET", "POST"]),
+        ("/editor/projects/{shortcode}/remove", &["GET", "POST"]),
     ];
 
     #[tokio::test]
@@ -274,6 +288,44 @@ mod tests {
                 );
                 assert!(!body.contains("/projects"), "{method} {uri}: {body}");
             }
+        }
+
+        for path in TO_PROJECTS {
+            for cookie in [Some(session.as_str()), None] {
+                let request = match cookie {
+                    Some(session) => with_cookie(get(path), SESSION, session),
+                    None => get(path),
+                };
+                let response = app.clone().oneshot(request).await.expect("the request should complete");
+                assert_eq!(response.status(), StatusCode::SEE_OTHER, "{path}, session {cookie:?}");
+                assert_eq!(
+                    crate::fixtures::location(&response).as_deref(),
+                    Some("/editor/projects"),
+                    "{path}, session {cookie:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_every_editor_route_but_the_root_ones_is_under_the_editor_base() {
+        const AT_THE_ROOT: &[&str] = &["/", "/editor", "/api/v1/approved-records"];
+        let base = format!("{}/", deposit_shell::apps::EDITOR);
+        for path in route_paths() {
+            assert!(
+                AT_THE_ROOT.contains(&path) || path.starts_with(&base),
+                "{path} is outside the editor's base"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_the_root_paths_of_the_editors_pages_are_no_editor_route() {
+        let (state, _) = test_state("routes-root-paths").await;
+        let app = test_app(&state);
+        for path in ["/projects", "/states", "/review", "/approved", "/projects/0801"] {
+            let response = app.clone().oneshot(get(path)).await.expect("the request should complete");
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
         }
     }
 }

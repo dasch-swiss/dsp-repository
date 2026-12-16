@@ -16,6 +16,7 @@
 //! cannot hold a half-typed date, so with it off, fiddling the year of a real
 //! date and saving would clear it.
 
+use deposit_shell::apps::{editor_path, EDITOR};
 use deposit_shell::impact_card;
 use editor_core::agents::AgentScope;
 use editor_core::draft::ProjectDraft;
@@ -471,7 +472,7 @@ pub struct SectionView<'a> {
     /// The field one more blank row was just asked for.
     pub adding_row: Option<&'a str>,
     /// Whether the first control holding a format finding takes focus: a refused submit's
-    /// re-render, as `/projects/new` focuses its refused field.
+    /// re-render, as `/editor/projects/new` focuses its refused field.
     pub focus_finding: bool,
     /// Language-row lines posted with text and no language: every one on the save or submit that
     /// found them, and on a later render that keeps the body, those still unfixed.
@@ -509,7 +510,7 @@ impl SectionView<'_> {
     /// Where a link to a finding goes: its control, on this page or on its section's.
     /// A field RDU accepted renders no control, so its link stops at the section.
     fn finding_href(&self, section: &Section, finding: &Finding) -> String {
-        let page = format!("/projects/{}/sections/{}", self.shortcode, section.id);
+        let page = format!("{EDITOR}/projects/{}/sections/{}", self.shortcode, section.id);
         if self.accepted_fields.iter().any(|accepted| accepted == finding.field.id) {
             return page;
         }
@@ -578,7 +579,7 @@ impl SectionView<'_> {
     }
 
     fn action(&self) -> String {
-        format!("/projects/{}/sections/{}", self.shortcode, self.section.id)
+        format!("{EDITOR}/projects/{}/sections/{}", self.shortcode, self.section.id)
     }
 
     /// What a repeatable field needs: the posted body, and the base URL its add and
@@ -671,7 +672,7 @@ fn heading(view: &SectionView<'_>) -> Markup {
                 }
             }
             p class="mt-2" {
-                a href="/projects" class="underline" { "Back to your projects" }
+                a href=(editor_path!("/projects")) class="underline" { "Back to your projects" }
             }
         }
     }
@@ -819,7 +820,7 @@ fn rail(view: &SectionView<'_>) -> Markup {
                         @let progress = section_progress(section, view.audience, view.draft);
                         @let current = section.id == view.section.id;
                         li {
-                            a   href={ "/projects/" (view.shortcode) "/sections/" (section.id) }
+                            a   href={ (EDITOR) "/projects/" (view.shortcode) "/sections/" (section.id) }
                                 class=(rail_link_class(current))
                                 aria-current=[current.then_some("page")]
                                 aria-label=[rail_link_label(section.title, &progress)]
@@ -876,7 +877,7 @@ fn withdrawn_body(audience: Audience) -> Markup {
 
 fn review_queue_link() -> Markup {
     html! {
-        a href="/review" class="underline" { "Open the review queue" }
+        a href=(editor_path!("/review")) class="underline" { "Open the review queue" }
     }
 }
 
@@ -1199,7 +1200,7 @@ fn errors_elsewhere(view: &SectionView<'_>) -> Markup {
         ({
             let body = html! {
                 ul class = "flex flex-col gap-2" { @ for (section, label, message) in &
-                elsewhere { li { a href = { "/projects/"(view.shortcode)
+                elsewhere { li { a href = { (EDITOR) "/projects/"(view.shortcode)
                 "/sections/"(section.id) } class = "underline font-bold" { (label) }
                 " ("(section.title) "): "(message) } } }
             };
@@ -1265,7 +1266,7 @@ fn proposal_findings_list(view: &SectionView<'_>) -> Markup {
         ul class="flex flex-col gap-2" {
             @for ((entity_id, _, message), label) in view.proposal_findings.iter().zip(labels) {
                 li {
-                    a   href={ "/projects/" (view.shortcode) "/entities/" (entity_id) }
+                    a   href={ (EDITOR) "/projects/" (view.shortcode) "/entities/" (entity_id) }
                         class="underline font-bold"
                     { (label) }
                     ": "
@@ -1559,7 +1560,7 @@ mod tests {
             adding_row: None,
             focus_finding: false,
             without_language: Vec::new(),
-            rows_action: format!("/projects/0801d/sections/{section_id}/fields"),
+            rows_action: format!("/editor/projects/0801d/sections/{section_id}/fields"),
             awaiting_release: false,
             shortcode: "0801d",
             project_name: Some("Bernoulli-Euler Online"),
@@ -1607,7 +1608,7 @@ mod tests {
         assert!(region.contains(r#"aria-live="polite""#), "{region}");
         assert!(region.contains("cannot be matched to a date range"), "{region}");
         // And it names the section that holds the field, as a link.
-        assert!(region.contains("/projects/0801d/sections/dataset"), "{region}");
+        assert!(region.contains("/editor/projects/0801d/sections/dataset"), "{region}");
         assert!(
             region.contains("Temporal coverage"),
             "the field's label, not its member name: {region}"
@@ -1885,7 +1886,7 @@ mod tests {
     fn the_form_posts_to_the_url_it_was_fetched_from() {
         // A write posting to a path with no GET strands a rejected save on a 405.
         let out = overview(&published_draft());
-        assert!(out.contains(r#"action="/projects/0801d/sections/overview""#), "{out}");
+        assert!(out.contains(r#"action="/editor/projects/0801d/sections/overview""#), "{out}");
         assert!(out.contains(r#"method="post""#), "{out}");
     }
 
@@ -1894,7 +1895,7 @@ mod tests {
         let out = overview(&published_draft());
         assert!(
             out.contains(
-                r#"data-on:submit="@post(evt.submitter?.formAction || '/projects/0801d/sections/overview', {contentType: 'form'})""#
+                r#"data-on:submit="@post(evt.submitter?.formAction || '/editor/projects/0801d/sections/overview', {contentType: 'form'})""#
             ),
             "{out}"
         );
@@ -1913,7 +1914,7 @@ mod tests {
         // And the row controls still carry the URL it reads.
         let dataset = page(&view(&published_draft(), "dataset", Audience::Everyone)).into_string();
         assert!(
-            dataset.contains(r#"formaction="/projects/0801d/sections/dataset/fields/keywords/add""#),
+            dataset.contains(r#"formaction="/editor/projects/0801d/sections/dataset/fields/keywords/add""#),
             "{dataset}"
         );
     }
@@ -1939,7 +1940,7 @@ mod tests {
             assert!(tag.contains(r#"name="intent" value="save""#), "{confirming:?}: {tag}");
             assert!(!tag.contains("formaction"), "{confirming:?}: {tag}");
             assert!(
-                rest.contains(r#"formaction="/projects/0801d/sections/dataset/fields/keywords/"#),
+                rest.contains(r#"formaction="/editor/projects/0801d/sections/dataset/fields/keywords/"#),
                 "{rest}"
             );
         }
@@ -2064,8 +2065,9 @@ mod tests {
             );
         }
         assert!(
-            contributors
-                .contains("data-on:input__debounce.300ms=\"@get('/projects/0801d/sections/contributors/agents?for="),
+            contributors.contains(
+                "data-on:input__debounce.300ms=\"@get('/editor/projects/0801d/sections/contributors/agents?for="
+            ),
             "the section runs the search as the box is typed in: {contributors}"
         );
 

@@ -2644,7 +2644,7 @@ mod tests {
     /// Rows of a section that routes the vocabulary search.
     fn routed() -> Rows<'static> {
         Rows {
-            vocabulary_path: Some("/projects/0801d/sections/discovery/vocabulary"),
+            vocabulary_path: Some("/editor/projects/0801d/sections/discovery/vocabulary"),
             ..Rows::default()
         }
     }
@@ -4374,8 +4374,8 @@ mod tests {
     #[test]
     fn the_search_action_is_a_get_carrying_the_encoded_input_value() {
         assert_eq!(
-            agent_search_action("/projects/0801d/sections/contributors/agents", "attributions.new"),
-            "@get('/projects/0801d/sections/contributors/agents?for=attributions.new&q=' + \
+            agent_search_action("/editor/projects/0801d/sections/contributors/agents", "attributions.new"),
+            "@get('/editor/projects/0801d/sections/contributors/agents?for=attributions.new&q=' + \
              encodeURIComponent(evt.target.value))"
         );
         assert_eq!(agent_query_id("attributions.new"), "attributions.new-q");
@@ -4481,7 +4481,7 @@ mod tests {
         let mut draft = published_draft();
         draft.set("contactPoint", serde_json::json!([]));
         let field = editor_core::form::registry::field("contactPoint").expect("contactPoint is a known field");
-        let path = "/projects/0801d/sections/contributors/agents";
+        let path = "/editor/projects/0801d/sections/contributors/agents";
         let rows = Rows {
             action: "/x",
             adding: Some("contactPoint"),
@@ -5021,7 +5021,7 @@ mod tests {
         let rows = Rows {
             action: "/x",
             agents: Some(&scope),
-            vocabulary_path: Some("/projects/0801d/sections/discovery/vocabulary"),
+            vocabulary_path: Some("/editor/projects/0801d/sections/discovery/vocabulary"),
             ..Rows::default()
         };
         let mut out = String::new();

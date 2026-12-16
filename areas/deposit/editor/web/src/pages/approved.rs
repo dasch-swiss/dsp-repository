@@ -11,6 +11,7 @@
 //! binds a depositor's screens does not apply here: a reviewer needs the
 //! mechanism named, so this page says "pull request" plainly.
 
+use deposit_shell::apps::{editor_path, EDITOR};
 use deposit_shell::impact_card;
 use editor_core::status::RecordClassification;
 use maud::{html, Markup};
@@ -33,7 +34,7 @@ pub struct ApprovedRow<'a> {
     pub state: &'a RecordClassification,
 }
 
-/// `GET /approved`: every approved record and how it compares with the published set.
+/// `GET /editor/approved`: every approved record and how it compares with the published set.
 pub fn list(rows: &[ApprovedRow<'_>]) -> Markup {
     html! {
         div class="py-8" {
@@ -151,7 +152,7 @@ fn status_detail(state: &RecordClassification) -> Markup {
 /// Offered on every row. A link, not a button: it opens the confirmation, which
 /// is a `GET`.
 fn discard_control(row: &ApprovedRow<'_>) -> Markup {
-    link("Discard", format!("/approved/{}/discard", row.id))
+    link("Discard", format!("{EDITOR}/approved/{}/discard", row.id))
         .aria_label(format!("Discard the approved record for {}", row.shortcode))
         .build()
 }
@@ -168,7 +169,7 @@ pub struct DiscardImpact<'a> {
     pub state: &'a RecordClassification,
 }
 
-/// `GET /approved/{id}/discard`: the confirmation before the `POST` that deletes the record.
+/// `GET /editor/approved/{id}/discard`: the confirmation before the `POST` that deletes the record.
 pub fn confirm_discard(id: &str, impact: &DiscardImpact<'_>) -> Markup {
     let destroyed = html! {
         p class="font-bold" { "What is being destroyed" }
@@ -196,7 +197,7 @@ pub fn confirm_discard(id: &str, impact: &DiscardImpact<'_>) -> Markup {
             (impact_card(destroyed))
             form
                 method="post"
-                action={ "/approved/" (id) "/discard" }
+                action={ (EDITOR) "/approved/" (id) "/discard" }
                 class="flex items-center gap-4"
             {
                 ({
@@ -204,7 +205,7 @@ pub fn confirm_discard(id: &str, impact: &DiscardImpact<'_>) -> Markup {
                         .button_type(ButtonType::Submit)
                         .variant(ButtonVariant::Danger)
                 })
-                (link("Cancel", "/approved"))
+                (link("Cancel", editor_path!("/approved")))
             }
         }
     }
@@ -243,7 +244,10 @@ mod tests {
             state: &waiting,
         };
         let out = confirm_discard("42", &impact).into_string();
-        assert!(out.contains(r#"<form method="post" action="/approved/42/discard""#), "{out}");
+        assert!(
+            out.contains(r#"<form method="post" action="/editor/approved/42/discard""#),
+            "{out}"
+        );
         assert!(out.contains(&url), "{out}");
         assert!(
             out.contains("Waiting for release"),

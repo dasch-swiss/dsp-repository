@@ -61,7 +61,7 @@ impl Account {
             id: Uuid::nil(),
             actor,
             menu: Menu::Depositor,
-            path: "/projects".to_owned(),
+            path: "/editor/projects".to_owned(),
         }
     }
 
@@ -203,19 +203,25 @@ mod tests {
 
     #[test]
     fn test_a_get_is_sent_back_to_where_it_was_going() {
-        assert_eq!(destination(&parts("GET", "/projects/0801")), Some("/projects/0801"));
+        assert_eq!(
+            destination(&parts("GET", "/editor/projects/0801")),
+            Some("/editor/projects/0801")
+        );
     }
 
     #[test]
     fn test_a_get_with_a_query_keeps_only_its_path() {
-        assert_eq!(destination(&parts("GET", "/projects/0801?x=1")), Some("/projects/0801"));
+        assert_eq!(
+            destination(&parts("GET", "/editor/projects/0801?x=1")),
+            Some("/editor/projects/0801")
+        );
     }
 
     #[test]
     fn test_a_write_is_not_sent_back_to_itself() {
         // A POST's destination is a side effect, not a page.
-        assert_eq!(destination(&parts("POST", "/projects/0801/sections/overview")), None);
-        assert_eq!(destination(&parts("DELETE", "/approved/x/discard")), None);
+        assert_eq!(destination(&parts("POST", "/editor/projects/0801/sections/overview")), None);
+        assert_eq!(destination(&parts("DELETE", "/editor/approved/x/discard")), None);
     }
 
     fn actor(account_id: &str, group: Group) -> Actor {
@@ -235,7 +241,7 @@ mod tests {
     }
 
     fn session_parts(cookie: Option<&str>) -> Parts {
-        let mut request = Request::builder().method("GET").uri("/projects/0801");
+        let mut request = Request::builder().method("GET").uri("/editor/projects/0801");
         if let Some(cookie) = cookie {
             request = request.header("cookie", cookie);
         }
@@ -262,7 +268,7 @@ mod tests {
             .await
             .expect_err("no session");
         assert_eq!(refused.status(), StatusCode::SEE_OTHER);
-        assert_eq!(location(&refused).as_deref(), Some("/login?next=/projects/0801"));
+        assert_eq!(location(&refused).as_deref(), Some("/login?next=/editor/projects/0801"));
     }
 
     #[tokio::test]
@@ -273,7 +279,7 @@ mod tests {
             .await
             .expect_err("an id the records cannot hold");
         assert_eq!(refused.status(), StatusCode::SEE_OTHER);
-        assert_eq!(location(&refused).as_deref(), Some("/login?next=/projects/0801"));
+        assert_eq!(location(&refused).as_deref(), Some("/login?next=/editor/projects/0801"));
     }
 
     #[tokio::test]
@@ -334,7 +340,7 @@ mod tests {
         let state = crate::fixtures::state_over(db.editor.clone());
         let app = crate::fixtures::test_app(&state);
 
-        let (status, body) = page_as(&app, &state, Group::Rdu, "/projects").await;
+        let (status, body) = page_as(&app, &state, Group::Rdu, "/editor/projects").await;
 
         assert_eq!(status, StatusCode::OK);
         let nav = header_nav(&body);
@@ -360,7 +366,7 @@ mod tests {
         let state = crate::fixtures::state_over(db.editor.clone());
         let app = crate::fixtures::test_app(&state);
 
-        let (status, body) = page_as(&app, &state, Group::Rdu, "/review/0801d").await;
+        let (status, body) = page_as(&app, &state, Group::Rdu, "/editor/review/0801d").await;
 
         assert_eq!(status, StatusCode::OK);
         let nav = header_nav(&body);
@@ -380,7 +386,7 @@ mod tests {
         )));
         let app = crate::fixtures::test_app(&faulty);
 
-        let (status, body) = page_as(&app, &faulty, Group::Rdu, "/projects").await;
+        let (status, body) = page_as(&app, &faulty, Group::Rdu, "/editor/projects").await;
 
         assert_eq!(status, StatusCode::OK);
         let nav = header_nav(&body);
@@ -393,12 +399,12 @@ mod tests {
         let (state, _) = test_state("header-403").await;
         let app = crate::fixtures::test_app(&state);
 
-        let (status, body) = page_as(&app, &state, Group::Depositor, "/review").await;
+        let (status, body) = page_as(&app, &state, Group::Depositor, "/editor/review").await;
 
         assert_eq!(status, StatusCode::FORBIDDEN);
         let nav = header_nav(&body);
-        assert!(nav.contains(r#"href="/projects""#), "{nav}");
-        assert!(!nav.contains("/review"), "{nav}");
+        assert!(nav.contains(r#"href="/editor/projects""#), "{nav}");
+        assert!(!nav.contains("/editor/review"), "{nav}");
     }
 
     #[tokio::test]
@@ -414,17 +420,20 @@ mod tests {
         let session = a_session(&state, user.id).await;
 
         let mut statuses = Vec::new();
-        for uri in ["/projects", "/review"] {
+        for uri in ["/editor/projects", "/editor/review"] {
             let response = app
                 .clone()
                 .oneshot(with_cookie(get(uri), SESSION, &session))
                 .await
                 .expect("the request should complete");
             statuses.push(response.status());
-            if uri == "/projects" {
+            if uri == "/editor/projects" {
                 let body = body_string(response).await;
                 let nav = header_nav(&body);
-                assert!(nav.contains(r#"href="/projects""#) && !nav.contains("/review"), "{nav}");
+                assert!(
+                    nav.contains(r#"href="/editor/projects""#) && !nav.contains("/editor/review"),
+                    "{nav}"
+                );
             }
         }
         assert_eq!(statuses, [StatusCode::OK, StatusCode::FORBIDDEN]);

@@ -27,7 +27,7 @@ pub struct UnknownVariant {
 /// it as an exact-match column while
 /// [`PublishedProjects::get`](crate::published::PublishedProjects::get) and
 /// `editor_ports::Actor::may_reach` fold. Keying a write on the
-/// shortcode as typed would give `/projects/080c` and `/projects/080C` a row
+/// shortcode as typed would give `/editor/projects/080c` and `/editor/projects/080C` a row
 /// each, and the unique `submissions.shortcode` check would miss a pending
 /// submission. ASCII rather than Unicode folding because `is_valid_shortcode`
 /// admits only ASCII.

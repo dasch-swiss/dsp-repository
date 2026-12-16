@@ -1,6 +1,7 @@
 //! Where a depositor opened an entity proposal from, so "Back to the project" and a discard return
 //! there instead of to the project's first section.
 
+use deposit_shell::apps::EDITOR;
 use editor_core::form::registry::{self, Audience, Field, Section};
 use editor_core::form::{FormBody, Shape};
 
@@ -53,7 +54,7 @@ impl Origin {
     /// The section page, with `query` when given, at the card for `entity_id` when this origin
     /// names a field.
     pub(crate) fn section_url(&self, shortcode: &str, query: Option<&str>, entity_id: Option<&str>) -> String {
-        let mut url = format!("/projects/{shortcode}/sections/{}", self.section.id);
+        let mut url = format!("{EDITOR}/projects/{shortcode}/sections/{}", self.section.id);
         if let Some(query) = query {
             url.push('?');
             url.push_str(query);
@@ -68,8 +69,8 @@ impl Origin {
 
 pub(crate) fn entity_url(shortcode: &str, entity_id: &str, origin: Option<Origin>) -> String {
     match origin {
-        Some(origin) => format!("/projects/{shortcode}/entities/{entity_id}?{}", origin.query()),
-        None => format!("/projects/{shortcode}/entities/{entity_id}"),
+        Some(origin) => format!("{EDITOR}/projects/{shortcode}/entities/{entity_id}?{}", origin.query()),
+        None => format!("{EDITOR}/projects/{shortcode}/entities/{entity_id}"),
     }
 }
 
@@ -83,7 +84,7 @@ mod tests {
         assert_eq!(origin.query(), "section=contributors&field=attributions");
         assert_eq!(
             origin.section_url("0801", None, Some("person-001")),
-            "/projects/0801/sections/contributors#attributions-card-person-001"
+            "/editor/projects/0801/sections/contributors#attributions-card-person-001"
         );
     }
 
@@ -101,7 +102,7 @@ mod tests {
             assert!(origin.field.is_none(), "{field}");
             assert_eq!(
                 origin.section_url("0801", None, Some("person-001")),
-                "/projects/0801/sections/contributors"
+                "/editor/projects/0801/sections/contributors"
             );
         }
     }

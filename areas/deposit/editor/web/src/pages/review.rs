@@ -1,6 +1,6 @@
 //! The review queue and the field-by-field diff surface.
 //!
-//! [`queue`] is `GET /review`; [`page`] is `GET /review/{shortcode}` and
+//! [`queue`] is `GET /editor/review`; [`page`] is `GET /editor/review/{shortcode}` and
 //! [`region`] is the part a decision save replaces, the same split as
 //! [`section`](super::section).
 //!
@@ -21,6 +21,7 @@
 //! keeping the published value, and there is none, so the choice would silently
 //! unset a field the contract requires. Accept and edit-in-place still apply.
 
+use deposit_shell::apps::{editor_path, EDITOR};
 use editor_core::agents::AgentScope;
 use editor_core::draft::ProjectDraft;
 use editor_core::form::obligation::has_value;
@@ -118,7 +119,7 @@ pub struct DraftRow<'a> {
     pub updated_at: &'a str,
 }
 
-/// `GET /review`: every pending submission, then the drafts in progress. A draft is
+/// `GET /editor/review`: every pending submission, then the drafts in progress. A draft is
 /// not reviewable, so it is a separate table rather than a row with no controls.
 pub fn queue(pending: &[QueueRow<'_>], drafts: &[DraftRow<'_>]) -> Markup {
     html! {
@@ -216,7 +217,7 @@ fn queue_status(row: &QueueRow<'_>) -> Markup {
 /// it, and a state-changing `GET` is one the `Sec-Fetch-Site` control cannot
 /// cover. A Datastar post to the review URL; the answer navigates there.
 fn review_control(row: &QueueRow<'_>) -> Markup {
-    let action = format!("/review/{}", row.shortcode);
+    let action = format!("{EDITOR}/review/{}", row.shortcode);
     let label = if row.state == SubmissionState::InReview {
         "Open"
     } else {
@@ -286,7 +287,7 @@ fn project_cell(shortcode: &str, name: Option<&str>) -> Markup {
         }
     };
     html! {
-        (link(label, format!("/projects/{shortcode}")))
+        (link(label, format!("{EDITOR}/projects/{shortcode}")))
     }
 }
 
@@ -584,7 +585,7 @@ pub struct ReviewView<'a> {
 
 impl ReviewView<'_> {
     fn action(&self) -> String {
-        format!("/review/{}", self.shortcode)
+        format!("{EDITOR}/review/{}", self.shortcode)
     }
 
     fn changed(&self) -> usize {
@@ -638,7 +639,7 @@ fn heading(view: &ReviewView<'_>) -> Markup {
     html! {
         div class="mb-6" {
             p class="mb-2 text-sm" {
-                a href="/review" class=(TEXT_LINK) { "Back to the review queue" }
+                a href=(editor_path!("/review")) class=(TEXT_LINK) { "Back to the review queue" }
             }
             @match view.project_name {
                 Some(name) => {
@@ -766,7 +767,7 @@ fn summary(view: &ReviewView<'_>) -> Markup {
         Filter::Changed => (Filter::All, "Show every field"),
         Filter::All => (Filter::Changed, "Show only changed fields"),
     };
-    let other_href = format!("/review/{}{}", view.shortcode, other.query());
+    let other_href = format!("{EDITOR}/review/{}{}", view.shortcode, other.query());
     html! {
         div class="flex flex-wrap items-center gap-4 mb-4" {
             p class="text-sm text-neutral-700" {
@@ -1169,7 +1170,7 @@ pub fn finished(project: Option<&str>, shortcode: &str, outcome: Finished) -> Ma
             }
             p class="mb-4" { (body) }
             p {
-                a href="/review" class=(TEXT_LINK) { "Back to the review queue" }
+                a href=(editor_path!("/review")) class=(TEXT_LINK) { "Back to the review queue" }
             }
         }
     }
@@ -1323,7 +1324,7 @@ fn editor(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Option<(Markup, usize)>
         published.set(field.id, value.clone());
     }
     let findings = format::findings(std::iter::once(field), &outgoing, None, Some(&published));
-    let action = format!("/review/{}/fields", view.shortcode);
+    let action = format!("{EDITOR}/review/{}/fields", view.shortcode);
     let rows = crate::form::widgets::Rows {
         format_findings: &findings,
         agents: view.agents,
@@ -1621,7 +1622,7 @@ mod tests {
     fn the_queue_lists_drafts_as_well_as_submissions() {
         let out = queue(&[], &[draft_row()]).into_string();
         assert!(out.contains("Drafts in progress"), "{out}");
-        assert!(out.contains(r#"href="/projects/080C""#), "{out}");
+        assert!(out.contains(r#"href="/editor/projects/080C""#), "{out}");
         assert!(out.contains("No submissions are waiting for review"), "{out}");
     }
 
@@ -1633,7 +1634,7 @@ mod tests {
         draft.shortcode = "0801d";
         draft.project_name = pending.project_name;
         let cell = project_cell("0801d", pending.project_name).into_string();
-        assert!(cell.contains(r#"href="/projects/0801d""#), "{cell}");
+        assert!(cell.contains(r#"href="/editor/projects/0801d""#), "{cell}");
         assert!(cell.contains("Bernoulli-Euler Online"), "{cell}");
         assert!(!cell.contains("aria-label"), "{cell}");
         assert!(pending_row(&pending).into_string().contains(&cell));
@@ -1648,7 +1649,7 @@ mod tests {
         draft.shortcode = pending.shortcode;
         draft.project_name = None;
         let cell = project_cell("0801d", None).into_string();
-        assert!(cell.contains(r#"href="/projects/0801d""#), "{cell}");
+        assert!(cell.contains(r#"href="/editor/projects/0801d""#), "{cell}");
         assert!(
             cell.contains(r#"<span class="italic">Not published yet (0801d)</span>"#),
             "{cell}"
@@ -1660,10 +1661,10 @@ mod tests {
     #[test]
     fn opening_a_submission_is_a_post_and_not_a_link() {
         let out = queue(&[queue_row()], &[]).into_string();
-        assert!(out.contains(r#"<form method="post" action="/review/0801d""#), "{out}");
+        assert!(out.contains(r#"<form method="post" action="/editor/review/0801d""#), "{out}");
         assert!(out.contains(r#"value="open""#), "{out}");
-        assert!(out.contains(r#"data-on:submit="@post('/review/0801d'"#), "{out}");
-        assert!(!out.contains(r#"<a href="/review/0801d""#), "{out}");
+        assert!(out.contains(r#"data-on:submit="@post('/editor/review/0801d'"#), "{out}");
+        assert!(!out.contains(r#"<a href="/editor/review/0801d""#), "{out}");
         assert!(out.contains("btn-compact"), "the queue's control is compact: {out}");
     }
 
@@ -1690,7 +1691,7 @@ mod tests {
     fn the_diff_posts_the_whole_form_rather_than_one_request_per_field() {
         let rows = rows();
         let out = page(&view(&rows)).into_string();
-        assert!(out.contains(r#"action="/review/0801d""#), "{out}");
+        assert!(out.contains(r#"action="/editor/review/0801d""#), "{out}");
         assert!(out.contains(r#"method="post""#), "{out}");
         assert_eq!(out.matches("<form").count(), 1, "one form, not one per row: {out}");
     }
@@ -1701,7 +1702,7 @@ mod tests {
         let out = page(&view(&rows)).into_string();
         assert!(
             out.contains(
-                r#"data-on:submit="@post(evt.submitter?.formAction || '/review/0801d', {contentType: 'form'})""#
+                r#"data-on:submit="@post(evt.submitter?.formAction || '/editor/review/0801d', {contentType: 'form'})""#
             ),
             "{out}"
         );
@@ -1946,7 +1947,8 @@ mod tests {
         let take_over = out.split(r#"value="claim""#).next().expect("the take-over form").to_owned();
         let form_start = take_over.rfind("<form").expect("a form opens the take-over");
         assert!(
-            take_over[form_start..].contains(r#"data-on:submit="@post('/review/0801d', {contentType: 'form'})""#),
+            take_over[form_start..]
+                .contains(r#"data-on:submit="@post('/editor/review/0801d', {contentType: 'form'})""#),
             "{out}"
         );
     }

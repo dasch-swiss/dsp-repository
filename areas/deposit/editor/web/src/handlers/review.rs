@@ -1,5 +1,5 @@
-//! The review surfaces: `GET /review`, `GET`/`POST /review/{shortcode}`, and the in-place
-//! editor's row actions under `/review/{shortcode}/fields/`.
+//! The review surfaces: `GET /editor/review`, `GET`/`POST /editor/review/{shortcode}`, and the
+//! in-place editor's row actions under `/editor/review/{shortcode}/fields/`.
 //!
 //! Every handler here takes [`Rdu`], which puts the
 //! access rule in one place: RDU access is role-based rather than per-project,
@@ -10,10 +10,10 @@
 //! Four things fail quietly if changed:
 //!
 //! - **One `POST` URL for every intent.** Claim (`open` from the queue), save and accept-all post
-//!   to `/review/{shortcode}`, discriminated by the `intent` pair the submit control carries. A
-//!   second write URL would need a `GET` of its own, or a refused write would strand a reviewer on
-//!   a bare 405. The row actions are the exception, as on the section form: a row control is a
-//!   submit carrying its own `formaction`, and a row action is a save.
+//!   to `/editor/review/{shortcode}`, discriminated by the `intent` pair the submit control
+//!   carries. A second write URL would need a `GET` of its own, or a refused write would strand a
+//!   reviewer on a bare 405. The row actions are the exception, as on the section form: a row
+//!   control is a submit carrying its own `formaction`, and a row action is a save.
 //! - **The submitted payload is never rewritten.** A reviewer's substitution goes to
 //!   `review_state`; overwriting `payload` would destroy the depositor's own value, which is the
 //!   one thing the absence of a second approver makes it necessary to keep.
@@ -32,6 +32,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Form;
 use chrono::{DateTime, Utc};
+use deposit_shell::apps::{editor_path, EDITOR};
 use editor_core::agents::AgentScope;
 use editor_core::draft::{ProjectDraft, UrlSlot};
 use editor_core::form::{registry, FormBody, Shape};
@@ -90,7 +91,7 @@ const FINISH_REFUSED_UNWRITABLE: &str = "The approved record could not be built 
 const APPROVE_REFUSED_UNPUBLISHABLE: &str = "This project, as decided, cannot become a publishable project file, so \
                                              it cannot be approved:";
 
-/// `GET /review` — the queue and the drafts in progress.
+/// `GET /editor/review` — the queue and the drafts in progress.
 pub(crate) async fn queue(State(state): State<EditorState>, Rdu(user): Rdu) -> Response {
     let submissions = match SubmissionRepository::list(&*state.editor).await {
         Ok(submissions) => submissions,
@@ -238,7 +239,7 @@ struct DraftStrings {
     updated_at: String,
 }
 
-/// Which rows `GET /review/{shortcode}` shows.
+/// Which rows `GET /editor/review/{shortcode}` shows.
 #[derive(Debug, Default, serde::Deserialize)]
 pub(crate) struct ShowParams {
     /// `all` shows every field; anything else, including absence, shows only
@@ -247,7 +248,7 @@ pub(crate) struct ShowParams {
     show: Option<String>,
 }
 
-/// `GET /review/{shortcode}` — the field-by-field diff.
+/// `GET /editor/review/{shortcode}` — the field-by-field diff.
 pub(crate) async fn show(
     State(state): State<EditorState>,
     Rdu(user): Rdu,
@@ -266,7 +267,7 @@ pub(crate) async fn show(
     render_page(&state, &user, &context, filter, None)
 }
 
-/// `POST /review/{shortcode}` — claim the submission, or record decisions.
+/// `POST /editor/review/{shortcode}` — claim the submission, or record decisions.
 #[tracing::instrument(
     skip_all,
     fields(
@@ -299,7 +300,7 @@ pub(crate) async fn act(
     // The queue's control has no region to patch, so `open` answers with the
     // review page whatever happened: a refusal answered as a region would be
     // dropped there, and the review page shows the real state.
-    let review_page = format!("/review/{shortcode}");
+    let review_page = format!("{EDITOR}/review/{shortcode}");
 
     let mut context = match context(&state, &user, &shortcode).await {
         Ok(context) => context,
@@ -348,7 +349,7 @@ fn posted_filter(body: &FormBody) -> page::Filter {
     }
 }
 
-/// `POST /review/{shortcode}/fields/{field}/add` — one more blank row in a changed field's
+/// `POST /editor/review/{shortcode}/fields/{field}/add` — one more blank row in a changed field's
 /// in-place editor.
 ///
 /// The tile's add control is a submit button carrying a `formaction`, so the whole form comes
@@ -364,8 +365,8 @@ pub(crate) async fn add_row(
     row_action(&state, &user, &shortcode, &field, pairs, None).await
 }
 
-/// `POST /review/{shortcode}/fields/{field}/{key}/remove` — drop one row of a changed field's
-/// in-place editor. The key comes from the URL, as on the section form.
+/// `POST /editor/review/{shortcode}/fields/{field}/{key}/remove` — drop one row of a changed
+/// field's in-place editor. The key comes from the URL, as on the section form.
 pub(crate) async fn remove_row(
     State(state): State<EditorState>,
     Rdu(user): Rdu,
@@ -489,7 +490,7 @@ async fn record(
     let span = tracing::Span::current();
     let filter = posted_filter(body);
     let claiming = matches!(intent, page::CLAIM | page::OPEN);
-    let review_page = format!("/review/{}", context.shortcode);
+    let review_page = format!("{EDITOR}/review/{}", context.shortcode);
 
     let now = Utc::now();
     let mut submission = context.submission.clone();
@@ -1252,7 +1253,7 @@ fn no_submission(state: &EditorState, user: &Account) -> Response {
         h1 class="font-display text-2xl mb-2" { "Nothing to review" }
         p class="mb-4" { (NO_SUBMISSION) }
         p {
-            a href="/review" class="underline" { "Back to the review queue" }
+            a href=(editor_path!("/review")) class="underline" { "Back to the review queue" }
         }
     };
     crate::shell::render(
@@ -1367,12 +1368,12 @@ mod tests {
 
         let response = as_session(
             &app,
-            post("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            post("/editor/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
             &session,
         )
         .await;
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        assert_eq!(location(&response).as_deref(), Some("/review/0801d"));
+        assert_eq!(location(&response).as_deref(), Some("/editor/review/0801d"));
         assert!(
             SubmissionRepository::find(&*state.editor, submission.id)
                 .await
@@ -1398,7 +1399,7 @@ mod tests {
         let body = body_string(
             as_session(
                 &app,
-                enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+                enhanced("/editor/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
                 &session,
             )
             .await,
@@ -1422,7 +1423,7 @@ mod tests {
         let body = body_string(
             as_session(
                 &app,
-                enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+                enhanced("/editor/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
                 &session,
             )
             .await,
@@ -1448,14 +1449,14 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, get("/review/0801d"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review/0801d"), &session).await).await;
         let contact_point = body
             .split(r#"id="review-contactPoint-label""#)
             .nth(1)
             .expect("a Contact point row in the changed-only view");
         let row_header = contact_point.split("</div>").next().unwrap_or_default();
         assert!(row_header.contains("Needed before publication"), "{body}");
-        let body = body_string(as_session(&app, get("/review/0801d?show=all"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review/0801d?show=all"), &session).await).await;
         assert!(body.contains(r#"id="review-contactPoint-label""#), "{body}");
         assert!(!body.contains(r#"name="decision.contactPoint""#), "{body}");
         // `name` is a registry field the diff already holds: no second row for it.
@@ -1472,7 +1473,7 @@ mod tests {
         let body = body_string(
             as_session(
                 &app,
-                enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+                enhanced("/editor/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
                 &session,
             )
             .await,
@@ -1490,7 +1491,7 @@ mod tests {
         a_submission(&state, "9999", None, json!({ "name": "A brand new project" })).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, get("/review/9999?show=all"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review/9999?show=all"), &session).await).await;
         assert_eq!(body.matches(r#"id="review-accessRights-label""#).count(), 1, "{body}");
         assert!(
             body.contains(r#"id="review-accessRights-label">Access rights</strong>"#),
@@ -1509,12 +1510,12 @@ mod tests {
         a_submission(&state, "9999", None, json!({ "url": ["https://example.org/a"] })).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, get("/review/0801d?show=all"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review/0801d?show=all"), &session).await).await;
         assert!(body.contains(r#"id="review-url-label""#), "{body}");
         assert!(!body.contains(r#"id="review-secondaryUrl-label""#), "{body}");
 
         // An array holding the primary alone leaves the secondary missing.
-        let body = body_string(as_session(&app, get("/review/9999?show=all"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review/9999?show=all"), &session).await).await;
         assert!(body.contains(r#"id="review-secondaryUrl-label""#), "{body}");
     }
 
@@ -1532,7 +1533,7 @@ mod tests {
         // The substitute posts under the field's own name, exactly as the
         // depositor's form posts it.
         let body = format!("{}&name=RDU%27s+title", finishing(page::APPROVE, &[("name", "accept")], ""));
-        as_session(&app, enhanced("/review/0801d", &body), &session).await;
+        as_session(&app, enhanced("/editor/review/0801d", &body), &session).await;
 
         let record = the_record(&state, "0801d").await;
         assert!(record.payload.contains("RDU's title"), "{}", record.payload);
@@ -1559,7 +1560,7 @@ mod tests {
 
         as_session(
             &app,
-            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "revert")], "")),
+            enhanced("/editor/review/0801d", &finishing(page::APPROVE, &[("name", "revert")], "")),
             &session,
         )
         .await;
@@ -1588,7 +1589,10 @@ mod tests {
 
         as_session(
             &app,
-            enhanced("/review/0801d", &finishing(page::APPROVE, &[("provenance", "revert")], "")),
+            enhanced(
+                "/editor/review/0801d",
+                &finishing(page::APPROVE, &[("provenance", "revert")], ""),
+            ),
             &session,
         )
         .await;
@@ -1616,7 +1620,7 @@ mod tests {
         // One decided, one not.
         let response = as_session(
             &app,
-            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            enhanced("/editor/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
             &session,
         )
         .await;
@@ -1651,7 +1655,7 @@ mod tests {
 
         as_session(
             &app,
-            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            enhanced("/editor/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
             &session,
         )
         .await;
@@ -1674,7 +1678,7 @@ mod tests {
             as_session(
                 &app,
                 enhanced(
-                    "/review/0801d",
+                    "/editor/review/0801d",
                     &finishing(page::REQUEST_CHANGES, &[("name", "accept")], "Add a German description"),
                 ),
                 &session,
@@ -1727,7 +1731,7 @@ mod tests {
             as_session(
                 &app,
                 enhanced(
-                    "/review/0801d",
+                    "/editor/review/0801d",
                     &finishing(page::REJECT, &[], "Out of scope for this repository"),
                 ),
                 &session,
@@ -1766,7 +1770,7 @@ mod tests {
 
         for note in ["", "   "] {
             let body = format!("intent={}&{}=1&{}={note}", page::REJECT, page::CONFIRMED, page::NOTE);
-            let response = as_session(&app, enhanced("/review/0801d", &body), &session).await;
+            let response = as_session(&app, enhanced("/editor/review/0801d", &body), &session).await;
             let rendered = body_string(response).await;
             assert!(rendered.contains("only thing the depositor will see"), "{rendered}");
             assert!(
@@ -1794,7 +1798,7 @@ mod tests {
         let app = test_app(&state);
 
         let body = format!("intent={}&{}=1", page::REQUEST_CHANGES, page::CONFIRMED);
-        as_session(&app, enhanced("/review/0801d", &body), &session).await;
+        as_session(&app, enhanced("/editor/review/0801d", &body), &session).await;
 
         assert!(SubmissionRepository::find(&*state.editor, submission.id)
             .await
@@ -1821,9 +1825,9 @@ mod tests {
         // Open the reject prompt and type a reason, then decline: "Not now"
         // carries no intent, so it posts as a save.
         let typed = format!("intent={}&{}=Out+of+scope", page::REJECT, page::NOTE);
-        as_session(&app, enhanced("/review/0801d", &typed), &session).await;
+        as_session(&app, enhanced("/editor/review/0801d", &typed), &session).await;
         let declined = format!("{}=Out+of+scope", page::NOTE);
-        as_session(&app, enhanced("/review/0801d", &declined), &session).await;
+        as_session(&app, enhanced("/editor/review/0801d", &declined), &session).await;
 
         let stored = SubmissionRepository::find(&*state.editor, submission.id)
             .await
@@ -1833,7 +1837,12 @@ mod tests {
 
         // Re-opening the prompt shows it back.
         let reopened = body_string(
-            as_session(&app, enhanced("/review/0801d", &format!("intent={}", page::REJECT)), &session).await,
+            as_session(
+                &app,
+                enhanced("/editor/review/0801d", &format!("intent={}", page::REJECT)),
+                &session,
+            )
+            .await,
         )
         .await;
         assert!(reopened.contains("Out of scope"), "{reopened}");
@@ -1849,17 +1858,17 @@ mod tests {
         let submission = a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
         let app = test_app(&state);
         let typed = format!("intent={}&{}=Out+of+scope", page::REJECT, page::NOTE);
-        as_session(&app, enhanced("/review/0801d", &typed), &session).await;
+        as_session(&app, enhanced("/editor/review/0801d", &typed), &session).await;
         as_session(
             &app,
-            enhanced("/review/0801d", &format!("{}=Out+of+scope", page::NOTE)),
+            enhanced("/editor/review/0801d", &format!("{}=Out+of+scope", page::NOTE)),
             &session,
         )
         .await;
 
         // A save carrying decisions and no note at all.
         let body = format!("intent={}&{}.name=accept", page::SAVE, DECISION_PREFIX);
-        as_session(&app, enhanced("/review/0801d", &body), &session).await;
+        as_session(&app, enhanced("/editor/review/0801d", &body), &session).await;
 
         let stored = SubmissionRepository::find(&*state.editor, submission.id)
             .await
@@ -1879,11 +1888,11 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
         let app = test_app(&state);
         let stored_note = format!("{}=Out+of+scope", page::NOTE);
-        as_session(&app, enhanced("/review/0801d", &stored_note), &session).await;
+        as_session(&app, enhanced("/editor/review/0801d", &stored_note), &session).await;
 
         // Confirming with no note in the body at all.
         let body = format!("intent={}&{}=1", page::REJECT, page::CONFIRMED);
-        as_session(&app, enhanced("/review/0801d", &body), &session).await;
+        as_session(&app, enhanced("/editor/review/0801d", &body), &session).await;
 
         assert_eq!(the_round(&state, "0801d").await.note.as_deref(), Some("Out of scope"));
     }
@@ -1903,9 +1912,10 @@ mod tests {
             (page::REQUEST_CHANGES, "Yes, request changes"),
             (page::REJECT, "Yes, reject"),
         ] {
-            let body =
-                body_string(as_session(&app, enhanced("/review/0801d", &format!("intent={intent}")), &session).await)
-                    .await;
+            let body = body_string(
+                as_session(&app, enhanced("/editor/review/0801d", &format!("intent={intent}")), &session).await,
+            )
+            .await;
             assert!(body.contains(expected), "{intent}: {body}");
             assert!(
                 SubmissionRepository::find(&*state.editor, submission.id)
@@ -1936,7 +1946,7 @@ mod tests {
             // The first reviewer approves.
             as_session(
                 &app,
-                enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+                enhanced("/editor/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
                 &session,
             )
             .await;
@@ -1944,7 +1954,7 @@ mod tests {
             // The second acts on a page rendered before that.
             let response = as_session(
                 &app,
-                enhanced("/review/0801d", &finishing(intent, &[("name", "accept")], "Too late")),
+                enhanced("/editor/review/0801d", &finishing(intent, &[("name", "accept")], "Too late")),
                 &session,
             )
             .await;
@@ -1987,7 +1997,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            enhanced("/editor/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
             &session,
         )
         .await;
@@ -2023,7 +2033,7 @@ mod tests {
 
         as_session(
             &app,
-            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "revert")], "")),
+            enhanced("/editor/review/0801d", &finishing(page::APPROVE, &[("name", "revert")], "")),
             &session,
         )
         .await;
@@ -2047,7 +2057,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            enhanced("/editor/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
             &session,
         )
         .await;
@@ -2074,7 +2084,7 @@ mod tests {
         let app = test_app(&state);
 
         let body = format!("intent=publish&{}=1&{}.name=accept", page::CONFIRMED, DECISION_PREFIX);
-        as_session(&app, enhanced("/review/0801d", &body), &session).await;
+        as_session(&app, enhanced("/editor/review/0801d", &body), &session).await;
 
         let stored = SubmissionRepository::find(&*state.editor, submission.id)
             .await
@@ -2164,7 +2174,7 @@ mod tests {
         a_submission(&state, "0801d", Some(user.id), json!({})).await;
         let app = test_app(&state);
 
-        for uri in ["/review", "/review/0801d"] {
+        for uri in ["/editor/review", "/editor/review/0801d"] {
             let response = as_session(&app, get(uri), &session).await;
             assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
         }
@@ -2186,7 +2196,7 @@ mod tests {
         let _ = second;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, get("/review"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review"), &session).await).await;
         let first_at = body.find("0801d").expect("the older submission is listed");
         let second_at = body.find("080C").expect("the newer submission is listed");
         assert!(first_at < second_at, "oldest first: {body}");
@@ -2203,12 +2213,12 @@ mod tests {
         a_submission(&state, "080C", None, json!({ "name": "New" })).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, get("/review"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review"), &session).await).await;
         assert!(body.contains("080C"), "{body}");
         assert!(!body.contains(">080c<"), "{body}");
     }
 
-    /// Register `08AB` "Basler Fotoarchiv" with its seeded draft, as `/projects/new` does.
+    /// Register `08AB` "Basler Fotoarchiv" with its seeded draft, as `/editor/projects/new` does.
     async fn a_created_project(state: &EditorState) -> ProjectDraft {
         let seed = editor_core::creation::seed("08AB", "Basler Fotoarchiv");
         editor_core::repository::CreatedProjectRepository::create(
@@ -2241,7 +2251,7 @@ mod tests {
         let app = test_app(&state);
         let seed = a_created_project(&state).await;
 
-        let drafts = body_string(as_session(&app, get("/review"), &session).await).await;
+        let drafts = body_string(as_session(&app, get("/editor/review"), &session).await).await;
         assert!(drafts.contains("Basler Fotoarchiv"), "the draft row is named: {drafts}");
         assert!(drafts.contains(">08AB<"), "{drafts}");
 
@@ -2260,12 +2270,12 @@ mod tests {
         SubmissionRepository::create(&*state.editor, &submission).await.unwrap();
         DraftRepository::delete(&*state.editor, "08ab").await.unwrap();
 
-        let pending = body_string(as_session(&app, get("/review"), &session).await).await;
+        let pending = body_string(as_session(&app, get("/editor/review"), &session).await).await;
         assert!(pending.contains("Basler Fotoarchiv"), "the pending row is named: {pending}");
         assert!(pending.contains(">08AB<"), "{pending}");
         assert!(!pending.contains(">08ab<"), "{pending}");
 
-        let page = body_string(as_session(&app, get("/review/08AB"), &session).await).await;
+        let page = body_string(as_session(&app, get("/editor/review/08AB"), &session).await).await;
         assert!(page.contains("Review Basler Fotoarchiv"), "the heading names it: {page}");
     }
 
@@ -2317,9 +2327,9 @@ mod tests {
         a_draft(&state, "0801d", Utc::now()).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, get("/review"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review"), &session).await).await;
         assert!(body.contains("Drafts in progress"), "{body}");
-        assert!(body.contains(r#"href="/projects/0801d""#), "{body}");
+        assert!(body.contains(r#"href="/editor/projects/0801d""#), "{body}");
         assert!(!body.contains("No drafts are in progress."), "{body}");
     }
 
@@ -2332,7 +2342,7 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "New" })).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, get("/review"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review"), &session).await).await;
         assert!(body.contains("No drafts are in progress."), "{body}");
     }
 
@@ -2345,14 +2355,14 @@ mod tests {
         approved_at(&state, "0801d", approved).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, get("/review"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review"), &session).await).await;
         assert!(body.contains("No drafts are in progress."), "{body}");
 
         a_draft(&state, "0801d", approved + chrono::Duration::minutes(5)).await;
 
-        let body = body_string(as_session(&app, get("/review"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review"), &session).await).await;
         assert!(!body.contains("No drafts are in progress."), "{body}");
-        assert!(body.contains(r#"href="/projects/0801d""#), "{body}");
+        assert!(body.contains(r#"href="/editor/projects/0801d""#), "{body}");
     }
 
     #[tokio::test]
@@ -2366,7 +2376,7 @@ mod tests {
         approved_at(&state, "080C", approved).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, get("/review"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review"), &session).await).await;
         assert!(body.contains("No drafts are in progress."), "{body}");
 
         let (state, _) = test_state("review-queue-unfolded-submitted").await;
@@ -2375,7 +2385,7 @@ mod tests {
         a_submission(&state, "080C", None, json!({ "name": "New" })).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, get("/review"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review"), &session).await).await;
         assert!(body.contains("No drafts are in progress."), "{body}");
     }
 
@@ -2392,12 +2402,12 @@ mod tests {
         )));
         let app = test_app(&faulty);
 
-        let response = as_session(&app, get("/review"), &session).await;
+        let response = as_session(&app, get("/editor/review"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_string(response).await;
         assert!(body.contains("Pending submissions"), "{body}");
-        assert!(body.contains(r#"href="/projects/0802a""#), "{body}");
-        assert!(body.contains(r#"href="/projects/0801d""#), "{body}");
+        assert!(body.contains(r#"href="/editor/projects/0802a""#), "{body}");
+        assert!(body.contains(r#"href="/editor/projects/0801d""#), "{body}");
         assert!(!body.contains("No drafts are in progress."), "{body}");
     }
 
@@ -2412,7 +2422,7 @@ mod tests {
         SubmissionRepository::update(&*state.editor, &submission).await.unwrap();
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, get("/review"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review"), &session).await).await;
         assert!(body.contains("No submissions are waiting for review"), "{body}");
     }
 
@@ -2427,7 +2437,7 @@ mod tests {
         // drifts from the committed file makes this test pass on a value the
         // page never rendered.
         let published = state.published.get("0801d").expect("0801d is in the corpus").name.clone();
-        let body = body_string(as_session(&app, get("/review/0801d"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review/0801d"), &session).await).await;
         assert!(body.contains("A new name"), "{body}");
         assert!(body.contains(&published), "the published value is shown beside it: {body}");
         assert!(body.contains(r#"name="decision.name""#), "{body}");
@@ -2446,7 +2456,7 @@ mod tests {
         a_submission(&state, "9999", None, json!({ "name": "A brand new project" })).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, get("/review/9999"), &session).await;
+        let response = as_session(&app, get("/editor/review/9999"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_string(response).await;
         assert!(body.contains("Nothing published to compare against"), "{body}");
@@ -2463,11 +2473,11 @@ mod tests {
         let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
         let app = test_app(&state);
 
-        let response = as_session(&app, get("/review/0801d"), &session).await;
+        let response = as_session(&app, get("/editor/review/0801d"), &session).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
         let body = body_string(response).await;
         assert!(body.contains("Nothing to review"), "{body}");
-        assert!(body.contains(r#"href="/review""#), "{body}");
+        assert!(body.contains(r#"href="/editor/review""#), "{body}");
     }
 
     #[tokio::test]
@@ -2476,7 +2486,7 @@ mod tests {
         let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
         let app = test_app(&state);
 
-        for uri in ["/review/not%20a%20code", "/review/a-b"] {
+        for uri in ["/editor/review/not%20a%20code", "/editor/review/a-b"] {
             let response = as_session(&app, get(uri), &session).await;
             assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
         }
@@ -2492,7 +2502,7 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "New" })).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, enhanced("/review/0801d", "intent=claim"), &session).await;
+        let response = as_session(&app, enhanced("/editor/review/0801d", "intent=claim"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
 
         let stored = SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
@@ -2511,10 +2521,10 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "New" })).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, enhanced("/review/0801d", "intent=open"), &session).await;
+        let response = as_session(&app, enhanced("/editor/review/0801d", "intent=open"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()["content-type"], "text/javascript");
-        assert_eq!(body_string(response).await, r#"window.location.assign("/review/0801d")"#);
+        assert_eq!(body_string(response).await, r#"window.location.assign("/editor/review/0801d")"#);
 
         let stored = SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
             .await
@@ -2533,10 +2543,10 @@ mod tests {
         let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
         let app = test_app(&state);
 
-        let response = as_session(&app, enhanced("/review/0801d", "intent=open"), &session).await;
+        let response = as_session(&app, enhanced("/editor/review/0801d", "intent=open"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()["content-type"], "text/javascript");
-        assert_eq!(body_string(response).await, r#"window.location.assign("/review/0801d")"#);
+        assert_eq!(body_string(response).await, r#"window.location.assign("/editor/review/0801d")"#);
     }
 
     #[tokio::test]
@@ -2550,10 +2560,10 @@ mod tests {
         let (_, session) = a_reviewer(&sound, "rdu@dasch.swiss", "A Reviewer").await;
         a_submission(&sound, "0801d", None, json!({ "name": "New" })).await;
 
-        let response = as_session(&test_app(&faulty), enhanced("/review/0801d", "intent=open"), &session).await;
+        let response = as_session(&test_app(&faulty), enhanced("/editor/review/0801d", "intent=open"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()["content-type"], "text/javascript");
-        assert_eq!(body_string(response).await, r#"window.location.assign("/review/0801d")"#);
+        assert_eq!(body_string(response).await, r#"window.location.assign("/editor/review/0801d")"#);
 
         let stored = SubmissionRepository::find_by_shortcode(&*sound.editor, "0801d")
             .await
@@ -2570,12 +2580,12 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "New" })).await;
         let app = test_app(&state);
 
-        as_session(&app, enhanced("/review/0801d", "intent=claim"), &first).await;
-        let body = body_string(as_session(&app, get("/review/0801d"), &second).await).await;
+        as_session(&app, enhanced("/editor/review/0801d", "intent=claim"), &first).await;
+        let body = body_string(as_session(&app, get("/editor/review/0801d"), &second).await).await;
         assert!(body.contains("First Reviewer picked this submission up"), "{body}");
         assert!(body.contains("Take over the review"), "{body}");
 
-        as_session(&app, enhanced("/review/0801d", "intent=claim"), &second).await;
+        as_session(&app, enhanced("/editor/review/0801d", "intent=claim"), &second).await;
         let stored = SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
             .await
             .unwrap()
@@ -2599,11 +2609,17 @@ mod tests {
         let (holder, holder_session) = a_reviewer(&sound, "one@dasch.swiss", "First Reviewer").await;
         let (_, session) = a_reviewer(&sound, "two@dasch.swiss", "Second Reviewer").await;
         a_submission(&sound, "0801d", None, json!({ "name": "A new name" })).await;
-        as_session(&test_app(&sound), enhanced("/review/0801d", "intent=claim"), &holder_session).await;
+        as_session(
+            &test_app(&sound),
+            enhanced("/editor/review/0801d", "intent=claim"),
+            &holder_session,
+        )
+        .await;
 
-        let body =
-            body_string(as_session(&test_app(&faulty), enhanced("/review/0801d", "intent=claim"), &session).await)
-                .await;
+        let body = body_string(
+            as_session(&test_app(&faulty), enhanced("/editor/review/0801d", "intent=claim"), &session).await,
+        )
+        .await;
         assert!(body.contains("could not be saved"), "the refusal is reported: {body}");
         assert!(
             body.contains("First Reviewer picked this submission up"),
@@ -2629,7 +2645,12 @@ mod tests {
         a_submission(&state, "9999", None, json!({ "name": "A brand new project" })).await;
         let app = test_app(&state);
 
-        as_session(&app, enhanced("/review/9999", "intent=save&decision.name=revert"), &session).await;
+        as_session(
+            &app,
+            enhanced("/editor/review/9999", "intent=save&decision.name=revert"),
+            &session,
+        )
+        .await;
 
         assert_eq!(stored_review_state(&state, "9999").await.decision("name"), None);
     }
@@ -2645,13 +2666,14 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "A new name" })).await;
         let app = test_app(&state);
 
-        as_session(&app, enhanced("/review/0801d", "intent=claim"), &first).await;
-        let body = body_string(as_session(&app, get("/review/0801d?show=all"), &second).await).await;
+        as_session(&app, enhanced("/editor/review/0801d", "intent=claim"), &first).await;
+        let body = body_string(as_session(&app, get("/editor/review/0801d?show=all"), &second).await).await;
         // Two hidden filter inputs: the diff form's and the take-over form's.
         assert_eq!(body.matches(r#"name="show" value="all""#).count(), 2, "{body}");
 
         let region =
-            body_string(as_session(&app, enhanced("/review/0801d", "intent=claim&show=all"), &second).await).await;
+            body_string(as_session(&app, enhanced("/editor/review/0801d", "intent=claim&show=all"), &second).await)
+                .await;
         assert!(region.contains("Show only changed fields"), "still on every field: {region}");
     }
 
@@ -2671,7 +2693,7 @@ mod tests {
         .await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, get("/review/0801d"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review/0801d"), &session).await).await;
         assert!(body.contains(r#"id="startDate" name="startDate" type="date""#), "{body}");
         assert!(body.contains(r#"data-signals="{_count_shortDescription: "#), "{body}");
     }
@@ -2693,7 +2715,7 @@ mod tests {
         .await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, get("/review/0801d"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review/0801d"), &session).await).await;
         assert!(body.contains(r#"<span class="font-semibold">Ada Lovelace</span>"#), "{body}");
         assert!(
             body.contains(r#"<span class="font-semibold">Philippe Gonzalez</span>"#),
@@ -2715,7 +2737,7 @@ mod tests {
         .await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, get("/review/0801d"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review/0801d"), &session).await).await;
         assert!(
             body.contains(r#"<span class="font-semibold">Swiss National Science Foundation (SNSF)</span>"#),
             "{body}"
@@ -2732,7 +2754,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            enhanced("/review/0801d", "intent=save&decision.name=accept&name=A%20new%20name"),
+            enhanced("/editor/review/0801d", "intent=save&decision.name=accept&name=A%20new%20name"),
             &session,
         )
         .await;
@@ -2742,7 +2764,7 @@ mod tests {
         assert_eq!(stored.decision("name"), Some(Decision::Accept));
         assert_eq!(stored.substitute("name"), None, "nothing was edited");
 
-        let body = body_string(as_session(&app, get("/review/0801d"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review/0801d"), &session).await).await;
         assert!(body.contains("1 accepted"), "{body}");
     }
 
@@ -2763,7 +2785,7 @@ mod tests {
 
         as_session(
             &app,
-            enhanced("/review/0801d", "intent=accept-all&decision.name=revert"),
+            enhanced("/editor/review/0801d", "intent=accept-all&decision.name=revert"),
             &session,
         )
         .await;
@@ -2788,7 +2810,7 @@ mod tests {
         as_session(
             &app,
             enhanced(
-                "/review/0801d",
+                "/editor/review/0801d",
                 "intent=save&decision.name=accept&name=A%20reviewer%27s%20wording",
             ),
             &session,
@@ -2816,7 +2838,7 @@ mod tests {
             "intent=save&decision.shortDescription=accept&shortDescription={}",
             "x".repeat(SHORT_DESCRIPTION_MAX + 50)
         );
-        let saved = as_session(&app, enhanced("/review/0801d", &save), &session).await;
+        let saved = as_session(&app, enhanced("/editor/review/0801d", &save), &session).await;
         let body = body_string(saved).await;
 
         let textarea = body
@@ -2844,7 +2866,10 @@ mod tests {
 
         as_session(
             &app,
-            enhanced("/review/0801d", "intent=save&decision.name=accept&name=%20A%20new%20name%20"),
+            enhanced(
+                "/editor/review/0801d",
+                "intent=save&decision.name=accept&name=%20A%20new%20name%20",
+            ),
             &session,
         )
         .await;
@@ -2865,7 +2890,7 @@ mod tests {
 
         as_session(
             &app,
-            enhanced("/review/0801d", "intent=save&decision.name=revert&name=Something%20else"),
+            enhanced("/editor/review/0801d", "intent=save&decision.name=revert&name=Something%20else"),
             &session,
         )
         .await;
@@ -2888,7 +2913,7 @@ mod tests {
         as_session(
             &app,
             enhanced(
-                "/review/0801d",
+                "/editor/review/0801d",
                 "intent=save&decision.name=accept&decision.shortDescription=revert",
             ),
             &session,
@@ -2908,7 +2933,12 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "A new name" })).await;
         let app = test_app(&state);
 
-        as_session(&app, enhanced("/review/0801d", "intent=save&decision.name=approve"), &session).await;
+        as_session(
+            &app,
+            enhanced("/editor/review/0801d", "intent=save&decision.name=approve"),
+            &session,
+        )
+        .await;
 
         assert_eq!(stored_review_state(&state, "0801d").await.decision("name"), None);
     }
@@ -2923,13 +2953,13 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "A new name" })).await;
         let app = test_app(&state);
 
-        let all = body_string(as_session(&app, get("/review/0801d?show=all"), &session).await).await;
+        let all = body_string(as_session(&app, get("/editor/review/0801d?show=all"), &session).await).await;
         assert!(all.contains(r#"name="show" value="all""#), "{all}");
 
         let region = body_string(
             as_session(
                 &app,
-                enhanced("/review/0801d", "intent=save&show=all&decision.name=accept"),
+                enhanced("/editor/review/0801d", "intent=save&show=all&decision.name=accept"),
                 &session,
             )
             .await,
@@ -2947,7 +2977,12 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "A new name" })).await;
         let app = test_app(&state);
 
-        let response = as_session(&app, enhanced("/review/0801d", "intent=save&decision.name=accept"), &session).await;
+        let response = as_session(
+            &app,
+            enhanced("/editor/review/0801d", "intent=save&decision.name=accept"),
+            &session,
+        )
+        .await;
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_string(response).await;
         assert!(body.starts_with(r#"<section id="review-surface""#), "{body}");
@@ -2969,7 +3004,7 @@ mod tests {
 
         // The write URL answers `GET`, so a refused write re-renders somewhere
         // a reader can stay rather than at a bare 405.
-        let response = as_session(&app, get("/review/0801d"), &session).await;
+        let response = as_session(&app, get("/editor/review/0801d"), &session).await;
         assert_eq!(response.status(), StatusCode::OK);
 
         let after = SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
@@ -2990,13 +3025,13 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "abstract": { "en": "A submitted abstract." } })).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, get("/review/0801d"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review/0801d"), &session).await).await;
         assert!(body.contains(r#"name="abstract.en""#), "{body}");
 
         as_session(
             &app,
             enhanced(
-                "/review/0801d",
+                "/editor/review/0801d",
                 "intent=save&decision.abstract=accept&abstract.en=A%20reviewed%20abstract.",
             ),
             &session,
@@ -3031,13 +3066,13 @@ mod tests {
         a_submission(&state, "0801d", None, two_alternative_names()).await;
         let app = test_app(&state);
 
-        let before = body_string(as_session(&app, get("/review/0801d"), &session).await).await;
+        let before = body_string(as_session(&app, get("/editor/review/0801d"), &session).await).await;
         assert_eq!(rows_of(&before, "alternativeNames"), 2, "{before}");
 
         let response = as_session(
             &app,
             enhanced(
-                "/review/0801d/fields/alternativeNames/r0/remove",
+                "/editor/review/0801d/fields/alternativeNames/r0/remove",
                 &format!("{ALTERNATIVE_NAMES}&decision.alternativeNames=accept"),
             ),
             &session,
@@ -3064,7 +3099,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            enhanced("/review/0801d/fields/alternativeNames/add", ALTERNATIVE_NAMES),
+            enhanced("/editor/review/0801d/fields/alternativeNames/add", ALTERNATIVE_NAMES),
             &session,
         )
         .await;
@@ -3087,9 +3122,9 @@ mod tests {
 
         // `keywords` has rows but is unchanged; `name` is changed but has no rows.
         for uri in [
-            "/review/0801d/fields/keywords/add",
-            "/review/0801d/fields/keywords/r0/remove",
-            "/review/0801d/fields/name/add",
+            "/editor/review/0801d/fields/keywords/add",
+            "/editor/review/0801d/fields/keywords/r0/remove",
+            "/editor/review/0801d/fields/name/add",
         ] {
             let response = as_session(
                 &app,
@@ -3118,7 +3153,7 @@ mod tests {
         as_session(
             &app,
             enhanced(
-                "/review/0801d/fields/alternativeNames/r0/remove",
+                "/editor/review/0801d/fields/alternativeNames/r0/remove",
                 &format!("{ALTERNATIVE_NAMES}&decision.alternativeNames=revert"),
             ),
             &session,
@@ -3140,7 +3175,7 @@ mod tests {
         let changed_only = body_string(
             as_session(
                 &app,
-                enhanced("/review/0801d/fields/alternativeNames/add", ALTERNATIVE_NAMES),
+                enhanced("/editor/review/0801d/fields/alternativeNames/add", ALTERNATIVE_NAMES),
                 &session,
             )
             .await,
@@ -3152,7 +3187,7 @@ mod tests {
             as_session(
                 &app,
                 enhanced(
-                    "/review/0801d/fields/alternativeNames/add",
+                    "/editor/review/0801d/fields/alternativeNames/add",
                     &format!("{ALTERNATIVE_NAMES}&show=all"),
                 ),
                 &session,
@@ -3173,7 +3208,7 @@ mod tests {
         let added = body_string(
             as_session(
                 &app,
-                enhanced("/review/0801d/fields/alternativeNames/add", ALTERNATIVE_NAMES),
+                enhanced("/editor/review/0801d/fields/alternativeNames/add", ALTERNATIVE_NAMES),
                 &session,
             )
             .await,
@@ -3185,7 +3220,7 @@ mod tests {
             as_session(
                 &app,
                 enhanced(
-                    "/review/0801d",
+                    "/editor/review/0801d",
                     "intent=save&decision.alternativeNames=accept\
                      &alternativeNames.row=r0&alternativeNames.r0.lang=de&alternativeNames.r0.text=BEBB\
                      &alternativeNames.row=r1&alternativeNames.r1.lang=en&alternativeNames.r1.text=Edited\
@@ -3225,7 +3260,7 @@ mod tests {
         let response = as_session(
             &app,
             enhanced(
-                "/review/0801d/fields/attributions/r1/remove",
+                "/editor/review/0801d/fields/attributions/r1/remove",
                 "attributions.row=r0&attributions.r0.contributor=person-001&attributions.r0.role=Author\
                  &attributions.row=r1&attributions.r1.contributor=person-002&attributions.r1.role=Author",
             ),
@@ -3252,7 +3287,7 @@ mod tests {
         let app = test_app(&state);
 
         let body = format!("intent=save&{}.{}=accept", page::ENTITY_DECISION_PREFIX, proposal.entity_id);
-        as_session(&app, enhanced("/review/0801d", &body), &session).await;
+        as_session(&app, enhanced("/editor/review/0801d", &body), &session).await;
 
         let stored = EntityProposalRepository::find(&*state.editor, proposal.id)
             .await
@@ -3270,7 +3305,7 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "A new name" })).await;
         let app = test_app(&state);
 
-        let body = body_string(as_session(&app, get("/review/0801d"), &session).await).await;
+        let body = body_string(as_session(&app, get("/editor/review/0801d"), &session).await).await;
 
         for proposal in [&first, &second] {
             let label = format!("Ada Lovelace (person, {})", proposal.entity_id);
@@ -3291,7 +3326,7 @@ mod tests {
         let app = test_app(&state);
 
         let body = format!("intent=save&{}.{}=maybe", page::ENTITY_DECISION_PREFIX, proposal.entity_id);
-        as_session(&app, enhanced("/review/0801d", &body), &session).await;
+        as_session(&app, enhanced("/editor/review/0801d", &body), &session).await;
 
         let stored = EntityProposalRepository::find(&*state.editor, proposal.id)
             .await
@@ -3311,7 +3346,7 @@ mod tests {
         let app = test_app(&state);
 
         let body = format!("intent=save&{}.{}=accept", page::ENTITY_DECISION_PREFIX, elsewhere.entity_id);
-        as_session(&app, enhanced("/review/0801d", &body), &session).await;
+        as_session(&app, enhanced("/editor/review/0801d", &body), &session).await;
 
         let stored = EntityProposalRepository::find(&*state.editor, elsewhere.id)
             .await
@@ -3333,7 +3368,7 @@ mod tests {
 
         let response = as_session(
             &app,
-            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            enhanced("/editor/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
             &session,
         )
         .await;
@@ -3365,7 +3400,7 @@ mod tests {
 
             let response = as_session(
                 &app,
-                enhanced(&format!("/review/{shortcode}"), &finishing(intent, &[], "A reason")),
+                enhanced(&format!("/editor/review/{shortcode}"), &finishing(intent, &[], "A reason")),
                 &session,
             )
             .await;
@@ -3400,7 +3435,7 @@ mod tests {
             page::ENTITY_DECISION_PREFIX,
             proposal.entity_id
         );
-        let response = as_session(&app, enhanced("/review/0801d", &reject_body), &session).await;
+        let response = as_session(&app, enhanced("/editor/review/0801d", &reject_body), &session).await;
 
         // The regression test for the trap: the rejection lands as a `decision`, but the proposal's
         // own `status` never moves off `Submitted` outside `ReviewRoundRepository::approve`'s own
@@ -3435,7 +3470,7 @@ mod tests {
             page::ENTITY_DECISION_PREFIX,
             proposal.entity_id
         );
-        as_session(&app, enhanced("/review/0801d", &accept_body), &session).await;
+        as_session(&app, enhanced("/editor/review/0801d", &accept_body), &session).await;
 
         assert_eq!(the_round(&state, "0801d").await.outcome, ReviewOutcome::Approved);
         let accepted = EntityProposalRepository::find(&*state.editor, proposal.id)
@@ -3457,7 +3492,7 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "First approval" })).await;
         as_session(
             &app,
-            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            enhanced("/editor/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
             &session,
         )
         .await;
@@ -3466,7 +3501,7 @@ mod tests {
         a_submission(&state, "0801d", None, json!({ "name": "Second approval" })).await;
         as_session(
             &app,
-            enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            enhanced("/editor/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
             &session,
         )
         .await;
@@ -3507,7 +3542,7 @@ mod tests {
             page::ENTITY_DECISION_PREFIX,
             proposal.entity_id
         );
-        let body = body_string(as_session(&app, enhanced("/review/0801d", &approve), &session).await).await;
+        let body = body_string(as_session(&app, enhanced("/editor/review/0801d", &approve), &session).await).await;
 
         assert!(body.contains(APPROVE_REFUSED_PROPOSAL), "{body}");
         assert!(body.contains("Ada Lovelace"), "the proposal is named: {body}");
@@ -3531,7 +3566,7 @@ mod tests {
             as_session(
                 &app,
                 enhanced(
-                    "/review/0801d",
+                    "/editor/review/0801d",
                     &finishing(page::APPROVE, &[("documentationMaterial", "accept")], ""),
                 ),
                 &session,
@@ -3564,7 +3599,7 @@ mod tests {
         let body = body_string(
             as_session(
                 &app,
-                enhanced("/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+                enhanced("/editor/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
                 &session,
             )
             .await,

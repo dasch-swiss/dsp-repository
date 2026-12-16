@@ -226,7 +226,7 @@ fn every_form_section_a_depositor_sees_carries_none_of_the_forbidden_words() {
             focus_finding: false,
             without_language: Vec::new(),
             agents: Some(&scope),
-            rows_action: format!("/projects/0801d/sections/{}/fields", section_def.id),
+            rows_action: format!("/editor/projects/0801d/sections/{}/fields", section_def.id),
             // The approved box, shown while a release is awaited, is depositor-facing text too.
             awaiting_release: true,
         };
@@ -300,7 +300,7 @@ fn a_locked_section_names_its_contributors_and_contact_point() {
             focus_finding: false,
             without_language: Vec::new(),
             agents: Some(&scope),
-            rows_action: format!("/projects/0801d/sections/{}/fields", contributors.id),
+            rows_action: format!("/editor/projects/0801d/sections/{}/fields", contributors.id),
             awaiting_release: false,
         };
         let markup = section::page(&view).into_string();
@@ -423,7 +423,7 @@ fn the_entity_page_and_its_discard_confirmation_name_the_entity_instead_of_its_i
                 adding_row: None,
                 agents: Some(&scope),
                 format_findings: Vec::new(),
-                rows_action: format!("/projects/0801d/entities/{entity_id}/fields"),
+                rows_action: format!("/editor/projects/0801d/entities/{entity_id}/fields"),
             };
             let markup = entity::page(&view).into_string();
             assert!(
@@ -487,7 +487,7 @@ fn the_new_proposal_notice_names_no_id() {
             without_language: Vec::new(),
             format_findings: Vec::new(),
             findings_elsewhere: Vec::new(),
-            rows_action: format!("/projects/0801d/sections/{}/fields", section_def.id),
+            rows_action: format!("/editor/projects/0801d/sections/{}/fields", section_def.id),
             awaiting_release: false,
         };
         let markup = section::page(&view).into_string();
@@ -553,7 +553,7 @@ fn the_proposals_box_and_its_findings_name_each_proposal_and_carry_no_id() {
         without_language: Vec::new(),
         format_findings: Vec::new(),
         findings_elsewhere: Vec::new(),
-        rows_action: format!("/projects/0801d/sections/{}/fields", section_def.id),
+        rows_action: format!("/editor/projects/0801d/sections/{}/fields", section_def.id),
         awaiting_release: false,
     };
     let markup = section::page(&view).into_string();

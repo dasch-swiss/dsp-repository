@@ -10,6 +10,7 @@
 
 pub mod origin;
 
+use deposit_shell::apps::EDITOR;
 use deposit_shell::impact_card;
 use editor_core::agents::{Agent, AgentScope};
 use editor_core::countries::{takes_canton, CANTONS, COUNTRIES, SWITZERLAND};
@@ -400,7 +401,7 @@ pub struct EntityView<'a> {
     /// on, as the section form's are.
     pub format_findings: Vec<Finding>,
     /// Base URL a repeatable field's add and remove controls submit to —
-    /// `/projects/{shortcode}/entities/{entity_id}/fields`.
+    /// `/editor/projects/{shortcode}/entities/{entity_id}/fields`.
     pub rows_action: String,
     /// The section this proposal was opened from, which "Back to the project" returns to and the
     /// form posts back so a write's answer keeps it.
@@ -442,7 +443,7 @@ impl EntityView<'_> {
     }
 
     fn action(&self) -> String {
-        format!("/projects/{}/entities/{}", self.shortcode, self.proposal.entity_id)
+        format!("{EDITOR}/projects/{}/entities/{}", self.shortcode, self.proposal.entity_id)
     }
 
     /// The path of this proposal's type-ahead search, `GET {action}/agents`.
@@ -545,7 +546,7 @@ fn heading(view: &EntityView<'_>) -> Markup {
     let label = entity_label(view.proposal.kind, &view.proposal.entity_id, view.agents, Precedence::Proposed);
     let back = match view.origin {
         Some(origin) => origin.section_url(view.shortcode, None, Some(&view.proposal.entity_id)),
-        None => format!("/projects/{}", view.shortcode),
+        None => format!("{EDITOR}/projects/{}", view.shortcode),
     };
     html! {
         div class="mb-6 flex flex-col gap-2" {
@@ -1080,7 +1081,7 @@ mod tests {
             adding_row: None,
             agents: None,
             format_findings: Vec::new(),
-            rows_action: "/projects/0801d/entities/person-001/fields".to_string(),
+            rows_action: "/editor/projects/0801d/entities/person-001/fields".to_string(),
             origin: None,
         }
     }
@@ -1230,7 +1231,7 @@ mod tests {
         let out = form(&view).into_string();
         assert!(
             out.contains(
-                r#"data-on:submit="@post(evt.submitter?.formAction || '/projects/0801d/entities/person-001', {contentType: 'form'})""#
+                r#"data-on:submit="@post(evt.submitter?.formAction || '/editor/projects/0801d/entities/person-001', {contentType: 'form'})""#
             ),
             "{out}"
         );
@@ -1290,7 +1291,7 @@ mod tests {
             adding_row: None,
             agents: None,
             format_findings: format::findings(ORGANIZATION_FIELDS.iter(), &draft, None, None),
-            rows_action: "/projects/0801d/entities/organization-900/fields".to_string(),
+            rows_action: "/editor/projects/0801d/entities/organization-900/fields".to_string(),
             origin: None,
         };
         let out = form(&view).into_string();

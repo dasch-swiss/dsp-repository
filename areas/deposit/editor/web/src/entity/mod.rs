@@ -429,6 +429,7 @@ impl EntityView<'_> {
             submitted: None,
             action: &self.rows_action,
             adding: self.adding_row,
+            removed: None,
             agents: self.agents,
             format_findings: &self.format_findings,
             // Never the propose controls: this route dispatches none of the propose

@@ -593,6 +593,7 @@ impl SectionView<'_> {
             submitted: self.submitted,
             action: &self.rows_action,
             adding: self.adding_row,
+            removed: None,
             agents: self.agents,
             format_findings: &self.format_findings,
             // The section form dispatches all three propose intents, unlike the entity

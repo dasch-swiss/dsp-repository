@@ -406,6 +406,7 @@ async fn row_action(
     span.record("project.shortcode", tracing::field::display(shortcode));
     span.record("form.field", tracing::field::display(field_id));
 
+    let removed_at = removing.and_then(|key| FormBody::row_position(&pairs, field_id, key));
     let body = FormBody::from_pairs(match removing {
         Some(key) => FormBody::pairs_without_row(pairs, field_id, key),
         None => pairs,
@@ -439,6 +440,7 @@ async fn row_action(
         outcome: if removing.is_some() { "row_removed" } else { "row_added" },
         posted: Some(&body),
         adding: removing.is_none().then_some(field.id),
+        removed: removed_at.map(|at| (field.id, at)),
     };
     record(state, user, &mut context, &body, page::SAVE, answer).await
 }
@@ -469,11 +471,12 @@ struct Answer<'a> {
     /// Both as on [`page::ReviewView`].
     posted: Option<&'a FormBody>,
     adding: Option<&'a str>,
+    removed: Option<(&'a str, usize)>,
 }
 
 impl Answer<'static> {
     /// A save's: the region renders what is stored.
-    const SAVED: Self = Answer { outcome: "saved", posted: None, adding: None };
+    const SAVED: Self = Answer { outcome: "saved", posted: None, adding: None, removed: None };
 }
 
 /// Claim the submission, or store the field decisions, the substitutes and the working note the
@@ -1069,6 +1072,7 @@ fn region(
     let mut view = view(context, &rows, &entity_rows, filter, notice);
     view.posted = answer.posted;
     view.adding = answer.adding;
+    view.removed = answer.removed;
     (StatusCode::OK, axum::response::Html(page::region(&view).into_string())).into_response()
 }
 
@@ -1215,6 +1219,7 @@ fn view<'a>(
         agents: Some(&context.agents),
         posted: None,
         adding: None,
+        removed: None,
     }
 }
 

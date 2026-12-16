@@ -100,6 +100,10 @@ test("Remove drops a row from the in-place editor, and the removal is stored", a
   );
   await clickPosting(page, () => removes.last().click());
   await expect(rows(page)).toHaveCount(submitted);
+  await expect(editDisclosure(page, FIELD)).toHaveAttribute("open", "");
+  await expect(
+    rows(page).last().locator('input[name$=".text"]').first(),
+  ).toBeFocused();
 
   await page.goto(review);
   await expect(rows(page)).toHaveCount(submitted);
@@ -148,4 +152,37 @@ test("Save with an invalid value in a closed Edit opens it and stores nothing", 
 
   await page.goto(review);
   await expect(input).toHaveValue(edited);
+});
+
+test("Remove moves the focus to the row in its place, and to the Edit summary once no row is left", async ({
+  page,
+}) => {
+  await page.goto(review);
+  await openEdit(page, FIELD);
+  const removes = page.locator(
+    `#review-form fieldset#${FIELD} [formaction$="/remove"]`,
+  );
+  const firstText = () =>
+    rows(page).first().locator('input[name$=".text"]').first();
+  // Two answers in a row that give the focus to the same row: the second must move it again.
+  await clickPosting(page, () =>
+    page.locator(`#review-form [formaction$="/${FIELD}/add"]`).click(),
+  );
+  await clickPosting(page, () => removes.last().click());
+  await expect(rows(page)).toHaveCount(submitted);
+  await clickPosting(page, () => removes.first().click());
+  await expect(rows(page)).toHaveCount(submitted - 1);
+  await expect(firstText()).toBeFocused();
+
+  for (let left = submitted - 2; left > 0; left--) {
+    await clickPosting(page, () => removes.first().click());
+    await expect(rows(page)).toHaveCount(left);
+    await expect(
+      rows(page).first().locator('input[name$=".text"]').first(),
+    ).toBeFocused();
+  }
+  await clickPosting(page, () => removes.first().click());
+  await expect(rows(page)).toHaveCount(0);
+  await expect(editDisclosure(page, FIELD)).toHaveAttribute("open", "");
+  await expect(editDisclosure(page, FIELD).locator("> summary")).toBeFocused();
 });

@@ -109,6 +109,17 @@ impl FormBody {
         kept
     }
 
+    /// Where row `key` of `field_id` stood among the posted rows, before
+    /// [`Self::pairs_without_row`] drops it.
+    #[must_use]
+    pub fn row_position(pairs: &[(String, String)], field_id: &str, key: &str) -> Option<usize> {
+        let row_name = format!("{field_id}.row");
+        pairs
+            .iter()
+            .filter(|(name, _)| *name == row_name)
+            .position(|(_, value)| value == key)
+    }
+
     /// The first value posted under `name`, or `None` when the name is absent.
     /// First rather than last: no browser sends a scalar field twice, so a repeat
     /// is our own markup or a hand-built request, and picking deterministically
@@ -1160,6 +1171,17 @@ pub const GRANTS_KIND: &str = "grants";
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_removed_row_s_position_counts_only_that_field_s_rows() {
+        let pairs = vec![
+            ("keywords.row".to_string(), "r0".to_string()),
+            ("other.row".to_string(), "r5".to_string()),
+            ("keywords.row".to_string(), "r2".to_string()),
+        ];
+        assert_eq!(super::FormBody::row_position(&pairs, "keywords", "r2"), Some(1));
+        assert_eq!(super::FormBody::row_position(&pairs, "keywords", "r5"), None);
+    }
+
     #[test]
     fn removing_the_last_row_leaves_an_empty_marker_behind() {
         let pairs = vec![

@@ -64,7 +64,7 @@ The RDU-facing classification of an Approved record whose data the published set
 _Avoid_: pending, not yet opened (the record may already have a pull request).
 
 **Approved records page**:
-`/approved`: the RDU page listing every Approved record against the published set, with a link to its pull requests on GitHub and Discard.
+`/editor/approved`: the RDU page listing every Approved record against the published set, with a link to its pull requests on GitHub and Discard.
 _Avoid_: collection surface, `/collection`.
 
 **Project state**:
@@ -75,7 +75,7 @@ _Avoid_: status (the contract's `ProjectStatus` is the research project's own li
 The three stored values of a Submission (`SubmissionState`: Submitted, In review, Approved); a reviewer's claim moves Submitted to In review, which the project form reads as a reason to lock the depositor out. Submitted and In review are pending (`SubmissionState::is_pending`, the one definition).
 
 **Review queue**:
-The `/review` page: the pending submissions RDU reviews (Submitted and In review, as defined by `SubmissionState::is_pending`) and, in a second table, the Drafts in progress; the header counts only the pending submissions.
+The `/editor/review` page: the pending submissions RDU reviews (Submitted and In review, as defined by `SubmissionState::is_pending`) and, in a second table, the Drafts in progress; the header counts only the pending submissions.
 
 **Published set**:
 The `projects/*.json` files baked into the editor image (`PublishedProjects`), keyed by the case-folded `shortcode` field — not the filename stem, which disagrees with the field in five files.
@@ -140,8 +140,8 @@ _Avoid_: entity draft, agent proposal (in prose "Agent" is the archive's word), 
 ## Flagged ambiguities
 
 - **"Draft"** is three things: the `drafts` row, the `ProjectDraft` value, and `ProjectState::Draft` (which also covers an unpublished project with nothing pending). Resolution: unqualified "Draft" is the row; say "draft value" or "Draft state" otherwise.
-- **"Approved"** is four things: `SubmissionState::Approved` (the window between the decision and the record write), `ProjectState::Approved` (a record exists, not yet Online) and `ReviewOutcome::Approved`. Resolution: qualify by type in code; in depositor-facing prose only the Project state exists. `/approved`, `handlers::approved` and `pages::approved` are the Approved records page and its `GET /api/v1/approved-records` sibling, not a state.
-- **"State"** names three types plus a page (`/states`). Resolution: never say "state" alone; say Project state, Submission state or Review state.
+- **"Approved"** is four things: `SubmissionState::Approved` (the window between the decision and the record write), `ProjectState::Approved` (a record exists, not yet Online) and `ReviewOutcome::Approved`. Resolution: qualify by type in code; in depositor-facing prose only the Project state exists. `/editor/approved`, `handlers::approved` and `pages::approved` are the Approved records page and its `GET /api/v1/approved-records` sibling, not a state.
+- **"State"** names three types plus a page (`/editor/states`). Resolution: never say "state" alone; say Project state, Submission state or Review state.
 - **"Section"** is a form grouping, a handler module (`web/src/handlers/sections.rs`), a view module and a path segment. Resolution: the domain term is the grouping; the others are named after it.
 - **"Collection"** is the metadata model's (`ProjectRaw.collections`, defined in `areas/access/CONTEXT.md`), not editor vocabulary: the form does not offer it (`registry::OMITTED`) and drafts carry it through verbatim; no editor term uses the word.
 - **"Retire"** is the system stamping `entity_proposals.retired_at` once an accepted `new`-entity proposal's entity appears in the published set, so it stops riding along with later approved records. _Avoid_ for withdrawing a proposal, which is the depositor abandoning their own before a decision, or RDU removing the created project it belongs to. Retirement is never a person's action and never applies to a `change`.

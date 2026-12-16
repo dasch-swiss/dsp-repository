@@ -4,7 +4,7 @@ import { DEPOSITOR_STATE, LANGUAGE_ROWS_SHORTCODE } from "../playwright.config";
 
 test.use({ storageState: DEPOSITOR_STATE });
 
-const OVERVIEW = `/projects/${LANGUAGE_ROWS_SHORTCODE}/sections/overview`;
+const OVERVIEW = `/editor/projects/${LANGUAGE_ROWS_SHORTCODE}/sections/overview`;
 const LANGUAGE_MISSING = "Choose a language for this line.";
 
 // Clicking Save straight after typing blurs the text box, so the form's debounced autosave fires

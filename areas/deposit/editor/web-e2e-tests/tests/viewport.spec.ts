@@ -15,7 +15,7 @@ const noticeOf = (page: Page) =>
   page.locator('div[aria-live="polite"]').first();
 
 async function saveFromBelowTheFold(page: Page): Promise<void> {
-  await page.goto(`/projects/${NOTICE_SHORTCODE}/sections/overview`);
+  await page.goto(`/editor/projects/${NOTICE_SHORTCODE}/sections/overview`);
   await page.setViewportSize({ width: 1280, height: 720 });
 
   const save = page.getByRole("button", { name: "Save draft" });
@@ -88,7 +88,7 @@ test.describe("at 320px wide", () => {
   test.use({ storageState: RDU_STATE, viewport: { width: 320, height: 640 } });
 
   test("a table scrolls inside its region, not the page", async ({ page }) => {
-    await page.goto("/depositors");
+    await page.goto("/editor/depositors");
 
     const region = page.getByRole("region", { name: "Accounts", exact: true });
     const [regionScroll, regionClient] = await region.evaluate((el) => [
@@ -120,7 +120,7 @@ test.describe("at 320px wide with a repeatable row", () => {
   });
 
   test("the page does not scroll sideways", async ({ page }) => {
-    await page.goto(`/projects/${REFLOW_SHORTCODE}/sections/dataset`);
+    await page.goto(`/editor/projects/${REFLOW_SHORTCODE}/sections/dataset`);
     const rows = page.locator(
       "#additionalMaterial > ol.repeatable-rows > li.repeatable-row",
     );
@@ -148,7 +148,7 @@ test.describe("at 400% zoom", () => {
   });
 
   test("the control row is not sticky", async ({ page }) => {
-    await page.goto(`/projects/${NOTICE_SHORTCODE}/sections/overview`);
+    await page.goto(`/editor/projects/${NOTICE_SHORTCODE}/sections/overview`);
     const row = page
       .getByRole("button", { name: "Save draft" })
       .locator("xpath=..");
@@ -182,7 +182,9 @@ test.describe("a refused submit", () => {
 
       // A malformed link in another section is what the refusal is about; a re-run
       // finds the row already there.
-      await page.goto(`/projects/${REFUSED_SUBMIT_SHORTCODE}/sections/dataset`);
+      await page.goto(
+        `/editor/projects/${REFUSED_SUBMIT_SHORTCODE}/sections/dataset`,
+      );
       const link = page.locator("#additionalMaterial input:not([type=hidden])");
       if ((await link.count()) === 0) {
         await page.locator("#additionalMaterial button.repeatable-add").click();
@@ -195,7 +197,7 @@ test.describe("a refused submit", () => {
       // Submit, then scroll the first field to the top edge of the viewport, where the
       // sticky region sits: what an in-page link or a Shift+Tab from below does.
       await page.goto(
-        `/projects/${REFUSED_SUBMIT_SHORTCODE}/sections/overview`,
+        `/editor/projects/${REFUSED_SUBMIT_SHORTCODE}/sections/overview`,
       );
       await page.getByRole("button", { name: "Submit for review" }).click();
       const status = noticeOf(page);

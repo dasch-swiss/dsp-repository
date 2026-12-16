@@ -5,7 +5,7 @@ import { cards, optionName, saveAfter, trimCards } from "./support/agents";
 
 test.use({ storageState: DEPOSITOR_STATE });
 
-const DATASET = `/projects/${PICKER_SHORTCODE}/sections/dataset`;
+const DATASET = `/editor/projects/${PICKER_SHORTCODE}/sections/dataset`;
 
 /** The field's Add button; the shell's Sign out form sits above `main`. */
 const addButton = (page: Page, field: string): Locator =>

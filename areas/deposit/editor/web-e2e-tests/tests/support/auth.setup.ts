@@ -22,7 +22,7 @@ setup(
 
     // --- RDU: seeded by EDITOR_RDU_EMAILS, so it exists at startup ------------
     await signIn(page, RDU_EMAIL);
-    await page.goto("/depositors");
+    await page.goto("/editor/depositors");
     await expect(page.locator("body")).toContainText(/depositor/i);
     await context.storageState({ path: RDU_STATE });
 
@@ -31,7 +31,7 @@ setup(
       .getByText(DEPOSITOR_EMAIL, { exact: false })
       .count();
     if (alreadyExists === 0) {
-      await page.goto("/depositors/new");
+      await page.goto("/editor/depositors/new");
       await page.fill('[name="name"]', "E2E Depositor");
       await page.fill('[name="email"]', DEPOSITOR_EMAIL);
       await page.fill('[name="shortcodes"]', DEPOSITOR_SHORTCODES.join(", "));
@@ -57,9 +57,9 @@ setup(
       const rdu2Page = await rdu2Context.newPage();
       await signIn(rdu2Page, RDU2_EMAIL);
       // A depositor gets 403 here; a lost session would redirect to /login.
-      const queue = await rdu2Page.goto("/review");
+      const queue = await rdu2Page.goto("/editor/review");
       expect(queue?.status(), `${RDU2_EMAIL} is not seeded as RDU`).toBe(200);
-      await expect(rdu2Page).toHaveURL(/\/review$/);
+      await expect(rdu2Page).toHaveURL(/\/editor\/review$/);
       await rdu2Context.storageState({ path: RDU2_STATE });
     } finally {
       await rdu2Context.close();

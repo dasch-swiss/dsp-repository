@@ -57,7 +57,7 @@ export const DEPOSITOR_EMAIL = "depositor@example.test";
  * makes the next Add a no-op — which reads exactly like the inert-control bug
  * this suite exists to catch. Give a new mutating spec its own entry here.
  *
- * Every entry's name is listed on the depositor's `/projects`, which the
+ * Every entry's name is listed on the depositor's `/editor/projects`, which the
  * vocabulary check reads: a project whose text holds a word
  * `tests/support/vocabulary.ts` forbids ("Committee", "Transfers") fails it.
  *

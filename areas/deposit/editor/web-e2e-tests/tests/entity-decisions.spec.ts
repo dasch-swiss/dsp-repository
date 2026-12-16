@@ -17,7 +17,7 @@ test.describe.configure({ mode: "serial", retries: 0 });
 
 test.use({ storageState: RDU_STATE });
 
-const review = `/review/${ENTITY_DECISIONS_SHORTCODE}`;
+const review = `/editor/review/${ENTITY_DECISIONS_SHORTCODE}`;
 
 const family = `Entityperson ${ENTITY_DECISIONS_SHORTCODE}`;
 /** The proposal's label on the review page, and the name of its decision group. */
@@ -39,7 +39,7 @@ test("the depositor submits a project referencing a new person, and RDU's review
 
     // The picker offers this project's own proposals beside the published agents.
     await form.goto(
-      `/projects/${ENTITY_DECISIONS_SHORTCODE}/sections/contributors`,
+      `/editor/projects/${ENTITY_DECISIONS_SHORTCODE}/sections/contributors`,
     );
     await searchToAppend(form, "contactPoint", family);
     await appendResults(form, "contactPoint")
@@ -49,7 +49,7 @@ test("the depositor submits a project referencing a new person, and RDU's review
       cards(form, "contactPoint").filter({ hasText: family }),
     ).toHaveCount(1);
     await form.goto(
-      `/projects/${ENTITY_DECISIONS_SHORTCODE}/sections/overview`,
+      `/editor/projects/${ENTITY_DECISIONS_SHORTCODE}/sections/overview`,
     );
   });
 

@@ -10,7 +10,7 @@ import {
 
 test.use({ storageState: DEPOSITOR_STATE });
 
-const CONTRIBUTORS = `/projects/${PICKER_SHORTCODE}/sections/contributors`;
+const CONTRIBUTORS = `/editor/projects/${PICKER_SHORTCODE}/sections/contributors`;
 
 test("Canton follows the Country select: hidden for Germany, shown for Switzerland", async ({
   page,

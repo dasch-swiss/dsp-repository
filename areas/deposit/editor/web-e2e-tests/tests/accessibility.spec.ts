@@ -81,7 +81,7 @@ test.describe("depositor — the form screens", () => {
   ];
 
   test("the project list has no violations", async ({ page }) => {
-    await page.goto("/projects");
+    await page.goto("/editor/projects");
     await expectNoViolations(page);
   });
 
@@ -89,13 +89,15 @@ test.describe("depositor — the form screens", () => {
   // sweep exists to cover, and its `<dl>` of state names and descriptions is a
   // structure nothing else in the editor uses.
   test("the state-explanation page has no violations", async ({ page }) => {
-    await page.goto("/states");
+    await page.goto("/editor/states");
     await expectNoViolations(page);
   });
 
   for (const section of sections) {
     test(`the ${section} section has no violations`, async ({ page }) => {
-      await page.goto(`/projects/${DEPOSITOR_SHORTCODE}/sections/${section}`);
+      await page.goto(
+        `/editor/projects/${DEPOSITOR_SHORTCODE}/sections/${section}`,
+      );
       await expectNoViolations(page);
     });
   }
@@ -103,7 +105,7 @@ test.describe("depositor — the form screens", () => {
   test("the forbidden page has no violations", async ({ page }) => {
     // A depositor reaching an RDU-only route gets a rendered 403, not a bare
     // status — so it is a page, and it is scanned like one.
-    await page.goto("/review");
+    await page.goto("/editor/review");
     await expectNoViolations(page);
   });
 });
@@ -112,11 +114,11 @@ test.describe("RDU — the review screens", () => {
   test.use({ storageState: RDU_STATE });
 
   for (const { name, path } of [
-    { name: "Review queue", path: "/review" },
-    { name: "Depositor accounts", path: "/depositors" },
-    { name: "New depositor", path: "/depositors/new" },
-    { name: "Approved records", path: "/approved" },
-    { name: "New project", path: "/projects/new" },
+    { name: "Review queue", path: "/editor/review" },
+    { name: "Depositor accounts", path: "/editor/depositors" },
+    { name: "New depositor", path: "/editor/depositors/new" },
+    { name: "Approved records", path: "/editor/approved" },
+    { name: "New project", path: "/editor/projects/new" },
   ]) {
     test(`${name} (${path}) has no violations`, async ({ page }) => {
       await page.goto(path);
@@ -131,12 +133,12 @@ test.describe("RDU — the review screens", () => {
     test(`the depositor's ${action} page has no violations`, async ({
       page,
     }) => {
-      await page.goto("/depositors");
+      await page.goto("/editor/depositors");
       await depositorRow(page, DEPOSITOR_EMAIL)
         .getByRole("link", { name: action })
         .click();
       await expect(page).toHaveURL(
-        new RegExp(`/depositors/[^/]+/${action.toLowerCase()}$`),
+        new RegExp(`/editor/depositors/[^/]+/${action.toLowerCase()}$`),
       );
       await expect(
         page.getByRole("heading", { name: heading, level: 1 }),
@@ -148,7 +150,7 @@ test.describe("RDU — the review screens", () => {
   test("a created project's remove page has no violations", async ({
     page,
   }) => {
-    await page.goto("/projects/new");
+    await page.goto("/editor/projects/new");
     await page
       .getByLabel("Shortcode", { exact: true })
       .fill(A11Y_CREATED_SHORTCODE);
@@ -166,7 +168,7 @@ test.describe("RDU — the review screens", () => {
       ),
     );
 
-    await page.goto("/projects");
+    await page.goto("/editor/projects");
     await page
       .getByRole("link", { name: `Remove project ${A11Y_CREATED_SHORTCODE}` })
       .click();
@@ -181,7 +183,7 @@ test.describe("depositor — the section page in later states", () => {
   // The second test reads the record the first one submitted.
   test.describe.configure({ mode: "serial" });
 
-  const overview = `/projects/${A11Y_STATES_SHORTCODE}/sections/overview`;
+  const overview = `/editor/projects/${A11Y_STATES_SHORTCODE}/sections/overview`;
 
   test("the submitted, locked section has no violations", async ({
     browser,
@@ -225,7 +227,7 @@ test.describe("depositor — the section page in later states", () => {
     });
     try {
       const rduPage = await rdu.newPage();
-      await rduPage.goto("/review");
+      await rduPage.goto("/editor/review");
       const startReview = rduPage
         .locator("tr", { hasText: A11Y_STATES_SHORTCODE })
         .getByRole("button", { name: /start review/i });
@@ -235,7 +237,7 @@ test.describe("depositor — the section page in later states", () => {
         await expectNoViolations(rduPage);
         await startReview.click();
         await expect(rduPage).toHaveURL(
-          new RegExp(`/review/${A11Y_STATES_SHORTCODE}`),
+          new RegExp(`/editor/review/${A11Y_STATES_SHORTCODE}`),
         );
         const acceptAll = rduPage.getByRole("button", { name: /accept all/i });
         if ((await acceptAll.count()) > 0) {
@@ -270,12 +272,12 @@ test.describe("depositor — the section page in later states", () => {
     const context = await browser.newContext({ storageState: RDU_STATE });
     try {
       const page = await context.newPage();
-      await page.goto("/approved");
+      await page.goto("/editor/approved");
       await page
         .locator("tr", { hasText: A11Y_STATES_SHORTCODE })
         .getByRole("link", { name: "Discard" })
         .click();
-      await expect(page).toHaveURL(/\/approved\/[^/]+\/discard$/);
+      await expect(page).toHaveURL(/\/editor\/approved\/[^/]+\/discard$/);
       await expect(
         page.getByRole("heading", { name: "Discard this record?", level: 1 }),
       ).toBeVisible();
@@ -292,7 +294,7 @@ test.describe("the pages behind a proposal, a draft, a submission and a claim", 
   test.describe.configure({ mode: "serial", retries: 0 });
   test.use({ storageState: DEPOSITOR_STATE });
 
-  const overview = `/projects/${A11Y_REVIEW_SHORTCODE}/sections/overview`;
+  const overview = `/editor/projects/${A11Y_REVIEW_SHORTCODE}/sections/overview`;
 
   test("an entity proposal page has no violations", async ({ page }) => {
     const form = await proposePerson(
@@ -355,7 +357,7 @@ test.describe("the pages behind a proposal, a draft, a submission and a claim", 
       await claimReview(await rdu.newPage(), A11Y_REVIEW_SHORTCODE);
 
       const page = await second.newPage();
-      await page.goto(`/review/${A11Y_REVIEW_SHORTCODE}`);
+      await page.goto(`/editor/review/${A11Y_REVIEW_SHORTCODE}`);
       const main = page.locator("main");
       await expect(main).toContainText("Somebody else is reviewing this");
       await expect(

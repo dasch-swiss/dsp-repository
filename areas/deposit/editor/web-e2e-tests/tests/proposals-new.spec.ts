@@ -8,7 +8,7 @@ test.describe.configure({ mode: "serial", retries: 0 });
 
 test.use({ storageState: DEPOSITOR_STATE });
 
-const contributors = `/projects/${PROPOSALS_NEW_SHORTCODE}/sections/contributors`;
+const contributors = `/editor/projects/${PROPOSALS_NEW_SHORTCODE}/sections/contributors`;
 
 let personForm = "";
 
@@ -28,7 +28,9 @@ async function propose(
 
 /** The entity form `propose` lands on, for `id` (`person`, `organization`). */
 const entityForm = (id: string) =>
-  new RegExp(`/projects/${PROPOSALS_NEW_SHORTCODE}/entities/${id}-\\d+\\?`);
+  new RegExp(
+    `/editor/projects/${PROPOSALS_NEW_SHORTCODE}/entities/${id}-\\d+\\?`,
+  );
 
 /** A string-rows field's group on the entity form, by its legend. */
 const group = (page: Page, label: string) =>

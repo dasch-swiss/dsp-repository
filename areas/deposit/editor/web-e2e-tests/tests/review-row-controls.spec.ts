@@ -14,7 +14,7 @@ test.describe.configure({ mode: "serial", retries: 0 });
 
 test.use({ storageState: RDU_STATE });
 
-const review = `/review/${REVIEW_ROWS_SHORTCODE}`;
+const review = `/editor/review/${REVIEW_ROWS_SHORTCODE}`;
 const FIELD = "alternativeNames";
 const edited = `Review rows alternative name ${REVIEW_ROWS_SHORTCODE}`;
 const added = `Review rows added name ${REVIEW_ROWS_SHORTCODE}`;

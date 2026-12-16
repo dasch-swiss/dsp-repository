@@ -18,7 +18,7 @@ import {
 
 test.use({ storageState: DEPOSITOR_STATE });
 
-const CONTRIBUTORS = `/projects/${PICKER_SHORTCODE}/sections/contributors`;
+const CONTRIBUTORS = `/editor/projects/${PICKER_SHORTCODE}/sections/contributors`;
 
 const FIELDS: AgentField[] = ["attributions", "contactPoint"];
 

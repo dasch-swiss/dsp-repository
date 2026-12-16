@@ -14,8 +14,8 @@ export function throwawayEmail(purpose: string): string {
 }
 
 /**
- * As RDU on `page`, create a depositor through `/depositors/new` and wait for
- * its row on `/depositors`.
+ * As RDU on `page`, create a depositor through `/editor/depositors/new` and wait for
+ * its row on `/editor/depositors`.
  *
  * Fails on an address that already has an account rather than reusing it: a
  * reused throwaway carries the spent budgets it exists to avoid. Locally, a
@@ -27,7 +27,7 @@ export async function createDepositor(
   email: string,
   shortcodes: readonly string[],
 ): Promise<void> {
-  await page.goto("/depositors/new");
+  await page.goto("/editor/depositors/new");
   await page.fill('[name="name"]', `E2E ${email.split("@")[0]}`);
   await page.fill('[name="email"]', email);
   await page.fill('[name="shortcodes"]', shortcodes.join(", "));
@@ -36,14 +36,14 @@ export async function createDepositor(
     .getByRole("button", { name: "Create depositor" })
     .click();
 
-  // Not the URL: the form posts to `/depositors`, so a refusal renders there too.
+  // Not the URL: the form posts to `/editor/depositors`, so a refusal renders there too.
   await expect(
     depositorRow(page, email),
     `${email} is not listed after Create depositor; the form shows why`,
   ).toHaveCount(1);
 }
 
-/** The `/depositors` row of the account with `email`. */
+/** The `/editor/depositors` row of the account with `email`. */
 export function depositorRow(page: Page, email: string): Locator {
   return page.locator("tr", { has: page.getByText(email, { exact: true }) });
 }

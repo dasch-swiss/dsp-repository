@@ -17,7 +17,7 @@ test.describe.configure({ mode: "serial", retries: 0 });
 
 test.use({ storageState: RDU_STATE });
 
-const review = `/review/${DECISIONS_SHORTCODE}`;
+const review = `/editor/review/${DECISIONS_SHORTCODE}`;
 
 /** The in-place editor for Name, which posts under the field's own name. */
 const nameEditor = (page: Page) =>
@@ -87,7 +87,7 @@ test("Approve is refused while a change is not reviewed yet, and the project sta
     "Every change has to be decided before this can be approved.",
   );
 
-  await page.goto("/review");
+  await page.goto("/editor/review");
   await expect(
     page
       .getByRole("table", { name: "Pending submissions" })

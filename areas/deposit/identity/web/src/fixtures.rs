@@ -83,6 +83,7 @@ pub(crate) fn state_over(
         // Off by default: the reveal is the exception, so a test that wants it
         // has to say so, and every other test proves the ordinary path.
         reveal_login_code: false,
+        known_addresses: Vec::new(),
         google: None,
     }
 }

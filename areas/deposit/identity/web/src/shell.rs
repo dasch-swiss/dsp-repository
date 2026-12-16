@@ -16,6 +16,8 @@ pub(crate) struct IdentityState {
     /// Whether the code-entry screen may show the login code. Resolved once at startup by the
     /// root, never re-derived.
     pub(crate) reveal_login_code: bool,
+    /// The RDU addresses the login page lists; empty unless `reveal_login_code` is set.
+    pub(crate) known_addresses: Vec<String>,
     pub(crate) google: Option<std::sync::Arc<dyn identity_core::google::GoogleSignIn>>,
 }
 

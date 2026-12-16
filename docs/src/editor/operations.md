@@ -181,13 +181,13 @@ Unsetting `EDITOR_SMTP_HOST` entirely is the heavier version of the same escape 
 
 ### Signing in locally
 
-A fresh database has **no accounts**, and `POST /login` answers identically whether an address is known or not — so with none configured you reach the code screen and no mail is sent. With an in-memory database the screen says so ("No code to show"); with `EDITOR_DB_DIR` set it stays blank, which looks like a broken relay and is not. Name an address first:
+`just dev-editor` and `just dev-editor-otel` seed the PR preview's account, **`editor-preview@dasch.swiss`**, and the login page lists it, as on a preview. Set `EDITOR_RDU_EMAILS` to use another address instead:
 
 ```bash
 EDITOR_RDU_EMAILS=you@dasch.swiss just dev-editor
 ```
 
-That account is created at startup and is an RDU member, so it can reach `/depositors` and create depositors to test against.
+That account is created at startup and is an RDU member, so it can reach `/depositors` and create depositors to test against. A fresh database has no other accounts, and `POST /login` answers identically whether an address is known or not — so an unknown address reaches the code screen and no mail is sent. With an in-memory database the screen says so ("No code to show"); with `EDITOR_DB_DIR` set it stays blank, which looks like a broken relay and is not.
 
 With no relay and no `EDITOR_DB_DIR`, **the code is shown on the code-entry page** — nothing has to be read from anywhere. It is also written to the log; `just dev-editor` runs under bacon, so it appears in the output pane.
 
@@ -214,10 +214,10 @@ If you run the binary from outside the repository root, set `EDITOR_PUBLIC_DIR` 
 ### Signing in to a PR preview
 
 1. Open the preview URL from the PR comment.
-2. Enter **`editor-preview@dasch.swiss`** — the account the workflow seeds (`.github/workflows/cloud-run-editor-pull-request.yml`), an RDU member, so it can reach `/depositors` too.
+2. Copy the address listed above the form, **`editor-preview@dasch.swiss`** — the account the workflow seeds (`.github/workflows/cloud-run-editor-pull-request.yml`), an RDU member, so it can reach `/depositors` too. The login page lists every `EDITOR_RDU_EMAILS` address under the same condition that shows the code.
 3. **The code is shown on the next page.** The preview has no mail relay and no persistent database, which is the condition under which the editor displays it rather than sending it — see [Authentication](./authentication.md#showing-the-code-instead-of-sending-it).
 
-Nothing has to be read from Cloud Run logs, and nothing has to be known in advance. An earlier version of this page said to find the code in the log; that procedure required project log access nobody on the team has, so it could not be followed.
+Nothing has to be read from Cloud Run logs, and no address has to be remembered. An earlier version of this page said to find the code in the log; that procedure required project log access nobody on the team has, so it could not be followed.
 
 Everything in a preview dies with it: the database is in-memory, no mail can leave (there is no relay), and the service is deleted when the PR closes.
 

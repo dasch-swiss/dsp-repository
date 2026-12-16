@@ -339,6 +339,7 @@ The predicate is deliberately **self-contained** rather than leaning on the `PRO
 - **A real disclosure, not a token one.** The code shown is the genuine CSPRNG value bound to the requesting browser's token. Anyone who can reach such a deployment can start a sign-in for any address and read that address's code. What makes it acceptable is not the size of the disclosure but where it can happen: no relay, no durable accounts, nothing that outlives the process.
 - **Anti-enumeration does not hold on this page in this mode.** The code-entry screen now differs between an address with an account and one without, because a binding that owns no live code shows no code, only a hint saying so. That is inherent to showing a code at all; the hint spells out the same difference rather than adding one. Everywhere else — including every `POST /login` — the identical-response property is untouched.
 - **A spent or expired code is never shown**, and a browser only ever sees the code its own binding owns.
+- **The login page lists the RDU addresses** (`EDITOR_RDU_EMAILS`) under the same condition, so a reviewer need not remember the seeded one. It adds nothing to the disclosure above: whoever can reach the page can already read the code of any account. `Identity::start` applies the gate; with the code hidden the list is empty.
 
 ### What was rejected, and why
 

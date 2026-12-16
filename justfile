@@ -750,6 +750,7 @@ dev-editor:
     # The editor has no default data directory: the published set is DPE's
     # content, consumed through EDITOR_DATA_DIR. Locally that is DPE's
     # checked-out data; the image bakes a snapshot at /app/server/data.
+    EDITOR_RDU_EMAILS="${EDITOR_RDU_EMAILS:-editor-preview@dasch.swiss}" \
     EDITOR_DATA_DIR={{ DPE_DATA_DIR }} \
     bacon serve-editor
 
@@ -762,6 +763,7 @@ dev-editor-otel:
     "$tw" -i areas/deposit/editor/style/main.css -o areas/deposit/editor/public/assets/app.css --watch &
     pid=$!
     trap 'kill $pid 2>/dev/null || true' EXIT
+    EDITOR_RDU_EMAILS="${EDITOR_RDU_EMAILS:-editor-preview@dasch.swiss}" \
     EDITOR_DATA_DIR={{ DPE_DATA_DIR }} \
     OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 \
     OTEL_SERVICE_NAME=editor \

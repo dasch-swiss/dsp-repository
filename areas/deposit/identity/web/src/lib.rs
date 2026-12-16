@@ -172,6 +172,11 @@ impl Identity {
                 auth: settings.auth(),
                 css_href: settings.css_href,
                 reveal_login_code: settings.reveal_login_code,
+                known_addresses: if settings.reveal_login_code {
+                    settings.rdu_addresses.clone()
+                } else {
+                    Vec::new()
+                },
                 store,
                 open_work,
                 mailer,
@@ -207,6 +212,7 @@ impl Identity {
                 mailer,
                 auth,
                 reveal_login_code: false,
+                known_addresses: Vec::new(),
                 google: None,
             },
         }
@@ -322,6 +328,31 @@ mod tests {
                 .expect("starts without reaching Google");
             let response = identity.router().oneshot(crate::fixtures::get("/login/google")).await.unwrap();
             assert_eq!(response.status(), expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn test_the_login_page_lists_the_rdu_addresses_only_where_the_code_is_revealed() {
+        use tower::ServiceExt;
+
+        for reveal in [true, false] {
+            let store = crate::fixtures::open_test_db(&format!("start-known-addresses-{reveal}"))
+                .await
+                .identity;
+            let identity = Identity::start(
+                IdentitySettings {
+                    rdu_addresses: vec!["rdu@example.test".to_string()],
+                    reveal_login_code: reveal,
+                    ..settings(None)
+                },
+                store,
+                Arc::new(identity_ports::FakeOpenWork::new()),
+            )
+            .await
+            .expect("starts");
+            let response = identity.router().oneshot(crate::fixtures::get("/login")).await.unwrap();
+            let body = crate::fixtures::body_string(response).await;
+            assert_eq!(body.contains("rdu@example.test"), reveal, "reveal: {reveal}: {body}");
         }
     }
 }

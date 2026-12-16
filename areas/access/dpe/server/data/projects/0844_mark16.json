@@ -106,62 +106,62 @@
     "spatialCoverage": [
         {
             "type": "Gazetteer",
-            "url": "https://gazetteer.dainst.org/app/#!/show/2075626",
+            "url": "https://gazetteer.dainst.org/place/2075626",
             "text": "Western Europe"
         },
         {
             "type": "Gazetteer",
-            "url": "https://gazetteer.dainst.org/app/#!/show/2042602",
+            "url": "https://gazetteer.dainst.org/place/2042602",
             "text": "Nordafrika"
         },
         {
             "type": "Gazetteer",
-            "url": "https://gazetteer.dainst.org/app/#!/show/2070079",
+            "url": "https://gazetteer.dainst.org/place/2070079",
             "text": "Ellada"
         },
         {
             "type": "Gazetteer",
-            "url": "https://gazetteer.dainst.org/app/#!/show/2043735",
+            "url": "https://gazetteer.dainst.org/place/2043735",
             "text": "Kleinasien"
         },
         {
             "type": "Gazetteer",
-            "url": "https://gazetteer.dainst.org/app/#!/show/2359915",
+            "url": "https://gazetteer.dainst.org/place/2359915",
             "text": "East Africa"
         },
         {
             "type": "Gazetteer",
-            "url": "https://gazetteer.dainst.org/app/#!/show/2043054",
+            "url": "https://gazetteer.dainst.org/place/2043054",
             "text": "India"
         },
         {
             "type": "Gazetteer",
-            "url": "https://gazetteer.dainst.org/app/#!/show/2043065",
+            "url": "https://gazetteer.dainst.org/place/2043065",
             "text": "Vorderasien"
         },
         {
             "type": "Gazetteer",
-            "url": "https://gazetteer.dainst.org/app/#!/show/2043225",
+            "url": "https://gazetteer.dainst.org/place/2043225",
             "text": "Arabien"
         },
         {
             "type": "Gazetteer",
-            "url": "https://gazetteer.dainst.org/app/#!/show/2283256",
+            "url": "https://gazetteer.dainst.org/place/2283256",
             "text": "Ägäis"
         },
         {
             "type": "Gazetteer",
-            "url": "https://gazetteer.dainst.org/app/#!/show/2043307",
+            "url": "https://gazetteer.dainst.org/place/2043307",
             "text": "Armenien"
         },
         {
             "type": "Gazetteer",
-            "url": "https://gazetteer.dainst.org/app/#!/show/2070074",
+            "url": "https://gazetteer.dainst.org/place/2070074",
             "text": "Southern Europe"
         },
         {
             "type": "Gazetteer",
-            "url": "https://gazetteer.dainst.org/app/#!/show/2043344",
+            "url": "https://gazetteer.dainst.org/place/2043344",
             "text": "Georgien"
         }
     ],

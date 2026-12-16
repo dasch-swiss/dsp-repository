@@ -27,7 +27,9 @@ function, never `groups.has` itself. `has_editor_access` decides only the header
 
 **The page** (`web.rs`, `vre-bridge-web`): `VreBridge::router(BridgeWeb)` serves `GET /vre-bridge`,
 `GET /vre-bridge/history` and `POST /vre-bridge/projects/{shortcode}/refresh` for an active and an inactive bridge alike, and,
-with `EDITOR_VRE_BRIDGE_OVERRIDES` on, the override routes (below); its routes are declared once in `routes()`.
+with `EDITOR_VRE_BRIDGE_OVERRIDES` on, the override routes (below); its routes are declared once in `routes()`, each a full
+path from the base in `deposit_shell::apps` (`bridge_path!`, or `format!("{VRE_BRIDGE}/…")` when dynamic), and
+`test_every_route_path_lies_under_the_bridges_base` fails for one outside it.
 `VreBridge::route_paths` lists one bridge's routes, `VreBridge::every_route_path` every route a bridge may serve, for
 `deposit-server`'s page-URL normalizer, which is built before any bridge. A `project` that fails
 `is_shortcode`, or a `page` that is not a number from 1, answers the bridge's own 404 (`not_found`). Every

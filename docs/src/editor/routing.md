@@ -4,47 +4,58 @@ The URL scheme, the method discipline, how a write answers Datastar's request, a
 
 ## URL scheme
 
-Paths are **root-mounted**. There is no `/editor` prefix.
+The deposit host serves two apps, each under its own base: the editor's pages under `/editor`, the VRE bridge's under
+`/vre-bridge`. Sign-in, the infrastructure routes (`/healthz`, `/telemetry/collect`, the static files) and `/api/v1` stay
+at the root, and so does `/`, which sends each account to its app.
 
-DPE carries `/dpe/…` because it shares `repository.dasch.swiss` with other services. The editor gets its own hostname, so a prefix buys nothing — and adopting one would keep alive the path-routing option this design rejects, for the CSRF reason ([Architecture](./architecture.md#relationship-to-dpe)).
+The bases are declared once, in `deposit_shell::apps`: a static path comes from `editor_path!` or `bridge_path!`, a dynamic
+one from `format!("{EDITOR}/…")`. A route-table test in each web crate holds every route but `/`, `/editor` and
+`/api/v1/approved-records` under its app's base. The routes are full paths, not an axum `nest`: `nest` strips the prefix
+from the request URI, which the handlers read for the current page and the sign-in destination, and the header reads to
+mark the current menu entry.
+
+The host stays the deposit area's own, apart from DPE's `repository.dasch.swiss`: on a shared origin a path prefix is no
+boundary for the CSRF check ([Architecture](./architecture.md#relationship-to-dpe)).
 
 | Path | Method | Access | Purpose |
 |------|--------|--------|---------|
-| `/` | GET | any session, or none | Signed out, 303 to `/login`; an account in `rdu` or `depositor`, 303 to `/projects`; any other (only Staff), 303 to `/vre-bridge`, the VRE bridge's page. |
+| `/` | GET | any session, or none | Signed out, 303 to `/login`; an account in `rdu` or `depositor`, 303 to `/editor/projects`; any other (only Staff), 303 to `/vre-bridge`, the VRE bridge's page. |
+| `/editor`, `/editor/` | GET | any session, or none | 303 to `/editor/projects`, which decides who may see it. |
 | `/login` | GET, POST | public | The address form, and issuing a one-time code. POST rate-limited per IP. |
 | `/login/code` | GET, POST | public | The code form, and spending the code. POST rate-limited per IP. |
 | `/login/google` | GET, POST | public, when Google is configured | POST starts a Google sign-in: sets the pre-auth cookie and redirects to Google. GET redirects to `/login`. POST rate-limited per IP. |
 | `/login/google/callback` | GET | public, when Google is configured | Where Google returns the browser: checks the pre-auth cookie, exchanges the code, signs in. A state-changing `GET` (below). Rate-limited per IP. |
 | `/logout` | POST | public | Delete the session and clear the cookie. |
-| `/projects` | GET | signed in | The projects this account may edit, named from the published set or, for a created project, from its draft. |
-| `/projects/{shortcode}` | GET | signed in + assigned | 303 to the first form section. 403 otherwise. |
-| `/states` | GET | signed in | What each depositor-facing state means and the expected wait before Online (REQ-2.6). |
-| `/projects/{shortcode}/sections/{section}` | GET, POST | signed in + assigned | One form section, and the save, autosave, submit, withdrawal or discard it makes. 200 even when the project is unpublished. |
+| `/editor/projects` | GET | signed in | The projects this account may edit, named from the published set or, for a created project, from its draft. |
+| `/editor/projects/{shortcode}` | GET | signed in + assigned | 303 to the first form section. 403 otherwise. |
+| `/editor/states` | GET | signed in | What each depositor-facing state means and the expected wait before Online. |
+| `/editor/projects/{shortcode}/sections/{section}` | GET, POST | signed in + assigned | One form section, and the save, autosave, submit, withdrawal or discard it makes. 200 even when the project is unpublished. |
 | `…/sections/{section}/fields/{field}/add` | POST | signed in + assigned | One more row of a repeatable field. Under the section's URL so it resolves through the same `context()`. |
 | `…/sections/{section}/fields/{field}/{key}/remove` | POST | signed in + assigned | Drop one row. The key is in the path, not a button's name and value, because a programmatic submit omits the submitter's. |
 | `…/sections/{section}/agents?for=&q=` | GET | signed in + assigned | One person-and-organisation search's results, as the fragment the picker's results morph to. Never writes; 200 for every query, 404 for a `for` that names no picker of the section. |
 | `…/sections/{section}/vocabulary?for=&q=` | GET | signed in + assigned | One discipline, place or period search's results, as the fragment the picker's results morph to. Never writes; 200 for every query, 404 for a `for` that names no picker of the section. |
-| `/projects/{shortcode}/entities/{proposal}` | GET, POST | signed in + assigned | One entity proposal's form, and the save or discard it makes. `{proposal}` is the proposal's `entity_id`. |
+| `/editor/projects/{shortcode}/entities/{proposal}` | GET, POST | signed in + assigned | One entity proposal's form, and the save or discard it makes. `{proposal}` is the proposal's `entity_id`. |
 | `…/entities/{proposal}/fields/{field}/add` | POST | signed in + assigned | One more row of a repeatable field on the entity form. |
 | `…/entities/{proposal}/fields/{field}/{key}/remove` | POST | signed in + assigned | Drop one row, for the reason the section's own row path gives. |
 | `…/entities/{proposal}/agents?for=&q=` | GET | signed in + assigned | The same search for the entity form's affiliations, without the propose controls. |
-| `/projects/new` | GET, POST | RDU | The create-a-project form, and registering the project with its seeded draft. |
-| `/projects/{shortcode}/remove` | GET, POST | RDU | The confirmation, and deleting a created project with its draft and review rounds, and withdrawing its entity proposals not yet published, while it has no submission or approved record. |
-| `/review` | GET | RDU | The review queue: every pending submission oldest first, and the drafts in progress. |
-| `/review/{shortcode}` | GET, POST | RDU | The field-by-field diff, and the claim, decision save, approve, request-changes or reject it makes. |
-| `/review/{shortcode}/fields/{field}/add` | POST | RDU | One more row in a changed field's in-place editor, saving the decisions like a save. 404 for a field that is unchanged or has no rows. |
-| `/review/{shortcode}/fields/{field}/{key}/remove` | POST | RDU | Drop one row of a changed field's in-place editor, saving the decisions like a save, for the reason the section's own row path gives. |
-| `/depositors` | GET, POST | RDU | The account list, and creating a depositor. |
-| `/depositors/new` | GET | RDU | The create form. |
-| `/depositors/{id}/edit` | GET, POST | RDU | The edit form, and the change it makes. |
-| `/depositors/{id}/remove` | GET, POST | RDU | The removal confirmation, and the removal. |
-| `/approved` | GET | RDU | Every approved record, its status against the published set, and a link to its pull requests on GitHub. |
-| `/approved/{id}/discard` | GET, POST | RDU | The discard confirmation, and the discard. |
+| `/editor/projects/new` | GET, POST | RDU | The create-a-project form, and registering the project with its seeded draft. |
+| `/editor/projects/{shortcode}/remove` | GET, POST | RDU | The confirmation, and deleting a created project with its draft and review rounds, and withdrawing its entity proposals not yet published, while it has no submission or approved record. |
+| `/editor/review` | GET | RDU | The review queue: every pending submission oldest first, and the drafts in progress. |
+| `/editor/review/{shortcode}` | GET, POST | RDU | The field-by-field diff, and the claim, decision save, approve, request-changes or reject it makes. |
+| `/editor/review/{shortcode}/fields/{field}/add` | POST | RDU | One more row in a changed field's in-place editor, saving the decisions like a save. 404 for a field that is unchanged or has no rows. |
+| `/editor/review/{shortcode}/fields/{field}/{key}/remove` | POST | RDU | Drop one row of a changed field's in-place editor, saving the decisions like a save, for the reason the section's own row path gives. |
+| `/editor/depositors` | GET, POST | RDU | The account list, and creating a depositor. |
+| `/editor/depositors/new` | GET | RDU | The create form. |
+| `/editor/depositors/{id}/edit` | GET, POST | RDU | The edit form, and the change it makes. |
+| `/editor/depositors/{id}/remove` | GET, POST | RDU | The removal confirmation, and the removal. |
+| `/editor/approved` | GET | RDU | Every approved record, its status against the published set, and a link to its pull requests on GitHub. |
+| `/editor/approved/{id}/discard` | GET, POST | RDU | The discard confirmation, and the discard. |
+| `/projects`, `/projects/{*rest}`, and likewise `/states`, `/review`, `/approved`, `/depositors` | any | any session, or none | The editor's and identity's page paths without the base: 308 to the same path and query string under `/editor`, which then decides access. Temporary, to be removed (`areas/deposit/ADR-0004`). |
 | `/healthz` | GET | public | Liveness probe. Untraced. |
 | `/telemetry/collect` | POST | public | Browser telemetry beacon. Untraced, rate-limited per IP. |
 | `/api/v1/approved-records` | GET | public | Every approved record and its accepted entity proposals, as JSON, for the Pull-request run. Rate-limited per IP. |
 
-Everything else is served from the public asset directory, falling back to a 404 rendered in the page shell. The two Google routes are declared only when the three `EDITOR_GOOGLE_*` settings are set; otherwise they fall through to that 404. "Signed in" in the table means an RDU or depositor session: a Staff session gets the 403 page on every route but `/` and the public ones ([Authentication](./authentication.md#authorization)). The VRE bridge's routes (`/vre-bridge`) are the bridge's, merged by `deposit-server` beside these and taking a session in `staff` ([VRE bridge operations](../vre-bridge/operations.md#the-page)).
+Everything else is served from the public asset directory, falling back to a 404 rendered in the page shell. The two Google routes are declared only when the three `EDITOR_GOOGLE_*` settings are set; otherwise they fall through to that 404. "Signed in" in the table means an RDU or depositor session: a Staff session gets the 403 page on every route but `/`, the redirects and the public ones ([Authentication](./authentication.md#authorization)). The VRE bridge's routes (`/vre-bridge`) are the bridge's, merged by `deposit-server` beside these and taking a session in `staff` ([VRE bridge operations](../vre-bridge/operations.md#the-page)).
 
 The row paths (the section's, the entity form's and the review's in-place editor's) are the one exception to the rule below, and deliberately: they are `POST`-only because each changes the form and a `GET` that did would be a state change on a `GET`. They never strand a refusal, because they re-render their form's region rather than redirecting, and a reload of one lands on that form's own `GET`.
 
@@ -56,7 +67,7 @@ Every write shares a URL with the `GET` that renders its form, so a rejected sub
 
 There is deliberately no resend endpoint: asking again is another `POST /login`, under the same cooldown, which keeps the number of endpoints that can send mail at one. See [Authentication](./authentication.md).
 
-`/projects` lists the projects a reader may reach — for an RDU member the created projects, then every published one; for a depositor each assigned shortcode the published set or a created project carries, with any assigned shortcode that names neither named below. `/projects/{shortcode}` is a **redirect** into the form's first section, so exactly one place decides where a project link lands, and there is no per-project landing page between the list and the form. The redirect target is the same section for both audiences — a destination that depended on the role is one more thing to get wrong in a link shared between a depositor and a reviewer.
+`/editor/projects` lists the projects a reader may reach — for an RDU member the created projects, then every published one; for a depositor each assigned shortcode the published set or a created project carries, with any assigned shortcode that names neither named below. `/editor/projects/{shortcode}` is a **redirect** into the form's first section, so exactly one place decides where a project link lands, and there is no per-project landing page between the list and the form. The redirect target is the same section for both audiences — a destination that depended on the role is one more thing to get wrong in a link shared between a depositor and a reviewer.
 
 Two decisions about that scheme:
 
@@ -79,7 +90,7 @@ A write needs no redirect: it never navigated, so a refresh re-issues the last `
 
 The pickers add six verbs to the section form's `intent` pair (the entity form takes the agent ones): `choose-agent:{picker}:{id}` and `add-agent:{field}:{id}` set a picker's value and append a row, `change-agent:{picker}` opens a card's search, `remove-role:{prefix}:{role}` drops a role, and `pick:{prefix}:{value}` (section form only) fills a discipline, place or period row. The grammar splits on the first colon after the verb, so a `pick` value may hold colons. `apply_picker_intents` rewrites the posted pairs for the choice, the add, the removal and the pick (into the row's own pairs) before the appliers run, so the appliers read an ordinary form body; a change changes nothing else and re-renders with the body kept. The search itself is no write: the combobox's type-ahead is a `GET` of the `…/agents` or `…/vocabulary` fragment.
 
-The outcome of a write is announced in the region's status, which is rendered empty from the first load so that the patched notice is announced (`editor-web/src/pages/section.rs`'s module doc argues why). One outcome lands on a page load instead: an entity discard navigates to the section the proposal was opened from with `?discarded_proposal=<entity_id>`, and that `GET` renders the confirmation and prefixes the document `<title>` with `Proposal discarded — …`, since a navigation does announce a title change where a live region filled at load does not. The marker confirms again on a reload or a shared URL, because a withdrawn proposal stays withdrawn, and confirms nothing once the entity has a live proposal again. RDU's `/projects` takes `?removed=<shortcode>` after a created project's removal, a plain form with no Datastar; it can only check that neither a registration nor the published set holds the shortcode, so it confirms any shortcode nothing holds, and its line is prefixed to the title as well (`Project 08AB removed — …`).
+The outcome of a write is announced in the region's status, which is rendered empty from the first load so that the patched notice is announced (`editor-web/src/pages/section.rs`'s module doc argues why). One outcome lands on a page load instead: an entity discard navigates to the section the proposal was opened from with `?discarded_proposal=<entity_id>`, and that `GET` renders the confirmation and prefixes the document `<title>` with `Proposal discarded — …`, since a navigation does announce a title change where a live region filled at load does not. The marker confirms again on a reload or a shared URL, because a withdrawn proposal stays withdrawn, and confirms nothing once the entity has a live proposal again. RDU's `/editor/projects` takes `?removed=<shortcode>` after a created project's removal, a plain form with no Datastar; it can only check that neither a registration nor the published set holds the shortcode, so it confirms any shortcode nothing holds, and its line is prefixed to the title as well (`Project 08AB removed — …`).
 
 Four things about a write's answer fail quietly if changed:
 

@@ -77,7 +77,7 @@ Reopening a closed pull request is never correct: somebody deliberately ended th
 
 ## What RDU sees in the editor
 
-`GET /approved` (RDU only), the Approved records page, lists every approved record with the columns Shortcode, Project, Approved, Status and Actions. Status is a badge derived only from the startup comparison of the record's payload against the published set, plus a **Pull requests on GitHub** link built from the stored shortcode: `https://github.com/dasch-swiss/dsp-repository/pulls?q=is%3Apr+head%3Aeditor%2F<shortcode>`.
+`GET /editor/approved` (RDU only), the Approved records page, lists every approved record with the columns Shortcode, Project, Approved, Status and Actions. Status is a badge derived only from the startup comparison of the record's payload against the published set, plus a **Pull requests on GitHub** link built from the stored shortcode: `https://github.com/dasch-swiss/dsp-repository/pulls?q=is%3Apr+head%3Aeditor%2F<shortcode>`.
 
 | Badge | The comparison found |
 |---|---|
@@ -89,7 +89,7 @@ Reopening a closed pull request is never correct: somebody deliberately ended th
 
 Whether a pull request is open, merged or closed, and why a record failed, is read on GitHub through that link and in the pull-request run's job summary. The editor does not know.
 
-**Discard.** Every row offers Discard, at `GET`/`POST /approved/{id}/discard`, behind a confirmation naming what is destroyed. It deletes the record, so the project stops appearing in the endpoint's payload and stops being compared against the published set. There is no way back: the record is the only copy of what was approved. The pull request is not touched and has to be closed on GitHub. The typical reason is a record whose pull request merged with reviewer edits: the published data never matches the approved payload, so the record reads Waiting for release indefinitely. RDU spots it through the link and discards it.
+**Discard.** Every row offers Discard, at `GET`/`POST /editor/approved/{id}/discard`, behind a confirmation naming what is destroyed. It deletes the record, so the project stops appearing in the endpoint's payload and stops being compared against the published set. There is no way back: the record is the only copy of what was approved. The pull request is not touched and has to be closed on GitHub. The typical reason is a record whose pull request merged with reviewer edits: the published data never matches the approved payload, so the record reads Waiting for release indefinitely. RDU spots it through the link and discards it.
 
 **One record per project.** Approving a project deletes every earlier approved record of it in the approving transaction, whatever its pull request's state: a record is whole-project, so the newest approval carries everything. The next run force-pushes it onto an open pull request, or opens a new one after a merge. A re-approval built from a discarded draft therefore drops the earlier approved changes, and the review diff, taken against the published set, does not show it.
 

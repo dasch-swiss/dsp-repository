@@ -119,13 +119,13 @@ Design and rationale live in [Authentication](./authentication.md). What an oper
 
 ### Accounts
 
-**Depositors** are managed in the product, at `/depositors`, by any RDU member: create with a name, an address and a set of project shortcodes; edit any of the three; remove. See [Authentication](./authentication.md#accounts) for what a removal takes with it and what it leaves behind.
+**Depositors** are managed in the product, at `/editor/depositors`, by any RDU member: create with a name, an address and a set of project shortcodes; edit any of the three; remove. See [Authentication](./authentication.md#accounts) for what a removal takes with it and what it leaves behind.
 
 **RDU members** come from `EDITOR_RDU_EMAILS`, which is reconciled on every start. Adding an address creates an account, or adds an existing one to RDU, on the next deploy. **Removing one does not revoke anything** — startup logs a warning naming any `rdu` account the configuration no longer lists, and the account has to be removed by hand. Treat that warning as a to-do, not as noise.
 
-RDU accounts are deliberately **not** editable at `/depositors`: they appear in the Staff table, marked RDU, without controls. Configuration is the source of truth for them, so a change made in the product would be undone by the next restart, or would leave the product and the configuration disagreeing with nothing to say so.
+RDU accounts are deliberately **not** editable at `/editor/depositors`: they appear in the Staff table, marked RDU, without controls. Configuration is the source of truth for them, so a change made in the product would be undone by the next restart, or would leave the product and the configuration disagreeing with nothing to say so.
 
-**Staff** is a group: Google sign-in adds an account to it, creating the account for a `dasch.swiss` address with none, and every RDU member counts as Staff. Staff's right is the VRE bridge's page (`/vre-bridge`); an account whose only group is Staff holds nothing in the editor or identity, and `/` sends it to the bridge. A depositor who signs in with Google joins Staff and stays a depositor. `/depositors` lists everyone who counts as Staff in its own table, RDU marked, without controls: a removed Staff-only account would be created again at the next sign-in. Listing an address in `EDITOR_RDU_EMAILS` adds the account to RDU on the next start. An account whose only group is Staff cannot be sent a code, so with Google sign-in unconfigured or Google unreachable, it cannot sign in at all.
+**Staff** is a group: Google sign-in adds an account to it, creating the account for a `dasch.swiss` address with none, and every RDU member counts as Staff. Staff's right is the VRE bridge's page (`/vre-bridge`); an account whose only group is Staff holds nothing in the editor or identity, and `/` sends it to the bridge. A depositor who signs in with Google joins Staff and stays a depositor. `/editor/depositors` lists everyone who counts as Staff in its own table, RDU marked, without controls: a removed Staff-only account would be created again at the next sign-in. Listing an address in `EDITOR_RDU_EMAILS` adds the account to RDU on the next start. An account whose only group is Staff cannot be sent a code, so with Google sign-in unconfigured or Google unreachable, it cannot sign in at all.
 
 A malformed entry stops startup rather than being skipped: every entry becomes an account that administers the service, so a typo is an administrator who can never sign in, and the symptom would otherwise be "my code never arrives" weeks later.
 
@@ -187,7 +187,7 @@ Unsetting `EDITOR_SMTP_HOST` entirely is the heavier version of the same escape 
 EDITOR_RDU_EMAILS=you@dasch.swiss just dev-editor
 ```
 
-That account is created at startup and is an RDU member, so it can reach `/depositors` and create depositors to test against. A fresh database has no other accounts, and `POST /login` answers identically whether an address is known or not — so an unknown address reaches the code screen and no mail is sent. With an in-memory database the screen says so ("No code to show"); with `EDITOR_DB_DIR` set it stays blank, which looks like a broken relay and is not.
+That account is created at startup and is an RDU member, so it can reach `/editor/depositors` and create depositors to test against. A fresh database has no other accounts, and `POST /login` answers identically whether an address is known or not — so an unknown address reaches the code screen and no mail is sent. With an in-memory database the screen says so ("No code to show"); with `EDITOR_DB_DIR` set it stays blank, which looks like a broken relay and is not.
 
 With no relay and no `EDITOR_DB_DIR`, **the code is shown on the code-entry page** — nothing has to be read from anywhere. It is also written to the log; `just dev-editor` runs under bacon, so it appears in the output pane.
 
@@ -213,8 +213,8 @@ If you run the binary from outside the repository root, set `EDITOR_PUBLIC_DIR` 
 
 ### Signing in to a PR preview
 
-1. Open the preview URL from the PR comment.
-2. Copy the address listed above the form, **`editor-preview@dasch.swiss`** — the account the workflow seeds (`.github/workflows/cloud-run-editor-pull-request.yml`), an RDU member, so it can reach `/depositors` too. The login page lists every `EDITOR_RDU_EMAILS` address under the same condition that shows the code.
+1. Open the **Editor** link from the PR comment.
+2. Copy the address listed above the form, **`editor-preview@dasch.swiss`** — the account the workflow seeds (`.github/workflows/cloud-run-editor-pull-request.yml`), an RDU member, so it can reach `/editor/depositors` too. The login page lists every `EDITOR_RDU_EMAILS` address under the same condition that shows the code.
 3. **The code is shown on the next page.** The preview has no mail relay and no persistent database, which is the condition under which the editor displays it rather than sending it — see [Authentication](./authentication.md#showing-the-code-instead-of-sending-it).
 
 Nothing has to be read from Cloud Run logs, and no address has to be remembered. An earlier version of this page said to find the code in the log; that procedure required project log access nobody on the team has, so it could not be followed.
@@ -223,7 +223,7 @@ Everything in a preview dies with it: the database is in-memory, no mail can lea
 
 ### Testing as a depositor
 
-On both stage and a PR preview, an RDU member creates the depositor at `/depositors` **before** the first sign-in: until then the address has no account and no code is issued (a `dasch.swiss` address can still sign in with Google, and becomes Staff).
+On both stage and a PR preview, an RDU member creates the depositor at `/editor/depositors` **before** the first sign-in: until then the address has no account and no code is issued (a `dasch.swiss` address can still sign in with Google, and becomes Staff).
 
 **Stage** mails the code, so use a real, plus-addressed mailbox (`<name>+researcher@dasch.swiss`). Addresses are only trimmed and lowercased, so each plus variant is its own account. A made-up address can never receive the code: the relay mail bounces, and the code page looks the same as for a real account.
 

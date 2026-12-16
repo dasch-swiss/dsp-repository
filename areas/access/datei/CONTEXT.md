@@ -208,6 +208,18 @@ _Avoid_: behaviour class, highlight class.
 A project's tokenization **rules** (per element, with optional attribute and ancestor predicates, the most specific winning) and spelling substitutions; the default ships as data. The engine turns a View into **search strings**: one token sequence per **reading** of a **segment**, each token in its **diplomatic form** (as the source has it) and its **normalized form** (folded, substitutions applied).
 _Avoid_: search config.
 
+**Realisation**:
+A named dimension, declared once per project in the Configuration's `[[realisation]]` list, in which places in the text take different forms: spelling (`w/@norm`), corrections (`choice/sic|corr`), deletions (an optional `del`). Each of its **places** is an element with exactly one of an attribute (value kind), two or more form children (pair kind) or `optional = true`. In user documentation the whole subject is *textual realisation*.
+_Avoid_: variant (the apparatus's word), reading (one search string), rendering.
+
+**Level**:
+One option of a Realisation, named mechanically after where its form comes from: `text` for the element's own content, the attribute's name, a form child's name, or an optional element's name and `none`. A level is selected per Realisation, by the active toggle option, else the View's `view.realisation` setting, else the Realisation's project `level`; `all` selects none and is a selector, never a level. A selected level is stamped on the edition wrapper and decides spacing and landing marks; it never hides anything, CSS does.
+_Avoid_: mode, state (a toggle's), version.
+
+**Substitution**:
+A View's opt-in, per value Realisation, to print the selected level's form as the element's text; the element and its attributes stay, the replaced text is kept as `data-datei-form-text`. Element forms are never substituted.
+_Avoid_: text from attribute (the rule it replaces), replacement.
+
 ## What the port serves
 
 The files of one project, from the one generation its File source pinned: the Configuration and the File layout through their own methods, and the Edition files, ODD, Project CSS, Driving files, Tables of contents, Image maps and Image tables by Logical path; and the list of projects whose current generation holds a Configuration. DaTEI needs none of the archive-shaped facts CPE's port serves and declares no port against `sync`. The provider is the Access Area's `media` capability, the Access bucket's only consumer; a TEI file's or a TOML document's Service File is the file itself (ADR-0003, ADR-0012). Until the bucket exists, `media` serves the stand-in directory `MEDIA_DATA_DIR`, into which the VRE bridge (P-DEV-301) writes a project's text files (TEI, ODD, CSS) from the VRE, the Configuration, File layout and the files the project ships for its configuration (an Image map, an Image table) under their paths, and the File manifest beside them, and the Ready token with them; each refresh is a new generation that the bridge makes current by replacing the Ready token. `media`'s adapter maps each Logical path to its Stored name through the generation's File manifest. An edition's images stay on their IIIF hosts, the VRE's among them, and the reader's browser fetches them from there at the addresses the Image map resolves to (ADR-0012). DaTEI never reads that directory itself, and knows nothing of the bridge. The port serves no rights: DaTEI's Read model stores none and the Presenter filters on none until `media`'s port serves the rights the VRE bridge records (ADR-0013), which ADR-0009 accepts because the bridge downloads only what the VRE serves publicly.

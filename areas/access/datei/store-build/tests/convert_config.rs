@@ -973,19 +973,32 @@ fn format_12_at_schema_69_is_only_stamped() {
 }
 
 #[test]
-fn format_13_at_schema_70_is_only_stamped() {
-    let text = doc_text(13, 70, vec![view_of(&["a.xml"])]);
-    match convert_config(&text, None).unwrap() {
-        Conversion::Rewritten { text: out, .. } => assert_eq!(
-            out,
-            text.replace("schema_version = 70", &format!("schema_version = {SCHEMA_VERSION}"))
-                .replace(
-                    "config_format_version = 13",
-                    &format!("config_format_version = {CONFIG_FORMAT_VERSION}")
-                )
-        ),
+fn format_13_at_schema_70_is_only_stamped_and_then_applies() {
+    let text = doc_text(
+        13,
+        70,
+        vec![view(
+            &["tei-p"],
+            &[("view.display_unit_kind", "file_based"), ("view.chunking", "none")],
+        )],
+    );
+    let out = match convert_config(&text, None).unwrap() {
+        Conversion::Rewritten { text: out, .. } => out,
         other => panic!("got {other:?}"),
-    }
+    };
+    assert_eq!(
+        out,
+        text.replace("schema_version = 70", &format!("schema_version = {SCHEMA_VERSION}"))
+            .replace(
+                "config_format_version = 13",
+                &format!("config_format_version = {CONFIG_FORMAT_VERSION}")
+            )
+    );
+    let doc = parse(&out);
+    let dir = TempDir::new().unwrap();
+    let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).unwrap();
+    db.with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &doc))
+        .expect("apply");
 }
 
 #[test]

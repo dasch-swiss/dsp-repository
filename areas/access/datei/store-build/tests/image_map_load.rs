@@ -376,7 +376,8 @@ fn test_apply_config_drops_the_map_and_reports_it() {
     );
     let dropped = db
         .with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &exported))
-        .expect("apply");
+        .expect("apply")
+        .dropped;
     assert_eq!(
         dropped,
         [DroppedArtefact::ImageMap {

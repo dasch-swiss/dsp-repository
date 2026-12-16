@@ -782,12 +782,10 @@ pub fn convert_config(text: &str, strip_prefix: Option<&str>) -> Result<Conversi
     if format > CONFIG_FORMAT_VERSION {
         return Err(IrError::ConfigConvertTooNew { found_format: format, current_format: CONFIG_FORMAT_VERSION });
     }
-    let (names, paths) = match (format, schema) {
-        (6 | 7, 63 | 64) => (true, true),
-        (8, 65) => (false, true),
-        (9..=11, 66) | (11 | 12, 67) | (12, 68 | 69) | (13 | 14, 70) => (false, false),
-        _ => return Err(IrError::ConfigConvertUnsupported { found_format: format, found_schema: schema }),
+    let Some(group) = super::error::convertible_config(format, schema) else {
+        return Err(IrError::ConfigConvertUnsupported { found_format: format, found_schema: schema });
     };
+    let (names, paths) = (group.renames, group.rewrites_paths);
 
     if format < 14 {
         drop_index_page_keys(&mut doc);

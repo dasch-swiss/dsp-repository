@@ -19,7 +19,7 @@
 //! is set explicitly because CASCADE requires it (FK enforcement is
 //! per-connection, not stored in the file).
 
-use datei_store::ir::{init_schema, IrDb};
+use datei_store::ir::{init_schema, IrDb, SCHEMA_VERSION};
 use rusqlite::{params, Connection};
 use tempfile::NamedTempFile;
 
@@ -197,7 +197,7 @@ fn view_edited_styles_has_no_origin_column() {
 fn schema_version_matches_constant() {
     // Compile-time type assertion.
     let _: u32 = IrDb::SCHEMA_VERSION;
-    assert_eq!(IrDb::SCHEMA_VERSION, 71_u32);
+    assert_eq!(IrDb::SCHEMA_VERSION, SCHEMA_VERSION);
 
     // Runtime: a fresh DB reports the current version via PRAGMA user_version.
     let tmp = NamedTempFile::new().expect("tempfile");

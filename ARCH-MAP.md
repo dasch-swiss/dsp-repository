@@ -919,7 +919,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     edited (**docs-only** — `modules/mosaic/CLAUDE.md` and the
     `add-mosaic-component` skill).
 - **Durable state:** none. The playground E2E suite is dormant (no recipe, no CI job runs it).
-- **Fingerprint:** `d8fdbfda9cee`
+- **Fingerprint:** `2dd2552f4c1a`
 
 ### shared/fair
 
@@ -1691,7 +1691,17 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   (`datei-store`: a View's Image pane and Modal viewers, `view.image_viewers`), `viewer::iiif_image`
   (`datei-core`: Image links and Triggers, `TriggerContext`), `ir::nav_prepared::UNIT_ROUTE_MARK` (where a
   painted Trigger takes its Trigger route, filled per request), `viewer::iiif_image_viewer` and
-  `presenter::image_viewers` (`datei-web`: the viewers in the chrome)
+  `presenter::image_viewers` (`datei-web`: the viewers in the chrome); `config::realisation` (`datei-core`: the
+  `[[realisation]]` types, `RealisationName`, `LevelName`, `LevelSelector`, `Place`), `processing::realisation`
+  (`datei-core`: level derivation, place matching, findings, the levels diplomatic search finds, and
+  `select_levels` / `active_option` / `SelectedLevels`, the one rule for a toggle's active option and a
+  request's selected levels), `prefix::LEVEL_ATTR_PREFIX` (the `data-datei-level-{realisation}` stamp), `processing::substitution` (`datei-core`: `RealisationRender`, built once per request, prints a
+  substituting realisation's selected form; `KEPT_ELEMENTS` decides which nested elements survive; DaTEI's own
+  attributes travel in `RenderEvent::Open::datei_attrs`, never as TEI `data-*`), `processing::hidden_forms`
+  (`datei-core`: the forms the selected levels do not display and the load-time gaps merged around them),
+  `RealisationReport` (`datei-store`) and `ApplyReport` (`datei-store-build`: what `apply_config` returns), and
+  (vocabulary) Realisation, Level, Substitution; `ir::convert_config` (`datei-store-build`: lifts an older
+  Configuration format to the current one)
 - **Public interface:** to `access-server` only, `datei-server`'s `DateiConfig`, `Datei` and `Base`: its router
   (nested at `Datei::base()`; every path under the base is DaTEI's, a project not ready answers 503 with
   `Retry-After`, an unknown one 404 `no-store`, a Hidden one `X-Robots-Tag` on every answer under its
@@ -1759,6 +1769,15 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     (**review**). Every writer validates the options as `shared-image-viewer`'s `ViewerOptions`, which
     `datei-store` only reads (**review**). A viewer is never in the edition's grid or a table: the chrome
     renders it (**review**).
+  - A project's realisation declaration lives only in `project_meta.realisations_json`, written only by
+    `IrDbWrites::set_realisations_in_conn` from the configuration apply and cleared by its wipe; views
+    (`view.realisation`) and toggle options (`levels`) name realisations and levels only, and are checked
+    against the declaration on the view-config set and in `validate_definitions` (**review**).
+  - Substitution and spacing around forms not displayed are decided in one step,
+    `RealisationRender::apply_displayed`, and every painter (unit text, popover slots,
+    table cells, the file-driven grid) takes the request's `RealisationRender` from the carried query; a view that
+    substitutes a reachable non-`text` level has its tables painted live, and the declaration is part of the
+    prepared navigation's fingerprint (**review**).
   - DaTEI's router compresses nothing and sets no baseline headers: `access-server` does both (**review**;
     `access-server`'s tests pin the answers through the host).
   - The TOC panel (`web/src/viewer`, `serve/panel_filter.rs`) and the finder (`presenter/finder`,

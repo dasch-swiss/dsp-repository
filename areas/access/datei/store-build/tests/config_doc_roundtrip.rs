@@ -522,6 +522,24 @@ fn test_realisation_bindings_valid_apply_and_round_trip() {
     assert_eq!(settings.len(), 1);
 
     let exported = export(&mut db);
+    let entry = |key: ViewConfigKey| -> serde_json::Value {
+        let value = exported
+            .views
+            .iter()
+            .flat_map(|v| &v.config)
+            .find(|e| e.key == key.to_dotted())
+            .unwrap_or_else(|| panic!("exported document lacks {}", key.to_dotted()))
+            .value
+            .clone();
+        serde_json::from_str(&value).expect("json")
+    };
+    assert_eq!(
+        entry(ViewConfigKey::ViewRealisation),
+        serde_json::json!({"spelling": {"level": "all", "substitute": true}})
+    );
+    let toggles = entry(ViewConfigKey::ViewToggles);
+    assert_eq!(toggles[0]["options"][1]["levels"], serde_json::json!({"spelling": "norm"}));
+
     db.with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &exported))
         .expect("re-apply");
     assert_eq!(export(&mut db), exported);
@@ -3387,5 +3405,46 @@ places = [ { element = "del", optional = true } ]
         .with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &doc))
         .expect_err("a repeated name is refused");
     assert!(matches!(err, IrError::RealisationInvalid(_)), "got {err:?}");
+    db.close().unwrap();
+}
+
+const CLASHING_REALISATIONS_TOML: &str = r#"
+[[realisation]]
+name = "corrections"
+places = [ { element = "choice", forms = ["sic", "corr"] } ]
+[[realisation]]
+name = "also-corrections"
+places = [ { element = "choice", forms = ["sic", "corr"] } ]
+"#;
+
+#[test]
+fn test_apply_config_reports_duplicate_place_and_diplomatic_levels() {
+    let dir = TempDir::new().expect("tempdir");
+    let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
+    seed_config(&mut db);
+    let mut doc = export(&mut db);
+    declare_realisations(&mut doc, CLASHING_REALISATIONS_TOML);
+
+    let report = db
+        .with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &doc))
+        .expect("apply")
+        .realisations;
+
+    assert!(
+        report.findings.iter().any(|f| matches!(
+            f,
+            datei_core::processing::realisation::RealisationFinding::DuplicatePlace { kept, dropped, .. }
+                if kept.as_str() == "corrections" && dropped.as_str() == "also-corrections"
+        )),
+        "{:?}",
+        report.findings
+    );
+    let corrections = report
+        .diplomatic
+        .iter()
+        .find(|(name, _)| name.as_str() == "corrections")
+        .expect("corrections listed");
+    let levels: Vec<&str> = corrections.1.iter().map(|l| l.as_str()).collect();
+    assert_eq!(levels, ["sic"]);
     db.close().unwrap();
 }

@@ -717,6 +717,29 @@ fn export_page_setup(conn: &Connection, view_id: ViewId) -> Result<Option<PageSe
 
 // ===== Apply (wipe-and-rebuild) ========================================
 
+/// What a configuration's realisation declaration leaves wanting, and the
+/// levels diplomatic search finds in each realisation.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RealisationReport {
+    pub findings: Vec<datei_core::processing::realisation::RealisationFinding>,
+    pub diplomatic: Vec<(
+        datei_core::config::realisation::RealisationName,
+        Vec<datei_core::config::realisation::LevelName>,
+    )>,
+}
+
+/// Analyse the document's realisations. Pure over the parsed document, so
+/// a restore reports the same findings an apply does.
+pub fn realisation_report(doc: &ConfigDoc) -> RealisationReport {
+    let declaration = datei_core::processing::realisation::analyse(&doc.project.realisation);
+    let diplomatic = declaration
+        .realisations
+        .iter()
+        .map(|r| (r.name().clone(), r.diplomatic().to_vec()))
+        .collect();
+    RealisationReport { findings: declaration.findings, diplomatic }
+}
+
 /// Refuse a document whose table or band definitions the authoring
 /// surface would refuse.
 ///

@@ -96,8 +96,8 @@ Source
   configurator:    dasch-swiss/dsp-incubator da-tei, at commit 400ccb451d08af0f6584374b4887d37fdff42131,
                    its vendored DaTEI at this repository's commit f275ffab130f25d07a3f7a5179520c4f8adf8941
 
-datei.toml: the project's configuration, exported with `da-tei backup`; [meta] schema_version 70,
-config_format_version 14, shortcode 083C. It names the image map keller-images.toml under
+datei.toml: the project's configuration, exported with `da-tei backup`; [meta] schema_version 71,
+config_format_version 15, shortcode 083C. It names the image map keller-images.toml under
 [[project.image_maps]]. Generated: re-exported, never edited by hand, with one exception:
 DEV-8601's project settings, `view_filter_label = "Text"` and the [project.ui_labels] table, were
 copied from an export of dasch-swiss/083C-eHKKA#56, in the place and form that export gives them.

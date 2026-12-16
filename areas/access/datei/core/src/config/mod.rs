@@ -278,6 +278,17 @@ pub struct ToggleOption {
     pub levels: BTreeMap<realisation::RealisationName, realisation::LevelSelector>,
 }
 
+impl ToggleOption {
+    /// An option that sets no realisation levels.
+    pub fn new(name: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            label: label.into(),
+            levels: BTreeMap::new(),
+        }
+    }
+}
+
 /// The back-link of a [`ReferenceRow`]: `text` is the visible content, `label`
 /// the accessible name. Both are templates read from the entry
 /// (`processing::link_text`): `{n}` is its number, `{@qname}` its attribute
@@ -781,9 +792,18 @@ mod tests {
     fn test_toggle_option_levels_round_trip() {
         let json = r#"{"name":"nrm","label":"Normalised","levels":{"spelling":"norm","abbr":"all"}}"#;
         let option: ToggleOption = serde_json::from_str(json).unwrap();
+        let level = |realisation: &str| {
+            let name = realisation::RealisationName::try_from(realisation.to_string()).unwrap();
+            option.levels[&name].clone()
+        };
         assert_eq!(option.levels.len(), 2);
+        assert_eq!(level("spelling").to_string(), "norm");
+        assert_eq!(level("abbr"), realisation::LevelSelector::All);
         let back: ToggleOption = serde_json::from_str(&serde_json::to_string(&option).unwrap()).unwrap();
         assert_eq!(back, option);
+
+        let plain = serde_json::to_value(ToggleOption::new("a", "A")).unwrap();
+        assert!(plain.get("levels").is_none(), "{plain}");
     }
 
     #[test]

@@ -164,14 +164,7 @@ mod prefix_tests {
         Toggle {
             name: name.into(),
             label: name.into(),
-            options: options
-                .iter()
-                .map(|o| ToggleOption {
-                    name: (*o).into(),
-                    label: (*o).into(),
-                    levels: Default::default(),
-                })
-                .collect(),
+            options: options.iter().map(|o| ToggleOption::new(*o, *o)).collect(),
             default: (options.len() > 1).then(|| options[0].to_string()),
         }
     }

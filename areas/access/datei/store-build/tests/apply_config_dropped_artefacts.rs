@@ -59,6 +59,7 @@ fn apply_exported(db: &mut IrDb) -> Vec<DroppedArtefact> {
         .expect("export");
     db.with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &exported))
         .expect("apply")
+        .dropped
 }
 
 /// Each dropped artefact is named as it was loaded — path and hash — so

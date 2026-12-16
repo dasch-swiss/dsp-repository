@@ -113,8 +113,9 @@ async fn mark_static_file(mut response: axum::response::Response) -> axum::respo
     response
 }
 
-/// Assemble the traced app router: the editor's routes merged with identity's and the VRE
-/// bridge's. Static assets are served from `public_dir`, falling back to the app's 404.
+/// Assemble the traced app router: the editor's routes merged with identity's, the VRE
+/// bridge's and the redirects into the editor's base ([`crate::legacy`]). Static assets are
+/// served from `public_dir`, falling back to the app's 404.
 ///
 /// Every route in `editor`, `identity` and `bridge` is wrapped by the body limit and the OTel
 /// layers. Routes that must stay **untraced** — `/healthz` and the telemetry beacon — are added by
@@ -139,6 +140,7 @@ fn build_router(
     editor
         .merge(identity)
         .merge(bridge)
+        .merge(crate::legacy::router())
         // Static assets + 404 fallback.
         .fallback_service(static_files)
         // --- Body limit: enforced by the extractor that reads the body (`Form`) ---

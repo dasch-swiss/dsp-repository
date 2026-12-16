@@ -297,6 +297,22 @@ impl IrDb {
             .map_err(IrError::from)
     }
 
+    /// The realisations stored in `project_meta.realisations_json`, in
+    /// declaration order; empty when none are stored.
+    pub fn get_realisations_in_conn(
+        conn: &Connection,
+    ) -> Result<Vec<datei_core::config::realisation::Realisation>, IrError> {
+        let row: Option<String> = conn
+            .query_row("SELECT value FROM project_meta WHERE key='realisations_json'", [], |r| r.get(0))
+            .optional()?;
+        match row {
+            Some(s) => {
+                serde_json::from_str(&s).map_err(|e| IrError::InvalidConfig(format!("stored realisations: {e}")))
+            }
+            None => Ok(Vec::new()),
+        }
+    }
+
     /// The project's search profile; the shipped default when none is stored.
     pub fn get_search_profile_in_conn(conn: &Connection) -> Result<crate::ir::search_profile::SearchProfile, IrError> {
         Ok(Self::get_stored_search_profile_in_conn(conn)?

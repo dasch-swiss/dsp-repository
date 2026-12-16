@@ -182,17 +182,36 @@ fn node_facts(event: &RenderEvent, markers: &HashMap<NodeId, Vec<String>>) -> Op
     Some(NodeFacts::from_open(name, attrs, markers.get(node_id)))
 }
 
-/// The printed text between an `Open` and its `Close`, across nested elements.
-fn own_text(events: &[RenderEvent], open: usize, close: usize) -> String {
-    events[open + 1..close].iter().filter_map(printed_text).collect()
+/// The printed text between an `Open` and its `Close`, across nested elements,
+/// leaving out the subtrees of the elements in `absent`.
+fn own_text(
+    events: &[RenderEvent],
+    partner: &[Option<usize>],
+    absent: &HashSet<NodeId>,
+    open: usize,
+    close: usize,
+) -> String {
+    let mut out = String::new();
+    let mut i = open + 1;
+    while i < close {
+        match &events[i] {
+            RenderEvent::Open { node_id, .. } if absent.contains(node_id) => {
+                i = partner[i].map_or(close, |end| (end + 1).min(close));
+                continue;
+            }
+            event => out.extend(printed_text(event)),
+        }
+        i += 1;
+    }
+    out
 }
 
 /// The first item after `close` at the same depth, skipping whitespace-only
-/// text, the subtrees of `look_past` elements and the elements in `emptied`.
+/// text, the subtrees of `look_past` elements and the elements in `absent`.
 fn next_sibling(
     events: &[RenderEvent],
     partner: &[Option<usize>],
-    emptied: &HashSet<NodeId>,
+    absent: &HashSet<NodeId>,
     close: usize,
     look_past: &[String],
 ) -> Option<Sibling> {
@@ -200,7 +219,7 @@ fn next_sibling(
     while let Some(event) = events.get(i) {
         match event {
             RenderEvent::Open { node_id, name, .. } => {
-                if emptied.contains(node_id) || look_past.iter().any(|p| p.eq_ignore_ascii_case(name)) {
+                if absent.contains(node_id) || look_past.iter().any(|p| p.eq_ignore_ascii_case(name)) {
                     i = partner[i]? + 1;
                 } else {
                     return Some(Sibling::Element(i));
@@ -252,16 +271,16 @@ fn next_suppresses(
     events: &[RenderEvent],
     partner: &[Option<usize>],
     markers: &HashMap<NodeId, Vec<String>>,
-    emptied: &HashSet<NodeId>,
+    absent: &HashSet<NodeId>,
     close: usize,
 ) -> bool {
     if rule.unless_next.is_empty() {
         return false;
     }
-    let sibling = next_sibling(events, partner, emptied, close, &rule.look_past);
+    let sibling = next_sibling(events, partner, absent, close, &rule.look_past);
     let element_text = match &sibling {
         Some(Sibling::Element(open)) if rule.unless_next.iter().any(|u| u.text.is_some()) => {
-            partner[*open].map(|end| own_text(events, *open, end))
+            partner[*open].map(|end| own_text(events, partner, absent, *open, end))
         }
         _ => None,
     };
@@ -277,7 +296,7 @@ fn wants_space(
     events: &[RenderEvent],
     partner: &[Option<usize>],
     markers: &HashMap<NodeId, Vec<String>>,
-    emptied: &HashSet<NodeId>,
+    absent: &HashSet<NodeId>,
     open: usize,
     close: usize,
 ) -> bool {
@@ -297,13 +316,13 @@ fn wants_space(
     };
     let matching: Vec<&CompiledRule> = named.into_iter().filter(|r| matches(&r.after, &facts)).collect();
     let own = if matching.iter().any(|r| r.unless_own_text.is_some()) {
-        own_text(events, open, close)
+        own_text(events, partner, absent, open, close)
     } else {
         String::new()
     };
     matching.into_iter().any(|rule| {
         let own_suppresses = rule.unless_own_text.as_ref().is_some_and(|re| re.is_match(&own));
-        !own_suppresses && !next_suppresses(rule, events, partner, markers, emptied, close)
+        !own_suppresses && !next_suppresses(rule, events, partner, markers, absent, close)
     })
 }
 
@@ -332,14 +351,16 @@ pub fn partners(events: &[RenderEvent]) -> Vec<Option<usize>> {
 /// a rule asks for one and no whitespace already separates the printed text
 /// on either side. Returns `events` unchanged when `rules` is empty.
 ///
-/// `emptied` holds the elements whose content substitution removed; the
-/// rules' next-sibling lookahead looks past them, as it does past a
-/// `look_past` element.
+/// `absent` holds the elements that print nothing: those whose content
+/// substitution removed and those a realisation does not display. Every scan
+/// treats their subtrees as not there: the next-sibling lookahead looks past
+/// them as it does past a `look_past` element, their text and gaps count for
+/// nothing, and no rule adds a space after their close.
 pub fn apply_whitespace_rules(
     events: Vec<RenderEvent>,
     rules: &WhitespaceRules,
     markers: &HashMap<NodeId, Vec<String>>,
-    emptied: &HashSet<NodeId>,
+    absent: &HashSet<NodeId>,
 ) -> Vec<RenderEvent> {
     if rules.is_empty() {
         return events;
@@ -347,16 +368,33 @@ pub fn apply_whitespace_rules(
 
     let partner = partners(&events);
 
+    // `dead[i]`: event `i` lies inside the subtree of an absent element.
+    let mut dead = vec![false; events.len()];
+    if !absent.is_empty() {
+        for (i, event) in events.iter().enumerate() {
+            if let RenderEvent::Open { node_id, .. } = event {
+                if absent.contains(node_id) && !dead[i] {
+                    let end = partner[i].unwrap_or(events.len() - 1);
+                    dead[i..=end].fill(true);
+                }
+            }
+        }
+    }
+
     // `next_is_space[i]`: the first printed character at or after event `i`
     // is whitespace.
     let mut next_is_space = vec![false; events.len() + 1];
     for (i, event) in events.iter().enumerate().rev() {
-        next_is_space[i] = match event {
-            RenderEvent::Space => true,
-            _ => match printed_text(event).and_then(|t| t.chars().next()) {
-                Some(c) => c.is_whitespace(),
-                None => next_is_space[i + 1],
-            },
+        next_is_space[i] = if dead[i] {
+            next_is_space[i + 1]
+        } else {
+            match event {
+                RenderEvent::Space => true,
+                _ => match printed_text(event).and_then(|t| t.chars().next()) {
+                    Some(c) => c.is_whitespace(),
+                    None => next_is_space[i + 1],
+                },
+            }
         };
     }
 
@@ -364,12 +402,15 @@ pub fn apply_whitespace_rules(
     let mut inserted = 0;
     let mut last_is_space = false;
     for (i, event) in events.iter().enumerate() {
+        if dead[i] {
+            continue;
+        }
         match event {
             RenderEvent::Space => last_is_space = true,
             RenderEvent::Close { .. } => {
                 if !last_is_space && !next_is_space[i + 1] {
                     if let Some(open) = partner[i] {
-                        if wants_space(rules, &events, &partner, markers, emptied, open, i) {
+                        if wants_space(rules, &events, &partner, markers, absent, open, i) {
                             insert[i] = true;
                             inserted += 1;
                             last_is_space = true;
@@ -889,6 +930,47 @@ mod tests {
             &emptied,
         ));
         assert_eq!(out, "<w>Naturwissenschaften</w><lb></lb><anchor></anchor><w></w><w>,</w>~");
+    }
+
+    #[test]
+    fn test_emptied_word_between_words_keeps_the_space_after_the_first() {
+        let compiled = compile(&[keller_word_rule()]).unwrap();
+        let out = show(&apply_whitespace_rules(
+            events("<w>a</w><w/><w>b</w>"),
+            &compiled,
+            &HashMap::new(),
+            &HashSet::from([NodeId(2)]),
+        ));
+        assert_eq!(out, "<w>a</w>~<w></w><w>b</w>~");
+    }
+
+    #[test]
+    fn test_absent_element_text_does_not_hide_the_next_word_from_the_rule() {
+        let compiled = compile(&[rule("tei-w")]).unwrap();
+        let src = "<w>a</w><del> x</del><w>b</w>";
+        let absent = HashSet::from([NodeId(2)]);
+        let out = show(&apply_whitespace_rules(events(src), &compiled, &HashMap::new(), &absent));
+        assert_eq!(out, "<w>a</w>~<del> x</del><w>b</w>~");
+        let out = show(&apply_whitespace_rules(
+            events(src),
+            &compiled,
+            &HashMap::new(),
+            &HashSet::new(),
+        ));
+        assert_eq!(out, "<w>a</w><del> x</del><w>b</w>~");
+    }
+
+    #[test]
+    fn test_absent_element_gets_no_rule_space_after_its_close() {
+        let compiled = compile(&[rule("tei-w")]).unwrap();
+        let absent = HashSet::from([NodeId(2)]);
+        let out = show(&apply_whitespace_rules(
+            events("<w>a</w><w>x</w>"),
+            &compiled,
+            &HashMap::new(),
+            &absent,
+        ));
+        assert_eq!(out, "<w>a</w>~<w>x</w>");
     }
 
     #[test]

@@ -38,7 +38,10 @@ rust_test(
     name = "datei_core_test",
     crate = ":datei_core",
     data = glob(["src/snapshots/**"]),
-    deps = ["@crates//:insta"],
+    deps = [
+        "@crates//:insta",
+        "@crates//:proptest",
+    ],
 )
 
 # This crate's sources, for the tests that read the engine's sources across the DaTEI crates

@@ -7,10 +7,16 @@ use maud::{html, Markup};
 
 use crate::components::icon::{icon, CopyPaste};
 
-/// The inline click handler. Copies `data-copy-text` to the clipboard, flips
-/// the tooltip text to confirm, and writes the same outcome to the adjacent
+/// The inline click handler of both buttons. Copies `data-copy-text` to the
+/// clipboard and shows the outcome in the button's `data-copy-label` span when
+/// it has one, else in its tooltip (`data-tip`), and writes it to the adjacent
 /// `aria-live` status node (`this.nextElementSibling`) so screen-reader users
-/// hear it announced.
+/// hear it announced. It says "Copied" only once the clipboard's promise
+/// resolves, so a refused write reads "Copy failed". Either word returns to
+/// "Copy" two seconds after the last click: each click cancels the previous
+/// click's timers (kept on the button as `copyTimers`). The live region is
+/// emptied first and written 100 ms later, so a repeated outcome is announced
+/// again.
 ///
 /// Security invariant: this must stay a static literal. Caller input reaches
 /// the handler only through the Maud-escaped `data-copy-text` attribute, read
@@ -18,44 +24,33 @@ use crate::components::icon::{icon, CopyPaste};
 /// into this string, or it becomes an XSS hole. The status strings written to
 /// the live region are likewise constant literals, not caller content.
 const ON_CLICK: &str = "\
-var status = this.nextElementSibling;
-try {
-navigator.clipboard.writeText(this.dataset.copyText);
-this.setAttribute('data-tip', 'Copied!');
-if (status) status.textContent = 'Copied to clipboard';
 var btn = this;
-setTimeout(function() {
-btn.setAttribute('data-tip', 'Copy');
-if (status) status.textContent = '';
-}, 2000);
-} catch(e) {
-this.setAttribute('data-tip', 'Copy failed');
-if (status) status.textContent = 'Copy failed';
-}";
-
-/// [`ON_CLICK`] for [`labelled_copy_button`]: the visible word, its
-/// `data-copy-label` span, shows the outcome where the other shows a tooltip.
-/// It says "Copied" only once the clipboard's promise resolves, so a refused
-/// write reads "Copy failed". The same security invariant holds: a static
-/// literal, caller input only through `data-copy-text`.
-const LABELLED_ON_CLICK: &str = "\
 var status = this.nextElementSibling;
 var label = this.querySelector('[data-copy-label]');
-function show(word, said) {
-label.textContent = word;
-if (status) status.textContent = said;
+(btn.copyTimers || []).forEach(clearTimeout);
+btn.copyTimers = [];
+function word(text) {
+if (label) label.textContent = text; else btn.setAttribute('data-tip', text);
+}
+function say(text) { if (status) status.textContent = text; }
+function show(text, said) {
+word(text);
+say('');
+btn.copyTimers = [
+setTimeout(function() { say(said); }, 100),
+setTimeout(function() { word('Copy'); say(''); }, 2000)
+];
 }
 function failed() { show('Copy failed', 'Copy failed'); }
 try {
 navigator.clipboard.writeText(this.dataset.copyText).then(function() {
 show('Copied', 'Copied to clipboard');
-setTimeout(function() { show('Copy', ''); }, 2000);
 }, failed);
 } catch(e) {
 failed();
 }";
 
-/// The visually hidden status node both handlers write to
+/// The visually hidden status node [`ON_CLICK`] writes to
 /// (`this.nextElementSibling`): it must directly follow the button.
 fn status_node() -> Markup {
     html! {
@@ -92,7 +87,7 @@ pub fn labelled_copy_button(text: &str) -> Markup {
             type="button"
             class="btn btn-outline btn-compact flex-shrink-0"
             data-copy-text=(text)
-            onclick=(LABELLED_ON_CLICK)
+            onclick=(ON_CLICK)
         {
             (icon(CopyPaste, "w-4 h-4"))
             span data-copy-label { "Copy" }
@@ -127,6 +122,15 @@ mod tests {
         );
         assert!(!out.contains("aria-label"), "the visible word is the name: {out}");
         assert!(out.contains(r#"aria-live="polite""#), "aria-live status region missing: {out}");
+    }
+
+    #[test]
+    fn both_say_copied_only_once_the_clipboard_took_the_text() {
+        for out in [copy_button("x").into_string(), labelled_copy_button("x").into_string()] {
+            let resolved = out.find(".then(function() {").expect("no promise callback");
+            let copied = out.find("Copied").expect("no Copied");
+            assert!(copied > resolved, "\"Copied\" before the promise resolves: {out}");
+        }
     }
 
     #[test]

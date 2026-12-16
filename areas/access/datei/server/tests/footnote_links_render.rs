@@ -429,6 +429,29 @@ fn pointers_and_a_variant_anchor_are_numbered_in_text_order_across_rows() {
     assert_eq!(inner(&html, "r2"), fx.number("n2", 3), "{html}");
 }
 
+const SPELLING: &str = r##"{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}"##;
+const SUBSTITUTE_NORM: &str = r##"{"spelling":{"level":"norm","substitute":true}}"##;
+
+#[test]
+fn a_reference_inside_a_substituted_word_keeps_its_footnote_number() {
+    let xml = tei(
+        r##"<p><w xml:id="w1" norm="Normal">Ori<ptr xml:id="r1" target="#n1"/>ginal</w> <ptr xml:id="r2" target="#n2"/></p>"##,
+        NOTES,
+    );
+    let mut fx = page(&xml);
+    fx.refs(&pointers(NUMBER_START));
+    let realisations = support::realisations(&[SPELLING]);
+    fx.db
+        .with_lifecycle_tx(|tx| IrDb::set_realisations_in_conn(tx.conn(), &realisations))
+        .expect("declare");
+    fx.set(ViewConfigKey::ViewRealisation, SUBSTITUTE_NORM);
+    let html = fx.render(0);
+    assert!(html.contains(">Normal<"), "{html}");
+    assert!(!html.contains(">Ori"), "{html}");
+    assert_eq!(inner(&html, "r1"), fx.number("n1", 1), "{html}");
+    assert_eq!(inner(&html, "r2"), fx.number("n2", 2), "{html}");
+}
+
 #[test]
 fn a_number_sits_at_the_start_or_the_end_of_the_element() {
     let xml = tei(r##"<p><ref xml:id="rf" target="#n1">word</ref></p>"##, NOTES);

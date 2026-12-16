@@ -70,6 +70,7 @@ use crate::ir::nav_prepared::{self, PreparedRow, PreparedTable, ARIA_MARK, CLASS
 use crate::ir::types::{DtTableId, NodeId, ViewId};
 use crate::prefix::{LINK_CURRENT_CLASS, TABLE_CLASS, TABLE_PREFIX};
 use crate::processing::dom_generator_ir::{attr_escape, MarkMap};
+use crate::processing::substitution::RealisationRender;
 use crate::viewer::dt_paint::{paint_table, Read, ReadCursor, ReadResult, TablePaint};
 use crate::viewer::entity_links::EntityLinkCtx;
 use crate::viewer::reference_links::ReferenceCtx;
@@ -106,6 +107,8 @@ pub struct DtRenderCtx<'a> {
     pub chunk_root: Option<NodeId>,
     /// Query parameters of the request, for `param(…)` in conditions.
     pub params: RequestParams,
+    /// What the request substitutes, resolved once for the request.
+    pub realisation: &'a RealisationRender,
     /// The page-wide HTML-`id` uniqueness set: a durable id is emitted
     /// on a node's first paint per page.
     pub emitted_ids: &'a mut HashSet<String>,
@@ -242,6 +245,7 @@ fn render_table(
         ctx.chunk_root,
         ctx.position,
         &ctx.params,
+        ctx.realisation,
         ctx.emitted_ids,
         ctx.links,
         ctx.references,
@@ -314,11 +318,12 @@ pub(crate) fn prepare_table(
     chunk_root: Option<NodeId>,
     position: usize,
     params: &RequestParams,
+    realisation: &RealisationRender,
     emitted_ids: &mut HashSet<String>,
     links: Option<&EntityLinkCtx<'_>>,
     references: Option<&ReferenceCtx<'_>>,
 ) -> Result<PreparedTable, IrError> {
-    let mut reads = TableReads::read(db, view_id, def, chunk_root, position, Arc::clone(&params.0))?;
+    let mut reads = TableReads::read(db, view_id, def, chunk_root, position, Arc::clone(&params.0), realisation)?;
     let mut record = ReadCursor::record();
     paint_table(&table_paint(def, &reads), &mut emitted_ids.clone(), &mut record)?;
     let mut answers = reads.answer(db, record.into_reads(), links)?;

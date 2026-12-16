@@ -7,7 +7,7 @@ use datei_store_build::ir::config_doc::{
     self, ChunkDoc, ConfigDoc, ConfigEntryDoc, DtFilesDoc, DtTableDoc, EditedStyleDoc, FileBindingDoc, SplitEntryDoc,
     ViewDoc, CONFIG_FORMAT_VERSION,
 };
-use datei_store_build::ir::convert_config::{convert_config, Conversion, Leftover};
+use datei_store_build::ir::convert_config::{convert_config, Conversion, CreatedRealisation, Leftover};
 use datei_store_build::ir::durable_id::file_token;
 use datei_store_build::ir::registers::Register;
 use datei_store_build::ir::schema::SCHEMA_VERSION;
@@ -857,7 +857,9 @@ fn a_format_9_document_is_only_stamped_and_keeps_a_shared_leading_folder() {
     v.chunks = vec![chunk("Briefe/a.xml", "aaaaaaaaaaaa~3")];
     let text = doc_text(9, 66, vec![v]);
     match convert_config(&text, None).unwrap() {
-        Conversion::Rewritten { text: out, rewritten, stripped, stripped_paths, leftovers } => {
+        Conversion::Rewritten {
+            text: out, rewritten, stripped, stripped_paths, leftovers, ..
+        } => {
             assert_eq!(
                 out,
                 text.replace(
@@ -1046,4 +1048,172 @@ fn format_12_at_schema_68_is_only_stamped() {
         ),
         other => panic!("got {other:?}"),
     }
+}
+
+const RULES: &str = r#"[{"element":"w","attribute":"norm"},{"element":"pc","attribute":"xml:norm"}]"#;
+
+fn converted_realisations(text: &str) -> (ConfigDoc, Vec<CreatedRealisation>) {
+    match convert_config(text, None).expect("convert") {
+        Conversion::Rewritten { text, realisations, .. } => (parse(&text), realisations),
+        Conversion::Unchanged => panic!("expected a rewrite"),
+    }
+}
+
+fn view_named(name: &str, config: &[(&str, &str)]) -> ViewDoc {
+    ViewDoc { name: name.into(), ..view(&[], config) }
+}
+
+#[test]
+fn test_convert_text_from_attribute_becomes_realisations_and_view_settings() {
+    let text = doc_text(14, 70, vec![view(&[], &[("text.from_attribute", RULES)])]);
+    let (doc, created) = converted_realisations(&text);
+    assert_eq!(
+        created,
+        [
+            CreatedRealisation {
+                name: "w-norm".into(),
+                element: "w".into(),
+                attribute: "norm".into(),
+                views: vec!["reading".into()],
+            },
+            CreatedRealisation {
+                name: "pc-xml-norm".into(),
+                element: "pc".into(),
+                attribute: "xml:norm".into(),
+                views: vec!["reading".into()],
+            },
+        ]
+    );
+    let names: Vec<&str> = doc.project.realisation.iter().map(|r| r.name().as_str()).collect();
+    assert_eq!(names, ["w-norm", "pc-xml-norm"]);
+    assert!(doc.views[0].config.iter().all(|e| e.key != "text.from_attribute"));
+    let setting = doc.views[0]
+        .config
+        .iter()
+        .find(|e| e.key == "view.realisation")
+        .expect("setting");
+    let json: serde_json::Value = serde_json::from_str(&setting.value).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "w-norm": {"level": "norm", "substitute": true},
+            "pc-xml-norm": {"level": "xml:norm", "substitute": true},
+        })
+    );
+}
+
+#[test]
+fn test_convert_text_from_attribute_shares_a_realisation_across_views_and_keeps_existing_settings() {
+    let existing = r#"{"w-norm":{"level":"text"},"other":{"level":"all"}}"#;
+    let text = doc_text(
+        13,
+        70,
+        vec![
+            view_named("a", &[("text.from_attribute", r#"[{"element":"w","attribute":"norm"}]"#)]),
+            view_named(
+                "b",
+                &[
+                    (
+                        "text.from_attribute",
+                        r#"[{"element":"w","attribute":"norm"},{"element":"w","attribute":"reg"}]"#,
+                    ),
+                    ("view.realisation", existing),
+                ],
+            ),
+        ],
+    );
+    let (_, created) = converted_realisations(&text);
+    let summary: Vec<(&str, &[String])> = created.iter().map(|c| (c.name.as_str(), c.views.as_slice())).collect();
+    assert_eq!(
+        summary,
+        [
+            ("w-norm", &["a".to_string(), "b".to_string()][..]),
+            ("w-reg", &["b".to_string()][..]),
+        ]
+    );
+    let out = match convert_config(&text, None).unwrap() {
+        Conversion::Rewritten { text, .. } => text,
+        Conversion::Unchanged => panic!("expected a rewrite"),
+    };
+    let doc: toml::Table = out.parse().unwrap();
+    let views = doc["views"].as_array().unwrap();
+    let setting = |view: &toml::Value| -> serde_json::Value {
+        let entry = view["config"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["key"].as_str() == Some("view.realisation"));
+        serde_json::from_str(entry.unwrap()["value"].as_str().unwrap()).unwrap()
+    };
+    let b = setting(&views[1]);
+    assert_eq!(b["w-norm"], serde_json::json!({"level": "norm", "substitute": true}));
+    assert_eq!(b["w-reg"], serde_json::json!({"level": "reg", "substitute": true}));
+    assert_eq!(b["other"], serde_json::json!({"level": "all"}));
+}
+
+#[test]
+fn test_convert_text_from_attribute_names_avoid_a_declared_realisation() {
+    let text = doc_with(14, 70, |doc| {
+        doc.project.realisation =
+            serde_json::from_str(r#"[{"name":"w-norm","places":[{"element":"choice","forms":["sic","corr"]}]}]"#)
+                .unwrap();
+        doc.views = vec![view(
+            &[],
+            &[("text.from_attribute", r#"[{"element":"w","attribute":"norm"}]"#)],
+        )];
+    });
+    let (doc, created) = converted_realisations(&text);
+    assert_eq!(created[0].name, "w-norm-2");
+    assert_eq!(doc.project.realisation.len(), 2);
+}
+
+fn leftovers_of(text: &str) -> Vec<(String, String)> {
+    match convert_config(text, None).expect("convert") {
+        Conversion::Rewritten { leftovers, .. } => leftovers.into_iter().map(|l| (l.location, l.token)).collect(),
+        Conversion::Unchanged => panic!("expected a rewrite"),
+    }
+}
+
+#[test]
+fn test_convert_text_from_attribute_reserved_attribute_is_a_leftover_not_a_realisation() {
+    let rules =
+        r#"[{"element":"w","attribute":"text"},{"element":"w","attribute":"none"},{"element":"w","attribute":"norm"}]"#;
+    let text = doc_text(14, 70, vec![view(&[], &[("text.from_attribute", rules)])]);
+    let (doc, created) = converted_realisations(&text);
+    let names: Vec<&str> = created.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["w-norm"]);
+    assert_eq!(doc.project.realisation.len(), 1);
+    let left = leftovers_of(&text);
+    assert_eq!(left.len(), 2, "{left:?}");
+    assert!(left
+        .iter()
+        .all(|(location, _)| location == "views[reading].config[text.from_attribute]"));
+    assert!(left[0].1.contains("\"text\"") && left[1].1.contains("\"none\""), "{left:?}");
+}
+
+#[test]
+fn test_convert_text_from_attribute_invalid_attribute_name_is_a_leftover() {
+    let rules = r#"[{"element":"w","attribute":"a b"}]"#;
+    let text = doc_text(14, 70, vec![view(&[], &[("text.from_attribute", rules)])]);
+    let (_, created) = converted_realisations(&text);
+    assert!(created.is_empty());
+    assert_eq!(leftovers_of(&text).len(), 1);
+}
+
+#[test]
+fn test_convert_text_from_attribute_non_string_value_refused_naming_the_key() {
+    let text = doc_text(14, 70, vec![view(&[], &[("text.from_attribute", "x")])]);
+    let at = text.find("key = \"text.from_attribute\"").expect("entry");
+    let value = at + text[at..].find("value = ").expect("value");
+    let end = value + text[value..].find('\n').expect("line end");
+    let text = format!("{}value = 5{}", &text[..value], &text[end..]);
+    let err = convert_config(&text, None).unwrap_err();
+    assert!(err.to_string().contains("text.from_attribute"), "{err}");
+}
+
+#[test]
+fn test_convert_text_from_attribute_malformed_rules_refused_naming_the_key() {
+    let text = doc_text(14, 70, vec![view(&[], &[("text.from_attribute", "not json")])]);
+    let err = convert_config(&text, None).unwrap_err();
+    assert!(err.to_string().contains("text.from_attribute"), "{err}");
 }

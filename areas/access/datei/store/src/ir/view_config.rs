@@ -19,7 +19,6 @@
 //! - `search.scoped_filters` → the dimension ids the view-scoped search offers as filters, as a
 //!   JSON list.
 //! - `whitespace.rules` → the whitespace rule list as JSON.
-//! - `text.from_attribute` → the element/attribute rule list as JSON.
 //! - `links.entities` → the element names that link to their register entity, as a JSON list.
 //! - `links.references` → the reference rows as JSON.
 //! - `view.popover_slots` → the slots shown in a popover, as a JSON list.
@@ -296,19 +295,6 @@ pub fn resolve_whitespace_rules(
     }
 }
 
-/// The view's `text.from_attribute` rules; absent reads as none. A stored
-/// list that fails validation is an error.
-pub fn resolve_text_from_attribute(
-    conn: &impl crate::Reads,
-    view_id: ViewId,
-) -> Result<Vec<crate::config::TextFromAttributeRule>, IrError> {
-    let conn = crate::handle::conn(conn);
-    match get::<String>(conn, view_id, &ViewConfigKey::TextFromAttribute)? {
-        Some(json) => Ok(parse_text_from_attribute_syntax(&view_name(conn, view_id)?, &json)?),
-        None => Ok(Vec::new()),
-    }
-}
-
 /// The elements whose images the view paints as thumbnails or links
 /// (`elements.{name}.iiif_image`), by element name; none when the view sets
 /// none.
@@ -400,25 +386,13 @@ pub fn resolve_realisation_render(
     Ok(crate::processing::substitution::RealisationRender::new(decl, selected, view))
 }
 
-/// [`resolve_realisation_render`] for a request's `params`: each of the view's toggles holds the
-/// option its `datei-{name}` value names, else its default.
-pub fn resolve_realisation_render_for_params(
+/// The places `view_id` substitutes at the levels it shows with no toggle deciding, in
+/// declaration order.
+pub fn resolve_substituting_places(
     conn: &impl crate::Reads,
     view_id: ViewId,
-    params: &std::collections::HashMap<String, String>,
-) -> Result<crate::processing::substitution::RealisationRender, IrError> {
-    if resolve_realisations(conn)?.is_empty() {
-        return Ok(Default::default());
-    }
-    let toggles = resolve_toggles(conn, view_id)?;
-    let held: Vec<&crate::config::ToggleOption> = toggles
-        .iter()
-        .filter_map(|toggle| {
-            let value = params.get(&crate::prefix::toggle_param(&toggle.name));
-            crate::processing::realisation::active_option(toggle, value.map(String::as_str))
-        })
-        .collect();
-    resolve_realisation_render(conn, view_id, &held)
+) -> Result<Vec<crate::processing::substitution::SubstitutingPlace>, IrError> {
+    Ok(resolve_realisation_render(conn, view_id, &[])?.places())
 }
 
 /// Refuse a toggle binding or a view setting that names a realisation the

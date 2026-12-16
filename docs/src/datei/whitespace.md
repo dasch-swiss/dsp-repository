@@ -122,7 +122,7 @@ element in the reading text and its labels. A rule beside a gap that already
 holds a space adds none. The rules read element names, attributes, load
 markers and the printed text.
 
-In a view with a `text.from_attribute` rule ([`viewer.md`](viewer.md), "Text
+In a view that substitutes a realisation ([`viewer.md`](viewer.md), "Text
 from an attribute") they run after the substitution, so `unless_own_text` and
 `unless_next` see the substituted text. The next-sibling lookahead looks past
 an element the substitution emptied (an empty attribute value), as it does

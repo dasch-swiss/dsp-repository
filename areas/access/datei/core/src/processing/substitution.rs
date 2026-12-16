@@ -1,31 +1,42 @@
 //! Substitution: where a view opts in, an element that carries the selected
 //! level's form as an attribute shows that form in place of its text.
 //!
-//! [`substitute`] runs before the whitespace rules, which then decide on the
+//! [`RealisationRender::apply`] runs before the whitespace rules, which then decide on the
 //! rendered text.
 
 use std::collections::{HashMap, HashSet};
 
-use crate::config::realisation::{PlaceKind, RealisationName, ViewRealisations, TEXT_LEVEL};
+use crate::config::realisation::{PlaceKind, RealisationName, ViewRealisations};
 use crate::ir::{NodeId, RenderEvent};
 use crate::prefix::{SUBSTITUTED_LEVEL_ATTR, SUBSTITUTED_REALISATION_ATTR, SUBSTITUTED_TEXT_ATTR};
 use crate::processing::realisation::{Declaration, SelectedLevels};
 
-/// Elements whose subtrees survive inside a substituted element.
-const KEPT_ELEMENTS: [&str; 8] = ["lb", "pb", "cb", "milestone", "gb", "anchor", "note", "ptr"];
+/// The one place deciding which nested elements survive a substitution; everything else is
+/// text-bearing inline markup replaced by the form.
+pub const KEPT_ELEMENTS: [&str; 8] = ["lb", "pb", "cb", "milestone", "gb", "anchor", "note", "ptr"];
 
-/// What substitution reads for one request: the analysed declaration, the level each realisation
-/// shows and the view's settings. Built once per request; the default substitutes nothing.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// What substitution reads for one request: the level each realisation shows and the rules by
+/// element name. Built once per request; the default substitutes nothing.
+#[derive(Debug, Clone, Default)]
 pub struct RealisationRender {
-    decl: Declaration,
     selected: SelectedLevels,
-    view: ViewRealisations,
+    places: Vec<SubstitutingPlace>,
+    rules: HashMap<String, Vec<Rule>>,
 }
 
 impl RealisationRender {
     pub fn new(decl: Declaration, selected: SelectedLevels, view: ViewRealisations) -> Self {
-        Self { decl, selected, view }
+        let found = substituting(&decl, &selected, &view);
+        if found.is_empty() {
+            return Self { selected, ..Self::default() };
+        }
+        let mut places = Vec::with_capacity(found.len());
+        let mut rules: HashMap<String, Vec<Rule>> = HashMap::new();
+        for (element, rule) in found {
+            places.push(SubstitutingPlace { element: element.clone(), attribute: rule.attribute.clone() });
+            rules.entry(element).or_default().push(rule);
+        }
+        Self { selected, places, rules }
     }
 
     /// The level each realisation shows.
@@ -33,28 +44,54 @@ impl RealisationRender {
         &self.selected
     }
 
-    /// [`substitute`] with this request's declaration, levels and view settings.
+    /// The places this request substitutes, in declaration order: an element shows the value of the
+    /// first of its places whose attribute it carries.
+    pub fn places(&self) -> Vec<SubstitutingPlace> {
+        self.places.clone()
+    }
+
+    /// Replace the text of every element a value place names, where the view opts in and the
+    /// realisation shows a level other than `text`, with the element's attribute of that level.
+    ///
+    /// - An element without the attribute stays as in the source.
+    /// - The text and the text-bearing inline markup are replaced by one [`RenderEvent::Text`]
+    ///   holding the form, keyed to the first replaced text node, or to the element when it had
+    ///   none.
+    /// - Milestones, `note`, `ptr` (whole subtrees, substituted in turn), labels and images stay,
+    ///   after the form, in source order.
+    /// - An empty form leaves the element without text; the returned set holds such elements, which
+    ///   the whitespace rules look past.
+    /// - The element carries `datei_attrs` naming the realisation, the level and the replaced text.
+    /// - A stream that ends inside a substituted element passes through unchanged.
     pub fn apply(&self, events: Vec<RenderEvent>) -> (Vec<RenderEvent>, HashSet<NodeId>) {
-        substitute(events, &self.decl, &self.selected, &self.view)
+        let mut emptied = HashSet::new();
+        if self.rules.is_empty() {
+            return (events, emptied);
+        }
+        let out = substitute(events, &self.rules, &mut emptied);
+        (out, emptied)
     }
 }
 
-/// What substitution does to one element name.
-struct Rule<'a> {
-    realisation: &'a RealisationName,
-    attribute: &'a str,
-    level: &'a str,
+/// An element and the attribute whose value a view shows in place of its text.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct SubstitutingPlace {
+    pub element: String,
+    pub attribute: String,
 }
 
-/// The value places of the realisations the view opts in on, by element
-/// name, for the level each shows; a realisation that shows no level, shows
-/// `text`, or shows a level no value place carries is absent.
-fn rules<'a>(
-    decl: &'a Declaration,
-    selected: &'a SelectedLevels,
-    view: &ViewRealisations,
-) -> HashMap<&'a str, Vec<Rule<'a>>> {
-    let mut by_element: HashMap<&str, Vec<Rule<'_>>> = HashMap::new();
+/// What substitution does to one element name: the attribute is also the level it shows.
+#[derive(Debug, Clone)]
+struct Rule {
+    realisation: RealisationName,
+    attribute: String,
+}
+
+/// The value places of the realisations the view opts in on, in declaration order, for the level
+/// each shows; a realisation that shows no level, shows `text`, or shows a level no value place
+/// carries is absent.
+fn substituting(decl: &Declaration, selected: &SelectedLevels, view: &ViewRealisations) -> Vec<(String, Rule)> {
+    let mut found = Vec::new();
     for realisation in &decl.realisations {
         if !view.get(realisation.name()).is_some_and(|v| v.substitute) {
             continue;
@@ -62,9 +99,6 @@ fn rules<'a>(
         let Some(level) = selected.level_of(realisation.name()) else {
             continue;
         };
-        if level.as_str() == TEXT_LEVEL {
-            continue;
-        }
         for place in realisation.places() {
             let PlaceKind::Value { attribute } = place.kind() else {
                 continue;
@@ -72,39 +106,23 @@ fn rules<'a>(
             if attribute.as_str() != level.as_str() {
                 continue;
             }
-            by_element.entry(place.element().as_str()).or_default().push(Rule {
-                realisation: realisation.name(),
-                attribute: attribute.as_str(),
-                level: level.as_str(),
-            });
+            found.push((
+                place.element().as_str().to_string(),
+                Rule {
+                    realisation: realisation.name().clone(),
+                    attribute: attribute.as_str().to_string(),
+                },
+            ));
         }
     }
-    by_element
+    found
 }
 
-/// Replace the text of every element a value place names, where the view
-/// opts in and the realisation shows a level other than `text`, with the
-/// element's attribute of that level.
-///
-/// - An element without the attribute stays as in the source.
-/// - The text and the text-bearing inline markup are replaced by one [`RenderEvent::Text`] holding
-///   the form, keyed to the first replaced text node, or to the element when it had none.
-/// - Milestones, `note`, `ptr` (whole subtrees), labels and images stay, after the form, in source
-///   order.
-/// - An empty form leaves the element without text; the returned set holds such elements, which the
-///   whitespace rules look past.
-/// - The element carries `datei_attrs` naming the realisation, the level and the replaced text.
-pub fn substitute(
+fn substitute(
     events: Vec<RenderEvent>,
-    decl: &Declaration,
-    selected: &SelectedLevels,
-    view: &ViewRealisations,
-) -> (Vec<RenderEvent>, HashSet<NodeId>) {
-    let mut emptied = HashSet::new();
-    let rules = rules(decl, selected, view);
-    if rules.is_empty() {
-        return (events, emptied);
-    }
+    rules: &HashMap<String, Vec<Rule>>,
+    emptied: &mut HashSet<NodeId>,
+) -> Vec<RenderEvent> {
     let mut out = Vec::with_capacity(events.len());
     let mut iter = events.into_iter();
     while let Some(event) = iter.next() {
@@ -116,7 +134,7 @@ pub fn substitute(
             candidates.iter().find_map(|rule| {
                 attrs
                     .iter()
-                    .find(|(key, _)| key == rule.attribute)
+                    .find(|(key, _)| *key == rule.attribute)
                     .map(|(_, value)| (rule, value.clone()))
             })
         });
@@ -125,15 +143,23 @@ pub fn substitute(
             continue;
         };
         let element_id = *node_id;
+        let (mut content, closed) = take_content(&mut iter);
+        if !closed {
+            out.push(event);
+            out.extend(content);
+            continue;
+        }
         let mut open = event;
-        let mut content = take_content(&mut iter);
         let close = content.pop();
 
         let (kept, replaced, first_text) = split_content(content);
         if let RenderEvent::Open { datei_attrs, .. } = &mut open {
-            datei_attrs.push((SUBSTITUTED_REALISATION_ATTR.to_string(), rule.realisation.as_str().to_string()));
-            datei_attrs.push((SUBSTITUTED_LEVEL_ATTR.to_string(), rule.level.to_string()));
-            datei_attrs.push((SUBSTITUTED_TEXT_ATTR.to_string(), replaced));
+            debug_assert!(datei_attrs.is_empty());
+            *datei_attrs = vec![
+                (SUBSTITUTED_REALISATION_ATTR.to_string(), rule.realisation.as_str().to_string()),
+                (SUBSTITUTED_LEVEL_ATTR.to_string(), rule.attribute.clone()),
+                (SUBSTITUTED_TEXT_ATTR.to_string(), replaced),
+            ];
         }
         out.push(open);
         if form.is_empty() {
@@ -141,10 +167,10 @@ pub fn substitute(
         } else {
             out.push(RenderEvent::Text { node_id: first_text.unwrap_or(element_id), text: form });
         }
-        out.extend(kept);
+        out.extend(substitute(kept, rules, emptied));
         out.extend(close);
     }
-    (out, emptied)
+    out
 }
 
 /// The content of a substituted element split into the events that stay,
@@ -180,8 +206,9 @@ fn split_content(content: Vec<RenderEvent>) -> (Vec<RenderEvent>, String, Option
     (kept, replaced, first_text)
 }
 
-/// The events up to and including the `Close` matching the `Open` just read.
-fn take_content(iter: &mut impl Iterator<Item = RenderEvent>) -> Vec<RenderEvent> {
+/// The events up to and including the `Close` matching the `Open` just read, and whether that
+/// `Close` was reached.
+fn take_content(iter: &mut impl Iterator<Item = RenderEvent>) -> (Vec<RenderEvent>, bool) {
     let mut depth = 1_usize;
     let mut content = Vec::new();
     for event in iter {
@@ -192,10 +219,10 @@ fn take_content(iter: &mut impl Iterator<Item = RenderEvent>) -> Vec<RenderEvent
         }
         content.push(event);
         if depth == 0 {
-            break;
+            return (content, true);
         }
     }
-    content
+    (content, false)
 }
 
 #[cfg(test)]
@@ -204,29 +231,38 @@ mod tests {
     use crate::config::realisation::{LevelSelector, ViewRealisation};
     use crate::processing::realisation::{analyse, select_levels};
 
-    fn declaration() -> Declaration {
+    fn declaration(realisations: &str) -> Declaration {
         #[derive(serde::Deserialize)]
         struct Doc {
             realisation: Vec<crate::config::realisation::Realisation>,
         }
-        let doc: Doc = toml::from_str(
-            "[[realisation]]\nname = \"spelling\"\nplaces = [ { element = \"w\", attribute = \"norm\" } ]\n",
-        )
-        .expect("realisation list");
+        let doc: Doc = toml::from_str(realisations).expect("realisation list");
         analyse(&doc.realisation)
     }
 
-    fn view(level: &str, substitute: bool) -> ViewRealisations {
-        let name = RealisationName::try_from("spelling".to_string()).unwrap();
-        let level = LevelSelector::try_from(level.to_string()).unwrap();
-        ViewRealisations::from([(name, ViewRealisation { level: Some(level), substitute })])
+    const SPELLING: &str =
+        "[[realisation]]\nname = \"spelling\"\nplaces = [ { element = \"w\", attribute = \"norm\" } ]\n";
+
+    fn view_of(settings: &[(&str, &str, bool)]) -> ViewRealisations {
+        settings
+            .iter()
+            .map(|(name, level, substitute)| {
+                let name = RealisationName::try_from(name.to_string()).unwrap();
+                let level = LevelSelector::try_from(level.to_string()).unwrap();
+                (name, ViewRealisation { level: Some(level), substitute: *substitute })
+            })
+            .collect()
+    }
+
+    fn render_of(realisations: &str, settings: &[(&str, &str, bool)]) -> RealisationRender {
+        let decl = declaration(realisations);
+        let v = view_of(settings);
+        let selected = select_levels(&decl, &v, &[]);
+        RealisationRender::new(decl, selected, v)
     }
 
     fn run(events: Vec<RenderEvent>, level: &str, substitute_on: bool) -> (Vec<RenderEvent>, HashSet<NodeId>) {
-        let decl = declaration();
-        let v = view(level, substitute_on);
-        let selected = select_levels(&decl, &v, &[]);
-        substitute(events, &decl, &selected, &v)
+        render_of(SPELLING, &[("spelling", level, substitute_on)]).apply(events)
     }
 
     fn open(id: i64, name: &str, attrs: &[(&str, &str)]) -> RenderEvent {
@@ -282,13 +318,144 @@ mod tests {
     }
 
     #[test]
-    fn test_substitute_unchanged_when_not_applicable() {
+    fn test_substitute_unchanged_when_view_does_not_opt_in() {
         let events = vec![open(1, "w", &[("norm", "n")]), text(2, "y"), close("w")];
-        for (level, on) in [("text", true), ("norm", false)] {
-            let (out, emptied) = run(events.clone(), level, on);
-            assert_eq!(out, events, "level {level}, substitute {on}");
-            assert!(emptied.is_empty());
+        let (out, emptied) = run(events.clone(), "norm", false);
+        assert_eq!(out, events);
+        assert!(emptied.is_empty());
+    }
+
+    #[test]
+    fn test_substitute_unchanged_at_text_level() {
+        let events = vec![open(1, "w", &[("norm", "n")]), text(2, "y"), close("w")];
+        let (out, emptied) = run(events.clone(), "text", true);
+        assert_eq!(out, events);
+        assert!(emptied.is_empty());
+    }
+
+    #[test]
+    fn test_substitute_uses_the_selected_level_attribute() {
+        let two_levels = "[[realisation]]\nname = \"spelling\"\nplaces = [ { element = \"w\", attribute = \"norm\" }, { element = \"w\", attribute = \"reg\" } ]\n";
+        let events = vec![open(1, "w", &[("norm", "N"), ("reg", "R")]), text(2, "y"), close("w")];
+        let (out, _) = render_of(two_levels, &[("spelling", "reg", true)]).apply(events);
+        assert_eq!(out[1], text(2, "R"));
+        match &out[0] {
+            RenderEvent::Open { datei_attrs, .. } => {
+                assert!(datei_attrs.contains(&(SUBSTITUTED_LEVEL_ATTR.to_string(), "reg".to_string())));
+            }
+            other => panic!("expected an open, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn test_substitute_truncated_stream_unchanged() {
+        let events = vec![open(1, "w", &[("norm", "n")]), text(2, "y")];
+        let (out, emptied) = run(events.clone(), "norm", true);
+        assert_eq!(out, events);
+        assert!(emptied.is_empty());
+    }
+
+    #[test]
+    fn test_substitute_nested_element_goes_with_the_outer_content() {
+        let events = vec![
+            open(1, "w", &[("norm", "O")]),
+            text(2, "a"),
+            open(3, "w", &[("norm", "I")]),
+            text(4, "b"),
+            close("w"),
+            close("w"),
+        ];
+        let (out, _) = run(events, "norm", true);
+        assert_eq!(
+            out,
+            vec![marked(1, "w", &[("norm", "O")], "ab", "norm"), text(2, "O"), close("w")]
+        );
+    }
+
+    #[test]
+    fn test_substitute_element_inside_kept_note_is_substituted() {
+        let events = vec![
+            open(1, "w", &[("norm", "O")]),
+            text(2, "a"),
+            open(3, "note", &[]),
+            open(4, "w", &[("norm", "I")]),
+            text(5, "b"),
+            close("w"),
+            close("note"),
+            close("w"),
+        ];
+        let (out, _) = run(events, "norm", true);
+        assert_eq!(
+            out,
+            vec![
+                marked(1, "w", &[("norm", "O")], "a", "norm"),
+                text(2, "O"),
+                open(3, "note", &[]),
+                marked(4, "w", &[("norm", "I")], "b", "norm"),
+                text(5, "I"),
+                close("w"),
+                close("note"),
+                close("w"),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_substitute_two_places_on_one_element_first_declared_wins() {
+        let both = "[[realisation]]\nname = \"spelling\"\nplaces = [ { element = \"w\", attribute = \"norm\" } ]\n\
+                    [[realisation]]\nname = \"case\"\nplaces = [ { element = \"w\", attribute = \"lower\" } ]\n";
+        let events = vec![open(1, "w", &[("lower", "l"), ("norm", "N")]), text(2, "y"), close("w")];
+        let render = render_of(both, &[("spelling", "norm", true), ("case", "lower", true)]);
+        let (out, _) = render.apply(events);
+        assert_eq!(
+            out,
+            vec![
+                marked(1, "w", &[("lower", "l"), ("norm", "N")], "y", "norm"),
+                text(2, "N"),
+                close("w")
+            ]
+        );
+    }
+
+    #[test]
+    fn test_substitute_keeps_ptr_anchor_and_gb_inside() {
+        for kept in ["ptr", "anchor", "gb"] {
+            let events = vec![
+                open(1, "w", &[("norm", "N")]),
+                text(2, "a"),
+                open(3, kept, &[]),
+                close(kept),
+                text(4, "b"),
+                close("w"),
+            ];
+            let (out, _) = run(events, "norm", true);
+            assert_eq!(
+                out,
+                vec![
+                    marked(1, "w", &[("norm", "N")], "ab", "norm"),
+                    text(2, "N"),
+                    open(3, kept, &[]),
+                    close(kept),
+                    close("w"),
+                ],
+                "kept {kept}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_substitute_drops_space_events_inside_the_element() {
+        let events = vec![
+            open(1, "w", &[("norm", "N")]),
+            text(2, "a"),
+            RenderEvent::Space,
+            close("w"),
+        ];
+        let (out, _) = run(events, "norm", true);
+        assert_eq!(
+            out,
+            vec![marked(1, "w", &[("norm", "N")], "a", "norm"), text(2, "N"), close("w")]
+        );
     }
 
     #[test]

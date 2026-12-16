@@ -1,6 +1,5 @@
-//! A view's `text.from_attribute` rules reach the HTML of every printer
-//! (text slot, table slot, file-driven cell), before the whitespace rules,
-//! and leave chunk labels on the source text.
+//! A view that substitutes a realisation leaves its chunk labels on the
+//! source text.
 
 use datei_store_build::config::{LabelGenerator, LabelPart, Occurrence, Target};
 use datei_store_build::ir::materialise::materialise_chunk_labels_in_conn;
@@ -12,7 +11,9 @@ use datei_store_build::ir::{chunk_labels, view_spec, IrDb};
 use rusqlite::Connection;
 use tempfile::TempDir;
 
-const TEXT_RULES: &str = r#"[{"element":"w","attribute":"norm"}]"#;
+const SPELLING: &str = r#"[{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}]"#;
+const SUBSTITUTE_NORM: &str = r#"{"spelling":{"level":"norm","substitute":true}}"#;
+
 #[test]
 fn a_chunk_label_is_the_source_text() {
     let xml = r#"<TEI xmlns="http://www.tei-c.org/ns/1.0">
@@ -54,7 +55,10 @@ fn a_chunk_label_is_the_source_text() {
             },
         )?;
         view_config::set::<String>(tx, view, &ViewConfigKey::WhitespaceRules, &r#"[{"after":"tei-w"}]"#.to_string())?;
-        view_config::set::<String>(tx, view, &ViewConfigKey::TextFromAttribute, &TEXT_RULES.to_string())
+        let spelling: Vec<datei_store_build::config::realisation::Realisation> =
+            serde_json::from_str(SPELLING).expect("realisations");
+        IrDb::set_realisations_in_conn(tx.conn(), &spelling)?;
+        view_config::set::<String>(tx, view, &ViewConfigKey::ViewRealisation, &SUBSTITUTE_NORM.to_string())
     })
     .expect("configure");
     drop(db);

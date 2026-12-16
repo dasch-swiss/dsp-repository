@@ -49,9 +49,6 @@ pub fn set<T: ToConfigValue>(
         ViewConfigKey::WhitespaceRules => {
             parse_whitespace_rules(tx.conn(), view_id, &encoded)?;
         }
-        ViewConfigKey::TextFromAttribute => {
-            parse_text_from_attribute_syntax(&view_name(tx.conn(), view_id)?, &encoded)?;
-        }
         ViewConfigKey::LinksEntities => {
             parse_entity_link_elements_syntax(&view_name(tx.conn(), view_id)?, &encoded)?;
         }
@@ -243,7 +240,6 @@ mod tests {
             ViewConfigKey::SearchScopedResultName,
             ViewConfigKey::SearchScopedFilters,
             ViewConfigKey::WhitespaceRules,
-            ViewConfigKey::TextFromAttribute,
             ViewConfigKey::LinksEntities,
             ViewConfigKey::LinksReferences,
             ViewConfigKey::FinderLabel,
@@ -298,7 +294,6 @@ mod tests {
         assert!(ViewConfigKey::ViewRealisation.is_json_at_leaf());
         assert!(ViewConfigKey::SearchUnitListing.is_json_at_leaf());
         assert!(ViewConfigKey::WhitespaceRules.is_json_at_leaf());
-        assert!(ViewConfigKey::TextFromAttribute.is_json_at_leaf());
         assert!(ViewConfigKey::LinksReferences.is_json_at_leaf());
         assert!(ViewConfigKey::FinderFields.is_json_at_leaf());
         assert!(!ViewConfigKey::FinderLabel.is_json_at_leaf());

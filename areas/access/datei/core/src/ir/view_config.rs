@@ -21,7 +21,6 @@
 //! - `search.scoped_filters` → the dimension ids the view-scoped search offers as filters, as a
 //!   JSON list.
 //! - `whitespace.rules` → the whitespace rule list as JSON.
-//! - `text.from_attribute` → the element/attribute rule list as JSON.
 //! - `links.entities` → the element names that link to their register entity, as a JSON list.
 //! - `links.references` → the reference rows as JSON.
 //! - `view.popover_slots` → the slots shown in a popover, as a JSON list.
@@ -210,12 +209,6 @@ pub enum ViewConfigKey {
     /// Absent reads as the empty rule set. Read it through
     /// [`resolve_whitespace_rules`].
     WhitespaceRules,
-    /// `text.from_attribute` — the elements whose rendered content is the
-    /// value of one of their attributes. JSON-at-leaf: the list of
-    /// [`TextFromAttributeRule`](crate::config::TextFromAttributeRule)s, at
-    /// most one per element. Absent reads as no rules. Read it through
-    /// [`resolve_text_from_attribute`].
-    TextFromAttribute,
     /// `links.entities` — the elements whose pointer, resolving to one
     /// register entity, renders as a link to it. JSON-at-leaf: a list of
     /// element names. Absent reads as none. Read it through
@@ -610,7 +603,6 @@ impl ViewConfigKey {
             ViewConfigKey::SearchSegmentElements => "search.segment_elements".into(),
             ViewConfigKey::SearchResultSets => "search.result_sets".into(),
             ViewConfigKey::WhitespaceRules => "whitespace.rules".into(),
-            ViewConfigKey::TextFromAttribute => "text.from_attribute".into(),
             ViewConfigKey::LinksEntities => "links.entities".into(),
             ViewConfigKey::LinksReferences => "links.references".into(),
             ViewConfigKey::FinderLabel => "finder.label".into(),
@@ -677,10 +669,6 @@ impl ViewConfigKey {
             },
             "whitespace" => match parts.as_slice() {
                 ["whitespace", "rules"] => Ok(ViewConfigKey::WhitespaceRules),
-                _ => Err(ParseKeyError::UnknownLeaf(dotted.to_string())),
-            },
-            "text" => match parts.as_slice() {
-                ["text", "from_attribute"] => Ok(ViewConfigKey::TextFromAttribute),
                 _ => Err(ParseKeyError::UnknownLeaf(dotted.to_string())),
             },
             "links" => match parts.as_slice() {
@@ -823,7 +811,6 @@ impl ViewConfigKey {
                 | ViewConfigKey::SearchUnitListing
                 | ViewConfigKey::SearchScopedFilters
                 | ViewConfigKey::WhitespaceRules
-                | ViewConfigKey::TextFromAttribute
                 | ViewConfigKey::LinksEntities
                 | ViewConfigKey::ViewPopoverSlots
                 | ViewConfigKey::ViewImageViewers
@@ -1237,36 +1224,6 @@ pub fn parse_element_iiif_image(
 ) -> Result<crate::processing::dt_value::IiifImageSpec, CoreError> {
     crate::processing::dt_value::IiifImageSpec::parse(json)
         .map_err(|problem| CoreError::InvalidConfig(format!("view {view:?}: elements.{element}.iiif_image: {problem}")))
-}
-
-/// Parse a view's `text.from_attribute`: a JSON list of element/attribute
-/// pairs, both valid XML names, one rule per element. Every refusal names
-/// the view.
-pub fn parse_text_from_attribute_syntax(
-    view: &str,
-    json: &str,
-) -> Result<Vec<crate::config::TextFromAttributeRule>, CoreError> {
-    let invalid = |problem: String| CoreError::InvalidConfig(format!("view {view:?}: text.from_attribute: {problem}"));
-    let rules: Vec<crate::config::TextFromAttributeRule> =
-        serde_json::from_str(json).map_err(|e| invalid(e.to_string()))?;
-    for (i, rule) in rules.iter().enumerate() {
-        if !super::search_profile::valid_name(&rule.element) {
-            return Err(invalid(format!(
-                "rule {i}: element {:?} is not a valid element name",
-                rule.element
-            )));
-        }
-        if !super::search_profile::valid_name(&rule.attribute) {
-            return Err(invalid(format!(
-                "rule {i} ({:?}): attribute {:?} is not a valid attribute name",
-                rule.element, rule.attribute
-            )));
-        }
-        if rules[..i].iter().any(|r| r.element == rule.element) {
-            return Err(invalid(format!("element {:?} has more than one rule", rule.element)));
-        }
-    }
-    Ok(rules)
 }
 
 /// Parse a view's `view.popover_slots`: a JSON list of strings.

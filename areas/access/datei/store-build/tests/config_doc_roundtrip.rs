@@ -1912,75 +1912,26 @@ fn invalid_whitespace_rules_abort_the_apply() {
     db.close().unwrap();
 }
 
-const TEXT_FROM_ATTRIBUTE: &str = r#"[{"element":"w","attribute":"norm"},{"element":"pc","attribute":"xml:norm"}]"#;
-
 #[test]
-fn text_from_attribute_round_trips_through_the_config_document() {
-    use datei_store_build::ir::view_config;
-
-    let dir = TempDir::new().expect("tempdir");
-    let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
-    seed_config(&mut db);
-    let view_id = db
-        .with_lifecycle_tx(|tx| {
-            let vid = datei_store_build::ir::db::find_view_id_by_name_in_conn(tx.conn(), "reading")?
-                .expect("reading view exists");
-            put_view_config(tx.conn(), vid, "text.from_attribute", TEXT_FROM_ATTRIBUTE);
-            Ok(vid)
-        })
-        .expect("write");
-
-    let exported = export(&mut db);
-    db.with_lifecycle_tx(|tx| view_config::delete(tx, view_id, &view_config::ViewConfigKey::TextFromAttribute))
-        .expect("reset");
-    db.with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &exported))
-        .expect("apply");
-    assert_eq!(export(&mut db), exported, "restore reproduces the export");
-    db.with_lifecycle_tx(|tx| {
-        let rules = view_config::resolve_text_from_attribute(tx.conn(), view_id)?;
-        assert_eq!(rules.len(), 2);
-        assert_eq!((rules[0].element.as_str(), rules[0].attribute.as_str()), ("w", "norm"));
-        assert_eq!(rules[1].attribute, "xml:norm");
-        Ok(())
-    })
-    .expect("resolve");
-    db.close().unwrap();
-}
-
-#[test]
-fn invalid_text_from_attribute_aborts_the_apply_naming_the_rule() {
+fn a_view_key_the_build_does_not_know_aborts_the_apply_naming_the_key() {
     let dir = TempDir::new().expect("tempdir");
     let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
     seed_config(&mut db);
     let before = export(&mut db);
-    for (bad, names) in [
-        (r#"[{"element":"","attribute":"norm"}]"#, "element"),
-        (r#"[{"element":"w","attribute":""}]"#, "attribute"),
-        (r#"[{"element":"w x","attribute":"norm"}]"#, "w x"),
-        (r#"[{"element":"w","attribute":"no rm"}]"#, "no rm"),
-        (
-            r#"[{"element":"w","attribute":"norm"},{"element":"w","attribute":"reg"}]"#,
-            "\"w\" has more than one rule",
-        ),
-        ("not json", "text.from_attribute"),
-    ] {
-        let mut doc = before.clone();
-        let view_name = doc.views[0].name.clone();
-        doc.views[0]
-            .config
-            .push(ConfigEntryDoc { key: "text.from_attribute".into(), value: bad.into() });
-        let pre_check = config_doc::validate_definitions(&doc).expect_err("must be refused");
-        let IrError::InvalidConfig(message) = &pre_check else {
-            panic!("{bad}: {pre_check:?}");
-        };
-        assert!(message.contains(&view_name), "{bad}: {message}");
-        assert!(message.contains(names), "{bad}: {message}");
-        let err = db
-            .with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &doc))
-            .expect_err("must abort");
-        assert!(matches!(err, IrError::InvalidConfig(_)), "{bad}: {err:?}");
-        assert_eq!(export(&mut db), before, "{bad}: the apply rolled back");
-    }
+    let mut doc = before.clone();
+    doc.views[0].config.push(ConfigEntryDoc {
+        key: "text.from_attribute".into(),
+        value: r#"[{"element":"w","attribute":"norm"}]"#.into(),
+    });
+    let err = db
+        .with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &doc))
+        .expect_err("must abort");
+    let IrError::UnresolvedConfigRef(message) = &err else {
+        panic!("{err:?}");
+    };
+    assert!(message.contains("text.from_attribute"), "{message}");
+    assert!(message.contains("converter"), "{message}");
+    assert_eq!(export(&mut db), before, "the apply rolled back");
     db.close().unwrap();
 }
 

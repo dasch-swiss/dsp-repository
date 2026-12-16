@@ -230,11 +230,18 @@ fn landing_ranges(db: &mut IrDb, view: ViewId, input: &str, sw: Switches) -> Vec
 
 fn rule_the_view(db: &mut IrDb, view: ViewId) {
     db.with_lifecycle_tx(|tx| {
+        IrDb::set_realisations_in_conn(
+            tx.conn(),
+            &serde_json::from_str::<Vec<datei_store_build::config::realisation::Realisation>>(
+                r#"[{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}]"#,
+            )
+            .expect("realisations"),
+        )?;
         datei_store_build::ir::view_config::set::<String>(
             tx,
             view,
-            &datei_store_build::ir::view_config::ViewConfigKey::TextFromAttribute,
-            &r#"[{"element":"w","attribute":"norm"}]"#.to_string(),
+            &datei_store_build::ir::view_config::ViewConfigKey::ViewRealisation,
+            &r#"{"spelling":{"level":"norm","substitute":true}}"#.to_string(),
         )
     })
     .expect("rule");

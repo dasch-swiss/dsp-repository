@@ -31,6 +31,8 @@ const NORM: Switches = Switches {
     fuzzy: false,
 };
 
+const DIPL: Switches = Switches { form: Form::Diplomatic, ..NORM };
+
 /// A word split by a line break and an anchor, the continuation normalised
 /// to nothing.
 const BODY: &str = "<p><w norm=\"Naturwissenschaften\">Naturwissen-</w><lb/><anchor/>\
@@ -44,7 +46,7 @@ fn fixture(body: &str, ruled: bool) -> (TempDir, Connection, ViewId) {
     let path = dir.path().join(".tei-ir.sqlite");
     let mut db = IrDb::open(&path).expect("open");
     let mut profile = SearchProfile::default_profile();
-    profile.rule.retain(|r| r.element != "w");
+    profile.rule.retain(|r| r.element != "w" && r.element != "note");
     profile.rule.push(Rule {
         element: "w".into(),
         attr: None,
@@ -78,11 +80,18 @@ fn fixture(body: &str, ruled: bool) -> (TempDir, Connection, ViewId) {
             page_setup::bind_item_to_slot(tx.conn(), item.id, Some(slot))?;
         }
         if ruled {
+            IrDb::set_realisations_in_conn(
+                tx.conn(),
+                &serde_json::from_str::<Vec<datei_store_build::config::realisation::Realisation>>(
+                    r#"[{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}]"#,
+                )
+                .expect("realisations"),
+            )?;
             view_config::set::<String>(
                 tx,
                 view,
-                &ViewConfigKey::TextFromAttribute,
-                &r#"[{"element":"w","attribute":"norm"}]"#.to_string(),
+                &ViewConfigKey::ViewRealisation,
+                &r#"{"spelling":{"level":"norm","substitute":true}}"#.to_string(),
             )?;
         }
         Ok(())
@@ -199,9 +208,48 @@ fn a_hit_on_a_value_with_a_nested_child_is_marked_on_the_first_text_node() {
     assert_eq!(ranges, [(first, 0, 4)]);
     let html = marked_page(&conn, view, "vnd2");
     assert!(
-        html.contains(r#"data-norm="vnd2"><mark class="datei-search-hit" id="hit">vnd2</mark></tei-w>"#),
+        html.contains(r#"data-datei-form-text="vnd"><mark class="datei-search-hit" id="hit">vnd2</mark></tei-w>"#),
         "{html}"
     );
+}
+
+/// A word whose value is substituted for its content, a note holding text of its own.
+const NOTED: &str = "<p><w norm=\"Outer\">alpha<note>beta</note></w></p>";
+
+#[test]
+fn a_hit_inside_a_note_in_a_substituted_word_is_marked_on_the_note_text() {
+    let (_dir, conn, view) = fixture(NOTED, true);
+    let profile = IrDb::get_search_profile_in_conn(&conn).expect("profile");
+    let vocab = Vocabulary::load(&conn).expect("load").expect("built");
+    let found = landing_marks(
+        &conn,
+        &vocab,
+        &profile,
+        "alphabeta",
+        DIPL,
+        view,
+        0,
+        None,
+        None,
+        Instant::now() + BUDGET,
+    )
+    .expect("landing")
+    .expect("marks");
+    let note_text: i64 = conn
+        .query_row(
+            "SELECT t.id FROM nodes t JOIN nodes n ON n.id = t.parent_id \
+             WHERE t.kind = 'text' AND n.element_name = 'note'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("note text node");
+    let ranges: Vec<_> = found
+        .occurrences
+        .iter()
+        .flat_map(|o| o.ranges.iter().map(|r| (r.node, r.start, r.end)))
+        .collect();
+    assert!(ranges.contains(&(note_text, 0, 4)), "{ranges:?}");
+    assert_eq!(ranges.len(), 2, "{ranges:?}");
 }
 
 #[tokio::test]
@@ -240,7 +288,7 @@ async fn a_diplomatic_hit_on_an_emptied_word_is_listed_and_its_page_opens() {
     let (status, page) = get(Box::leak(href.into_boxed_str())).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     assert!(
-        page.contains(r#"data-norm="Naturwissenschaften">Naturwissenschaften</tei-w>"#),
+        page.contains(r#"data-datei-form-text="Naturwissen-">Naturwissenschaften</tei-w>"#),
         "{page}"
     );
 

@@ -7,6 +7,17 @@
 //! the stamp; at schema 67 to 69 a format 12 document, and at schema 70
 //! a format 13 or 14 one, gets the stamp.
 //!
+//! **Text from an attribute (every format below 15).** A view's
+//! `text.from_attribute` rules (`[{element, attribute}]`) are lifted into
+//! realisations. Each distinct element and attribute pair, across all
+//! views, becomes one project realisation with one value place, named
+//! `{element}-{attribute}` lowercased with every other character as `-`
+//! (a name another realisation holds gets `-2`, `-3`, ...). In each view
+//! that had the pair, `view.realisation` gets
+//! `{"<name>": {"level": "<attribute>", "substitute": true}}`, merged with
+//! the entries the view already has, and the old key is dropped. The
+//! realisations made are reported in [`Conversion::Rewritten`].
+//!
 //! **Index-page keys (every format below 14).** The step drops
 //! `project.indexes`, every `project.header` entry naming an `index`, and
 //! every `views[].config` entry with the key `occurrences.index`; format 14
@@ -55,6 +66,7 @@ use super::error::IrError;
 use super::page_setup::name_error;
 use super::schema::SCHEMA_VERSION;
 use super::view_config::ViewConfigKey;
+use crate::config::realisation::{XmlName, ALL, NONE_LEVEL, TEXT_LEVEL};
 use crate::files::LogicalPath;
 use crate::prefix::{
     css_tokens, Token, TokenKind, BEHAVIOUR_PREFIX, DATEI_PREFIX, DRIVEN_CLASS, DRIVEN_PREFIX, DRIVEN_VAR_PREFIX,
@@ -80,7 +92,19 @@ pub enum Conversion {
         /// Old-looking tokens the rewrite did not change, and strings that
         /// still hold the stripped name followed by `/` where a path starts.
         leftovers: Vec<Leftover>,
+        /// The realisations made from `text.from_attribute` rules.
+        realisations: Vec<CreatedRealisation>,
     },
+}
+
+/// A realisation the converter made from `text.from_attribute` rules.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreatedRealisation {
+    pub name: String,
+    pub element: String,
+    pub attribute: String,
+    /// The views that substitute it.
+    pub views: Vec<String>,
 }
 
 /// An old-looking token, or a string still holding the stripped
@@ -390,6 +414,242 @@ fn wrap_unless_next(doc: &mut DocumentMut) -> Result<(), IrError> {
             }
         }
     }
+    Ok(())
+}
+
+// ===== Text from an attribute ==========================================
+
+/// The legacy per-view key the converter lifts into realisations.
+const TEXT_FROM_ATTRIBUTE_KEY: &str = "text.from_attribute";
+
+fn realisation_name_for(element: &str, attribute: &str, taken: &[String]) -> String {
+    let base: String = format!("{element}-{attribute}")
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let mut name = base.clone();
+    let mut n = 2;
+    while taken.contains(&name) {
+        name = format!("{base}-{n}");
+        n += 1;
+    }
+    name
+}
+
+/// What a view's `config` held under a key.
+enum Taken {
+    /// No entry.
+    Missing,
+    /// An entry whose value is a string; the entry is removed.
+    Text(String),
+    /// An entry whose value is not a string; the entry stays.
+    NotText,
+}
+
+/// Remove the config entry `key` of a view's `config` and return its value.
+fn take_config_entry(config: &mut Item, key: &str) -> Taken {
+    let Some(index) = tables_mut(config)
+        .iter()
+        .position(|entry| str_of(&**entry, "key").as_deref() == Some(key))
+    else {
+        return Taken::Missing;
+    };
+    let value = tables_mut(config)[index]
+        .get("value")
+        .and_then(Item::as_str)
+        .map(str::to_string);
+    let Some(value) = value else {
+        return Taken::NotText;
+    };
+    match config {
+        Item::ArrayOfTables(a) => a.remove(index),
+        Item::Value(Value::Array(a)) => {
+            a.remove(index);
+        }
+        _ => {}
+    }
+    Taken::Text(value)
+}
+
+/// Set the config entry `key` to `value`, replacing the entry or adding one.
+fn put_config_entry(view: &mut dyn TableLike, key: &str, value: &str) {
+    if view.get("config").is_none() {
+        view.insert("config", Item::ArrayOfTables(toml_edit::ArrayOfTables::new()));
+    }
+    let config = view.get_mut("config").expect("config was just ensured");
+    for entry in tables_mut(config) {
+        if str_of(entry, "key").as_deref() == Some(key) {
+            entry.insert("value", toml_edit::value(value));
+            return;
+        }
+    }
+    match config {
+        Item::ArrayOfTables(a) => {
+            let mut table = toml_edit::Table::new();
+            table.insert("key", toml_edit::value(key));
+            table.insert("value", toml_edit::value(value));
+            a.push(table);
+        }
+        Item::Value(Value::Array(a)) => {
+            let mut table = toml_edit::InlineTable::new();
+            table.insert("key", Value::from(key));
+            table.insert("value", Value::from(value));
+            a.push(table);
+        }
+        _ => {}
+    }
+}
+
+/// Names of the realisations the project already declares.
+fn declared_realisation_names(doc: &DocumentMut) -> Vec<String> {
+    let Some(list) = doc.get("project").and_then(|p| p.get("realisation")) else {
+        return Vec::new();
+    };
+    match list {
+        Item::ArrayOfTables(a) => a.iter().filter_map(|t| str_of(t, "name")).collect(),
+        Item::Value(Value::Array(a)) => a
+            .iter()
+            .filter_map(|v| v.as_inline_table().and_then(|t| str_of(t, "name")))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn declare_value_realisation(doc: &mut DocumentMut, name: &str, element: &str, attribute: &str) {
+    let mut place = toml_edit::InlineTable::new();
+    place.insert("element", Value::from(element));
+    place.insert("attribute", Value::from(attribute));
+    let mut places = toml_edit::Array::new();
+    places.push(place);
+    let mut table = toml_edit::Table::new();
+    table.insert("name", toml_edit::value(name));
+    table.insert("places", toml_edit::value(places));
+
+    if doc.get("project").is_none() {
+        doc.insert("project", Item::Table(toml_edit::Table::new()));
+    }
+    let Some(project) = doc.get_mut("project").and_then(Item::as_table_like_mut) else {
+        return;
+    };
+    if project.get("realisation").is_none() {
+        project.insert("realisation", Item::ArrayOfTables(toml_edit::ArrayOfTables::new()));
+    }
+    match project.get_mut("realisation") {
+        Some(Item::ArrayOfTables(a)) => a.push(table),
+        Some(Item::Value(Value::Array(a))) => {
+            let mut inline = table.into_inline_table();
+            inline.fmt();
+            a.push(inline);
+        }
+        _ => {}
+    }
+}
+
+/// Lift each view's `text.from_attribute` rules into realisations and
+/// `view.realisation` settings; returns the realisations made and the rules it left: those whose
+/// element or attribute is not a usable name.
+fn lift_text_from_attribute(doc: &mut DocumentMut) -> Result<(Vec<CreatedRealisation>, Vec<Leftover>), IrError> {
+    let mut taken = declared_realisation_names(doc);
+    let mut created: Vec<CreatedRealisation> = Vec::new();
+    let mut leftovers = Vec::new();
+
+    if let Some(views) = doc.get_mut("views") {
+        for (i, view) in tables_mut(views).into_iter().enumerate() {
+            let name = str_of(view, "name").unwrap_or_else(|| format!("views[{i}]"));
+            let location = format!("views[{name}].config[{TEXT_FROM_ATTRIBUTE_KEY}]");
+            let rules = match view
+                .get_mut("config")
+                .map(|config| take_config_entry(config, TEXT_FROM_ATTRIBUTE_KEY))
+            {
+                None | Some(Taken::Missing) => continue,
+                Some(Taken::NotText) => return Err(json_error(&name, TEXT_FROM_ATTRIBUTE_KEY, "expected a string")),
+                Some(Taken::Text(json)) => parse_json_array(&name, TEXT_FROM_ATTRIBUTE_KEY, &json)?,
+            };
+            let mut settings = serde_json::Map::new();
+            for rule in rules.as_array().into_iter().flatten() {
+                let field = |f: &str| {
+                    rule.get(f)
+                        .and_then(Json::as_str)
+                        .map(str::to_string)
+                        .ok_or_else(|| json_error(&name, TEXT_FROM_ATTRIBUTE_KEY, format!("a rule needs a string {f}")))
+                };
+                let (element, attribute) = (field("element")?, field("attribute")?);
+                if !is_usable_name(&element) || !is_usable_name(&attribute) {
+                    leftovers.push(Leftover { location: location.clone(), token: rule.to_string() });
+                    continue;
+                }
+                let realisation = realisation_for(&mut created, &mut taken, &name, &element, &attribute);
+                settings.insert(realisation, serde_json::json!({ "level": attribute, "substitute": true }));
+            }
+            merge_view_realisation(view, &name, settings)?;
+        }
+    }
+    for c in &created {
+        declare_value_realisation(doc, &c.name, &c.element, &c.attribute);
+    }
+    Ok((created, leftovers))
+}
+
+/// Whether `name` can be the element or attribute of a realisation's value place: an XML name
+/// that is not a reserved word.
+fn is_usable_name(name: &str) -> bool {
+    XmlName::try_from(name.to_string()).is_ok() && ![ALL, TEXT_LEVEL, NONE_LEVEL].contains(&name)
+}
+
+/// The realisation holding the value place `element`/`attribute`, made when no view had the pair
+/// yet; `view` is recorded as substituting it.
+fn realisation_for(
+    created: &mut Vec<CreatedRealisation>,
+    taken: &mut Vec<String>,
+    view: &str,
+    element: &str,
+    attribute: &str,
+) -> String {
+    if let Some(c) = created.iter_mut().find(|c| c.element == element && c.attribute == attribute) {
+        if !c.views.iter().any(|v| v == view) {
+            c.views.push(view.to_string());
+        }
+        return c.name.clone();
+    }
+    let name = realisation_name_for(element, attribute, taken);
+    taken.push(name.clone());
+    created.push(CreatedRealisation {
+        name: name.clone(),
+        element: element.to_string(),
+        attribute: attribute.to_string(),
+        views: vec![view.to_string()],
+    });
+    name
+}
+
+/// Merge `settings` into the view's `view.realisation` entry, over what the view already has.
+fn merge_view_realisation(
+    view: &mut dyn TableLike,
+    name: &str,
+    settings: serde_json::Map<String, Json>,
+) -> Result<(), IrError> {
+    let key = ViewConfigKey::ViewRealisation.to_dotted();
+    let existing = match view.get_mut("config").map(|config| take_config_entry(config, &key)) {
+        None | Some(Taken::Missing) => None,
+        Some(Taken::Text(text)) => Some(text),
+        Some(Taken::NotText) => return Err(json_error(name, &key, "expected a string")),
+    };
+    let mut merged = match existing {
+        Some(text) => match serde_json::from_str::<Json>(&text).map_err(|e| json_error(name, &key, e))? {
+            Json::Object(map) => map,
+            _ => return Err(json_error(name, &key, "expected a JSON object")),
+        },
+        None => serde_json::Map::new(),
+    };
+    merged.extend(settings);
+    let text = serde_json::to_string(&Json::Object(merged)).map_err(|e| json_error(name, &key, e))?;
+    put_config_entry(view, &key, &text);
     Ok(())
 }
 
@@ -792,6 +1052,7 @@ pub fn convert_config(text: &str, strip_prefix: Option<&str>) -> Result<Conversi
     }
     wrap_unless_next(&mut doc)?;
     replace_whitespace_mode(&mut doc);
+    let (realisations, lifted_leftovers) = lift_text_from_attribute(&mut doc)?;
     let rewritten = if names {
         let n = rewrite_views(&mut doc)?;
         check_table_names(&mut doc)?;
@@ -813,7 +1074,7 @@ pub fn convert_config(text: &str, strip_prefix: Option<&str>) -> Result<Conversi
         }
     }
 
-    let mut leftovers = Vec::new();
+    let mut leftovers = lifted_leftovers;
     let needle = stripped.as_ref().map(|segment| format!("{segment}/"));
     walk_document(&doc, &mut |location, text, json_key| {
         if names {
@@ -829,5 +1090,12 @@ pub fn convert_config(text: &str, strip_prefix: Option<&str>) -> Result<Conversi
 
     let text = doc.to_string();
     ConfigDoc::parse(&text).map_err(|e| IrError::ConfigConvertOutput(e.to_string()))?;
-    Ok(Conversion::Rewritten { text, rewritten, stripped, stripped_paths, leftovers })
+    Ok(Conversion::Rewritten {
+        text,
+        rewritten,
+        stripped,
+        stripped_paths,
+        leftovers,
+        realisations,
+    })
 }

@@ -246,7 +246,12 @@ fn apply_view(tx: &mut LifecycleTx<'_>, view: &ViewDoc) -> Result<Vec<DroppedArt
     // an exported value.
     for entry in &view.config {
         ViewConfigKey::parse(&entry.key)
-            .map_err(|e| IrError::UnresolvedConfigRef(format!("invalid view_config key '{}': {e}", entry.key)))?;
+            .map_err(|e| {
+                IrError::UnresolvedConfigRef(format!(
+                    "invalid view_config key '{}': {e}; a document written for an older format is upgraded with the configuration converter",
+                    entry.key
+                ))
+            })?;
         write_view_config_raw(tx.conn(), view_id, &entry.key, &entry.value)?;
     }
 
@@ -312,7 +317,6 @@ fn apply_view(tx: &mut LifecycleTx<'_>, view: &ViewDoc) -> Result<Vec<DroppedArt
     super::view_config::resolve_search_unit_listing(tx.conn(), view_id)?;
     super::view_config::resolve_search_scoped_filters(tx.conn(), view_id)?;
     super::view_config::resolve_whitespace_rules(tx.conn(), view_id)?;
-    super::view_config::resolve_text_from_attribute(tx.conn(), view_id)?;
     super::view_config::resolve_reference_rows(tx.conn(), view_id)?;
     super::view_config::resolve_toggles(tx.conn(), view_id)?;
     super::image_viewer::resolve_image_viewers(tx.conn(), view_id)?;

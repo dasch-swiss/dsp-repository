@@ -1,6 +1,7 @@
 use maud::{html, Markup};
 use mosaic_tiles::button::{button, ButtonSize, ButtonType, ButtonVariant};
 
+use crate::apps::VRE_BRIDGE;
 use crate::view::{BridgeViewer, Viewer};
 
 /// The quiet cross-link between the two products' headers.
@@ -52,7 +53,7 @@ pub fn header(viewer: Option<Viewer<'_>>) -> Markup {
                     }
                     div class="flex items-center gap-3 md:ml-auto" {
                         @if viewer.bridge_link {
-                            a   href="/vre-bridge"
+                            a   href=(VRE_BRIDGE)
                                 class={ (QUIET_LINK) " pr-4 border-r border-neutral-200" }
                             { "VRE Bridge" }
                         }
@@ -79,7 +80,7 @@ pub fn bridge_header(viewer: Option<BridgeViewer<'_>>) -> Markup {
         header class="bg-white border-b border-neutral-200" {
             div class="flex flex-wrap items-center gap-x-8 gap-y-1 py-2 max-w-[1536px] mx-auto px-4 w-full"
             {
-                a   href="/vre-bridge"
+                a   href=(VRE_BRIDGE)
                     class="inline-flex items-center gap-3 font-display font-bold text-xl text-neutral-900"
                 {
                     img src="/logo.svg" class="h-9 w-9" alt="DaSCH logo";

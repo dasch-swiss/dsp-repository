@@ -5,6 +5,7 @@ use std::borrow::Cow;
 
 use maud::{html, Markup, DOCTYPE};
 
+use crate::apps::VRE_BRIDGE;
 use crate::components;
 
 /// Who a page is rendered for, when anyone is signed in.
@@ -66,7 +67,7 @@ pub struct Home {
 impl Home {
     pub const PROJECTS: Home = Home { href: "/projects", label: "Go to your projects" };
     pub const START: Home = Home { href: "/", label: "Go to the start page" };
-    pub const BRIDGE: Home = Home { href: "/vre-bridge", label: "Go to the VRE Bridge" };
+    pub const BRIDGE: Home = Home { href: VRE_BRIDGE, label: "Go to the VRE Bridge" };
 }
 
 impl Menu {

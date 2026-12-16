@@ -45,7 +45,7 @@ use super::LIST_TABLE;
 use crate::entity;
 use crate::entity::Precedence;
 use crate::form::read::{member_field, member_label, read_only_value, Reading};
-use crate::form::widgets::{control, tier_pill};
+use crate::form::widgets::{control, is_emptied, tier_pill, Rows};
 use crate::form::INTENT;
 
 /// The id a write's patch targets, and the anchor a save returns to.
@@ -1286,8 +1286,14 @@ fn edit_disclosure(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     let forced = findings > 0;
     // Only on the answer that removed the last row, so it is new in the morph and runs
     // (`docs/src/editor/rendering.md`, Datastar).
-    let emptied = view.removed.is_some_and(|(field, _)| field == row.field)
-        && view.posted.is_some_and(|body| body.rows(row.field).is_empty());
+    let emptied = row.registry.is_some_and(|field| {
+        let rows = Rows {
+            removed: view.removed,
+            posted: view.posted,
+            ..Rows::default()
+        };
+        is_emptied(field, rows)
+    });
     html! {
         details
             id=(row.id(EDIT))
@@ -1344,7 +1350,7 @@ fn editor(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Option<(Markup, usize)>
     }
     let findings = format::findings(std::iter::once(field), &outgoing, None, Some(&published));
     let action = format!("{EDITOR}/review/{}/fields", view.shortcode);
-    let rows = crate::form::widgets::Rows {
+    let rows = Rows {
         format_findings: &findings,
         agents: view.agents,
         action: &action,

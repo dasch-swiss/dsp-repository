@@ -109,6 +109,25 @@ test.describe("row controls change the row count", () => {
             message: `${field}: Remove resolved but did not remove a row. The control is inert.`,
           })
           .toBe(before);
+
+        // Into a row while one is left, else the field's first control; never the body.
+        await expect
+          .poll(
+            () =>
+              page.evaluate(
+                ({ field, emptied }) => {
+                  const active = document.activeElement;
+                  if (!active || active === document.body) return "body";
+                  const scope = emptied
+                    ? "form"
+                    : `fieldset#${field} > ol.repeatable-rows > li.repeatable-row`;
+                  return active.closest(scope) ? "in place" : active.outerHTML.slice(0, 120);
+                },
+                { field, emptied: before === 0 },
+              ),
+            { message: `${field}: focus after Remove` },
+          )
+          .toBe("in place");
       }
     });
   }

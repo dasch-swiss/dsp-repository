@@ -87,7 +87,7 @@ const NOT_READ_YET: &str = "This field is not editable here yet. Its current val
 /// applies.
 pub fn field_row(field: &Field, draft: &ProjectDraft, mode: Mode, rows: Rows<'_>) -> Markup {
     match (mode, field.shape) {
-        (Mode::Editable, Some(shape)) => control(field, draft, shape, rows),
+        (Mode::Editable, Some(shape)) => focus_if_emptied(field, rows, control(field, draft, shape, rows)),
         (Mode::Accepted, _) => stated_row(field, draft, Some(ACCEPTED_BY_RDU), rows, true),
         // A locked field and a display-only one render the same way, which is
         // the point: neither posts, so neither can be cleared.
@@ -396,6 +396,14 @@ fn takes_focus(field: &Field, rows: Rows<'_>, position: usize, count: usize) -> 
     is_removed_neighbour(field, rows, position, count) || (rows.adding == Some(field.id) && position + 1 == count)
 }
 
+/// Whether this render answers the Remove of `field`'s last row, which leaves no row to take the
+/// focus: the list's own first control (its Add button, its search) takes it instead, or on the
+/// review page the "Edit" summary.
+pub(crate) fn is_emptied(field: &Field, rows: Rows<'_>) -> bool {
+    rows.removed.is_some_and(|(removed, _)| removed == field.id)
+        && rows.posted.is_some_and(|body| body.rows(field.id).is_empty())
+}
+
 /// The Remove half of [`takes_focus`].
 fn is_removed_neighbour(field: &Field, rows: Rows<'_>, position: usize, count: usize) -> bool {
     matches!(rows.removed, Some((removed, at)) if removed == field.id && position == at.min(count.saturating_sub(1)))
@@ -413,10 +421,26 @@ fn focus_init(field_id: &str, rows: Rows<'_>, expr: &str) -> String {
     format!("{expr} /* {keys} {action} */")
 }
 
+/// A field's control, wrapped to focus its first control when this render answers the Remove of
+/// its last row ([`is_emptied`]). The wrapper exists only on that answer, so it is new in the morph
+/// and runs (`docs/src/editor/rendering.md`, Datastar).
+pub(crate) fn focus_if_emptied(field: &Field, rows: Rows<'_>, control: Markup) -> Markup {
+    if !is_emptied(field, rows) {
+        return control;
+    }
+    html! {
+        div data-init=(FOCUS_FIRST_CONTROL_IF_LOST) { (control) }
+    }
+}
+
 /// Focuses the first control a reader can reach inside a row, for row shapes whose first control
 /// varies (a variant chooser, a search, a citation): the checked radio of a group, and nothing
 /// inside the inactive variant a `hidden` ancestor hides.
 const FOCUS_FIRST_CONTROL: &str = "[...el.querySelectorAll('input:not([type=hidden]), select, textarea')].find(c => (c.type !== 'radio' || c.checked) && (c.checkVisibility?.() ?? true))?.focus()";
+
+/// [`FOCUS_FIRST_CONTROL`] with buttons, since an emptied list's first control is its Add button,
+/// and only where the focus fell to the body, as [`FOCUS_IF_LOST`] guards.
+const FOCUS_FIRST_CONTROL_IF_LOST: &str = "(!document.activeElement || document.activeElement === document.body) && [...el.querySelectorAll('input:not([type=hidden]), select, textarea, button')].find(c => (c.type !== 'radio' || c.checked) && (c.checkVisibility?.() ?? true))?.focus()";
 
 /// A row key not already in use: the smallest free `rN`, so the set stays dense
 /// and the accessible "Remove keyword 2" labels match what a reader counts.
@@ -3199,6 +3223,28 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn removing_the_last_row_focuses_the_field_s_first_control_and_only_on_that_answer() {
+        let field = editor_core::form::registry::field("keywords").expect("keywords is a known field");
+        let emptied = FormBody::from_pairs(vec![("keywords.row".to_string(), String::new())]);
+        let one_left = FormBody::from_pairs(vec![("keywords.row".to_string(), "r0".to_string())]);
+        let draft = ProjectDraft::default();
+        let render = |body: &FormBody, removed| {
+            let rows = Rows { action: "/x", posted: Some(body), removed, ..Rows::default() };
+            field_row(field, &draft, Mode::Editable, rows).into_string()
+        };
+        let fallback = "document.activeElement === document.body";
+        assert!(render(&emptied, Some(("keywords", 0))).contains(fallback));
+        assert!(
+            !render(&emptied, None).contains(fallback),
+            "a save that leaves the list empty moves nothing"
+        );
+        assert!(
+            !render(&one_left, Some(("keywords", 1))).contains(fallback),
+            "a remaining row takes it"
+        );
     }
 
     #[test]

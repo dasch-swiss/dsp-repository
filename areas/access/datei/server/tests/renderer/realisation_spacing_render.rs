@@ -272,3 +272,16 @@ fn test_popover_slot_follows_the_spacing_of_unit_text() {
     assert_eq!(visible(popover, &["rdg"]), "X,", "{html}");
     assert!(popover.contains(">Y</tei-rdg>"), "{html}");
 }
+
+#[test]
+fn test_bare_text_space_before_an_empty_reading_closes_the_gap_before_the_comma() {
+    let xml = tei("X <app><lem/><rdg>Y</rdg></app>, Z");
+    let (_dir, db, view) = text_view(&xml, &[VARIANTS], r#"{"variants":{"level":"lem"}}"#, None);
+    let html = render(&db, view, &RequestParams::default());
+    assert_eq!(visible(&html, &["rdg"]), "X, Z", "{html}");
+    assert!(html.contains(">Y</tei-rdg>"), "{html}");
+
+    let (_dir, db, view) = text_view(&xml, &[VARIANTS], r#"{"variants":{"level":"all"}}"#, None);
+    let html = render(&db, view, &RequestParams::default());
+    assert_eq!(visible(&html, &[]), "X Y, Z", "{html}");
+}

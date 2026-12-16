@@ -1,8 +1,8 @@
 //! Substitution: where a view opts in, an element that carries the selected
 //! level's form as an attribute shows that form in place of its text.
 //!
-//! [`RealisationRender::apply`] runs before the whitespace rules, which then decide on the
-//! rendered text.
+//! [`RealisationRender::apply_displayed`] runs before the whitespace rules, which then decide on
+//! the rendered text.
 
 use std::collections::{HashMap, HashSet};
 
@@ -65,7 +65,7 @@ impl RealisationRender {
     ///   the whitespace rules look past.
     /// - The element carries `datei_attrs` naming the realisation, the level and the replaced text.
     /// - A stream that ends inside a substituted element passes through unchanged.
-    pub fn apply(&self, events: Vec<RenderEvent>) -> (Vec<RenderEvent>, HashSet<NodeId>) {
+    fn apply(&self, events: Vec<RenderEvent>) -> (Vec<RenderEvent>, HashSet<NodeId>) {
         let mut emptied = HashSet::new();
         if self.rules.is_empty() {
             return (events, emptied);

@@ -347,12 +347,29 @@ pub fn partners(events: &[RenderEvent]) -> Vec<Option<usize>> {
     partner
 }
 
+/// `mask[i]`: event `i` lies inside the subtree of an element in `absent`.
+pub fn absent_mask(events: &[RenderEvent], partner: &[Option<usize>], absent: &HashSet<NodeId>) -> Vec<bool> {
+    let mut dead = vec![false; events.len()];
+    if absent.is_empty() {
+        return dead;
+    }
+    for (i, event) in events.iter().enumerate() {
+        if let RenderEvent::Open { node_id, .. } = event {
+            if absent.contains(node_id) && !dead[i] {
+                let end = partner[i].unwrap_or(events.len() - 1);
+                dead[i..=end].fill(true);
+            }
+        }
+    }
+    dead
+}
+
 /// Insert a [`RenderEvent::Space`] after the `Close` of every element for which
 /// a rule asks for one and no whitespace already separates the printed text
 /// on either side. Returns `events` unchanged when `rules` is empty.
 ///
 /// `absent` holds the elements that print nothing: those whose content
-/// substitution removed and those a realisation does not display. Every scan
+/// substitution removed and those the selected level does not display. Every scan
 /// treats their subtrees as not there: the next-sibling lookahead looks past
 /// them as it does past a `look_past` element, their text and gaps count for
 /// nothing, and no rule adds a space after their close.
@@ -368,18 +385,7 @@ pub fn apply_whitespace_rules(
 
     let partner = partners(&events);
 
-    // `dead[i]`: event `i` lies inside the subtree of an absent element.
-    let mut dead = vec![false; events.len()];
-    if !absent.is_empty() {
-        for (i, event) in events.iter().enumerate() {
-            if let RenderEvent::Open { node_id, .. } = event {
-                if absent.contains(node_id) && !dead[i] {
-                    let end = partner[i].unwrap_or(events.len() - 1);
-                    dead[i..=end].fill(true);
-                }
-            }
-        }
-    }
+    let dead = absent_mask(&events, &partner, absent);
 
     // `next_is_space[i]`: the first printed character at or after event `i`
     // is whitespace.
@@ -799,6 +805,22 @@ mod tests {
     }
 
     #[test]
+    fn test_own_text_skips_an_absent_descendant() {
+        let compiled = compile(&[own_text_rule("tei-w", "^»$")]).unwrap();
+        let src = "<w>»<del>x</del></w><w>Wort</w>";
+        let absent = HashSet::from([NodeId(2)]);
+        let out = show(&apply_whitespace_rules(events(src), &compiled, &HashMap::new(), &absent));
+        assert_eq!(out, "<w>»<del>x</del></w><w>Wort</w>~");
+        let out = show(&apply_whitespace_rules(
+            events(src),
+            &compiled,
+            &HashMap::new(),
+            &HashSet::new(),
+        ));
+        assert_eq!(out, "<w>»<del>x</del></w>~<w>Wort</w>~");
+    }
+
+    #[test]
     fn own_text_spans_nested_elements() {
         assert_eq!(
             apply("<w>ge<hi>sagt</hi>.</w><w>Ja</w>", vec![own_text_rule("tei-w", r"sagt\.$")]),
@@ -922,13 +944,8 @@ mod tests {
     #[test]
     fn an_element_the_substitution_emptied_is_looked_past() {
         let compiled = compile(&[keller_word_rule()]).unwrap();
-        let emptied = HashSet::from([NodeId(4)]);
-        let out = show(&apply_whitespace_rules(
-            events(SPLIT_WORD),
-            &compiled,
-            &HashMap::new(),
-            &emptied,
-        ));
+        let absent = HashSet::from([NodeId(4)]);
+        let out = show(&apply_whitespace_rules(events(SPLIT_WORD), &compiled, &HashMap::new(), &absent));
         assert_eq!(out, "<w>Naturwissenschaften</w><lb></lb><anchor></anchor><w></w><w>,</w>~");
     }
 
@@ -951,13 +968,6 @@ mod tests {
         let absent = HashSet::from([NodeId(2)]);
         let out = show(&apply_whitespace_rules(events(src), &compiled, &HashMap::new(), &absent));
         assert_eq!(out, "<w>a</w>~<del> x</del><w>b</w>~");
-        let out = show(&apply_whitespace_rules(
-            events(src),
-            &compiled,
-            &HashMap::new(),
-            &HashSet::new(),
-        ));
-        assert_eq!(out, "<w>a</w><del> x</del><w>b</w>~");
     }
 
     #[test]

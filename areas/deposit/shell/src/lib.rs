@@ -2,17 +2,19 @@
 //! no capability crate (ADR-0003), so it returns `Markup` and each caller
 //! turns it into a response.
 //!
-//! The routes it links are string literals, a coupling to the capabilities' route tables that
-//! no compiler checks: the status pages link `/projects`, the area's home route, `/vre-bridge`
-//! for Staff, or `/` with no viewer ([`view::Home`]); the editor's header links `/`, posts to
-//! `/logout`, its menu links `/projects`, `/review`, `/approved` and `/depositors`, and its quiet
-//! link `/vre-bridge`; the bridge's header links `/vre-bridge` and `/projects` and takes the rest
-//! of its navigation from the bridge; [`sign_in::login_url`] builds
-//! `/login`, and [`sign_in::safe_next`] refuses `/login` and `/login/…` as destinations. The
-//! document loads `/logo.svg`, `/vendor/datastar.js` and `/telemetry.js`, which the server serves.
-//! Only the menu hrefs and the two cross-links are checked, by `cross_capability::header_menu` in
-//! `deposit-server`; no compiler or test checks the rest.
+//! Each app's base is declared once, in [`apps`]. The routes it links are otherwise string
+//! literals, a coupling to the capabilities' route tables that no compiler checks: the status pages
+//! link `/projects`, the area's home route, `/vre-bridge` for Staff, or `/` with no viewer
+//! ([`view::Home`]); the editor's header links `/`, posts to `/logout`, its menu links `/projects`,
+//! `/review`, `/approved` and `/depositors`, and its quiet link `/vre-bridge`; the bridge's header
+//! links `/vre-bridge` and `/projects` and takes the rest of its navigation from the bridge;
+//! [`sign_in::login_url`] builds `/login`, and [`sign_in::safe_next`] refuses `/login` and
+//! `/login/…` as destinations. The document loads `/logo.svg`, `/vendor/datastar.js` and
+//! `/telemetry.js`, which the server serves. Only the menu hrefs and the two cross-links are
+//! checked, by `cross_capability::header_menu` in `deposit-server`; no compiler or test checks the
+//! rest.
 
+pub mod apps;
 mod components;
 pub mod pages;
 pub mod sign_in;

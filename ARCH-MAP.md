@@ -295,7 +295,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   and a second load of the published set, and `pending_reviews` over `count_pending`), `editor-web` (the editor's HTTP surface: pages, the form's rendered widgets,
   the handlers (which map each submit and approve refusal to its message)
   and route table, the extractors (`Authenticated` and `Rdu`, which yield only `rdu` or `depositor`, and `AnyAccount` for `/`
-  alone, which answers each account: sign-in, `/projects`, or `/vre-bridge`), the startup loaders and reconcile,
+  alone, which answers each account: sign-in, `/editor/projects`, or `/vre-bridge`), the startup loaders and reconcile,
   behind the `Editor` facade; the document shell around the pages is the area's
   `deposit-shell`, below), `editor-pull-requests` (the CI binary that turns an approved record into a
   pull request against this repository — outside the service's request path, and the only crate
@@ -339,13 +339,14 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `pick`, `remove-role`) and those that re-render or redirect (`change-agent`,
   `propose-changes`; `docs/src/editor/routing.md`), `widgets::Rows.vocabulary_path` (`None` on the entity form and the
   review surface, which render the same controls without a search)
-- **Public interface:** the HTTP routes of `editor-web`'s route table, root-mounted on the
-  editor's own hostname (`/` (by group: a redirect to `/login`, `/projects` or `/vre-bridge`), `/projects`, `/projects/{shortcode}`,
-  `/projects/{shortcode}/sections/{section}` and its row-action `POST`s, the type-ahead fragments
-  `/projects/{shortcode}/sections/{section}/{agents,vocabulary}` (`GET`, never writing),
-  `/projects/{shortcode}/entities/{proposal}` and its row-action `POST`s, its `…/agents` fragment, `/review`, `/review/{shortcode}` and its row-action `POST`s,
-  `/approved`, `/approved/{id}/discard`, `/states`, `/projects/new` and
-  `/projects/{shortcode}/remove` (RDU only; `/projects/new` matches before `/projects/{shortcode}`,
+- **Public interface:** the HTTP routes of `editor-web`'s route table, each a full path under the editor's base `/editor`
+  (`deposit_shell::apps`) but `/` and `/api/v1/approved-records` (`/` (by group: a redirect to `/login`, `/editor/projects` or
+  `/vre-bridge`), `/editor` and `/editor/` (a `303` to `/editor/projects`), `/editor/projects`, `/editor/projects/{shortcode}`,
+  `/editor/projects/{shortcode}/sections/{section}` and its row-action `POST`s, the type-ahead fragments
+  `/editor/projects/{shortcode}/sections/{section}/{agents,vocabulary}` (`GET`, never writing),
+  `/editor/projects/{shortcode}/entities/{proposal}` and its row-action `POST`s, its `…/agents` fragment, `/editor/review`, `/editor/review/{shortcode}` and its row-action `POST`s,
+  `/editor/approved`, `/editor/approved/{id}/discard`, `/editor/states`, `/editor/projects/new` and
+  `/editor/projects/{shortcode}/remove` (RDU only; `/editor/projects/new` matches before `/editor/projects/{shortcode}`,
   and `new` is refused as a shortcode),
   `GET /api/v1/approved-records`), served only through
   `Editor::router`, which `deposit-server` merges with identity's; the
@@ -404,6 +405,10 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     (**review**).
   - `route_paths()` exports the paths of `routes.rs`'s table, so the root labels every editor
     route without a second list (**structure**).
+  - Every route but `/`, `/editor` and `/api/v1/approved-records` is a full path under `/editor`, built from
+    `deposit_shell::apps` (`editor_path!`, or `format!("{EDITOR}/…")` when dynamic), never mounted with axum's `nest`,
+    which would strip the base from the URI the handlers read (**static-analysis** — `routes.rs`'
+    `test_every_editor_route_but_the_root_ones_is_under_the_editor_base`).
   - `Editor::router` returns its routes without CSRF or tracing; `deposit-server` supplies
     both (**review**).
   - Only `editor-web`'s `handlers/`, route table, `shell.rs`, `lib.rs` and the handler tests' `fixtures.rs` use axum;
@@ -487,16 +492,16 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `EntityProposalRepository::withdraw_rewriting_draft` (discarding a New proposal withdraws it and drops its
   references from the project draft, `form::submit::drop_agent`, in one transaction). `review_rounds` is never updated; its rows
   are deleted only by RDU's removal of a created project. `created_projects` is written by
-  `CreatedProjectRepository`: `create` (`POST /projects/new`, with the seeded `drafts` row),
-  `remove` (`POST /projects/{shortcode}/remove`, with its draft and review rounds, withdrawing
+  `CreatedProjectRepository`: `create` (`POST /editor/projects/new`, with the seeded `drafts` row),
+  `remove` (`POST /editor/projects/{shortcode}/remove`, with its draft and review rounds, withdrawing
   its proposals) and `delete_registration` (the startup reconcile, once the published set
   carries the shortcode; the draft stays).
   `approved_records` is created only by approve, never updated, and deleted by three
   paths: the startup reconcile that derives Online (`editor-web`'s `startup.rs`, inside
   `Editor::start`), approve's own transaction, which supersedes the project's earlier record, so a
   project holds at most one, and RDU's discard
-  (`POST /approved/{id}/discard`).
-- **Fingerprint:** `13a2853e82bb`
+  (`POST /editor/approved/{id}/discard`).
+- **Fingerprint:** `9bb92558e1d1`
 
 ### areas/deposit/shell
 
@@ -512,12 +517,14 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   and Accounts for RDU) with `aria-current` on the current page's item. Also the home of view
   fragments both capabilities share (`components/`): `form_card`, the white card of a
   single-form page, and `impact_card`, the danger-tint card of a confirmation before something
-  is destroyed. Staff's menu (`Menu::Staff`) is empty, and the status pages link each viewer's home
-  (`Home`: `/projects` for RDU and depositors, `/vre-bridge` for Staff, `/` with no viewer); `NOT_FOR_STAFF` is
+  is destroyed. It also declares each app's base (`apps`: `EDITOR`, `VRE_BRIDGE`, and the `editor_path!` and
+  `bridge_path!` macros for a static path), from which the editor, identity's account pages and the VRE bridge build
+  every route, link, form action and redirect. Staff's menu (`Menu::Staff`) is empty, and the status pages link each viewer's home
+  (`Home`: `/editor/projects` for RDU and depositors, `/vre-bridge` for Staff, `/` with no viewer); `NOT_FOR_STAFF` is
   what Staff is told on an editor or identity 403, `STAFF_ONLY` what an account outside `staff` is told on the
   bridge's. The cross-links are quiet header links: the editor's header to the VRE bridge for an account in
   `staff` (`Viewer::bridge_link`), the bridge's header to the editor for one with editor access
-  (`BridgeViewer::editor_link`); each is a route literal, checked by `deposit-server`'s
+  (`BridgeViewer::editor_link`); each is built from `apps`, checked by `deposit-server`'s
   `cross_capability::header_menu::test_every_header_menu_href_and_cross_link_is_a_declared_route`. The bridge's
   navigation is its own: `BridgeViewer.nav` is a caller-supplied `(label, href)` list, so the shell names no bridge
   route but its home.
@@ -525,40 +532,40 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Home` (`PROJECTS`, `START`, `BRIDGE`), `header`,
   `bridge_header`, `footer`, `minimal_footer`, `forbidden`, `not_found`,
   `unavailable`, `safe_next`, `login_url`, `NEXT`, `MAX_NEXT_LEN`, `RDU_ONLY`, `NOT_FOR_STAFF`, `STAFF_ONLY`, `form_card`,
-  `impact_card`
-- **Public interface:** the `deposit_shell` library: `view::{page, bridge_page, Viewer, BridgeViewer, Menu (for_role, items, home), MenuRole, Home (PROJECTS, START, BRIDGE)}`,
+  `impact_card`, `EDITOR`, `VRE_BRIDGE`, `editor_path!`, `bridge_path!`
+- **Public interface:** the `deposit_shell` library: `apps::{EDITOR, VRE_BRIDGE, editor_path!, bridge_path!}`, `view::{page, bridge_page, Viewer, BridgeViewer, Menu (for_role, items, home), MenuRole, Home (PROJECTS, START, BRIDGE)}`,
   `pages::{forbidden::forbidden, not_found::not_found, problem::unavailable}` (each taking a `Home`),
   `sign_in::{safe_next, login_url, NEXT}`, `RDU_ONLY`, `NOT_FOR_STAFF`, `STAFF_ONLY`, `form_card`, `impact_card`; the headers and footers are private to
   `view`. No routes, no binary.
 - **Local-context kit:** `areas/deposit/shell/src/lib.rs`, `areas/deposit/shell/src/view.rs`,
   `areas/deposit/shell/src/sign_in.rs`, `areas/deposit/shell/src/components/global/header.rs`,
-  `areas/deposit/editor/web/src/shell.rs`, `areas/deposit/identity/web/src/handlers/guard.rs`,
+  `areas/deposit/shell/src/apps.rs`, `areas/deposit/editor/web/src/shell.rs`,
   `areas/deposit/editor/style/main.css`
 - **Depends on:** modules/mosaic (`mosaic-tiles`: the header's sign-out button, `form_card`'s card); third-party:
   maud, tracing (logs a failed review-queue count read)
-- **Used by:** areas/deposit/editor (`editor-web`: `shell.rs` turns its pages into
+- **Used by:** areas/deposit/editor (`editor-web`: `apps` for every route and link, `shell.rs` turns its pages into
   responses, `handlers/auth.rs` builds the sign-in redirect and the `Viewer` (`Menu`, `MenuRole`, `Home`,
   `NOT_FOR_STAFF`, `RDU_ONLY`), every handler module renders the
   problem page, `pages/projects.rs` uses `form_card`, `pages/approved.rs`, `pages/section.rs` and `entity` use
   `impact_card`; the editor's stylesheet scans the shell's `tailwind_sources`), areas/deposit/server (`deposit-server`:
-  `shell.rs` renders the fallback 404 through `page` and `not_found(Home::START)`; its tests render both headers), areas/deposit/identity (`identity-web`: `shell.rs` turns its pages into
+  `shell.rs` renders the fallback 404 through `page` and `not_found(Home::START)`, `legacy.rs` takes `apps::EDITOR`; its tests render both headers), areas/deposit/identity (`identity-web`: `apps` for the depositors pages' routes and links, `shell.rs` turns its pages into
   responses, `handlers/guard.rs`, `handlers/login.rs` and `handlers/google.rs` build the sign-in redirect,
   `handlers/depositors.rs` and `handlers/google.rs` render the problem page, `pages/login.rs` and `pages/google.rs`
   use `form_card`, `pages/depositors.rs` uses `impact_card`), areas/deposit/vre-bridge (`vre-bridge-web`: `bridge_page`,
-  `BridgeViewer`, `forbidden`, `not_found`, `Home`, `STAFF_ONLY`; `vre-bridge-server`: `login_url`, `safe_next`, `Home`)
+  `BridgeViewer`, `forbidden`, `not_found`, `Home`, `STAFF_ONLY`, `apps`; `vre-bridge-server`: `login_url`, `safe_next`, `Home`, `apps`)
 - **Boundary rules:**
   - Depends on no capability crate, nor any workspace crate but `mosaic-tiles` and `shared-*`
     (ADR-0003) (**structure** — its `visibility` names its five consumers, `editor-web`, `identity-web`,
     `deposit-server`, `vre-bridge-web` and `vre-bridge-server`, and no capability target grants it). Has no Axum:
     each caller turns its `Markup` into a response (**static-analysis** — `.github/scripts/check-capability-deps.sh`, the
     shell's web-framework ban, read from its `BUILD.bazel`).
-  - The routes it links are string literals: `/` and `POST /logout` (header), the header menu's
-    `/projects`, `/review`, `/approved` and `/depositors`, `/vre-bridge` (the editor header's cross-link, the
-    bridge header's brand link) and `/projects` (its cross-link), `/projects`, `/vre-bridge` and `/` (`Home`,
-    on the status pages), `/login`
-    (`login_url`, and the two login screens `safe_next` refuses), plus the assets `/logo.svg`,
-    `/vendor/datastar.js` and `/telemetry.js`, which `deposit-server` serves from
-    `areas/deposit/editor/public`. No compiler checks them against the route tables. The four
+  - The app paths it links come from `apps`: the header menu's `/editor/projects`, `/editor/review`,
+    `/editor/approved` and `/editor/depositors`, `/vre-bridge` (the editor header's cross-link, the bridge header's
+    brand link), `/editor/projects` (its cross-link), and `Home`'s `/editor/projects` and `/vre-bridge`; `apps`' tests
+    hold each macro's literal equal to its base (**static-analysis** — `test_each_macro_spells_its_apps_base`).
+    The root's paths stay literals: `/` and `POST /logout` (header), `/` (`Home::START`), `/login` (`login_url`, and
+    the two login screens `safe_next` refuses), and the assets `/logo.svg`, `/vendor/datastar.js` and `/telemetry.js`,
+    which `deposit-server` serves from `areas/deposit/editor/public`. The four
     menu hrefs and both cross-links are checked in `deposit-server` (**static-analysis** —
     `cross_capability::header_menu::test_every_header_menu_href_and_cross_link_is_a_declared_route`); the rest stay **docs-only**, recorded in the crate doc.
     The bridge's navigation hrefs are the caller's, not the shell's literals, and that test renders the bridge
@@ -573,7 +580,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     `style/main.css` and the `//areas/deposit/shell:tailwind_sources` filegroup the editor's stylesheet target
   lists; moving the crate drops them silently (**review**).
 - **Durable state:** none.
-- **Fingerprint:** `1cdbb2b8aa50`
+- **Fingerprint:** `49a717cf90cd`
 
 ### areas/deposit/identity
 
@@ -621,7 +628,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `keep_callback_query_out_of_spans` and `CallbackQuery` for the root's router, and `CODE_TTL` and
   `is_plausible_address` for the root's configuration check; `Identity::for_test`, `Identity::with_google`, `ISSUE_BURST` and
   `test_support::{RecordingMailer, SESSION, LOGIN}` behind `test-support`). Its HTTP routes (`/login`,
-  `/login/code`, `/logout`, `/depositors…`, and `/login/google` (`GET` and a rate-limited `POST`) and
+  `/login/code`, `/logout`, `/editor/depositors…` (under the editor's base, from `deposit_shell::apps`), and `/login/google` (`GET` and a rate-limited `POST`) and
   `/login/google/callback` (`GET`) when Google sign-in is configured) are served only through `Identity::router`. No
   binary.
 - **Local-context kit:** `areas/deposit/identity/CLAUDE.md`, `areas/deposit/identity/CONTEXT.md`,
@@ -668,6 +675,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     say the projects could not be checked (**review**; `handlers/depositors.rs` tests).
   - `route_paths()` exports the paths of `routes.rs`'s table, so the root labels every identity
     route without a second list (**structure**).
+  - The depositors pages are full paths under `/editor`, built from `deposit_shell::apps`; sign-in stays at the root
+    (**static-analysis** — `routes.rs`' `test_the_depositors_pages_are_under_the_editor_base_and_sign_in_stays_at_the_root`).
   - `Identity::router` returns its routes without CSRF or tracing; whoever mounts it supplies
     both (**review**).
   - Its Tailwind classes ship only through `@source '../../identity/web/**/*.rs'` in the editor's
@@ -693,7 +702,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `identity-core`'s repository ports, called by `identity-web`'s handlers, the RDU bootstrap and the hourly
   sweep, the Google callback (`find_or_create_staff`, one write that finds or inserts the account and adds it to
   `staff`), and by `session::current`'s idle touch (also through `LiveAuthenticator` and `LiveBridgeAuthenticator`).
-- **Fingerprint:** `9be33dbb7001`
+- **Fingerprint:** `d9459d0c64c8`
 
 ### areas/deposit/server
 
@@ -707,14 +716,16 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   text, with the history file's path (`EditorConfig::vre_bridge_history`). It
   opens identity's store, then the editor's, constructs the adapters, starts `Identity` and then
   `Editor`, builds the VRE bridge (`VreBridge`) from the `EDITOR_VRE_BRIDGE_*` settings (an inactive one
-  when its build task panics), merges the three routers and then starts the bridge; it holds no business logic. Its `vre-bridge-refresh` subcommand is the
+  when its build task panics), merges the three routers and the legacy `308` redirects of the editor's former root paths (`legacy.rs`,
+  to the same path and query under the base, until DEV-8594 removes them), and then starts the bridge; it holds no
+  business logic. Its `vre-bridge-refresh` subcommand is the
   operator's refresh. Its tests are the ones that need both capabilities, the assembled app or the binary.
 - **Key entities:** `EditorConfig`, `EditorConfig::google`, `EditorConfig::vre_bridge_history`, `is_google_redirect_url` (private),
   `Secret`, `VreBridgeConfig`, `ConfigError`, `identity_settings`,
   `editor_settings`, `vre_bridge_settings`, `build_router`, `build_app`, `require_same_origin`, `normalize_page_url`,
   `MAX_REQUEST_BODY`, `TELEMETRY_NAME`, `init_otel`, `init_pyroscope`, `init_plain_logging`, `install_tracing_panic_hook`,
   `install_crypto_provider`, `extract_traceparent`, `resolve_css_href`, `not_found`, `Cli`, `Commands`, `healthcheck`,
-  `vre_bridge_refresh`, `bridge_or_inactive`, `bridge_router`, `TestState`, `test_app`
+  `vre_bridge_refresh`, `bridge_or_inactive`, `bridge_router`, `legacy::router`, `REDIRECTED_BASES`, `TestState`, `test_app`
 - **Public interface:** the `deposit-server serve | healthcheck [--url <url>] | vre-bridge-refresh <SHORTCODE>` CLI
   (`healthcheck`'s `--url` defaults to `http://localhost:8080/healthz`, loopback only; `serve` exits 1 when the
   configuration or a database fails to load; `vre-bridge-refresh` exits 0, 2, 1, 75 or 64; the image's entrypoint `./deposit-server`
@@ -735,7 +746,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `route_paths`; `editor-store`: `Database`, `Source`,
   `LiveOpenWork`, built over the editor's store and the published set's data dir; `editor-ports` in
   tests only; data: the editor's `:public`, and `:css` in the image), areas/deposit/shell (`page`, `Home::START`,
-  `not_found`: the fallback 404), areas/deposit/vre-bridge (`vre-bridge-server`:
+  `not_found`: the fallback 404; `apps::EDITOR`: the legacy redirects' target), areas/deposit/vre-bridge (`vre-bridge-server`:
   `VreBridge` (`from_raw`, `inactive`, `router`, `start`, `operator_refresh`, `every_route_path`), `BridgeWeb`,
   `Inactive`, `RawSettings`, `EXIT_UNUSABLE`, `METER_SCOPE`, `HISTORY_FILE`, `panic_payload_withheld`; its tests take
   `vre_bridge_server_test_support`, over `vre-bridge-ports`' test build, and the client's test key
@@ -758,7 +769,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     read through the stores' plain-value `test-support` helpers instead of `core` types.
   - Depends on no crate of another area, its `testonly` targets included (ADR-0002; **structure** — no target of the other area grants it, `//areas/access/dpe/server:corpus` being the one cross-area grant).
   - The root declares no capability route: `build_router` merges `Editor::router()`,
-    `Identity::router()` and the VRE bridge's `VreBridge::router` before the OTel layers, and `build_app` declares `/healthz` and
+    `Identity::router()`, the VRE bridge's `VreBridge::router` and `legacy::router()` (redirects only, no page, no
+    `fallback`, kept out of the page-URL normalizer) before the OTel layers, and `build_app` declares `/healthz` and
     `POST /telemetry/collect` after them, so both stay untraced, then wraps everything in the
     CSRF layer (**static-analysis** — `router.rs`'s tests pin the order; the login `POST`s and
     a section save in `cross_capability.rs`, every other `POST` in `csrf.rs`), and that in the
@@ -793,7 +805,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   VRE bridge's history path, `<EDITOR_DB_DIR>/vre-bridge.sqlite` (`vre_bridge_history`; none when
   `EDITOR_DB_DIR` is unset), and hands it to `VreBridge::from_raw` in both `serve` and `vre-bridge-refresh`; the
   bridge opens and writes it, and the rest of the bridge's state is the bridge's (below).
-- **Fingerprint:** `9468ecddf5d5`
+- **Fingerprint:** `20bf3c6f4775`
 
 ### areas/deposit/vre-bridge
 
@@ -950,7 +962,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - Every bridge route takes the `Staff` extractor and has an expectation for each account kind
     (**static-analysis** — `web_tests.rs`' `test_every_route_answers_each_account_kind` over its `ROUTES`, which a
     new route joins); every `NAV` and `NAV_WITH_OVERRIDES` href is a route of the bridge that shows it
-    (**static-analysis** — `test_every_nav_href_is_a_route`). The override routes exist only with
+    (**static-analysis** — `test_every_nav_href_is_a_route`). Every route is a full path under `/vre-bridge`, built
+    from `deposit_shell::apps` (`bridge_path!`, `VRE_BRIDGE`) (**static-analysis** —
+    `test_every_route_path_lies_under_the_bridges_base`). The override routes exist only with
     `EDITOR_VRE_BRIDGE_OVERRIDES` on, and overrides live in memory only, lost at restart; the operator's refresh
     reads the environment's allowlist and no override (**review**).
   - A bridge right is asked through its function in `vre-bridge-ports`, never by testing a group ad hoc
@@ -1004,7 +1018,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `deposit-server` per history file (**review**). The overrides are in memory only. The lift and core hold nothing
   between calls; the private work directory of a refresh in progress is created and removed by the server through
   the client's `private_work_dir`.
-- **Fingerprint:** `dee80ded4afc`
+- **Fingerprint:** `ad4d8cb659c9`
 
 ### modules/mosaic
 

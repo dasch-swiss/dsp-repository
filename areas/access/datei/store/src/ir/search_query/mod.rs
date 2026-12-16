@@ -39,7 +39,9 @@ pub use dimensions::{
 pub use error::SearchError;
 pub use expand::{expand_word, MatchKind, Term, Vocabulary, WordTerms, MAX_TERMS};
 pub use filter::{Availability, Filter, FilterOptions, Selected, Selection};
-pub use landing::{landing_marks, LandingMarks, LandingQuery, MarkRange, MarkedOccurrence, MAX_MARKED_OCCURRENCES};
+pub use landing::{
+    landing_marks, LandingMarks, LandingQuery, MarkRange, MarkedOccurrence, MAX_MARKED_OCCURRENCES, MAX_MARKED_RANGES,
+};
 pub use matching::{
     match_words, occurrences, searched_views, KeptOccurrences, MatchOutcome, MatchedRow, Occurrence, WordMatch,
 };

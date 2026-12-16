@@ -7,39 +7,13 @@
 //! the stamp; at schema 67 to 69 a format 12 document, and at schema 70
 //! a format 13 or 14 one, gets the stamp.
 //!
-//! **Text from an attribute (every format below 15).** A view's
-//! `text.from_attribute` rules (`[{element, attribute}]`) are lifted into
-//! realisations. Each distinct element and attribute pair, across all
-//! views, becomes one project realisation with one value place, named
-//! `{element}-{attribute}` lowercased with every other character as `-`
-//! (a name another realisation holds gets `-2`, `-3`, ...). In each view
-//! that had the pair, `view.realisation` gets
-//! `{"<name>": {"level": "<attribute>", "substitute": true}}`, merged with
-//! the entries the view already has, and the old key is dropped. The
-//! realisations made are reported in [`Conversion::Rewritten`].
-//!
-//! **Search profile (every format below 15).** The profile's `normalized_from`
-//! and its rule kinds `variants` and `optional` are lifted into realisations
-//! and removed. A rule with `normalized_from` gives a value place
-//! `{element}/@{attribute}`, in the realisation `{element}-{attribute}` the
-//! `text.from_attribute` step makes for the same pair, else in a new one.
-//! A `variants` rule gives pair places: the rule's child roles that name
-//! two or more `reading` children give one place with those forms, else the
-//! TEI pairs of the element (`choice`: `sic|corr`, `abbr|expan`,
-//! `orig|reg`; `subst`: `del|add`; `app`: `lem|rdg`); an element with
-//! neither is a leftover. An `optional` rule gives an optional place. Each
-//! place is its own realisation, named as the TEI default declaration names
-//! it, else `{element}-{forms}` or `{element}-optional`; a place another
-//! realisation already declares is not made twice. The rule keeps its
-//! `trim`, `inner_whitespace`, `qualifier` and `omit` children, with kind
-//! `join` where it had `variants` or `optional`; a rule left with nothing
-//! but its element and predicates is dropped. A rule's `attr` and `ancestor`
-//! predicates do not carry over to a place: the place applies wherever the
-//! element occurs, and the rule is reported as a leftover. A document with
-//! no stored profile lifts nothing: the TEI default declaration applies. One
-//! that gets realisations from `text.from_attribute` and no profile also
-//! gets the TEI default declaration's realisations, which a stored
-//! declaration would otherwise replace.
+//! **Text from an attribute and search profile (every format below 15).** A
+//! view's `text.from_attribute` rules, and a search profile's `normalized_from`
+//! and `variants` and `optional` rule kinds, are lifted into realisations; the
+//! old keys and rule kinds are removed, and what cannot be lifted is a
+//! leftover. The realisations made are reported in [`Conversion::Rewritten`].
+//! The rules are in `docs/src/datei/realisation.md`, "Older configuration
+//! formats".
 //!
 //! **Index-page keys (every format below 14).** The step drops
 //! `project.indexes`, every `project.header` entry naming an `index`, and
@@ -334,6 +308,32 @@ fn tables_mut(item: &mut Item) -> Vec<&mut dyn TableLike> {
     }
 }
 
+/// The position in the raw array of each table [`tables_mut`] and [`tables_ref`] list: the two
+/// differ where an inline array holds a value that is not a table.
+fn raw_positions(item: &Item) -> Vec<usize> {
+    match item {
+        Item::ArrayOfTables(a) => (0..a.len()).collect(),
+        Item::Value(Value::Array(a)) => a
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v.as_inline_table().is_some())
+            .map(|(i, _)| i)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Remove the element at raw position `at` of an array of tables or an inline array.
+fn remove_at(item: &mut Item, at: usize) {
+    match item {
+        Item::ArrayOfTables(a) => a.remove(at),
+        Item::Value(Value::Array(a)) => {
+            a.remove(at);
+        }
+        _ => {}
+    }
+}
+
 fn str_of(table: &dyn TableLike, key: &str) -> Option<String> {
     table.get(key).and_then(Item::as_str).map(str::to_string)
 }
@@ -460,10 +460,6 @@ fn wrap_unless_next(doc: &mut DocumentMut) -> Result<(), IrError> {
 /// The legacy per-view key the converter lifts into realisations.
 const TEXT_FROM_ATTRIBUTE_KEY: &str = "text.from_attribute";
 
-fn realisation_name_for(element: &str, attribute: &str, taken: &[String]) -> String {
-    unique_name(&format!("{element}-{attribute}"), taken)
-}
-
 /// `base` as a realisation name, with `-2`, `-3`, ... when `taken` holds it.
 fn unique_name(base: &str, taken: &[String]) -> String {
     let base: String = base
@@ -510,13 +506,8 @@ fn take_config_entry(config: &mut Item, key: &str) -> Taken {
     let Some(value) = value else {
         return Taken::NotText;
     };
-    match config {
-        Item::ArrayOfTables(a) => a.remove(index),
-        Item::Value(Value::Array(a)) => {
-            a.remove(index);
-        }
-        _ => {}
-    }
+    let raw = raw_positions(config)[index];
+    remove_at(config, raw);
     Taken::Text(value)
 }
 
@@ -664,7 +655,7 @@ fn realisation_for(
         }
         return c.name.clone();
     }
-    let name = realisation_name_for(element, attribute, taken);
+    let name = unique_name(&format!("{element}-{attribute}"), taken);
     taken.push(name.clone());
     created.push(CreatedRealisation {
         name: name.clone(),
@@ -895,14 +886,9 @@ fn lift_search_profile(
             rule.insert("kind", toml_edit::value("join"));
         }
     }
+    let raw = raw_positions(rules);
     for at in drop.into_iter().rev() {
-        match rules {
-            Item::ArrayOfTables(a) => a.remove(at),
-            Item::Value(Value::Array(a)) => {
-                a.remove(at);
-            }
-            _ => {}
-        }
+        remove_at(rules, raw[at]);
     }
 
     for (element, attribute) in values {

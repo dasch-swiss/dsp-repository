@@ -8,7 +8,7 @@
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use datei_core::ir::search_strings::Target;
+use datei_core::ir::search_strings::{Sequence, Target};
 use datei_core::processing::realisation::{self, ValueShows};
 use rusqlite::Connection;
 
@@ -23,7 +23,6 @@ use crate::ir::search_profile::RuleKind;
 use crate::ir::search_strings::{ReadingLabel, ReadingRole};
 use crate::ir::text_collapse::Collapsed;
 use crate::ir::{IrDb, ViewId};
-use crate::processing::substitution::TokenSequence;
 
 /// The most places a snippet shows.
 pub const PLACES_PER_SNIPPET: usize = 3;
@@ -177,11 +176,11 @@ pub(super) struct Row {
 impl Row {
     /// The token sequence the token at `at` belongs to: a normalized search
     /// reads the normalized sequence first.
-    pub(super) fn token_sequence(&self, form: Form, at: usize) -> TokenSequence {
+    pub(super) fn token_sequence(&self, form: Form, at: usize) -> Sequence {
         if form == Form::Normalized && self.split.is_none_or(|split| at < split) {
-            TokenSequence::Normalised
+            Sequence::Normalized
         } else {
-            TokenSequence::Source
+            Sequence::Source
         }
     }
 
@@ -802,18 +801,18 @@ fn write_window(
     for (k, spans) in &window.tokens {
         let covers = |o: &&Occurrence| (o.first..=o.last).contains(k);
         let covered = places.iter().any(|o| covers(&o));
-        let shown_as: Vec<Shown<'_>> = spans.iter().map(|s| tree.shown(s.node)).collect();
+        let shown_as: Vec<&Reads> = spans.iter().map(|s| tree.reads(s.node)).collect();
         let writes = spans.iter().zip(&shown_as).any(|(s, shown)| match shown {
-            Shown::Source => written_before(&written, s).is_none(),
-            Shown::Value(element, value) => !values.contains_key(element) && !value.is_empty(),
+            Reads::Content | Reads::Nothing => written_before(&written, s).is_none(),
+            Reads::Value(element, value) => !values.contains_key(element) && !value.is_empty(),
         });
         if let (Some(a), true) = (previous, writes) {
             text.push(&tree.gap(a, spans[0], line_break));
         }
         let mut shown: Vec<(usize, usize)> = Vec::new();
         for (s, shown_as) in spans.iter().zip(&shown_as) {
-            match *shown_as {
-                Shown::Source => {
+            match shown_as {
+                Reads::Content | Reads::Nothing => {
                     let range = written_before(&written, s).unwrap_or_else(|| {
                         let at = text.at();
                         text.push(&slice(&tree.texts[&s.node].1, s.start, s.end));
@@ -823,8 +822,8 @@ fn write_window(
                     });
                     shown.push(range);
                 }
-                Shown::Value(element, value) => {
-                    let range = *values.entry(element).or_insert_with(|| {
+                Reads::Value(element, value) => {
+                    let range = *values.entry(*element).or_insert_with(|| {
                         let at = text.at();
                         text.push(value);
                         (at, text.chars())
@@ -841,7 +840,7 @@ fn write_window(
                 .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
             // A token of a value is one of its words.
             let word = match (shown_as.first(), whole) {
-                (Some(&Shown::Value(_, value)), Some(written)) => word_of(row, *k, spans, value, written),
+                (Some(Reads::Value(_, value)), Some(written)) => word_of(row, *k, spans, value, written),
                 _ => None,
             };
             let range = word.or(whole);
@@ -906,14 +905,6 @@ fn word_of(row: &Row, k: usize, spans: &[Span], value: &str, written: (usize, us
 
 /// The spans of source text written into a snippet, by text node, with the characters each took.
 type Written = HashMap<i64, Vec<(Span, (usize, usize))>>;
-
-/// What a span of a token shows.
-enum Shown<'t> {
-    /// The source characters of the span.
-    Source,
-    /// A value in place of the characters of the element with this id.
-    Value(i64, &'t str),
-}
 
 /// Every character of `o` lies in the entity `[start, end]`.
 fn lies_in(row: &Row, o: &Occurrence, start: i64, end: i64) -> bool {
@@ -1096,7 +1087,7 @@ pub(super) fn read_children(
 struct Tree<'a> {
     text: &'a TextRules,
     /// The token sequence the string is read in.
-    sequence: TokenSequence,
+    sequence: Sequence,
     readings: &'a [ReadingLabel],
     texts: HashMap<i64, (i64, String, bool)>,
     elements: HashMap<i64, Element<'a>>,
@@ -1112,7 +1103,7 @@ impl<'a> Tree<'a> {
         conn: &Connection,
         text: &'a TextRules,
         readings: &'a [ReadingLabel],
-        sequence: TokenSequence,
+        sequence: Sequence,
         file: i64,
         window: &Window,
         clock: &mut Clock,
@@ -1226,14 +1217,11 @@ impl<'a> Tree<'a> {
         Ok(Self { text, sequence, readings, texts, elements, reads, between })
     }
 
-    /// What the sequence holds of the text of node `node`.
+    /// What the sequence holds of the text of node `node`: a span of it
+    /// shows the source characters, or the value the sequence holds in place
+    /// of them.
     fn reads(&self, node: i64) -> &Reads {
-        self.reads_above(self.texts[&node].0)
-    }
-
-    /// [`Self::reads`] for a text node whose parent is `parent`.
-    fn reads_above(&self, parent: i64) -> &Reads {
-        &self.reads[&parent]
+        &self.reads[&self.texts[&node].0]
     }
 
     /// The sequence holds the source characters of text node `node`.
@@ -1241,18 +1229,10 @@ impl<'a> Tree<'a> {
         matches!(self.reads(node), Reads::Content)
     }
 
-    /// [`Self::is_content`] for a text node whose parent is `parent`.
-    fn is_content_above(&self, parent: i64) -> bool {
-        matches!(self.reads_above(parent), Reads::Content)
-    }
-
-    /// What a span of text node `node` shows: the source characters, or the
-    /// value the sequence holds in place of them.
-    fn shown(&self, node: i64) -> Shown<'_> {
-        match self.reads(node) {
-            Reads::Value(element, value) => Shown::Value(*element, value),
-            Reads::Content | Reads::Nothing => Shown::Source,
-        }
+    /// The sequence holds the source characters of the text inside element
+    /// `id`.
+    fn is_content_above(&self, id: i64) -> bool {
+        matches!(self.reads[&id], Reads::Content)
     }
 
     /// `id` and its ancestors, the innermost first.
@@ -1418,12 +1398,12 @@ impl<'a> Tree<'a> {
             }
             let shown = match e.role {
                 NodeRole::Child { form } => {
-                    form.is_some_and(|f| self.enters(f.target) && (!f.point || self.taken(x, after, before)))
+                    form.is_some_and(|f| f.target.reads(self.sequence) && (!f.point || self.taken(x, after, before)))
                 }
                 NodeRole::Ruled { kind: RuleKind::Omit, .. } => false,
                 NodeRole::Ruled { host: Host::Pair { .. }, .. } => x != id,
                 NodeRole::Ruled { host: Host::Optional { found }, .. } => {
-                    (found || self.sequence == TokenSequence::Normalised) && self.present(&e.name)
+                    (found || self.sequence == Sequence::Normalized) && self.present(&e.name)
                 }
                 NodeRole::Ruled { .. } => true,
             };
@@ -1435,12 +1415,6 @@ impl<'a> Tree<'a> {
             };
             x = p;
         }
-    }
-
-    /// A form that enters the sequences `target` is in the sequence the
-    /// string is read in.
-    fn enters(&self, target: Target) -> bool {
-        realisation::enters(target, self.sequence)
     }
 
     /// Reading `id`, between the text nodes at `after` and `before`, is
@@ -1494,7 +1468,7 @@ enum Reads {
 /// search walker applies down the elements around it: a form or an optional
 /// element narrows the sequences read, and the outermost value place read
 /// by both of them gives its value or its content to the sequence.
-fn reads_inside(elements: &HashMap<i64, Element<'_>>, id: i64, sequence: TokenSequence) -> Reads {
+fn reads_inside(elements: &HashMap<i64, Element<'_>>, id: i64, sequence: Sequence) -> Reads {
     let mut around: Vec<i64> = std::iter::successors(Some(id), |x| elements[x].parent).collect();
     around.reverse();
     let mut mode = Target::Both;
@@ -1514,7 +1488,7 @@ fn reads_inside(elements: &HashMap<i64, Element<'_>>, id: i64, sequence: TokenSe
         let NodeRole::Ruled { value: Some(ValueHost { attribute, route }), .. } = e.role else {
             continue;
         };
-        let Some(value) = find_attr(e, attribute).filter(|_| realisation::value_applies(mode)) else {
+        let Some(value) = find_attr(e, attribute).filter(|_| mode == Target::Both) else {
             continue;
         };
         match route.shows(sequence) {
@@ -1523,7 +1497,7 @@ fn reads_inside(elements: &HashMap<i64, Element<'_>>, id: i64, sequence: TokenSe
             ValueShows::Nothing => return Reads::Nothing,
         }
     }
-    if realisation::enters(mode, sequence) {
+    if mode.reads(sequence) {
         Reads::Content
     } else {
         Reads::Nothing

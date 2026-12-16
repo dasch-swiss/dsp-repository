@@ -140,19 +140,9 @@ fn resolve_toggles_and_realisation(
 ) -> Result<(Vec<ToggleState>, RealisationRender), IrError> {
     let view_toggles = crate::ir::view_config::resolve_toggles(conn, view_id)?;
     let toggles = resolve_toggle_states(&view_toggles, |key| query.get(key).cloned());
-    let realisation = resolve_realisation(conn, view_id, &view_toggles, &toggles)?;
+    let realisation =
+        crate::ir::view_config::resolve_realisation_render(conn, view_id, &held_options(&view_toggles, &toggles))?;
     Ok((toggles, realisation))
-}
-
-/// What substitution reads, from the project's declaration, the view's
-/// settings and the options the resolved toggle `states` hold.
-fn resolve_realisation(
-    conn: &ReadHandle<'_>,
-    view_id: ViewId,
-    toggles: &[Toggle],
-    states: &[ToggleState],
-) -> Result<RealisationRender, IrError> {
-    crate::ir::view_config::resolve_realisation_render(conn, view_id, &held_options(toggles, states))
 }
 
 /// The option each toggle holds in its resolved state, in toggle order; a

@@ -821,7 +821,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   tempfile, tokio and tracing (`vre-bridge-server`; `opentelemetry_sdk` in tests only)
 - **Used by:** areas/deposit/server (`vre-bridge-server`, which grants `deposit-server` alone; the `inputs`
   filegroup, for its image); areas/access/datei for data only (`datei-store-build`'s Keller configuration test
-  reads the exported `inputs/083C/datei.toml`). `vre-bridge-lift` grants `vre-bridge-core`, which takes its
+  reads the exported `inputs/083C/datei.toml`, which is regenerated whenever DaTEI's configuration format changes,
+  or that test fails). `vre-bridge-lift` grants `vre-bridge-core`, which takes its
   version constants, and `vre-bridge-server`. `vre-bridge-core`, `vre-bridge-store` and `vre-bridge-client`
   each grant `vre-bridge-server` alone
 - **Boundary rules:**
@@ -921,7 +922,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     edited (**docs-only** — `modules/mosaic/CLAUDE.md` and the
     `add-mosaic-component` skill).
 - **Durable state:** none. The playground E2E suite is dormant (no recipe, no CI job runs it).
-- **Fingerprint:** `2dd2552f4c1a`
+- **Fingerprint:** `d8fdbfda9cee`
 
 ### shared/fair
 
@@ -1702,8 +1703,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   attributes travel in `RenderEvent::Open::datei_attrs`, never as TEI `data-*`; `host_of` / `Hosted` tell the
   landing which place element a hit's text belongs to when the page does not display it as text),
   `processing::realisation`'s `hiding` (the one predicate for a form the selected levels hide) and its routing
-  (`form_target`, `optional_target`, `value_route`: which forms and values each search token sequence reads,
-  shared by the search walker, `TextRules::role` and snippets), `search_query::landing` (`LandingQuery`:
+  (`route_of` turns a declared place into its pair, optional or value route; `form_target`, `optional_target`,
+  `value_route`: which forms and values each search token sequence reads, shared by the search walker,
+  `TextRules::role` and snippets; `reaches_a_form`: whether a view's prepared tables must be painted live), `search_query::landing` (`LandingQuery`:
   marks at the request's levels) and `CarriedQuery::realisation_for` (`datei-web`: the request's
   `RealisationRender`, which `for_view` and the landing share), `processing::hidden_forms`
   (`datei-core`: the forms the selected levels do not display and the load-time gaps merged around them),
@@ -1733,7 +1735,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `areas/access/datei/server/src/activation.rs`, `areas/access/datei/server/src/follow.rs`,
   `areas/access/datei/server/src/serve.rs`, `areas/access/datei/store/src/ir/readonly.rs`. The kit is at its
   seven-file budget; the next reads are `areas/access/datei/server/src/lib.rs` (the facade) and
-  `areas/access/datei/store-build/src/rebuild.rs` (the Rebuild)
+  `areas/access/datei/store-build/src/rebuild.rs` (the Rebuild); for realisations, levels and substitution,
+  `areas/access/datei/core/src/processing/realisation.rs` and `areas/access/datei/core/src/processing/substitution.rs`
 - **Depends on:** shared/names (`datei-ports`: the shortcode and file-name rules), shared/datastar
   (`datei-web`), shared/image-viewer (`datei-server`: it serves the viewer's files under `_static/image-viewer/`;
   `datei-store`: it reads a configured viewer's options as `ViewerOptions`; `datei-web`: it renders a view's image pane and modal viewers); areas/access/cpe for data only (`datei-server` embeds `//areas/access/cpe:datastar_js`, the one
@@ -1813,7 +1816,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   drops it, and start-up deletes every model left. Beside it the project's Rebuild marker `<SC>.rebuilding`,
   single writer `datei-server`'s activation, which survives a restart only when a build was interrupted and is
   cleared by an operator deleting it. Nothing committed.
-- **Fingerprint:** `8a7b0f2ddcb1`
+- **Fingerprint:** `ee4c39f03af6`
 
 ### areas/access/sync
 

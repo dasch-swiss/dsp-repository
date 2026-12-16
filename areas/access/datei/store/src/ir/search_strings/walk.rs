@@ -15,7 +15,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use datei_core::config::realisation::PlaceKind;
-use datei_core::processing::realisation::{self, Declaration, Parent};
+use datei_core::processing::realisation::{self, Declaration, Host, Parent, ParentForms, Route};
 use rusqlite::{Connection, ToSql};
 
 use super::ancestors::AncestorSets;
@@ -70,11 +70,9 @@ pub(super) fn run(
         .collect();
 
     let declaration = realisation::analyse(&IrDb::get_search_realisations_in_conn(conn)?);
-    let mut decl_elements: HashSet<&str> = HashSet::new();
     let mut rules: HashMap<&str, Vec<&Rule>> = HashMap::new();
     let mut attr_names: BTreeSet<&str> = BTreeSet::from([WIT]);
     for place in declaration.realisations.iter().flat_map(|r| r.places()) {
-        decl_elements.insert(place.element().as_str());
         if let PlaceKind::Value { attribute } = place.kind() {
             attr_names.insert(attribute.as_str());
         }
@@ -97,7 +95,6 @@ pub(super) fn run(
         substitutions: Substitutions::new(&profile.substitution),
         rules,
         decl: &declaration,
-        decl_elements,
         segment_names: view_config::resolve_search_segment_elements(conn, view)?.into_iter().collect(),
         sets,
         window_sets,
@@ -281,31 +278,6 @@ fn shrink_last_text(seq: &mut Vec<Item>, t: &FileTree, keep: impl FnOnce(&str) -
     }
 }
 
-/// How an element carries its forms in the declaration.
-#[derive(Default)]
-struct Declared<'p> {
-    route: Option<Route<'p>>,
-    /// The first value place whose attribute the element carries.
-    value: Option<DeclaredValue<'p>>,
-}
-
-enum Route<'p> {
-    /// The form children of a pair place, each with whether diplomatic
-    /// search finds it.
-    Pair(Vec<(&'p str, bool)>),
-    /// An optional place; `found` is whether diplomatic search finds the
-    /// element's own level.
-    Optional { found: bool },
-}
-
-struct DeclaredValue<'p> {
-    attribute: &'p str,
-    /// Diplomatic search finds the content (`text` level).
-    content: bool,
-    /// Diplomatic search finds the attribute's value.
-    value: bool,
-}
-
 /// An element's attribute value that stands for its content in one
 /// sequence, and where the content and the value go.
 #[derive(Clone, Copy)]
@@ -318,13 +290,12 @@ struct ValuePlace<'a> {
 
 /// The attribute value an element gives in place of its content, from its
 /// declared value place.
-fn value_place<'a>(declared: &Declared<'_>, node: &'a Node) -> Option<ValuePlace<'a>> {
+fn value_place<'a>(declared: &Route<'_>, node: &'a Node) -> Option<ValuePlace<'a>> {
     let d = declared.value.as_ref()?;
-    let route = realisation::value_route(d.content, d.value);
     Some(ValuePlace {
         text: node.attr(d.attribute)?,
-        content: route.content,
-        value: route.value,
+        content: d.route.content,
+        value: d.route.value,
     })
 }
 
@@ -336,6 +307,8 @@ struct Frame<'p> {
     qualifier_atom: Option<u32>,
     /// The ancestor set of text directly inside this element.
     set: Option<u32>,
+    /// The pair places the element hosts, read when its first child that a place names asks.
+    forms: std::cell::OnceCell<ParentForms<'p>>,
 }
 
 /// How an element's content is walked.
@@ -366,7 +339,6 @@ struct Walker<'p, 's> {
     rules: HashMap<&'p str, Vec<&'p Rule>>,
     decl: &'p Declaration,
     /// The elements that host a place of `decl`.
-    decl_elements: HashSet<&'p str>,
     segment_names: HashSet<String>,
     sets: &'s mut AncestorSets,
     window_sets: &'s mut WindowSets,
@@ -632,16 +604,20 @@ impl<'p> Walker<'p, '_> {
             trailing: !formatting,
             value,
         };
-        match (kind, declared.route.as_ref()) {
+        match (kind, declared.host) {
             (RuleKind::Omit, _) => {}
-            (_, Some(Route::Pair(forms))) => self.visit_pair(t, idx, forms, content)?,
-            (_, route) => {
+            (_, Host::Pair { forms, realisation, .. }) => {
+                let forms: Vec<(&str, bool)> =
+                    forms.iter().map(|f| (f.as_str(), realisation.finds(f.as_str()))).collect();
+                self.visit_pair(t, idx, &forms, content)?
+            }
+            (_, host) => {
                 let split = kind == RuleKind::Split;
                 if split {
                     self.push_break(t)?;
                 }
-                match route {
-                    Some(&Route::Optional { found }) => self.visit_optional(t, idx, content, found)?,
+                match host {
+                    Host::Optional { found } => self.visit_optional(t, idx, content, found)?,
                     _ => self.children(t, idx, content)?,
                 }
                 if split {
@@ -670,7 +646,7 @@ impl<'p> Walker<'p, '_> {
         let declared = self.declared(t, idx);
         match rule.map_or(RuleKind::Join, |r| r.kind) {
             RuleKind::Omit => return Ok(()),
-            _ if declared.route.is_some() => {
+            _ if !matches!(declared.host, Host::Plain) => {
                 self.note_outside_subtree(t, idx);
                 return Ok(());
             }
@@ -736,7 +712,7 @@ impl<'p> Walker<'p, '_> {
     fn children(&mut self, t: &FileTree, idx: usize, content: Content<'_, 'p>) -> Result<(), IrError> {
         let Content { rule, qualifier, inner, trailing, value } = content;
         self.push_frame(t, idx, qualifier, rule);
-        let value = value.filter(|_| realisation::value_applies(self.mode));
+        let value = value.filter(|_| self.mode == Target::Both);
         let outer_mode = value.map(|v| std::mem::replace(&mut self.mode, v.content));
         if let Some((text, target)) = value
             .and_then(|v| v.value.map(|target| (v.text, target)))
@@ -880,50 +856,28 @@ impl<'p> Walker<'p, '_> {
         Ok(())
     }
 
-    /// How the declaration places element `idx`'s forms.
-    fn declared(&self, t: &FileTree, idx: usize) -> Declared<'p> {
+    /// How the declaration places element `idx`.
+    fn declared(&self, t: &FileTree, idx: usize) -> Route<'p> {
         let node = &t.nodes[idx];
         let decl: &'p Declaration = self.decl;
-        let Some(name) = node.name.as_deref().filter(|n| self.decl_elements.contains(n)) else {
-            return Declared::default();
+        let hosts = &decl.elements().hosts;
+        let Some(name) = node.name.as_deref().filter(|n| hosts.contains(*n)) else {
+            return Route::default();
         };
         let element_names =
             |n: &Node| -> Vec<&str> { n.children.iter().filter_map(|&c| t.nodes[c].name.as_deref()).collect() };
         let children = element_names(node);
         // The parent matters only where it hosts a place: a form of its pair.
-        let parent_node = self
-            .frames
-            .last()
-            .map(|f| &t.nodes[f.node])
-            .filter(|p| p.name.as_deref().is_some_and(|n| self.decl_elements.contains(n)));
-        let parent_children = parent_node.map(element_names).unwrap_or_default();
-        let parent = parent_node.and_then(|p| Some(Parent { element: p.name.as_deref()?, children: &parent_children }));
-        let mut out = Declared::default();
-        for m in realisation::places_of(decl, name, &children, parent) {
-            let Some(r) = decl.get(m.realisation) else {
-                continue;
-            };
-            match m.place.kind() {
-                PlaceKind::Pair { forms } => {
-                    out.route.get_or_insert_with(|| {
-                        Route::Pair(forms.iter().map(|f| (f.as_str(), r.finds(f.as_str()))).collect())
-                    });
-                }
-                PlaceKind::Value { attribute } => {
-                    if node.attr(attribute.as_str()).is_some() {
-                        out.value.get_or_insert_with(|| DeclaredValue {
-                            attribute: attribute.as_str(),
-                            content: r.finds(datei_core::config::realisation::TEXT_LEVEL),
-                            value: r.finds(attribute.as_str()),
-                        });
-                    }
-                }
-                PlaceKind::Optional => {
-                    out.route.get_or_insert_with(|| Route::Optional { found: r.finds(name) });
-                }
-            }
-        }
-        out
+        let parent = self.frames.last().and_then(|frame| {
+            let node = &t.nodes[frame.node];
+            let element = node.name.as_deref().filter(|n| hosts.contains(*n))?;
+            Some(
+                frame
+                    .forms
+                    .get_or_init(|| ParentForms::of(decl, Parent { element, children: &element_names(node) })),
+            )
+        });
+        realisation::route_of(decl, name, &children, parent, |a| node.attr(a).is_some())
     }
 
     fn rule_for(&self, t: &FileTree, idx: usize) -> Option<&'p Rule> {
@@ -945,8 +899,14 @@ impl<'p> Walker<'p, '_> {
         let name_atom = self.sets.atom(t.nodes[idx].name.as_deref().unwrap_or_default());
         let qualifier_atom = qualifier.map(|q| self.sets.atom(&q));
         *self.ancestor_counts.entry(name_atom).or_default() += 1;
-        self.frames
-            .push(Frame { node: idx, rule, name_atom, qualifier_atom, set: None });
+        self.frames.push(Frame {
+            node: idx,
+            rule,
+            name_atom,
+            qualifier_atom,
+            set: None,
+            forms: std::cell::OnceCell::new(),
+        });
     }
 
     fn pop_frame(&mut self) {

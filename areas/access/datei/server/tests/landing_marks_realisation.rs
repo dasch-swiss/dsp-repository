@@ -63,7 +63,7 @@ fn fixture_declaring(body: &str, setting: &str, spelling: &str) -> (TempDir, Con
     let dir = TempDir::new().expect("tempdir");
     let path = dir.path().join(".tei-ir.sqlite");
     let mut db = IrDb::open(&path).expect("open");
-    let mut declared = datei_store_build::processing::realisation::tei_default_declaration();
+    let mut declared = datei_store_build::processing::realisation::tei_default_declaration().to_vec();
     declared.push(serde_json::from_str(spelling).expect("realisation"));
     db.with_lifecycle_tx(|tx| IrDb::set_realisations_in_conn(tx.conn(), &declared))
         .expect("declare");

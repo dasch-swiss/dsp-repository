@@ -4,16 +4,15 @@
 //! Pure over names; nothing here reads a document or a database. Callers
 //! refer to realisations and levels by name only.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::OnceLock;
 
 use crate::config::realisation::{
     LevelName, LevelSelector, Place, PlaceKind, Realisation, RealisationName, RealisationSearch, ViewRealisations,
-    NONE_LEVEL, TEXT_LEVEL,
+    XmlName, NONE_LEVEL, TEXT_LEVEL,
 };
 use crate::config::{Toggle, ToggleOption};
-use crate::ir::search_strings::Target;
-use crate::processing::substitution::TokenSequence;
+use crate::ir::search_strings::{Sequence, Target};
 use crate::processing::toggles::RESERVED_OPTION;
 
 /// Element forms that diplomatic search does not find: the editorial ones.
@@ -56,7 +55,8 @@ pub enum RealisationFinding {
     /// the opt-in is ignored.
     SubstituteOnElementForms { view: String, realisation: RealisationName },
     /// A view opts in to substitution on a realisation for which it resolves
-    /// no level without toggles (none set, or `all`).
+    /// no level without toggles (none set, or `all`) and no toggle option
+    /// binds a named level.
     SubstituteWithoutLevel { view: String, realisation: RealisationName },
 }
 
@@ -79,7 +79,7 @@ pub fn validate(list: &[Realisation]) -> Result<(), Vec<RealisationProblem>> {
 }
 
 /// The levels one place gives, in order.
-pub fn place_levels(place: &Place) -> Vec<LevelName> {
+pub(crate) fn place_levels(place: &Place) -> Vec<LevelName> {
     let names: Vec<&str> = match place.kind() {
         PlaceKind::Value { attribute } => vec![TEXT_LEVEL, attribute.as_str()],
         PlaceKind::Pair { forms } => forms.iter().map(|f| f.as_str()).collect(),
@@ -101,7 +101,7 @@ fn union_levels<'a>(places: impl IntoIterator<Item = &'a Place>) -> Vec<LevelNam
 }
 
 /// The levels of a realisation: its places' levels united, first seen first.
-pub fn realisation_levels(realisation: &Realisation) -> Vec<LevelName> {
+pub(crate) fn realisation_levels(realisation: &Realisation) -> Vec<LevelName> {
     union_levels(realisation.places())
 }
 
@@ -160,6 +160,36 @@ pub fn level_without_toggles(realisation: &AnalysedRealisation, view: &ViewReali
     chosen.and_then(selected)
 }
 
+/// Whether a toggle option binds `realisation` to a named level.
+fn binds_named_level(toggles: &[Toggle], realisation: &RealisationName) -> bool {
+    toggles
+        .iter()
+        .flat_map(|toggle| &toggle.options)
+        .any(|option| matches!(option.levels.get(realisation), Some(LevelSelector::Named(_))))
+}
+
+/// Whether a level shows a form: any level but `text`, the source's own text. `none` counts: it
+/// hides an optional element.
+pub fn is_form_level(level: &str) -> bool {
+    level != TEXT_LEVEL
+}
+
+/// Whether some declared realisation can show a form in the view: the view's level, else the
+/// project's, or a named level any toggle option binds, is a form level ([`is_form_level`]). A
+/// request in such a view hides and spaces forms by the selected level, whether or not the view
+/// substitutes.
+pub fn reaches_a_form(decl: &Declaration, view: &ViewRealisations, toggles: &[Toggle]) -> bool {
+    decl.realisations.iter().any(|realisation| {
+        let by_default = level_without_toggles(realisation, view).is_some_and(|l| is_form_level(l.as_str()));
+        let by_toggle = toggles
+            .iter()
+            .flat_map(|toggle| &toggle.options)
+            .filter_map(|option| option.levels.get(realisation.name()))
+            .any(|selector| matches!(selector, LevelSelector::Named(l) if is_form_level(l.as_str())));
+        by_default || by_toggle
+    })
+}
+
 /// The level each realisation shows: the binding of the first active toggle
 /// option that binds it, else the view's setting, else the project's. `all`
 /// at any scope selects no level and ends the search. `active` holds the
@@ -213,7 +243,9 @@ pub fn view_report(
                 view: view_name.to_string(),
                 realisation: realisation.name().clone(),
             });
-        } else if level_without_toggles(realisation, view_realisations).is_none() {
+        } else if level_without_toggles(realisation, view_realisations).is_none()
+            && !toggles.is_some_and(|toggles| binds_named_level(toggles, realisation.name()))
+        {
             findings.push(RealisationFinding::SubstituteWithoutLevel {
                 view: view_name.to_string(),
                 realisation: realisation.name().clone(),
@@ -280,7 +312,7 @@ fn place_identity(place: &Place) -> PlaceIdentity {
 }
 
 /// A place as written in a message: `w/@norm`, `choice/sic|corr`, `del`.
-pub fn describe_place(place: &Place) -> String {
+pub(crate) fn describe_place(place: &Place) -> String {
     let element = place.element().as_str();
     match place.kind() {
         PlaceKind::Value { attribute } => format!("{element}/@{}", attribute.as_str()),
@@ -298,7 +330,6 @@ pub fn describe_place(place: &Place) -> String {
 pub struct AnalysedRealisation {
     name: RealisationName,
     places: Vec<Place>,
-    levels: Vec<LevelName>,
     level: Option<LevelSelector>,
     diplomatic: Vec<LevelName>,
 }
@@ -310,11 +341,6 @@ impl AnalysedRealisation {
 
     pub fn places(&self) -> &[Place] {
         &self.places
-    }
-
-    /// The levels the realisation offers, first seen first.
-    pub fn levels(&self) -> &[LevelName] {
-        &self.levels
     }
 
     /// The project's chosen level; `None` when absent or unknown.
@@ -337,19 +363,17 @@ const TEI_DEFAULT: &str = include_str!("../../resources/realisation-tei-default.
 
 /// The declaration search indexes a project that declares no realisations:
 /// the TEI elements that carry alternative or optional forms.
-pub fn tei_default_declaration() -> Vec<Realisation> {
+pub fn tei_default_declaration() -> &'static [Realisation] {
     #[derive(serde::Deserialize)]
     struct Doc {
         realisation: Vec<Realisation>,
     }
     static PARSED: OnceLock<Vec<Realisation>> = OnceLock::new();
-    PARSED
-        .get_or_init(|| {
-            toml::from_str::<Doc>(TEI_DEFAULT)
-                .expect("embedded resources/realisation-tei-default.toml must parse")
-                .realisation
-        })
-        .clone()
+    PARSED.get_or_init(|| {
+        toml::from_str::<Doc>(TEI_DEFAULT)
+            .expect("embedded resources/realisation-tei-default.toml must parse")
+            .realisation
+    })
 }
 
 /// A realisation list analysed, with what was found wanting.
@@ -357,11 +381,37 @@ pub fn tei_default_declaration() -> Vec<Realisation> {
 pub struct Declaration {
     pub realisations: Vec<AnalysedRealisation>,
     pub findings: Vec<RealisationFinding>,
+    /// The elements the places name, read once.
+    elements: OnceLock<DeclaredElements>,
+}
+
+/// The elements a declaration's places name.
+#[derive(Debug, Clone, Default)]
+pub struct DeclaredElements {
+    /// The elements that host a place.
+    pub hosts: HashSet<String>,
+    /// The hosts and the forms of the pair places.
+    pub named: HashSet<String>,
 }
 
 impl Declaration {
     pub fn get(&self, name: &RealisationName) -> Option<&AnalysedRealisation> {
         self.realisations.iter().find(|r| &r.name == name)
+    }
+
+    /// The elements the places name, as the element hosting a place or as one of its forms.
+    pub fn elements(&self) -> &DeclaredElements {
+        self.elements.get_or_init(|| {
+            let mut elements = DeclaredElements::default();
+            for place in self.realisations.iter().flat_map(|r| r.places()) {
+                elements.hosts.insert(place.element().as_str().to_string());
+                if let PlaceKind::Pair { forms } = place.kind() {
+                    elements.named.extend(forms.iter().map(|f| f.as_str().to_string()));
+                }
+            }
+            elements.named.extend(elements.hosts.iter().cloned());
+            elements
+        })
     }
 }
 
@@ -420,10 +470,10 @@ pub fn analyse(list: &[Realisation]) -> Declaration {
             }
         }
         let diplomatic = diplomatic_for(&places, &levels, r.search());
-        realisations.push(AnalysedRealisation { name: r.name().clone(), places, levels, level, diplomatic });
+        realisations.push(AnalysedRealisation { name: r.name().clone(), places, level, diplomatic });
     }
 
-    Declaration { realisations, findings }
+    Declaration { realisations, findings, elements: OnceLock::new() }
 }
 
 /// A place found for an element, by realisation name.
@@ -446,17 +496,40 @@ fn all_places(decl: &Declaration) -> impl Iterator<Item = PlaceMatch<'_>> {
         .flat_map(|r| r.places.iter().map(move |place| PlaceMatch { realisation: &r.name, place }))
 }
 
+/// The pair places a parent hosts: those whose forms are all among its children. Built once per
+/// parent, it answers for each child in time independent of the parent's child count.
+#[derive(Debug, Clone, Default)]
+pub struct ParentForms<'a> {
+    pairs: Vec<PlaceMatch<'a>>,
+}
+
+impl<'a> ParentForms<'a> {
+    pub fn of(decl: &'a Declaration, parent: Parent<'_>) -> Self {
+        let pairs = all_places(decl)
+            .filter(|m| match m.place.kind() {
+                PlaceKind::Pair { forms } => {
+                    m.place.element().as_str() == parent.element
+                        && forms.iter().all(|f| parent.children.contains(&f.as_str()))
+                }
+                _ => false,
+            })
+            .collect();
+        Self { pairs }
+    }
+
+    /// The pair place of which `child` is a form.
+    pub fn form_of(&self, child: &str) -> Option<PlaceMatch<'a>> {
+        self.pairs
+            .iter()
+            .find(|m| matches!(m.place.kind(), PlaceKind::Pair { forms } if forms.iter().any(|f| f.as_str() == child)))
+            .copied()
+    }
+}
+
 /// The pair place on `parent` of which `child` is a form: the parent has all
 /// of the place's forms among its children, and `child` is one of them.
 pub fn form_of<'a>(decl: &'a Declaration, parent: Parent<'_>, child: &str) -> Option<PlaceMatch<'a>> {
-    all_places(decl).find(|m| match m.place.kind() {
-        PlaceKind::Pair { forms } => {
-            m.place.element().as_str() == parent.element
-                && forms.iter().any(|f| f.as_str() == child)
-                && forms.iter().all(|f| parent.children.contains(&f.as_str()))
-        }
-        _ => false,
-    })
+    ParentForms::of(decl, parent).form_of(child)
 }
 
 /// The places an element hosts, pair places before value places before the
@@ -467,9 +540,9 @@ pub fn places_of<'a>(
     decl: &'a Declaration,
     element: &str,
     children: &[&str],
-    parent: Option<Parent<'_>>,
+    parent: Option<&ParentForms<'_>>,
 ) -> Vec<PlaceMatch<'a>> {
-    let is_form = parent.is_some_and(|p| form_of(decl, p, element).is_some());
+    let is_form = parent.is_some_and(|p| p.form_of(element).is_some());
     let on_element = |m: &PlaceMatch<'_>| m.place.element().as_str() == element;
     let mut found: Vec<PlaceMatch<'a>> = Vec::new();
     found.extend(all_places(decl).filter(on_element).filter(|m| match m.place.kind() {
@@ -491,6 +564,88 @@ pub fn places_of<'a>(
     found
 }
 
+/// The place an element hosts, first pair, else optional.
+#[derive(Debug, Clone, Copy, Default)]
+pub enum Host<'a> {
+    #[default]
+    Plain,
+    Pair {
+        forms: &'a [XmlName],
+        realisation: &'a AnalysedRealisation,
+        /// How many of the forms diplomatic search finds the element has.
+        found: usize,
+        /// How many of the others.
+        others: usize,
+    },
+    /// The element's content is present or absent; `found` says whether diplomatic search finds
+    /// it.
+    Optional { found: bool },
+}
+
+/// The value place an element hosts: the attribute that stands for its content, and where each
+/// goes.
+#[derive(Debug, Clone, Copy)]
+pub struct ValueHost<'a> {
+    pub attribute: &'a str,
+    pub route: ValueRoute,
+}
+
+/// How the declaration places one element.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Route<'a> {
+    pub host: Host<'a>,
+    /// The first value place whose attribute the element carries.
+    pub value: Option<ValueHost<'a>>,
+}
+
+/// How `decl` places `element`, whose element children are named `children` and which carries the
+/// attributes `carries` says; `parent` is its parent's forms, when it matters whether the element
+/// is a form of it.
+pub fn route_of<'a>(
+    decl: &'a Declaration,
+    element: &str,
+    children: &[&str],
+    parent: Option<&ParentForms<'_>>,
+    carries: impl Fn(&str) -> bool,
+) -> Route<'a> {
+    let mut route = Route::default();
+    if !decl.elements().hosts.contains(element) {
+        return route;
+    }
+    let mut hosted = false;
+    for m in places_of(decl, element, children, parent) {
+        let Some(r) = decl.get(m.realisation) else {
+            continue;
+        };
+        match m.place.kind() {
+            PlaceKind::Pair { forms } if !hosted => {
+                let present = children.iter().filter(|c| forms.iter().any(|f| f.as_str() == **c));
+                let (found, others) = present.fold((0, 0), |(found, others), c| {
+                    if r.finds(c) {
+                        (found + 1, others)
+                    } else {
+                        (found, others + 1)
+                    }
+                });
+                route.host = Host::Pair { forms, realisation: r, found, others };
+                hosted = true;
+            }
+            PlaceKind::Optional if !hosted => {
+                route.host = Host::Optional { found: r.finds(element) };
+                hosted = true;
+            }
+            PlaceKind::Value { attribute } if route.value.is_none() && carries(attribute.as_str()) => {
+                route.value = Some(ValueHost {
+                    attribute: attribute.as_str(),
+                    route: value_route(r.finds(TEXT_LEVEL), r.finds(attribute.as_str())),
+                });
+            }
+            _ => {}
+        }
+    }
+    route
+}
+
 /// Why the selected levels do not display an element as text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hiding {
@@ -501,18 +656,18 @@ pub enum Hiding {
     Itself,
 }
 
-/// Whether the selected levels leave `element`, with its element `children` and `parent`, out of
-/// what the page displays as text, and why. A form child whose level is selected and differs from
-/// the element hides ([`Hiding::Form`], which names the outer host, over [`Hiding::Itself`]); so
-/// does an optional place at level `none`. A value place contributes nothing.
+/// Whether the selected levels leave `element`, with its element `children` and `parent`'s forms,
+/// out of what the page displays as text, and why. A form child whose level is selected and differs
+/// from the element hides ([`Hiding::Form`], which names the outer host, over [`Hiding::Itself`]);
+/// so does an optional place at level `none`. A value place contributes nothing.
 pub fn hiding(
     decl: &Declaration,
     selected: &SelectedLevels,
     element: &str,
     children: &[&str],
-    parent: Option<Parent<'_>>,
+    parent: Option<&ParentForms<'_>>,
 ) -> Option<Hiding> {
-    if let Some(found) = parent.and_then(|p| form_of(decl, p, element)) {
+    if let Some(found) = parent.and_then(|p| p.form_of(element)) {
         let shows_other = selected
             .level_of(found.realisation)
             .is_some_and(|level| place_levels(found.place).contains(level) && level.as_str() != element);
@@ -593,16 +748,6 @@ pub fn meet(outer: Target, inner: Target) -> Option<Target> {
     }
 }
 
-/// Whether the sequence `sequence` reads what enters `target`.
-pub fn enters(target: Target, sequence: TokenSequence) -> bool {
-    matches!(
-        (target, sequence),
-        (Target::Both, _)
-            | (Target::SourceOnly, TokenSequence::Source)
-            | (Target::NormalizedOnly, TokenSequence::Normalised)
-    )
-}
-
 /// Where the content of an element and the value of the attribute of its value place go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ValueRoute {
@@ -642,19 +787,13 @@ pub fn value_route(text_found: bool, value_found: bool) -> ValueRoute {
     }
 }
 
-/// A value place's attribute applies only where the text around it enters both sequences: inside a
-/// region one sequence reads, or inside an element with a value, it does not.
-pub fn value_applies(mode: Target) -> bool {
-    mode == Target::Both
-}
-
 impl ValueRoute {
     /// What `sequence` holds of the element. Where the content and the value both enter it, the
     /// value's tokens stand on the content's text: the content.
-    pub fn shows(self, sequence: TokenSequence) -> ValueShows {
-        if enters(self.content, sequence) {
+    pub fn shows(self, sequence: Sequence) -> ValueShows {
+        if self.content.reads(sequence) {
             ValueShows::Content
-        } else if self.value.is_some_and(|t| enters(t, sequence)) {
+        } else if self.value.is_some_and(|t| t.reads(sequence)) {
             ValueShows::Value
         } else {
             ValueShows::Nothing
@@ -682,7 +821,7 @@ mod tests {
 
     #[test]
     fn test_value_route_shows_each_sequence_the_content_or_the_value() {
-        use TokenSequence::{Normalised, Source};
+        use Sequence::{Normalized, Source};
         // (text found, value found, shown in the source sequence, shown in the normalised one)
         let cases = [
             (true, false, ValueShows::Content, ValueShows::Value),
@@ -693,7 +832,7 @@ mod tests {
         for (text, value, source, normalised) in cases {
             let route = value_route(text, value);
             assert_eq!(route.shows(Source), source, "text {text}, value {value}");
-            assert_eq!(route.shows(Normalised), normalised, "text {text}, value {value}");
+            assert_eq!(route.shows(Normalized), normalised, "text {text}, value {value}");
         }
     }
 
@@ -723,8 +862,8 @@ mod tests {
     #[test]
     fn test_tei_default_declaration_finds_witness_forms_only() {
         let list = tei_default_declaration();
-        assert!(validate(&list).is_ok());
-        let decl = analyse(&list);
+        assert!(validate(list).is_ok());
+        let decl = analyse(list);
         assert!(decl.findings.is_empty());
         let finds = |realisation: &str, level: &str| {
             decl.realisations
@@ -801,7 +940,7 @@ mod tests {
 
         let owner = form_of(&decl, parent, "del").unwrap();
         assert_eq!(owner.realisation.as_str(), "substitution");
-        assert!(places_of(&decl, "del", &[], Some(parent)).is_empty());
+        assert!(places_of(&decl, "del", &[], Some(&ParentForms::of(&decl, parent))).is_empty());
 
         let standalone = places_of(&decl, "del", &[], None);
         assert_eq!(standalone.len(), 1);
@@ -809,7 +948,7 @@ mod tests {
 
         let other = Parent { element: "p", children: &["del"] };
         assert!(form_of(&decl, other, "del").is_none());
-        assert_eq!(places_of(&decl, "del", &[], Some(other)).len(), 1);
+        assert_eq!(places_of(&decl, "del", &[], Some(&ParentForms::of(&decl, other))).len(), 1);
     }
 
     #[test]
@@ -996,6 +1135,39 @@ places = [ { element = "w", attribute = "norm" } ]
             }));
             let (found, _) = view_report(&decl(), "v", &ViewRealisations::new(), None);
             assert!(found.is_empty());
+        }
+
+        #[test]
+        fn test_view_report_substitute_with_level_only_from_a_toggle_is_not_a_finding() {
+            let on = ViewRealisations::from([(rn("spelling"), ViewRealisation { level: None, substitute: true })]);
+            let toggles = [toggle("form", Some("norm"), &[("norm", &[("spelling", "norm")])])];
+            let (found, _) = view_report(&decl(), "v", &on, Some(&toggles));
+            assert!(found.is_empty());
+            let unbound = [toggle("form", Some("x"), &[("x", &[("spelling", "all")])])];
+            let (found, _) = view_report(&decl(), "v", &on, Some(&unbound));
+            assert_eq!(found.len(), 1);
+        }
+
+        #[test]
+        fn test_reaches_a_form_project_level_without_substitute_is_reachable() {
+            assert!(reaches_a_form(&decl(), &ViewRealisations::new(), &[]));
+        }
+
+        #[test]
+        fn test_reaches_a_form_text_levels_only_is_not_reachable() {
+            let list = analyse(&parse(
+                r#"
+[[realisation]]
+name = "spelling"
+places = [ { element = "w", attribute = "norm" } ]
+level = "text"
+"#,
+            ));
+            assert!(!reaches_a_form(&list, &ViewRealisations::new(), &[]));
+            let bound = [toggle("t", Some("a"), &[("a", &[("spelling", "text")])])];
+            assert!(!reaches_a_form(&list, &view("spelling", "text"), &bound));
+            let form = [toggle("t", Some("a"), &[("a", &[("spelling", "norm")])])];
+            assert!(reaches_a_form(&list, &ViewRealisations::new(), &form));
         }
 
         fn active_options<'a>(held: &[(&'a Toggle, Option<&str>)]) -> Vec<&'a ToggleOption> {

@@ -92,7 +92,7 @@ fn toggle_state_attributes(carried: &CarriedQuery) -> Vec<(String, String)> {
 /// edition's CSS to select on. Maud cannot name attributes it only learns
 /// at run time, so the element is assembled here. `tag` and `attrs` names
 /// are the caller's literals; the state attribute names are built from
-/// validated toggle and realisation names (`[a-z0-9-]`). A `None` value is
+/// validated toggle and realisation names (`[a-z0-9_-]`). A `None` value is
 /// a boolean attribute; values are escaped.
 pub fn with_toggle_state(
     tag: &str,
@@ -115,8 +115,9 @@ pub fn with_toggle_state(
     }
     for (name, value) in toggle_state_attributes(carried) {
         debug_assert!(
-            name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
-            "attribute name {name:?} is not [a-z0-9-]"
+            name.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_'),
+            "attribute name {name:?} is not [a-z0-9_-]"
         );
         open.push_str(&format!(" {name}=\"{}\"", escaped(&value)));
     }
@@ -231,6 +232,16 @@ mod tests {
             wrapped.into_string(),
             "<div class=\"edition\" data-ignore data-datei-toggle-script=\"roman\" data-datei-toggle-notes=\"on\"><p>x</p></div>"
         );
+    }
+
+    #[test]
+    fn test_with_toggle_state_underscore_toggle_name_is_stamped() {
+        let mut toggle = notes();
+        toggle.name = "show_notes".into();
+        let toggles = [toggle];
+        let c = carried(&toggles, &[]);
+        let wrapped = with_toggle_state("div", &[], PreEscaped(String::new()), &c);
+        assert_eq!(wrapped.into_string(), "<div data-datei-toggle-show_notes=\"off\"></div>");
     }
 
     #[test]

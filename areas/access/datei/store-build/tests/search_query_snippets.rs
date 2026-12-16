@@ -755,7 +755,7 @@ const DIPL_CASE: Switches = Switches { case: Case::Sensitive, ..DIPL };
 
 /// The TEI default declaration with the value place `w/@norm`.
 fn spelling_declaration() -> Vec<datei_store_build::config::realisation::Realisation> {
-    let mut list = datei_store_build::processing::realisation::tei_default_declaration();
+    let mut list = datei_store_build::processing::realisation::tei_default_declaration().to_vec();
     list.push(
         serde_json::from_str(r#"{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}"#)
             .expect("realisation"),
@@ -766,7 +766,7 @@ fn spelling_declaration() -> Vec<datei_store_build::config::realisation::Realisa
 /// [`spelling_declaration`] with `search.diplomatic` routing the `norm` level into the source
 /// sequence.
 fn routed_declaration() -> Vec<datei_store_build::config::realisation::Realisation> {
-    let mut list = datei_store_build::processing::realisation::tei_default_declaration();
+    let mut list = datei_store_build::processing::realisation::tei_default_declaration().to_vec();
     list.push(
         serde_json::from_str(
             r#"{"name":"spelling","places":[{"element":"w","attribute":"norm"}],"search":{"diplomatic":["norm"]}}"#,
@@ -1059,7 +1059,7 @@ fn test_snippet_hits_on_non_ascii_text_mark_exactly_their_scalar_values() {
 
 #[test]
 fn test_snippet_attribute_and_text_both_in_the_source_sequence_show_the_text_once() {
-    let mut declared = datei_store_build::processing::realisation::tei_default_declaration();
+    let mut declared = datei_store_build::processing::realisation::tei_default_declaration().to_vec();
     declared.push(
         serde_json::from_str(
             r#"{"name":"spelling","places":[{"element":"w","attribute":"norm"}],"search":{"diplomatic":["text","norm"]}}"#,

@@ -143,6 +143,11 @@ only where the parent holds all of its forms, so the CSS asks the same with
 A view that shows several forms at once selects `all`, which stamps nothing,
 and has no hiding rule. Spacing then stays as recorded.
 
+Levels are presentation, not redaction. Every form stays in the HTML, a
+substituted element keeps the text it replaced in `data-datei-form-text`, and
+search finds forms by token sequence whatever level a reader holds. Content
+that must not be published is withheld in the source, never by a level.
+
 ## Substitution
 
 Where the realisation has a value place, a view can show the attribute's
@@ -170,7 +175,8 @@ substitution and decide on the substituted text ([`whitespace.md`](whitespace.md
 
 The Rebuild reports a view that opts in on a realisation with no value place
 (the opt-in is ignored) and on a realisation for which the view resolves no
-level without toggles (none set, or `all`).
+level without toggles (none set, or `all`) and no toggle option binds a
+named level for it.
 
 ## Search
 
@@ -226,10 +232,10 @@ and "Landing").
 ## Prepared navigation
 
 The prepared navigation's fingerprint has a `realisations` part: the
-project's declaration, level included. A table of a view that substitutes a
-realisation for which a level other than `text` or `none` is reachable (the
-view's level, the project's, or one a toggle option binds) is painted live
-instead of prepared
+project's declaration, level included. A table of a view in which a declared
+realisation can show a level other than `text` (the view's level, the
+project's, or one a toggle option binds) is painted live instead of prepared,
+whether or not the view substitutes
 ([`viewer.md`](viewer.md), "Prepared rows").
 
 ## A complete example
@@ -299,15 +305,26 @@ of an older format to the current `CONFIG_FORMAT_VERSION`
 (`areas/access/datei/store/src/ir/config_doc.rs`). It lifts:
 
 - a view's `text.from_attribute` rules into one value-place realisation per
-  distinct element and attribute, named `{element}-{attribute}`, with
-  `{"level": "<attribute>", "substitute": true}` in the view's
-  `view.realisation`;
-- a search profile's `normalized_from` into a value place, `variants` rules
-  into pair places and `optional` rules into optional places, each in a
-  realisation of its own, and removes the rule kinds. A rule keeps its `trim`,
-  `inner_whitespace`, `qualifier` and `omit` children. A rule's `attr` or
-  `ancestor` predicate does not carry over: the converter reports the rule as a
-  leftover.
+  distinct element and attribute across all views, named `{element}-{attribute}`
+  (lowercased, every other character as `-`; a name another realisation holds
+  gets `-2`, `-3`, ...), with `{"level": "<attribute>", "substitute": true}`
+  merged into the entries the view's `view.realisation` already has; the old
+  key is dropped;
+- a search profile's `normalized_from` into a value place `{element}/@{attribute}`
+  (in the realisation the `text.from_attribute` lift made for the same pair,
+  else a new one), `variants` rules into pair places and `optional` rules into
+  optional places, and removes the rule kinds. A `variants` rule's place has the
+  elements its child roles name as `reading` when there are two or more of
+  them, else the TEI pairs of the element (`choice`: `sic|corr`, `abbr|expan`,
+  `orig|reg`; `subst`: `del|add`; `app`: `lem|rdg`); an element with neither is
+  a leftover. Each place is a realisation of its own, named as the TEI default
+  declaration names it, else `{element}-{forms}` or `{element}-optional`; a
+  place another realisation already declares is not made twice. A rule keeps its
+  `trim`, `inner_whitespace`, `qualifier` and `omit` children, with kind `join`
+  where it had `variants` or `optional`, and is dropped when nothing but its
+  element and predicates is left. A rule's `attr` or `ancestor` predicate does
+  not carry over: the place applies wherever the element occurs, and the
+  converter reports the rule as a leftover.
 
 A document with no stored search profile lifts nothing, and gets the TEI
 default declaration's behaviour. One that lifts `text.from_attribute` and has

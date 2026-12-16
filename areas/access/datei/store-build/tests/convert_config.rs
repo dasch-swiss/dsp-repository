@@ -1499,3 +1499,38 @@ fn test_converted_document_with_the_old_profile_parses_and_applies() {
         .unwrap();
     assert_eq!(exported.project.realisation.len(), doc.project.realisation.len());
 }
+
+#[test]
+fn test_convert_inline_config_with_a_non_table_entry_before_the_target_removes_the_target() {
+    let base = doc_text(14, 70, vec![view(&[], &[])]);
+    let text = base.replacen(
+        "config = []\n",
+        &format!(
+            "config = [1, {{ key = \"other\", value = \"kept\" }}, {{ key = \"text.from_attribute\", value = '{RULES}' }}]\n"
+        ),
+        1,
+    );
+    // The converted document keeps the non-table entry, which the output check refuses; what it
+    // names is the entries that remain.
+    let Err(IrError::ConfigConvertOutput(message)) = convert_config(&text, None) else {
+        panic!("expected the output check to refuse the non-table entry");
+    };
+    assert!(message.contains(r#"{ key = "other", value = "kept" }"#), "{message}");
+    assert!(!message.contains("text.from_attribute"), "{message}");
+}
+
+#[test]
+fn test_convert_inline_profile_rules_with_a_non_table_entry_before_a_lifted_rule_drop_that_rule() {
+    let profile = "rule = [1, { element = \"keep\", kind = \"join\" }, { element = \"del\", kind = \"optional\" }]\n";
+    let text = with_profile(14, vec![view(&[], &[])], profile);
+    // The converted document holds the non-table entry, which the output check refuses; what it
+    // names is the rules that remain.
+    let Err(IrError::ConfigConvertOutput(message)) = convert_config(&text, None) else {
+        panic!("expected the output check to refuse the non-table rule");
+    };
+    assert!(
+        message.contains(r#"rule = [1, { element = "keep", kind = "join" }]"#),
+        "{message}"
+    );
+    assert!(!message.contains("optional"), "{message}");
+}

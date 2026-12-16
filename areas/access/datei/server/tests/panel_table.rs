@@ -292,7 +292,7 @@ async fn a_table_that_cannot_be_painted_leaves_the_view_without_a_panel() {
 /// The texts of the links of a page's panel table, in order.
 fn table_links(html: &str) -> Vec<String> {
     let panel = toc_panel(html);
-    let table = &panel[panel.find(r#"<div class="panel-table">"#).expect("table")..];
+    let table = &panel[panel.find(r#"<div class="panel-table" data-ignore>"#).expect("table")..];
     table
         .split("<a ")
         .skip(1)
@@ -332,7 +332,7 @@ async fn a_term_keeps_the_table_rows_whose_text_it_prefixes() {
     let html = page(&state, "/0003/Namen/chunk/0?toc-q=LETT%202").await;
     assert_eq!(table_links(&html), ["letter 2"]);
     let panel = toc_panel(&html);
-    let table = &panel[panel.find(r#"<div class="panel-table">"#).unwrap()..];
+    let table = &panel[panel.find(r#"<div class="panel-table" data-ignore>"#).unwrap()..];
     let hrefs: Vec<&str> = table
         .split(r#"<a href=""#)
         .skip(1)
@@ -349,7 +349,7 @@ async fn a_term_matching_no_table_row_says_so() {
     assert_eq!(table_links(&html), Vec::<String>::new());
     let panel = toc_panel(&html);
     assert!(
-        panel.contains(r#"<div id="toc-filter-results"><p class="notice" id="toc-filter-notice">no match</p><div class="panel-table">"#),
+        panel.contains(r#"<div id="toc-filter-results"><p class="notice" id="toc-filter-notice">no match</p><div class="panel-table" data-ignore>"#),
         "{panel}"
     );
     assert!(
@@ -387,7 +387,9 @@ async fn the_fragment_holds_the_table_rows_the_page_shows_for_the_term() {
     assert!(body.contains("toc-q=LETT%202"), "the links carry the term: {body}");
     let (_, _, none) = fragment(&state, "/0003/Namen/toc?n=0&toc-q=etter").await;
     assert!(
-        none.starts_with(r#"<p class="notice" id="toc-filter-notice">no match</p><div class="panel-table">"#),
+        none.starts_with(
+            r#"<p class="notice" id="toc-filter-notice">no match</p><div class="panel-table" data-ignore>"#
+        ),
         "{none}"
     );
 }
@@ -401,7 +403,7 @@ async fn a_table_panel_without_a_fast_filter_has_no_fragment() {
 
 #[tokio::test]
 async fn test_panel_table_carries_the_level_stamp_in_the_drawer_and_served_alone() {
-    let stamped = r#"<div class="panel-table" data-datei-level-spelling="norm">"#;
+    let stamped = r#"<div class="panel-table" data-ignore data-datei-level-spelling="norm">"#;
     let (_assets, state) = fixture_with(&support::realisations(&[support::SPELLING_REALISATION])).await;
     let html = page(&state, "/0003/Namen/chunk/0").await;
     assert!(toc_panel(&html).contains(stamped), "drawer");

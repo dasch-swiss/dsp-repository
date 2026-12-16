@@ -365,10 +365,42 @@ fn test_prepared_navigation_view_with_a_reachable_non_text_level_keeps_its_table
 }
 
 #[test]
+fn test_prepared_navigation_view_with_a_level_and_no_substitution_paints_its_tables_live() {
+    let (_dir, mut db, _view, _table) = published_table_view(r#"{"spelling":{"level":"norm"}}"#, None);
+    let report = nav_prepare::prepare(&mut db).expect("prepare");
+    assert_eq!(report.live, vec!["painted".to_string()], "{report:?}");
+}
+
+#[test]
 fn test_prepared_navigation_view_whose_only_level_is_text_keeps_its_tables_prepared() {
     let (_dir, mut db, _view, _table) = published_table_view(SUBSTITUTE_TEXT, None);
     let report = nav_prepare::prepare(&mut db).expect("prepare");
     assert!(report.live.is_empty(), "{report:?}");
+}
+
+#[test]
+fn test_malformed_stored_realisations_are_an_error_at_render_and_search_reads() {
+    let (_dir, mut db, view) = text_view(WORD);
+    db.with_lifecycle_tx(|tx| {
+        tx.conn().execute(
+            "INSERT INTO project_meta(key, value) VALUES('realisations_json', 'not json') \
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [],
+        )?;
+        Ok(())
+    })
+    .expect("store");
+    let rendered =
+        db.render_html_for_chunk_with_variants(view, 0, &[], &HighlightSpec::default(), &RequestParams::default());
+    assert!(
+        matches!(rendered, Err(datei_store_build::ir::IrError::InvalidConfig(_))),
+        "{rendered:?}"
+    );
+    let read = db.with_lifecycle_tx(|tx| IrDb::get_search_realisations_in_conn(tx.conn()));
+    assert!(
+        matches!(read, Err(datei_store_build::ir::IrError::InvalidConfig(_))),
+        "{read:?}"
+    );
 }
 
 #[test]

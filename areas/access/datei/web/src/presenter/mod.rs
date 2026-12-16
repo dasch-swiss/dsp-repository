@@ -949,9 +949,15 @@ fn table_panel(
     )
 }
 
-/// The painted table of a table panel.
+/// The painted table of a table panel. `data-ignore`: its cells carry every TEI attribute as
+/// `data-{attr}`, which Datastar would read as its own.
 fn table_entries(table: &PanelTable, carried: &CarriedQuery) -> Markup {
-    with_toggle_state("div", &[("class", Some("panel-table"))], PreEscaped(&table.html), carried)
+    with_toggle_state(
+        "div",
+        &[("class", Some("panel-table")), ("data-ignore", None)],
+        PreEscaped(&table.html),
+        carried,
+    )
 }
 
 /// The panel as a drawer. While a panel is shown it is wrapped in

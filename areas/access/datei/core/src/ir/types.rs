@@ -675,6 +675,10 @@ pub enum RenderEvent {
         xml_id: Option<String>,
         durable_id: Option<String>,
         attrs: Vec<(String, String)>,
+        /// Attributes DaTEI itself puts on the element, as full HTML
+        /// attribute names (`data-datei-…`) with their values. Written
+        /// after the TEI attributes, never mapped through `data-{name}`.
+        datei_attrs: Vec<(String, String)>,
     },
     /// Element closing tag matching a prior `Open`. `namespace` must
     /// match the corresponding `Open`'s `namespace` so the emitter can

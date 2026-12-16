@@ -533,6 +533,7 @@ fn carry_in_element_events(conn: &Connection, node_id: NodeId) -> Result<Option<
         namespace: node.namespace.clone(),
         xml_id: node.xml_id.clone(),
         durable_id: node.durable_id.clone(),
+        datei_attrs: vec![],
         attrs,
     };
     let close = RenderEvent::Close { name, namespace: node.namespace };

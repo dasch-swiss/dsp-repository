@@ -92,6 +92,7 @@ mod tests {
             namespace: None,
             xml_id: None,
             durable_id: None,
+            datei_attrs: vec![],
             attrs: attrs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
         }
     }

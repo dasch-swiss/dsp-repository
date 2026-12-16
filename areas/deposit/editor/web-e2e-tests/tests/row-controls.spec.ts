@@ -94,6 +94,20 @@ test.describe("row controls change the row count", () => {
           })
           .toBe(before + 1);
 
+        await expect
+          .poll(
+            () =>
+              page.evaluate((field) => {
+                const active = document.activeElement;
+                const last = document.querySelector(
+                  `fieldset#${field} > ol.repeatable-rows > li.repeatable-row:last-child`,
+                );
+                return !!active && !!last && last.contains(active);
+              }, field),
+            { message: `${field}: focus after Add` },
+          )
+          .toBe(true);
+
         // And back down again, through the Remove control of the row just added.
         const removes = page.locator(
           `[formaction*="/fields/${field}/"][formaction$="/remove"]`,

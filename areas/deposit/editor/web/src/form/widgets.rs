@@ -393,7 +393,10 @@ const FOCUS_IF_LOST: &str =
 /// ([`removed_role_focus`]). The pressed Remove is gone with its row, so without this the focus
 /// would fall to the body.
 fn takes_focus(field: &Field, rows: Rows<'_>, position: usize, count: usize) -> bool {
-    is_removed_neighbour(field, rows, position, count) || (rows.adding == Some(field.id) && position + 1 == count)
+    match rows.removed {
+        Some((removed, at)) if removed == field.id => position == at.min(count.saturating_sub(1)),
+        _ => rows.adding == Some(field.id) && position + 1 == count,
+    }
 }
 
 /// Whether this render answers the Remove of `field`'s last row, which leaves no row to take the
@@ -402,11 +405,6 @@ fn takes_focus(field: &Field, rows: Rows<'_>, position: usize, count: usize) -> 
 pub(crate) fn is_emptied(field: &Field, rows: Rows<'_>) -> bool {
     rows.removed.is_some_and(|(removed, _)| removed == field.id)
         && rows.posted.is_some_and(|body| body.rows(field.id).is_empty())
-}
-
-/// The Remove half of [`takes_focus`].
-fn is_removed_neighbour(field: &Field, rows: Rows<'_>, position: usize, count: usize) -> bool {
-    matches!(rows.removed, Some((removed, at)) if removed == field.id && position == at.min(count.saturating_sub(1)))
 }
 
 /// `expr` for a row's focus `data-init`, with a comment naming this answer's rows, so the value
@@ -520,7 +518,7 @@ pub(crate) fn string_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -
             Some(kind) => control.placeholder(format_example(kind)),
             None => control,
         };
-        let focus = is_removed_neighbour(field, rows, position, keys.len());
+        let focus = takes_focus(field, rows, position, keys.len());
         let control = control.value(value);
         list = list.row(
             key,
@@ -1524,7 +1522,7 @@ fn text_or_reference_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>, t
             snsf_controls(field, &prefix, &picked, position, current == SNSF_KIND, rows)
         });
 
-        let focus = is_removed_neighbour(field, rows, position, keys.len());
+        let focus = takes_focus(field, rows, position, keys.len());
         list = list.row(
             key,
             html! {
@@ -1717,7 +1715,7 @@ pub(crate) fn reference_rows(
             reference_member(posted, held, &prefix, member)
         });
         let search = reference_search(field, &prefix, position, true, rows);
-        let focus = is_removed_neighbour(field, rows, position, keys.len());
+        let focus = takes_focus(field, rows, position, keys.len());
         list = list.row(
             key,
             html! {
@@ -1765,7 +1763,7 @@ fn publication_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -> Mark
                 .unwrap_or_default()
                 .to_string(),
         };
-        let focus = is_removed_neighbour(field, rows, position, keys.len());
+        let focus = takes_focus(field, rows, position, keys.len());
         list = list.row(
             key,
             html! {
@@ -1854,7 +1852,7 @@ fn funding(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -> Markup {
                 first
             })
             .collect();
-        let focus = is_removed_neighbour(field, rows, position, keys.len());
+        let focus = takes_focus(field, rows, position, keys.len());
         list = list.row(
             key,
             html! {

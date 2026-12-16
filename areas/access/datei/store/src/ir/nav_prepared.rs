@@ -154,6 +154,10 @@ pub fn inputs(conn: &Connection) -> Result<BTreeMap<String, String>, IrError> {
     }
     parts.insert("images".to_string(), e.finish());
 
+    let mut e = Encoder::new();
+    e.str(&serde_json::to_string(&view_config::resolve_realisations(conn)?).expect("realisations serialise"));
+    parts.insert("realisations".to_string(), e.finish());
+
     let views = published_views_in_conn(conn)?;
     let mut e = Encoder::new();
     e.list(views.len());

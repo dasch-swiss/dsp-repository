@@ -57,6 +57,7 @@ use crate::processing::dt_condition::DtConditionEnv;
 use crate::processing::entry_order::order_entries;
 use crate::processing::label_generator::RegexCache;
 use crate::processing::references::CompiledRow;
+use crate::processing::substitution::RealisationRender;
 use crate::processing::text_from_attribute;
 use crate::processing::whitespace::{apply_whitespace_rules, WhitespaceRules};
 use crate::viewer::destinations::PagePlace;
@@ -398,6 +399,7 @@ fn render_html_for_chunk_grid(
         value_variants,
         whitespace: &whitespace,
         text_from_attribute: &text_from_attribute,
+        realisation: carried.realisation(),
         element_images: &element_images,
         slots: &slots,
         highlight,
@@ -513,6 +515,7 @@ struct CellRenderCtx<'a> {
     value_variants: &'a [ValueVariant],
     whitespace: &'a WhitespaceRules,
     text_from_attribute: &'a [TextFromAttributeRule],
+    realisation: &'a RealisationRender,
     element_images: &'a ElementImages,
     slots: &'a [PageSetupSlot],
     highlight: &'a HighlightSpec,
@@ -1002,6 +1005,7 @@ fn finish_cell(
         conn,
         whitespace,
         text_from_attribute,
+        realisation,
         element_images,
         marks,
         links,
@@ -1033,7 +1037,9 @@ fn finish_cell(
         }
         None => (events, None),
     };
-    let (events, emptied) = text_from_attribute::apply(events, text_from_attribute);
+    let (events, mut emptied) = text_from_attribute::apply(events, text_from_attribute);
+    let (events, substituted_empty) = realisation.apply(events);
+    emptied.extend(substituted_empty);
     let events = apply_whitespace_rules(events, whitespace, &load_markers, &emptied);
     // After the whitespace and text rules: a group prints no text and takes no part in them.
     let events = element_images.insert(conn, events, &reopened)?;

@@ -20,7 +20,8 @@ use super::hidden::HiddenNames;
 use crate::config::{Toggle, ToggleOption};
 use crate::ir::page_setup::HideableSlot;
 use crate::ir::{IrError, ViewId};
-use crate::processing::realisation::{active_option, analyse, select_levels, SelectedLevels};
+use crate::processing::realisation::{active_option, SelectedLevels};
+use crate::processing::substitution::RealisationRender;
 use crate::ReadHandle;
 
 /// The query names of the unit's reading state besides the toggles
@@ -130,21 +131,15 @@ fn resolve_toggle_states(toggles: &[Toggle], request_value: impl Fn(&str) -> Opt
         .collect()
 }
 
-/// The level each realisation shows, from the project's declaration, the
-/// view's settings and the options the resolved toggle `states` hold. A
-/// project without realisations reads nothing further.
-fn resolve_selected_levels(
+/// What substitution reads, from the project's declaration, the view's
+/// settings and the options the resolved toggle `states` hold.
+fn resolve_realisation(
     conn: &ReadHandle<'_>,
     view_id: ViewId,
     toggles: &[Toggle],
     states: &[ToggleState],
-) -> Result<SelectedLevels, IrError> {
-    let declared = crate::ir::view_config::resolve_realisations(conn)?;
-    if declared.is_empty() {
-        return Ok(SelectedLevels::default());
-    }
-    let view = crate::ir::view_config::resolve_view_realisations(conn, view_id)?;
-    Ok(select_levels(&analyse(&declared), &view, &held_options(toggles, states)))
+) -> Result<RealisationRender, IrError> {
+    crate::ir::view_config::resolve_realisation_render(conn, view_id, &held_options(toggles, states))
 }
 
 /// The option each toggle holds in its resolved state, in toggle order; a
@@ -238,8 +233,9 @@ pub struct CarriedQuery {
     groups: GroupStates,
     /// The view's reader toggles as resolved, in definition order.
     toggles: Vec<ToggleState>,
-    /// The level each realisation shows for this request.
-    levels: SelectedLevels,
+    /// What substitution reads for this request: the declaration, the level
+    /// each realisation shows and the view's settings.
+    realisation: RealisationRender,
     /// Whether the reader hid the image pane; only on a view with one.
     pane_hidden: bool,
 }
@@ -253,7 +249,7 @@ impl CarriedQuery {
     pub fn for_view(conn: &ReadHandle<'_>, view_id: ViewId, query: &HashMap<String, String>) -> Result<Self, IrError> {
         let view_toggles = crate::ir::view_config::resolve_toggles(conn, view_id)?;
         let toggles = resolve_toggle_states(&view_toggles, |key| query.get(key).cloned());
-        let levels = resolve_selected_levels(conn, view_id, &view_toggles, &toggles)?;
+        let realisation = resolve_realisation(conn, view_id, &view_toggles, &toggles)?;
         let axis = crate::ir::driven_grid_read::union_axis(conn, view_id)?;
         let hideable = crate::ir::page_setup::list_hideable_slots(conn, view_id)?;
         let slot_names: Vec<String> = hideable.iter().map(|slot| slot.name.clone()).collect();
@@ -273,7 +269,7 @@ impl CarriedQuery {
             panel: None,
             groups,
             toggles,
-            levels,
+            realisation,
             pane_hidden,
         })
     }
@@ -312,7 +308,7 @@ impl CarriedQuery {
             panel: None,
             groups: GroupStates::default(),
             toggles: Vec::new(),
-            levels: SelectedLevels::default(),
+            realisation: RealisationRender::default(),
             pane_hidden: false,
         }
     }
@@ -332,7 +328,12 @@ impl CarriedQuery {
 
     /// The level each realisation shows for this request.
     pub fn selected_levels(&self) -> &SelectedLevels {
-        &self.levels
+        self.realisation.selected()
+    }
+
+    /// What substitution reads for this request.
+    pub fn realisation(&self) -> &RealisationRender {
+        &self.realisation
     }
 
     /// `params` with each of the view's toggles holding its resolved

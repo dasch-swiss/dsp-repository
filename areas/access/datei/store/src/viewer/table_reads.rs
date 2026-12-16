@@ -27,10 +27,14 @@ use crate::ir::query::{
     name_placeholders,
 };
 use crate::ir::types::{NodeId, RenderEvent, SourceFileId, ViewId};
-use crate::ir::view_config::{resolve_chunking, resolve_text_from_attribute, resolve_whitespace_rules, Chunking};
+use crate::ir::view_config::{
+    resolve_chunking, resolve_realisation_render_for_params, resolve_text_from_attribute, resolve_whitespace_rules,
+    Chunking,
+};
 use crate::processing::dt_condition::{DtConditionEnv, DtNodeBindings};
 use crate::processing::dt_filter::DtNodeFacts;
 use crate::processing::label_generator::RegexCache;
+use crate::processing::substitution::RealisationRender;
 use crate::processing::text_from_attribute;
 use crate::processing::whitespace::{apply_whitespace_rules, WhitespaceRules};
 use crate::viewer::dt_paint::{
@@ -69,6 +73,7 @@ pub struct NodeReads {
     regex_cache: RegexCache,
     whitespace: WhitespaceRules,
     text_from_attribute: Vec<TextFromAttributeRule>,
+    realisation: RealisationRender,
 }
 
 impl TableReads {
@@ -108,6 +113,7 @@ impl TableReads {
                 regex_cache: RegexCache::new(),
                 whitespace: WhitespaceRules::default(),
                 text_from_attribute: Vec::new(),
+                realisation: RealisationRender::default(),
             },
         };
         let scope = resolve_scope(
@@ -195,6 +201,7 @@ impl TableReads {
         reads.firings = firings;
         reads.nodes.whitespace = resolve_whitespace_rules(conn, view_id)?;
         reads.nodes.text_from_attribute = resolve_text_from_attribute(conn, view_id)?;
+        reads.nodes.realisation = resolve_realisation_render_for_params(conn, view_id, &reads.env.params)?;
         Ok(reads)
     }
 
@@ -211,14 +218,21 @@ impl TableReads {
 }
 
 impl NodeReads {
-    /// The node reads of `view`, with `stamper` for the milestones in force.
-    pub fn new(conn: &impl Reads, view_id: ViewId, stamper: NodeStamper) -> Result<Self, IrError> {
+    /// The node reads of `view`, with `stamper` for the milestones in force and the toggles held
+    /// as `params` name them.
+    pub fn new(
+        conn: &impl Reads,
+        view_id: ViewId,
+        stamper: NodeStamper,
+        params: &HashMap<String, String>,
+    ) -> Result<Self, IrError> {
         let conn = crate::handle::conn(conn);
         Ok(Self {
             stamper,
             regex_cache: RegexCache::new(),
             whitespace: resolve_whitespace_rules(conn, view_id)?,
             text_from_attribute: resolve_text_from_attribute(conn, view_id)?,
+            realisation: resolve_realisation_render_for_params(conn, view_id, params)?,
         })
     }
 
@@ -299,7 +313,9 @@ impl NodeReads {
             })
             .collect();
         let markers = fetch_marker_classes_bulk(conn, &element_ids)?;
-        let (events, emptied) = text_from_attribute::apply(events, &self.text_from_attribute);
+        let (events, mut emptied) = text_from_attribute::apply(events, &self.text_from_attribute);
+        let (events, substituted_empty) = self.realisation.apply(events);
+        emptied.extend(substituted_empty);
         let events = apply_whitespace_rules(events, &self.whitespace, &markers, &emptied);
         let link_map = match (claim_ids, links) {
             (true, Some(links)) => Some(links.link_map(conn, &events)?),

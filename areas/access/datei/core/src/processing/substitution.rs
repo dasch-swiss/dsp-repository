@@ -14,6 +14,31 @@ use crate::processing::realisation::{Declaration, SelectedLevels};
 /// Elements whose subtrees survive inside a substituted element.
 const KEPT_ELEMENTS: [&str; 8] = ["lb", "pb", "cb", "milestone", "gb", "anchor", "note", "ptr"];
 
+/// What substitution reads for one request: the analysed declaration, the level each realisation
+/// shows and the view's settings. Built once per request; the default substitutes nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RealisationRender {
+    decl: Declaration,
+    selected: SelectedLevels,
+    view: ViewRealisations,
+}
+
+impl RealisationRender {
+    pub fn new(decl: Declaration, selected: SelectedLevels, view: ViewRealisations) -> Self {
+        Self { decl, selected, view }
+    }
+
+    /// The level each realisation shows.
+    pub fn selected(&self) -> &SelectedLevels {
+        &self.selected
+    }
+
+    /// [`substitute`] with this request's declaration, levels and view settings.
+    pub fn apply(&self, events: Vec<RenderEvent>) -> (Vec<RenderEvent>, HashSet<NodeId>) {
+        substitute(events, &self.decl, &self.selected, &self.view)
+    }
+}
+
 /// What substitution does to one element name.
 struct Rule<'a> {
     realisation: &'a RealisationName,

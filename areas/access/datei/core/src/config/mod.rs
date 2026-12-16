@@ -5,6 +5,7 @@
 
 pub mod display_unit;
 pub mod project;
+pub mod realisation;
 
 pub use display_unit::{DisplayUnit, DisplayUnitConfig};
 pub use project::Project;

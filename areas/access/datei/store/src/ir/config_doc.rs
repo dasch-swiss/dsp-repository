@@ -184,6 +184,10 @@ pub struct ProjectDoc {
     /// configuration; `chrome_theme::validate` checks it field by field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<toml::Table>,
+    /// The words of the presenter's controls (`[project.ui_labels]`);
+    /// absent means the English defaults.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui_labels: Option<crate::ir::ui_labels::UiLabels>,
 }
 
 /// One TOC the project names: its handle, where it shows, and the
@@ -470,6 +474,7 @@ pub fn export_config(conn: &Connection, project_id: &str) -> Result<ConfigDoc, I
         theme: IrDb::get_theme_toml_in_conn(conn)?
             .map(|theme| toml::from_str(&theme))
             .transpose()?,
+        ui_labels: Some(super::ui_labels::read(conn)?).filter(|labels| *labels != Default::default()),
     };
 
     let id_to_path = source_file_id_to_path(conn)?;
@@ -745,6 +750,9 @@ pub fn validate_definitions(doc: &ConfigDoc) -> Result<(), IrError> {
         })
         .collect();
     super::header::validate(&doc.project.header, &header_views)?;
+    if let Some(labels) = &doc.project.ui_labels {
+        super::ui_labels::validate(labels)?;
+    }
     // Each field id and the first view that gave it a type.
     let mut field_types: HashMap<String, (FieldType, &str)> = HashMap::new();
     let mut toc_names: std::collections::HashSet<&str> = std::collections::HashSet::new();

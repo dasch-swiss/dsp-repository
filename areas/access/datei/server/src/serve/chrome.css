@@ -609,6 +609,7 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
     border-bottom: 1px solid var(--datei-rule);
     font-size: var(--datei-size-ui);
 }
+.chrome .chunknav .navlink { min-width: 44px; justify-content: center; }
 .chrome .chunknav .navlink.disabled { color: var(--datei-disabled-ink); cursor: default; }
 .chrome .chunknav .navlink.disabled:hover { background: none; }
 .chrome .chunknav .navpos { color: var(--datei-ink-3); font-size: var(--datei-size-small); }
@@ -782,7 +783,7 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
 /* Room for the drawer's handle between the drawer and the text. */
 .chrome .reading-body > .panel-drawer { margin-right: 24px; }
 .chrome .edition { --edition-pad-top: 24px; --edition-pad-bottom: 60px; flex: 1; min-width: 0;
-    padding: var(--edition-pad-top) 24px var(--edition-pad-bottom) 48px; }
+    padding: var(--edition-pad-top) 24px var(--edition-pad-bottom) 72px; }
 /* A page-width view sets the edition on a page-like measure, centred in
    the space beside the panel; a narrow viewport (below) keeps it full. */
 .chrome .edition[data-page-width="page"] { flex: 0 1 var(--datei-page-measure); margin-inline: auto; }
@@ -927,6 +928,7 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
     .chrome .reading-scroll { overflow: visible; container-type: normal; }
     .chrome .datei-image-pane { position: static; block-size: min(70vh, 40rem); }
     .chrome .edition > .datei-grid { min-height: 0; }
+    .chrome .edition { padding-left: 48px; }
     .chrome .panel-drawer-finder { scroll-padding-top: var(--finder-results-head); }
 }
 /* The panel's fast filter: one clear button inside the input's end, shown
@@ -945,9 +947,14 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
     font: 500 var(--datei-size-ui)/1.4 var(--datei-font-ui); color: var(--datei-ink); }
 /* A group's toggle is a link; its marker follows the state it shows. */
 .chrome .toc-toggle, .chrome .datei-table-toggle { color: inherit; text-decoration: none; cursor: pointer; }
-/* In a panel table a branch's toggle sits before its row, its children below. */
-.chrome .panel-table .datei-table-branch { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; }
-.chrome .panel-table .datei-table-branch > .datei-table-toggle { padding: 6px 0 6px 10px; }
+/* In a panel table a branch's toggle sits before its row, its children
+   below. The toggle reaches under its row, so the whole row opens and closes
+   the group; a link of the row stays its own. */
+.chrome .panel-table .datei-table-branch { display: grid; grid-template-columns: calc(10px + 1.2em) minmax(0, 1fr);
+    align-items: baseline; }
+.chrome .panel-table .datei-table-branch > .datei-table-toggle { grid-row: 1; grid-column: 1 / -1; padding: 6px 0 6px 10px; }
+.chrome .panel-table .datei-table-branch > .datei-table-row { grid-row: 1; grid-column: 2; pointer-events: none; }
+.chrome .panel-table .datei-table-branch > .datei-table-row :any-link { pointer-events: auto; }
 .chrome .panel-table .datei-table-branch > .datei-table-children { grid-column: 1 / -1; }
 .chrome .toc-toggle::before, .chrome .toc-heading::before, .chrome .datei-table-toggle::before { content: "\25B8"; display: inline-block; width: 1.2em; }
 .chrome .toc-toggle[aria-expanded="true"]::before, .chrome .toc-heading::before, .chrome .datei-table-toggle[aria-expanded="true"]::before { content: "\25BE"; }

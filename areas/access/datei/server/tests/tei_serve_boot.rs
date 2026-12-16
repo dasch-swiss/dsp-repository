@@ -648,7 +648,7 @@ async fn a_reader_walks_units_with_the_ordinary_chunk_controls() {
         "the first unit offers Next: {first}"
     );
     assert!(
-        first.contains(r#"<span class="navlink disabled">← Prev"#),
+        first.contains(r#"<span class="navlink disabled" aria-hidden="true">←"#),
         "and has no Prev to follow: {first}"
     );
 
@@ -664,7 +664,7 @@ async fn a_reader_walks_units_with_the_ordinary_chunk_controls() {
         "the last unit offers Prev: {second}"
     );
     assert!(
-        second.contains(r#"<span class="navlink disabled">Next →"#),
+        second.contains(r#"<span class="navlink disabled" aria-hidden="true">→"#),
         "and no Next beyond it: {second}"
     );
 }

@@ -30,20 +30,20 @@ impl HeaderLink {
 /// The header's links. A declared list gives its entries in order, each
 /// leaving out what the presenter does not serve: a view not published, the
 /// search when there is none. An empty list gives the search when there is
-/// one.
+/// one. `search` is the search's name, `None` when there is no search.
 pub fn resolve(
     entries: &[HeaderEntry],
     root: &ProjectRoot,
     views: &[(ViewId, String, String)],
-    search: bool,
+    search: Option<&str>,
 ) -> Vec<HeaderLink> {
-    let search_link = || HeaderLink {
-        label: "Search".into(),
+    let search_link = |label: &str| HeaderLink {
+        label: label.into(),
         href: root.search(),
         target: HeaderTarget::Search,
     };
     if entries.is_empty() {
-        return search.then(search_link).into_iter().collect();
+        return search.map(search_link).into_iter().collect();
     }
     entries
         .iter()
@@ -57,7 +57,7 @@ pub fn resolve(
                         target: HeaderTarget::View(name),
                     }
                 }
-                HeaderTarget::Search => search.then(search_link)?,
+                HeaderTarget::Search => search.map(search_link)?,
             };
             Some(HeaderLink { label: entry.label.clone().unwrap_or(link.label), ..link })
         })
@@ -84,7 +84,7 @@ mod tests {
     #[test]
     fn without_a_list_the_header_is_the_search() {
         let root = ProjectRoot::new(&Base::default(), "083C");
-        let links = resolve(&[], &root, &views(), true);
+        let links = resolve(&[], &root, &views(), Some("Search"));
         assert_eq!(shown(&links), [("Search", "/083C/search")]);
     }
 
@@ -100,9 +100,9 @@ mod tests {
             entry(None, true),
         ];
         assert_eq!(
-            shown(&resolve(&entries, &root, &views(), true)),
+            shown(&resolve(&entries, &root, &views(), Some("Search"))),
             [("Letters", "/083C/briefe"), ("Search", "/083C/search")]
         );
-        assert_eq!(shown(&resolve(&entries, &root, &views(), false)), [("Letters", "/083C/briefe")]);
+        assert_eq!(shown(&resolve(&entries, &root, &views(), None)), [("Letters", "/083C/briefe")]);
     }
 }

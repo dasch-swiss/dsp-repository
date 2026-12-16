@@ -9,6 +9,7 @@ use maud::{html, Markup};
 use super::project_root::ProjectRoot;
 use super::{edition_header, page_shell, Edition, Here, PageHeading};
 use crate::ir::search_query::{Case, Form, Wildcard};
+use crate::ir::ui_labels::UiLabels;
 use crate::presenter::search_page::{
     FilterModel, NoticeModel, OptionModel, PageModel, PageState, QueryModel, COMPACT_OPTIONS,
 };
@@ -20,7 +21,7 @@ use crate::viewer::focus::{href_with, Focus, FOCUS_PARAM};
 /// or the message of its state (`None` for no query and a blocked one,
 /// whose reason is among the notices). The results page and the popover
 /// both show it.
-pub fn answer_content(model: &PageModel) -> (Vec<String>, Option<Markup>) {
+pub fn answer_content(model: &PageModel, labels: &UiLabels) -> (Vec<String>, Option<Markup>) {
     let content = match model.state {
         PageState::NoQuery | PageState::Blocked => None,
         PageState::TooBroad => Some(message_box("Search too broad, please narrow it.", None)),
@@ -28,7 +29,7 @@ pub fn answer_content(model: &PageModel) -> (Vec<String>, Option<Markup>) {
             &format!("Nothing found for “{}”.", model.query.q),
             Some(&settings_line(&model.query, &model.filters)),
         )),
-        PageState::Found => Some(results::results(&model.results)),
+        PageState::Found => Some(results::results(&model.results, labels)),
     };
     let mut notices = notice_texts(&model.notices);
     notices.extend(model.incomplete.iter().map(|word| {
@@ -53,7 +54,7 @@ pub fn answer_page(
     focus: &Focus,
     facts: &HelpFacts<'_>,
 ) -> Markup {
-    let (notices, content) = answer_content(model);
+    let (notices, content) = answer_content(model, edition.labels);
     let shown = Shown {
         label,
         query: &model.query,
@@ -110,7 +111,7 @@ pub struct Shown<'a> {
 /// heading (a view-scoped search's label, else "Search"), then the notices,
 /// the form, the filters and the results.
 pub fn search_page(edition: &Edition<'_>, shown: Shown<'_>) -> Markup {
-    let title = shown.label.unwrap_or("Search");
+    let title = shown.label.unwrap_or(edition.labels.search());
     let heading = html! {
         (title)
     };
@@ -125,7 +126,15 @@ pub fn search_page(edition: &Edition<'_>, shown: Shown<'_>) -> Markup {
                     }
                 }
             }
-            (search_form(edition.root, shown.query, shown.request, shown.focus))
+            ({
+                search_form(
+                    edition.root,
+                    shown.query,
+                    shown.request,
+                    shown.focus,
+                    edition.labels,
+                )
+            })
             (help::help_popover(shown.facts))
             div.search-body {
                 @if !shown.filters.is_empty() {
@@ -145,7 +154,13 @@ pub fn search_page(edition: &Edition<'_>, shown: Shown<'_>) -> Markup {
 /// Changing an enabled search option re-runs the search when `q` holds at
 /// least 2 characters, naming the option as the `focus` of the page it leads
 /// to; the option the request's `focus` names is autofocused.
-fn search_form(root: &ProjectRoot, query: &QueryModel, request: &SearchRequest, focus: &Focus) -> Markup {
+fn search_form(
+    root: &ProjectRoot,
+    query: &QueryModel,
+    request: &SearchRequest,
+    focus: &Focus,
+    labels: &UiLabels,
+) -> Markup {
     let option = |kind: &'static str, name: &str, value: &str, checked: bool, described_by: Option<&str>| {
         let id = option_id(SEARCH_SWITCH, name, value);
         html! {
@@ -178,7 +193,7 @@ fn search_form(root: &ProjectRoot, query: &QueryModel, request: &SearchRequest, 
                 label.sr-only for="q" { "Search words" }
                 div.search-row {
                     input #q name="q" type="search" value=(query.q);
-                    button type="submit" { "Search" }
+                    button type="submit" { (labels.search()) }
                     button
                         .search-help-button
                         type="button"
@@ -690,8 +705,16 @@ mod tests {
     static ROOT: std::sync::LazyLock<ProjectRoot> =
         std::sync::LazyLock::new(|| ProjectRoot::new(&crate::presenter::Base::default(), "bibles"));
 
+    static DEFAULT_LABELS: UiLabels = UiLabels::DEFAULT;
+
     fn edition() -> Edition<'static> {
-        Edition { root: &ROOT, title: "Bibles", links: Vec::new(), theme: None }
+        Edition {
+            root: &ROOT,
+            title: "Bibles",
+            links: Vec::new(),
+            theme: None,
+            labels: &DEFAULT_LABELS,
+        }
     }
 
     fn model(state: PageState) -> PageModel {

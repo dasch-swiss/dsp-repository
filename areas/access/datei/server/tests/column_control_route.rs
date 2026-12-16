@@ -199,7 +199,10 @@ async fn the_control_sits_in_the_nav_beside_prev_and_next() {
         3,
         "one toggle per witness: {nav}"
     );
-    assert!(nav.contains("← Prev") && nav.contains("Next →"), "{nav}");
+    assert!(
+        nav.contains(r#"aria-label="Previous">←"#) && nav.contains(r#"aria-label="Next">→"#),
+        "{nav}"
+    );
 }
 
 #[tokio::test]
@@ -209,7 +212,7 @@ async fn a_one_window_view_shows_the_control_too() {
     assert_eq!(status, StatusCode::OK);
     let nav = nav(&body);
     assert!(nav.contains(r#"class="datei-driven-columns""#), "{nav}");
-    assert!(!nav.contains("Next →"), "{nav}");
+    assert!(!nav.contains("→"), "{nav}");
 }
 
 #[tokio::test]
@@ -218,7 +221,7 @@ async fn hiding_every_witness_keeps_the_control_and_the_arrows() {
     let (_, body) = get(&assets, &format!("/0001/{slug}?w=W1&hide=wA,wB,wC")).await;
     let nav = nav(&body);
     assert!(nav.contains(r#"class="datei-driven-columns""#), "{nav}");
-    assert!(nav.contains("Next →"), "{nav}");
+    assert!(nav.contains(r#"aria-label="Next">→"#), "{nav}");
     let list = &nav[nav.find("<details").expect("details")..];
     assert_eq!(list.matches(r#"aria-pressed="false""#).count(), 3, "{list}");
 }

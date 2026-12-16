@@ -42,6 +42,7 @@ pub(super) async fn results_handler(
     let highlight = HighlightSpec::from_query_map(&query);
     let params = RequestParams::from_query_map(&query);
     let (view_slug, read_root) = (view.clone(), root.clone());
+    let group_toggle_label = gated.labels().entries_of().to_string();
     let read = db
         .with_read_conn(move |c| {
             let view_slug = view_slug.as_str();
@@ -68,7 +69,17 @@ pub(super) async fn results_handler(
                 n,
                 window_id: window_ids.get(n).cloned(),
             };
-            let panel = read_panel(c, view_id, view_slug, &read_root, &base, has_finder, params, &links)?;
+            let panel = read_panel(
+                c,
+                view_id,
+                view_slug,
+                &read_root,
+                &base,
+                has_finder,
+                params,
+                &links,
+                &group_toggle_label,
+            )?;
             Ok(Some((panel, base)))
         })
         .await;

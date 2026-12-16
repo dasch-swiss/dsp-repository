@@ -274,9 +274,10 @@ The panel is a drawer (`div.panel-drawer`) with its own controls, each a
 link to the unit's own address with the rest of the reading state, the
 finder state included, so a switch keeps the unit and the list. While it
 is open, a handle attached outside its right edge, clear of its scrollbar
-(`a.panel-handle`, a chevron, titled and named "Close side panel")
+(`a.panel-handle`, a chevron, titled and named by `close_panel` of the
+project's labels, "Close side panel" by default)
 collapses it to `panel=none`; collapsed, a narrow rail at the reading
-area's start (`a.panel-rail`, a menu icon, "Open side panel") opens the
+area's start (`a.panel-rail`, a menu icon, `open_panel`) opens the
 default panel again. A view with both a finder and a
 navigation panel shows them as two tabs at the drawer's top
 (`nav.panel-tabs`, the shown one `aria-current`). A panel that cannot be

@@ -177,7 +177,8 @@ pub fn render_preview_fragment(
 /// links carry `carried`, the page's reading state with the panel shown, so
 /// a click keeps the panel. An outline's groups open and close by link:
 /// `toggle_href` is the reading URL with the group `key` opened (`true`) or
-/// closed. With `filter`, only the rows it keeps are painted.
+/// closed, and `toggle_label` is read before a group's name on its toggle.
+/// With `filter`, only the rows it keeps are painted.
 #[allow(clippy::too_many_arguments)]
 pub fn render_panel_table(
     conn: &ReadHandle<'_>,
@@ -188,6 +189,7 @@ pub fn render_panel_table(
     carried: &CarriedQuery,
     links: &EntityLinks,
     toggle_href: &dyn Fn(&str, bool) -> String,
+    toggle_label: &str,
     filter: Option<&TocFilter>,
 ) -> Result<PanelTable, IrError> {
     let position = resolve_position(conn, view_id, position_idx)?;
@@ -212,7 +214,7 @@ pub fn render_panel_table(
         position: position_idx,
         carried_suffix: &carried_suffix,
     };
-    let groups = dt_printer::PanelGroups::new(carried.groups(), toggle_href, filter);
+    let groups = dt_printer::PanelGroups::new(carried.groups(), toggle_href, toggle_label, filter);
     let html = if links.reads_prepared_navigation() {
         dt_printer::render_panel_table_cell_prepared(conn, table_id, &mut ctx, &groups)?
     } else {

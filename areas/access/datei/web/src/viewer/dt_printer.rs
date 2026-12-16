@@ -133,6 +133,8 @@ pub struct PanelGroups<'a> {
     /// The reading URL, without a fragment, with the group `key` opened
     /// (`true`) or closed.
     pub toggle_href: &'a dyn Fn(&str, bool) -> String,
+    /// Read before a group's own name on its toggle ("Entries of").
+    pub toggle_label: &'a str,
     /// The term narrowing the rows, when the reader set one.
     pub filter: Option<&'a TocFilter>,
     /// Whether the filter kept a row of the painted table.
@@ -143,9 +145,16 @@ impl<'a> PanelGroups<'a> {
     pub fn new(
         states: &'a GroupStates,
         toggle_href: &'a dyn Fn(&str, bool) -> String,
+        toggle_label: &'a str,
         filter: Option<&'a TocFilter>,
     ) -> Self {
-        PanelGroups { states, toggle_href, filter, matched: Cell::new(true) }
+        PanelGroups {
+            states,
+            toggle_href,
+            toggle_label,
+            filter,
+            matched: Cell::new(true),
+        }
     }
 
     /// Whether the table painted with these groups showed a row: always
@@ -628,15 +637,16 @@ fn outline_html(
             match groups {
                 Some(groups) => {
                     let href = (groups.toggle_href)(&group_key(i), !open[i]);
-                    // The toggle's name, "Entries of" and the row's cells,
+                    // The toggle's name, its label and the row's cells,
                     // differs from the row's own links; it comes first, as
                     // in the TOC, so keyboard order matches.
                     let toggle_id = claim_unique_id(format!("{}-t", ids.row), emitted_ids);
                     out.push_str(&format!(
-                        "<div class=\"{TABLE_PREFIX}branch\"><a class=\"{TABLE_PREFIX}toggle\" id=\"{toggle_id}\" href=\"{}#{}\" aria-expanded=\"{}\" aria-label=\"Entries of\" aria-labelledby=\"{toggle_id} {labelled_by}\"></a>{row_html}",
+                        "<div class=\"{TABLE_PREFIX}branch\"><a class=\"{TABLE_PREFIX}toggle\" id=\"{toggle_id}\" href=\"{}#{}\" aria-expanded=\"{}\" aria-label=\"{}\" aria-labelledby=\"{toggle_id} {labelled_by}\"></a>{row_html}",
                         attr_escape(&href),
                         ids.row,
-                        open[i]
+                        open[i],
+                        attr_escape(groups.toggle_label)
                     ));
                     if open[i] {
                         out.push_str(&format!("<div class=\"{TABLE_PREFIX}children\">"));

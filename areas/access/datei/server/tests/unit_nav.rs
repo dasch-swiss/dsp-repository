@@ -1,5 +1,5 @@
 //! A view's `view.unit_nav` shows or hides the unit navigation's Prev, unit
-//! and Next.
+//! and Next, arrows named by the project's labels.
 
 #![allow(clippy::disallowed_methods)]
 
@@ -9,6 +9,7 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use datei_server::serve::ServeState;
+use datei_store_build::ir::ui_labels::{self, UiLabels};
 use datei_store_build::ir::view_config::{self, ViewConfigKey};
 use datei_store_build::ir::view_files::ViewFileKind;
 use datei_store_build::ir::writes::*;
@@ -25,6 +26,11 @@ const LETTER: &str =
 /// Three views of the same two letters: `Ohne` hides the unit navigation,
 /// `Gezeigt` shows it explicitly and `Mit` leaves the key absent.
 async fn fixture() -> (TempDir, Arc<ServeState>) {
+    fixture_with(UiLabels::default()).await
+}
+
+/// [`fixture`], its project's controls named by `labels`.
+async fn fixture_with(labels: UiLabels) -> (TempDir, Arc<ServeState>) {
     let work = TempDir::new().expect("tempdir");
     let mut db = IrDb::open(&work.path().join(".tei-ir.sqlite")).expect("open");
     let mut files = Vec::new();
@@ -57,6 +63,7 @@ async fn fixture() -> (TempDir, Arc<ServeState>) {
         })
         .expect("config");
     }
+    db.with_lifecycle_tx(|tx| ui_labels::write(tx.conn(), &labels)).expect("labels");
     db.close().expect("close");
     let assets = support::publish(work.path(), &support::shortcode("0003"), &["Ohne", "Gezeigt", "Mit"]);
     let config = HashMap::from([(support::shortcode("0003"), "Mit".into())]);
@@ -91,9 +98,26 @@ async fn a_shown_or_absent_unit_nav_steps_through_the_units() {
     for view in ["Gezeigt", "Mit"] {
         let body = page(&state, &format!("/0003/{view}/chunk/0")).await;
         assert!(
-            body.contains(r#"<div class="nav-units"><span class="navlink disabled">← Prev</span>"#),
+            body.contains(r#"<div class="nav-units"><span class="navlink disabled" aria-hidden="true">←</span>"#),
             "{view}: {body}"
         );
-        assert!(body.contains(r#"Next →</a>"#), "{view}: {body}");
+        assert!(body.contains(r#"aria-label="Next">→</a>"#), "{view}: {body}");
     }
+}
+
+#[tokio::test]
+async fn the_arrows_are_named_by_the_project_s_labels() {
+    let labels = UiLabels {
+        previous_unit: Some("Zurück".into()),
+        next_unit: Some("Weiter".into()),
+        ..UiLabels::default()
+    };
+    let (_assets, state) = fixture_with(labels).await;
+    let body = page(&state, "/0003/Mit/chunk/1").await;
+    assert!(
+        body.contains(r#"href="/0003/Mit/chunk/0" title="Zurück" aria-label="Zurück">←</a>"#),
+        "{body}"
+    );
+    let body = page(&state, "/0003/Mit/chunk/0").await;
+    assert!(body.contains(r#"title="Weiter" aria-label="Weiter">→</a>"#), "{body}");
 }

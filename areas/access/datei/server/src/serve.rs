@@ -16,6 +16,7 @@ use datei_ports::{ProjectNames, Shortcode};
 use datei_web::ir::output::view_css_asset_name;
 use datei_web::ir::readonly::{ReadDb, ReadModel};
 use datei_web::ir::search_query::SearchError;
+use datei_web::ir::ui_labels::UiLabels;
 use datei_web::ir::IrError;
 pub use datei_web::presenter::base::{Base, BaseError};
 use datei_web::presenter::project_root::ProjectRoot;
@@ -64,6 +65,8 @@ pub struct Project {
     /// The edition header's links.
     headers: Vec<header_links::HeaderLink>,
     theme: Option<Arc<theme::ServedTheme>>,
+    /// The words of the presenter's controls.
+    labels: Arc<UiLabels>,
 }
 
 /// The presenter's state: the base, the hidden set, and what DaTEI knows of its projects.
@@ -155,6 +158,11 @@ impl Project {
         self.theme().map(|theme| &theme.page)
     }
 
+    /// The words of the project's controls.
+    pub(crate) fn labels(&self) -> &UiLabels {
+        &self.labels
+    }
+
     /// The links of the project's edition header.
     fn header_links(&self) -> Vec<header_links::HeaderLink> {
         self.headers.clone()
@@ -209,8 +217,15 @@ pub async fn load_project(
             Vec::new()
         }
     };
+    let labels = match db.with_read_conn(datei_web::ir::ui_labels::read).await {
+        Ok(labels) => labels,
+        Err(e) => {
+            tracing::warn!(project_id = %key, error = %e, "project keeps the default labels");
+            UiLabels::default()
+        }
+    };
     let root = ProjectRoot::new(base, key.as_str()).with_hidden(hidden);
-    let headers = header_links::resolve(&entries, &root, &listed, search.is_some());
+    let headers = header_links::resolve(&entries, &root, &listed, search.is_some().then_some(labels.search()));
     let finders = {
         let listed = listed.clone();
         match db.with_read_conn(move |c| finder::load(c, &listed)).await {
@@ -234,6 +249,7 @@ pub async fn load_project(
         finders,
         headers,
         theme,
+        labels: Arc::new(labels),
     })
 }
 
@@ -624,6 +640,7 @@ async fn project_handler(Extension(gated): Extension<Arc<Project>>) -> Response 
                 title: &title,
                 links: gated.header_links(),
                 theme: gated.page_theme(),
+                labels: gated.labels(),
             };
             let page = match landing {
                 Some(toc) => landing_page(&edition, &views, &toc),
@@ -817,6 +834,7 @@ async fn read_view_page(
     links: datei_web::viewer::entity_links::EntityLinks,
     finder_label: Option<String>,
     find: finder::FinderRequest,
+    group_toggle_label: String,
 ) -> Result<Option<ViewPage>, IrError> {
     db.with_read_conn(move |c| {
         let (view_slug, address) = (view_slug.as_str(), &address);
@@ -868,8 +886,17 @@ async fn read_view_page(
             n,
             window_id,
         };
-        let ReadPanel { toc, toc_name, panels, carried, panel_table, panel_filter } =
-            read_panel(c, view_id, view_slug, &root, &base, finder_label.is_some(), params, links)?;
+        let ReadPanel { toc, toc_name, panels, carried, panel_table, panel_filter } = read_panel(
+            c,
+            view_id,
+            view_slug,
+            &root,
+            &base,
+            finder_label.is_some(),
+            params,
+            links,
+            &group_toggle_label,
+        )?;
         let state = ReadingState { carried, ..base };
 
         // Same value-variant slice the Configurator passes → the same
@@ -971,6 +998,7 @@ fn read_panel(
     finder: bool,
     params: &RequestParams,
     links: &datei_web::viewer::entity_links::EntityLinks,
+    group_toggle_label: &str,
 ) -> Result<ReadPanel, IrError> {
     let panel_label = datei_web::ir::view_config::resolve_panel_label(c, view_id)?;
     // The state a group's toggle link starts from: the panel the request
@@ -1032,6 +1060,7 @@ fn read_panel(
             &carried,
             &ReadingState { carried: carried.clone(), ..base.clone() }.trigger_links(root, view_slug, links),
             &|key, open| toggle_state.group_href(root, view_slug, key, open),
+            group_toggle_label,
             panel_filter.as_ref().and_then(|f| f.filter.as_ref()),
         )?),
         _ => None,
@@ -1162,6 +1191,7 @@ async fn serve_view_chunk(
         links,
         finder_label,
         find,
+        gated.labels().entries_of().to_string(),
     )
     .await;
     match page {
@@ -1178,6 +1208,7 @@ async fn serve_view_chunk(
                 title: &title,
                 links: gated.header_links(),
                 theme: gated.page_theme(),
+                labels: gated.labels(),
             };
             let back = landed.map(|model| model.back_to_results_href);
             let scoped = search.as_ref().and_then(|s| {

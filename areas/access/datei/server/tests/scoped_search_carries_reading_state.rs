@@ -79,7 +79,11 @@ fn seed() -> (TempDir, String) {
             .expect("load");
         db.bind_view_file(view, sf, ViewFileKind::Tei, 0).expect("bind");
     }
-    let option = |name: &str| ToggleOption { name: name.into(), label: name.into() };
+    let option = |name: &str| ToggleOption {
+        name: name.into(),
+        label: name.into(),
+        levels: Default::default(),
+    };
     let toggles = serde_json::to_string(&[Toggle {
         name: "mode".into(),
         label: "Mode".into(),

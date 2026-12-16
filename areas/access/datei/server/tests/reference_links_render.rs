@@ -880,14 +880,22 @@ const ON: &str = r#"param("datei-x") == "on""#;
 
 /// A checkbox toggle `x` on `views`: its states are `off` and `on`.
 fn define_toggle(fx: &mut Fx, views: &[ViewId]) {
-    let option = |name: &str| ToggleOption { name: name.into(), label: name.into() };
+    let option = |name: &str| ToggleOption {
+        name: name.into(),
+        label: name.into(),
+        levels: Default::default(),
+    };
     define_toggles(fx, views, vec![option("on")], None);
 }
 
 /// A select toggle `x` on `views`: its states are `on`, its default, and
 /// `plain`.
 fn define_toggle_starting_on(fx: &mut Fx, views: &[ViewId]) {
-    let option = |name: &str| ToggleOption { name: name.into(), label: name.into() };
+    let option = |name: &str| ToggleOption {
+        name: name.into(),
+        label: name.into(),
+        levels: Default::default(),
+    };
     define_toggles(fx, views, vec![option("on"), option("plain")], Some("on".into()));
 }
 

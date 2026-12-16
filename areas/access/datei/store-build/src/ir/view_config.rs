@@ -63,7 +63,16 @@ pub fn set<T: ToConfigValue>(
             super::image_viewer::validate_image_viewers(&view_name(tx.conn(), view_id)?, &encoded, &project)?;
         }
         ViewConfigKey::ViewToggles => {
-            parse_toggles(&view_name(tx.conn(), view_id)?, &encoded)?;
+            let view = view_name(tx.conn(), view_id)?;
+            let toggles = parse_toggles(&view, &encoded)?;
+            let declared = datei_store::ir::db::IrDb::get_realisations_in_conn(tx.conn())?;
+            check_realisation_bindings(&view, &declared, &toggles, &Default::default())?;
+        }
+        ViewConfigKey::ViewRealisation => {
+            let view = view_name(tx.conn(), view_id)?;
+            let settings = parse_view_realisations(&view, &encoded)?;
+            let declared = datei_store::ir::db::IrDb::get_realisations_in_conn(tx.conn())?;
+            check_realisation_bindings(&view, &declared, &[], &settings)?;
         }
         ViewConfigKey::LinksReferences => {
             parse_reference_rows_syntax(&view_name(tx.conn(), view_id)?, &encoded)?;
@@ -223,6 +232,7 @@ mod tests {
             ViewConfigKey::ViewPopoverSlots,
             ViewConfigKey::ViewImageViewers,
             ViewConfigKey::ViewToggles,
+            ViewConfigKey::ViewRealisation,
             ViewConfigKey::ContainerElement,
             ViewConfigKey::ContainerFilterJson,
             ViewConfigKey::SearchExclude,
@@ -285,6 +295,7 @@ mod tests {
         assert!(ViewConfigKey::ViewPopoverSlots.is_json_at_leaf());
         assert!(ViewConfigKey::ViewImageViewers.is_json_at_leaf());
         assert!(ViewConfigKey::ViewToggles.is_json_at_leaf());
+        assert!(ViewConfigKey::ViewRealisation.is_json_at_leaf());
         assert!(ViewConfigKey::SearchUnitListing.is_json_at_leaf());
         assert!(ViewConfigKey::WhitespaceRules.is_json_at_leaf());
         assert!(ViewConfigKey::TextFromAttribute.is_json_at_leaf());

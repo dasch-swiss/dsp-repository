@@ -363,6 +363,62 @@ pub fn resolve_toggles(conn: &impl crate::Reads, view_id: ViewId) -> Result<Vec<
     }
 }
 
+/// The view's realisation settings (`view.realisation`); absent reads as none.
+pub fn resolve_view_realisations(
+    conn: &impl crate::Reads,
+    view_id: ViewId,
+) -> Result<crate::config::realisation::ViewRealisations, IrError> {
+    let conn = crate::handle::conn(conn);
+    match get::<String>(conn, view_id, &ViewConfigKey::ViewRealisation)? {
+        Some(json) => Ok(parse_view_realisations(&view_name(conn, view_id)?, &json)?),
+        None => Ok(Default::default()),
+    }
+}
+
+/// Refuse a toggle binding or a view setting that names a realisation the
+/// declaration lacks, or a level the realisation does not have. Every refusal
+/// names the view, the toggle and option for a binding, and the binding.
+pub fn check_realisation_bindings(
+    view: &str,
+    declared: &[crate::config::realisation::Realisation],
+    toggles: &[crate::config::Toggle],
+    settings: &crate::config::realisation::ViewRealisations,
+) -> Result<(), IrError> {
+    use crate::processing::realisation::check_binding;
+    for toggle in toggles {
+        for option in &toggle.options {
+            for (realisation, level) in &option.levels {
+                check_binding(declared, realisation, level).map_err(|problem| {
+                    IrError::InvalidConfig(format!(
+                        "view {view:?}: toggle {:?}, option {:?}: binding {}={}: {problem}",
+                        toggle.name,
+                        option.name,
+                        realisation.as_str(),
+                        String::from(level.clone()),
+                    ))
+                })?;
+            }
+        }
+    }
+    for (realisation, setting) in settings {
+        if let Some(level) = &setting.level {
+            check_binding(declared, realisation, level).map_err(|problem| {
+                IrError::InvalidConfig(format!(
+                    "view {view:?}: view.realisation: {}={}: {problem}",
+                    realisation.as_str(),
+                    String::from(level.clone()),
+                ))
+            })?;
+        } else if !declared.iter().any(|r| r.name() == realisation) {
+            return Err(IrError::InvalidConfig(format!(
+                "view {view:?}: view.realisation: realisation {:?} is not declared",
+                realisation.as_str()
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// The view's reference rows (`links.references`), compiled; absent reads as
 /// none. A stored list that fails validation is an error.
 pub fn resolve_reference_rows(

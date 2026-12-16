@@ -40,6 +40,7 @@ pub fn normalize(toggles: Vec<Toggle>) -> Vec<Toggle> {
                     .map(|o| ToggleOption {
                         name: o.name.trim().to_string(),
                         label: o.label.trim().to_string(),
+                        levels: o.levels,
                     })
                     .collect(),
                 default: default.map(|d| d.trim().to_string()),
@@ -165,7 +166,11 @@ mod prefix_tests {
             label: name.into(),
             options: options
                 .iter()
-                .map(|o| ToggleOption { name: (*o).into(), label: (*o).into() })
+                .map(|o| ToggleOption {
+                    name: (*o).into(),
+                    label: (*o).into(),
+                    levels: Default::default(),
+                })
                 .collect(),
             default: (options.len() > 1).then(|| options[0].to_string()),
         }

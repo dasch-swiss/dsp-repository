@@ -27,6 +27,7 @@
 //! - `view.popover_slots` → the slots shown in a popover, as a JSON list.
 //! - `view.image_viewers` → the view's image viewers, as a JSON list.
 //! - `view.toggles` → the reader toggles, as a JSON list.
+//! - `view.realisation` → the view's realisation settings, as a JSON object.
 //! - `finder.fields` → the view's field definitions, as a JSON list.
 //!
 //! `finder.label` (a string), `finder.page_size` (an integer ≥ 1),
@@ -180,6 +181,10 @@ pub enum ViewConfigKey {
     /// a list of [`Toggle`](crate::config::Toggle)s. Absent reads as none.
     /// Read it through [`resolve_toggles`].
     ViewToggles,
+    /// `view.realisation` — what the view sets per realisation. JSON-at-leaf:
+    /// an object from realisation name to `{level, substitute}`. Absent
+    /// reads as none.
+    ViewRealisation,
 
     /// `view.published` — whether the view is published. Scalar bool; absent
     /// (and `false`) means unpublished. Read it through [`resolve_published`].
@@ -600,6 +605,7 @@ impl ViewConfigKey {
             ViewConfigKey::ViewPopoverSlots => "view.popover_slots".into(),
             ViewConfigKey::ViewImageViewers => "view.image_viewers".into(),
             ViewConfigKey::ViewToggles => "view.toggles".into(),
+            ViewConfigKey::ViewRealisation => "view.realisation".into(),
             ViewConfigKey::SearchExclude => "search.exclude".into(),
             ViewConfigKey::SearchSegmentElements => "search.segment_elements".into(),
             ViewConfigKey::SearchResultSets => "search.result_sets".into(),
@@ -772,6 +778,7 @@ impl ViewConfigKey {
                 ["view", "popover_slots"] => Ok(ViewConfigKey::ViewPopoverSlots),
                 ["view", "image_viewers"] => Ok(ViewConfigKey::ViewImageViewers),
                 ["view", "toggles"] => Ok(ViewConfigKey::ViewToggles),
+                ["view", "realisation"] => Ok(ViewConfigKey::ViewRealisation),
                 ["view", "column_control_css"] => Ok(ViewConfigKey::ViewColumnControlCss),
                 _ => Err(ParseKeyError::UnknownLeaf(dotted.to_string())),
             },
@@ -821,6 +828,7 @@ impl ViewConfigKey {
                 | ViewConfigKey::ViewPopoverSlots
                 | ViewConfigKey::ViewImageViewers
                 | ViewConfigKey::ViewToggles
+                | ViewConfigKey::ViewRealisation
                 | ViewConfigKey::LinksReferences
                 | ViewConfigKey::FinderFields
         )
@@ -1274,6 +1282,15 @@ pub fn parse_toggles(view: &str, json: &str) -> Result<Vec<crate::config::Toggle
     let toggles = crate::processing::toggles::normalize(toggles);
     crate::processing::toggles::validate(&toggles).map_err(|e| invalid(e.to_string()))?;
     Ok(toggles)
+}
+
+/// Parse a view's `view.realisation`: an object from realisation name to
+/// `{level, substitute}`. Every refusal names the view.
+pub fn parse_view_realisations(
+    view: &str,
+    json: &str,
+) -> Result<crate::config::realisation::ViewRealisations, CoreError> {
+    serde_json::from_str(json).map_err(|e| CoreError::InvalidConfig(format!("view {view:?}: view.realisation: {e}")))
 }
 
 /// Parse, normalise and compile a view's stored reference rows. Every refusal

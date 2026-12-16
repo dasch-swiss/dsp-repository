@@ -7,6 +7,8 @@ pub mod display_unit;
 pub mod project;
 pub mod realisation;
 
+use std::collections::BTreeMap;
+
 pub use display_unit::{DisplayUnit, DisplayUnitConfig};
 pub use project::Project;
 use serde::{Deserialize, Serialize};
@@ -267,9 +269,13 @@ pub struct Toggle {
 
 /// One option of a [`Toggle`].
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct ToggleOption {
     pub name: String,
     pub label: String,
+    /// The level each named realisation shows while this option is chosen.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub levels: BTreeMap<realisation::RealisationName, realisation::LevelSelector>,
 }
 
 /// The back-link of a [`ReferenceRow`]: `text` is the visible content, `label`
@@ -770,6 +776,21 @@ pub enum ChoiceDisplay {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_toggle_option_levels_round_trip() {
+        let json = r#"{"name":"nrm","label":"Normalised","levels":{"spelling":"norm","abbr":"all"}}"#;
+        let option: ToggleOption = serde_json::from_str(json).unwrap();
+        assert_eq!(option.levels.len(), 2);
+        let back: ToggleOption = serde_json::from_str(&serde_json::to_string(&option).unwrap()).unwrap();
+        assert_eq!(back, option);
+    }
+
+    #[test]
+    fn test_toggle_option_unknown_key_refused() {
+        let json = r#"{"name":"nrm","label":"Normalised","level":{"spelling":"norm"}}"#;
+        assert!(serde_json::from_str::<ToggleOption>(json).is_err());
+    }
 
     #[test]
     fn display_unit_config_defaults() {

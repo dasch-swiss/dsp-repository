@@ -471,6 +471,119 @@ fn invalid_view_toggles_are_refused_on_write_and_on_import() {
     assert!(stored.is_empty());
 }
 
+const SPELLING: &str = r#"[{"name":"spelling","places":[{"element":"w","attribute":"norm"}]}]"#;
+
+fn toggle_binding(levels: &str) -> String {
+    format!(
+        r#"[{{"name":"spell","label":"Spelling","default":"orig","options":[
+            {{"name":"orig","label":"Original"}},
+            {{"name":"nrm","label":"Normalised","levels":{levels}}}]}}]"#
+    )
+}
+
+fn declare_spelling(db: &mut IrDb) -> ConfigDoc {
+    let mut doc = export(db);
+    doc.project.realisation = serde_json::from_str(SPELLING).expect("realisation");
+    db.with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &doc))
+        .expect("apply declaration");
+    doc
+}
+
+#[test]
+fn test_realisation_bindings_valid_apply_and_round_trip() {
+    use datei_store_build::ir::view_config::{self, ViewConfigKey};
+
+    let dir = TempDir::new().expect("tempdir");
+    let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
+    seed_config(&mut db);
+    declare_spelling(&mut db);
+    let view_id = db
+        .with_lifecycle_tx(|tx| datei_store_build::ir::db::find_view_id_by_name_in_conn(tx.conn(), "reading"))
+        .expect("find")
+        .expect("reading view exists");
+    db.with_lifecycle_tx(|tx| {
+        view_config::set(
+            tx,
+            view_id,
+            &ViewConfigKey::ViewToggles,
+            &toggle_binding(r#"{"spelling":"norm"}"#),
+        )?;
+        view_config::set(
+            tx,
+            view_id,
+            &ViewConfigKey::ViewRealisation,
+            &r#"{"spelling":{"level":"all","substitute":true}}"#.to_string(),
+        )
+    })
+    .expect("write");
+    let settings = db
+        .with_lifecycle_tx(|tx| view_config::resolve_view_realisations(tx.conn(), view_id))
+        .expect("resolve");
+    assert_eq!(settings.len(), 1);
+
+    let exported = export(&mut db);
+    db.with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &exported))
+        .expect("re-apply");
+    assert_eq!(export(&mut db), exported);
+}
+
+#[test]
+fn test_realisation_binding_unknown_level_refused_naming_view_toggle_and_binding() {
+    use datei_store_build::ir::view_config::{self, ViewConfigKey};
+
+    let dir = TempDir::new().expect("tempdir");
+    let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
+    seed_config(&mut db);
+    let good = declare_spelling(&mut db);
+    let view_id = db
+        .with_lifecycle_tx(|tx| datei_store_build::ir::db::find_view_id_by_name_in_conn(tx.conn(), "reading"))
+        .expect("find")
+        .expect("reading view exists");
+    let view_name = good.views[0].name.clone();
+
+    for (levels, binding) in [
+        (r#"{"spelling":"nrm"}"#, "spelling=nrm"),
+        (r#"{"punctuation":"all"}"#, "punctuation=all"),
+    ] {
+        let json = toggle_binding(levels);
+        let mut bad = good.clone();
+        bad.views[0].config.push(ConfigEntryDoc {
+            key: ViewConfigKey::ViewToggles.to_dotted(),
+            value: json.clone(),
+        });
+        let err = db
+            .with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &bad))
+            .expect_err(levels)
+            .to_string();
+        for part in [view_name.as_str(), "spell", binding] {
+            assert!(err.contains(part), "import error must contain {part:?}: {err}");
+        }
+        let err = db
+            .with_lifecycle_tx(|tx| view_config::set(tx, view_id, &ViewConfigKey::ViewToggles, &json))
+            .expect_err(levels)
+            .to_string();
+        for part in [view_name.as_str(), "spell", binding] {
+            assert!(err.contains(part), "write error must contain {part:?}: {err}");
+        }
+    }
+
+    let json = r#"{"spelling":{"level":"nrm"}}"#.to_string();
+    let err = db
+        .with_lifecycle_tx(|tx| view_config::set(tx, view_id, &ViewConfigKey::ViewRealisation, &json))
+        .expect_err("unknown level")
+        .to_string();
+    assert!(err.contains(&view_name) && err.contains("spelling=nrm"), "{err}");
+    let mut bad = good.clone();
+    bad.views[0]
+        .config
+        .push(ConfigEntryDoc { key: ViewConfigKey::ViewRealisation.to_dotted(), value: json });
+    let err = db
+        .with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &bad))
+        .expect_err("unknown level")
+        .to_string();
+    assert!(err.contains(&view_name) && err.contains("spelling=nrm"), "{err}");
+}
+
 #[test]
 fn view_heading_round_trips_and_blank_reads_as_absent() {
     use datei_store_build::ir::view_config::{self, ViewConfigKey};

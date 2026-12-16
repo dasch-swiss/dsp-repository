@@ -12,7 +12,7 @@ fn is_xml_name(s: &str) -> bool {
 }
 
 /// The name of a [`Realisation`]: lowercase letters, digits and `-`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct RealisationName(String);
 
@@ -315,6 +315,21 @@ impl Realisation {
     }
 }
 
+/// What one view sets for one realisation (`view.realisation`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ViewRealisation {
+    /// The level the view shows; absent leaves the project's choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<LevelSelector>,
+    /// Whether the view shows the nearest level where its own is missing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub substitute: bool,
+}
+
+/// A view's settings by realisation name.
+pub type ViewRealisations = std::collections::BTreeMap<RealisationName, ViewRealisation>;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -415,5 +430,24 @@ places = [ { element = "del", optional = true } ]
             assert!(toml::from_str::<Doc>(&text).is_err(), "{place} accepted");
         }
         assert!(XmlName::try_from("me:norm".to_string()).is_ok());
+    }
+
+    #[test]
+    fn test_view_realisation_json_parses_level_all_and_substitute() {
+        let v: ViewRealisations =
+            serde_json::from_str(r#"{"spelling":{"level":"norm"},"abbr":{"level":"all","substitute":true},"x":{}}"#)
+                .unwrap();
+        assert_eq!(v.len(), 3);
+        let spelling = &v[&RealisationName::try_from("spelling".to_string()).unwrap()];
+        assert_eq!(spelling.level, Some(LevelSelector::try_from("norm".to_string()).unwrap()));
+        assert!(!spelling.substitute);
+        let abbr = &v[&RealisationName::try_from("abbr".to_string()).unwrap()];
+        assert_eq!(abbr.level, Some(LevelSelector::All));
+        assert!(abbr.substitute);
+    }
+
+    #[test]
+    fn test_view_realisation_json_unknown_key_refused() {
+        assert!(serde_json::from_str::<ViewRealisations>(r#"{"spelling":{"levle":"norm"}}"#).is_err());
     }
 }

@@ -91,7 +91,7 @@ fn wipe_config_and_derived(conn: &Connection) -> Result<(), IrError> {
     conn.execute(
         "DELETE FROM project_meta WHERE key IN \
          ('pointer_config_json', 'whitespace_config_json', 'adopted_fonts_json', 'publisher_levels_enabled', \
-         'view_filter_label', 'search_profile_toml', 'search_dimensions_json', 'registers_json', 'indexes_json', 'header_json', \
+         'view_filter_label', 'search_profile_toml', 'search_dimensions_json', 'registers_json', 'realisations_json', 'indexes_json', 'header_json', \
          'shortcode', 'theme_toml', 'ui_labels_json', ?1)",
         [super::image_viewer::PROJECT_OPTIONS_KEY],
     )?;
@@ -118,6 +118,9 @@ fn apply_project_meta(conn: &Connection, project: &ProjectDoc) -> Result<Vec<Dro
     }
     if let Some(table) = &project.image_viewer {
         super::image_viewer::set_project_options(conn, &super::image_viewer::options_from_table(table)?)?;
+    }
+    if !project.realisation.is_empty() {
+        IrDb::set_realisations_in_conn(conn, &project.realisation)?;
     }
     if !project.registers.is_empty() {
         super::registers::write(conn, &project.registers)?;

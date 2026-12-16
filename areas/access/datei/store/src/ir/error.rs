@@ -197,6 +197,17 @@ pub enum IrError {
     #[error("invalid search profile: {}", .0.iter().map(|p| p.to_string()).collect::<Vec<_>>().join("; "))]
     SearchProfileInvalid(Vec<crate::ir::search_profile::ProfileProblem>),
 
+    /// The realisation declaration failed validation; every problem is listed.
+    #[error("invalid realisations: {}", .0.iter().map(|p| p.to_string()).collect::<Vec<_>>().join("; "))]
+    RealisationInvalid(Vec<datei_core::processing::realisation::RealisationProblem>),
+
+    /// The configuration uses a key this DaTEI replaced with realisations.
+    #[error(
+        "the configuration uses `{found_key}`, which this DaTEI replaced with realisations; \
+         reconfigure the edition with `[[realisation]]` (there is no migration)"
+    )]
+    ReconfigureForRealisations { found_key: String },
+
     /// An applied configuration references something the current state
     /// cannot resolve: a source-file `original_path` absent from the
     /// loaded snapshot, a page-setup slot name with no matching slot,

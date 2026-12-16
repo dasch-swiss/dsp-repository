@@ -161,6 +161,9 @@ pub struct ProjectDoc {
     /// The project's registers; absent means none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub registers: Vec<crate::ir::registers::Register>,
+    /// The project's realisations; absent means none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub realisation: Vec<datei_core::config::realisation::Realisation>,
     /// The edition header's links, in order; absent means the presenter's
     /// default header.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -462,6 +465,7 @@ pub fn export_config(conn: &Connection, project_id: &str) -> Result<ConfigDoc, I
         search_profile: IrDb::get_stored_search_profile_in_conn(conn)?,
         search_dimensions: IrDb::get_search_dimensions_in_conn(conn)?,
         registers: super::registers::read(conn)?,
+        realisation: IrDb::get_realisations_in_conn(conn)?,
         header: super::header::read(conn)?,
         tocs: export_tocs(conn)?,
         image_maps: super::image_map::list(conn)?
@@ -736,6 +740,7 @@ pub fn validate_definitions(doc: &ConfigDoc) -> Result<(), IrError> {
             }
         }
     }
+    datei_core::processing::realisation::validate(&doc.project.realisation).map_err(IrError::RealisationInvalid)?;
     let views: Vec<&str> = doc.views.iter().map(|v| v.name.as_str()).collect();
     super::registers::validate(&doc.project.registers, &views)?;
     let header_views: Vec<(&str, bool)> = doc

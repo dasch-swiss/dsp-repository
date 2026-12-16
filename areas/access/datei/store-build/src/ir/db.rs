@@ -520,6 +520,12 @@ pub trait IrDbWrites {
         profile: &crate::ir::search_profile::SearchProfile,
     ) -> Result<(), IrError>;
 
+    /// Validate and persist the project's realisations as JSON.
+    fn set_realisations_in_conn(
+        conn: &Connection,
+        realisations: &[datei_core::config::realisation::Realisation],
+    ) -> Result<(), IrError>;
+
     /// Validate and persist the project's search dimensions, in list order.
     /// A list that leaves out a dimension a stored grouping still names is
     /// refused, as is one whose values in the searched views break a limit
@@ -671,6 +677,21 @@ impl IrDbWrites for IrDb {
         let s = profile.to_toml()?;
         conn.execute(
             "INSERT INTO project_meta(key, value) VALUES('search_profile_toml', ?1) \
+             ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            params![s],
+        )?;
+        Ok(())
+    }
+
+    fn set_realisations_in_conn(
+        conn: &Connection,
+        realisations: &[datei_core::config::realisation::Realisation],
+    ) -> Result<(), IrError> {
+        datei_core::processing::realisation::validate(realisations).map_err(IrError::RealisationInvalid)?;
+        let s = serde_json::to_string(realisations)
+            .map_err(|e| IrError::InvalidConfig(format!("serialise realisations: {e}")))?;
+        conn.execute(
+            "INSERT INTO project_meta(key, value) VALUES('realisations_json', ?1) \
              ON CONFLICT(key) DO UPDATE SET value=excluded.value",
             params![s],
         )?;

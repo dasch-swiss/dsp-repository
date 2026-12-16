@@ -3209,3 +3209,70 @@ fn a_document_without_a_theme_leaves_the_project_with_none() {
     assert_eq!(stored, None);
     db.close().unwrap();
 }
+
+const REALISATIONS_TOML: &str = r#"
+[[realisation]]
+name = "spelling"
+places = [ { element = "w", attribute = "norm" } ]
+[[realisation]]
+name = "corrections"
+places = [ { element = "choice", forms = ["sic", "corr"] } ]
+level = "corr"
+[[realisation]]
+name = "abbreviations"
+places = [ { element = "choice", forms = ["abbr", "expan"] } ]
+search = { diplomatic = ["abbr", "expan"] }
+[[realisation]]
+name = "deletions"
+places = [ { element = "del", optional = true } ]
+"#;
+
+fn declare_realisations(doc: &mut ConfigDoc, toml_text: &str) {
+    let table: toml::Table = toml_text.parse().expect("parse toml");
+    doc.project.realisation = table["realisation"].clone().try_into().expect("parse realisations");
+}
+
+#[test]
+fn test_realisations_round_trip_through_apply_and_export() {
+    let dir = TempDir::new().expect("tempdir");
+    let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
+    seed_config(&mut db);
+    let mut doc = export(&mut db);
+    declare_realisations(&mut doc, REALISATIONS_TOML);
+
+    db.with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &doc))
+        .expect("apply");
+
+    let reexported = export(&mut db);
+    assert_eq!(reexported.project.realisation, doc.project.realisation);
+    assert_eq!(reexported, doc);
+    let text = toml::to_string(&reexported).expect("serialise");
+    let parsed: ConfigDoc = toml::from_str(&text).expect("deserialise");
+    assert_eq!(parsed, doc);
+    db.close().unwrap();
+}
+
+#[test]
+fn test_realisations_with_a_repeated_name_are_refused() {
+    let dir = TempDir::new().expect("tempdir");
+    let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
+    seed_config(&mut db);
+    let mut doc = export(&mut db);
+    declare_realisations(
+        &mut doc,
+        r#"
+[[realisation]]
+name = "spelling"
+places = [ { element = "w", attribute = "norm" } ]
+[[realisation]]
+name = "spelling"
+places = [ { element = "del", optional = true } ]
+"#,
+    );
+
+    let err = db
+        .with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &doc))
+        .expect_err("a repeated name is refused");
+    assert!(matches!(err, IrError::RealisationInvalid(_)), "got {err:?}");
+    db.close().unwrap();
+}

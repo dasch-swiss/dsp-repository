@@ -190,177 +190,177 @@ No behaviour change: the bridge's paths take their base from `deposit-shell`; th
 
 ### dsp-repository
 
-- [ ] Test first (`shell/src/apps.rs`): `editor_path!("")` equals `EDITOR`, `bridge_path!("")` equals `VRE_BRIDGE`, and
+- [x] Test first (`shell/src/apps.rs`): `editor_path!("")` equals `EDITOR`, `bridge_path!("")` equals `VRE_BRIDGE`, and
       `editor_path!("/projects")` is `"/editor/projects"`; fails until the module exists
-- [ ] Add `deposit_shell::apps` with `EDITOR`, `VRE_BRIDGE`, `editor_path!` and `bridge_path!` (`#[macro_export]`,
+- [x] Add `deposit_shell::apps` with `EDITOR`, `VRE_BRIDGE`, `editor_path!` and `bridge_path!` (`#[macro_export]`,
       re-exported from `apps`, each with the leading-slash `const` assert of D1), module doc saying why a macro
       (`&'static str` route templates), that a path of either app is built from it, and never inside `format!`
-- [ ] The shell's bridge paths from `bridge_path!`/`VRE_BRIDGE`: `Home::BRIDGE` (`view.rs:69`) and the header's
+- [x] The shell's bridge paths from `bridge_path!`/`VRE_BRIDGE`: `Home::BRIDGE` (`view.rs:69`) and the header's
       `/vre-bridge` links (`header.rs:55`, `:82`); values unchanged
-- [ ] Commit `feat(deposit-shell): declare the editor's and the VRE bridge's bases once (DEV-8593)`
-- [ ] Rewrite vre-bridge-web's `NAV`, `NAV_WITH_OVERRIDES`, `HISTORY_HREF`, the refresh href (`lib.rs:17-33`),
+- [x] Commit `feat(deposit-shell): declare the editor's and the VRE bridge's bases once (DEV-8593)`
+- [x] Rewrite vre-bridge-web's `NAV`, `NAV_WITH_OVERRIDES`, `HISTORY_HREF`, the refresh href (`lib.rs:17-33`),
       `OVERRIDES_HREF` and `CONFIRM_HREF` (`overrides.rs:19`, `:22`), and vre-bridge-server's `routes()` (`web.rs:73-84`),
       `STATUS_HREF` (`:87`) and `UNCHANGED_HREF` (`:536`) from `bridge_path!`/`VRE_BRIDGE`; values unchanged
-- [ ] Test: every path in `VreBridge::every_route_path()` starts with `VRE_BRIDGE` and is either it or it followed by `/` (catches a bridge route declared outside its base)
-- [ ] While iterating, `bazel test //areas/deposit/shell/... //areas/deposit/vre-bridge/...`; `web_tests.rs` unchanged
-- [ ] Commit `refactor(vre-bridge): build the bridge's paths from its declared base (DEV-8593)`
-- [ ] `just check` passes
-- [ ] `just test` passes
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] Test: every path in `VreBridge::every_route_path()` starts with `VRE_BRIDGE` and is either it or it followed by `/` (catches a bridge route declared outside its base)
+- [x] While iterating, `bazel test //areas/deposit/shell/... //areas/deposit/vre-bridge/...`; `web_tests.rs` unchanged
+- [x] Commit `refactor(vre-bridge): build the bridge's paths from its declared base (DEV-8593)`
+- [x] `just check` passes
+- [x] `just test` passes
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 2: The editor's pages under /editor
 
 ### dsp-repository
 
-- [ ] Test first (editor-web `routes.rs` tests): every route in `routes()` but `/`, `/editor` and
+- [x] Test first (editor-web `routes.rs` tests): every route in `routes()` but `/`, `/editor` and
       `/api/v1/approved-records` starts with `EDITOR` + `/`; `GET /editor` and `GET /editor/` answer 303 to
       `/editor/projects`; `GET /projects` is no longer an editor route (404 from the editor router alone); the Staff
       route test lists `/editor` and `/editor/` (303, no auth extractor) and has a signed-out case for them
-- [ ] Test first (identity-web `routes.rs` tests): every depositors route starts with `EDITOR` + `/`; `/login…` and `/logout` do not
-- [ ] Test first (editor-web `shell.rs` tests of `root`, the `root_as` helper at `:160`; `:190` expects `/projects`
+- [x] Test first (identity-web `routes.rs` tests): every depositors route starts with `EDITOR` + `/`; `/login…` and `/logout` do not
+- [x] Test first (editor-web `shell.rs` tests of `root`, the `root_as` helper at `:160`; `:190` expects `/projects`
       today): an RDU or depositor account is sent to `/editor/projects`, a Staff-only one to `/vre-bridge`, no session
       to `/login`
-- [ ] Test first (`handlers/projects.rs:875-888`, `every_static_segment_under_projects_is_a_refused_shortcode`): strip
+- [x] Test first (`handlers/projects.rs:875-888`, `every_static_segment_under_projects_is_a_refused_shortcode`): strip
       `format!("{EDITOR}/projects/")` instead of `"/projects/"`, and assert that at least one static segment (`new`)
       was checked, so the test cannot pass vacuously after the move
-- [ ] deposit-shell: `Home::PROJECTS` (`view.rs:67`), the menu's four hrefs (`view.rs:99-112`) and the bridge header's
+- [x] deposit-shell: `Home::PROJECTS` (`view.rs:67`), the menu's four hrefs (`view.rs:99-112`) and the bridge header's
       editor link (`header.rs:112`) from `editor_path!`; `Home::START` and the logo stay `/`; `lib.rs:5-14` module doc
       names the bases instead of "string literals … no compiler checks"; shell page tests (`forbidden.rs:30`,
       `header.rs`) assert the new hrefs; negative assertions that mean "no editor link" (`header.rs:249`, `:352`)
       check `/editor/projects`, since `!contains("/projects")` would still hold for `/editor/projects`; `is_current`
       tests (`header.rs:280-285`) use the new paths and add `!is_current("/editor/projects", "/projects/0801")`
-- [ ] Commit `feat(deposit-shell): link the editor's pages under /editor (DEV-8593)`
-- [ ] editor-web: every route-table entry from `editor_path!`; `/editor` and `/editor/` routes (D3); the module doc's
+- [x] Commit `feat(deposit-shell): link the editor's pages under /editor (DEV-8593)`
+- [x] editor-web: every route-table entry from `editor_path!`; `/editor` and `/editor/` routes (D3); the module doc's
       "no `/editor` prefix" paragraph (`routes.rs:6-8`) says the editor's pages are under its base because the host
       serves two apps
-- [ ] editor-web: every link, form action, `formaction`, Datastar action, `Redirect::to` and `navigate(…)` target
+- [x] editor-web: every link, form action, `formaction`, Datastar action, `Redirect::to` and `navigate(…)` target
       (`handlers/mod.rs:65`, which takes its URL verbatim) in `handlers/`, `pages/`, `entity/`, `form/widgets.rs` and
       `shell.rs` built from `editor_path!` or `format!("{EDITOR}/…")`; the `evt.submitter?.formAction || '…'` fallback
       comes from the action passed to `shared_datastar` (`shared/datastar/src/lib.rs:188`), so it follows, and its
       test expectations (`entity/mod.rs:1225`, `pages/section.rs:1880`, `handlers/entities.rs:1259`) move; doc
       comments naming an editor path (`shell.rs:75-76`, `pages/states.rs:1`, `editor/core/src/form/registry.rs`,
       `records.rs:30`) follow
-- [ ] editor-web: the project list's hint (`pages/projects.rs:123`) renders `/editor/projects/{shortcode}`
-- [ ] editor-web: re-accept the nine insta snapshots; their diff changes only hrefs
-- [ ] editor-web: test that no rendered page of the test fixtures (project list, section, entity form, review, approved,
+- [x] editor-web: the project list's hint (`pages/projects.rs:123`) renders `/editor/projects/{shortcode}`
+- [x] editor-web: re-accept the nine insta snapshots; their diff changes only hrefs
+- [x] editor-web: test that no rendered page of the test fixtures (project list, section, entity form, review, approved,
       states) carries an `href="/…"`, `action="/…"`, `formaction="/…"` or `'/…'` inside a `data-on:` value whose path
       is not `/` or under `/editor/`, `/vre-bridge`, `/login`, `/logout`, `/assets` or `/vendor` (catches a link missed
       by the sweep), and whose text with tags stripped names no `/(projects|states|review|approved|depositors)\b` not
       preceded by `/editor` (catches a third path hint beside the two named above); and that no `navigate` response
       body of the handler tests targets an old base
-- [ ] editor-web: the Staff route test, `fixtures.rs` and `tests/depositor_vocabulary.rs` use the new paths
-- [ ] While iterating, `bazel test //areas/deposit/editor/...`
-- [ ] Commit `feat(editor): serve the editor's pages under /editor (DEV-8593)`
-- [ ] identity-web: depositors routes from `editor_path!`; every depositors link and `Redirect::to`
+- [x] editor-web: the Staff route test, `fixtures.rs` and `tests/depositor_vocabulary.rs` use the new paths
+- [x] While iterating, `bazel test //areas/deposit/editor/...`
+- [x] Commit `feat(editor): serve the editor's pages under /editor (DEV-8593)`
+- [x] identity-web: depositors routes from `editor_path!`; every depositors link and `Redirect::to`
       (`handlers/depositors.rs`, `pages/depositors.rs`); the login page's hint (`pages/login.rs:103`) renders
       `/editor/depositors`; the golden `testdata/login-without-google-next-and-error.html`, `handlers/login.rs:1131-1134`,
       its route tests, `handlers/guard.rs`' tests (the 403 homes at `:248-249`; the `next_from`/`destination_or_root`
       examples at `:195`, `:268` move too, so the final grep needs no exception for them) and `google_tests.rs`
       follow; one `google_tests.rs` case with `next=/editor/review` and one with a
       pre-deploy `next=/projects/0801` (lands on the old path, which the 308 then carries)
-- [ ] While iterating, `bazel test //areas/deposit/identity/...`
-- [ ] Commit `feat(identity): serve the depositors pages under /editor (DEV-8593)`
-- [ ] vre-bridge: `web/src/lib.rs:126` and `server/src/web_tests.rs:148` (the 403 page's home) and `:217` (the header's
+- [x] While iterating, `bazel test //areas/deposit/identity/...`
+- [x] Commit `feat(identity): serve the depositors pages under /editor (DEV-8593)`
+- [x] vre-bridge: `web/src/lib.rs:126` and `server/src/web_tests.rs:148` (the 403 page's home) and `:217` (the header's
       editor link) expect `/editor/projects`
-- [ ] Commit `test(vre-bridge): expect the editor link under /editor (DEV-8593)`
-- [ ] deposit-server: `router.rs` module doc (`:6-8`) says the same as editor-web's; `page_url.rs` tests use the new
+- [x] Commit `test(vre-bridge): expect the editor link under /editor (DEV-8593)`
+- [x] deposit-server: `router.rs` module doc (`:6-8`) says the same as editor-web's; `page_url.rs` tests use the new
       URLs, pin `/editor/projects/{shortcode}`-style labels and label `/editor` as `/editor`; `cross_capability.rs`,
       `csrf.rs`, `removed_account.rs`, `router.rs` and `router_google_tests.rs:161`, `:167` use the new paths
-- [ ] While iterating, `bazel test //areas/deposit/server/...`
-- [ ] Commit `feat(deposit-server): label and test the editor's pages under /editor (DEV-8593)`
-- [ ] `just check` passes
-- [ ] `just test` passes
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] While iterating, `bazel test //areas/deposit/server/...`
+- [x] Commit `feat(deposit-server): label and test the editor's pages under /editor (DEV-8593)`
+- [x] `just check` passes
+- [x] `just test` passes
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 3: Old editor paths answer 308
 
 ### dsp-repository
 
-- [ ] Test first (`deposit-server/src/legacy.rs`, over `build_app`): for each old base, `GET X` and `GET
+- [x] Test first (`deposit-server/src/legacy.rs`, over `build_app`): for each old base, `GET X` and `GET
       X/a/b?c=d%20e&f=%2F` answer 308 with `Location` `/editor` + the same path and query, byte for byte
-- [ ] Test first: a same-origin `POST /projects/0801/sections/basic` (with `Sec-Fetch-Site: same-origin`) answers 308 to
+- [x] Test first: a same-origin `POST /projects/0801/sections/basic` (with `Sec-Fetch-Site: same-origin`) answers 308 to
       `/editor/projects/0801/sections/basic`, not 405 or 403 (the method is kept)
-- [ ] Test first: a cross-site `POST /projects/0801/sections/basic` answers the CSRF 403, not 308
-- [ ] Test first: `HEAD /review` answers 308; `GET /projectsfoo`, `GET /projects/` and `GET /editor/nope` answer the
+- [x] Test first: a cross-site `POST /projects/0801/sections/basic` answers the CSRF 403, not 308
+- [x] Test first: `HEAD /review` answers 308; `GET /projectsfoo`, `GET /projects/` and `GET /editor/nope` answer the
       area's 404, never a redirect (with `GET`: an unrouted non-`GET` reaches the static-file fallback and answers
       405, `router.rs:488-490`)
-- [ ] Test first: `/vre-bridge`, `/vre-bridge/history`, `/api/v1/approved-records`, `/login`, `/logout`,
+- [x] Test first: `/vre-bridge`, `/vre-bridge/history`, `/api/v1/approved-records`, `/login`, `/logout`,
       `/telemetry/collect`, an `/assets/…` file, `/healthz` and `/` answer as before (no 308)
-- [ ] Test first: `normalize_page_url("/projects/0801")` gives the unknown-path label (old paths stay out of the templates)
-- [ ] Test first: a legacy 308 carries `Cache-Control: private, no-store` (a browser-cached 308 would outlive DEV-8594)
-- [ ] Test first: signed out, `GET /projects/0801` answers 308 to `/editor/projects/0801`, which answers the redirect to
+- [x] Test first: `normalize_page_url("/projects/0801")` gives the unknown-path label (old paths stay out of the templates)
+- [x] Test first: a legacy 308 carries `Cache-Control: private, no-store` (a browser-cached 308 would outlive DEV-8594)
+- [x] Test first: signed out, `GET /projects/0801` answers 308 to `/editor/projects/0801`, which answers the redirect to
       `/login?next=/editor/projects/0801`; a Staff-only session following the 308 gets the 403 page with the
       `/vre-bridge` home; a depositor following `GET /review` through the 308 gets the 403 page with the
       `/editor/projects` home
-- [ ] Add `legacy.rs`: the five old bases, `X` and `X/{*rest}` with `any()`, `Location` from `uri.path_and_query()`
+- [x] Add `legacy.rs`: the five old bases, `X` and `X/{*rest}` with `any()`, `Location` from `uri.path_and_query()`
       (falling back to `uri.path()`), no `fallback`; module doc says they are temporary, that DEV-8594 removes them, and
       that `build_app`'s `no-store` keeps browsers from caching them; merged in `build_router` with the capabilities'
       routers
-- [ ] While iterating, `bazel test //areas/deposit/server/...`
-- [ ] Commit `feat(deposit-server): redirect the editor's old paths to /editor (DEV-8593)`
-- [ ] `just check` passes
-- [ ] `just test` passes
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] While iterating, `bazel test //areas/deposit/server/...`
+- [x] Commit `feat(deposit-server): redirect the editor's old paths to /editor (DEV-8593)`
+- [x] `just check` passes
+- [x] `just test` passes
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 4: The E2E and accessibility suites follow
 
 ### dsp-repository
 
-- [ ] Every Playwright spec and support file under `areas/deposit/editor/web-e2e-tests/tests` (`accessibility.spec.ts`,
+- [x] Every Playwright spec and support file under `areas/deposit/editor/web-e2e-tests/tests` (`accessibility.spec.ts`,
       `shell.spec.ts`, `support/auth.setup.ts`, `support/review.ts`, `support/depositors.ts`, `support/proposals.ts`, …;
       27 of the 32 files carry editor paths) and the comment at `playwright.config.ts:60` use the new paths;
       `?next=/projects` becomes `?next=/editor/projects`; URL filters on awaited requests (`editor/CLAUDE.md`, *Running
       Tests*) match the new paths, or a test that awaits a control's request waits forever
-- [ ] Add one spec: a signed-in page load of `/projects/<shortcode>` ends on `/editor/projects/<shortcode>/sections/…` (a bookmark from before the move still lands)
-- [ ] `just lint-e2e` passes (it lints all four E2E packages, so in a fresh worktree `npm ci --prefix` each of
+- [x] Add one spec: a signed-in page load of `/projects/<shortcode>` ends on `/editor/projects/<shortcode>/sections/…` (a bookmark from before the move still lands)
+- [x] `just lint-e2e` passes (it lints all four E2E packages, so in a fresh worktree `npm ci --prefix` each of
       `areas/access/dpe/web-e2e-tests`, `modules/mosaic/playground-e2e-tests`, `areas/deposit/editor/web-e2e-tests`
       and `areas/access/cpe/web-e2e-tests` first); the suites themselves run at the final review
-- [ ] `just check` passes
-- [ ] Commit `test(editor): follow the editor's pages to /editor in the E2E and accessibility suites (DEV-8593)`
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] `just check` passes
+- [x] Commit `test(editor): follow the editor's pages to /editor in the E2E and accessibility suites (DEV-8593)`
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 5: One preview link per app
 
 ### dsp-repository
 
-- [ ] `.github/workflows/cloud-run-editor-pull-request.yml`: the bot comment's `Preview URL` row becomes `**Editor**` →
+- [x] `.github/workflows/cloud-run-editor-pull-request.yml`: the bot comment's `Preview URL` row becomes `**Editor**` →
       `<url>/editor/projects` and `**VRE Bridge**` → `<url>/vre-bridge`, laid out as
       `cloud-run-dpe-pull-request.yml:177-182`; a one-line comment says one row per app
-- [ ] `just check` passes (it does not lint workflows; the PR's own preview run exercises the changed comment step)
-- [ ] Commit `chore(ci): link each deposit app from the editor preview's comment (DEV-8593)`
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] `just check` passes (it does not lint workflows; the PR's own preview run exercises the changed comment step)
+- [x] Commit `chore(ci): link each deposit app from the editor preview's comment (DEV-8593)`
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 #### Phase 6: The documentation
 
 ### dsp-repository
 
-- [ ] `docs/src/editor/routing.md` *URL scheme*: the editor's pages are under `/editor` because the host serves two
+- [x] `docs/src/editor/routing.md` *URL scheme*: the editor's pages are under `/editor` because the host serves two
       apps, the VRE bridge under `/vre-bridge`; sign-in, infrastructure and `/api/v1` at the root; a prefix on the
       editor's own host does not revive the rejected shared-host option (the CSRF reason stands); the table lists the
       new paths, `/editor`, and the old paths' 308 as temporary (DEV-8594)
-- [ ] `docs/src/editor/` `authentication.md`, `operations.md`, `architecture.md`, `review.md`, `project-form.md`,
+- [x] `docs/src/editor/` `authentication.md`, `operations.md`, `architecture.md`, `review.md`, `project-form.md`,
       `project-representation.md`, `publishing-to-git.md`, `entity-proposals.md`, `google-oauth-client.md`,
       `persistence.md`, `rendering.md`, `status.md`: every editor path is the new one (the OAuth callback and `/api/v1`
       unchanged)
-- [ ] `areas/deposit/editor/CLAUDE.md` (the "root-mounted" invariant becomes "each app under its base, declared in
+- [x] `areas/deposit/editor/CLAUDE.md` (the "root-mounted" invariant becomes "each app under its base, declared in
       `deposit_shell::apps`"; the paths in *Authorization* and `/states` in *Depositor-facing vocabulary*),
       `areas/deposit/editor/CONTEXT.md` (`:67`, `:78`, `:143`, `:144`),
       `areas/deposit/identity/CLAUDE.md` if it names a path, `areas/deposit/vre-bridge/CLAUDE.md` and `CONTEXT.md`
-- [ ] Commit `docs(editor): describe the editor's pages under /editor (DEV-8593)`
-- [ ] `areas/deposit/docs/adr/0004-two-capabilities-identity-and-editor.md`, rewritten in place (`docs/adr/CLAUDE.md`):
+- [x] Commit `docs(editor): describe the editor's pages under /editor (DEV-8593)`
+- [x] `areas/deposit/docs/adr/0004-two-capabilities-identity-and-editor.md`, rewritten in place (`docs/adr/CLAUDE.md`):
       the shape records the mount points (editor `/editor`, VRE bridge `/vre-bridge`, sign-in, infrastructure and
       `/api/v1` at the root, `/` a redirect by account), the shell's sentence on route literals names
       `deposit_shell::apps`, and its `Enforced by:` names the route-table prefix tests; the commit body records the old
       state (root-mounted editor, literal routes); ADR-0003's `/states` and `/approved` (`:17`, `:18`) follow (ADR-0002
       names no editor path)
-- [ ] `areas/deposit/server/CLAUDE.md` names the legacy redirects in *Router assembly*
-- [ ] Commit `docs(deposit-server): record the deposit host's mount points (DEV-8593)`
-- [ ] `docs/src/workflows.md` and `docs/src/repo_structure.md`, if they name an editor path
-- [ ] Refresh `ARCH-MAP.md` with `/dune:dune-map` (fingerprints of the changed components; route mentions, the
+- [x] `areas/deposit/server/CLAUDE.md` names the legacy redirects in *Router assembly*
+- [x] Commit `docs(deposit-server): record the deposit host's mount points (DEV-8593)`
+- [x] `docs/src/workflows.md` and `docs/src/repo_structure.md`, if they name an editor path
+- [x] Refresh `ARCH-MAP.md` with `/dune:dune-map` (fingerprints of the changed components; route mentions, the
       "root-mounted on the editor's own hostname" wording included)
-- [ ] Commit `docs(docs): refresh ARCH-MAP.md for the deposit apps' bases (DEV-8593)`
-- [ ] `just check` passes
-- [ ] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
+- [x] Commit `docs(docs): refresh ARCH-MAP.md for the deposit apps' bases (DEV-8593)`
+- [x] `just check` passes
+- [x] Phase review: adversarial review of this phase's commits; verified findings fixed before the next phase starts
 
 ## Final review (after Phase 6)
 

@@ -9,6 +9,7 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use datei_server::serve::ServeState;
+use datei_store_build::config::realisation::Realisation;
 use datei_store_build::ir::dt_file_selection::DtFileSelection;
 use datei_store_build::ir::dt_tables::{self, DtCellDef, DtRowDef, DtTableDef};
 use datei_store_build::ir::types::SlotKind;
@@ -73,6 +74,11 @@ fn empty_table(name: &str) -> DtTableDef {
 /// `Fehlt` (`panel.table` naming no table), `leer` (a table with no rows),
 /// `Namen` (`panel.table` texted by the paragraphs, with a fast filter).
 async fn fixture() -> (TempDir, Arc<ServeState>) {
+    fixture_with(&[]).await
+}
+
+/// [`fixture`], with the project declaring `realisations`.
+async fn fixture_with(realisations: &[Realisation]) -> (TempDir, Arc<ServeState>) {
     let work = TempDir::new().expect("tempdir");
     let mut db = IrDb::open(&work.path().join(".tei-ir.sqlite")).expect("open");
     let mut files = Vec::new();
@@ -134,6 +140,9 @@ async fn fixture() -> (TempDir, Arc<ServeState>) {
             }
             if let Some(label) = label {
                 view_config::set::<String>(tx, view, &ViewConfigKey::PanelLabel, &label.into())?;
+            }
+            if !realisations.is_empty() {
+                IrDb::set_realisations_in_conn(tx.conn(), realisations)?;
             }
             if name == "Namen" {
                 view_config::set::<String>(tx, view, &ViewConfigKey::PanelFilterLabel, &"Namen filtern".into())?;
@@ -388,4 +397,14 @@ async fn a_table_panel_without_a_fast_filter_has_no_fragment() {
     let (_assets, state) = fixture().await;
     let (status, _, _) = fragment(&state, "/0003/Nur/toc?n=0&toc-q=letter").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn test_panel_table_carries_the_level_stamp_in_the_drawer_and_served_alone() {
+    let stamped = r#"<div class="panel-table" data-datei-level-spelling="norm">"#;
+    let (_assets, state) = fixture_with(&support::realisations(&[support::SPELLING_REALISATION])).await;
+    let html = page(&state, "/0003/Namen/chunk/0").await;
+    assert!(toc_panel(&html).contains(stamped), "drawer");
+    let (_, _, alone) = fragment(&state, "/0003/Namen/toc?n=0&toc-q=letter").await;
+    assert!(alone.contains(stamped), "{alone}");
 }

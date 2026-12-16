@@ -535,7 +535,7 @@ fn render_grid_cell_body(
     last_binding: bool,
     emitted_ids: &mut HashSet<String>,
 ) -> Result<String, IrError> {
-    let CellRenderCtx {
+    let &CellRenderCtx {
         conn,
         view_id,
         position,
@@ -550,7 +550,7 @@ fn render_grid_cell_body(
         carried_suffix,
         prepared_navigation,
         ..
-    } = *cx;
+    } = cx;
     // Empty grid item — no bound slot.
     let Some(slot_id) = slot_id else {
         return Ok(String::new());
@@ -998,7 +998,7 @@ fn finish_cell(
     slot: &PageSetupSlot,
     emitted_ids: &mut HashSet<String>,
 ) -> Result<String, IrError> {
-    let CellRenderCtx {
+    let &CellRenderCtx {
         conn,
         whitespace,
         text_from_attribute,
@@ -1007,7 +1007,7 @@ fn finish_cell(
         links,
         references,
         ..
-    } = *cx;
+    } = cx;
     let CellEvents { events, load_markers, slot_markers, matched, reopened } = cell;
     // With the view's reference rows (`references`) entries link back in
     // every text cell; `matched` is set only for a footnote slot, whose

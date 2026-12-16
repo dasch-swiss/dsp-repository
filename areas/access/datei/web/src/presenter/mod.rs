@@ -28,7 +28,7 @@ use crate::ir::toc_read::{LinkTarget, ResolvedEntry, ResolvedKind, ResolvedLink,
 use crate::ir::ui_labels::UiLabels;
 use crate::prefix::{POPOVER_CLOSE_CLASS, POPOVER_HEAD_CLASS, POPOVER_LABEL_CLASS};
 use crate::presenter::search_url::encode;
-use crate::viewer::carried_query::{Panel, PanelSet, GROUP_FILTER_PARAM};
+use crate::viewer::carried_query::{CarriedQuery, Panel, PanelSet, GROUP_FILTER_PARAM};
 use crate::viewer::focus::{href_with, FOCUS_PARAM};
 use crate::viewer::slot_toggles::{popover_buttons, slot_toggles_form};
 use crate::viewer::toc_filter::{narrow_outline, outline_parents, Narrowed, TocFilter};
@@ -757,7 +757,7 @@ pub fn panel_filter_results(
             let (nav, matched) = toc_nav(root, view, entries, state, Some(filter));
             filter_results(filter, matched, nav)
         }
-        PanelBody::Table(table) => filter_results(filter, table.matched, table_entries(table)),
+        PanelBody::Table(table) => filter_results(filter, table.matched, table_entries(table, &state.carried)),
     }
 }
 
@@ -938,14 +938,20 @@ fn table_panel(
     state: &ReadingState,
     filter: Option<&PanelFilter>,
 ) -> Markup {
-    panel_frame(root, view, name, state, filter, table.matched, table_entries(table))
+    panel_frame(
+        root,
+        view,
+        name,
+        state,
+        filter,
+        table.matched,
+        table_entries(table, &state.carried),
+    )
 }
 
 /// The painted table of a table panel.
-fn table_entries(table: &PanelTable) -> Markup {
-    html! {
-        div.panel-table { (PreEscaped(&table.html)) }
-    }
+fn table_entries(table: &PanelTable, carried: &CarriedQuery) -> Markup {
+    with_toggle_state("div", &[("class", Some("panel-table"))], PreEscaped(&table.html), carried)
 }
 
 /// The panel as a drawer. While a panel is shown it is wrapped in

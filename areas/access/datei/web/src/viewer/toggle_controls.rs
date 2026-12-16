@@ -11,7 +11,9 @@ use maud::{html, Markup, PreEscaped, Render};
 use super::carried_query::CarriedQuery;
 use super::focus::{Focus, FOCUS_PARAM};
 use crate::config::Toggle;
-use crate::prefix::{toggle_control_id, toggle_label_id, toggle_param, TOGGLE_ATTR_PREFIX, TOGGLE_CLASS};
+use crate::prefix::{
+    toggle_control_id, toggle_label_id, toggle_param, LEVEL_ATTR_PREFIX, TOGGLE_ATTR_PREFIX, TOGGLE_CLASS,
+};
 
 /// The `onchange` of a control that submits its own form.
 pub const SUBMIT_ON_CHANGE: &str = "this.form.requestSubmit()";
@@ -70,20 +72,28 @@ pub fn toggle_controls(
     }
 }
 
-/// `(data-datei-toggle-{name}, state)` for every toggle, defaults included.
+/// `(data-datei-toggle-{name}, state)` for every toggle, defaults included,
+/// then `(data-datei-level-{realisation}, level)` for every realisation that
+/// shows a level, in name order.
 fn toggle_state_attributes(carried: &CarriedQuery) -> Vec<(String, String)> {
-    carried
+    let toggles = carried
         .toggle_states()
         .iter()
-        .map(|t| (format!("{TOGGLE_ATTR_PREFIX}{}", t.name), t.state.clone()))
-        .collect()
+        .map(|t| (format!("{TOGGLE_ATTR_PREFIX}{}", t.name), t.state.clone()));
+    let levels = carried
+        .selected_levels()
+        .iter()
+        .map(|(realisation, level)| (format!("{LEVEL_ATTR_PREFIX}{realisation}"), level.to_string()));
+    toggles.chain(levels).collect()
 }
 
 /// `<tag {attrs} {toggle state attributes}>{content}</tag>`: the element
-/// that carries the toggles' states for the edition's CSS to select on.
-/// Maud cannot name attributes it only learns at run time, so the element
-/// is assembled here. `tag` and the attribute names are static; a `None`
-/// value is a boolean attribute; values are escaped.
+/// that carries the toggles' states and the selected levels for the
+/// edition's CSS to select on. Maud cannot name attributes it only learns
+/// at run time, so the element is assembled here. `tag` and `attrs` names
+/// are the caller's literals; the state attribute names are built from
+/// validated toggle and realisation names (`[a-z0-9-]`). A `None` value is
+/// a boolean attribute; values are escaped.
 pub fn with_toggle_state(
     tag: &str,
     attrs: &[(&str, Option<&str>)],
@@ -104,6 +114,10 @@ pub fn with_toggle_state(
         }
     }
     for (name, value) in toggle_state_attributes(carried) {
+        debug_assert!(
+            name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
+            "attribute name {name:?} is not [a-z0-9-]"
+        );
         open.push_str(&format!(" {name}=\"{}\"", escaped(&value)));
     }
     PreEscaped(format!("{open}>{}</{tag}>", content.render().into_string()))

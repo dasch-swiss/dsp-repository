@@ -95,7 +95,7 @@ fn toggles() -> String {
 /// windows), both defining the toggles `mode` (`base` | `alt`, default
 /// `base`) and `flag` (a checkbox), and a panel TOC with an entry per
 /// window of `driven` and one into `chapters`.
-fn seed() -> TempDir {
+pub(crate) fn seed() -> TempDir {
     let assets = TempDir::new().expect("tempdir");
     let project_dir = assets.path().join("0001");
     std::fs::create_dir_all(&project_dir).expect("mkdir");
@@ -223,7 +223,7 @@ fn seed() -> TempDir {
     assets
 }
 
-async fn get(assets: &TempDir, uri: &str) -> (StatusCode, String) {
+pub(crate) async fn get(assets: &TempDir, uri: &str) -> (StatusCode, String) {
     let labels = HashMap::from([(support::shortcode("0001"), "Bibles".into())]);
     let state = crate::support::state(assets.path(), labels, Default::default())
         .await

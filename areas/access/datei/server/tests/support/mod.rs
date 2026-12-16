@@ -21,6 +21,15 @@ pub use presenter::{
 };
 use tower::ServiceExt;
 
+/// The realisation `spelling`, whose project level is `norm`.
+pub const SPELLING_REALISATION: &str =
+    r#"{"name":"spelling","places":[{"element":"w","attribute":"norm"}],"level":"norm"}"#;
+
+/// The realisations the JSON `objects` declare.
+pub fn realisations(objects: &[&str]) -> Vec<datei_store_build::config::realisation::Realisation> {
+    serde_json::from_str(&format!("[{}]", objects.join(","))).expect("realisations")
+}
+
 /// The fixture's model under each of `models`, served at `/datei` with `hidden` hidden.
 pub async fn fixture_router(models: &[&str], hidden: &[&str], names: Names) -> (tempfile::TempDir, Router) {
     let dir = tempfile::TempDir::new().unwrap();

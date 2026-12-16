@@ -17,7 +17,7 @@ use super::{
 use crate::ir::search_profile::SearchProfile;
 use crate::ir::view_config::{self, UnitModel};
 use crate::ir::ViewId;
-use crate::processing::substitution::{Above, Hosted, Hosting, RealisationRender, KEPT_ELEMENTS};
+use crate::processing::substitution::{Above, Hosted, Hosting, RealisationRender, TokenSequence, KEPT_ELEMENTS};
 
 /// The most occurrences one landing marks.
 pub const MAX_MARKED_OCCURRENCES: usize = 1000;
@@ -181,7 +181,7 @@ fn mark(
     hit: Option<OccurrenceId>,
     deadline: Instant,
 ) -> Result<Option<LandingMarks>, Stop> {
-    let mut hosted: HashMap<(i64, bool), Option<Vec<MarkRange>>> = HashMap::new();
+    let mut hosted: HashMap<(i64, TokenSequence), Option<Vec<MarkRange>>> = HashMap::new();
     let mut clock = Clock::new(Some(deadline));
     let mut rows = HashMap::new();
     let scope = Scope { extent: Extent::Unit(unit), in_value: None };
@@ -225,10 +225,10 @@ fn mark(
         let mut ranges: Vec<MarkRange> = Vec::new();
         let row = &rows[&occurrence.row_id];
         for at in occurrence.first..=occurrence.last {
-            let attribute_form = row.in_normalized_sequence(switches.form, at);
+            let sequence = row.token_sequence(switches.form, at);
             for s in &row.tokens[at] {
                 clock.tick()?;
-                let marked = match hosted_ranges(conn, render, s.node, attribute_form, &mut hosted)? {
+                let marked = match hosted_ranges(conn, render, s.node, sequence, &mut hosted)? {
                     Some(host) => host,
                     None => vec![MarkRange { node: s.node, start: s.start, end: s.end }],
                 };
@@ -247,16 +247,16 @@ fn mark(
 /// The ranges that mark what the page shows for text node `text` when it does not show the
 /// node's own text there: the host element's whole text, or the value that replaces it (see
 /// [`RealisationRender::host_of`]); `None` when the page displays the node's text.
-/// `attribute_form` says the token stands for an attribute's value. `cache` keeps the answers by
-/// text node.
+/// `sequence` is the token sequence the hit lies in. `cache` keeps the answers by text node and
+/// sequence.
 fn hosted_ranges(
     conn: &Connection,
     render: &RealisationRender,
     text: i64,
-    attribute_form: bool,
-    cache: &mut HashMap<(i64, bool), Option<Vec<MarkRange>>>,
+    sequence: TokenSequence,
+    cache: &mut HashMap<(i64, TokenSequence), Option<Vec<MarkRange>>>,
 ) -> Result<Option<Vec<MarkRange>>, Stop> {
-    if let Some(found) = cache.get(&(text, attribute_form)) {
+    if let Some(found) = cache.get(&(text, sequence)) {
         return Ok(found.clone());
     }
     let chain = elements_above(conn, render, text)?;
@@ -268,7 +268,7 @@ fn hosted_ranges(
             children: &e.children,
         })
         .collect();
-    let found = match render.host_of(&above, attribute_form) {
+    let found = match render.host_of(&above, sequence) {
         None => None,
         Some(Hosted { at, hosting }) => {
             let texts = text_nodes_of(conn, chain[at].id)?;
@@ -286,7 +286,7 @@ fn hosted_ranges(
             })
         }
     };
-    cache.insert((text, attribute_form), found.clone());
+    cache.insert((text, sequence), found.clone());
     Ok(found)
 }
 

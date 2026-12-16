@@ -105,9 +105,17 @@ fn entries_with(db: &mut IrDb, input: &str, switches: Switches, id: &str) -> Vec
             SearchOutcome::Matched { words, .. } => words,
             other => panic!("{input}: {other:?}"),
         };
-        let r = results(conn, switches.form, &words, Listing::Overview, None, deadline)
-            .expect("results")
-            .expect("within the budget");
+        let r = results(
+            conn,
+            switches.form,
+            &words,
+            Listing::Overview,
+            None,
+            &Default::default(),
+            deadline,
+        )
+        .expect("results")
+        .expect("within the budget");
         Ok(r.views
             .iter()
             .flat_map(|v| &v.listings)
@@ -462,7 +470,7 @@ fn snippets_are_built_for_the_entries_shown() {
             else {
                 panic!("rot matches");
             };
-            let r = results(conn, NORM.form, &words, listing, None, deadline)
+            let r = results(conn, NORM.form, &words, listing, None, &Default::default(), deadline)
                 .expect("results")
                 .expect("within the budget");
             let shown: Vec<Entry> = r.views[0].listings[0].shown().into_iter().cloned().collect();
@@ -763,21 +771,51 @@ fn spelling_declaration() -> Vec<datei_store_build::config::realisation::Realisa
     list
 }
 
+/// [`spelling_declaration`] with `search.diplomatic` routing the `norm` level into the source
+/// sequence.
+fn routed_declaration() -> Vec<datei_store_build::config::realisation::Realisation> {
+    let mut list = datei_store_build::processing::realisation::tei_default_declaration();
+    list.push(
+        serde_json::from_str(
+            r#"{"name":"spelling","places":[{"element":"w","attribute":"norm"}],"search":{"diplomatic":["norm"]}}"#,
+        )
+        .expect("realisation"),
+    );
+    list
+}
+
+/// What a view settles for each realisation: `(level, substitute)` as the view's
+/// `view.realisation` JSON.
+fn setting(realisation: &str, level: &str, substitute: bool) -> String {
+    format!(r#"{{"{realisation}":{{"level":"{level}","substitute":{substitute}}}}}"#)
+}
+
 /// One view over `body`, indexed with the value place `w/@norm`; with `ruled`
 /// the view renders `w` from `@norm`.
 fn normalised(body: &str, ruled: bool, sets: &str) -> (TempDir, IrDb) {
+    let realisation = ruled.then(|| setting("spelling", "norm", true));
+    viewed(body, spelling_declaration(), realisation.as_deref(), sets)
+}
+
+/// One view over `body`, indexed under `declared`, with `realisation` as its `view.realisation`.
+fn viewed(
+    body: &str,
+    declared: Vec<datei_store_build::config::realisation::Realisation>,
+    realisation: Option<&str>,
+    sets: &str,
+) -> (TempDir, IrDb) {
     let (dir, mut db, view) = bound(&[(body, 0)]);
     let mut profile = datei_store_build::ir::search_profile::SearchProfile::default_profile();
     profile.rule.retain(|r| r.element != "note");
     db.with_lifecycle_tx(|tx| {
         IrDb::set_search_profile_in_conn(tx.conn(), &profile)?;
-        IrDb::set_realisations_in_conn(tx.conn(), &spelling_declaration())?;
-        if ruled {
+        IrDb::set_realisations_in_conn(tx.conn(), &declared)?;
+        if let Some(realisation) = realisation {
             datei_store_build::ir::view_config::set::<String>(
                 tx,
                 view,
                 &datei_store_build::ir::view_config::ViewConfigKey::ViewRealisation,
-                &r#"{"spelling":{"level":"norm","substitute":true}}"#.to_string(),
+                &realisation.to_string(),
             )?;
         }
         Ok(())
@@ -797,26 +835,26 @@ fn a_ruled_view_shows_and_marks_the_value_of_a_substituted_word() {
 }
 
 #[test]
-fn a_hit_over_a_note_inside_a_substituted_word_marks_the_note_text_as_written() {
+fn a_diplomatic_hit_over_a_note_inside_a_substituted_word_shows_and_marks_the_source_characters() {
     let body = "<p><w norm=\"Outer\">alpha<note>beta</note></w> end</p>";
     let (_dir, mut db) = normalised(body, true, NO_SETS);
-    assert_eq!(texts(&entries_with(&mut db, "alphabeta", DIPL, "units")), ["«Outerbeta» end"]);
+    assert_eq!(texts(&entries_with(&mut db, "alphabeta", DIPL, "units")), ["«alphabeta» end"]);
 }
 
 #[test]
-fn an_unruled_view_shows_and_marks_the_source_characters() {
+fn an_unruled_view_marks_the_normalised_form_of_a_normalised_hit_and_shows_the_source_around_it() {
     let (_dir, mut db) = normalised(NORMALISED_BODY, false, NO_SETS);
     let und = only(&mut db, "und", "units");
-    assert_eq!(marked(&und), "Naturwissen- schaften sind «vnd» «vnd» «und»", "{und:?}");
+    assert_eq!(marked(&und), "Naturwissen- schaften sind «und» «Und» «und»", "{und:?}");
     let natur = only(&mut db, "naturwissenschaften", "units");
-    assert_eq!(marked(&natur), "«Naturwissen-» schaften sind vnd vnd und", "{natur:?}");
+    assert_eq!(marked(&natur), "«Naturwissenschaften» schaften sind vnd vnd und", "{natur:?}");
 }
 
 #[test]
-fn a_diplomatic_hit_in_a_ruled_view_marks_the_value_shown_for_the_word() {
+fn a_diplomatic_hit_in_a_ruled_view_shows_and_marks_the_source_word() {
     let (_dir, mut db) = normalised(NORMALISED_BODY, true, NO_SETS);
     let vnd = entries_with(&mut db, "vnd", DIPL, "units");
-    assert_eq!(texts(&vnd), ["Naturwissenschaften sind «und» «Und» und"], "{vnd:?}");
+    assert_eq!(texts(&vnd), ["Naturwissenschaften sind «vnd» «vnd» und"], "{vnd:?}");
 }
 
 #[test]
@@ -849,10 +887,69 @@ fn a_set_entity_touched_only_by_the_continuation_is_touched_by_the_source_word_a
     };
     assert_eq!(
         listed(&mut db, "naturwissenschaften", NORM),
-        [("other".to_string(), vec!["Naturwissen-".to_string()])]
+        [("other".to_string(), vec!["Naturwissenschaften".to_string()])]
     );
     assert_eq!(
         listed(&mut db, "schaften", DIPL),
         [("persName #1".to_string(), vec!["schaften".to_string()])]
     );
+}
+
+/// A mistake and its correction between two words.
+const CORRECTED: &str = "<p>a <choice><sic>teh</sic><corr>the</corr></choice> b</p>";
+
+#[test]
+fn test_snippet_hit_in_a_form_shows_that_form_whatever_level_the_view_selects() {
+    // (level the view selects, the form searched, the query, the snippet)
+    let cases: [(&str, Switches, &str, &str); 6] = [
+        ("sic", DIPL, "teh", "a «teh» b"),
+        ("corr", DIPL, "teh", "a «teh» b"),
+        ("all", DIPL, "teh", "a «teh» b"),
+        ("sic", NORM, "the", "a «the» b"),
+        ("corr", NORM, "the", "a «the» b"),
+        ("all", NORM, "the", "a «the» b"),
+    ];
+    for (level, switches, input, expected) in cases {
+        let level = setting("corrections", level, false);
+        let (_dir, mut db) = viewed(CORRECTED, spelling_declaration(), Some(&level), NO_SETS);
+        assert_eq!(
+            texts(&entries_with(&mut db, input, switches, "units")),
+            [expected],
+            "{level}, {input}"
+        );
+    }
+}
+
+/// A word with a normalised spelling between two words.
+const SPELLED: &str = "<p>Es ist <w norm=\"Zeit\">Zeyt</w> hier</p>";
+
+#[test]
+fn test_snippet_hit_on_a_norm_attribute_shows_the_normalised_form_and_a_source_hit_the_source() {
+    let views = [
+        ("no setting", None),
+        ("substituting norm", Some(setting("spelling", "norm", true))),
+        ("substituting text", Some(setting("spelling", "text", true))),
+        ("norm without substitution", Some(setting("spelling", "norm", false))),
+    ];
+    // (the form searched, the query, the snippet)
+    let cases: [(Switches, &str, &str); 2] = [
+        (NORM, "zeit", "Es ist «Zeit» hier"),
+        (DIPL, "zeyt", "Es ist «Zeyt» hier"),
+    ];
+    for (view, realisation) in &views {
+        for (switches, input, expected) in cases {
+            let (_dir, mut db) = viewed(SPELLED, spelling_declaration(), realisation.as_deref(), NO_SETS);
+            assert_eq!(
+                texts(&entries_with(&mut db, input, switches, "units")),
+                [expected],
+                "{view}, {input}"
+            );
+        }
+    }
+}
+
+#[test]
+fn test_snippet_diplomatic_hit_on_an_attribute_routed_into_the_source_sequence_shows_the_attribute() {
+    let (_dir, mut db) = viewed(SPELLED, routed_declaration(), None, NO_SETS);
+    assert_eq!(texts(&entries_with(&mut db, "zeit", DIPL, "units")), ["Es ist «Zeit» hier"]);
 }

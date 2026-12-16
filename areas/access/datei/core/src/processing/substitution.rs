@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::config::realisation::{PlaceKind, RealisationName, ViewRealisations, NONE_LEVEL};
+use crate::config::realisation::{PlaceKind, RealisationName, ViewRealisations, NONE_LEVEL, TEXT_LEVEL};
 use crate::ir::{NodeId, RenderEvent};
 use crate::prefix::{SUBSTITUTED_LEVEL_ATTR, SUBSTITUTED_REALISATION_ATTR, SUBSTITUTED_TEXT_ATTR};
 use crate::processing::hidden_forms::{merge_gaps, not_displayed};
@@ -22,7 +22,6 @@ pub const KEPT_ELEMENTS: [&str; 8] = ["lb", "pb", "cb", "milestone", "gb", "anch
 pub struct RealisationRender {
     decl: Declaration,
     selected: SelectedLevels,
-    places: Vec<SubstitutingPlace>,
     rules: HashMap<String, Vec<Rule>>,
 }
 
@@ -32,24 +31,16 @@ impl RealisationRender {
         if found.is_empty() {
             return Self { decl, selected, ..Self::default() };
         }
-        let mut places = Vec::with_capacity(found.len());
         let mut rules: HashMap<String, Vec<Rule>> = HashMap::new();
         for (element, rule) in found {
-            places.push(SubstitutingPlace { element: element.clone(), attribute: rule.attribute.clone() });
             rules.entry(element).or_default().push(rule);
         }
-        Self { decl, selected, places, rules }
+        Self { decl, selected, rules }
     }
 
     /// The level each realisation shows.
     pub fn selected(&self) -> &SelectedLevels {
         &self.selected
-    }
-
-    /// The places this request substitutes, in declaration order: an element shows the value of the
-    /// first of its places whose attribute it carries.
-    pub fn places(&self) -> Vec<SubstitutingPlace> {
-        self.places.clone()
     }
 
     /// Whether `element` is named by a place of the declaration, as the element hosting it or as
@@ -65,30 +56,21 @@ impl RealisationRender {
 
     /// The place element whose form the page does not display as text for a text node, read from
     /// the elements above the node, nearest first; `None` when the page shows the node's own text.
+    /// `sequence` is the token sequence the hit lies in.
     ///
     /// - A form child of a pair place that is not at the selected level hides its text: the place
     ///   element is the host. So does an optional element at level `none`: it is its own host.
     /// - An element a view substitutes replaces its text with the value: the element is the host.
-    /// - With `attribute_form`, the node stands for a value place's attribute: an element carrying
-    ///   that attribute is the host, as its text is the source's, not the attribute's.
+    /// - A node that stands for a value place's attribute ([`Self::attribute_form`]) has the
+    ///   element carrying that attribute as host, as its text is the source's, not the attribute's.
     /// - The outermost host wins; the walk ends at an element substitution keeps
     ///   ([`KEPT_ELEMENTS`]), whose text is not the outer element's.
-    pub fn host_of(&self, above: &[Above<'_>], attribute_form: bool) -> Option<Hosted> {
-        let end = above
-            .iter()
-            .position(|a| KEPT_ELEMENTS.contains(&a.element))
-            .map_or(above.len(), |kept| kept + 1);
-        let above = &above[..end];
-        let children: Vec<Vec<&str>> = above.iter().map(|a| a.children.iter().map(String::as_str).collect()).collect();
-        let parent_of = |i: usize| {
-            above
-                .get(i + 1)
-                .map(|p| Parent { element: p.element, children: &children[i + 1] })
-        };
+    pub fn host_of(&self, above: &[Above<'_>], sequence: TokenSequence) -> Option<Hosted> {
+        let above = Self::reached(above);
+        let children = Self::children_of(above);
+        let parent_of = |i: usize| parent_at(above, &children, i);
 
         let mut hidden = None;
-        let mut replaced = None;
-        let mut attribute = None;
         for (i, a) in above.iter().enumerate() {
             let parent = parent_of(i);
             if let Some(found) = parent.and_then(|p| form_of(&self.decl, p, a.element)) {
@@ -100,35 +82,91 @@ impl RealisationRender {
                     hidden = Some(i + 1);
                 }
             }
-            let places = places_of(&self.decl, a.element, &children[i], parent);
-            let optional_off = places.iter().any(|m| {
+            let optional_off = places_of(&self.decl, a.element, &children[i], parent).iter().any(|m| {
                 matches!(m.place.kind(), PlaceKind::Optional)
                     && self.selected.level_of(m.realisation).is_some_and(|l| l.as_str() == NONE_LEVEL)
             });
             if optional_off {
                 hidden = Some(i);
             }
-            let carried = |attribute: &str| a.attributes.iter().find(|(name, _)| name == attribute).map(|(_, v)| v);
-            if let Some(value) = self
-                .rules
-                .get(a.element)
-                .and_then(|rules| rules.iter().find_map(|rule| carried(&rule.attribute)))
-            {
-                replaced = Some((i, value.chars().count()));
-            }
-            if attribute_form
-                && places.iter().any(|m| matches!(m.place.kind(), PlaceKind::Value { attribute } if carried(attribute.as_str()).is_some()))
-            {
-                attribute = Some(i);
-            }
         }
         // On a tie the later wins: a hidden form over a replaced text over an attribute.
         let host = [
-            attribute.map(|at| Hosted { at, hosting: Hosting::Attribute }),
-            replaced.map(|(at, chars)| Hosted { at, hosting: Hosting::Replaced { chars } }),
+            self.attribute_form(above, sequence)
+                .map(|(at, _)| Hosted { at, hosting: Hosting::Attribute }),
+            self.replacement(above).map(|(at, value)| Hosted {
+                at,
+                hosting: Hosting::Replaced { chars: value.chars().count() },
+            }),
             hidden.map(|at| Hosted { at, hosting: Hosting::Hidden }),
         ];
         host.into_iter().flatten().max_by_key(|h| h.at)
+    }
+
+    /// The element the view substitutes that holds a text node, read from the elements above it
+    /// (nearest first): its position and the value it shows in place of its text. The outermost
+    /// such element wins; the walk ends at an element substitution keeps ([`KEPT_ELEMENTS`]).
+    pub fn replacement<'a>(&self, above: &[Above<'a>]) -> Option<(usize, &'a str)> {
+        let mut found = None;
+        for (i, a) in Self::reached(above).iter().enumerate() {
+            let value = self
+                .rules
+                .get(a.element)
+                .and_then(|rules| rules.iter().find_map(|rule| carried(a, &rule.attribute)));
+            if let Some(value) = value {
+                found = Some((i, value));
+            }
+        }
+        found
+    }
+
+    /// The element whose attribute a text node of `sequence` stands for, read from the elements
+    /// above it (nearest first): its position and the attribute's value; the outermost wins.
+    ///
+    /// An element hosting a value place whose attribute it carries gives its attribute to one
+    /// token sequence and its text to the other: the normalised sequence holds the attribute where
+    /// diplomatic search finds the `text` level, and the source sequence holds it where diplomatic
+    /// search finds the attribute's level but not `text`. Where it finds both, the source sequence
+    /// holds the text and the attribute alike, and a hit there is taken for the text.
+    pub fn attribute_form<'a>(&self, above: &[Above<'a>], sequence: TokenSequence) -> Option<(usize, &'a str)> {
+        let above = Self::reached(above);
+        let children = Self::children_of(above);
+        let mut found = None;
+        for (i, a) in above.iter().enumerate() {
+            let places = places_of(&self.decl, a.element, &children[i], parent_at(above, &children, i));
+            let value_place = places.iter().find_map(|m| match m.place.kind() {
+                PlaceKind::Value { attribute } => carried(a, attribute.as_str()).map(|value| (m, attribute, value)),
+                _ => None,
+            });
+            let Some((m, attribute, value)) = value_place else {
+                continue;
+            };
+            let Some(realisation) = self.decl.get(m.realisation) else {
+                continue;
+            };
+            let text = realisation.finds(TEXT_LEVEL);
+            let stands_for = match sequence {
+                TokenSequence::Normalised => text,
+                TokenSequence::Source => !text && realisation.finds(attribute.as_str()),
+            };
+            if stands_for {
+                found = Some((i, value));
+            }
+        }
+        found
+    }
+
+    /// The elements above a text node up to and including the first one substitution keeps.
+    fn reached<'s, 'a>(above: &'s [Above<'a>]) -> &'s [Above<'a>] {
+        let end = above
+            .iter()
+            .position(|a| KEPT_ELEMENTS.contains(&a.element))
+            .map_or(above.len(), |kept| kept + 1);
+        &above[..end]
+    }
+
+    fn children_of<'s>(above: &'s [Above<'_>]) -> Vec<Vec<&'s str>> {
+        above.iter().map(|a| a.children.iter().map(String::as_str).collect()).collect()
     }
 
     /// Replace the text of every element a value place names, where the view opts in and the
@@ -199,11 +237,23 @@ pub enum Hosting {
     Attribute,
 }
 
-/// An element and the attribute whose value a view shows in place of its text.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-pub struct SubstitutingPlace {
-    pub element: String,
-    pub attribute: String,
+/// The token sequence a hit lies in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TokenSequence {
+    Source,
+    Normalised,
+}
+
+/// The value of attribute `name` of `above`.
+fn carried<'a>(above: &Above<'a>, name: &str) -> Option<&'a str> {
+    above.attributes.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+}
+
+/// The parent of the element at `at` among `above`, with its children's names.
+fn parent_at<'s>(above: &'s [Above<'_>], children: &'s [Vec<&'s str>], at: usize) -> Option<Parent<'s>> {
+    above
+        .get(at + 1)
+        .map(|p| Parent { element: p.element, children: &children[at + 1] })
 }
 
 /// What substitution does to one element name: the attribute is also the level it shows.
@@ -723,16 +773,19 @@ mod tests {
         }
     }
 
-    fn host(settings: Settings, chain: &[Element], attribute_form: bool) -> Option<Hosted> {
-        let above: Vec<Above<'_>> = chain
+    fn above_of(chain: &[Element]) -> Vec<Above<'_>> {
+        chain
             .iter()
             .map(|e| Above {
                 element: e.name,
                 attributes: &e.attributes,
                 children: &e.children,
             })
-            .collect();
-        render_of(PLACES, settings).host_of(&above, attribute_form)
+            .collect()
+    }
+
+    fn host(settings: Settings, chain: &[Element], sequence: TokenSequence) -> Option<Hosted> {
+        render_of(PLACES, settings).host_of(&above_of(chain), sequence)
     }
 
     #[test]
@@ -765,7 +818,7 @@ mod tests {
             ),
         ];
         for (name, settings, chain, expected) in cases {
-            assert_eq!(host(settings, &chain, false), expected, "{name}");
+            assert_eq!(host(settings, &chain, TokenSequence::Source), expected, "{name}");
         }
     }
 
@@ -773,10 +826,10 @@ mod tests {
     fn test_host_of_optional_element_at_level_none_is_itself() {
         let chain = [element("del", &[], &[]), element("p", &[], &[])];
         assert_eq!(
-            host(&[("deletions", "none", false)], &chain, false),
+            host(&[("deletions", "none", false)], &chain, TokenSequence::Source),
             Some(Hosted { at: 0, hosting: Hosting::Hidden })
         );
-        assert_eq!(host(&[("deletions", "del", false)], &chain, false), None);
+        assert_eq!(host(&[("deletions", "del", false)], &chain, TokenSequence::Source), None);
     }
 
     #[test]
@@ -784,22 +837,83 @@ mod tests {
         let w = || [element("w", &[("norm", "Outer")], &[]), element("p", &[], &[])];
         let replaced = Some(Hosted { at: 0, hosting: Hosting::Replaced { chars: 5 } });
         let attribute = Some(Hosted { at: 0, hosting: Hosting::Attribute });
-        // (case, view settings, hit stands for the attribute, host)
-        let cases: [(&str, Settings, bool, Option<Hosted>); 5] = [
-            ("substituted", &[("spelling", "norm", true)], false, replaced),
-            ("substituted, attribute hit", &[("spelling", "norm", true)], true, replaced),
-            ("text level, attribute hit", &[("spelling", "text", true)], true, attribute),
+        // (case, view settings, sequence of the hit, host)
+        let cases: [(&str, Settings, TokenSequence, Option<Hosted>); 5] = [
+            ("substituted", &[("spelling", "norm", true)], TokenSequence::Source, replaced),
+            (
+                "substituted, attribute hit",
+                &[("spelling", "norm", true)],
+                TokenSequence::Normalised,
+                replaced,
+            ),
+            (
+                "text level, attribute hit",
+                &[("spelling", "text", true)],
+                TokenSequence::Normalised,
+                attribute,
+            ),
             (
                 "norm level without substitution, attribute hit",
                 &[("spelling", "norm", false)],
-                true,
+                TokenSequence::Normalised,
                 attribute,
             ),
-            ("text level, source hit", &[("spelling", "text", true)], false, None),
+            (
+                "text level, source hit",
+                &[("spelling", "text", true)],
+                TokenSequence::Source,
+                None,
+            ),
         ];
-        for (name, settings, attribute_form, expected) in cases {
-            assert_eq!(host(settings, &w(), attribute_form), expected, "{name}");
+        for (name, settings, sequence, expected) in cases {
+            assert_eq!(host(settings, &w(), sequence), expected, "{name}");
         }
+    }
+
+    #[test]
+    fn test_attribute_form_follows_the_sequence_diplomatic_search_routes_it_into() {
+        let w = [element("w", &[("norm", "Zeit")], &[]), element("p", &[], &[])];
+        let list = |diplomatic: &str| {
+            format!(
+                "[[realisation]]\nname = \"spelling\"\nplaces = [ {{ element = \"w\", attribute = \"norm\" }} ]\n{diplomatic}"
+            )
+        };
+        let default = list("");
+        let routed = list("search = { diplomatic = [\"norm\"] }\n");
+        let both = list("search = { diplomatic = [\"text\", \"norm\"] }\n");
+        // (case, declaration, sequence of the token, the attribute it stands for)
+        let cases: [(&str, &str, TokenSequence, Option<&str>); 6] = [
+            ("default, normalised", &default, TokenSequence::Normalised, Some("Zeit")),
+            ("default, source", &default, TokenSequence::Source, None),
+            ("routed into source, source", &routed, TokenSequence::Source, Some("Zeit")),
+            ("routed into source, normalised", &routed, TokenSequence::Normalised, None),
+            ("text and attribute in source, source", &both, TokenSequence::Source, None),
+            (
+                "text and attribute in source, normalised",
+                &both,
+                TokenSequence::Normalised,
+                Some("Zeit"),
+            ),
+        ];
+        for (name, declared, sequence, expected) in cases {
+            let render = render_of(declared, &[("spelling", "text", false)]);
+            let found = render.attribute_form(&above_of(&w), sequence).map(|(_, value)| value);
+            assert_eq!(found, expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn test_replacement_is_the_outermost_substituted_value_up_to_a_kept_element() {
+        let render = render_of(PLACES, &[("spelling", "norm", true)]);
+        let find = |chain: &[Element]| render.replacement(&above_of(chain)).map(|(at, value)| (at, value.to_string()));
+        let nested = [
+            element("w", &[("norm", "In")], &[]),
+            element("w", &[("norm", "Outer")], &[]),
+        ];
+        assert_eq!(find(&nested), Some((1, "Outer".to_string())));
+        let behind_note = [element("note", &[], &[]), element("w", &[("norm", "Outer")], &[])];
+        assert_eq!(find(&behind_note), None);
+        assert_eq!(find(&[element("w", &[], &[])]), None);
     }
 
     #[test]
@@ -809,7 +923,7 @@ mod tests {
             element("note", &[], &[]),
             element("w", &[("norm", "Outer")], &[]),
         ];
-        assert_eq!(host(&[("spelling", "norm", true)], &chain, false), None);
+        assert_eq!(host(&[("spelling", "norm", true)], &chain, TokenSequence::Source), None);
     }
 
     #[test]
@@ -819,7 +933,7 @@ mod tests {
             element("w", &[("norm", "Outer")], &[]),
         ];
         assert_eq!(
-            host(&[("spelling", "norm", true)], &chain, false),
+            host(&[("spelling", "norm", true)], &chain, TokenSequence::Source),
             Some(Hosted { at: 1, hosting: Hosting::Replaced { chars: 5 } })
         );
     }

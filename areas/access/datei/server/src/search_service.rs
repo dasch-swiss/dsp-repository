@@ -1,6 +1,7 @@
 //! The presenter's search service: what one project's searches share, the
 //! limit on searches running at once, and a search's answer.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -17,6 +18,7 @@ use datei_web::ir::view_config::{
 use datei_web::ir::{IrDb, ViewId};
 pub use datei_web::presenter::search_service::*;
 use datei_web::presenter::search_url::{clip, Build, Landing, SearchRequest, UrlNotice};
+use datei_web::processing::substitution::RealisationRender;
 use datei_web::viewer::carried_query::CarriedQuery;
 use datei_web::viewer::RequestParams;
 use datei_web::ReadHandle;
@@ -249,11 +251,33 @@ fn search(
         .target
         .as_ref()
         .map_or(Listing::Overview, |t| Listing::Target(t.as_listing()));
-    let Some(results) = search_query::results(conn, switches.form, &words, listing, Some(&project.values), deadline)?
+    let renders = scoped_render(conn, project, request)?;
+    let Some(results) =
+        search_query::results(conn, switches.form, &words, listing, Some(&project.values), &renders, deadline)?
     else {
         return Ok(SearchState::TooBroad);
     };
     Ok(SearchState::Found { notices, results })
+}
+
+/// What the scoped view renders at the levels the request's toggles select, as the page and the
+/// landing resolve them; empty for the project search, whose views render at the levels they
+/// show with no toggle held.
+fn scoped_render(
+    conn: &Connection,
+    project: &ProjectSearch,
+    request: &SearchRequest,
+) -> Result<HashMap<ViewId, RealisationRender>, SearchError> {
+    let Some(view) = request
+        .scope
+        .as_deref()
+        .and_then(|slug| project.views.iter().find(|v| v.slug == slug))
+    else {
+        return Ok(HashMap::new());
+    };
+    let query: HashMap<String, String> = request.carried.clone().into_iter().collect();
+    let carried = CarriedQuery::for_view(&ReadHandle::new(conn), view.id, &query)?;
+    Ok(HashMap::from([(view.id, carried.realisation().clone())]))
 }
 
 /// `None` unless the project has a built index and at least one view

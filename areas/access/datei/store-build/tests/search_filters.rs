@@ -158,9 +158,11 @@ fn overview(p: &mut Project, input: &str, filter: Option<&Filter>) -> Results {
             SearchOutcome::Matched { words, .. } => words,
             other => panic!("{input}: {other:?}"),
         };
-        Ok(results(conn, NORM.form, &words, Listing::Overview, None, deadline)
-            .expect("results")
-            .expect("within the budget"))
+        Ok(
+            results(conn, NORM.form, &words, Listing::Overview, None, &Default::default(), deadline)
+                .expect("results")
+                .expect("within the budget"),
+        )
     })
     .expect("tx")
 }

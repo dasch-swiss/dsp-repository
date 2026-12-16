@@ -1021,14 +1021,6 @@ pub(super) fn open_above(conn: &Connection, node: i64) -> Result<Vec<String>, St
         .collect::<Result<_, _>>()?)
 }
 
-/// The names of the element children of node `id`.
-pub(super) fn element_children(conn: &Connection, id: i64) -> Result<Vec<String>, Stop> {
-    Ok(conn
-        .prepare_cached("SELECT element_name FROM nodes WHERE parent_id = ?1 AND element_name IS NOT NULL")?
-        .query_map([id], |r| r.get(0))?
-        .collect::<Result<_, _>>()?)
-}
-
 /// A row's text, borrowed from the row.
 fn text_at<'r>(r: &'r rusqlite::Row<'_>, i: usize) -> rusqlite::Result<Option<&'r str>> {
     Ok(r.get_ref(i)?.as_str_or_null()?)
@@ -1054,11 +1046,15 @@ pub(super) fn read_child(
     let profile = rules.profile();
     let mut stmt = conn.prepare_cached(
         "SELECT id, doc_order, subtree_end, kind, element_name, text_value, ws_before, \
-                ws_trailing \
+                ws_trailing, \
+                CASE WHEN element_name IN (SELECT value FROM json_each(?4)) THEN \
+                  (SELECT COALESCE(group_concat(c.element_name, char(31)), '') FROM nodes c \
+                   WHERE c.parent_id = nodes.id AND c.element_name IS NOT NULL) END \
          FROM nodes INDEXED BY idx_nodes_source_doc_order \
          WHERE source_file_id = ?1 AND doc_order BETWEEN ?2 AND ?3 ORDER BY doc_order",
     )?;
-    let mut rows = stmt.query(rusqlite::params![file, start, end])?;
+    let hosts = serde_json::to_string(&rules.hosts_names().collect::<Vec<_>>()).expect("names serialize");
+    let mut rows = stmt.query(rusqlite::params![file, start, end, hosts])?;
     let mut text = Collapsed::new(limit);
     let mut open: Vec<Open> = Vec::new();
     // Nodes up to this `doc_order` are left out.
@@ -1117,15 +1113,14 @@ pub(super) fn read_child(
                     } else {
                         Vec::new()
                     };
-                let children = if rules.hosts(element) {
-                    element_children(conn, id)?
-                } else {
-                    Vec::new()
-                };
+                // Names of the children, set only for an element that hosts a place.
+                let children: Vec<&str> = text_at(r, 8)?
+                    .map(|c| c.split('\u{1f}').filter(|n| !n.is_empty()).collect())
+                    .unwrap_or_default();
                 let role = rules.role(
                     element,
                     parent,
-                    &children.iter().map(String::as_str).collect::<Vec<_>>(),
+                    &children,
                     |a| attrs.iter().find(|(n, _)| n == a).map(|(_, v)| v.as_str()),
                     |anc| outer.iter().any(|n| n == anc) || open.iter().any(|o| o.name == anc),
                 );

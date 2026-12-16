@@ -20,6 +20,7 @@ use crate::ir::search_result_sets::{self as result_sets, ResultSet};
 use crate::ir::search_strings::ReadingLabel;
 use crate::ir::view_config::{self, UnitModel};
 use crate::ir::{chunk_labels, db, search_index, ViewId};
+use crate::processing::substitution::RealisationRender;
 
 /// The id of the listing of a view's units.
 pub const UNITS: &str = "units";
@@ -303,6 +304,9 @@ pub struct UnitRoute {
 /// holds the dimensions' values in the searched views, loaded for the
 /// request.
 ///
+/// `renders` holds what the views it names render at the levels a request selects, for the
+/// snippets' text; a view it lacks renders at the levels it shows with no toggle held.
+///
 /// Snippets: context with [`DEFAULT_CONTEXT_TOKENS`](result_sets::DEFAULT_CONTEXT_TOKENS)
 /// tokens in the unit listing (a space at a line break) and in "Other
 /// passages"; a configured set's entities as the set's `snippets` say; none
@@ -314,11 +318,12 @@ pub fn results(
     words: &[WordMatch],
     listing: Listing<'_>,
     values: Option<&ProjectValues>,
+    renders: &HashMap<ViewId, RealisationRender>,
     deadline: Instant,
 ) -> Result<Option<Results>, SearchError> {
     super::search::check_engine_version(conn)?;
     let _interrupt = Interrupt::install(conn, deadline);
-    settle(list(conn, form, words, listing, values, deadline))
+    settle(list(conn, form, words, listing, values, renders, deadline))
 }
 
 /// The display positions of the units of `view`, labelled `label`, in which
@@ -387,6 +392,7 @@ fn list(
     words: &[WordMatch],
     listing: Listing<'_>,
     values: Option<&ProjectValues>,
+    renders: &HashMap<ViewId, RealisationRender>,
     deadline: Instant,
 ) -> Result<Results, Stop> {
     let capped: Vec<CappedWord> = words
@@ -400,7 +406,7 @@ fn list(
     let mut clock = Clock::new(Some(deadline));
     let hits = word_hits(words, &mut clock)?;
 
-    let mut snippets = Snippets::new(conn, form, words);
+    let mut snippets = Snippets::new(conn, form, words, renders);
     let views = db::list_views_with_slug_and_label_in_conn(conn)?;
     let mut lister = Lister {
         conn,

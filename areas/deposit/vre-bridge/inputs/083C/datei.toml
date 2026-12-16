@@ -10,7 +10,7 @@ adopted_fonts = [
     "Roboto Mono",
 ]
 publisher_levels = false
-view_filter_label = "Korpus"
+view_filter_label = "Text"
 
 [project.pointer_config]
 mode = "positive_list"
@@ -229,6 +229,28 @@ path = "keller-images.toml"
 
 [project.image_viewer]
 home_fit = "width"
+
+[project.ui_labels]
+previous_unit = "Zurück"
+next_unit = "Weiter"
+back_to_results = "Zurück zu den Resultaten"
+open_panel = "Seitenleiste öffnen"
+close_panel = "Seitenleiste schliessen"
+search = "Suche"
+sort_by = "Sortierung"
+ascending = "aufsteigend"
+descending = "absteigend"
+show_filters = "Filter einblenden"
+filters_set = "gesetzt"
+hide_filters = "Filter ausblenden"
+range_from = "von"
+range_to = "bis"
+range_span = "{low} – {high} in dieser Edition. Mit Enter anwenden."
+page_of = "Seite {number} von {count}"
+pages_of = "Seiten von {title}"
+previous_page = "Vorherige Seite von {title}"
+next_page = "Nächste Seite von {title}"
+entries_of = "Einträge zu"
 
 [[views]]
 name = "ueber-die-edition"

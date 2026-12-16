@@ -98,7 +98,11 @@ Source
 
 datei.toml: the project's configuration, exported with `da-tei backup`; [meta] schema_version 70,
 config_format_version 14, shortcode 083C. It names the image map keller-images.toml under
-[[project.image_maps]]. Generated: re-exported, never edited by hand.
+[[project.image_maps]]. Generated: re-exported, never edited by hand, with one exception:
+DEV-8601's project settings, `view_filter_label = "Text"` and the [project.ui_labels] table, were
+copied from an export of dasch-swiss/083C-eHKKA#56, in the place and form that export gives them.
+That export was built from newer cleaned data than rdu-31 holds, so its stored Personen units
+differ, and they were not taken.
 file-layout.xml: written by `da-tei write-file-layout`, 4521 entries: 4518 edition files, the landing TOC
 keller-toc.xml, the image map keller-images.toml and the image table keller-scans.csv; no ODD, CSS or
 driving file. Generated.

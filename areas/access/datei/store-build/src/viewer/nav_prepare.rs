@@ -4,8 +4,10 @@
 //! The rows are the ones a reading page paints live; the page then applies the current entry, the
 //! carried query suffix and the panel's groups to them. A table whose conditions read a query
 //! parameter, or, for a table that paints the same rows in every unit, the unit's chunk or file,
-//! is left to the live path, as is a table restricted to the current chunk in a view that does not
-//! page chunks. A table restricted to the current chunk is prepared per unit.
+//! is left to the live path, as is any table of a view that substitutes a declared realisation
+//! (it paints the level the request's toggles hold), as is a table restricted to the current chunk
+//! in a view that does not page chunks. A table restricted to the current chunk is prepared per
+//! unit.
 //!
 //! A `node` part paints with the view's entity links, as the presenter addresses a view: the
 //! project's root and the carried query suffix are markers the page fills. A reference link
@@ -29,7 +31,9 @@ use crate::ir::lifecycle::IrDbLifecycle;
 use crate::ir::nav_prepared::{self, PreparedTable, ROOT_MARK, SUFFIX_MARK};
 use crate::ir::route::list_route_map_ordered;
 use crate::ir::types::{NodeId, ViewId};
-use crate::ir::view_config::{resolve_reference_rows, resolve_unit_model, UnitModel};
+use crate::ir::view_config::{
+    resolve_realisations, resolve_reference_rows, resolve_unit_model, resolve_view_realisations, UnitModel,
+};
 use crate::ir::{IrDb, IrError};
 use crate::processing::references::CompiledRow as ReferenceRow;
 use crate::viewer::dt_paint::{depends_on_request, paint_table, ReadCursor, TablePaint};
@@ -73,12 +77,13 @@ pub fn prepare_with(db: &mut IrDb, cancel: Cancel<'_>) -> Result<PrepareReport, 
             };
             let reference_rows = resolve_reference_rows(conn, view)?;
             let paged_chunks = resolve_unit_model(conn, view)? == UnitModel::Chunks;
+            let substitutes = view_substitutes(conn, view)?;
             for table in dt_tables::list_tables(conn, view)? {
                 cancel.check()?;
                 let Some(def) = dt_tables::get_definition(conn, table.id)? else {
                     continue;
                 };
-                if depends_on_request(&def) || (def.restrict_to_current_chunk && !paged_chunks) {
+                if depends_on_request(&def) || substitutes || (def.restrict_to_current_chunk && !paged_chunks) {
                     report.live.push(table.name.clone());
                     continue;
                 }
@@ -104,6 +109,18 @@ pub fn prepare_with(db: &mut IrDb, cancel: Cancel<'_>) -> Result<PrepareReport, 
         nav_prepared::write_meta(conn, &fingerprint)?;
         Ok(report)
     })
+}
+
+/// Whether the view opts in to substitution on a realisation the project declares: its tables
+/// then paint the level the request's toggles hold, so they are left to the live path.
+fn view_substitutes(conn: &Connection, view: ViewId) -> Result<bool, IrError> {
+    let declared = resolve_realisations(conn)?;
+    if declared.is_empty() {
+        return Ok(false);
+    }
+    Ok(resolve_view_realisations(conn, view)?
+        .iter()
+        .any(|(name, setting)| setting.substitute && declared.iter().any(|r| r.name() == name)))
 }
 
 /// One table's rows for the unit at `position` with root `unit` (`None` for a table that paints

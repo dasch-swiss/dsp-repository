@@ -381,6 +381,46 @@ pub fn resolve_view_realisations(
     }
 }
 
+/// What substitution reads for `view_id` when the toggles hold `held`: the project's declaration
+/// analysed, the level each realisation then shows and the view's settings. A project without
+/// realisations reads nothing further.
+pub fn resolve_realisation_render(
+    conn: &impl crate::Reads,
+    view_id: ViewId,
+    held: &[&crate::config::ToggleOption],
+) -> Result<crate::processing::substitution::RealisationRender, IrError> {
+    use crate::processing::realisation::{analyse, select_levels};
+    let declared = resolve_realisations(conn)?;
+    if declared.is_empty() {
+        return Ok(Default::default());
+    }
+    let view = resolve_view_realisations(conn, view_id)?;
+    let decl = analyse(&declared);
+    let selected = select_levels(&decl, &view, held);
+    Ok(crate::processing::substitution::RealisationRender::new(decl, selected, view))
+}
+
+/// [`resolve_realisation_render`] for a request's `params`: each of the view's toggles holds the
+/// option its `datei-{name}` value names, else its default.
+pub fn resolve_realisation_render_for_params(
+    conn: &impl crate::Reads,
+    view_id: ViewId,
+    params: &std::collections::HashMap<String, String>,
+) -> Result<crate::processing::substitution::RealisationRender, IrError> {
+    if resolve_realisations(conn)?.is_empty() {
+        return Ok(Default::default());
+    }
+    let toggles = resolve_toggles(conn, view_id)?;
+    let held: Vec<&crate::config::ToggleOption> = toggles
+        .iter()
+        .filter_map(|toggle| {
+            let value = params.get(&crate::prefix::toggle_param(&toggle.name));
+            crate::processing::realisation::active_option(toggle, value.map(String::as_str))
+        })
+        .collect();
+    resolve_realisation_render(conn, view_id, &held)
+}
+
 /// Refuse a toggle binding or a view setting that names a realisation the
 /// declaration lacks, or a level the realisation does not have. Every refusal
 /// names the view, the toggle and option for a binding, and the binding.

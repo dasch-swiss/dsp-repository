@@ -158,13 +158,13 @@ async fn test_google_callback_span_carries_neither_code_nor_state() {
 async fn test_url_query_on_another_route_is_still_recorded() {
     let (app, _issuer, _state) = google_app("google-span-other").await;
 
-    let (response, lines) = captured(&app, get("/login?next=/projects")).await;
+    let (response, lines) = captured(&app, get("/login?next=/editor/projects")).await;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert!(
         lines
             .iter()
-            .any(|line| line.starts_with("span HTTP request") && line.contains("url.query=next=/projects")),
+            .any(|line| line.starts_with("span HTTP request") && line.contains("url.query=next=/editor/projects")),
         "{lines:#?}"
     );
 }

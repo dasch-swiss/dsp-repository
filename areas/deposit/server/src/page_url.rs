@@ -15,8 +15,8 @@
 //! soon as it is declared, so there is no second list to keep in step, and a
 //! variable segment (a shortcode, an account or entity id: unbounded sets)
 //! never reaches the attribute verbatim. A path no
-//! route matches is `other`. The redirects `/` and `/projects/{shortcode}` get
-//! labels too, though neither renders the beacon script.
+//! route matches is `other`. The redirects `/`, `/editor` and `/editor/projects/{shortcode}`
+//! get labels too, though none renders the beacon script.
 //!
 //! A query string is stripped before matching, so the normalizer survives the
 //! beacon one day sending `location.href` rather than today's
@@ -61,13 +61,29 @@ mod tests {
 
     #[test]
     fn a_query_is_stripped_rather_than_collapsing_the_page_into_other() {
-        assert_eq!(normalize_page_url("/review/0801d?show=all"), "/review/{shortcode}");
+        assert_eq!(
+            normalize_page_url("/editor/review/0801d?show=all"),
+            "/editor/review/{shortcode}"
+        );
         // `telemetry.js` sends `location.pathname`, so nothing arrives with a
         // query today; stripping is what survives it one day sending
         // `location.href`.
-        assert_eq!(normalize_page_url("/login?next=/projects"), "/login");
-        assert_eq!(normalize_page_url("/projects#section"), "/projects");
+        assert_eq!(normalize_page_url("/login?next=/editor/projects"), "/login");
+        assert_eq!(normalize_page_url("/editor/projects#section"), "/editor/projects");
         assert_eq!(normalize_page_url("/nope?x=1"), "other");
+    }
+
+    #[test]
+    fn test_the_editor_pages_are_labelled_under_the_editor_base_and_a_redirected_path_is_other() {
+        assert_eq!(normalize_page_url("/editor"), "/editor");
+        assert_eq!(normalize_page_url("/editor/projects/0801"), "/editor/projects/{shortcode}");
+        assert_eq!(
+            normalize_page_url("/editor/projects/0801/sections/overview"),
+            "/editor/projects/{shortcode}/sections/{section}"
+        );
+        assert_eq!(normalize_page_url("/editor/depositors/new"), "/editor/depositors/new");
+        assert_eq!(normalize_page_url("/projects/0801"), "other");
+        assert_eq!(normalize_page_url("/depositors"), "other");
     }
 
     /// The label is only as good as `matchit` agreeing with axum. Should axum
@@ -93,18 +109,21 @@ mod tests {
             "/",
             "/login",
             "/login/code",
-            "/depositors/new",
-            "/depositors/0c1cd9ff-9a9f-4b0e-9b0a-3f2f8f0b7a11/edit",
-            "/projects/080C",
-            "/projects/080C/sections/overview",
-            "/projects//sections/overview",
-            "/projects/080C/sections/dataset/fields/keywords/r0/remove",
-            "/projects/080C/entities/person-417/fields/givenNames/add",
-            "/depositors//edit",
+            "/editor",
+            "/editor/",
+            "/projects/0801",
+            "/editor/depositors/new",
+            "/editor/depositors/0c1cd9ff-9a9f-4b0e-9b0a-3f2f8f0b7a11/edit",
+            "/editor/projects/080C",
+            "/editor/projects/080C/sections/overview",
+            "/editor/projects//sections/overview",
+            "/editor/projects/080C/sections/dataset/fields/keywords/r0/remove",
+            "/editor/projects/080C/entities/person-417/fields/givenNames/add",
+            "/editor/depositors//edit",
             "/vre-bridge",
             "/vre-bridge/",
-            "/projects/x/sections/y/fields/a/b/c/add",
-            "/projects/",
+            "/editor/projects/x/sections/y/fields/a/b/c/add",
+            "/editor/projects/",
             "/nope",
         ] {
             let response = app

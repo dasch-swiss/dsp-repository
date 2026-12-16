@@ -3,9 +3,11 @@
 //! order and the traced/untraced split: the editor's and identity's routers
 //! arrive built, and their route tables live with them.
 //!
-//! The editor runs on its own hostname, so paths are root-mounted — there is no
-//! `/editor` prefix. A shared origin would defeat the `Sec-Fetch-Site` CSRF
-//! control. See `docs/src/editor/routing.md`.
+//! The deposit host serves two apps, the editor and the VRE bridge, so the editor's
+//! pages are under its base, `/editor` (`deposit_shell::apps::EDITOR`); `/`, sign-in
+//! and the infrastructure routes stay at the root. The host is an origin of its
+//! own: a shared origin would defeat the `Sec-Fetch-Site` CSRF control. See
+//! `docs/src/editor/routing.md`.
 //!
 //! **Method discipline.** Every route that changes state is `POST`: the
 //! `Sec-Fetch-Site` control exempts `GET` and `HEAD` by necessity, because a
@@ -230,8 +232,8 @@ mod tests {
         let (state, _) = test_state("router-root-roles").await;
         let app = app(state.clone());
         for (role, target) in [
-            ("rdu", "/projects"),
-            ("depositor", "/projects"),
+            ("rdu", "/editor/projects"),
+            ("depositor", "/editor/projects"),
             ("staff", "/vre-bridge"),
         ] {
             let id = a_user(&state, &format!("{role}@dasch.swiss"), "A Reader", role, &["0801"]).await;
@@ -252,7 +254,12 @@ mod tests {
         let app = app(state.clone());
         let id = a_user(&state, "member@dasch.swiss", "A Member", "staff", &["0801"]).await;
         let session = a_session(&state, &id).await;
-        for uri in ["/projects", "/projects/0801", "/review", "/depositors"] {
+        for uri in [
+            "/editor/projects",
+            "/editor/projects/0801",
+            "/editor/review",
+            "/editor/depositors",
+        ] {
             let response = app.clone().oneshot(with_cookie(get(uri), SESSION, &session)).await.unwrap();
             assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
             assert!(body_string(response).await.contains(deposit_shell::NOT_FOR_STAFF), "{uri}");
@@ -415,8 +422,8 @@ mod tests {
         // like from outside: no session, no page, and the destination is kept.
         let app = app(test_state("router").await.0);
         for (uri, expected) in [
-            ("/projects", "/login?next=/projects"),
-            ("/projects/0801", "/login?next=/projects/0801"),
+            ("/editor/projects", "/login?next=/editor/projects"),
+            ("/editor/projects/0801", "/login?next=/editor/projects/0801"),
         ] {
             let response = app
                 .clone()
@@ -685,7 +692,7 @@ mod tests {
         );
 
         // One page from each capability's router.
-        for uri in ["/projects", "/depositors"] {
+        for uri in ["/editor/projects", "/editor/depositors"] {
             let response = app.clone().oneshot(with_cookie(get(uri), SESSION, &session)).await.unwrap();
             assert_eq!(response.status(), StatusCode::OK, "{uri}");
             assert_eq!(response.headers()["cache-control"], "private, no-store", "{uri}");

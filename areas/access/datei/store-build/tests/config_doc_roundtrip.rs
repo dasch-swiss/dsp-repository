@@ -3448,3 +3448,62 @@ fn test_apply_config_reports_duplicate_place_and_diplomatic_levels() {
     assert_eq!(levels, ["sic"]);
     db.close().unwrap();
 }
+
+#[test]
+fn test_realisation_report_lists_toggle_overlap_and_resolved_levels_per_view() {
+    use datei_core::processing::realisation::RealisationFinding;
+    use datei_store_build::ir::view_config::ViewConfigKey;
+
+    let dir = TempDir::new().expect("tempdir");
+    let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
+    seed_config(&mut db);
+    let mut doc = export(&mut db);
+    declare_realisations(&mut doc, REALISATIONS_TOML);
+    let toggles = r#"[
+        {"name":"one","label":"One","default":"a","options":[
+            {"name":"a","label":"A","levels":{"spelling":"norm"}},
+            {"name":"b","label":"B"}]},
+        {"name":"two","label":"Two","default":"a","options":[
+            {"name":"a","label":"A","levels":{"spelling":"text"}},
+            {"name":"b","label":"B"}]}]"#;
+    doc.views[0].config.push(ConfigEntryDoc {
+        key: ViewConfigKey::ViewToggles.to_dotted(),
+        value: toggles.into(),
+    });
+    doc.views[0].config.push(ConfigEntryDoc {
+        key: ViewConfigKey::ViewRealisation.to_dotted(),
+        value: r#"{"deletions":{"level":"all"},"corrections":{"level":"sic"}}"#.into(),
+    });
+
+    let report = config_doc::realisation_report(&doc);
+
+    assert!(
+        report.findings.iter().any(|f| matches!(
+            f,
+            RealisationFinding::ToggleOverlap { view, realisation, toggles }
+                if *view == doc.views[0].name
+                    && realisation.as_str() == "spelling"
+                    && toggles == &["one".to_string(), "two".to_string()]
+        )),
+        "{:?}",
+        report.findings
+    );
+    let (_, levels) = report
+        .resolved
+        .iter()
+        .find(|(view, _)| *view == doc.views[0].name)
+        .expect("view resolved");
+    let level_of = |name: &str| {
+        levels
+            .iter()
+            .find(|(r, _)| r.as_str() == name)
+            .unwrap_or_else(|| panic!("{name} listed"))
+            .1
+            .as_ref()
+            .map(|l| l.as_str().to_string())
+    };
+    assert_eq!(level_of("corrections").as_deref(), Some("sic"));
+    assert_eq!(level_of("deletions"), None);
+    assert_eq!(level_of("spelling"), None);
+    db.close().unwrap();
+}

@@ -3,6 +3,7 @@
 //! and the drift banner, shown on every page but the confirmation while the effective allowlist
 //! differs from the environment's.
 
+use deposit_shell::apps::bridge_path;
 use maud::{html, Markup};
 use mosaic_tiles::alert::{alert, AlertVariant};
 use mosaic_tiles::button::{button, ButtonSize, ButtonType, ButtonVariant};
@@ -16,10 +17,10 @@ use mosaic_tiles::textarea::textarea;
 use crate::{render, Frame, H1, H2, MUTED};
 
 /// The Overrides page, where every change is applied.
-pub const OVERRIDES_HREF: &str = "/vre-bridge/overrides";
+pub const OVERRIDES_HREF: &str = bridge_path!("/overrides");
 
 /// Where the page's forms send a change to be confirmed.
-pub const CONFIRM_HREF: &str = "/vre-bridge/overrides/confirm";
+pub const CONFIRM_HREF: &str = bridge_path!("/overrides/confirm");
 
 /// How the effective allowlist differs from the environment's, for the banner.
 #[derive(Debug, Clone)]

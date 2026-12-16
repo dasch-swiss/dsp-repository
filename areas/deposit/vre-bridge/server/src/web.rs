@@ -14,6 +14,7 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post, MethodRouter};
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
+use deposit_shell::apps::{bridge_path, VRE_BRIDGE};
 use deposit_shell::sign_in::{login_url, safe_next};
 use deposit_shell::view::Home;
 use maud::Markup;
@@ -86,7 +87,7 @@ fn routes(overrides: bool) -> Vec<Route> {
     let mut routes = vec![
         (STATUS_HREF, get(status)),
         (HISTORY_HREF, get(history)),
-        ("/vre-bridge/projects/{shortcode}/refresh", post(refresh)),
+        (bridge_path!("/projects/{shortcode}/refresh"), post(refresh)),
     ];
     if overrides {
         routes.push((OVERRIDES_HREF, get(overrides_page).post(apply)));
@@ -96,7 +97,7 @@ fn routes(overrides: bool) -> Vec<Route> {
 }
 
 /// The status page, where a `POST` redirects to.
-const STATUS_HREF: &str = "/vre-bridge";
+const STATUS_HREF: &str = VRE_BRIDGE;
 
 impl VreBridge {
     /// The bridge's pages over this bridge, active or not. Untraced and without CSRF: the root
@@ -550,7 +551,7 @@ pub(crate) fn shown_storage(sync: Option<Space>, media: Option<Space>) -> Storag
 }
 
 /// Where a change that changes nothing returns to.
-const UNCHANGED_HREF: &str = "/vre-bridge/overrides?notice=unchanged";
+const UNCHANGED_HREF: &str = bridge_path!("/overrides?notice=unchanged");
 
 /// The active bridge whose allowlist `staff` may override, or the answer instead: the 403
 /// without the right, 303 to the status page for an inactive bridge, which has no overrides.
@@ -788,5 +789,23 @@ impl ShownDrift {
             })
             .collect();
         Drift { differences, target: &self.target }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use deposit_shell::apps::VRE_BRIDGE;
+
+    use crate::bridge::VreBridge;
+
+    #[test]
+    fn test_every_route_path_lies_under_the_bridges_base() {
+        for path in VreBridge::every_route_path() {
+            let rest = path.strip_prefix(VRE_BRIDGE);
+            assert!(
+                rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/')),
+                "{path} is outside {VRE_BRIDGE}"
+            );
+        }
     }
 }

@@ -37,12 +37,13 @@ pub(crate) fn centred(card: Markup) -> Markup {
 }
 
 /// `GET /login` — ask for the address.
-pub fn request_code(next: Option<&str>, error: Option<&str>, google: bool) -> Markup {
+pub fn request_code(next: Option<&str>, error: Option<&str>, google: bool, known_addresses: &[String]) -> Markup {
     let body = html! {
         p class="text-neutral-600" {
             "Enter your email address and we will send you a six-digit code. The code is valid for ten \
              minutes and can be used once."
         }
+        @if !known_addresses.is_empty() { (known_addresses_hint(known_addresses)) }
         @if let Some(message) = error {
             (alert(message).variant(AlertVariant::Danger).class("!mb-0"))
         }
@@ -76,6 +77,32 @@ fn revealed_code(code: &str) -> Markup {
             alert(body)
                 .variant(AlertVariant::Warning)
                 .title("Development deployment — no mail was sent")
+                .class("!mb-0")
+        })
+    }
+}
+
+fn known_addresses_hint(addresses: &[String]) -> Markup {
+    let body = html! {
+        p class="mt-1" { "Copy one of these into the form; the code is shown on the next page:" }
+        ul class="mt-2" {
+            @for address in addresses {
+                li {
+                    code class="select-all" { (address) }
+                }
+            }
+        }
+        p class="mt-2" {
+            "A depositor has to be created at "
+            code { "/depositors" }
+            " first."
+        }
+    };
+    html! {
+        ({
+            alert(body)
+                .variant(AlertVariant::Info)
+                .title("Development deployment — accounts to sign in with")
                 .class("!mb-0")
         })
     }
@@ -191,7 +218,7 @@ mod tests {
 
     #[test]
     fn test_request_code_posts_the_address_to_login() {
-        let out = request_code(None, None, false).into_string();
+        let out = request_code(None, None, false, &[]).into_string();
         assert!(out.contains(r#"<form method="post" action="/login""#), "{out}");
         assert!(out.contains(r#"name="email""#), "{out}");
         assert!(out.contains(r#"type="email""#), "{out}");
@@ -213,7 +240,7 @@ mod tests {
     #[test]
     fn test_both_forms_are_plain_posts_without_datastar() {
         for out in [
-            request_code(None, None, false).into_string(),
+            request_code(None, None, false, &[]).into_string(),
             enter_code(None, None, &Revealed::Hidden).into_string(),
         ] {
             assert!(!out.contains("data-on"), "{out}");
@@ -224,10 +251,10 @@ mod tests {
 
     #[test]
     fn test_an_error_renders_as_an_alert_and_is_absent_otherwise() {
-        let with = request_code(None, Some("Enter a valid email address."), false).into_string();
+        let with = request_code(None, Some("Enter a valid email address."), false, &[]).into_string();
         assert!(with.contains(r#"role="alert""#), "{with}");
         assert!(with.contains("Enter a valid email address."), "{with}");
-        assert!(!request_code(None, None, false).into_string().contains(r#"role="alert""#));
+        assert!(!request_code(None, None, false, &[]).into_string().contains(r#"role="alert""#));
     }
 
     #[test]
@@ -289,7 +316,7 @@ mod tests {
     fn test_a_destination_survives_both_screens_and_the_way_back() {
         // Without it, someone who follows a link into a project and is sent to
         // sign in lands on the root afterwards and has to find their way again.
-        let first = request_code(Some("/projects/0801"), None, false).into_string();
+        let first = request_code(Some("/projects/0801"), None, false, &[]).into_string();
         assert!(first.contains(r#"action="/login?next=/projects/0801""#), "{first}");
 
         let second = enter_code(Some("/projects/0801"), None, &Revealed::Hidden).into_string();
@@ -301,7 +328,7 @@ mod tests {
     fn test_the_destination_never_becomes_a_field_the_reader_can_edit() {
         // In the action, not the form body: an editable field invites a reader to
         // change where signing in sends them.
-        let out = request_code(Some("/projects/0801"), None, false).into_string();
+        let out = request_code(Some("/projects/0801"), None, false, &[]).into_string();
         assert!(!out.contains(r#"name="next""#), "{out}");
         assert!(!out.contains(r#"type="hidden""#), "{out}");
     }
@@ -309,7 +336,7 @@ mod tests {
     #[test]
     fn test_a_destination_cannot_break_out_of_the_attribute_it_is_rendered_into() {
         // The server validates it first; this is the second layer.
-        let out = request_code(Some(r#"/x" onmouseover="alert(1)"#), None, false).into_string();
+        let out = request_code(Some(r#"/x" onmouseover="alert(1)"#), None, false, &[]).into_string();
         assert!(!out.contains(r#"onmouseover="alert(1)""#), "{out}");
         assert!(out.contains("&quot;"), "{out}");
     }
@@ -317,10 +344,10 @@ mod tests {
     #[test]
     fn test_request_code_without_google_equals_the_page_before_google_sign_in() {
         let plain = include_str!("../../testdata/login-without-google.html");
-        assert_eq!(request_code(None, None, false).into_string(), plain.trim_end());
+        assert_eq!(request_code(None, None, false, &[]).into_string(), plain.trim_end());
         let with_next_and_error = include_str!("../../testdata/login-without-google-next-and-error.html");
         assert_eq!(
-            request_code(Some("/projects/0801"), Some("Enter a valid email address."), false).into_string(),
+            request_code(Some("/projects/0801"), Some("Enter a valid email address."), false, &[]).into_string(),
             with_next_and_error.trim_end()
         );
     }
@@ -331,10 +358,10 @@ mod tests {
             (None, None),
             (Some("/projects/0801"), Some("Enter a valid email address.")),
         ] {
-            let out = request_code(next, error, true).into_string();
+            let out = request_code(next, error, true, &[]).into_string();
             let link = google_option(next).into_string();
             assert_eq!(out.matches(&link).count(), 1, "{out}");
-            assert_eq!(out.replace(&link, ""), request_code(next, error, false).into_string());
+            assert_eq!(out.replace(&link, ""), request_code(next, error, false, &[]).into_string());
             let address = out
                 .find(r#"<form method="post" action="/login"#)
                 .unwrap_or_else(|| panic!("{out}"));
@@ -343,8 +370,28 @@ mod tests {
     }
 
     #[test]
+    fn test_known_addresses_are_listed_above_the_form_for_copying() {
+        let addresses = ["rdu@example.test".to_string(), "second@example.test".to_string()];
+        let out = request_code(None, None, false, &addresses).into_string();
+        for address in &addresses {
+            assert!(out.contains(&format!(r#"<code class="select-all">{address}</code>"#)), "{out}");
+        }
+        assert!(out.contains("Development deployment"), "{out}");
+        let hint = out.find("rdu@example.test").unwrap();
+        let form = out.find(r#"<form method="post" action="/login""#).unwrap();
+        assert!(hint < form, "{out}");
+    }
+
+    #[test]
+    fn test_a_known_address_is_escaped() {
+        let out = request_code(None, None, false, &["<script>alert(1)</script>".to_string()]).into_string();
+        assert!(!out.contains("<script>alert(1)</script>"), "{out}");
+        assert!(out.contains("&lt;script&gt;"), "{out}");
+    }
+
+    #[test]
     fn test_the_google_link_posts_to_login_google_carrying_next() {
-        let out = request_code(Some("/projects/0801"), None, true).into_string();
+        let out = request_code(Some("/projects/0801"), None, true, &[]).into_string();
         assert!(
             out.contains(
                 r#"<form method="post" action="/login/google?next=/projects/0801" class="text-center"><button type="submit" class="link">DaSCH member? Sign in with Google</button></form>"#

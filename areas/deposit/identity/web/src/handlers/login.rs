@@ -117,7 +117,7 @@ pub(crate) async fn login_form(State(state): State<IdentityState>, uri: Uri, hea
         &state,
         SIGN_IN_TITLE,
         StatusCode::OK,
-        crate::pages::login::request_code(next, None, state.google.is_some()),
+        crate::pages::login::request_code(next, None, state.google.is_some(), &state.known_addresses),
     )
 }
 
@@ -142,7 +142,12 @@ pub(crate) async fn login_submit(
             &state,
             SIGN_IN_TITLE,
             StatusCode::BAD_REQUEST,
-            crate::pages::login::request_code(next, Some(EMAIL_REJECTED), state.google.is_some()),
+            crate::pages::login::request_code(
+                next,
+                Some(EMAIL_REJECTED),
+                state.google.is_some(),
+                &state.known_addresses,
+            ),
         );
     }
 

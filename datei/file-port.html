@@ -259,6 +259,13 @@ configuration (<code>datei.toml</code>), sorted. Nothing else lists a project.</
 <li><code>project(shortcode)</code> gives a <code>FileSource</code> pinned to the generation current
 then: every file it serves comes from that generation, whatever refresh
 follows. A project with no current generation is <code>UnknownProject</code>.</li>
+<li><code>subscribe(listener)</code> hands the adapter a <code>ChangeListener</code>, whose
+<code>changed(&amp;Shortcode)</code> it calls for every project whose current generation
+appeared, changed or went from then on. <code>media</code> calls it from its Ready-token
+poll's thread, so the listener hands the shortcode off and returns. An
+announced shortcode may be one <code>projects()</code> does not list, or <code>project()</code> no
+longer knows. The default announces nothing. Not yet in code: DaTEI subscribes
+to nothing, so it reads new data only at start (DEV-8578).</li>
 </ul>
 <p><code>FileSource</code> serves one project's files, each whole or refused:
 <code>layout()</code> (the bytes of <code>file-layout.xml</code>), <code>configuration()</code> (the bytes of

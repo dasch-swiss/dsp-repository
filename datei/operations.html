@@ -270,7 +270,7 @@ first activation has ended (at once when CPE is not mounted):</p>
 <p>Until step 3 every path under <code>/datei</code> answers 503 with <code>Retry-After: 30</code> and <code>Cache-Control: no-store</code>. After
 it, a listed project answers 503 until its model is ready, and a project whose build failed answers 503 alone; a
 shortcode that was not listed is an <em>Unknown project</em> and answers 404 with <code>no-store</code>, until the next start.
-New or changed data reaches DaTEI only through a restart (DEV-7938 ends that).</p>
+New or changed data reaches DaTEI only through a restart (DEV-8578 ends that).</p>
 <p>On shutdown (SIGTERM, Ctrl-C) the build in progress stops at its next cancellation check, deletes its files and
 its marker, and the process exits. Every step of the Rebuild asks between its units of work: the XML events of an
 edition, each file, view, chunk, table and analysed index, and each batch of rows. What runs between two checks
@@ -339,7 +339,7 @@ merge on, since every merge to <code>main</code> is deployed there; on prod with
 digest makes the bridge's next nightly run refresh the project; the operator's refresh of step 1 does it at
 once.</li>
 <li><strong>Restart <code>access-server</code></strong> once the bridge has written the new generation, so DaTEI builds it: DaTEI reads
-new data only at start (DEV-7938 ends that). The project answers 503 while it builds. On stage a deploy
+new data only at start (DEV-8578 ends that). The project answers 503 while it builds. On stage a deploy
 restarts it too: without access to the host, the next merge to <code>main</code> after the bridge's run builds the
 project there. A deploy of an unchanged version does not restart it.</li>
 <li><strong>Check</strong> <code>/datei/&lt;shortcode&gt;</code>, the log lines for the project (<code>the project is ready</code>, the <code>theme: …</code>

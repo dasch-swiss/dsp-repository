@@ -3238,6 +3238,7 @@ There is no report-only or enforcing page policy yet: it waits on where violatio
 <tr><td><code>SYNC_DATA_DIR</code></td><td>In a deployment</td><td><code>areas/access/sync/data</code></td><td><code>sync</code>'s stand-in subtree, read at start and on every re-activation to build each CPE project's store: one directory per shortcode, holding the project's Ready token and the generation it names (<code>0803/.ready</code>, <code>0803/&lt;generation&gt;/snapshot.nq</code>); a project without a token is unknown and answers <code>404</code>, as a path that names no project. Empty is treated as unset. The Docker image neither sets it nor carries such data: a deployment mounts the <code>sync</code> subtree of the location the VRE bridge writes, read-only, and names it here. Unset in the image, the default names <code>/app/areas/access/sync/data</code>, which does not exist, so CPE serves no project. If the directory is missing or holds no project directory, a project's token is unreadable or a symlink, or the generation or snapshot it names is missing, unreadable or a symlink, that project answers <code>503</code> and an error is logged; DPE is unaffected.</td></tr>
 <tr><td><code>SYNC_POLL_SECS</code></td><td>No</td><td><code>30</code></td><td>Seconds between two polls of the Ready tokens in <code>SYNC_DATA_DIR</code>; <code>sync</code> announces each project whose token appeared, changed or was removed, and CPE re-activates on it (<a href="dpe/../cpe/operations.html">CPE Operations</a>, <em>Refresh</em>); CPE retries a held-back re-activation once, after <code>RETRY_AFTER_POLLS</code> intervals (<code>serve.rs</code>). Empty is treated as unset; <code>0</code> or a value that is not a whole number of seconds is logged as a warning and treated as <code>30</code>.</td></tr>
 <tr><td><code>MEDIA_DATA_DIR</code></td><td>In a deployment</td><td><code>areas/access/media/data</code></td><td><code>media</code>'s stand-in directory of deposited files, one subdirectory per shortcode holding the project's Ready token and the generation it names (<code>0803/.ready</code>, <code>0803/&lt;generation&gt;/config.kdl</code>, <code>…/curation.csv</code>, <code>…/narrative/…</code>), read at start and on every re-activation to build each CPE project's store. Empty is treated as unset. The Docker image neither sets it nor carries such files: a deployment mounts the <code>media</code> subtree of the location the VRE bridge writes, read-only, and names it here, together with <code>SYNC_DATA_DIR</code>. Unset in the image, the default names <code>/app/areas/access/media/data</code>, which does not exist. If the directory, or a file a project needs from it, is missing or unreadable, that project answers <code>503</code> and an error is logged (a missing directory also as a warning at start); DPE is unaffected.</td></tr>
+<tr><td><code>MEDIA_POLL_SECS</code></td><td>No</td><td><code>30</code></td><td>Seconds between two polls of the Ready tokens in <code>MEDIA_DATA_DIR</code>; <code>media</code> announces each project whose token appeared, changed or was removed on DaTEI's port (<a href="dpe/../datei/operations.html">DaTEI Operations</a>); DaTEI does not subscribe yet, so nothing polls (DEV-8578). CPE does not hear it: its re-activation follows <code>SYNC_POLL_SECS</code>. Empty is treated as unset; <code>0</code> or a value that is not a whole number of seconds is logged as a warning and treated as <code>30</code>.</td></tr>
 <tr><td><code>CPE_BASE</code></td><td>No</td><td><em>(empty)</em></td><td>Path CPE is mounted at. The Docker image sets <code>/cpe</code>. A leading <code>/</code>, no trailing one, unreserved characters only. Unset, empty or refused (logged as a warning and as an error with the reason): CPE is not mounted and DPE is served alone. It must not be a path DPE serves (<code>/dpe</code>, <code>/assets</code>, …): nothing checks that, and under such a base CPE answers every path DPE has no route of its own for, its static files included. A path the binary or DPE has a route for (<code>/healthz</code>, <code>/telemetry/collect</code>, <code>/dpe/projects</code>) keeps its answer under any base. If the router cannot be built with CPE at the base, that is logged as an error naming <code>CPE_BASE</code>, and CPE is not mounted; no value is known to do that.</td></tr>
 <tr><td><code>CPE_PROJECTS_DIR</code></td><td>No</td><td><code>areas/access/cpe/projects</code></td><td>Folder whose subfolders are CPE's projects: each declares its shortcode in a <code>SHORTCODE</code> file and holds its assets and the documents on its data; its configuration, curation and narrative are in <code>MEDIA_DATA_DIR</code>. The Docker image sets <code>/app/cpe/projects</code>.</td></tr>
 <tr><td><code>CPE_PUBLIC_ORIGIN</code></td><td>No</td><td><em>(none)</em></td><td>Origin CPE's absolute URLs (the share links) start with, e.g. <code>https://repository.dasch.swiss</code>. An origin only: scheme <code>http</code> or <code>https</code> and a host, no path (not <code>…/cpe</code>: the base is <code>CPE_BASE</code>), no query, no trailing slash. A value of another shape is refused, and CPE then answers <code>503</code> on every path under its base. Not set in the image. Unset, CPE takes the origin of each request from <code>X-Forwarded-Proto</code> and <code>Host</code> and logs once at start that it does. Both headers are the client's unless a proxy in front overwrites them (Cloud Run does), so set the variable on every deployment that has a cache or a proxy that passes them through.</td></tr>
@@ -8548,9 +8549,9 @@ then takes a restart. A project whose <code>media</code> token was replaced and 
 back until <code>sync</code>'s announces. An announcement for a shortcode without a
 folder is ignored. A file edited in place without a new token is not seen until a restart. While a
 re-activation builds, the stores it replaces are still in memory, so it needs about twice their memory.
-Not yet in code: <code>media</code>'s
-port announces nothing (DEV-7938), and CPE re-activates every project instead of rebuilding the one named
-(DEV-7989).</li>
+<code>media</code>'s poll announces on DaTEI's port alone: CPE's bytes port has no subscription, so CPE re-activates on
+<code>sync</code>'s announcements only. Not yet in code: CPE re-activates every project instead of
+rebuilding the one named (DEV-7989).</li>
 <li><strong>Static files</strong>: CPE's stylesheets, scripts and logos are compiled into the binary and served at
 <code>/cpe/&lt;project id&gt;/_static/…</code>, and at <code>/cpe/_static/…</code> for the overview, CPE's not-found page and the
 offline page of a failed project; a project's own files at <code>/cpe/&lt;project id&gt;/_assets/…</code>. <code>cpe/cpe.js</code> is answered with
@@ -9122,6 +9123,13 @@ configuration (<code>datei.toml</code>), sorted. Nothing else lists a project.</
 <li><code>project(shortcode)</code> gives a <code>FileSource</code> pinned to the generation current
 then: every file it serves comes from that generation, whatever refresh
 follows. A project with no current generation is <code>UnknownProject</code>.</li>
+<li><code>subscribe(listener)</code> hands the adapter a <code>ChangeListener</code>, whose
+<code>changed(&amp;Shortcode)</code> it calls for every project whose current generation
+appeared, changed or went from then on. <code>media</code> calls it from its Ready-token
+poll's thread, so the listener hands the shortcode off and returns. An
+announced shortcode may be one <code>projects()</code> does not list, or <code>project()</code> no
+longer knows. The default announces nothing. Not yet in code: DaTEI subscribes
+to nothing, so it reads new data only at start (DEV-8578).</li>
 </ul>
 <p><code>FileSource</code> serves one project's files, each whole or refused:
 <code>layout()</code> (the bytes of <code>file-layout.xml</code>), <code>configuration()</code> (the bytes of
@@ -15321,7 +15329,7 @@ first activation has ended (at once when CPE is not mounted):</p>
 <p>Until step 3 every path under <code>/datei</code> answers 503 with <code>Retry-After: 30</code> and <code>Cache-Control: no-store</code>. After
 it, a listed project answers 503 until its model is ready, and a project whose build failed answers 503 alone; a
 shortcode that was not listed is an <em>Unknown project</em> and answers 404 with <code>no-store</code>, until the next start.
-New or changed data reaches DaTEI only through a restart (DEV-7938 ends that).</p>
+New or changed data reaches DaTEI only through a restart (DEV-8578 ends that).</p>
 <p>On shutdown (SIGTERM, Ctrl-C) the build in progress stops at its next cancellation check, deletes its files and
 its marker, and the process exits. Every step of the Rebuild asks between its units of work: the XML events of an
 edition, each file, view, chunk, table and analysed index, and each batch of rows. What runs between two checks
@@ -15390,7 +15398,7 @@ merge on, since every merge to <code>main</code> is deployed there; on prod with
 digest makes the bridge's next nightly run refresh the project; the operator's refresh of step 1 does it at
 once.</li>
 <li><strong>Restart <code>access-server</code></strong> once the bridge has written the new generation, so DaTEI builds it: DaTEI reads
-new data only at start (DEV-7938 ends that). The project answers 503 while it builds. On stage a deploy
+new data only at start (DEV-8578 ends that). The project answers 503 while it builds. On stage a deploy
 restarts it too: without access to the host, the next merge to <code>main</code> after the bridge's run builds the
 project there. A deploy of an unchanged version does not restart it.</li>
 <li><strong>Check</strong> <code>/datei/&lt;shortcode&gt;</code>, the log lines for the project (<code>the project is ready</code>, the <code>theme: …</code>

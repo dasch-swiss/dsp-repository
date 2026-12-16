@@ -33,6 +33,10 @@ The `/add-mosaic-component` skill walks through this. In short:
 
 `bazel test //modules/mosaic/tiles/...` for tile unit tests; `just check` and `just test` for the whole repo.
 
+The copy button's click handler is tested in a browser by `playground-e2e-tests/tests/copy-button.spec.ts`
+(Playwright, against a playground already listening on port 3000; `npx playwright test` in that directory). No CI
+job runs that suite.
+
 ## Design Tokens
 
 - Brand colors and typography are defined via `@theme static` in `tiles/src/components/theme_provider/tokens.css` — the single token source.

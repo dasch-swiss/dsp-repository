@@ -1,5 +1,5 @@
 //! DaTEI's host crate: the activation that builds each project's read model, the follow that
-//! rebuilds an announced one in place, the presenter's routes over those models,
+//! rebuilds an announced one beside it and swaps it in, the presenter's routes over those models,
 //! the project gate (the hidden set, Unknown projects, 503 until a project is ready), the
 //! presenter's own SQL until DEV-7939, and the facade `Datei` that `access-server` mounts
 //! (ADR-0009).

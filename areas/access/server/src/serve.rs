@@ -2539,8 +2539,8 @@ remodel {
     }
 
     /// `media`'s poll wired to DaTEI's follow: a project served from a generation the bridge
-    /// wrote serves the next one once its Ready token names it, without a restart; it answers 503
-    /// while the new model builds, never from a half-built one.
+    /// wrote serves the next one once its Ready token names it, and answers from the old model,
+    /// never 503, while the new one builds.
     #[tokio::test(flavor = "multi_thread")]
     async fn a_bridge_written_project_serves_its_next_generation_once_its_ready_token_names_it() {
         const HOME: &str = "https://example.org/edition";
@@ -2594,14 +2594,11 @@ remodel {
         let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
         loop {
             let (status, _, page) = get(&router, "/datei/0ABC").await;
-            assert!(
-                status == StatusCode::OK || status == StatusCode::SERVICE_UNAVAILABLE,
-                "a model or 503 while the new one builds: {status}"
-            );
+            assert_eq!(status, StatusCode::OK, "the old model answers while the new one builds: {page}");
             if page.contains(NEXT_HOME) {
                 break;
             }
-            assert!(tokio::time::Instant::now() < deadline, "the next generation is served");
+            assert!(tokio::time::Instant::now() < deadline, "the next generation is swapped in");
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
 

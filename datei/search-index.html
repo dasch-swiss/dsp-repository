@@ -307,15 +307,17 @@ first. Two rules of equal specificity that can match the same element must
 prescribe identical behaviour (<code>kind</code>, <code>trim</code>, <code>inner_whitespace</code>,
 <code>qualifier</code>, <code>children</code>), unless their attribute predicates are mutually
 exclusive; otherwise storing the profile (<code>SearchProfile::validate</code>, when the
-configuration is applied) refuses it and names both rules. An element with no rule is <code>join</code>.</p>
+configuration is applied) refuses it and names both rules. An element with no rule, and a rule with no <code>kind</code>, is <code>join</code>.</p>
 <div class="table-wrapper"><table><thead><tr><th>Kind</th><th>Effect</th></tr></thead><tbody>
 <tr><td><code>join</code></td><td>Its content continues the surrounding token.</td></tr>
 <tr><td><code>split</code></td><td>A token boundary before and after it.</td></tr>
 <tr><td><code>omit</code></td><td>Its content is dropped.</td></tr>
-<tr><td><code>variants</code></td><td>A variant point: each child is one reading. The rule's <code>children</code> give a child the role <code>reading</code> or <code>omit</code> (default <code>reading</code>); a child's own rule does not apply.</td></tr>
-<tr><td><code>optional</code></td><td>A variant point of two readings: the content present, or absent.</td></tr>
 </tbody></table>
 </div>
+<p>The rule's <code>children</code> list child elements the element leaves out
+(<code>{ element = "am", role = "omit" }</code>); <code>omit</code> is the only role. Variant
+points and attribute values come from the realisation declaration (below),
+not from rules.</p>
 <p>Further rule properties: <code>trim</code> (<code>before</code>, <code>after</code>, <code>both</code>) removes the
 whitespace boundary next to the element — <code>before</code> the trailing whitespace
 of the text right before it, <code>after</code> the leading whitespace of the node
@@ -324,30 +326,64 @@ or the segment ends first, nothing is removed; <code>inner_whitespace = formatti
 treats whitespace inside the element as formatting (its whitespace-only text
 children are dropped and it adds no boundary); <code>qualifier</code> names an
 attribute whose value joins the element's ancestor-set entry as
-<code>element@attr=value</code>; <code>normalized_from</code> names an attribute whose value is the
-element's normalized form (see "Two token sequences"). A rule with
-<code>normalized_from</code> and kind <code>omit</code> or <code>variants</code> is refused.</p>
+<code>element@attr=value</code>.</p>
+<p>A profile with a key or rule kind this format dropped (<code>normalized_from</code>,
+the kinds <code>variants</code> and <code>optional</code>, the child role <code>reading</code>) is refused
+naming it; the configuration converter lifts them into realisations when it
+brings a document of an older format current.</p>
+<h2 id="the-realisation-declaration"><a class="header" href="#the-realisation-declaration">The realisation declaration</a></h2>
+<p>The variant points and the attribute values the search reads come from the
+project's <code>[[project.realisation]]</code> list, or from a built-in TEI declaration
+when the project stores none. A <strong>place</strong> is one of three:</p>
+<ul>
+<li>a <strong>value</strong> place <code>element/@attribute</code>: the attribute's value is the
+element's normalized form;</li>
+<li>a <strong>pair</strong> place <code>element/form|form</code>: the element's children of those names
+are its forms;</li>
+<li>an <strong>optional</strong> place <code>element</code>: its content is present or absent.</li>
+</ul>
+<p>Diplomatic search finds the levels of a realisation that its
+<code>search.diplomatic</code> names, or, by default: for a pair place every form but the
+editorial ones (<code>corr</code>, <code>reg</code>, <code>expan</code>, <code>ex</code>, <code>supplied</code>, <code>me:norm</code>); for an
+optional place the level <code>none</code> and the element's level unless the element is
+editorial; for a value place <code>text</code>, unless the attribute is <code>orig</code>, and the
+attribute's level only when the attribute is <code>orig</code>. A form diplomatic search
+finds enters the source sequence, and the normalized sequence too unless the
+place has a form it does not find, which stands for it there; a form it does
+not find enters the normalized sequence only. Forms of one place that enter
+the same sequence are the readings of a variant point; forms that enter
+different sequences (<code>sic</code> and <code>corr</code>) are one search string. A project that
+declares no realisation is read under the built-in TEI declaration; one that
+declares any uses its own alone (<a href="realisation.html"><code>realisation.md</code></a>, "Search").
+Text directly inside a pair place's element, and children that are no form,
+are not read. Where a declaration and a profile rule both apply to an element,
+the declaration decides how its forms are read, and the rule its whitespace
+(<code>trim</code>, <code>inner_whitespace</code>, <code>qualifier</code>) and <code>omit</code>.</p>
 <h2 id="two-token-sequences"><a class="header" href="#two-token-sequences">Two token sequences</a></h2>
 <p>A search string keeps two token sequences. The <strong>source</strong> sequence holds the
 tokens of the text as the file has it: the case form, the diplomatic form and
 the spans. The <strong>normalized</strong> sequence holds the tokens of the text as the
 edition normalizes it: the normalized form, the normalized form with its case
-kept, and the spans. The two are one sequence unless a rule's
-<code>normalized_from</code> applies in the string.</p>
-<p>An element whose rule has <code>normalized_from</code> and that carries the attribute
-gives the normalized sequence the attribute's value in place of its content;
-the source sequence keeps the content:</p>
+kept, and the spans. The two are one sequence unless a place of the
+declaration routes a form to one sequence only.</p>
+<p>An element with a value place whose attribute it carries gives one sequence
+the attribute's value in place of its content: the normalized sequence where
+diplomatic search finds the <code>text</code> level, the source sequence where it finds
+the attribute's level but not <code>text</code>. The other sequence keeps the content
+(where diplomatic search finds neither, the source sequence holds nothing of
+the element):</p>
 <ul>
-<li>The value is tokenized at the element's start, in the normalized sequence.
+<li>The value is tokenized at the element's start, in the sequence that holds it.
 Its spans are the element's text nodes up to the first segment close: the
 tokens of the value are placed and marked on the source text they replace.</li>
 <li>An empty value gives no token.</li>
-<li>A nested element with <code>normalized_from</code> inside such an element gives
+<li>A nested element with a value place inside such an element gives
 nothing of its own; the outer value stands for the whole content.</li>
 <li>An element with no text node in the value's segment gives no token.</li>
 </ul>
-<p>The property applies inside every reading: a segment's readings each carry
-both sequences.</p>
+<p>The place applies only where the text around it enters both sequences: not
+inside a form that one sequence reads, nor inside another element's value. It
+applies inside every reading: a segment's readings each carry both sequences.</p>
 <h2 id="whitespace-boundaries"><a class="header" href="#whitespace-boundaries">Whitespace boundaries</a></h2>
 <p>The read model records the whitespace gap before a node (<code>ws_before</code>) and before
 an element's end tag (<code>ws_trailing</code>). A gap holding a space or a word
@@ -388,8 +424,8 @@ the set's id. A string is one row whatever its windows.</p>
 whose <code>&lt;seg&gt;</code>s are cells, a <code>&lt;div&gt;</code> holding chunks — keeps its rule for
 them: an omitted element is skipped, a segment element anchors the
 segments inside it, and its <code>inner_whitespace</code> and qualifier apply. A
-variant point belongs to the unit of its placement, so a <code>variants</code> or
-<code>optional</code> element that lies in no unit is not indexed.</p>
+variant point belongs to the unit of its placement, so an element of a pair or
+optional place that lies in no unit is not indexed.</p>
 <p>A <strong>unit boundary</strong> is a node whose unit differs from the open segment's.
 It ends the segment at the next token boundary, so a token across it stays
 in the unit where it starts:</p>
@@ -406,7 +442,10 @@ segment's unit first.</p>
 <code>back</code> whose parent is a <code>text</code> element is <code>front</code> or <code>body</code>.</p>
 <h2 id="readings"><a class="header" href="#readings">Readings</a></h2>
 <p>A segment with variant points has several <strong>readings</strong>: a choice of one
-reading per reachable point. Each reading is one search string, labelled with
+reading per reachable point. A point is a set of forms that enter the same
+sequence (an <code>app</code>'s <code>lem</code> and <code>rdg</code>, both found) or an optional element;
+forms that enter different sequences (<code>sic</code> and <code>corr</code>) are no readings of
+each other, and one string holds both. Each reading is one search string, labelled with
 the reading element, its role (<code>reading</code>, <code>present</code>, <code>absent</code>) and its
 <code>@wit</code>. At most <code>READINGS_CAP</code> (16) strings are produced per segment, in this
 order: uniform (every point takes reading k), coverage (each reading not yet
@@ -459,13 +498,13 @@ names whether a project has one. <code>build</code> refuses a project with no se
 view, and the Rebuild skips the build then (its fifth step,
 <code>areas/access/datei/store-build/src/rebuild.rs</code>). The index is derived state:</p>
 <div class="table-wrapper"><table><thead><tr><th>Table</th><th>What it holds</th></tr></thead><tbody>
-<tr><td><code>search_segments</code></td><td>One row per search string: view, file, <code>segment_seq</code> (per view and file), reading index, unit, anchor node (<code>NULL</code> for loose text), the reading labels, the source token forms (<code>case_forms</code>, <code>dipl</code>, each the tokens joined by single spaces) and the spans as a little-endian blob: per token its spans, each with its text node and that node's <code>doc_order</code>; the normalized token forms (<code>norm</code>, <code>norm_case</code> — the case-kept normalized forms, aligned with <code>norm</code>) and <code>norm_spans</code>, the spans of the normalized sequence in the same encoding, <code>NULL</code> when the two sequences agree (the spans are then <code>spans</code>).</td></tr>
-<tr><td><code>search_fts</code></td><td>FTS5 over <code>norm</code> and <code>dipl</code>, with <code>search_segments</code> as external content. Its <code>ascii</code> tokenizer counts every ASCII punctuation character as a token character, so whitespace alone splits and each term is one token.</td></tr>
+<tr><td><code>search_segments</code></td><td>One row per search string: view, file, <code>segment_seq</code> (per view and file), reading index, unit, anchor node (<code>NULL</code> for loose text), the reading labels, the source token forms (<code>case_forms</code>, <code>dipl</code>, each the tokens joined by single spaces) and the spans as a little-endian blob: per token its spans, each with its text node and that node's <code>doc_order</code>; the normalized token forms (<code>norm</code>, <code>norm_case</code> — the case-kept normalized forms, aligned with <code>norm</code>) and <code>norm_spans</code>, the spans of the normalized sequence in the same encoding, <code>NULL</code> when the two sequences agree (the spans are then <code>spans</code>); and the source sequence's own normalized forms, <code>src_norm</code> and <code>src_norm_case</code> (aligned with <code>spans</code>), empty when the two sequences agree, since <code>norm</code> and <code>norm_case</code> then hold them.</td></tr>
+<tr><td><code>search_fts</code></td><td>FTS5 over <code>norm</code>, <code>dipl</code> and <code>src_norm</code>, with <code>search_segments</code> as external content. Its <code>ascii</code> tokenizer counts every ASCII punctuation character as a token character, so whitespace alone splits and each term is one token.</td></tr>
 <tr><td><code>search_case_fts</code></td><td>FTS5 over each <code>search_segments</code> row's <code>case_forms</code> (same rowid), contentless, with <code>search_fts</code>'s tokenizer. Each ASCII capital A–Z is written as its tag character U+E0041–U+E005A (<code>search_index::case_term</code>), which <code>ascii</code> does not fold, so its terms keep their case.</td></tr>
-<tr><td><code>search_norm_case_fts</code></td><td>FTS5 over each <code>search_segments</code> row's <code>norm_case</code> (same rowid), contentless, with <code>search_case_fts</code>'s tokenizer and tag-character writing.</td></tr>
+<tr><td><code>search_norm_case_fts</code></td><td>FTS5 over each <code>search_segments</code> row's <code>norm_case</code> and <code>src_norm_case</code> (same rowid), contentless, with <code>search_case_fts</code>'s tokenizer and tag-character writing.</td></tr>
 <tr><td><code>search_rows</code></td><td>1:1 with <code>search_segments</code>: view, file, <code>segment_seq</code>, unit, last unit, the ancestor mask — bit <em>n</em> for ancestor atom <em>n</em> below 63, bit 63 for any higher atom (stored <code>u64 as i64</code>) — and the row's document range: <code>doc_first</code> and <code>doc_last</code>, the <code>doc_order</code> of the first and the last text node of its spans (across a unit boundary too).</td></tr>
 <tr><td><code>search_vocab</code></td><td>One row per distinct (case form, diplomatic, normalized) token of the source sequence, with its count.</td></tr>
-<tr><td><code>search_norm_vocab</code></td><td>One row per distinct (<code>norm_case</code>, <code>norm</code>) token of the normalized sequence, with its count.</td></tr>
+<tr><td><code>search_norm_vocab</code></td><td>One row per distinct (<code>norm_case</code>, <code>norm</code>) token of the normalized sequence and, where the two sequences differ, of the source sequence's normalized forms, with its count.</td></tr>
 <tr><td><code>search_ancestor_atoms</code>, <code>search_ancestor_sets</code></td><td>The interned atoms and sets the spans name.</td></tr>
 <tr><td><code>search_window_sets</code></td><td>Per <code>file_driven</code> view, its window sets: one row per set id and <code>window_id</code> of the set. The <code>unit</code> and <code>last_unit</code> of the view's rows are set ids; <code>search_index::window_sets</code> reads them.</td></tr>
 <tr><td><code>search_fst</code></td><td>An <code>fst::Set</code> of the distinct terms of <code>search_norm_vocab.norm</code>.</td></tr>
@@ -515,7 +554,7 @@ a view's files, its window sets are written to <code>search_window_sets</code>.<
 </ol>
 </li>
 <li><code>search_vocab</code> (each token of the source sequence of every string
-counted), <code>search_norm_vocab</code> (each token of the normalized sequence), the
+counted), <code>search_norm_vocab</code> (each token of the normalized sequence and of the source sequence's normalized forms), the
 ancestor atoms and sets, the FST of the distinct terms of
 <code>search_norm_vocab.norm</code> (sorted by UTF-8 bytes) and the diagnostics are written.</li>
 <li><code>search_fts</code> is rebuilt from <code>search_segments</code> with automerge off, then
@@ -767,10 +806,11 @@ passed deadline is "too broad".</li>
 in named <strong>parts</strong>, each the hex SHA-256 of one input group in a canonical
 encoding (fields in a fixed order, integers fixed-width little-endian,
 strings and lists length-prefixed, an optional string after a presence
-byte, every row read in order). The parts, in this order:</p>
+byte, every row read in order). The six kinds of part, in this order:</p>
 <div class="table-wrapper"><table><thead><tr><th>Part</th><th>Input group</th></tr></thead><tbody>
-<tr><td><code>engine</code></td><td><code>ENGINE_VERSION</code> (bumped when the tokenization, the placement of nodes into units, the index layout or a Unicode dependency changes); the Unicode versions of the general-category tables, case folding (<code>caseless</code>), normalization (<code>unicode-normalization</code>) and the standard library's lowercasing; <code>READINGS_CAP</code>.</td></tr>
-<tr><td><code>profile</code></td><td>The resolved search profile, every rule property included (<code>normalized_from</code> too; a stored default profile and an absent one hash the same).</td></tr>
+<tr><td><code>engine</code></td><td><code>ENGINE_VERSION</code> (bumped when the tokenization, the placement of nodes into units, the index layout, including the <code>src_norm</code> and <code>src_norm_case</code> columns, or a Unicode dependency changes); the Unicode versions of the general-category tables, case folding (<code>caseless</code>), normalization (<code>unicode-normalization</code>) and the standard library's lowercasing; <code>READINGS_CAP</code>.</td></tr>
+<tr><td><code>profile</code></td><td>The resolved search profile, every rule property included (a stored default profile and an absent one hash the same).</td></tr>
+<tr><td><code>realisations</code></td><td>The declaration the index is built from, stored or the TEI default: each realisation's name and places (value place and attribute, pair place and forms, optional place), and its <code>search.diplomatic</code> levels where set; a realisation's <code>level</code> is not part of it.</td></tr>
 <tr><td><code>views</code></td><td>Every view by id, and whether it is searched.</td></tr>
 <tr><td><code>view:&lt;id&gt;</code></td><td>Per searched view, by id: its name, units (<code>resolve_unit_model</code>), segment elements and bound TEI files in bind order; for a <code>file_based</code> view its chunking and its <code>route_map</code>; for a <code>file_driven</code> view each distinct pair of a window and a node one of its cells resolves to, in any file. Reloading the same driving file resolves to the same pairs.</td></tr>
 <tr><td><code>file:&lt;id&gt;</code></td><td>Per TEI file bound to a searched view, by id: its <code>content_hash</code>. A file without a <code>content_hash</code> is an error naming it.</td></tr>
@@ -805,6 +845,7 @@ stored part or that only one side has. A bound file without a
 <div class="table-wrapper"><table><thead><tr><th>Part</th><th>Cause</th></tr></thead><tbody>
 <tr><td><code>engine</code></td><td>search engine changed</td></tr>
 <tr><td><code>profile</code></td><td>search profile changed</td></tr>
+<tr><td><code>realisations</code></td><td>realisations changed</td></tr>
 <tr><td><code>views</code></td><td>views added or removed, or their search inclusion changed</td></tr>
 <tr><td><code>view:&lt;id&gt;</code></td><td>view '<code>&lt;name&gt;</code>' changed, by the view's current name; view #<code>&lt;id&gt;</code> (removed) when it is gone; one per view, by id</td></tr>
 <tr><td><code>file:&lt;id&gt;</code></td><td>files changed: up to 5 <code>original_path</code>s by id (the id when the file is gone), then "and N more" — one cause for all files</td></tr>
@@ -869,8 +910,9 @@ word of at least 4 characters tolerates 1 edit up to 7 characters and 2 above;
 a transposition is one edit.</p>
 <p><strong>The form decides the sequence.</strong> Diplomatic search, case-insensitive or
 case-sensitive, compares the source sequence (<code>dipl</code>, or <code>case_forms</code> over
-<code>search_case_fts</code>). Normalized search compares the normalized sequence:
-case-insensitive and fuzzy on <code>norm</code>, case-sensitive on <code>norm_case</code> over
+<code>search_case_fts</code>). Normalized search compares the normalized sequence and
+the source sequence's normalized forms: case-insensitive and fuzzy on <code>norm</code>
+and <code>src_norm</code>, case-sensitive on <code>norm_case</code> and <code>src_norm_case</code> over
 <code>search_norm_case_fts</code>. The vocabulary a word expands against is the form's
 own (<code>search_vocab</code>, <code>search_norm_vocab</code>). A token expands to the term
 equal to it, or by its wildcard to the terms that start with it (a range
@@ -880,18 +922,25 @@ token is never typo-tolerant. Under case-sensitive search the term's case
 forms are compared the same way. Each token's terms are capped at
 <code>MAX_TERMS</code> (1,000). A word's matched and used counts (<code>WordTerms</code>) are
 those of its token with the most terms, so a phrase reports the token the
-cap applies to. A phrase is adjacent in the
-sequence of the form searched, and token positions and occurrences are
-positions in that sequence; the spans are <code>norm_spans</code> for the normalized
-form (<code>spans</code> when it is <code>NULL</code>) and <code>spans</code> for the diplomatic one.</p>
+cap applies to. A phrase is adjacent in one
+sequence. For the diplomatic form, token positions and occurrences are
+positions in the source sequence, with its <code>spans</code>. For the normalized form
+they are positions in the normalized sequence followed, where the two
+sequences differ, by the source sequence's: a match in <code>src_norm</code> has its
+position there plus the normalized sequence's token count, and its spans are
+<code>spans</code> (those of a match in <code>norm</code> are <code>norm_spans</code>, or <code>spans</code> when that is
+<code>NULL</code>). Matches of the two sequences that cover the same source text ranges
+are one occurrence, the normalized sequence's, so a word present in both is
+marked and shown once; a snippet's context never crosses from one sequence
+into the other.</p>
 <p><strong>Matching</strong> (<code>match_words</code>) takes each word's terms, the <code>views</code> that limit
 it, an optional <code>filter</code> and one deadline, and is row-level: a word yields the search strings it matches, enough for AND
 per entry, units and narrowing. Per word it runs one FTS <code>MATCH</code>. It
 compares a token's terms over the selected column of <code>search_fts</code>
-(<code>norm : (…)</code> or <code>dipl : (…)</code>), or under case-sensitive search the terms'
-case forms (<code>Term::case_forms</code>, the vocabulary case forms that match the
-query token) over <code>search_case_fts</code> (<code>case_forms : (…)</code>, each written as
-<code>case_term</code> writes it). The query is built only from double-quoted values
+(<code>{norm src_norm} : (…)</code> or <code>{dipl} : (…)</code>), or under case-sensitive
+search the terms' case forms (<code>Term::case_forms</code>, the vocabulary case forms
+that match the query token) over <code>search_case_fts</code> (<code>{case_forms} : (…)</code>) or,
+for the normalized form, <code>search_norm_case_fts</code> (<code>{norm_case src_norm_case} : (…)</code>), each written as <code>case_term</code> writes it. The query is built only from double-quoted values
 (<code>"</code> doubled), so reader text is never FTS syntax: a token's values are
 OR-ed; a phrase whose tokens each have one value is an FTS phrase,
 otherwise every token must have a value in the row. The <code>MATCH</code> is
@@ -1005,8 +1054,9 @@ display order, <code>segment_seq</code>), shown with the label of its unit; in a
 <li><code>{"attribute": name}</code> reads the attribute; <code>xml:id</code> reads <code>nodes.xml_id</code>
 without its collision suffix (<code>__dupN</code>), the id as the source has it.</li>
 <li><code>{"child": element}</code> reads the entity's first child of that name as the
-search strings read text: an element the profile omits is left out, a
-<code>variants</code> element gives its first reading and an <code>optional</code> one its
+search strings read text: an element the profile omits is left out, an
+element that hosts a pair place gives its first form in document order
+(text directly inside it is skipped) and an optional element its
 content; whitespace comes from the gaps load records (<code>ws_before</code>,
 <code>ws_trailing</code>) and <code>split</code> elements, not inside <code>formatting</code> content,
 and is collapsed; at most 200 characters. The child takes no rule of its
@@ -1219,8 +1269,9 @@ only place goes before another word's second; a single place stays whole
 with its context.</p>
 <p><strong>Text.</strong> A snippet is built from each place's own search string: each
 token as the source characters of its spans (the stored <code>text_value</code>, as
-stored — NFD stays NFD, <code>ſ</code> stays <code>ſ</code>), the spans of one token joined
-without a gap (<code>tier&lt;lb break="no"/&gt;ra</code> gives <code>tierra</code>). Between two
+stored — NFD stays NFD, <code>ſ</code> stays <code>ſ</code>) or, where the sequence holds an
+attribute's value for it, the value (see "What a snippet shows"), the spans of
+one token joined without a gap (<code>tier&lt;lb break="no"/&gt;ra</code> gives <code>tierra</code>). Between two
 tokens, the source characters between them in the matched reading:</p>
 <ul>
 <li>in one text node, the characters between the two spans;</li>
@@ -1240,12 +1291,13 @@ when no whitespace separates the tokens.</li>
 </ul>
 <p>A node between the two tokens belongs to the string's own content unless
 an element around it that also lies between them is left out of the
-string: an omitted element, a <code>variants</code> element holding text directly,
-a reading the string does not take or an <code>optional</code> element the string
-leaves absent. The string's reading labels decide: a reading lying
-between the tokens with its variant point is taken when it is the only
-reading of that point the labels name; an <code>optional</code> element is present
-when the labels name every <code>optional</code> element of its name present. So
+string: an omitted element, an element hosting a pair place that holds text
+directly, a form the string does not take, a form of the other token
+sequence (<code>sic</code> for a normalized match, <code>corr</code> for a source match) or an
+optional element the string leaves absent. The string's reading labels
+decide: a form lying between the tokens with its variant point is taken when
+it is the only form of that point the labels name; an optional element is
+present when the labels name every optional element of its name present. So
 <code>alpha&lt;supplied&gt;,&lt;/supplied&gt; omega</code> shows <code>alpha, omega</code> in the string
 where <code>supplied</code> is present and <code>alpha omega</code> where it is absent, and a
 comma inside the taken reading of a <code>choice</code> or <code>app</code> is shown. Where the
@@ -1254,7 +1306,7 @@ labels cannot tell, the text is left out.</p>
 last token, a snippet that does not cut the string there shows the
 punctuation of the first token's node before it and of the last token's
 node after it, edge whitespace trimmed.</p>
-<p>Text of readings the string does not take, of <code>optional</code> elements it
+<p>Text of forms the string does not take, of optional elements it
 leaves absent and of omitted elements never appears: only the string's
 content is shown.</p>
 <p><strong>Modes.</strong> <em>Context</em> writes the windows above, with <code>…</code> (<code>ELLIPSIS</code>) and
@@ -1272,19 +1324,38 @@ place. Otherwise a context snippet with
 shows context with 8 tokens and a space at a line break; "Other passages"
 shows context with 8 tokens and its set's <code>line_break</code>; a set whose
 snippets are <code>off</code> shows none, in its "Other passages" too.</p>
-<p><strong>The view's text rule.</strong> A snippet shows the text the searched view renders.
-In a view with a <code>text.from_attribute</code> rule for an element (<a href="viewer.html"><code>viewer.md</code></a>,
-"Text from an attribute"), a hit on the normalized form of that element writes
-the attribute's value in place of the element's source characters and marks
-it whole; in any other view, and for any other text, a snippet shows source
-characters.</p>
-<p><strong>Marks</strong> (<code>marks</code>) are ranges of the snippet text in Unicode scalar
-values, one per token of every shown place: exactly its source characters,
-whatever form the query compared (<code>hase</code> in normalized form marks
-<code>Haſe</code>), except where the view's text rule writes a value, which is marked
-whole. A mark is <code>approximate</code> when every place covering its token was
-found by typo tolerance. The text keeps logical order, right-to-left
-scripts included.</p>
+<p><strong>What a snippet shows.</strong> A snippet shows its whole window, context and hits,
+in the token sequence that matched, whatever levels the searched view selects
+and whether the view substitutes a form: no level of the view is read. A hit
+in the source sequence shows the source sequence, a hit in the normalized
+sequence the normalized one, and a window never crosses from one into the
+other. The window is the text of that sequence, by the routing the index is
+built with (<code>realisation::form_target</code>, <code>optional_target</code>, <code>meet</code> and
+<code>value_route</code>, called by the walk and the snippets alike):</p>
+<ul>
+<li>a form of a pair place is shown in the sequences it enters: <code>sic</code> in a
+source-sequence snippet, <code>corr</code> in a normalized-sequence one, never both;</li>
+<li>an optional element's content is shown in the sequence that reads it;</li>
+<li>an element with a value place whose attribute it carries shows the
+attribute's value, written once in place of its content, in the sequence
+that holds the value and not the content (the normalized sequence where
+diplomatic search finds the <code>text</code> level; the source sequence where it finds
+the attribute's level but not <code>text</code>); in any other sequence it shows its
+content. Where the source sequence holds both, it shows the content, and a
+hit on the value is shown there as a hit on the content. Where the
+attribute is empty, or nested in a form or an element with a value, the
+content is shown by the sequence that reads it and no value is used.</li>
+</ul>
+<p>A sequence may hold the same characters twice (<code>und</code> in <code>und und</code>), but no
+element's text is written twice. Only the tokens a place covers are marked;
+several hits in one window are each marked.</p>
+<p><strong>Marks</strong> (<code>marks</code>) are ranges of the snippet text in Unicode scalar values,
+one per token of every shown place: exactly the text shown for it, whatever
+form the query compared (<code>hase</code> in normalized form marks <code>Haſe</code>); where an
+attribute's value is written as it is, a token of it marks its word of the
+value, and the whole value where the words cannot be told. A mark is <code>approximate</code> when every place
+covering its token was found by typo tolerance. The text keeps logical order,
+right-to-left scripts included.</p>
 <p><strong>Link target.</strong> An entry's <code>target</code> is the occurrence and route its link
 opens (<code>OccurrenceId</code>: the row and the first and last token positions,
 inclusive): the display-first place of its snippet that lies in a unit,
@@ -1300,8 +1371,8 @@ entries shown only. An entry whose place lies in no unit has no target.</p>
 <p><strong>Readings.</strong> An entry's <code>readings</code> are the union of its shown places'
 readings, in display order. A place's readings are those of the string
 whose content holds its first text node, the outer first: each ancestor
-that is a reading child of a <code>variants</code> element (element, <code>reading</code>,
-<code>@wit</code>) or an <code>optional</code> element (element, <code>present</code>), as the string's
+that is a form of a pair place whose forms enter the same sequence (element,
+<code>reading</code>, <code>@wit</code>) or an optional element (element, <code>present</code>), as the string's
 labels name it.</p>
 <p><strong>Language</strong> (<code>lang</code>) is the <code>xml:lang</code> of the nearest element around the
 display-first place's first text node that has one; an empty <code>xml:lang=""</code> names
@@ -1469,13 +1540,25 @@ the path's view, and every occurrence of every query word in it
 (<code>MarkRange</code>: a text node's <code>nodes.id</code> and a range of its <code>text_value</code>, in
 Unicode scalar values) of every span of its tokens in document order, and
 whether it is approximate: every word that found it found it by typo
-tolerance. A token split by markup has several ranges. In a view with a
-<code>text.from_attribute</code> rule for an element, the ranges of a hit on that
-element's value are the whole value written on the page: the renderer keys
-them on the node the substituted text carries, the first text node of the
-element's content (<a href="viewer.html"><code>viewer.md</code></a>, "Text from an attribute"). Ranges of
+tolerance. A token split by markup has several ranges. Ranges of
 different occurrences can overlap on one node (a phrase and one of its
 words); the renderer draws their union.</p>
+<p><strong>Levels.</strong> Landing reads the toggle levels of the request from the unit
+URL's parameters, as the page does (<code>CarriedQuery::realisation_for</code>), and
+marks what the page shows at them. Inside displayed text only the hit is
+marked. A hit in a form the page does not display as text marks the place
+element instead (<code>RealisationRender::host_of</code>): the element whose form
+the selected level leaves out (a form of a pair place at another level,
+an optional element at level <code>none</code>), the element that carries the
+attribute the hit lies in, or the element a view substitutes a value for.
+The outermost such element is the host; the walk up from the hit ends at
+the first <code>lb</code>, <code>pb</code>, <code>cb</code>, <code>milestone</code>, <code>gb</code>, <code>anchor</code>, <code>note</code> or <code>ptr</code>
+above it, whose text is not the outer element's. The host's mark is one
+range per text node inside it that is not inside one of those kept
+elements. A replaced text keeps its substituted range: the whole value
+written on the page, keyed on the node the substituted text carries, the
+first text node of the element's content (<a href="viewer.html"><code>viewer.md</code></a>, "Text
+from an attribute"). A host without a text node is marked by its own id.</p>
 <p>The unit is found by the rule of the results' routes (the position in the
 view's <code>chunk_orders</code> order, or in a <code>file_driven</code> view the window at that
 position in declared order). A <code>Whole</code> view's one unit is at position 0.

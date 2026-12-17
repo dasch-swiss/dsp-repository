@@ -9036,7 +9036,8 @@ gives the theme's JSON schema.</p>
 <tr><td><code>ir::registers</code>, step C of <code>ir::resolve</code>, entity links</td><td><a href="datei/registers.html"><code>registers.md</code></a></td></tr>
 <tr><td><code>ir::fields</code>, <code>ir::fields_index</code>, the <code>finder.*</code> keys</td><td><a href="datei/fields.html"><code>fields.md</code></a></td></tr>
 <tr><td><code>serve::finder</code>, <code>presenter::finder</code>, <code>reading_state</code></td><td><a href="datei/finder.html"><code>finder.md</code></a></td></tr>
-<tr><td>load's whitespace handling, <code>content_model</code>, <code>spacing</code>, <code>processing::whitespace</code>, <code>query::element_text_run</code></td><td><a href="datei/whitespace.html"><code>whitespace.md</code></a></td></tr>
+<tr><td>load's whitespace handling, <code>content_model</code>, <code>spacing</code>, <code>processing::whitespace</code>, <code>processing::hidden_forms</code>, <code>query::element_text_run</code></td><td><a href="datei/whitespace.html"><code>whitespace.md</code></a></td></tr>
+<tr><td><code>config::realisation</code>, <code>processing::realisation</code>, <code>processing::substitution</code>, the level stamp</td><td><a href="datei/realisation.html"><code>realisation.md</code></a></td></tr>
 <tr><td><code>datei-ports</code>, <code>files</code>, the ODD chain</td><td><a href="datei/file-port.html"><code>file-port.md</code></a></td></tr>
 <tr><td>a preset, a list size, or a per-file or per-element scan</td><td><a href="datei/corpus-shape.html"><code>corpus-shape.md</code></a></td></tr>
 <tr><td>activation, the read-model directory, the Rebuild marker</td><td><a href="datei/operations.html"><code>operations.md</code></a></td></tr>
@@ -9518,15 +9519,67 @@ Configurator, dsp-incubator) add a space after an
 element in the reading text and its labels. A rule beside a gap that already
 holds a space adds none. The rules read element names, attributes, load
 markers and the printed text.</p>
-<p>In a view with a <code>text.from_attribute</code> rule (<a href="datei/viewer.html"><code>viewer.md</code></a>, "Text
-from an attribute") they run after the substitution, so <code>unless_own_text</code> and
-<code>unless_next</code> see the substituted text. The next-sibling lookahead looks past
-an element the substitution emptied (an empty attribute value), as it does
-past a <code>look_past</code> element: for <code>w</code> <code>lb</code> an emptied <code>w</code> and <code>w ","</code>, the first
-<code>w</code> sees <code>","</code> as its next sibling and the rule reads <code>Naturwissenschaften,</code>.
-Labels apply the whitespace rules to the stored text, without the
-substitution. A replaced element keeps its <code>ws_before</code>; its <code>ws_trailing</code>
-goes with its content.</p>
+<p>In a view that substitutes a realisation (<a href="datei/realisation.html"><code>realisation.md</code></a>,
+"Substitution") they run after the substitution, so <code>unless_own_text</code> and
+<code>unless_next</code> see the substituted text. The rules treat as absent every
+element the substitution emptied (an empty attribute value) and every form the
+selected level does not display ("Spacing around forms a level does not
+display", below): their text counts for nothing in <code>unless_own_text</code>, the
+next-sibling lookahead looks past them as it does past a <code>look_past</code> element,
+and no rule adds a space after their end tag. For <code>w</code> <code>lb</code> an emptied <code>w</code> and
+<code>w ","</code>, the first <code>w</code> sees <code>","</code> as its next sibling and the rule reads
+<code>Naturwissenschaften,</code>. Labels apply the whitespace rules to the stored text,
+without the substitution. A replaced element keeps its <code>ws_before</code>; its
+<code>ws_trailing</code> goes with its content.</p>
+<h2 id="spacing-around-forms-a-level-does-not-display"><a class="header" href="#spacing-around-forms-a-level-does-not-display">Spacing around forms a level does not display</a></h2>
+<p>A realisation's forms stay in the page whatever level the request shows;
+the view's CSS hides the ones the level leaves out
+(<a href="datei/realisation.html"><code>realisation.md</code></a>, "The level stamp"). The gaps around such
+a form belong to a text it is not part of, so the spacing treats the form as
+absent: it stays in the DOM and in the event stream, and the gaps around it
+merge as if it were not there
+(<code>areas/access/datei/core/src/processing/hidden_forms.rs</code>).</p>
+<p>The forms not displayed are:</p>
+<ul>
+<li>a form child of a pair place that is not at the selected level (<code>rdg</code> when
+the level is <code>lem</code>), where the parent holds all the place's forms;</li>
+<li>an optional element at level <code>none</code>;</li>
+<li>everything inside such a form: nothing nested in it is looked at.</li>
+</ul>
+<p>A value place contributes nothing here: substitution handles it. A realisation
+that shows no level (none set, or <code>all</code>) leaves the spacing as recorded.</p>
+<p>For each run of siblings that prints nothing and holds a form not displayed
+(<code>&lt;app&gt;&lt;lem/&gt;&lt;rdg&gt;Y&lt;/rdg&gt;&lt;/app&gt;</code> at level <code>lem</code> with <code>rdg</code> not displayed, or one
+<code>&lt;del/&gt;</code> at <code>none</code>):</p>
+<ul>
+<li>spaces inside the run go;</li>
+<li>the gap around the run is the space events and the gap characters (space,
+tab, line feed, carriage return) at the edge of the neighbouring text or
+element, replaced by at most one space;</li>
+<li>a gap on both sides leaves one space;</li>
+<li>a gap on the left only goes when the run holds a shown element that prints
+nothing at the level (<code>&lt;app&gt;&lt;lem/&gt;&lt;rdg&gt;Y&lt;/rdg&gt;&lt;/app&gt;</code> at <code>lem</code>: the space
+was that reading's separator), or when the text after it starts with
+punctuation that attaches leftwards; for a bare hidden element it stays;</li>
+<li>a gap on the right only stays;</li>
+<li>a gap inside the run only goes;</li>
+<li>a run at the start or end of its parent leaves the gap there as recorded,
+since the parent's own neighbours decide; except that a run opening its
+parent (also through nested parents each opening with it) before text that
+starts with attaching punctuation takes the gap before the parent with it.</li>
+</ul>
+<p>Spaces inside a text node are only touched at its edge, where the text meets
+the run; a space between two words of the node stays. A no-break space is
+content and never a gap. Attaching punctuation is closing punctuation (the
+Unicode close-punctuation class) and the terminal marks of Latin, CJK and
+Arabic text; quotes are left out, since which side they close differs by
+language, so a space before a quote is never dropped on that account.</p>
+<p>The contract with the CSS: spacing counts the forms not displayed as absent
+because the view hides them. A view that shows several forms of a realisation
+selects <code>all</code>, which leaves the spacing as recorded.</p>
+<p>Chunk labels read the stored text, as above, and a snippet shows the matched
+token sequence (<a href="datei/search-index.html"><code>search-index.md</code></a>, "Snippets"); neither
+reads the level a page shows.</p>
 <h2 id="what-the-operator-decides"><a class="header" href="#what-the-operator-decides">What the operator decides</a></h2>
 <ul>
 <li><strong>The spacing of the loaded text</strong>, in the project configuration: the
@@ -9536,6 +9589,350 @@ the whitespace rules.</li>
 <li><strong>Word boundaries in search</strong>, in the search profile
 (<code>inner_whitespace = "formatting"</code>, <code>trim</code>).</li>
 </ul>
+<div style="break-before: page; page-break-before: always;"></div><style>
+.mdbook-alerts {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  border-left: 0.25em solid var(--mdbook-alerts-color);
+}
+
+.mdbook-alerts > *:first-child {
+  margin-top: 0;
+}
+
+.mdbook-alerts > *:last-child {
+  margin-bottom: 0;
+}
+
+.mdbook-alerts-title {
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  line-height: 1;
+  color: var(--mdbook-alerts-color);
+  text-transform: capitalize;
+}
+
+.mdbook-alerts-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  background-color: currentColor;
+  -webkit-mask: no-repeat center / 100%;
+  mask: no-repeat center / 100%;
+  -webkit-mask-image: var(--mdbook-alerts-icon);
+  mask-image: var(--mdbook-alerts-icon);
+}
+
+.mdbook-alerts-note {
+  --mdbook-alerts-color: rgb(9, 105, 218);
+  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-tip {
+  --mdbook-alerts-color: rgb(26, 127, 55);
+  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-important {
+  --mdbook-alerts-color: rgb(130, 80, 223);
+  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-warning {
+  --mdbook-alerts-color: rgb(154, 103, 0);
+  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-caution {
+  --mdbook-alerts-color: rgb(207, 34, 46);
+  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
+}
+
+</style>
+<h1 id="textual-realisation"><a class="header" href="#textual-realisation">Textual realisation</a></h1>
+<p>A text often carries several forms of one passage: the original spelling and
+a regularised one, an error and its correction, an abbreviation and its
+expansion, a deletion and what replaces it. A <strong>realisation</strong> is a project's
+named choice between such forms. It says where in the encoding the forms are
+found, names each form as a <strong>level</strong>, and lets a view, a reader toggle or the
+project pick the level to show. Rendering, spacing, search and the landing
+marks all read the same declaration.</p>
+<p>Scope: project (the declaration), view (the level a view shows), reader (the
+level a toggle option binds). Configured: the project configuration
+(<code>datei.toml</code>). Takes effect: the declaration and the view settings at the
+Rebuild (the configuration step); the reader's choice at each request.</p>
+<p>The types are in <code>areas/access/datei/core/src/config/realisation.rs</code>; the
+analysis, level selection and the display rule are in
+<code>areas/access/datei/core/src/processing/realisation.rs</code>.</p>
+<h2 id="what-datei-does-and-does-not-do"><a class="header" href="#what-datei-does-and-does-not-do">What DaTEI does and does not do</a></h2>
+<p>DaTEI never hides a form. Every form of the encoding stays in the page's DOM
+as an ordinary <code>tei-{name}</code> element. What DaTEI does is <strong>stamp</strong> the levels
+the request shows on the edition's wrapper, and the view's CSS decides what
+displays (<a href="datei/realisation.html#the-level-stamp">The level stamp</a>). Two things follow the level
+besides CSS:</p>
+<ul>
+<li><strong>Substitution</strong> replaces the text of an element with one of its attribute
+values, where the view opts in (<a href="datei/realisation.html#substitution">Substitution</a>).</li>
+<li><strong>Spacing</strong> treats the forms the level does not display as absent, since
+the CSS hides them (<a href="datei/whitespace.html"><code>whitespace.md</code></a>, "Spacing around forms
+a level does not display").</li>
+</ul>
+<h2 id="the-declaration"><a class="header" href="#the-declaration">The declaration</a></h2>
+<p>A project declares its realisations in <code>[[project.realisation]]</code>:</p>
+<div class="table-wrapper"><table><thead><tr><th>Key</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>name</code></td><td>The realisation's name: lowercase letters, digits and <code>-</code>. Unique in the project.</td></tr>
+<tr><td><code>places</code></td><td>One or more places: the elements the realisation applies to and how each carries its forms.</td></tr>
+<tr><td><code>level</code></td><td>Optional. The level the project shows: a level name, or <code>all</code>.</td></tr>
+<tr><td><code>search</code></td><td>Optional. <code>{ diplomatic = ["&lt;level&gt;", …] }</code>: the levels diplomatic search finds (<a href="datei/realisation.html#search">Search</a>).</td></tr>
+</tbody></table>
+</div>
+<p>A <strong>place</strong> names an element and one of three ways it carries its forms:</p>
+<div class="table-wrapper"><table><thead><tr><th>Place</th><th>Written</th><th>The forms</th></tr></thead><tbody>
+<tr><td>value</td><td><code>{ element = "w", attribute = "norm" }</code></td><td>The element's own text, and the value of the attribute.</td></tr>
+<tr><td>pair</td><td><code>{ element = "choice", forms = ["sic", "corr"] }</code></td><td>Two or more child elements of the place element, by name.</td></tr>
+<tr><td>optional</td><td><code>{ element = "del", optional = true }</code></td><td>The element's content is present or absent.</td></tr>
+</tbody></table>
+</div>
+<p>A place states exactly one of <code>attribute</code>, <code>forms</code> and <code>optional = true</code>.
+Element, attribute and form names are XML names, optionally prefixed once
+(<code>me:norm</code>). A pair place applies to an element that has all of its forms as
+children; an element that is a form of its parent's pair place is not also an
+optional place. Two realisations that declare the same place keep the first;
+the other's copy is dropped.</p>
+<h3 id="levels"><a class="header" href="#levels">Levels</a></h3>
+<p>A realisation's levels are derived from its places, never written:</p>
+<div class="table-wrapper"><table><thead><tr><th>Place</th><th>Its levels</th></tr></thead><tbody>
+<tr><td>value</td><td><code>text</code> (the element's own text), then the attribute's name</td></tr>
+<tr><td>pair</td><td>the forms' names, in order</td></tr>
+<tr><td>optional</td><td>the element's name (the content shown), then <code>none</code> (the element absent)</td></tr>
+</tbody></table>
+</div>
+<p>A realisation offers the union of its places' levels, first seen first. The
+words <code>all</code>, <code>none</code> and <code>text</code> are reserved: no attribute, form or optional
+element may carry them. <code>all</code> is a selector, never a level: it selects no
+level, which leaves every form to the page as recorded.</p>
+<h3 id="which-level-a-request-shows"><a class="header" href="#which-level-a-request-shows">Which level a request shows</a></h3>
+<p>For each realisation, the first of these that names a level decides:</p>
+<ol>
+<li>the binding of an active toggle option (<code>levels</code> on the option);</li>
+<li>the view's <code>view.realisation</code> <code>level</code>;</li>
+<li>the realisation's <code>level</code> in the project;</li>
+<li>none.</li>
+</ol>
+<p><code>all</code> at any step selects no level and ends the search. An unchecked one-option toggle holds
+the reserved state <code>off</code>; it binds nothing and the search falls through to the
+next step. When several active toggles bind
+one realisation, the toggle declared first wins; the Rebuild reports that
+overlap. A project <code>level</code> that names no level of its realisation is ignored.</p>
+<p>A view sets <code>view.realisation</code> as JSON by realisation name, each entry with an
+optional <code>level</code> and <code>substitute</code>:</p>
+<pre><code class="language-json">{"spelling": {"level": "norm", "substitute": true}, "deletions": {"level": "none"}}
+</code></pre>
+<p>A toggle option binds levels by realisation name:</p>
+<pre><code class="language-json">{"name": "diplomatic", "label": "Diplomatic", "levels": {"corrections": "sic"}}
+</code></pre>
+<p>A setting or binding that names an undeclared realisation, or a level the
+realisation does not have, is refused when the configuration is applied,
+naming the view, the toggle and the binding.</p>
+<h2 id="the-level-stamp"><a class="header" href="#the-level-stamp">The level stamp</a></h2>
+<p>The edition's wrapper (and the TOC panel's) carries one attribute per
+realisation that shows a level:</p>
+<pre><code class="language-html">&lt;div class="edition"
+     data-datei-level-corrections="corr"
+     data-datei-level-deletions="none"&gt;
+</code></pre>
+<p>The attribute is <code>data-datei-level-{realisation}="{level}"</code>. A realisation
+that shows no level carries none. The viewer page lists where the wrapper
+comes from (<a href="datei/viewer.html"><code>viewer.md</code></a>, "Reader toggles").</p>
+<p>The view's CSS turns the stamp into display. Each rule names the stamp, so a
+reader's toggle changes what shows without a different markup:</p>
+<pre><code class="language-css">/* corrections: show corr, hide sic */
+[data-datei-level-corrections="corr"] tei-sic { display: none; }
+
+/* deletions: at level none the deleted text does not show */
+[data-datei-level-deletions="none"] tei-del { display: none; }
+</code></pre>
+<p>A <code>choice</code> that holds only a <code>sic</code> has no <code>corr</code> to show instead, and the
+rule above would hide its only form. DaTEI treats a pair place as present
+only where the parent holds all of its forms, so the CSS asks the same with
+<code>:has()</code>:</p>
+<pre><code class="language-css">[data-datei-level-corrections="corr"]
+  tei-choice:has(tei-corr) &gt; tei-sic { display: none; }
+</code></pre>
+<p>A view that shows several forms at once selects <code>all</code>, which stamps nothing,
+and has no hiding rule. Spacing then stays as recorded.</p>
+<p>Levels are presentation, not redaction. Every form stays in the HTML, a
+substituted element keeps the text it replaced in <code>data-datei-form-text</code>, and
+search finds forms by token sequence whatever level a reader holds. Content
+that must not be published is withheld in the source, never by a level.</p>
+<h2 id="substitution"><a class="header" href="#substitution">Substitution</a></h2>
+<p>Where the realisation has a value place, a view can show the attribute's
+value in place of the element's text: <code>&lt;w norm="Haus"&gt;Hauß&lt;/w&gt;</code> shows <code>Haus</code>.
+A view opts in per realisation (<code>"substitute": true</code> in <code>view.realisation</code>).
+Substitution applies to value places only, and only where the selected level
+is that place's attribute; at <code>text</code> the element shows its own text. An
+element without the attribute stays as the source has it.</p>
+<p>A substituted element:</p>
+<ul>
+<li>keeps its tag and its <code>data-*</code> attributes, and gains
+<code>data-datei-realisation</code>, <code>data-datei-level</code> and <code>data-datei-form-text</code>
+(the text it replaced);</li>
+<li>shows one text, the attribute's value, in place of its text and of the
+text-bearing inline markup inside it; an empty value leaves no text;</li>
+<li>keeps, after the value and in source order, the milestone elements <code>lb</code>,
+<code>pb</code>, <code>cb</code>, <code>milestone</code> and <code>gb</code>, and <code>anchor</code>, <code>note</code> and <code>ptr</code>, with
+everything inside them, and the label inserts and images of the element.</li>
+</ul>
+<p>Every printer substitutes: text slots, grid cells, table slots, band cells
+and file-driven cells. Parts that read the source text keep it: labels, sort
+keys, fields, the finder and link values. The whitespace rules run after the
+substitution and decide on the substituted text (<a href="datei/whitespace.html"><code>whitespace.md</code></a>).</p>
+<p>The Rebuild reports a view that opts in on a realisation with no value place
+(the opt-in is ignored) and on a realisation for which the view resolves no
+level without toggles (none set, or <code>all</code>) and no toggle option binds a
+named level for it.</p>
+<h2 id="search"><a class="header" href="#search">Search</a></h2>
+<p>Search reads the same declaration (<a href="datei/search-index.html"><code>search-index.md</code></a>, "The
+realisation declaration"). It decides, per form, which of the two token
+sequences reads it:</p>
+<div class="table-wrapper"><table><thead><tr><th>Place</th><th>Source sequence</th><th>Normalized sequence</th></tr></thead><tbody>
+<tr><td>pair</td><td>each form diplomatic search finds</td><td>each form it does not find; and each form it finds too, where the place has no form it does not find</td></tr>
+<tr><td>optional</td><td>the content, where diplomatic search finds the element's level</td><td>the content, always</td></tr>
+<tr><td>value</td><td>the element's text where diplomatic search finds <code>text</code>, else the attribute's value where it finds the attribute's level</td><td>the attribute's value where it finds <code>text</code>, else the element's text</td></tr>
+</tbody></table>
+</div>
+<p>Forms of one place that enter the same sequence are the readings of a variant
+point; forms that enter different sequences are one search string.</p>
+<p><strong>Which forms diplomatic search finds.</strong> A realisation's <code>search.diplomatic</code>
+lists them by level name and replaces the default. Without it, the default
+is read from the TEI element and form names:</p>
+<ul>
+<li>a pair place: every form except <code>corr</code>, <code>reg</code>, <code>expan</code>, <code>ex</code>, <code>supplied</code> and
+<code>me:norm</code>;</li>
+<li>an optional place: the level <code>none</code>, and the element's level unless the
+element is one of the editorial names above (<code>supplied</code>);</li>
+<li>a value place: <code>text</code>, unless the attribute is <code>orig</code>; the attribute's level
+only for an attribute named <code>orig</code>.</li>
+</ul>
+<p>A <code>search.diplomatic</code> level the realisation does not have is ignored and
+reported.</p>
+<p><strong>A project that declares none.</strong> Search then reads a built-in TEI
+declaration: <code>choice</code> as <code>sic|corr</code>, <code>abbr|expan</code> and <code>orig|reg</code>, <code>subst</code> as
+<code>del|add</code>, <code>app</code> as <code>lem|rdg</code>, and the optional elements <code>del</code>, <code>add</code>,
+<code>supplied</code> and <code>surplus</code>. That declaration sets no level, so it changes no
+rendering. A project that declares any realisation uses its own declaration
+alone.</p>
+<p><strong>What the Rebuild reports.</strong> <code>apply_config</code> (the configuration step of the
+Rebuild) returns the declaration's findings, the levels diplomatic search finds in
+each realisation, and each view's level per realisation with no toggle
+deciding (the view's setting, else the project's, else none). The findings
+are: a place declared twice, a project <code>level</code> or a <code>search.diplomatic</code> level
+the realisation lacks, places that give different level sets, two toggles of
+one view binding one realisation, and the two substitution cases above. The
+Configurator (dsp-incubator) prints this report; nothing in this repository
+prints it.</p>
+<p>Snippets show the whole window in the token sequence that matched, whatever
+level the view shows. The landing marks follow the request's toggles and mark
+what the page shows at them (<a href="datei/search-index.html"><code>search-index.md</code></a>, "Snippets"
+and "Landing").</p>
+<h2 id="prepared-navigation"><a class="header" href="#prepared-navigation">Prepared navigation</a></h2>
+<p>The prepared navigation's fingerprint has a <code>realisations</code> part: the
+project's declaration, level included. A table of a view in which a declared
+realisation can show a level other than <code>text</code> (the view's level, the
+project's, or one a toggle option binds) is painted live instead of prepared,
+whether or not the view substitutes
+(<a href="datei/viewer.html"><code>viewer.md</code></a>, "Prepared rows").</p>
+<h2 id="a-complete-example"><a class="header" href="#a-complete-example">A complete example</a></h2>
+<pre><code class="language-toml">[[project.realisation]]
+name = "spelling"
+places = [{ element = "w", attribute = "norm" }, { element = "pc", attribute = "norm" }]
+
+[[project.realisation]]
+name = "corrections"
+places = [{ element = "choice", forms = ["sic", "corr"] }]
+level = "corr"
+
+[[project.realisation]]
+name = "abbreviations"
+places = [{ element = "choice", forms = ["abbr", "expan"] }]
+search = { diplomatic = ["abbr", "expan"] }
+
+[[project.realisation]]
+name = "deletions"
+places = [{ element = "del", optional = true }]
+
+[[views]]
+name = "reading"
+label = "Reading text"
+split = []
+tables = []
+
+[[views.config]]
+key = "view.realisation"
+value = '{"spelling": {"level": "norm", "substitute": true}, "deletions": {"level": "none"}}'
+
+[[views.config]]
+key = "view.toggles"
+value = '[{"name": "form", "label": "Form", "default": "regular", "options": [{"name": "regular", "label": "Regularised", "levels": {"spelling": "norm", "corrections": "corr"}}, {"name": "source", "label": "As written", "levels": {"spelling": "text", "corrections": "sic"}}]}]'
+</code></pre>
+<p>In this project:</p>
+<ul>
+<li><code>spelling</code> offers the levels <code>text</code> and <code>norm</code> (the <code>pc</code> place adds
+nothing). The <code>reading</code> view substitutes it: at <code>norm</code> every <code>w</code> and <code>pc</code>
+that carries <code>@norm</code> shows it in place of its text.</li>
+<li><code>corrections</code> offers <code>sic</code> and <code>corr</code>; the project shows <code>corr</code>. The
+<code>form</code> toggle holds <code>regular</code> by default, which binds <code>spelling=norm</code> and
+<code>corrections=corr</code>; choosing <code>source</code> binds <code>text</code> and <code>sic</code>. The toggle's
+binding wins over the view's and the project's levels.</li>
+<li><code>abbreviations</code> offers <code>abbr</code> and <code>expan</code>; the view sets no level and the
+project none, so the realisation stamps nothing and the CSS shows both.
+Diplomatic search finds both forms.</li>
+<li><code>deletions</code> offers <code>del</code> and <code>none</code>; the view shows <code>none</code>, so the view's
+CSS hides every <code>tei-del</code>.</li>
+</ul>
+<p>The view's CSS carries the hiding rules:</p>
+<pre><code class="language-css">[data-datei-level-corrections="corr"] tei-choice:has(tei-corr) &gt; tei-sic { display: none; }
+[data-datei-level-corrections="sic"]  tei-choice:has(tei-sic) &gt; tei-corr { display: none; }
+[data-datei-level-deletions="none"] tei-del { display: none; }
+</code></pre>
+<h2 id="older-configuration-formats"><a class="header" href="#older-configuration-formats">Older configuration formats</a></h2>
+<p>The configuration converter (<code>convert_config</code>,
+<code>areas/access/datei/store-build/src/ir/convert_config.rs</code>) brings a document
+of an older format to the current <code>CONFIG_FORMAT_VERSION</code>
+(<code>areas/access/datei/store/src/ir/config_doc.rs</code>). It lifts:</p>
+<ul>
+<li>a view's <code>text.from_attribute</code> rules into one value-place realisation per
+distinct element and attribute across all views, named <code>{element}-{attribute}</code>
+(lowercased, every other character as <code>-</code>; a name another realisation holds
+gets <code>-2</code>, <code>-3</code>, ...), with <code>{"level": "&lt;attribute&gt;", "substitute": true}</code>
+merged into the entries the view's <code>view.realisation</code> already has; the old
+key is dropped;</li>
+<li>a search profile's <code>normalized_from</code> into a value place <code>{element}/@{attribute}</code>
+(in the realisation the <code>text.from_attribute</code> lift made for the same pair,
+else a new one), <code>variants</code> rules into pair places and <code>optional</code> rules into
+optional places, and removes the rule kinds. A <code>variants</code> rule's place has the
+elements its child roles name as <code>reading</code> when there are two or more of
+them, else the TEI pairs of the element (<code>choice</code>: <code>sic|corr</code>, <code>abbr|expan</code>,
+<code>orig|reg</code>; <code>subst</code>: <code>del|add</code>; <code>app</code>: <code>lem|rdg</code>); an element with neither is
+a leftover. Each place is a realisation of its own, named as the TEI default
+declaration names it, else <code>{element}-{forms}</code> or <code>{element}-optional</code>; a
+place another realisation already declares is not made twice. A rule keeps its
+<code>trim</code>, <code>inner_whitespace</code>, <code>qualifier</code> and <code>omit</code> children, with kind <code>join</code>
+where it had <code>variants</code> or <code>optional</code>, and is dropped when nothing but its
+element and predicates is left. A rule's <code>attr</code> or <code>ancestor</code> predicate does
+not carry over: the place applies wherever the element occurs, and the
+converter reports the rule as a leftover.</li>
+</ul>
+<p>A document with no stored search profile lifts nothing, and gets the TEI
+default declaration's behaviour. One that lifts <code>text.from_attribute</code> and has
+no profile also gets the TEI default's realisations.</p>
 <div style="break-before: page; page-break-before: always;"></div><style>
 .mdbook-alerts {
   padding: 8px 16px;
@@ -10980,16 +11377,22 @@ and body, so every chrome popover reads alike.</p>
 tei-head[data-type="main"]        { font-size: 1.5em; }
 tei-head[data-behaviour="heading"]{ /* optional behaviour-based styling */ }
 </code></pre>
-<p><strong>Text from an attribute.</strong> A view's <code>text.from_attribute</code> rule (<code>view_config</code>
-key <code>text.from_attribute</code>, a JSON list of <code>{ "element", "attribute" }</code> pairs,
-at most one per element; <code>areas/access/datei/core/src/processing/text_from_attribute.rs</code>)
-renders an element's content as the value of one of its attributes. For an
-element the rule names that carries the attribute, <code>apply</code> replaces the whole
-content (child elements and text) with one <code>RenderEvent::Text</code> holding the
-value; an empty value leaves no content. The element's tag and its <code>data-*</code>
-attributes stay. An element without a text node stays as in the source. The
-<code>Text</code> carries the node id of the first text node it replaced, which is the id
-search hit marks key on (<a href="datei/search-index.html"><code>search-index.md</code></a>, "Landing").</p>
+<p><strong>Text from an attribute.</strong> Substitution of a value place
+(<a href="datei/realisation.html"><code>realisation.md</code></a>, "Substitution"): a view shows an
+element's attribute in place of its text where a realisation names the element
+and attribute as a value place, the view opts in (<code>view.realisation</code>,
+<code>{ "&lt;name&gt;": { "level": "&lt;attribute&gt;", "substitute": true } }</code>;
+<code>areas/access/datei/core/src/processing/substitution.rs</code>) and the selected
+level, from a toggle option, the view or the project, is that attribute. For
+an element such a place names that carries the attribute,
+<code>RealisationRender::apply</code> replaces the text and the text-bearing inline
+markup with one <code>RenderEvent::Text</code> holding the value; an empty value leaves no
+text. The milestones <code>lb</code>, <code>pb</code>, <code>cb</code>, <code>milestone</code> and <code>gb</code>, and <code>anchor</code>,
+<code>note</code> and <code>ptr</code>, labels and images stay after the value. The
+element's tag and its <code>data-*</code> attributes stay, and it names the realisation,
+the level and the replaced text. The <code>Text</code> carries the node id of the first
+text node it replaced, which is the id search hit marks key on
+(<a href="datei/search-index.html"><code>search-index.md</code></a>, "Landing").</p>
 <p>The pass runs on the event stream before the whitespace rules, in
 <code>finish_cell</code> (text slots and grid cells) and in the part rendering of
 <code>dt_printer</code> (table slots, band cells and file-driven cells), so every cell
@@ -11015,8 +11418,11 @@ when finding that sibling, shared by all conditions of the rule):</p>
 <p><code>apply_whitespace_rules</code> runs over the event stream as the last step before
 serialisation, in <code>finish_cell</code> (text slots and grid cells) and
 <code>paint_node_part</code> (table slots and file-driven cells), after filtering,
-pruning, milestone stamping and the <code>text.from_attribute</code> substitution, so it
-decides on the rendered text (<a href="datei/whitespace.html"><code>whitespace.md</code></a>). It inserts a <code>RenderEvent::Space</code>, written
+pruning, milestone stamping and the realisation substitution, so it
+decides on the rendered text (<a href="datei/whitespace.html"><code>whitespace.md</code></a>); elements a
+substitution emptied and forms the selected level does not display are absent
+to it (<a href="datei/whitespace.html"><code>whitespace.md</code></a>, "Spacing around forms a level does not
+display"). It inserts a <code>RenderEvent::Space</code>, written
 as a bare <code>" "</code>, directly after an element's end tag when at least one rule
 matching the element is not suppressed and no whitespace is printed on
 either side of the gap already. Printed text is <code>Text</code> and <code>LabelInsert</code>.</p>
@@ -11034,7 +11440,10 @@ stream is no sibling, so the space is inserted.</li>
 <li>Elements are not descended into: in <code>&lt;w&gt;x&lt;/w&gt;&lt;hi&gt;&lt;w&gt;y&lt;/w&gt;&lt;/hi&gt;</code> the
 sibling of the first <code>w</code> is <code>hi</code>. A space after a last child sits inside
 its parent, so <code>&lt;hi&gt;&lt;w&gt;x&lt;/w&gt;&lt;/hi&gt;&lt;w&gt;y&lt;/w&gt;</code> prints <code>x y</code>.</li>
-<li>Hidden content counts as printed text.</li>
+<li>Content the view's CSS hides counts as printed text, except the forms the
+selected level does not display and the elements a substitution emptied;
+those are absent (<a href="datei/whitespace.html"><code>whitespace.md</code></a>, "Spacing around forms a
+level does not display").</li>
 </ul>
 <p><strong>A split chunk is the source tree reconstructed over its range.</strong> When a
 chunk is split (e.g. at <code>&lt;pb&gt;</code>), the elements still open at its start are
@@ -11179,8 +11588,17 @@ links are painted at preparation, since their targets are the same on
 every page. A table stays live when its conditions read a query
 parameter, when it paints the same rows in every unit but reads the
 unit's chunk or file, when it is restricted to the current chunk in a
-view that does not step through chunks; a table restricted to the current
-chunk is prepared per unit. A grid layout of entries is operator CSS on the row
+view that does not step through chunks, and when a level other than <code>text</code>
+is reachable for a declared realisation in its view, substituting or not:
+the view's level, else the project's, or a level any toggle option of the
+view binds. Such a table hides and spaces forms by the level the request's
+toggles hold, so it cannot be prepared once. A table restricted to the current
+chunk is prepared per unit. The prepared rows are used while the fingerprint
+of their inputs is current: the engine version, the registers, the bound
+images, the declared realisations (the <code>realisations</code> part: the project's
+<code>[[project.realisation]]</code> list as stored, levels included), the published
+views, and per view its configuration, tables, viewers, bound files, chunks
+and windows, and per file its content hash and path. A grid layout of entries is operator CSS on the row
 classes.</p>
 </li>
 <li>
@@ -11476,6 +11894,19 @@ edition's CSS can select on it. The Configurator preview shows the same
 controls and writes the same attributes on its content element
 (<code>#tei-preview-content</code>); both wrappers come from
 <code>viewer::toggle_controls::with_toggle_state</code>.</p>
+<p>A toggle option may bind realisation levels (<code>levels</code>, by realisation name:
+<code>{"corrections": "sic"}</code>); while the option is chosen, those levels win over
+the view's and the project's. Where several active toggles bind one
+realisation, the toggle declared first decides, and the option <code>off</code> binds
+nothing (<a href="datei/realisation.html"><code>realisation.md</code></a>, "Which level a request shows").
+Binding a realisation or level the project does not declare is refused when
+the configuration is applied.</p>
+<p>The edition wrapper (and the TOC panel's own wrapper) also carries
+<code>data-datei-level-{realisation}="{level}"</code> for each realisation with a
+selected level, for the edition's CSS to select on. The level comes from
+the selected toggle option, else the view's <code>view.realisation</code>, else the
+project level; <code>all</code> stamps nothing. DaTEI hides no form itself: the CSS
+does. It is unrelated to the load-time marker class <code>datei-level-{n}</code>.</p>
 <p>A style row may be scoped to a toggle state: its selector is one leading
 <code>[data-datei-toggle-{name}="{state}"]</code>, whitespace, then an ordinary
 <code>tei-</code> selector. <code>name</code> must be a toggle of the view and <code>state</code> one of
@@ -11664,7 +12095,7 @@ chrome being loaded (the Configurator preview loads no chrome stylesheet).</p>
 <p>The HTML emitter itself is <code>processing::dom_generator_ir</code> (<code>datei-core</code>)
 (<code>RenderEvent[]</code> → <code>tei-{name} data-{attr}</code> HTML) — pure over slices, so
 it stays in <code>processing/</code>, as do the view-rule passes <code>whitespace.rs</code> and
-<code>text_from_attribute.rs</code>. Read-side query helpers stay in
+<code>substitution.rs</code>. Read-side query helpers stay in
 <code>ir::query</code> (<code>datei-store</code>, a shared read layer the build uses too);
 the viewer imports them.</p>
 <h2 id="what-the-viewer-reads--and-does-not"><a class="header" href="#what-the-viewer-reads--and-does-not">What the viewer reads — and does not</a></h2>
@@ -11675,7 +12106,7 @@ units; see <a href="datei/display-units.html"><code>display-units.md</code></a>)
 <code>attributes</code>,
 <code>node_marker_classes</code>, <code>ref_edges</code>, page-setup
 tables, <code>view_config</code> (for the <code>milestone_prop.*</code> propagation keys
-read by <code>milestone_stamp.rs</code>, the <code>whitespace.rules</code> and <code>text.from_attribute</code> lists and the
+read by <code>milestone_stamp.rs</code>, the <code>whitespace.rules</code> list, the <code>view.realisation</code> settings and the
 <code>links.entities</code> list, the <code>links.references</code> rows), <code>project_meta.registers_json</code> (the registers an
 entity link resolves through), and (for value-variants) the
 render-only
@@ -11843,7 +12274,7 @@ and companion views. A panel TOC suits file-driven views and editorial,
 cross-view navigation. A file-based view's own navigation is a TOC table:
 a DaTEI table with row levels and unit links, placed in the view's grid
 (see <a href="datei/viewer.html"><code>viewer.md</code></a>, the Table printer's contract).</p>
-<h2 id="the-declaration"><a class="header" href="#the-declaration">The declaration</a></h2>
+<h2 id="the-declaration-1"><a class="header" href="#the-declaration-1">The declaration</a></h2>
 <p>A TEI file, generated by a project's own script. DaTEI consumes it and
 never produces one — the same contract a driving file has.</p>
 <pre><code class="language-xml">&lt;standOff&gt;
@@ -12670,7 +13101,7 @@ places, works — each an element with an <code>xml:id</code>. Texts point at th
 a letter's <code>persName ref="#FOLLEN"</code>. Editions often repeat an entity
 inside the text that mentions it (a letter's <code>particDesc/person xml:id="FOLLEN"</code>); such an element is a <strong>local copy</strong> of the register
 entity with the same id.</p>
-<h2 id="the-declaration-1"><a class="header" href="#the-declaration-1">The declaration</a></h2>
+<h2 id="the-declaration-2"><a class="header" href="#the-declaration-2">The declaration</a></h2>
 <p>The project declares its registers in its configuration document:</p>
 <pre><code class="language-toml">[[project.registers]]
 file = "data/Verzeichnisse/Personen.xml"
@@ -13525,15 +13956,17 @@ first. Two rules of equal specificity that can match the same element must
 prescribe identical behaviour (<code>kind</code>, <code>trim</code>, <code>inner_whitespace</code>,
 <code>qualifier</code>, <code>children</code>), unless their attribute predicates are mutually
 exclusive; otherwise storing the profile (<code>SearchProfile::validate</code>, when the
-configuration is applied) refuses it and names both rules. An element with no rule is <code>join</code>.</p>
+configuration is applied) refuses it and names both rules. An element with no rule, and a rule with no <code>kind</code>, is <code>join</code>.</p>
 <div class="table-wrapper"><table><thead><tr><th>Kind</th><th>Effect</th></tr></thead><tbody>
 <tr><td><code>join</code></td><td>Its content continues the surrounding token.</td></tr>
 <tr><td><code>split</code></td><td>A token boundary before and after it.</td></tr>
 <tr><td><code>omit</code></td><td>Its content is dropped.</td></tr>
-<tr><td><code>variants</code></td><td>A variant point: each child is one reading. The rule's <code>children</code> give a child the role <code>reading</code> or <code>omit</code> (default <code>reading</code>); a child's own rule does not apply.</td></tr>
-<tr><td><code>optional</code></td><td>A variant point of two readings: the content present, or absent.</td></tr>
 </tbody></table>
 </div>
+<p>The rule's <code>children</code> list child elements the element leaves out
+(<code>{ element = "am", role = "omit" }</code>); <code>omit</code> is the only role. Variant
+points and attribute values come from the realisation declaration (below),
+not from rules.</p>
 <p>Further rule properties: <code>trim</code> (<code>before</code>, <code>after</code>, <code>both</code>) removes the
 whitespace boundary next to the element — <code>before</code> the trailing whitespace
 of the text right before it, <code>after</code> the leading whitespace of the node
@@ -13542,30 +13975,64 @@ or the segment ends first, nothing is removed; <code>inner_whitespace = formatti
 treats whitespace inside the element as formatting (its whitespace-only text
 children are dropped and it adds no boundary); <code>qualifier</code> names an
 attribute whose value joins the element's ancestor-set entry as
-<code>element@attr=value</code>; <code>normalized_from</code> names an attribute whose value is the
-element's normalized form (see "Two token sequences"). A rule with
-<code>normalized_from</code> and kind <code>omit</code> or <code>variants</code> is refused.</p>
+<code>element@attr=value</code>.</p>
+<p>A profile with a key or rule kind this format dropped (<code>normalized_from</code>,
+the kinds <code>variants</code> and <code>optional</code>, the child role <code>reading</code>) is refused
+naming it; the configuration converter lifts them into realisations when it
+brings a document of an older format current.</p>
+<h2 id="the-realisation-declaration"><a class="header" href="#the-realisation-declaration">The realisation declaration</a></h2>
+<p>The variant points and the attribute values the search reads come from the
+project's <code>[[project.realisation]]</code> list, or from a built-in TEI declaration
+when the project stores none. A <strong>place</strong> is one of three:</p>
+<ul>
+<li>a <strong>value</strong> place <code>element/@attribute</code>: the attribute's value is the
+element's normalized form;</li>
+<li>a <strong>pair</strong> place <code>element/form|form</code>: the element's children of those names
+are its forms;</li>
+<li>an <strong>optional</strong> place <code>element</code>: its content is present or absent.</li>
+</ul>
+<p>Diplomatic search finds the levels of a realisation that its
+<code>search.diplomatic</code> names, or, by default: for a pair place every form but the
+editorial ones (<code>corr</code>, <code>reg</code>, <code>expan</code>, <code>ex</code>, <code>supplied</code>, <code>me:norm</code>); for an
+optional place the level <code>none</code> and the element's level unless the element is
+editorial; for a value place <code>text</code>, unless the attribute is <code>orig</code>, and the
+attribute's level only when the attribute is <code>orig</code>. A form diplomatic search
+finds enters the source sequence, and the normalized sequence too unless the
+place has a form it does not find, which stands for it there; a form it does
+not find enters the normalized sequence only. Forms of one place that enter
+the same sequence are the readings of a variant point; forms that enter
+different sequences (<code>sic</code> and <code>corr</code>) are one search string. A project that
+declares no realisation is read under the built-in TEI declaration; one that
+declares any uses its own alone (<a href="datei/realisation.html"><code>realisation.md</code></a>, "Search").
+Text directly inside a pair place's element, and children that are no form,
+are not read. Where a declaration and a profile rule both apply to an element,
+the declaration decides how its forms are read, and the rule its whitespace
+(<code>trim</code>, <code>inner_whitespace</code>, <code>qualifier</code>) and <code>omit</code>.</p>
 <h2 id="two-token-sequences"><a class="header" href="#two-token-sequences">Two token sequences</a></h2>
 <p>A search string keeps two token sequences. The <strong>source</strong> sequence holds the
 tokens of the text as the file has it: the case form, the diplomatic form and
 the spans. The <strong>normalized</strong> sequence holds the tokens of the text as the
 edition normalizes it: the normalized form, the normalized form with its case
-kept, and the spans. The two are one sequence unless a rule's
-<code>normalized_from</code> applies in the string.</p>
-<p>An element whose rule has <code>normalized_from</code> and that carries the attribute
-gives the normalized sequence the attribute's value in place of its content;
-the source sequence keeps the content:</p>
+kept, and the spans. The two are one sequence unless a place of the
+declaration routes a form to one sequence only.</p>
+<p>An element with a value place whose attribute it carries gives one sequence
+the attribute's value in place of its content: the normalized sequence where
+diplomatic search finds the <code>text</code> level, the source sequence where it finds
+the attribute's level but not <code>text</code>. The other sequence keeps the content
+(where diplomatic search finds neither, the source sequence holds nothing of
+the element):</p>
 <ul>
-<li>The value is tokenized at the element's start, in the normalized sequence.
+<li>The value is tokenized at the element's start, in the sequence that holds it.
 Its spans are the element's text nodes up to the first segment close: the
 tokens of the value are placed and marked on the source text they replace.</li>
 <li>An empty value gives no token.</li>
-<li>A nested element with <code>normalized_from</code> inside such an element gives
+<li>A nested element with a value place inside such an element gives
 nothing of its own; the outer value stands for the whole content.</li>
 <li>An element with no text node in the value's segment gives no token.</li>
 </ul>
-<p>The property applies inside every reading: a segment's readings each carry
-both sequences.</p>
+<p>The place applies only where the text around it enters both sequences: not
+inside a form that one sequence reads, nor inside another element's value. It
+applies inside every reading: a segment's readings each carry both sequences.</p>
 <h2 id="whitespace-boundaries"><a class="header" href="#whitespace-boundaries">Whitespace boundaries</a></h2>
 <p>The read model records the whitespace gap before a node (<code>ws_before</code>) and before
 an element's end tag (<code>ws_trailing</code>). A gap holding a space or a word
@@ -13606,8 +14073,8 @@ the set's id. A string is one row whatever its windows.</p>
 whose <code>&lt;seg&gt;</code>s are cells, a <code>&lt;div&gt;</code> holding chunks — keeps its rule for
 them: an omitted element is skipped, a segment element anchors the
 segments inside it, and its <code>inner_whitespace</code> and qualifier apply. A
-variant point belongs to the unit of its placement, so a <code>variants</code> or
-<code>optional</code> element that lies in no unit is not indexed.</p>
+variant point belongs to the unit of its placement, so an element of a pair or
+optional place that lies in no unit is not indexed.</p>
 <p>A <strong>unit boundary</strong> is a node whose unit differs from the open segment's.
 It ends the segment at the next token boundary, so a token across it stays
 in the unit where it starts:</p>
@@ -13624,7 +14091,10 @@ segment's unit first.</p>
 <code>back</code> whose parent is a <code>text</code> element is <code>front</code> or <code>body</code>.</p>
 <h2 id="readings"><a class="header" href="#readings">Readings</a></h2>
 <p>A segment with variant points has several <strong>readings</strong>: a choice of one
-reading per reachable point. Each reading is one search string, labelled with
+reading per reachable point. A point is a set of forms that enter the same
+sequence (an <code>app</code>'s <code>lem</code> and <code>rdg</code>, both found) or an optional element;
+forms that enter different sequences (<code>sic</code> and <code>corr</code>) are no readings of
+each other, and one string holds both. Each reading is one search string, labelled with
 the reading element, its role (<code>reading</code>, <code>present</code>, <code>absent</code>) and its
 <code>@wit</code>. At most <code>READINGS_CAP</code> (16) strings are produced per segment, in this
 order: uniform (every point takes reading k), coverage (each reading not yet
@@ -13677,13 +14147,13 @@ names whether a project has one. <code>build</code> refuses a project with no se
 view, and the Rebuild skips the build then (its fifth step,
 <code>areas/access/datei/store-build/src/rebuild.rs</code>). The index is derived state:</p>
 <div class="table-wrapper"><table><thead><tr><th>Table</th><th>What it holds</th></tr></thead><tbody>
-<tr><td><code>search_segments</code></td><td>One row per search string: view, file, <code>segment_seq</code> (per view and file), reading index, unit, anchor node (<code>NULL</code> for loose text), the reading labels, the source token forms (<code>case_forms</code>, <code>dipl</code>, each the tokens joined by single spaces) and the spans as a little-endian blob: per token its spans, each with its text node and that node's <code>doc_order</code>; the normalized token forms (<code>norm</code>, <code>norm_case</code> — the case-kept normalized forms, aligned with <code>norm</code>) and <code>norm_spans</code>, the spans of the normalized sequence in the same encoding, <code>NULL</code> when the two sequences agree (the spans are then <code>spans</code>).</td></tr>
-<tr><td><code>search_fts</code></td><td>FTS5 over <code>norm</code> and <code>dipl</code>, with <code>search_segments</code> as external content. Its <code>ascii</code> tokenizer counts every ASCII punctuation character as a token character, so whitespace alone splits and each term is one token.</td></tr>
+<tr><td><code>search_segments</code></td><td>One row per search string: view, file, <code>segment_seq</code> (per view and file), reading index, unit, anchor node (<code>NULL</code> for loose text), the reading labels, the source token forms (<code>case_forms</code>, <code>dipl</code>, each the tokens joined by single spaces) and the spans as a little-endian blob: per token its spans, each with its text node and that node's <code>doc_order</code>; the normalized token forms (<code>norm</code>, <code>norm_case</code> — the case-kept normalized forms, aligned with <code>norm</code>) and <code>norm_spans</code>, the spans of the normalized sequence in the same encoding, <code>NULL</code> when the two sequences agree (the spans are then <code>spans</code>); and the source sequence's own normalized forms, <code>src_norm</code> and <code>src_norm_case</code> (aligned with <code>spans</code>), empty when the two sequences agree, since <code>norm</code> and <code>norm_case</code> then hold them.</td></tr>
+<tr><td><code>search_fts</code></td><td>FTS5 over <code>norm</code>, <code>dipl</code> and <code>src_norm</code>, with <code>search_segments</code> as external content. Its <code>ascii</code> tokenizer counts every ASCII punctuation character as a token character, so whitespace alone splits and each term is one token.</td></tr>
 <tr><td><code>search_case_fts</code></td><td>FTS5 over each <code>search_segments</code> row's <code>case_forms</code> (same rowid), contentless, with <code>search_fts</code>'s tokenizer. Each ASCII capital A–Z is written as its tag character U+E0041–U+E005A (<code>search_index::case_term</code>), which <code>ascii</code> does not fold, so its terms keep their case.</td></tr>
-<tr><td><code>search_norm_case_fts</code></td><td>FTS5 over each <code>search_segments</code> row's <code>norm_case</code> (same rowid), contentless, with <code>search_case_fts</code>'s tokenizer and tag-character writing.</td></tr>
+<tr><td><code>search_norm_case_fts</code></td><td>FTS5 over each <code>search_segments</code> row's <code>norm_case</code> and <code>src_norm_case</code> (same rowid), contentless, with <code>search_case_fts</code>'s tokenizer and tag-character writing.</td></tr>
 <tr><td><code>search_rows</code></td><td>1:1 with <code>search_segments</code>: view, file, <code>segment_seq</code>, unit, last unit, the ancestor mask — bit <em>n</em> for ancestor atom <em>n</em> below 63, bit 63 for any higher atom (stored <code>u64 as i64</code>) — and the row's document range: <code>doc_first</code> and <code>doc_last</code>, the <code>doc_order</code> of the first and the last text node of its spans (across a unit boundary too).</td></tr>
 <tr><td><code>search_vocab</code></td><td>One row per distinct (case form, diplomatic, normalized) token of the source sequence, with its count.</td></tr>
-<tr><td><code>search_norm_vocab</code></td><td>One row per distinct (<code>norm_case</code>, <code>norm</code>) token of the normalized sequence, with its count.</td></tr>
+<tr><td><code>search_norm_vocab</code></td><td>One row per distinct (<code>norm_case</code>, <code>norm</code>) token of the normalized sequence and, where the two sequences differ, of the source sequence's normalized forms, with its count.</td></tr>
 <tr><td><code>search_ancestor_atoms</code>, <code>search_ancestor_sets</code></td><td>The interned atoms and sets the spans name.</td></tr>
 <tr><td><code>search_window_sets</code></td><td>Per <code>file_driven</code> view, its window sets: one row per set id and <code>window_id</code> of the set. The <code>unit</code> and <code>last_unit</code> of the view's rows are set ids; <code>search_index::window_sets</code> reads them.</td></tr>
 <tr><td><code>search_fst</code></td><td>An <code>fst::Set</code> of the distinct terms of <code>search_norm_vocab.norm</code>.</td></tr>
@@ -13733,7 +14203,7 @@ a view's files, its window sets are written to <code>search_window_sets</code>.<
 </ol>
 </li>
 <li><code>search_vocab</code> (each token of the source sequence of every string
-counted), <code>search_norm_vocab</code> (each token of the normalized sequence), the
+counted), <code>search_norm_vocab</code> (each token of the normalized sequence and of the source sequence's normalized forms), the
 ancestor atoms and sets, the FST of the distinct terms of
 <code>search_norm_vocab.norm</code> (sorted by UTF-8 bytes) and the diagnostics are written.</li>
 <li><code>search_fts</code> is rebuilt from <code>search_segments</code> with automerge off, then
@@ -13985,10 +14455,11 @@ passed deadline is "too broad".</li>
 in named <strong>parts</strong>, each the hex SHA-256 of one input group in a canonical
 encoding (fields in a fixed order, integers fixed-width little-endian,
 strings and lists length-prefixed, an optional string after a presence
-byte, every row read in order). The parts, in this order:</p>
+byte, every row read in order). The six kinds of part, in this order:</p>
 <div class="table-wrapper"><table><thead><tr><th>Part</th><th>Input group</th></tr></thead><tbody>
-<tr><td><code>engine</code></td><td><code>ENGINE_VERSION</code> (bumped when the tokenization, the placement of nodes into units, the index layout or a Unicode dependency changes); the Unicode versions of the general-category tables, case folding (<code>caseless</code>), normalization (<code>unicode-normalization</code>) and the standard library's lowercasing; <code>READINGS_CAP</code>.</td></tr>
-<tr><td><code>profile</code></td><td>The resolved search profile, every rule property included (<code>normalized_from</code> too; a stored default profile and an absent one hash the same).</td></tr>
+<tr><td><code>engine</code></td><td><code>ENGINE_VERSION</code> (bumped when the tokenization, the placement of nodes into units, the index layout, including the <code>src_norm</code> and <code>src_norm_case</code> columns, or a Unicode dependency changes); the Unicode versions of the general-category tables, case folding (<code>caseless</code>), normalization (<code>unicode-normalization</code>) and the standard library's lowercasing; <code>READINGS_CAP</code>.</td></tr>
+<tr><td><code>profile</code></td><td>The resolved search profile, every rule property included (a stored default profile and an absent one hash the same).</td></tr>
+<tr><td><code>realisations</code></td><td>The declaration the index is built from, stored or the TEI default: each realisation's name and places (value place and attribute, pair place and forms, optional place), and its <code>search.diplomatic</code> levels where set; a realisation's <code>level</code> is not part of it.</td></tr>
 <tr><td><code>views</code></td><td>Every view by id, and whether it is searched.</td></tr>
 <tr><td><code>view:&lt;id&gt;</code></td><td>Per searched view, by id: its name, units (<code>resolve_unit_model</code>), segment elements and bound TEI files in bind order; for a <code>file_based</code> view its chunking and its <code>route_map</code>; for a <code>file_driven</code> view each distinct pair of a window and a node one of its cells resolves to, in any file. Reloading the same driving file resolves to the same pairs.</td></tr>
 <tr><td><code>file:&lt;id&gt;</code></td><td>Per TEI file bound to a searched view, by id: its <code>content_hash</code>. A file without a <code>content_hash</code> is an error naming it.</td></tr>
@@ -14023,6 +14494,7 @@ stored part or that only one side has. A bound file without a
 <div class="table-wrapper"><table><thead><tr><th>Part</th><th>Cause</th></tr></thead><tbody>
 <tr><td><code>engine</code></td><td>search engine changed</td></tr>
 <tr><td><code>profile</code></td><td>search profile changed</td></tr>
+<tr><td><code>realisations</code></td><td>realisations changed</td></tr>
 <tr><td><code>views</code></td><td>views added or removed, or their search inclusion changed</td></tr>
 <tr><td><code>view:&lt;id&gt;</code></td><td>view '<code>&lt;name&gt;</code>' changed, by the view's current name; view #<code>&lt;id&gt;</code> (removed) when it is gone; one per view, by id</td></tr>
 <tr><td><code>file:&lt;id&gt;</code></td><td>files changed: up to 5 <code>original_path</code>s by id (the id when the file is gone), then "and N more" — one cause for all files</td></tr>
@@ -14087,8 +14559,9 @@ word of at least 4 characters tolerates 1 edit up to 7 characters and 2 above;
 a transposition is one edit.</p>
 <p><strong>The form decides the sequence.</strong> Diplomatic search, case-insensitive or
 case-sensitive, compares the source sequence (<code>dipl</code>, or <code>case_forms</code> over
-<code>search_case_fts</code>). Normalized search compares the normalized sequence:
-case-insensitive and fuzzy on <code>norm</code>, case-sensitive on <code>norm_case</code> over
+<code>search_case_fts</code>). Normalized search compares the normalized sequence and
+the source sequence's normalized forms: case-insensitive and fuzzy on <code>norm</code>
+and <code>src_norm</code>, case-sensitive on <code>norm_case</code> and <code>src_norm_case</code> over
 <code>search_norm_case_fts</code>. The vocabulary a word expands against is the form's
 own (<code>search_vocab</code>, <code>search_norm_vocab</code>). A token expands to the term
 equal to it, or by its wildcard to the terms that start with it (a range
@@ -14098,18 +14571,25 @@ token is never typo-tolerant. Under case-sensitive search the term's case
 forms are compared the same way. Each token's terms are capped at
 <code>MAX_TERMS</code> (1,000). A word's matched and used counts (<code>WordTerms</code>) are
 those of its token with the most terms, so a phrase reports the token the
-cap applies to. A phrase is adjacent in the
-sequence of the form searched, and token positions and occurrences are
-positions in that sequence; the spans are <code>norm_spans</code> for the normalized
-form (<code>spans</code> when it is <code>NULL</code>) and <code>spans</code> for the diplomatic one.</p>
+cap applies to. A phrase is adjacent in one
+sequence. For the diplomatic form, token positions and occurrences are
+positions in the source sequence, with its <code>spans</code>. For the normalized form
+they are positions in the normalized sequence followed, where the two
+sequences differ, by the source sequence's: a match in <code>src_norm</code> has its
+position there plus the normalized sequence's token count, and its spans are
+<code>spans</code> (those of a match in <code>norm</code> are <code>norm_spans</code>, or <code>spans</code> when that is
+<code>NULL</code>). Matches of the two sequences that cover the same source text ranges
+are one occurrence, the normalized sequence's, so a word present in both is
+marked and shown once; a snippet's context never crosses from one sequence
+into the other.</p>
 <p><strong>Matching</strong> (<code>match_words</code>) takes each word's terms, the <code>views</code> that limit
 it, an optional <code>filter</code> and one deadline, and is row-level: a word yields the search strings it matches, enough for AND
 per entry, units and narrowing. Per word it runs one FTS <code>MATCH</code>. It
 compares a token's terms over the selected column of <code>search_fts</code>
-(<code>norm : (…)</code> or <code>dipl : (…)</code>), or under case-sensitive search the terms'
-case forms (<code>Term::case_forms</code>, the vocabulary case forms that match the
-query token) over <code>search_case_fts</code> (<code>case_forms : (…)</code>, each written as
-<code>case_term</code> writes it). The query is built only from double-quoted values
+(<code>{norm src_norm} : (…)</code> or <code>{dipl} : (…)</code>), or under case-sensitive
+search the terms' case forms (<code>Term::case_forms</code>, the vocabulary case forms
+that match the query token) over <code>search_case_fts</code> (<code>{case_forms} : (…)</code>) or,
+for the normalized form, <code>search_norm_case_fts</code> (<code>{norm_case src_norm_case} : (…)</code>), each written as <code>case_term</code> writes it. The query is built only from double-quoted values
 (<code>"</code> doubled), so reader text is never FTS syntax: a token's values are
 OR-ed; a phrase whose tokens each have one value is an FTS phrase,
 otherwise every token must have a value in the row. The <code>MATCH</code> is
@@ -14223,8 +14703,9 @@ display order, <code>segment_seq</code>), shown with the label of its unit; in a
 <li><code>{"attribute": name}</code> reads the attribute; <code>xml:id</code> reads <code>nodes.xml_id</code>
 without its collision suffix (<code>__dupN</code>), the id as the source has it.</li>
 <li><code>{"child": element}</code> reads the entity's first child of that name as the
-search strings read text: an element the profile omits is left out, a
-<code>variants</code> element gives its first reading and an <code>optional</code> one its
+search strings read text: an element the profile omits is left out, an
+element that hosts a pair place gives its first form in document order
+(text directly inside it is skipped) and an optional element its
 content; whitespace comes from the gaps load records (<code>ws_before</code>,
 <code>ws_trailing</code>) and <code>split</code> elements, not inside <code>formatting</code> content,
 and is collapsed; at most 200 characters. The child takes no rule of its
@@ -14437,8 +14918,9 @@ only place goes before another word's second; a single place stays whole
 with its context.</p>
 <p><strong>Text.</strong> A snippet is built from each place's own search string: each
 token as the source characters of its spans (the stored <code>text_value</code>, as
-stored — NFD stays NFD, <code>ſ</code> stays <code>ſ</code>), the spans of one token joined
-without a gap (<code>tier&lt;lb break="no"/&gt;ra</code> gives <code>tierra</code>). Between two
+stored — NFD stays NFD, <code>ſ</code> stays <code>ſ</code>) or, where the sequence holds an
+attribute's value for it, the value (see "What a snippet shows"), the spans of
+one token joined without a gap (<code>tier&lt;lb break="no"/&gt;ra</code> gives <code>tierra</code>). Between two
 tokens, the source characters between them in the matched reading:</p>
 <ul>
 <li>in one text node, the characters between the two spans;</li>
@@ -14458,12 +14940,13 @@ when no whitespace separates the tokens.</li>
 </ul>
 <p>A node between the two tokens belongs to the string's own content unless
 an element around it that also lies between them is left out of the
-string: an omitted element, a <code>variants</code> element holding text directly,
-a reading the string does not take or an <code>optional</code> element the string
-leaves absent. The string's reading labels decide: a reading lying
-between the tokens with its variant point is taken when it is the only
-reading of that point the labels name; an <code>optional</code> element is present
-when the labels name every <code>optional</code> element of its name present. So
+string: an omitted element, an element hosting a pair place that holds text
+directly, a form the string does not take, a form of the other token
+sequence (<code>sic</code> for a normalized match, <code>corr</code> for a source match) or an
+optional element the string leaves absent. The string's reading labels
+decide: a form lying between the tokens with its variant point is taken when
+it is the only form of that point the labels name; an optional element is
+present when the labels name every optional element of its name present. So
 <code>alpha&lt;supplied&gt;,&lt;/supplied&gt; omega</code> shows <code>alpha, omega</code> in the string
 where <code>supplied</code> is present and <code>alpha omega</code> where it is absent, and a
 comma inside the taken reading of a <code>choice</code> or <code>app</code> is shown. Where the
@@ -14472,7 +14955,7 @@ labels cannot tell, the text is left out.</p>
 last token, a snippet that does not cut the string there shows the
 punctuation of the first token's node before it and of the last token's
 node after it, edge whitespace trimmed.</p>
-<p>Text of readings the string does not take, of <code>optional</code> elements it
+<p>Text of forms the string does not take, of optional elements it
 leaves absent and of omitted elements never appears: only the string's
 content is shown.</p>
 <p><strong>Modes.</strong> <em>Context</em> writes the windows above, with <code>…</code> (<code>ELLIPSIS</code>) and
@@ -14490,19 +14973,38 @@ place. Otherwise a context snippet with
 shows context with 8 tokens and a space at a line break; "Other passages"
 shows context with 8 tokens and its set's <code>line_break</code>; a set whose
 snippets are <code>off</code> shows none, in its "Other passages" too.</p>
-<p><strong>The view's text rule.</strong> A snippet shows the text the searched view renders.
-In a view with a <code>text.from_attribute</code> rule for an element (<a href="datei/viewer.html"><code>viewer.md</code></a>,
-"Text from an attribute"), a hit on the normalized form of that element writes
-the attribute's value in place of the element's source characters and marks
-it whole; in any other view, and for any other text, a snippet shows source
-characters.</p>
-<p><strong>Marks</strong> (<code>marks</code>) are ranges of the snippet text in Unicode scalar
-values, one per token of every shown place: exactly its source characters,
-whatever form the query compared (<code>hase</code> in normalized form marks
-<code>Haſe</code>), except where the view's text rule writes a value, which is marked
-whole. A mark is <code>approximate</code> when every place covering its token was
-found by typo tolerance. The text keeps logical order, right-to-left
-scripts included.</p>
+<p><strong>What a snippet shows.</strong> A snippet shows its whole window, context and hits,
+in the token sequence that matched, whatever levels the searched view selects
+and whether the view substitutes a form: no level of the view is read. A hit
+in the source sequence shows the source sequence, a hit in the normalized
+sequence the normalized one, and a window never crosses from one into the
+other. The window is the text of that sequence, by the routing the index is
+built with (<code>realisation::form_target</code>, <code>optional_target</code>, <code>meet</code> and
+<code>value_route</code>, called by the walk and the snippets alike):</p>
+<ul>
+<li>a form of a pair place is shown in the sequences it enters: <code>sic</code> in a
+source-sequence snippet, <code>corr</code> in a normalized-sequence one, never both;</li>
+<li>an optional element's content is shown in the sequence that reads it;</li>
+<li>an element with a value place whose attribute it carries shows the
+attribute's value, written once in place of its content, in the sequence
+that holds the value and not the content (the normalized sequence where
+diplomatic search finds the <code>text</code> level; the source sequence where it finds
+the attribute's level but not <code>text</code>); in any other sequence it shows its
+content. Where the source sequence holds both, it shows the content, and a
+hit on the value is shown there as a hit on the content. Where the
+attribute is empty, or nested in a form or an element with a value, the
+content is shown by the sequence that reads it and no value is used.</li>
+</ul>
+<p>A sequence may hold the same characters twice (<code>und</code> in <code>und und</code>), but no
+element's text is written twice. Only the tokens a place covers are marked;
+several hits in one window are each marked.</p>
+<p><strong>Marks</strong> (<code>marks</code>) are ranges of the snippet text in Unicode scalar values,
+one per token of every shown place: exactly the text shown for it, whatever
+form the query compared (<code>hase</code> in normalized form marks <code>Haſe</code>); where an
+attribute's value is written as it is, a token of it marks its word of the
+value, and the whole value where the words cannot be told. A mark is <code>approximate</code> when every place
+covering its token was found by typo tolerance. The text keeps logical order,
+right-to-left scripts included.</p>
 <p><strong>Link target.</strong> An entry's <code>target</code> is the occurrence and route its link
 opens (<code>OccurrenceId</code>: the row and the first and last token positions,
 inclusive): the display-first place of its snippet that lies in a unit,
@@ -14518,8 +15020,8 @@ entries shown only. An entry whose place lies in no unit has no target.</p>
 <p><strong>Readings.</strong> An entry's <code>readings</code> are the union of its shown places'
 readings, in display order. A place's readings are those of the string
 whose content holds its first text node, the outer first: each ancestor
-that is a reading child of a <code>variants</code> element (element, <code>reading</code>,
-<code>@wit</code>) or an <code>optional</code> element (element, <code>present</code>), as the string's
+that is a form of a pair place whose forms enter the same sequence (element,
+<code>reading</code>, <code>@wit</code>) or an optional element (element, <code>present</code>), as the string's
 labels name it.</p>
 <p><strong>Language</strong> (<code>lang</code>) is the <code>xml:lang</code> of the nearest element around the
 display-first place's first text node that has one; an empty <code>xml:lang=""</code> names
@@ -14687,13 +15189,25 @@ the path's view, and every occurrence of every query word in it
 (<code>MarkRange</code>: a text node's <code>nodes.id</code> and a range of its <code>text_value</code>, in
 Unicode scalar values) of every span of its tokens in document order, and
 whether it is approximate: every word that found it found it by typo
-tolerance. A token split by markup has several ranges. In a view with a
-<code>text.from_attribute</code> rule for an element, the ranges of a hit on that
-element's value are the whole value written on the page: the renderer keys
-them on the node the substituted text carries, the first text node of the
-element's content (<a href="datei/viewer.html"><code>viewer.md</code></a>, "Text from an attribute"). Ranges of
+tolerance. A token split by markup has several ranges. Ranges of
 different occurrences can overlap on one node (a phrase and one of its
 words); the renderer draws their union.</p>
+<p><strong>Levels.</strong> Landing reads the toggle levels of the request from the unit
+URL's parameters, as the page does (<code>CarriedQuery::realisation_for</code>), and
+marks what the page shows at them. Inside displayed text only the hit is
+marked. A hit in a form the page does not display as text marks the place
+element instead (<code>RealisationRender::host_of</code>): the element whose form
+the selected level leaves out (a form of a pair place at another level,
+an optional element at level <code>none</code>), the element that carries the
+attribute the hit lies in, or the element a view substitutes a value for.
+The outermost such element is the host; the walk up from the hit ends at
+the first <code>lb</code>, <code>pb</code>, <code>cb</code>, <code>milestone</code>, <code>gb</code>, <code>anchor</code>, <code>note</code> or <code>ptr</code>
+above it, whose text is not the outer element's. The host's mark is one
+range per text node inside it that is not inside one of those kept
+elements. A replaced text keeps its substituted range: the whole value
+written on the page, keyed on the node the substituted text carries, the
+first text node of the element's content (<a href="datei/viewer.html"><code>viewer.md</code></a>, "Text
+from an attribute"). A host without a text node is marked by its own id.</p>
 <p>The unit is found by the rule of the results' routes (the position in the
 view's <code>chunk_orders</code> order, or in a <code>file_driven</code> view the window at that
 position in declared order). A <code>Whole</code> view's one unit is at position 0.

@@ -561,16 +561,22 @@ and body, so every chrome popover reads alike.</p>
 tei-head[data-type="main"]        { font-size: 1.5em; }
 tei-head[data-behaviour="heading"]{ /* optional behaviour-based styling */ }
 </code></pre>
-<p><strong>Text from an attribute.</strong> A view's <code>text.from_attribute</code> rule (<code>view_config</code>
-key <code>text.from_attribute</code>, a JSON list of <code>{ "element", "attribute" }</code> pairs,
-at most one per element; <code>areas/access/datei/core/src/processing/text_from_attribute.rs</code>)
-renders an element's content as the value of one of its attributes. For an
-element the rule names that carries the attribute, <code>apply</code> replaces the whole
-content (child elements and text) with one <code>RenderEvent::Text</code> holding the
-value; an empty value leaves no content. The element's tag and its <code>data-*</code>
-attributes stay. An element without a text node stays as in the source. The
-<code>Text</code> carries the node id of the first text node it replaced, which is the id
-search hit marks key on (<a href="search-index.html"><code>search-index.md</code></a>, "Landing").</p>
+<p><strong>Text from an attribute.</strong> Substitution of a value place
+(<a href="realisation.html"><code>realisation.md</code></a>, "Substitution"): a view shows an
+element's attribute in place of its text where a realisation names the element
+and attribute as a value place, the view opts in (<code>view.realisation</code>,
+<code>{ "&lt;name&gt;": { "level": "&lt;attribute&gt;", "substitute": true } }</code>;
+<code>areas/access/datei/core/src/processing/substitution.rs</code>) and the selected
+level, from a toggle option, the view or the project, is that attribute. For
+an element such a place names that carries the attribute,
+<code>RealisationRender::apply</code> replaces the text and the text-bearing inline
+markup with one <code>RenderEvent::Text</code> holding the value; an empty value leaves no
+text. The milestones <code>lb</code>, <code>pb</code>, <code>cb</code>, <code>milestone</code> and <code>gb</code>, and <code>anchor</code>,
+<code>note</code> and <code>ptr</code>, labels and images stay after the value. The
+element's tag and its <code>data-*</code> attributes stay, and it names the realisation,
+the level and the replaced text. The <code>Text</code> carries the node id of the first
+text node it replaced, which is the id search hit marks key on
+(<a href="search-index.html"><code>search-index.md</code></a>, "Landing").</p>
 <p>The pass runs on the event stream before the whitespace rules, in
 <code>finish_cell</code> (text slots and grid cells) and in the part rendering of
 <code>dt_printer</code> (table slots, band cells and file-driven cells), so every cell
@@ -596,8 +602,11 @@ when finding that sibling, shared by all conditions of the rule):</p>
 <p><code>apply_whitespace_rules</code> runs over the event stream as the last step before
 serialisation, in <code>finish_cell</code> (text slots and grid cells) and
 <code>paint_node_part</code> (table slots and file-driven cells), after filtering,
-pruning, milestone stamping and the <code>text.from_attribute</code> substitution, so it
-decides on the rendered text (<a href="whitespace.html"><code>whitespace.md</code></a>). It inserts a <code>RenderEvent::Space</code>, written
+pruning, milestone stamping and the realisation substitution, so it
+decides on the rendered text (<a href="whitespace.html"><code>whitespace.md</code></a>); elements a
+substitution emptied and forms the selected level does not display are absent
+to it (<a href="whitespace.html"><code>whitespace.md</code></a>, "Spacing around forms a level does not
+display"). It inserts a <code>RenderEvent::Space</code>, written
 as a bare <code>" "</code>, directly after an element's end tag when at least one rule
 matching the element is not suppressed and no whitespace is printed on
 either side of the gap already. Printed text is <code>Text</code> and <code>LabelInsert</code>.</p>
@@ -615,7 +624,10 @@ stream is no sibling, so the space is inserted.</li>
 <li>Elements are not descended into: in <code>&lt;w&gt;x&lt;/w&gt;&lt;hi&gt;&lt;w&gt;y&lt;/w&gt;&lt;/hi&gt;</code> the
 sibling of the first <code>w</code> is <code>hi</code>. A space after a last child sits inside
 its parent, so <code>&lt;hi&gt;&lt;w&gt;x&lt;/w&gt;&lt;/hi&gt;&lt;w&gt;y&lt;/w&gt;</code> prints <code>x y</code>.</li>
-<li>Hidden content counts as printed text.</li>
+<li>Content the view's CSS hides counts as printed text, except the forms the
+selected level does not display and the elements a substitution emptied;
+those are absent (<a href="whitespace.html"><code>whitespace.md</code></a>, "Spacing around forms a
+level does not display").</li>
 </ul>
 <p><strong>A split chunk is the source tree reconstructed over its range.</strong> When a
 chunk is split (e.g. at <code>&lt;pb&gt;</code>), the elements still open at its start are
@@ -760,8 +772,17 @@ links are painted at preparation, since their targets are the same on
 every page. A table stays live when its conditions read a query
 parameter, when it paints the same rows in every unit but reads the
 unit's chunk or file, when it is restricted to the current chunk in a
-view that does not step through chunks; a table restricted to the current
-chunk is prepared per unit. A grid layout of entries is operator CSS on the row
+view that does not step through chunks, and when a level other than <code>text</code>
+is reachable for a declared realisation in its view, substituting or not:
+the view's level, else the project's, or a level any toggle option of the
+view binds. Such a table hides and spaces forms by the level the request's
+toggles hold, so it cannot be prepared once. A table restricted to the current
+chunk is prepared per unit. The prepared rows are used while the fingerprint
+of their inputs is current: the engine version, the registers, the bound
+images, the declared realisations (the <code>realisations</code> part: the project's
+<code>[[project.realisation]]</code> list as stored, levels included), the published
+views, and per view its configuration, tables, viewers, bound files, chunks
+and windows, and per file its content hash and path. A grid layout of entries is operator CSS on the row
 classes.</p>
 </li>
 <li>
@@ -1057,6 +1078,19 @@ edition's CSS can select on it. The Configurator preview shows the same
 controls and writes the same attributes on its content element
 (<code>#tei-preview-content</code>); both wrappers come from
 <code>viewer::toggle_controls::with_toggle_state</code>.</p>
+<p>A toggle option may bind realisation levels (<code>levels</code>, by realisation name:
+<code>{"corrections": "sic"}</code>); while the option is chosen, those levels win over
+the view's and the project's. Where several active toggles bind one
+realisation, the toggle declared first decides, and the option <code>off</code> binds
+nothing (<a href="realisation.html"><code>realisation.md</code></a>, "Which level a request shows").
+Binding a realisation or level the project does not declare is refused when
+the configuration is applied.</p>
+<p>The edition wrapper (and the TOC panel's own wrapper) also carries
+<code>data-datei-level-{realisation}="{level}"</code> for each realisation with a
+selected level, for the edition's CSS to select on. The level comes from
+the selected toggle option, else the view's <code>view.realisation</code>, else the
+project level; <code>all</code> stamps nothing. DaTEI hides no form itself: the CSS
+does. It is unrelated to the load-time marker class <code>datei-level-{n}</code>.</p>
 <p>A style row may be scoped to a toggle state: its selector is one leading
 <code>[data-datei-toggle-{name}="{state}"]</code>, whitespace, then an ordinary
 <code>tei-</code> selector. <code>name</code> must be a toggle of the view and <code>state</code> one of
@@ -1245,7 +1279,7 @@ chrome being loaded (the Configurator preview loads no chrome stylesheet).</p>
 <p>The HTML emitter itself is <code>processing::dom_generator_ir</code> (<code>datei-core</code>)
 (<code>RenderEvent[]</code> → <code>tei-{name} data-{attr}</code> HTML) — pure over slices, so
 it stays in <code>processing/</code>, as do the view-rule passes <code>whitespace.rs</code> and
-<code>text_from_attribute.rs</code>. Read-side query helpers stay in
+<code>substitution.rs</code>. Read-side query helpers stay in
 <code>ir::query</code> (<code>datei-store</code>, a shared read layer the build uses too);
 the viewer imports them.</p>
 <h2 id="what-the-viewer-reads--and-does-not"><a class="header" href="#what-the-viewer-reads--and-does-not">What the viewer reads — and does not</a></h2>
@@ -1256,7 +1290,7 @@ units; see <a href="display-units.html"><code>display-units.md</code></a>), <cod
 <code>attributes</code>,
 <code>node_marker_classes</code>, <code>ref_edges</code>, page-setup
 tables, <code>view_config</code> (for the <code>milestone_prop.*</code> propagation keys
-read by <code>milestone_stamp.rs</code>, the <code>whitespace.rules</code> and <code>text.from_attribute</code> lists and the
+read by <code>milestone_stamp.rs</code>, the <code>whitespace.rules</code> list, the <code>view.realisation</code> settings and the
 <code>links.entities</code> list, the <code>links.references</code> rows), <code>project_meta.registers_json</code> (the registers an
 entity link resolves through), and (for value-variants) the
 render-only

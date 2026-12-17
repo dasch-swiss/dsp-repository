@@ -344,15 +344,67 @@ Configurator, dsp-incubator) add a space after an
 element in the reading text and its labels. A rule beside a gap that already
 holds a space adds none. The rules read element names, attributes, load
 markers and the printed text.</p>
-<p>In a view with a <code>text.from_attribute</code> rule (<a href="viewer.html"><code>viewer.md</code></a>, "Text
-from an attribute") they run after the substitution, so <code>unless_own_text</code> and
-<code>unless_next</code> see the substituted text. The next-sibling lookahead looks past
-an element the substitution emptied (an empty attribute value), as it does
-past a <code>look_past</code> element: for <code>w</code> <code>lb</code> an emptied <code>w</code> and <code>w ","</code>, the first
-<code>w</code> sees <code>","</code> as its next sibling and the rule reads <code>Naturwissenschaften,</code>.
-Labels apply the whitespace rules to the stored text, without the
-substitution. A replaced element keeps its <code>ws_before</code>; its <code>ws_trailing</code>
-goes with its content.</p>
+<p>In a view that substitutes a realisation (<a href="realisation.html"><code>realisation.md</code></a>,
+"Substitution") they run after the substitution, so <code>unless_own_text</code> and
+<code>unless_next</code> see the substituted text. The rules treat as absent every
+element the substitution emptied (an empty attribute value) and every form the
+selected level does not display ("Spacing around forms a level does not
+display", below): their text counts for nothing in <code>unless_own_text</code>, the
+next-sibling lookahead looks past them as it does past a <code>look_past</code> element,
+and no rule adds a space after their end tag. For <code>w</code> <code>lb</code> an emptied <code>w</code> and
+<code>w ","</code>, the first <code>w</code> sees <code>","</code> as its next sibling and the rule reads
+<code>Naturwissenschaften,</code>. Labels apply the whitespace rules to the stored text,
+without the substitution. A replaced element keeps its <code>ws_before</code>; its
+<code>ws_trailing</code> goes with its content.</p>
+<h2 id="spacing-around-forms-a-level-does-not-display"><a class="header" href="#spacing-around-forms-a-level-does-not-display">Spacing around forms a level does not display</a></h2>
+<p>A realisation's forms stay in the page whatever level the request shows;
+the view's CSS hides the ones the level leaves out
+(<a href="realisation.html"><code>realisation.md</code></a>, "The level stamp"). The gaps around such
+a form belong to a text it is not part of, so the spacing treats the form as
+absent: it stays in the DOM and in the event stream, and the gaps around it
+merge as if it were not there
+(<code>areas/access/datei/core/src/processing/hidden_forms.rs</code>).</p>
+<p>The forms not displayed are:</p>
+<ul>
+<li>a form child of a pair place that is not at the selected level (<code>rdg</code> when
+the level is <code>lem</code>), where the parent holds all the place's forms;</li>
+<li>an optional element at level <code>none</code>;</li>
+<li>everything inside such a form: nothing nested in it is looked at.</li>
+</ul>
+<p>A value place contributes nothing here: substitution handles it. A realisation
+that shows no level (none set, or <code>all</code>) leaves the spacing as recorded.</p>
+<p>For each run of siblings that prints nothing and holds a form not displayed
+(<code>&lt;app&gt;&lt;lem/&gt;&lt;rdg&gt;Y&lt;/rdg&gt;&lt;/app&gt;</code> at level <code>lem</code> with <code>rdg</code> not displayed, or one
+<code>&lt;del/&gt;</code> at <code>none</code>):</p>
+<ul>
+<li>spaces inside the run go;</li>
+<li>the gap around the run is the space events and the gap characters (space,
+tab, line feed, carriage return) at the edge of the neighbouring text or
+element, replaced by at most one space;</li>
+<li>a gap on both sides leaves one space;</li>
+<li>a gap on the left only goes when the run holds a shown element that prints
+nothing at the level (<code>&lt;app&gt;&lt;lem/&gt;&lt;rdg&gt;Y&lt;/rdg&gt;&lt;/app&gt;</code> at <code>lem</code>: the space
+was that reading's separator), or when the text after it starts with
+punctuation that attaches leftwards; for a bare hidden element it stays;</li>
+<li>a gap on the right only stays;</li>
+<li>a gap inside the run only goes;</li>
+<li>a run at the start or end of its parent leaves the gap there as recorded,
+since the parent's own neighbours decide; except that a run opening its
+parent (also through nested parents each opening with it) before text that
+starts with attaching punctuation takes the gap before the parent with it.</li>
+</ul>
+<p>Spaces inside a text node are only touched at its edge, where the text meets
+the run; a space between two words of the node stays. A no-break space is
+content and never a gap. Attaching punctuation is closing punctuation (the
+Unicode close-punctuation class) and the terminal marks of Latin, CJK and
+Arabic text; quotes are left out, since which side they close differs by
+language, so a space before a quote is never dropped on that account.</p>
+<p>The contract with the CSS: spacing counts the forms not displayed as absent
+because the view hides them. A view that shows several forms of a realisation
+selects <code>all</code>, which leaves the spacing as recorded.</p>
+<p>Chunk labels read the stored text, as above, and a snippet shows the matched
+token sequence (<a href="search-index.html"><code>search-index.md</code></a>, "Snippets"); neither
+reads the level a page shows.</p>
 <h2 id="what-the-operator-decides"><a class="header" href="#what-the-operator-decides">What the operator decides</a></h2>
 <ul>
 <li><strong>The spacing of the loaded text</strong>, in the project configuration: the
@@ -371,7 +423,7 @@ the whitespace rules.</li>
                                 <i class="fa fa-angle-left"></i>
                             </a>
 
-                            <a rel="next prefetch" href="../datei/display-units.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../datei/realisation.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <i class="fa fa-angle-right"></i>
                             </a>
 
@@ -385,7 +437,7 @@ the whitespace rules.</li>
                         <i class="fa fa-angle-left"></i>
                     </a>
 
-                    <a rel="next prefetch" href="../datei/display-units.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../datei/realisation.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <i class="fa fa-angle-right"></i>
                     </a>
             </nav>

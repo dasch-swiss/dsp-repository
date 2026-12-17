@@ -308,6 +308,7 @@ function.</p>
 </span><span class="boring">fn main() {
 </span>icon(IconType::Search, "w-4 h-4")
 copy_button(text)
+labelled_copy_button(text)
 loading()
 <span class="boring">}</span></code></pre></pre>
 <h3 id="everything-else-builders"><a class="header" href="#everything-else-builders">Everything else: builders</a></h3>
@@ -441,8 +442,10 @@ all of them except <code>tab</code> implement the <code>ComponentBuilder</code> 
 <code>tiles/src/builder.rs</code> (<code>tab</code> is a 3-element compound with no single id target).
 <code>breadcrumb</code>/<code>breadcrumb_current</code>, the container <code>tabs</code>/<code>breadcrumb</code>, and the
 table's <code>table_head_cell</code>/<code>table_cell</code>/<code>table_cell_with_class</code> partials take
-<code>impl Render</code>. The trivial tiles (<code>icon</code>, <code>copy_button</code>, <code>loading</code>) intentionally
-remain plain functions — they have no variant or optional axes. No tile carries a
+<code>impl Render</code>. The trivial tiles (<code>icon</code>, <code>copy_button</code>, <code>labelled_copy_button</code>,
+<code>loading</code>) intentionally remain plain functions — they have no variant or optional
+axes; <code>labelled_copy_button</code> is <code>copy_button</code>'s fixed-shape sibling, sharing its
+status node, not an option of it. No tile carries a
 <code>*Props</code> struct anymore. New tiles should follow this shape from the start.</p>
 <p>Two of the form tiles take a <strong>required</strong> argument the others do not, and both
 are constructor arguments rather than builder options because the tile is wrong

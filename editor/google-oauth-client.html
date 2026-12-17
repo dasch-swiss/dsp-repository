@@ -297,9 +297,9 @@ Google; the first sign-in does.</p>
 <h2 id="checking-it-on-stage"><a class="header" href="#checking-it-on-stage">Checking it on stage</a></h2>
 <p>On a deploy that sets the three settings for the first time, on <code>https://deposit.stage.dasch.swiss/login</code>:</p>
 <ol>
-<li><strong>A DaSCH member</strong> with no editor account follows <strong>DaSCH member? Sign in with Google</strong> and lands on the staff page, "You
-are signed in as a DaSCH member". <code>/depositors</code> (as RDU) then lists them under <strong>Staff</strong>.</li>
-<li><strong>An RDU member</strong> signs in through Google and lands on <code>/projects</code> with the RDU menu: the same account as their
+<li><strong>A DaSCH member</strong> with no editor account follows <strong>DaSCH member? Sign in with Google</strong> and lands on the VRE bridge
+page (<code>/vre-bridge</code>, header "DaSCH VRE Bridge"). <code>/editor/depositors</code> (as RDU) then lists them under <strong>Staff</strong>.</li>
+<li><strong>An RDU member</strong> signs in through Google and lands on <code>/editor/projects</code> with the RDU menu: the same account as their
 code sign-in. This also proves that Google's ID tokens carry the issuer in the <code>https://accounts.google.com</code> form
 the editor checks.</li>
 <li><strong>An account outside the Workspace</strong> (a personal Gmail account) is refused, by Google's Internal consent screen

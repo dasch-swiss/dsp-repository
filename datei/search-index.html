@@ -1870,7 +1870,8 @@ and <code>thousands</code>; they are <code>pub(in crate::serve)</code>.</li>
 <code>SearchService::landing</code> for that view and position and renders it with
 <code>search_page::mark_map</code> (see <code>viewer.md</code>).
 Any failure on the search side shows the unit unmarked. The page has a
-"← Back to results" bar beside the unit navigation, whose previous and
+"← Back to results" bar (<code>back_to_results</code> of the project's labels)
+beside the unit navigation, whose previous and
 next lead to the plain units (a window's by its <code>?w=</code> id); the requested
 mark is focused as "The hit is a selector" says. A mark sets its own colours (<code>background:#ffd84d</code>,
 <code>color:#000</code>); the <code>:target</code> mark has an outline, which fades after 2s

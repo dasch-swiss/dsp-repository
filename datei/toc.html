@@ -469,9 +469,10 @@ without a finder, <code>toc</code> or <code>none</code> where the TOC cannot be 
 link to the unit's own address with the rest of the reading state, the
 finder state included, so a switch keeps the unit and the list. While it
 is open, a handle attached outside its right edge, clear of its scrollbar
-(<code>a.panel-handle</code>, a chevron, titled and named "Close side panel")
+(<code>a.panel-handle</code>, a chevron, titled and named by <code>close_panel</code> of the
+project's labels, "Close side panel" by default)
 collapses it to <code>panel=none</code>; collapsed, a narrow rail at the reading
-area's start (<code>a.panel-rail</code>, a menu icon, "Open side panel") opens the
+area's start (<code>a.panel-rail</code>, a menu icon, <code>open_panel</code>) opens the
 default panel again. A view with both a finder and a
 navigation panel shows them as two tabs at the drawer's top
 (<code>nav.panel-tabs</code>, the shown one <code>aria-current</code>). A panel that cannot be

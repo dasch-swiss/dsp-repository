@@ -29,6 +29,12 @@ pub use poll::{LazyPoll, ReadyTokenPoll, DEFAULT_POLL_INTERVAL};
 /// serves it.
 pub const TOKEN_FILE: &str = ".ready";
 
+/// The VRE bridge's replacement record in a project's directory: when each generation no token
+/// names was replaced, so the bridge keeps it for a while. No reader opens it; a reader reads
+/// only through the token. Dot-named, so `is_file_name` never serves it. The bridge rewrites it
+/// through `<REPLACEMENT_RECORD_FILE>.tmp`.
+pub const REPLACEMENT_RECORD_FILE: &str = ".replaced";
+
 /// The only token format version this crate parses and encodes.
 pub const TOKEN_VERSION: u32 = 1;
 

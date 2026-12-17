@@ -244,13 +244,30 @@ impl<'a> Scan<'a> {
         }
     }
 
-    fn level(&self, lo: usize, hi: usize, edits: &mut Edits) {
+    /// The gaps lying before `items[k]`: the space items just before it and, when only spaces
+    /// precede it in its parent, the parent's `outer` gaps; otherwise the trailing gap of the text
+    /// or shown element before them.
+    fn gaps_before(&self, items: &[Item], k: usize, outer: &[(usize, bool)]) -> Vec<(usize, bool)> {
+        let spaces = items[..k].iter().rev().take_while(|i| i.is_space()).count();
+        let mut gaps: Vec<(usize, bool)> = items[k - spaces..k].iter().map(|i| (i.start, false)).collect();
+        if spaces == k {
+            gaps.extend_from_slice(outer);
+        } else if let Some(i) = self.gap_holder(items.get(k - spaces - 1), true) {
+            gaps.push((i, true));
+        }
+        gaps
+    }
+
+    /// `outer` holds the gaps lying before `events[lo..hi]`'s parent, as `(event, trailing)`: the
+    /// ones a run opening the parent takes out when attaching punctuation follows it.
+    fn level(&self, lo: usize, hi: usize, outer: &[(usize, bool)], edits: &mut Edits) {
         let items = self.items(lo, hi);
         let mut k = 0;
         while k < items.len() {
             if !items[k].prints_nothing() {
                 if matches!(items[k].kind, Kind::Element { .. }) {
-                    self.level(items[k].start + 1, items[k].end, edits);
+                    let before = self.gaps_before(&items, k, outer);
+                    self.level(items[k].start + 1, items[k].end, &before, edits);
                 }
                 k += 1;
                 continue;
@@ -264,7 +281,7 @@ impl<'a> Scan<'a> {
                 }
             }
             if items[k..=last].iter().any(Item::has_hidden) {
-                self.merge_run(&items, k, last, edits);
+                self.merge_run(&items, k, last, outer, edits);
             }
             k = last + 1;
         }
@@ -278,20 +295,48 @@ impl<'a> Scan<'a> {
         }
     }
 
+    /// The first text printed by `item`, a text or a shown element.
+    fn text_shown_from(&self, item: Option<&Item>) -> Option<&str> {
+        let item = item?;
+        let range = match item.kind {
+            Kind::Print => item.start..item.end + 1,
+            Kind::Element { hidden: false, .. } => item.start + 1..item.end,
+            _ => return None,
+        };
+        let i = range.into_iter().find(|&i| !self.dead[i] && is_print(&self.events[i]))?;
+        match &self.events[i] {
+            RenderEvent::Text { text, .. } => Some(text),
+            _ => None,
+        }
+    }
+
     /// One run of items that print nothing, `items[first..=last]`, with a hidden form in it.
     ///
     /// Its own gaps go. Around it, a gap is a space event or a gap character at the edge of the
     /// neighbouring text or shown element; those are replaced by at most one space (see
     /// `keeps_one_space`). A run at the start or end of its parent leaves the gap there as it is,
-    /// since the parent's own neighbours decide.
-    fn merge_run(&self, items: &[Item], first: usize, last: usize, edits: &mut Edits) {
+    /// since the parent's own neighbours decide, except that a run opening its parent before
+    /// attaching punctuation takes the gap before the parent with it.
+    fn merge_run(&self, items: &[Item], first: usize, last: usize, outer: &[(usize, bool)], edits: &mut Edits) {
         let (run_start, run_end) = (items[first].start, items[last].end);
         for i in run_start..=run_end {
             if is_blank(&self.events[i]) {
                 edits.remove_gap(&self.events[i], i, false);
             }
         }
-        if items[..first].iter().all(Item::is_space) || items[last + 1..].iter().all(Item::is_space) {
+        if items[last + 1..].iter().all(Item::is_space) {
+            return;
+        }
+        if items[..first].iter().all(Item::is_space) {
+            let after = items[last + 1..].iter().take_while(|i| i.is_space()).count();
+            if self
+                .text_shown_from(items.get(last + 1 + after))
+                .is_some_and(|t| t.starts_with(attaches_left))
+            {
+                for &(i, trailing) in outer {
+                    edits.remove_gap(&self.events[i], i, trailing);
+                }
+            }
             return;
         }
         let before = items[..first].iter().rev().take_while(|i| i.is_space()).count();
@@ -415,7 +460,7 @@ pub fn merge_gaps(events: &[RenderEvent], hidden: &HashSet<NodeId>) -> Vec<Rende
             edits.drop[i] = true;
         }
     }
-    scan.level(0, n, &mut edits);
+    scan.level(0, n, &[], &mut edits);
 
     let mut out = Vec::with_capacity(n);
     // Where a hidden form stood between two printed things, a gap that follows a gap is redundant,
@@ -720,6 +765,34 @@ mod tests {
             .filter(|e| matches!(e, RenderEvent::Space))
             .count();
         assert_eq!(spaces, 1);
+    }
+
+    #[test]
+    fn test_merge_gaps_run_opening_a_parent_before_attaching_punctuation_drops_the_gap_before_the_parent() {
+        for (src, want) in [
+            ("<w>Ranges</w>~<w><del>11</del>.</w>", "Ranges."),
+            ("<w>Wohl</w>~<w><del>u</del><add>,</add></w>", "Wohl,"),
+            ("<w>heut</w>~<w><del>niedertritt</del>,</w>", "heut,"),
+            ("<w>heut</w> <w><del>niedertritt</del>,</w>", "heut,"),
+            ("X~<w><hi><del>d</del>.</hi></w>", "X."),
+        ] {
+            assert_eq!(shown(src, &[DEL], &[("r0", "none")]), want, "{src}");
+        }
+    }
+
+    #[test]
+    fn test_merge_gaps_run_opening_a_parent_before_other_text_keeps_the_space() {
+        for (src, want) in [
+            ("<w>a</w>~<w><del>x</del>b</w>", "a b"),
+            ("<w>a</w>~<w><del>x</del>\u{bb}b</w>", "a \u{bb}b"),
+        ] {
+            assert_eq!(shown(src, &[DEL], &[("r0", "none")]), want, "{src}");
+        }
+    }
+
+    #[test]
+    fn test_merge_gaps_visible_form_opening_a_parent_before_punctuation_keeps_the_space() {
+        assert_eq!(shown("<w>a</w>~<w><del>x</del>.</w>", &[DEL], &[]), "a x.");
     }
 
     #[test]

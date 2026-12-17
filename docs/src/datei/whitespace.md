@@ -171,7 +171,9 @@ For each run of siblings that prints nothing and holds a form not displayed
 - a gap on the right only stays;
 - a gap inside the run only goes;
 - a run at the start or end of its parent leaves the gap there as recorded,
-  since the parent's own neighbours decide.
+  since the parent's own neighbours decide; except that a run opening its
+  parent (also through nested parents each opening with it) before text that
+  starts with attaching punctuation takes the gap before the parent with it.
 
 Spaces inside a text node are only touched at its edge, where the text meets
 the run; a space between two words of the node stays. A no-break space is

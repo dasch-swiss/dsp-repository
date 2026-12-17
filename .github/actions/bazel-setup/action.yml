@@ -39,7 +39,7 @@ runs:
   using: composite
   steps:
     # Bazelisk only. setup-bazel's own caches are off by default and stay off: the repository
-    # cache is the one below, and there is no disk cache.
+    # cache is the one below, and `bazel-rbe` turns off the disk cache .bazelrc sets.
     - uses: bazel-contrib/setup-bazel@0.19.1
 
     - uses: extractions/setup-just@v4

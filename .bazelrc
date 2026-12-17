@@ -85,14 +85,25 @@ build --@rules_rust//rust/settings:clippy_flags=-Dwarnings
 
 # Remote cache and execution. The connection and mTLS flags come from the `bazel-rbe` action in
 # CI; these tuning flags do nothing without a remote configured.
-#   --remote_download_minimal: fetch only the outputs of the targets asked for.
+#   --remote_download_minimal (CI only): leave every output in the remote cache, the requested
+#     targets' included. Locally Bazel's default, --remote_download_toplevel, applies to disk cache
+#     hits, so a target built from the cache is still in bazel-bin.
 #   --remote_local_fallback: build locally when the endpoint is unreachable.
 #   --remote_timeout=600s: cold C compiles on the worker.
 #   --remote_max_connections=200: lookup parallelism while the graph is evaluated.
-build --remote_download_minimal
+build:ci --remote_download_minimal
 build --remote_local_fallback
 build --remote_timeout=600s
 build --remote_max_connections=200
+
+# Disk cache of action results, shared by every checkout and worktree of the user and by other
+# repositories that use the same path (dsp-api), so a new or long-idle worktree builds warm. Keys
+# are content hashes, so sharing across repositories and branches is safe. Garbage-collected in
+# the background once a server has been idle for 5 min. CI turns it off (the `bazel-rbe` action
+# appends `build --disk_cache=` to user.bazelrc): its runners are ephemeral and use the remote cache.
+build --disk_cache=~/.cache/bazel-disk
+build --experimental_disk_cache_gc_max_size=20G
+build --experimental_disk_cache_gc_max_age=30d
 
 # Personal settings, never committed.
 try-import %workspace%/user.bazelrc

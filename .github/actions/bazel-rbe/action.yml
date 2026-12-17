@@ -8,7 +8,8 @@ description: >
   from the --remote_cache CAS (GrpcRemoteDownloader.java), so a gRPC
   downloader is only usable when it shares a CAS with the remote cache.
   External archives are cached client-side via --repository_cache (.bazelrc)
-  + the actions/cache step in each workflow.
+  + the actions/cache step in each workflow. It also writes `user.bazelrc`
+  to turn off the developer disk cache set in .bazelrc.
 
 inputs:
   runner-endpoint:
@@ -45,6 +46,11 @@ runs:
         RBE_TARGET_PLATFORM: ${{ inputs.target-platform }}
       run: |
         set -euo pipefail
+        # .bazelrc turns on a disk cache for developer machines. CI runners are ephemeral and use
+        # the remote cache, so it would only fill the runner's disk: turn it off for every Bazel
+        # call in the job, recipe steps that take no flags included. user.bazelrc is git-ignored
+        # and imported at the end of .bazelrc.
+        echo 'build --disk_cache=' >> "$GITHUB_WORKSPACE/user.bazelrc"
         # Fork PRs / missing secrets → emit empty flags so the build runs cold
         # (same gating idiom the workflow uses for docker/login-action).
         if [ -z "${RBE_RUNNER_ENDPOINT:-}" ] || [ -z "${RBE_CLIENT_KEY:-}" ]; then

@@ -18,6 +18,7 @@ use vre_bridge_store::history::{History, Trigger};
 use vre_bridge_store::{is_swept, Lock, Online, RecoveryReport, Subtrees};
 
 use crate::activity::Activity;
+use crate::expiry::{expire_every, EXPIRE_EVERY};
 use crate::history::{HistoryReport, HistoryState, Reports};
 use crate::ledger::{Ledgered, ProjectLedger};
 use crate::refresh::spawn_blocking;
@@ -227,9 +228,11 @@ impl VreBridge {
     /// and outcomes read from it, whoever holds the lock. Under the lock, if no one else holds it,
     /// the leftover dump directories are swept and the allowlisted projects recovered; then the
     /// nightly runs are scheduled. The free space of each location is sampled beside that, every
-    /// minute. Called once, within a tokio runtime; without one it logs an error and does
-    /// nothing. An inactive bridge deletes its history's rows older than 30 days, as an active
-    /// one's start does, since its History page shows them too; it spawns nothing for that.
+    /// minute, and every minute from a minute after the start the expired replaced generations
+    /// are deleted under the lock, when no one holds it. Called once, within a tokio runtime;
+    /// without one it logs an error and does nothing. An inactive bridge deletes its history's rows
+    /// older than 30 days, as an active one's start does, since its History page shows them too; it
+    /// spawns nothing for that.
     pub fn start(&self) {
         let State::Active(active) = &self.state else {
             if let Some(history) = self.history.history() {
@@ -242,6 +245,7 @@ impl VreBridge {
             return;
         };
         runtime.spawn(withhold(sample_every(Arc::clone(active), SAMPLE_EVERY)));
+        runtime.spawn(withhold(expire_every(Arc::clone(active), EXPIRE_EVERY)));
         let active = Arc::clone(active);
         runtime.spawn(withhold(async move {
             active.start_history().await;

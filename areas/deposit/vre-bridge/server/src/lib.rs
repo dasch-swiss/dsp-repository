@@ -19,6 +19,7 @@
 mod activity;
 mod bridge;
 mod clock;
+mod expiry;
 mod history;
 mod ledger;
 mod nightly;
@@ -49,6 +50,8 @@ pub use withhold::panic_payload_withheld;
 
 #[cfg(test)]
 mod bridge_tests;
+#[cfg(test)]
+mod expiry_tests;
 #[cfg(test)]
 mod history_tests;
 #[cfg(test)]

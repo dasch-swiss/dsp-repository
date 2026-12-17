@@ -123,6 +123,12 @@ Only `deposit_shell` is stamped. Under `--stamp`, `rules_rust` makes Bazel's vol
 
 In CI, the `bazel-setup` action adds the remote cache and executor flags for DaSCH's NativeLink endpoint. Without the secrets (a pull request from a fork, Dependabot) the flags are empty and the build runs cold and local. So does every pull request while the endpoint is down. Pull requests write to the same cache instance as `main`, and a pull request's workflow holds the client certificate, so it can write any result. A build that publishes an image therefore takes no action result from the cache: the `docker-publish` action adds `--noremote_accept_cached`, Bazel sends `skip_cache_lookup`, and NativeLink neither reads the cache for the action nor joins a run of the same action already in flight, so every action runs again on the executor. The executors themselves are shared: a pull request's actions run on the same workers. Only a pull request's own preview takes cached results. The action also builds before it logs in to Docker Hub, so the build's code never runs beside the token. The `check` and `test / ubuntu / stable` timeouts are twice the slowest warm run of their Bazel steps; a cold run (a fork, Dependabot, the endpoint down) takes longer.
 
+## Disk cache
+
+Every checkout and worktree has its own output base, so without a shared cache a new worktree builds everything from scratch. `.bazelrc` sets `--disk_cache=~/.cache/bazel-disk`, the path dsp-api uses too: action results are keyed by content hash, so all checkouts, worktrees, branches and both repositories share one cache. Bazel garbage-collects it once a server has been idle for 5 minutes, down to 20 GB and dropping entries older than 30 days. CI turns it off: the `bazel-rbe` action appends `build --disk_cache=` to `user.bazelrc`, since its runners are ephemeral and use the remote cache.
+
+A disk cache hit counts as a remote cache hit for `--remote_download_outputs`. Locally Bazel's default, `--remote_download_toplevel`, writes the requested targets' outputs to `bazel-bin` and leaves intermediate ones in the cache. CI sets `--remote_download_minimal` (`build:ci`), which leaves the requested targets' outputs in the remote cache too, so a recipe that reads a built file by path passes `--remote_download_toplevel` after its Bazel flags, as `_css-copy`, `_release-bin` and `build-fuzz` do: `--config=ci` expands where it stands, and the last value wins.
+
 ## Downloads and mirrors
 
 External archives are fetched from their upstream URLs unless `bazel/downloader.cfg`, read through `--downloader_config` in `.bazelrc`, lists a mirror for the host; each archive's `integrity` hash rejects a mirror that serves other bytes. The musl source the `llvm` toolchain builds the images against comes from Bazel's mirror first, because musl.libc.org is unreachable at times. A download that times out in CI with the upstream down gets a `rewrite` line there.
@@ -133,4 +139,4 @@ rust-analyzer reads `rust-project.json`, which `just rust-project` generates fro
 
 ## Personal settings
 
-`user.bazelrc` at the repository root is read if it exists and is git-ignored, for flags such as `--disk_cache=~/.cache/bazel-disk`.
+`user.bazelrc` at the repository root is read if it exists and is git-ignored, for flags such as another `--disk_cache` path, or `--disk_cache=` to turn the disk cache off.

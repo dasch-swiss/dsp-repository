@@ -240,7 +240,8 @@ build-fuzz *FLAGS:
     #!/usr/bin/env bash
     set -euo pipefail
     targets=$(bazel query --output=label 'attr(name, "_bin$", //areas/access/dpe/server/fuzz:*)')
-    bazel build --config=fuzz --remote_download_toplevel {{ FLAGS }} $targets
+    # `{{ FLAGS }}` first: CI's `--config=ci` sets `--remote_download_minimal`, and the last value wins.
+    bazel build --config=fuzz {{ FLAGS }} --remote_download_toplevel $targets
     # Not `bazel-bin`: it follows whichever configuration was built last.
     bazel cquery --config=fuzz {{ FLAGS }} --output=files "set($targets)"
 
@@ -507,8 +508,9 @@ _tailwind-cli:
 _css-copy target out mode *FLAGS:
     #!/usr/bin/env bash
     set -euo pipefail
-    # `.bazelrc` sets `--remote_download_minimal`: under a remote cache the output would stay remote.
-    bazel build --remote_download_toplevel {{ FLAGS }} {{ target }}
+    # CI's `--config=ci` sets `--remote_download_minimal`: under the remote cache the output would stay remote.
+    # `--remote_download_toplevel` after `{{ FLAGS }}`, so it overrides it: the last value wins.
+    bazel build {{ FLAGS }} --remote_download_toplevel {{ target }}
     built="$(bazel info {{ FLAGS }} execution_root 2>/dev/null)/$(bazel cquery {{ FLAGS }} --output=files {{ target }} 2>/dev/null)"
     if [ -d "$built" ]; then src="$(find "$built" -maxdepth 1 -name 'app*.css' | head -n1)"; else src="$built"; fi
     [ -f "$src" ] || { echo >&2 "error: no stylesheet in $built"; exit 1; }
@@ -681,9 +683,9 @@ run-docker-dpe:
 _release-bin target *FLAGS:
     #!/usr/bin/env bash
     set -euo pipefail
-    # `--remote_download_toplevel`: under a remote cache `.bazelrc`'s `--remote_download_minimal`
-    # would leave the binary remote.
-    bazel build --config=release --remote_download_toplevel {{ FLAGS }} {{ target }} >&2
+    # `--remote_download_toplevel`: under the remote cache `build:ci --remote_download_minimal`
+    # would leave the binary remote. After `{{ FLAGS }}`, so it overrides it: the last value wins.
+    bazel build --config=release {{ FLAGS }} --remote_download_toplevel {{ target }} >&2
     echo "$(bazel info --config=release {{ FLAGS }} execution_root 2>/dev/null)/$(bazel cquery --config=release {{ FLAGS }} --output=files {{ target }} 2>/dev/null)"
 
 # Run the DPE accessibility E2E tests against a release build with the release stylesheet; Playwright starts the server on port 4000. FLAGS: extra Bazel flags, such as CI's.

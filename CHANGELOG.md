@@ -1,5 +1,131 @@
 # Changelog
 
+## [0.9.2](https://github.com/dasch-swiss/dsp-repository/compare/v0.9.1...v0.9.2) (2026-12-17)
+
+
+### Features
+
+* **datei:** A project names the presenter's controls in its language; paging is arrows (DEV-8601) ([961b314](https://github.com/dasch-swiss/dsp-repository/commit/961b31461d955fa0ef4abe442dbb07bf0382ba5a))
+* **datei:** A snippet is the token sequence that matched, whole (DEV-8503) ([12b79eb](https://github.com/dasch-swiss/dsp-repository/commit/12b79eb9589d35466a6ba7a436a0489eeb68962d))
+* **datei:** Add the realisation configuration types (DEV-8503) ([bead9e5](https://github.com/dasch-swiss/dsp-repository/commit/bead9e5e3a84756529f10ff171dba699f72843db))
+* **datei:** Build search strings from the realisation declaration (DEV-8503) ([cb6ae95](https://github.com/dasch-swiss/dsp-repository/commit/cb6ae95cf2870a3f2ffabca01aa52f1a832c53cc))
+* **datei:** Close the space before a hidden form in running text (DEV-8503) ([d30434a](https://github.com/dasch-swiss/dsp-repository/commit/d30434ac3431c98bfdeac06577bc983762c0eab0))
+* **datei:** Config format 15 with a converter lift from format 14 (DEV-8503) ([2c90e38](https://github.com/dasch-swiss/dsp-repository/commit/2c90e383902552159edd30716fa7be7a65a3229d))
+* **datei:** Decide spacing as if forms not displayed were absent (DEV-8503) ([d063183](https://github.com/dasch-swiss/dsp-repository/commit/d063183a94a961b950cac2434dc03da0af1ebc16))
+* **datei:** Derive levels, match places and default diplomatic search (DEV-8503) ([462e779](https://github.com/dasch-swiss/dsp-repository/commit/462e779bdde8b6a49dafa0b413aabc7cd92a780e))
+* **datei:** Landing marks follow the request's selected levels (DEV-8503) ([b44485d](https://github.com/dasch-swiss/dsp-repository/commit/b44485d7adbb342afa7c78a3ed81e5c27b7d3ba2))
+* **datei:** Normalised search reads both token sequences (DEV-8503) ([4916346](https://github.com/dasch-swiss/dsp-repository/commit/4916346ea4fdd22086d3a259cd1d02991e0fc41f))
+* **datei:** Realisations replace the search profile's readings (DEV-8503) ([8de48de](https://github.com/dasch-swiss/dsp-repository/commit/8de48de94d74671c3bcc2ec3ce88d1cc33506691))
+* **datei:** Replace text.from_attribute with realisation substitution (DEV-8503) ([d76b60f](https://github.com/dasch-swiss/dsp-repository/commit/d76b60faa419254e1951e1f6ef69945f0c015eb7))
+* **datei:** Report realisation findings from apply and rebuild (DEV-8503) ([cc326ae](https://github.com/dasch-swiss/dsp-repository/commit/cc326ae244e15d6193d0001a11a2e65718038bdd))
+* **datei:** Select a level per realisation by toggle, view and project (DEV-8503) ([e4a317f](https://github.com/dasch-swiss/dsp-repository/commit/e4a317f1002e29fcfa61a0db8ef91d047ab7f0f2))
+* **datei:** Snippets show what matched, one rule with the landing (DEV-8503) ([9932eb8](https://github.com/dasch-swiss/dsp-repository/commit/9932eb8c2484b2a8ccdd04f8d3a0271527d45e62))
+* **datei:** Space every painter's text by the selected levels (DEV-8503) ([c4aebe3](https://github.com/dasch-swiss/dsp-repository/commit/c4aebe39880cb546f5ba8c42b813687c376a9116))
+* **datei:** Stamp each request's selected levels on the edition (DEV-8503) ([b476982](https://github.com/dasch-swiss/dsp-repository/commit/b47698214155e2a5cbea20d9de99d6bbbc3d834c))
+* **datei:** Store a project's realisation declaration (DEV-8503) ([b7ce289](https://github.com/dasch-swiss/dsp-repository/commit/b7ce2894fb6de0b63720499d291c650412199a38))
+* **datei:** Substitute a value realisation's selected form (DEV-8503) ([82ef1af](https://github.com/dasch-swiss/dsp-repository/commit/82ef1afc000a54348471bcbfc8479c077a95241c))
+* **datei:** Substitute realisation forms on every painter (DEV-8503) ([6d9e013](https://github.com/dasch-swiss/dsp-repository/commit/6d9e013a652336627670f26b853aa1aacf7323b7))
+* **datei:** View realisation settings and toggle level bindings (DEV-8503) ([198d9e1](https://github.com/dasch-swiss/dsp-repository/commit/198d9e1f5a68ab63596243d17fcd1d5665b86adc))
+* **deposit-server:** Label and test the editor's pages under /editor (DEV-8593) ([c10e6d5](https://github.com/dasch-swiss/dsp-repository/commit/c10e6d55db2f32835977cbb22a2be0023bfa772c))
+* **deposit-server:** Redirect the editor's old paths to /editor (DEV-8593) ([830d988](https://github.com/dasch-swiss/dsp-repository/commit/830d988f207fba0f05272c2e7d79df5348d3cacc))
+* **deposit-shell:** Declare the editor's and the VRE bridge's bases once (DEV-8593) ([eae8a23](https://github.com/dasch-swiss/dsp-repository/commit/eae8a2350f90742f5ac8bd6762fcfdfeb3c74c44))
+* **deposit-shell:** Link the editor's pages under /editor (DEV-8593) ([89c17bd](https://github.com/dasch-swiss/dsp-repository/commit/89c17bd315bf238d37ab78f9c28fd9c3378c166c))
+* **editor:** Serve the editor's pages under /editor (DEV-8593) ([79162a0](https://github.com/dasch-swiss/dsp-repository/commit/79162a0dc3a0f4cf5b57d83e5bd45793434aa525))
+* **identity:** Serve the depositors pages under /editor (DEV-8593) ([8515701](https://github.com/dasch-swiss/dsp-repository/commit/8515701f79d5504136693e9d56d10fdffff895f1))
+* **mosaic:** A read-only textarea and a copy button with its word shown (DEV-8575) ([ce42d08](https://github.com/dasch-swiss/dsp-repository/commit/ce42d087895a3f7c47c6c71807e175f2d1c912f4))
+* **shared-stand-in:** Name the bridge's replacement record (DEV-8575) ([d80be47](https://github.com/dasch-swiss/dsp-repository/commit/d80be478e8cf7e67f2fe6c85834820e3f0e36440))
+* **vre-bridge,deposit-server:** Override the allowlist from the page (DEV-8575) ([da713e5](https://github.com/dasch-swiss/dsp-repository/commit/da713e5f66e75ee5c1129a27cf04462868c7c62e))
+* **vre-bridge,deposit-server:** Read EDITOR_VRE_BRIDGE_OVERRIDES (DEV-8575) ([4fbbec0](https://github.com/dasch-swiss/dsp-repository/commit/4fbbec0956d4ea921a9821864871e53f83187e7e))
+* **vre-bridge,deposit-server:** Say on the status page when the bridge keeps no history (DEV-8575) ([c34132b](https://github.com/dasch-swiss/dsp-repository/commit/c34132bb8b2911ae990a5174cf214560187858fe))
+* **vre-bridge,deposit-server:** Write each refresh, removal and nightly run to the history (DEV-8575) ([36a3f39](https://github.com/dasch-swiss/dsp-repository/commit/36a3f39819b883abe1920422970b332f6d005628))
+* **vre-bridge,deposit-shell,editor,identity,deposit-server:** Give DaSCH members a VRE bridge page (DEV-8575) ([c532a25](https://github.com/dasch-swiss/dsp-repository/commit/c532a251a8ade65d895a29c9f32b7e6da0189abc))
+* **vre-bridge,identity:** Declare who is asking the VRE bridge, implemented by identity (DEV-8575) ([4cf68a9](https://github.com/dasch-swiss/dsp-repository/commit/4cf68a9a74a2565a8495f2121a875931ccb849a7))
+* **vre-bridge:** Add the History page, paged and filterable by project (DEV-8575) ([28d02df](https://github.com/dasch-swiss/dsp-repository/commit/28d02df659b954ba14b1bb25b57020100aad7d22))
+* **vre-bridge:** Build a client for every fully configured server (DEV-8575) ([103b1d5](https://github.com/dasch-swiss/dsp-repository/commit/103b1d530c8e9136566bbdf69c491a6801d030bd))
+* **vre-bridge:** Delete expired replaced generations every minute (DEV-8575) ([04c947d](https://github.com/dasch-swiss/dsp-repository/commit/04c947d61ca11c9703d601961f447ee076d5aa24))
+* **vre-bridge:** Keep a replaced generation an hour after its replacement (DEV-8575) ([982a020](https://github.com/dasch-swiss/dsp-repository/commit/982a0209c29e8e1235744c1797759b695ed76a94))
+* **vre-bridge:** Keep the bridge's history in its own SQLite file (DEV-8575) ([4246f58](https://github.com/dasch-swiss/dsp-repository/commit/4246f58c4380e493b9d056a72f4b70024efc1aed))
+* **vre-bridge:** Let a screen reader read the exact times (DEV-8575) ([e4b4952](https://github.com/dasch-swiss/dsp-repository/commit/e4b495271b6e47b54ff72a3272bfb2f4e90965ac))
+* **vre-bridge:** List how the effective allowlist differs from the environment's (DEV-8575) ([eddd8b2](https://github.com/dasch-swiss/dsp-repository/commit/eddd8b2aa088bebf4acfb46d8564095bd72fb097))
+* **vre-bridge:** Read a project's state from its tokens alone (DEV-8575) ([75c5fbb](https://github.com/dasch-swiss/dsp-repository/commit/75c5fbb045305c01e0da34583dea2c92bae41f2a))
+* **vre-bridge:** Read the free space of the file system a path lies on (DEV-8575) ([0fc65cb](https://github.com/dasch-swiss/dsp-repository/commit/0fc65cbc30978a2389793b67f3fbe9f438d4c337))
+* **vre-bridge:** Read the history a page at a time and by project (DEV-8575) ([0c31050](https://github.com/dasch-swiss/dsp-repository/commit/0c31050b1c73706a8e62f431c9c753a44f4089cf))
+* **vre-bridge:** Record what started each refresh (DEV-8575) ([3b71e7b](https://github.com/dasch-swiss/dsp-repository/commit/3b71e7b5576fd9d64d411c9f0bc1557a34d4926e))
+* **vre-bridge:** Refresh one project from the page (DEV-8575) ([bcf96ea](https://github.com/dasch-swiss/dsp-repository/commit/bcf96ea321548fc0b5980f41a9592adf3dcd1e5f))
+* **vre-bridge:** Sample the free space of sync, media and the work directory into gauges (DEV-8575) ([19ed662](https://github.com/dasch-swiss/dsp-repository/commit/19ed6622940039cbe3f40b8e41488a318c2021a1))
+* **vre-bridge:** Ship Keller's German labels; the edition is named eHKKA (DEV-8601) ([913645f](https://github.com/dasch-swiss/dsp-repository/commit/913645f8a40acd9bf0c39162361b59176f00a25d))
+* **vre-bridge:** Show each allowlisted project's state (DEV-8575) ([80ecb36](https://github.com/dasch-swiss/dsp-repository/commit/80ecb3664a5c10f59acb1f1bcef810a2e7956b55))
+* **vre-bridge:** Show the latest five history entries on the status page (DEV-8575) ([4d970f6](https://github.com/dasch-swiss/dsp-repository/commit/4d970f641de7db40ae495738b5214eee6a47906b))
+* **vre-bridge:** Show the storage bar in the status page's summary row (DEV-8575) ([0dba9b2](https://github.com/dasch-swiss/dsp-repository/commit/0dba9b29d5687751a7305416b34768063b4a5469))
+* **vre-bridge:** Take each project's last outcome from the history after a restart (DEV-8575) ([47f0aa0](https://github.com/dasch-swiss/dsp-repository/commit/47f0aa06505a7c18f2f27c9e9309238253698be1))
+
+
+### Bug Fixes
+
+* **datei:** A panel table group's toggle is as high as its row (DEV-8601) ([95d365a](https://github.com/dasch-swiss/dsp-repository/commit/95d365a72b754d8ab8526e6644c50b765e7bfc43))
+* **datei:** No space before punctuation after a hidden form that opens a word ([8a5c609](https://github.com/dasch-swiss/dsp-repository/commit/8a5c609c4e8c7cb4b187379979deafd5192ed4a9))
+* **mosaic:** Say "Copied" only once the clipboard took the text (DEV-8575) ([df0508a](https://github.com/dasch-swiss/dsp-repository/commit/df0508af4c620a6d28ba84e9517718dd580b7d8b))
+
+
+### Code Refactoring
+
+* **datei:** One sequence type and one route per place, sturdier converter and landing (DEV-8503) ([121d23a](https://github.com/dasch-swiss/dsp-repository/commit/121d23af6805cedb7b7623c25a0c9bf22399f818))
+* **datei:** Pass a cell's per-page render values as one context (DEV-8503) ([e47c713](https://github.com/dasch-swiss/dsp-repository/commit/e47c713b3318c8ae498fc531847acdd5c171a71f))
+* **vre-bridge:** Build the bridge's paths from its declared base (DEV-8593) ([6186a39](https://github.com/dasch-swiss/dsp-repository/commit/6186a394727c5d570b8629f107add0dfa2f45f9f))
+* **vre-bridge:** Let a refresh close a history row its caller opened (DEV-8575) ([e1d6f6a](https://github.com/dasch-swiss/dsp-repository/commit/e1d6f6aac28810c68f61e3cec678b719993663c7))
+* **vre-bridge:** Name the environment's allowlist environment_allowlist (DEV-8575) ([6925f91](https://github.com/dasch-swiss/dsp-repository/commit/6925f911af3df6652c129665dcf262ff5121dd9d))
+* **vre-bridge:** Read one effective allowlist everywhere (DEV-8575) ([99d1d75](https://github.com/dasch-swiss/dsp-repository/commit/99d1d7589d2155655d21c193b4b551b0c877e999))
+
+
+### Documentation
+
+* **datei:** Refresh the DaTEI and vre-bridge fingerprints after the rebase on main ([411f989](https://github.com/dasch-swiss/dsp-repository/commit/411f98925e84f351b03206bcff38bb23205ecad4))
+* **deposit-server:** Record the deposit host's mount points (DEV-8593) ([b147878](https://github.com/dasch-swiss/dsp-repository/commit/b1478781f7794a6422177c61e771850e2d98b03b))
+* **docs:** Document realisations, levels and substitution for DaTEI (DEV-8503) ([03f697b](https://github.com/dasch-swiss/dsp-repository/commit/03f697b92f1db6919783b15e2910b575f601a915))
+* **docs:** Fold the approved design into the VRE bridge admin page spec (DEV-8575) ([5ae410d](https://github.com/dasch-swiss/dsp-repository/commit/5ae410d4089462a82b09d57791f32bf473fe0b73))
+* **docs:** Name the rusqlite pin ADR-0001 points to as 0.40 (DEV-8575) ([cc15e6b](https://github.com/dasch-swiss/dsp-repository/commit/cc15e6b41b8e062e1783897098683eb7d57d2279))
+* **docs:** Record the execution state of the deposit area's app routing (DEV-8593) ([5aa480f](https://github.com/dasch-swiss/dsp-repository/commit/5aa480f8b909540458d353a2bd91453aa1f130d8))
+* **docs:** Record the execution state of the VRE bridge admin page (DEV-8575) ([6dc1a7b](https://github.com/dasch-swiss/dsp-repository/commit/6dc1a7bb45f2b21e97aa6a73640d5814133a72b8))
+* **docs:** Record the execution state of the VRE bridge admin page (DEV-8575) ([9d0ae52](https://github.com/dasch-swiss/dsp-repository/commit/9d0ae52eeda4c89923bddc5e32c7a08016eb6b20))
+* **docs:** Record the execution state of the VRE bridge admin page (DEV-8575) ([b94a04c](https://github.com/dasch-swiss/dsp-repository/commit/b94a04c7dd51599e67746c5cfe607d9a9a79bab9))
+* **docs:** Record the execution state of the VRE bridge admin page (DEV-8575) ([b6a0b76](https://github.com/dasch-swiss/dsp-repository/commit/b6a0b76eedfebb7c345faccc7d667823c77e2052))
+* **docs:** Refresh ARCH-MAP.md for the deposit apps' bases (DEV-8593) ([9604de6](https://github.com/dasch-swiss/dsp-repository/commit/9604de68b33689a2b7366cbc4730c42c6c8f70a1))
+* **docs:** Refresh ARCH-MAP.md with recomputed fingerprints (DEV-8575) ([c27135c](https://github.com/dasch-swiss/dsp-repository/commit/c27135c3705fccfb861edf091ffa35aef8e0f095))
+* **docs:** Review the deposit area's app routing plan (DEV-8593) ([33334be](https://github.com/dasch-swiss/dsp-repository/commit/33334be35f41bade39a48b530122c7ff8b06f3f3))
+* **docs:** Specify and plan textual realisation in DaTEI (DEV-8503) ([a8f3d5e](https://github.com/dasch-swiss/dsp-repository/commit/a8f3d5e6c0cd294742ba2c80a5ae6327184eb380))
+* **docs:** Specify and plan the deposit area's app routing (DEV-8593) ([78f31e9](https://github.com/dasch-swiss/dsp-repository/commit/78f31e92055742b85ba786f43eea2e6ab4952d90))
+* **docs:** Specify and plan the VRE bridge admin page (DEV-8575) ([df8c981](https://github.com/dasch-swiss/dsp-repository/commit/df8c981486bbb046275d5ae79bc4c372ec5b4edf))
+* **editor:** Describe the editor's pages under /editor (DEV-8593) ([2dbb4d8](https://github.com/dasch-swiss/dsp-repository/commit/2dbb4d88d70008d7d6552c530231238b94cde2bc))
+* **identity,editor:** Record access as group membership in areas/deposit/ADR-0007 (DEV-8575) ([ffadefc](https://github.com/dasch-swiss/dsp-repository/commit/ffadefc712e6877628d22249ad5c1f2cf7a50114))
+* **vre-bridge:** A project without shipped inputs ships nothing (DEV-8575) ([bedfdf1](https://github.com/dasch-swiss/dsp-repository/commit/bedfdf1f1d219bcde4e93dc7afbe0e817dbe5803))
+* **vre-bridge:** Describe a client for every fully configured server (DEV-8575) ([bb3c049](https://github.com/dasch-swiss/dsp-repository/commit/bb3c04978e2f6f327d87fedb03d1320f6123494c))
+* **vre-bridge:** Describe the bridge's history, its file and its 30 days (DEV-8575) ([f232e33](https://github.com/dasch-swiss/dsp-repository/commit/f232e337f2baece0940d89dac58bd0daac3d9f32))
+* **vre-bridge:** Describe the History page and the recent entries (DEV-8575) ([0440430](https://github.com/dasch-swiss/dsp-repository/commit/044043028febd1cbd32d26c9184302191ffdc4f7))
+* **vre-bridge:** Describe the hour a replaced generation is kept (DEV-8575) ([bcbf061](https://github.com/dasch-swiss/dsp-repository/commit/bcbf061152fe6a784ed7c82c8e12aac810af15f1))
+* **vre-bridge:** Describe the refresh from the page (DEV-8575) ([0b23d7a](https://github.com/dasch-swiss/dsp-repository/commit/0b23d7a8889955fa034972a126e526fc3ba15dd8))
+* **vre-bridge:** Describe the storage bar and the location gauges (DEV-8575) ([4a9b09d](https://github.com/dasch-swiss/dsp-repository/commit/4a9b09ddfff0c768aba51d111112396f8c0a4f74))
+* **vre-bridge:** Document the allowlist's overrides (DEV-8575) ([2cdbae2](https://github.com/dasch-swiss/dsp-repository/commit/2cdbae29616384394f1f7880906f553611d74da2))
+* **vre-bridge:** Say what the status page's projects table shows (DEV-8575) ([e544c5c](https://github.com/dasch-swiss/dsp-repository/commit/e544c5c9dcc602ff256c676225f8019ed06ee275))
+
+
+### Tests
+
+* **deposit-server:** Guard the bridge's refresh route in the assembled app (DEV-8575) ([cab1997](https://github.com/dasch-swiss/dsp-repository/commit/cab199711b3699f0d88abb8f2b9167f139c72b5f))
+* **editor:** Follow the editor's pages to /editor in the E2E and accessibility suites (DEV-8593) ([098109b](https://github.com/dasch-swiss/dsp-repository/commit/098109b45664fdffea720bb538d8e20bacaf5151))
+* **media:** Serve a project beside the bridge's replacement record (DEV-8575) ([a183040](https://github.com/dasch-swiss/dsp-repository/commit/a183040a2ba206bcb5d93d3f418816c15736d2c1))
+* **sync:** Read a project beside the bridge's replacement record (DEV-8575) ([fbf25d6](https://github.com/dasch-swiss/dsp-repository/commit/fbf25d66f8fd2c597476568ee06df18ca199aea8))
+* **vre-bridge:** Expect the editor link under /editor (DEV-8593) ([48fc499](https://github.com/dasch-swiss/dsp-repository/commit/48fc49989c94b3dcc18ff2f080a6fedf31f273d5))
+
+
+### Build System
+
+* **deps:** Name rustix with its fs feature for the VRE bridge's free space (DEV-8575) ([80c01fe](https://github.com/dasch-swiss/dsp-repository/commit/80c01fe3614433af3394e8174c5950bc751f775d))
+
+
+### Miscellaneous Chores
+
+* **ci:** Share one Bazel disk cache across checkouts and worktrees ([696b6bf](https://github.com/dasch-swiss/dsp-repository/commit/696b6bffada725dbda56149ee14e5e1f6b0ce222))
+
 ## [0.9.1](https://github.com/dasch-swiss/dsp-repository/compare/v0.9.0...v0.9.1) (2026-12-16)
 
 

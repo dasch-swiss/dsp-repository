@@ -237,7 +237,7 @@ pub(crate) fn location<T>(response: &Response<T>) -> Option<String> {
 }
 
 /// The body as text, checked by [`assert_current_paths`], so every page and `navigate` answer a
-/// handler test reads is held to the editor's base.
+/// handler test reads is held to the deposit host's paths.
 pub(crate) async fn body_string(response: Response<Body>) -> String {
     let bytes = axum::body::to_bytes(response.into_body(), 1_000_000)
         .await
@@ -247,26 +247,39 @@ pub(crate) async fn body_string(response: Response<Body>) -> String {
     body
 }
 
-/// No path `body` links, posts to or sends a Datastar action to is an editor page outside the
-/// editor's base, and its text, tags stripped, names none. Catches a link or a path hint left
-/// outside the base.
+/// Every root-relative path `body` links, posts to or sends a Datastar action to is `/` or lies
+/// under one of the deposit host's prefixes (the apps' bases from `deposit_shell::apps`, sign-in,
+/// the static files), and its text, tags stripped, names no editor page outside the editor's base.
+/// Catches a link, a form action or a path hint that would leave the host's routes. A path that is
+/// not root-relative (a fragment, an absolute URL) is not checked.
 pub(crate) fn assert_current_paths(body: &str) {
+    use deposit_shell::apps::{EDITOR, VRE_BRIDGE};
+
     const PAGES: &[&str] = &["/projects", "/states", "/review", "/approved", "/depositors"];
-    let an_old_page = |path: &str| {
-        PAGES.iter().any(|page| {
-            path.strip_prefix(page)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#', '"', '\'']))
-        })
+    // Only what the pages render: scripts load by `src`, which the sweep does not read.
+    let prefixes = [EDITOR, VRE_BRIDGE, "/login", "/logout", "/assets"];
+    let on_the_host = |path: &str| {
+        path == "/"
+            || prefixes.iter().any(|prefix| {
+                path.strip_prefix(prefix)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            })
     };
 
     // `('` is a Datastar action's argument; `|| '` its `formAction` fallback.
     for marker in [r#"href=""#, r#"action=""#, r#"formaction=""#, "('", "|| '"] {
         for (at, _) in body.match_indices(marker) {
-            let path = &body[at + marker.len()..];
+            let rest = &body[at + marker.len()..];
+            let end = rest
+                .find(|c: char| matches!(c, '"' | '\'' | '?' | '#' | '&' | ')' | '<' | '>') || c.is_whitespace())
+                .unwrap_or(rest.len());
+            let path = &rest[..end];
+            if !path.starts_with('/') || path.starts_with("//") {
+                continue;
+            }
             assert!(
-                !an_old_page(path),
-                "{marker}{} is an old editor path: {body}",
-                &path[..path.len().min(60)]
+                on_the_host(path),
+                "{marker}{path} is outside the deposit host's prefixes: {body}"
             );
         }
     }
@@ -436,4 +449,42 @@ pub(crate) fn capture_logs() -> (LogCapture, CaptureGuard) {
     let capture = LogCapture::default();
     SINK.with(|sink| *sink.borrow_mut() = Some(capture.clone()));
     (capture, CaptureGuard)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::assert_current_paths;
+
+    #[test]
+    #[should_panic(expected = "/keywords/add")]
+    fn test_the_sweep_rejects_a_root_relative_path_outside_the_hosts_prefixes() {
+        assert_current_paths(r#"<button formaction="/keywords/add">Add</button>"#);
+    }
+
+    #[test]
+    #[should_panic(expected = "/editorial")]
+    fn test_the_sweep_rejects_a_path_that_only_shares_a_prefixs_letters() {
+        assert_current_paths(r#"<a href="/editorial">x</a>"#);
+    }
+
+    #[test]
+    #[should_panic(expected = "/keywords/add")]
+    fn test_the_sweep_reads_a_datastar_actions_argument() {
+        assert_current_paths(r#"<form data-on:submit="@post('/keywords/add')"></form>"#);
+    }
+
+    #[test]
+    fn test_the_sweep_passes_the_hosts_paths_and_non_root_relative_ones() {
+        assert_current_paths(concat!(
+            r#"<a href="/">Home</a>"#,
+            r#"<a href="/editor/projects?state=draft">Projects</a>"#,
+            r#"<form method="post" action="/editor/review/0001/fields"></form>"#,
+            r#"<a href="/vre-bridge">Bridge</a>"#,
+            r#"<form method="post" action="/logout"></form>"#,
+            r#"<a href="/login">Sign in</a>"#,
+            r#"<link href="/assets/app.css">"#,
+            r##"<a href="#main">Skip</a>"##,
+            r#"<a href="https://www.dasch.swiss/">DaSCH</a>"#,
+        ));
+    }
 }

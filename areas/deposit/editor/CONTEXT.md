@@ -29,7 +29,7 @@ A `submissions` row, at most one per project, created when a depositor submits a
 _Avoid_: SIP (the OAIS package; nothing here produces one yet), request, ticket.
 
 **Review round**:
-An append-only `review_rounds` row written by the transition that ended a review — approve, request changes, reject or withdraw — and the only surviving evidence of it, since the Submission row is deleted in the same transaction.
+An append-only `review_rounds` row written by the transition that ended a review — approve, request changes, reject or withdraw — and the only surviving evidence of it, since the Submission row is deleted in the same transaction. It records the Review state and the submitted payload (`submitted_payload`, NULL for rounds recorded before the column existed).
 _Avoid_: review (ambiguous with the act and the queue page), audit entry.
 
 **Review state**:
@@ -42,6 +42,10 @@ RDU's per-field verdict on a submitted value, Accept, Revert or Needs change (`r
 **Substitution**:
 A reviewer's replacement for a submitted value (`FieldReview::value`), stored beside the Submission rather than over its payload, so what the depositor submitted stays answerable while the round runs; `Some(Null)` is a real substitution that clears the field. A request for changes applies the substitution of every accepted and Needs change field to the draft it hands back (`review::returned`).
 _Avoid_: correction, override, edit (a reviewer does not edit the depositor's draft during a round).
+
+**Returned draft**:
+The draft a request for changes hands back to the depositor: the submitted payload with every accepted and Needs change Substitution applied (`review::returned`), a reverted field keeping the depositor's value. Recomputed from the Review round's submitted payload and Review state for carry-over and the "Changed since the last round" comparison.
+_Avoid_: returned submission, rejected draft.
 
 **Withdrawal**:
 The depositor's own discard of a pending Submission, recorded as a Review round with outcome `Withdrawn`, so it leaves the same trail as a reviewer's decision.
@@ -121,7 +125,8 @@ _Avoid_: entity draft, agent proposal (in prose "Agent" is the archive's word), 
 - A **Depositor** has zero or more **Assigned projects**; an **Assigned project** names exactly one **Project** by Shortcode.
 - A **Project** has at most one **Draft** and at most one **Submission** at a time, and zero or more **Review rounds**.
 - A **Submission** carries one **Review state**, which holds one **Decision**, at most one **Substitution** and at most one note per changed **Field**.
-- A **Review round** ends exactly one **Submission** and snapshots its **Review state**.
+- A **Review round** ends exactly one **Submission** and snapshots its **Review state** and submitted payload.
+- A **Submission** made after a request for changes starts with the previous **Review round**'s Accepts for each **Field** whose value equals the **Returned draft**'s; a **Withdrawal** in between does not reset it.
 - An approve writes exactly one **Approved record**, superseding the project's earlier one; a **Project** is **Online** once that record matches the **Published set**.
 - A **Project** has zero or more **Entity proposals**; at most one live proposal per entity per project.
 - A **Section** groups one or more **Fields**; every contract member is either a **Field** or deliberately omitted (`OMITTED`), which a test enforces.

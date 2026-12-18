@@ -730,20 +730,23 @@ fn results_for(unique: &str, query: &str, scope: &AgentScope<'_>, exclude: &[&st
                 )
             })
             @if propose {
-                p class="text-sm" { "Not in the list? Propose a new person or organisation" }
-                div class="flex flex-wrap gap-2" {
-                    ({
-                        button("Propose a new person")
-                            .variant(ButtonVariant::Secondary)
-                            .button_type(ButtonType::Submit)
-                            .name_value(INTENT, PROPOSE_PERSON)
-                    })
-                    ({
-                        button("Propose a new organisation")
-                            .variant(ButtonVariant::Secondary)
-                            .button_type(ButtonType::Submit)
-                            .name_value(INTENT, PROPOSE_ORGANIZATION)
-                    })
+                // `px-3` lines this up with Mosaic's `.combobox-status` above it (`combobox.css`).
+                div class="flex flex-col gap-2 px-3 pb-3" {
+                    p class="text-sm" { "Not in the list? Propose a new person or organisation" }
+                    div class="flex flex-wrap gap-2" {
+                        ({
+                            button("Propose a new person")
+                                .variant(ButtonVariant::Secondary)
+                                .button_type(ButtonType::Submit)
+                                .name_value(INTENT, PROPOSE_PERSON)
+                        })
+                        ({
+                            button("Propose a new organisation")
+                                .variant(ButtonVariant::Secondary)
+                                .button_type(ButtonType::Submit)
+                                .name_value(INTENT, PROPOSE_ORGANIZATION)
+                        })
+                    }
                 }
             }
         };

@@ -1180,6 +1180,7 @@ async fn row_action(
     span.record("form.section", tracing::field::display(section_id));
     span.record("form.field", tracing::field::display(field_id));
 
+    let removed_at = removing.and_then(|key| FormBody::row_position(&pairs, field_id, key));
     let body = FormBody::from_pairs(match removing {
         Some(key) => FormBody::pairs_without_row(pairs, field_id, key),
         None => pairs,
@@ -1232,6 +1233,7 @@ async fn row_action(
     span.record("form.outcome", if removing.is_some() { "row_removed" } else { "row_added" });
     let rendering = Rendering {
         adding_row: removing.is_none().then_some(field.id),
+        removed_row: removed_at.map(|at| (field.id, at)),
         keep_posted: true,
         ..Rendering::default()
     };
@@ -1902,6 +1904,8 @@ struct Rendering<'a> {
     confirming: Option<page::Confirmation>,
     /// The field one more blank row was just asked for.
     adding_row: Option<&'a str>,
+    /// The field a Remove just dropped a row from, and that row's position.
+    removed_row: Option<(&'a str, usize)>,
     /// Whether this render must preserve the posted editing state.
     ///
     /// Set for a refusal, a row action, an agent picker's choice, add or role removal and an
@@ -2076,6 +2080,7 @@ fn view<'a>(
         findings_elsewhere,
         submitted: context.posted,
         adding_row: rendering.adding_row,
+        removed_row: rendering.removed_row,
         focus_finding: rendering.focus_finding,
         without_language,
         rows_action: format!("{EDITOR}/projects/{shortcode}/sections/{}/fields", context.section.id),

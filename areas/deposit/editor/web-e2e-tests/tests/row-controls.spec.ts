@@ -94,6 +94,20 @@ test.describe("row controls change the row count", () => {
           })
           .toBe(before + 1);
 
+        await expect
+          .poll(
+            () =>
+              page.evaluate((field) => {
+                const active = document.activeElement;
+                const last = document.querySelector(
+                  `fieldset#${field} > ol.repeatable-rows > li.repeatable-row:last-child`,
+                );
+                return !!active && !!last && last.contains(active);
+              }, field),
+            { message: `${field}: focus after Add` },
+          )
+          .toBe(true);
+
         // And back down again, through the Remove control of the row just added.
         const removes = page.locator(
           `[formaction*="/fields/${field}/"][formaction$="/remove"]`,
@@ -109,6 +123,25 @@ test.describe("row controls change the row count", () => {
             message: `${field}: Remove resolved but did not remove a row. The control is inert.`,
           })
           .toBe(before);
+
+        // Into a row while one is left, else the field's first control; never the body.
+        await expect
+          .poll(
+            () =>
+              page.evaluate(
+                ({ field, emptied }) => {
+                  const active = document.activeElement;
+                  if (!active || active === document.body) return "body";
+                  const scope = emptied
+                    ? "form"
+                    : `fieldset#${field} > ol.repeatable-rows > li.repeatable-row`;
+                  return active.closest(scope) ? "in place" : active.outerHTML.slice(0, 120);
+                },
+                { field, emptied: before === 0 },
+              ),
+            { message: `${field}: focus after Remove` },
+          )
+          .toBe("in place");
       }
     });
   }

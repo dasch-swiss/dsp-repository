@@ -45,7 +45,7 @@ use super::LIST_TABLE;
 use crate::entity;
 use crate::entity::Precedence;
 use crate::form::read::{member_field, member_label, read_only_value, Reading};
-use crate::form::widgets::{control, tier_pill};
+use crate::form::widgets::{control, is_emptied, tier_pill, Rows};
 use crate::form::INTENT;
 
 /// The id a write's patch targets, and the anchor a save returns to.
@@ -581,6 +581,8 @@ pub struct ReviewView<'a> {
     /// The field a row action just added a blank row to. Set only by a row action's answer, as
     /// [`Self::posted`] is.
     pub adding: Option<&'a str>,
+    /// As on [`crate::form::widgets::Rows`]. Set only by a Remove's answer.
+    pub removed: Option<(&'a str, usize)>,
 }
 
 impl ReviewView<'_> {
@@ -794,6 +796,11 @@ fn summary(view: &ReviewView<'_>) -> Markup {
 /// bubble, hence the capture phase. The form is not `novalidate`, for the section form's reason
 /// (`pages::section`): a half-typed `type="date"` would post empty and clear the date.
 const OPEN_INVALID_EDIT: &str = "evt.target.closest('details')?.setAttribute('open', '')";
+
+/// After the Remove of a list's last row, focuses the "Edit" summary if the focus fell to the
+/// body; while a row remains, `form::widgets::takes_focus` gives it the focus.
+const FOCUS_SUMMARY_IF_LOST: &str =
+    "(!document.activeElement || document.activeElement === document.body) && el.querySelector('summary')?.focus()";
 
 /// Every visible row, and the two controls that save them.
 fn diff_form(view: &ReviewView<'_>) -> Markup {
@@ -1277,12 +1284,23 @@ fn edit_disclosure(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
         return html! {};
     };
     let forced = findings > 0;
+    // Only on the answer that removed the last row, so it is new in the morph and runs
+    // (`docs/src/editor/rendering.md`, Datastar).
+    let emptied = row.registry.is_some_and(|field| {
+        let rows = Rows {
+            removed: view.removed,
+            posted: view.posted,
+            ..Rows::default()
+        };
+        is_emptied(field, rows)
+    });
     html! {
         details
             id=(row.id(EDIT))
             class="mt-2"
             open[forced]
             data-preserve-attr=[(!forced).then_some("open")]
+            data-init=[emptied.then_some(FOCUS_SUMMARY_IF_LOST)]
         {
             summary class="cursor-pointer py-1 text-sm font-semibold text-primary-700" {
                 "Edit"
@@ -1332,13 +1350,14 @@ fn editor(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Option<(Markup, usize)>
     }
     let findings = format::findings(std::iter::once(field), &outgoing, None, Some(&published));
     let action = format!("{EDITOR}/review/{}/fields", view.shortcode);
-    let rows = crate::form::widgets::Rows {
+    let rows = Rows {
         format_findings: &findings,
         agents: view.agents,
         action: &action,
         posted: view.posted,
         submitted: view.posted,
         adding: view.adding,
+        removed: view.removed,
         ..Default::default()
     };
     Some((control(field, &outgoing, shape, rows), findings.len()))
@@ -1448,6 +1467,7 @@ mod tests {
             agents: None,
             posted: None,
             adding: None,
+            removed: None,
         }
     }
 

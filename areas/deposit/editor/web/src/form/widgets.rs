@@ -87,7 +87,7 @@ const NOT_READ_YET: &str = "This field is not editable here yet. Its current val
 /// applies.
 pub fn field_row(field: &Field, draft: &ProjectDraft, mode: Mode, rows: Rows<'_>) -> Markup {
     match (mode, field.shape) {
-        (Mode::Editable, Some(shape)) => control(field, draft, shape, rows),
+        (Mode::Editable, Some(shape)) => focus_if_emptied(field, rows, control(field, draft, shape, rows)),
         (Mode::Accepted, _) => stated_row(field, draft, Some(ACCEPTED_BY_RDU), rows, true),
         // A locked field and a display-only one render the same way, which is
         // the point: neither posts, so neither can be cleared.
@@ -239,6 +239,9 @@ pub struct Rows<'a> {
     pub action: &'a str,
     /// The field one more blank row was just asked for.
     pub adding: Option<&'a str>,
+    /// The field a Remove just dropped a row from, and the position that row held; which row then
+    /// takes the focus is `takes_focus`'s rule.
+    pub removed: Option<(&'a str, usize)>,
     /// The agents an id field may refer to. `None` renders the id bare, which is
     /// what a deployment with no data directory looks like.
     pub agents: Option<&'a AgentScope<'a>>,
@@ -385,9 +388,57 @@ pub(crate) const FOCUS_AUTOFOCUS: &str = "el.querySelector('[autofocus]')?.focus
 const FOCUS_IF_LOST: &str =
     "(!document.activeElement || document.activeElement === document.body) && el.querySelector('[autofocus]')?.focus()";
 
-fn is_added_row(field: &Field, rows: Rows<'_>, position: usize, count: usize) -> bool {
-    rows.adding == Some(field.id) && position + 1 == count
+/// Whether row `position` of `count` takes focus: the row an Add just created, or after a Remove
+/// the row now at the removed one's position, else the one before it, as a removed role chip does
+/// ([`removed_role_focus`]). The pressed Remove is gone with its row, so without this the focus
+/// would fall to the body.
+fn takes_focus(field: &Field, rows: Rows<'_>, position: usize, count: usize) -> bool {
+    match rows.removed {
+        Some((removed, at)) if removed == field.id => position == at.min(count.saturating_sub(1)),
+        _ => rows.adding == Some(field.id) && position + 1 == count,
+    }
 }
+
+/// Whether this render answers the Remove of `field`'s last row, which leaves no row to take the
+/// focus: the list's own first control (its Add button, its search) takes it instead, or on the
+/// review page the "Edit" summary.
+pub(crate) fn is_emptied(field: &Field, rows: Rows<'_>) -> bool {
+    rows.removed.is_some_and(|(removed, _)| removed == field.id)
+        && rows.posted.is_some_and(|body| body.rows(field.id).is_empty())
+}
+
+/// `expr` for a row's focus `data-init`, with a comment naming this answer's rows, so the value
+/// changes with every answer and Datastar runs it (`docs/src/editor/rendering.md`, Datastar).
+fn focus_init(field_id: &str, rows: Rows<'_>, expr: &str) -> String {
+    let keys = rows.posted.map(|body| body.rows(field_id).join(" ")).unwrap_or_default();
+    let action = match (rows.adding, rows.removed) {
+        (Some(added), _) if added == field_id => "add".to_string(),
+        (_, Some((removed, at))) if removed == field_id => format!("remove {at}"),
+        _ => String::new(),
+    };
+    format!("{expr} /* {keys} {action} */")
+}
+
+/// A field's control, wrapped to focus its first control when this render answers the Remove of
+/// its last row ([`is_emptied`]). The wrapper exists only on that answer, so it is new in the morph
+/// and runs (`docs/src/editor/rendering.md`, Datastar).
+pub(crate) fn focus_if_emptied(field: &Field, rows: Rows<'_>, control: Markup) -> Markup {
+    if !is_emptied(field, rows) {
+        return control;
+    }
+    html! {
+        div data-init=(FOCUS_FIRST_CONTROL_IF_LOST) { (control) }
+    }
+}
+
+/// Focuses the first control a reader can reach inside a row, for row shapes whose first control
+/// varies (a variant chooser, a search, a citation): the checked radio of a group, and nothing
+/// inside the inactive variant a `hidden` ancestor hides.
+const FOCUS_FIRST_CONTROL: &str = "[...el.querySelectorAll('input:not([type=hidden]), select, textarea')].find(c => (c.type !== 'radio' || c.checked) && (c.checkVisibility?.() ?? true))?.focus()";
+
+/// [`FOCUS_FIRST_CONTROL`] with buttons, since an emptied list's first control is its Add button,
+/// and only where the focus fell to the body, as [`FOCUS_IF_LOST`] guards.
+const FOCUS_FIRST_CONTROL_IF_LOST: &str = "(!document.activeElement || document.activeElement === document.body) && [...el.querySelectorAll('input:not([type=hidden]), select, textarea, button')].find(c => (c.type !== 'radio' || c.checked) && (c.checkVisibility?.() ?? true))?.focus()";
 
 /// A row key not already in use: the smallest free `rN`, so the set stays dense
 /// and the accessible "Remove keyword 2" labels match what a reader counts.
@@ -467,10 +518,14 @@ pub(crate) fn string_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -
             Some(kind) => control.placeholder(format_example(kind)),
             None => control,
         };
+        let focus = takes_focus(field, rows, position, keys.len());
+        let control = control.value(value);
         list = list.row(
             key,
             html! {
-                (control.value(value))
+                @if focus {
+                    div data-init=(focus_init(field.id, rows, FOCUS_FIRST_CONTROL)) { (control) }
+                } @else { (control) }
             },
         );
     }
@@ -513,7 +568,7 @@ struct Slot<'a> {
     id: &'a str,
     /// Goes into every button's accessible name: two rows can hold the same agent.
     row_context: &'a str,
-    /// A row the `/add` URL just created: its search takes focus.
+    /// A row that [`takes_focus`]: its search takes focus, or its card's Change button.
     focus: bool,
     /// Draws the card in the Warning colour; see [`attribution_rows`].
     incomplete: bool,
@@ -550,7 +605,7 @@ fn agent_picker(slot: Slot<'_>, rows: Rows<'_>, inside: Markup) -> Markup {
     let searching = slot.id.trim().is_empty() || opened || rows.posted.is_some_and(|body| body.has(&query_name));
     match searching {
         true => slot_search(&slot, &query_name, rows, inside, slot.focus || opened),
-        false => slot_card(&slot, rows, inside, chosen_here),
+        false => slot_card(&slot, rows, inside, chosen_here || slot.focus),
     }
 }
 
@@ -600,7 +655,9 @@ fn slot_search(slot: &Slot<'_>, query_name: &str, rows: Rows<'_>, inside: Markup
         search = search.autofocus();
     }
     html! {
-        div class="flex flex-col gap-2" data-init=[autofocus.then_some(FOCUS_AUTOFOCUS)] {
+        div class="flex flex-col gap-2"
+            data-init=[autofocus.then(|| focus_init(slot.field, rows, FOCUS_AUTOFOCUS))]
+        {
             input type="hidden" name=(slot.value_name) value=(slot.id.trim());
             (search)
             (inside)
@@ -632,7 +689,7 @@ fn slot_card(slot: &Slot<'_>, rows: Rows<'_>, inside: Markup, focus: bool) -> Ma
         // section's fields do.
         div id=[anchor]
             class="flex flex-col gap-2 md:scroll-mt-[33vh]"
-            data-init=[focus.then_some(FOCUS_AUTOFOCUS)]
+            data-init=[focus.then(|| focus_init(slot.field, rows, FOCUS_AUTOFOCUS))]
         {
             input type="hidden" name=(slot.value_name) value=(id);
             div role="group" aria-label=(slot.group_name()) class=(class) {
@@ -1082,7 +1139,7 @@ pub(crate) fn agent_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) ->
             position: Some(position),
             id,
             row_context: &row_context,
-            focus: is_added_row(field, rows, position, keys.len()),
+            focus: takes_focus(field, rows, position, keys.len()),
             incomplete: false,
             field: field.id,
             anchor,
@@ -1223,7 +1280,7 @@ fn attribution_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -> Mark
             position: Some(position),
             id: &contributor,
             row_context: &row_context,
-            focus: is_added_row(field, rows, position, keys.len()),
+            focus: takes_focus(field, rows, position, keys.len()),
             incomplete,
             field: field.id,
             anchor,
@@ -1465,10 +1522,13 @@ fn text_or_reference_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>, t
             snsf_controls(field, &prefix, &picked, position, current == SNSF_KIND, rows)
         });
 
+        let focus = takes_focus(field, rows, position, keys.len());
         list = list.row(
             key,
             html! {
-                div class="flex flex-col gap-3" {
+                div class="flex flex-col gap-3"
+                    data-init=[focus.then(|| focus_init(field.id, rows, FOCUS_FIRST_CONTROL))]
+                {
                     ({
                         radio_group(format!("{prefix}.kind"), VARIANT_LABEL)
                             .options(options.iter().copied())
@@ -1655,10 +1715,13 @@ pub(crate) fn reference_rows(
             reference_member(posted, held, &prefix, member)
         });
         let search = reference_search(field, &prefix, position, true, rows);
+        let focus = takes_focus(field, rows, position, keys.len());
         list = list.row(
             key,
             html! {
-                div class="flex flex-col gap-2" {
+                div class="flex flex-col gap-2"
+                    data-init=[focus.then(|| focus_init(field.id, rows, FOCUS_FIRST_CONTROL))]
+                {
                     @if let Some(search) = search { (search) }
                     (controls)
                 }
@@ -1700,10 +1763,13 @@ fn publication_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -> Mark
                 .unwrap_or_default()
                 .to_string(),
         };
+        let focus = takes_focus(field, rows, position, keys.len());
         list = list.row(
             key,
             html! {
-                div class="flex flex-col gap-2" {
+                div class="flex flex-col gap-2"
+                    data-init=[focus.then(|| focus_init(field.id, rows, FOCUS_FIRST_CONTROL))]
+                {
                     ({
                         textarea(
                                 format!("{prefix}.text"),
@@ -1786,10 +1852,13 @@ fn funding(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -> Markup {
                 first
             })
             .collect();
+        let focus = takes_focus(field, rows, position, keys.len());
         list = list.row(
             key,
             html! {
-                div class="flex flex-col gap-2" {
+                div class="flex flex-col gap-2"
+                    data-init=[focus.then(|| focus_init(field.id, rows, FOCUS_FIRST_CONTROL))]
+                {
                     // One control per stored funder plus a blank, all posting under one
                     // name so FormBody::all collects them.
                     @for (index, id) in funders.iter().chain(std::iter::once(&String::new())).enumerate() {
@@ -2060,11 +2129,13 @@ fn multilingual_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -> Mar
         .add_label(format!("Add {noun}"))
         .heading(heading);
     for (position, (key, lines)) in keys.iter().zip(&row_lines).enumerate() {
-        let focus = is_added_row(field, rows, position, keys.len());
+        let focus = takes_focus(field, rows, position, keys.len());
         list = list.row(
             key,
             html! {
-                div class="flex flex-col gap-2" data-init=[focus.then_some(FOCUS_AUTOFOCUS)] {
+                div class="flex flex-col gap-2"
+                    data-init=[focus.then(|| focus_init(field.id, rows, FOCUS_AUTOFOCUS))]
+                {
                     @for (line, (tag, text)) in lines.iter().enumerate() {
                         ({
                             language_line(
@@ -2109,7 +2180,7 @@ struct Line<'a> {
     line: usize,
     tag: &'a str,
     text: &'a str,
-    /// The line a freshly added row opens on.
+    /// The line a row that [`takes_focus`] opens on.
     focus_text: bool,
 }
 
@@ -3121,6 +3192,60 @@ mod tests {
     }
 
     #[test]
+    fn after_a_remove_every_row_shape_focuses_the_row_in_its_place_else_the_one_before() {
+        // Rows r0 and r2 are left after r1's Remove. The focus is the only difference a Remove
+        // makes to the render, so it starts inside the row the rule names.
+        for field in FIELDS.iter().filter(|field| field.shape.is_some_and(Shape::has_rows)) {
+            let shape = field.shape.expect("filtered on a shape");
+            let row_name = format!("{}.row", field.id);
+            let body = FormBody::from_pairs(vec![
+                (row_name.clone(), "r0".to_string()),
+                (row_name.clone(), "r2".to_string()),
+            ]);
+            let posted = Rows { action: "/x", posted: Some(&body), ..routed() };
+            let plain = control(field, &ProjectDraft::default(), shape, posted).into_string();
+            let second = plain.find(&format!(r#"name="{row_name}" value="r2""#)).expect("the second row");
+            for (removed_at, in_second) in [(0, false), (1, true), (2, true)] {
+                let rows = Rows { removed: Some((field.id, removed_at)), ..posted };
+                let out = control(field, &ProjectDraft::default(), shape, rows).into_string();
+                let first_change = plain
+                    .bytes()
+                    .zip(out.bytes())
+                    .position(|(a, b)| a != b)
+                    .unwrap_or_else(|| panic!("{}: a Remove at {removed_at} focuses nothing", field.id));
+                assert_eq!(
+                    first_change > second,
+                    in_second,
+                    "{} after a Remove at {removed_at}: {out}",
+                    field.id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn removing_the_last_row_focuses_the_field_s_first_control_and_only_on_that_answer() {
+        let field = editor_core::form::registry::field("keywords").expect("keywords is a known field");
+        let emptied = FormBody::from_pairs(vec![("keywords.row".to_string(), String::new())]);
+        let one_left = FormBody::from_pairs(vec![("keywords.row".to_string(), "r0".to_string())]);
+        let draft = ProjectDraft::default();
+        let render = |body: &FormBody, removed| {
+            let rows = Rows { action: "/x", posted: Some(body), removed, ..Rows::default() };
+            field_row(field, &draft, Mode::Editable, rows).into_string()
+        };
+        let fallback = "document.activeElement === document.body";
+        assert!(render(&emptied, Some(("keywords", 0))).contains(fallback));
+        assert!(
+            !render(&emptied, None).contains(fallback),
+            "a save that leaves the list empty moves nothing"
+        );
+        assert!(
+            !render(&one_left, Some(("keywords", 1))).contains(fallback),
+            "a remaining row takes it"
+        );
+    }
+
+    #[test]
     fn the_keyword_row_an_add_just_appended_takes_focus() {
         let field = editor_core::form::registry::field("keywords").expect("keywords is a known field");
         let draft = ProjectDraft::default();
@@ -3405,6 +3530,7 @@ mod tests {
             posted: None,
             action: "/x",
             adding: None,
+            removed: None,
             agents: Some(&scope),
             format_findings: &[],
             propose: true,
@@ -3444,6 +3570,7 @@ mod tests {
             posted: None,
             action: "/x",
             adding: None,
+            removed: None,
             agents: Some(&scope),
             format_findings: &[],
             propose: false,
@@ -3554,6 +3681,7 @@ mod tests {
                 posted: Some(&body),
                 action: "/x",
                 adding: None,
+                removed: None,
                 agents: Some(&scope),
                 format_findings: &[],
                 propose: false,
@@ -3622,6 +3750,7 @@ mod tests {
                 posted: Some(&body),
                 action: "/x",
                 adding: None,
+                removed: None,
                 agents: Some(&scope),
                 format_findings: &[],
                 propose: true,
@@ -3660,6 +3789,7 @@ mod tests {
             posted: None,
             action: "/x",
             adding: None,
+            removed: None,
             agents: Some(&scope),
             format_findings: &[],
             propose: true,
@@ -3694,6 +3824,7 @@ mod tests {
             posted: None,
             action: "/x",
             adding: None,
+            removed: None,
             agents: Some(&scope),
             format_findings: &[],
             propose: true,
@@ -3727,6 +3858,7 @@ mod tests {
             posted: Some(&body),
             action: "/x",
             adding: None,
+            removed: None,
             agents: Some(&scope),
             format_findings: &[],
             propose: true,
@@ -3891,6 +4023,7 @@ mod tests {
                 posted: Some(&body),
                 action: "/x",
                 adding: None,
+                removed: None,
                 agents: Some(&scope),
                 format_findings: &[],
                 propose: true,

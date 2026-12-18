@@ -471,6 +471,8 @@ pub struct SectionView<'a> {
     pub submitted: Option<&'a FormBody>,
     /// The field one more blank row was just asked for.
     pub adding_row: Option<&'a str>,
+    /// The field a Remove just dropped a row from, and that row's position; see [`Rows::removed`].
+    pub removed_row: Option<(&'a str, usize)>,
     /// Whether the first control holding a format finding takes focus: a refused submit's
     /// re-render, as `/editor/projects/new` focuses its refused field.
     pub focus_finding: bool,
@@ -593,6 +595,7 @@ impl SectionView<'_> {
             submitted: self.submitted,
             action: &self.rows_action,
             adding: self.adding_row,
+            removed: self.removed_row,
             agents: self.agents,
             format_findings: &self.format_findings,
             // The section form dispatches all three propose intents, unlike the entity
@@ -1558,6 +1561,7 @@ mod tests {
             findings_elsewhere: Vec::new(),
             submitted: None,
             adding_row: None,
+            removed_row: None,
             focus_finding: false,
             without_language: Vec::new(),
             rows_action: format!("/editor/projects/0801d/sections/{section_id}/fields"),

@@ -31,8 +31,8 @@ use serde_json::Value;
 use shared_datastar as datastar;
 
 use crate::form::widgets::{
-    agent_rows, formatted_text, implicit_save, multilingual, reference_rows, stated, string_rows, Mode,
-    ReferenceWording, Rows,
+    agent_rows, focus_if_emptied, formatted_text, implicit_save, multilingual, reference_rows, stated, string_rows,
+    Mode, ReferenceWording, Rows,
 };
 use crate::form::INTENT;
 
@@ -396,6 +396,8 @@ pub struct EntityView<'a> {
     /// field needs it and a scalar one does not.
     pub posted: Option<&'a FormBody>,
     pub adding_row: Option<&'a str>,
+    /// The field a Remove just dropped a row from, and that row's position; see [`Rows::removed`].
+    pub removed_row: Option<(&'a str, usize)>,
     pub agents: Option<&'a AgentScope<'a>>,
     /// Findings on the proposed entity, each keyed by the control it renders
     /// on, as the section form's are.
@@ -429,6 +431,7 @@ impl EntityView<'_> {
             submitted: None,
             action: &self.rows_action,
             adding: self.adding_row,
+            removed: self.removed_row,
             agents: self.agents,
             format_findings: &self.format_findings,
             // Never the propose controls: this route dispatches none of the propose
@@ -678,14 +681,15 @@ fn entity_field_row(field: &Field, draft: &ProjectDraft, mode: Mode, rows: Rows<
         // stated renders whatever Value is stored, whichever shape the field has.
         return stated(field, draft, None, rows);
     }
-    match field.shape {
+    let control = match field.shape {
         Some(Shape::Text(_)) => scalar_text(field, draft, rows),
         Some(Shape::Multilingual) => multilingual(field, draft, 2),
         Some(Shape::StringRows) => string_rows(field, draft, rows),
         Some(Shape::AgentRows) => agent_rows(field, draft, rows),
         Some(Shape::ReferenceRows(types)) => reference_rows(field, draft, rows, types, &SAME_AS_WORDING),
         other => unreachable!("every entity field declares one of the shapes matched above, got {other:?}"),
-    }
+    };
+    focus_if_emptied(field, rows, control)
 }
 
 /// A plain scalar text control: `name`, `url`, `email`. Not
@@ -1079,6 +1083,7 @@ mod tests {
             notice: None,
             posted: None,
             adding_row: None,
+            removed_row: None,
             agents: None,
             format_findings: Vec::new(),
             rows_action: "/editor/projects/0801d/entities/person-001/fields".to_string(),
@@ -1289,6 +1294,7 @@ mod tests {
             notice: None,
             posted: None,
             adding_row: None,
+            removed_row: None,
             agents: None,
             format_findings: format::findings(ORGANIZATION_FIELDS.iter(), &draft, None, None),
             rows_action: "/editor/projects/0801d/entities/organization-900/fields".to_string(),

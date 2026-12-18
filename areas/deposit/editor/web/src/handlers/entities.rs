@@ -347,6 +347,7 @@ async fn row_action(
     pairs: Vec<(String, String)>,
     removing: Option<&str>,
 ) -> Response {
+    let removed_at = removing.and_then(|key| FormBody::row_position(&pairs, field_id, key));
     let body = FormBody::from_pairs(match removing {
         Some(key) => FormBody::pairs_without_row(pairs, field_id, key),
         None => pairs,
@@ -392,6 +393,7 @@ async fn row_action(
 
     let rendering = Rendering {
         adding_row: removing.is_none().then_some(field.id),
+        removed_row: removed_at.map(|at| (field.id, at)),
         keep_posted: true,
         ..Rendering::default()
     };
@@ -599,6 +601,7 @@ fn refused(shortcode: &str, context: &Context<'_>, message: &str) -> Response {
         notice: Some(page::Notice::Refused(message)),
         confirming: None,
         adding_row: None,
+        removed_row: None,
         keep_posted: true,
     };
     region(shortcode, context, rendering)
@@ -613,6 +616,8 @@ struct Rendering<'a> {
     notice: Option<page::Notice<'a>>,
     confirming: Option<page::Confirmation>,
     adding_row: Option<&'a str>,
+    /// The field a Remove just dropped a row from, and that row's position.
+    removed_row: Option<(&'a str, usize)>,
     /// Whether this render must preserve the posted editing state — set for a
     /// refusal, a row action and a change (which re-renders the body, open search included),
     /// and for a picker's choice, an append or a role removal on a save. Deliberately not for a
@@ -653,6 +658,7 @@ fn view<'a>(shortcode: &'a str, context: &'a Context<'a>, rendering: Rendering<'
         notice: rendering.notice,
         posted,
         adding_row: rendering.adding_row,
+        removed_row: rendering.removed_row,
         agents: Some(&context.agents),
         format_findings,
         rows_action: format!("{EDITOR}/projects/{shortcode}/entities/{}/fields", context.proposal.entity_id),

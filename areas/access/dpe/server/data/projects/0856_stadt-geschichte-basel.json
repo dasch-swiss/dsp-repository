@@ -14,6 +14,9 @@
     },
     "startDate": "2017-01-09",
     "endDate": "2026-12-31",
+    "url": [
+        "https://app.dasch.swiss/project/OVf9fHCnT5qRzQc0ZRW_TQ"
+    ],
     "secondaryUrl": {
         "type": "URL",
         "url": "https://stadtgeschichtebasel.ch/"
@@ -22,7 +25,19 @@
     "accessRights": {
         "accessRights": "Open Access with Restrictions"
     },
-    "legalInfo": [],
+    "legalInfo": [
+        {
+            "license": {
+                "licenseIdentifier": "CC BY 4.0",
+                "licenseDate": "2026-12-11",
+                "licenseURI": "https://creativecommons.org/licenses/by/4.0/"
+            },
+            "copyrightHolder": "Stadt.Geschichte.Basel",
+            "authorship": [
+                "CALCULATED"
+            ]
+        }
+    ],
     "dataManagementPlan": "https://dokumentation.stadtgeschichtebasel.ch/products/products.html#forschungsdaten",
     "dataPublicationYear": "2026",
     "typeOfData": [

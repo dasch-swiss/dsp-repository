@@ -6,6 +6,7 @@
 //!   `{base}/_static/`, where they carry `nosniff` and the asset policy, and a font stylesheet's
 //!   name hashes the new prefix;
 //! - Datastar actions are written by `shared_datastar` (single-quoted, `retry: 'never'`);
+//! - the unit navigation's Prev and Next links bind the Left and Right arrow keys;
 //! - `theme.css` sends a weak ETag, and `no-cache` unless asked for with its current digest;
 //! - every Unknown project's 404 carries `no-store`;
 //! - no response is compressed (none was: the crawl asked for `identity`).
@@ -58,9 +59,11 @@ fn font_stylesheet(route: &str) -> String {
         .expect("a bundled family")
 }
 
-/// `body` with the changes the move makes written out of it: static paths under `_static`, a
-/// font stylesheet's prefix hash, and each Datastar expression reduced to the URLs it requests.
+/// `body` with the changes the move makes written out of it: the arrow-key bindings, static paths
+/// under `_static`, a font stylesheet's prefix hash, and each Datastar expression reduced to the
+/// URLs it requests.
 fn normalised(body: &str) -> String {
+    let body = crate::support::without_step_keys(body);
     let body = body
         .replace("/datei/style.css", "/datei/_static/style.css")
         .replace("/datei/datastar.js", "/datei/_static/datastar.js")

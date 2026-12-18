@@ -96,7 +96,7 @@ async fn a_hidden_unit_nav_leaves_the_units_group_empty() {
 async fn a_shown_or_absent_unit_nav_steps_through_the_units() {
     let (_assets, state) = fixture().await;
     for view in ["Gezeigt", "Mit"] {
-        let body = page(&state, &format!("/0003/{view}/chunk/0")).await;
+        let body = crate::support::without_step_keys(&page(&state, &format!("/0003/{view}/chunk/0")).await);
         assert!(
             body.contains(r#"<div class="nav-units"><span class="navlink disabled" aria-hidden="true">←</span>"#),
             "{view}: {body}"
@@ -113,11 +113,50 @@ async fn the_arrows_are_named_by_the_project_s_labels() {
         ..UiLabels::default()
     };
     let (_assets, state) = fixture_with(labels).await;
-    let body = page(&state, "/0003/Mit/chunk/1").await;
+    let body = crate::support::without_step_keys(&page(&state, "/0003/Mit/chunk/1").await);
     assert!(
         body.contains(r#"href="/0003/Mit/chunk/0" title="Zurück" aria-label="Zurück">←</a>"#),
         "{body}"
     );
-    let body = page(&state, "/0003/Mit/chunk/0").await;
+    let body = crate::support::without_step_keys(&page(&state, "/0003/Mit/chunk/0").await);
     assert!(body.contains(r#"title="Weiter" aria-label="Weiter">→</a>"#), "{body}");
+}
+
+#[tokio::test]
+async fn the_arrow_keys_follow_the_prev_and_next_links() {
+    let (_assets, state) = fixture().await;
+    let body = page(&state, "/0003/Mit/chunk/1").await;
+    let prev = link_to(&body, "/0003/Mit/chunk/0");
+    assert!(prev.contains("data-on:keydown__window="), "{prev}");
+    assert!(prev.contains("ArrowLeft"), "{prev}");
+    let body = page(&state, "/0003/Mit/chunk/0").await;
+    let next = link_to(&body, "/0003/Mit/chunk/1");
+    assert!(next.contains("data-on:keydown__window="), "{next}");
+    assert!(next.contains("ArrowRight"), "{next}");
+}
+
+#[tokio::test]
+async fn no_arrow_key_steps_past_the_first_or_last_unit() {
+    let (_assets, state) = fixture().await;
+    let body = page(&state, "/0003/Mit/chunk/0").await;
+    assert!(!body.contains("ArrowLeft"), "{body}");
+    let body = page(&state, "/0003/Mit/chunk/1").await;
+    assert!(!body.contains("ArrowRight"), "{body}");
+}
+
+#[tokio::test]
+async fn a_hidden_unit_nav_binds_no_arrow_key() {
+    let (_assets, state) = fixture().await;
+    let body = page(&state, "/0003/Ohne/chunk/0").await;
+    assert!(!body.contains("keydown"), "{body}");
+}
+
+/// The opening tag of the `<a>` whose `href` is `href`.
+fn link_to<'a>(body: &'a str, href: &str) -> &'a str {
+    let at = body
+        .find(&format!(r#"href="{href}""#))
+        .unwrap_or_else(|| panic!("no link to {href}: {body}"));
+    let start = body[..at].rfind("<a").expect("link start");
+    let end = at + body[at..].find('>').expect("link end");
+    &body[start..=end]
 }

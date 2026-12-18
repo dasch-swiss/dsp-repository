@@ -1020,6 +1020,24 @@ fn panel_drawer(root: &ProjectRoot, view: &str, page: &ViewPage, panel: Markup, 
     }
 }
 
+/// When an arrow key steps: not held down, not already handled, without a
+/// modifier (Alt+Left is the browser's Back), and not where the arrows have
+/// a use of their own: a form control, an editable region, the image viewer
+/// (its canvas pans with them) or an open popover (the search, the image
+/// modals, the popover slots). Modelled on CPE's `cpe.pageKey`.
+macro_rules! step_key_guard {
+    () => {
+        "!evt.repeat && !evt.isComposing && !evt.defaultPrevented \
+         && !evt.shiftKey && !evt.ctrlKey && !evt.altKey && !evt.metaKey \
+         && !evt.target.closest('input,select,textarea,[contenteditable],[role=slider],image-viewer,:popover-open')"
+    };
+}
+
+/// The Left arrow key follows the Prev link it is bound to, the Right arrow
+/// key the Next link ([`NEXT_KEY`]): a plain navigation to the link's `href`.
+const PREV_KEY: &str = concat!("evt.key === 'ArrowLeft' && ", step_key_guard!(), " && el.click()");
+const NEXT_KEY: &str = concat!("evt.key === 'ArrowRight' && ", step_key_guard!(), " && el.click()");
+
 /// Chunk navigation (chrome), in four groups: what the reader shows or
 /// hides (the slots' show/hide form), the units
 /// (prev/next links around the unit's label or the unit filter), the
@@ -1059,6 +1077,7 @@ fn chunk_nav(root: &ProjectRoot, view: &str, page: &ViewPage, labels: &UiLabels)
                                 href=(step(n - 1, &page.prev_window_id))
                                 title=(labels.previous_unit())
                                 aria-label=(labels.previous_unit())
+                                data-on:keydown__window=(PREV_KEY)
                             { "←" }
                         } @else {
                             span.navlink.disabled aria-hidden="true" { "←" }
@@ -1073,6 +1092,7 @@ fn chunk_nav(root: &ProjectRoot, view: &str, page: &ViewPage, labels: &UiLabels)
                                 href=(step(n + 1, &page.next_window_id))
                                 title=(labels.next_unit())
                                 aria-label=(labels.next_unit())
+                                data-on:keydown__window=(NEXT_KEY)
                             { "→" }
                         } @else {
                             span.navlink.disabled aria-hidden="true" { "→" }

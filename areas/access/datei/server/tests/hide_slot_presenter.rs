@@ -186,9 +186,10 @@ async fn get(assets: &TempDir, uri: &str) -> (StatusCode, String) {
 }
 
 /// The chunk navigation, whole.
-fn nav(body: &str) -> &str {
+/// The unit navigation, without its arrow-key bindings.
+fn nav(body: &str) -> String {
     let nav = &body[body.find(r#"<nav class="chunknav">"#).expect("nav")..];
-    &nav[..nav.find("</nav>").expect("nav end") + "</nav>".len()]
+    crate::support::without_step_keys(&nav[..nav.find("</nav>").expect("nav end") + "</nav>".len()])
 }
 
 /// The opening tags of the page's `toc-entry` links.

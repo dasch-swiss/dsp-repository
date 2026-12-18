@@ -59,3 +59,18 @@ pub async fn get(router: &Router, uri: &str) -> (u16, HeaderMap, Vec<u8>) {
     let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap().to_vec();
     (status, headers, body)
 }
+
+/// `html` without the unit navigation's arrow-key bindings (`data-on:keydown__window`), for
+/// tests of the navigation's other markup; `unit_nav` tests the bindings.
+pub fn without_step_keys(html: &str) -> String {
+    const ATTR: &str = r#" data-on:keydown__window=""#;
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find(ATTR) {
+        out.push_str(&rest[..at]);
+        let value = &rest[at + ATTR.len()..];
+        rest = &value[value.find('"').expect("attribute end") + 1..];
+    }
+    out.push_str(rest);
+    out
+}

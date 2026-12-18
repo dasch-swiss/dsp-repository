@@ -392,8 +392,11 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - The review page's in-place editors sit in server-rendered "Edit" `<details>` that still post when closed, and the
     vendored Datastar 1.0.2 runs `checkValidity()` on the whole form first: a new browser validity constraint
     (`required`, `pattern`, `min`/`max`, a typed `url`/`email`/`number` input) on an editable field would let a closed
-    editor block every save; the year's four-digit pattern is the one accepted (**static-analysis** — `pages/review.rs`'s
-    `no_in_place_editor_carries_a_new_validity_constraint`).
+    editor refuse every save; the year's four-digit pattern is the one accepted (**static-analysis** — `pages/review.rs`'s
+    `no_in_place_editor_carries_a_new_validity_constraint`). The form opens the closed editor of an invalid control on
+    `invalid`, so a refusal shows, and is not `novalidate`, which would post a half-typed date empty and clear it
+    (**static-analysis** — `the_review_form_keeps_validation_and_opens_the_edit_of_an_invalid_control`; the opening
+    itself, `review-row-controls.spec.ts`).
   - Never depends on a `dpe-*` crate (**structure** — no target grants the other area; the corpus filegroup is the one cross-area grant, data only).
     `core/src/agents.rs` states why it avoids `dpe-core`'s process-wide caches.
   - `EDITOR_DATA_DIR` has no default on purpose: the only plausible one would be a relative path

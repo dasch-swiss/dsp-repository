@@ -37,7 +37,7 @@ DATASTAR_AWK='
 # check-datastar-attributes.test.sh, in the change that first uses it.
 BEGIN {
   nplugins = split("on bind attr class signals indicator show text style effect init ref computed", plugins, " ")
-  mod = "(prevent|window|outside|debounce\\.[0-9]+(ms|s)|throttle\\.[0-9]+(ms|s)(\\.trailing)?)"
+  mod = "(prevent|window|outside|capture|debounce\\.[0-9]+(ms|s)|throttle\\.[0-9]+(ms|s)(\\.trailing)?)"
   re_on = "^data-on:[a-z][a-z0-9-]*(__" mod ")*$"
   re_keyed = "^data-(attr|class|signals|bind|indicator):[A-Za-z_][A-Za-z0-9_-]*$"
   re_keyless = "^data-(attr|class|signals|bind|indicator|show|text|effect|init)$"

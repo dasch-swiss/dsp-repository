@@ -103,6 +103,8 @@ check "data-attr:aria-expanded passes" 0 \
   "$(gate_rc "$SRC" 'html! { div data-attr:aria-expanded=(x) {} }')"
 check "prevent and outside modifiers pass" 0 \
   "$(gate_rc "$SRC" 'html! { a data-on:click__prevent__outside=(x) {} }')"
+check "a capture modifier passes" 0 \
+  "$(gate_rc "$SRC" 'html! { form data-on:invalid__capture=(x) {} }')"
 for attr in data-signals data-show data-text data-effect data-init; do
   check "key-less $attr passes" 0 \
     "$(gate_rc "$SRC" "html! { div $attr=\"x\" {} }")"

@@ -789,6 +789,12 @@ fn summary(view: &ReviewView<'_>) -> Markup {
     }
 }
 
+/// Opens the closed "Edit" holding an invalid control: a validation message on an input inside a
+/// closed `<details>` cannot be shown, so the refused save would show nothing. `invalid` does not
+/// bubble, hence the capture phase. The form is not `novalidate`, for the section form's reason
+/// (`pages::section`): a half-typed `type="date"` would post empty and clear the date.
+const OPEN_INVALID_EDIT: &str = "evt.target.closest('details')?.setAttribute('open', '')";
+
 /// Every visible row, and the two controls that save them.
 fn diff_form(view: &ReviewView<'_>) -> Markup {
     let action = view.action();
@@ -806,6 +812,7 @@ fn diff_form(view: &ReviewView<'_>) -> Markup {
             action=(action)
             class="flex flex-col gap-4"
             data-on:submit=(datastar::post(&action).submitter_first().form())
+            data-on:invalid__capture=(OPEN_INVALID_EDIT)
         {
             // Implicit submission (Enter in a text input) presses the form's first
             // submit button in tree order. With `formaction` honoured, that would
@@ -1261,10 +1268,10 @@ fn submitted_side(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
 
 /// The in-place editor, where the field has one, open when its value has a format finding;
 /// otherwise the reader's open state survives a morph (a forced `open` is never preserved, or the
-/// server could not close it again). A closed editor still posts, and the vendored Datastar 1.0.2
-/// runs `checkValidity()` on the whole form first, so an invalid input in it silently refuses every
-/// save on the page: `no_in_place_editor_carries_a_new_validity_constraint` pins the controls'
-/// constraints.
+/// server could not close it again). A closed editor still posts, and the whole form is checked for
+/// validity before every post, so an invalid input in it refuses every save on the page until it is
+/// corrected; [`OPEN_INVALID_EDIT`] opens it so the refusal is visible.
+/// `no_in_place_editor_carries_a_new_validity_constraint` pins the controls' constraints.
 fn edit_disclosure(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     let Some((control, findings)) = editor(view, row) else {
         return html! {};
@@ -1694,6 +1701,16 @@ mod tests {
         assert!(out.contains(r#"action="/editor/review/0801d""#), "{out}");
         assert!(out.contains(r#"method="post""#), "{out}");
         assert_eq!(out.matches("<form").count(), 1, "one form, not one per row: {out}");
+    }
+
+    #[test]
+    fn the_review_form_keeps_validation_and_opens_the_edit_of_an_invalid_control() {
+        let rows = rows();
+        let out = page(&view(&rows)).into_string();
+        let form = &out[out.find(r#"<form id="review-form""#).expect("the review form")..];
+        let tag = &form[..form.find('>').expect("the form tag closes")];
+        assert!(tag.contains("data-on:invalid__capture="), "{tag}");
+        assert!(!tag.contains("novalidate"), "{tag}");
     }
 
     #[test]

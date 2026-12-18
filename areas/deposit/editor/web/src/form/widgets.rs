@@ -95,8 +95,8 @@ const fn please_fix(audience: Audience) -> &'static str {
 
 const fn kept_published(audience: Audience) -> &'static str {
     match audience {
-        Audience::Everyone => "RDU kept the published value.",
-        Audience::RduOnly => "A reviewer kept the published value.",
+        Audience::Everyone => "RDU kept the published value instead of your change; your text is still here to rework.",
+        Audience::RduOnly => "A reviewer kept the published value instead of the depositor's change.",
     }
 }
 
@@ -1991,6 +1991,21 @@ fn publication_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -> Mark
     }
 }
 
+/// The id of the control a link to `field` lands on. Funding's free-text variant hides the grant
+/// list that carries the field's own id, so a link to it lands on the text instead.
+pub(crate) fn link_target(field: &Field, draft: &ProjectDraft) -> String {
+    if field.id == "funding" && funding_is_text(field, draft) {
+        format!("{}.text", field.id)
+    } else {
+        field.id.to_string()
+    }
+}
+
+/// Whether the stored funding is the free-text variant: a string. Anything else renders as grants.
+fn funding_is_text(field: &Field, draft: &ProjectDraft) -> bool {
+    draft.get(field.id).is_some_and(Value::is_string)
+}
+
 /// Funding: either a list of grants or one free text. The discriminant is on the
 /// field, so the chooser sits above the list; both branches stay in the DOM with
 /// the inactive one `hidden`, as in [`text_or_reference_rows`].
@@ -1998,8 +2013,7 @@ fn funding(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -> Markup {
     let stored = stored_rows(field, draft);
     let is_grants = match rows.posted.filter(|body| body.has(&format!("{}.kind", field.id))) {
         Some(body) => body.get(&format!("{}.kind", field.id)) == Some(GRANTS_KIND),
-        // A string is the free-text variant; anything else renders as grants.
-        None => !draft.get(field.id).is_some_and(Value::is_string),
+        None => !funding_is_text(field, draft),
     };
     let free_text = match rows.posted {
         Some(body) => body.get(&format!("{}.text", field.id)).unwrap_or_default().to_string(),
@@ -2087,18 +2101,16 @@ fn funding(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -> Markup {
     if let Some(hint) = field.hint {
         list = list.hint(hint);
     }
+    // Not `.reviewed()`: the chooser picks a variant, and the controls holding the value, the grant
+    // list and the text, name the review element.
+    let chooser = radio_group(format!("{}.kind", field.id), FUNDING_VARIANT_LABEL)
+        .options([(GRANTS_KIND, "Grants"), (FUNDING_TEXT_KIND, "A note instead")])
+        .selected(if is_grants { GRANTS_KIND } else { FUNDING_TEXT_KIND })
+        .hint(FUNDING_VARIANT_HINT)
+        .inline();
     html! {
         div class="field field-group" {
-            ({
-                radio_group(format!("{}.kind", field.id), FUNDING_VARIANT_LABEL)
-                    .options([
-                        (GRANTS_KIND, "Grants"),
-                        (FUNDING_TEXT_KIND, "A note instead"),
-                    ])
-                    .selected(if is_grants { GRANTS_KIND } else { FUNDING_TEXT_KIND })
-                    .hint(FUNDING_VARIANT_HINT)
-                    .inline()
-            })
+            (chooser)
             div hidden[!is_grants] { (list) }
             div hidden[is_grants] {
                 ({
@@ -2842,6 +2854,7 @@ pub(crate) fn multilingual(field: &Field, draft: &ProjectDraft, lines: u32, rows
                             .rows(lines)
                             .lang(*tag)
                             .value(value.get(tag).unwrap_or_default())
+                            .reviewed(field, rows)
                     })
                 }
             }
@@ -5506,7 +5519,10 @@ mod tests {
             Rows { review: Some(reverted), ..Rows::default() },
         )
         .into_string();
-        assert!(out.contains("RDU kept the published value."), "{out}");
+        assert!(
+            out.contains("RDU kept the published value instead of your change; your text is still here to rework."),
+            "{out}"
+        );
         assert!(!out.contains("Please fix"), "{out}");
         assert_eq!(described_by_of_element(&out, "name")[0], "name-review", "{out}");
 
@@ -5558,7 +5574,10 @@ mod tests {
         assert!(sent.contains(">Needs change</span>") && !sent.contains("Please fix"), "{sent}");
         assert!(sent.contains("Changed by a reviewer."), "{sent}");
         let reverted = rdu(Annotation { mark: Some(Decision::Revert), ..sent_back(None) });
-        assert!(reverted.contains("A reviewer kept the published value."), "{reverted}");
+        assert!(
+            reverted.contains("A reviewer kept the published value instead of the depositor's change."),
+            "{reverted}"
+        );
         let accepted = field_row(
             field,
             &draft,
@@ -5574,6 +5593,30 @@ mod tests {
         )
         .into_string();
         assert!(accepted.contains(accepted_by_rdu(Audience::RduOnly)), "{accepted}");
+    }
+
+    /// The ids of the controls a reader tabs to that stand for `field` as a whole: its own, or one
+    /// segment below it (a language, a variant). A row's controls are two segments below and are
+    /// described by their row; a picker's search box adds a row.
+    fn field_controls(out: &str, field: &str) -> Vec<String> {
+        out.split('<')
+            .filter(|tag| {
+                (tag.starts_with("textarea ") || tag.starts_with("select ") || tag.starts_with("input "))
+                    && !tag.contains(r#"type="hidden""#)
+                    && !tag.contains(r#"type="radio""#)
+                    && !tag.contains(r#"type="checkbox""#)
+                    && !tag.contains(r#"role="combobox""#)
+            })
+            .filter_map(|tag| tag.split_once(r#" id=""#).and_then(|(_, rest)| rest.split('"').next()))
+            .filter(|id| {
+                *id == field
+                    || id
+                        .strip_prefix(field)
+                        .and_then(|rest| rest.strip_prefix('.'))
+                        .is_some_and(|rest| !rest.contains('.'))
+            })
+            .map(str::to_string)
+            .collect()
     }
 
     #[test]
@@ -5594,6 +5637,13 @@ mod tests {
                     "{}'s control names {review}: {out}",
                     field.id
                 );
+                for control in field_controls(&out, field.id) {
+                    assert_eq!(
+                        described_by_of_element(&out, &control).first(),
+                        Some(&review),
+                        "{control} names {review} first: {out}"
+                    );
+                }
             }
         }
     }

@@ -46,7 +46,7 @@ use editor_core::repository::{
 };
 use editor_core::review::{
     approval, decided_draft, decisions, diff, field_notes_suffice, returnable, returned, undecided, ApproveRefusal,
-    Decision, FieldDiff, PreviousRound, ReturnRefusal, ReviewState,
+    Decision, FieldDiff, ReturnRefusal, ReviewState, RoundReview,
 };
 use serde_json::Value;
 use shared_metadata::is_valid_shortcode;
@@ -64,6 +64,8 @@ const NO_SUBMISSION: &str = "There is no submission waiting for review on this p
                              withdrawn by the depositor, or reviewed by another RDU member.";
 const SAVE_REFUSED_STORAGE: &str = "The review decisions could not be saved. Nothing was changed — try again, and if \
                                     it keeps happening the service needs attention.";
+const SAVE_REFUSED_HELD: &str = "Not saved: another reviewer has this submission now. Take it over to keep \
+                                 reviewing it.";
 const SAVE_REFUSED_GONE: &str = "This submission is no longer waiting for review — somebody withdrew or finished it \
                                  while this page was open. Nothing was saved.";
 /// Not the whole message: the fields marked Needs change are appended.
@@ -89,10 +91,19 @@ const APPROVE_REFUSED_PROPOSAL: &str = "A proposed person or organisation this a
 const APPROVE_REFUSED_FORMAT: &str = "Some values are not in the format they need or are longer than their limit, \
                                       so this cannot be approved. Substitute a corrected value, revert the field, \
                                       or request changes. Fields:";
-const NOTE_REQUIRED: &str = "A note is required: it is the only thing the depositor will see. Nothing was changed.";
+const REJECT_NOTE_REQUIRED: &str =
+    "A note is required: it is the only thing the depositor will see. Nothing was changed.";
+const RETURN_NOTE_REQUIRED: &str = "A note is required: with no field marked Needs change, it is all the depositor \
+                                    is told about what to change. Nothing was changed.";
 const RETURN_REFUSED_UNDECIDED: &str = "Every change has to be decided before the project goes back to the \
                                         depositor, or they cannot tell which fields to fix. Mark those Needs \
                                         change; \"Accept all remaining\" accepts the rest. Nothing was changed.";
+/// Not the whole message: the accepted fields are appended.
+const RETURN_REFUSED_ACCEPTED_INVALID: &str = "An accepted field stays as it is on the depositor's form, so it \
+                                               cannot go back empty where a value is required, or in the wrong \
+                                               format: the depositor could neither fix it nor submit again. \
+                                               Correct its value, or mark it Needs change. Nothing was changed. \
+                                               Fields:";
 /// Not the whole message: the Needs change fields without a note are appended.
 const FIELD_NOTE_REQUIRED: &str = "Write a note on each field marked Needs change, or a general note here: the \
                                    notes are all the depositor is told about what to fix. Nothing was changed. \
@@ -329,6 +340,20 @@ pub(crate) async fn act(
         }
     };
 
+    if aimed_elsewhere(&context, &body) {
+        span.record("review.outcome", "gone");
+        return refused(&context, filter, SAVE_REFUSED_GONE);
+    }
+
+    // An autosave is the one post with no intent. A page whose reader does not hold the submission
+    // renders none, so one arriving from such a reader is a tab left open across a take-over, and
+    // saving it would take the submission back with whatever that tab shows. Enter's save still
+    // claims it, as the take-over does.
+    if body.get(INTENT).is_none() && context.held_by_another() {
+        span.record("review.outcome", "held_elsewhere");
+        return refused(&context, filter, SAVE_REFUSED_HELD);
+    }
+
     // Persisted before either branch below, for the same reason the field decisions are read from
     // the body rather than from storage: `ReviewRoundRepository::approve`'s own transaction reads
     // `entity_proposals.decision` straight from the database, so a decision typed on this same
@@ -359,6 +384,14 @@ pub(crate) async fn act(
     }
 
     record(&state, &user, &mut context, &body, intent, Answer::SAVED).await
+}
+
+/// Whether the body was posted from a page rendering another submission than the one now pending
+/// under this shortcode: the round it showed has ended, so nothing it carries may be written to the
+/// next one. The queue's open control and the take-over banner post no id and are not refused.
+fn aimed_elsewhere(context: &Context<'_>, body: &FormBody) -> bool {
+    body.get(page::SUBMISSION)
+        .is_some_and(|posted| posted != context.submission.id.to_string())
 }
 
 /// Which rows a write's answer shows. Carried in the body rather than re-derived: the form knows
@@ -443,6 +476,11 @@ async fn row_action(
         }
     };
 
+    if aimed_elsewhere(&context, &body) {
+        span.record("review.outcome", "gone");
+        return refused(&context, posted_filter(&body), SAVE_REFUSED_GONE);
+    }
+
     let Some(field) = context
         .rows
         .iter()
@@ -516,8 +554,10 @@ fn open_prompt<'a>(body: &'a FormBody, intent: &str) -> Option<&'a str> {
 }
 
 /// Claim the submission, or store the field decisions, the substitutes and the working note the
-/// body carries and claim it: the one writer of a pending submission's `review_state`, so a row
-/// action stores exactly what a save does. The entity decisions are stored before this runs.
+/// body carries and claim it. A save and a row action both store through here, so a row action
+/// stores exactly what a save does. This writes `review_state` while the round runs;
+/// `sections::submit` seeds a new submission's initial value (`carried_state`). The entity
+/// decisions are stored before this runs.
 async fn record(
     state: &EditorState,
     user: &Account,
@@ -571,7 +611,8 @@ async fn record(
     // Recording anything about a submission is reviewing it, so both intents
     // claim it. That is what gives `SubmissionState::InReview` a producer, and
     // what makes a second reviewer's banner appear without a lock: nothing is
-    // blocked, the last save wins, and the queue says who touched it last.
+    // blocked, the last explicit save wins (`act` refuses a non-holder's
+    // autosave), and the queue says who touched it last.
     submission.state = SubmissionState::InReview;
     submission.reviewed_by = Some(user.id);
     submission.reviewed_at = Some(now);
@@ -650,29 +691,34 @@ async fn finish(
     };
 
     if outcome.always_requires_note() && note.trim().is_empty() {
-        span.record("review.outcome", "note_required");
-        tracing::info!(review.outcome = %outcome, "refused a review round with no note");
-        // The prompt again *with the reason*: re-rendered silently it looks
-        // like the button did nothing, which is the one reading that leaves a
-        // reviewer with no next step.
-        let prompt = Prompt { intent, note, refusal: Some(NOTE_REQUIRED) };
-        return asking(context, filter, prompt);
+        return note_required(
+            context,
+            filter,
+            Prompt { intent, note, refusal: Some(REJECT_NOTE_REQUIRED) },
+            outcome,
+        );
     }
 
     if outcome == ReviewOutcome::ChangesRequested {
-        if let Err(refusal) = returnable(&context.rows, &context.state, note) {
-            // The prompt again, with the note as typed: the reviewer decides or writes what is
-            // missing on this same page, and a closed prompt would lose the note.
+        if let Err(refusal) = returnable(&context.submitted, &context.rows, &context.state, note) {
             let message = match refusal {
                 ReturnRefusal::Undecided { count } => {
                     span.record("review.outcome", "undecided");
                     tracing::info!(review.undecided = count, "refused a request for changes with undecided changes");
                     RETURN_REFUSED_UNDECIDED.to_string()
                 }
+                ReturnRefusal::AcceptedInvalid { fields } => {
+                    span.record("review.outcome", "accepted_invalid");
+                    tracing::info!(
+                        review.invalid = fields.len(),
+                        "refused a request for changes returning an accepted field the depositor could not submit"
+                    );
+                    let labels: Vec<&str> = fields.iter().map(|field| member_label(field)).collect();
+                    format!("{RETURN_REFUSED_ACCEPTED_INVALID} {}.", labels.join(", "))
+                }
                 ReturnRefusal::NoteRequired => {
-                    span.record("review.outcome", "note_required");
-                    tracing::info!(review.outcome = %outcome, "refused a review round with no note");
-                    NOTE_REQUIRED.to_string()
+                    let prompt = Prompt { intent, note, refusal: Some(RETURN_NOTE_REQUIRED) };
+                    return note_required(context, filter, prompt, outcome);
                 }
                 ReturnRefusal::FieldNotesRequired { fields } => {
                     span.record("review.outcome", "field_note_required");
@@ -684,6 +730,8 @@ async fn finish(
                     format!("{FIELD_NOTE_REQUIRED} {}.", labels.join(", "))
                 }
             };
+            // The prompt again, with the reason and the note as typed: re-rendered silently it
+            // looks like the button did nothing, and a closed prompt would lose the note.
             let prompt = Prompt { intent, note, refusal: Some(&message) };
             return asking(context, filter, prompt);
         }
@@ -841,6 +889,13 @@ async fn finish(
     }
 }
 
+/// The prompt again, refused for want of a note: the one outcome and log line both verbs record.
+fn note_required(context: &Context<'_>, filter: page::Filter, prompt: Prompt<'_>, outcome: ReviewOutcome) -> Response {
+    tracing::Span::current().record("review.outcome", "note_required");
+    tracing::info!(review.outcome = %outcome, "refused a review round with no note");
+    asking(context, filter, prompt)
+}
+
 /// Each field's label once, in the order given.
 fn labels_once(fields: impl Iterator<Item = &'static registry::Field>) -> Vec<&'static str> {
     let mut labels = Vec::new();
@@ -955,7 +1010,7 @@ struct Context<'a> {
     /// The round this submission answers, `None` where it answers none or that round cannot be
     /// read. Which rows carried over is computed from it, not stored: neither it nor the payload
     /// changes while the review runs.
-    previous: Option<PreviousRound>,
+    answered: Option<RoundReview>,
     submitter_name: Option<String>,
     reviewer_name: Option<String>,
     /// The submission time, formatted once.
@@ -983,6 +1038,18 @@ impl Context<'_> {
             .filter(|row| row.changed())
             .map(|row| row.field.clone())
             .collect()
+    }
+
+    /// Who holds the submission while it is in review, as the page names them.
+    fn holder(&self) -> Option<&str> {
+        match self.submission.state {
+            SubmissionState::InReview => self.reviewer_name.as_deref(),
+            _ => None,
+        }
+    }
+
+    fn held_by_another(&self) -> bool {
+        page::held_by_another(self.holder(), self.held_by_viewer)
     }
 }
 
@@ -1035,7 +1102,7 @@ async fn context<'a>(state: &'a EditorState, user: &Account, shortcode: &'a str)
     let published_raw = state.published.get(shortcode);
     let published = published_raw.map(ProjectDraft::from_raw);
     let rows = diff(published.as_ref(), &submitted);
-    let previous = read_answered_round(state, &key).await;
+    let answered = read_answered_round(state, &key).await;
 
     let names = match account_names(state, [submission.submitted_by, submission.reviewed_by]).await {
         Ok(names) => names,
@@ -1108,7 +1175,7 @@ async fn context<'a>(state: &'a EditorState, user: &Account, shortcode: &'a str)
         project_name,
         rows,
         state: review_state,
-        previous,
+        answered,
         entity_proposals,
         agents,
         entity_cross_project,
@@ -1118,7 +1185,7 @@ async fn context<'a>(state: &'a EditorState, user: &Account, shortcode: &'a str)
 /// The round the submission on `key` answers ([`crate::handlers::sections::answered_round`]). A
 /// failed read is logged and answers `None`: it costs the reviewer the grouping of carried rows,
 /// never the page.
-async fn read_answered_round(state: &EditorState, key: &str) -> Option<PreviousRound> {
+async fn read_answered_round(state: &EditorState, key: &str) -> Option<RoundReview> {
     match ReviewRoundRepository::list_for_shortcode(&*state.editor, key).await {
         Ok(rounds) => crate::handlers::sections::answered_round(&rounds),
         Err(error) => {
@@ -1222,8 +1289,8 @@ fn page_title(context: &Context<'_>) -> String {
 /// row that changes nothing must not reach them. A secondary URL a `url` array holds positionally
 /// is not missing: the `url` row lists it, so it gets no row of its own.
 fn review_rows<'a>(context: &'a Context<'a>) -> Vec<page::ReviewRow<'a>> {
-    let previous = context.previous.as_ref();
-    let changed_since = |field: &str| previous.is_some_and(|previous| !previous.unchanged(&context.submitted, field));
+    let answered = context.answered.as_ref();
+    let changed_since = |field: &str| answered.is_some_and(|answered| answered.changed(&context.submitted, field));
     let mut rows: Vec<page::ReviewRow<'a>> = context
         .rows
         .iter()
@@ -1239,7 +1306,7 @@ fn review_rows<'a>(context: &'a Context<'a>) -> Vec<page::ReviewRow<'a>> {
             decision: context.state.decision(&row.field),
             note: context.state.note(&row.field),
             changed: row.changed(),
-            carried: row.changed() && previous.is_some_and(|previous| previous.carries(&context.submitted, &row.field)),
+            carried: row.changed() && answered.is_some_and(|answered| answered.carries(&context.submitted, &row.field)),
             changed_since: changed_since(&row.field),
         })
         .collect();
@@ -1318,14 +1385,12 @@ fn view<'a>(
 ) -> page::ReviewView<'a> {
     page::ReviewView {
         shortcode: context.shortcode,
+        submission: context.submission.id,
         project_name: context.project_name.as_deref(),
         published: context.published.is_some(),
         submitted_by: context.submitter_name.as_deref(),
         submitted_at: &context.submitted_at,
-        reviewer: match context.submission.state {
-            SubmissionState::InReview => context.reviewer_name.as_deref(),
-            _ => None,
-        },
+        reviewer: context.holder(),
         held_by_viewer: context.held_by_viewer,
         rows,
         entity_rows,
@@ -1415,7 +1480,7 @@ mod tests {
     use axum::http::Request;
     use editor_core::form::registry::SHORT_DESCRIPTION_MAX;
     use editor_core::proposals::ProposalDecision;
-    use editor_core::review::{DECISION_PREFIX, FIELD_NOTE_PREFIX};
+    use editor_core::review::{FieldReview, DECISION_PREFIX, FIELD_NOTE_PREFIX};
     use editor_ports::Group;
     use editor_store::test_support::{Faults, FaultyStore};
     use serde_json::json;
@@ -1668,8 +1733,8 @@ mod tests {
         let (stored, error) = ReviewState::parse(round.review_state.as_deref());
         assert!(error.is_none());
         assert_eq!(
-            stored.substitutions(),
-            [("name", &json!("RDU's title"))],
+            stored.get("name").and_then(FieldReview::substitution),
+            Some(&json!("RDU's title")),
             "the round keeps the evidence"
         );
     }
@@ -1948,7 +2013,6 @@ mod tests {
 
     #[tokio::test]
     async fn an_autosave_posting_no_carried_row_keeps_its_accept() {
-        // Whatever the page posts of a carried row, a body without its key keeps the stored Accept.
         let (state, _) = test_state("review-carried-autosave").await;
         let app = test_app(&state);
         let session = resubmitted_after_changes(&state, &app).await;
@@ -1967,6 +2031,53 @@ mod tests {
             .expect("a pending submission");
         let (stored, _) = ReviewState::parse(submission.review_state.as_deref());
         assert_eq!(stored.accepted_fields(), ["name", "shortDescription"]);
+    }
+
+    #[tokio::test]
+    async fn test_a_post_from_a_page_showing_an_earlier_submission_is_refused_and_writes_nothing() {
+        let (state, _) = test_state("review-earlier-submission").await;
+        let app = test_app(&state);
+        let session = resubmitted_after_changes(&state, &app).await;
+        let earlier = the_round(&state, "0801d").await.submission_id;
+        let pending = || async {
+            SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
+                .await
+                .unwrap()
+                .expect("a pending submission")
+        };
+        let before = pending().await;
+        let stale = format!("{}={earlier}", page::SUBMISSION);
+
+        for (uri, body) in [
+            (
+                "/editor/review/0801d",
+                format!("{stale}&{DECISION_PREFIX}.shortDescription=revert"),
+            ),
+            ("/editor/review/0801d/fields/name/add", stale.clone()),
+            (
+                "/editor/review/0801d",
+                format!("{stale}&{}", finishing(page::APPROVE, &[("shortDescription", "accept")], "")),
+            ),
+        ] {
+            let answer = body_string(as_session(&app, enhanced(uri, &body), &session).await).await;
+            assert!(answer.contains("no longer waiting for review"), "{uri}: {answer}");
+        }
+
+        let after = pending().await;
+        assert_eq!(after.review_state, before.review_state);
+        assert_eq!(after.reviewed_by, before.reviewed_by, "not claimed");
+        assert!(
+            editor_core::repository::ApprovedRecordRepository::find_by_shortcode(&*state.editor, "0801d")
+                .await
+                .unwrap()
+                .is_empty(),
+            "not approved"
+        );
+
+        // The id of the submission pending saves as any post does.
+        let current = format!("{}={}&{DECISION_PREFIX}.shortDescription=revert", page::SUBMISSION, before.id);
+        as_session(&app, enhanced("/editor/review/0801d", &current), &session).await;
+        assert_ne!(pending().await.review_state, before.review_state);
     }
 
     #[tokio::test]
@@ -2074,9 +2185,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_request_changes_with_no_note_is_refused() {
-        // Request-changes retains the reviewer note, and it is the only thing telling
-        // the depositor what to do — a returned draft with no note is a form
-        // they cannot act on.
+        // With no field marked Needs change, the general note is all that tells the depositor what
+        // to do: a returned draft with no note is a form they cannot act on.
         let (state, _) = test_state("review-changes-no-note").await;
         let (_, session) = a_reviewer(&state, "rdu@x.test", "An RDU Member").await;
         let submission = a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
@@ -2085,7 +2195,7 @@ mod tests {
         // Every field decided and none marked Needs change, so only the general note can carry it.
         let body = finishing(page::REQUEST_CHANGES, &[("name", "accept")], "");
         let rendered = body_string(as_session(&app, enhanced("/editor/review/0801d", &body), &session).await).await;
-        assert!(rendered.contains("only thing the depositor will see"), "{rendered}");
+        assert!(rendered.contains("with no field marked Needs change"), "{rendered}");
 
         assert!(SubmissionRepository::find(&*state.editor, submission.id)
             .await
@@ -2164,6 +2274,28 @@ mod tests {
             .await
             .unwrap()
             .is_some());
+        assert!(ReviewRoundRepository::list_for_shortcode(&*state.editor, "0801d")
+            .await
+            .unwrap()
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_request_changes_returning_an_accepted_blank_required_field_is_refused_naming_it() {
+        let (state, _) = test_state("review-changes-accepted-blank").await;
+        let (_, session) = a_reviewer(&state, "rdu@x.test", "An RDU Member").await;
+        a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
+        let app = test_app(&state);
+
+        let body = format!(
+            "{}&name=",
+            finishing(page::REQUEST_CHANGES, &[("name", "accept")], "Add a German description")
+        );
+        let rendered = body_string(as_session(&app, enhanced("/editor/review/0801d", &body), &session).await).await;
+
+        assert!(rendered.contains("could neither fix it nor submit again"), "{rendered}");
+        assert!(rendered.contains("Fields: Name."), "{rendered}");
+        assert!(rendered.contains("Add a German description"), "{rendered}");
         assert!(ReviewRoundRepository::list_for_shortcode(&*state.editor, "0801d")
             .await
             .unwrap()
@@ -3045,6 +3177,44 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(stored.reviewed_by, Some(second_user.id));
+    }
+
+    #[tokio::test]
+    async fn an_autosave_from_a_reviewer_who_does_not_hold_it_writes_nothing_and_enter_still_saves() {
+        let (state, _) = test_state("review-autosave-held").await;
+        let (_, first) = a_reviewer(&state, "one@dasch.swiss", "First Reviewer").await;
+        let (second_user, second) = a_reviewer(&state, "two@dasch.swiss", "Second Reviewer").await;
+        a_submission(&state, "0801d", None, json!({ "name": "New" })).await;
+        let app = test_app(&state);
+        as_session(&app, enhanced("/editor/review/0801d", "intent=claim"), &first).await;
+        as_session(&app, enhanced("/editor/review/0801d", "intent=claim"), &second).await;
+        let stored = || async {
+            SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
+                .await
+                .unwrap()
+                .unwrap()
+        };
+
+        let body =
+            body_string(as_session(&app, enhanced("/editor/review/0801d", "decision.name=accept"), &first).await).await;
+        assert!(body.contains("Not saved: another reviewer has this submission now."), "{body}");
+        assert!(body.contains("Second Reviewer picked this submission up"), "{body}");
+        let after = stored().await;
+        assert_eq!(after.reviewed_by, Some(second_user.id), "the holder keeps it");
+        assert_eq!(after.review_state, None, "nothing was written");
+
+        as_session(
+            &app,
+            enhanced("/editor/review/0801d", "intent=save&decision.name=accept"),
+            &first,
+        )
+        .await;
+        let after = stored().await;
+        assert_ne!(after.reviewed_by, Some(second_user.id), "Enter's save claims it");
+        assert_eq!(
+            ReviewState::parse(after.review_state.as_deref()).0.decision("name"),
+            Some(Decision::Accept)
+        );
     }
 
     #[tokio::test]

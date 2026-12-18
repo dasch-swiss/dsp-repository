@@ -31,6 +31,8 @@ const rejectNote = `Out of scope for this repository ${REJECTED_SHORTCODE}`;
 
 const NOTE_REQUIRED =
   "A note is required: it is the only thing the depositor will see.";
+const RETURN_NOTE_REQUIRED =
+  "A note is required: with no field marked Needs change, it is all the depositor is told about what to change.";
 const ASKED_FOR_CHANGES = "RDU asked for changes";
 const REJECTED_NOTICE = "RDU rejected this submission";
 
@@ -91,7 +93,7 @@ test("Request changes with a whitespace-only note is refused, and the submission
   await decision(page, "Short description", "Accept").check();
 
   await finishWithNote(page, "Request changes", "   ");
-  await expect(page.locator("main")).toContainText(NOTE_REQUIRED);
+  await expect(page.locator("main")).toContainText(RETURN_NOTE_REQUIRED);
 
   await expectPending(page, CHANGES_REQUESTED_SHORTCODE, true);
 });

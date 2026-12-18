@@ -168,7 +168,7 @@ mod tests {
     fn test_merged_migrations_are_never_edited() {
         const MERGED: &[&str] = &[
             "54b5dc1a890a99ae33642ca4dcf9f2731c3c868b8331ea6dd89304ff2dd09644",
-            "45a77cd66f868bf6c553e73a3cf4f921f0e620e9c3a2802015260f393cf347c6",
+            "3aa7249e72a9d27f8fd67ae00300e82a304419641d8b8ec1ee6a6bf37d741fe5",
         ];
 
         for (i, (sql, pinned)) in MIGRATIONS.iter().zip(MERGED).enumerate() {

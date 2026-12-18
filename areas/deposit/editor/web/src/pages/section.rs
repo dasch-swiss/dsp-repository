@@ -41,7 +41,9 @@ use super::AUTOSAVE_NOT_COMBOBOX;
 use crate::entity::origin::{entity_url, Origin};
 use crate::entity::{entity_labels, Precedence};
 use crate::form::read::{member_label, read_only_value, Reading};
-use crate::form::widgets::{field_row, finding_message, implicit_save, Annotation, Mode, Rows, FOCUS_AUTOFOCUS};
+use crate::form::widgets::{
+    field_row, finding_message, implicit_save, link_target, Annotation, Mode, Rows, FOCUS_AUTOFOCUS,
+};
 use crate::form::INTENT;
 
 /// The id a write's patch targets. Also the anchor a save returns to.
@@ -307,10 +309,10 @@ fn round_wording(outcome: ReviewOutcome, audience: Audience) -> (&'static str, &
                 "RDU asked for changes"
             },
             if rdu {
-                "The depositor can change the project and submit it again; fields RDU accepted stay fixed until \
-                 then."
+                "The depositor can change the project and submit it again; fields RDU accepted stay as they are \
+                 until then."
             } else {
-                "This project is a draft again. Fields RDU accepted are fixed until you submit it again; \
+                "This project is a draft again. Fields RDU accepted stay as they are until you submit it again; \
                  everything else is yours to edit."
             },
             None,
@@ -549,13 +551,14 @@ impl SectionView<'_> {
         self.review.is_some_and(|review| review.accepts(field))
     }
 
-    /// Where a link to `field`'s control goes: on this page, its fragment; on another, that
-    /// section's page with it.
+    /// Where a link to `field`'s control goes ([`link_target`]): on this page, its fragment; on
+    /// another, that section's page with it.
     fn field_href(&self, section: &Section, field: &Field) -> String {
+        let target = link_target(field, self.draft);
         if section.id == self.section.id {
-            format!("#{}", field.id)
+            format!("#{target}")
         } else {
-            format!("{EDITOR}/projects/{}/sections/{}#{}", self.shortcode, section.id, field.id)
+            format!("{EDITOR}/projects/{}/sections/{}#{target}", self.shortcode, section.id)
         }
     }
 
@@ -641,8 +644,8 @@ impl SectionView<'_> {
     }
 
     /// Every member the round being answered sent back, once each, in form order, with the section
-    /// and field whose control this reader fixes it through; `None` for a member this reader has
-    /// no control for.
+    /// and field whose control this reader fixes it through; then the members this reader has no
+    /// control for, each with `None`.
     fn sent_back(&self) -> Vec<SentBack<'_>> {
         let Some(review) = self.open_review() else {
             return Vec::new();
@@ -853,7 +856,8 @@ fn missing_here(view: &SectionView<'_>) -> Vec<&'static Field> {
 /// `None` where the field renders no control, so the chip is text, not a dead link. Must match
 /// [`field_row`]'s editable arm.
 fn missing_href(view: &SectionView<'_>, field: &Field) -> Option<String> {
-    (view.mode_of(field.id) == Mode::Editable && field.shape.is_some()).then(|| format!("#{}", field.id))
+    (view.mode_of(field.id) == Mode::Editable && field.shape.is_some())
+        .then(|| format!("#{}", link_target(field, view.draft)))
 }
 
 fn missing_chips(view: &SectionView<'_>) -> Markup {
@@ -1932,6 +1936,21 @@ mod tests {
         draft.set("name", json!("Fixed"));
         let edited = render(&draft);
         assert!(edited.contains(">Changed</span>"), "{edited}");
+    }
+
+    #[test]
+    fn test_a_field_to_fix_links_to_the_control_its_variant_shows() {
+        let field = editor_core::form::registry::field("funding").expect("funding is a known field");
+        let section = editor_core::form::registry::SECTIONS
+            .iter()
+            .find(|section| section.fields.contains(&"funding"))
+            .expect("funding's section");
+        let mut draft = published_draft();
+        draft.set("funding", json!("No funding"));
+        let text = view(&draft, section.id, Audience::Everyone).field_href(section, field);
+        draft.set("funding", json!([]));
+        let grants = view(&draft, section.id, Audience::Everyone).field_href(section, field);
+        assert_eq!((text.as_str(), grants.as_str()), ("#funding.text", "#funding"));
     }
 
     #[test]

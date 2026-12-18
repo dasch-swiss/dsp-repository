@@ -34,7 +34,7 @@ use editor_core::repository::{
     ApprovedRecordRepository, CreatedProjectRepository, DraftRepository, EntityProposalRepository, RepositoryError,
     ReviewRoundRepository, SubmissionRepository, Transition,
 };
-use editor_core::review::{carried_over, previous_round, PreviousRound, RoundReview};
+use editor_core::review::{carried_over, previous_round, RoundReview};
 use editor_core::status::{classify_record, RecordClassification};
 use editor_core::submission::SubmitRefusal;
 use editor_core::vocabulary;
@@ -327,7 +327,8 @@ impl Context<'_> {
     }
 
     /// The round being answered: the newest, when it asked for changes. After an approval, a
-    /// rejection or a withdrawal nothing is locked or labelled.
+    /// rejection or a withdrawal nothing is locked or labelled. Carry-over reads the newest round
+    /// that is not a withdrawal instead (`review::previous_round`).
     fn returned(&self) -> Option<&RoundReview> {
         self.review.as_ref().filter(|review| review.returns_draft())
     }
@@ -1481,7 +1482,7 @@ async fn submit(
 /// The round a resubmission answers (`review::previous_round`), read by submit and by the review
 /// page. One that cannot be parsed answers `None`, logged: nothing carries over and the reviewer
 /// decides those fields again, never a refused submit or page.
-pub(crate) fn answered_round(rounds: &[ReviewRound]) -> Option<PreviousRound> {
+pub(crate) fn answered_round(rounds: &[ReviewRound]) -> Option<RoundReview> {
     previous_round(rounds).unwrap_or_else(|error| {
         tracing::error!(error = %error, "the round a resubmission answers could not be read; nothing carries over");
         None
@@ -1489,7 +1490,8 @@ pub(crate) fn answered_round(rounds: &[ReviewRound]) -> Option<PreviousRound> {
 }
 
 /// A new submission's initial review state: the Accepts it carries from the round it answers
-/// (`review::carried_over`), `None` when nothing carries.
+/// (`review::carried_over`), `None` when nothing carries. The review handler's `record` writes it
+/// from then on.
 fn carried_state(rounds: &[ReviewRound], resubmitted: &ProjectDraft) -> Option<String> {
     let previous = answered_round(rounds)?;
     let carried = carried_over(&previous, resubmitted);
@@ -2136,7 +2138,7 @@ mod tests {
     use editor_core::form::registry::SHORT_DESCRIPTION_MAX;
     use editor_core::published::PublishedProjects;
     use editor_core::repository::ApprovedRecordRepository;
-    use editor_core::review::ReviewState;
+    use editor_core::review::{Decision, ReviewState};
     use editor_core::status::ProjectState;
     use editor_ports::Group;
     use editor_store::test_support::{Faults, FaultyStore};
@@ -5878,6 +5880,33 @@ mod tests {
         as_session(&app, enhanced(OVERVIEW, "intent=submit"), &session).await;
 
         assert_eq!(pending_review_state(&state).await.accepted_fields(), ["name"]);
+    }
+
+    #[tokio::test]
+    async fn an_accept_rdu_changed_on_a_withdrawn_resubmission_does_not_carry_over() {
+        let (state, _) = test_state("section-carry-over-overruled").await;
+        let app = test_app(&state);
+        let session = returned_with_name_accepted(&state, &app).await;
+        as_session(&app, enhanced(OVERVIEW, "intent=submit"), &session).await;
+        assert_eq!(
+            pending_review_state(&state).await.accepted_fields(),
+            ["name"],
+            "the premise: the resubmission carried the Accept"
+        );
+        let rdu = a_user(&state, "rdu2@example.test", "Another RDU Member", Group::Rdu, &[]).await;
+        let rdu_session = a_session(&state, rdu.id).await;
+        as_session(
+            &app,
+            enhanced("/editor/review/0801d", "decision.name=needs_change"),
+            &rdu_session,
+        )
+        .await;
+        assert_eq!(pending_review_state(&state).await.decision("name"), Some(Decision::NeedsChange));
+        as_session(&app, enhanced(OVERVIEW, "intent=withdraw"), &session).await;
+
+        as_session(&app, enhanced(OVERVIEW, "intent=submit"), &session).await;
+
+        assert!(pending_review_state(&state).await.accepted_fields().is_empty());
     }
 
     #[tokio::test]

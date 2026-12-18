@@ -93,6 +93,11 @@ pub const PROMPT: &str = "prompt";
 /// Close the open confirmation prompt: a save whose answer renders no prompt.
 pub const NOT_NOW: &str = "not-now";
 
+/// The name the rendered submission's id posts under. A page left open across a request for changes
+/// and a resubmission posts the earlier submission's id, and the write is refused: the shortcode in
+/// the URL names the new one.
+pub const SUBMISSION: &str = "submission";
+
 /// The pair a confirmation's own submit adds, telling the second post of a
 /// terminating action from the first. A hidden input rather than a different
 /// intent value, so the two-step shape does not double the verb list; a body
@@ -477,11 +482,11 @@ pub struct ReviewRow<'a> {
     pub note: Option<&'a str>,
     pub changed: bool,
     /// Whether the submission carried this row's Accept over from the round it answers
-    /// (`editor_core::review::PreviousRound::carries`). Kept whatever the row's decision is now, so
+    /// (`editor_core::review::RoundReview::carries`). Kept whatever the row's decision is now, so
     /// a row does not move while the reviewer decides it.
     pub carried: bool,
     /// Whether the submitted value differs from the one the round this submission answers handed
-    /// back (`editor_core::review::PreviousRound::returned`): what the depositor changed since.
+    /// back (`editor_core::review::RoundReview::changed`): what the depositor changed since.
     pub changed_since: bool,
 }
 
@@ -577,6 +582,8 @@ pub struct EntityRow<'a> {
 pub struct ReviewView<'a> {
     /// As the URL spells it, which is what every control posts back to.
     pub shortcode: &'a str,
+    /// The submission rendered, posted back under [`SUBMISSION`].
+    pub submission: uuid::Uuid,
     pub project_name: Option<&'a str>,
     /// False for a local-only project: there is no published side, so there is
     /// nothing to revert to and no revert is offered.
@@ -623,11 +630,16 @@ impl ReviewView<'_> {
         format!("{EDITOR}/review/{}", self.shortcode)
     }
 
+    fn held_by_another(&self) -> bool {
+        held_by_another(self.reviewer, self.held_by_viewer)
+    }
+
     fn changed(&self) -> usize {
         self.rows.iter().filter(|row| row.changed).count()
     }
 
-    /// Changed rows nobody has decided yet: `editor_core::review::undecided` over the view's rows.
+    /// Changed rows nobody has decided yet, counted over the view's rows as
+    /// `editor_core::review::undecided` counts them over the diff.
     /// Approve is refused while this is non-zero: an undecided row ships bytes nobody looked at.
     /// "Accept all remaining" makes clearing it one click.
     fn undecided(&self) -> usize {
@@ -746,20 +758,25 @@ fn unpublished_banner(view: &ReviewView<'_>) -> Markup {
     }
 }
 
+/// Whether another reviewer holds the submission, from who holds it (`None` while nobody does) and
+/// whether that is the reader. The page then shows the take-over banner and renders no autosave,
+/// and `act` refuses an autosave from that reader: the two halves of one rule, so both read this.
+pub(crate) fn held_by_another(holder: Option<&str>, held_by_viewer: bool) -> bool {
+    holder.is_some() && !held_by_viewer
+}
+
 /// Who holds the submission, and the way to take it over. Visible rather than
-/// blocking: there is no lock, decisions are last-write-wins like a draft, and
-/// what must not happen silently is a second reviewer overwriting the first. A
-/// lock would need a release path and a stale-lock timeout.
+/// blocking: there is no lock, but a reader who does not hold it has no autosave, so a
+/// change there is saved only by Enter or after the take-over, either of which claims it,
+/// and the last explicit save wins. A lock would need a release path and a stale-lock
+/// timeout.
 fn claim_banner(view: &ReviewView<'_>) -> Markup {
-    let Some(reviewer) = view.reviewer else {
+    let Some(reviewer) = view.reviewer.filter(|_| view.held_by_another()) else {
         return html! {};
     };
-    if view.held_by_viewer {
-        return html! {};
-    }
     let message = format!(
-        "{reviewer} picked this submission up. You can still read it and record decisions, and the last save wins — \
-         take it over to make that visible in the queue."
+        "{reviewer} picked this submission up. You can read it, but a change here is not saved as you make it: take \
+         it over to review it."
     );
     let take_over = html! {
         form
@@ -853,6 +870,11 @@ const FOCUS_SUMMARY_IF_LOST: &str =
 
 const FINISH_ID: &str = "review-finish";
 
+/// Keeps the finish panel's change events from the form's autosave. Not a filter in the autosave:
+/// its debounce keeps only the last event, so a filtered panel change would drop a row's pending
+/// save.
+const FINISH_STOPS_CHANGE: &str = "evt.stopPropagation()";
+
 const CARRIED_ID: &str = "review-carried";
 
 /// Posts again once the form's fetch in flight has finished, when an autosave was held back for it.
@@ -860,19 +882,22 @@ const CARRIED_ID: &str = "review-carried";
 const AUTOSAVE_HELD: &str = "$_resave && !$_posting && ($_resave = false, el.dispatchEvent(new Event('change', \
                              {bubbles: true})))";
 
-/// Every visible row, saved whenever one of them changes.
+/// Every visible row, saved whenever one of them changes while nobody else holds the submission.
 fn diff_form(view: &ReviewView<'_>) -> Markup {
     let action = view.action();
     let (carried, rows): (Vec<&ReviewRow<'_>>, Vec<&ReviewRow<'_>>) = view.visible().partition(|row| row.carried);
-    // Nothing in the finish panel autosaves: its note belongs to the action it confirms. While a
-    // post from the form is in flight the save is held for [`AUTOSAVE_HELD`]: posted then, it would
-    // post back a row that post removes. The form is validated here, not by the fetch: Datastar's
-    // form fetch refusing an invalid form never settles, which would leave `_posting` set for good.
-    let autosave = format!(
-        "{AUTOSAVE_NOT_COMBOBOX} && !evt.target.closest('#{FINISH_ID}') && ($_posting ? ($_resave = true) : \
-         el.reportValidity() && {})",
-        datastar::post(&action).form()
-    );
+    // Nothing in the finish panel autosaves: its note belongs to the action it confirms, and the
+    // panel stops its change events before they reach this listener ([`FINISH_STOPS_CHANGE`]).
+    // While a post from the form is in flight the save is held for [`AUTOSAVE_HELD`]: posted then,
+    // it would post back a row that post removes. The form is validated here, not by the fetch:
+    // Datastar's form fetch refusing an invalid form never settles, which would leave `_posting`
+    // set for good.
+    let autosave = (!view.held_by_another()).then(|| {
+        format!(
+            "{AUTOSAVE_NOT_COMBOBOX} && ($_posting ? ($_resave = true) : el.reportValidity() && {})",
+            datastar::post(&action).form()
+        )
+    });
     html! {
         // `#review-form` is also what main.css scopes the decision colours to.
         // contentType: 'form' posts urlencoded, which editor_core::form reads, and
@@ -887,7 +912,7 @@ fn diff_form(view: &ReviewView<'_>) -> Markup {
             class="flex flex-col gap-4"
             data-on:submit=(datastar::post(&action).submitter_first().form())
             data-on:invalid__capture=(OPEN_INVALID_EDIT)
-            "data-on:change__debounce.1s"=(autosave)
+            "data-on:change__debounce.1s"=[autosave]
             data-indicator:_posting
             data-signals:_resave="false"
             data-effect=(AUTOSAVE_HELD)
@@ -903,6 +928,7 @@ fn diff_form(view: &ReviewView<'_>) -> Markup {
                 tabindex="-1"
                 aria-hidden="true"
             { "Save review decisions" }
+            input type="hidden" name=(SUBMISSION) value=(view.submission.to_string());
             // The filter travels with the save, or a reviewer looking at every field
             // is silently returned to the changed-only view.
             @if view.filter == Filter::All {
@@ -917,7 +943,7 @@ fn diff_form(view: &ReviewView<'_>) -> Markup {
             (carried_rows(view, &carried))
             @if view.changed() > 0 {
                 div class="flex flex-wrap items-center gap-4 mt-2" {
-                    // Outline: drawn as Secondary, reviewers took this action for disabled (DEV-8512).
+                    // Outline, not Secondary: see "Request changes" in [`finish_choices`].
                     ({
                         button("Accept all remaining")
                             .variant(ButtonVariant::Outline)
@@ -933,8 +959,10 @@ fn diff_form(view: &ReviewView<'_>) -> Markup {
 
 /// The rows whose Accept the submission carried over, in one disclosure after the others, inside
 /// the form so their controls post with every save. Closed by default, the reader's opening
-/// preserved; forced open, never preserved, while a row in it needs the reviewer, so a refusal
-/// naming that row never points into a closed group.
+/// preserved; forced open while a row in it needs the reviewer, so a refusal naming that row never
+/// points into a closed group. A forced render does not preserve `open`, so it reopens a group the
+/// reader closed; the next render preserves it again, so the group stays open once the reason is
+/// gone, until the reader closes it.
 fn carried_rows(view: &ReviewView<'_>, rows: &[&ReviewRow<'_>]) -> Markup {
     if rows.is_empty() {
         return html! {};
@@ -1124,6 +1152,7 @@ fn finish(view: &ReviewView<'_>) -> Markup {
     html! {
         div id=(FINISH_ID)
             class="mt-6 rounded border border-neutral-200 bg-white p-4 flex flex-col gap-4"
+            data-on:change=(FINISH_STOPS_CHANGE)
         {
             h3 class="font-display font-semibold text-lg text-neutral-900" { "Finish this review" }
             @match view.confirming {
@@ -1157,7 +1186,7 @@ fn finish_choices(view: &ReviewView<'_>) -> Markup {
                     .variant(ButtonVariant::Primary)
                     .name_value(INTENT, APPROVE)
             })
-            // Outline: drawn as Secondary, reviewers took this action for disabled (DEV-8512).
+            // Outline, not Secondary: beside a Primary button, Secondary reads as disabled (DEV-8512).
             ({
                 button("Request changes")
                     .variant(ButtonVariant::Outline)
@@ -1213,7 +1242,7 @@ fn confirm_note(view: &ReviewView<'_>, intent: &str) -> Markup {
         )
     } else {
         (
-            "Requesting changes returns this project to the depositor as a draft. Fields you accepted stay fixed              until they submit again; everything else is theirs to edit.",
+            "Requesting changes returns this project to the depositor as a draft. Fields you accepted stay as they              are until they submit again; everything else is theirs to edit.",
             "What the depositor needs to change",
             "Yes, request changes",
         )
@@ -1275,8 +1304,8 @@ pub fn finished(project: Option<&str>, shortcode: &str, outcome: Finished) -> Ma
         ),
         Finished::ChangesRequested => (
             "Returned to the depositor",
-            "The project is a draft again and the depositor can edit it. Your note is on their form, and the \
-             fields you accepted are fixed until they submit again.",
+            "The project is a draft again and the depositor can edit it. The notes are on their form, and the \
+             fields you accepted stay as they are until they submit again.",
         ),
         Finished::Rejected => (
             "Rejected",
@@ -1342,12 +1371,13 @@ fn diff_row(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     }
 }
 
-/// The reviewer's note to the depositor about one changed field, posted as
-/// `field-note.{field}`. Open where it is read: a note exists, or the field is marked Needs change.
-/// That `open` is forced and never preserved, as [`edit_disclosure`]'s is; otherwise the reader's
-/// open state survives the morph an autosave answers with.
+/// The Field note to the depositor about one changed field, posted as
+/// `field-note.{field}`. Forced open, as [`edit_disclosure`] is on a finding, only while the field
+/// is marked Needs change and has no note yet, the one state in which the note is missing; every
+/// other render preserves the reader's open state across the morph an autosave answers with, and
+/// a note that exists is open on load.
 fn note_disclosure(row: &ReviewRow<'_>) -> Markup {
-    let forced = row.note.is_some() || row.decision == Some(Decision::NeedsChange);
+    let forced = row.note.is_none() && row.decision == Some(Decision::NeedsChange);
     // The summary above says it visibly; the label adds the field, so the notes of a page are
     // told apart.
     let label = html! {
@@ -1360,7 +1390,7 @@ fn note_disclosure(row: &ReviewRow<'_>) -> Markup {
         details
             id=(row.id(FIELD_NOTE))
             class="border-t border-neutral-100 px-4 py-2"
-            open[forced]
+            open[forced || row.note.is_some()]
             data-preserve-attr=[(!forced).then_some("open")]
         {
             summary class="cursor-pointer py-1 text-sm font-semibold text-primary-700" {
@@ -1423,11 +1453,12 @@ fn submitted_side(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     }
 }
 
-/// The in-place editor, where the field has one, open when its value has a format finding;
-/// otherwise the reader's open state survives a morph (a forced `open` is never preserved, or the
-/// server could not close it again). A closed editor still posts, and the whole form is checked for
-/// validity before every post, so an invalid input in it refuses every save on the page until it is
-/// corrected; [`OPEN_INVALID_EDIT`] opens it so the refusal is visible.
+/// The in-place editor, where the field has one, open when its value has a format finding. That
+/// render does not preserve `open`, so it reopens an editor the reader closed; every other render
+/// preserves the reader's open state across a morph, so an editor forced open stays open once the
+/// finding is gone, until the reader closes it. A closed editor still posts, and the whole form is
+/// checked for validity before every post, so an invalid input in it refuses every save on the page
+/// until it is corrected; [`OPEN_INVALID_EDIT`] opens it so the refusal is visible.
 /// `no_in_place_editor_carries_a_new_validity_constraint` pins the controls' constraints.
 fn edit_disclosure(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     let Some((control, findings)) = editor(view, row) else {
@@ -1614,6 +1645,7 @@ mod tests {
     fn view<'a>(rows: &'a [ReviewRow<'a>]) -> ReviewView<'a> {
         ReviewView {
             shortcode: "0801d",
+            submission: uuid::Uuid::nil(),
             project_name: Some("Bernoulli-Euler Online"),
             published: true,
             submitted_by: Some("A Depositor"),
@@ -1947,15 +1979,16 @@ mod tests {
         let tag = &form[..form.find('>').expect("the form tag closes")];
         assert!(
             tag.contains(
-                "data-on:change__debounce.1s=\"!evt.target.matches('[role=combobox]') &amp;&amp; \
-                 !evt.target.closest('#review-finish') &amp;&amp; ($_posting ? ($_resave = true) : \
-                 el.reportValidity() &amp;&amp; @post('/editor/review/0801d', {contentType: 'form'}))\""
+                "data-on:change__debounce.1s=\"!evt.target.matches('[role=combobox]') &amp;&amp; ($_posting ? \
+                 ($_resave = true) : el.reportValidity() &amp;&amp; @post('/editor/review/0801d', {contentType: 'form'}))\""
             ),
             "{tag}"
         );
         assert!(tag.contains("data-indicator:_posting"), "{tag}");
         assert!(tag.contains("data-effect=\"$_resave &amp;&amp; !$_posting"), "{tag}");
-        assert!(out.contains(r#"id="review-finish""#), "{out}");
+        let finish = &out[out.find(r#"id="review-finish""#).expect("the finish panel")..];
+        let finish = &finish[..finish.find('>').expect("its tag closes")];
+        assert!(finish.contains(r#"data-on:change="evt.stopPropagation()""#), "{finish}");
         // The one save left is the hidden first submit.
         assert_eq!(out.matches("Save review decisions").count(), 1, "{out}");
         let save = &out[..out.find(">Save review decisions<").expect("the hidden save")];
@@ -2153,16 +2186,25 @@ mod tests {
     }
 
     #[test]
-    fn a_note_or_a_needs_change_decision_opens_the_note_and_does_not_preserve_it() {
+    fn a_needs_change_decision_with_no_note_forces_the_note_open() {
+        let mut rows = rows();
+        rows[1].decision = Some(Decision::NeedsChange);
+        let details = note_details(&diff_row(&view(&rows), &rows[1]).into_string(), "abstract");
+        assert!(details.contains(" open"), "{details}");
+        assert!(!details.contains("data-preserve-attr"), "{details}");
+    }
+
+    #[test]
+    fn a_written_note_opens_on_load_and_keeps_the_readers_open_state() {
         let mut rows = rows();
         rows[0].note = Some("Spell it as on the grant.");
+        rows[1].note = Some("Say what the project is.");
         rows[1].decision = Some(Decision::NeedsChange);
         let view = view(&rows);
         for (row, field) in [(&rows[0], "name"), (&rows[1], "abstract")] {
-            let out = diff_row(&view, row).into_string();
-            let details = note_details(&out, field);
+            let details = note_details(&diff_row(&view, row).into_string(), field);
             assert!(details.contains(" open"), "{details}");
-            assert!(!details.contains("data-preserve-attr"), "{details}");
+            assert!(details.contains(r#"data-preserve-attr="open""#), "{details}");
         }
         assert!(diff_row(&view, &rows[0]).into_string().contains("Spell it as on the grant."));
     }
@@ -2312,6 +2354,22 @@ mod tests {
         let out = page(&view).into_string();
         assert!(note_tag(&out).contains(r#"aria-required="true""#), "{out}");
         assert!(!out.contains("It is optional"), "{out}");
+    }
+
+    #[test]
+    fn the_form_autosaves_for_the_holder_and_not_while_somebody_else_holds_it() {
+        let autosaves = |reviewer: Option<&str>, held_by_viewer: bool| {
+            let rows = rows();
+            let mut view = view(&rows);
+            view.reviewer = reviewer;
+            view.held_by_viewer = held_by_viewer;
+            let out = page(&view).into_string();
+            let form = &out[out.find(r#"<form id="review-form""#).expect("the review form")..];
+            form[..form.find('>').expect("the form tag closes")].contains("data-on:change__debounce.1s")
+        };
+        assert!(autosaves(Some("The Viewer"), true), "the holder");
+        assert!(autosaves(None, false), "nobody holds it");
+        assert!(!autosaves(Some("Another Reviewer"), false), "somebody else holds it");
     }
 
     #[test]
@@ -2542,6 +2600,22 @@ mod tests {
         for value in values {
             assert!(css.contains(&format!("[value='{value}']")), "no colour for {value}");
         }
+    }
+
+    #[test]
+    fn the_pending_value_has_its_neutral_mark_in_the_editor_stylesheet() {
+        let css = include_str!("../../../style/main.css");
+        assert!(
+            css.contains("input[value='']) .field-choice-label::before"),
+            "no mark for the pending value"
+        );
+        let rows = rows();
+        let out = page(&view(&rows)).into_string();
+        let pending = &out[..out.find(">Not reviewed yet<").expect("the pending option")];
+        assert!(
+            pending[pending.rfind("<input").expect("its radio")..].contains(r#"value="""#),
+            "{out}"
+        );
     }
 
     #[test]

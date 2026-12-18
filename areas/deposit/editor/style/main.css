@@ -66,3 +66,11 @@
     @apply bg-warning-600;
   }
 }
+
+/* "Not reviewed yet" is no decision, so its checked segment shows a neutral dot rather than the
+   tile's check, which reads as approved. The dot replaces the check checked or not, so the
+   segment reserves its width either way and checking it moves nothing. */
+#review-form .field-choices-segmented .field-choice:has(input[value='']) .field-choice-label::before {
+  content: "●";
+  content: "●" / "";
+}

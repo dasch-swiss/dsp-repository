@@ -355,7 +355,7 @@ fn the_returned_drafts_field_labels_and_round_box_carry_none_of_the_forbidden_wo
         "Changed",
         "Accepted",
         "RDU accepted this value",
-        "RDU kept the published value.",
+        "RDU kept the published value instead of your change; your text is still here to rework.",
         "Changed by RDU.",
         "Fields to fix",
         "field to fix",

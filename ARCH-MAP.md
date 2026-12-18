@@ -1,7 +1,7 @@
 ---
 dune_map: true
 schema_version: 2
-date: 2026-12-16
+date: 2026-12-17
 ---
 
 # Architecture Map
@@ -283,7 +283,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Purpose:** The metadata editor — the Deposit Area's first service. Five crates:
   `editor-core` (the draft model, the form's field registry with its obligation and per-field
   submit rules, the format findings computed from a draft at render (`editor_core::form::format`, in the
-  handlers' `view()`), the submit and approve gate sequences (`editor_core::submission`,
+  handlers' `view()`), the submit, approve and request-changes gate sequences (`editor_core::submission`,
   `editor_core::review`), validation, the canonical project and entity writers, a created project's seeded draft with its
   derived `id`/`pid` (`editor_core::creation`), the bundled vocabularies the pickers search
   (`editor_core::disciplines` over `core/data/snsf-disciplines.json`, `editor_core::vocabulary` over
@@ -293,7 +293,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   of the persistence ports, the file `editor.sqlite`, and `LiveOpenWork` behind
   `identity-ports`: open drafts, open submissions, `unknown_projects` over `created_projects`
   and a second load of the published set, and `pending_reviews` over `count_pending`), `editor-web` (the editor's HTTP surface: pages, the form's rendered widgets,
-  the handlers (which map each submit and approve refusal to its message)
+  the handlers (which map each submit, approve and request-changes refusal to its message)
   and route table, the extractors (`Authenticated` and `Rdu`, which yield only `rdu` or `depositor`, and `AnyAccount` for `/`
   alone, which answers each account: sign-in, `/editor/projects`, or `/vre-bridge`), the startup loaders and reconcile,
   behind the `Editor` facade; the document shell around the pages is the area's
@@ -314,7 +314,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Section::has_editable_field`, `form::ChoiceSet::Languages`, `editor_core::languages::{LANGUAGES, canonical_code}`,
   `editor_core::countries::{COUNTRIES, CANTONS, SWITZERLAND, takes_canton}`,
   `ProjectState::explanation_for`, `editor_web::state_badge`, `AgentScope::get_proposed_first`, `entity::{entity_label, entity_labels, Precedence}`,
-  `editor_web::form::INTENT`, `editor_core::submission::{check, SubmitRefusal}`, `editor_core::review::{approval, ApproveRefusal}`,
+  `editor_web::form::INTENT`, `editor_core::submission::{check, SubmitRefusal}`, `editor_core::review::{approval, ApproveRefusal, returnable, ReturnRefusal, field_notes_suffice}`,
   `SubmissionState::is_pending`,
   `proposals::proposal_for`,
   `apply`, `write_project`, `write_entity`, `normalize_shortcode`, `Actor`, `Authenticator`,
@@ -393,7 +393,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     vendored Datastar 1.0.2 runs `checkValidity()` on the whole form first: a new browser validity constraint
     (`required`, `pattern`, `min`/`max`, a typed `url`/`email`/`number` input) on an editable field would let a closed
     editor refuse every save; the year's four-digit pattern is the one accepted (**static-analysis** — `pages/review.rs`'s
-    `no_in_place_editor_carries_a_new_validity_constraint`). The form opens the closed editor of an invalid control on
+    `no_in_place_editor_carries_a_new_validity_constraint`). The note textareas (each row's field note, the finish
+    prompt's general note) carry no `required` for the same reason; the server refuses a missing note and the
+    textarea says it with `aria-required` (**static-analysis** — `pages/review.rs`'s note tests). The form opens the closed editor of an invalid control on
     `invalid`, so a refusal shows, and is not `novalidate`, which would post a half-typed date empty and clear it
     (**static-analysis** — `the_review_form_keeps_validation_and_opens_the_edit_of_an_invalid_control`; the opening
     itself, `review-row-controls.spec.ts`).
@@ -504,7 +506,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Editor::start`), approve's own transaction, which supersedes the project's earlier record, so a
   project holds at most one, and RDU's discard
   (`POST /editor/approved/{id}/discard`).
-- **Fingerprint:** `9bb92558e1d1`
+- **Fingerprint:** `c2798599a474`
 
 ### areas/deposit/shell
 

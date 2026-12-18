@@ -196,9 +196,10 @@ const ALL: &[&str] = &["wA", "wB", "wC"];
 const WINDOWS: &[(&str, &[&str])] = &[("W1", ALL), ("W2", ALL), ("W3", ALL)];
 
 /// The text of the chunk navigation: both arrows and the position.
-fn nav(body: &str) -> &str {
+/// The unit navigation, without its arrow-key bindings.
+fn nav(body: &str) -> String {
     let nav = &body[body.find(r#"<nav class="chunknav">"#).expect("nav")..];
-    &nav[..nav.find("</nav>").expect("nav end")]
+    crate::support::without_step_keys(&nav[..nav.find("</nav>").expect("nav end")])
 }
 
 /// Every `href` value in `html`, as written (still escaped).
@@ -390,7 +391,7 @@ async fn canonicalisation_drops_an_unknown_hostile_id_so_no_raw_value_reaches_an
         assert_eq!(status, StatusCode::OK);
         let nav = nav(&body);
         assert!(nav.contains("hide=wB"), "the known id is carried: {nav}");
-        for href in hrefs(nav) {
+        for href in hrefs(&nav) {
             assert!(!href.contains('<') && !href.contains('>'), "{href}");
             assert!(!href.contains('\''), "{href}");
         }

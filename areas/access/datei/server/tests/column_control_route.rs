@@ -182,9 +182,10 @@ async fn get(assets: &TempDir, uri: &str) -> (StatusCode, String) {
 
 const ALL: &[&str] = &["wA", "wB", "wC"];
 
-fn nav(body: &str) -> &str {
+/// The unit navigation, without its arrow-key bindings.
+fn nav(body: &str) -> String {
     let nav = &body[body.find(r#"<nav class="chunknav">"#).expect("nav")..];
-    &nav[..nav.find("</nav>").expect("nav end")]
+    crate::support::without_step_keys(&nav[..nav.find("</nav>").expect("nav end")])
 }
 
 #[tokio::test]

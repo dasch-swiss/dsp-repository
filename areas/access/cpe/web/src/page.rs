@@ -105,7 +105,7 @@ pub fn document_head(
             // module: deferred classic and module scripts run in document order, so `window.cpe`
             // exists when DataStar runs `data-init`.
             script defer src=(statics.file("cpe/cpe.js")) {}
-            // DataStar v1.0.2 — ES module (defer-by-default; no async).
+            // DataStar — ES module (defer-by-default; no async).
             script type="module" src=(statics.file("datastar.js")) {}
             // Registers the `<image-viewer>`
             // custom element globally. Emitted unconditionally (not gated on

@@ -53,9 +53,9 @@ impl Get {
 
     /// Adds `{retry: 'never', retryMaxCount: 0}`.
     ///
-    /// The two keys cannot be split: `retry: 'never'` alone still retries
-    /// network failures for minutes, only `retryMaxCount: 0` stops that
-    /// (DEV-7366).
+    /// The two keys are emitted together: the vendored Datastar stops on
+    /// either, so a request is not retried whichever of them a bundle honours
+    /// for network failures (DEV-7366).
     pub fn retry_never(mut self) -> Self {
         self.retry_never = true;
         self

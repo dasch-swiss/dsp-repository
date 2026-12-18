@@ -37,14 +37,14 @@ The per-field decisions RDU records while a round is running (`ReviewState`, fie
 _Avoid_: confusing with Project state or Submission state — four different `*State` types.
 
 **Decision**:
-RDU's per-field verdict on a submitted value, Accept, Revert or Needs change (`review::Decision`); Needs change sends the field back for the depositor to fix, and an approval is refused while any field carries it. Distinct from a Proposal decision on an Entity proposal, which is Accept or Reject.
+RDU's per-field verdict on a submitted value, Accept, Revert or Needs change (`review::Decision`); Needs change sends the field back for the depositor to fix, which the depositor reads as "Please fix" on the Returned draft, and an approval is refused while any field carries it. Distinct from a Proposal decision on an Entity proposal, which is Accept or Reject.
 
 **Substitution**:
-A reviewer's replacement for a submitted value (`FieldReview::value`), stored beside the Submission rather than over its payload, so what the depositor submitted stays answerable while the round runs; `Some(Null)` is a real substitution that clears the field. A request for changes applies the substitution of every accepted and Needs change field to the draft it hands back (`review::returned`).
+A reviewer's replacement for a submitted value on an accepted or Needs change field (`FieldReview::substitution`; a value stored on an undecided or reverted field is none), stored beside the Submission rather than over its payload, so what the depositor submitted stays answerable while the round runs; `Some(Null)` is a real substitution that clears the field. A request for changes applies the substitution of every accepted and Needs change field to the draft it hands back (`review::returned`).
 _Avoid_: correction, override, edit (a reviewer does not edit the depositor's draft during a round).
 
 **Returned draft**:
-The draft a request for changes hands back to the depositor: the submitted payload with every accepted and Needs change Substitution applied (`review::returned`), a reverted field keeping the depositor's value. Recomputed from the Review round's submitted payload and Review state for carry-over and the "Changed since the last round" comparison.
+The draft a request for changes hands back to the depositor: the submitted payload with every accepted and Needs change Substitution applied (`review::returned`), a reverted field keeping the depositor's value. Recomputed from the Review round's submitted payload and Review state for carry-over and the "Changed since the last round" comparison on the review page. The depositor's "Changed" is a field whose draft value no longer equals the returned one (`review::RoundReview`).
 _Avoid_: returned submission, rejected draft.
 
 **Withdrawal**:

@@ -40,8 +40,8 @@ _Avoid_: confusing with Project state or Submission state — four different `*S
 RDU's per-field verdict on a submitted value, Accept, Revert or Needs change (`review::Decision`); Needs change sends the field back for the depositor to fix, and an approval is refused while any field carries it. Distinct from a Proposal decision on an Entity proposal, which is Accept or Reject.
 
 **Substitution**:
-A reviewer's replacement for a submitted value (`FieldReview::value`), stored beside the Submission rather than over its payload, so what the depositor submitted stays answerable; `Some(Null)` is a real substitution that clears the field.
-_Avoid_: correction, override, edit (a reviewer does not edit the depositor's draft).
+A reviewer's replacement for a submitted value (`FieldReview::value`), stored beside the Submission rather than over its payload, so what the depositor submitted stays answerable while the round runs; `Some(Null)` is a real substitution that clears the field. A request for changes applies the substitution of every accepted and Needs change field to the draft it hands back (`review::returned`).
+_Avoid_: correction, override, edit (a reviewer does not edit the depositor's draft during a round).
 
 **Withdrawal**:
 The depositor's own discard of a pending Submission, recorded as a Review round with outcome `Withdrawn`, so it leaves the same trail as a reviewer's decision.

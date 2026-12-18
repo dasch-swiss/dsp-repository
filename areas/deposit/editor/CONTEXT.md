@@ -25,7 +25,7 @@ _Avoid_: working copy, unsaved changes (a draft is saved), "the JSON" or "the ex
 A Draft with no Submission row, edited after the project's newest approved Review round, since submitting and approving both leave the `drafts` row in place. A save after approval, even one that changes nothing, lists the draft again. The Review queue's second table lists these.
 
 **Submission**:
-A `submissions` row, at most one per project, created when a depositor submits a Draft and deleted by every review outcome; it carries the submitted payload untouched and, while a round runs, the Review state beside it.
+A `submissions` row, at most one per project, created when a depositor submits a Draft and deleted by every review outcome; it carries the submitted payload untouched and the Review state beside it: `sections::submit` seeds a new row's initial value with the Carry-over, and the review handler writes it while the round runs.
 _Avoid_: SIP (the OAIS package; nothing here produces one yet), request, ticket.
 
 **Review round**:
@@ -33,19 +33,29 @@ An append-only `review_rounds` row written by the transition that ended a review
 _Avoid_: review (ambiguous with the act and the queue page), audit entry.
 
 **Review state**:
-The per-field decisions RDU records while a round is running (`ReviewState`, field id → `FieldReview`): per changed field a Decision, a Substitution and a note to the depositor, stored on the Submission and snapshotted into the Review round.
+The per-field decisions RDU records while a round is running (`ReviewState`, field id → `FieldReview`): per changed field a Decision, a Substitution and a Field note, stored on the Submission and snapshotted into the Review round.
 _Avoid_: confusing with Project state or Submission state — four different `*State` types.
 
 **Decision**:
-RDU's per-field verdict on a submitted value, Accept, Revert or Needs change (`review::Decision`); Needs change sends the field back for the depositor to fix, which the depositor reads as "Please fix" on the Returned draft, and an approval is refused while any field carries it. Distinct from a Proposal decision on an Entity proposal, which is Accept or Reject.
+RDU's per-field verdict on a submitted value, Accept, Revert or Needs change (`review::Decision`); Needs change sends the field back for the depositor to fix, which the depositor reads as "Please fix" on the Returned draft, and an approval is refused while any field carries it. An Accept locks the field on the Returned draft, the accepted-field lock: the depositor's form renders it read-only and the section handler ignores a value posted for it, until the project is submitted again. Distinct from a Proposal decision on an Entity proposal, which is Accept or Reject.
 
 **Substitution**:
 A reviewer's replacement for a submitted value on an accepted or Needs change field (`FieldReview::substitution`; a value stored on an undecided or reverted field is none), stored beside the Submission rather than over its payload, so what the depositor submitted stays answerable while the round runs; `Some(Null)` is a real substitution that clears the field. A request for changes applies the substitution of every accepted and Needs change field to the draft it hands back (`review::returned`).
 _Avoid_: correction, override, edit (a reviewer does not edit the depositor's draft during a round).
 
+**Field note**:
+RDU's note to the depositor about one field (`FieldReview::note`, posted under `review::FIELD_NOTE_PREFIX`), part of the Review state; the depositor reads it beside the field on the Returned draft.
+
+**General note**:
+RDU's note to the depositor about the whole round (`ReviewRound.note`), written in the confirmation of the action that ends it; required for reject, and for request changes unless every Needs change field has a Field note. A Withdrawal has none. While the round runs it is kept as the Submission's working note (`reviewer_note`).
+_Avoid_: "reviewer note" for a Field note.
+
 **Returned draft**:
-The draft a request for changes hands back to the depositor: the submitted payload with every accepted and Needs change Substitution applied (`review::returned`), a reverted field keeping the depositor's value. Recomputed from the Review round's submitted payload and Review state for carry-over and the "Changed since the last round" comparison on the review page. The depositor's "Changed" is a field whose draft value no longer equals the returned one (`review::RoundReview`).
+The draft a request for changes hands back to the depositor: the submitted payload with every accepted and Needs change Substitution applied (`review::returned`), a reverted field keeping the depositor's value. Recomputed from the Review round's submitted payload and Review state (`review::RoundReview`) for Carry-over, the "Changed since the last round" comparison on the review page, and the depositor's "Changed" label, which marks a field whose draft value no longer equals the returned one. The accepted-field lock and the depositor's labels read the project's newest Review round, when it asked for changes; Carry-over reads the newest that is not a Withdrawal.
 _Avoid_: returned submission, rejected draft.
+
+**Carry-over**:
+The Accepts a resubmission starts with (`review::carried_over`): each field the round it answers accepted whose resubmitted value equals the value that round returned, the decision only, never a Substitution or a Field note. A field a Withdrawal newer than that round holds a Revert or Needs change for does not carry: RDU had changed its mind on the submission the depositor took back. A round that cannot be parsed carries nothing.
 
 **Withdrawal**:
 The depositor's own discard of a pending Submission, recorded as a Review round with outcome `Withdrawn`, so it leaves the same trail as a reviewer's decision.
@@ -124,9 +134,9 @@ _Avoid_: entity draft, agent proposal (in prose "Agent" is the archive's word), 
 
 - A **Depositor** has zero or more **Assigned projects**; an **Assigned project** names exactly one **Project** by Shortcode.
 - A **Project** has at most one **Draft** and at most one **Submission** at a time, and zero or more **Review rounds**.
-- A **Submission** carries one **Review state**, which holds one **Decision**, at most one **Substitution** and at most one note per changed **Field**.
+- A **Submission** carries one **Review state**, which holds one **Decision**, at most one **Substitution** and at most one **Field note** per changed **Field**.
 - A **Review round** ends exactly one **Submission** and snapshots its **Review state** and submitted payload.
-- A **Submission** made after a request for changes starts with the previous **Review round**'s Accepts for each **Field** whose value equals the **Returned draft**'s; a **Withdrawal** in between does not reset it.
+- A **Submission** made after a request for changes starts with the previous **Review round**'s Accepts for each **Field** whose value equals the **Returned draft**'s; a **Withdrawal** in between does not reset it, except for a **Field** that Withdrawal's **Review state** holds a Revert or Needs change for.
 - An approve writes exactly one **Approved record**, superseding the project's earlier one; a **Project** is **Online** once that record matches the **Published set**.
 - A **Project** has zero or more **Entity proposals**; at most one live proposal per entity per project.
 - A **Section** groups one or more **Fields**; every contract member is either a **Field** or deliberately omitted (`OMITTED`), which a test enforces.
@@ -137,7 +147,7 @@ _Avoid_: entity draft, agent proposal (in prose "Agent" is the archive's word), 
 > **Domain expert:** "No. Approve writes an **Approved record** from the submitted **Draft** with every **Decision** applied, deletes the **Submission**, and writes the **Review round** — all in one transaction. The record then waits for release; the project shows **Approved** until the **Published set** contains it, and only then reads **Online**."
 
 > **Dev:** "A depositor changed a field RDU had already accepted in the previous round. Do we keep the new value?"
-> **Domain expert:** "While the latest round asked for changes, an accepted **Field** is fixed: the section handler skips its applier, so a hand-built body cannot alter it either. A reverted field is not locked — the depositor has nothing to preserve there."
+> **Domain expert:** "While the latest round asked for changes, an accepted **Field** stays as it is: the section handler skips its applier, so a hand-built body cannot alter it either. A reverted field is not locked — the depositor has nothing to preserve there."
 
 > **Dev:** "Can I add a sixth **Project state** for 'rejected'?"
 > **Domain expert:** "No. REQ-2.1 closes the list at five. A rejection is the outcome of a **Review round**, shown with its note on the project form until the next **Submission**."

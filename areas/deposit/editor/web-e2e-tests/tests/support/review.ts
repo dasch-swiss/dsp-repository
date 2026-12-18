@@ -26,6 +26,13 @@ export async function claimReview(
   await expect(page).toHaveURL(new RegExp(`/editor/review/${shortcode}`));
 }
 
+/** Await the answer to the next post to `path`, a review form's own URL. */
+export const formPost = (page: Page, path: string) =>
+  page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" && new URL(r.url()).pathname === path,
+  );
+
 /** On a review page, a field's decision radio, scoped by its group's legend. */
 export const decision = (page: Page, label: string, choice: string) =>
   page
@@ -48,11 +55,19 @@ export async function openEdit(page: Page, field: string): Promise<void> {
   await expect(details).toHaveAttribute("open", "");
 }
 
-/** On a review page, Save review decisions, waiting until the save has landed. */
+/**
+ * On a review page, wait for the autosave of what the page holds. The form saves a second after
+ * its last `change`, and a text input fires one only on blur, so a `change` is dispatched on the
+ * form: it restarts the debounce, and exactly one post follows it, carrying every value on screen.
+ */
 export async function saveDecisions(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Save review decisions" }).click();
-  // The save is a background post; the notice is the sign it landed.
-  await expect(page.locator("main")).toContainText("Review decisions saved.");
+  const path = new URL(page.url()).pathname;
+  const posted = page.waitForRequest(
+    (r) => r.method() === "POST" && new URL(r.url()).pathname === path,
+  );
+  await page.locator("#review-form").dispatchEvent("change");
+  const response = await (await posted).response();
+  expect(response?.ok(), "the autosave was answered").toBe(true);
 }
 
 /** The "Your changes" cell for `code` on the depositor's `/editor/projects`, which the caller has loaded. */

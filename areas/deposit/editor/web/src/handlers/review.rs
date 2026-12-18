@@ -330,7 +330,7 @@ pub(crate) async fn act(
     // action acts on what the reviewer is looking at rather than on what was
     // last saved. Approve especially: the two differ exactly when somebody
     // decided a row and went straight to Approve without saving first.
-    if matches!(intent, page::APPROVE | page::REQUEST_CHANGES | page::REJECT) {
+    if finishes(intent) {
         context.state = decisions(&body, &context.rows, &context.submitted, false, context.published.is_some());
         return finish(&state, &mut user, &context, &body, filter, intent).await;
     }
@@ -479,6 +479,19 @@ impl Answer<'static> {
     const SAVED: Self = Answer { outcome: "saved", posted: None, adding: None, removed: None };
 }
 
+/// Whether `intent` ends the round, after a confirmation prompt of its own.
+fn finishes(intent: &str) -> bool {
+    matches!(intent, page::APPROVE | page::REQUEST_CHANGES | page::REJECT)
+}
+
+/// The confirmation prompt the body says was open when it was posted, unless "Not now" closed it.
+fn open_prompt<'a>(body: &'a FormBody, intent: &str) -> Option<&'a str> {
+    if intent == page::NOT_NOW {
+        return None;
+    }
+    body.get(page::PROMPT).filter(|open| finishes(open))
+}
+
 /// Claim the submission, or store the field decisions, the substitutes and the working note the
 /// body carries and claim it: the one writer of a pending submission's `review_state`, so a row
 /// action stores exactly what a save does. The entity decisions are stored before this runs.
@@ -496,6 +509,7 @@ async fn record(
     let review_page = format!("{EDITOR}/review/{}", context.shortcode);
 
     let now = Utc::now();
+    let saved_at = crate::shell::format_time(now);
     let mut submission = context.submission.clone();
     let notice = if claiming {
         page::Notice::Claimed
@@ -513,7 +527,7 @@ async fn record(
         };
         // The note as typed, kept on the pending submission. It is the *working*
         // note — the one the round takes a copy of when it ends — and it is
-        // saved here because backing out of a confirmation posts a plain save:
+        // saved here because backing out of a confirmation posts a save:
         // without this, declining a reject discards a carefully written reason
         // and the reviewer has to write it again from memory. Absent from the
         // body leaves the stored one alone, so a save from the diff form (which
@@ -521,7 +535,7 @@ async fn record(
         if let Some(note) = body.get(page::NOTE) {
             submission.reviewer_note = (!note.trim().is_empty()).then(|| note.trim().to_string());
         }
-        page::Notice::Saved
+        page::Notice::Saved(&saved_at)
     };
 
     // Recording anything about a submission is reviewing it, so both intents
@@ -550,7 +564,8 @@ async fn record(
             if intent == page::OPEN {
                 return navigate(&review_page);
             }
-            region(context, filter, Some(notice), &answer)
+            let prompt = open_prompt(body, intent).map(|open| (open, working_note(context, body)));
+            region(context, filter, Some(notice), &answer, prompt)
         }
         // The submission went while this page was open — withdrawn, or finished
         // by another reviewer. Reported rather than retried: there is nothing
@@ -1053,10 +1068,11 @@ async fn apply_entity_decisions(
 
 /// A refused write, re-rendered with what was typed still in place.
 fn refused(context: &Context<'_>, filter: page::Filter, message: &str) -> Response {
-    region(context, filter, Some(page::Notice::Refused(message)), &Answer::SAVED)
+    region(context, filter, Some(page::Notice::Refused(message)), &Answer::SAVED, None)
 }
 
-/// The region a write's answer patches, keeping what `answer` keeps of the body.
+/// The region a write's answer patches, keeping what `answer` keeps of the body, with the
+/// confirmation prompt the save leaves open and its note as typed.
 ///
 /// 200 always: Datastar processes a response body only on a 200, so a status
 /// carrying the refusal would lose the message it is carrying. The outcome is
@@ -1066,6 +1082,7 @@ fn region(
     filter: page::Filter,
     notice: Option<page::Notice<'_>>,
     answer: &Answer<'_>,
+    prompt: Option<(&str, &str)>,
 ) -> Response {
     let rows = review_rows(context);
     let entity_rows = entity_rows(context);
@@ -1073,6 +1090,10 @@ fn region(
     view.posted = answer.posted;
     view.adding = answer.adding;
     view.removed = answer.removed;
+    if let Some((intent, note)) = prompt {
+        view.confirming = Some(intent);
+        view.note = note;
+    }
     (StatusCode::OK, axum::response::Html(page::region(&view).into_string())).into_response()
 }
 
@@ -1818,7 +1839,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_note_survives_backing_out_of_the_confirmation() {
-        // Declining a confirmation posts a plain save, and the diff form
+        // Declining a confirmation posts a save, and the diff form
         // renders no note control — so without the working copy on the
         // submission, a carefully written rejection reason is gone and has to
         // be typed again from memory.
@@ -1827,12 +1848,18 @@ mod tests {
         let submission = a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
         let app = test_app(&state);
 
-        // Open the reject prompt and type a reason, then decline: "Not now"
-        // carries no intent, so it posts as a save.
+        // Open the reject prompt and type a reason, then decline: "Not now" is a save.
         let typed = format!("intent={}&{}=Out+of+scope", page::REJECT, page::NOTE);
         as_session(&app, enhanced("/editor/review/0801d", &typed), &session).await;
-        let declined = format!("{}=Out+of+scope", page::NOTE);
-        as_session(&app, enhanced("/editor/review/0801d", &declined), &session).await;
+        let declined = format!(
+            "intent={}&{}={}&{}=Out+of+scope",
+            page::NOT_NOW,
+            page::PROMPT,
+            page::REJECT,
+            page::NOTE
+        );
+        let closed = body_string(as_session(&app, enhanced("/editor/review/0801d", &declined), &session).await).await;
+        assert!(!closed.contains("Yes, reject"), "Not now closes the prompt: {closed}");
 
         let stored = SubmissionRepository::find(&*state.editor, submission.id)
             .await
@@ -1851,6 +1878,49 @@ mod tests {
         )
         .await;
         assert!(reopened.contains("Out of scope"), "{reopened}");
+    }
+
+    #[tokio::test]
+    async fn a_save_carrying_an_open_prompts_intent_re_renders_that_prompt() {
+        // An autosave or Enter's save fires while a prompt is open. Answered without the prompt,
+        // the region's morph would close it under the reviewer and drop the note being typed.
+        let (state, _) = test_state("review-save-keeps-prompt").await;
+        let (_, session) = a_reviewer(&state, "rdu@x.test", "An RDU Member").await;
+        a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
+        let app = test_app(&state);
+
+        for (intent, expected) in [
+            (page::APPROVE, "Yes, approve"),
+            (page::REQUEST_CHANGES, "Yes, request changes"),
+            (page::REJECT, "Yes, reject"),
+        ] {
+            let body = format!(
+                "{}={intent}&{}=1&{DECISION_PREFIX}.name=accept&{}=Half+a+reason",
+                page::PROMPT,
+                page::CONFIRMED,
+                page::NOTE
+            );
+            let region = body_string(as_session(&app, enhanced("/editor/review/0801d", &body), &session).await).await;
+            assert!(region.contains(expected), "{intent}: {region}");
+            if intent != page::APPROVE {
+                assert!(region.contains(">Half a reason</textarea>"), "{intent}: {region}");
+            }
+        }
+        assert_eq!(
+            stored_review_state(&state, "0801d").await.decision("name"),
+            Some(Decision::Accept),
+            "the save was stored, not taken for the confirmed action"
+        );
+
+        assert!(ReviewRoundRepository::list_for_shortcode(&*state.editor, "0801d")
+            .await
+            .unwrap()
+            .is_empty());
+
+        // A value that names no prompt renders none.
+        let bogus = format!("{}=claim", page::PROMPT);
+        let region = body_string(as_session(&app, enhanced("/editor/review/0801d", &bogus), &session).await).await;
+        assert!(!region.contains("Yes, "), "{region}");
     }
 
     #[tokio::test]
@@ -1984,6 +2054,34 @@ mod tests {
             );
             assert_eq!(DraftRepository::find(&*state.editor, "0801d").await.unwrap(), None, "{intent}");
         }
+    }
+
+    #[tokio::test]
+    async fn an_autosave_after_the_round_ended_creates_no_submission() {
+        // A debounced autosave can land after another reviewer finished the round. It must not
+        // bring the submission back.
+        let (state, _) = test_state("review-late-autosave").await;
+        let (_, session) = a_reviewer(&state, "rdu@x.test", "An RDU Member").await;
+        a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
+        let app = test_app(&state);
+        as_session(
+            &app,
+            enhanced("/editor/review/0801d", &finishing(page::APPROVE, &[("name", "accept")], "")),
+            &session,
+        )
+        .await;
+
+        let autosave = format!("{DECISION_PREFIX}.name=revert&name=A+Late+Title");
+        let response = as_session(&app, enhanced("/editor/review/0801d", &autosave), &session).await;
+
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert!(body_string(response).await.contains("Nothing to review"));
+        assert_eq!(
+            SubmissionRepository::find_by_shortcode(&*state.editor, "0801d").await.unwrap(),
+            None,
+            "no submission row was recreated"
+        );
+        assert_eq!(the_round(&state, "0801d").await.outcome, ReviewOutcome::Approved);
     }
 
     #[tokio::test]
@@ -2992,7 +3090,7 @@ mod tests {
         let body = body_string(response).await;
         assert!(body.starts_with(r#"<section id="review-surface""#), "{body}");
         assert!(!body.contains("<!DOCTYPE html>"), "{body}");
-        assert!(body.contains("Review decisions saved."), "{body}");
+        assert!(body.contains("Saved at "), "{body}");
     }
 
     #[tokio::test]
@@ -3093,6 +3191,27 @@ mod tests {
             Some(&json!([{ "en": "Bernoulli-Euler letters" }]))
         );
         assert_eq!(stored.decision("alternativeNames"), Some(Decision::Accept));
+    }
+
+    #[tokio::test]
+    async fn a_row_action_while_a_prompt_is_open_re_renders_it() {
+        let (state, _) = test_state("review-row-keeps-prompt").await;
+        let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
+        a_submission(&state, "0801d", None, two_alternative_names()).await;
+        let app = test_app(&state);
+
+        let body = format!("{}={}&{ALTERNATIVE_NAMES}", page::PROMPT, page::REJECT);
+        let region = body_string(
+            as_session(
+                &app,
+                enhanced("/editor/review/0801d/fields/alternativeNames/add", &body),
+                &session,
+            )
+            .await,
+        )
+        .await;
+        assert!(region.contains("Yes, reject"), "{region}");
+        assert_eq!(rows_of(&region, "alternativeNames"), 3, "{region}");
     }
 
     #[tokio::test]

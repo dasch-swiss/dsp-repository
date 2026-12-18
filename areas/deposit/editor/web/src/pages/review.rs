@@ -7,10 +7,10 @@
 //! The diff is one form, not one request per field: every decision and every
 //! substituted value arrives in one body and is written in one transaction, so
 //! a dropped connection cannot leave a submission half-decided. It posts with
-//! the same `@post(..., {contentType: 'form'})` the section form uses. The
-//! submit button's name reaches the server (Datastar's form mode appends
-//! `SubmitEvent.submitter`), which is what lets "Accept all" and "Save
-//! decisions" be two buttons on one form.
+//! the same `@post(..., {contentType: 'form'})` the section form uses, on every
+//! change, with no intent, which is a save. The submit button's name reaches the
+//! server (Datastar's form mode appends `SubmitEvent.submitter`), which is what
+//! lets "Accept all remaining" and the finishing actions be buttons on one form.
 //!
 //! A decision posts under `decision.{field}`; a substituted value posts under
 //! the field's own name, exactly what the section form posts, so a reviewer's
@@ -41,7 +41,7 @@ use mosaic_tiles::ComponentBuilder;
 use serde_json::Value;
 use shared_datastar as datastar;
 
-use super::LIST_TABLE;
+use super::{AUTOSAVE_NOT_COMBOBOX, LIST_TABLE};
 use crate::entity;
 use crate::entity::Precedence;
 use crate::form::read::{member_field, member_label, read_only_value, Reading};
@@ -84,6 +84,13 @@ pub const REJECT: &str = "reject";
 
 /// The name the reviewer's note posts under.
 pub const NOTE: &str = "note";
+
+/// The name the open confirmation prompt's intent posts under, so a save made while it is open
+/// renders it again rather than closing it under the reviewer.
+pub const PROMPT: &str = "prompt";
+
+/// Close the open confirmation prompt: a save whose answer renders no prompt.
+pub const NOT_NOW: &str = "not-now";
 
 /// The pair a confirmation's own submit adds, telling the second post of a
 /// terminating action from the first. A hidden input rather than a different
@@ -419,8 +426,10 @@ impl Filter {
 /// What the `POST` that led to this rendering did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Notice<'a> {
-    /// The decisions were stored.
-    Saved,
+    /// The decisions were stored, at this time of day. Shown beside the tally, outside the live
+    /// region: an autosave follows every change, and announcing each would speak on every arrow
+    /// key.
+    Saved(&'a str),
     /// The reviewer took the submission over from somebody else.
     Claimed,
     /// Nothing was stored, and why.
@@ -565,8 +574,8 @@ pub struct ReviewView<'a> {
     pub entity_rows: &'a [EntityRow<'a>],
     pub filter: Filter,
     pub notice: Option<Notice<'a>>,
-    /// The note as it stands, so a refused terminating action does not throw
-    /// away what the reviewer typed.
+    /// The note as it stands, so a refused terminating action, or a save made while its prompt is
+    /// open, does not throw away what the reviewer typed.
     pub note: &'a str,
     /// Which terminating control, if any, is asking for confirmation. All three
     /// are irreversible from this surface, so each asks once; the prompt is where
@@ -679,9 +688,6 @@ fn status(view: &ReviewView<'_>) -> Markup {
     html! {
         div class="empty:hidden sticky top-0 z-10" aria-live="polite" {
             @match view.notice {
-                Some(Notice::Saved) => {
-                    (alert("Review decisions saved.").variant(AlertVariant::Success))
-                }
                 Some(Notice::Claimed) => {
                     ({
                         alert("You are now reviewing this submission.")
@@ -689,6 +695,7 @@ fn status(view: &ReviewView<'_>) -> Markup {
                     })
                 }
                 Some(Notice::Refused(message)) => { (alert(message).variant(AlertVariant::Warning)) }
+                Some(Notice::Saved(_)) => {}
                 None => {}
             }
         }
@@ -706,9 +713,8 @@ fn unpublished_banner(view: &ReviewView<'_>) -> Markup {
     html! {
         ({
             alert(
-                    "This project has not been published yet, so there is nothing to compare against. Every field \
-                 with a value below is new, and no field can be reverted, since there is no published value to \
-                 revert to.",
+                    "This project is not published yet, so there is no published value to go back to and Revert is \
+                 not offered. You can change any decision until you finish the review.",
                 )
                 .variant(AlertVariant::Info)
                 .title("Nothing published to compare against")
@@ -786,6 +792,9 @@ fn summary(view: &ReviewView<'_>) -> Markup {
                 (changed)
                 (if changed == 1 { " change" } else { " changes" })
             }
+            @if let Some(Notice::Saved(at)) = view.notice {
+                p class="text-sm text-neutral-600" { "Saved at " (at) }
+            }
             (link(other_label, other_href))
         }
     }
@@ -802,10 +811,26 @@ const OPEN_INVALID_EDIT: &str = "evt.target.closest('details')?.setAttribute('op
 const FOCUS_SUMMARY_IF_LOST: &str =
     "(!document.activeElement || document.activeElement === document.body) && el.querySelector('summary')?.focus()";
 
-/// Every visible row, and the two controls that save them.
+const FINISH_ID: &str = "review-finish";
+
+/// Posts again once the form's fetch in flight has finished, when an autosave was held back for it.
+/// The change event goes through the debounce, so it reads the form as that answer left it.
+const AUTOSAVE_HELD: &str = "$_resave && !$_posting && ($_resave = false, el.dispatchEvent(new Event('change', \
+                             {bubbles: true})))";
+
+/// Every visible row, saved whenever one of them changes.
 fn diff_form(view: &ReviewView<'_>) -> Markup {
     let action = view.action();
     let rows: Vec<&ReviewRow<'_>> = view.visible().collect();
+    // Nothing in the finish panel autosaves: its note belongs to the action it confirms. While a
+    // post from the form is in flight the save is held for [`AUTOSAVE_HELD`]: posted then, it would
+    // post back a row that post removes. The form is validated here, not by the fetch: Datastar's
+    // form fetch refusing an invalid form never settles, which would leave `_posting` set for good.
+    let autosave = format!(
+        "{AUTOSAVE_NOT_COMBOBOX} && !evt.target.closest('#{FINISH_ID}') && ($_posting ? ($_resave = true) : \
+         el.reportValidity() && {})",
+        datastar::post(&action).form()
+    );
     html! {
         // `#review-form` is also what main.css scopes the decision colours to.
         // contentType: 'form' posts urlencoded, which editor_core::form reads, and
@@ -820,22 +845,22 @@ fn diff_form(view: &ReviewView<'_>) -> Markup {
             class="flex flex-col gap-4"
             data-on:submit=(datastar::post(&action).submitter_first().form())
             data-on:invalid__capture=(OPEN_INVALID_EDIT)
+            "data-on:change__debounce.1s"=(autosave)
+            data-indicator:_posting
+            data-signals:_resave="false"
+            data-effect=(AUTOSAVE_HELD)
         {
-            // Implicit submission (Enter in a text input) presses the form's first
-            // submit button in tree order. With `formaction` honoured, that would
-            // otherwise be the first row control on the page, so this one, a save,
-            // comes first. Only where the visible save is: with nothing changed there
-            // is no in-place editor and no save.
-            @if view.changed() > 0 {
-                button
-                    type="submit"
-                    name=(INTENT)
-                    value=(SAVE)
-                    class="sr-only"
-                    tabindex="-1"
-                    aria-hidden="true"
-                { "Save review decisions" }
-            }
+            // Implicit submission (Enter in a text input or on a radio) presses the
+            // form's first submit button in tree order, which would otherwise be a row
+            // control, "Accept all remaining" or Approve, so this save comes first.
+            button
+                type="submit"
+                name=(INTENT)
+                value=(SAVE)
+                class="sr-only"
+                tabindex="-1"
+                aria-hidden="true"
+            { "Save review decisions" }
             // The filter travels with the save, or a reviewer looking at every field
             // is silently returned to the changed-only view.
             @if view.filter == Filter::All {
@@ -849,11 +874,6 @@ fn diff_form(view: &ReviewView<'_>) -> Markup {
             @for row in &rows { (diff_row(view, row)) }
             @if view.changed() > 0 {
                 div class="flex flex-wrap items-center gap-4 mt-2" {
-                    ({
-                        button("Save review decisions")
-                            .variant(ButtonVariant::Primary)
-                            .name_value(INTENT, SAVE)
-                    })
                     // Outline: drawn as Secondary, reviewers took this action for disabled (DEV-8512).
                     ({
                         button("Accept all remaining")
@@ -1027,7 +1047,9 @@ fn entity_decision_control(row: &EntityRow<'_>) -> Markup {
 /// irreversible from here.
 fn finish(view: &ReviewView<'_>) -> Markup {
     html! {
-        div class="mt-6 rounded border border-neutral-200 bg-white p-4 flex flex-col gap-4" {
+        div id=(FINISH_ID)
+            class="mt-6 rounded border border-neutral-200 bg-white p-4 flex flex-col gap-4"
+        {
             h3 class="font-display font-semibold text-lg text-neutral-900" { "Finish this review" }
             @match view.confirming {
                 Some(APPROVE) => (confirm_approve(view))
@@ -1103,8 +1125,8 @@ fn confirm_approve(view: &ReviewView<'_>) -> Markup {
 /// enforced on the server only. The control carries no `required`: the vendored
 /// Datastar 1.0.2's form fetch runs `checkValidity()` itself and ignores a
 /// submitter's `formnovalidate`, so an empty required note would block "Not now"
-/// too. The hint says the note is required. For reject it is the whole signal,
-/// since the submission is discarded and notifications are out of scope.
+/// and every autosave too. `aria-required` and the hint say the note is required. For reject it is
+/// the whole signal, since the submission is discarded and notifications are out of scope.
 fn confirm_note(view: &ReviewView<'_>, intent: &str) -> Markup {
     let (heading, label, action) = if intent == REJECT {
         (
@@ -1128,6 +1150,7 @@ fn confirm_note(view: &ReviewView<'_>, intent: &str) -> Markup {
                 id=(NOTE)
                 name=(NOTE)
                 rows="4"
+                aria-required="true"
                 aria-describedby="note-hint"
             { (view.note) }
             p class="field-hint" id="note-hint" {
@@ -1138,19 +1161,18 @@ fn confirm_note(view: &ReviewView<'_>, intent: &str) -> Markup {
     }
 }
 
-/// A confirmation's two buttons. "Not now" carries no intent, so it falls
-/// through to a plain save that re-renders with the prompt gone. It needs
-/// [`ButtonType::Submit`] said explicitly: the builder defaults to
-/// `type="button"` and only `name_value` promotes it.
+/// A confirmation's two buttons, and the prompt's intent under [`PROMPT`]. "Not now" is a save
+/// that re-renders with the prompt gone.
 fn confirm_buttons(label: &str, intent: &str) -> Markup {
     html! {
         input type="hidden" name=(CONFIRMED) value="1";
+        input type="hidden" name=(PROMPT) value=(intent);
         div class="flex flex-wrap items-center gap-4" {
             (button(label).variant(ButtonVariant::Primary).name_value(INTENT, intent))
             ({
                 button("Not now")
                     .variant(ButtonVariant::Secondary)
-                    .button_type(ButtonType::Submit)
+                    .name_value(INTENT, NOT_NOW)
             })
         }
     }
@@ -1750,6 +1772,44 @@ mod tests {
     }
 
     #[test]
+    fn the_review_form_saves_on_change_outside_the_finish_panel_and_has_no_visible_save() {
+        let rows = rows();
+        let out = page(&view(&rows)).into_string();
+        let form = &out[out.find(r#"<form id="review-form""#).expect("the review form")..];
+        let tag = &form[..form.find('>').expect("the form tag closes")];
+        assert!(
+            tag.contains(
+                "data-on:change__debounce.1s=\"!evt.target.matches('[role=combobox]') &amp;&amp; \
+                 !evt.target.closest('#review-finish') &amp;&amp; ($_posting ? ($_resave = true) : \
+                 el.reportValidity() &amp;&amp; @post('/editor/review/0801d', {contentType: 'form'}))\""
+            ),
+            "{tag}"
+        );
+        assert!(tag.contains("data-indicator:_posting"), "{tag}");
+        assert!(tag.contains("data-effect=\"$_resave &amp;&amp; !$_posting"), "{tag}");
+        assert!(out.contains(r#"id="review-finish""#), "{out}");
+        // The one save left is the hidden first submit.
+        assert_eq!(out.matches("Save review decisions").count(), 1, "{out}");
+        let save = &out[..out.find(">Save review decisions<").expect("the hidden save")];
+        let save = &save[save.rfind('<').expect("its tag")..];
+        assert!(save.contains(r#"aria-hidden="true""#), "{save}");
+    }
+
+    #[test]
+    fn with_no_in_place_editor_the_first_submit_is_still_a_save() {
+        // Enter on a decision radio presses the first submit: without the save, "Accept all
+        // remaining" would accept every undecided row.
+        let mut rows = rows();
+        for row in &mut rows {
+            row.decision = Some(Decision::Revert);
+        }
+        let out = page(&view(&rows)).into_string();
+        let form = &out[out.find(r#"id="review-form""#).expect("the review form")..];
+        let first = &form[form.find(r#"type="submit""#).expect("a submit")..];
+        assert!(first[..first.find('>').expect("its tag")].contains(r#"value="save""#), "{form}");
+    }
+
+    #[test]
     fn accept_all_is_a_named_submit_on_the_same_form() {
         // No formaction: a submit without one posts to the form's own action.
         let rows = rows();
@@ -1948,8 +2008,7 @@ mod tests {
         view.project_name = None;
         let out = page(&view).into_string();
         assert_eq!(out.matches("Nothing published to compare against").count(), 1, "{out}");
-        assert!(out.contains("Every field with a value below is new"), "{out}");
-        assert!(out.contains("no field can be reverted"), "{out}");
+        assert!(out.contains("Revert is not offered"), "{out}");
         assert!(!out.contains(r#"value="revert""#), "{out}");
         assert!(out.contains(r#"value="accept""#), "{out}");
     }
@@ -1974,7 +2033,7 @@ mod tests {
         let out = page(&view).into_string();
         assert!(out.contains("Another Reviewer picked this submission up"), "{out}");
         assert!(out.contains("Take over the review"), "{out}");
-        assert!(out.contains("Save review decisions"), "{out}");
+        assert!(out.contains(r#"value="accept""#), "{out}");
     }
 
     #[test]
@@ -2006,6 +2065,7 @@ mod tests {
                 .find(|tag| tag.contains(&format!(r#"name="{NOTE}""#)))
                 .expect("the prompt renders the note");
             assert!(!tag.split_whitespace().any(|attribute| attribute == "required"), "{tag}");
+            assert!(tag.contains(r#"aria-required="true""#), "{tag}");
         }
     }
 
@@ -2163,7 +2223,7 @@ mod tests {
         let unchanged: Vec<ReviewRow<'_>> = rows.into_iter().filter(|row| !row.changed).collect();
         let out = page(&view(&unchanged)).into_string();
         assert!(out.contains("This submission changes nothing"), "{out}");
-        assert!(!out.contains("Save review decisions"), "{out}");
+        assert!(!out.contains("Accept all remaining"), "{out}");
     }
 
     #[test]
@@ -2174,6 +2234,20 @@ mod tests {
             out.contains(r#"<div class="empty:hidden sticky top-0 z-10" aria-live="polite"></div>"#),
             "{out}"
         );
+    }
+
+    #[test]
+    fn a_save_shows_its_time_beside_the_tally_and_announces_nothing() {
+        let rows = rows();
+        let mut view = view(&rows);
+        view.notice = Some(Notice::Saved("14:02 UTC"));
+        let out = region(&view).into_string();
+        assert!(
+            out.contains(r#"<div class="empty:hidden sticky top-0 z-10" aria-live="polite"></div>"#),
+            "{out}"
+        );
+        let summary = summary(&view).into_string();
+        assert!(summary.contains("Saved at 14:02 UTC"), "{summary}");
     }
 
     #[test]
@@ -2243,7 +2317,7 @@ mod tests {
         let mut rows = rows();
         rows[0].decision = Some(Decision::Accept);
         let mut view = view(&rows);
-        view.notice = Some(Notice::Saved);
+        view.notice = Some(Notice::Saved("14:02 UTC"));
         insta::assert_snapshot!("review_diff_saved", region(&view).into_string());
     }
 

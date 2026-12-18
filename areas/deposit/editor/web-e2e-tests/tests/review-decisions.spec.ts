@@ -7,6 +7,7 @@ import {
   claimReview,
   decision,
   editDisclosure,
+  formPost,
   openEdit,
   saveDecisions,
   submitAs,
@@ -75,6 +76,23 @@ test("from the keyboard, Name's Edit follows its decision, opens on Enter and le
   await expect(nameEditor(page)).toBeFocused();
 });
 
+test("a changed decision is saved with no button pressed, and its badge and the tally follow it", async ({
+  page,
+}) => {
+  await page.goto(review);
+  const saved = formPost(page, review);
+  await decision(page, "Name", "Not reviewed yet").check();
+  await saved;
+
+  await page.goto(review);
+  const main = page.locator("main");
+  await expect(decision(page, "Name", "Not reviewed yet")).toBeChecked();
+  await expect(
+    page.locator("#review-name-label").locator("xpath=.."),
+  ).toContainText("Needs review");
+  await expect(main).toContainText("1 to review");
+});
+
 test("Approve is refused while a change is not reviewed yet, and the project stays in the queue", async ({
   page,
 }) => {
@@ -93,6 +111,44 @@ test("Approve is refused while a change is not reviewed yet, and the project sta
       .getByRole("table", { name: "Pending submissions" })
       .locator("tr", { hasText: DECISIONS_SHORTCODE }),
   ).toBeVisible();
+});
+
+test("text typed into Name's editor survives the autosave a decision change on Short description sets off", async ({
+  page,
+}) => {
+  const typed = `Decisions typed ${DECISIONS_SHORTCODE}`;
+  await page.goto(review);
+  await openEdit(page, "name");
+  const saved = formPost(page, review);
+  await decision(page, "Short description", "Accept").check();
+  // Typed within the debounce, so the autosave's answer morphs the page around it.
+  await nameEditor(page).fill(typed);
+  await saved;
+
+  await expect(nameEditor(page)).toHaveValue(typed);
+  await expect(nameEditor(page)).toBeFocused();
+  await expect(editDisclosure(page, "name")).toHaveAttribute("open", "");
+
+  await decision(page, "Short description", "Revert").check();
+  await saveDecisions(page);
+});
+
+test("Enter in Name's editor saves and leaves every other decision as it was", async ({
+  page,
+}) => {
+  await page.goto(review);
+  await expect(decision(page, "Name", "Not reviewed yet")).toBeChecked();
+  await openEdit(page, "name");
+  const saved = formPost(page, review);
+  await nameEditor(page).press("Enter");
+  await saved;
+
+  await page.goto(review);
+  await expect(
+    decision(page, "Name", "Not reviewed yet"),
+    "Enter is not Accept all remaining",
+  ).toBeChecked();
+  await expect(decision(page, "Short description", "Revert")).toBeChecked();
 });
 
 test("an in-place edit of the accepted Name is saved with the decisions and read as text", async ({

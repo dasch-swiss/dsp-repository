@@ -35,6 +35,7 @@ use mosaic_tiles::link::link;
 use serde_json::Value;
 use shared_datastar as datastar;
 
+use super::AUTOSAVE_NOT_COMBOBOX;
 use crate::entity::origin::{entity_url, Origin};
 use crate::entity::{entity_labels, Precedence};
 use crate::form::read::{member_label, read_only_value, Reading};
@@ -946,8 +947,6 @@ fn status(view: &SectionView<'_>) -> Markup {
     }
 }
 
-const AUTOSAVE_NOT_COMBOBOX: &str = "!evt.target.matches('[role=combobox]')";
-
 /// Whether the one field a section shows repeats the section's heading, so its own label is
 /// only for a screen reader.
 fn label_is_heading(section: &Section, fields: &[&Field]) -> bool {
@@ -959,9 +958,6 @@ fn form(view: &SectionView<'_>) -> Markup {
     // Only on a form a save can change: a read-only one has no controls for
     // change to fire from, and advertising a save the handler would refuse is
     // worse than none.
-    //
-    // A combobox's `change` is its own: the search it types ahead is not an edit, and its choice
-    // posts as an intent, so an autosave in between would only replace the box under the cursor.
     let autosave = view
         .locked
         .is_none()

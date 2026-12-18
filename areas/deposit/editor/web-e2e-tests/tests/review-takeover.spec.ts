@@ -34,14 +34,12 @@ async function asReviewerB(
   }
 }
 
-// On a fresh load, no "somebody else" banner; the save control is the premise,
+// On a fresh load, no "somebody else" banner; a decision control is the premise,
 // since an error page holds no banner either.
 async function expectHeldByViewer(page: Page) {
   await page.goto(review);
   const main = page.locator("main");
-  await expect(
-    main.getByRole("button", { name: "Save review decisions" }),
-  ).toBeVisible();
+  await expect(decision(page, "Name", "Accept")).toBeVisible();
   await expect(main).not.toContainText(HELD_ELSEWHERE);
 }
 

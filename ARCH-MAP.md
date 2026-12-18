@@ -1,7 +1,7 @@
 ---
 dune_map: true
 schema_version: 2
-date: 2026-12-17
+date: 2026-12-18
 ---
 
 # Architecture Map
@@ -315,10 +315,13 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `editor_core::countries::{COUNTRIES, CANTONS, SWITZERLAND, takes_canton}`,
   `ProjectState::explanation_for`, `editor_web::state_badge`, `AgentScope::get_proposed_first`, `entity::{entity_label, entity_labels, Precedence}`,
   `editor_web::form::INTENT`, `editor_core::submission::{check, SubmitRefusal}`, `editor_core::review::{approval, ApproveRefusal, returnable, ReturnRefusal, field_notes_suffice}`,
-  `editor_core::review::returned` (the one definition of the returned draft), `editor_core::review::{previous_round, PreviousRound, carried_over}`
-  (the round a resubmission answers, and the Accepts it carries over), `PreviousRound::{unchanged, carries}` (the one
-  comparison with the returned value and the one carry rule), `handlers::sections::answered_round` (reading that round,
+  `editor_core::review::returned` (the one definition of the returned draft), `editor_core::review::RoundReview` (a finished
+  round read once, member by member, for the depositor's lock and labels and for carry-over), `RoundReview::{changed, carries}`
+  (the one comparison with the returned value and the one carry rule), `editor_core::review::{previous_round, carried_over}`
+  (the round a resubmission answers, and the Accepts it carries over), `handlers::sections::answered_round` (reading that round,
   a parse failure logged and carrying nothing, for submit and the review page),
+  `editor_core::review::{FIELD_NOTE_PREFIX, member_of}`, `widgets::{Annotation, review_id, link_target}` (a returned
+  field's label element and the control a link to a field lands on),
   `SubmissionState::is_pending`,
   `proposals::proposal_for`,
   `apply`, `write_project`, `write_entity`, `normalize_shortcode`, `Actor`, `Authenticator`,
@@ -454,6 +457,26 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     stored; submit refuses one in the viewer's fields, approve in every field, RDU-only included; a
     length finding is exempt where the value equals the published one
     (**static-analysis** — `sections.rs`'s autosave and Save/Add/Submit parity tests).
+  - A review write names the submission its page rendered (`pages::review::SUBMISSION`); `act` and the row actions
+    refuse a post naming another and write nothing, so a tab left open across a request for changes and a
+    resubmission cannot write into the next round (**static-analysis** —
+    `test_a_post_from_a_page_showing_an_earlier_submission_is_refused_and_writes_nothing`).
+  - Only a reader nobody else holds the submission for has the review form's autosave; `act` refuses an autosave
+    (the one review post with no intent) from a reader another reviewer holds it for and writes nothing, so a
+    second or stale tab does not take the submission back on a change; Enter's save and the take-over still claim it
+    (**static-analysis** — `the_form_autosaves_for_the_holder_and_not_while_somebody_else_holds_it`,
+    `an_autosave_from_a_reviewer_who_does_not_hold_it_writes_nothing_and_enter_still_saves`).
+  - Request-changes runs `review::returnable`'s gates in order: every changed field decided; every accepted field's
+    value in the returned draft present where required and in its format, the format by the check `approval` runs,
+    since the accepted-field lock keeps that value from the depositor; a general note unless the field notes cover
+    it (**static-analysis** — `review.rs`'s `test_returnable_*` tests).
+  - A resubmission carries an Accept (`RoundReview::carries`) only for a field whose resubmitted value equals the
+    one the answered round returned and that no withdrawn round newer than it holds a Revert or Needs change for
+    (**static-analysis** — `test_carried_over_skips_an_accept_a_newer_withdrawal_decided_otherwise`,
+    `an_accept_rdu_changed_on_a_withdrawn_resubmission_does_not_carry_over`).
+  - On the returned draft, every control a reader tabs to for a field the round reviewed names that field's
+    `{field id}-review` element first in `aria-describedby`, by `widgets::Reviewed::reviewed` over Mosaic's `.described_by()` (**static-analysis** —
+    `widgets.rs`'s `every_editable_control_is_described_by_its_review_element`).
   - A new `Decision` or `ProposalDecision` value needs its colour in `style/main.css`, which keys the
     review form's controls on `[value='…']` (**static-analysis** — `review.rs`'s
     `every_decision_value_has_its_colour_in_the_editor_stylesheet`).
@@ -514,7 +537,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Editor::start`), approve's own transaction, which supersedes the project's earlier record, so a
   project holds at most one, and RDU's discard
   (`POST /editor/approved/{id}/discard`).
-- **Fingerprint:** `05bfb866397c`
+- **Fingerprint:** `714721d72c19`
 
 ### areas/deposit/shell
 
@@ -1044,7 +1067,10 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Key entities:** `ComponentBuilder`; constructors `badge`, `button`, `alert`, `card`, `link`,
   `table`, `tabs`, `text_field`, `select`, `textarea` (its `TextareaBuilder` has `.readonly()`, never `disabled`,
   and `.label_hidden()`), `checkbox_group`, `radio_group` (its
-  `RadioGroupBuilder` has `.segmented()` for a decision-like choice and `.legend_hidden()`),
+  `RadioGroupBuilder` has `.segmented()` for a decision-like choice, the checked choice marked with a check glyph
+  outside its accessible name, and `.legend_hidden()`); the form tiles' `.described_by(id)` (`text_field`, `textarea`,
+  `select`, `radio_group`, `checkbox_group`, `repeatable_list`) names an element outside the field first in
+  `aria-describedby`, read before the hint,
   `repeatable_list`, `icon`, `copy_button` and `labelled_copy_button` (an outline button showing the word "Copy",
   which also shows the outcome), `loading`, `breadcrumb`, `combobox` (with `combobox_results`,
   `combobox_listbox`, `combobox_groups`, `combobox_option`, `combobox_status`); builders
@@ -1090,7 +1116,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     edited (**docs-only** — `modules/mosaic/CLAUDE.md` and the
     `add-mosaic-component` skill).
 - **Durable state:** none. The playground E2E suite is dormant (no recipe, no CI job runs it).
-- **Fingerprint:** `fa3eb28ea0e5`
+- **Fingerprint:** `c4b4fb7cef59`
 
 ### shared/fair
 

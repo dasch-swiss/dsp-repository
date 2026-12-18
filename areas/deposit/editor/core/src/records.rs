@@ -257,6 +257,11 @@ pub struct ReviewRound {
     /// when the round ended, or `None` where nothing was decided. A snapshot:
     /// the submission is deleted by the same transaction.
     pub review_state: Option<String>,
+    /// The ended submission's payload, a serialized [`ProjectDraft`](crate::draft::ProjectDraft):
+    /// with [`Self::review_state`] it gives the draft a request for changes returned
+    /// ([`crate::review::returned`]), and it keeps the depositor's own value of every field RDU
+    /// substituted. `None` for rounds recorded before the column existed.
+    pub submitted_payload: Option<String>,
     /// Who ended the round, kept when that account is removed; see
     /// [`DraftRecord::updated_by`]. For a withdrawal this is the depositor.
     pub actor: Option<Uuid>,

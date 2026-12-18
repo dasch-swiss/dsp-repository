@@ -476,6 +476,13 @@ pub struct ReviewRow<'a> {
     /// The reviewer's note to the depositor about this field, `None` where there is none.
     pub note: Option<&'a str>,
     pub changed: bool,
+    /// Whether the submission carried this row's Accept over from the round it answers
+    /// (`editor_core::review::PreviousRound::carries`). Kept whatever the row's decision is now, so
+    /// a row does not move while the reviewer decides it.
+    pub carried: bool,
+    /// Whether the submitted value differs from the one the round this submission answers handed
+    /// back (`editor_core::review::PreviousRound::returned`): what the depositor changed since.
+    pub changed_since: bool,
 }
 
 impl<'a> ReviewRow<'a> {
@@ -502,6 +509,8 @@ impl<'a> ReviewRow<'a> {
             decision: None,
             note: None,
             changed: false,
+            carried: false,
+            changed_since: false,
         }
     }
 
@@ -829,11 +838,13 @@ fn summary(view: &ReviewView<'_>) -> Markup {
     }
 }
 
-/// Opens the closed "Edit" holding an invalid control: a validation message on an input inside a
-/// closed `<details>` cannot be shown, so the refused save would show nothing. `invalid` does not
-/// bubble, hence the capture phase. The form is not `novalidate`, for the section form's reason
-/// (`pages::section`): a half-typed `type="date"` would post empty and clear the date.
-const OPEN_INVALID_EDIT: &str = "evt.target.closest('details')?.setAttribute('open', '')";
+/// Opens every closed `<details>` around an invalid control, the "Edit" and a carried rows' group
+/// holding it: a validation message on an input inside a closed `<details>` cannot be shown, so the
+/// refused save would show nothing. `invalid` does not bubble, hence the capture phase. The form is
+/// not `novalidate`, for the section form's reason (`pages::section`): a half-typed `type="date"`
+/// would post empty and clear the date.
+const OPEN_INVALID_EDIT: &str = "for (let d = evt.target.closest('details'); d; d = \
+                                 d.parentElement?.closest('details')) d.setAttribute('open', '')";
 
 /// After the Remove of a list's last row, focuses the "Edit" summary if the focus fell to the
 /// body; while a row remains, `form::widgets::takes_focus` gives it the focus.
@@ -841,6 +852,8 @@ const FOCUS_SUMMARY_IF_LOST: &str =
     "(!document.activeElement || document.activeElement === document.body) && el.querySelector('summary')?.focus()";
 
 const FINISH_ID: &str = "review-finish";
+
+const CARRIED_ID: &str = "review-carried";
 
 /// Posts again once the form's fetch in flight has finished, when an autosave was held back for it.
 /// The change event goes through the debounce, so it reads the form as that answer left it.
@@ -850,7 +863,7 @@ const AUTOSAVE_HELD: &str = "$_resave && !$_posting && ($_resave = false, el.dis
 /// Every visible row, saved whenever one of them changes.
 fn diff_form(view: &ReviewView<'_>) -> Markup {
     let action = view.action();
-    let rows: Vec<&ReviewRow<'_>> = view.visible().collect();
+    let (carried, rows): (Vec<&ReviewRow<'_>>, Vec<&ReviewRow<'_>>) = view.visible().partition(|row| row.carried);
     // Nothing in the finish panel autosaves: its note belongs to the action it confirms. While a
     // post from the form is in flight the save is held for [`AUTOSAVE_HELD`]: posted then, it would
     // post back a row that post removes. The form is validated here, not by the fetch: Datastar's
@@ -901,6 +914,7 @@ fn diff_form(view: &ReviewView<'_>) -> Markup {
                 }
             }
             @for row in &rows { (diff_row(view, row)) }
+            (carried_rows(view, &carried))
             @if view.changed() > 0 {
                 div class="flex flex-wrap items-center gap-4 mt-2" {
                     // Outline: drawn as Secondary, reviewers took this action for disabled (DEV-8512).
@@ -913,6 +927,38 @@ fn diff_form(view: &ReviewView<'_>) -> Markup {
             }
             (entity_rows_section(view))
             (finish(view))
+        }
+    }
+}
+
+/// The rows whose Accept the submission carried over, in one disclosure after the others, inside
+/// the form so their controls post with every save. Closed by default, the reader's opening
+/// preserved; forced open, never preserved, while a row in it needs the reviewer, so a refusal
+/// naming that row never points into a closed group.
+fn carried_rows(view: &ReviewView<'_>, rows: &[&ReviewRow<'_>]) -> Markup {
+    if rows.is_empty() {
+        return html! {};
+    }
+    let forced = rows.iter().any(|row| {
+        row.decision != Some(Decision::Accept)
+            || row.note.is_some()
+            || editor(view, row).is_some_and(|(_, findings)| findings > 0)
+    });
+    html! {
+        details
+            id=(CARRIED_ID)
+            class="rounded border border-neutral-200"
+            open[forced]
+            data-preserve-attr=[(!forced).then_some("open")]
+        {
+            summary class="cursor-pointer px-4 py-3 font-semibold text-primary-700" {
+                "Accepted in the previous round ("
+                (rows.len())
+                ")"
+            }
+            div class="flex flex-col gap-4 px-4 pb-4" {
+                @for row in rows { (diff_row(view, row)) }
+            }
         }
     }
 }
@@ -1278,6 +1324,14 @@ fn diff_row(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
                     })
                 }
                 (row_state(row))
+                @if row.changed_since {
+                    ({
+                        badge("Changed since the last round")
+                            .variant(BadgeVariant::Info)
+                            .size(BadgeSize::Small)
+                            .build()
+                    })
+                }
                 @if row.changed {
                     div class="ml-auto" { (decision_control(view, row)) }
                 }
@@ -1527,6 +1581,8 @@ mod tests {
                 decision: None,
                 note: None,
                 changed: true,
+                carried: false,
+                changed_since: false,
             },
             ReviewRow {
                 field: "abstract",
@@ -1537,6 +1593,8 @@ mod tests {
                 decision: None,
                 note: None,
                 changed: true,
+                carried: false,
+                changed_since: false,
             },
             ReviewRow {
                 field: "shortcode",
@@ -1547,6 +1605,8 @@ mod tests {
                 decision: None,
                 note: None,
                 changed: false,
+                carried: false,
+                changed_since: false,
             },
         ]
     }
@@ -1608,6 +1668,8 @@ mod tests {
             decision: None,
             note: None,
             changed: true,
+            carried: false,
+            changed_since: false,
         };
 
         let (out, _) = editor(&view(&[]), &row).expect("an editable row");
@@ -1834,7 +1896,33 @@ mod tests {
         let form = &out[out.find(r#"<form id="review-form""#).expect("the review form")..];
         let tag = &form[..form.find('>').expect("the form tag closes")];
         assert!(tag.contains("data-on:invalid__capture="), "{tag}");
+        assert!(
+            tag.contains("parentElement?.closest('details')"),
+            "every enclosing disclosure opens, a carried rows' group included: {tag}"
+        );
         assert!(!tag.contains("novalidate"), "{tag}");
+    }
+
+    #[test]
+    fn the_carried_rows_open_only_while_one_of_them_needs_the_reviewer() {
+        let group = |decision| {
+            let mut rows = rows();
+            rows[0].carried = true;
+            rows[0].decision = decision;
+            let out = page(&view(&rows)).into_string();
+            let start = out.find(r#"<details id="review-carried""#).expect("the carried rows' group");
+            let tag = &out[start..start + out[start..].find('>').expect("the tag closes")];
+            tag.to_string()
+        };
+
+        let accepted = group(Some(Decision::Accept));
+        assert!(!accepted.contains("open=") && !accepted.contains(" open"), "{accepted}");
+        assert!(accepted.contains(r#"data-preserve-attr="open""#), "{accepted}");
+        for decision in [None, Some(Decision::NeedsChange), Some(Decision::Revert)] {
+            let tag = group(decision);
+            assert!(tag.contains(" open"), "{decision:?}: {tag}");
+            assert!(!tag.contains("data-preserve-attr"), "{decision:?}: {tag}");
+        }
     }
 
     #[test]
@@ -2024,6 +2112,8 @@ mod tests {
             decision: None,
             note: None,
             changed: true,
+            carried: false,
+            changed_since: false,
         }];
         let out = diff_row(&view(&rows), &rows[0]).into_string();
         assert!(
@@ -2104,6 +2194,8 @@ mod tests {
                 decision: None,
                 note: None,
                 changed: true,
+                carried: false,
+                changed_since: false,
             };
             let mut view = view(&[]);
             view.adding = Some(field.id);
@@ -2309,6 +2401,8 @@ mod tests {
             submitted: Some(&CLEARED),
             note: None,
             changed: true,
+            carried: false,
+            changed_since: false,
             ..ReviewRow::absent("contactPoint")
         }];
         let out = page(&view(&rows)).into_string();
@@ -2329,6 +2423,8 @@ mod tests {
             submitted: Some(submitted),
             note: None,
             changed: true,
+            carried: false,
+            changed_since: false,
             decision: Some(Decision::Revert),
             ..ReviewRow::absent("contactPoint")
         };
@@ -2558,6 +2654,8 @@ mod tests {
             decision: None,
             note: None,
             changed: true,
+            carried: false,
+            changed_since: false,
         }];
         let out = page(&view(&rows)).into_string();
         assert!(

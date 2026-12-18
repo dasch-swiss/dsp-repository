@@ -35,7 +35,8 @@ use super::Database;
 
 const ENTITY: &str = "review round";
 
-const SELECT: &str = "SELECT id, shortcode, submission_id, outcome, note, review_state, actor, at FROM review_rounds";
+const SELECT: &str =
+    "SELECT id, shortcode, submission_id, outcome, note, review_state, actor, at, submitted_payload FROM review_rounds";
 
 fn map_row(row: &Row<'_>) -> rusqlite::Result<ReviewRound> {
     Ok(ReviewRound {
@@ -45,6 +46,7 @@ fn map_row(row: &Row<'_>) -> rusqlite::Result<ReviewRound> {
         outcome: parsed_column::<ReviewOutcome>(row, 3)?,
         note: row.get(4)?,
         review_state: row.get(5)?,
+        submitted_payload: row.get(8)?,
         actor: optional_uuid_column(row, 6)?,
         at: row.get(7)?,
     })
@@ -64,8 +66,8 @@ fn claim(tx: &Transaction<'_>, submission_id: Uuid) -> rusqlite::Result<Transiti
 
 fn insert_round(tx: &Transaction<'_>, round: &ReviewRound) -> rusqlite::Result<()> {
     tx.execute(
-        "INSERT INTO review_rounds (id, shortcode, submission_id, outcome, note, review_state, actor, at) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        "INSERT INTO review_rounds (id, shortcode, submission_id, outcome, note, review_state, actor, at, \
+         submitted_payload) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
             round.id.to_string(),
             round.shortcode,
@@ -75,6 +77,7 @@ fn insert_round(tx: &Transaction<'_>, round: &ReviewRound) -> rusqlite::Result<(
             round.review_state,
             round.actor.map(|id| id.to_string()),
             round.at,
+            round.submitted_payload,
         ],
     )?;
     Ok(())
@@ -279,6 +282,7 @@ mod tests {
             outcome,
             note: Some("Please add a German description.".to_string()),
             review_state: submission.review_state.clone(),
+            submitted_payload: Some(submission.payload.clone()),
             actor,
             at: at(13),
         }
@@ -758,6 +762,32 @@ mod tests {
 
         let stored = db.list_for_shortcode("0801").await.unwrap();
         assert_eq!(stored, vec![ReviewRound { actor: Some(reviewer), ..round }]);
+    }
+
+    #[tokio::test]
+    async fn test_a_round_reads_back_its_submitted_payload_or_none() {
+        let db = test_db("rounds-submitted-payload").await;
+        let with = a_submission(&db, None).await;
+        let with = ReviewRound { at: at(13), ..a_round(&with, ReviewOutcome::Rejected, None) };
+        ReviewRoundRepository::discard(&db, with.submission_id, &with).await.unwrap();
+        let without = a_submission(&db, None).await;
+        let without = ReviewRound {
+            submitted_payload: None,
+            at: at(14),
+            ..a_round(&without, ReviewOutcome::Withdrawn, None)
+        };
+        ReviewRoundRepository::discard(&db, without.submission_id, &without)
+            .await
+            .unwrap();
+
+        let stored = db.list_for_shortcode("0801").await.unwrap();
+        assert_eq!(
+            stored
+                .iter()
+                .map(|round| round.submitted_payload.as_deref())
+                .collect::<Vec<_>>(),
+            vec![None, Some(r#"{"name":"submitted"}"#)]
+        );
     }
 
     #[tokio::test]

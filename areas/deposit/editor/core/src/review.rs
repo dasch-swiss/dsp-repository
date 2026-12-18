@@ -6,6 +6,7 @@
 //! label. [`decisions`] reads a posted review body into a [`ReviewState`],
 //! [`decided_draft`] applies it for an approval and [`returned`] for a request for changes,
 //! [`approval`] runs the approve gates and [`returnable`] the request-changes gates.
+//! [`carried_over`] seeds a resubmission with the Accepts of the [`previous_round`] it answers.
 //!
 //! The comparison is over top-level members, not registry fields: enumerating
 //! the registry would show a reviewer only the fields the form knows, so a
@@ -34,6 +35,7 @@ use crate::form::registry::{self, sections_for, Audience, Field};
 use crate::form::submit::unresolved_agents;
 use crate::form::{apply, FormBody};
 use crate::proposals::{problems as proposal_problems, EntityProposal, ProposalDecision, ProposalProblem};
+use crate::records::{ReviewOutcome, ReviewRound};
 
 /// The name every decision control on the diff form posts under, before the
 /// field id. Stated once, because the renderer and [`decisions`] both spell it.
@@ -368,6 +370,74 @@ pub fn returned(submitted: &ProjectDraft, state: &ReviewState) -> ProjectDraft {
         }
     }
     returned
+}
+
+/// The round a resubmission answers, as carry-over and the review surface read it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PreviousRound {
+    /// The draft the round handed back: [`returned`] over its submitted payload and its decisions.
+    pub returned: ProjectDraft,
+    /// The round's decisions.
+    pub state: ReviewState,
+}
+
+impl PreviousRound {
+    /// Whether `draft` holds `field` exactly as this round returned it. The one comparison behind
+    /// both carry-over and the review page's "Changed since the last round".
+    #[must_use]
+    pub fn unchanged(&self, draft: &ProjectDraft, field: &str) -> bool {
+        draft.get(field) == self.returned.get(field)
+    }
+
+    /// Whether `resubmitted` carries this round's Accept of `field` over ([`carried_over`]).
+    #[must_use]
+    pub fn carries(&self, resubmitted: &ProjectDraft, field: &str) -> bool {
+        self.state.decision(field) == Some(Decision::Accept) && self.unchanged(resubmitted, field)
+    }
+}
+
+/// The round a resubmission of the project answers, from its rounds newest first: the newest that
+/// is not a withdrawal, when it asked for changes and recorded its submitted payload; `Ok(None)`
+/// otherwise, which includes every round recorded before the payload was.
+///
+/// A withdrawal is looked past: it takes the submission back without answering the round. What
+/// keeps that safe is [`carried_over`]'s equality check, since a field edited after the
+/// withdrawal no longer holds the returned value.
+///
+/// # Errors
+///
+/// The round's stored payload or decisions do not parse. A caller logs it and carries nothing,
+/// never refusing the page: the reviewer can decide again.
+pub fn previous_round(rounds: &[ReviewRound]) -> Result<Option<PreviousRound>, serde_json::Error> {
+    let Some(round) = rounds.iter().find(|round| round.outcome != ReviewOutcome::Withdrawn) else {
+        return Ok(None);
+    };
+    let (ReviewOutcome::ChangesRequested, Some(payload)) = (round.outcome, round.submitted_payload.as_deref()) else {
+        return Ok(None);
+    };
+    let submitted: ProjectDraft = serde_json::from_str(payload)?;
+    let (state, error) = ReviewState::parse(round.review_state.as_deref());
+    if let Some(error) = error {
+        return Err(error);
+    }
+    Ok(Some(PreviousRound { returned: returned(&submitted, &state), state }))
+}
+
+/// The decisions a resubmission starts with: the Accepts of `previous`, for each field
+/// `resubmitted` holds exactly as `previous` returned it.
+///
+/// The decision only, never a substitute or a note: the returned draft already holds an accepted
+/// substitute, so the resubmitted value is it.
+#[must_use]
+pub fn carried_over(previous: &PreviousRound, resubmitted: &ProjectDraft) -> ReviewState {
+    let mut carried = ReviewState::new();
+    for field in previous.state.accepted_fields() {
+        if previous.carries(resubmitted, field) {
+            let review = FieldReview { decision: Some(Decision::Accept), ..FieldReview::default() };
+            carried.set(field, review);
+        }
+    }
+    carried
 }
 
 /// Read every decision, substitution and field note the body carries.
@@ -1038,6 +1108,114 @@ mod tests {
                 "abstract": { "en": "Submitted" },
             })
         );
+    }
+
+    /// A finished round of `outcome` over `payload` with `state`, as the store reads it back.
+    fn a_round(outcome: ReviewOutcome, payload: Option<&str>, state: Option<&str>) -> ReviewRound {
+        ReviewRound {
+            id: uuid::Uuid::new_v4(),
+            shortcode: "0801".to_string(),
+            submission_id: uuid::Uuid::new_v4(),
+            outcome,
+            note: None,
+            review_state: state.map(str::to_string),
+            submitted_payload: payload.map(str::to_string),
+            actor: None,
+            at: chrono::Utc::now(),
+        }
+    }
+
+    const PAYLOAD: &str = r#"{"name":"Submitted","shortDescription":"Submitted"}"#;
+    const NAME_ACCEPTED: &str = r#"{"name":{"decision":"accept"}}"#;
+
+    #[test]
+    fn test_previous_round_is_none_unless_the_newest_round_asked_for_changes() {
+        for outcome in [ReviewOutcome::Approved, ReviewOutcome::Rejected] {
+            let rounds = [
+                a_round(outcome, Some(PAYLOAD), Some(NAME_ACCEPTED)),
+                a_round(ReviewOutcome::ChangesRequested, Some(PAYLOAD), Some(NAME_ACCEPTED)),
+            ];
+            assert_eq!(previous_round(&rounds).unwrap(), None, "{outcome}");
+        }
+    }
+
+    #[test]
+    fn test_previous_round_looks_past_a_withdrawal() {
+        let rounds = [
+            a_round(ReviewOutcome::Withdrawn, Some(PAYLOAD), None),
+            a_round(ReviewOutcome::ChangesRequested, Some(PAYLOAD), Some(NAME_ACCEPTED)),
+        ];
+        let previous = previous_round(&rounds).unwrap().expect("the round the withdrawal took back");
+        assert_eq!(previous.state.accepted_fields(), ["name"]);
+    }
+
+    #[test]
+    fn test_only_withdrawals_answer_no_round() {
+        let rounds = [a_round(ReviewOutcome::Withdrawn, Some(PAYLOAD), Some(NAME_ACCEPTED))];
+        assert_eq!(previous_round(&rounds).unwrap(), None);
+    }
+
+    #[test]
+    fn test_a_round_that_decided_nothing_returns_its_payload_and_carries_nothing() {
+        let rounds = [a_round(ReviewOutcome::ChangesRequested, Some(PAYLOAD), None)];
+        let previous = previous_round(&rounds).unwrap().expect("a round that asked for changes");
+        let resubmitted = draft(json!({ "name": "Submitted", "shortDescription": "Submitted" }));
+        assert!(previous.unchanged(&resubmitted, "name"));
+        assert!(carried_over(&previous, &resubmitted).is_empty());
+    }
+
+    #[test]
+    fn test_a_round_without_a_submitted_payload_carries_nothing() {
+        let rounds = [a_round(ReviewOutcome::ChangesRequested, None, Some(NAME_ACCEPTED))];
+        assert_eq!(previous_round(&rounds).unwrap(), None);
+    }
+
+    #[test]
+    fn test_an_unparseable_payload_or_state_is_an_error() {
+        let bad_payload = [a_round(ReviewOutcome::ChangesRequested, Some("{"), Some(NAME_ACCEPTED))];
+        assert!(previous_round(&bad_payload).is_err());
+        let bad_state = [a_round(
+            ReviewOutcome::ChangesRequested,
+            Some(PAYLOAD),
+            Some(r#"{"name":1}"#),
+        )];
+        assert!(previous_round(&bad_state).is_err());
+    }
+
+    #[test]
+    fn test_carried_over_copies_only_accepts_whose_value_is_the_one_returned() {
+        let state = r#"{
+            "name": {"decision": "accept", "value": "Edited by RDU", "note": "Shortened"},
+            "shortDescription": {"decision": "accept"},
+            "howToCite": {"decision": "revert"},
+            "keywords": {"decision": "needs_change", "note": "Add one in German"},
+            "endDate": {"decision": "accept", "value": null}
+        }"#;
+        let payload = r#"{
+            "name": "Submitted", "shortDescription": "Submitted", "howToCite": "Submitted",
+            "keywords": [{"en": "Submitted"}], "endDate": "2020-12-31"
+        }"#;
+        let rounds = [a_round(ReviewOutcome::ChangesRequested, Some(payload), Some(state))];
+        let previous = previous_round(&rounds).unwrap().expect("a round that asked for changes");
+        let resubmitted = draft(json!({
+            // RDU's substitute, which the returned draft held.
+            "name": "Edited by RDU",
+            // Changed after the round returned it, so it needs review again.
+            "shortDescription": "Rewritten",
+            "howToCite": "Submitted",
+            "keywords": [{ "en": "Submitted" }],
+            // Absent: RDU's clear removed it, and absent compares equal to absent.
+        }));
+
+        let carried = carried_over(&previous, &resubmitted);
+
+        assert_eq!(carried.accepted_fields(), ["endDate", "name"]);
+        assert_eq!(
+            carried.get("name"),
+            Some(&FieldReview { decision: Some(Decision::Accept), value: None, note: None }),
+            "the decision only, never the substitute or the note"
+        );
+        assert!(carried.get("howToCite").is_none() && carried.get("keywords").is_none());
     }
 
     #[test]

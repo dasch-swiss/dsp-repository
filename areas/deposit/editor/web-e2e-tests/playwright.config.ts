@@ -107,6 +107,7 @@ export const DEPOSITOR_SHORTCODES = [
   "0820",
   "0826",
   "0827",
+  "0828",
 ] as const;
 
 /** Row add/remove assertions. */
@@ -226,6 +227,8 @@ export const ENTER_SHORTCODE = DEPOSITOR_SHORTCODES[33];
 export const NOT_NOW_SHORTCODE = DEPOSITOR_SHORTCODES[34];
 /** Adding and removing rows in the review's in-place editor; the reviewer's edits are stored on this submission, so not shared. */
 export const REVIEW_ROWS_SHORTCODE = DEPOSITOR_SHORTCODES[35];
+/** Request changes, a resubmission and its review; the carried decisions are this spec's own. */
+export const RESUBMISSION_SHORTCODE = DEPOSITOR_SHORTCODES[36];
 
 const PORT = Number(process.env.EDITOR_E2E_PORT ?? 4101);
 export const BASE_URL = `http://127.0.0.1:${PORT}`;

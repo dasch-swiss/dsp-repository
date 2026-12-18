@@ -14,9 +14,10 @@
 //!   carries. A second write URL would need a `GET` of its own, or a refused write would strand a
 //!   reviewer on a bare 405. The row actions are the exception, as on the section form: a row
 //!   control is a submit carrying its own `formaction`, and a row action is a save.
-//! - **The submitted payload is never rewritten.** A reviewer's substitution goes to
-//!   `review_state`; overwriting `payload` would destroy the depositor's own value, which is the
-//!   one thing the absence of a second approver makes it necessary to keep.
+//! - **The submitted payload is never rewritten while the submission row exists.** A reviewer's
+//!   substitution goes to `review_state`; overwriting `payload` would destroy the depositor's own
+//!   value, which is the one thing the absence of a second approver makes it necessary to keep. The
+//!   round that ends it copies `payload` into `review_rounds.submitted_payload`.
 //! - **A substitution is computed by running the form's own applier** over a clone of the submitted
 //!   draft (`editor_core::review::decisions`). That is what makes a reviewer's edit obey the same
 //!   trimming, newline and placeholder rules a depositor's does — rules whose whole purpose is that
@@ -45,7 +46,7 @@ use editor_core::repository::{
 };
 use editor_core::review::{
     approval, decided_draft, decisions, diff, field_notes_suffice, returnable, returned, undecided, ApproveRefusal,
-    Decision, FieldDiff, ReturnRefusal, ReviewState,
+    Decision, FieldDiff, PreviousRound, ReturnRefusal, ReviewState,
 };
 use serde_json::Value;
 use shared_metadata::is_valid_shortcode;
@@ -781,6 +782,7 @@ async fn finish(
                 return refused(context, filter, SAVE_REFUSED_STORAGE);
             }
         },
+        submitted_payload: Some(context.submission.payload.clone()),
         actor: Some(user.id),
         at: Utc::now(),
     };
@@ -950,6 +952,10 @@ struct Context<'a> {
     project_name: Option<String>,
     rows: Vec<FieldDiff>,
     state: ReviewState,
+    /// The round this submission answers, `None` where it answers none or that round cannot be
+    /// read. Which rows carried over is computed from it, not stored: neither it nor the payload
+    /// changes while the review runs.
+    previous: Option<PreviousRound>,
     submitter_name: Option<String>,
     reviewer_name: Option<String>,
     /// The submission time, formatted once.
@@ -1029,6 +1035,7 @@ async fn context<'a>(state: &'a EditorState, user: &Account, shortcode: &'a str)
     let published_raw = state.published.get(shortcode);
     let published = published_raw.map(ProjectDraft::from_raw);
     let rows = diff(published.as_ref(), &submitted);
+    let previous = read_answered_round(state, &key).await;
 
     let names = match account_names(state, [submission.submitted_by, submission.reviewed_by]).await {
         Ok(names) => names,
@@ -1101,10 +1108,24 @@ async fn context<'a>(state: &'a EditorState, user: &Account, shortcode: &'a str)
         project_name,
         rows,
         state: review_state,
+        previous,
         entity_proposals,
         agents,
         entity_cross_project,
     })
+}
+
+/// The round the submission on `key` answers ([`crate::handlers::sections::answered_round`]). A
+/// failed read is logged and answers `None`: it costs the reviewer the grouping of carried rows,
+/// never the page.
+async fn read_answered_round(state: &EditorState, key: &str) -> Option<PreviousRound> {
+    match ReviewRoundRepository::list_for_shortcode(&*state.editor, key).await {
+        Ok(rounds) => crate::handlers::sections::answered_round(&rounds),
+        Err(error) => {
+            tracing::error!(error = %error, "could not read the project's review rounds; no row reads as carried over");
+            None
+        }
+    }
 }
 
 /// Read every posted proposal decision, and persist the ones that changed.
@@ -1201,6 +1222,8 @@ fn page_title(context: &Context<'_>) -> String {
 /// row that changes nothing must not reach them. A secondary URL a `url` array holds positionally
 /// is not missing: the `url` row lists it, so it gets no row of its own.
 fn review_rows<'a>(context: &'a Context<'a>) -> Vec<page::ReviewRow<'a>> {
+    let previous = context.previous.as_ref();
+    let changed_since = |field: &str| previous.is_some_and(|previous| !previous.unchanged(&context.submitted, field));
     let mut rows: Vec<page::ReviewRow<'a>> = context
         .rows
         .iter()
@@ -1216,6 +1239,8 @@ fn review_rows<'a>(context: &'a Context<'a>) -> Vec<page::ReviewRow<'a>> {
             decision: context.state.decision(&row.field),
             note: context.state.note(&row.field),
             changed: row.changed(),
+            carried: row.changed() && previous.is_some_and(|previous| previous.carries(&context.submitted, &row.field)),
+            changed_since: changed_since(&row.field),
         })
         .collect();
     for id in registry::SECTIONS.iter().flat_map(|section| section.fields) {
@@ -1224,7 +1249,10 @@ fn review_rows<'a>(context: &'a Context<'a>) -> Vec<page::ReviewRow<'a>> {
         if rows.iter().any(|row| row.field == member) || held_in_url(context, member) {
             continue;
         }
-        rows.push(page::ReviewRow::absent(member));
+        rows.push(page::ReviewRow {
+            changed_since: changed_since(member),
+            ..page::ReviewRow::absent(member)
+        });
     }
     rows
 }
@@ -1530,7 +1558,9 @@ mod tests {
         assert_eq!(SubmissionRepository::find(&*state.editor, submission.id).await.unwrap(), None);
         let record = the_record(&state, "0801d").await;
         assert!(record.payload.contains("A New Title"), "{}", record.payload);
-        assert_eq!(the_round(&state, "0801d").await.outcome, ReviewOutcome::Approved);
+        let round = the_round(&state, "0801d").await;
+        assert_eq!(round.outcome, ReviewOutcome::Approved);
+        assert_eq!(round.submitted_payload, Some(submission.payload));
     }
 
     #[tokio::test]
@@ -1800,6 +1830,143 @@ mod tests {
         assert_eq!(round.note.as_deref(), Some("Add a German description"));
         let (stored, _) = ReviewState::parse(round.review_state.as_deref());
         assert_eq!(stored.accepted_fields(), ["name"], "the lock has something to read");
+        assert_eq!(
+            round.submitted_payload,
+            Some(submission.payload),
+            "carry-over has something to read"
+        );
+    }
+
+    const OVERVIEW: &str = "/editor/projects/0801d/sections/overview";
+
+    /// A depositor submits `0801d` with Name and Short description changed, the reviewer accepts
+    /// Name and sends Short description back, and the depositor resubmits with Short description
+    /// fixed. Returns the reviewer's session.
+    async fn resubmitted_after_changes(state: &TestState, app: &axum::Router) -> String {
+        let depositor = a_user(state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
+        let depositor = a_session(state, depositor.id).await;
+        let (_, session) = a_reviewer(state, "rdu@x.test", "An RDU Member").await;
+        let first = "name=A+New+Title&shortDescription=A+first+try&intent=submit";
+        as_session(app, enhanced(OVERVIEW, first), &depositor).await;
+        let mut returned = finishing(
+            page::REQUEST_CHANGES,
+            &[("name", "accept"), ("shortDescription", "needs_change")],
+            "",
+        );
+        returned.push_str(&format!("&{FIELD_NOTE_PREFIX}.shortDescription=Say+what+it+is"));
+        as_session(app, enhanced("/editor/review/0801d", &returned), &session).await;
+        as_session(app, enhanced(OVERVIEW, "shortDescription=Fixed&intent=submit"), &depositor).await;
+        assert!(
+            SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
+                .await
+                .unwrap()
+                .is_some(),
+            "the fixture's resubmission should be pending"
+        );
+        session
+    }
+
+    #[tokio::test]
+    async fn a_resubmission_shows_the_carried_accepts_apart_and_counts_only_what_moved() {
+        let (state, _) = test_state("review-carried-over").await;
+        let app = test_app(&state);
+        let session = resubmitted_after_changes(&state, &app).await;
+
+        let submission = SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
+            .await
+            .unwrap()
+            .expect("a pending submission");
+        let (stored, _) = ReviewState::parse(submission.review_state.as_deref());
+        assert_eq!(stored.accepted_fields(), ["name"]);
+
+        let body = body_string(as_session(&app, get("/editor/review/0801d"), &session).await).await;
+        assert!(body.contains("1 accepted"), "{body}");
+        assert!(body.contains("1 to review"), "{body}");
+        let carried = body
+            .split(r#"<details id="review-carried""#)
+            .nth(1)
+            .expect("the carried rows' disclosure");
+        let (opening, inside) = carried.split_once('>').expect("a tag");
+        assert!(!opening.contains("open="), "closed by default: {opening}");
+        assert!(inside.contains("Accepted in the previous round (1)"), "{inside}");
+        assert!(inside.contains(r#"id="review-name-label""#), "{inside}");
+        assert!(!inside.contains(r#"id="review-shortDescription-label""#), "{inside}");
+    }
+
+    #[tokio::test]
+    async fn only_a_row_the_depositor_changed_since_the_last_round_says_so() {
+        let (state, _) = test_state("review-changed-since").await;
+        let app = test_app(&state);
+        let session = resubmitted_after_changes(&state, &app).await;
+
+        let body = body_string(as_session(&app, get("/editor/review/0801d?show=all"), &session).await).await;
+        assert_eq!(body.matches("Changed since the last round").count(), 1, "{body}");
+        let short_description = body
+            .split(r#"id="review-shortDescription-label""#)
+            .nth(1)
+            .expect("a Short description row");
+        let header = short_description.split("</div>").next().unwrap_or_default();
+        assert!(header.contains("Changed since the last round"), "{header}");
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_previous_round_leaves_the_page_without_carried_rows() {
+        let (state, _) = test_state("review-carried-unreadable").await;
+        let (_, session) = a_reviewer(&state, "rdu@x.test", "An RDU Member").await;
+        let returned = a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
+        let round = ReviewRound {
+            id: Uuid::new_v4(),
+            shortcode: returned.shortcode.clone(),
+            submission_id: returned.id,
+            outcome: ReviewOutcome::ChangesRequested,
+            note: Some("Fix it".to_string()),
+            review_state: Some(r#"{"name":{"decision":"accept"}}"#.to_string()),
+            submitted_payload: Some("{".to_string()),
+            actor: None,
+            at: Utc::now(),
+        };
+        let draft = DraftRecord {
+            shortcode: returned.shortcode.clone(),
+            payload: returned.payload.clone(),
+            updated_by: None,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+        };
+        ReviewRoundRepository::request_changes(&*state.editor, returned.id, &draft, &round)
+            .await
+            .unwrap();
+        a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
+        let app = test_app(&state);
+
+        let response = as_session(&app, get("/editor/review/0801d"), &session).await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = body_string(response).await;
+        assert!(body.contains("1 to review"), "{body}");
+        assert!(!body.contains("review-carried"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn an_autosave_posting_no_carried_row_keeps_its_accept() {
+        // Whatever the page posts of a carried row, a body without its key keeps the stored Accept.
+        let (state, _) = test_state("review-carried-autosave").await;
+        let app = test_app(&state);
+        let session = resubmitted_after_changes(&state, &app).await;
+
+        let saved = as_session(
+            &app,
+            enhanced("/editor/review/0801d", &format!("{DECISION_PREFIX}.shortDescription=accept")),
+            &session,
+        )
+        .await;
+        assert_eq!(saved.status(), StatusCode::OK);
+
+        let submission = SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
+            .await
+            .unwrap()
+            .expect("a pending submission");
+        let (stored, _) = ReviewState::parse(submission.review_state.as_deref());
+        assert_eq!(stored.accepted_fields(), ["name", "shortDescription"]);
     }
 
     #[tokio::test]
@@ -1873,6 +2040,7 @@ mod tests {
         let round = the_round(&state, "0801d").await;
         assert_eq!(round.outcome, ReviewOutcome::Rejected);
         assert_eq!(round.note.as_deref(), Some("Out of scope for this repository"));
+        assert_eq!(round.submitted_payload, Some(submission.payload));
     }
 
     #[tokio::test]
@@ -2596,6 +2764,7 @@ mod tests {
             outcome: ReviewOutcome::Approved,
             note: None,
             review_state: None,
+            submitted_payload: Some(submission.payload.clone()),
             actor: None,
             at,
         };

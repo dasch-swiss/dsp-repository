@@ -15,7 +15,10 @@ use super::{Database, DbError};
 
 /// Ordered: index `i` is migration `i + 1`, and how many have been applied is
 /// `PRAGMA user_version`.
-const MIGRATIONS: &[&str] = &[include_str!("migrations/0001_initial.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/0001_initial.sql"),
+    include_str!("migrations/0002_review_round_submitted_payload.sql"),
+];
 
 impl Database {
     /// Apply every migration this database has not run, and return how many ran.
@@ -36,7 +39,7 @@ impl Database {
 }
 
 /// Apply the entries of `migrations` past `user_version`, and return how many ran.
-/// Takes the list so the upgrade path is testable while [`MIGRATIONS`] has one entry.
+/// Takes the list so the upgrade path is testable from any earlier version.
 fn apply_outstanding(tx: &rusqlite::Transaction<'_>, migrations: &[&str]) -> rusqlite::Result<u32> {
     let known = migrations.len() as u32;
     let current: u32 = tx.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))?.max(0) as u32;
@@ -163,7 +166,10 @@ mod tests {
 
     #[test]
     fn test_merged_migrations_are_never_edited() {
-        const MERGED: &[&str] = &["54b5dc1a890a99ae33642ca4dcf9f2731c3c868b8331ea6dd89304ff2dd09644"];
+        const MERGED: &[&str] = &[
+            "54b5dc1a890a99ae33642ca4dcf9f2731c3c868b8331ea6dd89304ff2dd09644",
+            "45a77cd66f868bf6c553e73a3cf4f921f0e620e9c3a2802015260f393cf347c6",
+        ];
 
         for (i, (sql, pinned)) in MIGRATIONS.iter().zip(MERGED).enumerate() {
             assert_eq!(
@@ -182,39 +188,39 @@ mod tests {
     }
 
     #[test]
-    fn test_a_database_at_the_previous_version_is_upgraded_in_place() {
-        // A database at the previous version gains the next column and keeps its
-        // rows. The second migration is a stand-in until a real one exists.
-        const NEXT: &str = "ALTER TABLE drafts ADD COLUMN probe TEXT;";
+    fn test_migration_0002_keeps_every_round_and_reads_its_submitted_payload_as_null() {
+        // A round recorded before the column existed has no payload to give, and has to read as
+        // "unknown" rather than fail: carry-over treats NULL as "carries nothing".
         let mut conn = rusqlite::Connection::open_in_memory().expect("an in-memory connection should open");
 
         let tx = conn.transaction().unwrap();
-        assert_eq!(apply_outstanding(&tx, MIGRATIONS).unwrap(), 1);
+        assert_eq!(apply_outstanding(&tx, &MIGRATIONS[..1]).unwrap(), 1);
         tx.execute(
-            "INSERT INTO drafts (shortcode, payload, created_at, updated_at) \
-             VALUES ('0801', '{}', '2026-08-21 10:00:00+00:00', '2026-08-21 10:00:00+00:00')",
+            "INSERT INTO review_rounds (id, shortcode, submission_id, outcome, at) \
+             VALUES ('r1', '0801', 's1', 'changes_requested', '2026-08-21 10:00:00+00:00')",
             [],
         )
-        .expect("the pre-upgrade row should insert");
+        .expect("the version 1 round should insert");
         tx.commit().unwrap();
 
-        let upgraded = [MIGRATIONS[0], NEXT];
         let tx = conn.transaction().unwrap();
         assert_eq!(
-            apply_outstanding(&tx, &upgraded).unwrap(),
+            apply_outstanding(&tx, MIGRATIONS).unwrap(),
             1,
             "only the outstanding migration runs"
         );
-        assert_eq!(apply_outstanding(&tx, &upgraded).unwrap(), 0, "the upgrade must not run twice");
+        assert_eq!(apply_outstanding(&tx, MIGRATIONS).unwrap(), 0, "the upgrade must not run twice");
         tx.commit().unwrap();
 
         let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
-        let (drafts, unset): (i64, i64) = conn
-            .query_row("SELECT count(*), sum(probe IS NULL) FROM drafts", [], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })
+        let (rounds, unset): (i64, i64) = conn
+            .query_row(
+                "SELECT count(*), sum(submitted_payload IS NULL) FROM review_rounds",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
             .expect("reading the upgraded table should succeed");
-        assert_eq!((version, drafts, unset), (2, 1, 1));
+        assert_eq!((version, rounds, unset), (2, 1, 1));
     }
 
     #[tokio::test]

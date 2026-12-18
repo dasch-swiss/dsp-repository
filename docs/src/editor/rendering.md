@@ -31,7 +31,7 @@ One thing to get right, and it fails quietly: **keyed plugin attributes use `:`,
 
 The action an attribute carries (`@get(...)`, `@post(...)`) is built with `shared-datastar` (`datastar::post(path).submitter_first().form()`), never written as a string; only the attribute name stays a literal, because Maud takes only literal tokens there.
 
-No stored user text goes into a Datastar expression or signal value, since Datastar compiles both as JavaScript and its rewrite of them is not string-aware; render only server-computed booleans or numbers.
+No stored user text goes into a Datastar expression or signal value. Datastar compiles both as JavaScript, so text is safe there only as a correctly encoded string literal, and even then the bundle's split of a value into statements at `;` misreads a literal that ends in a backslash. Nothing in the repository encodes such literals, so render only server-computed booleans or numbers.
 
 The rest of the conventions the editor's markup relies on:
 

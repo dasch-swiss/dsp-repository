@@ -1,0 +1,13 @@
+{
+    "id": "organization-146",
+    "name": "Institute of European Law, University of Fribourg",
+    "url": "https://www.unifr.ch/ius/euroinstitut/fr/",
+    "address": {
+        "street": "Av. de Beauregard 11",
+        "postalCode": "1700",
+        "locality": "Fribourg",
+        "country": "Switzerland",
+        "canton": "Fribourg"
+    },
+    "email": "euroinstitut@unifr.ch"
+}

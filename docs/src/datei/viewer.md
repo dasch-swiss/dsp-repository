@@ -806,6 +806,14 @@ Three things differ, all following from the grid being a grid:
   information sign, then the image pane's show/hide form and the modal
   viewers' buttons).
 
+  The Left and Right arrow keys follow the Prev and Next links: each link
+  binds its key with `data-on:keydown__window` and clicks itself, a plain
+  navigation to its `href`. A key does nothing when held down, with Shift,
+  Ctrl, Alt or Meta (Alt+Left is the browser's Back), or when focus is in a
+  form control, an editable region, the image viewer or an open popover;
+  where a link is absent (the first or last unit, a hidden unit
+  navigation) its key is bound to nothing.
+
   With `view.unit_nav` = `hidden` (`shown`, the default when absent) the
   `.nav-units` group stays empty: the view's reading pages show no Prev,
   no Next and neither the unit's label nor the unit filter; the TOC, the

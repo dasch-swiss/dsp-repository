@@ -11,6 +11,9 @@
     },
     "startDate": "2015-09-01",
     "endDate": "MISSING",
+    "url": [
+        "https://app.dasch.swiss/project/17ve5RX6QAGpl0VbzMgoYw"
+    ],
     "secondaryUrl": {
         "type": "URL",
         "url": "https://datacant.unifr.ch"
@@ -19,7 +22,19 @@
     "accessRights": {
         "accessRights": "Full Open Access"
     },
-    "legalInfo": [],
+    "legalInfo": [
+        {
+            "license": {
+                "licenseIdentifier": "CC BY-NC 4.0",
+                "licenseDate": "2026-10-28",
+                "licenseURI": "https://creativecommons.org/licenses/by-nc/4.0/"
+            },
+            "copyrightHolder": "Universität Freiburg",
+            "authorship": [
+                "CALCULATED"
+            ]
+        }
+    ],
     "typeOfData": [
         "Text"
     ],

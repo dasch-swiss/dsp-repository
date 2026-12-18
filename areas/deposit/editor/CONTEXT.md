@@ -33,11 +33,11 @@ An append-only `review_rounds` row written by the transition that ended a review
 _Avoid_: review (ambiguous with the act and the queue page), audit entry.
 
 **Review state**:
-The per-field decisions RDU records while a round is running (`ReviewState`, field id → `FieldReview`), stored on the Submission and snapshotted into the Review round.
+The per-field decisions RDU records while a round is running (`ReviewState`, field id → `FieldReview`): per changed field a Decision, a Substitution and a note to the depositor, stored on the Submission and snapshotted into the Review round.
 _Avoid_: confusing with Project state or Submission state — four different `*State` types.
 
 **Decision**:
-RDU's per-field verdict on a submitted value, Accept or Revert (`review::Decision`); distinct from a Proposal decision on an Entity proposal.
+RDU's per-field verdict on a submitted value, Accept, Revert or Needs change (`review::Decision`); Needs change sends the field back for the depositor to fix, and an approval is refused while any field carries it. Distinct from a Proposal decision on an Entity proposal, which is Accept or Reject.
 
 **Substitution**:
 A reviewer's replacement for a submitted value (`FieldReview::value`), stored beside the Submission rather than over its payload, so what the depositor submitted stays answerable; `Some(Null)` is a real substitution that clears the field.
@@ -120,7 +120,7 @@ _Avoid_: entity draft, agent proposal (in prose "Agent" is the archive's word), 
 
 - A **Depositor** has zero or more **Assigned projects**; an **Assigned project** names exactly one **Project** by Shortcode.
 - A **Project** has at most one **Draft** and at most one **Submission** at a time, and zero or more **Review rounds**.
-- A **Submission** carries one **Review state**, which holds one **Decision** and at most one **Substitution** per changed **Field**.
+- A **Submission** carries one **Review state**, which holds one **Decision**, at most one **Substitution** and at most one note per changed **Field**.
 - A **Review round** ends exactly one **Submission** and snapshots its **Review state**.
 - An approve writes exactly one **Approved record**, superseding the project's earlier one; a **Project** is **Online** once that record matches the **Published set**.
 - A **Project** has zero or more **Entity proposals**; at most one live proposal per entity per project.

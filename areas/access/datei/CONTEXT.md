@@ -242,6 +242,7 @@ The files of one project, from the one generation its File source pinned: the Co
 - DaTEI asks for files by Logical path only; it reads neither the File manifest nor a Stored name, which are `media`'s (ADR-0009).
 - A project fails alone, as for CPE (ADR-0007): a project whose Rebuild fails answers 503 on its own prefix while every other project keeps serving.
 - The Presenter honours a **Hidden project** (`../CONTEXT.md`) with the same four obligations as CPE, using the set of Shortcodes the composition root hands it from `ACCESS_HIDDEN_PROJECTS`; it reads no variable of its own for this. The root hands the set upper case; the Presenter upper-cases it again, as CPE does, so a host that does not still hides the project.
+- **Whitespace follows TEI.** Load spaces an edition by TEI P5's whitespace model (§1.3.1.1.6), with the content model deciding mixed or element-only. An edition whose TEI puts whitespace where it means none (indentation inside mixed content) renders and indexes that whitespace. That is its encoding, not a DaTEI defect, and so is configuration written to work around it. A report counts as a DaTEI defect only when it reproduces with correctly encoded TEI and the default configuration (`docs/src/datei/whitespace.md`, "What DaTEI expects of the encoding"); no code changes for anything else. Enforcement: review.
 
 ## Example dialogue
 
@@ -253,6 +254,9 @@ The files of one project, from the one generation its File source pinned: the Co
 
 > **Dev:** "Someone re-uploaded a TEI file in the VRE, and it has a new internal name. Does the **File layout** need regenerating?"
 > **Domain expert:** "No. The layout names the file by its **Logical path**, and the **File mapping** names the VRE resource by IRI, which did not change. The bridge writes the new **Stored name** into `media`'s **File manifest**, and `media`'s adapter finds the file under it. DaTEI asks by **Logical path** and sees no difference; the new bytes reach its **Read model** when the project is next built."
+
+> **Dev:** "A search snippet reads `orðum : „ Ave`, with a space before the colon and after the quotation mark. Should the snippet code drop those spaces?"
+> **Domain expert:** "First look at the file. Each `<pc>` stands on its own line inside `<p>`, and under TEI that line break between two elements of mixed content is a space, so the reading text has it too. The edition re-encodes the punctuation next to its word; report only what still fails with correctly encoded TEI and the default configuration."
 
 ## Flagged ambiguities
 

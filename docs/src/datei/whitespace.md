@@ -1,11 +1,10 @@
 # Whitespace
 
 Load spaces an edition by TEI P5's whitespace model (Guidelines §1.3.1.1.6)
-and records the result once, as gaps on the read model's nodes. Every part
-that reads text reads those gaps, so the reading text, labels, table values, search and snippets
-agree on where words part. No edition encodes everything by the model, so the
-project configuration corrects it: per element name, per `xml:space`, and
-per element selector.
+and records the result once, as gaps on the read model's nodes. The reading
+text, labels, table values, search and snippets all read those gaps; "Who
+reads what" says how each prints them. The project configuration can correct
+the model: per element name, per `xml:space`, and per element selector.
 
 Scope: project. Configured: the project configuration (`datei.toml`).
 Takes effect: at load, the Rebuild's first step, which reads the project
@@ -44,9 +43,29 @@ value counts as `default`.
 
 ### Precedence
 
-Load decides a gap in this order, the later step winning: the content
-model (the operator's per-name class before the table's), TEI's model,
-`xml:space`, the overrides.
+Load decides a gap in this order, the later step winning: the element's
+class, then TEI's model for that class, then `xml:space`, then the
+overrides. The class is one lookup (`content_model::is_element_only`): the
+operator's class for the element's local name when the configuration names
+one, else the table's.
+
+## What DaTEI expects of the encoding
+
+An edition is spaced as TEI P5 §1.3.1.1.6 reads it
+(<https://tei-c.org/release/doc/tei-p5-doc/en/html/ST.html#STGAxs>):
+
+- whitespace between two child elements of a mixed element is one space, so
+  a line break and indentation between `</w>` and `<pc>` inside `<p>`
+  prints and is indexed as a space;
+- whitespace next to text stays in the text, as one space;
+- whitespace in element-only content prints nothing, though words still part
+  there;
+- whitespace at the start or end of mixed content is dropped.
+
+The **default configuration** (a defined term) is a project configuration with no
+`content_model` classes and no overrides under `[project.whitespace_config]`, the
+default search profile, no realisation declaration, and one published view
+without whitespace rules.
 
 ## The configuration
 
@@ -110,9 +129,15 @@ Each file records the configuration it was loaded under
 A unit prints the gaps it holds: not the gap before its first node, and an
 element's `ws_trailing` only in the unit holding its end tag.
 
-The search profile's `inner_whitespace = "formatting"` makes the gaps
-inside its element no word boundary, and `trim` drops the boundary at its
-edges ([`search-index.md`](search-index.md), "Whitespace boundaries").
+A snippet shows the sequence a search matched, not the view's display, and
+prints one space for each gap that is a word boundary in that sequence, a
+Boundary gap included, where the reading text prints nothing: between the two
+forms of a `choice` a snippet can show a space the reading text does not have.
+
+The search profile's `inner_whitespace = "formatting"` makes the whitespace
+directly inside its element no word boundary, not the whitespace inside its
+descendants, and `trim` drops the boundary at its edges
+([`search-index.md`](search-index.md), "Whitespace boundaries").
 
 ## A view's whitespace rules
 
@@ -120,7 +145,7 @@ A view's whitespace rules (`whitespace.rules`, configured in the
 Configurator, dsp-incubator) add a space after an
 element in the reading text and its labels. A rule beside a gap that already
 holds a space adds none. The rules read element names, attributes, load
-markers and the printed text.
+markers and the printed text. The search index and snippets do not read them.
 
 In a view that substitutes a realisation ([`realisation.md`](realisation.md),
 "Substitution") they run after the substitution, so `unless_own_text` and

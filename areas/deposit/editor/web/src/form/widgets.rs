@@ -20,26 +20,27 @@ use editor_core::agents::{Agent, AgentKind, AgentScope};
 use editor_core::disciplines::{self, snsf_text, SnsfDiscipline};
 use editor_core::draft::{ProjectDraft, UrlSlot};
 use editor_core::form::format::{Finding, FindingKind, ValueKind};
-use editor_core::form::registry::{source_label, Field, Obligation};
+use editor_core::form::registry::{source_label, Audience, Field, Obligation};
 use editor_core::form::submit::LineWithoutLanguage;
 use editor_core::form::{
     stored_kind, stored_row_key, ChoiceSet, FormBody, Shape, GRANTS_KIND, MAX_VALUES_PER_FIELD, REFERENCE_KIND,
     SNSF_KIND, TEXT_KIND,
 };
 use editor_core::multilingual::{as_multilingual, normalized_language_tag, DraftMultilingual, UI_LANGUAGES};
+use editor_core::review::Decision;
 use editor_core::vocabulary::{self, List};
 use maud::{html, Markup, Render};
 use mosaic_tiles::badge::{badge, BadgeSize, BadgeVariant};
 use mosaic_tiles::button::{button, ButtonSize, ButtonType, ButtonVariant};
-use mosaic_tiles::checkbox_group::checkbox_group;
+use mosaic_tiles::checkbox_group::{checkbox_group, CheckboxGroupBuilder};
 use mosaic_tiles::combobox::{
     combobox, combobox_groups, combobox_listbox, combobox_option, combobox_results, combobox_status,
 };
-use mosaic_tiles::radio_group::radio_group;
-use mosaic_tiles::repeatable_list::repeatable_list;
-use mosaic_tiles::select::select;
+use mosaic_tiles::radio_group::{radio_group, RadioGroupBuilder};
+use mosaic_tiles::repeatable_list::{repeatable_list, RepeatableListBuilder};
+use mosaic_tiles::select::{select, SelectBuilder};
 use mosaic_tiles::text_field::{text_field, InputType, TextFieldBuilder};
-use mosaic_tiles::textarea::textarea;
+use mosaic_tiles::textarea::{textarea, TextareaBuilder};
 use mosaic_tiles::ComponentBuilder;
 use serde_json::Value;
 use shared_datastar as datastar;
@@ -76,8 +77,97 @@ pub enum Mode {
 /// What a reader is told about a field RDU has already accepted. It renders as
 /// a value with no control, so nothing posts; the note explains a gate enforced
 /// server-side.
-const ACCEPTED_BY_RDU: &str = "RDU accepted this value, so it is fixed while you answer this review. It is submitted \
-                               unchanged, and becomes editable again after the next review round.";
+const fn accepted_by_rdu(audience: Audience) -> &'static str {
+    match audience {
+        Audience::Everyone => "RDU accepted this value. It stays as it is until the next review round.",
+        Audience::RduOnly => "A reviewer accepted this value. It stays as it is until the next review round.",
+    }
+}
+
+/// The label of a field the round being answered sent back. The depositor's word for a Needs
+/// change decision; not a project state.
+const fn please_fix(audience: Audience) -> &'static str {
+    match audience {
+        Audience::Everyone => "Please fix",
+        Audience::RduOnly => "Needs change",
+    }
+}
+
+const fn kept_published(audience: Audience) -> &'static str {
+    match audience {
+        Audience::Everyone => "RDU kept the published value.",
+        Audience::RduOnly => "A reviewer kept the published value.",
+    }
+}
+
+const fn changed_by_rdu(audience: Audience) -> &'static str {
+    match audience {
+        Audience::Everyone => "Changed by RDU.",
+        Audience::RduOnly => "Changed by a reviewer.",
+    }
+}
+
+/// What the round being answered says about one field, as its returned draft shows it: the badge
+/// and the `{field id}-review` element [`field_row`] renders once per field. Built by the section
+/// page from `editor_core::review::RoundReview`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Annotation<'a> {
+    /// `None` for a field the round left undecided.
+    pub mark: Option<Decision>,
+    pub note: Option<&'a str>,
+    /// RDU put its own value in place of the depositor's. Only ever set for a round that recorded
+    /// its submitted payload.
+    pub by_rdu: bool,
+    /// The draft no longer holds the value the round returned.
+    pub changed: bool,
+    /// RDU reads the strings in the third person, as `pages::section`'s round box does.
+    pub audience: Audience,
+}
+
+impl Annotation<'_> {
+    /// Whether the `{field id}-review` element has anything to say, and so is rendered for a
+    /// control to name. An accepted field's badge and wording say it alone.
+    fn describes(&self) -> bool {
+        matches!(self.mark, Some(Decision::NeedsChange | Decision::Revert)) || self.note.is_some() || self.by_rdu
+    }
+}
+
+/// The id of `field`'s review element.
+pub(crate) fn review_id(field: &str) -> String {
+    format!("{field}-review")
+}
+
+/// A field tile whose control can name the field's review element first in `aria-describedby`.
+trait Reviewed: Sized {
+    fn described_by(self, id: String) -> Self;
+
+    /// Only the field's top-level control: a row's inputs are described by their own row.
+    fn reviewed(self, field: &Field, rows: Rows<'_>) -> Self {
+        match rows.review.filter(Annotation::describes) {
+            Some(_) => self.described_by(review_id(field.id)),
+            None => self,
+        }
+    }
+}
+
+macro_rules! reviewed {
+    ($($builder:ty),*) => {
+        $(impl Reviewed for $builder {
+            fn described_by(self, id: String) -> Self {
+                <$builder>::described_by(self, id)
+            }
+        })*
+    };
+}
+
+reviewed!(
+    TextFieldBuilder,
+    TextareaBuilder,
+    SelectBuilder,
+    RadioGroupBuilder,
+    CheckboxGroupBuilder,
+    RepeatableListBuilder
+);
 
 /// What a reader is told about a field whose widget has not landed.
 const NOT_READ_YET: &str = "This field is not editable here yet. Its current value is kept unchanged when you \
@@ -85,10 +175,23 @@ const NOT_READ_YET: &str = "This field is not editable here yet. Its current val
 
 /// One field: its label, its obligation, and whichever of the three renderings
 /// applies.
+///
+/// [`Rows::review`] adds the field's badges and review element after an editable control, which
+/// names the element first in its `aria-describedby`.
 pub fn field_row(field: &Field, draft: &ProjectDraft, mode: Mode, rows: Rows<'_>) -> Markup {
     match (mode, field.shape) {
-        (Mode::Editable, Some(shape)) => focus_if_emptied(field, rows, control(field, draft, shape, rows)),
-        (Mode::Accepted, _) => stated_row(field, draft, Some(ACCEPTED_BY_RDU), rows, true),
+        (Mode::Editable, Some(shape)) => focus_if_emptied(
+            field,
+            rows,
+            match rows.review {
+                Some(review) => reviewed_control(field, draft, shape, rows, review),
+                None => control(field, draft, shape, rows),
+            },
+        ),
+        (Mode::Accepted, _) => {
+            let audience = rows.review.map_or(Audience::Everyone, |review| review.audience);
+            stated_row(field, draft, Some(accepted_by_rdu(audience)), rows, true)
+        }
         // A locked field and a display-only one render the same way, which is
         // the point: neither posts, so neither can be cleared.
         (Mode::ReadOnly, _) | (_, None) => stated(field, draft, None, rows),
@@ -142,8 +245,8 @@ fn stated_row(field: &Field, draft: &ProjectDraft, why: Option<&str>, rows: Rows
         div class="field" {
             p class=(label_class) id=(label_id) { (label) }
             @if fixed {
-                div { (fixed_badge()) }
-            }
+                div { (accepted_badge()) }
+            } @else if let Some(review) = rows.review { (review_badges(review)) }
             (value_display(field, draft, reading))
             @if editable_but_unbuilt {
                 p class="field-hint" { (NOT_READ_YET) }
@@ -154,16 +257,84 @@ fn stated_row(field: &Field, draft: &ProjectDraft, why: Option<&str>, rows: Rows
             } @else if let Some(hint) = field.hint {
                 p class="field-hint" { (hint) }
             }
+            @if let Some(review) = rows.review { (review_element(field, review)) }
         }
     }
 }
 
-fn fixed_badge() -> Markup {
-    badge("Accepted, fixed")
-        .variant(BadgeVariant::Success)
-        .size(BadgeSize::Small)
-        .status()
-        .build()
+/// After the control, not before it: the field's label comes first in reading order, and a link
+/// to the control scrolls the note into view below it.
+fn reviewed_control(
+    field: &Field,
+    draft: &ProjectDraft,
+    shape: Shape,
+    rows: Rows<'_>,
+    review: Annotation<'_>,
+) -> Markup {
+    html! {
+        div class="flex flex-col gap-1.5" {
+            (control(field, draft, shape, rows))
+            (review_badges(review))
+            (review_element(field, review))
+        }
+    }
+}
+
+fn accepted_badge() -> Markup {
+    status_badge("Accepted", BadgeVariant::Success)
+}
+
+fn status_badge(label: &str, variant: BadgeVariant) -> Markup {
+    badge(label).variant(variant).size(BadgeSize::Small).status().build()
+}
+
+/// "Please fix" and "Changed", where they apply. An accepted field has its own badge, and a
+/// reverted one is told so in its review element.
+fn review_badges(review: Annotation<'_>) -> Markup {
+    let sent_back = review.mark == Some(Decision::NeedsChange);
+    html! {
+        @if sent_back || review.changed {
+            div class="flex flex-wrap gap-1.5" {
+                @if sent_back { (status_badge(please_fix(review.audience), BadgeVariant::Warning)) }
+                @if review.changed { (status_badge("Changed", BadgeVariant::Info)) }
+            }
+        }
+    }
+}
+
+/// The `{field id}-review` element: the state word first, then the reviewer's note, then whether
+/// RDU changed the value, then whether the depositor has. "Please fix" and "Changed" are for
+/// assistive technology only here, since their badges already show them.
+fn review_element(field: &Field, review: Annotation<'_>) -> Markup {
+    html! {
+        @if review.describes() {
+            p id=(review_id(field.id)) class="text-sm" {
+                @match (review.mark, review.note) {
+                    (Some(Decision::NeedsChange), Some(_)) => {
+                        span class="sr-only" { (please_fix(review.audience)) ": " }
+                    }
+                    (Some(Decision::NeedsChange), None) => {
+                        span class="sr-only" { (please_fix(review.audience)) ". " }
+                    }
+                    (Some(Decision::Revert), _) => {
+                        span class="block" { (kept_published(review.audience)) }
+                        " "
+                    }
+                    _ => {}
+                }
+                @if let Some(note) = review.note {
+                    span class="block whitespace-pre-line" { (note) }
+                    " "
+                }
+                @if review.by_rdu {
+                    span class="block" { (changed_by_rdu(review.audience)) }
+                }
+                @if review.changed {
+                    span class="sr-only" { " Changed." }
+                }
+            }
+        }
+    }
 }
 
 /// The stored value, rendered for reading. A URL slot reads through
@@ -183,14 +354,14 @@ fn value_display(field: &Field, draft: &ProjectDraft, reading: Reading<'_>) -> M
 /// here is visible.
 pub(crate) fn control(field: &Field, draft: &ProjectDraft, shape: Shape, rows: Rows<'_>) -> Markup {
     match field.id {
-        "name" | "officialName" => text(field, draft, InputType::Text),
+        "name" | "officialName" => text(field, draft, InputType::Text, rows),
         // type="text", not type="url": a draft may hold a value that does not
         // validate, and a browser refusing a half-typed address would block a save.
         "dataManagementPlan" => formatted_text(field, scalar_value(field, draft), rows),
-        "startDate" | "endDate" | "accessRights.embargoDate" => text(field, draft, InputType::Date),
+        "startDate" | "endDate" | "accessRights.embargoDate" => text(field, draft, InputType::Date, rows),
         // Two choices, both visible at once; a <select> for two options hides half
         // the answer behind a click.
-        "status" => radio(field, draft, choices(shape)),
+        "status" => radio(field, draft, choices(shape), rows),
         // type="text", for the reason dataManagementPlan gives.
         "url" | "secondaryUrl" => url(field, draft, slot(shape), rows),
         "typeOfData" | "dataLanguage" => string_list(field, draft, set(shape), rows),
@@ -204,12 +375,12 @@ pub(crate) fn control(field: &Field, draft: &ProjectDraft, shape: Shape, rows: R
         "funding" => funding(field, draft, rows),
         // Four choices with long labels and exactly one current: radios would be
         // four long lines competing with the fields around them.
-        "accessRights.accessRights" => dropdown(field, draft, choices(shape)),
-        "dataPublicationYear" => year(field, draft),
+        "accessRights.accessRights" => dropdown(field, draft, choices(shape), rows),
+        "dataPublicationYear" => year(field, draft, rows),
         "shortDescription" => long_text(field, draft, rows, 2),
         "provenance" | "imageCredit" => long_text(field, draft, rows, 3),
-        "description" => multilingual(field, draft, 5),
-        "abstract" => multilingual(field, draft, 2),
+        "description" => multilingual(field, draft, 5, rows),
+        "abstract" => multilingual(field, draft, 2, rows),
         // Unreachable while the registry and this dispatch agree, which
         // tests::every_shaped_field_has_a_control pins. Rendered rather than
         // panicked, so a missing control does not take the whole section down.
@@ -267,6 +438,9 @@ pub struct Rows<'a> {
     /// by the render that answers a save or submit holding one; see
     /// [`editor_core::form::submit::lines_without_language`].
     pub without_language: &'a [LineWithoutLanguage],
+    /// What the round being answered says about this field; `None` on any form but a returned
+    /// draft's, and while the form is locked. See [`field_row`].
+    pub review: Option<Annotation<'a>>,
     /// The label repeats the section heading, so its name is for a screen reader only while the
     /// obligation pill stays in view. Set by `pages::section::SectionView::rows`; only
     /// `publications` and the display-only `stated` honour it, every other shape ignores it.
@@ -502,7 +676,9 @@ pub(crate) fn string_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -
     let action = format!("{}/{}", rows.action, field.id);
     let noun = row_noun(field);
     let name = capitalised(&noun);
-    let mut list = repeatable_list(field.id, labelled(field), &action).item_noun(&noun);
+    let mut list = repeatable_list(field.id, labelled(field), &action)
+        .reviewed(field, rows)
+        .item_noun(&noun);
     let kind = format_kind(field, "");
     for (position, key) in keys.iter().enumerate() {
         let row_name = format!("{}.row", field.id);
@@ -1116,6 +1292,7 @@ pub(crate) fn agent_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) ->
     let action = format!("{}/{}", rows.action, field.id);
     let noun = row_noun(field);
     let mut list = repeatable_list(field.id, labelled(field), &action)
+        .reviewed(field, rows)
         .item_noun(&noun)
         .without_add()
         .empty_message(format!("No {} yet. Search below to add one.", field.label.to_lowercase()));
@@ -1224,6 +1401,7 @@ fn attribution_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -> Mark
     let action = format!("{}/{}", rows.action, field.id);
     let noun = row_noun(field);
     let mut list = repeatable_list(field.id, labelled(field), &action)
+        .reviewed(field, rows)
         .item_noun(&noun)
         .without_add()
         .empty_message(NO_CONTRIBUTORS);
@@ -1461,7 +1639,9 @@ fn text_or_reference_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>, t
     let stored = stored_rows(field, draft);
     let action = format!("{}/{}", rows.action, field.id);
     let noun = row_noun(field);
-    let mut list = repeatable_list(field.id, labelled(field), &action).item_noun(&noun);
+    let mut list = repeatable_list(field.id, labelled(field), &action)
+        .reviewed(field, rows)
+        .item_noun(&noun);
     for (position, key) in keys.iter().enumerate() {
         let row_name = format!("{}.row", field.id);
         let posted = rows.posted.filter(|body| body.has(&row_name));
@@ -1705,7 +1885,9 @@ pub(crate) fn reference_rows(
     let stored = stored_rows(field, draft);
     let action = format!("{}/{}", rows.action, field.id);
     let noun = row_noun(field);
-    let mut list = repeatable_list(field.id, labelled(field), &action).item_noun(&noun);
+    let mut list = repeatable_list(field.id, labelled(field), &action)
+        .reviewed(field, rows)
+        .item_noun(&noun);
     let row_name = format!("{}.row", field.id);
     let posted = rows.posted.filter(|body| body.has(&row_name));
     for (position, key) in keys.iter().enumerate() {
@@ -1747,7 +1929,9 @@ fn publication_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -> Mark
     } else {
         labelled(field)
     };
-    let mut list = repeatable_list(field.id, legend, &action).item_noun(&noun);
+    let mut list = repeatable_list(field.id, legend, &action)
+        .reviewed(field, rows)
+        .item_noun(&noun);
     for (position, key) in keys.iter().enumerate() {
         let prefix = format!("{}.{key}", field.id);
         let held = stored.get(position).copied();
@@ -1824,7 +2008,9 @@ fn funding(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -> Markup {
 
     let keys = row_keys(field, draft, rows);
     let action = format!("{}/{}", rows.action, field.id);
-    let mut list = repeatable_list(field.id, labelled(field), &action).item_noun("grant");
+    let mut list = repeatable_list(field.id, labelled(field), &action)
+        .reviewed(field, rows)
+        .item_noun("grant");
     let mut seen: Vec<String> = Vec::new();
     for (position, key) in keys.iter().enumerate() {
         let prefix = format!("{}.{key}", field.id);
@@ -1920,6 +2106,7 @@ fn funding(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -> Markup {
                         .input_type(InputType::Text)
                         .value(free_text)
                         .hint(FUNDING_TEXT_HINT)
+                        .reviewed(field, rows)
                 })
             }
         }
@@ -2125,6 +2312,7 @@ fn multilingual_rows(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -> Mar
         }
     };
     let mut list = repeatable_list(field.id, labelled(field), &action)
+        .reviewed(field, rows)
         .item_noun(&noun)
         .add_label(format!("Add {noun}"))
         .heading(heading);
@@ -2298,6 +2486,7 @@ fn string_list(field: &Field, draft: &ProjectDraft, set: ChoiceSet, rows: Rows<'
         None => field.id.to_string(),
     };
     let mut group = checkbox_group(field.id, labelled(field))
+        .reviewed(field, rows)
         .with_id(group_id)
         .options(options.iter().map(|value| (*value, label_for(field, value))))
         .checked(stored.iter().copied());
@@ -2468,10 +2657,11 @@ fn url(field: &Field, draft: &ProjectDraft, slot: UrlSlot, rows: Rows<'_>) -> Ma
 
 /// A closed choice as a radio group. The wire value doubles as the label, because
 /// both vocabularies are already depositor-facing prose.
-fn radio(field: &Field, draft: &ProjectDraft, values: &[&str]) -> Markup {
+fn radio(field: &Field, draft: &ProjectDraft, values: &[&str], rows: Rows<'_>) -> Markup {
     let mut control = radio_group(field.id, labelled(field))
         .options(values.iter().map(|value| (*value, *value)))
-        .inline();
+        .inline()
+        .reviewed(field, rows);
     if let Some(current) = draft.get(field.id).and_then(Value::as_str) {
         control = control.selected(current);
     }
@@ -2487,8 +2677,10 @@ fn radio(field: &Field, draft: &ProjectDraft, values: &[&str]) -> Markup {
 /// types these as enums with no unset variant, and `apply_choice` ignores a value
 /// outside the offered set, so a placeholder would silently do nothing when
 /// picked.
-fn dropdown(field: &Field, draft: &ProjectDraft, values: &[&str]) -> Markup {
-    let mut control = select(field.id, labelled(field)).options(values.iter().map(|value| (*value, *value)));
+fn dropdown(field: &Field, draft: &ProjectDraft, values: &[&str], rows: Rows<'_>) -> Markup {
+    let mut control = select(field.id, labelled(field))
+        .options(values.iter().map(|value| (*value, *value)))
+        .reviewed(field, rows);
     if let Some(current) = draft.get(field.id).and_then(Value::as_str) {
         control = control.selected(current);
     }
@@ -2512,10 +2704,11 @@ fn scalar_value<'a>(field: &Field, draft: &'a ProjectDraft) -> &'a str {
         .unwrap_or_default()
 }
 
-fn text(field: &Field, draft: &ProjectDraft, input_type: InputType) -> Markup {
+fn text(field: &Field, draft: &ProjectDraft, input_type: InputType, rows: Rows<'_>) -> Markup {
     let mut control = text_field(field.id, labelled(field))
         .input_type(input_type)
-        .value(scalar_value(field, draft));
+        .value(scalar_value(field, draft))
+        .reviewed(field, rows);
     if let Some(hint) = field.hint {
         control = control.hint(hint);
     }
@@ -2529,15 +2722,19 @@ fn text(field: &Field, draft: &ProjectDraft, input_type: InputType) -> Markup {
 /// A field's single text control holding `value`, with its hint, and its format
 /// where the registry declares one.
 pub(crate) fn formatted_text(field: &Field, value: &str, rows: Rows<'_>) -> Markup {
-    let control =
-        format_field(field.id.to_string(), labelled(field), format_kind(field, ""), field.hint, rows).value(value);
+    let control = format_field(field.id.to_string(), labelled(field), format_kind(field, ""), field.hint, rows)
+        .value(value)
+        .reviewed(field, rows);
     html! {
         (control)
     }
 }
 
-fn year(field: &Field, draft: &ProjectDraft) -> Markup {
-    let mut control = text_field(field.id, labelled(field)).year().value(scalar_value(field, draft));
+fn year(field: &Field, draft: &ProjectDraft, rows: Rows<'_>) -> Markup {
+    let mut control = text_field(field.id, labelled(field))
+        .year()
+        .value(scalar_value(field, draft))
+        .reviewed(field, rows);
     if let Some(hint) = field.hint {
         control = control.hint(hint);
     }
@@ -2552,7 +2749,10 @@ fn year(field: &Field, draft: &ProjectDraft) -> Markup {
 fn long_text(field: &Field, draft: &ProjectDraft, rows: Rows<'_>, lines: u32) -> Markup {
     let (finding, focus) = finding_on(rows, field.id);
     let value = scalar_value(field, draft);
-    let mut control = textarea(field.id, labelled(field)).rows(lines).value(value);
+    let mut control = textarea(field.id, labelled(field))
+        .rows(lines)
+        .value(value)
+        .reviewed(field, rows);
     if let Some(hint) = field.hint {
         control = control.hint(hint);
     }
@@ -2619,12 +2819,18 @@ fn long_text(field: &Field, draft: &ProjectDraft, rows: Rows<'_>, lines: u32) ->
 /// a closed set would drop `ar` on the first save, since a tag with no control
 /// posts nothing. A `<fieldset>` because each control's `<label>` is the
 /// language, so the field's own name can only be a `<legend>`.
-pub(crate) fn multilingual(field: &Field, draft: &ProjectDraft, rows: u32) -> Markup {
+pub(crate) fn multilingual(field: &Field, draft: &ProjectDraft, lines: u32, rows: Rows<'_>) -> Markup {
     let value = draft.multilingual(field.id);
     let tags: Vec<&str> = UI_LANGUAGES.iter().copied().chain(value.extra_tags()).collect();
     let hint_id = field.hint.map(|_| format!("{}-hint", field.id));
+    let review = rows.review.filter(Annotation::describes).map(|_| review_id(field.id));
+    let described_by = [review, hint_id.clone()].into_iter().flatten().collect::<Vec<_>>().join(" ");
     html! {
-        fieldset class="field field-group" id=(field.id) aria-describedby=[hint_id.as_deref()] {
+        fieldset
+            class="field field-group"
+            id=(field.id)
+            aria-describedby=[(!described_by.is_empty()).then_some(described_by)]
+        {
             legend class="field-label" { (labelled(field)) }
             @if let Some(hint) = field.hint {
                 p class="field-hint" id=[hint_id.as_deref()] { (hint) }
@@ -2633,7 +2839,7 @@ pub(crate) fn multilingual(field: &Field, draft: &ProjectDraft, rows: u32) -> Ma
                 @for tag in &tags {
                     ({
                         textarea(format!("{}.{tag}", field.id), language_name(tag))
-                            .rows(rows)
+                            .rows(lines)
                             .lang(*tag)
                             .value(value.get(tag).unwrap_or_default())
                     })
@@ -3057,7 +3263,7 @@ mod tests {
         let field = editor_core::form::registry::field("description").expect("description is a known field");
         let mut draft = ProjectDraft::default();
         draft.set("description", serde_json::json!({ "de": "Ein Projekt", "en": "A project" }));
-        let out = multilingual(field, &draft, 5).into_string();
+        let out = multilingual(field, &draft, 5, Rows::default()).into_string();
 
         for tag in ["de", "en"] {
             let control = control_tag(&out, "textarea", &format!(r#"name="description.{tag}""#));
@@ -3166,7 +3372,8 @@ mod tests {
             ("keywords.r0.text".to_string(), "Handschriften".to_string()),
         ]);
         let section = editor_core::form::registry::section("dataset").expect("dataset");
-        let flagged = lines_without_language(editor_core::form::registry::Audience::Everyone, section, &[], &body);
+        let flagged =
+            lines_without_language(editor_core::form::registry::Audience::Everyone, section, |_| false, &body);
         let focus = flagged.first().map(|line| line.control.as_str());
         let rows = Rows {
             action: "/x",
@@ -3536,6 +3743,7 @@ mod tests {
             propose: true,
             focus: None,
             without_language: &[],
+            review: None,
             label_hidden: false,
             search_path: None,
             vocabulary_path: None,
@@ -3576,6 +3784,7 @@ mod tests {
             propose: false,
             focus: None,
             without_language: &[],
+            review: None,
             label_hidden: false,
             search_path: None,
             vocabulary_path: None,
@@ -3687,6 +3896,7 @@ mod tests {
                 propose: false,
                 focus: None,
                 without_language: &[],
+                review: None,
                 label_hidden: false,
                 search_path: None,
                 vocabulary_path: None,
@@ -3756,6 +3966,7 @@ mod tests {
                 propose: true,
                 focus: None,
                 without_language: &[],
+                review: None,
                 label_hidden: false,
                 search_path: None,
                 vocabulary_path: None,
@@ -3795,6 +4006,7 @@ mod tests {
             propose: true,
             focus: None,
             without_language: &[],
+            review: None,
             label_hidden: false,
             search_path: None,
             vocabulary_path: None,
@@ -3830,6 +4042,7 @@ mod tests {
             propose: true,
             focus: None,
             without_language: &[],
+            review: None,
             label_hidden: false,
             search_path: None,
             vocabulary_path: None,
@@ -3864,6 +4077,7 @@ mod tests {
             propose: true,
             focus: None,
             without_language: &[],
+            review: None,
             label_hidden: false,
             search_path: None,
             vocabulary_path: None,
@@ -4029,6 +4243,7 @@ mod tests {
                 propose: true,
                 focus: None,
                 without_language: &[],
+                review: None,
                 label_hidden: false,
                 search_path: None,
                 vocabulary_path: None,
@@ -5202,15 +5417,184 @@ mod tests {
         for label_hidden in [false, true] {
             let rows = Rows { label_hidden, ..Rows::default() };
             let accepted = field_row(field, &draft, Mode::Accepted, rows).into_string();
-            assert!(accepted.contains(">Accepted, fixed</span>"), "{accepted}");
-            assert!(accepted.contains(ACCEPTED_BY_RDU), "{accepted}");
+            assert!(accepted.contains(">Accepted</span>"), "{accepted}");
+            assert!(accepted.contains(accepted_by_rdu(Audience::Everyone)), "{accepted}");
             // DEV-7769's review-outcomes spec reads the value from the label's parent.
             let (label, _) = accepted.split_once("</p>").expect("a label");
             assert!(label.starts_with(r#"<div class="field"><p "#), "{accepted}");
             assert!(label.contains(&format!(r#"id="{}-label""#, field.id)), "{accepted}");
-            assert!(!label.contains("Accepted, fixed"), "{accepted}");
+            assert!(!label.contains(">Accepted<"), "{accepted}");
             let locked = field_row(field, &draft, Mode::ReadOnly, rows).into_string();
-            assert!(!locked.contains("Accepted, fixed"), "{locked}");
+            assert!(!locked.contains(">Accepted<"), "{locked}");
+        }
+    }
+
+    fn sent_back(note: Option<&'static str>) -> Annotation<'static> {
+        Annotation {
+            mark: Some(Decision::NeedsChange),
+            note,
+            by_rdu: false,
+            changed: false,
+            audience: Audience::Everyone,
+        }
+    }
+
+    /// The `aria-describedby` ids of the element whose `id` is `id`.
+    fn described_by_of_element(out: &str, id: &str) -> Vec<String> {
+        let at = out
+            .find(&format!(r#" id="{id}""#))
+            .unwrap_or_else(|| panic!("no element {id}: {out}"));
+        let tag_start = out[..at].rfind('<').expect("an opening tag");
+        let tag = &out[tag_start..at + out[at..].find('>').expect("a tag end")];
+        tag.split_once(r#"aria-describedby=""#)
+            .map(|(_, rest)| {
+                rest.split('"')
+                    .next()
+                    .unwrap_or_default()
+                    .split_whitespace()
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn a_field_sent_back_shows_please_fix_and_its_control_is_described_by_the_note() {
+        let field = editor_core::form::registry::field("name").expect("name is a known field");
+        let rows = Rows {
+            review: Some(sent_back(Some("Use the official name."))),
+            ..Rows::default()
+        };
+        let out = field_row(field, &published_draft(), Mode::Editable, rows).into_string();
+
+        assert!(out.contains(">Please fix</span>"), "{out}");
+        assert!(out.contains("badge-warning"), "{out}");
+        assert_eq!(described_by_of_element(&out, "name")[0], "name-review", "{out}");
+        let element = describing_text(&out, "name-review");
+        assert!(element.starts_with(r#"<span class="sr-only">Please fix: "#), "{element}");
+        assert!(out.contains("Use the official name."), "{out}");
+        assert!(!out.contains(">Changed</span>"), "{out}");
+    }
+
+    #[test]
+    fn a_field_the_depositor_changed_since_the_round_shows_changed() {
+        let field = editor_core::form::registry::field("name").expect("name is a known field");
+        let review = Annotation { changed: true, ..sent_back(None) };
+        let out = field_row(
+            field,
+            &published_draft(),
+            Mode::Editable,
+            Rows { review: Some(review), ..Rows::default() },
+        )
+        .into_string();
+        assert!(out.contains(">Changed</span>"), "{out}");
+        assert!(out.contains(">Please fix</span>"), "{out}");
+        let element = &out[out.find(r#"id="name-review""#).expect("the review element")..];
+        let element = &element[..element.find("</p>").expect("a closed element")];
+        assert!(element.contains(r#"<span class="sr-only"> Changed.</span>"#), "{element}");
+    }
+
+    #[test]
+    fn a_reverted_and_a_substituted_field_say_what_rdu_did() {
+        let field = editor_core::form::registry::field("name").expect("name is a known field");
+        let draft = published_draft();
+        let reverted = Annotation { mark: Some(Decision::Revert), ..sent_back(None) };
+        let out = field_row(
+            field,
+            &draft,
+            Mode::Editable,
+            Rows { review: Some(reverted), ..Rows::default() },
+        )
+        .into_string();
+        assert!(out.contains("RDU kept the published value."), "{out}");
+        assert!(!out.contains("Please fix"), "{out}");
+        assert_eq!(described_by_of_element(&out, "name")[0], "name-review", "{out}");
+
+        let substituted = Annotation { by_rdu: true, ..sent_back(None) };
+        let out = field_row(
+            field,
+            &draft,
+            Mode::Editable,
+            Rows { review: Some(substituted), ..Rows::default() },
+        )
+        .into_string();
+        assert!(out.contains("Changed by RDU."), "{out}");
+    }
+
+    #[test]
+    fn an_accepted_field_shows_rdus_change_and_note_with_no_control_to_describe() {
+        let field = editor_core::form::registry::field("name").expect("name is a known field");
+        let review = Annotation {
+            mark: Some(Decision::Accept),
+            note: Some("Took the official spelling."),
+            by_rdu: true,
+            ..sent_back(None)
+        };
+        let out = field_row(
+            field,
+            &published_draft(),
+            Mode::Accepted,
+            Rows { review: Some(review), ..Rows::default() },
+        )
+        .into_string();
+        assert!(out.contains(">Accepted</span>"), "{out}");
+        assert!(
+            out.contains("Changed by RDU.") && out.contains("Took the official spelling."),
+            "{out}"
+        );
+        assert!(!out.contains("aria-describedby"), "{out}");
+        assert!(!out.contains("Please fix"), "{out}");
+    }
+
+    #[test]
+    fn rdu_reads_the_field_states_in_the_third_person() {
+        let field = editor_core::form::registry::field("name").expect("name is a known field");
+        let draft = published_draft();
+        let rdu = |review: Annotation<'static>| {
+            let review = Annotation { audience: Audience::RduOnly, ..review };
+            field_row(field, &draft, Mode::Editable, Rows { review: Some(review), ..Rows::default() }).into_string()
+        };
+        let sent = rdu(Annotation { by_rdu: true, ..sent_back(Some("Fix it.")) });
+        assert!(sent.contains(">Needs change</span>") && !sent.contains("Please fix"), "{sent}");
+        assert!(sent.contains("Changed by a reviewer."), "{sent}");
+        let reverted = rdu(Annotation { mark: Some(Decision::Revert), ..sent_back(None) });
+        assert!(reverted.contains("A reviewer kept the published value."), "{reverted}");
+        let accepted = field_row(
+            field,
+            &draft,
+            Mode::Accepted,
+            Rows {
+                review: Some(Annotation {
+                    mark: Some(Decision::Accept),
+                    audience: Audience::RduOnly,
+                    ..sent_back(None)
+                }),
+                ..Rows::default()
+            },
+        )
+        .into_string();
+        assert!(accepted.contains(accepted_by_rdu(Audience::RduOnly)), "{accepted}");
+    }
+
+    #[test]
+    fn every_editable_control_is_described_by_its_review_element() {
+        let draft = published_draft();
+        for section in SECTIONS {
+            for field in section.fields_for(Audience::RduOnly).filter(|field| field.shape.is_some()) {
+                let rows = Rows {
+                    action: "/x",
+                    review: Some(sent_back(Some("Fix it."))),
+                    ..Rows::default()
+                };
+                let out = field_row(field, &draft, Mode::Editable, rows).into_string();
+                let review = review_id(field.id);
+                assert_eq!(out.matches(&format!(r#"id="{review}""#)).count(), 1, "{}: {out}", field.id);
+                assert!(
+                    described_by_of_element(&out, field.id).contains(&review),
+                    "{}'s control names {review}: {out}",
+                    field.id
+                );
+            }
         }
     }
 }

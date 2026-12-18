@@ -7,6 +7,7 @@
 //! [`decided_draft`] applies it for an approval and [`returned`] for a request for changes,
 //! [`approval`] runs the approve gates and [`returnable`] the request-changes gates.
 //! [`carried_over`] seeds a resubmission with the Accepts of the [`previous_round`] it answers.
+//! [`RoundReview`] is a finished round as the depositor's returned draft reads it.
 //!
 //! The comparison is over top-level members, not registry fields: enumerating
 //! the registry would show a reviewer only the fields the form knows, so a
@@ -124,6 +125,16 @@ impl FieldReview {
     pub fn is_empty(&self) -> bool {
         self.decision.is_none() && self.value.is_none() && self.note.is_none()
     }
+
+    /// The reviewer's value as a returned draft applies it: an accepted or a Needs change field's
+    /// substitute. An undecided field's is applied nowhere, and a revert discards it.
+    #[must_use]
+    pub fn substitution(&self) -> Option<&Value> {
+        match self.decision {
+            Some(Decision::Accept | Decision::NeedsChange) => self.value.as_ref(),
+            Some(Decision::Revert) | None => None,
+        }
+    }
 }
 
 /// Every field decision on one submission.
@@ -173,7 +184,8 @@ impl ReviewState {
     }
 
     /// The reviewer's substitute for a field, `None` where they left the
-    /// submitted value alone.
+    /// submitted value alone. Whatever the decision: [`FieldReview::substitution`] is what a
+    /// returned draft applies.
     #[must_use]
     pub fn substitute(&self, field: &str) -> Option<&Value> {
         self.fields.get(field).and_then(|review| review.value.as_ref())
@@ -207,12 +219,8 @@ impl ReviewState {
         self.fields.is_empty()
     }
 
-    /// Every field marked [`Decision::Accept`], in stored order.
-    ///
-    /// What locks a field on a returned draft: request-changes keeps the
-    /// per-field state, and an accepted field the depositor then altered must
-    /// not re-enter review flagged accepted. Reverted and Needs change fields are excluded: the
-    /// depositor has to redo them.
+    /// Every field marked [`Decision::Accept`], in stored order: what [`carried_over`] may carry.
+    /// The returned draft's lock reads [`RoundReview::accepts`].
     #[must_use]
     pub fn accepted_fields(&self) -> Vec<&str> {
         self.fields
@@ -225,14 +233,12 @@ impl ReviewState {
     /// Every field RDU put its own value in place of, with that value.
     ///
     /// What the depositor is shown before an approval; with no second approver
-    /// a substituted value is otherwise seen by nobody. Reverted fields are
-    /// excluded, and a revert stores no substitute anyway.
+    /// a substituted value is otherwise seen by nobody. By [`FieldReview::substitution`].
     #[must_use]
     pub fn substitutions(&self) -> Vec<(&str, &Value)> {
         self.fields
             .iter()
-            .filter(|(_, review)| review.decision != Some(Decision::Revert))
-            .filter_map(|(field, review)| review.value.as_ref().map(|value| (field.as_str(), value)))
+            .filter_map(|(field, review)| review.substitution().map(|value| (field.as_str(), value)))
             .collect()
     }
 }
@@ -364,7 +370,7 @@ pub fn decided_draft(submitted: &ProjectDraft, rows: &[FieldDiff], state: &Revie
 pub fn returned(submitted: &ProjectDraft, state: &ReviewState) -> ProjectDraft {
     let mut returned = submitted.clone();
     for (field, review) in &state.fields {
-        if let (Some(Decision::Accept | Decision::NeedsChange), Some(substitute)) = (review.decision, &review.value) {
+        if let Some(substitute) = review.substitution() {
             // A `Null` substitute, a reviewer's clear, removes the member (`ProjectDraft::set`).
             returned.set(field, substitute.clone());
         }
@@ -438,6 +444,141 @@ pub fn carried_over(previous: &PreviousRound, resubmitted: &ProjectDraft) -> Rev
         }
     }
     carried
+}
+
+/// The `ProjectRaw` member a registry id belongs to: its first segment, the rule
+/// [`ProjectDraft::get`] follows for a dotted id. A [`ReviewState`] is keyed by member, so an
+/// accepted `accessRights` reaches the `accessRights.embargoDate` control.
+#[must_use]
+pub fn member_of(field: &str) -> &str {
+    field.split_once('.').map_or(field, |(member, _)| member)
+}
+
+/// What one finished round says about each member of the submission it ended: the one value the
+/// depositor's form reads for the accepted-field lock ([`Self::accepts`]), every per-field label
+/// and the round box.
+///
+/// Built from a round of any outcome, but only one that asked for changes hands a draft back
+/// ([`Self::returns_draft`]); a caller locks and labels nothing for any other.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoundReview {
+    outcome: ReviewOutcome,
+    state: ReviewState,
+    /// `None` for a round recorded before its submitted payload was: such a round says what was
+    /// decided, never what the depositor sent or got back.
+    recorded: Option<Recorded>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Recorded {
+    submitted: ProjectDraft,
+    /// [`returned`] over `submitted` and the round's decisions.
+    returned: ProjectDraft,
+}
+
+/// One member's review in a [`RoundReview`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MemberReview<'a> {
+    pub decision: Option<Decision>,
+    pub note: Option<&'a str>,
+    /// RDU's value in place of the depositor's, as the returned draft applies it
+    /// ([`FieldReview::substitution`]); `Some(Null)` is a clear.
+    pub substitute: Option<&'a Value>,
+    /// `None` for a round recorded before its submitted payload was.
+    pub recorded: Option<RecordedValues<'a>>,
+}
+
+/// What the depositor submitted for one member, and what the round handed back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RecordedValues<'a> {
+    pub submitted: Option<&'a Value>,
+    pub returned: Option<&'a Value>,
+}
+
+impl RoundReview {
+    /// Read a stored round.
+    ///
+    /// Decisions or a payload this build cannot parse read as none, with the error for the log,
+    /// never a refusal: the depositor can still edit and resubmit. It fails open: a lock nobody can
+    /// prove was given is not applied.
+    #[must_use]
+    pub fn of(round: &ReviewRound) -> (Self, Option<serde_json::Error>) {
+        let (state, state_error) = ReviewState::parse(round.review_state.as_deref());
+        let (recorded, payload_error) = match round.submitted_payload.as_deref().map(serde_json::from_str) {
+            None => (None, None),
+            Some(Ok(submitted)) => {
+                let returned = returned(&submitted, &state);
+                (Some(Recorded { submitted, returned }), None)
+            }
+            Some(Err(error)) => (None, Some(error)),
+        };
+        let review = Self { outcome: round.outcome, state, recorded };
+        (review, state_error.or(payload_error))
+    }
+
+    /// Whether the round handed the draft back, the one outcome whose decisions the depositor
+    /// answers. A reject's or a withdrawal's decisions are moot, the submission they were recorded
+    /// against being gone, and an approval's belong to work that has left the depositor's hands.
+    #[must_use]
+    pub fn returns_draft(&self) -> bool {
+        self.outcome == ReviewOutcome::ChangesRequested
+    }
+
+    /// Whether the round recorded its submitted payload, without which nothing reads as
+    /// changed by the depositor or by RDU.
+    #[must_use]
+    pub fn is_recorded(&self) -> bool {
+        self.recorded.is_some()
+    }
+
+    /// The review of the member `field` belongs to ([`member_of`]), `None` where the round
+    /// recorded nothing about it.
+    #[must_use]
+    pub fn field(&self, field: &str) -> Option<MemberReview<'_>> {
+        let member = member_of(field);
+        self.state.get(member).map(|review| self.member(member, review))
+    }
+
+    /// Every member the round recorded a review of, in stored order.
+    pub fn members(&self) -> impl Iterator<Item = (&str, MemberReview<'_>)> {
+        self.state
+            .fields
+            .iter()
+            .map(|(member, review)| (member.as_str(), self.member(member, review)))
+    }
+
+    /// Every member RDU put its own value in place of.
+    pub fn substitutions(&self) -> impl Iterator<Item = (&str, MemberReview<'_>)> {
+        self.members().filter(|(_, review)| review.substitute.is_some())
+    }
+
+    /// Whether RDU accepted the member `field` belongs to.
+    #[must_use]
+    pub fn accepts(&self, field: &str) -> bool {
+        self.state.decision(member_of(field)) == Some(Decision::Accept)
+    }
+
+    /// Whether `draft` no longer holds the member `field` belongs to as the round returned it.
+    /// False for a round without its submitted payload, which cannot tell.
+    #[must_use]
+    pub fn changed(&self, draft: &ProjectDraft, field: &str) -> bool {
+        let member = member_of(field);
+        self.recorded
+            .as_ref()
+            .is_some_and(|recorded| draft.get(member) != recorded.returned.get(member))
+    }
+
+    fn member<'a>(&'a self, member: &str, review: &'a FieldReview) -> MemberReview<'a> {
+        MemberReview {
+            decision: review.decision,
+            note: review.note.as_deref(),
+            substitute: review.substitution(),
+            recorded: self.recorded.as_ref().map(|recorded| RecordedValues {
+                submitted: recorded.submitted.get(member),
+                returned: recorded.returned.get(member),
+            }),
+        }
+    }
 }
 
 /// Read every decision, substitution and field note the body carries.
@@ -1339,5 +1480,134 @@ mod tests {
 
         let edited = approve(Some(&published), &"b".repeat(250));
         assert!(matches!(edited, Err(ApproveRefusal::Format(_))), "{edited:?}");
+    }
+
+    const RETURNED_STATE: &str = r#"{
+        "accessRights": {"decision": "accept"},
+        "name": {"decision": "needs_change", "value": "Edited by RDU", "note": "Use the official name."},
+        "shortDescription": {"decision": "revert", "note": "Keep it short."}
+    }"#;
+    const RETURNED_PAYLOAD: &str = r#"{
+        "name": "Submitted",
+        "shortDescription": "Submitted",
+        "accessRights": {"accessRights": "Open"}
+    }"#;
+
+    #[test]
+    fn test_a_round_review_gives_each_member_its_decision_note_and_recorded_values() {
+        let round = a_round(ReviewOutcome::ChangesRequested, Some(RETURNED_PAYLOAD), Some(RETURNED_STATE));
+        let (review, error) = RoundReview::of(&round);
+        assert!(error.is_none(), "{error:?}");
+        assert!(review.returns_draft());
+
+        let name = review.field("name").expect("name was reviewed");
+        assert_eq!(name.decision, Some(Decision::NeedsChange));
+        assert_eq!(name.note, Some("Use the official name."));
+        assert_eq!(name.substitute, Some(&json!("Edited by RDU")));
+        assert_eq!(
+            name.recorded,
+            Some(RecordedValues {
+                submitted: Some(&json!("Submitted")),
+                returned: Some(&json!("Edited by RDU"))
+            })
+        );
+        assert_eq!(
+            review.field("shortDescription").and_then(|revert| revert.recorded),
+            Some(RecordedValues {
+                submitted: Some(&json!("Submitted")),
+                returned: Some(&json!("Submitted"))
+            }),
+            "a reverted member is handed back as submitted"
+        );
+        assert_eq!(review.field("provenance"), None);
+        let substituted: Vec<&str> = review.substitutions().map(|(member, _)| member).collect();
+        assert_eq!(substituted, ["name"]);
+    }
+
+    #[test]
+    fn test_an_undecided_fields_value_is_no_substitution() {
+        let state = r#"{"name": {"value": "Typed by RDU", "note": "Left undecided."}}"#;
+        let round = a_round(ReviewOutcome::ChangesRequested, Some(RETURNED_PAYLOAD), Some(state));
+        let (review, _) = RoundReview::of(&round);
+
+        assert_eq!(review.field("name").and_then(|name| name.substitute), None);
+        assert_eq!(review.substitutions().count(), 0);
+        let returned = review
+            .field("name")
+            .and_then(|name| name.recorded)
+            .and_then(|recorded| recorded.returned);
+        assert_eq!(returned, Some(&json!("Submitted")), "the returned draft never applied it");
+    }
+
+    #[test]
+    fn test_a_dotted_registry_id_reads_its_members_review() {
+        let round = a_round(ReviewOutcome::ChangesRequested, Some(RETURNED_PAYLOAD), Some(RETURNED_STATE));
+        let (review, _) = RoundReview::of(&round);
+
+        assert!(review.accepts("accessRights.embargoDate"));
+        assert!(review.accepts("accessRights.accessRights"));
+        assert_eq!(
+            review.field("accessRights.embargoDate").and_then(|accepted| accepted.decision),
+            Some(Decision::Accept)
+        );
+        assert!(!review.accepts("name"));
+    }
+
+    #[test]
+    fn test_changed_compares_the_draft_with_what_the_round_returned() {
+        let round = a_round(ReviewOutcome::ChangesRequested, Some(RETURNED_PAYLOAD), Some(RETURNED_STATE));
+        let (review, _) = RoundReview::of(&round);
+        let mut draft: ProjectDraft = serde_json::from_str(RETURNED_PAYLOAD).unwrap();
+        draft.set("name", json!("Edited by RDU"));
+
+        assert!(!review.changed(&draft, "name"), "the draft holds RDU's substitute, as returned");
+        draft.set("name", json!("Fixed"));
+        assert!(review.changed(&draft, "name"));
+        draft.set("accessRights.embargoDate", json!("2030-01-01"));
+        assert!(
+            review.changed(&draft, "accessRights.accessRights"),
+            "a nested edit changes its member"
+        );
+    }
+
+    #[test]
+    fn test_a_round_without_its_payload_gives_decisions_and_notes_only() {
+        let round = a_round(ReviewOutcome::ChangesRequested, None, Some(RETURNED_STATE));
+        let (review, error) = RoundReview::of(&round);
+        assert!(error.is_none(), "{error:?}");
+        let mut draft = ProjectDraft::default();
+        draft.set("name", json!("Anything"));
+
+        assert!(!review.is_recorded());
+        let name = review.field("name").expect("name was reviewed");
+        assert_eq!(
+            (name.decision, name.note),
+            (Some(Decision::NeedsChange), Some("Use the official name."))
+        );
+        assert_eq!(name.recorded, None);
+        assert!(!review.changed(&draft, "name"));
+        assert!(review.accepts("accessRights"));
+    }
+
+    #[test]
+    fn test_only_a_round_that_asked_for_changes_returns_a_draft() {
+        for outcome in [
+            ReviewOutcome::Approved,
+            ReviewOutcome::Rejected,
+            ReviewOutcome::Withdrawn,
+        ] {
+            let (review, _) = RoundReview::of(&a_round(outcome, Some(RETURNED_PAYLOAD), Some(RETURNED_STATE)));
+            assert!(!review.returns_draft(), "{outcome}");
+        }
+    }
+
+    #[test]
+    fn test_an_unreadable_payload_reads_as_unrecorded_with_the_error() {
+        let round = a_round(ReviewOutcome::ChangesRequested, Some("not json"), Some(RETURNED_STATE));
+        let (review, error) = RoundReview::of(&round);
+
+        assert!(error.is_some());
+        assert!(!review.is_recorded());
+        assert!(review.accepts("accessRights"), "the decisions still read");
     }
 }

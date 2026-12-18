@@ -1829,7 +1829,7 @@ mod tests {
         assert_eq!(round.outcome, ReviewOutcome::ChangesRequested);
         assert_eq!(round.note.as_deref(), Some("Add a German description"));
         let (stored, _) = ReviewState::parse(round.review_state.as_deref());
-        assert_eq!(stored.accepted_fields(), ["name"], "the lock has something to read");
+        assert_eq!(stored.accepted_fields(), ["name"], "the round records the Accept");
         assert_eq!(
             round.submitted_payload,
             Some(submission.payload),

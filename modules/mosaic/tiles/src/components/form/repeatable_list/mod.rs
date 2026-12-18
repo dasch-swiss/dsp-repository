@@ -29,7 +29,7 @@
 
 use maud::{html, Markup, Render};
 
-use super::shell::group_shell;
+use super::shell::{group_shell, FieldShell};
 use crate::builder::ComponentBuilder;
 use crate::button::{button, ButtonSize, ButtonVariant};
 
@@ -52,6 +52,7 @@ pub struct RepeatableListBuilder {
     add_hidden: bool,
     empty_message: Option<Markup>,
     hint: Option<Markup>,
+    outer_description: Option<String>,
     error: Option<Markup>,
     id: Option<String>,
     test_id: Option<String>,
@@ -87,6 +88,7 @@ pub fn repeatable_list(
         add_hidden: false,
         empty_message: None,
         hint: None,
+        outer_description: None,
         error: None,
         id: None,
         test_id: None,
@@ -157,6 +159,14 @@ impl RepeatableListBuilder {
     /// Add help text below the list, announced with it via `aria-describedby`.
     pub fn hint(mut self, hint: impl Render) -> Self {
         self.hint = Some(hint.render());
+        self
+    }
+
+    /// Also describe the list by the element `id` outside the field, read before the hint: the
+    /// caller's note about this field's value, such as a reviewer's. The caller renders that
+    /// element; naming one that does not exist is announced as nothing.
+    pub fn described_by(mut self, id: impl Into<String>) -> Self {
+        self.outer_description = Some(id.into());
         self
     }
 
@@ -234,7 +244,16 @@ impl RepeatableListBuilder {
                 })
             }
         };
-        group_shell(id, &self.legend, self.hint.as_ref(), self.error.as_ref(), false, body)
+        let shell = FieldShell {
+            id,
+            label: &self.legend,
+            hint: self.hint.as_ref(),
+            counter: None,
+            error: self.error.as_ref(),
+            label_hidden: false,
+            outer_description: self.outer_description.as_deref(),
+        };
+        group_shell(&shell, body)
     }
 }
 

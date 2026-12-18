@@ -1,6 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { RDU_STATE, RESUBMISSION_SHORTCODE } from "../playwright.config";
+import {
+  DEPOSITOR_STATE,
+  RDU_STATE,
+  RESUBMISSION_SHORTCODE,
+} from "../playwright.config";
 import {
   approve,
   claimReview,
@@ -12,6 +16,7 @@ import {
   saveDecisions,
   submitAs,
 } from "./support/review";
+import { expectNoForbiddenVocabulary } from "./support/vocabulary";
 
 // A retry would rerun the group against the state the failed attempt left.
 test.describe.configure({ mode: "serial", retries: 0 });
@@ -53,6 +58,55 @@ test("RDU accepts Name and sends Short description back with a note", async ({
   await expect(
     page.getByRole("heading", { name: "Returned to the depositor", level: 1 }),
   ).toBeVisible();
+});
+
+test("the depositor reads which fields RDU accepted and sent back, and sees Changed after an edit", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ storageState: DEPOSITOR_STATE });
+  try {
+    const page = await context.newPage();
+    await page.goto(`/editor/projects/${CODE}/sections/overview`);
+    const main = page.locator("main");
+
+    const name = page.locator("#name-label").locator("..");
+    await expect(name).toContainText("Accepted");
+    await expect(page.locator('input[name="name"]')).toHaveCount(0);
+
+    const shortDescription = page.locator('[name="shortDescription"]');
+    await expect(shortDescription).toBeEditable();
+    await expect(main.getByText("Please fix", { exact: true })).toBeVisible();
+    await expect(shortDescription).toHaveAttribute(
+      "aria-describedby",
+      /^shortDescription-review\b/,
+    );
+    await expect(page.locator("#shortDescription-review")).toHaveText(
+      "Please fix: Say what the project is",
+    );
+
+    const rail = page.getByRole("navigation", { name: "Form sections" });
+    await expect(
+      rail.getByRole("link", { name: /^Overview, .*, 1 field to fix$/ }),
+    ).toBeVisible();
+    const toFix = main.getByRole("list", { name: "Fields to fix" });
+    await expect(
+      toFix.getByRole("link", { name: "Short description" }),
+    ).toHaveAttribute("href", "#shortDescription");
+
+    const saved = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().includes("/sections/"),
+    );
+    await shortDescription.fill(`Resubmission edited ${CODE}`);
+    await shortDescription.press("Tab");
+    await saved;
+    // One badge on the field, one on its item in the round box.
+    await expect(main.getByText("Changed", { exact: true })).toHaveCount(2);
+    await expect(toFix).toContainText("Changed");
+    await expect(rail.getByRole("link", { name: /to fix/ })).toHaveCount(0);
+    await expectNoForbiddenVocabulary(page, `${CODE}'s returned draft`);
+  } finally {
+    await context.close();
+  }
 });
 
 test("after the depositor fixes Short description and resubmits, the review has one field to review and Name accepted apart", async ({

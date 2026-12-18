@@ -26,6 +26,8 @@ pub(super) struct FieldShell<'a> {
     /// Keep the label for assistive technology but take no row of the `.field`
     /// flex column.
     pub label_hidden: bool,
+    /// The id of an element outside the field that also describes the control, named first.
+    pub outer_description: Option<&'a str>,
 }
 
 impl<'a> FieldShell<'a> {
@@ -46,14 +48,19 @@ impl<'a> FieldShell<'a> {
     /// What the control's `aria-describedby` should be, or `None` when there is
     /// nothing to describe it by.
     ///
-    /// Hint, counter, error, matching the order they appear in: the description
-    /// then reads the way a person would say it, where an error first states a
+    /// The outer description, then hint, counter, error, matching the order they appear in: the
+    /// description then reads the way a person would say it, where an error first states a
     /// problem about a field not yet described.
     pub fn described_by(&self) -> Option<String> {
-        let ids: Vec<String> = [self.hint_id(), self.counter_id(), self.error.map(|_| self.error_id())]
-            .into_iter()
-            .flatten()
-            .collect();
+        let ids: Vec<String> = [
+            self.outer_description.map(str::to_string),
+            self.hint_id(),
+            self.counter_id(),
+            self.error.map(|_| self.error_id()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         if ids.is_empty() {
             None
         } else {
@@ -128,22 +135,10 @@ impl<'a> FieldShell<'a> {
 ///
 /// `controls` arrives already wrapped in its own layout container, so a tile
 /// laying its choices out in a row needs no parameter threaded through here.
-pub(super) fn group_shell(
-    id: &str,
-    legend: &Markup,
-    hint: Option<&Markup>,
-    error: Option<&Markup>,
-    legend_hidden: bool,
-    controls: Markup,
-) -> Markup {
-    let shell = FieldShell {
-        id,
-        label: legend,
-        hint,
-        counter: None,
-        error,
-        label_hidden: legend_hidden,
-    };
+///
+/// `shell`'s label is the legend; a group has no counter.
+pub(super) fn group_shell(shell: &FieldShell<'_>, controls: Markup) -> Markup {
+    let (id, legend, hint, error) = (shell.id, shell.label, shell.hint, shell.error);
     let hint_id = shell.hint_id();
     let described_by = shell.described_by();
     html! {
@@ -175,6 +170,23 @@ mod tests {
         }
     }
 
+    fn group<'a>(
+        id: &'a str,
+        legend: &'a Markup,
+        hint: Option<&'a Markup>,
+        error: Option<&'a Markup>,
+    ) -> FieldShell<'a> {
+        FieldShell {
+            id,
+            label: legend,
+            hint,
+            counter: None,
+            error,
+            label_hidden: false,
+            outer_description: None,
+        }
+    }
+
     fn markup(text: &str) -> Markup {
         html! {
             (text)
@@ -190,6 +202,7 @@ mod tests {
             error: None,
             label_hidden: false,
             counter: None,
+            outer_description: None,
         };
         assert_eq!(shell.described_by(), None);
         assert_eq!(shell.aria_invalid(), None);
@@ -206,9 +219,25 @@ mod tests {
             error: Some(&error),
             label_hidden: false,
             counter: None,
+            outer_description: None,
         };
         assert_eq!(shell.described_by().as_deref(), Some("codes-hint codes-error"));
         assert_eq!(shell.aria_invalid(), Some("true"));
+    }
+
+    #[test]
+    fn an_outer_description_is_named_before_the_hint() {
+        let hint = markup("Separated by commas.");
+        let shell = FieldShell {
+            id: "codes",
+            label: &label(),
+            hint: Some(&hint),
+            error: None,
+            label_hidden: false,
+            counter: None,
+            outer_description: Some("codes-review"),
+        };
+        assert_eq!(shell.described_by().as_deref(), Some("codes-review codes-hint"));
     }
 
     #[test]
@@ -223,6 +252,7 @@ mod tests {
             counter: Some(&counter),
             error: Some(&error),
             label_hidden: false,
+            outer_description: None,
         };
         assert_eq!(shell.described_by().as_deref(), Some("short-hint short-counter short-error"));
     }
@@ -236,6 +266,7 @@ mod tests {
             error: None,
             label_hidden: false,
             counter: None,
+            outer_description: None,
         };
         let out = shell
             .render(html! {
@@ -255,7 +286,8 @@ mod tests {
         let controls = html! {
             input type="checkbox";
         };
-        let out = group_shell("kinds", &label(), Some(&hint), None, false, controls).into_string();
+        let legend = label();
+        let out = group_shell(&group("kinds", &legend, Some(&hint), None), controls).into_string();
         assert!(out.contains("<fieldset"), "{out}");
         assert!(out.contains(r#"<legend class="field-label">Name</legend>"#), "{out}");
         assert!(!out.contains("for="), "{out}");
@@ -268,7 +300,8 @@ mod tests {
         let controls = html! {
             input type="checkbox";
         };
-        let out = group_shell("kinds", &label(), Some(&hint), None, false, controls).into_string();
+        let legend = label();
+        let out = group_shell(&group("kinds", &legend, Some(&hint), None), controls).into_string();
         assert!(out.find("Pick any that apply.") < out.find("<input"), "{out}");
     }
 
@@ -278,7 +311,8 @@ mod tests {
         let controls = html! {
             input type="checkbox";
         };
-        let out = group_shell("kinds", &label(), None, Some(&error), false, controls).into_string();
+        let legend = label();
+        let out = group_shell(&group("kinds", &legend, None, Some(&error)), controls).into_string();
         assert!(out.contains(r#"data-invalid="true""#), "{out}");
         assert!(!out.contains("aria-invalid"), "{out}");
         assert!(out.contains(r#"aria-describedby="kinds-error""#), "{out}");
@@ -294,6 +328,7 @@ mod tests {
             error: None,
             label_hidden: false,
             counter: None,
+            outer_description: None,
         };
         let out = shell
             .render(html! {

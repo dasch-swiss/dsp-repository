@@ -27,9 +27,11 @@ use editor_core::form::submit::LineWithoutLanguage;
 use editor_core::form::FormBody;
 use editor_core::proposals::{EntityProposal, ProposalKind};
 use editor_core::records::ReviewOutcome;
+use editor_core::review::{member_of, Decision, RoundReview};
 use editor_core::status::ProjectState;
 use maud::{html, Markup};
 use mosaic_tiles::alert::{alert, AlertVariant};
+use mosaic_tiles::badge::{badge, BadgeSize, BadgeVariant};
 use mosaic_tiles::button::{button, ButtonType, ButtonVariant};
 use mosaic_tiles::link::link;
 use serde_json::Value;
@@ -39,7 +41,7 @@ use super::AUTOSAVE_NOT_COMBOBOX;
 use crate::entity::origin::{entity_url, Origin};
 use crate::entity::{entity_labels, Precedence};
 use crate::form::read::{member_label, read_only_value, Reading};
-use crate::form::widgets::{field_row, finding_message, implicit_save, Mode, Rows, FOCUS_AUTOFOCUS};
+use crate::form::widgets::{field_row, finding_message, implicit_save, Annotation, Mode, Rows, FOCUS_AUTOFOCUS};
 use crate::form::INTENT;
 
 /// The id a write's patch targets. Also the anchor a save returns to.
@@ -265,7 +267,7 @@ impl Locked {
 }
 
 /// The latest finished review round, as the depositor's form shows it. This
-/// communicates the round; which fields are fixed is [`SectionView::accepted_fields`].
+/// communicates the round; which fields are fixed is [`SectionView::review`].
 pub struct RoundSummary<'a> {
     pub outcome: ReviewOutcome,
     /// What RDU wrote. Required for a rejection; for a request-changes unless every Needs change
@@ -274,9 +276,23 @@ pub struct RoundSummary<'a> {
     pub note: Option<&'a str>,
     /// Already formatted; the server owns the format.
     pub at: &'a str,
-    /// Each field RDU put its own value in place of, with that value. There is no
-    /// second approver, so a substituted value is seen by nobody unless shown here.
-    pub substitutions: &'a [(String, Value)],
+    /// Each field RDU put its own value in place of. There is no second approver, so a
+    /// substituted value is seen by nobody unless shown here.
+    pub substitutions: &'a [Substitution],
+    /// Whether the round recorded its submitted payload, so each substitution carries the
+    /// depositor's own value too.
+    pub recorded: bool,
+}
+
+/// One value RDU put in place of the depositor's.
+pub struct Substitution {
+    pub field: String,
+    /// RDU's value.
+    pub value: Value,
+    /// The depositor's own value; `None` where they left the member out, and for every
+    /// substitution of a round that did not record its submitted payload
+    /// ([`RoundSummary::recorded`]).
+    pub submitted: Option<Value>,
 }
 
 /// The heading of a round box, what it means for the viewer now, and for a
@@ -339,6 +355,9 @@ fn round_variant(outcome: ReviewOutcome) -> AlertVariant {
         ReviewOutcome::ChangesRequested | ReviewOutcome::Withdrawn => AlertVariant::Info,
     }
 }
+
+/// A member the round sent back, with the section and field whose control fixes it, if any.
+type SentBack<'a> = (&'a str, Option<(&'static Section, &'static Field)>);
 
 /// What the `POST` that led to this rendering did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -408,10 +427,9 @@ pub struct SectionView<'a> {
     pub draft: &'a ProjectDraft,
     /// `None` while the project is editable.
     pub locked: Option<Locked>,
-    /// Field ids RDU accepted in the round being answered, fixed until the next
-    /// submit. Ids rather than a registry flag because the set is per-round data;
-    /// empty when the latest round did not return the project.
-    pub accepted_fields: &'a [String],
+    /// The round being answered, member by member: which fields RDU accepted, fixed until the next
+    /// submit. `None` unless the newest round asked for changes.
+    pub review: Option<&'a RoundReview>,
     /// Whether this reader may take the pending submission back, and
     /// so whether the withdrawal control is offered at all.
     pub may_withdraw: bool,
@@ -515,7 +533,7 @@ impl SectionView<'_> {
     /// A field RDU accepted renders no control, so its link stops at the section.
     fn finding_href(&self, section: &Section, finding: &Finding) -> String {
         let page = format!("{EDITOR}/projects/{}/sections/{}", self.shortcode, section.id);
-        if self.accepted_fields.iter().any(|accepted| accepted == finding.field.id) {
+        if self.accepts(finding.field.id) {
             return page;
         }
         let page = if section.id == self.section.id {
@@ -526,13 +544,28 @@ impl SectionView<'_> {
         format!("{page}#{}", finding.control)
     }
 
+    /// Whether RDU accepted `field` in the round being answered.
+    fn accepts(&self, field: &str) -> bool {
+        self.review.is_some_and(|review| review.accepts(field))
+    }
+
+    /// Where a link to `field`'s control goes: on this page, its fragment; on another, that
+    /// section's page with it.
+    fn field_href(&self, section: &Section, field: &Field) -> String {
+        if section.id == self.section.id {
+            format!("#{}", field.id)
+        } else {
+            format!("{EDITOR}/projects/{}/sections/{}#{}", self.shortcode, section.id, field.id)
+        }
+    }
+
     /// How one field renders. Three answers, not two: a whole-form lock and an
     /// accepted field are both read-only and lift on different events, so the
     /// reader has to be told which applies.
     fn mode_of(&self, field: &'static str) -> Mode {
         if self.locked.is_some() {
             Mode::ReadOnly
-        } else if self.accepted_fields.iter().any(|accepted| accepted == field) {
+        } else if self.accepts(field) {
             Mode::Accepted
         } else {
             Mode::Editable
@@ -586,11 +619,71 @@ impl SectionView<'_> {
         format!("{EDITOR}/projects/{}/sections/{}", self.shortcode, self.section.id)
     }
 
-    /// What a repeatable field needs: the posted body, and the base URL its add and
+    /// What the round being answered says about `field`, for its badges and review element; `None`
+    /// while the form is locked, and where the round says nothing.
+    fn annotation(&self, field: &str) -> Option<Annotation<'_>> {
+        let review = self.open_review()?;
+        let member = review.field(field)?;
+        let by_rdu = member.recorded.is_some() && member.substitute.is_some();
+        (member.decision.is_some() || member.note.is_some() || by_rdu).then(|| Annotation {
+            mark: member.decision,
+            note: member.note,
+            by_rdu,
+            changed: review.changed(self.draft, field),
+            audience: self.audience,
+        })
+    }
+
+    /// The round being answered, while the form is editable: what the labels, the rail mark and
+    /// the "Fields to fix" list read.
+    fn open_review(&self) -> Option<&RoundReview> {
+        self.review.filter(|_| self.locked.is_none())
+    }
+
+    /// Every member the round being answered sent back, once each, in form order, with the section
+    /// and field whose control this reader fixes it through; `None` for a member this reader has
+    /// no control for.
+    fn sent_back(&self) -> Vec<SentBack<'_>> {
+        let Some(review) = self.open_review() else {
+            return Vec::new();
+        };
+        let members: Vec<&str> = review
+            .members()
+            .filter(|(_, member)| member.decision == Some(Decision::NeedsChange))
+            .map(|(member, _)| member)
+            .collect();
+        let controls = sections_for(self.audience)
+            .flat_map(|section| section.fields_for(self.audience).map(move |field| (section, field)))
+            .filter(|(_, field)| field.shape.is_some())
+            .map(|(section, field)| (member_of(field.id), Some((section, field))));
+        let mut sent: Vec<SentBack<'_>> = Vec::new();
+        // A member with two controls (`accessRights`) is fixed through the first.
+        for (member, placed) in controls.chain(members.iter().map(|member| (*member, None))) {
+            if members.contains(&member) && !sent.iter().any(|(listed, _)| *listed == member) {
+                sent.push((member, placed));
+            }
+        }
+        sent
+    }
+
+    /// How many of `sent`, [`Self::sent_back`], are fixed in `section` and not changed yet. A
+    /// member this reader has no control for never counts, since nothing here could clear it.
+    fn fields_to_fix(&self, sent: &[SentBack<'_>], section: &Section) -> usize {
+        let Some(review) = self.open_review() else {
+            return 0;
+        };
+        sent.iter()
+            .filter(|(member, placed)| {
+                placed.is_some_and(|(placed, _)| placed.id == section.id) && !review.changed(self.draft, member)
+            })
+            .count()
+    }
+
+    /// What `field`'s control needs: the posted body, and the base URL its add and
     /// remove controls submit to, see [`Self::rows_action`], and the agent search a picker runs as
     /// its combobox is typed in, `search_path`, and the vocabulary search a discipline, place or
     /// period picker runs, `vocabulary_path`.
-    fn rows<'a>(&'a self, search_path: &'a str, vocabulary_path: &'a str) -> Rows<'a> {
+    fn rows<'a>(&'a self, field: &str, search_path: &'a str, vocabulary_path: &'a str) -> Rows<'a> {
         let fields: Vec<&Field> = self.section.fields_for(self.audience).collect();
         Rows {
             posted: self.posted,
@@ -613,12 +706,13 @@ impl SectionView<'_> {
                     self.without_language.first().map(|line| line.control.as_str()).or_else(|| {
                         self.format_findings
                             .iter()
-                            .find(|finding| !self.accepted_fields.iter().any(|accepted| accepted == finding.field.id))
+                            .find(|finding| !self.accepts(finding.field.id))
                             .map(|finding| finding.control.as_str())
                     })
                 })
                 .flatten(),
             without_language: &self.without_language,
+            review: self.annotation(field),
             label_hidden: label_is_heading(self.section, &fields),
         }
     }
@@ -683,13 +777,25 @@ fn heading(view: &SectionView<'_>) -> Markup {
     }
 }
 
-/// The rail link's accessible name. The title and the progress are adjacent
+/// The rail link's accessible name. The title and the lines under it are adjacent
 /// `<span>`s with no whitespace between them, so the name computation would
-/// give "Overview5 of 5 required". `None` for a section with no requirements,
+/// give "Overview5 of 5 required". `None` for a section with no requirements and nothing to fix,
 /// where the visible title is the whole name. The label starts with the visible
 /// title, as WCAG 2.5.3 asks of an `aria-label` over visible text.
-fn rail_link_label(title: &str, progress: &SectionProgress) -> Option<String> {
-    progress.has_requirements().then(|| format!("{title}, {}", progress.summary()))
+fn rail_link_label(title: &str, progress: &SectionProgress, to_fix: usize) -> Option<String> {
+    let required = progress.has_requirements().then(|| progress.summary());
+    let parts: Vec<String> = [required, fields_to_fix(to_fix)].into_iter().flatten().collect();
+    (!parts.is_empty()).then(|| format!("{title}, {}", parts.join(", ")))
+}
+
+/// "N fields to fix", for a section holding fields the round sent back that the draft has not
+/// changed yet; `None` for none.
+fn fields_to_fix(count: usize) -> Option<String> {
+    match count {
+        0 => None,
+        1 => Some("1 field to fix".to_string()),
+        count => Some(format!("{count} fields to fix")),
+    }
 }
 
 /// One rail link's classes, as two complete literals: Tailwind collects classes
@@ -706,10 +812,16 @@ const fn rail_link_class(current: bool) -> &'static str {
 }
 
 /// One complete class literal per look, for Tailwind's scan. `aria-hidden`: the link's name and
-/// summary carry the meaning.
-fn rail_glyph(progress: &SectionProgress) -> Markup {
+/// summary carry the meaning. Fields to fix take precedence over missing requirements, and their
+/// mark differs from "!" and "✓" in shape and in having no character.
+fn rail_glyph(progress: &SectionProgress, to_fix: usize) -> Markup {
     html! {
-        @if !progress.has_requirements() {
+        @if to_fix > 0 {
+            span class="flex size-4 shrink-0 items-center justify-center" aria-hidden="true" {
+                span
+                    class="size-2.5 rotate-45 rounded-[1px] bg-warning-600 forced-colors:bg-[CanvasText]" {}
+            }
+        } @else if !progress.has_requirements() {
             span
                 class="size-4 shrink-0 rounded-full border-[1.5px] border-neutral-300"
                 aria-hidden="true" {}
@@ -808,6 +920,7 @@ fn state_card(view: &SectionView<'_>) -> Markup {
 /// the items. The round and lock box sit outside [`status`], the one live region: a save
 /// re-renders the whole region and must not announce a standing note again.
 fn rail(view: &SectionView<'_>) -> Markup {
+    let sent = view.sent_back();
     html! {
         // Not sticky itself: a sticky box taller than the viewport hides its own bottom.
         // Separated from the form by spacing alone when side by side: a right-only border read as a
@@ -823,14 +936,15 @@ fn rail(view: &SectionView<'_>) -> Markup {
                 ol class="flex flex-col gap-0.5" {
                     @for section in sections_for(view.audience) {
                         @let progress = section_progress(section, view.audience, view.draft);
+                        @let to_fix = view.fields_to_fix(&sent, section);
                         @let current = section.id == view.section.id;
                         li {
                             a   href={ (EDITOR) "/projects/" (view.shortcode) "/sections/" (section.id) }
                                 class=(rail_link_class(current))
                                 aria-current=[current.then_some("page")]
-                                aria-label=[rail_link_label(section.title, &progress)]
+                                aria-label=[rail_link_label(section.title, &progress, to_fix)]
                             {
-                                (rail_glyph(&progress))
+                                (rail_glyph(&progress, to_fix))
                                 span class="flex flex-col" {
                                     span { (section.title) }
                                     @if progress.has_requirements() {
@@ -839,6 +953,9 @@ fn rail(view: &SectionView<'_>) -> Markup {
                                         span class="text-xs font-normal text-neutral-600" {
                                             (progress.summary())
                                         }
+                                    }
+                                    @if let Some(to_fix) = fields_to_fix(to_fix) {
+                                        span class="text-xs font-normal text-warning-700" { (to_fix) }
                                     }
                                 }
                             }
@@ -1010,7 +1127,7 @@ fn form(view: &SectionView<'_>) -> Markup {
                             field,
                             view.draft,
                             view.mode_of(field.id),
-                            view.rows(&agents_path, &vocabulary_path),
+                            view.rows(field.id, &agents_path, &vocabulary_path),
                         )
                     })
                     @for message in view.errors_for(field.id) {
@@ -1042,11 +1159,11 @@ fn persistent_box(view: &SectionView<'_>) -> Markup {
     if let Some(round) =
         round.filter(|r| matches!(r.outcome, ReviewOutcome::ChangesRequested | ReviewOutcome::Rejected))
     {
-        return review_round(round.outcome, Some(round), view.audience, view.agents);
+        return review_round(round.outcome, Some(round), view);
     }
     if view.awaiting_release {
         let approved = round.filter(|r| r.outcome == ReviewOutcome::Approved);
-        return review_round(ReviewOutcome::Approved, approved, view.audience, view.agents);
+        return review_round(ReviewOutcome::Approved, approved, view);
     }
     html! {}
 }
@@ -1082,28 +1199,23 @@ fn rdu_locked_body(locked: Locked) -> Markup {
     }
 }
 
-/// `round` adds the date, RDU's note and any values RDU put in place of the
-/// depositor's own; it is `None` for an approval waiting on a release whose latest
-/// round is a later one. `agents` names the agents a substituted value refers to.
-fn review_round(
-    outcome: ReviewOutcome,
-    round: Option<&RoundSummary<'_>>,
-    audience: Audience,
-    agents: Option<&AgentScope<'_>>,
-) -> Markup {
-    let (heading, meaning, next) = round_wording(outcome, audience);
+/// `round` adds the date, RDU's note, the fields sent back and any values RDU put in place of the
+/// depositor's own; it is `None` for an approval waiting on a release whose latest round is a
+/// later one.
+fn review_round(outcome: ReviewOutcome, round: Option<&RoundSummary<'_>>, view: &SectionView<'_>) -> Markup {
+    let (heading, meaning, next) = round_wording(outcome, view.audience);
     html! {
         ({
             let body = html! {
                 p { (meaning) } @ if let Some(next) = next { p { (next) } } @ if let
-                Some(round) = round { (round_details(round, agents)) }
+                Some(round) = round { (round_details(round, view)) }
             };
             alert(body).variant(round_variant(outcome)).title(heading)
         })
     }
 }
 
-fn round_details(round: &RoundSummary<'_>, agents: Option<&AgentScope<'_>>) -> Markup {
+fn round_details(round: &RoundSummary<'_>, view: &SectionView<'_>) -> Markup {
     html! {
         p class="text-sm mt-2" { (round.at) }
         @if let Some(note) = round.note {
@@ -1112,14 +1224,15 @@ fn round_details(round: &RoundSummary<'_>, agents: Option<&AgentScope<'_>>) -> M
                 p class="whitespace-pre-line" { (note) }
             }
         }
+        (fields_to_fix_list(view))
         @if !round.substitutions.is_empty() {
             div class="mt-3" {
                 p class="text-xs font-bold uppercase tracking-wide" {
                     "Values RDU changed before deciding"
                 }
                 ul class="flex flex-col gap-2 mt-1" {
-                    @for (field, value) in round.substitutions {
-                        li { (substitution(field, value, agents)) }
+                    @for substituted in round.substitutions {
+                        li { (substitution(substituted, round.recorded, view)) }
                     }
                 }
             }
@@ -1127,10 +1240,87 @@ fn round_details(round: &RoundSummary<'_>, agents: Option<&AgentScope<'_>>) -> M
     }
 }
 
-/// One value RDU put in place of the depositor's, under the field's label.
-fn substitution(field: &str, value: &Value, agents: Option<&AgentScope<'_>>) -> Markup {
+/// The id of the round box's "Fields to fix" heading, which names its list.
+const FIELDS_TO_FIX_ID: &str = "round-fields-to-fix";
+
+/// Every field the round being answered sent back, in form order, each a link to its control,
+/// marked "Changed" once the draft no longer holds what the round returned. Plain text where
+/// this reader has no control for it: a field another audience sees, or one the form does not
+/// edit. Nothing while the form is locked, which shows the locked box instead.
+fn fields_to_fix_list(view: &SectionView<'_>) -> Markup {
+    let ordered = view.sent_back();
+    let Some(review) = view.open_review().filter(|_| !ordered.is_empty()) else {
+        return html! {};
+    };
+    html! {
+        div class="mt-3" {
+            p class="text-xs font-bold uppercase tracking-wide" id=(FIELDS_TO_FIX_ID) {
+                "Fields to fix"
+            }
+            ul class="flex flex-col gap-1 mt-1" aria-labelledby=(FIELDS_TO_FIX_ID) {
+                @for (member, placed) in &ordered {
+                    li {
+                        @match placed {
+                            Some((section, field)) => {
+                                a href=(view.field_href(section, field)) class="underline font-bold" {
+                                    (field.label)
+                                }
+                            }
+                            None => {
+                                span class="font-bold" { (member_label(member)) }
+                            }
+                        }
+                        @if review.changed(view.draft, member) {
+                            " "
+                            ({
+                                badge("Changed")
+                                    .variant(BadgeVariant::Info)
+                                    .size(BadgeSize::Small)
+                                    .status()
+                            })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One value RDU put in place of the depositor's, under the field's label; for a round that
+/// recorded its submitted payload, the depositor's own value beside it.
+fn substitution(substituted: &Substitution, recorded: bool, view: &SectionView<'_>) -> Markup {
+    let field = substituted.field.as_str();
+    let value = &substituted.value;
+    let agents = view.agents;
     let label_id = format!("round-{field}-label");
     let shape = editor_core::form::registry::field(field).and_then(|field| field.shape);
+    if recorded {
+        let (rdu_id, own_id) = (format!("round-{field}-rdu"), format!("round-{field}-own"));
+        let (rdu_names, own_names) = (format!("{label_id} {rdu_id}"), format!("{label_id} {own_id}"));
+        let reading = |labelled_by| Reading {
+            agents,
+            precedence: Precedence::Proposed,
+            labelled_by: Some(labelled_by),
+        };
+        let (rdu, own) = match view.audience {
+            Audience::Everyone => ("RDU's value", "Your value"),
+            Audience::RduOnly => ("A reviewer's value", "The depositor's value"),
+        };
+        return html! {
+            strong id=(label_id) { (member_label(field)) }
+            p class="text-sm mt-1" id=(rdu_id) { (rdu) }
+            (read_only_value(shape, field, Some(value), reading(&rdu_names)))
+            p class="text-sm mt-1" id=(own_id) { (own) }
+            ({
+                read_only_value(
+                    shape,
+                    field,
+                    substituted.submitted.as_ref(),
+                    reading(&own_names),
+                )
+            })
+        };
+    }
     let reading = Reading {
         agents,
         precedence: Precedence::Proposed,
@@ -1571,7 +1761,7 @@ mod tests {
             audience,
             draft,
             locked: None,
-            accepted_fields: &[],
+            review: None,
             may_withdraw: false,
             may_discard: false,
             confirming: None,
@@ -1585,6 +1775,25 @@ mod tests {
             saved_at: None,
             notice: None,
         }
+    }
+
+    /// A request-changes round with `state` and, where given, its submitted `payload`, as the
+    /// section page reads it.
+    pub(super) fn returned_round(state: &str, payload: Option<&str>) -> RoundReview {
+        let round = editor_core::records::ReviewRound {
+            id: uuid::Uuid::new_v4(),
+            shortcode: "0801d".to_string(),
+            submission_id: uuid::Uuid::new_v4(),
+            outcome: ReviewOutcome::ChangesRequested,
+            note: None,
+            review_state: Some(state.to_string()),
+            submitted_payload: payload.map(str::to_string),
+            actor: None,
+            at: chrono::Utc::now(),
+        };
+        let (review, error) = RoundReview::of(&round);
+        assert!(error.is_none(), "{error:?}");
+        review
     }
 
     fn overview(draft: &ProjectDraft) -> String {
@@ -1667,14 +1876,123 @@ mod tests {
     #[test]
     fn a_field_rdu_accepted_keeps_its_pill_in_view_under_its_heading_too() {
         let draft = published_draft();
-        let accepted = ["publications".to_string()];
+        let accepted = returned_round(r#"{"publications":{"decision":"accept"}}"#, None);
         let mut view = view(&draft, "publications", Audience::Everyone);
-        view.accepted_fields = &accepted;
+        view.review = Some(&accepted);
         let out = page(&view).into_string();
         let label = out.find(r#"id="publications-label""#).expect("the stated label");
         let label = &out[label..label + out[label..].find("</p>").expect("a closed label")];
         assert!(label.contains(r#"<span class="sr-only">Publications</span>"#), "{label}");
         assert!(label.contains("Optional") && !label.contains(r#"sr-only">Optional"#), "{label}");
+    }
+
+    #[test]
+    fn an_accepted_access_rights_fixes_its_embargo_date_too() {
+        let draft = published_draft();
+        let accepted = returned_round(r#"{"accessRights":{"decision":"accept"}}"#, None);
+        let mut view = view(&draft, "access", Audience::Everyone);
+        view.review = Some(&accepted);
+        let out = page(&view).into_string();
+        for field in ["accessRights.accessRights", "accessRights.embargoDate"] {
+            assert!(out.contains(&format!(r#"id="{field}-label""#)), "{field} is stated: {out}");
+            assert!(!out.contains(&format!(r#"name="{field}""#)), "{field} has no control: {out}");
+        }
+    }
+
+    #[test]
+    fn a_note_on_access_rights_reaches_the_embargo_date_control() {
+        let draft = published_draft();
+        let sent_back = returned_round(r#"{"accessRights":{"decision":"needs_change","note":"Say why."}}"#, None);
+        let mut view = view(&draft, "access", Audience::Everyone);
+        view.review = Some(&sent_back);
+        let out = page(&view).into_string();
+        for field in ["accessRights.accessRights", "accessRights.embargoDate"] {
+            assert!(
+                out.contains(&format!(r#"aria-describedby="{field}-review"#)),
+                "{field} names its review element: {out}"
+            );
+        }
+        assert_eq!(out.matches("Say why.").count(), 2, "{out}");
+    }
+
+    #[test]
+    fn a_field_sent_back_reads_changed_once_the_draft_differs_from_what_was_returned() {
+        let mut draft = published_draft();
+        let payload = serde_json::to_string(&draft).expect("a draft serializes");
+        let sent_back = returned_round(r#"{"name":{"decision":"needs_change","note":"Fix it."}}"#, Some(&payload));
+        let render = |draft: &ProjectDraft| {
+            let mut returned = view(draft, "overview", Audience::Everyone);
+            returned.review = Some(&sent_back);
+            page(&returned).into_string()
+        };
+        let untouched = render(&draft);
+        assert!(untouched.contains(">Please fix</span>"), "{untouched}");
+        assert!(!untouched.contains(">Changed</span>"), "{untouched}");
+
+        draft.set("name", json!("Fixed"));
+        let edited = render(&draft);
+        assert!(edited.contains(">Changed</span>"), "{edited}");
+    }
+
+    #[test]
+    fn a_locked_form_shows_no_review_labels() {
+        let draft = published_draft();
+        let sent_back = returned_round(r#"{"name":{"decision":"needs_change","note":"Fix it."}}"#, None);
+        let mut view = view(&draft, "overview", Audience::Everyone);
+        view.review = Some(&sent_back);
+        view.locked = Some(Locked::Submitted);
+        let out = page(&view).into_string();
+        assert!(
+            !out.contains("Please fix") && !out.contains("Fix it.") && !out.contains("name-review"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn the_rail_label_names_requirements_and_fields_to_fix() {
+        let required = SectionProgress { required: 5, satisfied: 3 };
+        let none = SectionProgress { required: 0, satisfied: 0 };
+        assert_eq!(
+            rail_link_label("Overview", &required, 0).as_deref(),
+            Some("Overview, 3 of 5 required")
+        );
+        assert_eq!(rail_link_label("Image", &none, 1).as_deref(), Some("Image, 1 field to fix"));
+        assert_eq!(
+            rail_link_label("Overview", &required, 2).as_deref(),
+            Some("Overview, 3 of 5 required, 2 fields to fix")
+        );
+        assert_eq!(rail_link_label("Image", &none, 0), None);
+    }
+
+    #[test]
+    fn the_rail_marks_a_section_with_a_field_to_fix_until_it_changes() {
+        let mut draft = published_draft();
+        let payload = serde_json::to_string(&draft).expect("a draft serializes");
+        // `pid` has no control, so nothing here could clear it: it does not count.
+        let sent_back = returned_round(
+            r#"{"name":{"decision":"needs_change"},"pid":{"decision":"needs_change"}}"#,
+            Some(&payload),
+        );
+        let rail_of = |draft: &ProjectDraft, locked: Option<Locked>| {
+            let mut returned = view(draft, "dataset", Audience::Everyone);
+            returned.review = Some(&sent_back);
+            returned.locked = locked;
+            rail(&returned).into_string()
+        };
+        let marked = rail_of(&draft, None);
+        assert!(
+            marked.contains(r#"aria-label="Overview, "#) && marked.contains(", 1 field to fix\""),
+            "{marked}"
+        );
+        assert_eq!(marked.matches("rotate-45").count(), 1, "{marked}");
+        assert!(
+            !rail_of(&draft, Some(Locked::Submitted)).contains("to fix"),
+            "hidden while locked"
+        );
+
+        draft.set("name", json!("Fixed"));
+        let changed = rail_of(&draft, None);
+        assert!(!changed.contains("to fix") && !changed.contains("rotate-45"), "{changed}");
     }
 
     #[test]
@@ -2188,7 +2506,11 @@ mod tests {
     #[test]
     fn the_values_rdu_changed_name_a_substituted_contact_point_not_its_id() {
         let draft = published_draft();
-        let substitutions = [("contactPoint".to_string(), json!(["organization-008"]))];
+        let substitutions = [Substitution {
+            field: "contactPoint".to_string(),
+            value: json!(["organization-008"]),
+            submitted: None,
+        }];
         let mut view = view(&draft, "overview", Audience::Everyone);
         view.agents = Some(agent_corpus());
         view.round = Some(RoundSummary {
@@ -2196,6 +2518,7 @@ mod tests {
             note: Some("Please check the contact."),
             at: "1 January 2026",
             substitutions: &substitutions,
+            recorded: false,
         });
         let name = &agent_corpus().get("organization-008").expect("a corpus organisation").label;
 
@@ -2216,6 +2539,7 @@ mod tests {
             note: Some("Please add a description."),
             at: "1 January 2026",
             substitutions: &[],
+            recorded: false,
         });
         let (heading, _, _) = round_wording(ReviewOutcome::ChangesRequested, Audience::Everyone);
         let mut locked = view(&draft, "overview", Audience::Everyone);

@@ -22,7 +22,7 @@
 use maud::{html, Markup, Render};
 
 use super::choice::{choice_controls, push_choice, Choice, ChoiceKind};
-use super::shell::group_shell;
+use super::shell::{group_shell, FieldShell};
 use crate::builder::ComponentBuilder;
 
 /// Builder for a labelled set of checkboxes. Construct with [`checkbox_group`].
@@ -33,6 +33,7 @@ pub struct CheckboxGroupBuilder {
     choices: Vec<Choice>,
     checked: Vec<String>,
     hint: Option<Markup>,
+    outer_description: Option<String>,
     error: Option<Markup>,
     id: Option<String>,
     test_id: Option<String>,
@@ -46,6 +47,7 @@ pub fn checkbox_group(name: impl Into<String>, legend: impl Render) -> CheckboxG
         choices: Vec::new(),
         checked: Vec::new(),
         hint: None,
+        outer_description: None,
         error: None,
         id: None,
         test_id: None,
@@ -89,6 +91,14 @@ impl CheckboxGroupBuilder {
         self
     }
 
+    /// Also describe the group by the element `id` outside the field, read before the hint: the
+    /// caller's note about this field's value, such as a reviewer's. The caller renders that
+    /// element; naming one that does not exist is announced as nothing.
+    pub fn described_by(mut self, id: impl Into<String>) -> Self {
+        self.outer_description = Some(id.into());
+        self
+    }
+
     /// Mark the group invalid and say why.
     pub fn error(mut self, message: impl Render) -> Self {
         self.error = Some(message.render());
@@ -107,7 +117,16 @@ impl CheckboxGroupBuilder {
         let controls = html! {
             div class="field-choices" data-testid=[self.test_id.as_deref()] { (controls) }
         };
-        group_shell(id, &self.legend, self.hint.as_ref(), self.error.as_ref(), false, controls)
+        let shell = FieldShell {
+            id,
+            label: &self.legend,
+            hint: self.hint.as_ref(),
+            counter: None,
+            error: self.error.as_ref(),
+            label_hidden: false,
+            outer_description: self.outer_description.as_deref(),
+        };
+        group_shell(&shell, controls)
     }
 }
 

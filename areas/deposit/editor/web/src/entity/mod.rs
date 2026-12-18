@@ -441,6 +441,8 @@ impl EntityView<'_> {
             vocabulary_path: None,
             focus: None,
             without_language: &[],
+            // Entity proposals keep their own Accept / Reject and get no field notes.
+            review: None,
             label_hidden: false,
         }
     }
@@ -683,7 +685,7 @@ fn entity_field_row(field: &Field, draft: &ProjectDraft, mode: Mode, rows: Rows<
     }
     let control = match field.shape {
         Some(Shape::Text(_)) => scalar_text(field, draft, rows),
-        Some(Shape::Multilingual) => multilingual(field, draft, 2),
+        Some(Shape::Multilingual) => multilingual(field, draft, 2, rows),
         Some(Shape::StringRows) => string_rows(field, draft, rows),
         Some(Shape::AgentRows) => agent_rows(field, draft, rows),
         Some(Shape::ReferenceRows(types)) => reference_rows(field, draft, rows, types, &SAME_AS_WORDING),

@@ -34,7 +34,7 @@ use editor_core::repository::{
     ApprovedRecordRepository, CreatedProjectRepository, DraftRepository, EntityProposalRepository, RepositoryError,
     ReviewRoundRepository, SubmissionRepository, Transition,
 };
-use editor_core::review::{carried_over, previous_round, PreviousRound, ReviewState};
+use editor_core::review::{carried_over, previous_round, PreviousRound, RoundReview};
 use editor_core::status::{classify_record, RecordClassification};
 use editor_core::submission::SubmitRefusal;
 use editor_core::vocabulary;
@@ -244,14 +244,9 @@ struct Context<'a> {
     /// from, kept rather than reduced to a flag: withdrawing needs its id, and
     /// a second lookup could see a different row.
     submission: Option<Submission>,
-    /// Fields RDU accepted in the round being answered, which are therefore
-    /// fixed until the project is submitted again.
-    ///
-    /// The applier skip reads this, not just the renderer: a control that does
-    /// not render still posts nothing, but a hand-built body can name the field
-    /// anyway, and the whole point is that an accepted value cannot re-enter
-    /// review altered.
-    accepted_fields: Vec<String>,
+    /// The newest finished round, member by member; [`Self::returned`] is the part that locks and
+    /// labels fields.
+    review: Option<RoundReview>,
     /// When this reader's session ends, whichever of the two deadlines comes
     /// first.
     ///
@@ -316,7 +311,8 @@ struct RoundStrings {
     outcome: ReviewOutcome,
     note: Option<String>,
     at: String,
-    substitutions: Vec<(String, serde_json::Value)>,
+    substitutions: Vec<page::Substitution>,
+    recorded: bool,
 }
 
 impl Context<'_> {
@@ -328,6 +324,22 @@ impl Context<'_> {
                 .as_ref()
                 .map(|created| editor_core::creation::shown(Some(&self.draft), "name", &created.name))
         })
+    }
+
+    /// The round being answered: the newest, when it asked for changes. After an approval, a
+    /// rejection or a withdrawal nothing is locked or labelled.
+    fn returned(&self) -> Option<&RoundReview> {
+        self.review.as_ref().filter(|review| review.returns_draft())
+    }
+
+    /// Whether `field` is one RDU accepted in the round being answered, fixed until the project
+    /// is submitted again.
+    ///
+    /// The applier skip reads this, not just the renderer: a control that does not render still
+    /// posts nothing, but a hand-built body can name the field anyway, and an accepted value must
+    /// not re-enter review altered.
+    fn accepts(&self, field: &str) -> bool {
+        self.returned().is_some_and(|review| review.accepts(field))
     }
 
     /// What "Discard draft" leaves of a created project, and `None` for any other. Built from
@@ -486,49 +498,38 @@ async fn context<'a>(
         }
     };
     let latest_round = rounds.first();
-    // One parse of the round's decisions, read for two different things: which
-    // fields are fixed, and which values RDU put in place of the depositor's.
-    // A second parse could disagree with the first.
-    let decisions = latest_round.map(|round| {
-        let (decisions, error) = ReviewState::parse(round.review_state.as_deref());
+    // One parse of the round, read for which fields are fixed, how each is labelled and which
+    // values RDU put in place of the depositor's. A second parse could disagree with the first.
+    let review = latest_round.map(|round| {
+        let (review, error) = RoundReview::of(round);
         if let Some(error) = error {
-            // Read as "nothing decided", never as a refusal: the depositor can
-            // still edit and resubmit, where a 500 would strand the project
-            // until somebody edited the database. It fails open on purpose —
-            // the alternative locks fields nobody can prove were accepted.
+            // The part that does not parse reads as absent, never as a refusal: a 500 would strand
+            // the project until somebody edited the database.
             tracing::error!(
                 error = %error,
                 project.shortcode = %shortcode,
-                "a stored review state could not be parsed; no field is locked"
+                "a stored review round could not be parsed; its unreadable part is ignored"
             );
         }
-        decisions
+        review
     });
-
-    // Only a round that asked for changes fixes fields. A reject's or a
-    // withdrawal's decisions are moot — the submission they were recorded
-    // against is gone, so nothing is being answered — and an approval's belong
-    // to work that has left the depositor's hands.
-    let accepted_fields = latest_round
-        .filter(|round| round.outcome == ReviewOutcome::ChangesRequested)
-        .and(decisions.as_ref())
-        .map(|decisions| decisions.accepted_fields().into_iter().map(str::to_string).collect())
-        .unwrap_or_default();
 
     let round = latest_round.map(|round| RoundStrings {
         outcome: round.outcome,
         note: round.note.clone(),
         at: crate::shell::format_instant(round.at),
-        substitutions: decisions
-            .as_ref()
-            .map(|decisions| {
-                decisions
-                    .substitutions()
-                    .into_iter()
-                    .map(|(field, value)| (field.to_string(), value.clone()))
-                    .collect()
+        substitutions: review
+            .iter()
+            .flat_map(RoundReview::substitutions)
+            .filter_map(|(field, review)| {
+                Some(page::Substitution {
+                    field: field.to_string(),
+                    value: review.substitute?.clone(),
+                    submitted: review.recorded.and_then(|recorded| recorded.submitted).cloned(),
+                })
             })
-            .unwrap_or_default(),
+            .collect(),
+        recorded: review.as_ref().is_some_and(RoundReview::is_recorded),
     });
 
     // Every status, not only the live ones: `AgentScope::with_proposals` also resolves an
@@ -581,7 +582,7 @@ async fn context<'a>(
         locked,
         awaiting_release,
         submission,
-        accepted_fields,
+        review,
         round,
         rounds,
         last_editor,
@@ -905,7 +906,7 @@ pub(crate) async fn act(
     // Read off the body before the appliers run, which drop such a line. Only an explicit save or
     // submit: an autosave fires before the select is reached, and a picker's intent is not a save.
     let without_language = if matches!(intent, Intent::Save | Intent::Submit) && !keep_posted {
-        lines_without_language(context.audience, context.section, &context.accepted_fields, &body)
+        lines_without_language(context.audience, context.section, |field| context.accepts(field), &body)
     } else {
         Vec::new()
     };
@@ -1017,7 +1018,7 @@ fn apply_posted(context: &mut Context<'_>, body: &FormBody) -> usize {
         // its control stops an ordinary browser posting it; only this stops a
         // hand-built body, and the point of retaining per-field state is that an accepted
         // value cannot re-enter review altered.
-        if context.accepted_fields.iter().any(|accepted| accepted == field.id) {
+        if context.accepts(field.id) {
             continue;
         }
         if let Some(shape) = field.shape {
@@ -1381,7 +1382,7 @@ async fn submit(
                     .section
                     .fields_for(context.audience)
                     .map(|field| field.id)
-                    .filter(|id| !context.accepted_fields.iter().any(|accepted| accepted == id))
+                    .filter(|id| !context.accepts(id))
                     .collect();
                 let mut errors: Vec<(String, String)> = Vec::new();
                 for finding in findings.iter().filter(|finding| !shown.contains(&finding.field.id)) {
@@ -2042,7 +2043,7 @@ fn view<'a>(
     // not clear them.
     let without_language = match (rendering.without_language, posted) {
         ([], Some(body)) => {
-            lines_still_without_language(context.audience, context.section, &context.accepted_fields, body)
+            lines_still_without_language(context.audience, context.section, |field| context.accepts(field), body)
         }
         (lines, _) => lines.to_vec(),
     };
@@ -2076,7 +2077,7 @@ fn view<'a>(
         draft: &context.draft,
         locked: context.locked,
         awaiting_release: context.awaiting_release,
-        accepted_fields: &context.accepted_fields,
+        review: context.returned(),
         // RDU too, not only the assigned depositors: `may_reach` is already
         // true for every project for an RDU account, and a submission nobody
         // can take back is one only a reject can clear. The same predicate the
@@ -2096,6 +2097,7 @@ fn view<'a>(
             note: round.note.as_deref(),
             at: &round.at,
             substitutions: &round.substitutions,
+            recorded: round.recorded,
         }),
         saved_at: stored.saved_at.as_deref(),
         last_editor: context.last_editor.as_deref(),
@@ -2134,6 +2136,7 @@ mod tests {
     use editor_core::form::registry::SHORT_DESCRIPTION_MAX;
     use editor_core::published::PublishedProjects;
     use editor_core::repository::ApprovedRecordRepository;
+    use editor_core::review::ReviewState;
     use editor_core::status::ProjectState;
     use editor_ports::Group;
     use editor_store::test_support::{Faults, FaultyStore};
@@ -5361,6 +5364,296 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(applied, Transition::Applied, "the fixture's return should be recorded");
+    }
+
+    /// Return the project to the depositor with `review_state` recorded, over the published
+    /// project as the submission, as request-changes does: the draft handed back is
+    /// `review::returned` over it. `recorded` false stands for a round from before its submitted
+    /// payload was recorded.
+    async fn returned_with(state: &EditorState, user: Uuid, review_state: &str, recorded: bool) {
+        let submitted = ProjectDraft::from_raw(state.published.get("0801d").expect("0801d"));
+        let payload = serde_json::to_string(&submitted).unwrap();
+        let (decisions, error) = ReviewState::parse(Some(review_state));
+        assert!(error.is_none(), "{error:?}");
+        let handed_back = editor_core::review::returned(&submitted, &decisions);
+        let submission = Submission {
+            id: Uuid::new_v4(),
+            shortcode: "0801d".to_string(),
+            payload: payload.clone(),
+            state: SubmissionState::InReview,
+            submitted_by: Some(user),
+            submitted_at: Utc::now(),
+            reviewed_by: Some(user),
+            reviewed_at: Some(Utc::now()),
+            reviewer_note: None,
+            review_state: Some(review_state.to_string()),
+        };
+        SubmissionRepository::create(&*state.editor, &submission).await.unwrap();
+        let round = ReviewRound {
+            id: Uuid::new_v4(),
+            shortcode: submission.shortcode.clone(),
+            submission_id: submission.id,
+            outcome: ReviewOutcome::ChangesRequested,
+            note: None,
+            review_state: submission.review_state.clone(),
+            submitted_payload: recorded.then_some(payload),
+            actor: Some(user),
+            at: Utc::now(),
+        };
+        let draft = DraftRecord {
+            shortcode: submission.shortcode.clone(),
+            payload: serde_json::to_string(&handed_back).unwrap(),
+            updated_by: Some(user),
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+        };
+        let applied = ReviewRoundRepository::request_changes(&*state.editor, submission.id, &draft, &round)
+            .await
+            .unwrap();
+        assert_eq!(applied, Transition::Applied, "the fixture's return should be recorded");
+    }
+
+    /// The `aria-label` of the rail link to `section`.
+    fn rail_label<'a>(body: &'a str, section: &str) -> &'a str {
+        let link = body
+            .find(&format!(r#"href="/editor/projects/0801d/sections/{section}""#))
+            .unwrap_or_else(|| panic!("no rail link to {section}: {body}"));
+        let tag = &body[link..link + body[link..].find('>').expect("a tag end")];
+        tag.split_once(r#"aria-label=""#)
+            .map_or("", |(_, rest)| rest.split('"').next().unwrap_or_default())
+    }
+
+    #[tokio::test]
+    async fn the_rail_marks_a_section_with_a_field_to_fix_until_it_is_changed() {
+        let (state, _) = test_state("section-rail-to-fix").await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
+        let session = a_session(&state, user.id).await;
+        returned_with(
+            &state,
+            user.id,
+            r#"{"name":{"decision":"needs_change","note":"Use the official name."}}"#,
+            true,
+        )
+        .await;
+        let app = test_app(&state);
+
+        let body = body_string(as_session(&app, get(DATASET), &session).await).await;
+        assert!(rail_label(&body, "overview").ends_with(", 1 field to fix"), "{body}");
+        assert!(!rail_label(&body, "dataset").contains("to fix"), "{body}");
+
+        let region = body_string(as_session(&app, enhanced(OVERVIEW, "name=The+official+name"), &session).await).await;
+        assert!(!rail_label(&region, "overview").contains("to fix"), "{region}");
+    }
+
+    /// The round box's "Fields to fix" list, from its heading to the list's end.
+    fn fields_to_fix_list(body: &str) -> &str {
+        let at = body
+            .find(r#"id="round-fields-to-fix""#)
+            .unwrap_or_else(|| panic!("no Fields to fix list: {body}"));
+        &body[at..at + body[at..].find("</ul>").expect("a closed list")]
+    }
+
+    #[tokio::test]
+    async fn the_round_box_lists_the_fields_to_fix_as_links_marked_once_changed() {
+        // A round carried by field notes alone stores no general note: the list is what the box
+        // then says.
+        let (state, _) = test_state("section-fields-to-fix").await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
+        let session = a_session(&state, user.id).await;
+        let decisions = r#"{
+            "name": {"decision": "needs_change", "note": "Use the official name."},
+            "legalInfo": {"decision": "needs_change", "note": "RDU only."},
+            "keywords": {"decision": "accept"}
+        }"#;
+        returned_with(&state, user.id, decisions, true).await;
+        let app = test_app(&state);
+
+        let body = body_string(as_session(&app, get(DATASET), &session).await).await;
+        assert!(has_box(&body, "RDU asked for changes"), "{body}");
+        assert!(!body.contains("What RDU wrote"), "{body}");
+        let list = fields_to_fix_list(&body);
+        assert!(
+            list.contains(r#"<a href="/editor/projects/0801d/sections/overview#name""#),
+            "{list}"
+        );
+        assert!(
+            list.contains(r#"<span class="font-bold">Legal info</span>"#),
+            "a field this reader has no control for: {list}"
+        );
+        assert!(!list.contains("Keywords") && !list.contains("Changed"), "{list}");
+
+        let region = body_string(as_session(&app, enhanced(OVERVIEW, "name=The+official+name"), &session).await).await;
+        let list = fields_to_fix_list(&region);
+        assert!(
+            list.contains(r##"<a href="#name""##),
+            "a link on the same page is its fragment: {list}"
+        );
+        assert!(list.contains(">Changed</span>"), "{list}");
+    }
+
+    #[tokio::test]
+    async fn the_round_box_shows_the_depositors_value_beside_rdus() {
+        let (state, _) = test_state("section-own-value").await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
+        let session = a_session(&state, user.id).await;
+        let published = state.published.get("0801d").expect("0801d").name.clone();
+        returned_with(
+            &state,
+            user.id,
+            r#"{"name":{"decision":"accept","value":"Named by RDU"}}"#,
+            true,
+        )
+        .await;
+        let app = test_app(&state);
+
+        let body = body_string(as_session(&app, get(OVERVIEW), &session).await).await;
+        let box_at = body.find("Values RDU changed before deciding").expect("the substitutions list");
+        let listed = &body[box_at..box_at + body[box_at..].find("</ul>").expect("a closed list")];
+        assert!(listed.contains("RDU&#39;s value") || listed.contains("RDU's value"), "{listed}");
+        assert!(listed.contains("Named by RDU"), "{listed}");
+        assert!(listed.contains("Your value") && listed.contains(&published), "{listed}");
+        assert!(body.contains("Changed by RDU."), "the accepted field says so: {body}");
+    }
+
+    /// No field label, no accepted-field lock and no rail mark: the page of a draft no round
+    /// is being answered on.
+    fn assert_unlabelled(body: &str) {
+        assert!(!body.contains("Please fix") && !body.contains("-review\""), "{body}");
+        assert!(
+            !body.contains(">Accepted</span>") && !body.contains("RDU accepted this value"),
+            "{body}"
+        );
+        assert!(
+            body.contains(r#"name="officialName""#),
+            "the accepted field is editable again: {body}"
+        );
+        assert!(!body.contains("to fix"), "{body}");
+    }
+
+    const SENT_BACK_AND_ACCEPTED: &str = r#"{
+        "name": {"decision": "needs_change", "note": "Use the official name."},
+        "officialName": {"decision": "accept"}
+    }"#;
+
+    #[tokio::test]
+    async fn a_resubmission_withdrawn_again_shows_no_labels_and_no_lock() {
+        let (state, _) = test_state("section-resubmit-withdraw").await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
+        let session = a_session(&state, user.id).await;
+        returned_with(&state, user.id, SENT_BACK_AND_ACCEPTED, true).await;
+        let app = test_app(&state);
+        let returned = body_string(as_session(&app, get(OVERVIEW), &session).await).await;
+        assert!(
+            returned.contains(">Please fix</span>") && returned.contains(">Accepted</span>"),
+            "{returned}"
+        );
+
+        let sent =
+            body_string(as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await).await;
+        assert!(sent.contains("Sent to RDU"), "{sent}");
+        as_session(&app, enhanced(OVERVIEW, "intent=withdraw"), &session).await;
+
+        assert_unlabelled(&body_string(as_session(&app, get(OVERVIEW), &session).await).await);
+    }
+
+    #[tokio::test]
+    async fn the_draft_after_an_approved_resubmission_shows_no_labels() {
+        let (state, _) = test_state("section-resubmit-approve").await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
+        let session = a_session(&state, user.id).await;
+        returned_with(&state, user.id, SENT_BACK_AND_ACCEPTED, true).await;
+        let app = test_app(&state);
+        as_session(&app, enhanced(OVERVIEW, "name=A+New+Title&intent=submit"), &session).await;
+        let submission = SubmissionRepository::find_by_shortcode(&*state.editor, "0801d")
+            .await
+            .unwrap()
+            .expect("the resubmission");
+        assert!(submission.review_state.is_some(), "the resubmission carries the Accept over");
+        let record = editor_core::records::ApprovedRecord {
+            id: Uuid::new_v4(),
+            shortcode: "0801d".to_string(),
+            payload: submission.payload.clone(),
+            approved_by: Some(user.id),
+            approved_at: Utc::now(),
+        };
+        let round = ReviewRound {
+            id: Uuid::new_v4(),
+            shortcode: "0801d".to_string(),
+            submission_id: submission.id,
+            outcome: ReviewOutcome::Approved,
+            note: None,
+            review_state: submission.review_state.clone(),
+            submitted_payload: Some(submission.payload.clone()),
+            actor: Some(user.id),
+            at: Utc::now(),
+        };
+        let applied = ReviewRoundRepository::approve(&*state.editor, submission.id, &record, &round)
+            .await
+            .unwrap();
+        assert_eq!(applied, Transition::Applied);
+
+        assert_unlabelled(&body_string(as_session(&app, get(OVERVIEW), &session).await).await);
+    }
+
+    #[tokio::test]
+    async fn a_round_without_its_payload_shows_decisions_and_rdus_values_only() {
+        let (state, _) = test_state("section-unrecorded-round").await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
+        let session = a_session(&state, user.id).await;
+        let decisions = r#"{
+            "name": {"decision": "accept", "value": "Named by RDU"},
+            "shortDescription": {"decision": "needs_change", "note": "Shorter, please."}
+        }"#;
+        returned_with(&state, user.id, decisions, false).await;
+        let app = test_app(&state);
+
+        let body = body_string(as_session(&app, enhanced(OVERVIEW, "shortDescription=Edited"), &session).await).await;
+        assert!(body.contains(">Accepted</span>"), "{body}");
+        assert!(
+            body.contains(">Please fix</span>") && body.contains("Shorter, please."),
+            "{body}"
+        );
+        assert!(
+            body.contains("Values RDU changed before deciding") && body.contains("Named by RDU"),
+            "{body}"
+        );
+        assert!(!body.contains("Your value") && !body.contains("RDU&#39;s value"), "{body}");
+        assert!(!body.contains(">Changed</span>") && !body.contains("Changed by RDU"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn a_locked_returned_draft_shows_no_rail_mark_and_no_field_labels() {
+        let (state, _) = test_state("section-rail-locked").await;
+        let user = a_user(&state, "d@example.test", "A Depositor", Group::Depositor, &["0801d"]).await;
+        let session = a_session(&state, user.id).await;
+        returned_with(
+            &state,
+            user.id,
+            r#"{"name":{"decision":"needs_change","note":"Use the official name."}}"#,
+            true,
+        )
+        .await;
+        let pending = Submission {
+            id: Uuid::new_v4(),
+            shortcode: "0801d".to_string(),
+            payload: "{}".to_string(),
+            state: SubmissionState::Submitted,
+            submitted_by: Some(user.id),
+            submitted_at: Utc::now(),
+            reviewed_by: None,
+            reviewed_at: None,
+            reviewer_note: None,
+            review_state: None,
+        };
+        SubmissionRepository::create(&*state.editor, &pending).await.unwrap();
+        let app = test_app(&state);
+
+        let locked = body_string(as_session(&app, get(OVERVIEW), &session).await).await;
+        assert!(!rail_label(&locked, "overview").contains("to fix"), "{locked}");
+        assert!(
+            !locked.contains("Please fix") && !locked.contains("Use the official name."),
+            "{locked}"
+        );
     }
 
     #[tokio::test]

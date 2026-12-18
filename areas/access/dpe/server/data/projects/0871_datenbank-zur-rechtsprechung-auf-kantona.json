@@ -1,0 +1,103 @@
+{
+    "id": "0871",
+    "pid": "https://ark.dasch.swiss/ark:/72163/1/0871",
+    "name": "Datenbank zur Rechtsprechung auf kantonaler Ebene zum Datenschutzrecht",
+    "shortcode": "0871",
+    "officialName": "Datacant: Database of cantonal case law on data protection",
+    "status": "Ongoing",
+    "shortDescription": "The Database of cantonal case law on data protection makes publicly accessible the cantonal case law relating to data protection since 1984.",
+    "description": {
+        "en": "The Database of cantonal case law on data protection makes publicly accessible the cantonal case law relating to data protection since 1984. The database is continuously updated. For each decision, a summary is available, prepared by the researchers of the Institute of European Law at the University of Fribourg. They are available in German and in French. The database is aimed both at practitioners of data protection law, such as representatives of the authorities and lawyers, and at the academic community."
+    },
+    "startDate": "2015-09-01",
+    "endDate": "MISSING",
+    "url": [
+        "https://app.dasch.swiss/project/17ve5RX6QAGpl0VbzMgoYw"
+    ],
+    "secondaryUrl": {
+        "type": "URL",
+        "url": "https://datacant.unifr.ch"
+    },
+    "howToCite": "Datenbank zur Rechtsprechung auf kantonaler Ebene zum Datenschutzrecht [database] (DaSCH), https://ark.dasch.swiss/ark:/72163/1/0871.",
+    "accessRights": {
+        "accessRights": "Full Open Access"
+    },
+    "legalInfo": [
+        {
+            "license": {
+                "licenseIdentifier": "CC BY-NC 4.0",
+                "licenseDate": "2026-10-28",
+                "licenseURI": "https://creativecommons.org/licenses/by-nc/4.0/"
+            },
+            "copyrightHolder": "Universität Freiburg",
+            "authorship": [
+                "CALCULATED"
+            ]
+        }
+    ],
+    "typeOfData": [
+        "Text"
+    ],
+    "dataLanguage": [
+        "de",
+        "fr",
+        "it"
+    ],
+    "keywords": [
+        {
+            "en": "Data Protection Law"
+        },
+        {
+            "en": "Switzerland"
+        }
+    ],
+    "disciplines": [
+        {
+            "en": "Juridical sciences and law"
+        }
+    ],
+    "temporalCoverage": [
+        {
+            "en": "1984-ongoing"
+        }
+    ],
+    "spatialCoverage": [
+        {
+            "type": "Geonames",
+            "url": "https://www.geonames.org/countries/CH/switzerland.html",
+            "text": "Switzerland"
+        }
+    ],
+    "attributions": [
+        {
+            "contributor": "person-424",
+            "contributorType": [
+                "Project Leader",
+                "Creator"
+            ]
+        },
+        {
+            "contributor": "person-425",
+            "contributorType": [
+                "Project Leader",
+                "Creator"
+            ]
+        },
+        {
+            "contributor": "organization-146",
+            "contributorType": [
+                "Publisher"
+            ]
+        }
+    ],
+    "contactPoint": [
+        "organization-146"
+    ],
+    "funding": [
+        {
+            "funders": [
+                "organization-026"
+            ]
+        }
+    ]
+}

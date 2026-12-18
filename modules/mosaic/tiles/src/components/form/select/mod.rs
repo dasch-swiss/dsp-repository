@@ -40,6 +40,7 @@ pub struct SelectBuilder {
     placeholder: Option<Markup>,
     selected: Option<String>,
     hint: Option<Markup>,
+    outer_description: Option<String>,
     error: Option<Markup>,
     required: bool,
     label_hidden: bool,
@@ -60,6 +61,7 @@ pub fn select(name: impl Into<String>, label: impl Render) -> SelectBuilder {
         placeholder: None,
         selected: None,
         hint: None,
+        outer_description: None,
         error: None,
         required: false,
         label_hidden: false,
@@ -119,6 +121,14 @@ impl SelectBuilder {
         self
     }
 
+    /// Also describe the select by the element `id` outside the field, read before the hint: the
+    /// caller's note about this field's value, such as a reviewer's. The caller renders that
+    /// element; naming one that does not exist is announced as nothing.
+    pub fn described_by(mut self, id: impl Into<String>) -> Self {
+        self.outer_description = Some(id.into());
+        self
+    }
+
     /// Mark the field invalid and say why. See [`super::text_field::TextFieldBuilder::error`].
     pub fn error(mut self, message: impl Render) -> Self {
         self.error = Some(message.render());
@@ -169,6 +179,7 @@ impl SelectBuilder {
             error: self.error.as_ref(),
             label_hidden: self.label_hidden,
             counter: None,
+            outer_description: self.outer_description.as_deref(),
         };
         let described_by = shell.described_by();
         let placeholder_selected = self.placeholder_selected();

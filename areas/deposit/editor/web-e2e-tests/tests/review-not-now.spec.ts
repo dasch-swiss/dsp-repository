@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { NOT_NOW_SHORTCODE, RDU_STATE } from "../playwright.config";
-import { claimReview, submitAs } from "./support/review";
+import { claimReview, decision, formPost, submitAs } from "./support/review";
 
 // A retry would rerun the group against the state the failed attempt left.
 test.describe.configure({ mode: "serial", retries: 0 });
@@ -53,4 +53,22 @@ test("Not now closes Request changes' prompt while the note is empty", async ({
 }) => {
   await page.goto(review);
   await backOut(page, "Request changes");
+});
+
+test("with Reject's prompt open and its note empty, a decision change saves and the prompt stays open", async ({
+  page,
+}) => {
+  await page.goto(review);
+  const main = page.locator("main");
+  await main.getByRole("button", { name: "Reject", exact: true }).click();
+  await expect(note(page)).toBeVisible();
+
+  const saved = formPost(page, review);
+  await decision(page, "Name", "Accept").check();
+  await saved;
+  await expect(note(page)).toBeVisible();
+  await expect(main.getByRole("button", { name: "Yes, reject" })).toBeVisible();
+
+  await page.goto(review);
+  await expect(decision(page, "Name", "Accept")).toBeChecked();
 });

@@ -31,6 +31,7 @@ pub struct TextareaBuilder {
     label: Markup,
     value: Option<String>,
     hint: Option<Markup>,
+    outer_description: Option<String>,
     counter: Option<Markup>,
     error: Option<Markup>,
     placeholder: Option<String>,
@@ -55,6 +56,7 @@ pub fn textarea(name: impl Into<String>, label: impl Render) -> TextareaBuilder 
         label: label.render(),
         value: None,
         hint: None,
+        outer_description: None,
         counter: None,
         error: None,
         placeholder: None,
@@ -88,6 +90,14 @@ impl TextareaBuilder {
     /// `aria-describedby`. The caller keeps its content current.
     pub fn counter(mut self, counter: impl Render) -> Self {
         self.counter = Some(counter.render());
+        self
+    }
+
+    /// Also describe the textarea by the element `id` outside the field, read before the hint: the
+    /// caller's note about this field's value, such as a reviewer's. The caller renders that
+    /// element; naming one that does not exist is announced as nothing.
+    pub fn described_by(mut self, id: impl Into<String>) -> Self {
+        self.outer_description = Some(id.into());
         self
     }
 
@@ -165,6 +175,7 @@ impl TextareaBuilder {
             counter: self.counter.as_ref(),
             error: self.error.as_ref(),
             label_hidden: self.label_hidden,
+            outer_description: self.outer_description.as_deref(),
         };
         let described_by = shell.described_by();
         // See the module docs. The spare is `PreEscaped` because a newline has

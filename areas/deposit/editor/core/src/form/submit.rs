@@ -220,14 +220,14 @@ impl LineWithoutLanguage {
 }
 
 /// Every line of `section`'s multilingual-row fields with non-blank text and no language code,
-/// leaving out the `accepted` fields, which the applier skips.
+/// leaving out the fields `accepted` names, which the applier skips.
 ///
 /// Read from the body: the applier drops such a line, so the stored draft cannot say it was typed.
 #[must_use]
 pub fn lines_without_language(
     audience: Audience,
     section: &Section,
-    accepted: &[String],
+    accepted: impl Fn(&str) -> bool,
     body: &FormBody,
 ) -> Vec<LineWithoutLanguage> {
     lines_matching(audience, section, accepted, body, |_| true)
@@ -240,7 +240,7 @@ pub fn lines_without_language(
 pub fn lines_still_without_language(
     audience: Audience,
     section: &Section,
-    accepted: &[String],
+    accepted: impl Fn(&str) -> bool,
     body: &FormBody,
 ) -> Vec<LineWithoutLanguage> {
     lines_matching(audience, section, accepted, body, |line| {
@@ -251,7 +251,7 @@ pub fn lines_still_without_language(
 fn lines_matching(
     audience: Audience,
     section: &Section,
-    accepted: &[String],
+    accepted: impl Fn(&str) -> bool,
     body: &FormBody,
     keep: impl Fn(&LineWithoutLanguage) -> bool,
 ) -> Vec<LineWithoutLanguage> {
@@ -259,7 +259,7 @@ fn lines_matching(
     for field in section
         .fields_for(audience)
         .filter(|field| matches!(field.shape, Some(Shape::MultilingualRows)))
-        .filter(|field| !accepted.iter().any(|accepted| accepted == field.id))
+        .filter(|field| !accepted(field.id))
     {
         for key in body.rows(field.id) {
             let control = format!("{}.{key}.lang", field.id);
@@ -630,7 +630,7 @@ mod tests {
             FormBody::from_pairs(body)
         };
         let flagged = |lines: &[(&str, &str)]| {
-            lines_without_language(Audience::Everyone, dataset, &[], &pairs(lines))
+            lines_without_language(Audience::Everyone, dataset, |_| false, &pairs(lines))
                 .iter()
                 .map(|line| (line.control.clone(), line.line))
                 .collect::<Vec<_>>()
@@ -663,7 +663,7 @@ mod tests {
             )
         };
         let still = |body: &FormBody| {
-            lines_still_without_language(Audience::Everyone, dataset, &[], body)
+            lines_still_without_language(Audience::Everyone, dataset, |_| false, body)
                 .iter()
                 .map(|line| (line.marker(), line.line))
                 .collect::<Vec<_>>()
@@ -697,7 +697,7 @@ mod tests {
         let mut stored = ProjectDraft::default();
         apply_multilingual_rows(&body, &mut stored, "keywords");
         let stored_text = serde_json::to_string(&stored.get("keywords")).expect("serialises");
-        let reported: Vec<usize> = lines_without_language(Audience::Everyone, dataset, &[], &body)
+        let reported: Vec<usize> = lines_without_language(Audience::Everyone, dataset, |_| false, &body)
             .iter()
             .map(|line| line.line)
             .collect();

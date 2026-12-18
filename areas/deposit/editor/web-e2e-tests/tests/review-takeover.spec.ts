@@ -1,4 +1,10 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import {
+  type Browser,
+  expect,
+  type Locator,
+  type Page,
+  test,
+} from "@playwright/test";
 
 import {
   RDU_STATE,
@@ -8,7 +14,7 @@ import {
 import {
   claimReview,
   decision,
-  saveDecisions,
+  formPost,
   submitAs,
 } from "./support/review";
 
@@ -34,14 +40,12 @@ async function asReviewerB(
   }
 }
 
-// On a fresh load, no "somebody else" banner; the save control is the premise,
+// On a fresh load, no "somebody else" banner; a decision control is the premise,
 // since an error page holds no banner either.
 async function expectHeldByViewer(page: Page) {
   await page.goto(review);
   const main = page.locator("main");
-  await expect(
-    main.getByRole("button", { name: "Save review decisions" }),
-  ).toBeVisible();
+  await expect(decision(page, "Name", "Accept")).toBeVisible();
   await expect(main).not.toContainText(HELD_ELSEWHERE);
 }
 
@@ -86,22 +90,47 @@ test("after Take over the review, reviewer-b holds it and rdu is told so", async
   await expect(page.locator("main")).toContainText(heldBy("reviewer-b"));
 });
 
-test("the decision reviewer-b saves last is the one rdu sees", async ({
+// Enter presses the form's hidden save, the one save a reviewer has while somebody else holds
+// the submission; like the take-over, it claims it.
+async function saveWithEnter(page: Page, radio: Locator) {
+  const saved = formPost(page, review);
+  await radio.press("Enter");
+  expect((await saved).ok(), "Enter's save was answered").toBe(true);
+}
+
+test("a change by a reviewer who does not hold it is not autosaved, and Enter saves and claims it", async ({
   browser,
   page,
 }) => {
   await page.goto(review);
+  await expect(page.locator("main")).toContainText(heldBy("reviewer-b"));
+  const autosaved = page
+    .waitForRequest(
+      (r) => r.method() === "POST" && new URL(r.url()).pathname === review,
+      { timeout: 2_500 },
+    )
+    .then(
+      () => true,
+      () => false,
+    );
   await decision(page, "Name", "Accept").check();
-  await saveDecisions(page);
+  expect(await autosaved, "past the 1 s debounce, nothing was posted").toBe(
+    false,
+  );
+  await saveWithEnter(page, decision(page, "Name", "Accept"));
+  await expectHeldByViewer(page);
+  await expect(decision(page, "Name", "Accept")).toBeChecked();
 
   await asReviewerB(browser, async (second) => {
     await second.goto(review);
+    await expect(second.locator("main")).toContainText(heldBy("rdu"));
     await decision(second, "Name", "Revert").check();
-    await saveDecisions(second);
+    await saveWithEnter(second, decision(second, "Name", "Revert"));
   });
 
   await page.goto(review);
   await expect(decision(page, "Name", "Revert")).toBeChecked();
+  await expect(page.locator("main")).toContainText(heldBy("reviewer-b"));
 });
 
 // Last: rdu takes the review back, so no later test may expect reviewer-b to

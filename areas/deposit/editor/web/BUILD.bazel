@@ -66,7 +66,9 @@ rust_test_suite(
     deps = [
         ":editor_web",
         "//areas/deposit/editor/core:editor_core",
+        "@crates//:chrono",
         "@crates//:serde_json",
+        "@crates//:uuid",
     ],
 )
 

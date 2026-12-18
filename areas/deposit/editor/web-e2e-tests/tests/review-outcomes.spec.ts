@@ -6,7 +6,14 @@ import {
   RDU_STATE,
   REJECTED_SHORTCODE,
 } from "../playwright.config";
-import { claimReview, decision, stateCell, submitAs } from "./support/review";
+import {
+  claimReview,
+  decision,
+  openEdit,
+  saveDecisions,
+  stateCell,
+  submitAs,
+} from "./support/review";
 import { expectNoForbiddenVocabulary } from "./support/vocabulary";
 
 // A retry would rerun the group against the state the failed attempt left.
@@ -18,11 +25,14 @@ const overview = (code: string) => `/editor/projects/${code}/sections/overview`;
 const nameInput = (page: Page) => page.locator('input[name="name"]');
 
 const submittedName = (code: string) => `Outcomes name ${code}`;
+const rduName = `Outcomes name edited by RDU ${CHANGES_REQUESTED_SHORTCODE}`;
 const changesNote = `Please add a longer description ${CHANGES_REQUESTED_SHORTCODE}`;
 const rejectNote = `Out of scope for this repository ${REJECTED_SHORTCODE}`;
 
 const NOTE_REQUIRED =
   "A note is required: it is the only thing the depositor will see.";
+const RETURN_NOTE_REQUIRED =
+  "A note is required: with no field marked Needs change, it is all the depositor is told about what to change.";
 const ASKED_FOR_CHANGES = "RDU asked for changes";
 const REJECTED_NOTICE = "RDU rejected this submission";
 
@@ -78,19 +88,26 @@ test("Request changes with a whitespace-only note is refused, and the submission
       .fill(`Outcomes short description ${CHANGES_REQUESTED_SHORTCODE}`);
   });
   await claimReview(page, CHANGES_REQUESTED_SHORTCODE);
+  // Every change decided and none marked Needs change, so only the general note can carry it.
+  await decision(page, "Name", "Accept").check();
+  await decision(page, "Short description", "Accept").check();
 
   await finishWithNote(page, "Request changes", "   ");
-  await expect(page.locator("main")).toContainText(NOTE_REQUIRED);
+  await expect(page.locator("main")).toContainText(RETURN_NOTE_REQUIRED);
 
   await expectPending(page, CHANGES_REQUESTED_SHORTCODE, true);
 });
 
-test("Request changes with a note, after accepting Name, returns a Draft with the note on the section page", async ({
+test("Request changes with a note, after accepting an edited Name and sending back Short description, returns a Draft with the note on the section page", async ({
   browser,
   page,
 }) => {
   await page.goto(`/editor/review/${CHANGES_REQUESTED_SHORTCODE}`);
   await decision(page, "Name", "Accept").check();
+  await openEdit(page, "name");
+  await page.locator('#review-form input[name="name"]').fill(rduName);
+  await saveDecisions(page);
+  await decision(page, "Short description", "Needs change").check();
   await finishWithNote(page, "Request changes", changesNote);
   await expect(
     page.getByRole("heading", { name: "Returned to the depositor", level: 1 }),
@@ -108,13 +125,15 @@ test("Request changes with a note, after accepting Name, returns a Draft with th
   });
 });
 
-test("on the returned draft, the accepted Name is read-only text and Short description stays editable", async ({
+test("on the returned draft, the accepted Name is read-only text holding RDU's value and Short description stays editable", async ({
   browser,
 }) => {
   await asDepositor(browser, async (depositor) => {
     await depositor.goto(overview(CHANGES_REQUESTED_SHORTCODE));
     // The label's parent is the field's own block, which holds its value.
-    await expect(depositor.locator("#name-label").locator("..")).toContainText(
+    const name = depositor.locator("#name-label").locator("..");
+    await expect(name).toContainText(rduName);
+    await expect(name).not.toContainText(
       submittedName(CHANGES_REQUESTED_SHORTCODE),
     );
     await expect(nameInput(depositor)).toHaveCount(0);

@@ -190,9 +190,9 @@ pub trait ReviewRoundRepository: Send + Sync {
     async fn approve(&self, submission_id: Uuid, record: &ApprovedRecord, round: &ReviewRound) -> Result<Transition>;
 
     /// Request changes: delete the submission, write the draft it becomes,
-    /// record the round. The draft carries the submitted payload, so the
-    /// depositor resumes from what they sent; what RDU decided per field rides
-    /// on the round.
+    /// record the round. The draft is computed by the caller: the submitted
+    /// payload with RDU's substitutions applied ([`crate::review::returned`]); what RDU
+    /// decided per field rides on the round.
     async fn request_changes(
         &self,
         submission_id: Uuid,

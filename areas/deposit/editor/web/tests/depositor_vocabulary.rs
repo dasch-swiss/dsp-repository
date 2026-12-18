@@ -17,7 +17,8 @@ use editor_core::form::format::ValueKind;
 use editor_core::form::registry::{self, Audience};
 use editor_core::proposals::{EntityProposal, ProposalKind, ProposalOperation, ProposalStatus};
 use editor_core::published::{ProjectSummary, PublishedProjects};
-use editor_core::records::ReviewOutcome;
+use editor_core::records::{ReviewOutcome, ReviewRound};
+use editor_core::review::RoundReview;
 use editor_core::status::ProjectState;
 use editor_web::entity::{self, Confirmation, EntityView};
 use editor_web::pages::projects::AssignedProject;
@@ -195,6 +196,7 @@ fn every_form_section_a_depositor_sees_carries_none_of_the_forbidden_words() {
             note: Some("A reviewer's note."),
             at: "1 January 2026",
             substitutions: &[],
+            recorded: false,
         });
         let view = section::SectionView {
             shortcode: "0801d",
@@ -205,7 +207,7 @@ fn every_form_section_a_depositor_sees_carries_none_of_the_forbidden_words() {
             audience: Audience::Everyone,
             draft: &draft,
             locked: None,
-            accepted_fields: &[],
+            review: None,
             may_withdraw: false,
             may_discard: true,
             confirming: created.then_some(section::Confirmation::Discard),
@@ -223,6 +225,7 @@ fn every_form_section_a_depositor_sees_carries_none_of_the_forbidden_words() {
             findings_elsewhere: Vec::new(),
             submitted: None,
             adding_row: None,
+            removed_row: None,
             focus_finding: false,
             without_language: Vec::new(),
             agents: Some(&scope),
@@ -249,6 +252,116 @@ fn every_form_section_a_depositor_sees_carries_none_of_the_forbidden_words() {
                 "the created copy renders: {markup}"
             );
         }
+    }
+}
+
+/// A request-changes round over `draft` that sent `name` back with a note and RDU's value,
+/// accepted `officialName` with RDU's value and reverted `shortDescription`, with its submitted
+/// payload recorded.
+fn a_returned_round(draft: &ProjectDraft) -> RoundReview {
+    let round = ReviewRound {
+        id: uuid::Uuid::new_v4(),
+        shortcode: "0801d".to_string(),
+        submission_id: uuid::Uuid::new_v4(),
+        outcome: ReviewOutcome::ChangesRequested,
+        note: None,
+        review_state: Some(
+            r#"{
+                "name": {"decision": "needs_change", "value": "A name by RDU", "note": "Use the official name."},
+                "officialName": {"decision": "accept", "value": "An official name by RDU", "note": "Spelt out."},
+                "shortDescription": {"decision": "revert", "note": "Keep the published one."}
+            }"#
+            .to_string(),
+        ),
+        submitted_payload: Some(serde_json::to_string(draft).expect("a draft serializes")),
+        actor: None,
+        at: chrono::Utc::now(),
+    };
+    RoundReview::of(&round).0
+}
+
+#[test]
+fn the_returned_drafts_field_labels_and_round_box_carry_none_of_the_forbidden_words() {
+    let published = published();
+    let mut draft = ProjectDraft::from_raw(published.get("0801d").expect("the fixture project"));
+    let review = a_returned_round(&draft);
+    let submitted_official_name = draft.get("officialName").cloned();
+    // The draft as returned, then one reverted field reworked.
+    draft.set("name", serde_json::json!("A name by RDU"));
+    draft.set("officialName", serde_json::json!("An official name by RDU"));
+    draft.set("shortDescription", serde_json::json!("Rewritten by the depositor."));
+    let agents = agents();
+    let scope = AgentScope::published_only(&agents);
+    let substitutions = [section::Substitution {
+        field: "officialName".to_string(),
+        value: serde_json::json!("An official name by RDU"),
+        submitted: submitted_official_name,
+    }];
+    let mut rendered = String::new();
+    for section_def in registry::sections_for(Audience::Everyone) {
+        let view = section::SectionView {
+            shortcode: "0801d",
+            state: ProjectState::Draft,
+            project_name: Some("A Project"),
+            created: false,
+            section: section_def,
+            audience: Audience::Everyone,
+            draft: &draft,
+            locked: None,
+            review: Some(&review),
+            may_withdraw: false,
+            may_discard: true,
+            confirming: None,
+            errors: &[],
+            proposal_findings: &[],
+            proposals: &[],
+            round: Some(section::RoundSummary {
+                outcome: ReviewOutcome::ChangesRequested,
+                note: None,
+                at: "1 January 2026",
+                substitutions: &substitutions,
+                recorded: true,
+            }),
+            last_editor: None,
+            signed_out_at: None,
+            baseline: None,
+            saved_at: None,
+            notice: None,
+            posted: None,
+            format_findings: Vec::new(),
+            findings_elsewhere: Vec::new(),
+            submitted: None,
+            adding_row: None,
+            removed_row: None,
+            focus_finding: false,
+            without_language: Vec::new(),
+            agents: Some(&scope),
+            rows_action: format!("/editor/projects/0801d/sections/{}/fields", section_def.id),
+            awaiting_release: false,
+        };
+        let markup = section::page(&view).into_string();
+        assert!(
+            forbidden_words_in(&markup).is_empty() && internal_identifiers_in(&markup).is_empty(),
+            "{:?} {:?} in section {}:\n{markup}",
+            forbidden_words_in(&markup),
+            internal_identifiers_in(&markup),
+            section_def.id
+        );
+        rendered.push_str(&markup);
+    }
+    // The strings under test were rendered at all.
+    for string in [
+        "Please fix",
+        "Changed",
+        "Accepted",
+        "RDU accepted this value",
+        "RDU kept the published value instead of your change; your text is still here to rework.",
+        "Changed by RDU.",
+        "Fields to fix",
+        "field to fix",
+        "Your value",
+    ] {
+        assert!(rendered.contains(string), "{string} never rendered");
     }
 }
 
@@ -279,7 +392,7 @@ fn a_locked_section_names_its_contributors_and_contact_point() {
             audience: Audience::Everyone,
             draft: &draft,
             locked: Some(locked),
-            accepted_fields: &[],
+            review: None,
             may_withdraw: false,
             may_discard: false,
             confirming: None,
@@ -297,6 +410,7 @@ fn a_locked_section_names_its_contributors_and_contact_point() {
             findings_elsewhere: Vec::new(),
             submitted: None,
             adding_row: None,
+            removed_row: None,
             focus_finding: false,
             without_language: Vec::new(),
             agents: Some(&scope),
@@ -421,6 +535,7 @@ fn the_entity_page_and_its_discard_confirmation_name_the_entity_instead_of_its_i
                 notice: None,
                 posted: None,
                 adding_row: None,
+                removed_row: None,
                 agents: Some(&scope),
                 format_findings: Vec::new(),
                 rows_action: format!("/editor/projects/0801d/entities/{entity_id}/fields"),
@@ -465,7 +580,7 @@ fn the_new_proposal_notice_names_no_id() {
             audience: Audience::Everyone,
             draft: &draft,
             locked: None,
-            accepted_fields: &[],
+            review: None,
             may_withdraw: false,
             may_discard: true,
             confirming: None,
@@ -481,6 +596,7 @@ fn the_new_proposal_notice_names_no_id() {
             posted: None,
             submitted: None,
             adding_row: None,
+            removed_row: None,
             agents: Some(&scope),
             created: false,
             focus_finding: false,
@@ -531,7 +647,7 @@ fn the_proposals_box_and_its_findings_name_each_proposal_and_carry_no_id() {
         audience: Audience::Everyone,
         draft: &draft,
         locked: None,
-        accepted_fields: &[],
+        review: None,
         may_withdraw: false,
         may_discard: true,
         confirming: None,
@@ -547,6 +663,7 @@ fn the_proposals_box_and_its_findings_name_each_proposal_and_carry_no_id() {
         posted: None,
         submitted: None,
         adding_row: None,
+        removed_row: None,
         agents: Some(&scope),
         created: false,
         focus_finding: false,

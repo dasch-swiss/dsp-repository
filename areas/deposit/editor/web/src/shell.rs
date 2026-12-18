@@ -96,6 +96,12 @@ pub(crate) fn format_instant(at: chrono::DateTime<chrono::Utc>) -> String {
     at.format("%Y-%m-%d %H:%M UTC").to_string()
 }
 
+/// An instant's time of day with no date, for a status such as "Saved at" that only ever shows a
+/// moment of the current visit, labelled UTC as [`format_instant`]'s is.
+pub(crate) fn format_time(at: chrono::DateTime<chrono::Utc>) -> String {
+    at.format("%H:%M UTC").to_string()
+}
+
 /// Every created project's registration, by its stored key.
 pub(crate) async fn created_projects(
     state: &EditorState,

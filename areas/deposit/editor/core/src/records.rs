@@ -146,8 +146,9 @@ pub struct Submission {
     /// What the depositor reads is [`ReviewRound::note`]: this row is deleted by
     /// the transition that ends the round.
     pub reviewer_note: Option<String>,
-    /// A serialized [`ReviewState`](crate::review::ReviewState), `None` while
-    /// nothing has been decided. Opaque here for the same reason as `payload`.
+    /// A serialized [`ReviewState`](crate::review::ReviewState), `None` while it is empty. The
+    /// review handler writes it while the round runs; `sections::submit` seeds a new row's initial
+    /// value. Opaque here for the same reason as `payload`.
     pub review_state: Option<String>,
 }
 
@@ -202,12 +203,15 @@ impl ReviewOutcome {
         !matches!(self, Self::Approved)
     }
 
-    /// Whether a round ending this way must carry a note: every outcome but [`Self::Approved`].
+    /// Whether a round ending this way must carry a general note whatever it decided: a reject. A
+    /// request for changes needs one only where its field notes do not stand in for it, which
+    /// [`crate::review::returnable`] decides, and a withdrawal carries none: the depositor who
+    /// takes the submission back is the one who would read it.
     #[must_use]
-    pub const fn requires_note(self) -> bool {
+    pub const fn always_requires_note(self) -> bool {
         match self {
-            Self::Approved => false,
-            Self::ChangesRequested | Self::Rejected | Self::Withdrawn => true,
+            Self::Approved | Self::ChangesRequested | Self::Withdrawn => false,
+            Self::Rejected => true,
         }
     }
 }
@@ -255,6 +259,11 @@ pub struct ReviewRound {
     /// when the round ended, or `None` where nothing was decided. A snapshot:
     /// the submission is deleted by the same transaction.
     pub review_state: Option<String>,
+    /// The ended submission's payload, a serialized [`ProjectDraft`](crate::draft::ProjectDraft):
+    /// with [`Self::review_state`] it gives the draft a request for changes returned
+    /// ([`crate::review::returned`]), and it keeps the depositor's own value of every field RDU
+    /// substituted. `None` for rounds recorded before the column existed.
+    pub submitted_payload: Option<String>,
     /// Who ended the round, kept when that account is removed; see
     /// [`DraftRecord::updated_by`]. For a withdrawal this is the depositor.
     pub actor: Option<Uuid>,
@@ -311,6 +320,18 @@ mod tests {
             ReviewOutcome::Withdrawn,
         ] {
             assert!(outcome.returns_the_project(), "{outcome}");
+        }
+    }
+
+    #[test]
+    fn test_only_a_reject_always_requires_a_general_note() {
+        for (outcome, required) in [
+            (ReviewOutcome::Approved, false),
+            (ReviewOutcome::ChangesRequested, false),
+            (ReviewOutcome::Rejected, true),
+            (ReviewOutcome::Withdrawn, false),
+        ] {
+            assert_eq!(outcome.always_requires_note(), required, "{outcome}");
         }
     }
 }

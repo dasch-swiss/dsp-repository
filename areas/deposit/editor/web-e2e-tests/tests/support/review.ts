@@ -43,6 +43,17 @@ export const decision = (page: Page, label: string, choice: string) =>
 export const editDisclosure = (page: Page, field: string) =>
   page.locator(`#review-${field}-edit`);
 
+/** On a review page, the "Note for the depositor" disclosure of a field, by the field's member name. */
+export const noteDisclosure = (page: Page, field: string) =>
+  page.locator(`#review-${field}-field-note`);
+
+/** On a review page, a field's note for the depositor, by the field's label. */
+export const fieldNote = (page: Page, label: string) =>
+  page.getByRole("textbox", {
+    name: `Note for the depositor, ${label}`,
+    exact: true,
+  });
+
 /**
  * Open a field's in-place editor. A no-op where it is open already: clicking the summary of an
  * open `<details>` would close it.

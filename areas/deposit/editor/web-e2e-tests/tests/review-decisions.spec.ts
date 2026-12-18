@@ -7,7 +7,9 @@ import {
   claimReview,
   decision,
   editDisclosure,
+  fieldNote,
   formPost,
+  noteDisclosure,
   openEdit,
   saveDecisions,
   submitAs,
@@ -149,6 +151,35 @@ test("Enter in Name's editor saves and leaves every other decision as it was", a
     "Enter is not Accept all remaining",
   ).toBeChecked();
   await expect(decision(page, "Short description", "Revert")).toBeChecked();
+});
+
+test("Short description marked Needs change with a note keeps both through a reload", async ({
+  page,
+}) => {
+  const note = `Decisions field note ${DECISIONS_SHORTCODE}`;
+  await page.goto(review);
+  await decision(page, "Short description", "Needs change").check();
+  // The autosave's answer opens the note of a field marked Needs change.
+  await expect(noteDisclosure(page, "shortDescription")).toHaveAttribute(
+    "open",
+    "",
+  );
+  await fieldNote(page, "Short description").fill(note);
+  await saveDecisions(page);
+
+  await page.goto(review);
+  await expect(
+    decision(page, "Short description", "Needs change"),
+  ).toBeChecked();
+  await expect(noteDisclosure(page, "shortDescription")).toHaveAttribute(
+    "open",
+    "",
+  );
+  await expect(fieldNote(page, "Short description")).toHaveValue(note);
+
+  // Back to the revert the approval below commits.
+  await decision(page, "Short description", "Revert").check();
+  await saveDecisions(page);
 });
 
 test("an in-place edit of the accepted Name is saved with the decisions and read as text", async ({

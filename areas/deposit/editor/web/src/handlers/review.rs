@@ -43,11 +43,15 @@ use editor_core::records::{
 use editor_core::repository::{
     DraftRepository, EntityProposalRepository, RepositoryError, ReviewRoundRepository, SubmissionRepository, Transition,
 };
-use editor_core::review::{approval, decided_draft, decisions, diff, ApproveRefusal, Decision, FieldDiff, ReviewState};
+use editor_core::review::{
+    approval, decided_draft, decisions, diff, field_notes_suffice, returnable, undecided, ApproveRefusal, Decision,
+    FieldDiff, ReturnRefusal, ReviewState,
+};
 use serde_json::Value;
 use shared_metadata::is_valid_shortcode;
 use uuid::Uuid;
 
+use crate::form::read::member_label;
 use crate::form::INTENT;
 use crate::handlers::auth::{Account, Rdu};
 use crate::handlers::sections::proposal_fault_message;
@@ -61,6 +65,10 @@ const SAVE_REFUSED_STORAGE: &str = "The review decisions could not be saved. Not
                                     it keeps happening the service needs attention.";
 const SAVE_REFUSED_GONE: &str = "This submission is no longer waiting for review — somebody withdrew or finished it \
                                  while this page was open. Nothing was saved.";
+/// Not the whole message: the fields marked Needs change are appended.
+const APPROVE_REFUSED_NEEDS_CHANGE: &str = "Some fields are marked Needs change, so this cannot be approved. Request \
+                                            changes to send them back to the depositor, or decide them otherwise. \
+                                            Fields:";
 const APPROVE_REFUSED_UNDECIDED: &str = "Every change has to be decided before this can be approved. Approving an \
                                          undecided field would commit a value nobody looked at — use \"Accept all \
                                          remaining\" if that is what you mean.";
@@ -81,6 +89,13 @@ const APPROVE_REFUSED_FORMAT: &str = "Some values are not in the format they nee
                                       so this cannot be approved. Substitute a corrected value, revert the field, \
                                       or request changes. Fields:";
 const NOTE_REQUIRED: &str = "A note is required: it is the only thing the depositor will see. Nothing was changed.";
+const RETURN_REFUSED_UNDECIDED: &str = "Every change has to be decided before the project goes back to the \
+                                        depositor, or they cannot tell which fields to fix. Mark those Needs \
+                                        change; \"Accept all remaining\" accepts the rest. Nothing was changed.";
+/// Not the whole message: the Needs change fields without a note are appended.
+const FIELD_NOTE_REQUIRED: &str = "Write a note on each field marked Needs change, or a general note here: the \
+                                   notes are all the depositor is told about what to fix. Nothing was changed. \
+                                   Without a note:";
 const FINISH_REFUSED_STORAGE: &str = "The review could not be recorded, so this submission is still in the queue. \
                                       Nothing was changed — try again, and if it keeps happening the service needs \
                                       attention.";
@@ -331,7 +346,14 @@ pub(crate) async fn act(
     // last saved. Approve especially: the two differ exactly when somebody
     // decided a row and went straight to Approve without saving first.
     if finishes(intent) {
-        context.state = decisions(&body, &context.rows, &context.submitted, false, context.published.is_some());
+        context.state = decisions(
+            &body,
+            &context.rows,
+            &context.state,
+            &context.submitted,
+            false,
+            context.published.is_some(),
+        );
         return finish(&state, &mut user, &context, &body, filter, intent).await;
     }
 
@@ -515,7 +537,14 @@ async fn record(
         page::Notice::Claimed
     } else {
         let accept_all = intent == page::ACCEPT_ALL;
-        context.state = decisions(body, &context.rows, &context.submitted, accept_all, context.published.is_some());
+        context.state = decisions(
+            body,
+            &context.rows,
+            &context.state,
+            &context.submitted,
+            accept_all,
+            context.published.is_some(),
+        );
         submission.review_state = match serde_json::to_string(&context.state) {
             Ok(_) if context.state.is_empty() => None,
             Ok(stored) => Some(stored),
@@ -550,8 +579,7 @@ async fn record(
         Ok(()) => {
             span.record("review.outcome", answer.outcome);
             tracing::info!(
-                review.decided = context.state.count(&context.changed_fields(), Decision::Accept)
-                    + context.state.count(&context.changed_fields(), Decision::Revert),
+                review.decided = context.changed_fields().len() - undecided(&context.rows, &context.state),
                 "recorded a review decision"
             );
             // Only now: on a refusal nothing was written, so a page claiming
@@ -593,8 +621,9 @@ async fn record(
 ///
 /// Each asks for confirmation first, on the same URL, so a refused write
 /// re-renders somewhere that still answers `GET`. The confirmation is also
-/// where the note is collected — required for the two outcomes the depositor
-/// has to be told about, and enforced here only (see `confirm_note`).
+/// where the general note is collected — required for reject, and for request-changes unless
+/// every Needs change field has its own note ([`returnable`]); enforced here only (see
+/// `confirm_note`).
 async fn finish(
     state: &EditorState,
     user: &mut Account,
@@ -619,7 +648,7 @@ async fn finish(
         _ => ReviewOutcome::Rejected,
     };
 
-    if outcome.requires_note() && note.trim().is_empty() {
+    if outcome.always_requires_note() && note.trim().is_empty() {
         span.record("review.outcome", "note_required");
         tracing::info!(review.outcome = %outcome, "refused a review round with no note");
         // The prompt again *with the reason*: re-rendered silently it looks
@@ -627,6 +656,36 @@ async fn finish(
         // reviewer with no next step.
         let prompt = Prompt { intent, note, refusal: Some(NOTE_REQUIRED) };
         return asking(context, filter, prompt);
+    }
+
+    if outcome == ReviewOutcome::ChangesRequested {
+        if let Err(refusal) = returnable(&context.rows, &context.state, note) {
+            // The prompt again, with the note as typed: the reviewer decides or writes what is
+            // missing on this same page, and a closed prompt would lose the note.
+            let message = match refusal {
+                ReturnRefusal::Undecided { count } => {
+                    span.record("review.outcome", "undecided");
+                    tracing::info!(review.undecided = count, "refused a request for changes with undecided changes");
+                    RETURN_REFUSED_UNDECIDED.to_string()
+                }
+                ReturnRefusal::NoteRequired => {
+                    span.record("review.outcome", "note_required");
+                    tracing::info!(review.outcome = %outcome, "refused a review round with no note");
+                    NOTE_REQUIRED.to_string()
+                }
+                ReturnRefusal::FieldNotesRequired { fields } => {
+                    span.record("review.outcome", "field_note_required");
+                    tracing::info!(
+                        review.unnoted = fields.len(),
+                        "refused a request for changes with a Needs change field and no note"
+                    );
+                    let labels: Vec<&str> = fields.iter().map(|field| member_label(field)).collect();
+                    format!("{FIELD_NOTE_REQUIRED} {}.", labels.join(", "))
+                }
+            };
+            let prompt = Prompt { intent, note, refusal: Some(&message) };
+            return asking(context, filter, prompt);
+        }
     }
 
     if outcome == ReviewOutcome::Approved {
@@ -638,6 +697,15 @@ async fn finish(
             &state.agents,
         ) {
             let message = match refusal {
+                ApproveRefusal::NeedsChange { fields } => {
+                    span.record("review.outcome", "needs_change");
+                    tracing::info!(
+                        review.needs_change = fields.len(),
+                        "refused an approval with a field marked Needs change"
+                    );
+                    let labels: Vec<&str> = fields.iter().map(|field| member_label(field)).collect();
+                    format!("{APPROVE_REFUSED_NEEDS_CHANGE} {}.", labels.join(", "))
+                }
                 ApproveRefusal::Undecided { count } => {
                     span.record("review.outcome", "undecided");
                     tracing::info!(review.undecided = count, "refused an approval with undecided changes");
@@ -747,6 +815,7 @@ async fn finish(
                 review.outcome = %outcome,
                 submission.id = %context.submission.id,
                 review.accepted = context.state.count(&context.changed_fields(), Decision::Accept),
+                review.needs_change = context.state.count(&context.changed_fields(), Decision::NeedsChange),
                 "finished a review round"
             );
             // The round left the queue, and this renders a page rather than redirecting.
@@ -1146,6 +1215,7 @@ fn review_rows<'a>(context: &'a Context<'a>) -> Vec<page::ReviewRow<'a>> {
             submitted: row.submitted.as_ref(),
             substitute: context.state.substitute(&row.field),
             decision: context.state.decision(&row.field),
+            note: context.state.note(&row.field),
             changed: row.changed(),
         })
         .collect();
@@ -1237,6 +1307,7 @@ fn view<'a>(
         // The two the terminating flow sets; a diff rendering carries neither.
         note: "",
         confirming: None,
+        general_note_optional: field_notes_suffice(&context.rows, &context.state),
         agents: Some(&context.agents),
         posted: None,
         adding: None,
@@ -1317,7 +1388,7 @@ mod tests {
     use axum::http::Request;
     use editor_core::form::registry::SHORT_DESCRIPTION_MAX;
     use editor_core::proposals::ProposalDecision;
-    use editor_core::review::DECISION_PREFIX;
+    use editor_core::review::{DECISION_PREFIX, FIELD_NOTE_PREFIX};
     use editor_ports::Group;
     use editor_store::test_support::{Faults, FaultyStore};
     use serde_json::json;
@@ -1823,8 +1894,10 @@ mod tests {
         let submission = a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
         let app = test_app(&state);
 
-        let body = format!("intent={}&{}=1", page::REQUEST_CHANGES, page::CONFIRMED);
-        as_session(&app, enhanced("/editor/review/0801d", &body), &session).await;
+        // Every field decided and none marked Needs change, so only the general note can carry it.
+        let body = finishing(page::REQUEST_CHANGES, &[("name", "accept")], "");
+        let rendered = body_string(as_session(&app, enhanced("/editor/review/0801d", &body), &session).await).await;
+        assert!(rendered.contains("only thing the depositor will see"), "{rendered}");
 
         assert!(SubmissionRepository::find(&*state.editor, submission.id)
             .await
@@ -1835,6 +1908,95 @@ mod tests {
             None,
             "no draft was written"
         );
+    }
+
+    #[tokio::test]
+    async fn approving_with_a_needs_change_field_is_refused_naming_it() {
+        let (state, _) = test_state("review-approve-needs-change").await;
+        let (_, session) = a_reviewer(&state, "rdu@x.test", "An RDU Member").await;
+        let submission = a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
+        let app = test_app(&state);
+
+        let body = finishing(page::APPROVE, &[("name", "needs_change")], "");
+        let rendered = body_string(as_session(&app, enhanced("/editor/review/0801d", &body), &session).await).await;
+
+        assert!(
+            rendered.contains("marked Needs change, so this cannot be approved"),
+            "{rendered}"
+        );
+        assert!(rendered.contains("Fields: Name."), "{rendered}");
+        assert!(SubmissionRepository::find(&*state.editor, submission.id)
+            .await
+            .unwrap()
+            .is_some());
+        assert!(ReviewRoundRepository::list_for_shortcode(&*state.editor, "0801d")
+            .await
+            .unwrap()
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_request_changes_with_field_notes_and_no_general_note_writes_the_round_with_the_notes() {
+        let (state, _) = test_state("review-changes-field-notes").await;
+        let (_, session) = a_reviewer(&state, "rdu@x.test", "An RDU Member").await;
+        a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
+        let app = test_app(&state);
+
+        let body = format!(
+            "{}&{FIELD_NOTE_PREFIX}.name=Spell+it+as+on+the+grant.",
+            finishing(page::REQUEST_CHANGES, &[("name", "needs_change")], "")
+        );
+        let rendered = body_string(as_session(&app, enhanced("/editor/review/0801d", &body), &session).await).await;
+        assert!(rendered.contains("Returned to the depositor"), "{rendered}");
+
+        let round = the_round(&state, "0801d").await;
+        assert_eq!(round.outcome, ReviewOutcome::ChangesRequested);
+        assert_eq!(round.note, None);
+        let (snapshot, _) = ReviewState::parse(round.review_state.as_deref());
+        assert_eq!(snapshot.decision("name"), Some(Decision::NeedsChange));
+        assert_eq!(snapshot.note("name"), Some("Spell it as on the grant."));
+    }
+
+    #[tokio::test]
+    async fn a_request_changes_is_refused_while_a_change_is_undecided_and_keeps_the_note() {
+        let (state, _) = test_state("review-changes-undecided").await;
+        let (_, session) = a_reviewer(&state, "rdu@x.test", "An RDU Member").await;
+        let submission = a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
+        let app = test_app(&state);
+
+        let body = finishing(page::REQUEST_CHANGES, &[("name", "")], "Add a German description");
+        let rendered = body_string(as_session(&app, enhanced("/editor/review/0801d", &body), &session).await).await;
+
+        assert!(
+            rendered.contains("Every change has to be decided before the project goes back"),
+            "{rendered}"
+        );
+        assert!(rendered.contains("Add a German description"), "{rendered}");
+        assert!(SubmissionRepository::find(&*state.editor, submission.id)
+            .await
+            .unwrap()
+            .is_some());
+        assert!(ReviewRoundRepository::list_for_shortcode(&*state.editor, "0801d")
+            .await
+            .unwrap()
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_request_changes_names_the_needs_change_field_without_a_note() {
+        let (state, _) = test_state("review-changes-unnoted").await;
+        let (_, session) = a_reviewer(&state, "rdu@x.test", "An RDU Member").await;
+        a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
+        let app = test_app(&state);
+
+        let body = finishing(page::REQUEST_CHANGES, &[("name", "needs_change")], "");
+        let rendered = body_string(as_session(&app, enhanced("/editor/review/0801d", &body), &session).await).await;
+
+        assert!(rendered.contains("Without a note: Name."), "{rendered}");
+        assert!(ReviewRoundRepository::list_for_shortcode(&*state.editor, "0801d")
+            .await
+            .unwrap()
+            .is_empty());
     }
 
     #[tokio::test]
@@ -3385,8 +3547,9 @@ mod tests {
             &app,
             enhanced(
                 "/editor/review/0801d/fields/attributions/r1/remove",
-                "attributions.row=r0&attributions.r0.contributor=person-001&attributions.r0.role=Author\
-                 &attributions.row=r1&attributions.r1.contributor=person-002&attributions.r1.role=Author",
+                "decision.attributions=&attributions.row=r0&attributions.r0.contributor=person-001\
+                 &attributions.r0.role=Author&attributions.row=r1&attributions.r1.contributor=person-002\
+                 &attributions.r1.role=Author",
             ),
             &session,
         )
@@ -3524,7 +3687,10 @@ mod tests {
 
             let response = as_session(
                 &app,
-                enhanced(&format!("/editor/review/{shortcode}"), &finishing(intent, &[], "A reason")),
+                enhanced(
+                    &format!("/editor/review/{shortcode}"),
+                    &finishing(intent, &[("attributions", "accept")], "A reason"),
+                ),
                 &session,
             )
             .await;

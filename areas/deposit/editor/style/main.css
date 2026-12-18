@@ -50,7 +50,8 @@
 }
 
 /* A review decision's checked segment takes the decision's colour: Accept green, Revert and
-   Reject red; "Not reviewed yet" keeps the tile's Primary fill. Keyed on `Decision`'s and
+   Reject red, Needs change amber; "Not reviewed yet" keeps the tile's Primary fill. Each stop
+   holds white text at 4.5:1 or more. Keyed on `Decision`'s and
    `ProposalDecision`'s values, which `review.rs`'s
    `every_decision_value_has_its_colour_in_the_editor_stylesheet` pins. Outside forced colours,
    where these would out-rank the tile's Highlight fill. */
@@ -60,5 +61,8 @@
   }
   #review-form .field-choices-segmented .field-choice:has(input:is([value='revert'], [value='reject']):checked) {
     @apply bg-danger-600;
+  }
+  #review-form .field-choices-segmented .field-choice:has(input[value='needs_change']:checked) {
+    @apply bg-warning-600;
   }
 }

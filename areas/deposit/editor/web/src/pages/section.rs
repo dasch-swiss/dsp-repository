@@ -268,8 +268,9 @@ impl Locked {
 /// communicates the round; which fields are fixed is [`SectionView::accepted_fields`].
 pub struct RoundSummary<'a> {
     pub outcome: ReviewOutcome,
-    /// What RDU wrote. Required for a rejection and a request-changes, absent
-    /// for an approval and a withdrawal.
+    /// What RDU wrote. Required for a rejection; for a request-changes unless every Needs change
+    /// field has its own note (`editor_core::review::returnable`); absent for an approval and a
+    /// withdrawal.
     pub note: Option<&'a str>,
     /// Already formatted; the server owns the format.
     pub at: &'a str,

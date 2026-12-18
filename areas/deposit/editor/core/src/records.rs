@@ -202,12 +202,14 @@ impl ReviewOutcome {
         !matches!(self, Self::Approved)
     }
 
-    /// Whether a round ending this way must carry a note: every outcome but [`Self::Approved`].
+    /// Whether a round ending this way must carry a general note whatever it decided: a reject or
+    /// a withdrawal. A request for changes needs one only where its field notes do not stand in
+    /// for it, which [`crate::review::returnable`] decides.
     #[must_use]
-    pub const fn requires_note(self) -> bool {
+    pub const fn always_requires_note(self) -> bool {
         match self {
-            Self::Approved => false,
-            Self::ChangesRequested | Self::Rejected | Self::Withdrawn => true,
+            Self::Approved | Self::ChangesRequested => false,
+            Self::Rejected | Self::Withdrawn => true,
         }
     }
 }

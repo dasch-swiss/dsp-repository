@@ -29,7 +29,7 @@ use editor_core::form::registry::Field;
 use editor_core::form::{format, FormBody, Shape};
 use editor_core::proposals::{EntityProposal, ProposalDecision, ProposalKind, ProposalOperation};
 use editor_core::records::SubmissionState;
-use editor_core::review::{Decision, DECISION_PREFIX};
+use editor_core::review::{Decision, DECISION_PREFIX, FIELD_NOTE_PREFIX};
 use maud::{html, Markup};
 use mosaic_tiles::alert::{alert, AlertVariant};
 use mosaic_tiles::badge::{badge, BadgeSize, BadgeVariant};
@@ -37,6 +37,7 @@ use mosaic_tiles::button::{button, ButtonSize, ButtonType, ButtonVariant};
 use mosaic_tiles::link::link;
 use mosaic_tiles::radio_group::radio_group;
 use mosaic_tiles::table::{table, table_cell, table_head_cell};
+use mosaic_tiles::textarea::textarea;
 use mosaic_tiles::ComponentBuilder;
 use serde_json::Value;
 use shared_datastar as datastar;
@@ -316,12 +317,14 @@ const HEADING: &str = "font-display font-semibold text-2xl text-neutral-900";
 
 const TEXT_LINK: &str = "text-primary-600 underline underline-offset-2";
 
-/// A diff row's frame and header, by where the row stands: blue to review, green accepted, neutral
-/// otherwise. Never amber, which is kept for notices the reader must act on (DEV-7692).
+/// A diff row's frame and header, by where the row stands: blue to review, green accepted, amber
+/// sent back to the depositor, neutral otherwise. Amber only there: it is kept for what somebody
+/// must act on (DEV-7692), and a field marked Needs change is what the depositor must fix.
 #[derive(Clone, Copy)]
 enum RowTone {
     ToReview,
     Accepted,
+    NeedsChange,
     Neutral,
 }
 
@@ -330,6 +333,7 @@ impl RowTone {
         match self {
             Self::ToReview => "rounded border border-primary-200 bg-white",
             Self::Accepted => "rounded border border-success-200 bg-white",
+            Self::NeedsChange => "rounded border border-warning-200 bg-white",
             Self::Neutral => "rounded border border-neutral-200 bg-white",
         }
     }
@@ -343,6 +347,10 @@ impl RowTone {
             Self::Accepted => {
                 "flex flex-wrap items-center gap-3 rounded-t border-b border-success-200 bg-success-50 px-4 py-2 \
                  text-success-700"
+            }
+            Self::NeedsChange => {
+                "flex flex-wrap items-center gap-3 rounded-t border-b border-warning-200 bg-warning-50 px-4 py-2 \
+                 text-warning-700"
             }
             Self::Neutral => {
                 "flex flex-wrap items-center gap-3 rounded-t border-b border-neutral-200 bg-neutral-50 px-4 py-2 \
@@ -367,6 +375,7 @@ const SUBMITTED: &str = "submitted";
 const PROPOSED: &str = "proposed";
 const ORIGINAL: &str = "original";
 const EDIT: &str = "edit";
+const FIELD_NOTE: &str = "field-note";
 
 /// One value of a row, read for the reviewer and named by the row's label and the value's own
 /// caption, so the values of one row are told apart.
@@ -464,6 +473,8 @@ pub struct ReviewRow<'a> {
     /// What the reviewer put in place of it, or `None` where they left it.
     pub substitute: Option<&'a Value>,
     pub decision: Option<Decision>,
+    /// The reviewer's note to the depositor about this field, `None` where there is none.
+    pub note: Option<&'a str>,
     pub changed: bool,
 }
 
@@ -489,6 +500,7 @@ impl<'a> ReviewRow<'a> {
             submitted: None,
             substitute: None,
             decision: None,
+            note: None,
             changed: false,
         }
     }
@@ -581,6 +593,9 @@ pub struct ReviewView<'a> {
     /// are irreversible from this surface, so each asks once; the prompt is where
     /// the note becomes required.
     pub confirming: Option<&'a str>,
+    /// Whether a request for changes may go without the general note, because every field marked
+    /// Needs change has its own (`editor_core::review::field_notes_suffice`).
+    pub general_note_optional: bool,
     /// Resolves the agent ids the in-place editor renders: the published people and
     /// organisations and this submission's proposed ones. `None` renders an id bare.
     pub agents: Option<&'a AgentScope<'a>>,
@@ -603,9 +618,9 @@ impl ReviewView<'_> {
         self.rows.iter().filter(|row| row.changed).count()
     }
 
-    /// Changed rows nobody has decided yet. Approve is refused while this is
-    /// non-zero: an undecided row ships bytes nobody looked at. "Accept all
-    /// remaining" makes clearing it one click.
+    /// Changed rows nobody has decided yet: `editor_core::review::undecided` over the view's rows.
+    /// Approve is refused while this is non-zero: an undecided row ships bytes nobody looked at.
+    /// "Accept all remaining" makes clearing it one click.
     fn undecided(&self) -> usize {
         self.rows.iter().filter(|row| row.changed && row.decision.is_none()).count()
     }
@@ -770,7 +785,8 @@ fn summary(view: &ReviewView<'_>) -> Markup {
     let changed = view.changed();
     let accepted = view.decided(Decision::Accept);
     let reverted = view.decided(Decision::Revert);
-    let undecided = changed - accepted - reverted;
+    let needs_change = view.decided(Decision::NeedsChange);
+    let undecided = view.undecided();
     let (other, other_label) = match view.filter {
         Filter::Changed => (Filter::All, "Show every field"),
         Filter::All => (Filter::Changed, "Show only changed fields"),
@@ -787,6 +803,19 @@ fn summary(view: &ReviewView<'_>) -> Markup {
                 @if reverted > 0 {
                     " · "
                     strong { (reverted) " reverted" }
+                }
+                @if needs_change > 0 {
+                    " · "
+                    strong {
+                        (needs_change)
+                        ({
+                            if needs_change == 1 {
+                                " needs change"
+                            } else {
+                                " need change"
+                            }
+                        })
+                    }
                 }
                 " of "
                 (changed)
@@ -1121,12 +1150,14 @@ fn confirm_approve(view: &ReviewView<'_>) -> Markup {
     }
 }
 
-/// Request-changes' and reject's confirmation, with the note both require,
-/// enforced on the server only. The control carries no `required`: the vendored
+/// Request-changes' and reject's confirmation, with the general note, enforced on the server only:
+/// always required for reject, for request-changes unless every Needs change field has its own.
+/// The control carries no `required`: the vendored
 /// Datastar 1.0.2's form fetch runs `checkValidity()` itself and ignores a
 /// submitter's `formnovalidate`, so an empty required note would block "Not now"
-/// and every autosave too. `aria-required` and the hint say the note is required. For reject it is
-/// the whole signal, since the submission is discarded and notifications are out of scope.
+/// and every autosave too. `aria-required` and the hint say whether the note is required. For
+/// reject it is the whole signal, since the submission is discarded and notifications are out of
+/// scope.
 fn confirm_note(view: &ReviewView<'_>, intent: &str) -> Markup {
     let (heading, label, action) = if intent == REJECT {
         (
@@ -1141,6 +1172,16 @@ fn confirm_note(view: &ReviewView<'_>, intent: &str) -> Markup {
             "Yes, request changes",
         )
     };
+    let optional = intent == REQUEST_CHANGES && view.general_note_optional;
+    let hint = if intent == REJECT {
+        "The depositor reads this on their own form. It is required."
+    } else if optional {
+        "The depositor reads this on their own form. It is optional: every field you marked Needs change \
+         has a note of its own."
+    } else {
+        "The depositor reads this on their own form. It is required, unless every field you mark Needs \
+         change has a note of its own."
+    };
     html! {
         p { (heading) }
         div class="field" {
@@ -1150,12 +1191,10 @@ fn confirm_note(view: &ReviewView<'_>, intent: &str) -> Markup {
                 id=(NOTE)
                 name=(NOTE)
                 rows="4"
-                aria-required="true"
+                aria-required=[(!optional).then_some("true")]
                 aria-describedby="note-hint"
             { (view.note) }
-            p class="field-hint" id="note-hint" {
-                "The depositor reads this on their own form. It is required."
-            }
+            p class="field-hint" id="note-hint" { (hint) }
         }
         (confirm_buttons(action, intent))
     }
@@ -1219,6 +1258,7 @@ fn diff_row(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     let tone = match (row.changed, row.decision) {
         (true, None) => RowTone::ToReview,
         (true, Some(Decision::Accept)) => RowTone::Accepted,
+        (true, Some(Decision::NeedsChange)) => RowTone::NeedsChange,
         _ => RowTone::Neutral,
     };
     html! {
@@ -1243,6 +1283,37 @@ fn diff_row(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
                 }
             }
             (row_values(view, row))
+            @if row.changed { (note_disclosure(row)) }
+        }
+    }
+}
+
+/// The reviewer's note to the depositor about one changed field, posted as
+/// `field-note.{field}`. Open where it is read: a note exists, or the field is marked Needs change.
+/// That `open` is forced and never preserved, as [`edit_disclosure`]'s is; otherwise the reader's
+/// open state survives the morph an autosave answers with.
+fn note_disclosure(row: &ReviewRow<'_>) -> Markup {
+    let forced = row.note.is_some() || row.decision == Some(Decision::NeedsChange);
+    // The summary above says it visibly; the label adds the field, so the notes of a page are
+    // told apart.
+    let label = html! {
+        span class="sr-only" { "Note for the depositor, " (row.label()) }
+    };
+    let control = textarea(format!("{FIELD_NOTE_PREFIX}.{}", row.field), label)
+        .with_id(row.id(&format!("{FIELD_NOTE}-input")))
+        .value(row.note.unwrap_or_default());
+    html! {
+        details
+            id=(row.id(FIELD_NOTE))
+            class="border-t border-neutral-100 px-4 py-2"
+            open[forced]
+            data-preserve-attr=[(!forced).then_some("open")]
+        {
+            summary class="cursor-pointer py-1 text-sm font-semibold text-primary-700" {
+                "Note for the depositor"
+                span class="sr-only" { " " (row.label()) }
+            }
+            div class="mt-2" { (control) }
         }
     }
 }
@@ -1254,6 +1325,7 @@ fn row_state(row: &ReviewRow<'_>) -> Markup {
         (true, Some(Decision::Accept), true) => ("Accepted · edited", BadgeVariant::Success),
         (true, Some(Decision::Accept), false) => ("Accepted", BadgeVariant::Success),
         (true, Some(Decision::Revert), _) => ("Reverted — keeps published", BadgeVariant::Secondary),
+        (true, Some(Decision::NeedsChange), _) => ("Needs change", BadgeVariant::Warning),
         (true, None, _) => ("Needs review", BadgeVariant::Primary),
     };
     badge(label).variant(variant).size(BadgeSize::Small).build()
@@ -1387,8 +1459,8 @@ fn editor(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Option<(Markup, usize)>
     Some((control(field, &outgoing, shape, rows), findings.len()))
 }
 
-/// Accept / revert / undecided for one field. A radio group, not buttons: the
-/// three states have to be distinguishable and reversible, and a radio group
+/// Accept / revert / needs change / undecided for one field. A radio group, not buttons: the
+/// states have to be distinguishable and reversible, and a radio group
 /// cannot be returned to unset, so "not reviewed yet" is a choice of its own.
 /// Revert is absent where nothing is published.
 fn decision_control(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
@@ -1402,7 +1474,10 @@ fn decision_control(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
     if view.published {
         group = group.option(Decision::Revert.as_str(), "Revert");
     }
-    group.option("", "Not reviewed yet").build()
+    group
+        .option(Decision::NeedsChange.as_str(), "Needs change")
+        .option("", "Not reviewed yet")
+        .build()
 }
 
 #[cfg(test)]
@@ -1450,6 +1525,7 @@ mod tests {
                 submitted: Some(&NEW),
                 substitute: None,
                 decision: None,
+                note: None,
                 changed: true,
             },
             ReviewRow {
@@ -1459,6 +1535,7 @@ mod tests {
                 submitted: Some(&NEW_ABSTRACT),
                 substitute: None,
                 decision: None,
+                note: None,
                 changed: true,
             },
             ReviewRow {
@@ -1468,6 +1545,7 @@ mod tests {
                 submitted: Some(&UNCHANGED),
                 substitute: None,
                 decision: None,
+                note: None,
                 changed: false,
             },
         ]
@@ -1488,6 +1566,7 @@ mod tests {
             notice: None,
             note: "",
             confirming: None,
+            general_note_optional: false,
             agents: None,
             posted: None,
             adding: None,
@@ -1527,6 +1606,7 @@ mod tests {
             submitted: Some(&submitted),
             substitute: None,
             decision: None,
+            note: None,
             changed: true,
         };
 
@@ -1852,13 +1932,26 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_field_offers_accept_revert_and_not_reviewed_yet() {
+    fn a_changed_field_offers_accept_revert_needs_change_and_not_reviewed_yet() {
         let rows = rows();
         let out = page(&view(&rows)).into_string();
         assert!(out.contains(r#"name="decision.name""#), "{out}");
         assert!(out.contains(r#"value="accept""#), "{out}");
         assert!(out.contains(r#"value="revert""#), "{out}");
+        assert!(out.contains(r#"value="needs_change""#), "{out}");
         assert!(out.contains("Not reviewed yet"), "{out}");
+    }
+
+    #[test]
+    fn a_needs_change_row_is_badged_and_counted_apart_from_the_ones_to_review() {
+        let mut rows = rows();
+        rows[0].decision = Some(Decision::NeedsChange);
+        let out = page(&view(&rows)).into_string();
+        assert!(out.contains("1 needs change"), "{out}");
+        assert!(out.contains("1 to review"), "{out}");
+        let row = diff_row(&view(&rows), &rows[0]).into_string();
+        assert!(row.contains("Needs change"), "{row}");
+        assert!(row.contains("bg-warning-50"), "{row}");
     }
 
     #[test]
@@ -1929,6 +2022,7 @@ mod tests {
             submitted: Some(&submitted),
             substitute: None,
             decision: None,
+            note: None,
             changed: true,
         }];
         let out = diff_row(&view(&rows), &rows[0]).into_string();
@@ -1936,17 +2030,51 @@ mod tests {
             out.contains(r#"<details id="review-secondaryUrl-edit" class="mt-2" open>"#),
             "{out}"
         );
-        assert!(!out.contains("data-preserve-attr"), "{out}");
     }
 
     #[test]
     fn a_reverted_row_and_an_unchanged_row_have_no_edit() {
         let mut rows = rows();
         rows[0].decision = Some(Decision::Revert);
-        for row in [&rows[0], &rows[2]] {
-            let out = diff_row(&view(&rows), row).into_string();
-            assert!(!out.contains("<details"), "{out}");
+        let reverted = diff_row(&view(&rows), &rows[0]).into_string();
+        assert!(!reverted.contains(r#"id="review-name-edit""#), "{reverted}");
+        let unchanged = diff_row(&view(&rows), &rows[2]).into_string();
+        assert!(!unchanged.contains("<details"), "{unchanged}");
+    }
+
+    /// The `<details>` holding a row's field note, whole up to its summary.
+    fn note_details(out: &str, field: &str) -> String {
+        let start = out
+            .find(&format!(r#"<details id="review-{field}-field-note""#))
+            .unwrap_or_else(|| panic!("no note for {field}: {out}"));
+        out[start..start + out[start..].find("<summary").expect("a summary")].to_string()
+    }
+
+    #[test]
+    fn a_changed_row_has_a_closed_note_for_the_depositor_that_keeps_the_readers_open_state() {
+        let rows = rows();
+        let out = diff_row(&view(&rows), &rows[0]).into_string();
+        let details = note_details(&out, "name");
+        assert!(!details.contains(" open"), "{details}");
+        assert!(details.contains(r#"data-preserve-attr="open""#), "{details}");
+        assert!(out.contains(r#"name="field-note.name""#), "{out}");
+        assert!(out.contains("Note for the depositor, Name"), "{out}");
+        assert!(!out.contains("required"), "{out}");
+    }
+
+    #[test]
+    fn a_note_or_a_needs_change_decision_opens_the_note_and_does_not_preserve_it() {
+        let mut rows = rows();
+        rows[0].note = Some("Spell it as on the grant.");
+        rows[1].decision = Some(Decision::NeedsChange);
+        let view = view(&rows);
+        for (row, field) in [(&rows[0], "name"), (&rows[1], "abstract")] {
+            let out = diff_row(&view, row).into_string();
+            let details = note_details(&out, field);
+            assert!(details.contains(" open"), "{details}");
+            assert!(!details.contains("data-preserve-attr"), "{details}");
         }
+        assert!(diff_row(&view, &rows[0]).into_string().contains("Spell it as on the grant."));
     }
 
     #[test]
@@ -1974,6 +2102,7 @@ mod tests {
                 submitted: None,
                 substitute: None,
                 decision: None,
+                note: None,
                 changed: true,
             };
             let mut view = view(&[]);
@@ -2011,6 +2140,7 @@ mod tests {
         assert!(out.contains("Revert is not offered"), "{out}");
         assert!(!out.contains(r#"value="revert""#), "{out}");
         assert!(out.contains(r#"value="accept""#), "{out}");
+        assert!(out.contains(r#"value="needs_change""#), "{out}");
     }
 
     #[test]
@@ -2067,6 +2197,29 @@ mod tests {
             assert!(!tag.split_whitespace().any(|attribute| attribute == "required"), "{tag}");
             assert!(tag.contains(r#"aria-required="true""#), "{tag}");
         }
+    }
+
+    #[test]
+    fn the_request_changes_note_is_optional_once_every_needs_change_field_has_its_own() {
+        let rows = rows();
+        let mut view = view(&rows);
+        view.general_note_optional = true;
+        let note_tag = |out: &str| {
+            let name = out.find(&format!(r#"name="{NOTE}""#)).expect("the prompt renders the note");
+            let start = out[..name].rfind("<textarea").expect("its tag");
+            out[start..name + out[name..].find('>').expect("the tag closes")].to_string()
+        };
+
+        view.confirming = Some(REQUEST_CHANGES);
+        let out = page(&view).into_string();
+        assert!(!note_tag(&out).contains("aria-required"), "{out}");
+        assert!(out.contains("It is optional"), "{out}");
+
+        // Reject's note stays required: it is all the depositor is told.
+        view.confirming = Some(REJECT);
+        let out = page(&view).into_string();
+        assert!(note_tag(&out).contains(r#"aria-required="true""#), "{out}");
+        assert!(!out.contains("It is optional"), "{out}");
     }
 
     #[test]
@@ -2154,6 +2307,7 @@ mod tests {
         let rows = [ReviewRow {
             published: Some(&PUBLISHED),
             submitted: Some(&CLEARED),
+            note: None,
             changed: true,
             ..ReviewRow::absent("contactPoint")
         }];
@@ -2173,6 +2327,7 @@ mod tests {
         let reverted = |published, submitted| ReviewRow {
             published: Some(published),
             submitted: Some(submitted),
+            note: None,
             changed: true,
             decision: Some(Decision::Revert),
             ..ReviewRow::absent("contactPoint")
@@ -2284,6 +2439,7 @@ mod tests {
         let values = [
             Decision::Accept.as_str(),
             Decision::Revert.as_str(),
+            Decision::NeedsChange.as_str(),
             ProposalDecision::Accept.as_str(),
             ProposalDecision::Reject.as_str(),
         ];
@@ -2400,6 +2556,7 @@ mod tests {
             submitted: Some(&submitted),
             substitute: None,
             decision: None,
+            note: None,
             changed: true,
         }];
         let out = page(&view(&rows)).into_string();

@@ -78,6 +78,9 @@ test("Request changes with a whitespace-only note is refused, and the submission
       .fill(`Outcomes short description ${CHANGES_REQUESTED_SHORTCODE}`);
   });
   await claimReview(page, CHANGES_REQUESTED_SHORTCODE);
+  // Every change decided and none marked Needs change, so only the general note can carry it.
+  await decision(page, "Name", "Accept").check();
+  await decision(page, "Short description", "Accept").check();
 
   await finishWithNote(page, "Request changes", "   ");
   await expect(page.locator("main")).toContainText(NOTE_REQUIRED);
@@ -85,12 +88,13 @@ test("Request changes with a whitespace-only note is refused, and the submission
   await expectPending(page, CHANGES_REQUESTED_SHORTCODE, true);
 });
 
-test("Request changes with a note, after accepting Name, returns a Draft with the note on the section page", async ({
+test("Request changes with a note, after accepting Name and sending back Short description, returns a Draft with the note on the section page", async ({
   browser,
   page,
 }) => {
   await page.goto(`/editor/review/${CHANGES_REQUESTED_SHORTCODE}`);
   await decision(page, "Name", "Accept").check();
+  await decision(page, "Short description", "Needs change").check();
   await finishWithNote(page, "Request changes", changesNote);
   await expect(
     page.getByRole("heading", { name: "Returned to the depositor", level: 1 }),

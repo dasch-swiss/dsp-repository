@@ -103,7 +103,9 @@ impl RadioGroupBuilder {
         self
     }
 
-    /// Render the choices as one segmented control, the checked choice filled.
+    /// Render the choices as one segmented control, the checked choice filled and
+    /// marked with a check glyph that stays out of its accessible name. Every choice
+    /// reserves the glyph's width, so checking one does not move the others.
     ///
     /// The radios stay real and full size, transparent over their segment, so the
     /// group posts like any radio group and a click lands on the input itself.
@@ -241,6 +243,23 @@ mod tests {
         assert!(out.contains("field-choices-segmented"), "{out}");
         assert_eq!(out.matches(r#"type="radio""#).count(), 2, "{out}");
         assert!(out.contains(r#"value="text" checked"#), "{out}");
+    }
+
+    #[test]
+    fn segmented_marks_the_checked_choice_with_a_glyph_kept_out_of_its_name() {
+        // The glyph is generated content, so the markup holds the label alone.
+        let out = variant().segmented().selected("text").build().into_string();
+        assert!(
+            out.contains(r#"<span class="field-choice-label">Free text, per language</span>"#),
+            "{out}"
+        );
+        assert!(!out.contains('✓'), "{out}");
+        let css = include_str!("../choice.css");
+        assert!(css.contains(r#"content: "✓" / "";"#), "the glyph's empty alternative text");
+        assert!(
+            css.contains(".field-choice:has(:checked) .field-choice-label::before"),
+            "the checked choice's glyph rule"
+        );
     }
 
     #[test]

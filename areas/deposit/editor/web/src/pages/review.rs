@@ -854,9 +854,10 @@ fn diff_form(view: &ReviewView<'_>) -> Markup {
                             .variant(ButtonVariant::Primary)
                             .name_value(INTENT, SAVE)
                     })
+                    // Outline: drawn as Secondary, reviewers took this action for disabled (DEV-8512).
                     ({
                         button("Accept all remaining")
-                            .variant(ButtonVariant::Secondary)
+                            .variant(ButtonVariant::Outline)
                             .name_value(INTENT, ACCEPT_ALL)
                     })
                 }
@@ -1059,9 +1060,10 @@ fn finish_choices(view: &ReviewView<'_>) -> Markup {
                     .variant(ButtonVariant::Primary)
                     .name_value(INTENT, APPROVE)
             })
+            // Outline: drawn as Secondary, reviewers took this action for disabled (DEV-8512).
             ({
                 button("Request changes")
-                    .variant(ButtonVariant::Secondary)
+                    .variant(ButtonVariant::Outline)
                     .name_value(INTENT, REQUEST_CHANGES)
             })
             // Outline, not a destructive variant Mosaic does not have: the confirmation

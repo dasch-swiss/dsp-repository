@@ -109,11 +109,26 @@
     @apply bg-primary-600 text-white;
   }
 
+  /*
+   * The check glyph's empty alternative text keeps it out of the radio's accessible name; the plain
+   * declaration is the fallback where that syntax is unsupported. Every choice reserves the glyph's
+   * width, so checking one does not move the others under the pointer.
+   */
+  .field-choices-segmented .field-choice-label::before {
+    content: "✓";
+    content: "✓" / "";
+    @apply invisible mr-1;
+  }
+
+  .field-choices-segmented .field-choice:has(:checked) .field-choice-label::before {
+    @apply visible;
+  }
+
   .field-choices-segmented .field-choice:has(:focus-visible) {
     @apply z-10 outline-2 outline-offset-2 outline-primary-600;
   }
 
-  /* Forced colours drops the fill, which is the only checked marker left once the radio is transparent. */
+  /* Forced colours drops the fill, so the checked choice takes Highlight; the glyph inherits HighlightText. */
   @media (forced-colors: active) {
     .field-choices-segmented .field-choice:has(:checked) {
       forced-color-adjust: none;

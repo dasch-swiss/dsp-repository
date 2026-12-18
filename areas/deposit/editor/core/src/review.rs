@@ -4,8 +4,8 @@
 //! [`diff`] is a pure comparison of two drafts; [`ReviewState`] is what a
 //! reviewer decided, stored beside the submission. Neither knows a field's
 //! label. [`decisions`] reads a posted review body into a [`ReviewState`],
-//! [`decided_draft`] applies it, [`approval`] runs the approve gates and [`returnable`] the
-//! request-changes gates.
+//! [`decided_draft`] applies it for an approval and [`returned`] for a request for changes,
+//! [`approval`] runs the approve gates and [`returnable`] the request-changes gates.
 //!
 //! The comparison is over top-level members, not registry fields: enumerating
 //! the registry would show a reviewer only the fields the form knows, so a
@@ -351,6 +351,23 @@ pub fn decided_draft(submitted: &ProjectDraft, rows: &[FieldDiff], state: &Revie
         }
     }
     decided
+}
+
+/// The draft a request for changes hands back: the submitted draft with the substitute of every
+/// [`Decision::Accept`] and [`Decision::NeedsChange`] field applied.
+///
+/// A reverted field keeps the submitted value, unlike [`decided_draft`], which takes the published
+/// one: the depositor's rewrite is what they rework.
+#[must_use]
+pub fn returned(submitted: &ProjectDraft, state: &ReviewState) -> ProjectDraft {
+    let mut returned = submitted.clone();
+    for (field, review) in &state.fields {
+        if let (Some(Decision::Accept | Decision::NeedsChange), Some(substitute)) = (review.decision, &review.value) {
+            // A `Null` substitute, a reviewer's clear, removes the member (`ProjectDraft::set`).
+            returned.set(field, substitute.clone());
+        }
+    }
+    returned
 }
 
 /// Read every decision, substitution and field note the body carries.
@@ -985,6 +1002,42 @@ mod tests {
 
         assert_eq!(state.substitute("name"), Some(&json!("Edited by RDU")));
         assert_eq!(state.substitute("shortDescription"), None);
+    }
+
+    #[test]
+    fn test_the_returned_draft_carries_accepted_and_needs_change_substitutes_and_keeps_a_reverted_value() {
+        let submitted = draft(json!({
+            "name": "Submitted",
+            "shortDescription": "Submitted",
+            "howToCite": "Submitted",
+            "endDate": "2020-12-31",
+            "abstract": { "en": "Submitted" },
+        }));
+        let mut state = ReviewState::new();
+        for (field, decision, value) in [
+            ("name", Some(Decision::Accept), json!("Edited by RDU")),
+            ("shortDescription", Some(Decision::NeedsChange), json!("Edited by RDU")),
+            // A revert stores no substitute; this one is hand-built, and still not taken.
+            ("howToCite", Some(Decision::Revert), json!("never taken")),
+            ("endDate", Some(Decision::Accept), Value::Null),
+            // Undecided: request-changes refuses it, so its substitute is never handed back.
+            ("abstract", None, json!({ "en": "never taken" })),
+        ] {
+            let review = FieldReview { decision, value: Some(value), note: None };
+            state.set(field, review);
+        }
+
+        let handed_back = returned(&submitted, &state);
+
+        assert_eq!(
+            serde_json::to_value(&handed_back).unwrap(),
+            json!({
+                "name": "Edited by RDU",
+                "shortDescription": "Edited by RDU",
+                "howToCite": "Submitted",
+                "abstract": { "en": "Submitted" },
+            })
+        );
     }
 
     #[test]

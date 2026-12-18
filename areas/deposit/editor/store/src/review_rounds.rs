@@ -472,9 +472,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_request_changes_writes_the_draft_and_records_the_round() {
-        // The draft carries the *submitted* payload, so the depositor
-        // resumes from what they sent rather than from whatever the draft held
-        // when they sent it; what RDU decided per field rides on the round.
+        // The store writes the draft its caller computed, verbatim; what RDU decided per field
+        // rides on the round.
         let db = test_db("rounds-request-changes").await;
         let author = Uuid::new_v4();
         let reviewer = Uuid::new_v4();
@@ -512,7 +511,6 @@ mod tests {
             Some(draft.clone()),
             "the returned draft is exactly what the shared upsert would have written"
         );
-        assert_eq!(draft.payload, submission.payload, "and it carries what was submitted");
         let rounds = db.list_for_shortcode("0801").await.unwrap();
         assert_eq!(rounds, vec![round]);
         assert_eq!(

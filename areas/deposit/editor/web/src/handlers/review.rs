@@ -44,8 +44,8 @@ use editor_core::repository::{
     DraftRepository, EntityProposalRepository, RepositoryError, ReviewRoundRepository, SubmissionRepository, Transition,
 };
 use editor_core::review::{
-    approval, decided_draft, decisions, diff, field_notes_suffice, returnable, undecided, ApproveRefusal, Decision,
-    FieldDiff, ReturnRefusal, ReviewState,
+    approval, decided_draft, decisions, diff, field_notes_suffice, returnable, returned, undecided, ApproveRefusal,
+    Decision, FieldDiff, ReturnRefusal, ReviewState,
 };
 use serde_json::Value;
 use shared_metadata::is_valid_shortcode;
@@ -877,16 +877,15 @@ fn approved_record(context: &Context<'_>, user: &Account, at: DateTime<Utc>) -> 
     })
 }
 
-/// The draft a request-changes hands back.
+/// The draft a request-changes hands back: [`returned`] over the submission, never the draft row
+/// as it was.
 ///
-/// The submitted payload, not the draft row as it was: the depositor resumes
-/// from what they sent, which is what the note and the per-field decisions are
-/// about. What RDU decided rides on the round, so nothing about the review is
-/// written into the draft itself.
+/// RDU's substitutes are applied because the depositor resubmits from this draft, so one left out
+/// would be lost on the next round. The decisions and notes ride on the round.
 fn returned_draft(context: &Context<'_>, user: &Account, at: DateTime<Utc>) -> Option<DraftRecord> {
     Some(DraftRecord {
         shortcode: context.submission.shortcode.clone(),
-        payload: serde_json::to_string(&context.submitted).ok()?,
+        payload: serde_json::to_string(&returned(&context.submitted, &context.state)).ok()?,
         updated_by: Some(user.id),
         // The submission time, not now: a returned draft was started when the
         // depositor started it, and `created_at` is the only thing that says
@@ -1792,7 +1791,7 @@ mod tests {
             .expect("the submission became a draft");
         assert!(
             draft.payload.contains("A New Title"),
-            "the depositor resumes from what they sent"
+            "the depositor resumes from what they sent, with nothing substituted"
         );
         assert_eq!(draft.updated_by, Some(reviewer.id));
 
@@ -1801,6 +1800,27 @@ mod tests {
         assert_eq!(round.note.as_deref(), Some("Add a German description"));
         let (stored, _) = ReviewState::parse(round.review_state.as_deref());
         assert_eq!(stored.accepted_fields(), ["name"], "the lock has something to read");
+    }
+
+    #[tokio::test]
+    async fn requesting_changes_returns_a_draft_holding_rdus_substitute_of_an_accepted_field() {
+        let (state, _) = test_state("review-request-changes-substitute").await;
+        let (_, session) = a_reviewer(&state, "rdu@x.test", "An RDU Member").await;
+        a_submission(&state, "0801d", None, json!({ "name": "A New Title" })).await;
+        let app = test_app(&state);
+
+        let body = format!(
+            "{}&name=RDU%27s+title",
+            finishing(page::REQUEST_CHANGES, &[("name", "accept")], "Add a German description")
+        );
+        as_session(&app, enhanced("/editor/review/0801d", &body), &session).await;
+
+        let draft = DraftRepository::find(&*state.editor, "0801d")
+            .await
+            .unwrap()
+            .expect("the submission became a draft");
+        let payload: Value = serde_json::from_str(&draft.payload).unwrap();
+        assert_eq!(payload["name"], json!("RDU's title"), "{payload}");
     }
 
     #[tokio::test]

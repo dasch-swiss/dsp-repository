@@ -10,8 +10,8 @@ use crate::support::{fixture_router, get};
 
 const ASSET_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
-/// CPE's `public/vendor/datastar.js` (Datastar 1.0.2), as its vendor README records it.
-const DATASTAR_SHA256: &str = "2837d87acf6ee0ba8e4e63765926c25a98d63883b02f88be194a86b81d3fd24a";
+/// CPE's `public/vendor/datastar.js` (Datastar 1.0.5), as its vendor README records it.
+const DATASTAR_SHA256: &str = "7380e0344b7f937d80ad70ededa1c28578173157ee4748be1850991491d911fd";
 
 #[tokio::test(flavor = "multi_thread")]
 async fn every_static_file_and_every_bundled_font_is_served_with_nosniff_and_the_asset_policy() {

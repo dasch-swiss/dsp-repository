@@ -1163,8 +1163,8 @@
     "status": 404
   },
   {
-    "body_len": 34083,
-    "body_sha256": "2837d87acf6ee0ba8e4e63765926c25a98d63883b02f88be194a86b81d3fd24a",
+    "body_len": 35673,
+    "body_sha256": "7380e0344b7f937d80ad70ededa1c28578173157ee4748be1850991491d911fd",
     "datastar_request": false,
     "headers": {
       "content-type": "text/javascript; charset=utf-8",

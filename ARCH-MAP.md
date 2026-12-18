@@ -390,7 +390,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - A stored value is rendered for reading only through `form::read::read_only_value`, so the review page and the
     depositor's read-only views cannot disagree on what a value says (**review**).
   - The review page's in-place editors sit in server-rendered "Edit" `<details>` that still post when closed, and the
-    vendored Datastar 1.0.2 runs `checkValidity()` on the whole form first: a new browser validity constraint
+    vendored Datastar runs `checkValidity()` on the whole form first: a new browser validity constraint
     (`required`, `pattern`, `min`/`max`, a typed `url`/`email`/`number` input) on an editable field would let a closed
     editor block every save; the year's four-digit pattern is the one accepted (**static-analysis** — `pages/review.rs`'s
     `no_in_place_editor_carries_a_new_validity_constraint`).

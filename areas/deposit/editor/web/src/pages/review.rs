@@ -1085,7 +1085,7 @@ fn confirm_approve(view: &ReviewView<'_>) -> Markup {
 
 /// Request-changes' and reject's confirmation, with the note both require,
 /// enforced on the server only. The control carries no `required`: the vendored
-/// Datastar 1.0.2's form fetch runs `checkValidity()` itself and ignores a
+/// Datastar's form fetch runs `checkValidity()` itself and ignores a
 /// submitter's `formnovalidate`, so an empty required note would block "Not now"
 /// too. The hint says the note is required. For reject it is the whole signal,
 /// since the submission is discarded and notifications are out of scope.
@@ -1261,7 +1261,7 @@ fn submitted_side(view: &ReviewView<'_>, row: &ReviewRow<'_>) -> Markup {
 
 /// The in-place editor, where the field has one, open when its value has a format finding;
 /// otherwise the reader's open state survives a morph (a forced `open` is never preserved, or the
-/// server could not close it again). A closed editor still posts, and the vendored Datastar 1.0.2
+/// server could not close it again). A closed editor still posts, and the vendored Datastar
 /// runs `checkValidity()` on the whole form first, so an invalid input in it silently refuses every
 /// save on the page: `no_in_place_editor_carries_a_new_validity_constraint` pins the controls'
 /// constraints.

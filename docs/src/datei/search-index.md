@@ -88,8 +88,10 @@ whitespace boundary next to the element — `before` the trailing whitespace
 of the text right before it, `after` the leading whitespace of the node
 right after it. `after` reaches only that next node: if it is an element,
 or the segment ends first, nothing is removed; `inner_whitespace = formatting`
-treats whitespace inside the element as formatting (its whitespace-only text
-children are dropped and it adds no boundary); `qualifier` names an
+treats the whitespace directly inside the element as formatting (its
+whitespace-only text children are dropped and the gaps between its children
+add no boundary), not the whitespace inside its descendants, which follow
+their own rules; `qualifier` names an
 attribute whose value joins the element's ancestor-set entry as
 `element@attr=value`.
 
@@ -161,7 +163,7 @@ applies inside every reading: a segment's readings each carry both sequences.
 The read model records the whitespace gap before a node (`ws_before`) and before
 an element's end tag (`ws_trailing`). A gap holding a space or a word
 boundary (between children of element-only content) is a token boundary,
-except inside `formatting` content and next to a `trim` — see
+except directly inside `formatting` content and next to a `trim` — see
 [`whitespace.md`](whitespace.md).
 
 ## Segments and units

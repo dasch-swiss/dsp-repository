@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.3](https://github.com/dasch-swiss/dsp-repository/compare/v0.9.2...v0.9.3) (2026-12-18)
+
+
+### Tests
+
+* **editor:** Reject every root-relative path outside the deposit host's prefixes (DEV-8611) ([89a3f79](https://github.com/dasch-swiss/dsp-repository/commit/89a3f797ab510a258af96d3b15acf4633488a537))
+
 ## [0.9.2](https://github.com/dasch-swiss/dsp-repository/compare/v0.9.1...v0.9.2) (2026-12-17)
 
 

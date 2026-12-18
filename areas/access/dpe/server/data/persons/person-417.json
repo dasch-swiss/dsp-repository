@@ -1,0 +1,23 @@
+{
+    "id": "person-417",
+    "givenNames": [
+        "Patrick"
+    ],
+    "familyNames": [
+        "Kury"
+    ],
+    "affiliations": [
+        "organization-033"
+    ],
+    "jobTitles": [
+        "Professor für Geschichte mit Schwerpunkt Neueste und Schweizer Geschichte"
+    ],
+    "email": "info@stadtgeschichtebasel.ch",
+    "sameAs": [
+        {
+            "type": "ORCID",
+            "url": "https://orcid.org/0000-0002-6876-2875",
+            "text": "Patrick Kury"
+        }
+    ]
+}

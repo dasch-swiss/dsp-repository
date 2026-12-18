@@ -1,0 +1,449 @@
+{
+    "id": "0856",
+    "pid": "https://ark.dasch.swiss/ark:/72163/1/0856",
+    "name": "Stadt.Geschichte.Basel",
+    "shortcode": "0856",
+    "officialName": "Stadt.Geschichte.Basel",
+    "status": "Finished",
+    "shortDescription": "Basels Geschichte von den ersten Siedlungsspuren bis ins 21. Jahrhundert: neun Forschungsbände, ein Überblicksband, historische Quellen, Forschungsdaten und Data Stories.",
+    "description": {
+        "de": "Stadt.Geschichte.Basel war ein interdisziplinäres Forschungsprojekt der Stiftung Stadt.Geschichte.Basel in Zusammenarbeit mit dem Departement Geschichte der Universität Basel und weiteren Partnerinstitutionen. Es untersuchte die Geschichte der Stadt und ihrer Bevölkerung von den frühesten archäologischen Spuren vor rund 50’000 Jahren bis ins 21. Jahrhundert. Die Forschenden verfolgten Basels Entwicklung in regionalen, grenzüberschreitenden und globalen Zusammenhängen und untersuchten unter anderem Stadtentwicklung, Handel und Industrie, Migration und gesellschaftlichen Wandel.\n\nDas Projekt veröffentlichte seine Ergebnisse in neun Forschungsbänden und einem Überblicksband. Das Online-Portal erschliesst die Ergebnisse für ein breites Publikum, unter anderem mit Data Stories. Die Forschungsdatenplattform stellt Quellen und Daten zur Nachnutzung bereit. Strukturierte Forschungsdaten werden bei DaSCH gesichert. Ergänzende Datensätze, Software und weitere Projektpublikationen sind in der Zenodo-Community verfügbar.",
+        "en": "Stadt.Geschichte.Basel was an interdisciplinary research project run by the Stadt.Geschichte.Basel Foundation in collaboration with the University of Basel’s Department of History and other partners. It examined the history of the city and its inhabitants from the earliest archaeological traces, around 50,000 years ago, to the twenty-first century. The researchers situated Basel’s development in regional, cross-border and global contexts and studied topics including urban development, trade and industry, migration and social change.\n\nThe project published its findings in nine research volumes and one overview volume. The project website shares the findings with a wider audience through formats including Data Stories. The research data platform provides sources and data for reuse. DaSCH preserves structured research data. Supplementary datasets, software and other project publications are available in the Zenodo community.",
+        "fr": "Stadt.Geschichte.Basel était un projet de recherche interdisciplinaire mené par la fondation Stadt.Geschichte.Basel en collaboration avec le Département d’histoire de l’Université de Bâle et d’autres partenaires. Il a étudié l’histoire de la ville et de sa population depuis les premières traces archéologiques, il y a environ 50 000 ans, jusqu’au XXIe siècle. L’équipe a replacé l’évolution de Bâle dans ses contextes régionaux, transfrontaliers et mondiaux. Elle a notamment étudié le développement urbain, le commerce et l’industrie, les migrations et les transformations sociales.\n\nLes résultats ont paru dans neuf volumes de recherche et un volume de synthèse. Le portail du projet les présente à un large public, notamment sous forme de récits fondés sur les données. La plateforme de données de recherche met des sources et des données à disposition pour leur réutilisation. DaSCH conserve les données de recherche structurées. La communauté Zenodo donne accès aux jeux de données complémentaires, aux logiciels et à d’autres publications du projet.",
+        "it": "Stadt.Geschichte.Basel è stato un progetto di ricerca interdisciplinare della fondazione Stadt.Geschichte.Basel, condotto con il Dipartimento di storia dell’Università di Basilea e con altri partner. Ha studiato la storia della città e della sua popolazione dalle prime tracce archeologiche, risalenti a circa 50.000 anni fa, fino al XXI secolo. Il gruppo ha collocato lo sviluppo di Basilea in contesti regionali, transfrontalieri e globali. Ha approfondito temi quali lo sviluppo urbano, il commercio e l’industria, le migrazioni e i cambiamenti sociali.\n\nIl progetto ha pubblicato i risultati in nove volumi di ricerca e un volume di sintesi. Il portale li presenta a un pubblico ampio anche attraverso racconti basati sui dati. La piattaforma dei dati di ricerca offre fonti e dati riutilizzabili. DaSCH conserva i dati di ricerca strutturati. La comunità Zenodo rende disponibili set di dati integrativi, software e altre pubblicazioni del progetto."
+    },
+    "startDate": "2017-01-09",
+    "endDate": "2026-12-31",
+    "url": [
+        "https://app.dasch.swiss/project/OVf9fHCnT5qRzQc0ZRW_TQ"
+    ],
+    "secondaryUrl": {
+        "type": "URL",
+        "url": "https://stadtgeschichtebasel.ch/"
+    },
+    "howToCite": "Stadt.Geschichte.Basel [database] (DaSCH), https://ark.dasch.swiss/ark:/72163/1/0856.",
+    "accessRights": {
+        "accessRights": "Open Access with Restrictions"
+    },
+    "legalInfo": [
+        {
+            "license": {
+                "licenseIdentifier": "CC BY 4.0",
+                "licenseDate": "2026-12-11",
+                "licenseURI": "https://creativecommons.org/licenses/by/4.0/"
+            },
+            "copyrightHolder": "Stadt.Geschichte.Basel",
+            "authorship": [
+                "CALCULATED"
+            ]
+        }
+    ],
+    "dataManagementPlan": "https://dokumentation.stadtgeschichtebasel.ch/products/products.html#forschungsdaten",
+    "dataPublicationYear": "2026",
+    "typeOfData": [
+        "Text",
+        "Image",
+        "Video",
+        "Audio"
+    ],
+    "dataLanguage": [
+        "de"
+    ],
+    "keywords": [
+        {
+            "de": "Stadtgeschichte"
+        },
+        {
+            "de": "Basel"
+        },
+        {
+            "de": "Historische Quellen"
+        },
+        {
+            "de": "Stadtarchäologie"
+        },
+        {
+            "en": "Urban history"
+        },
+        {
+            "fr": "Bâle"
+        },
+        {
+            "en": "Basel"
+        },
+        {
+            "fr": "Histoire urbaine"
+        },
+        {
+            "fr": "Sources historiques"
+        },
+        {
+            "en": "Historical sources"
+        },
+        {
+            "fr": "Archéologie urbaine"
+        },
+        {
+            "en": "Urban archaeology"
+        },
+        {
+            "de": "Migrationsgeschichte"
+        },
+        {
+            "fr": "Histoire des migrations"
+        },
+        {
+            "en": "Migration history"
+        },
+        {
+            "de": "Wirtschaftsgeschichte"
+        },
+        {
+            "fr": "Histoire économique"
+        },
+        {
+            "en": "Economic history"
+        },
+        {
+            "de": "Digitale Geschichtswissenschaft"
+        },
+        {
+            "fr": "Histoire numérique"
+        },
+        {
+            "en": "Digital history"
+        },
+        {
+            "de": "Historische Geodaten"
+        },
+        {
+            "fr": "Données géospatiales historiques"
+        },
+        {
+            "en": "Historical geospatial data"
+        }
+    ],
+    "disciplines": [
+        {
+            "en": "10301 General history (without pre- and early history)"
+        },
+        {
+            "en": "10402 Archaeology"
+        },
+        {
+            "en": "10302 Swiss history"
+        },
+        {
+            "en": "10401 Prehistory"
+        },
+        {
+            "en": "10303 Ancient history and Classical studies"
+        }
+    ],
+    "temporalCoverage": [
+        {
+            "type": "Chronontology",
+            "url": "https://chronontology.dainst.org/period/axHPHeiNd2FY",
+            "text": "Paleolithic"
+        },
+        {
+            "type": "Chronontology",
+            "url": "https://chronontology.dainst.org/period/opMHr1pvFXjU",
+            "text": "Mesolithikum"
+        },
+        {
+            "type": "Chronontology",
+            "url": "https://chronontology.dainst.org/period/kS9z39lrAYtg",
+            "text": "Neolithikum"
+        },
+        {
+            "type": "Chronontology",
+            "url": "https://chronontology.dainst.org/period/DVkSnwxiIH5w",
+            "text": "Bronze Age"
+        },
+        {
+            "type": "Chronontology",
+            "url": "https://chronontology.dainst.org/period/NsIvLBluigI3",
+            "text": "Iron Age"
+        },
+        {
+            "type": "Chronontology",
+            "url": "https://chronontology.dainst.org/period/IY0X8I1Eu7tB",
+            "text": "Roman, early Empire (30 BC-AD 300)"
+        },
+        {
+            "type": "Chronontology",
+            "url": "https://chronontology.dainst.org/period/4nsGiLDMlxVO",
+            "text": "Late Antique (AD 300-AD 640)"
+        },
+        {
+            "type": "Chronontology",
+            "url": "https://chronontology.dainst.org/period/ocNHTf9uMArV",
+            "text": "Mittelalter"
+        },
+        {
+            "type": "Chronontology",
+            "url": "https://chronontology.dainst.org/period/oBRZNfyhPbEg",
+            "text": "Neuzeit (1500–1849)"
+        },
+        {
+            "type": "Chronontology",
+            "url": "https://chronontology.dainst.org/period/IuKaeZUHihdp",
+            "text": "Modern (AD 1700-Present)"
+        },
+        {
+            "type": "Chronontology",
+            "url": "https://chronontology.dainst.org/period/NUfHTWZ7QaWJ",
+            "text": "Copper Age"
+        }
+    ],
+    "spatialCoverage": [
+        {
+            "type": "Geonames",
+            "url": "https://www.geonames.org/2661604/basel.html",
+            "text": "Basel"
+        },
+        {
+            "type": "Geonames",
+            "url": "https://www.geonames.org/2661602/kanton-basel-stadt.html",
+            "text": "Basel-City"
+        }
+    ],
+    "attributions": [
+        {
+            "contributor": "person-417",
+            "contributorType": [
+                "Project Leader",
+                "Principal Investigator"
+            ]
+        },
+        {
+            "contributor": "person-418",
+            "contributorType": [
+                "Project Leader",
+                "Data Curator",
+                "Contributor",
+                "Digital Project Lead"
+            ]
+        },
+        {
+            "contributor": "person-419",
+            "contributorType": [
+                "Data Collector",
+                "Data Curator",
+                "Deputy Project Leader",
+                "Image Data Steward"
+            ]
+        },
+        {
+            "contributor": "person-420",
+            "contributorType": [
+                "Data Collector",
+                "Data Curator",
+                "Contributor",
+                "Data Steward"
+            ]
+        },
+        {
+            "contributor": "person-421",
+            "contributorType": [
+                "Data Collector",
+                "Data Curator",
+                "Contributor",
+                "Data Steward"
+            ]
+        },
+        {
+            "contributor": "person-422",
+            "contributorType": [
+                "Annotator",
+                "Research Assistant"
+            ]
+        },
+        {
+            "contributor": "person-423",
+            "contributorType": [
+                "Co-Project Leader (until 2022)"
+            ]
+        }
+    ],
+    "abstract": {
+        "de": "Stadt.Geschichte.Basel erforschte Basels Geschichte von den frühesten archäologischen Spuren bis ins 21. Jahrhundert. Neun Forschungsbände, ein Überblicksband, digitale Quellen, Forschungsdaten und Data Stories dokumentieren die Ergebnisse.",
+        "en": "Stadt.Geschichte.Basel examined Basel’s history from the earliest archaeological traces to the twenty-first century. Nine research volumes, an overview volume, digital sources, research data and Data Stories document its findings.",
+        "fr": "Stadt.Geschichte.Basel a étudié l’histoire de Bâle des premières traces archéologiques au XXIe siècle. Neuf volumes de recherche, un volume de synthèse, des sources numériques, des données de recherche et des récits fondés sur les données en présentent les résultats.",
+        "it": "Stadt.Geschichte.Basel ha studiato la storia di Basilea dalle prime tracce archeologiche al XXI secolo. Nove volumi di ricerca, un volume di sintesi, fonti digitali, dati di ricerca e racconti basati sui dati ne documentano i risultati."
+    },
+    "contactPoint": [
+        "person-417",
+        "person-418"
+    ],
+    "publications": [
+        {
+            "text": "Lassau, Guido, und Peter-Andrew Schwarz (Hg.). (2024). Auf dem langen Weg zur Stadt. 50 000 v. Chr. – 800 n. Chr. (Stadt.Geschichte.Basel, Bd. 1). Christoph Merian Verlag.",
+            "pid": {
+                "url": "https://doi.org/10.21255/sgb-01-406352"
+            }
+        },
+        {
+            "text": "Sieber-Lehmann, Claudius, und Peter-Andrew Schwarz (Hg.). (2024). Eine Bischofsstadt zwischen Oberrhein und Jura. 800–1273 (Stadt.Geschichte.Basel, Bd. 2). Christoph Merian Verlag.",
+            "pid": {
+                "url": "https://doi.org/10.21255/sgb-02-404936"
+            }
+        },
+        {
+            "text": "Burkart, Lucas (Hg.). (2024). Stadt in Verhandlung. 1250–1530 (Stadt.Geschichte.Basel, Bd. 3). Christoph Merian Verlag.",
+            "pid": {
+                "url": "https://doi.org/10.21255/sgb-03-345800"
+            }
+        },
+        {
+            "text": "Burghartz, Susanna (Hg.). (2024). Aufbrüche, Krisen, Transformationen. 1510–1790 (Stadt.Geschichte.Basel, Bd. 4). Christoph Merian Verlag.",
+            "pid": {
+                "url": "https://doi.org/10.21255/sgb-04-283636"
+            }
+        },
+        {
+            "text": "Fehlmann, Marc, Dominik Sieber und André Salvisberg (Hg.). (2024). Hinter der Mauer, vor der Moderne. 1760–1859 (Stadt.Geschichte.Basel, Bd. 5). Christoph Merian Verlag.",
+            "pid": {
+                "url": "https://doi.org/10.21255/sgb-05-155353"
+            }
+        },
+        {
+            "text": "Kury, Patrick (Hg.). (2024). Die beschleunigte Stadt. 1856–1914 (Stadt.Geschichte.Basel, Bd. 6). Christoph Merian Verlag.",
+            "pid": {
+                "url": "https://doi.org/10.21255/sgb-06-810743"
+            }
+        },
+        {
+            "text": "Arni, Caroline (Hg.). (2024). Stadt an der Grenze in einer Zeit der Gefährdung. 1912–1966 (Stadt.Geschichte.Basel, Bd. 7). Christoph Merian Verlag.",
+            "pid": {
+                "url": "https://doi.org/10.21255/sgb-07-663402"
+            }
+        },
+        {
+            "text": "Lengwiler, Martin (Hg.). (2025). Auf dem Weg ins Jetzt. Seit 1960 (Stadt.Geschichte.Basel, Bd. 8). Christoph Merian Verlag.",
+            "pid": {
+                "url": "https://doi.org/10.21255/sgb-08-796384"
+            }
+        },
+        {
+            "text": "Baur, Esther, und Lina Gafner (Hg.). (2025). Stadträume. Offen und begrenzt, gestaltet und umkämpft (Stadt.Geschichte.Basel, Bd. 9). Christoph Merian Verlag.",
+            "pid": {
+                "url": "https://doi.org/10.21255/sgb-09-486500"
+            }
+        },
+        {
+            "text": "Ehrenbold, Tobias, Brigitte Röder, Marcus Sandl und Patrick Kury. (2026). Basel. Eine neue Geschichte der Stadt. Christoph Merian Verlag. ISBN 978-3-03969-010-7.",
+            "pid": {
+                "url": "https://www.merianverlag.ch/produkt/Stadtgeschichte-Basel/basel-eine-neue-geschichte-der-stadt/5b7fe184-99e3-4f2d-b260-17953d35d0f6.html"
+            }
+        },
+        {
+            "text": "Mähr, Moritz, und Noëlle Schnegg. (2024). Handbuch zur Erstellung diskriminierungsfreier Metadaten für historische Quellen und Forschungsdaten. Zenodo.",
+            "pid": {
+                "url": "https://doi.org/10.5281/zenodo.11124720"
+            }
+        },
+        {
+            "text": "Mähr, Moritz, und Moritz Twente. (2025). A Long-Term Archival Pipeline for the Forschungsdatenplattform Stadt.Geschichte.Basel. DaSCHCon 2025, Bern. Zenodo.",
+            "pid": {
+                "url": "https://doi.org/10.5281/zenodo.17357300"
+            }
+        },
+        {
+            "text": "Hitz, Benjamin, und Jonas Aeby. (2025, 2. April). Bleibt die Kirche in der Stadt? Stadt.Geschichte.Basel.",
+            "pid": {
+                "url": "https://doi.org/10.5281/zenodo.17192857"
+            }
+        },
+        {
+            "text": "Wildisen-Münch, Cristina, Nico Görlich und Moritz Mähr. (2022, 7. Juni). Das Kontrollbüro und die Wundermaschine. Wie Basel-Stadt in den 1960er Jahren das Einwohnermeldewesen digitalisierte. Stadt.Geschichte.Basel.",
+            "pid": {
+                "url": "https://doi.org/10.5281/zenodo.15240927"
+            }
+        },
+        {
+            "text": "Pfister, Beni, Jonas Schneider und David Knecht. (2024, 29. Februar). Das jüdische Basel 1850–1914. Stadt.Geschichte.Basel.",
+            "pid": {
+                "url": "https://doi.org/10.5281/zenodo.15681537"
+            }
+        },
+        {
+            "text": "Burkart, Lucas. (2025, 10. März). Konzil und Koran. Stadt.Geschichte.Basel.",
+            "pid": {
+                "url": "https://doi.org/10.5281/zenodo.15242726"
+            }
+        },
+        {
+            "text": "Depaermentier, Margaux L. C. (2024, 9. Januar). Mit Bioarchäologie Geschichte schreiben. Die spätantike Gräbergruppe ‹Basel-Waisenhaus›. Stadt.Geschichte.Basel.",
+            "pid": {
+                "url": "https://doi.org/10.5281/zenodo.15241041"
+            }
+        },
+        {
+            "text": "Hitz, Benjamin. (2025, 22. März). Schulden in der Stadt. Schuldbeziehungen und Schuldennetzwerke in der Stadt Basel im 15. Jahrhundert. Stadt.Geschichte.Basel.",
+            "pid": {
+                "url": "https://doi.org/10.5281/zenodo.17192327"
+            }
+        },
+        {
+            "text": "Topkaya, Yiğit. (2025, 23. März). Verbriefte Märkte – Seidene Beziehungen. Basel und das Osmanische Reich im 19. Jahrhundert. Stadt.Geschichte.Basel.",
+            "pid": {
+                "url": "https://doi.org/10.5281/zenodo.15260738"
+            }
+        },
+        {
+            "text": "Engler, Ariane, und Margherita De Fregias. (2025, 20. April). Von Basler Fumoirs & Schnupftabakdosen. Produktion, Handel und Konsum von Tabak in Basel. Stadt.Geschichte.Basel.",
+            "pid": {
+                "url": "https://doi.org/10.5281/zenodo.15252990"
+            }
+        },
+        {
+            "text": "Mähr, Moritz, und Moritz Twente. (2025). One Template to Rule Them All: Interactive Research Data Documentation with Quarto. In Proceedings of the Digital Humanities Tech Symposium at DH2025. Anthology of Computers and the Humanities, Bd. 2.",
+            "pid": {
+                "url": "https://doi.org/10.63744/X90VnKkYV5Hb"
+            }
+        },
+        {
+            "text": "Mähr, Moritz, und Moritz Twente. (2025). Seeing History Unseen: Evaluating Vision-Language Models for WCAG-Compliant Alt-Text in Digital Heritage Collections. In Taylor Arnold, Margherita Fantoli und Ruben Ros (Hg.), Computational Humanities Research 2025 (S. 1147–1167). Anthology of Computers and the Humanities, Bd. 3.",
+            "pid": {
+                "url": "https://doi.org/10.63744/njQVYcLndSPE"
+            }
+        },
+        {
+            "text": "Mähr, Moritz. (2024). Die Geschichte von Basel ins Netz stellen: Beteiligung relevanter Anspruchsgruppen an der Entwicklung eines nachhaltigen und offenen Public-History-Portals. In Fabian Cremer, Swantje Dogunke, Anna Maria Neubert und Thorsten Wübbena (Hg.), Projektmanagement und Digital Humanities: Zur klugen Gestaltung der Zusammenarbeit (S. 185–210). Bielefeld University Press.",
+            "pid": {
+                "url": "https://doi.org/10.14361/9783839469675-007"
+            }
+        }
+    ],
+    "funding": [
+        {
+            "funders": [
+                "organization-144"
+            ],
+            "name": "Staatsbeitrag zur Erarbeitung einer neuen Basler Stadtgeschichte (CHF 4’400’000)",
+            "url": "https://grosserrat.bs.ch/dokumente/100383/000000383709.pdf"
+        },
+        {
+            "funders": [
+                "organization-145"
+            ],
+            "name": "Schwerpunktprojekt Stadt.Geschichte.Basel (CHF 1’600’000)",
+            "url": "https://www.bs.ch/medienmitteilungen/2016-unterstuetzung-durch-den-swisslos-fonds-10"
+        }
+    ],
+    "alternativeNames": [
+        {
+            "de": "Neue Stadtgeschichte Basel"
+        }
+    ],
+    "provenance": "Die Daten entstanden im Rahmen der Forschung für die Bände von Stadt.Geschichte.Basel. Sie umfassen digitalisierte historische Quellen und Bildmaterial aus Archiven, Museen und Bibliotheken sowie projektspezifische Datensätze und Auswertungen. Das Team für Forschungsdatenmanagement und Public History beschrieb die Quellen und dokumentierte ihre Herkunft. Die auf der Forschungsdatenplattform publizierten Metadaten stehen als CSV und JSON zur Verfügung. DaSCH sichert strukturierte Forschungsdaten, darunter Personen- und Bilddaten. Ergänzende Tabellen, Geodaten und Auswertungscode werden über Zenodo bereitgestellt. Angaben zu Quellen, Rechteinhabenden und Nutzungsbedingungen stehen bei den jeweiligen Objekten.",
+    "additionalMaterial": [
+        "https://forschung.stadtgeschichtebasel.ch/",
+        "https://dokumentation.stadtgeschichtebasel.ch/",
+        "https://zenodo.org/communities/stadt-geschichte-basel/",
+        "https://github.com/Stadt-Geschichte-Basel",
+        "https://emono.unibas.ch/stadtgeschichtebasel/"
+    ]
+}

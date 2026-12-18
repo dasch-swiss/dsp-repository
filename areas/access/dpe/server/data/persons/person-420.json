@@ -1,0 +1,22 @@
+{
+    "id": "person-420",
+    "givenNames": [
+        "Nico"
+    ],
+    "familyNames": [
+        "Görlich"
+    ],
+    "affiliations": [
+        "organization-131"
+    ],
+    "jobTitles": [
+        "Data Steward"
+    ],
+    "sameAs": [
+        {
+            "type": "ORCID",
+            "url": "https://orcid.org/0000-0003-3860-1488",
+            "text": "Nico Görlich"
+        }
+    ]
+}

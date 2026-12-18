@@ -1,0 +1,13 @@
+{
+    "id": "organization-143",
+    "name": "Stiftung Stadt.Geschichte.Basel",
+    "url": "https://stadtgeschichtebasel.ch/",
+    "address": {
+        "street": "Hirschgässlein 21",
+        "postalCode": "4051",
+        "locality": "Basel",
+        "country": "Switzerland",
+        "canton": "Basel-Stadt"
+    },
+    "email": "info@stadtgeschichtebasel.ch"
+}

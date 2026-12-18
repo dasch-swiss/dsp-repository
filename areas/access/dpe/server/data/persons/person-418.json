@@ -1,0 +1,23 @@
+{
+    "id": "person-418",
+    "givenNames": [
+        "Moritz"
+    ],
+    "familyNames": [
+        "Mähr"
+    ],
+    "affiliations": [
+        "organization-109"
+    ],
+    "jobTitles": [
+        "Wissenschaftlicher Mitarbeiter für Digital History"
+    ],
+    "sameAs": [
+        {
+            "type": "ORCID",
+            "url": "https://orcid.org/0000-0002-1367-1618",
+            "text": "Moritz Mähr"
+        }
+    ],
+    "email": "moritz.maehr@gmail.com"
+}

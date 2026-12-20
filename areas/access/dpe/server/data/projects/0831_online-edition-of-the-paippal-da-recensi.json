@@ -19,7 +19,19 @@
     "accessRights": {
         "accessRights": "Full Open Access"
     },
-    "legalInfo": [],
+    "legalInfo": [
+        {
+            "license": {
+                "licenseIdentifier": "CC BY 4.0",
+                "licenseDate": "2024-03-06",
+                "licenseURI": "https://creativecommons.org/licenses/by/4.0/"
+            },
+            "copyrightHolder": "Universität Zürich",
+            "authorship": [
+                "CALCULATED"
+            ]
+        }
+    ],
     "typeOfData": [
         "Text"
     ],

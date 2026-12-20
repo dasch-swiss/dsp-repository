@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.9.3](https://github.com/dasch-swiss/dsp-repository/compare/v0.9.2...v0.9.3) (2026-12-20)
+
+
+### Features
+
+* **dpe-data:** Publish the approved metadata for 0831 ([84857b5](https://github.com/dasch-swiss/dsp-repository/commit/84857b5b0182a79bfacb742ed795aec113f21100))
+* **dpe-data:** Publish the approved metadata for 0856 ([b79c00e](https://github.com/dasch-swiss/dsp-repository/commit/b79c00ecbc503a2b4be1cafd97830016abbc655d))
+* **dpe-data:** Publish the approved metadata for 0871 ([dd81445](https://github.com/dasch-swiss/dsp-repository/commit/dd814451cb892390b6a69683594715414975277c))
+
+
+### Bug Fixes
+
+* **dpe-data,editor-core:** Dense entity ids and German period labels for 0856 ([1b1f69f](https://github.com/dasch-swiss/dsp-repository/commit/1b1f69f248b94f979d309e3975d915a26eef58ed))
+* **dpe-data:** Add the legal info for 0831 ([709da5b](https://github.com/dasch-swiss/dsp-repository/commit/709da5b49da3a784541f1e64ac55648b19f3cd0c))
+* **dpe-data:** Add the project URL and legal info for 0856 ([a407c23](https://github.com/dasch-swiss/dsp-repository/commit/a407c23fc51bbe2386f299a3b4f910e3dd26f09e))
+* **dpe-data:** Add the project URL and legal info for 0871 ([b2ef2f9](https://github.com/dasch-swiss/dsp-repository/commit/b2ef2f9547e13f7c1648f44915afd974aa51d65e))
+* **dpe-data:** Correct Paul Widmer's ORCID for 0831 ([546742f](https://github.com/dasch-swiss/dsp-repository/commit/546742f8097be30b39a6162dca27b5c540962c02))
+* **dpe-data:** Correct the abstract and a typo in the description for 0831 ([939e23e](https://github.com/dasch-swiss/dsp-repository/commit/939e23e66740b0873978c5149ce6d4d10d03297c))
+* **dpe-data:** Name the project as copyright holder for 0831 ([6a398c1](https://github.com/dasch-swiss/dsp-repository/commit/6a398c17f4f65e1c3e258e8ca878253e9a12e757))
+
+
+### Tests
+
+* **editor:** Recount the committed persons with no job title after 0831 ([3f13af3](https://github.com/dasch-swiss/dsp-repository/commit/3f13af3174435c476cf50d316880ecccb9d435a9))
+* **editor:** Reject every root-relative path outside the deposit host's prefixes (DEV-8611) ([89a3f79](https://github.com/dasch-swiss/dsp-repository/commit/89a3f797ab510a258af96d3b15acf4633488a537))
+
 ## [0.9.2](https://github.com/dasch-swiss/dsp-repository/compare/v0.9.1...v0.9.2) (2026-12-17)
 
 

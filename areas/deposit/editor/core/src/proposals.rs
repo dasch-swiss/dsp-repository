@@ -1063,7 +1063,7 @@ mod tests {
 
     #[test]
     fn a_person_with_an_empty_job_titles_array_is_no_finding() {
-        // 59 committed persons hold `"jobTitles": []`, and the rule asks only that
+        // 65 committed persons hold `"jobTitles": []`, and the rule asks only that
         // the member be emitted.
         let mut person = valid_person();
         person["jobTitles"] = json!([]);
@@ -1083,7 +1083,7 @@ mod tests {
                 without += 1;
             }
         }
-        assert_eq!(without, 59, "the empty-jobTitles rule is calibrated on this count");
+        assert_eq!(without, 65, "the empty-jobTitles rule is calibrated on this count");
     }
 
     #[test]

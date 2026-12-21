@@ -40,8 +40,10 @@ fn examples() -> Markup {
             example(
                 "radio_group-segmented",
                 "A decision",
-                "`segmented` draws the choices as one control with the checked one filled, for a short choice \
-                 such as a reviewer's decision. The radios stay real underneath and post like any radio group.",
+                "`segmented` draws the choices as one control with the checked one filled and marked with a \
+                 check, so the state never rests on colour alone, for a short choice such as a reviewer's \
+                 decision. The check is decorative and stays out of the radio's name. The radios stay real \
+                 underneath and post like any radio group.",
                 segmented(),
             )
         })

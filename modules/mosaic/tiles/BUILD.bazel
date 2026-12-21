@@ -24,8 +24,12 @@ rust_library(
 
 rust_test(
     name = "mosaic_tiles_test",
-    # A test asserts against the stylesheet that carries the alert's margin.
-    compile_data = ["src/components/alert/alert.css"],
+    # Tests assert against the stylesheets that carry the alert's margin and the checked
+    # segment's glyph.
+    compile_data = [
+        "src/components/alert/alert.css",
+        "src/components/form/choice.css",
+    ],
     crate = ":mosaic_tiles",
 )
 

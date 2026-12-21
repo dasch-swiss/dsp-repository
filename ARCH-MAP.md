@@ -1,7 +1,7 @@
 ---
 dune_map: true
 schema_version: 2
-date: 2026-12-16
+date: 2026-12-18
 ---
 
 # Architecture Map
@@ -283,7 +283,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Purpose:** The metadata editor — the Deposit Area's first service. Five crates:
   `editor-core` (the draft model, the form's field registry with its obligation and per-field
   submit rules, the format findings computed from a draft at render (`editor_core::form::format`, in the
-  handlers' `view()`), the submit and approve gate sequences (`editor_core::submission`,
+  handlers' `view()`), the submit, approve and request-changes gate sequences (`editor_core::submission`,
   `editor_core::review`), validation, the canonical project and entity writers, a created project's seeded draft with its
   derived `id`/`pid` (`editor_core::creation`), the bundled vocabularies the pickers search
   (`editor_core::disciplines` over `core/data/snsf-disciplines.json`, `editor_core::vocabulary` over
@@ -293,7 +293,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   of the persistence ports, the file `editor.sqlite`, and `LiveOpenWork` behind
   `identity-ports`: open drafts, open submissions, `unknown_projects` over `created_projects`
   and a second load of the published set, and `pending_reviews` over `count_pending`), `editor-web` (the editor's HTTP surface: pages, the form's rendered widgets,
-  the handlers (which map each submit and approve refusal to its message)
+  the handlers (which map each submit, approve and request-changes refusal to its message)
   and route table, the extractors (`Authenticated` and `Rdu`, which yield only `rdu` or `depositor`, and `AnyAccount` for `/`
   alone, which answers each account: sign-in, `/editor/projects`, or `/vre-bridge`), the startup loaders and reconcile,
   behind the `Editor` facade; the document shell around the pages is the area's
@@ -314,7 +314,14 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Section::has_editable_field`, `form::ChoiceSet::Languages`, `editor_core::languages::{LANGUAGES, canonical_code}`,
   `editor_core::countries::{COUNTRIES, CANTONS, SWITZERLAND, takes_canton}`,
   `ProjectState::explanation_for`, `editor_web::state_badge`, `AgentScope::get_proposed_first`, `entity::{entity_label, entity_labels, Precedence}`,
-  `editor_web::form::INTENT`, `editor_core::submission::{check, SubmitRefusal}`, `editor_core::review::{approval, ApproveRefusal}`,
+  `editor_web::form::INTENT`, `editor_core::submission::{check, SubmitRefusal}`, `editor_core::review::{approval, ApproveRefusal, returnable, ReturnRefusal, field_notes_suffice}`,
+  `editor_core::review::returned` (the one definition of the returned draft), `editor_core::review::RoundReview` (a finished
+  round read once, member by member, for the depositor's lock and labels and for carry-over), `RoundReview::{changed, carries}`
+  (the one comparison with the returned value and the one carry rule), `editor_core::review::{previous_round, carried_over}`
+  (the round a resubmission answers, and the Accepts it carries over), `handlers::sections::answered_round` (reading that round,
+  a parse failure logged and carrying nothing, for submit and the review page),
+  `editor_core::review::{FIELD_NOTE_PREFIX, member_of}`, `widgets::{Annotation, review_id, link_target}` (a returned
+  field's label element and the control a link to a field lands on),
   `SubmissionState::is_pending`,
   `proposals::proposal_for`,
   `apply`, `write_project`, `write_entity`, `normalize_shortcode`, `Actor`, `Authenticator`,
@@ -393,10 +400,12 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     vendored Datastar 1.0.2 runs `checkValidity()` on the whole form first: a new browser validity constraint
     (`required`, `pattern`, `min`/`max`, a typed `url`/`email`/`number` input) on an editable field would let a closed
     editor refuse every save; the year's four-digit pattern is the one accepted (**static-analysis** — `pages/review.rs`'s
-    `no_in_place_editor_carries_a_new_validity_constraint`). The form opens the closed editor of an invalid control on
-    `invalid`, so a refusal shows, and is not `novalidate`, which would post a half-typed date empty and clear it
+    `no_in_place_editor_carries_a_new_validity_constraint`). The note textareas (each row's field note, the finish
+    prompt's general note) carry no `required` for the same reason; the server refuses a missing note and the
+    textarea says it with `aria-required` (**static-analysis** — `pages/review.rs`'s note tests). The form opens every closed `<details>` around an invalid control on
+    `invalid` (the editor, and the carried rows' group holding it), so a refusal shows, and is not `novalidate`, which would post a half-typed date empty and clear it
     (**static-analysis** — `the_review_form_keeps_validation_and_opens_the_edit_of_an_invalid_control`; the opening
-    itself, `review-row-controls.spec.ts`).
+    itself, `review-row-controls.spec.ts` and `review-resubmission.spec.ts`).
   - Never depends on a `dpe-*` crate (**structure** — no target grants the other area; the corpus filegroup is the one cross-area grant, data only).
     `core/src/agents.rs` states why it avoids `dpe-core`'s process-wide caches.
   - `EDITOR_DATA_DIR` has no default on purpose: the only plausible one would be a relative path
@@ -448,6 +457,26 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     stored; submit refuses one in the viewer's fields, approve in every field, RDU-only included; a
     length finding is exempt where the value equals the published one
     (**static-analysis** — `sections.rs`'s autosave and Save/Add/Submit parity tests).
+  - A review write names the submission its page rendered (`pages::review::SUBMISSION`); `act` and the row actions
+    refuse a post naming another and write nothing, so a tab left open across a request for changes and a
+    resubmission cannot write into the next round (**static-analysis** —
+    `test_a_post_from_a_page_showing_an_earlier_submission_is_refused_and_writes_nothing`).
+  - Only a reader nobody else holds the submission for has the review form's autosave; `act` refuses an autosave
+    (the one review post with no intent) from a reader another reviewer holds it for and writes nothing, so a
+    second or stale tab does not take the submission back on a change; Enter's save and the take-over still claim it
+    (**static-analysis** — `the_form_autosaves_for_the_holder_and_not_while_somebody_else_holds_it`,
+    `an_autosave_from_a_reviewer_who_does_not_hold_it_writes_nothing_and_enter_still_saves`).
+  - Request-changes runs `review::returnable`'s gates in order: every changed field decided; every accepted field's
+    value in the returned draft present where required and in its format, the format by the check `approval` runs,
+    since the accepted-field lock keeps that value from the depositor; a general note unless the field notes cover
+    it (**static-analysis** — `review.rs`'s `test_returnable_*` tests).
+  - A resubmission carries an Accept (`RoundReview::carries`) only for a field whose resubmitted value equals the
+    one the answered round returned and that no withdrawn round newer than it holds a Revert or Needs change for
+    (**static-analysis** — `test_carried_over_skips_an_accept_a_newer_withdrawal_decided_otherwise`,
+    `an_accept_rdu_changed_on_a_withdrawn_resubmission_does_not_carry_over`).
+  - On the returned draft, every control a reader tabs to for a field the round reviewed names that field's
+    `{field id}-review` element first in `aria-describedby`, by `widgets::Reviewed::reviewed` over Mosaic's `.described_by()` (**static-analysis** —
+    `widgets.rs`'s `every_editable_control_is_described_by_its_review_element`).
   - A new `Decision` or `ProposalDecision` value needs its colour in `style/main.css`, which keys the
     review form's controls on `[value='…']` (**static-analysis** — `review.rs`'s
     `every_decision_value_has_its_colour_in_the_editor_stylesheet`).
@@ -488,13 +517,17 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `approved_records`, `entity_proposals`, `created_projects`, all `STRICT`, created by the migrations under
   `editor/store/src/migrations/` guarded by its own `PRAGMA user_version`; a merged migration is
   never edited, a schema change is a new one (**static-analysis** —
-  `test_merged_migrations_are_never_edited` pins each merged migration's hash); identity's tables are in
+  `test_merged_migrations_are_never_edited` pins each merged migration's hash; `0002` adds the nullable
+  `review_rounds.submitted_payload`, the ended submission's payload, which every outcome writes and which is NULL for
+  earlier rounds); identity's tables are in
   `identity.sqlite` (below). **Single writer:** `editor-store` through `editor-core`'s repository ports; several of
   `editor-web`'s handlers call the same port, serialized by the one writer connection, and every
   multi-table transition is one repository method. The entity route's one draft write is
   `EntityProposalRepository::withdraw_rewriting_draft` (discarding a New proposal withdraws it and drops its
   references from the project draft, `form::submit::drop_agent`, in one transaction). `review_rounds` is never updated; its rows
-  are deleted only by RDU's removal of a created project. `created_projects` is written by
+  are deleted only by RDU's removal of a created project. `submissions.review_state` has two writers through
+  `SubmissionRepository`: `sections::submit` its initial value (the Accepts `review::carried_over` carries from the
+  round the resubmission answers), and the review handler every later value while the round runs. `created_projects` is written by
   `CreatedProjectRepository`: `create` (`POST /editor/projects/new`, with the seeded `drafts` row),
   `remove` (`POST /editor/projects/{shortcode}/remove`, with its draft and review rounds, withdrawing
   its proposals) and `delete_registration` (the startup reconcile, once the published set
@@ -504,7 +537,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Editor::start`), approve's own transaction, which supersedes the project's earlier record, so a
   project holds at most one, and RDU's discard
   (`POST /editor/approved/{id}/discard`).
-- **Fingerprint:** `9bb92558e1d1`
+- **Fingerprint:** `714721d72c19`
 
 ### areas/deposit/shell
 
@@ -1034,7 +1067,10 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Key entities:** `ComponentBuilder`; constructors `badge`, `button`, `alert`, `card`, `link`,
   `table`, `tabs`, `text_field`, `select`, `textarea` (its `TextareaBuilder` has `.readonly()`, never `disabled`,
   and `.label_hidden()`), `checkbox_group`, `radio_group` (its
-  `RadioGroupBuilder` has `.segmented()` for a decision-like choice and `.legend_hidden()`),
+  `RadioGroupBuilder` has `.segmented()` for a decision-like choice, the checked choice marked with a check glyph
+  outside its accessible name, and `.legend_hidden()`); the form tiles' `.described_by(id)` (`text_field`, `textarea`,
+  `select`, `radio_group`, `checkbox_group`, `repeatable_list`) names an element outside the field first in
+  `aria-describedby`, read before the hint,
   `repeatable_list`, `icon`, `copy_button` and `labelled_copy_button` (an outline button showing the word "Copy",
   which also shows the outcome), `loading`, `breadcrumb`, `combobox` (with `combobox_results`,
   `combobox_listbox`, `combobox_groups`, `combobox_option`, `combobox_status`); builders
@@ -1080,7 +1116,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     edited (**docs-only** — `modules/mosaic/CLAUDE.md` and the
     `add-mosaic-component` skill).
 - **Durable state:** none. The playground E2E suite is dormant (no recipe, no CI job runs it).
-- **Fingerprint:** `fa3eb28ea0e5`
+- **Fingerprint:** `c4b4fb7cef59`
 
 ### shared/fair
 

@@ -14,7 +14,7 @@ use maud::{html, Markup};
 use crate::chrome::{anno_arrival_text, anno_chip_name, anno_register_heading, ChromeMsg};
 use crate::component::dom::{entry_id, HEADER_MENU_OPEN_EXPR, PAGES_TITLE_ID, PANEL_ID};
 use crate::component::links::LinkResolver;
-use crate::component::values::member_text;
+use crate::component::values::{member_text, Title};
 
 /// The id of the register's patch target. It renders on every page of a
 /// reader with `annotations=#true` — empty on a page without a register —
@@ -181,7 +181,7 @@ pub struct Bookmark<'a> {
     #[doc(hidden)]
     pub id: &'a str,
     #[doc(hidden)]
-    pub title: &'a str,
+    pub title: Title<'a>,
 }
 
 /// Render `div#cv-annotations` for the reader's shown page: the register and
@@ -384,22 +384,29 @@ impl Partners<'_> {
     fn partner(&self, partner: &AnnotationPartner, number: Option<u32>) -> Markup {
         // A member reads "<book> · <page>"; any other resource is its own
         // title. The note names the shown book by its title, not "this book".
-        let (title, note_title, page) = match &partner.parent {
+        let data_lang = self.lang.value_lang(None);
+        let (title, title_lang, note_title, page) = match &partner.parent {
             Some(parent) if parent.id == self.book.id => (
                 ChromeMsg::AnnoThisBook.text(self.lang),
-                self.book.title,
+                None,
+                self.book.title.text,
                 Some(partner.resource_label.as_str()),
             ),
             // A parent with no name falls back to its id, never to the
             // page label, which would read "c8r · c8r".
             Some(parent) => {
                 let title = partner.parent_title.as_deref().unwrap_or(&parent.id);
-                (title, title, Some(partner.resource_label.as_str()))
+                (
+                    title,
+                    partner.parent_title.as_ref().and(data_lang),
+                    title,
+                    Some(partner.resource_label.as_str()),
+                )
             }
-            None => (partner.resource_label.as_str(), "", None),
+            None => (partner.resource_label.as_str(), None, "", None),
         };
         let words = html! {
-            em.anno__book { (title) }
+            em.anno__book lang=[title_lang] { (title) }
             @if let Some(page) = page {
                 " "
                 span.anno__page {
@@ -482,7 +489,9 @@ fn render_numbered_entry(number: u32, annotation: &Annotation, lines: &Markup, l
                     }
                 }
                 @if let Some(remark) = &annotation.remark {
-                    p.anno__remark lang=[annotation.remark_lang.as_deref()] { (remark) }
+                    p.anno__remark lang=[lang.value_lang(annotation.remark_lang.as_deref())] {
+                        (remark)
+                    }
                 }
                 (lines)
             }
@@ -501,7 +510,7 @@ fn render_page_entry(link: &AnnotationLink, lines: &Markup, lang: &Lang) -> Mark
             div.anno__body {
                 p.anno__shape { (ChromeMsg::AnnoWholePage.text(lang)) }
                 @if let Some(comment) = &link.comment {
-                    p.anno__remark lang=[link.comment_lang.as_deref()] { (comment) }
+                    p.anno__remark lang=[lang.value_lang(link.comment_lang.as_deref())] { (comment) }
                 }
                 (lines)
             }
@@ -517,7 +526,7 @@ fn render_bookmark(bookmark: &Bookmark<'_>) -> Markup {
             div.record__class {
                 p.eyebrow { (bookmark.class_label) }
             }
-            p.anno-bookmark__title { (bookmark.title) }
+            p.anno-bookmark__title lang=[bookmark.title.lang] { (bookmark.title.text) }
         }
     }
 }
@@ -969,8 +978,24 @@ mod tests {
     const BOOKMARK: Bookmark<'static> = Bookmark {
         class_label: "Buch",
         id: "narrenschiff-dt",
-        title: "Das Narrenschiff",
+        title: Title { text: "Das Narrenschiff", lang: None },
     };
+
+    #[test]
+    fn the_bookmarks_title_carries_its_language() {
+        let page = page_with("b4v", vec![numbered(1, annotation("w", AnnotationShape::Rectangle, None))]);
+        let routes = HashMap::from([("Book".to_owned(), "/books/:id".to_owned())]);
+        let links = LinkResolver::new(cpe_core::url::ROOT.project("incunabula"), &routes);
+        let bookmark = Bookmark {
+            title: Title { text: "Stultifera navis", lang: Some("la") },
+            ..BOOKMARK
+        };
+        let out = render_annotations_target(&page, "Seite", &bookmark, &links, &lang("de")).into_string();
+        assert!(
+            out.contains(r#"<p class="anno-bookmark__title" lang="la">Stultifera navis</p>"#),
+            "{out}"
+        );
+    }
 
     fn render_in(page: &CompoundPage, member_class_label: &str, lang: &Lang) -> String {
         let routes = HashMap::from([("Book".to_owned(), "/books/:id".to_owned())]);
@@ -1051,6 +1076,58 @@ mod tests {
                 ("ähnlich", vec![Some("b1")]),
             ]
         );
+    }
+
+    #[test]
+    fn a_remark_and_a_partner_book_title_are_marked_against_the_page_language() {
+        let mut untagged = annotation("w", AnnotationShape::Rectangle, Some("Narr"));
+        untagged.remark_lang = None;
+        let mut nameless = partner("L2", "identisch", Some(("a2", 1)), LAT, "lat-c4r");
+        nameless.parent_title = None;
+        let entries = |a: Annotation| {
+            vec![AnnotationEntry::Annotation {
+                number: 1,
+                annotation: a,
+                partners: vec![
+                    partner("L1", "identisch", Some(("a1", 1)), LAT, "lat-c3r"),
+                    nameless.clone(),
+                ],
+            }]
+        };
+        let de = render_in(
+            &page_with("b4v", entries(annotation("w", AnnotationShape::Rectangle, Some("Narr")))),
+            "Seite",
+            &crate::test_support::lang_with_data("de", Some("de")),
+        );
+        assert!(de.contains(r#"<p class="anno__remark">Narr</p>"#), "{de}");
+        let en = render_in(
+            &page_with("b4v", entries(untagged)),
+            "Page",
+            &crate::test_support::lang_with_data("en", Some("de")),
+        );
+        assert!(en.contains(r#"<p class="anno__remark" lang="de">Narr</p>"#), "{en}");
+        let titled = partner("L1", "identisch", Some(("a1", 1)), LAT, "lat-c3r")
+            .parent_title
+            .expect("a title");
+        assert!(
+            en.contains(&format!(r#"<em class="anno__book" lang="de">{titled}</em>"#)),
+            "{en}"
+        );
+        assert!(en.contains(r#"<em class="anno__book">narrenschiff-lat</em>"#), "{en}");
+    }
+
+    #[test]
+    fn a_partner_outside_a_book_is_shown_by_its_unmarked_siglum() {
+        let page = page_with(
+            "b4v",
+            vec![AnnotationEntry::Annotation {
+                number: 1,
+                annotation: annotation("w", AnnotationShape::Rectangle, None),
+                partners: vec![partner("L1", "identisch", None, None, "strip-l_1a")],
+            }],
+        );
+        let en = render_in(&page, "Page", &crate::test_support::lang_with_data("en", Some("de")));
+        assert!(en.contains(r#"<em class="anno__book">l_1a</em>"#), "{en}");
     }
 
     #[test]

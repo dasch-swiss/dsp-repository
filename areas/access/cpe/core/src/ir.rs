@@ -335,6 +335,7 @@ pub struct MemberHeader {
     /// Display name for the contents-rail entry. Never empty — falls back
     /// to `id` when the member has no `"name"` property value.
     pub name: String,
+    pub name_lang: Option<String>,
 }
 
 /// A single member view of a compound Resource, returned by
@@ -452,7 +453,21 @@ pub struct IncomingLink {
     /// universal → any), else a `list_value`'s node label (requested lang →
     /// any; list labels have no universal rung). First value only. `None`
     /// when the spec has no `row-aside` or the source lacks the property.
-    pub aside: Option<String>,
+    pub aside: Option<RowAside>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum RowAside {
+    Value { text: String, lang: Option<String> },
+    Term(String),
+}
+
+impl RowAside {
+    pub fn text(&self) -> &str {
+        match self {
+            RowAside::Value { text, .. } | RowAside::Term(text) => text,
+        }
+    }
 }
 
 /// The group an [`IncomingLink`] row belongs to under a property
@@ -761,6 +776,7 @@ pub struct SiteConfig {
     /// after every rendered date value as `span.prec`. Default `false` — a project that does not
     /// ask renders its dates without the word.
     pub date_precision_word: bool,
+    pub data_language: Option<String>,
     /// `site { footer-attribution "…" }`: a project override for the footer's attribution line.
     /// Chrome-id-or-literal. `None` ⇒ `ChromeMsg::FooterAttribution`.
     pub footer_attribution: Option<String>,

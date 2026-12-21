@@ -451,6 +451,7 @@ impl Project {
             image_credit: self.image_credit(shown),
             accent: site.theme.accent.as_data_attr(),
             cover_image: self.cover_image(),
+            lang: (shown.as_str() != lang.as_str()).then(|| shown.as_str().to_owned()),
         }
     }
 }
@@ -864,6 +865,7 @@ page id="home" route="/"
             class_labels: vec![],
             theme: cpe_core::theme::ThemeKnob::default(),
             date_precision_word: false,
+            data_language: None,
             footer_attribution: None,
             not_found_browse: vec![],
             narrative_companion: Default::default(),
@@ -1242,6 +1244,7 @@ page id="home" route="/"
             id: id.to_owned(),
             class: "Page".to_owned(),
             name: name.to_owned(),
+            name_lang: None,
         }
     }
 
@@ -1840,6 +1843,7 @@ page id="home" route="/"
             class_labels: vec![],
             theme: cpe_core::theme::ThemeKnob::default(),
             date_precision_word: false,
+            data_language: None,
             footer_attribution: None,
             not_found_browse: vec![],
             narrative_companion: Default::default(),

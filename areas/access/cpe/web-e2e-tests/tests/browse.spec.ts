@@ -80,3 +80,12 @@ test("a list's address with a trailing slash leads to the list", async ({
   expect(response?.status()).toBe(200);
   await expect(page).toHaveURL("/cpe/incunabula/books?lang=en");
 });
+
+test("a book's German title on an English page is marked German", async ({
+  page,
+}) => {
+  await page.goto("/cpe/incunabula/books/reise?lang=en");
+
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.locator("h1.record__title")).toHaveAttribute("lang", "de");
+});

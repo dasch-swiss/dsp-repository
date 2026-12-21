@@ -20,7 +20,7 @@ use cpe_core::ir::{
     parse_annotation_points, Annotation, AnnotationCrop, AnnotationLink, AnnotationPartner, AnnotationShape, Calendar,
     CropImage, DataArks, DatePrecision, GroupKey, IncomingGroupBy, IncomingLink, IncomingLinks, IncomingLinksSpec,
     IncomingOrder, LaneNode, MemberHeader, MemberParent, PagePlate, Property, PropertyValue, Representation,
-    RepresentationKind, Resource, ResourceLink, Sort, SortDir, SortKey, Value, WhereClause,
+    RepresentationKind, Resource, ResourceLink, RowAside, Sort, SortDir, SortKey, Value, WhereClause,
 };
 use cpe_core::lang::Lang;
 use cpe_core::util::fts_match_expr;
@@ -1347,7 +1347,14 @@ pub(crate) fn compound_part_headers(
                         MIN(CASE WHEN p.value_lang = ? THEN p.value_text END), \
                         MIN(CASE WHEN p.value_lang IS NULL THEN p.value_text END), \
                         MIN(p.value_text)\
-                    ) AS name \
+                    ) AS name, \
+                    CASE \
+                        WHEN MIN(CASE WHEN p.value_lang = ? THEN p.value_text END) IS NOT NULL THEN ? \
+                        WHEN MIN(CASE WHEN p.value_lang IS NULL THEN p.value_text END) IS NOT NULL THEN NULL \
+                        ELSE (SELECT q.value_lang FROM properties q \
+                              WHERE q.resource_id = cp.child_id AND q.name = 'name' \
+                              ORDER BY q.value_text LIMIT 1) \
+                    END AS name_lang \
              FROM compound_parts cp \
              JOIN resources r ON r.id = cp.child_id \
              LEFT JOIN properties p ON p.resource_id = cp.child_id AND p.name = 'name' \
@@ -1358,12 +1365,9 @@ pub(crate) fn compound_part_headers(
         .map_err(QueryError::query)?;
 
     let lang_str = lang.as_str().to_owned();
-    let rows: Vec<(String, String, Option<String>)> = stmt
-        .query_map([lang_str, parent_id.to_owned()], |row| {
-            let id: String = row.get(0)?;
-            let class: String = row.get(1)?;
-            let name: Option<String> = row.get(2)?;
-            Ok((id, class, name))
+    let rows: Vec<(String, String, Option<String>, Option<String>)> = stmt
+        .query_map([lang_str.clone(), lang_str.clone(), lang_str, parent_id.to_owned()], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
         })
         .map_err(QueryError::query)?
         .collect::<Result<Vec<_>, _>>()
@@ -1371,9 +1375,9 @@ pub(crate) fn compound_part_headers(
 
     let headers = rows
         .into_iter()
-        .map(|(id, class, name)| {
-            let name = name.unwrap_or_else(|| id.clone());
-            MemberHeader { id, class, name }
+        .map(|(id, class, name, name_lang)| match name {
+            Some(name) => MemberHeader { id, class, name, name_lang },
+            None => MemberHeader { name: id.clone(), id, class, name_lang: None },
         })
         .collect();
 
@@ -1397,8 +1401,9 @@ struct IncomingExtraCols {
     group_text: Option<usize>,
     /// `row-label`: the first `text` value (lang → universal → any).
     label: Option<usize>,
-    /// `row-aside`: the first `text` value, else the first `list_value` label.
-    aside: Option<usize>,
+    aside_value: Option<usize>,
+    aside_value_lang: Option<usize>,
+    aside_term: Option<usize>,
 }
 
 /// The fully-bound statement `incoming_links` runs: the SQL, every positional
@@ -1413,6 +1418,11 @@ struct IncomingLinksStatement {
 /// source's `?`-bound property, language-picked: requested lang → universal
 /// (`value_lang IS NULL`) → any, then `seq`. Binds `(name, lang)`.
 const INCOMING_TEXT_PICK: &str = "(SELECT p.value_text FROM properties p \
+     WHERE p.resource_id = s.id AND p.name = ? AND p.value_type = 'text' \
+     ORDER BY CASE WHEN p.value_lang = ? THEN 0 WHEN p.value_lang IS NULL THEN 1 ELSE 2 END, \
+     p.seq LIMIT 1)";
+
+const INCOMING_TEXT_LANG_PICK: &str = "(SELECT p.value_lang FROM properties p \
      WHERE p.resource_id = s.id AND p.name = ? AND p.value_type = 'text' \
      ORDER BY CASE WHEN p.value_lang = ? THEN 0 WHEN p.value_lang IS NULL THEN 1 ELSE 2 END, \
      p.seq LIMIT 1)";
@@ -1513,10 +1523,13 @@ fn incoming_links_statement(spec: &IncomingLinksSpec, target_id: &str, lang: &La
         params.push(lang_v());
     }
     if let Some(prop) = &spec.row_aside {
-        let aside = format!("COALESCE({INCOMING_TEXT_PICK}, {INCOMING_LIST_LABEL_PICK})");
-        cols.aside = Some(push_col(&aside, &mut extra_sql));
+        cols.aside_value = Some(push_col(INCOMING_TEXT_PICK, &mut extra_sql));
         params.push(name_v(prop));
         params.push(lang_v());
+        cols.aside_value_lang = Some(push_col(INCOMING_TEXT_LANG_PICK, &mut extra_sql));
+        params.push(name_v(prop));
+        params.push(lang_v());
+        cols.aside_term = Some(push_col(INCOMING_LIST_LABEL_PICK, &mut extra_sql));
         params.push(lang_v());
         params.push(name_v(prop));
     }
@@ -1627,7 +1640,13 @@ pub(crate) fn incoming_links(
             let group_label: Option<String> = opt(row, cols.group_label)?;
             let group_text: Option<String> = opt(row, cols.group_text)?;
             let label: Option<String> = opt(row, cols.label)?;
-            let aside: Option<String> = opt(row, cols.aside)?;
+            let aside_value: Option<String> = opt(row, cols.aside_value)?;
+            let aside_value_lang: Option<String> = opt(row, cols.aside_value_lang)?;
+            let aside_term: Option<String> = opt(row, cols.aside_term)?;
+            let aside = match (aside_value, aside_term) {
+                (Some(text), _) => Some(RowAside::Value { text, lang: aside_value_lang }),
+                (None, term) => term.map(RowAside::Term),
+            };
 
             let name = name.unwrap_or_else(|| id.clone());
             // All three are present together for a member: the
@@ -2766,7 +2785,7 @@ mod tests {
 
     use cpe_core::ir::{
         Calendar, DataArks, DatePrecision, GroupKey, IncomingGroupBy, IncomingGrouping, IncomingLayout, IncomingLink,
-        IncomingLinks, IncomingLinksSpec, IncomingOrder, MemberParent, PropertyValue, RepresentationKind, Sort,
+        IncomingLinks, IncomingLinksSpec, IncomingOrder, MemberParent, PropertyValue, RepresentationKind, RowAside, Sort,
         SortDir, SortKey, Value, WhereClause, DEFAULT_INCOMING_LINKS_LIMIT, GROUPED_INCOMING_LIMIT_CEILING,
     };
     use cpe_core::lang::Lang;
@@ -2898,6 +2917,7 @@ mod tests {
             class_labels: vec![],
             theme: cpe_core::theme::ThemeKnob::default(),
             date_precision_word: false,
+            data_language: None,
             footer_attribution: None,
             not_found_browse: vec![],
             narrative_companion: Default::default(),
@@ -2929,6 +2949,7 @@ mod tests {
             class_labels: vec![],
             theme: cpe_core::theme::ThemeKnob::default(),
             date_precision_word: false,
+            data_language: None,
             footer_attribution: None,
             not_found_browse: vec![],
             narrative_companion: Default::default(),
@@ -4951,6 +4972,23 @@ mod tests {
     }
 
     #[test]
+    fn compound_part_headers_carry_the_picked_names_tag() {
+        let conn = setup_compound_headers_db();
+        let headers =
+            compound_part_headers(&conn, "ST_001", &make_lang_for("de", &["en", "de"])).expect("should not error");
+        let tags: Vec<(&str, Option<&str>)> =
+            headers.iter().map(|h| (h.name.as_str(), h.name_lang.as_deref())).collect();
+        assert_eq!(
+            tags,
+            [
+                ("Down the Rabbit Hole", Some("en")),
+                ("Das Tränenmeer", Some("de")),
+                ("SCH_003", None)
+            ]
+        );
+    }
+
+    #[test]
     fn compound_part_headers_no_row_duplication_for_multi_valued_name() {
         let conn = setup_compound_headers_db();
         let lang = make_lang("en");
@@ -5665,17 +5703,20 @@ mod tests {
         let mut spec = work_spec(None);
         spec.row_aside = Some("note".to_owned());
         let links = run_work(&spec, &make_lang_for("de", &["de", "en"]));
-        assert_eq!(row(&links, "Q1").aside.as_deref(), Some("Notiz"), "requested lang");
-        assert_eq!(row(&links, "Q2").aside.as_deref(), Some("universal"), "no de value → universal");
+        let value = |text: &str, lang: Option<&str>| {
+            Some(RowAside::Value { text: text.to_owned(), lang: lang.map(str::to_owned) })
+        };
+        assert_eq!(row(&links, "Q1").aside, value("Notiz", Some("de")), "requested lang");
+        assert_eq!(row(&links, "Q2").aside, value("universal", None), "no de value → universal");
         assert_eq!(
-            row(&links, "Q3").aside.as_deref(),
-            Some("seulement fr"),
+            row(&links, "Q3").aside,
+            value("seulement fr", Some("fr")),
             "no de, no universal → any"
         );
         assert_eq!(row(&links, "Q4").aside, None);
 
         let links = run_work(&spec, &make_lang_for("en", &["de", "en"]));
-        assert_eq!(row(&links, "Q1").aside.as_deref(), Some("note"));
+        assert_eq!(row(&links, "Q1").aside, value("note", Some("en")));
     }
 
     #[test]
@@ -5683,8 +5724,12 @@ mod tests {
         let mut spec = work_spec(None);
         spec.row_aside = Some("source".to_owned());
         let links = run_work(&spec, &make_lang_for("de", &["de", "en"]));
-        assert_eq!(row(&links, "Q1").aside.as_deref(), Some("IB"), "requested lang");
-        assert_eq!(row(&links, "Q2").aside.as_deref(), Some("Tgb en"), "no de label → any label");
+        assert_eq!(row(&links, "Q1").aside, Some(RowAside::Term("IB".to_owned())), "requested lang");
+        assert_eq!(
+            row(&links, "Q2").aside,
+            Some(RowAside::Term("Tgb en".to_owned())),
+            "no de label → any label"
+        );
         assert_eq!(row(&links, "Q4").aside, None);
     }
 

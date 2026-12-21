@@ -111,7 +111,7 @@ use crate::component::links::{member_href_for, reader_query, LinkResolver};
 use crate::component::media::{image_repr, overlay_will_draw, render_viewer_unit, ViewerHost};
 use crate::component::page_picker::{self, Display, Entry, GroupBody, GroupKind, PickerGroup};
 use crate::component::resource_detail::{render_property_block, render_value};
-use crate::component::values::{member_text, resolve_title_str};
+use crate::component::values::{member_name_lang, member_text, resolve_title, Title};
 
 /// The URL path segment that identifies the compound-viewer fragment
 /// endpoint, a URL-writing `pushState` swap for FORWARD
@@ -433,14 +433,14 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
             // (reusing `render_property_block`, same as resource_detail).
             Some(parent) => {
                 let class_label = cpe_core::labels::resolve_class_label(cfg.class_labels, &parent.class, lang);
-                let title = resolve_title_str(parent, Some("name"), lang);
+                let title = resolve_title(parent, Some("name"), lang);
                 let msg = compound_no_members_text(&class_label, lang);
                 let media_property = cfg.media_property;
                 html! {
                     section.compound-viewer.page id="compound-viewer" tabindex="-1" {
                         header.cv-compound-head {
                             p.eyebrow.cv-compound-head__eyebrow { (class_label) }
-                            h2.cv-compound-head__title { (title) }
+                            h2.cv-compound-head__title lang=[title.lang] { (title.text) }
                         }
                         p.compound-viewer__empty { (msg) }
                         div.cv-member__props {
@@ -486,7 +486,7 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
         .expect("CompoundPage invariant: member is Some when total >= 1");
 
     // ── Member title ──────────────────────────────────────────────────────────
-    let title = resolve_title_str(member, Some("name"), lang);
+    let Title { text: title, lang: title_lang } = resolve_title(member, Some("name"), lang);
 
     // Try to resolve the member's class into a detail href.
     let title_href: Option<String> = cfg.links.as_ref().and_then(|r| r.href(&member.id, Some(&member.class)));
@@ -506,7 +506,7 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
             header.cv-member__head {
                 p.eyebrow.cv-member__eyebrow { (format!("{member_class_label} · {:02}", page.index)) }
                 @if let Some(pager) = pager { (pager) }
-                h2.cv-member__title {
+                h2.cv-member__title lang=[title_lang] {
                     @if let Some(ref href) = title_href {
                         a href=(href) { (title) }
                     } @else { (title) }
@@ -612,6 +612,7 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
     // parts") — mirrors the nav's static-extent/mutable-position split above.
     let contents_label = ChromeMsg::CompoundContentsLabel.text(lang);
     let contents_cap = compound_contents_cap(total, lang);
+    let titled_members = cfg.layout == CompoundLayout::Contents;
 
     // The contents list, shared by the rail and the collapsed index — built
     // lazily: `index="none"` (`MemberIndex::Off`) never emits this list in
@@ -653,7 +654,7 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
                             aria-current=[current.then_some("page")]
                         {
                             span.cv-toc__num { (format!("{ordinal:02}")) }
-                            span { (m.name) }
+                            span lang=[member_name_lang(m, titled_members, lang)] { (m.name) }
                         }
                     }
                 }
@@ -668,17 +669,21 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
     let current_name = usize::try_from(page.index)
         .ok()
         .and_then(|n| n.checked_sub(1))
-        .and_then(|pos| page.members.get(pos))
-        .map(|m| m.name.as_str());
+        .and_then(|pos| page.members.get(pos));
     let rail = |reader: Markup| {
         html! {
             div.cv-toc {
                 details.cv-toc__disclosure {
                     summary.cv-index__cap.cv-toc__toggle {
                         (contents_cap)
-                        @if let Some(name) = current_name {
+                        @if let Some(m) = current_name {
                             " "
-                            span.cv-toc__now { (format!("{:02} ", page.index)) (name) }
+                            span.cv-toc__now {
+                                (format!("{:02} ", page.index))
+                                @if let Some(tag) = member_name_lang(m, titled_members, lang) {
+                                    span lang=(tag) { (m.name) }
+                                } @else { (m.name) }
+                            }
                         }
                     }
                 }
@@ -1263,7 +1268,7 @@ fn render_pages_head(
             // page.
             div.cv-member__aside.cv-member__aside--long[long] {
                 @if let Some(aside) = aside {
-                    span.cv-aside__text {
+                    span.cv-aside__text lang=[lang.value_lang(None)] {
                         span aria-hidden="true" { "— " }
                         (aside)
                     }
@@ -1655,6 +1660,7 @@ mod tests {
             class_labels: vec![],
             theme: cpe_core::theme::ThemeKnob::default(),
             date_precision_word: false,
+            data_language: None,
             footer_attribution: None,
             not_found_browse: vec![],
             narrative_companion: Default::default(),
@@ -1780,6 +1786,7 @@ mod tests {
                     id: format!("SCH_{n:03}"),
                     class: "StoryChapter".to_owned(),
                     name: format!("Chapter {n}"),
+                    name_lang: None,
                 })
                 .collect()
         } else {
@@ -1825,6 +1832,7 @@ mod tests {
                 id: format!("SCH_{:03}", i + 1),
                 class: "StoryChapter".to_owned(),
                 name: (*name).to_owned(),
+                name_lang: None,
             })
             .collect()
     }
@@ -1908,6 +1916,58 @@ mod tests {
     }
 
     // ── Layer-1: inert-end behaviour ──────────────────────────────────────────
+
+    #[test]
+    fn a_contents_rails_titles_carry_their_language_and_an_id_none() {
+        let header = |id: &str, name: &str, tag: Option<&str>| MemberHeader {
+            id: id.to_owned(),
+            class: "StoryChapter".to_owned(),
+            name: name.to_owned(),
+            name_lang: tag.map(str::to_owned),
+        };
+        let page = make_compound_page(
+            Some(make_chapter_resource("SCH_001", "Stultifera navis")),
+            1,
+            3,
+            vec![
+                header("SCH_001", "Stultifera navis", Some("la")),
+                header("SCH_002", "Das Narrenschiff", None),
+                header("SCH_003", "SCH_003", None),
+            ],
+        );
+        let cfg = make_cfg(None, "/alice-in-daschland/story", None);
+        let out =
+            render_compound_viewer(&page, &cfg, &crate::test_support::lang_with_data("en", Some("de"))).into_string();
+        let rail = element(&out, r#"<ol class="cv-toc__list""#, "</ol>");
+        assert!(rail.contains(r#"<span lang="la">Stultifera navis</span>"#), "{rail}");
+        assert!(rail.contains(r#"<span lang="de">Das Narrenschiff</span>"#), "{rail}");
+        assert!(rail.contains("<span>SCH_003</span>"), "{rail}");
+        assert!(
+            out.contains(r#"<span class="cv-toc__now">01 <span lang="la">Stultifera navis</span></span>"#),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_contents_member_title_and_a_compound_head_carry_their_language() {
+        let data = crate::test_support::lang_with_data("de", Some("de"));
+        let page = make_compound_page(Some(make_chapter_resource("SCH_001", "Down the Rabbit Hole")), 1, 3, vec![]);
+        let cfg = make_cfg(None, "/alice-in-daschland/story", None);
+        let out = render_compound_viewer(&page, &cfg, &data).into_string();
+        assert!(
+            out.contains(r#"<h2 class="cv-member__title" lang="en">Down the Rabbit Hole</h2>"#),
+            "{out}"
+        );
+
+        let empty = make_compound_page(None, 1, 0, vec![]);
+        let parent = make_chapter_resource("ST_001", "Alice's Adventures in Wonderland");
+        let cfg = make_cfg_with_parent(None, "/alice-in-daschland/wonderland", None, Some(&parent));
+        let out = render_compound_viewer(&empty, &cfg, &data).into_string();
+        assert!(
+            out.contains(r#"<h2 class="cv-compound-head__title" lang="en">Alice's Adventures in Wonderland</h2>"#),
+            "{out}"
+        );
+    }
 
     /// At index == 1 (first member), prev must be an inert span (aria-disabled).
     #[test]
@@ -2789,11 +2849,13 @@ mod tests {
                     id: "P_001".to_owned(),
                     class: "Page".to_owned(),
                     name: "a1r".to_owned(),
+                    name_lang: None,
                 },
                 MemberHeader {
                     id: "P_002".to_owned(),
                     class: "Page".to_owned(),
                     name: "a1v".to_owned(),
+                    name_lang: None,
                 },
             ]
         } else {
@@ -3050,6 +3112,7 @@ mod tests {
                 id: format!("P_{:03}", i + 1),
                 class: "Page".to_owned(),
                 name: (*name).to_owned(),
+                name_lang: None,
             })
             .collect();
         let page = CompoundPage {
@@ -3105,6 +3168,7 @@ mod tests {
                 id: format!("P_{:03}", i + 1),
                 class: "Page".to_owned(),
                 name: (*name).to_owned(),
+                name_lang: None,
             })
             .collect();
         let page = CompoundPage {
@@ -3540,6 +3604,7 @@ mod tests {
                 id: format!("P_{:03}", i + 1),
                 class: "Page".to_owned(),
                 name: (*name).to_owned(),
+                name_lang: None,
             })
             .collect();
         let pos = usize::try_from(index).expect("fits") - 1;
@@ -3592,7 +3657,11 @@ mod tests {
             member_links,
             ..make_cfg(None, "/incunabula/books/B1", None)
         };
-        render_compound_viewer(&page, &cfg, &make_lang(lang)).into_string()
+        let lang = match lang.split_once('+') {
+            Some((page_lang, data)) => crate::test_support::lang_with_data(page_lang, Some(data)),
+            None => make_lang(lang),
+        };
+        render_compound_viewer(&page, &cfg, &lang).into_string()
     }
 
     /// A `pages` reader over members labelled `labels` (ids `P_001`…), on
@@ -3617,6 +3686,7 @@ mod tests {
                 id: format!("P_{:03}", i + 1),
                 class: "Page".to_owned(),
                 name: (*name).to_owned(),
+                name_lang: None,
             })
             .collect();
         let pos = usize::try_from(index).expect("fits") - 1;
@@ -3658,6 +3728,7 @@ mod tests {
                 id: format!("P_{:03}", i + 1),
                 class: "Page".to_owned(),
                 name: (*name).to_owned(),
+                name_lang: None,
             })
             .collect();
         let page = CompoundPage {
@@ -4083,6 +4154,18 @@ mod tests {
     /// is hidden from assistive technology, with the native "more"
     /// disclosure beside it. A short text is not `--long`,
     /// so without scroll-driven animations the expander stays hidden.
+    #[test]
+    fn a_pages_description_carries_the_data_language_and_its_siglum_none() {
+        let out = render_pages_at(&["a1r", "a1v"], 1, Some("Titelblatt"), "en+de");
+        assert!(
+            out.contains(
+                r#"<span class="cv-aside__text" lang="de"><span aria-hidden="true">— </span>Titelblatt</span>"#
+            ),
+            "{out}"
+        );
+        assert!(out.contains(r#"<h2 class="cv-member__title" id="cv-title">"#), "{out}");
+    }
+
     #[test]
     fn pages_head_description_is_an_aside() {
         let out = render_pages_at(&["a1r", "a1v"], 1, Some("leer"), "de");

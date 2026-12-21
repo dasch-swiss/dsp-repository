@@ -547,6 +547,11 @@ async fn the_overviews_teaser_is_in_the_readers_language() {
     let french = answer(cpe(), "/cpe/?lang=fr", false).await.body;
     assert!(french.contains(r#"<html lang="fr""#), "{french}");
     assert!(french.contains("Early Basel prints · 1471–1504"), "{french}");
+    assert!(french.contains(r#"<div class="teaser__body" lang="en">"#), "{french}");
+    assert!(french.contains(r#"<p class="teaser__credit" lang="en">"#), "{french}");
+    for body in [&english, &german] {
+        assert!(body.contains(r#"<div class="teaser__body">"#), "{body}");
+    }
     for body in [&english, &german, &french] {
         assert!(!body.contains("site-eyebrow") && !body.contains("site-description"), "{body}");
     }

@@ -34,6 +34,7 @@ use maud::{html, Markup};
 
 use super::data_links::{render_data_panel, DataPanel};
 use crate::chrome::ChromeMsg;
+use crate::component::values::Title;
 
 /// Parameters for the "Copy link" control at the right edge of the crumb
 /// line.
@@ -92,15 +93,16 @@ pub struct ShareControl<'a> {
 /// - `lang` — the resolved page language, for the localized `aria-label`.
 /// - `share` — the share control parameters (right edge of the crumb row).
 /// - `data` — the dataset panel under Copy link, or `None` for no panel row.
-pub fn render_breadcrumb(
+pub fn render_breadcrumb<'a>(
     urls: ProjectUrls<'_>,
     project_title: &str,
     class_crumb: Option<(&str, &str)>,
-    resource_title: &str,
+    resource_title: impl Into<Title<'a>>,
     lang: &Lang,
     share: &ShareControl<'_>,
     data: Option<&DataPanel>,
 ) -> Markup {
+    let resource_title = resource_title.into();
     let site_href = urls.site_home();
     let project_href = urls.home();
     let mut links = vec![cpe_crumb(&site_href), CrumbLink::new(&project_href, project_title)];
@@ -109,7 +111,8 @@ pub fn render_breadcrumb(
     }
     render_crumb_row(
         &links,
-        resource_title,
+        resource_title.text,
+        resource_title.lang,
         lang,
         share,
         data.map(|panel| (panel, urls.static_dir())),
@@ -133,7 +136,7 @@ pub fn render_browse_breadcrumb(
     let site_href = urls.site_home();
     let project_href = urls.home();
     let links = [cpe_crumb(&site_href), CrumbLink::new(&project_href, project_title)];
-    render_crumb_row(&links, class_label, lang, share, None)
+    render_crumb_row(&links, class_label, None, lang, share, None)
 }
 
 /// A trailing member segment on a "reader" (compound-viewer) narrative
@@ -186,7 +189,7 @@ pub fn render_narrative_breadcrumb(
             member.label,
         ),
     };
-    render_crumb_row(&links, current, lang, share, data.map(|panel| (panel, urls.static_dir())))
+    render_crumb_row(&links, current, None, lang, share, data.map(|panel| (panel, urls.static_dir())))
 }
 
 /// Render the site-index crumb-line variant: the degenerate single "CPE"
@@ -195,7 +198,7 @@ pub fn render_narrative_breadcrumb(
 /// Called by `cpe_web::page::render_site_index`, CPE's overview of its
 /// projects.
 pub fn render_site_index_breadcrumb(lang: &Lang, share: &ShareControl<'_>) -> Markup {
-    render_crumb_row(&[], CPE_LABEL, lang, share, None)
+    render_crumb_row(&[], CPE_LABEL, None, lang, share, None)
 }
 
 /// Render the unknown-record not-found breadcrumb variant.
@@ -313,6 +316,7 @@ fn cpe_crumb(site_href: &str) -> CrumbLink<'_> {
 fn render_crumb_row(
     links: &[CrumbLink<'_>],
     current: &str,
+    current_lang: Option<&str>,
     lang: &Lang,
     share: &ShareControl<'_>,
     data: Option<(&DataPanel, StaticDir)>,
@@ -336,7 +340,11 @@ fn render_crumb_row(
                         }
                         li.breadcrumb__sep aria-hidden="true" { "›" }
                     }
-                    li.breadcrumb__item.breadcrumb__current aria-current="page" { (current) }
+                    li  .breadcrumb__item
+                        .breadcrumb__current
+                        aria-current="page"
+                        lang=[current_lang]
+                    { (current) }
                 }
                 div.crumb-actions {
                     div.crumb-actions__row { (render_share_control(share, lang)) }
@@ -463,6 +471,7 @@ mod tests {
             class_labels: vec![],
             theme: cpe_core::theme::ThemeKnob::default(),
             date_precision_word: false,
+            data_language: None,
             footer_attribution: None,
             not_found_browse: vec![],
             narrative_companion: Default::default(),
@@ -479,6 +488,21 @@ mod tests {
             accessible_name_suffix: None,
             reactive_href_attr: None,
         }
+    }
+
+    #[test]
+    fn a_records_crumb_carries_its_titles_language() {
+        let out = render_breadcrumb(
+            cpe_core::url::ROOT.project("incunabula"),
+            "Incunabula",
+            Some(("Books", "/incunabula/books")),
+            Title { text: "Stultifera navis", lang: Some("la") },
+            &make_lang("en"),
+            &share("share-detail", "https://example.com/incunabula/books/reise"),
+            None,
+        )
+        .into_string();
+        assert!(out.contains(r#"aria-current="page" lang="la">Stultifera navis</li>"#), "{out}");
     }
 
     #[test]

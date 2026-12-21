@@ -356,6 +356,7 @@ mod tests {
                 id: format!("m{i}"),
                 class: "Page".to_owned(),
                 name: (*l).to_owned(),
+                name_lang: None,
             })
             .collect()
     }
@@ -598,6 +599,7 @@ mod tests {
                 id: id.to_owned(),
                 class: "Page".to_owned(),
                 name: name.to_owned(),
+                name_lang: None,
             };
             match books.last_mut() {
                 Some((b, ms)) if b == book => ms.push(member),

@@ -41,6 +41,7 @@ pub(crate) struct RawConfig {
     /// Raw first argument of `site { footer-attribution … }` — type check
     /// happens in validate. `None` when the child is absent.
     pub(crate) footer_attribution: Option<(Value, Span)>,
+    pub(crate) data_language: Option<(Value, Span)>,
     /// Raw first argument of `site { narrative-companion … }` — type and
     /// vocabulary checks happen in validate. `None` when the child is absent.
     pub(crate) narrative_companion: Option<(Value, Span)>,
@@ -170,6 +171,7 @@ pub(crate) fn parse(source: &str) -> Result<RawConfig, ConfigError> {
         unknown_top_level: Vec::new(),
         date_precision_word: None,
         footer_attribution: None,
+        data_language: None,
         narrative_companion: None,
         narrative_side: None,
         text_align: None,
@@ -267,6 +269,9 @@ fn walk_site(site: &kdl::KdlNode, config: &mut RawConfig) {
             // Copy override: raw capture so validate can reject a non-string argument.
             "footer-attribution" => {
                 config.footer_attribution = first_raw_arg(node);
+            }
+            "data-language" => {
+                config.data_language = first_raw_arg(node);
             }
             "narrative-companion" => {
                 config.narrative_companion = first_raw_arg(node);

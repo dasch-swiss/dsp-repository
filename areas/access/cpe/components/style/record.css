@@ -852,13 +852,10 @@ html[data-align="justify"] .record__intro .prose > p {
     .record--reader :is(a, button, summary, input, [tabindex]) { scroll-margin-bottom: 3.5rem; }
   }
 }
-/* The pager row never wraps: below a 520px reader the target names go (the
-   step keeps its word and its `title`), and in the narrowest box the words
-   are clipped visually but stay in the accessible name. */
 @container book (max-width: 32.49rem) {
-  .pg--reader .pg__name { display: none; }
+  .pg--reader .pg__name, .pg--reader .pg__key { display: none; }
 }
-@container book (max-width: 20rem) {
+@container book (max-width: 24.99rem) {
   .pg--reader .pg__word { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 }
 /* Reader head: identity only — the eyebrow, the h2 in display italic
@@ -1060,7 +1057,7 @@ a.cv-anno-count, .cv-aside__more > summary, .filterbar__clear, .facet-group__cle
 .pk[open] > .pk__summary { box-shadow: inset 0 -2px 0 var(--ink); }
 .pk__caret { color: var(--ink-faint); transition: transform var(--dur) var(--ease); }
 .pk[open] .pk__caret { transform: rotate(180deg); }
-.pk__panel { position: absolute; inset-inline: calc(-1 * var(--space-4)); bottom: calc(100% + var(--space-2)); z-index: 4; max-height: calc(var(--stage-h) * 0.85); overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 3rem; scrollbar-width: thin; scrollbar-color: var(--rule-strong) transparent; text-align: start; background: var(--surface-raised); border: 1px solid var(--rule-strong); box-shadow: var(--shadow-card); }
+.pk__panel { --pk-room: max(6rem, calc(100svh - var(--header-clear) - 46px - var(--space-2))); position: absolute; inset-inline: calc(-1 * var(--space-4)); bottom: calc(100% + var(--space-2)); z-index: 4; max-height: min(calc(var(--stage-h) * 0.85), var(--pk-room)); overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 3rem; scrollbar-width: thin; scrollbar-color: var(--rule-strong) transparent; text-align: start; background: var(--surface-raised); border: 1px solid var(--rule-strong); box-shadow: var(--shadow-card); }
 .pk__band { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); padding: var(--space-2) var(--space-4); background: var(--hover-fill); border-bottom: 1px solid var(--rule-strong); }
 .pk__index { font-family: var(--font-meta); font-size: var(--size-1); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-muted); margin-inline-end: var(--space-2); }
 .pk__mark { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; font-family: var(--font-display); font-style: italic; font-size: var(--size-3); color: var(--ink); text-decoration: none; }
@@ -1094,7 +1091,7 @@ a.cv-anno-count, .cv-aside__more > summary, .filterbar__clear, .facet-group__cle
 .pk__entry[aria-current="page"] { color: var(--ink); font-weight: var(--weight-medium); background: var(--surface-sunken); text-decoration: underline 2px; text-underline-offset: 0.35em; }
 .pk__entry--dash { font-family: var(--font-display); font-style: italic; color: var(--ink-faint); }
 @container book (max-width: 35.99rem) {
-  .pk__panel { inset-inline: 0; max-height: min(72svh, 36rem); }
+  .pk__panel { inset-inline: 0; max-height: min(72svh, 36rem, var(--pk-room)); }
   /* One row that scrolls sideways, label and legend with it. It shows no
      scrollbar, so the fade over its last 2rem is the only cue; the end
      padding and scroll padding keep the last mark, and a mark scrolled to

@@ -31,14 +31,9 @@
 .editorial.page + .tl.page { padding-top: var(--space-6); }
 .editorial + .tl > * { margin-top: 0; }
 
-/* Both variants are always in the markup (no script involved); exactly one
-   is visible at a time via `display`, never the `hidden` attribute (defeated
-   by any explicit `display` on the same element — see
-   dsp-incubator cpe/CLAUDE.md). Lanes are
-   the default; the decades list takes over at the house 860px breakpoint. */
 .tl__lanes { display: block; }
 .tl__decades { display: none; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (hover: none) {
   .tl__lanes { display: none; }
   .tl__decades { display: block; }
 }
@@ -55,12 +50,6 @@
   padding-inline-end: 3em;
 }
 
-/* The tick row. Its left padding is the lane label column PLUS the lane
-   row's column gap, so the tick percentages measure the same box the lane
-   track does and each tick sits at its year's pct() position. (Padding
-   by the label column alone would shift the ticks left of the track
-   by one gap.) Grid lines are drawn every 3 years, so only ticks that land
-   on a multiple of 3 (here: 1470 and 1500) actually coincide with a line. */
 .tl__ticks {
   display: flex;
   font-family: var(--font-meta);
@@ -107,9 +96,6 @@
 /* The track; its min-height (rows × 1.35rem) is inline. */
 .tl__track { position: relative; }
 
-/* The grid-line overlay — one hairline every three years; its
-   background-size (3 / span × 100 %) is inline. Decorative: it never takes
-   the pointer from the bars above it. */
 .tl__grid {
   position: absolute;
   inset: 0;
@@ -117,6 +103,7 @@
   opacity: 0.7;
   pointer-events: none;
 }
+.tl__grid--end { box-shadow: inset -1px 0 0 var(--rule); }
 
 /* A bar — an empty link; left/width/top are inline. No per-bar year label:
    nineteen labels in one band read as noise. */
@@ -151,9 +138,6 @@
   letter-spacing: 0.02em;
 }
 
-/* ---- the decades variant --------------------------------------------------
-   Below 860px only (see the switch above). No tick axis, no key line, no
-   office grouping in this variant. */
 .tl__decades { margin-top: var(--space-5); }
 
 .tl__decade {

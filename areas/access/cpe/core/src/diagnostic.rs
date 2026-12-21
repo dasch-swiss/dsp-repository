@@ -848,10 +848,7 @@ pub enum DiagnosticKind {
     ///
     /// `attribute` is the offending attribute name (`axis-start`/`axis-end`).
     TimelineAxisOutOfRange { attribute: String },
-    /// A `timeline`'s axis is empty or too short: `axis-end <= axis-start`, or
-    /// a span below three years — the grid-line rule draws one line every
-    /// three years, so a shorter axis has no whole grid cell. A config-internal
-    /// hard-fail, span-located.
+    /// A `timeline`'s axis is empty or spans under ten years.
     InvalidTimelineAxis { axis_start: i32, axis_end: i32 },
     /// A `timeline class="…"` names a class that does not exist in the data.
     /// The class is a query input, so a hard-fail. Data-dependent: checked in

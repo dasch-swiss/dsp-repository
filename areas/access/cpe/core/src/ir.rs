@@ -1451,8 +1451,6 @@ pub enum Component {
         extent_property: Option<String>,
         /// Inclusive first year of the axis (required).
         axis_start: i32,
-        /// Last year of the axis (required); boot-validated to exceed
-        /// `axis_start` by at least 3 (one three-year grid cell).
         axis_end: i32,
     },
 

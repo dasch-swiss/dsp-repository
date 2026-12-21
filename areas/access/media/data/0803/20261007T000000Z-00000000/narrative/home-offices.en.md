@@ -35,7 +35,7 @@ Four prints across thirteen years, from the 1491 commentary on the pericopes to 
 Three volumes around 1489, among them the same Marian pilgrimage in Latin and in German.
 
 - [De generatione Christi (1487–1490)](/incunabula/books/de-generatione) — The smallest Ysenhut print; one of its woodcuts returns in the *walfart*.
-- [Itinerarius sive peregrinarius (1489)](/incunabula/books/itinerarius-peregrinarius) — Ysenhut's Latin Marian pilgrimage; 220 pages.
+- [Itinerarius sive peregrinarius (1489)](/incunabula/books/itinerarius-peregrinarius) — Ysenhut's Latin Marian pilgrimage; 219 pages.
 - [walfart oder bilgerschafft (1489)](/incunabula/books/walfart) — The German version of the same pilgrimage; shares one woodcut with De generatione and probably another with the Zeitglöcklein (1490).
 
 ### Other printers

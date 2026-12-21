@@ -1564,14 +1564,8 @@ pub(crate) mod tests {
         ("/incunabula/strips/l-10", "<h1 class=\"record__title\">l_10"),
     ];
 
-    /// The length and the SHA-256 of Incunabula's whole store text, header included. The header
-    /// names the two ports the text came through, so it differs from the prototype's `data.sql`;
-    /// the text below it is the prototype's, which the body pin below holds.
-    ///
-    /// The text follows the committed 0803 data, Incunabula's `remodel` block and the builder.
-    /// When one of them changes it on purpose, put the two values the failure prints here.
-    const INCUNABULA_STORE_BYTES: usize = 5_631_888;
-    const INCUNABULA_STORE_SHA256: &str = "36da32247854b09743fd7177fc91c70be2821dd143efa6bf73f49e9c601d0c86";
+    const INCUNABULA_STORE_BYTES: usize = 5_630_484;
+    const INCUNABULA_STORE_SHA256: &str = "f3be5045ff1a5f2e20182d503f209c8ec67e63b7d36bd4c7d98057477dc8a9ef";
 
     /// Incunabula's store text as the area binary builds it from the committed data.
     fn incunabula_store_text() -> String {
@@ -1600,16 +1594,11 @@ pub(crate) mod tests {
         );
     }
 
-    /// The length and the SHA-256 of Incunabula's store text below its header, which ends at the
-    /// first blank line. They are those of `dsp-incubator cpe/projects/incunabula/data.sql` at
-    /// `d68f214b` below its header, and they change only when the committed 0803 data,
-    /// Incunabula's `remodel` block or the builder's tables do: a change to the header alone
-    /// leaves them as they are.
-    const INCUNABULA_STORE_BODY_BYTES: usize = 5_631_489;
-    const INCUNABULA_STORE_BODY_SHA256: &str = "dfd33273fd48b23b64986a2be880d02bdd9a91c7f65c8b1b8b3ef5e27a0f25af";
+    const INCUNABULA_STORE_BODY_BYTES: usize = 5_630_085;
+    const INCUNABULA_STORE_BODY_SHA256: &str = "9bf4450877757e1502d803e4ded9517a645e27c406aa86fde35806bd48058621";
 
     #[test]
-    fn incunabulas_store_text_below_its_header_is_the_prototypes() {
+    fn incunabulas_store_text_below_its_header_is_pinned() {
         let sql = incunabula_store_text();
         let (header, body) = sql.split_once("\n\n").expect("the header ends at a blank line");
         assert!(

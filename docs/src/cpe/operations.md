@@ -45,6 +45,10 @@ to CPE.
   `no-store`) and `Vary: cookie, accept-language` beside the compression layer's `accept-encoding`: a page's
   language and appearance follow the visitor's cookies and `Accept-Language`, so no shared cache may keep it
   (`request::private_html`).
+- **Preference cookies**: `lang` and `appearance` carry `Path=<base>`, so they reach every CPE project and
+  nothing else on the host, a `Max-Age` of a year, so a choice outlives the browser session, `SameSite=Lax`, and
+  `Secure` when the request's public origin is `https://`. A local `http://` server sets no `Secure`, which a
+  browser would refuse there.
 - **Response headers**: every answer under `/cpe` carries `X-Content-Type-Options: nosniff` and
   `Content-Security-Policy: base-uri 'self'; object-src 'none'`, its 404 and 503 included
   ([DPE Operations](../dpe/operations.md#response-headers)). An SVG, of `_static` or of a project's

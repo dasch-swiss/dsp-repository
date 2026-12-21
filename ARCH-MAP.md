@@ -1823,8 +1823,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Paths:** `:(glob)areas/access/datei/**` — `ports/` (crate `datei-ports`, and `datei-ports-fake` with the
   port's contract check under `fake/`), `core/` (`datei-core`, and `datei-core-testing`), `store/`
   (`datei-store`), `store-build/` (`datei-store-build`, the Rebuild, and `datei-store-build-testing`), `web/`
-  (`datei-web`), `server/` (`datei-server`, its `reproduction` variant and the `tei_compare` binary), and
-  `CONTEXT.md`
+  (`datei-web`), `server/` (`datei-server`, its `reproduction` variant and the `tei_compare` binary),
+  `CONTEXT.md` and `CLAUDE.md`
 - **Purpose:** DaTEI, the Access Area's third capability (ADR-0009): a hypermedia server presenting
   TEI-based digital editions, one project per route prefix, used instead of a CPE presentation where
   an edition project wants a custom one. Its store is a derived read model (ADR-0008), one SQLite file per
@@ -1887,11 +1887,12 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   which areas/access/media implements, and `ProjectNames`, which areas/access/dpe's `dpe-store` implements.
   `DATEI_BASE` and `DATEI_READ_MODEL_DIR` are read by `DateiConfig::from_env`, which takes the hidden set and
   `retry_after` from the host.
-- **Local-context kit:** `areas/access/datei/CONTEXT.md`,
+- **Local-context kit:** `areas/access/datei/CLAUDE.md`, `areas/access/datei/CONTEXT.md`,
   `docs/adr/0009-datei-joins-the-access-area-as-its-third-capability.md`, `areas/access/datei/ports/src/lib.rs`,
-  `areas/access/datei/server/src/activation.rs`, `areas/access/datei/server/src/follow.rs`,
-  `areas/access/datei/server/src/serve.rs`, `areas/access/datei/store/src/ir/readonly.rs`. The kit is at its
-  seven-file budget; the next reads are `areas/access/datei/server/src/lib.rs` (the facade) and
+  `areas/access/datei/server/src/activation.rs`, `areas/access/datei/server/src/serve.rs`,
+  `areas/access/datei/store/src/ir/readonly.rs`. The kit is at its seven-file budget; the next reads are
+  `areas/access/datei/server/src/follow.rs` (following announcements), `areas/access/datei/server/src/lib.rs`
+  (the facade) and
   `areas/access/datei/store-build/src/rebuild.rs` (the Rebuild); for realisations, levels and substitution,
   `areas/access/datei/core/src/processing/realisation.rs` and `areas/access/datei/core/src/processing/substitution.rs`
 - **Depends on:** shared/names (`datei-ports`: the shortcode and file-name rules), shared/datastar
@@ -1966,16 +1967,22 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     `serve/finder.rs`) do not name each other's modules and share only
     `ir::search_strings::TextFolder`; they meet only in the reading page shell and in `carried_find`
     (**static-analysis**: `datei-server`'s `toc_finder_self_contained`).
-  - TEI P5 is a reference, never a gate: an edition that departs from it loads and renders as encoded (**review**;
-    `areas/access/datei/CONTEXT.md`, "TEI is a reference, never a gate").
+  - TEI P5 is a reference, never a gate: an edition that departs from it or extends it loads and renders as encoded,
+    and nothing requires a TEI file (**static-analysis** for foreign and undefined elements: `datei-core`'s
+    `foreign_namespace_emits_tei_x_prefix_and_data_ns` and `an_element_tei_does_not_define_is_mixed`; **review** for
+    the rest; `areas/access/datei/CONTEXT.md`, "TEI is a reference, never a gate").
+  - DaTEI renders, it does not interpret: every element and attribute is carried over (`tei-{name}`, `data-{name}`),
+    and none has a fixed effect beyond defaults the Configuration can override (**static-analysis** for carrying over:
+    `datei-server`'s `render_full_file_via_per_file_chunk_emits_tei_and_data_attrs`; **review** for the rest;
+    `areas/access/datei/CONTEXT.md`, "DaTEI renders, it does not interpret").
   - A default the TEI signals (a content model, `xml:space`) is always overridable by the Configuration
     (**static-analysis**: `datei-store-build`'s `a_content_model_override_replaces_the_tables` and
     `with_the_switch_off_xml_space_is_an_ordinary_attribute`; **review** for the rest).
-  - A feature holds for any valid TEI at any scale; a need of one edition is that edition's Configuration
+  - A feature holds for any edition's TEI, extended or not, at any scale; a need of one edition is that edition's Configuration
     (**review**; `docs/src/datei/corpus-shape.md`).
-  - A report is a DaTEI defect only when it reproduces with correctly encoded TEI and the default configuration
-    (**review**; `areas/access/datei/CONTEXT.md`, "A defect reproduces with correct TEI and the default
-    configuration").
+  - A report is a DaTEI defect only when it reproduces with correctly encoded TEI and the default configuration;
+    an expected row of a golden test is part of its commitment, so changing one is no test fix (**review**;
+    `areas/access/datei/CONTEXT.md`, "A defect reproduces with correct TEI and the default configuration").
   - Load spaces an edition by TEI P5 §1.3.1.1.6 (**static-analysis**: `datei-store-build`'s
     `whitespace_follows_tei`; `areas/access/datei/CONTEXT.md`, "Whitespace follows TEI").
 - **Durable state:** one served read model per project, `<DATEI_READ_MODEL_DIR>/<SC>.<n>.sqlite`, `n` counting
@@ -1985,7 +1992,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   drops it, and start-up deletes every model left. Beside it the project's Rebuild marker `<SC>.rebuilding`,
   single writer `datei-server`'s activation, which survives a restart only when a build was interrupted and is
   cleared by an operator deleting it. Nothing committed.
-- **Fingerprint:** `650f32e568ff`
+- **Fingerprint:** `5d06548a0bd4`
 
 ### areas/access/sync
 

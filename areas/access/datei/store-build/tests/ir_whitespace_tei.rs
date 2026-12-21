@@ -166,6 +166,8 @@ fn text_keeps_one_space_per_run_and_none_at_the_edges() {
 /// pins the load-time gaps of correctly encoded TEI under the default
 /// configuration. Comments and processing instructions, `xml:space="default"`,
 /// `honour_xml_space = false` and overrides are covered by the tests around it.
+/// An expected row here is part of that commitment: changing one changes the
+/// commitment, which is DaTEI's owners' decision, not a test fix.
 #[test]
 fn whitespace_follows_tei() {
     struct Case {

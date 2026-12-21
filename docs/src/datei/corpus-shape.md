@@ -8,11 +8,11 @@ per-element scan.
 **Any corpus we have seen is one possible data set, usually a small
 subset.** The sample corpora (verse, bibles, prose fixtures, whatever a
 demo uses) are illustrations, not the specification. A solution must hold
-against **all valid TEI shapes**, not just the shapes in front of us — if a
+against **any TEI shape**, valid or not, extended or not, not just the shapes in front of us — if a
 design only works because the test corpus happens to have `<l>`, or one
 file, or a particular nesting, it is under-specified. When in doubt, treat
-the input as "any schema-valid TEI, at any scale, using any subset of
-elements," and derive specifics from the actual loaded data at runtime.
+the input as "any TEI, at any scale, using any subset of TEI's elements
+and elements of its own," and derive specifics from the actual loaded data at runtime.
 
 ## Scale
 

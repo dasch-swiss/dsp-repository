@@ -73,6 +73,8 @@ overrides:
     reviewers: [eng:review:security-reviewer]
   - when: "areas/access/cpe/server/**"
     reviewers: [eng:review:security-reviewer]
+  - when: "areas/access/datei/**"
+    conventions: [areas/access/datei/CLAUDE.md]
   # DaTEI's store runs SQL over a read model built from deposited files; its theme and its SVG
   # sanitiser turn a deposited theme and logo into served CSS and SVG; its server reads request
   # paths and queries, serves static files, the theme and the logo, and gates hidden projects.

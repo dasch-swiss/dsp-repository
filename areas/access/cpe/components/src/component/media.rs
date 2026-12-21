@@ -539,7 +539,15 @@ fn ico(icon: Icon) -> Markup {
 /// semicolon-separated statements (mirrors `facet_panel.rs`'s two-statement
 /// clear click, `document.getElementById('q').value = ''; @get('…')`) — each assignment is its own
 /// statement, evaluated left to right.
-const VIEWER_ZOOM_EXPR: &str = "$scale = (evt.detail.atHome || evt.detail.ratioToHome == null) ? 'FIT' : ('×' + evt.detail.ratioToHome.toFixed(2) + (evt.detail.atNative ? ' · native' : '')); $atHome = evt.detail.atHome; $atNative = evt.detail.atNative; $atMin = evt.detail.atMin; $atMax = evt.detail.atMax";
+const VIEWER_ZOOM_EXPR: &str = "$scale = (evt.detail.atHome || evt.detail.ratioToHome == null) ? 'FIT' : ('×' + evt.detail.ratioToHome.toFixed(2)); $atHome = evt.detail.atHome; $atNative = evt.detail.atNative; $atMin = evt.detail.atMin; $atMax = evt.detail.atMax";
+
+fn scale_readout_expr(lang: &Lang) -> String {
+    format!(
+        "$scale == 'FIT' ? '{}' : $scale + ($atNative ? ' · {}' : '')",
+        ChromeMsg::RvScaleFit.text(lang),
+        ChromeMsg::RvScaleNative.text(lang)
+    )
+}
 
 /// The `data-on:viewer-error` expression bound alongside [`VIEWER_ZOOM_EXPR`]
 /// on `.rv__canvas` (same bubbling-listener rationale). A failed image shows
@@ -1284,7 +1292,9 @@ fn render_viewer_bar(viewer_id: &str, has_viewer: bool, has_details: bool, offer
             @if has_viewer || has_details {
                 div.rv__ctrls data-attr=[has_viewer.then_some("{'hidden': $viewerError}")] {
                     @if has_viewer {
-                        span.rv__scale data-text="$scale" { "FIT" }
+                        span.rv__scale data-text=(scale_readout_expr(lang)) {
+                            (ChromeMsg::RvScaleFit.text(lang))
+                        }
                     }
                     @if has_details {
                         button
@@ -2022,13 +2032,36 @@ mod tests {
             "the zoom chip must call zoomIn() on the mounted viewer's stable id, got: {out}"
         );
         assert!(
-            out.contains(r#"data-text="$scale""#),
+            out.contains(r#"data-text="$scale == 'FIT' ? 'Fit' : $scale + ($atNative ? ' · native' : '')""#),
             "the scale readout must be bound to the $scale signal, got: {out}"
         );
         assert!(
-            out.contains(">FIT<"),
-            "the scale readout's SSR/pre-upgrade text must be FIT, got: {out}"
+            out.contains(">Fit<"),
+            "the scale readout's SSR/pre-upgrade text must be the fit word, got: {out}"
         );
+    }
+
+    #[test]
+    fn the_scale_readout_words_hold_no_quote_that_would_end_their_js_string() {
+        for code in cpe_core::lang::BUILTIN_LANGUAGES {
+            let lang = cpe_core::lang::resolve_builtin(&[code.to_owned()]);
+            for word in [ChromeMsg::RvScaleFit.text(&lang), ChromeMsg::RvScaleNative.text(&lang)] {
+                assert!(!word.contains('\'') && !word.contains('\\'), "{code}: {word}");
+            }
+        }
+    }
+
+    #[test]
+    fn render_media_viewer_scale_readout_is_translated() {
+        let items = vec![image(
+            "I_051",
+            "https://iiif.demo.dasch.swiss:443/0854/a.jpx/full/max/0/default.jpg",
+        )];
+        let de = cpe_core::lang::resolve_builtin(&["de".to_owned()]);
+        let out = render_media_viewer(&items, "Alice", 1, "/host", None, false, &de).into_string();
+        assert!(out.contains(">Eingepasst<"), "got: {out}");
+        assert!(out.contains("' · nativ'"), "got: {out}");
+        assert!(!out.contains(">FIT<"), "got: {out}");
     }
 
     /// A resource id containing a single quote and a backslash must never

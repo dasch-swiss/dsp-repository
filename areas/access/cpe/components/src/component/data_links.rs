@@ -809,6 +809,7 @@ mod tests {
             page: 1,
             pagination: Pagination::Limit(1),
             unfiltered_total: None,
+            repeated_orders: Vec::new(),
         };
         let page = Page {
             id: "book".to_owned(),

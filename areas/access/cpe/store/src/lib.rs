@@ -21,4 +21,5 @@
 
 pub mod db;
 mod error;
+mod natural;
 pub mod query;

@@ -315,6 +315,7 @@ pub struct ResourceListPage {
     /// returns, via `count_resources` against the config wheres alone — see
     /// `query::page`.
     pub unfiltered_total: Option<usize>,
+    pub repeated_orders: Vec<String>,
 }
 
 /// A lightweight header for one member of a compound, used to render the
@@ -1947,6 +1948,26 @@ impl Sort {
             "id" => Some(Sort { key: SortKey::Id, direction: SortDir::Asc }),
             _ => None,
         }
+    }
+}
+
+pub const BUILTIN_ORDER_KEYS: [&str; 4] = ["default", "name", "name-desc", "id"];
+
+pub fn sorts_for_order_key(
+    key: &str,
+    config: &[Sort],
+    options: &[OrderOption],
+    name_property: Option<&str>,
+) -> Vec<Sort> {
+    if let Some(mut sort) = Sort::parse_wire(key) {
+        if let (Some(property), "name" | "name-desc") = (name_property, key) {
+            sort.key = SortKey::Property(property.to_owned());
+        }
+        return vec![sort];
+    }
+    match options.iter().find(|option| option.key == key) {
+        Some(option) => vec![option.sort()],
+        None => config.to_vec(),
     }
 }
 

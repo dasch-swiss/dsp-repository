@@ -2,6 +2,7 @@
 //! connection, enables foreign-key enforcement, applies the store schema and loads the project's
 //! store text.
 
+use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 
 use cpe_core::ir::{DataArks, ValidatedConfig};
@@ -39,6 +40,7 @@ pub enum DbError {
 #[derive(Debug)]
 pub struct ProjectStore {
     conn: Mutex<Connection>,
+    pub(crate) repeated_orders: Mutex<HashMap<String, Vec<String>>>,
 }
 
 impl ProjectStore {
@@ -48,7 +50,10 @@ impl ProjectStore {
     /// `data_sql` is trusted project data (the store text built at activation, or a project's
     /// committed `data.sql`), never request input: it is executed verbatim via `execute_batch`.
     pub fn open(data_sql: &str) -> Result<Self, DbError> {
-        Ok(Self { conn: Mutex::new(open_project_db(data_sql)?) })
+        Ok(Self {
+            conn: Mutex::new(open_project_db(data_sql)?),
+            repeated_orders: Mutex::default(),
+        })
     }
 
     /// The validator's facts over this store. Each fact locks for its own query.
@@ -91,6 +96,9 @@ impl ProjectStore {
 fn open_project_db(data_sql: &str) -> Result<Connection, DbError> {
     let mut conn = Connection::open_in_memory().map_err(SqliteError::new).map_err(DbError::Open)?;
     conn.pragma_update(None, "foreign_keys", true)
+        .map_err(SqliteError::new)
+        .map_err(DbError::Pragma)?;
+    crate::natural::register(&conn)
         .map_err(SqliteError::new)
         .map_err(DbError::Pragma)?;
     conn.execute_batch(SCHEMA_SQL)
@@ -387,5 +395,36 @@ page id="things" route="/things" {
         let found = list(&store).expect("the search runs");
         let ids: Vec<&str> = found.items.iter().map(|resource| resource.id.as_str()).collect();
         assert_eq!(ids, vec!["t1"]);
+    }
+
+    #[test]
+    fn a_store_names_the_order_rows_that_repeat_an_earlier_one() {
+        use cpe_core::ir::{sorts_for_order_key, Sort, SortDir, SortKey, BUILTIN_ORDER_KEYS};
+        let store = ProjectStore::open(
+            "INSERT INTO resources (id, class) VALUES ('l-10', 'Strip'), ('l-1', 'Strip'), ('l-2', 'Strip');
+             INSERT INTO properties (resource_id, name, seq, value_type, value_text) VALUES
+                ('l-10', 'name', 0, 'text', 'l_10'), ('l-1', 'name', 0, 'text', 'l_1'),
+                ('l-2', 'name', 0, 'text', 'l_2');",
+        )
+        .expect("the data loads");
+        let config = [Sort {
+            key: SortKey::Property("name".to_owned()),
+            direction: SortDir::Asc,
+        }];
+        let rows: Vec<(String, Vec<Sort>)> = BUILTIN_ORDER_KEYS
+            .into_iter()
+            .map(|key| (key.to_owned(), sorts_for_order_key(key, &config, &[], None)))
+            .collect();
+
+        let repeated = store
+            .reads()
+            .repeated_orders("Strip", &[], &rows, &english())
+            .expect("the orders read");
+        assert_eq!(repeated, ["name", "id"]);
+        let again = store
+            .reads()
+            .repeated_orders("Strip", &[], &rows, &english())
+            .expect("the memo answers");
+        assert_eq!(again, repeated);
     }
 }

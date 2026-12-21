@@ -410,6 +410,27 @@ fn build_components(
                                 }
                             }
                         }
+                        let rows: Vec<(String, Vec<cpe_core::ir::Sort>)> = cpe_core::ir::BUILTIN_ORDER_KEYS
+                            .into_iter()
+                            .chain(order_options.iter().map(|option| option.key.as_str()))
+                            .map(|key| {
+                                let row_sorts = cpe_core::ir::sorts_for_order_key(
+                                    key,
+                                    sorts,
+                                    order_options,
+                                    order_name_property.as_deref(),
+                                );
+                                (key.to_owned(), row_sorts)
+                            })
+                            .collect();
+                        match reads.repeated_orders(class, wheres, &rows, lang) {
+                            Ok(repeated) => list_page.repeated_orders = repeated,
+                            Err(e) => tracing::error!(
+                                class = class.as_str(),
+                                error = %e,
+                                "database error comparing the order rows of a ResourceList component"
+                            ),
+                        }
                         components.push(ComponentData::List(list_page));
                         outcomes.push(FetchOutcome::Found);
                     }

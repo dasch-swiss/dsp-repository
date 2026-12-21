@@ -1966,9 +1966,18 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     `serve/finder.rs`) do not name each other's modules and share only
     `ir::search_strings::TextFolder`; they meet only in the reading page shell and in `carried_find`
     (**static-analysis**: `datei-server`'s `toc_finder_self_contained`).
-  - Load spaces an edition by TEI P5 §1.3.1.1.6, and a whitespace report is a DaTEI defect only with correctly
-    encoded TEI and the default configuration (**static-analysis**: `datei-store-build`'s
-    `whitespace_follows_tei`; **review** for the rest; `areas/access/datei/CONTEXT.md`, "Whitespace follows TEI").
+  - TEI P5 is a reference, never a gate: an edition that departs from it loads and renders as encoded (**review**;
+    `areas/access/datei/CONTEXT.md`, "TEI is a reference, never a gate").
+  - A default the TEI signals (a content model, `xml:space`) is always overridable by the Configuration
+    (**static-analysis**: `datei-store-build`'s `a_content_model_override_replaces_the_tables` and
+    `with_the_switch_off_xml_space_is_an_ordinary_attribute`; **review** for the rest).
+  - A feature holds for any valid TEI at any scale; a need of one edition is that edition's Configuration
+    (**review**; `docs/src/datei/corpus-shape.md`).
+  - A report is a DaTEI defect only when it reproduces with correctly encoded TEI and the default configuration
+    (**review**; `areas/access/datei/CONTEXT.md`, "A defect reproduces with correct TEI and the default
+    configuration").
+  - Load spaces an edition by TEI P5 §1.3.1.1.6 (**static-analysis**: `datei-store-build`'s
+    `whitespace_follows_tei`; `areas/access/datei/CONTEXT.md`, "Whitespace follows TEI").
 - **Durable state:** one served read model per project, `<DATEI_READ_MODEL_DIR>/<SC>.<n>.sqlite`, `n` counting
   the process's builds, single writer the Rebuild (built as `<SC>.building.sqlite` and renamed into place;
   `datei-store` only finishes it), disposable and rebuilt from empty at every start and on each announcement

@@ -56,6 +56,7 @@
 - [Fields](./datei/fields.md)
 - [The Finder](./datei/finder.md)
 - [Search](./datei/search-index.md)
+- [Judging a Report](./datei/judging-a-report.md)
 - [Reproduction](./datei/reproduction.md)
 - [Operations](./datei/operations.md)
 

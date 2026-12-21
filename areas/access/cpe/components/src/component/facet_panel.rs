@@ -516,7 +516,8 @@ fn pair_key(pair: &str) -> &str {
 /// [`clear_filters_query`] and [`clear_group_query`].
 fn kept_pairs(current_query: Option<&str>, drop: impl Fn(&str) -> bool) -> Option<String> {
     let q = current_query.unwrap_or("");
-    let kept: Vec<&str> = q.split('&').filter(|pair| !pair.is_empty() && !drop(pair_key(pair))).collect();
+    let mut kept: Vec<&str> = q.split('&').filter(|pair| !pair.is_empty() && !drop(pair_key(pair))).collect();
+    cpe_core::util::canonical_param_order(&mut kept);
     if kept.is_empty() {
         None
     } else {
@@ -599,6 +600,7 @@ pub(crate) fn toggle_query_param(current_query: Option<&str>, key: &str, value: 
     if !found {
         parts.push(target_pair);
     }
+    cpe_core::util::canonical_param_order(&mut parts);
 
     parts.join("&")
 }
@@ -753,7 +755,7 @@ mod tests {
     #[test]
     fn toggle_query_param_adds_when_absent() {
         let qs = toggle_query_param(Some("lang=en"), "role", "R_01");
-        assert_eq!(qs, "lang=en&role=R_01");
+        assert_eq!(qs, "role=R_01&lang=en");
     }
 
     /// Removing an exact key=value pair when it is present (toggle off).
@@ -768,15 +770,14 @@ mod tests {
     #[test]
     fn toggle_query_param_preserves_different_value_same_key() {
         let qs = toggle_query_param(Some("lang=en&role=R_01"), "role", "R_02");
-        assert_eq!(qs, "lang=en&role=R_01&role=R_02");
+        assert_eq!(qs, "role=R_01&role=R_02&lang=en");
     }
 
     /// `page` param is always dropped, regardless of the toggle action.
     #[test]
     fn toggle_query_param_drops_page() {
         let qs = toggle_query_param(Some("lang=en&page=3&role=R_01"), "keyword", "K_005");
-        // `page` must not appear; new keyword pair is appended.
-        assert_eq!(qs, "lang=en&role=R_01&keyword=K_005");
+        assert_eq!(qs, "role=R_01&keyword=K_005&lang=en");
     }
 
     /// `page` is dropped even when it is the only param besides the toggled one.
@@ -797,7 +798,7 @@ mod tests {
     #[test]
     fn toggle_query_param_preserves_other_params() {
         let qs = toggle_query_param(Some("lang=de&appearance=dark&role=R_01"), "keyword", "K_005");
-        assert_eq!(qs, "lang=de&appearance=dark&role=R_01&keyword=K_005");
+        assert_eq!(qs, "role=R_01&keyword=K_005&lang=de&appearance=dark");
     }
 
     /// `view=grid` survives a facet toggle (each
@@ -805,7 +806,7 @@ mod tests {
     #[test]
     fn toggle_query_param_preserves_view() {
         let qs = toggle_query_param(Some("lang=de&view=grid&role=R_01"), "keyword", "K_005");
-        assert_eq!(qs, "lang=de&view=grid&role=R_01&keyword=K_005");
+        assert_eq!(qs, "role=R_01&keyword=K_005&view=grid&lang=de");
     }
 
     /// Removing the only non-page param yields an empty string.
@@ -1151,7 +1152,7 @@ mod tests {
     fn toggle_href_adds_unselected_option() {
         let cfg = make_cfg("character-list", "/alice/characters", Some("lang=en&role=R_01"));
         let href = toggle_href(&cfg, "role", "R_02");
-        assert_eq!(href, "/alice/characters?lang=en&role=R_01&role=R_02");
+        assert_eq!(href, "/alice/characters?role=R_01&role=R_02&lang=en");
     }
 
     /// Toggling a selected option removes the pair from the query.
@@ -1175,7 +1176,7 @@ mod tests {
     fn fragment_href_includes_segment() {
         let cfg = make_cfg("character-list", "/alice/characters", Some("lang=en"));
         let fhref = fragment_href(&cfg, "role", "R_01");
-        assert_eq!(fhref, "/alice/characters/_facets?lang=en&role=R_01");
+        assert_eq!(fhref, "/alice/characters/_facets?role=R_01&lang=en");
     }
 
     // ── Layer-1: selected option carries aria-current="true" ─────────────────
@@ -1238,7 +1239,7 @@ mod tests {
     #[test]
     fn clear_filters_query_preserves_view() {
         let result = clear_filters_query(Some("lang=de&view=grid&role=R_01&page=2"), &["role", "keyword"]);
-        assert_eq!(result, Some("lang=de&view=grid".to_owned()));
+        assert_eq!(result, Some("view=grid&lang=de".to_owned()));
     }
 
     // ── Layer-1: clear_group_query (per-group clear) ─────────────────────────
@@ -1248,14 +1249,14 @@ mod tests {
     #[test]
     fn clear_group_query_drops_only_named_property_and_page() {
         let result = clear_group_query(Some("lang=de&role=R_01&role=R_02&keyword=K_001&page=2"), "role");
-        assert_eq!(result, Some("lang=de&keyword=K_001".to_owned()));
+        assert_eq!(result, Some("keyword=K_001&lang=de".to_owned()));
     }
 
     /// `view=grid` survives a per-group clear.
     #[test]
     fn clear_group_query_preserves_view() {
         let result = clear_group_query(Some("lang=de&view=grid&role=R_01&page=2"), "role");
-        assert_eq!(result, Some("lang=de&view=grid".to_owned()));
+        assert_eq!(result, Some("view=grid&lang=de".to_owned()));
     }
 
     /// clear_group_query returns None when only that property + page remain.

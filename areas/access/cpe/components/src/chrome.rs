@@ -357,6 +357,8 @@ pub enum ChromeMsg {
     /// The Details drawer's IDENTIFIER row label. See
     /// [`ChromeMsg::RvFieldDescription`].
     RvFieldIdentifier,
+    RvScaleFit,
+    RvScaleNative,
     /// The Details drawer's DIMENSIONS row label. See
     /// [`ChromeMsg::RvFieldDescription`].
     RvFieldDimensions,
@@ -1171,6 +1173,18 @@ impl ChromeMsg {
                 de: "Kennung",
                 fr: "Identifiant",
                 it: "Identificativo",
+            },
+            RvScaleFit => L4 {
+                en: "Fit",
+                de: "Eingepasst",
+                fr: "Ajusté",
+                it: "Adattato",
+            },
+            RvScaleNative => L4 {
+                en: "native",
+                de: "nativ",
+                fr: "natif",
+                it: "nativo",
             },
             RvFieldDimensions => L4 {
                 en: "Dimensions",

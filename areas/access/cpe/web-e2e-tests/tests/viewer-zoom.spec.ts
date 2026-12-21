@@ -199,7 +199,7 @@ test("the reader's zoom buttons: zoom out works at fit and stops at the floor, f
   const home = page.locator(".vgroup .vctl").nth(1);
   const scale = page.locator(".rv__scale");
   await expect(home).toHaveAttribute("aria-disabled", "true");
-  await expect(scale).toHaveText("FIT");
+  await expect(scale).toHaveText("Fit");
   await expect(out).toHaveAttribute("aria-disabled", "false");
 
   await out.click();
@@ -210,6 +210,6 @@ test("the reader's zoom buttons: zoom out works at fit and stops at the floor, f
   await expect(scale).toHaveText("×0.10");
 
   await home.click();
-  await expect(scale).toHaveText("FIT");
+  await expect(scale).toHaveText("Fit");
   await expect(out).toHaveAttribute("aria-disabled", "false");
 });

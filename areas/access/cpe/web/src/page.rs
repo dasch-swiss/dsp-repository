@@ -5764,6 +5764,21 @@ mod tests {
         assert!(SHELL_CSS.contains(&format!("@media not all and {query} {{")), "{both}");
     }
 
+    #[test]
+    fn the_dataset_panels_role_and_group_lines_keep_the_case_of_their_siglum() {
+        const SHELL_CSS: &str = include_str!("../../components/style/shell.css");
+        for rule in SHELL_CSS.split('}') {
+            let Some((selector, body)) = rule.split_once('{') else {
+                continue;
+            };
+            if body.contains("text-transform") {
+                for line in [".crumb-data__role", ".crumb-data__group"] {
+                    assert!(!selector.contains(line), "{line} is case-transformed: {rule}");
+                }
+            }
+        }
+    }
+
     /// The server never writes `open` on the language menu, so a morph
     /// always leaves it closed.
     #[test]

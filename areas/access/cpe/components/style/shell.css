@@ -975,9 +975,11 @@ p { margin: 0 0 var(--space-5); text-wrap: pretty; }
 .crumb-data__pid-label {
   font-family: var(--font-meta);
   font-size: var(--size-1);
+  color: var(--ink-faint);
+}
+.crumb-data__pid-label {
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
-  color: var(--ink-faint);
 }
 .crumb-data__pid-label { font-size: 11px; }
 .crumb-data__entry {

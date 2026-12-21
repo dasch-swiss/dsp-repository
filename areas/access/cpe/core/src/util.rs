@@ -623,9 +623,27 @@ pub fn is_safe_external_url(text: &str) -> bool {
         || (text.starts_with('/') && !text.starts_with("//") && !text.starts_with("/\\"))
 }
 
+pub fn canonical_param_order<S: AsRef<str>>(pairs: &mut [S]) {
+    const ORDER: [&str; 8] = ["q", "sort", "view", "page", "member", "img", "lang", "appearance"];
+    pairs.sort_by_key(|pair| {
+        let key = pair.as_ref().split('=').next().unwrap_or_default();
+        ORDER.iter().position(|known| *known == key).map_or(0, |at| at + 1)
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn canonical_param_order_is_one_order_whatever_the_input() {
+        let mut a = vec!["page=2", "view=grid", "lang=de", "role=R_01", "role=R_02"];
+        let mut b = vec!["lang=de", "role=R_01", "view=grid", "role=R_02", "page=2"];
+        canonical_param_order(&mut a);
+        canonical_param_order(&mut b);
+        assert_eq!(a, ["role=R_01", "role=R_02", "view=grid", "page=2", "lang=de"]);
+        assert_eq!(a, b);
+    }
 
     // ── escape_js_string_literal ────────────────────────────────────────────────
 

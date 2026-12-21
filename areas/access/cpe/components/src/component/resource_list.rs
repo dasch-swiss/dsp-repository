@@ -137,7 +137,7 @@ pub(crate) fn parse_view_param(current_query: Option<&str>) -> ViewMode {
 #[must_use]
 pub(crate) fn drop_query_param(current_query: Option<&str>, key: &str) -> Option<String> {
     let q = current_query.unwrap_or("");
-    let kept: Vec<&str> = q
+    let mut kept: Vec<&str> = q
         .split('&')
         .filter(|pair| {
             if pair.is_empty() {
@@ -150,6 +150,7 @@ pub(crate) fn drop_query_param(current_query: Option<&str>, key: &str) -> Option
             k != key
         })
         .collect();
+    cpe_core::util::canonical_param_order(&mut kept);
     if kept.is_empty() {
         None
     } else {
@@ -1390,10 +1391,6 @@ pub(crate) fn build_pager_href(current_path: &str, current_query: Option<&str>, 
     format!("{current_path}?{qs}")
 }
 
-/// Build a query string with `key` set to `value`, preserving all other params.
-///
-/// If `key` already appears, it is replaced; otherwise it is appended.
-/// Empty pairs in `current_query` are skipped.
 pub fn override_query_param(current_query: Option<&str>, key: &str, value: &str) -> String {
     let mut parts: Vec<String> = Vec::new();
     let mut found = false;
@@ -1417,6 +1414,7 @@ pub fn override_query_param(current_query: Option<&str>, key: &str, value: &str)
     if !found {
         parts.push(format!("{key}={value}"));
     }
+    cpe_core::util::canonical_param_order(&mut parts);
     parts.join("&")
 }
 
@@ -1620,13 +1618,13 @@ mod tests {
     #[test]
     fn override_query_param_appends_when_absent() {
         let qs = override_query_param(Some("lang=de"), "page", "2");
-        assert_eq!(qs, "lang=de&page=2");
+        assert_eq!(qs, "page=2&lang=de");
     }
 
     #[test]
     fn override_query_param_replaces_existing() {
         let qs = override_query_param(Some("lang=de&page=1"), "page", "3");
-        assert_eq!(qs, "lang=de&page=3");
+        assert_eq!(qs, "page=3&lang=de");
     }
 
     #[test]
@@ -1638,7 +1636,7 @@ mod tests {
     #[test]
     fn override_query_param_preserves_appearance() {
         let qs = override_query_param(Some("lang=fr&appearance=dark&page=1"), "page", "2");
-        assert_eq!(qs, "lang=fr&appearance=dark&page=2");
+        assert_eq!(qs, "page=2&lang=fr&appearance=dark");
     }
 
     /// `view=grid` survives a `page=N` override on `resource_list`'s OWN
@@ -1663,7 +1661,7 @@ mod tests {
     #[test]
     fn build_pager_href_preserves_lang_overrides_page() {
         let href = build_pager_href("/alice-in-daschland/characters", Some("lang=de&page=1"), 3);
-        assert_eq!(href, "/alice-in-daschland/characters?lang=de&page=3");
+        assert_eq!(href, "/alice-in-daschland/characters?page=3&lang=de");
     }
 
     // ── Unit: pager inert-end logic ──────────────────────
@@ -1745,7 +1743,7 @@ mod tests {
         );
         // Prev is an active <a> pointing to page 2, carrying the word "Previous".
         assert!(
-            out.contains(r#"href="/alice-in-daschland/characters?lang=en&amp;page=2""#)
+            out.contains(r#"href="/alice-in-daschland/characters?page=2&amp;lang=en""#)
                 && out.contains(">Previous</a>"),
             "page 3: prev must be an active <a> to page 2 with the word, got: {out}"
         );
@@ -1775,7 +1773,7 @@ mod tests {
         assert_eq!(current_count, 1, "exactly one .pager__num must be aria-current, got: {out}");
         // Hrefs preserve lang/facet params alongside the overridden page.
         assert!(
-            out.contains("lang=de&amp;role=R_01&amp;page=1"),
+            out.contains("role=R_01&amp;page=1&amp;lang=de"),
             "pager__num hrefs must preserve lang/facets, got: {out}"
         );
     }
@@ -3378,7 +3376,7 @@ mod tests {
         // PREV must be an active <a> pointing to page 1 (with lang preserved).
         // Maud HTML-escapes `&` to `&amp;` in attribute values.
         assert!(
-            out.contains("href=\"/alice-in-daschland/characters?lang=en&amp;page=1\""),
+            out.contains("href=\"/alice-in-daschland/characters?page=1&amp;lang=en\""),
             "last page: prev must be an active <a> pointing to page 1 with lang=en preserved, got: {out}"
         );
 
@@ -4383,7 +4381,7 @@ mod tests {
     #[test]
     fn drop_query_param_removes_only_named_key() {
         let qs = drop_query_param(Some("lang=en&view=grid&sort=name"), "view");
-        assert_eq!(qs, Some("lang=en&sort=name".to_owned()));
+        assert_eq!(qs, Some("sort=name&lang=en".to_owned()));
     }
 
     #[test]
@@ -4399,7 +4397,7 @@ mod tests {
     #[test]
     fn drop_query_param_key_absent_preserves_full_query() {
         let qs = drop_query_param(Some("lang=en&sort=name"), "view");
-        assert_eq!(qs, Some("lang=en&sort=name".to_owned()));
+        assert_eq!(qs, Some("sort=name&lang=en".to_owned()));
     }
 
     // ── Unit: view toggle markup + href preservation ──────────────────────────

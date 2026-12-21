@@ -511,14 +511,6 @@ pub(crate) fn project_segment(path: &str) -> Option<&str> {
 ///
 /// Both 404s carry `Cache-Control: no-store`, as the 503 does.
 ///
-/// **Security-load-bearing: this handler performs NO redirect and sets NO
-/// cookie.** It must NEVER call `override_redirect` or
-/// `redirect_without_keys` — both echo the request path into a `Location` header, which under a
-/// catch-all fallback is an open redirect via any `//attacker.example/...`-shaped path
-/// (browsers treat a scheme-relative `Location` as a redirect to that host).
-/// It renders the body directly; its one early return is the 503 above, which
-/// takes nothing from the request but the language and appearance preferences.
-///
 /// **`current_path` for the chrome is pinned**, never the unmatched request
 /// path, and no query string is carried over: the project's 404 passes
 /// the project's home (`ProjectUrls::home`) with `current_query: None`, and
@@ -569,6 +561,21 @@ fn fallback_handler(
 
         let matched_project = segment.and_then(|segment| projects.iter().find(|p| p.id() == segment));
 
+        if let Some(location) =
+            matched_project.and_then(|project| slashless_page(project, &base, req.uri(), req.method()))
+        {
+            return std::future::ready(
+                (
+                    StatusCode::PERMANENT_REDIRECT,
+                    [
+                        (header::LOCATION, location),
+                        (header::CACHE_CONTROL, "no-cache".to_owned()),
+                    ],
+                )
+                    .into_response(),
+            );
+        }
+
         let markup = match matched_project {
             Some(project) => {
                 // The raw first segment matched a loaded project id.
@@ -613,6 +620,47 @@ fn fallback_handler(
 
         // Not stored, like the 503: the next re-activation may serve what is missing now.
         std::future::ready((StatusCode::NOT_FOUND, [(header::CACHE_CONTROL, "no-store")], markup).into_response())
+    }
+}
+
+fn slashless_page(
+    project: &cpe_web::project::Project,
+    base: &Base,
+    uri: &Uri,
+    method: &axum::http::Method,
+) -> Option<String> {
+    if method != axum::http::Method::GET && method != axum::http::Method::HEAD {
+        return None;
+    }
+    let rest = uri.path().strip_prefix('/')?.strip_prefix(project.id())?;
+    let trimmed = rest.trim_end_matches('/');
+    if trimmed.len() == rest.len() || trimmed.is_empty() || !trimmed.starts_with('/') {
+        return None;
+    }
+    let is_page = project
+        .config()
+        .pages
+        .iter()
+        .any(|page| page.route != "/" && route_matches(&page.route, trimmed));
+    if !is_page {
+        return None;
+    }
+    let path = base.project(project.id()).page(trimmed);
+    Some(match uri.query() {
+        Some(query) => format!("{path}?{query}"),
+        None => path,
+    })
+}
+
+fn route_matches(route: &str, path: &str) -> bool {
+    let (mut route, mut path) = (route.split('/'), path.split('/'));
+    loop {
+        match (route.next(), path.next()) {
+            (None, None) => return true,
+            (Some(r), Some(p)) if r.starts_with(':') && !p.is_empty() => {}
+            (Some(r), Some(p)) if r == p => {}
+            _ => return false,
+        }
     }
 }
 
@@ -3427,6 +3475,55 @@ mod tests {
             response.headers().get(header::SET_COOKIE).is_none(),
             "the fallback must never set a cookie"
         );
+    }
+
+    #[tokio::test]
+    async fn a_pages_path_with_a_trailing_slash_redirects_to_the_page() {
+        let router = build(
+            &[load_delta_project()],
+            &[],
+            &AssetInventory::default(),
+            crate::request::OriginConfig::fixed("http://localhost:8080"),
+            &cpe_core::url::ROOT,
+            &Arc::default(),
+        );
+        let send = |method: &str, uri: &str| {
+            let request = Request::builder()
+                .method(method)
+                .uri(uri)
+                .body(Body::empty())
+                .expect("well-formed");
+            router.clone().oneshot(request)
+        };
+
+        let response = send("GET", "/delta/characters/c1/?lang=de").await.expect("answers");
+        assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT);
+        assert_eq!(response.headers()[header::LOCATION], "/delta/characters/c1?lang=de");
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
+        for (method, uri) in [
+            ("GET", "/delta/nope/"),
+            ("POST", "/delta/characters/c1/"),
+            ("GET", "/delta/characters/"),
+            ("GET", "/unknown/characters/c1/"),
+            ("GET", "//evil.example/characters/c1/"),
+            ("GET", "/delta//evil.example/"),
+            ("GET", "/delta/%2F%2Fevil.example/"),
+        ] {
+            let response = send(method, uri).await.expect("answers");
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
+            assert!(response.headers().get(header::LOCATION).is_none(), "{method} {uri}");
+        }
+        let response = send("GET", "/delta/").await.expect("answers");
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[test]
+    fn route_matches_by_segment() {
+        assert!(route_matches("/books/:id", "/books/reise"));
+        assert!(route_matches("/books", "/books"));
+        assert!(!route_matches("/books/:id", "/books"));
+        assert!(!route_matches("/books/:id", "/books/reise/x"));
+        assert!(!route_matches("/books", "/strips"));
     }
 
     /// Project-id matching is raw string equality — case is NOT folded.

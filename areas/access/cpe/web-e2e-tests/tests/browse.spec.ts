@@ -71,3 +71,12 @@ test("the grid view lists the same books", async ({ page }) => {
   ).toHaveAttribute("aria-current", "true");
   await expect(bookList(page).getByRole("link")).toHaveCount(19);
 });
+
+test("a list's address with a trailing slash leads to the list", async ({
+  page,
+}) => {
+  const response = await page.goto("/cpe/incunabula/books/?lang=en");
+
+  expect(response?.status()).toBe(200);
+  await expect(page).toHaveURL("/cpe/incunabula/books?lang=en");
+});

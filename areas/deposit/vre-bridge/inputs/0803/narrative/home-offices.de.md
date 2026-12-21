@@ -7,10 +7,10 @@ Die Bücher sind hier von Hand nach ihrer Offizin geordnet; gleichnamige Titel s
 Fünf Bände aus der gelehrtesten Basler Offizin – zwei Ausgaben desselben Zeitglöckleins und drei Andachtsdrucke, darunter die gemeinsam mit Johann Petri de Langendorff gedruckte *Bereitung zu dem Heiligen Sakrament*, mit 511 Seiten der umfangreichste Band des Bestandes.
 
 - [Bereitung zu dem Heiligen Sakrament (1489)](/incunabula/books/bereitung) — Der umfangreichste Band: 511 Seiten, drei markierte Wiederverwendungen.
-- [Zeitglöcklein (1490)](/incunabula/books/zeitgloecklein-1490) — Die erste der beiden Amerbach-Ausgaben; zwei Scans teilen sich dieselbe Position.
+- [Zeitglöcklein (1490)](/incunabula/books/zeitgloecklein-1490) — Die erste der beiden Amerbach-Ausgaben.
 - [Lob der Glieder Mariens (1492)](/incunabula/books/lob-der-glieder) — Mit 23 Seiten der kleinste Band, zusammengebunden mit dem Zeitglöcklein (1492) und den Orationes.
 - [Orationes (1492)](/incunabula/books/orationes) — Ein Gebetsdruck von 24 Seiten – einer der beiden kürzesten Drucke des Bestandes.
-- [Zeitglöcklein (1492)](/incunabula/books/zeitgloecklein-1492) — Die zweite, weit umfangreichere Ausgabe – 402 Seiten, dreizehn Anmerkungen.
+- [Zeitglöcklein (1492)](/incunabula/books/zeitgloecklein-1492) — Die zweite, weit umfangreichere Ausgabe – 402 Seiten.
 
 ### Johann Bergmann de Olpe
 

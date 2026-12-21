@@ -3,7 +3,7 @@
 The viewer (`areas/access/datei/web/src/viewer/`, with the read side in
 `areas/access/datei/store/src/viewer/`) is the **one** place read model→HTML
 rendering lives. The presenter renders through it, and so does the
-Configurator's preview (dsp-incubator), so their HTML **cannot diverge** —
+[preview](../../../areas/access/datei/CONTEXT.md), so their HTML **cannot diverge** —
 there is no second renderer. The layer rules are in
 [`architecture.md`](architecture.md).
 
@@ -100,7 +100,7 @@ linked element reopened at the start of a split unit wraps the unit's
 content up to its own end in its link. The
 href lands on the entity (`?at=` and its `id` as fragment). Its base is
 the surface's (`EntityLinks`): the presenter's `{base}/{shortcode}/{view}`,
-linking only into the views it publishes, or the Configurator preview's
+linking only into the views it publishes, or the preview's
 own address (`EntityLinks::preview`). A link into the painted view carries the
 reading state (the carried query); one into another view
 carries none. `EntityLinks::default()` addresses no surface. Text
@@ -151,7 +151,7 @@ the reading state carried only into the painted view, as entity links); an
 `http`, `https` or `mailto` target is an external destination; any other
 target is none, and identical URLs count once. The surface is the entity
 links' (`LinkSurface`): the presenter links into the views it publishes, the
-Configurator preview into every view, and a render without a surface links
+preview into every view, and a render without a surface links
 only destinations on the page and external ones. A reference links to its one
 destination, opens a popover listing several, and with none gets no link.
 
@@ -231,8 +231,7 @@ name; inside another link the sign is its text alone:
 ```
 
 A view's styles are seeded with the `reference-links` group of Layer-2 rules
-(`edited_css_seed::seed_reference_link_rows`; the CSS layers are
-documented with the Configurator, dsp-incubator): the arrow `→` in a content link or trigger
+(`edited_css_seed::seed_reference_link_rows`): the arrow `→` in a content link or trigger
 with no content of its own (an empty `<ptr/>`), the trigger reset to read as
 inline text in the browser's link look (`LinkText`, underlined, a pointer
 cursor; the focus outline stays the browser's), the popover anchored below
@@ -335,7 +334,7 @@ remaining cells keep their placement.
 A slot a view lists in `view.popover_slots` (a JSON list of slot names) is
 not placed in the grid. Its content renders once, after `div.datei-grid`, in
 `div[popover]#slot-popover-{slot}` (the name percent-encoded), on the presenter
-and in the Configurator preview alike. Such a slot, when hideable, gets a
+and in the preview alike. Such a slot, when hideable, gets a
 `button.slot-popover[type=button][popovertarget]` carrying its toggle label
 (`slot_toggles::popover_buttons`) instead of a show/hide submit button in the
 slot form; `?hide-slot=` naming it has no effect. Each popover is a
@@ -487,7 +486,7 @@ it right after the slot is resolved:
   and the printer emits no styling — so the layout arrives as **seeded Layer-2
   rows** (`edited_css_seed::seed_file_driven_layout_rows`), written when
   a driving file loads and sized to the view's axis. They are ordinary
-  editable rules: visible in Final Styles, overwritable, deletable. A
+  editable rules: visible in the view's edited styles, overwritable, deletable. A
   rule baked into the printer would be the hidden styling mechanism
   `CLAUDE.md` forbids; seeding keeps the default visible and the
   project in charge.
@@ -566,7 +565,7 @@ The printer's own contract:
   to them. The presenter applies rows the Rebuild's last step prepared
   (`nav_prepared_*`, written by
   `areas/access/datei/store-build/src/viewer/nav_prepare.rs`); the
-  Configurator preview and the file-driven grid paint live. Both give the
+  preview and the file-driven grid paint live. Both give the
   same page. A prepared row
   holds its cells' markup with the carried reading state, the project's
   root and the current-link attributes as markers; a node part's entity
@@ -609,7 +608,7 @@ The printer's own contract:
   Declaring the class does not write a rule for it. The operator adds
   that to the edited stylesheet as they would any other, and a class
   with no rule paints nothing. Where a rule lives is the CSS layer
-  model's, documented with the Configurator (dsp-incubator).
+  model's.
 - **A `durable_id` value part** paints the matched node's durable id as
   text (optional class, like the other parts).
 - **A `unit_link` value part** renders the relative URL
@@ -869,7 +868,7 @@ Three things differ, all following from the grid being a grid:
   the default state as well as when the request carries no param. The
   overlay writes only the view's own toggles: every other key, a `datei-`
   param no toggle defines included, passes through unchanged and is never
-  carried in a link. The Configurator preview resolves the same way.
+  carried in a link. The preview resolves the same way.
 
   The presenter's unit navigation shows one GET form per toggle, after the
   unit navigation: a checkbox for a single-option toggle, a select
@@ -881,9 +880,9 @@ Three things differ, all following from the grid being a grid:
   checkbox sends no param and so resolves to `off`. The edition wrapper
   (`.edition`, which holds the popover slots) carries every toggle's
   resolved state, defaults included, as `data-datei-toggle-{name}` so the
-  edition's CSS can select on it. The Configurator preview shows the same
-  controls and writes the same attributes on its content element
-  (`#tei-preview-content`); both wrappers come from
+  edition's CSS can select on it. The preview shows the same
+  controls and writes the same attributes on its content element;
+  both wrappers come from
   `viewer::toggle_controls::with_toggle_state`.
 
   A toggle option may bind realisation levels (`levels`, by realisation name:
@@ -905,8 +904,9 @@ Three things differ, all following from the grid being a grid:
   `[data-datei-toggle-{name}="{state}"]`, whitespace, then an ordinary
   `tei-` selector. `name` must be a toggle of the view and `state` one of
   its options (`off` for a one-option toggle); the prefix occurs nowhere
-  else in the selector. The style editor validates it against the view's
-  toggles, and so does config import. Slot scoping keeps the prefix in
+  else in the selector. Applying the configuration refuses an unknown
+  toggle or state with `InvalidConfig` (`validate_definitions`,
+  `split_state_prefix`). Slot scoping keeps the prefix in
   front and rewrites only the selector after it.
 
   With a label configured, `viewer::column_control::render_column_control`
@@ -922,10 +922,11 @@ Three things differ, all following from the grid being a grid:
   the `<details>` and autofocuses that button. Hiding and showing a column
   is a request to the unit; the printer renders the hidden state.
 
-  The Driving File tab's **Column flow** choice (*Aligned* /
-  *Free-flowing*) is that edit made for the operator:
-  `edited_css_seed::set_column_flow` writes the rule's body, and
-  `column_flow` reads the choice back from it — neither when the rule
+  The view's **column flow** (*aligned* /
+  *free-flowing*) is the body of that rule:
+  `edited_css_seed::set_column_flow` writes it (a library function a
+  caller runs; the crates call it from no other code), and
+  `column_flow` reads the choice back — neither when the rule
   holds anything else, since the columns then sit as the operator's own
   CSS says.
 
@@ -1017,8 +1018,8 @@ Every render function takes a borrowed `&rusqlite::Connection`, never
 `&IrDb`. That is what lets both database handles drive the identical
 code:
 
-- **Writable `IrDb`** — the handle the Rebuild builds a read model with,
-  and the one the Configurator (dsp-incubator) edits — passes its own
+- **Writable handle** (`IrDb`) — an `IrDb` opened for writing, which the Rebuild
+  and tests use — passes its own
   connection to the free viewer functions.
 - **Server** (read-only `ReadModel`) → lends a pooled connection via
   `ReadDb::with_read_conn` (`areas/access/datei/store/src/ir/readonly.rs`):
@@ -1086,7 +1087,7 @@ how a project's theme restyles the chrome are in the chrome contract,
 The tokens are defined on `:root`, so an edition's CSS may read them as well,
 always with a fallback value (`var(--datei-primary, #4a5867)`): the chrome
 never depends on an edition's CSS, and an edition's CSS never depends on the
-chrome being loaded (the Configurator preview loads no chrome stylesheet).
+chrome being loaded.
 
 ## Module map
 
@@ -1130,9 +1131,9 @@ the viewer imports them.
   `view_spec::materialize_value_variants` (`areas/access/datei/store/src/ir/view_spec.rs`).
   **No source XML** at render time (enforced by
   `areas/access/datei/store/tests/ir_no_xml_at_render.rs`).
-- **Does not:** invoke the Configurator's materializer, hold its editing
+- **Does not:** hold editing
   state, or depend on `axum`. The presenter's handlers
-  (`areas/access/datei/server/src/serve.rs`) and the Configurator's wrap the
+  (`areas/access/datei/server/src/serve.rs`) and the preview's wrap the
   viewer's output — they never alter the chunk-body HTML.
 
 ## Highlighting
@@ -1171,8 +1172,7 @@ it with the slot classes for every rendered element in the cell, so both writers
 one of the two classes on every candidate node.
 `areas/access/datei/server/tests/renderer/highlight_query_params.rs` pins a node carrying both.
 
-The default style is a derived block in the composed stylesheet (the
-CSS layers are documented with the Configurator, dsp-incubator). It is a translucent fill with a thin edge
+The default style is a derived block in the composed stylesheet. It is a translucent fill with a thin edge
 (`--datei-hit` / `--datei-hit-edge`, with fallbacks outside the presenter)
 that fades to transparent after 2s and takes no space, so the layout never
 shifts. Highlighting is **view state, not
@@ -1202,8 +1202,7 @@ with `Cache-Control: public, max-age=31536000, immutable`
 (`bundled_fonts::CACHE_CONTROL`); any other name under `fonts/` is a 404. The
 presenter's prefix is `{base}/_static` (`Base::statics`), with the route
 `{base}/_static/fonts/{file}`, answered through `bundled_fonts::asset`
-(`areas/access/datei/server/src/serve/statics.rs`). The Configurator serves
-the same files under a prefix of its own.
+(`areas/access/datei/server/src/serve/statics.rs`).
 
 The presenter splices these font `<link>`s into the `<head>` from the read
 model (`IrDb::get_adopted_fonts_in_conn` → `render_font_head`, in

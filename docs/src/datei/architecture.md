@@ -6,9 +6,8 @@ page is the overview of its engine and its presenter and links the
 documents that own each part. The vocabulary is in
 `areas/access/datei/CONTEXT.md`; running it is [`operations.md`](operations.md).
 
-The Configurator, which authors a project's configuration (`datei.toml`),
-is not part of this repository: it lives in dsp-incubator and builds
-against the same engine crates.
+DaTEI defines the format of a project's configuration (`datei.toml`, the
+`ConfigDoc`) and reads it; who writes the file is outside DaTEI.
 
 ## The crates
 
@@ -42,12 +41,14 @@ module tree owns its layer:
 - the presenter only reads: it serves read models and writes nothing. The
   Rebuild, in `datei-store-build`, is the read model's only writer.
 
-A change to one workflow must not reach into another. Code the Configurator
-and the presenter both use is the engine's and is changed here.
+A change to one workflow must not reach into another. Code that both the
+Presenter and the [preview](../../../areas/access/datei/CONTEXT.md) use belongs to the engine crates.
 
 **Configuration is the only authority on rendering.** The ODD and the
-Project CSS are read only to gather information and to preset the
-configuration, in the Configurator; they never dictate how a document is
+Project CSS are read only to gather information and to seed a view's edited
+styles, and only when a view is seeded or reseeded
+(`seed_edited_css_for_new_view`, `reseed_edited_css_from_extracted` in
+`areas/access/datei/store-build/src/pipeline.rs`), never in the Rebuild; they never dictate how a document is
 processed into HTML or styled. A read model renders from its configuration
 alone.
 
@@ -194,7 +195,7 @@ is a plain HTML `id`, so a `#fragment` scrolls to it.
 
 ## The URL surface
 
-What state a presenter URL carries. The Configurator's preview reads the
+What state a presenter URL carries. The preview reads the
 same highlight and reading-state parameters through the same code
 (`HighlightSpec`, `CarriedQuery`), under routes of its own.
 
@@ -217,7 +218,7 @@ same highlight and reading-state parameters through the same code
 Every parameter is read as a string and interpreted leniently, so a stale
 bookmark degrades to a usable page, never a 400 or a blank one. The
 highlight selection and `?at=` are portable between the presenter and the
-Configurator's preview: `HighlightSpec::to_query_suffix` and
+preview: `HighlightSpec::to_query_suffix` and
 `CarriedQuery::to_query_suffix` are the single writers both use, and
 `CarriedQuery::for_view` puts `hide` and `hide-slot` in the view's order and
 drops names the view does not have.

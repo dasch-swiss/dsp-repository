@@ -36,8 +36,9 @@ one: any set of nodes, gathered into a fixed grid and painted by bands.
 
 Each bound file has its own split rule (`split_config.{source_file_id}.*`):
 the whole file, or divided at an element. The chunks of a file tile it —
-every node lands in exactly one — which is why a structural split needs
-boundaries that do not nest.
+every node lands in exactly one — so a split element must not nest
+within itself. DaTEI does not check this; a nesting split element gives
+wrong units.
 
 ## Container
 
@@ -111,8 +112,7 @@ Every unit model is served by the one reader route:
   (`cross_view::unit_positions_for_nodes` and `presence`, in
   `areas/access/datei/store/src/ir/`).
 
-The Configurator's preview (dsp-incubator) addresses units by the same
-positions.
+The preview addresses units by the same positions.
 
 A `file_driven` window is also addressable by the `<linkGrp xml:id>`
 the driving file declares, through

@@ -24,7 +24,7 @@ elements," and derive specifics from the actual loaded data at runtime.
 
 **Design implications**
 - Never assume "small." A view can bind thousands of files; any list,
-  scan, or inventory the UI or the pipeline builds over files or elements
+  scan, or inventory built over files or elements
   must stay usable at that size (paginate/scope/lazy-load rather than
   render-all, and prefer indexed read-model queries over per-file loops on
   hot paths — though correctness and simplicity still come first).

@@ -282,8 +282,7 @@ node's anchor; for a node in loose text, to the strings with a span inside
 its subtree. A capped segment is marked with `(16 of N combinations)`. For a
 `file_driven` view the strings are followed by one line per window set of
 the file, `unit <id>: windows <window id> …`; the ids are numbered within
-the file, not the index's. The Configurator (dsp-incubator) prints this
-preview; nothing in this repository does.
+the file, not the index's.
 
 ## The index
 
@@ -378,8 +377,7 @@ likely a running search-index build".
 
 The Rebuild reports the build's progress as `RebuildProgress::Search`;
 activation logs only the step's start, not the progress, the `BuildReport`
-or its diagnostics. `search_index::discard` (`clear` in one lifecycle transaction) is the
-Configurator's.
+or its diagnostics. `search_index::discard` is `clear` in one lifecycle transaction.
 
 ## Result sets
 
@@ -491,13 +489,12 @@ views.
 | Where | What happens |
 |---|---|
 | `set_search_dimensions_in_conn` | refuses the list with `IrError::DimensionProblem`, the first problem found |
-| applying the configuration (`config_doc::apply_config`) | stores the list unchecked (`set_search_dimensions_unchecked_in_conn`); a problem is no `DroppedArtefact` and does not fail the build. Nothing in this repository reports it; the Configurator (dsp-incubator) prints the problems when it applies a configuration, reports them with the index status and refuses to publish a project that has one |
+| applying the configuration (`config_doc::apply_config`) | stores the list unchecked (`set_search_dimensions_unchecked_in_conn`); a problem is no `DroppedArtefact` and does not fail the build |
 
 Beside the problems, `search_query::scoped_filters_without_values` lists,
 per searched view with a view-scoped search, each scoped filter whose
 dimension has no value in the view's files (`ScopedFilterWithoutValue`).
-Readers are offered no such filter, so it is no problem; the Configurator
-prints each when it applies a configuration.
+Readers are offered no such filter, so it is no problem.
 
 ## Dimension values
 
@@ -681,8 +678,7 @@ while the view is excluded from search or the index is missing or out of date.
 
 `search_index::ensure_publishable` turns an out-of-date index into
 `IrError::SearchIndexOutOfDate`, whose message names every cause; a missing
-or current index passes. Nothing in this repository calls the status, these
-problems or the check; the Configurator (dsp-incubator) does.
+or current index passes.
 
 ## Reader queries
 

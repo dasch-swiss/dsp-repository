@@ -74,6 +74,4 @@ the entity link.
 file is a registered TEI file of the project, how many of its elements
 carry an `xml:id`, and how its local copies resolve — matched, with an id
 no register holds, or with an ambiguous id — and then the number of
-pointers left unresolved as `ambiguous_register`. Nothing in this
-repository prints it; the Configurator (dsp-incubator) does, when it
-applies a configuration.
+pointers left unresolved as `ambiguous_register`.

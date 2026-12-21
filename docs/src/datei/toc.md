@@ -183,7 +183,7 @@ not declare is an error rather than a near miss.
 The panel is presenter chrome, rendered in
 `areas/access/datei/web/src/presenter/` and fed by `serve.rs`, not in
 `areas/access/datei/web/src/viewer/` — the viewer is the read model→HTML
-surface the Configurator (dsp-incubator) shares, whose output must not
+surface the preview shares, whose output must not
 diverge from the presenter's, and a navigation panel is neither edition
 content nor shared.
 

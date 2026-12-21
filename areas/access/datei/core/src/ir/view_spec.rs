@@ -88,7 +88,7 @@ pub struct ViewSpec {
     /// only by `pipeline::repopulate_layer_b` to populate
     /// `chunk_orders`; NEVER read at render, query, menu,
     /// paginator, or cross-view time
-    /// (see `tests/preset_no_read_at_render.rs`).
+    /// (see `datei-store-build`'s `tests/preset_no_read_at_render.rs`).
     ///
     /// Empty preset (`keys.is_empty()`) means "no preset authored";
     /// repopulation falls back to `route_map.chunk_idx` order.

@@ -8,7 +8,7 @@
 //!
 //! **Read only by the persist pass.** Nothing in the render, menu,
 //! paginator, or cross-view path calls this module — the invariant
-//! is enforced by `tests/preset_no_read_at_render.rs`
+//! is enforced by `datei-store-build`'s `tests/preset_no_read_at_render.rs`.
 //!
 //! # Semantics
 //!

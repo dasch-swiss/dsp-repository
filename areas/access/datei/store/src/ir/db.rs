@@ -884,7 +884,8 @@ impl IrDb {
     ///
     /// This is a **Layer A read** — safe to call from a configuration-read
     /// path because that path is NOT the render
-    /// layer. The render layer never reads the preset.
+    /// layer. The render layer never reads the preset (`datei-store-build`'s
+    /// `tests/preset_no_read_at_render.rs`).
     pub fn get_view_chunk_sort_preset(
         &self,
         view_id: ViewId,

@@ -73,6 +73,7 @@ mod observed_descendant_elements;
 mod page_setup_crud;
 mod planner_statistics;
 mod pointer_config_default;
+mod preset_no_read_at_render;
 mod project_fonts_roundtrip;
 mod project_metadata_roundtrip;
 mod readonly_uri_path;

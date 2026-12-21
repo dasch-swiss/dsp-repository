@@ -394,7 +394,7 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
    the breakpoint so it can never be activated where it only has a
    destructive accessibility side-effect. */
 @media (max-width: 1179.98px) {
-  .vctl--wider { display: none; }
+  .vctl.vctl--wider { display: none; }
 }
 
 /* the column: the media unit's own stack. Because it is sticky at desk widths

@@ -108,7 +108,7 @@ use crate::chrome::{
 use crate::component::annotation::{self, anno_dot, render_overlay};
 use crate::component::dom::{PAGES_TITLE_ID, PICKER_ESCAPE_EXPR, PICKER_FOCUSOUT_EXPR};
 use crate::component::links::{member_href_for, reader_query, LinkResolver};
-use crate::component::media::{image_repr, overlay_will_draw, render_viewer_unit};
+use crate::component::media::{image_repr, overlay_will_draw, render_viewer_unit, ViewerHost};
 use crate::component::page_picker::{self, Display, Entry, GroupBody, GroupKind, PickerGroup};
 use crate::component::resource_detail::{render_property_block, render_value};
 use crate::component::values::{member_text, resolve_title_str};
@@ -324,7 +324,7 @@ const READER_URL_SEED_EXPR: &str = "window.__cpeReaderUrl = location.pathname + 
 /// see [`stale_url_correction`].
 ///
 /// `root` picks the variant and its `keydown`, see [`CvRoot`].
-fn render_cv_root(root: CvRoot<'_>, wide: Option<&str>, stale: bool, url_fix: Option<String>, body: Markup) -> Markup {
+fn render_cv_root(root: CvRoot<'_>, stale: bool, url_fix: Option<String>, body: Markup) -> Markup {
     let init = format!("{}{READER_URL_SEED_EXPR}", url_fix.unwrap_or_default());
     let popstate = POPSTATE_RELOAD_EXPR;
     if let CvRoot::Pages { keys } = root {
@@ -337,7 +337,6 @@ fn render_cv_root(root: CvRoot<'_>, wide: Option<&str>, stale: bool, url_fix: Op
                 tabindex="-1"
                 aria-labelledby=(PAGES_TITLE_ID)
                 aria-describedby=[stale.then_some(PAGES_STATUS_ID)]
-                data-class=[wide]
                 data-on:popstate__window=(popstate)
                 data-init=(init)
                 data-on:keydown=(keys)
@@ -362,8 +361,7 @@ fn render_cv_root(root: CvRoot<'_>, wide: Option<&str>, stale: bool, url_fix: Op
 /// The reader article's variant.
 #[derive(Clone, Copy)]
 enum CvRoot<'a> {
-    /// The `pages` reader: its class, its label, the WIDER binding, and its
-    /// `keydown` ([`pages_keydown`]).
+    /// The `pages` reader and its `keydown` ([`pages_keydown`]).
     Pages { keys: &'a str },
     /// The `contents` reader; `keys` binds [`READER_KEYS_EXPR`], which a
     /// one-member compound, with nothing to turn to, goes without.
@@ -557,7 +555,6 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
     // ── `pages` layout, total == 1: head + stage, no pager row ──────────────
     if page.total == 1 && cfg.layout == CompoundLayout::Pages {
         let stage = render_pages_stage(page, title, lang);
-        let wide = stage.is_some().then_some(PAGES_WIDE_CLASS_ATTR);
         let body = html! {
             (head_markup())
             (render_pages_status(page, member, lang))
@@ -565,7 +562,6 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
         };
         return render_cv_root(
             CvRoot::Pages { keys: &pages_keydown(page) },
-            wide,
             page.stale_page.is_some(),
             stale_url_correction(page, cfg),
             body,
@@ -579,7 +575,7 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
             (scan_markup())
             div.cv-member__props { (properties_markup()) }
         };
-        return render_cv_root(CvRoot::Contents { keys: false }, None, false, None, body);
+        return render_cv_root(CvRoot::Contents { keys: false }, false, None, body);
     }
 
     // ── total >= 2: two-column reader (contents rail + foot nav) ────────
@@ -732,10 +728,6 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
             }
         };
         let stage = render_pages_stage(page, title, lang);
-        // WIDER's host: the unit's `$expand` toggles
-        // `.is-wide` here, exactly as `article.record--viewer` does — only
-        // when the stage (and so the `$expand` signal) renders.
-        let wide = stage.is_some().then_some(PAGES_WIDE_CLASS_ATTR);
         let body = html! {
             (head_markup())
             (render_pages_status(page, member, lang))
@@ -751,7 +743,6 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
         };
         return render_cv_root(
             CvRoot::Pages { keys: &pages_keydown(page) },
-            wide,
             page.stale_page.is_some(),
             stale_url_correction(page, cfg),
             content,
@@ -789,7 +780,7 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
                 }
             }
         };
-        return render_cv_root(CvRoot::Contents { keys: true }, None, false, None, body);
+        return render_cv_root(CvRoot::Contents { keys: true }, false, None, body);
     }
 
     // ── Member container ──────────────────────────────────────────────────────
@@ -799,7 +790,7 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
         div.cv-member__props { (properties_markup()) }
         (nav_markup)
     };
-    render_cv_root(CvRoot::Contents { keys: true }, None, false, None, rail(reader))
+    render_cv_root(CvRoot::Contents { keys: true }, false, None, rail(reader))
 }
 
 // ── Page picker ────────────────
@@ -1123,11 +1114,6 @@ fn member_scan_img(image: Option<&Resource>, member_title: &str) -> Option<Marku
 
 // ── `pages` layout ─────────────────────────────────
 
-/// `data-class` binding for the `pages` article when its stage renders: the
-/// record viewer unit's `$expand` (WIDER) toggles `.is-wide`, the same idiom
-/// `article.record--viewer` uses (a class, never a reactive `data-*` write).
-const PAGES_WIDE_CLASS_ATTR: &str = "{'is-wide': $expand}";
-
 /// Keyboard paging (`dsp-incubator cpe/docs/adr/0007-fragment-swaps-are-transient.md`'s
 /// sub-item 3, for the `pages` reader): ←/→ turn the reader while focus is inside it (the
 /// article's own `keydown`, not `__window`, so the scoping is free), by clicking the steps' own
@@ -1373,8 +1359,9 @@ fn render_pages_stage(page: &CompoundPage, member_title: &str, lang: &Lang) -> O
                     0,
                     &viewer_id,
                     member_title,
-                    false,
-                    overlay.as_ref(),
+                    ViewerHost::Reader {
+                        overlay: overlay.as_ref(),
+                    },
                     lang,
                 )
             })
@@ -3156,7 +3143,7 @@ mod tests {
     }
 
     /// The `pages` article's open tag, WIDER host wiring included.
-    const PAGES_ROOT_OPEN: &str = r#"<article class="compound-viewer compound-viewer--pages page" id="compound-viewer" tabindex="-1" aria-labelledby="cv-title" data-class="{'is-wide': $expand}" data-on:popstate__window="if (location.pathname + location.search !== window.__cpeReaderUrl) { location.reload(); }""#;
+    const PAGES_ROOT_OPEN: &str = r#"<article class="compound-viewer compound-viewer--pages page" id="compound-viewer" tabindex="-1" aria-labelledby="cv-title" data-on:popstate__window="if (location.pathname + location.search !== window.__cpeReaderUrl) { location.reload(); }""#;
 
     /// The ←/→ handler sits on the reader's article in both layouts
     /// (focus-scoped, not `__window`) and hands the event to `cpe.pageKey`.
@@ -3238,14 +3225,12 @@ mod tests {
             .expect("legal run");
         assert!(banner_at < run_at && run_at < canvas_at, "got: {out}");
         assert!(!out.contains("cv-stage__legal") && !out.contains("<figure"));
-        // IIIF URI ⇒ the unit mounts `<image-viewer>` with its fallback img
-        // inside, the bar's zoom cluster and WIDER.
         assert_eq!(out.matches("<image-viewer").count(), 1, "got: {out}");
         assert!(out.contains(r#"id="rv-I_P1""#), "got: {out}");
         let viewer = element(&out, "<image-viewer", "</image-viewer>");
         assert!(viewer.contains("<img"), "fallback img inside, got: {viewer}");
         assert!(out.contains(r#"<span class="vgroup">"#), "zoom cluster, got: {out}");
-        assert!(out.contains(r#"id="rv-I_P1-wider-toggle""#), "WIDER, got: {out}");
+        assert!(!out.contains("vctl--wider"), "no WIDER in the reader, got: {out}");
         assert!(
             !out.contains("goToPage") && !out.contains("rv__pg"),
             "one image per document: no client-side paging, got: {out}"
@@ -3297,8 +3282,7 @@ mod tests {
             0,
             &format!("rv-{}", image.id),
             alt,
-            false,
-            None,
+            ViewerHost::Reader { overlay: None },
             &make_lang("en"),
         )
         .into_string();
@@ -3463,26 +3447,6 @@ mod tests {
         assert_eq!(&out[pager_end..], "</article>");
     }
 
-    /// WIDER's host wiring: with a stage, the article toggles `.is-wide`
-    /// from `$expand` in every index mode, and nothing in the reader's own
-    /// head or pager row goes `inert` when it does.
-    #[test]
-    fn pages_with_a_stage_wires_the_wider_host() {
-        for index in [MemberIndex::Off, MemberIndex::Rail, MemberIndex::Collapsed] {
-            let out = render_pages_mode(index);
-            assert!(out.starts_with(PAGES_ROOT_OPEN), "got: {out}");
-            let head = element(&out, r#"<header class="cv-member__head""#, "</header>");
-            let pager = reader_pager(&out);
-            for (name, el) in [("head", head), ("pager", pager)] {
-                assert!(
-                    !el.contains("data-attr") && !el.contains("inert"),
-                    "{name} must not be hidden by WIDER, got: {el}"
-                );
-            }
-            assert!(!out.contains(crate::component::media::HIDDEN_WHEN_WIDE_ATTR), "got: {out}");
-        }
-    }
-
     /// No safe Image ⇒ no stage (no absent state); the pager row follows the
     /// head directly.
     #[test]
@@ -3502,11 +3466,7 @@ mod tests {
             out.contains(r#"</header><div class="cv-status" id="cv-status" role="status" aria-live="polite"></div><nav class="pg pg--reader""#),
             "got: {out}"
         );
-        // No stage ⇒ no `$expand` signal ⇒ no WIDER host wiring.
-        assert!(
-            !out.contains("is-wide") && !out.contains("$expand") && !out.contains("rv-unit"),
-            "got: {out}"
-        );
+        assert!(!out.contains("rv-unit"), "got: {out}");
     }
 
     /// A non-IIIF URI degrades inside the unit exactly as on a record page:

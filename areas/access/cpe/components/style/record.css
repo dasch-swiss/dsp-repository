@@ -934,13 +934,6 @@ a.cv-anno-count, .cv-aside__more > summary, .filterbar__clear, .facet-group__cle
 .compound-viewer--pages { --stage-h: clamp(28rem, 100svh - 12rem, 56rem); }
 .cv-stage { min-width: 0; }
 .cv-stage .rv { height: calc(var(--stage-h) - 2 * var(--rule-weight)); }
-/* WIDER (the unit's `$expand`): the reader article toggles `.is-wide`, and
-   the stage grows to the record viewer's wide height. The wide formula keeps
-   ~21rem of chrome (the article's top padding, the head and the pager)
-   plus the header's --header-h below the viewport. `max()`
-   against `--stage-h`: WIDER never makes the stage shorter than the base
-   height, which on most screens is already the taller of the two. */
-.compound-viewer--pages.is-wide .cv-stage .rv { height: max(calc(var(--stage-h) - 2 * var(--rule-weight)), clamp(calc(30rem - 2 * var(--rule-weight)), calc(100svh - var(--header-h) - 21rem), 72rem)); }
 
 /* The compound-with-no-members empty branch:
    `.cv-compound-head` (eyebrow + big italic title for the

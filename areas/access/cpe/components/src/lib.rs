@@ -24,7 +24,7 @@ mod tests {
     const PINNED: &[(&str, usize)] = &[
         // `pulldown-cmark`'s `push_html` output over Markdown with its raw HTML events removed,
         // and the citation sliced from that output, which holds no `<`.
-        ("component/editorial.rs", 10),
+        ("component/editorial.rs", 12),
         // `push_html` output over Markdown with its raw HTML events removed.
         ("component/markdown.rs", 2),
     ];

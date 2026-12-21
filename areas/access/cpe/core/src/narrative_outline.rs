@@ -32,24 +32,18 @@ use crate::url::Base;
 /// Returns `None` when the events don't match the invite-list pattern, meaning
 /// the caller should fall back to plain rendering.
 fn parse_invite_item(events: &[Event<'_>]) -> Option<InviteItem> {
-    // Expected event sequence for `[Name](url) — gloss`:
-    // Start(Link { dest, .. }), Text("Name"), End(Link), Text(" \u{2014} gloss")
-    // We scan for the Link events and the trailing text.
     let mut idx = 0;
 
-    // Skip any leading SoftBreak/HardBreak
     while idx < events.len() && matches!(events[idx], Event::SoftBreak | Event::HardBreak) {
         idx += 1;
     }
 
-    // Must start with a Link
     let (dest, _title) = match events.get(idx) {
         Some(Event::Start(Tag::Link { dest_url, title, .. })) => (dest_url.clone(), title.clone()),
         _ => return None,
     };
     idx += 1;
 
-    // Collect link display text (name): expect one or more Text events
     let mut name_parts: Vec<&str> = Vec::new();
     while idx < events.len() {
         match &events[idx] {
@@ -71,39 +65,43 @@ fn parse_invite_item(events: &[Event<'_>]) -> Option<InviteItem> {
         return None;
     }
 
-    // Skip trailing whitespace text
     while idx < events.len() && matches!(&events[idx], Event::Text(t) if t.trim().is_empty()) {
         idx += 1;
     }
 
-    // Optional gloss: remaining events should be a Text(" — gloss") or empty
-    let gloss = if idx < events.len() {
-        match &events[idx] {
-            Event::Text(t) => {
-                let text = t.as_ref();
-                // Must start with " — " (space + em-dash + space)
-                let em_dash = "\u{2014}";
-                // Trailing text without the dash: the whole line is not an invite item.
-                let after_dash = text
-                    .strip_prefix(&format!(" {em_dash} "))
-                    .or_else(|| text.strip_prefix(&format!("{em_dash} ")))
-                    .or_else(|| text.strip_prefix(&format!(" {em_dash}")))?;
-                Some(after_dash.to_owned())
+    let gloss_html = match events.get(idx) {
+        None | Some(Event::SoftBreak | Event::HardBreak) => None,
+        Some(Event::Text(t)) => {
+            let text = t.as_ref();
+            let em_dash = "\u{2014}";
+            let after_dash = text
+                .strip_prefix(&format!(" {em_dash} "))
+                .or_else(|| text.strip_prefix(&format!("{em_dash} ")))
+                .or_else(|| text.strip_prefix(&format!(" {em_dash}")))?;
+            let rest = &events[idx + 1..];
+            if rest.iter().any(|e| match e {
+                Event::Start(tag) => !matches!(tag, Tag::Emphasis | Tag::Strong | Tag::Strikethrough),
+                Event::Rule | Event::Html(_) => true,
+                _ => false,
+            }) {
+                return None;
             }
-            Event::SoftBreak | Event::HardBreak => None,
-            _ => return None,
+            let mut gloss = vec![Event::Text(after_dash.to_owned().into())];
+            gloss.extend(rest.iter().cloned());
+            let html = events_to_html(&gloss);
+            let html = html.trim();
+            (!html.is_empty()).then(|| html.to_owned())
         }
-    } else {
-        None
+        _ => return None,
     };
 
-    Some(InviteItem { href: dest.to_string(), name, gloss })
+    Some(InviteItem { href: dest.to_string(), name, gloss_html })
 }
 
 pub struct InviteItem {
     pub href: String,
     pub name: String,
-    pub gloss: Option<String>,
+    pub gloss_html: Option<String>,
 }
 
 // ── Event buffer helpers ───────────────────────────────────────────────────────
@@ -162,12 +160,12 @@ pub fn parse_invite_items(items_events: &[Event<'_>]) -> Option<Vec<InviteItem>>
         match &items_events[idx] {
             Event::Start(Tag::Item) => {
                 let item_end = find_end(items_events, idx)?;
-                // Inner events of this item: skip the Start(Paragraph) / End(Paragraph)
-                // wrapper if present — pulldown-cmark wraps tight-list items in Paragraph.
                 let item_inner = &items_events[idx + 1..item_end];
                 let content_events = if matches!(item_inner.first(), Some(Event::Start(Tag::Paragraph))) {
-                    // Tight list: content wrapped in Paragraph
                     let para_end = find_end(item_inner, 0)?;
+                    if para_end + 1 != item_inner.len() {
+                        return None;
+                    }
                     &item_inner[1..para_end]
                 } else {
                     item_inner
@@ -481,5 +479,54 @@ mod tests {
         let src = "# T\n\n## Viermal *gedruckt* `x` {#four}\n\nText.\n";
         let texts: Vec<String> = section_headings(src).into_iter().map(|h| h.text).collect();
         assert_eq!(texts, ["Viermal gedruckt x"]);
+    }
+
+    fn invite_items(src: &str) -> Option<Vec<InviteItem>> {
+        let events = editorial_events(src);
+        let start = events.iter().position(|e| matches!(e, Event::Start(Tag::List(None)))).unwrap();
+        let end = find_end(&events, start).unwrap();
+        parse_invite_items(&events[start + 1..end])
+    }
+
+    #[test]
+    fn an_invite_gloss_keeps_the_text_after_its_inline_markup() {
+        let items = invite_items("- [Buch](/b) — ein Holzschnitt kehrt in der *walfart* wieder.\n").unwrap();
+        assert_eq!(
+            items[0].gloss_html.as_deref(),
+            Some("ein Holzschnitt kehrt in der <em>walfart</em> wieder.")
+        );
+    }
+
+    #[test]
+    fn an_invite_gloss_is_escaped_html() {
+        let items = invite_items("- [Buch](/b) — a & b < c\n").unwrap();
+        assert_eq!(items[0].gloss_html.as_deref(), Some("a &amp; b &lt; c"));
+    }
+
+    #[test]
+    fn an_item_without_a_gloss_has_none() {
+        let items = invite_items("- [Buch](/b)\n").unwrap();
+        assert_eq!(items[0].gloss_html, None);
+    }
+
+    #[test]
+    fn text_after_the_link_without_an_em_dash_is_not_an_invite_item() {
+        assert!(invite_items("- [Buch](/b) ein Holzschnitt\n").is_none());
+    }
+
+    #[test]
+    fn a_gloss_holding_a_link_is_not_an_invite_item() {
+        assert!(invite_items("- [Buch](/b) — see [there](/t)\n").is_none());
+    }
+
+    #[test]
+    fn an_item_holding_a_block_is_not_an_invite_item() {
+        for src in [
+            "- [Buch](/b) — ein Druck\n  - und ein zweiter\n",
+            "- [Buch](/b) — ein Druck\n\n  > zitiert\n",
+            "- [Buch](/b) — ein Druck\n\n      code\n",
+        ] {
+            assert!(invite_items(src).is_none(), "{src:?}");
+        }
     }
 }

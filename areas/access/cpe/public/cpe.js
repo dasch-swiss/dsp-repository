@@ -104,6 +104,16 @@ window.cpe = {
   pickerToggle(el) {
     if (!el.open) return;
     const panel = el.querySelector(".pk__panel");
+    const clear =
+      Number.parseFloat(
+        getComputedStyle(document.documentElement).scrollPaddingTop,
+      ) || 0;
+    const overlap = clear - panel.getBoundingClientRect().top;
+    const room =
+      window.innerHeight -
+      el.querySelector("summary").getBoundingClientRect().bottom;
+    const shift = Math.min(overlap, room);
+    if (shift > 0) window.scrollBy({ top: -shift, behavior: "instant" });
     const current = panel.querySelector("[aria-current=page]");
     if (current) panel.scrollTop = current.offsetTop - panel.clientHeight / 3;
   },

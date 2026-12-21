@@ -213,6 +213,20 @@ test.describe("the page picker", () => {
     await expect(current).toBeInViewport();
   });
 
+  test("opening it at 400% zoom keeps its summary in view", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 256 });
+    await page.goto(pageUrl(150));
+    const summary = picker(page).locator("summary");
+    await summary.focus();
+    await page.keyboard.press("Enter");
+
+    await expect(picker(page)).toHaveAttribute("open");
+    await expect(summary).toBeFocused();
+    await expect(summary).toBeInViewport({ ratio: 1 });
+  });
+
   test("choosing a page turns to it and moves the URL", async ({ page }) => {
     await page.goto(pageUrl(5));
 
@@ -252,6 +266,56 @@ test.describe("the page picker", () => {
     await expect(heading).toBeInViewport();
     await expect(page).toHaveURL(pageUrl(5));
   });
+
+  for (const width of [320, 360, 375, 390, 430, 600, 768]) {
+    test(`at ${width}px the pager's steps do not overlap the picker`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(pageUrl(5));
+      const boxes = await page.locator(".pg--reader > *").evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return { left: r.left, right: r.right };
+        }),
+      );
+      expect(boxes).toHaveLength(3);
+      const [previous, centre, next] = boxes;
+      expect(previous.right).toBeLessThanOrEqual(centre.left);
+      expect(centre.right).toBeLessThanOrEqual(next.left);
+    });
+  }
+
+  for (const [width, height] of [
+    [900, 400],
+    [1366, 650],
+    [1440, 900],
+  ]) {
+    test(`opened high in a ${width}×${height} window, its top clears the header`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(pageUrl(5));
+      const summary = picker(page).locator("summary");
+      await summary.evaluate((el) => {
+        window.scrollBy(0, el.getBoundingClientRect().top - 120);
+      });
+      await summary.click();
+
+      const header = await page.locator(".shell__header").boundingBox();
+      const panel = await picker(page).locator(".pk__panel").boundingBox();
+      expect(panel?.y).toBeGreaterThanOrEqual(
+        (header?.y ?? 0) + (header?.height ?? 0),
+      );
+      await expect(picker(page).locator(".pk__band")).toBeInViewport({
+        ratio: 1,
+      });
+      const pagerBox = await pager(page).boundingBox();
+      expect((pagerBox?.y ?? 0) + (pagerBox?.height ?? 0)).toBeLessThanOrEqual(
+        height,
+      );
+    });
+  }
 });
 
 test.describe("arriving on an annotation", () => {

@@ -144,19 +144,6 @@ const VIEW_TRANSITION_STYLE: &str =
 
 /// Compose the full `<title>` string for a page.
 ///
-/// Derivation order:
-/// 1. First `resource-detail` body component with a positionally-resolved resource →
-///    `resolve_title_str` (the same string the h1 / breadcrumb uses). Else (rung 1b), when the
-///    first `resource-detail` body component's slot is `Detail(None)` (an unknown id), the
-///    not-found body's own `h1` (`resource_detail::not_found_heading`), so the 404 tab names what
-///    is missing.
-/// 2. Else first `narrative` body component → `page_title_heading` of the language-resolved
-///    Markdown content (same variant-resolution chain as `render_narrative`). That helper prefers
-///    the `<h1>` over an earlier lower-level heading, so an editorial narrative opening with a
-///    leading `###` kicker (rendered as `p.eyebrow.editorial__kicker`, a label — see
-///    `component::editorial`) contributes its real title, not the label.
-/// 3. Else no page title → return the site title alone.
-///
 /// The site title is `site.title` resolved chrome-id-or-literal for `lang`
 /// ([`site_title`]).
 ///
@@ -281,7 +268,12 @@ fn compose_page_title(
         return format!("{site_title} \u{2014} {page_title}");
     }
 
-    // --- 3. No page title ------------------------------------------------
+    if page.route != "/" {
+        if let Some(item) = site.nav.iter().find(|item| item.route == page.route) {
+            return format!("{site_title} \u{2014} {}", nav_label(site, item, lang));
+        }
+    }
+
     site_title.to_owned()
 }
 
@@ -3644,6 +3636,26 @@ mod tests {
         let lang = resolve(&["en".to_owned()], &site);
         let title = compose_page_title(&site, &page, &narrative, &lang, &lang, &[]);
         assert_eq!(title, "Alice in DaSCHland", "no heading → result must be site.title alone");
+    }
+
+    #[test]
+    fn compose_page_title_list_page_takes_its_nav_label() {
+        let mut site = make_alice_site();
+        site.nav
+            .push(NavItem { label: "nav-home".to_owned(), route: "/books".to_owned() });
+        let page = cpe_core::ir::Page {
+            id: "books".to_owned(),
+            route: "/books".to_owned(),
+            params: vec![],
+            body: vec![],
+            figure_slots: Vec::new(),
+        };
+        let narrative = NarrativeStore::from_pairs(&[]);
+        let de = resolve(&["de".to_owned()], &site);
+        assert_eq!(
+            compose_page_title(&site, &page, &narrative, &de, &de, &[]),
+            "Alice in DaSCHland \u{2014} Startseite"
+        );
     }
 
     /// When the requested language differs from the default and

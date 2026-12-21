@@ -1,4 +1,7 @@
 //! The writes of `ir/spacing`; its reads are `datei_store`'s.
+//!
+//! Overrides correct the spacing an edition intends, never badly encoded
+//! TEI: "Whitespace follows TEI" (`areas/access/datei/CONTEXT.md`).
 
 use std::collections::BTreeMap;
 

@@ -12,6 +12,9 @@
 //! ([`Marked`]) and then decides each of their gaps once ([`apply`]): the
 //! more specific selector wins, and on a tie no space wins. An override
 //! decides its gap whatever TEI's model and `xml:space` gave it.
+//!
+//! Overrides serve the spacing an edition intends, never badly encoded TEI:
+//! "Whitespace follows TEI" (`areas/access/datei/CONTEXT.md`).
 
 use regex::Regex;
 

@@ -1966,6 +1966,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     `serve/finder.rs`) do not name each other's modules and share only
     `ir::search_strings::TextFolder`; they meet only in the reading page shell and in `carried_find`
     (**static-analysis**: `datei-server`'s `toc_finder_self_contained`).
+  - Load spaces an edition by TEI P5 §1.3.1.1.6, and a whitespace report is a DaTEI defect only with correctly
+    encoded TEI and the default configuration (**static-analysis**: `datei-store-build`'s
+    `whitespace_follows_tei`; **review** for the rest; `areas/access/datei/CONTEXT.md`, "Whitespace follows TEI").
 - **Durable state:** one served read model per project, `<DATEI_READ_MODEL_DIR>/<SC>.<n>.sqlite`, `n` counting
   the process's builds, single writer the Rebuild (built as `<SC>.building.sqlite` and renamed into place;
   `datei-store` only finishes it), disposable and rebuilt from empty at every start and on each announcement
@@ -1973,7 +1976,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   drops it, and start-up deletes every model left. Beside it the project's Rebuild marker `<SC>.rebuilding`,
   single writer `datei-server`'s activation, which survives a restart only when a build was interrupted and is
   cleared by an operator deleting it. Nothing committed.
-- **Fingerprint:** `35e6784200de`
+- **Fingerprint:** `675af046dc3a`
 
 ### areas/access/sync
 

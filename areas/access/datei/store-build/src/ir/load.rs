@@ -941,6 +941,9 @@ impl StackFrame {
     /// in the text itself, so a gap with text on either side holds none.
     /// In a preserve scope a gap holding whitespace is always a space.
     /// A spacing override decides its gaps afterwards ([`spacing::apply`]).
+    /// These gaps are the boundary commitment "Whitespace follows TEI"
+    /// (`areas/access/datei/CONTEXT.md`), pinned by the store-build test
+    /// `whitespace_follows_tei`.
     fn next_gap(&mut self) -> Gap {
         let has_ws = std::mem::take(&mut self.gap_has_ws);
         if self.preserve && has_ws {

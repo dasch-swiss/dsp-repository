@@ -34,6 +34,26 @@ pub enum Indexing {
     NoIndex,
 }
 
+pub struct LinkPreview<'a> {
+    pub title: &'a str,
+    pub description: Option<&'a str>,
+    pub image: Option<String>,
+}
+
+impl<'a> LinkPreview<'a> {
+    pub fn of(site: &'a SiteConfig, title: &'a str, ctx: &RenderContext<'_>) -> Self {
+        let description = site
+            .description
+            .as_deref()
+            .map(|desc| chrome_lookup(site, desc, &ctx.lang).unwrap_or(desc));
+        let image = site
+            .cover_image
+            .as_deref()
+            .map(|cover| format!("{}{}", ctx.public_origin.trim_end_matches('/'), ctx.urls().asset(cover)));
+        LinkPreview { title, description, image }
+    }
+}
+
 /// The single source of truth for the CPE document `<head>`.
 ///
 /// Emits: charset/viewport meta, the robots meta `noindex, nofollow` for
@@ -73,6 +93,7 @@ pub fn document_head(
     typeface: Option<Typeface>,
     statics: &cpe_core::url::StaticDir,
     indexing: Indexing,
+    preview: Option<&LinkPreview<'_>>,
 ) -> Markup {
     html! {
         head {
@@ -82,6 +103,22 @@ pub fn document_head(
                 meta name="robots" content="noindex, nofollow";
             }
             title { (site_title) }
+            @if let Some(preview) = preview {
+                @if let Some(description) = preview.description {
+                    meta name="description" content=(description);
+                }
+                meta property="og:type" content="website";
+                meta property="og:title" content=(preview.title);
+                @if let Some(description) = preview.description {
+                    meta property="og:description" content=(description);
+                }
+                @if let Some(image) = &preview.image {
+                    meta property="og:image" content=(image);
+                    meta name="twitter:card" content="summary_large_image";
+                } @else {
+                    meta name="twitter:card" content="summary";
+                }
+            }
             // Google Fonts preconnects — deviation #7 from the bundle (display=swap).
             link rel="preconnect" href="https://fonts.googleapis.com";
             link rel="preconnect" href="https://fonts.gstatic.com" crossorigin;
@@ -470,6 +507,7 @@ pub fn render_page(
                 Some(site.theme.typeface),
                 &ctx.urls().static_dir(),
                 indexing,
+                Some(&LinkPreview::of(site, &page_title, ctx)),
             )
         })
         body {
@@ -565,6 +603,7 @@ pub fn render_not_found_project(site: &SiteConfig, ctx: &RenderContext<'_>, inde
                 Some(site.theme.typeface),
                 &ctx.urls().static_dir(),
                 indexing,
+                None,
             )
         })
         body {
@@ -607,7 +646,7 @@ pub fn render_not_found_site(base: &cpe_core::url::Base, lang: &Lang, appearance
         Some((ChromeMsg::NfAllProjects.text(lang), &home)),
         None,
     );
-    site_page(base, lang, appearance, SITE_TITLE, false, body)
+    site_page(base, lang, appearance, SITE_TITLE, false, None, body)
 }
 
 /// Render a failed project's offline page: the 503 body for every path under
@@ -631,7 +670,7 @@ pub fn render_unavailable_site(base: &cpe_core::url::Base, lang: &Lang, appearan
         Some((ChromeMsg::NfAllProjects.text(lang), &home)),
         None,
     );
-    site_page(base, lang, appearance, &format!("{title} — CPE"), false, body)
+    site_page(base, lang, appearance, &format!("{title} — CPE"), false, None, body)
 }
 
 /// One project on the overview ([`render_site_index`]), its texts already in
@@ -724,7 +763,15 @@ pub fn render_site_index(
             }
         }
     };
-    site_page(base, lang, appearance, SITE_TITLE, true, main)
+    site_page(
+        base,
+        lang,
+        appearance,
+        SITE_TITLE,
+        true,
+        Some(ChromeMsg::SiteIndexDesc.text(lang)),
+        main,
+    )
 }
 
 /// The `<title>` of the overview and of CPE's not-found page, and the
@@ -737,8 +784,10 @@ fn site_page(
     appearance: Appearance,
     title: &str,
     switch_language: bool,
+    description: Option<&str>,
     main: Markup,
 ) -> Markup {
+    let preview = description.map(|description| LinkPreview { title, description: Some(description), image: None });
     use cpe_components::chrome::ChromeMsg;
     let home = base.home();
     let statics = &base.static_dir();
@@ -762,7 +811,7 @@ fn site_page(
             data-bg=(data_bg)
             data-pick=(data_pick)
         {
-            (document_head(title, false, None, statics, Indexing::Indexable))
+            (document_head(title, false, None, statics, Indexing::Indexable, preview.as_ref()))
             body {
                 a class="skip-link" href="#main" { (ChromeMsg::SkipToContent.text(lang)) }
                 div class="shell" {
@@ -3998,8 +4047,8 @@ mod tests {
         );
         assert_eq!(
             out.matches("Das Spiegelarchiv").count(),
-            4,
-            "title, brand (text and `title`) and crumb each carry the DE site title: {out}"
+            5,
+            "title, og:title, brand (text and `title`) and crumb each carry the DE site title: {out}"
         );
         assert!(!out.contains("site-title"), "the raw chrome id must never render: {out}");
     }
@@ -5159,6 +5208,74 @@ mod tests {
             out.contains("crumb-share"),
             "narrative breadcrumb must carry the share control, got: {out}"
         );
+    }
+
+    #[test]
+    fn the_overview_head_carries_a_translated_description() {
+        for code in ["en", "de"] {
+            let lang = cpe_core::lang::resolve_builtin(&[code.to_owned()]);
+            let description = cpe_components::chrome::ChromeMsg::SiteIndexDesc.text(&lang);
+            let out = render_site_index(&cpe_core::url::ROOT, &[], &lang, Appearance::Light, "http://localhost:8080")
+                .into_string();
+            let head = &out[..out.find("</head>").expect("a head")];
+            for expected in [
+                format!(r#"<meta name="description" content="{description}">"#),
+                format!(r#"<meta property="og:title" content="{SITE_TITLE}">"#),
+                format!(r#"<meta property="og:description" content="{description}">"#),
+            ] {
+                assert!(head.contains(&expected), "{code}: {expected}\n{head}");
+            }
+        }
+        let lang = cpe_core::lang::resolve_builtin(&["en".to_owned()]);
+        let site_404 = render_not_found_site(&cpe_core::url::ROOT, &lang, Appearance::Light).into_string();
+        assert!(!site_404.contains(r#"name="description""#), "{site_404}");
+    }
+
+    #[test]
+    fn render_page_head_carries_the_link_preview() {
+        let mut site = make_alice_site();
+        site.cover_image = Some("assets/cover.webp".to_owned());
+        let page = make_alice_page();
+        let narrative = make_alice_narrative();
+        let lang = resolve(&["en".to_owned()], &site);
+        let ctx = RenderContext {
+            base: &cpe_core::url::ROOT,
+            lang,
+            project_id: "alice-in-daschland",
+            current_path: "/alice-in-daschland/",
+            route_params: &[],
+            current_query: None,
+            appearance: Appearance::Light,
+            selected_image: 0,
+            link_routes: &EMPTY_ROUTES,
+            media_properties: &EMPTY_ROUTES,
+            media_items: &EMPTY_MEDIA,
+            linked_document: None,
+            strip_open: true,
+            media_thumbs: &EMPTY_MEDIA_THUMBS,
+            compound_members: &[],
+            compound_parents: &EMPTY_PARENTS,
+            class_list_routes: &EMPTY_ROUTES,
+            public_origin: "https://example.test",
+            incoming_links: None,
+            resource_links: &[],
+        };
+        let out =
+            render_page(&site, &page, &narrative, &ctx, &[], &DataArks::default(), Indexing::NoIndex).into_string();
+        let head = &out[..out.find("</head>").expect("a head")];
+        assert!(
+            head.contains(r#"<meta name="description" content="A DaSCH showcase project.">"#),
+            "{head}"
+        );
+        assert!(
+            head.contains(r#"<meta property="og:title" content="Alice in DaSCHland — Welcome">"#),
+            "{head}"
+        );
+        assert!(
+            head.contains(r#"<meta property="og:image" content="https://example.test/alice-in-daschland/_assets/assets/cover.webp">"#),
+            "{head}"
+        );
+        assert!(head.contains(r#"<meta name="robots" content="noindex, nofollow">"#), "{head}");
     }
 
     /// A non-home narrative page gets the 3-crumb narrative variant with the
@@ -10579,9 +10696,9 @@ mod tests {
     fn document_head_writes_the_robots_meta_for_noindex_only() {
         const ROBOTS: &str = r#"<meta name="robots" content="noindex, nofollow">"#;
         let statics = cpe_core::url::ROOT.static_dir();
-        let hidden = document_head("T", false, None, &statics, Indexing::NoIndex).into_string();
+        let hidden = document_head("T", false, None, &statics, Indexing::NoIndex, None).into_string();
         assert!(hidden.contains(ROBOTS), "{hidden}");
-        let indexable = document_head("T", false, None, &statics, Indexing::Indexable).into_string();
+        let indexable = document_head("T", false, None, &statics, Indexing::Indexable, None).into_string();
         assert!(!indexable.contains("name=\"robots\""), "{indexable}");
     }
 
@@ -10902,7 +11019,7 @@ mod tests {
     #[test]
     fn document_head_loads_cpe_js_deferred_before_datastar() {
         let statics = cpe_core::url::ROOT.static_dir();
-        let head = document_head("T", false, None, &statics, Indexing::Indexable).into_string();
+        let head = document_head("T", false, None, &statics, Indexing::Indexable, None).into_string();
         let cpe = head
             .find(r#"<script defer src="/_static/cpe/cpe.js"></script>"#)
             .expect("cpe.js is loaded deferred");

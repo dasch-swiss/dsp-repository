@@ -1595,6 +1595,8 @@ fn header_menu_resize_expr() -> String {
     )
 }
 
+const HEADER_MENU_FOCUSIN_EXPR: &str = "evt.target instanceof Element && !el.contains(evt.target) && !evt.target.matches('[popovertarget]') && el.matches(':popover-open') && el.hidePopover()";
+
 /// The one shell header (one DOM at every width): brand, the burger, and
 /// `#header-menu`, a `popover="auto"` that `shell.css` shows in flow as the
 /// desk row from the desk breakpoint and as a panel below the row otherwise.
@@ -1623,6 +1625,7 @@ pub(crate) fn shell_header(site: &SiteConfig, ctx: &RenderContext<'_>, current_r
                 div id=(HEADER_MENU_ID)
                     popover="auto"
                     "data-on:resize__window__throttle.200ms.trailing"=(header_menu_resize_expr())
+                    data-on:focusin__window=(HEADER_MENU_FOCUSIN_EXPR)
                 {
                     nav .header__nav
                         aria-label=({
@@ -5658,6 +5661,14 @@ mod tests {
         assert!(menu_at < controls_at, "the menu wraps the controls");
         let button = tag_containing(&full, "popovertarget=");
         assert!(button.contains(&format!(r#"popovertarget="{HEADER_MENU_ID}""#)), "{button}");
+    }
+
+    #[test]
+    fn header_menu_closes_on_focus_out() {
+        let (full, _) = render_book_page_and_header_controls(None, Appearance::Light);
+        let menu = tag_containing(&full, &format!(r#"id="{HEADER_MENU_ID}""#));
+        assert!(menu.contains("data-on:focusin__window="), "{menu}");
+        assert!(menu.contains("el.hidePopover()"), "{menu}");
     }
 
     /// Every page rendered through `shell_header` carries the controls' id

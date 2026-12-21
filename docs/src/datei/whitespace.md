@@ -1,10 +1,11 @@
 # Whitespace
 
-Load spaces an edition by TEI P5's whitespace model (Guidelines §1.3.1.1.6)
-and records the result once, as gaps on the read model's nodes. The reading
-text, labels, table values, search and snippets all read those gaps; "Who
-reads what" says how each prints them. The project configuration can correct
-the model: per element name, per `xml:space`, and per element selector.
+Load spaces an edition by TEI P5's whitespace model (Guidelines §1.3.1.1.6;
+[`tei.md`](tei.md) states the TEI rules DaTEI relies on) and records the
+result once, as gaps on the read model's nodes. The reading text, labels,
+table values, search and snippets all read those gaps; "Who reads what" says
+how each prints them. The project configuration can correct the model: per
+element name, per `xml:space`, and per element selector.
 
 Scope: project. Configured: the project configuration (`datei.toml`).
 Takes effect: at load, the Rebuild's first step, which reads the project
@@ -14,8 +15,8 @@ part of the configuration before it loads the edition files.
 
 Load classifies each element by its content model:
 
-- **element-only or empty** (its content model admits no text, or nothing at all):
-  whitespace between its children is dropped;
+- **element-only or empty** (its content model admits no text, or nothing at
+  all): whitespace between its children is dropped;
 - **mixed** (its content model admits text): every whitespace sequence,
   line breaks and tabs included, becomes one space, inside text runs and
   between elements alike, and a space at the element's start or end edge
@@ -24,14 +25,9 @@ Load classifies each element by its content model:
 Text an edition writes into an element-only element is kept, trimmed at
 its edges.
 
-The class of a TEI element comes from
-`areas/access/datei/core/resources/tei-content-models.json`: every element of
-every TEI P5 release (1.2.0 to 4.12.0), each with the class of the latest
-release that defines it, the release it takes the class from and every
-release that defines it, derived from the releases' `p5subset.xml`, one
-compiled specification per release;
-`areas/access/datei/core/src/ir/content_model.rs` reads it. An element outside
-the TEI namespace, or one the table does not know, is mixed.
+The class of a TEI element comes from the content-model table; an element
+outside the TEI namespace, or one the table does not know, is mixed
+([`tei.md`](tei.md), "Content models").
 
 ### `xml:space`
 
@@ -41,9 +37,8 @@ source, both edges and the gaps between the children of an element-only
 element included, and still reduces each sequence to one space. Another
 value counts as `default`.
 
-The reduction is DaTEI's deviation from TEI: under `preserve`, TEI makes every
-space, tab and line break significant (§1.3.1.1.6), so a preserved run of
-several spaces or line breaks prints in DaTEI as one space.
+That each run prints as one space deviates from TEI
+([`tei.md`](tei.md), "Deviation: one space per run").
 
 ### Precedence
 
@@ -55,21 +50,158 @@ one, else the table's.
 
 ## What DaTEI expects of the encoding
 
-An edition is spaced as TEI P5 §1.3.1.1.6 reads it
-(<https://tei-c.org/release/doc/tei-p5-doc/en/html/ST.html#STGAxs>):
+An edition is spaced as TEI P5 §1.3.1.1.6 reads it ([`tei.md`](tei.md)):
 
 - whitespace between two child elements of a mixed element is one space, so
   a line break and indentation between `</w>` and `<pc>` inside `<p>`
   prints and is indexed as a space;
 - whitespace next to text stays in the text, as one space;
 - whitespace in element-only content is discarded, as TEI says; DaTEI still
-  parts words there (its own choice, a Boundary gap);
+  parts words there ([`tei.md`](tei.md), "Deviation: word boundaries in
+  element-only content");
 - whitespace at the start or end of mixed content is dropped.
 
-The **default configuration** (a defined term) is a project configuration with no
-`content_model` classes and no overrides under `[project.whitespace_config]`, the
-default search profile, no realisation declaration, and one published view
-without whitespace rules.
+A whitespace case is judged under the **Default configuration**; what it
+leaves unset is listed in [Judging a Report](judging-a-report.md), "The
+procedure", step 3.
+
+## Encoding patterns the model makes visible
+
+The encoded forms below are the edition's encoding to correct at the source;
+DaTEI's code does not change for them
+([`CONTEXT.md`](../../../areas/access/datei/CONTEXT.md), "A defect reproduces
+with correct TEI and the default configuration").
+
+Each pattern is spaced by the rules above and prints what the gaps say: a
+Space gap prints one space, a Boundary gap nothing. Where a case of
+`whitespace_follows_tei` (`areas/access/datei/store-build/tests/ir_whitespace_tei.rs`)
+pins the load-time gap, its label is named.
+
+### Whitespace between tags inside a word
+
+Encoded:
+
+```xml
+<w>
+  <hi rend="initial">k</hi>
+  <expan>on<ex>un</ex>gr</expan>
+</w>
+```
+
+`w` is mixed: the whitespace at its edges is dropped, and the line break
+between `</hi>` and `<expan>` is a Space gap. DaTEI prints and indexes
+*k onungr*, two tokens. (Case: "mixed content, whitespace between two tags".)
+
+Corrected:
+
+```xml
+<w><hi rend="initial">k</hi><expan>on<ex>un</ex>gr</expan></w>
+```
+
+No gap: DaTEI prints and indexes *konungr*. (Case: "mixed content, no
+whitespace between two tags".)
+
+### A word space lost at an element edge
+
+Encoded:
+
+```xml
+<p><w>orðum</w><hi rend="red"> <w>Ave</w></hi></p>
+```
+
+The space at the start of `hi` is at its edge, where mixed content drops it:
+no gap, and DaTEI prints *orðumAve*. (Case: "mixed content, whitespace at the
+start edge".) By the same rule, `<hi>word </hi>next` prints *wordnext*; no
+case pins that form.
+
+Corrected:
+
+```xml
+<p><w>orðum</w> <hi rend="red"><w>Ave</w></hi></p>
+```
+
+The space between `</w>` and `<hi>` is a Space gap: DaTEI prints *orðum Ave*.
+
+### Whitespace around a `pc`
+
+Encoded:
+
+```xml
+<p>
+  <w>orðum</w>
+  <pc>:</pc>
+  <w>Ave</w>
+</p>
+```
+
+`p` is mixed, so each line break between two elements is a Space gap: DaTEI
+prints *orðum : Ave*. It does not read `@pre` ([`tei.md`](tei.md), "Word and
+punctuation attributes"), so the same holds after a `pc` with `pre="true"`:
+
+```xml
+<pc>:</pc>
+<pc pre="true">„</pc>
+<w>Ave</w>
+```
+
+prints *: „ Ave*, a space on both sides of the opening mark. (Case: "mixed
+content, whitespace between two tags".)
+
+Corrected, for a convention with no space before the colon and none after
+the opening mark:
+
+```xml
+<p><w>orðum</w><pc>:</pc> <pc pre="true">„</pc><w>Ave</w></p>
+```
+
+DaTEI prints *orðum: „Ave*. A convention that wants a space before the colon
+keeps it in the encoding.
+
+## Worked examples of correct TEI
+
+### Indentation in element-only content
+
+```xml
+<w>þ<choice>
+    <abbr><am><g ref="#bar"/></am></abbr>
+    <expan><ex>en</ex></expan>
+  </choice>na</w>
+```
+
+`choice` is element-only, so its indentation is no space: the Boundary gap
+between `abbr` and `expan` prints nothing in the reading text, and the word
+reads *þenna* at the form shown. (Case: "element-only content with
+whitespace"; without indentation, "element-only content without whitespace".)
+
+### At an element edge without parting words
+
+```xml
+<w>
+  <choice><orig>maria</orig><reg>María</reg></choice>
+</w>
+```
+
+The whitespace after `<w>` and before `</w>` is dropped. It parts no words,
+since the spaces around the `w` do that. (Cases: "mixed content, whitespace
+at the start edge", "mixed content, whitespace at the end edge".)
+
+### Between words
+
+```xml
+<p>
+  <w>komin</w>
+  <w>af</w>
+  <persName><w>María</w></persName>
+</p>
+```
+
+Each line break between two words, or a word and an inline element, is a
+Space gap: *komin af María*. Cleaning may shorten it to one space, never
+remove it. (Cases: "mixed content, each gap reads its own whitespace";
+`words_on_separate_lines_are_separated_by_a_space` pins the plain form.)
+
+Whitespace next to text stays in the text as one space ("whitespace next to
+text stays in the text", "text with whitespace at element edges").
 
 ## The configuration
 

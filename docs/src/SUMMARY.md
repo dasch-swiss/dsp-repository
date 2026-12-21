@@ -44,6 +44,7 @@
 - [The File Port](./datei/file-port.md)
 - [Corpus Shape](./datei/corpus-shape.md)
 - [Whitespace](./datei/whitespace.md)
+- [The TEI DaTEI Relies On](./datei/tei.md)
 - [Textual Realisation](./datei/realisation.md)
 - [Display Units](./datei/display-units.md)
 - [Chunk Order and Labels](./datei/chunks-two-layer.md)

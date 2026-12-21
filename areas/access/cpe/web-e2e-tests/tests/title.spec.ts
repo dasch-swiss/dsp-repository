@@ -21,7 +21,7 @@ function pageMarkup(baseURL: string): string {
 <article class="editorial page"><div class="narr"><header class="editorial__head"><h1>${TITLE}</h1></header>
 <div class="prose editorial__intro"><p class="editorial__lede"><em>Down the rabbit hole.</em></p></div></div></article>
 <article class="record page"><header class="record__head"><div class="record__class"><p class="eyebrow">Book</p>
-<span class="record__id">b1</span></div><h1 class="record__title">${TITLE}</h1></header></article>
+</div><h1 class="record__title">${TITLE}</h1></header></article>
 </main></div></body></html>`;
 }
 

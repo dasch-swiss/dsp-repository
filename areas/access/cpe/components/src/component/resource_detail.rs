@@ -289,29 +289,6 @@ fn render_head_slots(resource: &Resource, head: &ResolvedHead<'_>, calendar_mark
     }
 }
 
-/// Render a `Resource` as an `<article class="record page">` element.
-/// (`.page` supplies the shared max-width + gutter + centering box, same as the
-/// editorial home; `.record` adds the archetype-specific layout/typography.)
-///
-/// Structure:
-/// - `header.record__head`: eyebrow `.record__class` (humanised class name + `.record__id`),
-///   `h1.record__title`, optional `blockquote.record__quote` (when the resource has a `quote`
-///   property with a renderable value).
-/// - `div.record__body` (`.record__body--noimg` modifier when no image Representation): the record
-///   viewer then `div.props`.
-/// - Each shown property → `div.prop > div.prop__label + div.prop__value`.
-///
-/// **No double-render:** the `title_property` and a `quote` property (if
-/// present) are excluded from the `.props` list — they render in
-/// `.record__head`.
-///
-/// Image representations render via the inline record viewer
-/// (`component::media`), not a `.record__figure` on this component — a
-/// resource with no `media` declared gets `.record__body--noimg` and no
-/// figure slot at all. A `document` representation renders as `.doc` in the
-/// figure column when `cfg.document` asks for it, the resource's own or a linked one's
-/// (`cfg.document_source`, `render_document`); audio and
-/// video representations are silently skipped.
 pub fn render_resource_detail(resource: &Resource, cfg: ResourceDetailCfg<'_>, lang: &Lang) -> Markup {
     let title = resolve_title_str(resource, cfg.title_property, lang);
 
@@ -542,7 +519,6 @@ pub fn render_resource_detail(resource: &Resource, cfg: ResourceDetailCfg<'_>, l
         header.record__head data-attr=[hidden_when_wide] {
             div.record__class {
                 p.eyebrow { (class_label) }
-                span.record__id { (resource.id) }
             }
             h1.record__title { (title) }
             @if let Some(ref head) = cfg.head {

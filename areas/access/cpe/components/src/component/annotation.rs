@@ -516,7 +516,6 @@ fn render_bookmark(bookmark: &Bookmark<'_>) -> Markup {
         div.anno-bookmark {
             div.record__class {
                 p.eyebrow { (bookmark.class_label) }
-                span.record__id { (bookmark.id) }
             }
             p.anno-bookmark__title { (bookmark.title) }
         }

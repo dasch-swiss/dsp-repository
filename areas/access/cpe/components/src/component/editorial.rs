@@ -186,18 +186,14 @@ fn render_invite_groups(groups: &[InviteGroup]) -> Markup {
     }
 }
 
-/// Render a single invite-list item as `<li><a …>…</a></li>`.
-///
-/// The `<a>` is built with Maud to escape name/gloss/href. If the href fails
-/// the scheme allowlist, the item is rendered as plain text (no link).
 fn render_invite_item(item: &InviteItem) -> Markup {
     if href_is_allowed(&item.href) {
         html! {
             li {
                 a href=(item.href) {
                     span.invite__name { (item.name) }
-                    @if let Some(gloss) = &item.gloss {
-                        span.invite__gloss { (gloss) }
+                    @if let Some(gloss) = &item.gloss_html {
+                        span.invite__gloss { (PreEscaped(gloss)) }
                     }
                     span.invite__arrow { "→" }
                 }
@@ -208,7 +204,7 @@ fn render_invite_item(item: &InviteItem) -> Markup {
         html! {
             li {
                 (item.name)
-                @if let Some(gloss) = &item.gloss { " — " (gloss) }
+                @if let Some(gloss) = &item.gloss_html { " — " (PreEscaped(gloss)) }
             }
         }
     }
@@ -1210,7 +1206,7 @@ mod tests {
         let parsed = InviteItem {
             name: name.to_owned(),
             href: href.to_owned(),
-            gloss: Some(gloss.to_owned()),
+            gloss_html: Some(gloss.to_owned()),
         };
         render_invite_item(&parsed).into_string()
     }

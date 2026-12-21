@@ -256,6 +256,7 @@ fn load_all(
     )
     // Innermost, so that every route and the fallback answer through it.
     .layer(axum::middleware::map_response(request::no_store_on_not_found))
+    .layer(axum::middleware::map_response(request::private_html))
     .layer(axum::middleware::from_fn_with_state(
         Arc::clone(&hidden_ids),
         request::robots_for_hidden_projects,
@@ -1064,21 +1065,25 @@ pub(crate) mod tests {
         }
     }
 
-    /// Catches a layer that touches more than a 404: a served file keeps its own caching.
     #[tokio::test]
-    async fn a_served_projects_files_keep_their_own_cache_headers() {
+    async fn a_served_projects_files_and_pages_carry_their_cache_headers() {
         let (_root, cpe) = served_with_an_unnamed_list();
 
-        let (status, headers, _) = get(&cpe, "/_static/cpe/cpe.js").await;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(headers[header::CACHE_CONTROL], "no-cache");
-        assert!(headers.contains_key(header::ETAG));
-        for uri in ["/_static/cpe/shell.css", "/things/_static/cpe/shell.css"] {
+        for uri in [
+            "/_static/cpe/cpe.js",
+            "/_static/cpe/shell.css",
+            "/things/_static/cpe/shell.css",
+        ] {
             let (status, headers, _) = get(&cpe, uri).await;
             assert_eq!(status, StatusCode::OK, "{uri}");
-            assert!(!headers.contains_key(header::CACHE_CONTROL), "{uri}");
-            assert!(!headers.contains_key(header::ETAG), "{uri}");
+            assert_eq!(headers[header::CACHE_CONTROL], "no-cache", "{uri}");
+            assert!(headers.contains_key(header::ETAG), "{uri}");
+            assert!(!headers.contains_key(header::VARY), "{uri}");
         }
+        let (status, headers, _) = get(&cpe, "/things/").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CACHE_CONTROL], "private, no-cache");
+        assert_eq!(headers[header::VARY], "cookie, accept-language");
     }
 
     /// Catches a failed project answered with the plain pre-activation page, and an offline page

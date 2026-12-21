@@ -8,11 +8,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 
 use crate::discovery::DiscoveredProject;
 use crate::router::content_type;
+use crate::static_files::{revalidated_by_tag, tag_of};
 
 /// Sent with every asset, and with the SVG files of `static_files`. An SVG opened at its own URL is
 /// a document of this origin: the policy keeps it usable as an image and lets no script in it run.
@@ -22,7 +23,12 @@ pub(crate) const ASSET_CSP: &str = "default-src 'none'; style-src 'unsafe-inline
 /// `site.cover-image` value carries (`assets/cover.webp`, with the `assets/`
 /// segment). Cheap to clone.
 #[derive(Clone, Default)]
-pub(crate) struct AssetInventory(Arc<HashMap<String, HashMap<String, Bytes>>>);
+pub(crate) struct AssetInventory(Arc<HashMap<String, HashMap<String, Asset>>>);
+
+struct Asset {
+    body: Bytes,
+    tag: String,
+}
 
 impl AssetInventory {
     /// Read the asset files of `projects` from disk.
@@ -33,7 +39,10 @@ impl AssetInventory {
                 let files = project
                     .assets()
                     .into_iter()
-                    .map(|(path, bytes)| (path, Bytes::from(bytes)))
+                    .map(|(path, bytes)| {
+                        let tag = tag_of(&bytes);
+                        (path, Asset { body: Bytes::from(bytes), tag })
+                    })
                     .collect();
                 (project.id.clone(), files)
             })
@@ -43,18 +52,15 @@ impl AssetInventory {
 
     /// Answer `/{project_id}/_assets/{*path}`: the file, or 404 for anything
     /// that is not a key of the inventory.
-    pub(crate) fn serve(&self, project_id: &str, path: &str) -> Response {
+    pub(crate) fn serve(&self, project_id: &str, path: &str, request: &HeaderMap) -> Response {
         match self.0.get(project_id).and_then(|files| files.get(path)) {
-            Some(bytes) => (
-                StatusCode::OK,
-                [
-                    (header::CONTENT_TYPE, content_type(path)),
-                    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-                    (header::CONTENT_SECURITY_POLICY, ASSET_CSP),
-                ],
-                bytes.clone(),
-            )
-                .into_response(),
+            Some(asset) => {
+                let mut response = revalidated_by_tag(&asset.tag, asset.body.clone(), content_type(path), request);
+                response
+                    .headers_mut()
+                    .insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(ASSET_CSP));
+                response
+            }
             None => StatusCode::NOT_FOUND.into_response(),
         }
     }
@@ -93,7 +99,7 @@ mod tests {
 
     #[tokio::test]
     async fn serve_project_asset_returns_file_for_known_path() {
-        let response = fixture_assets().serve("alpha", "assets/cover.webp");
+        let response = fixture_assets().serve("alpha", "assets/cover.webp", &HeaderMap::new());
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(header_value(&response, header::CONTENT_TYPE), "image/webp");
         assert_eq!(header_value(&response, header::X_CONTENT_TYPE_OPTIONS), "nosniff");
@@ -114,19 +120,37 @@ mod tests {
     /// `assets/` recursively. Change both together.
     #[test]
     fn serve_project_asset_returns_file_for_nested_path() {
-        let response = fixture_assets().serve("alpha", "assets/covers/nested.webp");
+        let response = fixture_assets().serve("alpha", "assets/covers/nested.webp", &HeaderMap::new());
         assert_eq!(response.status(), StatusCode::OK);
     }
 
     #[test]
+    fn a_project_file_is_revalidated_with_an_etag() {
+        let assets = fixture_assets();
+        let response = assets.serve("alpha", "assets/cover.webp", &HeaderMap::new());
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(header_value(&response, header::CACHE_CONTROL), "no-cache");
+        let etag = header_value(&response, header::ETAG).to_owned();
+
+        let mut request = HeaderMap::new();
+        request.insert(header::IF_NONE_MATCH, etag.parse().expect("an ETag is a header value"));
+        let response = assets.serve("alpha", "assets/cover.webp", &request);
+        assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(header_value(&response, header::ETAG), etag);
+
+        let other = assets.serve("alpha", "assets/covers/nested.webp", &request);
+        assert_eq!(other.status(), StatusCode::OK);
+    }
+
+    #[test]
     fn serve_project_asset_returns_404_for_unknown_project() {
-        let response = fixture_assets().serve("no-such-project", "assets/cover.webp");
+        let response = fixture_assets().serve("no-such-project", "assets/cover.webp", &HeaderMap::new());
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
     #[test]
     fn serve_project_asset_returns_404_for_missing_file() {
-        let response = fixture_assets().serve("alpha", "assets/nonexistent.webp");
+        let response = fixture_assets().serve("alpha", "assets/nonexistent.webp", &HeaderMap::new());
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
@@ -138,7 +162,11 @@ mod tests {
             "../alpha/assets/cover.webp",
             "assets/./cover.webp",
         ] {
-            assert_eq!(assets.serve("alpha", path).status(), StatusCode::NOT_FOUND, "{path}");
+            assert_eq!(
+                assets.serve("alpha", path, &HeaderMap::new()).status(),
+                StatusCode::NOT_FOUND,
+                "{path}"
+            );
         }
     }
 
@@ -148,7 +176,11 @@ mod tests {
     fn serve_project_asset_never_reaches_non_asset_project_files() {
         let assets = fixture_assets();
         for path in ["config.kdl", "data.sql", "assets", ""] {
-            assert_eq!(assets.serve("alpha", path).status(), StatusCode::NOT_FOUND, "{path:?}");
+            assert_eq!(
+                assets.serve("alpha", path, &HeaderMap::new()).status(),
+                StatusCode::NOT_FOUND,
+                "{path:?}"
+            );
         }
     }
 
@@ -158,6 +190,8 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(headers[header::CONTENT_TYPE], "image/webp");
         assert_eq!(headers[header::CONTENT_SECURITY_POLICY], ASSET_CSP);
+        assert_eq!(headers[header::CACHE_CONTROL], "no-cache");
+        assert!(headers.contains_key(header::ETAG));
     }
 
     /// A project's files are served under the project's own segment and at no other path.

@@ -7,76 +7,48 @@
 //! URL, so the stylesheets and the images share the `cpe/` prefix.
 
 use std::collections::HashMap;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex};
 
+use axum::body::Bytes;
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use sha2::{Digest, Sha256};
-use Caching::{Heuristic, Revalidate};
 
 use crate::assets::ASSET_CSP;
 use crate::router::content_type;
 
-/// How a browser may cache a file.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Caching {
-    /// No `Cache-Control` and no validator: the browser's heuristics decide.
-    Heuristic,
-    /// `Cache-Control: no-cache` and an `ETag`, so the browser revalidates the file on every use
-    /// and a `304` answers an unchanged one. For `cpe.js`, whose functions the HTML calls by
-    /// name and signature: a cached old script beside new HTML, or the reverse, breaks the page.
-    Revalidate,
-}
-
-/// `(path under a static directory, bytes, caching)`.
-static FILES: &[(&str, &[u8], Caching)] = &[
-    (
-        "cpe/editorial.css",
-        include_bytes!("../../components/style/editorial.css"),
-        Heuristic,
-    ),
-    ("cpe/grid.css", include_bytes!("../../components/style/grid.css"), Heuristic),
-    (
-        "cpe/incunabula.css",
-        include_bytes!("../../components/style/incunabula.css"),
-        Heuristic,
-    ),
-    ("cpe/media.css", include_bytes!("../../components/style/media.css"), Heuristic),
-    ("cpe/record.css", include_bytes!("../../components/style/record.css"), Heuristic),
-    ("cpe/shell.css", include_bytes!("../../components/style/shell.css"), Heuristic),
-    ("cpe/tokens.css", include_bytes!("../../components/style/tokens.css"), Heuristic),
+static FILES: &[(&str, &[u8])] = &[
+    ("cpe/editorial.css", include_bytes!("../../components/style/editorial.css")),
+    ("cpe/grid.css", include_bytes!("../../components/style/grid.css")),
+    ("cpe/incunabula.css", include_bytes!("../../components/style/incunabula.css")),
+    ("cpe/media.css", include_bytes!("../../components/style/media.css")),
+    ("cpe/record.css", include_bytes!("../../components/style/record.css")),
+    ("cpe/shell.css", include_bytes!("../../components/style/shell.css")),
+    ("cpe/tokens.css", include_bytes!("../../components/style/tokens.css")),
     (
         "cpe/dasch-fingerprint.svg",
         include_bytes!("../../public/dasch-fingerprint.svg"),
-        Heuristic,
     ),
     (
         "cpe/dasch-logo-colour.svg",
         include_bytes!("../../public/dasch-logo-colour.svg"),
-        Heuristic,
     ),
-    (
-        "cpe/dasch-logo-white.svg",
-        include_bytes!("../../public/dasch-logo-white.svg"),
-        Heuristic,
-    ),
-    ("cpe/cpe.js", include_bytes!("../../public/cpe.js"), Revalidate),
-    ("datastar.js", include_bytes!("../../public/vendor/datastar.js"), Heuristic),
+    ("cpe/dasch-logo-white.svg", include_bytes!("../../public/dasch-logo-white.svg")),
+    ("cpe/cpe.js", include_bytes!("../../public/cpe.js")),
+    ("datastar.js", include_bytes!("../../public/vendor/datastar.js")),
 ];
 
-/// The opaque tag of each [`Revalidate`] file's `ETag`, computed from its embedded bytes on first
-/// use: the first 16 bytes of their SHA-256 in hex, quoted. Sent weak (`W/`): the compression
-/// layer serves identity, gzip and br under the one tag, which a strong validator may not do.
-static ETAGS: LazyLock<HashMap<&str, String>> = LazyLock::new(|| {
-    FILES
-        .iter()
-        .filter(|(_, _, caching)| *caching == Revalidate)
-        .map(|(name, bytes, _)| {
-            let hex: String = Sha256::digest(bytes)[..16].iter().map(|b| format!("{b:02x}")).collect();
-            (*name, format!("\"{hex}\""))
-        })
-        .collect()
-});
+static ETAGS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::default);
+
+fn etag_of(key: &str, bytes: &[u8]) -> String {
+    let mut tags = ETAGS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    tags.entry(key.to_owned()).or_insert_with(|| tag_of(bytes)).clone()
+}
+
+pub(crate) fn tag_of(bytes: &[u8]) -> String {
+    let hex: String = Sha256::digest(bytes)[..16].iter().map(|b| format!("{b:02x}")).collect();
+    format!("\"{hex}\"")
+}
 
 /// Whether the request's `If-None-Match` is `*` or names `tag` (weak comparison, which
 /// RFC 9110 prescribes for `If-None-Match`).
@@ -90,36 +62,41 @@ fn if_none_match_hits(request: &HeaderMap, tag: &str) -> bool {
     })
 }
 
-/// Answer `{*path}` of a static directory (`cpe_core::url::StaticDir`): the file of that exact
-/// name, or 404. A [`Revalidate`] file whose `ETag` the request's `If-None-Match` names is
-/// answered `304` with no body. An SVG carries [`ASSET_CSP`], as a project's assets do.
 pub(crate) fn serve(path: &str, request: &HeaderMap) -> Response {
-    let Some((name, bytes, caching)) = FILES.iter().find(|(name, _, _)| *name == path) else {
+    let Some((name, bytes)) = FILES.iter().find(|(name, _)| *name == path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let headers = [
-        (header::CONTENT_TYPE, content_type(name)),
-        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-    ];
-    let mut response = match caching {
-        Heuristic => (StatusCode::OK, headers, *bytes).into_response(),
-        Revalidate => {
-            let tag = ETAGS[name].as_str();
-            let etag = format!("W/{tag}");
-            let validators = [(header::CACHE_CONTROL, "no-cache"), (header::ETAG, etag.as_str())];
-            if if_none_match_hits(request, tag) {
-                (StatusCode::NOT_MODIFIED, validators).into_response()
-            } else {
-                (StatusCode::OK, headers, validators, *bytes).into_response()
-            }
-        }
-    };
+    let mut response = revalidated(name, bytes, content_type(name), request);
     if name.ends_with(".svg") {
         response
             .headers_mut()
             .insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(ASSET_CSP));
     }
     response
+}
+
+pub(crate) fn revalidated(
+    key: &str,
+    bytes: &'static [u8],
+    content_type: &'static str,
+    request: &HeaderMap,
+) -> Response {
+    let tag = etag_of(key, bytes);
+    revalidated_by_tag(&tag, Bytes::from_static(bytes), content_type, request)
+}
+
+pub(crate) fn revalidated_by_tag(tag: &str, body: Bytes, content_type: &'static str, request: &HeaderMap) -> Response {
+    let etag = format!("W/{tag}");
+    let validators = [(header::CACHE_CONTROL, "no-cache"), (header::ETAG, etag.as_str())];
+    if if_none_match_hits(request, tag) {
+        (StatusCode::NOT_MODIFIED, validators).into_response()
+    } else {
+        let headers = [
+            (header::CONTENT_TYPE, content_type),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ];
+        (StatusCode::OK, headers, validators, body).into_response()
+    }
 }
 
 #[cfg(test)]
@@ -186,7 +163,7 @@ mod tests {
         }
         assert!(expected.len() >= 11, "the folders were found empty: {}", expected.len());
         for (name, bytes) in &expected {
-            let row = FILES.iter().find(|(row, _, _)| row == name);
+            let row = FILES.iter().find(|(row, _)| row == name);
             let row =
                 row.unwrap_or_else(|| panic!("{name} has no row in FILES; add (\"{name}\", include_bytes!(…)) for it"));
             assert!(row.1 == bytes.as_slice(), "the row for {name} holds another file's bytes");
@@ -215,7 +192,7 @@ mod tests {
 
     #[test]
     fn every_svg_and_no_other_file_carries_the_asset_policy() {
-        for (path, _, _) in FILES {
+        for (path, _) in FILES {
             let response = serve(path, &HeaderMap::new());
             let policy = response.headers().get(header::CONTENT_SECURITY_POLICY);
             if path.ends_with(".svg") {
@@ -316,20 +293,24 @@ mod tests {
         assert_eq!(body.as_ref(), include_bytes!("../../public/cpe.js"));
     }
 
-    /// The other static files keep the caching they had: no `Cache-Control`,
-    /// no validator, and an `If-None-Match` is not answered with a `304`.
     #[tokio::test]
-    async fn the_other_static_files_carry_no_cache_headers() {
-        for uri in [
-            "/_static/cpe/shell.css",
-            "/_static/cpe/dasch-fingerprint.svg",
-            "/_static/datastar.js",
-        ] {
-            let response = get_with(uri, Some("*")).await;
+    async fn every_static_file_is_revalidated_with_an_etag() {
+        for (name, _) in FILES {
+            let uri = format!("/_static/{name}");
+            let response = get(&uri).await;
             assert_eq!(response.status(), StatusCode::OK, "{uri}");
-            assert!(response.headers().get(header::CACHE_CONTROL).is_none(), "{uri}");
-            assert!(response.headers().get(header::ETAG).is_none(), "{uri}");
+            assert_eq!(header_value(&response, header::CACHE_CONTROL), "no-cache", "{uri}");
+            let etag = header_value(&response, header::ETAG).to_owned();
+            let response = get_with(&uri, Some(&etag)).await;
+            assert_eq!(response.status(), StatusCode::NOT_MODIFIED, "{uri}");
         }
+    }
+
+    #[tokio::test]
+    async fn the_files_tags_differ() {
+        let shell = get("/_static/cpe/shell.css").await;
+        let tokens = get("/_static/cpe/tokens.css").await;
+        assert_ne!(header_value(&shell, header::ETAG), header_value(&tokens, header::ETAG));
     }
 
     #[tokio::test]

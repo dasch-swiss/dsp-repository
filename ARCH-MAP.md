@@ -1610,7 +1610,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   activate answers 503 on its own prefix with the offline page in CPE's bare chrome, and one with no Ready token 404,
   while the others are served (ADR-0007); before activation every path answers a plain 503 page that loads no file.
   One response layer over the activated router gives every 404 `Cache-Control: no-store`. The crate also serves the stylesheets and `public/` from a
-  compiled-in table, `cpe.js` with `Cache-Control: no-cache` and an `ETag`. A project's folder under `projects/` holds its `SHORTCODE` and the documents describing its
+  compiled-in table, and a project's own files, each with `Cache-Control: no-cache` and an `ETag`. A project's folder under `projects/` holds its `SHORTCODE` and the documents describing its
   data, and no code; until `media` serves assets at request time, it also holds its `assets/`. A
   hook is a module of the builder and a `HOOKS` row, a project component a `PROJECT_RENDERERS` row (ADR-0007).
 - **Key entities:** `ArchiveProjection`, `ProjectSnapshot`, `Resource`, `Annotation`,

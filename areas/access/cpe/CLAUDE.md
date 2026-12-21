@@ -98,8 +98,8 @@ for #582.
 A class or attribute `cpe.js` reads is listed in its header, one selector per line. `cpe-web`'s
 `cpe_js_header_selectors_occur_in_a_reader_page` renders a reader page and fails when a listed selector is missing
 from the markup, so a renamed class fails `just test`; a new selector the script reads is added to the header.
-`cpe/cpe.js` is answered with `Cache-Control: no-cache` and an `ETag`, so a browser never pairs it with HTML of
-another build.
+Every static file, `cpe/cpe.js` among them, and every file of a project's `assets/` is answered with
+`Cache-Control: no-cache` and an `ETag`, so a browser never pairs it with HTML of another build.
 
 ## Common pitfalls
 

@@ -1894,14 +1894,17 @@ Multiple `sort` nodes apply in order (primary, secondary, …).
 `direction` defaults to `asc`. This config `sort` sets the list's
 **default** order.
 
-**Text sorts are case-insensitive** (since 2026-09-29): every text-valued
-sort — config `sort`, a declared `order-by`, the built-in name rows, and
-`incoming-links order="name"` — compares with SQLite's `COLLATE NOCASE`, so
-`A`, `b`, `C` sort as `A, b, C` and values equal under case-folding fall back
-to the resource-id tie-break. NOCASE folds **ASCII `A–Z` only**: an `Ä…`,
-`É…` or other non-ASCII initial still files after `z…`. Integer, decimal and
-ISO-date sort values are unaffected (SQLite applies a collation only between
-two text values). **Facet-option ordering is not case-insensitive:** a
+**Text sorts are case-insensitive and natural**: every text-valued sort of a
+list — config `sort`, a declared `order-by`, the built-in name rows and the
+`id` row — compares with the store's `NATSORT` collation (`cpe-store`'s
+`natural.rs`). Runs of digits compare by their value, so `l_2` files before
+`l_10`; everything else compares as SQLite's `NOCASE`, so `A`, `b`, `C` sort as
+`A, b, C`, and values equal under that order (case variants, leading zeros)
+fall back to the resource-id tie-break. The folding covers **ASCII `A–Z`
+only**: an `Ä…`, `É…` or other non-ASCII initial still files after `z…`.
+Integer, decimal and ISO-date sort values are unaffected (SQLite applies a
+collation only between two text values). `incoming-links order="name"`
+compares with `NOCASE` itself, without the numeric runs. **Facet-option ordering is not case-insensitive:** a
 `facet-panel` group lists its options by count, then label in plain byte
 order — an accepted inconsistency, since the label only breaks ties between
 equal counts.
@@ -1913,7 +1916,11 @@ above. It is a fixed, closed vocabulary — `default` / `name` / `name-desc` /
 like config `sort property="…"`. When present and recognised, it overrides
 the page's configured `sort` nodes for that request only; when
 absent/unknown (including `default`), the configured order applies
-unchanged. See `CLAUDE.md`'s Non-obvious constraints and
+unchanged. The control offers only rows that order the whole list (its config
+`where`s) differently: a row whose order equals an earlier row's, in the
+order `default`, `name`, `name-desc`, `id`, then the declared `order-by`
+options, is left out, unless it is the current one
+(`ResourceListPage::repeated_orders`, computed once per list from the data). See `CLAUDE.md`'s Non-obvious constraints and
 `COMPONENT_LIBRARY.md`'s `resource-list` contract.
 
 ### `order-by` (declared ordering options, Incunabula Slice 8 / G9)

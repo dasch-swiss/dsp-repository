@@ -64,7 +64,10 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use cpe_core::iiif::{iiif_grid_tile_url_clamped, iiif_tall_tile_url, iiif_thumb_url_clamped};
-use cpe_core::ir::{ChipKind, ChipSpec, MediaThumb, Pagination, PropertyValue, Resource, ResourceListPage, TileRatio};
+use cpe_core::ir::{
+    ChipKind, ChipSpec, MediaThumb, Pagination, PropertyValue, Resource, ResourceListPage, TileRatio,
+    BUILTIN_ORDER_KEYS,
+};
 use cpe_core::labels::{OrderRow, ResolvedGloss, ResolvedGlossPart};
 use cpe_core::lang::Lang;
 use cpe_core::util::is_safe_external_url;
@@ -659,7 +662,7 @@ fn render_surf_head(list: &ResourceListPage, cfg: &ResourceListCfg<'_>, view: Vi
             }
             div.surf-head__ctl {
                 @if cfg.grid { (render_view_toggle(cfg, view, lang)) }
-                (render_order_control(cfg, current_sort, lang))
+                (render_order_control(cfg, current_sort, &list.repeated_orders, lang))
             }
         }
     }
@@ -1072,10 +1075,6 @@ fn normalize_sort_key<'a>(current: Option<&'a str>, options: &[OrderRow<'_>]) ->
     }
 }
 
-/// The four built-in ordering-panel row keys, in panel order. The list's
-/// declared `order-by` options render after them, in config order.
-const BUILTIN_ORDER_KEYS: [&str; 4] = ["default", "name", "name-desc", "id"];
-
 /// Resolve the visible label for a normalized ordering key
 /// (`As curated` / `Name A–Z` / `Name Z–A` / `Identifier`,
 /// plus a declared option's resolved label). `key` must be one of
@@ -1175,7 +1174,12 @@ fn preserved_query_dropping_sort_and_page(current_query: Option<&str>) -> String
 /// tabbed to on purpose, so excluding it (`tabIndex >= 0`) still closes the
 /// panel on a real Tab-away/click-elsewhere without misfiring on
 /// WebKit's own click-focus quirk.
-fn render_order_control(cfg: &ResourceListCfg<'_>, current_sort: Option<&str>, lang: &Lang) -> Markup {
+fn render_order_control(
+    cfg: &ResourceListCfg<'_>,
+    current_sort: Option<&str>,
+    repeated: &[String],
+    lang: &Lang,
+) -> Markup {
     let label_text = ChromeMsg::OrderLabel.text(lang);
     let key = normalize_sort_key(current_sort, cfg.order_options);
     let current_label = order_label_for_key(
@@ -1189,6 +1193,7 @@ fn render_order_control(cfg: &ResourceListCfg<'_>, current_sort: Option<&str>, l
     let summary_aria_label = format!("{label_text}: {current_label}");
     let status_text = format!("{label_text}: {current_label}");
     let is_active = key != "default";
+    let offered = |row_key: &str| row_key == key || !repeated.iter().any(|r| r == row_key);
 
     // Hidden inputs: one per raw query PAIR (not a deduped map) except
     // `sort`/`page`, so a repeated facet key (e.g. `role=R_01&role=R_02`)
@@ -1239,7 +1244,7 @@ fn render_order_control(cfg: &ResourceListCfg<'_>, current_sort: Option<&str>, l
                     span.orderctl__caret aria-hidden="true" { "▾" }
                 }
                 div.orderctl__panel {
-                    @for row_key in BUILTIN_ORDER_KEYS {
+                    @for row_key in BUILTIN_ORDER_KEYS.into_iter().filter(|row_key| offered(row_key)) {
                         button
                             .orderctl__opt
                             type="submit"
@@ -1259,7 +1264,7 @@ fn render_order_control(cfg: &ResourceListCfg<'_>, current_sort: Option<&str>, l
                             })
                         }
                     }
-                    @for row in cfg.order_options {
+                    @for row in cfg.order_options.iter().filter(|row| offered(row.key)) {
                         button
                             .orderctl__opt
                             type="submit"
@@ -1481,7 +1486,14 @@ mod tests {
     }
 
     fn make_list_page(items: Vec<Resource>, total: usize, page: u32, pagination: Pagination) -> ResourceListPage {
-        ResourceListPage { items, total, page, pagination, unfiltered_total: None }
+        ResourceListPage {
+            items,
+            total,
+            page,
+            pagination,
+            unfiltered_total: None,
+            repeated_orders: Vec::new(),
+        }
     }
 
     // ── Row thumbnail decorative alt ────────────────────
@@ -1905,7 +1917,7 @@ mod tests {
     fn order_control_summary_text_and_aria_label_when_current_none() {
         let cfg = make_sort_cfg("/alice/characters", None, None);
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, None, &lang).into_string();
+        let out = render_order_control(&cfg, None, &[], &lang).into_string();
         assert!(
             out.contains("As curated"),
             "None current sort must show 'As curated', got: {out}"
@@ -1921,7 +1933,7 @@ mod tests {
     fn order_control_summary_text_and_aria_label_when_current_unknown() {
         let cfg = make_sort_cfg("/alice/characters", Some("sort=bogus"), None);
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, Some("bogus"), &lang).into_string();
+        let out = render_order_control(&cfg, Some("bogus"), &[], &lang).into_string();
         assert!(
             out.contains(r#"aria-label="Order: As curated""#),
             "unrecognized sort value must fall back to 'As curated', got: {out}"
@@ -1934,7 +1946,7 @@ mod tests {
     fn order_control_summary_text_and_aria_label_when_current_class() {
         let cfg = make_sort_cfg("/alice/characters", Some("sort=class"), None);
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, Some("class"), &lang).into_string();
+        let out = render_order_control(&cfg, Some("class"), &[], &lang).into_string();
         assert!(
             out.contains(r#"aria-label="Order: As curated""#),
             "sort=class must fall back to 'As curated' (no longer recognized \
@@ -1956,7 +1968,7 @@ mod tests {
         for key in ["name", "name-desc", "id"] {
             let qs = format!("sort={key}");
             let cfg = make_sort_cfg("/alice/characters", Some(&qs), None);
-            let out = render_order_control(&cfg, Some(key), &lang).into_string();
+            let out = render_order_control(&cfg, Some(key), &[], &lang).into_string();
             let current_count = out.matches(r#"aria-current="true""#).count();
             assert_eq!(
                 current_count, 1,
@@ -1971,7 +1983,7 @@ mod tests {
         // The default row ("default" key, absent `?sort=`) marks its own
         // "As curated" row aria-current — it's still the current ordering.
         let cfg = make_sort_cfg("/alice/characters", None, None);
-        let out = render_order_control(&cfg, None, &lang).into_string();
+        let out = render_order_control(&cfg, None, &[], &lang).into_string();
         assert!(
             out.contains(r#"value="default" aria-current="true""#),
             "the default ordering must mark its own row aria-current, got: {out}"
@@ -1985,14 +1997,14 @@ mod tests {
     fn order_control_data_active_only_for_non_default() {
         let lang = make_lang("en");
         let cfg = make_sort_cfg("/alice/characters", None, None);
-        let out = render_order_control(&cfg, None, &lang).into_string();
+        let out = render_order_control(&cfg, None, &[], &lang).into_string();
         assert!(
             !out.contains("data-active"),
             "the default ordering must NOT carry data-active, got: {out}"
         );
 
         let cfg = make_sort_cfg("/alice/characters", Some("sort=name"), None);
-        let out = render_order_control(&cfg, Some("name"), &lang).into_string();
+        let out = render_order_control(&cfg, Some("name"), &[], &lang).into_string();
         assert!(
             out.contains(r#"data-active="true""#),
             "a non-default ordering must carry data-active=\"true\", got: {out}"
@@ -2006,7 +2018,7 @@ mod tests {
     fn order_control_data_on_submit_present_with_list_id() {
         let cfg = make_sort_cfg("/alice-in-daschland/characters", Some("lang=en"), Some("character-list"));
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, None, &lang).into_string();
+        let out = render_order_control(&cfg, None, &[], &lang).into_string();
         assert!(
             out.contains("data-on:submit__prevent=\""),
             "list_id: Some must emit data-on:submit__prevent (quoted colon \
@@ -2036,7 +2048,7 @@ mod tests {
     fn order_control_no_data_on_submit_without_list_id() {
         let cfg = make_sort_cfg("/alice-in-daschland/characters", Some("lang=en"), None);
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, None, &lang).into_string();
+        let out = render_order_control(&cfg, None, &[], &lang).into_string();
         assert!(
             !out.contains("data-on:submit__prevent"),
             "list_id: None must NOT emit data-on:submit__prevent, got: {out}"
@@ -2048,7 +2060,7 @@ mod tests {
     fn order_control_prefix_has_no_stray_query_ampersand_when_nothing_preserved() {
         let cfg = make_sort_cfg("/alice-in-daschland/characters", None, Some("character-list"));
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, None, &lang).into_string();
+        let out = render_order_control(&cfg, None, &[], &lang).into_string();
         assert!(
             !out.contains("?&"),
             "an empty preserved query must not leave a stray '?&', got: {out}"
@@ -2066,7 +2078,7 @@ mod tests {
     fn order_control_hidden_inputs_per_raw_pair_excluding_sort_and_page() {
         let cfg = make_sort_cfg("/alice/characters", Some("lang=en&role=R_01&role=R_02&sort=name&page=3"), None);
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, Some("name"), &lang).into_string();
+        let out = render_order_control(&cfg, Some("name"), &[], &lang).into_string();
 
         assert!(
             out.contains(r#"name="lang" value="en""#),
@@ -2105,7 +2117,7 @@ mod tests {
             None,
         );
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, Some("name"), &lang).into_string();
+        let out = render_order_control(&cfg, Some("name"), &[], &lang).into_string();
         assert!(
             out.contains(r#"name="q" value="quantum cat""#),
             "`+` must decode to a space in the carried q, got: {out}"
@@ -2130,7 +2142,7 @@ mod tests {
     fn order_control_hidden_input_escapes_quote_and_angle_bracket() {
         let cfg = make_sort_cfg("/alice/characters", Some(r#"e"vil<key=e"vil<value&lang=en"#), None);
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, None, &lang).into_string();
+        let out = render_order_control(&cfg, None, &[], &lang).into_string();
         assert!(
             out.contains("&quot;vil&lt;key"),
             "hidden input NAME must be Maud-escaped (quote+angle-bracket), got: {out}"
@@ -2152,7 +2164,7 @@ mod tests {
     fn order_control_status_span_outside_details_with_aria_live() {
         let cfg = make_sort_cfg("/alice/characters", Some("sort=name"), None);
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, Some("name"), &lang).into_string();
+        let out = render_order_control(&cfg, Some("name"), &[], &lang).into_string();
 
         let details_start = out.find("<details").expect("details present");
         let details_end = out[details_start..]
@@ -2191,7 +2203,7 @@ mod tests {
     fn order_control_has_no_select() {
         let cfg = make_sort_cfg("/alice/characters", None, Some("character-list"));
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, None, &lang).into_string();
+        let out = render_order_control(&cfg, None, &[], &lang).into_string();
         assert!(!out.contains("<select"), "must contain no <select>, got: {out}");
     }
 
@@ -2201,7 +2213,7 @@ mod tests {
     fn order_control_details_carries_dismissal_attributes() {
         let cfg = make_sort_cfg("/alice/characters", None, None);
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, None, &lang).into_string();
+        let out = render_order_control(&cfg, None, &[], &lang).into_string();
         assert!(
             out.contains("data-on:keydown__window="),
             "details must carry data-on:keydown__window, got: {out}"
@@ -2221,7 +2233,7 @@ mod tests {
     fn order_control_has_exactly_four_submit_rows() {
         let cfg = make_sort_cfg("/alice/characters", None, None);
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, None, &lang).into_string();
+        let out = render_order_control(&cfg, None, &[], &lang).into_string();
         let count = out.matches(r#"type="submit" name="sort""#).count();
         assert_eq!(count, 4, "must render exactly four submit rows, got: {out}");
     }
@@ -2231,7 +2243,7 @@ mod tests {
     fn order_control_details_has_no_open_attribute() {
         let cfg = make_sort_cfg("/alice/characters", Some("sort=name"), None);
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, Some("name"), &lang).into_string();
+        let out = render_order_control(&cfg, Some("name"), &[], &lang).into_string();
         let details_start = out.find("<details").expect("details present");
         let details_tag_end = out[details_start..]
             .find('>')
@@ -2249,7 +2261,7 @@ mod tests {
     fn order_control_action_equals_current_path() {
         let cfg = make_sort_cfg("/alice-in-daschland/characters", None, None);
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, None, &lang).into_string();
+        let out = render_order_control(&cfg, None, &[], &lang).into_string();
         assert!(
             out.contains(r#"action="/alice-in-daschland/characters""#),
             "action must equal current_path, got: {out}"
@@ -2263,7 +2275,7 @@ mod tests {
     fn order_control_uses_get_element_by_id_not_el_query_selector() {
         let cfg = make_sort_cfg("/alice/characters", None, Some("character-list"));
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, None, &lang).into_string();
+        let out = render_order_control(&cfg, None, &[], &lang).into_string();
         assert!(
             out.contains("document.getElementById('orderctl')"),
             "must look up the panel via getElementById('orderctl'), got: {out}"
@@ -2282,7 +2294,7 @@ mod tests {
     fn order_control_prefix_quote_is_percent_encoded_but_static_quotes_stay_literal() {
         let cfg = make_sort_cfg("/alice/characters", Some("q=alice's"), Some("character-list"));
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, None, &lang).into_string();
+        let out = render_order_control(&cfg, None, &[], &lang).into_string();
         assert!(
             out.contains("alice%27s"),
             "the preserved pair's ' must be percent-encoded to %27, got: {out}"
@@ -2391,7 +2403,7 @@ mod tests {
             ..make_sort_cfg("/hdm/performances", None, None)
         };
         let lang = make_lang("en");
-        let out = render_order_control(&cfg, Some("name"), &lang).into_string();
+        let out = render_order_control(&cfg, Some("name"), &[], &lang).into_string();
         assert!(
             out.contains("Row label A–Z"),
             "the override must render in place of 'Name A–Z', got: {out}"
@@ -3192,20 +3204,32 @@ mod tests {
         );
     }
 
-    /// The panel renders `4 + n` rows: built-ins first, then the declared
-    /// options in config order.
+    #[test]
+    fn order_control_leaves_out_a_repeated_row_unless_it_is_current() {
+        let lang = make_lang("en");
+        let cfg = make_sort_cfg("/incunabula/strips", None, Some("strip-list"));
+        let repeated = ["name".to_owned(), "id".to_owned()];
+        let out = render_order_control(&cfg, None, &repeated, &lang).into_string();
+        assert_eq!(out.matches("<button").count(), 2, "{out}");
+        assert!(!out.contains(r#"value="name""#), "{out}");
+        assert!(!out.contains(r#"value="id""#), "{out}");
+
+        let out = render_order_control(&cfg, Some("id"), &repeated, &lang).into_string();
+        assert!(out.contains(r#"value="id""#), "the current row always shows: {out}");
+    }
+
     #[test]
     fn order_control_button_count_is_four_plus_declared() {
         let lang = make_lang("en");
         let base = make_sort_cfg("/incunabula/books", None, Some("book-list"));
-        let out = render_order_control(&base, None, &lang).into_string();
+        let out = render_order_control(&base, None, &[], &lang).into_string();
         assert_eq!(out.matches("<button").count(), 4);
 
         let cfg = ResourceListCfg {
             order_options: &DECLARED_ROWS,
             ..make_sort_cfg("/incunabula/books", None, Some("book-list"))
         };
-        let out = render_order_control(&cfg, None, &lang).into_string();
+        let out = render_order_control(&cfg, None, &[], &lang).into_string();
         assert_eq!(out.matches("<button").count(), 6);
         let id = out.find(r#"value="id""#).expect("id row");
         let date = out.find(r#"value="date""#).expect("date row");
@@ -3225,7 +3249,7 @@ mod tests {
             order_options: &DECLARED_ROWS,
             ..make_sort_cfg("/incunabula/books", None, Some("book-list"))
         };
-        let out = render_order_control(&cfg, Some("extent"), &lang).into_string();
+        let out = render_order_control(&cfg, Some("extent"), &[], &lang).into_string();
         assert_eq!(out.matches(r#"aria-current="true""#).count(), 1);
         assert!(
             out.contains(r#"value="extent" aria-current="true""#),
@@ -3247,7 +3271,7 @@ mod tests {
             order_options: &DECLARED_ROWS,
             ..make_sort_cfg("/incunabula/books", Some("role=n1&sort=date&page=3"), Some("book-list"))
         };
-        let out = render_order_control(&cfg, Some("date"), &lang).into_string();
+        let out = render_order_control(&cfg, Some("date"), &[], &lang).into_string();
         assert!(out.contains(r#"type="hidden" name="role" value="n1""#), "got: {out}");
         assert!(
             !out.contains(r#"type="hidden" name="sort""#) && !out.contains(r#"type="hidden" name="page""#),

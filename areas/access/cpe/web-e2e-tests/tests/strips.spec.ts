@@ -28,3 +28,22 @@ test("a strip leads to a page it is printed on", async ({ page }) => {
     page.getByRole("heading", { name: "[Das] Narrenschiff (dt.)", level: 1 }),
   ).toBeVisible();
 });
+
+test("the strips sort with numbers by value, and every order on offer differs", async ({
+  page,
+}) => {
+  await page.goto("/cpe/incunabula/strips");
+
+  const hrefs = await page
+    .getByRole("main")
+    .locator('a[href*="/strips/"]')
+    .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+  const index = (id: string) => hrefs.indexOf(`/cpe/incunabula/strips/${id}`);
+  expect(index("l-2")).toBeGreaterThanOrEqual(0);
+  expect(index("l-2")).toBeLessThan(index("l-10"));
+
+  await page.locator("#orderctl summary").click();
+  const rows = await page.locator(".orderctl__opt").allTextContents();
+  expect(rows).not.toContain("Identifier");
+  expect(rows).not.toContain("Name A–Z");
+});

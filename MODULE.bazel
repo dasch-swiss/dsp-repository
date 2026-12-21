@@ -196,7 +196,7 @@ crate.spec(package = "datastar", version = "0.3", features = ["axum"])
 # Bump both together once deadpool-sqlite tracks a newer rusqlite.
 # DaTEI adds `hooks` (the reader search's progress handler, its query deadline) and `cache` (prepared
 # statement cache).
-crate.spec(package = "rusqlite", version = "0.40", features = ["bundled", "cache", "chrono", "hooks"])
+crate.spec(package = "rusqlite", version = "0.40", features = ["bundled", "cache", "chrono", "collation", "hooks"])
 
 # Async pool wrapping each `rusqlite::Connection` in a thread of its own, so every call reaches it
 # through `interact()` and the `!Sync` connection is never held across an `.await`. 0.14 declares

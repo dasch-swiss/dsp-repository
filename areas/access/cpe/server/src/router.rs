@@ -797,17 +797,8 @@ fn resolve_sorts(
     order_options: &[cpe_core::ir::OrderOption],
     name_property: Option<&str>,
 ) -> Vec<cpe_core::ir::Sort> {
-    let Some(raw) = query_param_one(current_query, "sort") else {
-        return config_sorts.to_vec();
-    };
-    if let Some(mut s) = cpe_core::ir::Sort::parse_wire(raw) {
-        if let (Some(property), "name" | "name-desc") = (name_property, raw) {
-            s.key = cpe_core::ir::SortKey::Property(property.to_owned());
-        }
-        return vec![s];
-    }
-    match order_options.iter().find(|o| o.key == raw) {
-        Some(option) => vec![option.sort()],
+    match query_param_one(current_query, "sort") {
+        Some(raw) => cpe_core::ir::sorts_for_order_key(raw, config_sorts, order_options, name_property),
         None => config_sorts.to_vec(),
     }
 }
@@ -4128,6 +4119,7 @@ mod tests {
                 page,
                 pagination: cpe_core::ir::Pagination::PerPage(20),
                 unfiltered_total: None,
+                repeated_orders: Vec::new(),
             },
         )]
     }
@@ -4142,6 +4134,7 @@ mod tests {
                 page: 1,
                 pagination: cpe_core::ir::Pagination::Limit(20),
                 unfiltered_total: None,
+                repeated_orders: Vec::new(),
             },
         )]
     }

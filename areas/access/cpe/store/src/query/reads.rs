@@ -128,7 +128,14 @@ impl<'a> ProjectReads<'a> {
 
                 let items = self.hydrate_ids(&ids, lang)?;
                 let total = items.len();
-                Ok(ResourceListPage { items, total, page: 1, pagination, unfiltered_total: None })
+                Ok(ResourceListPage {
+                    items,
+                    total,
+                    page: 1,
+                    pagination,
+                    unfiltered_total: None,
+                    repeated_orders: Vec::new(),
+                })
             }
             Pagination::PerPage(n) => {
                 let (total, ids) = {
@@ -160,9 +167,44 @@ impl<'a> ProjectReads<'a> {
                     page: effective_page,
                     pagination,
                     unfiltered_total: None,
+                    repeated_orders: Vec::new(),
                 })
             }
         }
+    }
+
+    pub fn repeated_orders(
+        &self,
+        class: &str,
+        wheres: &[WhereClause],
+        rows: &[(String, Vec<Sort>)],
+        lang: &Lang,
+    ) -> Result<Vec<String>, QueryError> {
+        let question = format!("{class}\u{1f}{wheres:?}\u{1f}{rows:?}\u{1f}{}", lang.as_str());
+        let memo = || {
+            self.store
+                .repeated_orders
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
+        if let Some(known) = memo().get(&question) {
+            return Ok(known.clone());
+        }
+        let orders: Vec<Vec<String>> = {
+            let conn = self.store.lock();
+            let all = u32::try_from(query::count_resources(&conn, class, wheres)?).unwrap_or(u32::MAX);
+            rows.iter()
+                .map(|(_, sorts)| query::list_resource_ids(&conn, class, wheres, sorts, all, 0, lang))
+                .collect::<Result<_, _>>()?
+        };
+        let repeated: Vec<String> = rows
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| orders[..*i].contains(&orders[*i]))
+            .map(|(_, (key, _))| key.clone())
+            .collect();
+        memo().insert(question, repeated.clone());
+        Ok(repeated)
     }
 
     /// Count resources of `class` matching `wheres`, with no pagination or

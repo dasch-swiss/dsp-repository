@@ -1171,6 +1171,7 @@ mod tests {
                 page: 1,
                 pagination: Pagination::Limit(1000),
                 unfiltered_total: None,
+                repeated_orders: Vec::new(),
             },
             lanes,
         }

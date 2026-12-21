@@ -3314,6 +3314,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: None,
+            repeated_orders: Vec::new(),
         });
         let out =
             render_component(&page.body[0], &ctx, &make_alice_narrative(), &data, &default_lang, &site).into_string();
@@ -3348,6 +3349,7 @@ mod tests {
                 page: 1,
                 pagination: Pagination::PerPage(24),
                 unfiltered_total: None,
+                repeated_orders: Vec::new(),
             })]
         };
         let href_for = |query: &'static str| {
@@ -5783,6 +5785,7 @@ mod tests {
                     page: 1,
                     pagination: cpe_core::ir::Pagination::Limit(0),
                     unfiltered_total: None,
+                    repeated_orders: Vec::new(),
                 },
                 lanes: vec![],
             }),
@@ -6403,6 +6406,7 @@ mod tests {
                     page: 1,
                     pagination: cpe_core::ir::Pagination::Limit(0),
                     unfiltered_total: None,
+                    repeated_orders: Vec::new(),
                 },
                 lanes: vec![],
             }),
@@ -7822,6 +7826,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: Some(54),
+            repeated_orders: Vec::new(),
         };
         let components: Vec<ComponentData> = vec![ComponentData::Facets(facets_data), ComponentData::List(list_page)];
         let out = render_browse_breadcrumb_for_page(&page, &ctx, &components, &site)
@@ -7883,6 +7888,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: Some(54),
+            repeated_orders: Vec::new(),
         };
         let components: Vec<ComponentData> = vec![ComponentData::Facets(facets_data), ComponentData::List(list_page)];
         let out = render_browse_breadcrumb_for_page(&page, &ctx, &components, &site)
@@ -7915,6 +7921,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: None,
+            repeated_orders: Vec::new(),
         };
         let components: Vec<ComponentData> = vec![ComponentData::Facets(facets_data), ComponentData::List(list_page)];
         let out = render_browse_breadcrumb_for_page(&page, &ctx, &components, &site)
@@ -7967,6 +7974,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: Some(54),
+            repeated_orders: Vec::new(),
         };
         let components: Vec<ComponentData> = vec![
             ComponentData::Facets(Vec::<FacetGroup>::new()),
@@ -8027,6 +8035,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: None,
+            repeated_orders: Vec::new(),
         };
         let components: Vec<ComponentData> = vec![ComponentData::Facets(facets_data), ComponentData::List(list_page)];
         let out = render_browse_breadcrumb_for_page(&page, &ctx, &components, &site)
@@ -8056,6 +8065,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: Some(13),
+            repeated_orders: Vec::new(),
         };
         let components: Vec<ComponentData> = vec![ComponentData::List(list_page)];
         let out = render_browse_breadcrumb_for_page(&page, &ctx, &components, &site)
@@ -8087,6 +8097,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: Some(13),
+            repeated_orders: Vec::new(),
         };
         let components: Vec<ComponentData> = vec![ComponentData::List(list_page)];
         let out = render_browse_breadcrumb_for_page(&page, &ctx, &components, &site)
@@ -8116,6 +8127,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: None,
+            repeated_orders: Vec::new(),
         };
         let components: Vec<ComponentData> = vec![ComponentData::List(list_page)];
         let out = render_browse_breadcrumb_for_page(&page, &ctx, &components, &site)
@@ -8167,6 +8179,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: Some(54),
+            repeated_orders: Vec::new(),
         };
         let components: Vec<ComponentData> = vec![ComponentData::Facets(facets_data), ComponentData::List(list_page)];
         let out = render_page(
@@ -8241,6 +8254,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: None,
+            repeated_orders: Vec::new(),
         };
         let components: Vec<ComponentData> = vec![ComponentData::Other, ComponentData::List(list_page)];
         let out = render_page(
@@ -8971,6 +8985,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: None,
+            repeated_orders: Vec::new(),
         };
 
         // components aligned 1:1 with page.body:
@@ -9064,6 +9079,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: None,
+            repeated_orders: Vec::new(),
         };
 
         // components aligned 1:1 with page.body:
@@ -9165,6 +9181,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: Some(54),
+            repeated_orders: Vec::new(),
         };
 
         let components: Vec<ComponentData> = vec![ComponentData::Facets(facets_data), ComponentData::List(list_page)];
@@ -9305,6 +9322,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: Some(20),
+            repeated_orders: Vec::new(),
         };
 
         // components aligned 1:1 with page.body:
@@ -9427,6 +9445,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: Some(20),
+            repeated_orders: Vec::new(),
         };
 
         let components: Vec<ComponentData> = vec![
@@ -9619,6 +9638,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: None,
+            repeated_orders: Vec::new(),
         };
 
         // components aligned 1:1 with page.body:
@@ -9688,6 +9708,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: Some(13),
+            repeated_orders: Vec::new(),
         };
 
         let components: Vec<ComponentData> = vec![ComponentData::Other, ComponentData::List(list_page)];
@@ -9759,6 +9780,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: Some(13),
+            repeated_orders: Vec::new(),
         };
 
         let components: Vec<ComponentData> = vec![ComponentData::Other, ComponentData::List(list_page)];
@@ -9833,6 +9855,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: Some(13),
+            repeated_orders: Vec::new(),
         };
 
         let components: Vec<ComponentData> = vec![ComponentData::Other, ComponentData::List(list_page)];
@@ -9916,6 +9939,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: Some(20),
+            repeated_orders: Vec::new(),
         };
         let components: Vec<ComponentData> = vec![
             ComponentData::Facets(facets_data),
@@ -10019,6 +10043,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: Some(20),
+            repeated_orders: Vec::new(),
         };
         let components: Vec<ComponentData> = vec![
             ComponentData::Facets(facets_data),
@@ -10111,6 +10136,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: Some(20),
+            repeated_orders: Vec::new(),
         };
         let components: Vec<ComponentData> = vec![
             ComponentData::Facets(facets_data),
@@ -10258,6 +10284,7 @@ mod tests {
             page: 1,
             pagination: Pagination::PerPage(24),
             unfiltered_total: None,
+            repeated_orders: Vec::new(),
         };
         let lang = resolve(&["en".to_owned()], &make_alice_site());
         let out = resource_list::render_resource_list(&list, &cfg, &lang).into_string();

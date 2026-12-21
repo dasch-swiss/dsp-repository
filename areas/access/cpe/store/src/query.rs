@@ -641,18 +641,16 @@ pub(crate) fn list_resource_ids(
                     SortKey::Property(_) => {
                         // NULLs last regardless of direction, then the sort value, then id.
                         // The leading `(sort_val IS NULL)` bool (0/1) sorts NULLs to the end.
-                        // Text sorts are case-insensitive: NOCASE folds ASCII `A–Z` only
-                        // (an `Ä…` still files after `z…`), and SQLite applies a
-                        // collation only when comparing two TEXT values, so integer and
-                        // ISO-date sort values keep their order.
                         vec![
                             format!("(sort_val{i} IS NULL)"),
-                            format!("sort_val{i} COLLATE NOCASE {dir}"),
+                            format!("sort_val{i} COLLATE NATSORT {dir}"),
                         ]
                     }
-                    SortKey::Class | SortKey::Id => {
-                        // `class`/`id` are NOT NULL — no `(sort_val{i} IS NULL)` term.
+                    SortKey::Class => {
                         vec![format!("sort_val{i} {dir}")]
+                    }
+                    SortKey::Id => {
+                        vec![format!("sort_val{i} COLLATE NATSORT {dir}")]
                     }
                 }
             })
@@ -2875,6 +2873,7 @@ mod tests {
     fn setup_db() -> Connection {
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         conn.execute_batch(FIXTURE).expect("fixture should load");
         conn
@@ -3424,6 +3423,7 @@ mod tests {
         // a `Connection`. This test exercises the error path by triggering a
         // query error on a schema-less connection.
         let conn = Connection::open_in_memory().expect("in-memory db");
+        crate::natural::register(&conn).expect("the collation registers");
         // No schema applied → querying `resources` should fail.
         let result = get_resource(&conn, "x", &make_lang("en"));
         assert!(result.is_err(), "query on schema-less db should error");
@@ -3443,6 +3443,7 @@ mod tests {
         // Also exercises the `seq` column index (col 6).
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         conn.execute_batch(
             "INSERT INTO resources (id, class) VALUES ('img_res', 'Image');
@@ -3477,6 +3478,7 @@ mod tests {
         // behaviour when alt/attribution are absent).
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         conn.execute_batch(
             "INSERT INTO resources (id, class) VALUES ('plain_res', 'Image');
@@ -3501,6 +3503,7 @@ mod tests {
     fn setup_clean_db() -> Connection {
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         conn
     }
@@ -3842,6 +3845,7 @@ mod tests {
     fn setup_list_db() -> Connection {
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         conn.execute_batch(
             "
@@ -4094,6 +4098,7 @@ mod tests {
     fn list_resource_ids_multivalued_where_no_duplicates() {
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         conn.execute_batch(
             "
@@ -4393,6 +4398,7 @@ mod tests {
     fn list_resource_ids_integer_sort_is_numeric_not_lexical() {
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         conn.execute_batch(
             "
@@ -4438,6 +4444,7 @@ mod tests {
     fn name_sort_db(rows: &[(&str, &str)]) -> Connection {
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         for (id, name) in rows {
             conn.execute("INSERT INTO resources (id, class) VALUES (?1, 'Item')", [id])
@@ -4472,6 +4479,13 @@ mod tests {
         assert_eq!(ids_by_name(&conn, SortDir::Desc), vec!["t3", "t1", "t2"]);
     }
 
+    #[test]
+    fn list_resource_ids_text_sort_is_natural() {
+        let conn = name_sort_db(&[("s10", "l_10"), ("s1a", "l_1a"), ("s2", "l_2"), ("s1", "l_1")]);
+        assert_eq!(ids_by_name(&conn, SortDir::Asc), vec!["s1", "s1a", "s2", "s10"]);
+        assert_eq!(ids_by_name(&conn, SortDir::Desc), vec!["s10", "s2", "s1a", "s1"]);
+    }
+
     /// NOCASE folds ASCII only: an umlaut-initial name still files after
     /// every ASCII letter (`Ä` is U+00C4, compared as UTF-8 bytes).
     #[test]
@@ -4498,6 +4512,7 @@ mod tests {
     fn list_resource_ids_lang_aware_sort_differs_by_language() {
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         conn.execute_batch(
             "
@@ -4543,6 +4558,7 @@ mod tests {
     fn list_resource_ids_lang_aware_sort_universal_fallback() {
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         conn.execute_batch(
             "
@@ -4603,6 +4619,7 @@ mod tests {
     fn list_resource_ids_multi_sort_two_clauses_tiebreak() {
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         conn.execute_batch(
             "
@@ -4772,6 +4789,7 @@ mod tests {
     fn setup_compound_db() -> Connection {
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         conn.execute_batch(
             "
@@ -4982,6 +5000,7 @@ mod tests {
     fn setup_incoming_db() -> Connection {
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         conn.execute_batch(
             "
@@ -5486,6 +5505,7 @@ mod tests {
     fn setup_grouped_incoming_db() -> Connection {
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         conn.execute_batch(
             "
@@ -5700,6 +5720,7 @@ mod tests {
     fn incoming_links_grouped_ceiling_is_bound_as_the_limit() {
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         conn.execute_batch(
             "
@@ -5743,6 +5764,7 @@ mod tests {
     fn setup_media_db() -> Connection {
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         conn.execute_batch(
             "
@@ -5857,6 +5879,7 @@ mod tests {
     fn setup_facet_db() -> Connection {
         let conn = Connection::open_in_memory().expect("in-memory db should open");
         conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         // Base fixture
         conn.execute_batch(FIXTURE).expect("base fixture should load");
@@ -6079,6 +6102,7 @@ mod tests {
     /// at a node absent from `list_nodes` (`ghost`) are both left out.
     fn setup_lane_db() -> Connection {
         let conn = Connection::open_in_memory().expect("in-memory db should open");
+        crate::natural::register(&conn).expect("the collation registers");
         conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
         conn.execute_batch(
             "
@@ -6406,6 +6430,7 @@ mod tests {
 
         fn setup() -> Connection {
             let conn = Connection::open_in_memory().expect("in-memory db should open");
+            crate::natural::register(&conn).expect("the collation registers");
             conn.pragma_update(None, "foreign_keys", true).expect("pragma should apply");
             conn.execute_batch(SCHEMA_SQL).expect("schema should apply");
             conn.execute_batch(FIXTURE).expect("fixture should load");

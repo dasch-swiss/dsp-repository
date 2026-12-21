@@ -49,3 +49,27 @@ test("a path inside Incunabula that names nothing answers its not-found page wit
   await page.getByRole("main").getByRole("link", { name: "Books" }).click();
   await expect(page).toHaveURL("/cpe/incunabula/books");
 });
+
+for (const width of [320, 1280]) {
+  test(`at ${width}px the overview's language list opens over the page`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/cpe/");
+    const header = page.locator(".shell__header");
+    const before = await header.boundingBox();
+    await page.locator(".lang-menu > summary").click();
+    const list = page.locator(".lang-menu__list");
+    await expect(list).toBeVisible();
+    expect(await header.boundingBox()).toEqual(before);
+    const box = await list.boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+    await expect(list.locator("a")).toHaveCount(4);
+    for (const link of await list.locator("a").all()) {
+      expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+    await list.getByRole("link", { name: /Deutsch/ }).click();
+    await expect(page).toHaveURL("/cpe/?lang=de");
+  });
+}

@@ -295,6 +295,61 @@ p { margin: 0 0 var(--space-5); text-wrap: pretty; }
 .lang-menu__list a[aria-current="true"] { background: var(--ink); color: var(--surface); }
 .lang-menu__list a[aria-current="true"] .code { color: inherit; }
 
+.header__controls--push .lang-menu { position: relative; }
+.header__controls--push .lang-menu .name {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.header__controls--push .lang-menu > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 2rem;
+  min-width: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-2);
+  font-family: var(--font-meta);
+  font-size: var(--size-1);
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+.header__controls--push .lang-menu > summary:hover,
+.header__controls--push .lang-menu[open] > summary { background: var(--surface-sunken); }
+.header__controls--push .lang-menu[open] > summary { border-color: var(--rule-strong); }
+.header__controls--push .lang-menu__list {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 13rem;
+  max-width: calc(100vw - 2 * var(--space-3));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: var(--surface-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-2);
+  box-shadow: var(--shadow-card);
+}
+.header__controls--push .lang-menu__list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: var(--radius-1);
+  font-family: var(--font-text);
+  font-size: var(--size-3);
+}
+.header__controls--push .lang-menu__list a:not([aria-current="true"]):hover { background: var(--surface-sunken); }
+
 /* ---- desk form: #header-menu in flow as the row (≥ 79rem) --------------
    The breakpoint is the smallest whole rem at which the widest shipped row
    (Alice FR, 1,134px: brand + nav + controls + both 32px gaps) fits with at

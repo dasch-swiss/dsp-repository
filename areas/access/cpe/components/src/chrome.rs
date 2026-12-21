@@ -86,7 +86,7 @@ pub enum ChromeMsg {
     /// `aria-label` for the primary navigation `<nav>`. New.
     NavPrimaryLabel,
     /// The language row's label in the header menu panel ("Sprache"), and the
-    /// prefix of [`language_current_text`].
+    /// prefix of [`language_menu_prefix`].
     LanguageSwitcherLabel,
     /// The header burger's label ("Menü"): visible from 641px, visually
     /// hidden on a phone, and the button's accessible name at every width.
@@ -269,8 +269,8 @@ pub enum ChromeMsg {
     /// Site-index footer tagline — the expansion of the "CPE" acronym
     /// ("Configurable Presentation Environment"). New.
     SiteIndexTagline,
-    /// Site-index footer PoC description paragraph. New.
-    SiteIndexPocDesc,
+    SiteIndexDesc,
+    DaschLongName,
     /// "DaSCH website" external link label in the site-index footer. New.
     SiteIndexDaschLinkLabel,
 
@@ -1024,21 +1024,28 @@ impl ChromeMsg {
                 fr: "Environnement de présentation configurable",
                 it: "Ambiente di presentazione configurabile",
             },
-            SiteIndexPocDesc => L4 {
-                en: "A PoC that presents archived DaSCH research data through \
+            SiteIndexDesc => L4 {
+                en: "Presents research data archived at DaSCH through \
                      project-specific lenses — narrative pages, curated glimpses, \
                      and browsable record collections.",
-                de: "Ein PoC, der archivierte Forschungsdaten des DaSCH durch \
-                     projektspezifische Perspektiven präsentiert — narrative \
-                     Seiten, kuratierte Einblicke und durchstöberbare Sammlungen \
-                     von Einträgen.",
-                fr: "Un PoC qui présente des données de recherche archivées du \
-                     DaSCH à travers des perspectives propres à chaque projet — \
-                     pages narratives, aperçus choisis et collections \
+                de: "Präsentiert beim DaSCH archivierte Forschungsdaten durch \
+                     projektspezifische Perspektiven — narrative Seiten, \
+                     kuratierte Einblicke und durchstöberbare Sammlungen von \
+                     Einträgen.",
+                fr: "Présente des données de recherche archivées au DaSCH à \
+                     travers des perspectives propres à chaque projet — pages \
+                     narratives, aperçus choisis et collections \
                      d'enregistrements consultables.",
-                it: "Un PoC che presenta dati di ricerca archiviati del DaSCH \
+                it: "Presenta dati di ricerca archiviati presso il DaSCH \
                      attraverso prospettive specifiche per progetto — pagine \
                      narrative, scorci curati e collezioni di record consultabili.",
+            },
+            DaschLongName => L4 {
+                en: "Swiss National Data and Service Center for the Humanities",
+                de: "Schweizerisches Daten- und Dienstleistungszentrum für die \
+                     Geisteswissenschaften",
+                fr: "Swiss National Data and Service Center for the Humanities",
+                it: "Swiss National Data and Service Center for the Humanities",
             },
             SiteIndexDaschLinkLabel => L4 {
                 en: "DaSCH website",
@@ -2171,15 +2178,12 @@ pub fn localized_quote(q: &str, lang: &Lang) -> String {
     }
 }
 
-/// The language menu summary's hidden name, "Sprache: Deutsch": the
-/// [`ChromeMsg::LanguageSwitcherLabel`] and the current language's endonym.
-/// French sets a no-break space before the colon.
 #[doc(hidden)]
-pub fn language_current_text(endonym: &str, lang: &Lang) -> String {
+pub fn language_menu_prefix(lang: &Lang) -> String {
     let label = ChromeMsg::LanguageSwitcherLabel.text(lang);
     match lang.as_str() {
-        "fr" => format!("{label}\u{00A0}: {endonym}"),
-        _ => format!("{label}: {endonym}"),
+        "fr" => format!("{label}\u{00A0}: "),
+        _ => format!("{label}: "),
     }
 }
 
@@ -3267,12 +3271,11 @@ mod tests {
     // ── general chrome: the header menu strings ─────────────────────────────
 
     #[test]
-    fn language_current_text_names_the_current_language() {
-        assert_eq!(language_current_text("Deutsch", &lang("de")), "Sprache: Deutsch");
-        assert_eq!(language_current_text("English", &lang("en")), "Language: English");
-        assert_eq!(language_current_text("Italiano", &lang("it")), "Lingua: Italiano");
-        // French: a no-break space before the colon.
-        assert_eq!(language_current_text("Français", &lang("fr")), "Langue\u{00A0}: Français");
+    fn language_menu_prefix_is_the_label_and_a_colon() {
+        assert_eq!(language_menu_prefix(&lang("de")), "Sprache: ");
+        assert_eq!(language_menu_prefix(&lang("en")), "Language: ");
+        assert_eq!(language_menu_prefix(&lang("it")), "Lingua: ");
+        assert_eq!(language_menu_prefix(&lang("fr")), "Langue\u{00A0}: ");
     }
 
     /// Each header-menu string in every built-in language, in

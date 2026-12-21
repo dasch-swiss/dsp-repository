@@ -2858,6 +2858,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn site_index_switches_language_and_translates_its_footer() {
+        let (status, _, body) = site_index(&[], &cpe_base(), "/?lang=de", &[]).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.contains(r#"<html lang="de""#), "{body}");
+        for code in ["en", "de", "fr", "it"] {
+            assert!(
+                body.contains(&format!(r#"hreflang="{code}" href="/cpe/?lang={code}""#)),
+                "{code}: {body}"
+            );
+        }
+        assert!(body.contains("Schweizerisches Daten- und Dienstleistungszentrum"), "{body}");
+        assert!(!body.contains("Swiss National Data"), "{body}");
+        assert!(!body.contains("PoC"), "{body}");
+    }
+
+    #[tokio::test]
     async fn site_index_has_skip_link_targeting_main() {
         let body = site_index_body(&[]).await;
         let after_body = body.split_once("<body>").expect("body present").1;

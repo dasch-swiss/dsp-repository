@@ -7,9 +7,7 @@ use super::facts::{push_internal_query_error, ProjectFacts};
 use crate::diagnostic::{Diagnostic, DiagnosticKind, Severity, ValidationReport};
 use crate::ir::Component;
 
-/// The shortest legal timeline axis, in years. The lanes variant draws one
-/// grid line every three years, so a shorter axis has no whole grid cell.
-const TIMELINE_MIN_AXIS_SPAN: i64 = 3;
+const TIMELINE_MIN_AXIS_SPAN: i64 = 10;
 
 /// Range-check a KDL axis integer (`i128`) into an `i32` year. `None` ⇒ out
 /// of range (the caller reports `TimelineAxisOutOfRange`). Never an `as` cast.
@@ -374,15 +372,12 @@ mod tests {
     }
 
     #[test]
-    fn timeline_axis_is_valid_requires_a_span_of_at_least_three() {
-        // The Incunabula axis (span 36).
+    fn timeline_axis_is_valid_requires_a_span_of_at_least_one_decade() {
         assert!(timeline_axis_is_valid(1470, 1506));
-        // Exactly one three-year grid cell.
-        assert!(timeline_axis_is_valid(1470, 1473));
-        assert!(!timeline_axis_is_valid(1470, 1472));
+        assert!(timeline_axis_is_valid(1470, 1480));
+        assert!(!timeline_axis_is_valid(1470, 1479));
         assert!(!timeline_axis_is_valid(1470, 1470));
         assert!(!timeline_axis_is_valid(1506, 1470));
-        // No overflow at the i32 extremes.
         assert!(timeline_axis_is_valid(i32::MIN, i32::MAX));
         assert!(!timeline_axis_is_valid(i32::MAX, i32::MIN));
     }

@@ -1637,7 +1637,13 @@ timeline class="Book" date-property="pub-date" lane-property="office" \
   omitted.
 - `axis-start` / `axis-end` (both required, integer) — the inclusive
   first/last year of the axis. Explicit config, never derived from the
-  data; `axis-end` must exceed `axis-start` by at least three years.
+  data; `axis-end` must exceed `axis-start` by at least ten years. The grid
+  draws a line and a label every ten years from `axis-start`, so a shorter axis
+  has no whole grid cell.
+
+The timeline renders two variants, lanes of bars per printing office and a
+list by decade; `incunabula.css` shows the list alone below 860px and on a
+touch screen, else the lanes, so assistive technology meets one of them.
 
 **Validation surface (boot-time):**
 
@@ -1645,7 +1651,7 @@ timeline class="Book" date-property="pub-date" lane-property="office" \
 | --- | --- | --- |
 | `MissingRequiredAttribute` / `InvalidAttributeType` | Error | `class`/`date-property`/`lane-property` absent, or any attribute wrong-typed (config-internal, span-located — no `page` field) |
 | `TimelineAxisOutOfRange` | Error | `axis-start`/`axis-end` doesn't fit in an `i32` (config-internal) |
-| `InvalidTimelineAxis` | Error | `axis-end <= axis-start`, or the span is under three years (config-internal) |
+| `InvalidTimelineAxis` | Error | `axis-end <= axis-start`, or the span is under ten years (config-internal) |
 | `UnknownTimelineClass` | Error | `class` names a Class absent from the data (data-dependent, both `validate_with_data` arms) |
 | `UnknownTimelineProperty` | Error | `date-property`/`lane-property`/`extent-property` absent from the data entirely (data-dependent) |
 | `MissingTimelineProperty` | Error | `date-property` or `lane-property` exists in the data but on no resource of `class` — a deliberate hard-fail, unlike the usual sparse-warn tier: without a date the marker is skipped, without a lane it falls to the `—` lane, so the component would render nothing useful (data-dependent) |
@@ -2942,7 +2948,7 @@ the rest land in Phase 5. See the "Validation" section of
   any attribute wrong-typed, is `MissingRequiredAttribute`/
   `InvalidAttributeType` (config-internal, span-located). An `axis-start`/
   `axis-end` integer out of `i32` range is `TimelineAxisOutOfRange`; an
-  axis with `axis-end <= axis-start` or a span under three years is
+  axis with `axis-end <= axis-start` or a span under ten years is
   `InvalidTimelineAxis` (both config-internal). Three data-dependent
   checks, all in both `validate_with_data` arms: `class` naming a Class
   absent from the data is `UnknownTimelineClass` (hard-fail — a query

@@ -80,3 +80,24 @@ test("the woodcuts page renders its narrative and opens a woodcut on its page", 
     /\/cpe\/incunabula\/books\/narrenschiff-dt\?page=narrenschiff-dt-c1v#annotation-/,
   );
 });
+
+for (const [name, touch] of [
+  ["a pointer", false],
+  ["a touch screen", true],
+] as const) {
+  test.describe(`on ${name}`, () => {
+    test.use({
+      viewport: { width: 1280, height: 900 },
+      hasTouch: touch,
+      isMobile: touch,
+    });
+
+    test("the timeline shows one of its two variants", async ({ page }) => {
+      await page.goto("/cpe/incunabula/");
+      const lanes = page.locator(".tl__lanes");
+      const decades = page.locator(".tl__decades");
+      await expect(touch ? decades : lanes).toBeVisible();
+      await expect(touch ? lanes : decades).toBeHidden();
+    });
+  });
+}

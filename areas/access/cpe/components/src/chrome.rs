@@ -1296,10 +1296,10 @@ impl ChromeMsg {
             },
 
             TimelineKey => L4 {
-                en: "bar = one book · wide bar = a date range · title, date and extent on hover · grid lines every three years",
-                de: "Balken = ein Buch · breiter Balken = Zeitraum · Titel, Datum und Umfang beim Zeigen · Rasterlinien alle drei Jahre",
-                fr: "barre = un livre · barre large = une période · titre, date et étendue au survol · lignes de grille tous les trois ans",
-                it: "barra = un libro · barra larga = un periodo · titolo, data e consistenza al passaggio del mouse · linee della griglia ogni tre anni",
+                en: "bar = one book · wide bar = a date range · grid lines every ten years",
+                de: "Balken = ein Buch · breiter Balken = Zeitraum · Rasterlinien alle zehn Jahre",
+                fr: "barre = un livre · barre large = une période · lignes de grille tous les dix ans",
+                it: "barra = un libro · barra larga = un periodo · linee della griglia ogni dieci anni",
             },
 
             CaseOpenPage => L4 {
@@ -3166,19 +3166,19 @@ mod tests {
         let msg = ChromeMsg::TimelineKey;
         assert_eq!(
             msg.text(&lang("de")),
-            "Balken = ein Buch · breiter Balken = Zeitraum · Titel, Datum und Umfang beim Zeigen · Rasterlinien alle drei Jahre"
+            "Balken = ein Buch · breiter Balken = Zeitraum · Rasterlinien alle zehn Jahre"
         );
         assert_eq!(
             msg.text(&lang("en")),
-            "bar = one book · wide bar = a date range · title, date and extent on hover · grid lines every three years"
+            "bar = one book · wide bar = a date range · grid lines every ten years"
         );
         assert_eq!(
             msg.text(&lang("fr")),
-            "barre = un livre · barre large = une période · titre, date et étendue au survol · lignes de grille tous les trois ans"
+            "barre = un livre · barre large = une période · lignes de grille tous les dix ans"
         );
         assert_eq!(
             msg.text(&lang("it")),
-            "barra = un libro · barra larga = un periodo · titolo, data e consistenza al passaggio del mouse · linee della griglia ogni tre anni"
+            "barra = un libro · barra larga = un periodo · linee della griglia ogni dieci anni"
         );
     }
 

@@ -1,20 +1,3 @@
-//! The Incunabula timeline — geometry, the lanes markup
-//! and the decades markup + the 860px switch.
-//!
-//! The geometry functions are pure: no Maud, no `RenderContext`, no DB. Both
-//! variants ([`render_timeline`] emits both, unconditionally — the CSS media
-//! query, not Rust, decides which one is visible) are built on top of them;
-//! styles live in the `TIMELINE` block of `style/incunabula.css`, and inline `style=` carries
-//! only the data-driven numbers.
-//!
-//! The numbers are fixed: `pct(y) = (y − start) / span × 100`, a point
-//! bar `2.2 %` wide, a ranged bar `max(pct(end + 1) − left, 2.4) %`, and a
-//! greedy sub-row packer with a `1.6 %` gap.
-//!
-//! **Range-ness is never `end.is_some()`.** Every Incunabula date stores an
-//! `end`, point dates included (`'1489','1489'`), so range-ness comes from
-//! [`cpe_core::ir::date_is_range`] alone, via [`marker_years`].
-
 use cpe_core::ir::{date_is_range, Component, DatePrecision, PropertyValue, Resource, SiteConfig, TimelinePayload};
 use cpe_core::lang::Lang;
 use cpe_core::view_data::ComponentData;
@@ -32,9 +15,6 @@ const MIN_SPAN_WIDTH_PCT: f64 = 2.4;
 /// The horizontal gap the sub-row packer keeps between two bars on one row,
 /// in percent of the track.
 const ROW_GAP_PCT: f64 = 1.6;
-/// The grid-line interval, in years ("Rasterlinien alle drei Jahre").
-const GRID_YEARS: f64 = 3.0;
-/// The tick and decade interval, in years.
 const DECADE: i32 = 10;
 /// A title longer than this many chars is shortened.
 const SHORT_TITLE_MAX: usize = 54;
@@ -93,10 +73,6 @@ pub(crate) struct Tick {
     pub width: Option<f64>,
 }
 
-/// The position of `year` on the axis, in percent: `(y − start) / span × 100`.
-///
-/// Computed in `f64`, so no `i32` subtraction can overflow. Boot validation
-/// guarantees `axis_end − axis_start ≥ 3`, so the division is never by zero.
 pub(crate) fn pct(year: i32, axis_start: i32, axis_end: i32) -> f64 {
     (f64::from(year) - f64::from(axis_start)) / (f64::from(axis_end) - f64::from(axis_start)) * 100.0
 }
@@ -122,10 +98,8 @@ pub(crate) fn ticks(axis_start: i32, axis_end: i32) -> Vec<Tick> {
     out
 }
 
-/// The grid-line interval as a `background-size` percentage: `3 / span × 100`
-/// (8.333… for 1470–1506).
 pub(crate) fn gridline_pct(axis_start: i32, axis_end: i32) -> f64 {
-    GRID_YEARS / (f64::from(axis_end) - f64::from(axis_start)) * 100.0
+    f64::from(DECADE) / (f64::from(axis_end) - f64::from(axis_start)) * 100.0
 }
 
 /// Parse a date value's start and end years.
@@ -396,26 +370,6 @@ pub(crate) fn render_registered(
     }
 }
 
-/// Render the timeline as `section.tl.page`, containing **both** variants —
-/// `div.tl__lanes` and `div.tl__decades` — unconditionally. `incunabula.css`
-/// shows one and `display: none`s the other at the 860px breakpoint;
-/// no DataStar, no `hidden` attribute, no client script.
-///
-/// Lanes: one per vocabulary node (in `payload.lanes` = `seq` order) that has
-/// at least one marker, then — when any exist — a final `—` lane for markers
-/// whose lane value is missing or names a node outside the vocabulary (never
-/// silently dropped). A Resource with no parsable date is skipped (with a
-/// `tracing` warning). With no markers at all the root is a bare, childless
-/// `section.tl.page`: there is no empty state.
-///
-/// A vocabulary
-/// node with no marker gets no lane — a deliberate choice; all five Incunabula
-/// offices are non-empty, so the output is the same there.
-///
-/// Decades: one `div.tl__decade` per non-empty decade (membership by start
-/// year), items sorted by `(date_start, id)`, using the same `href`/no-route
-/// fallback as a lane's bars. No key line, no axis, no office grouping in
-/// this variant.
 pub(crate) fn render_timeline(payload: &TimelinePayload, cfg: &TimelineCfg<'_>, lang: &Lang) -> Markup {
     let resources = &payload.resources.items;
     let built: Vec<(Marker<'_>, Option<String>)> = resources
@@ -500,7 +454,9 @@ pub(crate) fn render_timeline(payload: &TimelinePayload, cfg: &TimelineCfg<'_>, 
                             span.tl__lane-count { (lane.markers.len()) }
                         }
                         div.tl__track style=(format!("min-height: {:.4}rem", rows_rem(rows))) {
-                            div.tl__grid style=(grid_style) {}
+                            div .tl__grid
+                                .tl__grid--end[(end - start) % DECADE == 0]
+                                style=(grid_style) {}
                             @for (marker, bar) in &laid {
                                 (render_bar(marker, bar, href_of(marker.id)))
                             }
@@ -783,10 +739,13 @@ mod tests {
     }
 
     #[test]
-    fn gridline_is_three_years_of_a_36_year_axis() {
+    fn gridline_is_a_decade_of_a_36_year_axis_and_meets_every_decade_tick() {
         let g = gridline_pct(START, END);
-        assert!(close(g, 100.0 / 12.0));
-        assert_eq!(format!("{g:.3}"), "8.333");
+        assert!(close(g, 1000.0 / 36.0));
+        for tick in ticks(START, END).iter().filter(|tick| tick.width.is_some()) {
+            let at = pct(tick.year, START, END);
+            assert!(close(at / g, (at / g).round()), "{} is off the lines", tick.year);
+        }
     }
 
     #[test]
@@ -1389,5 +1348,23 @@ mod tests {
     fn bar_title_and_aria_label_are_identical() {
         let out = render(&populated(), "de");
         assert!(out.contains(r#"title="Orationes · 1492 · 40 Seiten" aria-label="Orationes · 1492 · 40 Seiten""#));
+    }
+
+    #[test]
+    fn the_grid_closes_at_the_axis_end_only_on_a_decade() {
+        let routes = book_routes();
+        let render_axis = |end: i32| {
+            let cfg = TimelineCfg {
+                date_property: "pub-date",
+                lane_property: "office",
+                extent_property: Some("extent"),
+                axis_start: START,
+                axis_end: end,
+                links: LinkResolver::new(cpe_core::url::ROOT.project("demo"), &routes),
+            };
+            render_timeline(&populated(), &cfg, &lang("de")).into_string()
+        };
+        assert!(!render_axis(1506).contains("tl__grid--end"));
+        assert!(render_axis(1510).contains(r#"<div class="tl__grid tl__grid--end""#));
     }
 }

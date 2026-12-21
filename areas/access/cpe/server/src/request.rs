@@ -150,6 +150,24 @@ pub(crate) async fn no_store_on_not_found(mut response: Response) -> Response {
     response
 }
 
+const HTML_VARY: &str = "cookie, accept-language";
+
+pub(crate) async fn private_html(mut response: Response) -> Response {
+    let is_html = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("text/html"));
+    if is_html {
+        let headers = response.headers_mut();
+        headers
+            .entry(header::CACHE_CONTROL)
+            .or_insert(HeaderValue::from_static("private, no-cache"));
+        headers.append(header::VARY, HeaderValue::from_static(HTML_VARY));
+    }
+    response
+}
+
 /// Pure extraction helper — testable without building a full `Request`.
 ///
 /// Returns `(prefs, from_query)`.
@@ -813,6 +831,50 @@ mod tests {
             headers.insert("x-forwarded-proto", "https".parse().unwrap());
             assert_eq!(cfg.resolve(&headers), "https://preview.example.test", "{unset:?}");
             assert_eq!(cfg.resolve(&HeaderMap::new()), "http://localhost:80", "{unset:?}");
+        }
+    }
+
+    fn response_with(content_type: Option<&'static str>, cache_control: Option<&'static str>) -> Response {
+        let mut response = Response::new(axum::body::Body::empty());
+        if let Some(value) = content_type {
+            response
+                .headers_mut()
+                .insert(header::CONTENT_TYPE, HeaderValue::from_static(value));
+        }
+        if let Some(value) = cache_control {
+            response
+                .headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static(value));
+        }
+        response
+    }
+
+    #[tokio::test]
+    async fn an_html_page_is_private_and_varies_by_cookie_and_language() {
+        let response = private_html(response_with(Some("text/html; charset=utf-8"), None)).await;
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "private, no-cache");
+        let vary: Vec<&str> = response
+            .headers()
+            .get_all(header::VARY)
+            .iter()
+            .map(|v| v.to_str().unwrap())
+            .collect();
+        assert_eq!(vary, ["cookie, accept-language"]);
+    }
+
+    #[tokio::test]
+    async fn an_html_page_keeps_its_own_cache_control() {
+        let response = private_html(response_with(Some("text/html; charset=utf-8"), Some("no-store"))).await;
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        assert!(response.headers().contains_key(header::VARY));
+    }
+
+    #[tokio::test]
+    async fn other_answers_are_left_alone() {
+        for content_type in [Some("text/css; charset=utf-8"), Some("text/event-stream"), None] {
+            let response = private_html(response_with(content_type, None)).await;
+            assert!(!response.headers().contains_key(header::CACHE_CONTROL), "{content_type:?}");
+            assert!(!response.headers().contains_key(header::VARY), "{content_type:?}");
         }
     }
 

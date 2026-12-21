@@ -36,10 +36,15 @@ to CPE.
   rebuilding the one named (DEV-7989).
 - **Static files**: CPE's stylesheets, scripts and logos are compiled into the binary and served at
   `/cpe/<project id>/_static/…`, and at `/cpe/_static/…` for the overview, CPE's not-found page and the
-  offline page of a failed project; a project's own files at `/cpe/<project id>/_assets/…`. `cpe/cpe.js` is answered with
-  `Cache-Control: no-cache` and an `ETag` from its bytes, so a browser revalidates it on every page load
-  (a `304` while it is unchanged) and never pairs a deployment's HTML with another deployment's script. The
-  other static files carry no `Cache-Control` and no validator; the browser's heuristics decide.
+  offline page of a failed project; a project's own files at `/cpe/<project id>/_assets/…`. Every one of these
+  files, the image viewer's and a project's own included, is answered with `Cache-Control: no-cache` and an `ETag` from its bytes, so a
+  browser revalidates it on every page load (a `304` while it is unchanged) and never pairs a deployment's HTML
+  with another deployment's stylesheet or script. The `ETag` is weak (`W/`): the compression layer serves
+  identity, gzip and br under the one tag, which a strong validator may not do.
+- **HTML pages** carry `Cache-Control: private, no-cache` (unless they set their own, as a 404's and a 503's
+  `no-store`) and `Vary: cookie, accept-language` beside the compression layer's `accept-encoding`: a page's
+  language and appearance follow the visitor's cookies and `Accept-Language`, so no shared cache may keep it
+  (`request::private_html`).
 - **Response headers**: every answer under `/cpe` carries `X-Content-Type-Options: nosniff` and
   `Content-Security-Policy: base-uri 'self'; object-src 'none'`, its 404 and 503 included
   ([DPE Operations](../dpe/operations.md#response-headers)). An SVG, of `_static` or of a project's

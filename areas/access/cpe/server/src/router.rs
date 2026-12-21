@@ -143,7 +143,9 @@ pub(crate) fn build(
         let project_id = project.id().to_owned();
         app = app.route(
             &axum_route(&routes.asset("*path")),
-            get(move |Path(path): Path<String>| std::future::ready(project_assets.serve(&project_id, &path))),
+            get(move |Path(path): Path<String>, headers: HeaderMap| {
+                std::future::ready(project_assets.serve(&project_id, &path, &headers))
+            }),
         );
         for (idx, page) in project.config().pages.iter().enumerate() {
             // Build the full path for this page.
@@ -2614,16 +2616,9 @@ fn make_search_fragment_handler(
 /// from `static_routes`' `image-viewer/*path`; `shared_image_viewer::asset` is traversal-proof
 /// (rejects empty/dot/`..` segments), so the untrusted request tail can be
 /// forwarded straight in without a separate check.
-async fn serve_viewer_asset(Path(path): Path<String>) -> Response {
+async fn serve_viewer_asset(Path(path): Path<String>, headers: HeaderMap) -> Response {
     match shared_image_viewer::asset(&path) {
-        Some(a) => (
-            [
-                (header::CONTENT_TYPE, a.content_type),
-                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-            ],
-            a.bytes,
-        )
-            .into_response(),
+        Some(a) => crate::static_files::revalidated(&format!("image-viewer/{path}"), a.bytes, a.content_type, &headers),
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }

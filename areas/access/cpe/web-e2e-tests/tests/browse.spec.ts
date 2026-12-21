@@ -23,6 +23,7 @@ test("the book list shows every book, in date order", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Books", level: 1 }),
   ).toBeAttached();
+  await expect(page).toHaveTitle(/ — Books$/);
   await expect(page.getByText("19 books")).toBeVisible();
   const books = bookList(page).getByRole("link");
   await expect(books).toHaveCount(19);

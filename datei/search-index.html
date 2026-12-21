@@ -323,8 +323,10 @@ whitespace boundary next to the element — <code>before</code> the trailing whi
 of the text right before it, <code>after</code> the leading whitespace of the node
 right after it. <code>after</code> reaches only that next node: if it is an element,
 or the segment ends first, nothing is removed; <code>inner_whitespace = formatting</code>
-treats whitespace inside the element as formatting (its whitespace-only text
-children are dropped and it adds no boundary); <code>qualifier</code> names an
+treats the whitespace directly inside the element as formatting (its
+whitespace-only text children are dropped and the gaps between its children
+add no boundary), not the whitespace inside its descendants, which follow
+their own rules; <code>qualifier</code> names an
 attribute whose value joins the element's ancestor-set entry as
 <code>element@attr=value</code>.</p>
 <p>A profile with a key or rule kind this format dropped (<code>normalized_from</code>,
@@ -388,7 +390,7 @@ applies inside every reading: a segment's readings each carry both sequences.</p
 <p>The read model records the whitespace gap before a node (<code>ws_before</code>) and before
 an element's end tag (<code>ws_trailing</code>). A gap holding a space or a word
 boundary (between children of element-only content) is a token boundary,
-except inside <code>formatting</code> content and next to a <code>trim</code> — see
+except directly inside <code>formatting</code> content and next to a <code>trim</code> — see
 <a href="whitespace.html"><code>whitespace.md</code></a>.</p>
 <h2 id="segments-and-units"><a class="header" href="#segments-and-units">Segments and units</a></h2>
 <p>A <strong>segment</strong> is the text of one segment element, including its variant

@@ -9427,18 +9427,17 @@ code, add it deliberately rather than re-deriving it ad hoc.</p>
 </style>
 <h1 id="whitespace"><a class="header" href="#whitespace">Whitespace</a></h1>
 <p>Load spaces an edition by TEI P5's whitespace model (Guidelines §1.3.1.1.6)
-and records the result once, as gaps on the read model's nodes. Every part
-that reads text reads those gaps, so the reading text, labels, table values, search and snippets
-agree on where words part. No edition encodes everything by the model, so the
-project configuration corrects it: per element name, per <code>xml:space</code>, and
-per element selector.</p>
+and records the result once, as gaps on the read model's nodes. The reading
+text, labels, table values, search and snippets all read those gaps; "Who
+reads what" says how each prints them. The project configuration can correct
+the model: per element name, per <code>xml:space</code>, and per element selector.</p>
 <p>Scope: project. Configured: the project configuration (<code>datei.toml</code>).
 Takes effect: at load, the Rebuild's first step, which reads the project
 part of the configuration before it loads the edition files.</p>
 <h2 id="teis-model-at-load"><a class="header" href="#teis-model-at-load">TEI's model at load</a></h2>
 <p>Load classifies each element by its content model:</p>
 <ul>
-<li><strong>element-only</strong> (its content model admits no text, or nothing at all):
+<li><strong>element-only or empty</strong> (its content model admits no text, or nothing at all):
 whitespace between its children is dropped;</li>
 <li><strong>mixed</strong> (its content model admits text): every whitespace sequence,
 line breaks and tabs included, becomes one space, inside text runs and
@@ -9461,10 +9460,31 @@ the TEI namespace, or one the table does not know, is mixed.</p>
 source, both edges and the gaps between the children of an element-only
 element included, and still reduces each sequence to one space. Another
 value counts as <code>default</code>.</p>
+<p>The reduction is DaTEI's deviation from TEI: under <code>preserve</code>, TEI makes every
+space, tab and line break significant (§1.3.1.1.6), so a preserved run of
+several spaces or line breaks prints in DaTEI as one space.</p>
 <h3 id="precedence"><a class="header" href="#precedence">Precedence</a></h3>
-<p>Load decides a gap in this order, the later step winning: the content
-model (the operator's per-name class before the table's), TEI's model,
-<code>xml:space</code>, the overrides.</p>
+<p>Load decides a gap in this order, the later step winning: the element's
+class, then TEI's model for that class, then <code>xml:space</code>, then the
+overrides. The class is one lookup (<code>content_model::is_element_only</code>): the
+operator's class for the element's local name when the configuration names
+one, else the table's.</p>
+<h2 id="what-datei-expects-of-the-encoding"><a class="header" href="#what-datei-expects-of-the-encoding">What DaTEI expects of the encoding</a></h2>
+<p>An edition is spaced as TEI P5 §1.3.1.1.6 reads it
+(<a href="https://tei-c.org/release/doc/tei-p5-doc/en/html/ST.html#STGAxs">https://tei-c.org/release/doc/tei-p5-doc/en/html/ST.html#STGAxs</a>):</p>
+<ul>
+<li>whitespace between two child elements of a mixed element is one space, so
+a line break and indentation between <code>&lt;/w&gt;</code> and <code>&lt;pc&gt;</code> inside <code>&lt;p&gt;</code>
+prints and is indexed as a space;</li>
+<li>whitespace next to text stays in the text, as one space;</li>
+<li>whitespace in element-only content is discarded, as TEI says; DaTEI still
+parts words there (its own choice, a Boundary gap);</li>
+<li>whitespace at the start or end of mixed content is dropped.</li>
+</ul>
+<p>The <strong>default configuration</strong> (a defined term) is a project configuration with no
+<code>content_model</code> classes and no overrides under <code>[project.whitespace_config]</code>, the
+default search profile, no realisation declaration, and one published view
+without whitespace rules.</p>
 <h2 id="the-configuration"><a class="header" href="#the-configuration">The configuration</a></h2>
 <pre><code class="language-toml">[project.whitespace_config]
 honour_xml_space = true            # default; false treats xml:space as a plain attribute
@@ -9518,15 +9538,20 @@ between two tags is a gap, recorded on <code>nodes</code> as a <code>Gap</code>
 </div>
 <p>A unit prints the gaps it holds: not the gap before its first node, and an
 element's <code>ws_trailing</code> only in the unit holding its end tag.</p>
-<p>The search profile's <code>inner_whitespace = "formatting"</code> makes the gaps
-inside its element no word boundary, and <code>trim</code> drops the boundary at its
-edges (<a href="datei/search-index.html"><code>search-index.md</code></a>, "Whitespace boundaries").</p>
+<p>A snippet shows the sequence a search matched, not the view's display, and
+prints one space for each gap that is a word boundary in that sequence, a
+Boundary gap included, where the reading text prints nothing: between the two
+forms of a <code>choice</code> a snippet can show a space the reading text does not have.</p>
+<p>The search profile's <code>inner_whitespace = "formatting"</code> makes the whitespace
+directly inside its element no word boundary, not the whitespace inside its
+descendants, and <code>trim</code> drops the boundary at its edges
+(<a href="datei/search-index.html"><code>search-index.md</code></a>, "Whitespace boundaries").</p>
 <h2 id="a-views-whitespace-rules"><a class="header" href="#a-views-whitespace-rules">A view's whitespace rules</a></h2>
 <p>A view's whitespace rules (<code>whitespace.rules</code>, configured in the
 Configurator, dsp-incubator) add a space after an
 element in the reading text and its labels. A rule beside a gap that already
 holds a space adds none. The rules read element names, attributes, load
-markers and the printed text.</p>
+markers and the printed text. The search index and snippets do not read them.</p>
 <p>In a view that substitutes a realisation (<a href="datei/realisation.html"><code>realisation.md</code></a>,
 "Substitution") they run after the substitution, so <code>unless_own_text</code> and
 <code>unless_next</code> see the substituted text. The rules treat as absent every
@@ -13980,8 +14005,10 @@ whitespace boundary next to the element — <code>before</code> the trailing whi
 of the text right before it, <code>after</code> the leading whitespace of the node
 right after it. <code>after</code> reaches only that next node: if it is an element,
 or the segment ends first, nothing is removed; <code>inner_whitespace = formatting</code>
-treats whitespace inside the element as formatting (its whitespace-only text
-children are dropped and it adds no boundary); <code>qualifier</code> names an
+treats the whitespace directly inside the element as formatting (its
+whitespace-only text children are dropped and the gaps between its children
+add no boundary), not the whitespace inside its descendants, which follow
+their own rules; <code>qualifier</code> names an
 attribute whose value joins the element's ancestor-set entry as
 <code>element@attr=value</code>.</p>
 <p>A profile with a key or rule kind this format dropped (<code>normalized_from</code>,
@@ -14045,7 +14072,7 @@ applies inside every reading: a segment's readings each carry both sequences.</p
 <p>The read model records the whitespace gap before a node (<code>ws_before</code>) and before
 an element's end tag (<code>ws_trailing</code>). A gap holding a space or a word
 boundary (between children of element-only content) is a token boundary,
-except inside <code>formatting</code> content and next to a <code>trim</code> — see
+except directly inside <code>formatting</code> content and next to a <code>trim</code> — see
 <a href="datei/whitespace.html"><code>whitespace.md</code></a>.</p>
 <h2 id="segments-and-units"><a class="header" href="#segments-and-units">Segments and units</a></h2>
 <p>A <strong>segment</strong> is the text of one segment element, including its variant

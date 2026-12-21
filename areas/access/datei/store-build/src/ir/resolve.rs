@@ -198,8 +198,8 @@ pub fn resolve_in_conn(
             }
             Classification::External { url } => {
                 // External link: recorded, but not resolved and not
-                // unresolved. `target_unresolved = 0` keeps it out of the
-                // diagnostics panel; `target_node_id` stays NULL so the
+                // unresolved. `target_unresolved = 0` keeps it out of
+                // `list_unresolved_refs_for_view`'s rows; `target_node_id` stays NULL so the
                 // slot-render queries (which require a target node) skip it.
                 insert_edge.execute(params![
                     source_node_id,

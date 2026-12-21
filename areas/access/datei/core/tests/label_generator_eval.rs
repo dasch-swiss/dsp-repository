@@ -519,9 +519,9 @@ fn serde_roundtrip_element_text_and_specific() {
 // 13. Auto-routing: ElementByOccurrence naming the split element reaches the in-scope (chunk-root)
 //     node itself.
 //
-// The editor no longer emits Target::InScope; it always emits
-// ElementByOccurrence{name, occurrence}. When `name` equals the chunk
-// root's element name, the evaluator prepends the in-scope node as
+// A target can name the chunk root by element, as
+// ElementByOccurrence{name, occurrence}, rather than as Target::InScope. When `name` equals the
+// chunk root's element name, the evaluator prepends the in-scope node as
 // occurrence 0 (document order) ahead of same-named descendants. This
 // is what makes "split at <pb>, label with element pb + attr n" read
 // the split pb's own @n — the common page-number case.

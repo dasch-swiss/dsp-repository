@@ -11,7 +11,7 @@ use crate::ir::types::ViewId;
 use crate::ir::{dt_tables, page_setup, view_config, view_edited_styles};
 use crate::prefix::{GRID_CLASS, TABLE_PREFIX};
 
-/// Compose the final styles.css from the structural-default block and the
+/// Compose styles.css from the structural-default block and the
 /// per-view edited-styles layer.
 ///
 /// The composition is intentionally minimal:
@@ -22,10 +22,10 @@ use crate::prefix::{GRID_CLASS, TABLE_PREFIX};
 ///      rules for tag names — per-element visibility is Layer-2 only.
 ///   2. **Edited-styles layer** — read from `view_edited_styles` via
 ///      [`view_edited_styles::list_for_view`] in `(element, order_idx)` order and emitted as
-///      `selector { css_body }` blocks. The body is stored verbatim from the editor and is **not**
+///      `selector { css_body }` blocks. The body is stored verbatim as authored and is **not**
 ///      re-parsed or re-formatted here; only newline/spacing between rules is normalised.
 ///
-/// There is **no Layer-3 visibility-override pass**. The Elements-tab
+/// There is **no Layer-3 visibility-override pass**. The per-element
 /// visibility toggle inserts or deletes a `tei-{name} { display: none; }`
 /// row in `view_edited_styles`; the cascade suffices, no `!important`
 /// is needed. See `areas/access/datei/CONTEXT.md` (*Extracted, Edited and Applied CSS*).
@@ -60,16 +60,14 @@ pub fn compose_styles_css(conn: &rusqlite::Connection, view_id: ViewId, default_
 
     // An assigned table that matched nothing in a chunk emits an inert
     // `.datei-table-empty` marker (see `dt_printer::render_table_cell`). Hide it by
-    // default here — in the composed stylesheet both the presenter and the
-    // Configurator (dsp-incubator) load — so production shows nothing. The
-    // Configurator's inspect overlay reveals it; that reveal must out-
-    // specify this rule, so this is a bare tag-less class at (0,1,0) and
-    // the reveal qualifies it with `.dt-inspect` at (0,2,0).
+    // default here — in the composed stylesheet the presenter and the
+    // preview both load — so production shows nothing. See
+    // `DT_EMPTY_HIDE_CSS` for the specificity this rule sets.
     out.push('\n');
     out.push_str(DT_EMPTY_HIDE_CSS);
 
     // DaTEI Table part styles, derived from the view's table
-    // definitions. Emitted before Layer 2 so an Elements-tab rule for a
+    // definitions. Emitted before Layer 2 so an edited-styles rule for a
     // TEI element inside a painted cell composes after it. The marker
     // comment is unconditional — the rules are not, and
     // `is_composed_by_current_writer` needs something it can always

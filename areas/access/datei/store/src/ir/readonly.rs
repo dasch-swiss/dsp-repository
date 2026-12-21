@@ -3,7 +3,7 @@
 //! The server opens project read models read-only (a
 //! `file:` URI with `mode=ro`) and exposes only a curated set of read
 //! methods. Only `ReadModel` (serve) implements the [`ReadDb`]
-//! trait — `IrDb` (admin) does not (it wraps a `!Sync` connection;
+//! trait — `IrDb` (a writable handle) does not (it wraps a `!Sync` connection;
 //! see [`ReadDb`]). That
 //! trait is the **only** surface a GET-only handler is permitted to
 //! see.
@@ -52,8 +52,8 @@
 //! present yet (the CSS composition hasn't run for that view).
 //! Handlers surface this as a `404 Not Found` with body `"asset not
 //! generated yet"` — a benign "stylesheet simply absent" signal, not a
-//! server failure: the presenter's reading page renders unstyled, and an
-//! admin operator regenerates the CSS.
+//! server failure: the presenter's reading page renders unstyled, and a
+//! writable handle regenerates the CSS.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -80,7 +80,7 @@ use super::schema::ensure_schema_version;
 /// any attempt to call a mutating method from a handler.
 ///
 /// The shared render path takes a `&rusqlite::Connection` directly: the
-/// server lends one via [`ReadDb::with_read_conn`], the admin path forwards `IrDb::conn()`
+/// server lends one via [`ReadDb::with_read_conn`], a writable handle forwards `IrDb::conn()`
 /// through the thin `&self` render wrappers on `IrDb`.
 pub trait ReadDb: Send + Sync + 'static {
     /// Read an `output_assets` row by name. `Ok(None)` if the row is
@@ -119,7 +119,7 @@ pub trait ReadDb: Send + Sync + 'static {
 /// Backed by a `deadpool-sqlite` connection pool: each checkout is
 /// exclusive to its caller for the duration of the read. On a live WAL DB,
 /// SQLite's WAL mode is read-concurrent — multiple readers plus one
-/// writer (the admin process) coexist without blocking each other. An
+/// writer (a writable handle) coexist without blocking each other. An
 /// immutable snapshot has no writer.
 pub struct ReadModel {
     pool: Pool,
@@ -221,7 +221,7 @@ impl ReadModel {
     /// Open a read-only pooled handle to the IR DB at `path`.
     ///
     /// The pool size scales with the host CPU count (clamped to
-    /// 4..=8). The admin process owns the writer; serve only needs
+    /// 4..=8). A writable handle owns the writer; serve only needs
     /// to fan out concurrent reads, so a modest pool is enough.
     ///
     /// The pool opens connections lazily, so `open` checks one out and

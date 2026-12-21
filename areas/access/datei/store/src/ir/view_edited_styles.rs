@@ -4,7 +4,7 @@
 //!
 //! This module owns **Layer 2 (Edited CSS)** of the three-layer
 //! separation. The table holds the **editable copy** of extracted CSS
-//! — one row per variant card on the Elements tab. The module
+//! — one row per CSS variant. The module
 //! deliberately knows nothing about Layer 1 (extracted CSS) or Layer 3
 //! (applied/processed CSS):
 //!
@@ -149,7 +149,7 @@ pub fn scoped_rule_counts(
 }
 
 /// Variant cards for a single `(view_id, element)` group, ordered by
-/// `order_idx`. Used by the Elements-tab UI to render the card list.
+/// `order_idx`. Lists the variants of one element.
 pub fn list_for_element(conn: &Connection, view_id: ViewId, element: &str) -> Result<Vec<EditedStyle>, IrError> {
     let mut stmt = conn.prepare(
         "SELECT id, element, selector, order_idx, css_body, label_generator
@@ -212,7 +212,7 @@ fn map_row_err(e: rusqlite::Error) -> IrError {
 ///
 /// Scoped hide rules (e.g. `tei-note[data-place="foot"] { display: none; }`)
 /// do NOT count — they hide a slice of the element, not the element
-/// itself, and the Elements-tab visibility toggle must not clobber
+/// itself, and the per-element visibility toggle must not clobber
 /// them.
 ///
 /// This is the derived-only view of the "hidden" toggle's semantics,

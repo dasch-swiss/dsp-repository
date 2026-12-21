@@ -146,7 +146,7 @@ fn fallback(chunk_idx: usize) -> String {
 /// `IrDb::list_route_map(view_id)?.len()`.
 ///
 /// The function is called once per menu render at the three menu
-/// sites (admin preview, embed preview, public menu). It does not
+/// sites (preview, embed preview, public menu). It does not
 /// cache — recomposition on every request is cheap because the
 /// evaluator is O(parts × 1 attribute lookup) per chunk.
 ///

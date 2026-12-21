@@ -1,5 +1,5 @@
 //! Round-trip tests for the `view_edited_styles` IR access module, the
-//! Edited CSS layer the Elements-tab style editor writes.
+//! Edited CSS layer an operator's style edits write.
 //!
 //! The tests exercise the public CRUD/reorder/bulk surface end-to-end
 //! against a real on-disk SQLite DB so the schema, indexes, and CASCADE

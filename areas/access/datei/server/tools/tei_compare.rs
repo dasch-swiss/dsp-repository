@@ -15,7 +15,7 @@
 //! then times those unit routes at the candidate.
 //!
 //! With `--dump-preview`, `--data` and `--shortcode` it writes, per unit of
-//! each published view, the fragment the Configurator (dsp-incubator) preview renders to
+//! each published view, the preview fragment to
 //! `{dir}/{view}/{n}.html`
 //! ([`datei_server::serve::reproduction::dump_preview`]), so two
 //! binaries' dumps can be compared with `diff -r`.

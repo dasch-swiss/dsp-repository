@@ -19,10 +19,10 @@
 //! - `tei-{name}.datei-no-{attr}` — marker-class, single
 //! - `tei-{name}.datei-no-{a}.datei-no-{b}...` — marker-class, chained
 //!
-//! Selectors outside this subset are rejected at save time
-//! (by the Configurator, dsp-incubator) with a `SelectorError`, so the
-//! render-time matcher never sees them. No render-time fallback is needed because
-//! the v14 → v15 schema bump wipes all pre-existing value-variant rows.
+//! [`parse`] rejects a selector outside this subset with a `SelectorError`.
+//! A stored row whose selector fails to parse is logged and skipped when the
+//! view is materialised (`view_spec`), so the render-time matcher sees only
+//! parsed selectors and a broken row matches nothing.
 //!
 //! # Grammar (informal EBNF)
 //!
@@ -173,9 +173,8 @@ impl ParsedSelector {
 
 /// Parse errors raised by [`parse`].
 ///
-/// Each variant carries enough context for the save-time handler in
-/// the Configurator to surface a specific, actionable
-/// message to the UI without leaking internal parser state. The variants are
+/// Each variant carries enough context to name what the grammar rejected,
+/// without leaking internal parser state. The variants are
 /// deliberately narrow: unrecognised shapes collapse into
 /// [`SelectorError::UnsupportedShape`] with the offending fragment
 /// carried through, rather than expanding into a full CSS-parser error
@@ -245,10 +244,10 @@ impl std::error::Error for SelectorError {}
 
 /// Parse a value-variant selector into its structured form.
 ///
-/// Called at save time by the Configurator when a
-/// `kind='value'` row is added or updated. Rejection with a `SelectorError` short-
-/// circuits the CRUD and is surfaced verbatim to the UI. No
-/// I/O, no allocation past the returned enum + its owned strings.
+/// Parses the selector of a `kind='value'` row; the load and render paths
+/// (image map, references, whitespace) use it too. A `SelectorError`
+/// names what the grammar rejected. No I/O, no allocation past the
+/// returned enum + its owned strings.
 ///
 /// This is intentionally NOT a full CSS parser — see the module doc
 /// grammar. Anything outside the grammar returns an error.

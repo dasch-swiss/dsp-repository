@@ -56,7 +56,7 @@
 //! If both strategies match the same `source_files.id` → resolve to
 //! that file. If they match different files → prefer relative,
 //! store the root match in `alternate_target_node_id` for the
-//! diagnostics panel. If only one matches → resolve to that one.
+//! report of unresolved references. If only one matches → resolve to that one.
 //! If neither matches → unresolved with reason `unregistered_path`.
 //!
 //! The `ref_edges` diagnostic columns are populated by every resolve:
@@ -65,7 +65,7 @@
 //! - `alternate_target_node_id` — the runner-up's root node id when both strategies matched
 //!   different files, `NULL` otherwise
 //! - `raw_target`               — the pointer's original raw string with fragment stripped, for the
-//!   diagnostics panel
+//!   report of unresolved references
 //!
 //!   pointer resolution.
 //!
@@ -125,7 +125,7 @@
 //! If both strategies match the same `source_files.id` → resolve to
 //! that file. If they match different files → prefer relative,
 //! store the root match in `alternate_target_node_id` for the
-//! diagnostics panel. If only one matches → resolve to that one.
+//! report of unresolved references. If only one matches → resolve to that one.
 //! If neither matches → unresolved with reason `unregistered_path`.
 //!
 //! The `ref_edges` diagnostic columns are populated by every resolve:
@@ -134,7 +134,7 @@
 //! - `alternate_target_node_id` — the runner-up's root node id when both strategies matched
 //!   different files, `NULL` otherwise
 //! - `raw_target`               — the pointer's original raw string with fragment stripped, for the
-//!   diagnostics panel
+//!   report of unresolved references
 
 use std::collections::HashMap;
 
@@ -161,7 +161,7 @@ pub enum Classification {
         /// runner-up's element-root `node_id`.
         alternate_target_node_id: Option<i64>,
         /// The pointer's raw `path[#frag]` string (post-prefix-
-        /// expansion). Persisted for the diagnostics panel so the
+        /// expansion). Persisted for the unresolved-references report so the
         /// operator sees what was attempted, not the post-resolution
         /// normalised path.
         raw_target: Option<String>,
@@ -176,7 +176,7 @@ pub enum Classification {
     /// but they are **not** a load problem either — so the edge is
     /// recorded with `target_unresolved = 0` and the URL in
     /// `target_external_path`, keeping it out of the unresolved-refs
-    /// diagnostics panel (which lists `target_unresolved = 1` rows).
+    /// report (`list_unresolved_refs_for_view`, which lists `target_unresolved = 1` rows).
     External { url: String },
 }
 
@@ -278,7 +278,7 @@ pub fn classify_token(
     // expansion — otherwise `prefix_regex` matches `https` as a prefix
     // ident, fails to find a `<prefixDef>`, and mislabels the URL as an
     // unresolved `unknown_prefix` edge (which then clutters the
-    // diagnostics panel). External links are recorded but not flagged
+    // unresolved-references report). External links are recorded but not flagged
     // unresolved.
     if looks_like_url(raw_token) {
         return Ok(Classification::External { url: original });
@@ -526,7 +526,7 @@ enum CrossFileOutcome {
 /// - Both match SAME `source_files.id` → `Matched { resolved_by: "rel" }` (relative wins ties; no
 ///   alternate needed).
 /// - Both match DIFFERENT ids → `Matched { resolved_by: "rel", alternate_root_id:
-///   Some(root_match_id) }` so the diagnostics panel can surface the runner-up.
+///   Some(root_match_id) }` so the unresolved-references report can surface the runner-up.
 ///
 /// `source_original_path` may be `None` if the source file has no
 /// registered path (defensive; in practice resolve runs inside the

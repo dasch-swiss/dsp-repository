@@ -85,7 +85,10 @@ fn the_skips_survive_the_load_response() {
     let stored = db
         .with_lifecycle_tx(|tx| toc::get_skips(tx.conn(), report.toc_id))
         .expect("skips");
-    assert_eq!(stored, report.skipped, "what the tab reads back is what the load reported");
+    assert_eq!(
+        stored, report.skipped,
+        "the skipped list read back from the store is what the load reported"
+    );
 }
 
 #[test]

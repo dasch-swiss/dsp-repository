@@ -1,4 +1,4 @@
-//! The Driving File tab's read: what a file declared, how it
+//! The driving-file report's read: what a file declared, how it
 //! resolved, and which witnesses it depends on.
 
 use datei_store_build::ir::driving_file_report::AlignmentKindType;
@@ -93,7 +93,7 @@ fn the_declared_figures_are_read_back_from_the_grid() {
     assert_eq!(r.registry.original_path, "d.xml");
 }
 
-/// The invariant the tab prints: resolved + absent + unresolved
+/// The invariant the report states: resolved + absent + unresolved
 /// always equals cells. Without it the ledger is readable but not
 /// checkable, and a resolver that lost pointers goes unnoticed.
 #[test]
@@ -221,7 +221,7 @@ fn the_axis_width_is_distinct_columns_not_stored_rows() {
 
 /// A witness at a different `@domains` position in different windows.
 ///
-/// The tab's column numbers must be the positions the grid actually
+/// The report's column numbers must be the positions the grid actually
 /// paints. Taking each witness's smallest `sort_index` across windows
 /// is a different computation from the union axis (first appearance
 /// in window order), and the two disagree exactly here: window 1
@@ -275,7 +275,7 @@ fn a_witness_reports_the_column_the_grid_actually_paints() {
     let painted: Vec<&str> = painted.columns.iter().map(|c| c.col_id.as_str()).collect();
     assert_eq!(painted, ["wB", "wA"], "window one declares wB first");
 
-    // What the tab reports must agree, position for position.
+    // What the report reads back must agree, position for position.
     let r = db
         .with_lifecycle_tx(|tx| driving_file_report::read(tx.conn(), view))
         .expect("read")

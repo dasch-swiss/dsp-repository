@@ -1,5 +1,5 @@
-//! `list_attributes_for_element_in_view`, the Elements-tab style editor's
-//! attribute source.
+//! `list_attributes_for_element_in_view`, the attribute source for
+//! per-element style edits.
 //!
 //! Drives the query helper end-to-end against a real loaded
 //! fixture so the SQL, the `view_files` scoping, and the DISTINCT
@@ -169,7 +169,7 @@ fn ignores_non_tei_view_files() {
 
 /// Mixed-case element names (e.g. `<persName>`) and the root `<TEI>`
 /// are stored verbatim in `nodes.element_name` to preserve the XML
-/// DOM. The Elements tab queries by the lowercase CSS-pipeline form
+/// DOM. Callers query by the lowercase CSS-pipeline form
 /// (`persname`, `tei`). The query must match case-insensitively so
 /// the add-variant attribute picker is populated for mixed-case
 /// elements.

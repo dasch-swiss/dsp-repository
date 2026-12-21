@@ -71,7 +71,7 @@ pub struct UnitEvents {
 /// For milestone chunks, callers pass the chunk's stored
 /// `doc_order_end`.
 ///
-/// Free function over `&Connection` so both the admin handle (`IrDb`) and
+/// Free function over `&Connection` so both the writable handle (`IrDb`) and
 /// the read-only handle (`ReadModel`) can drive
 /// rendering through the identical code. [`IrDb::render_range`] is a thin
 /// `&self` wrapper.

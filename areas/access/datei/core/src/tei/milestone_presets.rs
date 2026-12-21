@@ -3,8 +3,8 @@
 //!
 //! These are the code-level defaults for the Milestone handling feature
 //! every milestone kind defaults to `none` (no
-//! propagation) — the user opts a kind into propagation explicitly on
-//! the Milestone handling tab. The per-kind override table lets specific
+//! propagation) — the user opts a kind into propagation explicitly in
+//! the milestone handling configuration. The per-kind override table lets specific
 //! kinds carry a different default when needed; it is empty today.
 
 use crate::config::PropagationMode;

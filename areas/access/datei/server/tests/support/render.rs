@@ -1,4 +1,4 @@
-//! The renderer's entry points as methods on an open `IrDb`, as the incubator's tests called them:
+//! The renderer's entry points as methods on an open `IrDb`:
 //! `datei-web` takes a `ReadHandle`, and the engine's `impl IrDb` wrappers did not move.
 
 use std::collections::{HashMap, HashSet};

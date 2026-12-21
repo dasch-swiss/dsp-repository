@@ -20,7 +20,7 @@ use crate::prefix::TEI_PREFIX;
 /// ordering requirement. This function cannot enforce it, because a stripped
 /// selector is indistinguishable from one that never had a negation.
 ///
-/// Shared by the Elements tab's jump target and the seed-time variant filter.
+/// Shared by the jump-target parser and the seed-time variant filter.
 /// Their *policies* differ — jump maps an unreadable selector to "no
 /// affordance", the filter to "leave the row alone" — but that difference
 /// belongs in the callers, not in two parsers over one grammar.
@@ -65,7 +65,7 @@ pub fn attr_predicate(compound: &str) -> (&str, Option<String>, Option<String>) 
 /// (`tei-hi:not([data-rendition]):not([data-rend="bold"])`), hence the
 /// loop.
 ///
-/// Shared with the Elements tab's jump-target parser
+/// Shared with the jump-target parser
 /// ([`crate::ir::selector_tokens::selector_jump_target`]), which needs
 /// the same guarantee for the same reason.
 pub fn strip_not_blocks(selector: &str) -> String {
@@ -107,7 +107,7 @@ pub fn selector_to_element_name(selector: &str) -> Option<String> {
     // rightmost compound. Without this step,
     // `edited_css_seed::copy_from_css` would group the rule under the
     // spurious element key `figure > tei-head` (never displayed in
-    // the Elements tab) instead of `head`.
+    // the variant list) instead of `head`.
     //
     // Split on ASCII whitespace, `>`, `+`, `~` and keep the trailing
     // non-empty token. Attribute predicates are stripped further
@@ -268,7 +268,7 @@ mod tests {
         // Child combinator: `tei-figure > tei-head`. The subject is
         // the rightmost compound (`tei-head`), so the element key
         // must be `head` — not `"figure > tei-head"`, which would hide
-        // the variant from the Elements tab.
+        // the variant from the variant list.
         assert_eq!(selector_to_element_name("tei-figure > tei-head"), Some("head".to_string()));
         // Descendant combinator: `tei-div tei-p` → element key `p`.
         assert_eq!(selector_to_element_name("tei-div tei-p"), Some("p".to_string()));

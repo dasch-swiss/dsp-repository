@@ -3,7 +3,7 @@
 //!
 //! A table definition is inert until a slot renders it, so the slot's
 //! `kind` and its table reference are part of the page-setup save. The
-//! reference travels **by name**: that is the handle the Tables tab and
+//! reference travels **by name**: that is the handle a table-set write and
 //! the config document both key on, and it survives a table-set save,
 //! which reconciles by name and therefore keeps row ids stable.
 //!

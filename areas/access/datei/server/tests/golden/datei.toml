@@ -1,6 +1,6 @@
 # The reproduction fixture's configuration, every view published, with a theme that sets
 # tokens, loads a bundled font and shows a logo. The golden crawl (`crawl.json`) was
-# recorded from it with the incubator's presenter; `golden_crawl.rs` serves it again.
+# recorded from it; `golden_crawl.rs` serves it again.
 
 [meta]
 schema_version = 71

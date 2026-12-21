@@ -490,7 +490,7 @@ pub enum Occurrence {
     Nth { index: u32 },
     /// The first occurrence (in document order) that satisfies ALL of
     /// the given attribute predicates. Reuses the same predicate shape
-    /// (`Eq` / `Present` / `Absent`) as the Page-Setup slot picker and
+    /// (`Eq` / `Present` / `Absent`) as a page-setup slot's attribute filter and
     /// per-file split filters. An empty filter matches the first
     /// occurrence (equivalent to [`First`](Occurrence::First)); no
     /// match yields "not found".
@@ -636,9 +636,8 @@ pub struct GranularityConfig {
     /// `None` = split at every match of `split_element` (default).
     /// `Some(filters)` = split only at matches where ALL filters hold.
     /// Reuses [`crate::ir::types::SlotPickerAttribute`] — same op set
-    /// and same eval semantics as the Page-Setup slot picker.
-    /// Serialised as the JSON array shape returned by the shared
-    /// element+attribute picker widget.
+    /// and same eval semantics as a page-setup slot's attribute filter.
+    /// Serialised as a JSON array of those filters.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub split_element_attributes: Option<Vec<crate::ir::types::SlotPickerAttribute>>,
 
@@ -676,8 +675,8 @@ pub enum GranularityMode {
 }
 
 /// How much of a milestone kind's attributes propagate onto the content
-/// that follows it (as `data-ms-{kind}-{attr}`). Per-kind, configured on
-/// the Milestone handling tab.
+/// that follows it (as `data-ms-{kind}-{attr}`). Per-kind, set in
+/// the milestone handling configuration.
 ///
 /// The view-config value string is hand-rolled snake_case at each
 /// boundary (mirroring [`GranularityMode`]); the serde `kebab-case`
@@ -690,7 +689,7 @@ pub enum PropagationMode {
     /// Only the attributes listed in [`MilestonePropConfig::attrs`].
     Some,
     /// Nothing propagates for this kind. This is the default: kinds are
-    /// opt-in to propagation via the Milestone handling tab (matches
+    /// opt-in to propagation via the milestone handling configuration (matches
     /// `crate::tei::milestone_propagation_preset`).
     #[default]
     None,

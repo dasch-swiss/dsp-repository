@@ -7,8 +7,7 @@ use datei_ports_fake::{FakeDateiFiles, FakeFile, FakeProject};
 
 pub mod engine_source;
 
-/// A project built file by file. Each file's hash goes into the layout, as the Configurator
-/// (dsp-incubator) writes it.
+/// A project built file by file. Each file's hash goes into the layout.
 #[derive(Debug, Default)]
 pub struct ProjectBuilder {
     layout: FileLayout,

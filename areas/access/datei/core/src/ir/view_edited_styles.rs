@@ -4,7 +4,7 @@
 //!
 //! This module owns **Layer 2 (Edited CSS)** of the three-layer
 //! separation. The table holds the **editable copy** of extracted CSS
-//! — one row per variant card on the Elements tab. The module
+//! — one row per variant. The module
 //! deliberately knows nothing about Layer 1 (extracted CSS) or Layer 3
 //! (applied/processed CSS):
 //!
@@ -88,7 +88,7 @@ pub struct ScopedRows {
 /// [`scoped_rule_counts`] over rows the caller has already loaded.
 ///
 /// The count a confirmation surface needs before the operator decides:
-/// deleting a slot with no scoped rules asks no question, so the GUI
+/// deleting a slot with no scoped rules asks no question, so the caller
 /// must know the number up front rather than discovering it afterwards.
 ///
 /// Returns `(rewritable, refused)` per token, in the order given —
@@ -121,7 +121,7 @@ pub fn scoped_rule_counts_in(rows: &[EditedStyle], tokens: &[String]) -> Vec<(us
 /// Return `true` iff `css_body` contains at least one `display: none`
 /// declaration. Other declarations in the same body are ignored —
 /// this deliberately admits customised rows (e.g.
-/// `display: none; color: red;`) as "hiding", so the Elements-tab
+/// `display: none; color: red;`) as "hiding", so the hidden
 /// state remains consistent with what the browser renders.
 ///
 /// Parses declarations by splitting on `;` and inspecting the

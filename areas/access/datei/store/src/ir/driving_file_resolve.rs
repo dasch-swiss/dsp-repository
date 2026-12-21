@@ -217,7 +217,7 @@ pub fn resolve_one(
 }
 
 /// Resolve `path` to its bound, loaded [`FileIndex`], building and
-/// caching it on first use. Returns the reason a caller should record
+/// caching it on first use. Returns the reason to record
 /// when the file is not usable yet, without building any map for it.
 fn load_file_index<'c>(
     conn: &Connection,

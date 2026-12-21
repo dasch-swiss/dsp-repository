@@ -221,7 +221,7 @@ fn slot_binding_and_delete_cascades() {
 /// class this refusal exists to prevent.
 ///
 /// Enforced at `save_definition`, the single low-level write, so the
-/// Tables tab save and the config-doc restore are both covered.
+/// saving a table definition and the config-doc restore are both covered.
 #[test]
 fn a_chunk_restriction_is_refused_where_units_span_all_files() {
     use datei_store_build::ir::view_config::{self, ViewConfigKey};

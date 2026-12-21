@@ -246,8 +246,8 @@ impl NodeKind {
 ///   elements are distinguished without a depth.
 ///
 /// The `attributes` field on `PerElementMilestone` carries zero or more
-/// [`SlotPickerAttribute`] predicates (same op set as the Page-Setup slot
-/// picker: `Eq`, `Present`, `Absent`); empty means "match on element name
+/// [`SlotPickerAttribute`] predicates (same op set as a page-setup slot's
+/// attribute filter: `Eq`, `Present`, `Absent`); empty means "match on element name
 /// only". `PerElementStructural` carries the same predicates per path
 /// segment.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

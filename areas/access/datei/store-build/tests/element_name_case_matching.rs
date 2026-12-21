@@ -2,7 +2,7 @@
 //! stored spelling.
 //!
 //! The IR preserves the source casing (`<persName>`, `<catRef>`) while
-//! the Elements tab passes lowercase slugs from its URLs, so a request
+//! lowercase slugs taken from URLs may be passed, so a request
 //! for `persname` has to find `persName` nodes. The spelling is
 //! resolved first and each query compares with `=`, which is what lets
 //! `idx_nodes_source_element_name` serve the lookup.
@@ -77,7 +77,7 @@ fn a_lowercase_request_finds_mixed_case_nodes() {
         .is_empty());
 }
 
-/// The milestone tab reads through the same path, so its rows must also
+/// The milestone handling rows read through the same path, so its rows must also
 /// survive the mixed-case spellings.
 #[test]
 fn milestone_rows_carry_observed_attrs_for_mixed_case_elements() {

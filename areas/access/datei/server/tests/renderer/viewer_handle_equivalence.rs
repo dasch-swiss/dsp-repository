@@ -1,6 +1,6 @@
 //! Cross-handle render equivalence.
 //!
-//! The Configurator (dsp-incubator, which holds a writable [`IrDb`]) and the read-only presenter
+//! A writable handle ([`IrDb`]) and the read-only presenter
 //! (which holds a [`ReadModel`]) must render **byte-identical chunk-body
 //! HTML** from the same persisted rows, because they call the one
 //! shared render function over a borrowed `&rusqlite::Connection`.
@@ -75,9 +75,9 @@ fn seed() -> (TempDir, std::path::PathBuf, IrDb, datei_store_build::ir::types::V
 async fn irdb_and_readonlydb_render_byte_identical_chunk_body() {
     let (_assets, db_path, db, view) = seed();
 
-    // (2) Render via the writable admin handle (the Configurator path,
-    // through the IrDb `&self` render wrapper).
-    let admin_html = db.render_html_for_chunk(view, 0).expect("render chunk 0 via IrDb");
+    // (2) Render via the writable handle,
+    // through the IrDb `&self` render wrapper.
+    let writable_html = db.render_html_for_chunk(view, 0).expect("render chunk 0 via IrDb");
 
     // (3) Commit + WAL checkpoint + drop the writer BEFORE opening the
     // read-only pool. Without this ordering a ReadModel
@@ -96,18 +96,18 @@ async fn irdb_and_readonlydb_render_byte_identical_chunk_body() {
     // (5) Byte-identical. Not just "structurally equal" —
     // the exact same String.
     assert_eq!(
-        admin_html, serve_html,
+        writable_html, serve_html,
         "chunk-body HTML must be byte-identical across IrDb and ReadModel handles"
     );
     // Sanity guards so a silently-empty render can't make the equality
     // trivially pass.
     assert!(
-        !admin_html.is_empty(),
+        !writable_html.is_empty(),
         "rendered HTML must be non-empty (guards against a stale/empty read handle)"
     );
     assert!(
-        admin_html.contains("<tei-tei") && admin_html.contains("bold"),
-        "expected real rendered content; got: {admin_html}"
+        writable_html.contains("<tei-tei") && writable_html.contains("bold"),
+        "expected real rendered content; got: {writable_html}"
     );
 }
 
@@ -169,7 +169,7 @@ async fn a_table_slot_renders_byte_identically_across_handles() {
     let params =
         RequestParams::from_query_map(&std::collections::HashMap::from([("show".to_string(), "yes".to_string())]));
 
-    let admin_html = db
+    let writable_html = db
         .render_html_for_chunk_with_variants(view, 0, &[], &HighlightSpec::default(), &params)
         .expect("render via IrDb");
     db.close().expect("close writer");
@@ -190,12 +190,12 @@ async fn a_table_slot_renders_byte_identically_across_handles() {
         .expect("render via ReadModel");
 
     assert_eq!(
-        admin_html, serve_html,
+        writable_html, serve_html,
         "Table-slot HTML must be byte-identical across IrDb and ReadModel handles"
     );
     assert!(
-        admin_html.contains("datei-table-row-para") && admin_html.contains("paragraph"),
-        "the param-guarded row must have painted; got: {admin_html}"
+        writable_html.contains("datei-table-row-para") && writable_html.contains("paragraph"),
+        "the param-guarded row must have painted; got: {writable_html}"
     );
 }
 
@@ -288,7 +288,7 @@ async fn a_unit_cell_renders_byte_identically_across_handles() {
     .expect("configure the table");
 
     // (2) Render via the writable handle.
-    let admin_html = db.render_html_for_chunk(view, 0).expect("render unit 0 via IrDb");
+    let writable_html = db.render_html_for_chunk(view, 0).expect("render unit 0 via IrDb");
 
     // (3) Commit + checkpoint + drop the writer before the read pool.
     db.close().expect("close writer");
@@ -302,12 +302,12 @@ async fn a_unit_cell_renders_byte_identically_across_handles() {
 
     // (5) Byte-identical.
     assert!(
-        admin_html.contains("alpha one"),
+        writable_html.contains("alpha one"),
         "the compared HTML must actually contain the painted content, or \
-         the byte-identity below proves nothing about it:\n{admin_html}"
+         the byte-identity below proves nothing about it:\n{writable_html}"
     );
     assert_eq!(
-        admin_html, serve_html,
+        writable_html, serve_html,
         "unit-cell HTML must be byte-identical across IrDb and ReadModel handles"
     );
 }

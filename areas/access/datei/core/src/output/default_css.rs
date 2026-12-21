@@ -188,7 +188,7 @@ pub const INLINE_ELEMENTS: &[&str] = &[
 /// is expressed exclusively as editable Layer-2 rows in
 /// `view_edited_styles` — seeded by
 /// [`crate::ir::edited_css_seed::seed_hidden_element_rows`] at view
-/// creation time and toggled per element via the Elements tab.
+/// creation time and toggled per element.
 ///
 /// Does **not** emit:
 /// - Colors or decorative `::before` / `::after` content markers

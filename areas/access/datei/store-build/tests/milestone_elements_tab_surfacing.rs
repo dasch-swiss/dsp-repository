@@ -1,8 +1,8 @@
-//! Elements-tab surfacing of propagated milestone attributes
+//! Surfacing of propagated element attributes: milestone attributes
 //! (`docs/src/datei/milestones.md`).
 //!
-//! `list_attributes_for_element_in_view` (the Elements-tab variant
-//! picker's option source) must offer `ms-{kind}-{attr}` options for
+//! `list_attributes_for_element_in_view` (the option source
+//! for building variant selectors) must offer `ms-{kind}-{attr}` options for
 //! every propagating milestone kind, so a user can build
 //! `[data-ms-{kind}-{attr}="…"]` CSS variant selectors. `none` kinds are
 //! excluded; `some` restricts to the enabled attributes.

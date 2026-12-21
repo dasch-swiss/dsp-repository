@@ -22,7 +22,8 @@ use super::view_files::ViewFileKind;
 ///
 /// # Canonical open path
 ///
-/// Every `Connection` to a project IR DB must go through `IrDb::open`.
+/// Every writable `Connection` to a project IR DB goes through `IrDb::open`;
+/// the only other opener is `ReadModel`'s read-only pool (`readonly.rs`).
 /// The function:
 ///
 /// 1. opens the connection,
@@ -214,7 +215,7 @@ impl IrDb {
         super::view_spec::materialize(&self.conn, view_id)
     }
 
-    /// Post-v8: list every `(view_id, label)` pair in this project's IR,
+    /// List every `(view_id, label)` pair in this project's IR,
     /// ordered by `label`. See [`list_views_in_conn`].
     pub fn list_views(&self) -> Result<Vec<(ViewId, String)>, IrError> {
         list_views_in_conn(&self.conn)
@@ -229,7 +230,7 @@ impl IrDb {
     /// Read a generated asset row by its canonical `name` (e.g.
     /// `views/{slug}/css/processed`). Returns `Ok(None)` if no row
     /// exists yet; the caller (HTTP handler) maps that to a `404
-    /// Not Found` so the admin UI can prompt a regeneration. See
+    /// Not Found` so the caller can prompt a regeneration. See
     /// [`output::read_output_asset_in_conn`](super::output::read_output_asset_in_conn).
     pub fn read_output_asset(&self, name: &str) -> Result<Option<super::output::OutputAsset>, IrError> {
         super::output::read_output_asset_in_conn(&self.conn, name)
@@ -249,7 +250,7 @@ impl IrDb {
     /// read from `project_meta.adopted_fonts_json`.
     ///
     /// The render path splices one `<link>` per family into the `<head>` of
-    /// the Configurator preview and of the presenter's reading pages
+    /// the preview and of the presenter's reading pages
     /// (`render_font_head`). Fonts are
     /// progressive enhancement, so an absent row defaults to the empty
     /// list. Stored as a JSON `Vec<String>` (same shape as the other
@@ -478,11 +479,8 @@ impl IrDb {
     /// Whether this project was restored, on this handle. See
     /// [`Self::is_restored_in_conn`].
     ///
-    /// The GUI affordance gates read this with `unwrap_or(false)` — a
-    /// read error there falls *open* (affordance shown) on purpose: the
-    /// button is decoration, and the Configurator's (dsp-incubator) reset
-    /// and reseed saves re-check and refuse inside their
-    /// transaction, so enforcement never depends on this read succeeding.
+    /// A hint only: a write that must not run on a restored project
+    /// re-checks [`Self::is_restored_in_conn`] inside its own transaction.
     pub fn is_restored(&self) -> Result<bool, IrError> {
         Self::is_restored_in_conn(&self.conn)
     }
@@ -600,7 +598,7 @@ impl IrDb {
         super::query::observed_descendant_elements(&self.conn, view_id, element_name)
     }
 
-    /// Per-kind rows for the Milestone handling tab. Public wrapper for
+    /// Per-kind rows for the milestone handling configuration. Public wrapper for
     /// [`crate::ir::query::milestone_tab_rows`] so the web layer doesn't
     /// need `pub(crate) conn()`.
     pub fn milestone_tab_rows(&self, view_id: ViewId) -> Result<Vec<super::query::MilestoneKindRow>, IrError> {
@@ -608,9 +606,7 @@ impl IrDb {
     }
 
     /// Public passthrough to
-    /// [`view_edited_styles::list_for_view`]. Used by the Elements-tab
-    /// list endpoint to compute per-element variant counts and by the
-    /// reseed endpoint to verify post-condition state.
+    /// [`view_edited_styles::list_for_view`].
     pub fn list_edited_styles_for_view(
         &self,
         view_id: ViewId,
@@ -674,7 +670,7 @@ impl IrDb {
     ///
     /// Computed on demand — see
     /// [`driven_band_counts`](super::driven_band_counts) for why it is not
-    /// part of the tab's initial render.
+    /// part of an initial read.
     pub fn driven_band_match_counts(
         &self,
         view_id: ViewId,
@@ -790,9 +786,7 @@ impl IrDb {
     }
 
     /// Public passthrough to
-    /// [`view_edited_styles::element_is_hidden`]. Used by the
-    /// Elements-tab list endpoints to compute the derived
-    /// `display_hidden` per row from Layer 2 CSS rows.
+    /// [`view_edited_styles::element_is_hidden`].
     pub fn element_is_hidden(&self, view_id: ViewId, element: &str) -> Result<bool, IrError> {
         super::view_edited_styles::element_is_hidden(&self.conn, view_id, element)
     }
@@ -868,9 +862,7 @@ impl IrDb {
     }
 
     /// Read the view-wide `view.label_generator`. Returns `None` when
-    /// the config row is absent — the Display Unit tab UI treats this as
-    /// "no chunk label configured" and shows the seed / restore
-    /// affordances.
+    /// the config row is absent.
     pub fn get_view_label_generator(&self, view_id: ViewId) -> Result<Option<crate::config::LabelGenerator>, IrError> {
         super::view_config::get(&self.conn, view_id, &super::view_config::ViewConfigKey::ViewLabelGenerator)
     }
@@ -888,14 +880,11 @@ impl IrDb {
     }
 
     /// Read the view-wide `view.chunk_sort_preset` (chunks two-stage
-    /// design). Returns `None` when the config row is absent — the
-    /// Display Unit tab UI treats this as "no preset authored" and
-    /// renders an empty chip list.
+    /// design). Returns `None` when the config row is absent.
     ///
-    /// This is a **Layer A read** — safe to call from the Display Unit
-    /// tab's config-render path because that path is NOT the render
-    /// layer. The preset invariant test (`tests/preset_no_read_at_render.rs`)
-    /// gates the actual render layer.
+    /// This is a **Layer A read** — safe to call from a configuration-read
+    /// path because that path is NOT the render
+    /// layer. The render layer never reads the preset.
     pub fn get_view_chunk_sort_preset(
         &self,
         view_id: ViewId,
@@ -903,8 +892,7 @@ impl IrDb {
         super::view_config::get(&self.conn, view_id, &super::view_config::ViewConfigKey::ViewChunkSortPreset)
     }
 
-    /// Fetch chunk rows for the Chunks tab as
-    /// One [`ChunkTabRow`] per chunk in user-visible
+    /// Fetch chunk rows: one [`ChunkTabRow`] per chunk in user-visible
     /// (`chunk_orders.order_index`) order.
     ///
     /// Joins:
@@ -1152,8 +1140,8 @@ pub fn on_disk_index_names(conn: &Connection) -> Result<Vec<String>, IrError> {
 /// file-level copy or move captures all committed data.
 ///
 /// Opens through [`IrDb::open`] (which asserts WAL mode) rather than a
-/// bare `Connection::open`, which only `IrDb` may call
-/// (`check-datei-no-fs.sh`). `wal_checkpoint(TRUNCATE)` blocks on
+/// bare `Connection::open`, which only `IrDb` and `ReadModel`'s pool may
+/// call (`check-datei-no-fs.sh`). `wal_checkpoint(TRUNCATE)` blocks on
 /// nothing it can't take — frames held by another connection's open
 /// write transaction are left in the WAL, so a checkpoint only
 /// guarantees *committed* state is folded into the main file.
@@ -1363,7 +1351,7 @@ pub fn list_all_view_ids_in_conn(conn: &Connection) -> Result<Vec<ViewId>, IrErr
     Ok(out)
 }
 
-/// Post-v8: list every `(view_id, label)` pair for the admin tree page.
+/// List every `(view_id, label)` pair of the project.
 /// Ordered by `label` for stable display, with `id` as a deterministic
 /// tiebreaker.
 pub fn list_views_in_conn(conn: &Connection) -> Result<Vec<(ViewId, String)>, IrError> {
@@ -1438,7 +1426,7 @@ pub fn published_views_in_conn(conn: &Connection) -> Result<Vec<(ViewId, String,
 /// - `SQLITE_NOTADB` (26) — the file's magic header doesn't match; commonly seen when the header is
 ///   truncated or overwritten.
 ///
-/// Both surface to the GUI as `IrError::Corrupt` with the same
+/// Both surface to the caller as `IrError::Corrupt` with the same
 /// remediation message ("delete and reload"), because the recovery
 /// is identical.
 fn is_corrupt_error(err: &rusqlite::Error) -> bool {

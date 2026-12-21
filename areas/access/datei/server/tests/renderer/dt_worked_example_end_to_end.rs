@@ -274,12 +274,12 @@ fn a_mixed_grid_renders_both_slot_kinds_for_one_chunk() {
 }
 
 /// The presenter renders the scenario byte-identically to the
-/// Configurator (dsp-incubator), because both drive the one `&Connection` seam.
+/// writable handle, because both drive the one `&Connection` seam.
 #[tokio::test]
 async fn the_presenter_renders_the_scenario_byte_identically() {
     let (_tmp, db_path, db, view) = seed();
 
-    let admin_html = db.render_html_for_chunk(view, 0).expect("render via IrDb");
+    let writable_html = db.render_html_for_chunk(view, 0).expect("render via IrDb");
     // Commit + checkpoint + drop the writer before the read-only pool
     // opens, or it would not observe the writes under WAL.
     db.close().expect("close writer");
@@ -291,12 +291,12 @@ async fn the_presenter_renders_the_scenario_byte_identically() {
         .expect("render via ReadModel");
 
     assert_eq!(
-        admin_html, serve_html,
+        writable_html, serve_html,
         "the worked example must render byte-identically on both surfaces"
     );
     assert!(
-        admin_html.contains(BLATT_5) && admin_html.contains("datei-table-row-divider"),
-        "guard against a trivially-equal empty render: {admin_html}"
+        writable_html.contains(BLATT_5) && writable_html.contains("datei-table-row-divider"),
+        "guard against a trivially-equal empty render: {writable_html}"
     );
 }
 

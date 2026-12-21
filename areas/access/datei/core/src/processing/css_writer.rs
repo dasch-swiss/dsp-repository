@@ -19,7 +19,7 @@ use crate::prefix::{datei_name, element_tag, NO_PREFIX};
 ///
 /// Both `@attr` and `not(@attr)` predicates generate CSS when they both exist,
 /// even though they together cover all elements. This is necessary for:
-/// 1. UI transparency - users can see both variants and their styles
+/// 1. Transparency - both variants and their styles are visible in the CSS
 /// 2. Warning detection - cross-variant analysis can detect always-applied styles
 ///
 /// # Conflict guards
@@ -483,10 +483,8 @@ pub const DT_WRITER_MARKER: &str = concat!("/* ", datei_name!("table"), " part s
 /// Default-hide rule for the empty-table marker
 /// (`dt_printer::render_table_cell` emits `<div class="datei-table-empty" …>` for an
 /// assigned table that matched nothing). Composed into the served
-/// stylesheet — which both the presenter and the Configurator (dsp-incubator)
-/// load — so production shows nothing. A bare class (specificity 0,1,0); the
-/// Configurator's inspect reveal qualifies it with `.dt-inspect`
-/// (0,2,0) so the reveal wins.
+/// stylesheet, so production shows nothing. The marker is hidden at
+/// specificity (0,1,0); a stylesheet that reveals it must out-specify that rule.
 pub const DT_EMPTY_HIDE_CSS: &str = concat!(
     "/* empty DaTEI-table marker, revealed only while inspecting */\n\
      .",
@@ -516,7 +514,7 @@ pub const HIGHLIGHT_MARKER_SELECTOR: &str = concat!(":where(.", datei_name!("hig
 ///
 /// The fill and edge read the presenter's `--datei-hit` / `--datei-hit-edge`
 /// chrome tokens when the chrome stylesheet is loaded and fall back to the
-/// same values elsewhere (the Configurator's preview). The fill and edge fade
+/// same values when it is not loaded (the preview). The fill and edge fade
 /// to transparent after 2s; nothing changes the layout.
 ///
 /// Reads nothing. Not Layer 1 (extracted CSS), not Layer 2

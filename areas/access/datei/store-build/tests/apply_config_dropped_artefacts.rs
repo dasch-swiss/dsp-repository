@@ -121,8 +121,8 @@ fn an_apply_over_a_project_without_artefacts_reports_nothing() {
     assert!(apply_exported(&mut db).is_empty());
 }
 
-/// The CLI and the Configurator's (dsp-incubator) upload share one load: it seeds the
-/// layout a file-driven view needs, so a CLI re-load paints like an upload.
+/// Every caller shares one driving-file load: it seeds the layout a
+/// file-driven view needs, so a re-load paints like the first load.
 #[test]
 fn loading_a_driving_file_seeds_the_view_s_layout() {
     let (_dir, mut db) = open();

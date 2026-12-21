@@ -679,9 +679,9 @@ async fn a_unit_past_the_last_is_404_on_the_chunk_route() {
 }
 
 /// Seed `assets/{project}/.tei-ir.sqlite` with a real loaded view, its
-/// route map + Layer B built. Returns `(temp_dir, view_slug, admin_chunk0_html)`
+/// route map + Layer B built. Returns `(temp_dir, view_slug, writable_chunk0_html)`
 /// — the view's slug (`views.name`) for URL building, and the
-/// admin-side render of chunk 0 captured through the writable `IrDb` BEFORE
+/// writable-handle render of chunk 0 captured through the writable `IrDb` BEFORE
 /// close, for the byte-identity assertion.
 fn seed_loaded_project(project_slug: &str) -> (TempDir, String, String) {
     use datei_store_build::ir::ViewFileKind;
@@ -718,35 +718,35 @@ fn seed_loaded_project(project_slug: &str) -> (TempDir, String, String) {
         })
         .expect("read view slug");
 
-    // Admin-side render of chunk 0, captured before the writer commits+closes.
+    // Writable-handle render of chunk 0, captured before the writer commits+closes.
     // The fixture configures no edited styles, so `materialize_value_variants`
     // is empty for both sides; `render_html_for_chunk` (which delegates with an
     // empty variant slice) is therefore byte-identical to what the presenter
     // renders.
-    let admin_html = db.render_html_for_chunk(view, 0).expect("admin render chunk 0");
+    let writable_html = db.render_html_for_chunk(view, 0).expect("writable-handle render chunk 0");
 
     support::mark_all_published(&mut db, &support::shortcode(project_slug));
     db.close().expect("close writer");
-    (assets, view_slug, admin_html)
+    (assets, view_slug, writable_html)
 }
 
 #[tokio::test]
-async fn view_reading_chunk_html_is_byte_identical_to_admin_render() {
-    let (assets, slug, admin_html) = seed_loaded_project("0001");
+async fn view_reading_chunk_html_is_byte_identical_to_writable_handle_render() {
+    let (assets, slug, writable_html) = seed_loaded_project("0001");
     let app = app_for(assets.path(), labels_for(&["0001"])).await;
 
     let (status, html) = get_body(app, &format!("/0001/{slug}/chunk/0")).await;
     assert_eq!(status, StatusCode::OK);
     // The rendered edition body must appear byte-for-byte inside the framed
     // reading page (the presenter passes the same variants → same HTML).
-    assert!(!admin_html.is_empty(), "admin render non-empty (guard)");
+    assert!(!writable_html.is_empty(), "writable-handle render non-empty (guard)");
     assert!(
-        html.contains(&admin_html),
-        "presenter edition body must equal the admin render\n--- admin ---\n{admin_html}"
+        html.contains(&writable_html),
+        "presenter edition body must equal the writable-handle render\n--- writable handle ---\n{writable_html}"
     );
     assert!(
-        admin_html.contains("<tei-tei"),
-        "expected real rendered content, got: {admin_html}"
+        writable_html.contains("<tei-tei"),
+        "expected real rendered content, got: {writable_html}"
     );
 }
 
@@ -866,7 +866,7 @@ async fn presenter_highlights_on_both_reading_routes() {
 }
 
 /// Absent params must leave the presenter's output untouched, so the
-/// byte-identity contract with the admin render still holds.
+/// byte-identity contract with the writable-handle render still holds.
 #[tokio::test]
 async fn presenter_output_is_unchanged_when_params_are_absent() {
     let (assets, slug, _) = seed_loaded_project("0001");

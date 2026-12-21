@@ -154,8 +154,8 @@ fn delete_removes_the_rows() {
 }
 
 /// The common case: no scoped rules at all. Nothing is touched, and the
-/// outcome reports nothing — which is what lets the GUI leave the modal
-/// exactly as it was before this feature.
+/// outcome reports nothing — which is what lets a caller leave its
+/// output exactly as it was before this feature.
 #[test]
 fn a_slot_with_no_scoped_rules_reconciles_to_nothing() {
     let (mut db, view_id) = open_db_with_view("v-empty");
@@ -287,7 +287,7 @@ fn a_failure_after_reconciling_rolls_the_rewrite_back() {
 
 /// Unscoping rewrites `selector` but not `element`, and the two must
 /// stay consistent: `element` is the grouping key the composer and the
-/// Elements tab both key on, so a rule whose selector no longer names
+/// element listing both key on, so a rule whose selector no longer names
 /// its element would group under a heading it cannot match.
 #[test]
 fn unscoping_keeps_the_row_grouped_under_its_element() {

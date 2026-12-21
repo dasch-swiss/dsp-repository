@@ -136,7 +136,7 @@ pub fn seed_hidden_element_rows(
 /// as broken rather than unstyled.
 ///
 /// So the layout is seeded rather than built in: written as ordinary
-/// Layer-2 rows the operator can see in the Elements tab, edit, or
+/// Layer-2 rows the operator can see in the edited styles, edit, or
 /// delete outright. That is the same contract every other preset
 /// keeps — "no hidden styling mechanism: every preset produces
 /// visible, editable results" — and the reason this is a seed and not
@@ -157,9 +157,9 @@ pub fn seed_hidden_element_rows(
 /// so a re-load never overwrites an edit — and deleting the rows is a
 /// supported outcome, not a broken state.
 ///
-/// The rows surface in the Final Styles tab like every other Layer-2
+/// The rows surface among the edited styles like every other Layer-2
 /// rule. They are grouped under [`FILE_DRIVEN_LAYOUT_GROUP`] rather than
-/// a TEI element name, so the Elements tab — which lists elements the
+/// a TEI element name, so the per-element listing — which lists elements the
 /// corpus actually contains — does not claim them.
 pub fn seed_file_driven_layout_rows(conn: &Connection, view_id: ViewId) -> Result<(), IrError> {
     let driven = DRIVEN_CLASS;

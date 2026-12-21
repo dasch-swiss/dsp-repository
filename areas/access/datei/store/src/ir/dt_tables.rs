@@ -64,7 +64,7 @@ pub fn list_tables(conn: &Connection, view_id: ViewId) -> Result<Vec<DtTable>, I
 /// given.
 ///
 /// Callers hold a table's **name**, not its row id: the name is what the
-/// Tables tab and the config document key on, and it survives a
+/// table-set write and the config document key on, and it survives a
 /// table-set save (which reconciles by name). A name the view does not
 /// have is a configuration error rather than a silent unbinding, so it
 /// is an `InvalidConfig` and the caller's transaction rolls back.

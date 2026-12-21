@@ -162,6 +162,146 @@ fn text_keeps_one_space_per_run_and_none_at_the_edges() {
     );
 }
 
+/// The enforcement of "Whitespace follows TEI" (`areas/access/datei/CONTEXT.md`):
+/// pins the load-time gaps of correctly encoded TEI under the default
+/// configuration. Comments and processing instructions, `xml:space="default"`,
+/// `honour_xml_space = false` and overrides are covered by the tests around it.
+#[test]
+fn whitespace_follows_tei() {
+    struct Case {
+        label: &'static str,
+        body: &'static str,
+        expected: Vec<Row>,
+    }
+    let cases = vec![
+        Case {
+            label: "mixed content, whitespace between two tags",
+            body: "<p><w>a</w>\n<pc>:</pc></p>",
+            expected: vec![
+                el("p", Gap::None),
+                el("w", Gap::None),
+                text("a", Gap::None),
+                el("pc", Gap::Space),
+                text(":", Gap::None),
+            ],
+        },
+        Case {
+            label: "mixed content, no whitespace between two tags",
+            body: "<p><w>a</w><pc>:</pc></p>",
+            expected: vec![
+                el("p", Gap::None),
+                el("w", Gap::None),
+                text("a", Gap::None),
+                el("pc", Gap::None),
+                text(":", Gap::None),
+            ],
+        },
+        Case {
+            label: "mixed content, each gap reads its own whitespace",
+            body: "<p><w>a</w>\n<w>b</w><pc>.</pc></p>",
+            expected: vec![
+                el("p", Gap::None),
+                el("w", Gap::None),
+                text("a", Gap::None),
+                el("w", Gap::Space),
+                text("b", Gap::None),
+                el("pc", Gap::None),
+                text(".", Gap::None),
+            ],
+        },
+        Case {
+            label: "mixed content, whitespace at the start edge",
+            body: "<p>\n  <w>a</w></p>",
+            expected: vec![el("p", Gap::None), el("w", Gap::None), text("a", Gap::None)],
+        },
+        Case {
+            label: "mixed content, whitespace at the end edge",
+            body: "<p><w>a</w>\n</p>",
+            expected: vec![el("p", Gap::None), el("w", Gap::None), text("a", Gap::None)],
+        },
+        Case {
+            label: "whitespace next to text stays in the text",
+            body: "<p>a \n <hi>b</hi></p>",
+            expected: vec![
+                el("p", Gap::None),
+                text("a ", Gap::None),
+                el("hi", Gap::None),
+                text("b", Gap::None),
+            ],
+        },
+        Case {
+            label: "element-only content with whitespace",
+            body: "<w>þ<choice>\n  <abbr>e</abbr>\n  <expan>en</expan>\n</choice>na</w>",
+            expected: vec![
+                el("w", Gap::None),
+                text("þ", Gap::None),
+                el("choice", Gap::None),
+                el("abbr", Gap::None),
+                text("e", Gap::None),
+                el("expan", Gap::Boundary),
+                text("en", Gap::None),
+                text("na", Gap::None),
+            ],
+        },
+        Case {
+            label: "element-only content without whitespace",
+            body: "<w><choice><orig>Av</orig><reg>Ave</reg></choice></w>",
+            expected: vec![
+                el("w", Gap::None),
+                el("choice", Gap::None),
+                el("orig", Gap::None),
+                text("Av", Gap::None),
+                el("reg", Gap::Boundary),
+                text("Ave", Gap::None),
+            ],
+        },
+        Case {
+            label: "preserve scope, whitespace at the start edge",
+            body: r#"<l xml:space="preserve"> <hi>x</hi></l>"#,
+            expected: vec![el("l", Gap::None), el("hi", Gap::Space), text("x", Gap::None)],
+        },
+        Case {
+            label: "preserve scope, no whitespace at the start edge",
+            body: r#"<l xml:space="preserve"><hi>x</hi></l>"#,
+            expected: vec![el("l", Gap::None), el("hi", Gap::None), text("x", Gap::None)],
+        },
+        Case {
+            label: "preserve scope in element-only content",
+            body: r#"<lg xml:space="preserve"><l>a</l> <l>b</l></lg>"#,
+            expected: vec![
+                el("lg", Gap::None),
+                el("l", Gap::None),
+                text("a", Gap::None),
+                el("l", Gap::Space),
+                text("b", Gap::None),
+            ],
+        },
+        Case {
+            label: "preserve scope, whitespace at the end edge",
+            body: r#"<l xml:space="preserve"><hi>x</hi> </l>"#,
+            expected: vec![
+                trailing(el("l", Gap::None), Gap::Space),
+                el("hi", Gap::None),
+                text("x", Gap::None),
+            ],
+        },
+        Case {
+            label: "text with whitespace at element edges",
+            body: "<p>\n a <hi>b</hi> c\n</p>",
+            expected: vec![
+                el("p", Gap::None),
+                text("a ", Gap::None),
+                el("hi", Gap::None),
+                text("b", Gap::None),
+                text(" c", Gap::None),
+            ],
+        },
+    ];
+    for Case { label, body, expected } in cases {
+        assert_eq!(load(body), expected, "{label}: {body:?}");
+    }
+}
+
 #[test]
 fn text_inside_element_only_content_is_kept() {
     let rows = load("<listBibl>\n  stray   text\n  <bibl>x</bibl>\n</listBibl>");

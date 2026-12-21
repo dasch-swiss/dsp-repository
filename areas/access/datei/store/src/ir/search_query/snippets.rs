@@ -1290,7 +1290,9 @@ impl<'a> Tree<'a> {
     /// `line_break` at the first line break between them, placed between
     /// the text before it and the text after it, and else a space after
     /// the punctuation where no whitespace separates the words. Not
-    /// collapsed.
+    /// collapsed. A snippet reads the gaps load decided under
+    /// "Whitespace follows TEI" (`areas/access/datei/CONTEXT.md`) and
+    /// decides none.
     fn gap(&self, a: Span, b: Span, line_break: &str) -> String {
         if a.node == b.node {
             if !self.is_content(a.node) {

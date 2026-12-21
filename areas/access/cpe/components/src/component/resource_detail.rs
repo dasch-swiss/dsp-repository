@@ -1115,10 +1115,8 @@ pub fn render_not_found(
     // (its copy is parameterized by the class noun; there's nothing to say
     // without one).
     let heading = not_found_heading(class, class_labels, lang);
-    let message: Option<String> = class.map(|class| {
-        let singular = cpe_core::labels::resolve_class_label(class_labels, class, lang);
-        nf_id_msg_text(&singular, lang)
-    });
+    let message: Option<String> =
+        class.map(|class| nf_id_msg_text(&mid_sentence_noun(class, class_labels, lang), lang));
 
     // "Browse all {class}" exit — only when the class has a registered
     // browse page (the map is advisory; see `build_class_list_routes`).
@@ -1135,6 +1133,7 @@ pub fn render_not_found(
         p.notfound__or {
             @if let Some((label, href)) = browse_all {
                 a href=(href) { (label) }
+                span aria-hidden="true" { "\u{00B7}" }
             }
             a href=(project_home_href) { (ChromeMsg::NfProjectHome.text(lang)) }
         }
@@ -1159,12 +1158,15 @@ pub fn render_not_found(
 /// `compose_page_title` (the `<title>`), so the two never diverge.
 pub fn not_found_heading(class: Option<&str>, class_labels: &[cpe_core::ir::ClassLabel], lang: &Lang) -> String {
     match class {
-        Some(class) => {
-            let singular = cpe_core::labels::resolve_class_label(class_labels, class, lang);
-            nf_id_title_text(&singular, lang)
-        }
+        Some(class) => nf_id_title_text(&mid_sentence_noun(class, class_labels, lang), lang),
         None => ChromeMsg::NfIdTitleFallback.text(lang).to_owned(),
     }
+}
+
+fn mid_sentence_noun(class: &str, class_labels: &[cpe_core::ir::ClassLabel], lang: &Lang) -> String {
+    let singular = cpe_core::labels::resolve_class_label(class_labels, class, lang);
+    let plural = cpe_core::labels::resolve_class_plural(class_labels, class, lang);
+    crate::chrome::agree_singular_casing(&singular, &plural).into_owned()
 }
 
 /// The 404s' mono "Or browse:" line: the project's declared
@@ -3334,6 +3336,32 @@ mod tests {
         )
         .into_string();
         insta::assert_snapshot!(out);
+    }
+
+    #[test]
+    fn not_found_heading_puts_the_class_noun_in_sentence_case() {
+        let label = |class: &str, en: (&str, &str), de: (&str, &str)| cpe_core::ir::ClassLabel {
+            class: class.to_owned(),
+            translations: vec![("en".to_owned(), en.0.to_owned()), ("de".to_owned(), de.0.to_owned())],
+            plural: vec![("en".to_owned(), en.1.to_owned()), ("de".to_owned(), de.1.to_owned())],
+        };
+        let labels = [
+            label("Book", ("Book", "books"), ("Buch", "Bücher")),
+            label(
+                "Manifest",
+                ("IIIF manifest", "IIIF manifests"),
+                ("IIIF-Manifest", "IIIF-Manifeste"),
+            ),
+        ];
+        assert_eq!(
+            not_found_heading(Some("Book"), &labels, &make_lang("en")),
+            "There is no book at this address."
+        );
+        assert!(not_found_heading(Some("Book"), &labels, &make_lang("de")).ends_with("Kategorie Buch."));
+        assert_eq!(
+            not_found_heading(Some("Manifest"), &labels, &make_lang("en")),
+            "There is no IIIF manifest at this address."
+        );
     }
 
     #[test]

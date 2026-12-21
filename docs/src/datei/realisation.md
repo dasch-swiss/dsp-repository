@@ -221,8 +221,7 @@ deciding (the view's setting, else the project's, else none). The findings
 are: a place declared twice, a project `level` or a `search.diplomatic` level
 the realisation lacks, places that give different level sets, two toggles of
 one view binding one realisation, and the two substitution cases above. The
-Configurator (dsp-incubator) prints this report; nothing in this repository
-prints it.
+findings are returned by `apply_config`.
 
 Snippets show the whole window in the token sequence that matched, whatever
 level the view shows. The landing marks follow the request's toggles and mark

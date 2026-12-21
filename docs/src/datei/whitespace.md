@@ -28,8 +28,8 @@ The class of a TEI element comes from
 `areas/access/datei/core/resources/tei-content-models.json`: every element of
 every TEI P5 release (1.2.0 to 4.12.0), each with the class of the latest
 release that defines it, the release it takes the class from and every
-release that defines it, written from the releases' `p5subset.xml` by a
-generator kept with the Configurator (dsp-incubator);
+release that defines it, derived from the releases' `p5subset.xml`, one
+compiled specification per release;
 `areas/access/datei/core/src/ir/content_model.rs` reads it. An element outside
 the TEI namespace, or one the table does not know, is mixed.
 
@@ -146,7 +146,7 @@ descendants, and `trim` drops the boundary at its edges
 ## A view's whitespace rules
 
 A view's whitespace rules (`whitespace.rules`, configured in the
-Configurator, dsp-incubator) add a space after an
+view's configuration) add a space after an
 element in the reading text and its labels. A rule beside a gap that already
 holds a space adds none. The rules read element names, attributes, load
 markers and the printed text. The search index and snippets do not read them.

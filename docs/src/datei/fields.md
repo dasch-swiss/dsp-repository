@@ -256,6 +256,4 @@ A view is named by its current name; a removed one is `view #<id>
 
 `fields_index::ensure_publishable` turns out-of-date values into
 `IrError::FieldsOutOfDate`, whose message names every cause; missing or
-current values pass. Nothing in this repository calls the status or the
-check; the Configurator (dsp-incubator) does, on a database it edits in
-place.
+current values pass.

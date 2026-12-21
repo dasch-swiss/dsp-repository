@@ -1,8 +1,8 @@
 # Chunk order and labels: two layers
 
 How chunk order and chunk labels flow through the engine. A change to the
-chunks pipeline must keep the rules below. How a configuration sets the
-preset is the Configurator's (dsp-incubator).
+chunks pipeline must keep the rules below. The Rebuild applies the preset: it
+repopulates Layer B for every view.
 
 ## The model
 
@@ -64,8 +64,8 @@ every route-map build by `pipeline::rebuild_view_derived_in_conn`
 has exactly one row in each Layer B table.
 
 The Rebuild builds a read model from empty, so here materialisation writes
-every row from the preset; the tail-append and the pruning matter to the
-Configurator, which edits a database in place.
+every row from the preset; the tail-append and the pruning apply only to
+rows that already exist.
 
 A label part or sort key that targets an ancestor reads the element
 ancestors, nearest first, of the node the unit opens at: the split element, the file's first boundary for the unit that merges
@@ -99,8 +99,11 @@ rebuilt.
 2. Evaluate the sort preset and label generator against the current
    `route_map` and write one row per chunk root.
 
-Every edited order and label is overwritten. Nothing in this repository
-calls it; the Configurator does, on the operator's explicit request.
+Every edited order and label is overwritten. The Rebuild calls it for every
+view (`rebuild_project_derived_with`), then `reapply_chunk_state_with`
+restores the configured labels and order (both in
+`areas/access/datei/store-build/src/pipeline.rs`; the Rebuild calls them
+in `areas/access/datei/store-build/src/rebuild.rs`).
 
 ## The invariant that lets readers ignore Layer A
 
@@ -114,7 +117,7 @@ render layer: `areas/access/datei/web/src/viewer/render_chunk.rs`,
 from `LabelGenerator` and is the one place allowed to. This is the sibling
 of the no-XML-at-render invariant
 (`areas/access/datei/store/tests/ir_no_xml_at_render.rs`).
-<!-- unverified: no test in this repository pins the preset-free render layer; the Configurator's tests grep for it. -->
+<!-- unverified: no test in this repository pins the preset-free render layer. -->
 
 ## Positions and identity
 

@@ -35,7 +35,7 @@ directory does not serve has an empty route set.
 |---|---|---|
 | directories | `--baseline <dir> --candidate <dir>` | serves both directories in process and compares what they answer over the union of their route sets, one route at a time (`compare`) |
 | servers | `--data <dir> --baseline-url <origin> --candidate-url <origin> [--timings]` | compares what two running servers serving `<dir>` answer over its route set, each unit route also with `panel=none` (`compare_urls`); an origin includes the base, such as `http://127.0.0.1:8131/datei` |
-| preview dump | `--dump-preview <out> --data <dir>` | writes, per unit of each published view, the fragment the Configurator's preview renders with no query to `<out>/{view}/{n}.html` (`dump_preview`), so two binaries' dumps compare with `diff -r`; an `<out>` that holds anything is refused |
+| preview dump | `--dump-preview <out> --data <dir>` | writes, per unit of each published view, the preview fragment, rendered with no query to `<out>/{view}/{n}.html` (`dump_preview`), so two binaries' dumps compare with `diff -r`; an `<out>` that holds anything is refused |
 
 Status, content type and body are compared as served. In the servers mode a
 4xx or 5xx is an answer, a redirect is not followed, no `Accept-Encoding` is

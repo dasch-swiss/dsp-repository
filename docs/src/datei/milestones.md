@@ -32,7 +32,7 @@ propagation. See [Governed ranges](images.md#governed-ranges).
 ## Invariant: milestones never carry `data-ms-*`
 
 One rule, invariant across every code path (render, configuration, the
-attribute lists the Configurator offers):
+attribute lists the store provides):
 
 > A milestone element carries only its own source XML attributes as
 > `data-{attr}`. It never carries `data-ms-*`, from its own kind or
@@ -52,7 +52,7 @@ Enforcement points:
   `areas/access/datei/store/src/viewer/milestone_stamp.rs`
   gates on `crate::tei::get_element_def(name).is_milestone` and stamps
   only when it is `false`.
-- The attribute list the Configurator's variant picker reads —
+- The attribute list of an element in a view —
   `areas/access/datei/store/src/ir/query.rs::list_attributes_for_element_in_view`
   returns only the element's own observed attributes when the target
   is a milestone (same `is_milestone` gate), never `ms-*` options.
@@ -89,8 +89,8 @@ Grepping `is_milestone: true` yields **30 entries**, notably:
 This flag is read by:
 
 - `areas/access/datei/store/src/ir/query.rs::list_milestone_elements_in_view`
-  — filters a view's element names to milestones; the Configurator lists
-  a view's kinds with it.
+  — filters a view's element names to milestones, which lists a view's
+  milestone kinds.
 - `areas/access/datei/store/src/ir/query.rs::list_milestone_elements_in_file`
   — the milestone element names of one file, as it spells them; read by
   the milestone stamping of a rendered file and by the milestone lookup of
@@ -100,8 +100,9 @@ This flag is read by:
 - Split routing (`areas/access/datei/store/src/ir/route.rs`) — a bare
   `split_element` or a single-segment `split_path` is a milestone-style
   split at every match; a multi-segment `split_path` is a structural
-  split. The Configurator's split-config validation requires a
-  multi-segment path for a non-milestone split element.
+  split. Which elements may split on a bare path is under §7
+  below; a split element must not nest within itself (see
+  [Display units](display-units.md#split)).
 
 ## 2. HTML DOM emission — milestones are ordinary empty elements
 
@@ -280,7 +281,7 @@ rules (`whitespace.rules`, [`viewer.md`](viewer.md)), the element's subtree
 runs through the same `apply_whitespace_rules` pass as the reading text
 first, so a label is spaced exactly as the reading text is.
 
-This is **not** a DOM injection — it labels the chunk in the UI, not
+This is **not** a DOM injection — it labels the chunk; it adds nothing
 inside the rendered HTML.
 
 ### 4b. Value-variant injection (DOM-level)
@@ -293,8 +294,8 @@ Injection applies to any matched element, not only milestones — a
 `<persName>` variant injects into `<persName>` just as a `<pb>` variant
 injects into `<pb>`. The value source is the element's own attributes,
 a literal string, or a counter; injecting one element's text into
-another has no data source at render time and is not offered by the
-Configurator's injection editor (it remains available for chunk-label generation).
+another has no data source at render time and is not offered as an
+injection source (it remains available for chunk-label generation).
 
 Each `LabelGenerator` carries an `inject_at` (`start` | `end`, default
 `start`). Emission path —
@@ -373,7 +374,7 @@ Chunk N+1 (starts at the `<pb>`):
 
 ## 6. Attribute propagation (`data-ms-*`) and carry-in
 
-Configurable per milestone kind (in the Configurator, dsp-incubator).
+Configurable per milestone kind in the configuration.
 Stored in the view-config `milestone_prop.{kind}.{mode|attrs|carry_in}`
 key family
 (`areas/access/datei/store/src/ir/view_config.rs`). Applied at
@@ -556,9 +557,9 @@ before resolving carry-in.
   projected from the dedicated `nodes.xml_id` column as
   `data-xml-id`.
 - **Only `is_milestone: true` names may split on a bare or
-  single-segment path.** The Configurator's validation rejects the
-  configuration otherwise; the routing reads any bare element as a
-  milestone-style split. So splitting at `<div>` requires a multi-segment
+  single-segment path.** DaTEI does not check this: a bare or
+  single-segment split on a non-milestone element is routed as a
+  milestone-style split (`PerElementMilestone`). So splitting at `<div>` requires a multi-segment
   `split_path`; splitting at `<pb>` or `<handShift>` does not.
 - **Attribute-filtered milestone splits.** `PerElementMilestone`
   carries an optional `attributes` predicate list (reused from

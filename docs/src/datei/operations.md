@@ -154,10 +154,8 @@ Each step says where it happens.
    running `deposit-server` container. A file replaced on the same resource needs nothing more: continue at
    step 5. A file added, removed or renamed changes the file layout and the file mapping too: step 2.
 2. **The configuration changed, or DaTEI's configuration format changed.** The configuration is made locally
-   with the Configurator (dsp-incubator), built against the DaTEI of the release being deployed (through a
-   vendored copy of DaTEI's crates, DEV-7937): rebuild the project and check it there, export `datei.toml`
-   with `da-tei backup`, and rewrite `file-layout.xml`, and `file-mapping.json` when files are added or renamed
-   or the upload gave resources new IRIs. An image map or an image table is changed in the project's
+   in the `ConfigDoc` format of the DaTEI being deployed: edit `datei.toml`, and rewrite `file-layout.xml`
+   and `file-mapping.json` when files are added or renamed or the upload gave resources new IRIs. An image map or an image table is changed in the project's
    inputs directory, where it ships. A theme is written against the chrome contract
    (`areas/access/datei/core/src/chrome_contract.rs`) and loads only the bundled fonts
    (`areas/access/datei/core/resources/fonts/README.md`). DaTEI reads `datei.toml` only in its own format

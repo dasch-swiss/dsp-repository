@@ -2021,7 +2021,7 @@ pub(crate) fn group_thousands(n: usize, lang: &Lang) -> String {
 /// Guarded against acronyms: when `noun_one`'s SECOND character is also
 /// uppercase (e.g. "IIIF Manifest"), the label is assumed to carry an
 /// acronym and is left untouched, even if the plural is lowercase.
-fn agree_singular_casing<'a>(noun_one: &'a str, noun_other: &str) -> Cow<'a, str> {
+pub(crate) fn agree_singular_casing<'a>(noun_one: &'a str, noun_other: &str) -> Cow<'a, str> {
     let mut chars = noun_one.chars();
     let Some(first) = chars.next() else {
         return Cow::Borrowed(noun_one);

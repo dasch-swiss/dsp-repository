@@ -75,6 +75,11 @@ mod tests {
     }
 
     #[test]
+    fn an_element_tei_does_not_define_is_mixed() {
+        assert!(!is_element_only("projectOwnElement"));
+    }
+
+    #[test]
     fn mixed_elements() {
         for name in ["p", "hi", "del", "l", "ab", "bibl", "persName", "rdg", "w"] {
             assert!(!is_element_only(name), "{name} is mixed");

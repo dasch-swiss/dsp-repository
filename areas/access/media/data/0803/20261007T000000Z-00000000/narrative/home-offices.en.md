@@ -8,10 +8,10 @@ Five volumes from the most learned Basel office – two editions of the same Zei
 among them the *Bereitung zu dem Heiligen Sakrament*, printed together with Johann Petri de Langendorff and at 511 pages the largest volume in the corpus.
 
 - [Bereitung zu dem Heiligen Sakrament (1489)](/incunabula/books/bereitung) — The largest volume: 511 pages and three marked re-uses.
-- [Zeitglöcklein (1490)](/incunabula/books/zeitgloecklein-1490) — The first of the two Amerbach editions; two scans share one position.
+- [Zeitglöcklein (1490)](/incunabula/books/zeitgloecklein-1490) — The first of the two Amerbach editions.
 - [Lob der Glieder Mariens (1492)](/incunabula/books/lob-der-glieder) — At 23 pages the smallest volume, bound together with the Zeitglöcklein (1492) and the Orationes.
 - [Orationes (1492)](/incunabula/books/orationes) — A twenty-four-page book of prayers – one of the two shortest prints in the corpus.
-- [Zeitglöcklein (1492)](/incunabula/books/zeitgloecklein-1492) — The second, much fuller edition – 402 pages, thirteen notes.
+- [Zeitglöcklein (1492)](/incunabula/books/zeitgloecklein-1492) — The second, much fuller edition – 402 pages.
 
 ### Johann Bergmann de Olpe
 

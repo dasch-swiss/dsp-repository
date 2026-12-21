@@ -16,7 +16,7 @@ _Avoid_: custom frontend, project website.
 
 **DaTEI**:
 The Access Area's third capability: the hypermedia server presenting TEI-based digital editions, one per project, from a read model rebuilt from the project's archived files, its deposited configuration among them; used instead of a CPE presentation where an edition project wants a custom one. Its crates, from `datei-ports` to `datei-server`, its ports `DateiFiles`, which `media-store` implements, and `ProjectNames`, which DPE answers through `dpe-store`, and its activation in the background are decided in ADR-0009; `access-server` mounts it under its base (`DATEI_BASE`, `/datei`) and starts its activation once CPE's first activation has ended. Its own vocabulary is in [`datei/CONTEXT.md`](datei/CONTEXT.md).
-_Avoid_: TEI viewer (one role), da-tei (the incubator's configurator binary), DaTei / Datei.
+_Avoid_: TEI viewer (one role), DaTei / Datei.
 
 **DIP shape**:
 The form a Dissemination Information Package takes for one kind of Consumer request — rendered HTML, JSON, OAI-PMH XML, IIIF tiles, a byte download; each Access-Area service produces one or more of them.

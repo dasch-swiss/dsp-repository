@@ -1,13 +1,12 @@
 # DaTEI joins the Access Area as its third capability
 
-DaTEI, a viewer for TEI-based digital editions, exists as a prototype in `dsp-incubator/da-tei`: a configurator
-GUI that loads TEI, ODD and CSS into a SQLite read model and lets a person configure how an edition renders, and
-a read-only presenter that serves it. It is wanted here as the presentation of edition projects that need a
-custom one, in place of a CPE page: the Gottfried Keller edition (eHKKA, 083C) and the Sephardic Bible
-edition of *Mapping the Scriptures in Western Sephardic Literature* (086A). DaTEI is close to what CPE does,
-tailored to digital editions rather than generic projects, and it is meant to become fully configuration-based,
-so that a project's files plus a configuration are turned into what the presenter serves, and edition pages are
-set up by RDU, with no code or infrastructure change. The vocabulary is in `areas/access/datei/CONTEXT.md`. The
+DaTEI, a viewer for TEI-based digital editions, loads a project's TEI, ODD and CSS into a SQLite read model
+according to a configuration and serves it with a read-only presenter. It is the presentation of edition
+projects that need a custom one, in place of a CPE page: the Gottfried Keller edition (eHKKA, 083C) and the
+Sephardic Bible edition of *Mapping the Scriptures in Western Sephardic Literature* (086A). DaTEI is close to
+what CPE does, tailored to digital editions rather than generic projects, and it is fully configuration-based:
+a project's files plus a configuration are turned into what the presenter serves, and edition pages are set up
+by RDU, with no code or infrastructure change. The vocabulary is in `areas/access/datei/CONTEXT.md`. The
 decision, phrased so a violation is describable in code:
 
 **The capability and its crates**
@@ -15,9 +14,9 @@ decision, phrased so a violation is describable in code:
 - **DaTEI is the third capability of the Access Area's modulith (ADR-0003), at `areas/access/datei/`**, a
   sibling of DPE and CPE, never a project kind inside CPE. Normally a project has a DaTEI or a CPE presentation;
   nothing forbids both.
-- **Only the presenter and the rebuild move here.** The configurator is an authoring surface and belongs on the
-  Deposit side; where it lives there is not decided, and it stays in the incubator. The configuration document,
-  `datei.toml`, is the contract between the two.
+- **DaTEI is the presenter and the Rebuild.** Authoring a project's configuration is outside DaTEI. The
+  configuration document, `datei.toml`, in the `ConfigDoc` format DaTEI defines, is the contract any author of a
+  configuration follows; DaTEI reads it through its port and does not know who wrote it.
 - **DaTEI's crates follow ADR-0003's roles:** `datei-ports`, `datei-core`, `datei-store`, `datei-store-build`,
   `datei-web` and `datei-server`. `datei-store-build` is the role ADR-0007 names for CPE: the library that
   writes the read model, the Rebuild included. `datei-store` holds the database type `IrDb` (opening, pragmas,
@@ -41,8 +40,8 @@ decision, phrased so a violation is describable in code:
 - **The Rebuild prepares navigation**, so a built read model is complete. The navigation step's table painting
   is pure functions in `datei-core` and its reads are `datei-store` functions, so `datei-store-build` names no
   rendering crate and the edges above hold.
-- **`datei-server` is DaTEI's host crate and its facade**, `Datei`, which `access-server` mounts. The incubator's
-  `tei-serve` binary is not carried over.
+- **`datei-server` is DaTEI's host crate and its facade**, `Datei`, which `access-server` mounts. DaTEI has no
+  binary of its own.
 
 **The port and a project's files**
 
@@ -162,9 +161,9 @@ Each of these is accepted for the two projects above. Where its end is known, it
   the rights clauses of ADR-0008, ADR-0012 and ADR-0013. The bridge downloads
   only what the VRE serves publicly, so the anonymous consumer may see every file DaTEI reads. Ends when `media`'s
   port serves the rights the VRE bridge records (ADR-0013).
-- **Only the current configuration format.** DaTEI reads `datei.toml` in the format the Configurator writes,
-  not version N and N-1 as ADR-0012 asks. Ends with a second DaTEI project, or a configuration DaSCH does
-  not maintain.
+- **Only the current configuration format.** The Rebuild reads `datei.toml` only in the current `ConfigDoc`
+  format (`ensure_versions`), not version N and N-1 as ADR-0012 asks. Converting an older document is a library
+  function a caller runs (`convert_config`), not part of the Rebuild. No end is scheduled.
 - **A pinned generation in place of provenance.** ADR-0012 asks both ports to serve a project's provenance with
   its data, so a reader can tell that a refresh happened during its rebuild. DaTEI's port serves none; instead
   `project(shortcode)` pins one generation, so a Rebuild reads one refresh whole. No end is scheduled.
@@ -186,7 +185,7 @@ Each of these is accepted for the two projects above. Where its end is known, it
   rebuild before the bind would hold up DPE and CPE for minutes.
 - **`sync` as the byte provider** — rejected: file bytes would flow through a capability built for the archive
   projection's RDF facts, and `sync` would become a second thing for every reader that needs a file.
-- **A port that lists a project's files, or serves them by content hash, as the incubator's did** — rejected:
+- **A port that lists a project's files, or serves them by content hash** — rejected:
   the layout names every file with its role, a listing makes a port drift toward a file system, and strict
   hashes would refuse every file edited in the VRE.
 - **`file(shortcode, name)` on the port, bound to one project by a wrapper in the server** — rejected: the pin to
@@ -213,14 +212,9 @@ Each of these is accepted for the two projects above. Where its end is known, it
 
 - When the Access bucket exists, `media`'s on-disk adapter is replaced and the bridge no longer writes DaTEI's
   inputs. What marks a project complete in the bucket, as the Ready token does in the stand-in, is not decided.
-- The incubator's configurator keys projects by its own project id and keeps its configuration in its database,
-  so it reads one project through a `FileSource` without `configuration()`, and has no `projects()`.
-- DaTEI's crates here are the one copy of its engine: the incubator's configurator builds against a pinned,
-  read-only copy of them, with Cargo manifests the incubator owns, as its CPE does, so a configuration or theme
-  it previews renders the same here. Engine changes are made here first.
+- DaTEI's crates here are the one copy of its engine, so a configuration or theme renders the same wherever the
+  crates are used.
 
-Not yet in code: the incubator's configurator builds against its own `datei-engine`, not a vendored copy of
-DaTEI's crates here (DEV-7937).
 Not yet in code: the image sets no `DATEI_BASE` or `DATEI_READ_MODEL_DIR`, and no deployment gives DaTEI a
 read-model directory (DEV-7935).
 Not yet in code: an announced project's old model is not served while its new one builds, nor kept when that

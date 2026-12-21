@@ -364,7 +364,7 @@ pub enum ViewConfigKey {
     /// **JSON-at-leaf** (struct with internal list). Layer A (chunk
     /// preset): preset generator that populates
     /// `chunk_orders` on repopulation only, never read at render
-    /// time (see `tests/preset_no_read_at_render.rs`).
+    /// time (see `datei-store-build`'s `tests/preset_no_read_at_render.rs`).
     ViewChunkSortPreset,
 
     // ----- Milestone handling (per-kind) -------------------------

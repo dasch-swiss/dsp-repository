@@ -7,7 +7,7 @@
 //! by the persist pass (`ir::materialise::materialise_chunk_labels_in_conn`
 //! and `pipeline::repopulate_layer_b`); no render, query, menu,
 //! paginator, or cross-view code path reaches it, and
-//! `tests/preset_no_read_at_render.rs` enforces that by grepping the
+//! `datei-store-build`'s `tests/preset_no_read_at_render.rs` enforces that by grepping the
 //! render-layer files for the forbidden token `LabelGenerator`.
 //!
 //! Its label-evaluation pieces are `pub(crate)`.

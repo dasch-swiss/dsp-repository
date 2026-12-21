@@ -599,7 +599,7 @@ impl SortKey {
 /// by `pipeline::repopulate_layer_b` (and by materialisation when
 /// tail-appending new chunk roots). No render, query, menu,
 /// paginator, or cross-view code path may read it —
-/// `tests/preset_no_read_at_render.rs` enforces this.
+/// `datei-store-build`'s `tests/preset_no_read_at_render.rs` enforces this.
 ///
 /// Wraps `Vec<SortKey>` because trait implementations on `Vec<T>`
 /// require the type to live in our crate ( orphan rules), matching

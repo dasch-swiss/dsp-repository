@@ -127,3 +127,25 @@ test("Enter in an in-place input saves and adds or removes no row", async ({
   await page.goto(review);
   await expect(rows(page)).toHaveCount(submitted);
 });
+
+test("Save with an invalid value in a closed Edit opens it and stores nothing", async ({
+  page,
+}) => {
+  await page.goto(review);
+  await openEdit(page, FIELD);
+  const input = rows(page).first().locator('input[name$=".text"]');
+  await input.fill(`Review rows refused ${REVIEW_ROWS_SHORTCODE}`);
+  // No year row here (the one constraint typing can break), so invalidity is set directly.
+  await input.evaluate((el) =>
+    (el as HTMLInputElement).setCustomValidity("Not valid"),
+  );
+  await editDisclosure(page, FIELD).locator("> summary").click();
+  await expect(editDisclosure(page, FIELD)).not.toHaveAttribute("open");
+
+  await page.getByRole("button", { name: "Save review decisions" }).click();
+  await expect(editDisclosure(page, FIELD)).toHaveAttribute("open", "");
+  await expect(input, "the browser's message is shown on the input").toBeFocused();
+
+  await page.goto(review);
+  await expect(input).toHaveValue(edited);
+});

@@ -99,7 +99,7 @@ Four things about a write's answer fail quietly if changed:
 - **The autosave's region hides some format findings.** A finding renders at its control on every render of the draft except the autosave's, which leaves out one on a value typed since the last write, since the depositor may still be typing it; a `GET` or a reload of the same draft shows it ([Project form](./project-form.md)).
 - **A refusal must still answer 200.** Datastar processes a response body only on a 200; any other status aborts the fetch and the message the response was carrying never reaches the page. The outcome goes on the span instead, which is where alerting reads it from — the same reasoning as the account forms' redisplayed 200.
 
-`data-on:submit` carries no `__prevent`: the bundle calls `preventDefault` unconditionally for a `submit` event on a form element, so one would be noise. The form is *not* `novalidate` and no field is `required`, which looks contradictory and is not — see `editor-web/src/pages/section.rs`, where the `type="date"` reason is argued.
+`data-on:submit` carries no `__prevent`: the bundle calls `preventDefault` unconditionally for a `submit` event on a form element, so one would be noise. The form is *not* `novalidate` and no field is `required`, which looks contradictory and is not — see `editor-web/src/pages/section.rs`, where the `type="date"` reason is argued. The review form keeps validation for the same reason (`review.md`, "The in-place editor sits behind Edit").
 
 ## Request middleware
 

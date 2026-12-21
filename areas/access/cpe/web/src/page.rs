@@ -615,7 +615,7 @@ pub fn render_not_found_site(base: &cpe_core::url::Base, lang: &Lang, appearance
         Some((ChromeMsg::NfAllProjects.text(lang), &home)),
         None,
     );
-    site_page(base, lang, appearance, SITE_TITLE, body)
+    site_page(base, lang, appearance, SITE_TITLE, false, body)
 }
 
 /// Render a failed project's offline page: the 503 body for every path under
@@ -639,7 +639,7 @@ pub fn render_unavailable_site(base: &cpe_core::url::Base, lang: &Lang, appearan
         Some((ChromeMsg::NfAllProjects.text(lang), &home)),
         None,
     );
-    site_page(base, lang, appearance, &format!("{title} — CPE"), body)
+    site_page(base, lang, appearance, &format!("{title} — CPE"), false, body)
 }
 
 /// One project on the overview ([`render_site_index`]), its texts already in
@@ -732,23 +732,21 @@ pub fn render_site_index(
             }
         }
     };
-    site_page(base, lang, appearance, SITE_TITLE, main)
+    site_page(base, lang, appearance, SITE_TITLE, true, main)
 }
 
 /// The `<title>` of the overview and of CPE's not-found page, and the
 /// overview's heading.
 const SITE_TITLE: &str = "CPE — Configurable Presentation Environment";
 
-/// A full page without a project: bare chrome around `main`, with the
-/// product-default theme knob (ochre · tint · newsreader).
-///
-/// The header and footer are written out here: `shell_header` and
-/// `shell_footer` need a project's `SiteConfig`, so a change to their shared
-/// markup (the brand mark, the appearance toggle, the DaSCH logo) is repeated
-/// here by hand. The header is the brand mark and the appearance toggle only.
-/// The toggle links to the overview, which is the page that takes
-/// `?appearance=`.
-fn site_page(base: &cpe_core::url::Base, lang: &Lang, appearance: Appearance, title: &str, main: Markup) -> Markup {
+fn site_page(
+    base: &cpe_core::url::Base,
+    lang: &Lang,
+    appearance: Appearance,
+    title: &str,
+    switch_language: bool,
+    main: Markup,
+) -> Markup {
     use cpe_components::chrome::ChromeMsg;
     let home = base.home();
     let statics = &base.static_dir();
@@ -785,6 +783,15 @@ fn site_page(base: &cpe_core::url::Base, lang: &Lang, appearance: Appearance, ti
                                 span class="brand__mark" { "CPE" }
                             }
                             div class="header__controls header__controls--push" {
+                                @if switch_language {
+                                    ({
+                                        language_menu(
+                                            lang,
+                                            cpe_core::lang::BUILTIN_LANGUAGES.into_iter(),
+                                            |code| { format!("{home}?lang={code}") },
+                                        )
+                                    })
+                                }
                                 a   class="theme-toggle"
                                     href=(format!("{home}?appearance={toggle_target}"))
                                     aria-label=(toggle_label)
@@ -803,9 +810,7 @@ fn site_page(base: &cpe_core::url::Base, lang: &Lang, appearance: Appearance, ti
                                 p class="footer-index__tagline" {
                                     (ChromeMsg::SiteIndexTagline.text(lang))
                                 }
-                                p class="footer-index__desc" {
-                                    (ChromeMsg::SiteIndexPocDesc.text(lang))
-                                }
+                                p class="footer-index__desc" { (ChromeMsg::SiteIndexDesc.text(lang)) }
                             }
                             div class="footer-index__org" {
                                 a   class="dasch-logo"
@@ -822,7 +827,7 @@ fn site_page(base: &cpe_core::url::Base, lang: &Lang, appearance: Appearance, ti
                                         alt=(ChromeMsg::DaschAriaLabel.text(lang));
                                 }
                                 p class="footer-index__orgname" {
-                                    "Swiss National Data and Service Center for the Humanities"
+                                    (ChromeMsg::DaschLongName.text(lang))
                                 }
                                 ul class="footer-index__links" {
                                     li {
@@ -842,7 +847,8 @@ fn site_page(base: &cpe_core::url::Base, lang: &Lang, appearance: Appearance, ti
                         }
                         div class="footer-index__base" {
                             p class="footer-index__rights" {
-                                "© DaSCH — Swiss National Data and Service Center for the Humanities"
+                                "© DaSCH — "
+                                (ChromeMsg::DaschLongName.text(lang))
                             }
                         }
                     }
@@ -1649,7 +1655,6 @@ pub(crate) fn shell_header(site: &SiteConfig, ctx: &RenderContext<'_>, current_r
 /// labels are `aria-hidden`: each control carries its own name.
 pub(crate) fn shell_header_controls(site: &SiteConfig, ctx: &RenderContext<'_>) -> Markup {
     use cpe_components::chrome::ChromeMsg;
-    use dom::{PICKER_ESCAPE_EXPR, PICKER_FOCUSOUT_EXPR};
 
     // Light is the default; the toggle offers the opposite of the current
     // scheme. The desk name is also the `title`; the panel's visible label
@@ -1666,7 +1671,6 @@ pub(crate) fn shell_header_controls(site: &SiteConfig, ctx: &RenderContext<'_>) 
             ChromeMsg::ThemeDarkModeLabel.text(&ctx.lang),
         ),
     };
-    let current_name = lang_label(ctx.lang.as_str());
 
     html! {
         div.header__controls id=(HEADER_CONTROLS_ID) {
@@ -1675,49 +1679,23 @@ pub(crate) fn shell_header_controls(site: &SiteConfig, ctx: &RenderContext<'_>) 
                     span.header__row-label aria-hidden="true" {
                         (ChromeMsg::LanguageSwitcherLabel.text(&ctx.lang))
                     }
-                    details
-                        .lang-menu
-                        data-on:keydown__window=(PICKER_ESCAPE_EXPR)
-                        data-on:click__outside="el.open = false"
-                        data-on:focusout=(PICKER_FOCUSOUT_EXPR)
-                    {
-                        summary {
-                            span.code aria-hidden="true" { (ctx.lang.as_str().to_uppercase()) }
-                            span.name aria-hidden="true" { (current_name) }
-                            span.caret aria-hidden="true" { "▾" }
-                            span.visually-hidden {
-                                ({
-                                    cpe_components::chrome::language_current_text(
-                                        &current_name,
-                                        &ctx.lang,
-                                    )
-                                })
-                            }
-                        }
-                        div.lang-menu__list {
-                            @for code in &site.languages {
-                                @let is_active = code == ctx.lang.as_str();
-                                a   lang=(code)
-                                    hreflang=(code)
-                                    href=({
-                                        format!(
-                                            "{}?{}",
-                                            ctx.current_path,
-                                            resource_list::override_query_param(
-                                                ctx.current_query,
-                                                "lang",
-                                                code,
-                                            ),
-                                        )
-                                    })
-                                    aria-current=[is_active.then_some("true")]
-                                {
-                                    (lang_label(code))
-                                    span.code { (code.to_uppercase()) }
-                                }
-                            }
-                        }
-                    }
+                    ({
+                        language_menu(
+                            &ctx.lang,
+                            site.languages.iter().map(String::as_str),
+                            |code| {
+                                format!(
+                                    "{}?{}",
+                                    ctx.current_path,
+                                    resource_list::override_query_param(
+                                        ctx.current_query,
+                                        "lang",
+                                        code,
+                                    ),
+                                )
+                            },
+                        )
+                    })
                 }
             }
             div.header__row {
@@ -1810,6 +1788,42 @@ pub(crate) fn shell_footer(site: &SiteConfig, lang: &Lang, statics: &cpe_core::u
                             strong { "DaSCH" }
                             (tail)
                         } @else { (attr) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn language_menu<'l>(
+    lang: &Lang,
+    languages: impl Iterator<Item = &'l str>,
+    href_for: impl Fn(&str) -> String,
+) -> Markup {
+    use dom::{PICKER_ESCAPE_EXPR, PICKER_FOCUSOUT_EXPR};
+    let current_name = lang_label(lang.as_str());
+    html! {
+        details
+            .lang-menu
+            data-on:keydown__window=(PICKER_ESCAPE_EXPR)
+            data-on:click__outside="el.open = false"
+            data-on:focusout=(PICKER_FOCUSOUT_EXPR)
+        {
+            summary {
+                span.visually-hidden { (cpe_components::chrome::language_menu_prefix(lang)) }
+                span.code { (lang.as_str().to_uppercase()) }
+                span.name { (current_name) }
+                span.caret aria-hidden="true" { "▾" }
+            }
+            div.lang-menu__list {
+                @for code in languages {
+                    a   lang=(code)
+                        hreflang=(code)
+                        href=(href_for(code))
+                        aria-current=[(code == lang.as_str()).then_some("true")]
+                    {
+                        (lang_label(code))
+                        span.code { (code.to_uppercase()) }
                     }
                 }
             }
@@ -5564,7 +5578,10 @@ mod tests {
         assert!(!full.contains("Sprache:"), "no hidden language name");
         // Canary: the multi-language header has all three.
         let (multi, _) = render_book_page_and_header_controls(None, Appearance::Light);
-        assert!(multi.contains("Sprache: Deutsch"));
+        assert!(multi.contains(concat!(
+            r#"<summary><span class="visually-hidden">Sprache: </span><span class="code">DE</span>"#,
+            r#"<span class="name">Deutsch</span><span class="caret" aria-hidden="true">▾</span></summary>"#,
+        )));
     }
 
     /// The morph pairs `#header-controls`' children by tag and position,

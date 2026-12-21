@@ -138,6 +138,7 @@ mod tests {
             class_labels: vec![],
             theme: cpe_core::theme::ThemeKnob::default(),
             date_precision_word: false,
+            data_language: None,
             footer_attribution: None,
             not_found_browse: vec![],
             narrative_companion: Default::default(),

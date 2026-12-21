@@ -1,0 +1,7 @@
+site {
+    title "T"
+    languages "de" "en"
+    data-language "German"
+}
+
+page id="home" route="/"

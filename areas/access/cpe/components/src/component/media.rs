@@ -31,6 +31,7 @@ use maud::{html, Markup};
 
 use crate::chrome::{plate_pager_labels, ChromeMsg};
 use crate::component::pager::override_query_param;
+use crate::component::values::Piece;
 
 /// Render the record viewer (`.rv-col`) for a host resource-detail page.
 ///
@@ -434,14 +435,18 @@ pub fn has_sequence_pager(items: &[Resource]) -> bool {
 /// alignment holds (its `.em-col__meta` is simply empty).
 fn render_caption_blocks(items: &[Resource], sel0: usize, can_sequence: bool, lang: &Lang) -> Markup {
     let caption_of = |image: &Resource| {
-        find_text_property(image, "description", lang)
-            .or_else(|| find_text_property(image, "alternative-description", lang))
+        ["description", "alternative-description"].into_iter().find_map(|name| {
+            let property = image.properties.iter().find(|p| p.name == name)?;
+            crate::component::values::pick_values(property, lang)
+                .into_iter()
+                .find_map(|v| Piece::of_value(v, lang))
+        })
     };
     if !can_sequence {
         return html! {
             @if let Some(caption) = caption_of(&items[sel0]) {
                 div.em-col__meta {
-                    p.em-caption { (caption) }
+                    p.em-caption lang=[caption.lang.as_deref()] { (caption.text) }
                 }
             }
         };
@@ -450,7 +455,7 @@ fn render_caption_blocks(items: &[Resource], sel0: usize, can_sequence: bool, la
         @for (i, image) in items.iter().enumerate() {
             div.em-col__meta hidden[i != sel0] data-attr=(plate_hidden_attr(i)) {
                 @if let Some(caption) = caption_of(image) {
-                    p.em-caption { (caption) }
+                    p.em-caption lang=[caption.lang.as_deref()] { (caption.text) }
                 }
             }
         }
@@ -1139,10 +1144,10 @@ fn render_adjust_rail(viewer_id: &str, lang: &Lang) -> Markup {
 /// the selected image alone otherwise). Never the Details-drawer fields.
 fn render_legal_block(image: &Resource, lang: &Lang) -> Markup {
     let restricted = find_bool_property(image, "limited-view").unwrap_or(false);
-    let author = find_text_property(image, "authorship", lang);
-    let copyright = find_text_property(image, "copyright", lang);
+    let author = find_text_piece(image, "authorship", lang);
+    let copyright = find_text_piece(image, "copyright", lang);
     let license = find_text_property(image, "license", lang);
-    let run = compose_legal_run(author.as_deref(), copyright.as_deref(), license.as_deref());
+    let run = compose_legal_run(author, copyright, license.as_deref());
     html! {
         @if restricted {
             span.em-access {
@@ -1155,7 +1160,7 @@ fn render_legal_block(image: &Resource, lang: &Lang) -> Markup {
                     @if i > 0 {
                         span.em-legal__dot { " · " }
                     }
-                    (part)
+                    (part.render())
                 }
             }
         }
@@ -1606,15 +1611,14 @@ pub(crate) fn find_bool_property(resource: &Resource, name: &str) -> Option<bool
 /// markdown inside the viewer's bar/Details drawer (those fields are plain
 /// mono prose, not a richtext flow).
 pub(crate) fn find_text_property(resource: &Resource, name: &str, lang: &Lang) -> Option<String> {
+    find_text_piece(resource, name, lang).map(|piece| piece.text)
+}
+
+pub(crate) fn find_text_piece(resource: &Resource, name: &str, lang: &Lang) -> Option<Piece> {
     let property = resource.properties.iter().find(|p| p.name == name)?;
     crate::component::values::pick_values(property, lang)
         .into_iter()
-        .find_map(|v| match v {
-            PropertyValue::Text { text, .. } | PropertyValue::Richtext { text, .. } if !text.is_empty() => {
-                Some(text.clone())
-            }
-            _ => None,
-        })
+        .find_map(|v| Piece::of_value(v, lang))
 }
 
 /// Compose the picture's legally load-bearing run — author · copyright ·
@@ -1626,22 +1630,22 @@ pub(crate) fn find_text_property(resource: &Resource, name: &str, lang: &Lang) -
 /// copyright restrictions" beside "Public domain" states the same fact twice;
 /// a legal record that repeats itself teaches a reader to skim it. When
 /// copyright and licence are equal only the licence is emitted.
-pub(crate) fn compose_legal_run(author: Option<&str>, copyright: Option<&str>, license: Option<&str>) -> Vec<String> {
-    let author = author.filter(|s| !s.is_empty());
-    let copyright = copyright.filter(|s| !s.is_empty());
+pub(crate) fn compose_legal_run(author: Option<Piece>, copyright: Option<Piece>, license: Option<&str>) -> Vec<Piece> {
+    let author = author.filter(|p| !p.text.is_empty());
+    let copyright = copyright.filter(|p| !p.text.is_empty());
     let license = license.filter(|s| !s.is_empty());
 
     let mut run = Vec::with_capacity(3);
     if let Some(a) = author {
-        run.push(a.to_owned());
+        run.push(a);
     }
     if let Some(c) = copyright {
-        if Some(c) != license {
-            run.push(c.to_owned());
+        if Some(c.text.as_str()) != license {
+            run.push(c);
         }
     }
     if let Some(l) = license {
-        run.push(l.to_owned());
+        run.push(Piece { text: l.to_owned(), lang: None });
     }
     run
 }
@@ -1693,6 +1697,7 @@ mod tests {
             class_labels: vec![],
             theme: cpe_core::theme::ThemeKnob::default(),
             date_precision_word: false,
+            data_language: None,
             footer_attribution: None,
             not_found_browse: vec![],
             narrative_companion: Default::default(),
@@ -1744,6 +1749,20 @@ mod tests {
     }
 
     #[test]
+    fn a_caption_carries_its_own_tag_else_the_data_language() {
+        let untagged = image_with_text_props("I_001", &[("description", "Ein Narr")]);
+        let mut tagged = image_with_text_props("I_002", &[]);
+        tagged.properties.push(cpe_core::ir::Property {
+            name: "description".to_owned(),
+            values: vec![PropertyValue::Text { text: "Stultus".to_owned(), lang: Some("la".to_owned()) }],
+        });
+        let en = crate::test_support::lang_with_data("en", Some("de"));
+        let out = render_caption_blocks(&[untagged, tagged], 0, true, &en).into_string();
+        assert!(out.contains(r#"<p class="em-caption" lang="de">Ein Narr</p>"#), "{out}");
+        assert!(out.contains(r#"<p class="em-caption" lang="la">Stultus</p>"#), "{out}");
+    }
+
+    #[test]
     fn find_text_property_returns_universal_value() {
         let img = image_with_text_props("I_001", &[("authorship", "John Tenniel")]);
         assert_eq!(find_text_property(&img, "authorship", &lang()).as_deref(), Some("John Tenniel"));
@@ -1779,13 +1798,43 @@ mod tests {
 
     // ── compose_legal_run ─────────────
 
+    fn p(text: Option<&str>) -> Option<Piece> {
+        text.map(|text| Piece { text: text.to_owned(), lang: None })
+    }
+
+    fn texts(run: Vec<Piece>) -> Vec<String> {
+        run.into_iter().map(|piece| piece.text).collect()
+    }
+
+    #[test]
+    fn the_legal_runs_author_and_copyright_carry_their_language_and_the_licence_none() {
+        let img = image_with_legal(
+            "I_001",
+            "https://iiif.demo.dasch.swiss:443/0854/a.jpx/full/max/0/default.jpg",
+            "Universitätsbibliothek Basel",
+            "Universitätsbibliothek Basel, alle Rechte",
+            "CC BY 4.0",
+        );
+        let en = crate::test_support::lang_with_data("en", Some("de"));
+        let out = render_legal_block(&img, &en).into_string();
+        assert!(out.contains(r#"<span lang="de">Universitätsbibliothek Basel</span>"#), "{out}");
+        assert!(
+            out.contains(r#"<span lang="de">Universitätsbibliothek Basel, alle Rechte</span>"#),
+            "{out}"
+        );
+        assert!(
+            out.contains(r#"<span class="em-legal__dot"> · </span>CC BY 4.0</span>"#),
+            "{out}"
+        );
+    }
+
     #[test]
     fn compose_legal_run_all_present_and_distinct() {
-        let run = compose_legal_run(
-            Some("John Tenniel"),
-            Some("No known copyright restrictions"),
+        let run = texts(compose_legal_run(
+            p(Some("John Tenniel")),
+            p(Some("No known copyright restrictions")),
             Some("Public domain"),
-        );
+        ));
         assert_eq!(run, vec!["John Tenniel", "No known copyright restrictions", "Public domain"]);
     }
 
@@ -1793,7 +1842,11 @@ mod tests {
     fn compose_legal_run_omits_copyright_when_equal_to_license() {
         // The real Alice case (CH_026 / I_051): copyright == license ==
         // "Public Domain" — stating the same fact twice teaches skimming.
-        let run = compose_legal_run(Some("John Tenniel"), Some("Public Domain"), Some("Public Domain"));
+        let run = texts(compose_legal_run(
+            p(Some("John Tenniel")),
+            p(Some("Public Domain")),
+            Some("Public Domain"),
+        ));
         assert_eq!(
             run,
             vec!["John Tenniel", "Public Domain"],
@@ -1803,13 +1856,17 @@ mod tests {
 
     #[test]
     fn compose_legal_run_keeps_copyright_when_license_absent() {
-        let run = compose_legal_run(Some("John Tenniel"), Some("No known copyright restrictions"), None);
+        let run = texts(compose_legal_run(
+            p(Some("John Tenniel")),
+            p(Some("No known copyright restrictions")),
+            None,
+        ));
         assert_eq!(run, vec!["John Tenniel", "No known copyright restrictions"]);
     }
 
     #[test]
     fn compose_legal_run_missing_author_omits_it_without_leading_gap() {
-        let run = compose_legal_run(None, None, Some("Public domain"));
+        let run = texts(compose_legal_run(None, None, Some("Public domain")));
         assert_eq!(
             run,
             vec!["Public domain"],
@@ -1819,18 +1876,18 @@ mod tests {
 
     #[test]
     fn compose_legal_run_all_absent_is_empty() {
-        assert_eq!(compose_legal_run(None, None, None), Vec::<String>::new());
+        assert_eq!(texts(compose_legal_run(None, None, None)), Vec::<String>::new());
     }
 
     #[test]
     fn compose_legal_run_treats_empty_strings_as_absent() {
-        let run = compose_legal_run(Some(""), Some(""), Some("Public domain"));
+        let run = texts(compose_legal_run(p(Some("")), p(Some("")), Some("Public domain")));
         assert_eq!(run, vec!["Public domain"]);
     }
 
     #[test]
     fn compose_legal_run_only_copyright_present() {
-        let run = compose_legal_run(None, Some("No known copyright restrictions"), None);
+        let run = texts(compose_legal_run(None, p(Some("No known copyright restrictions")), None));
         assert_eq!(run, vec!["No known copyright restrictions"]);
     }
 
@@ -2907,6 +2964,7 @@ mod tests {
             class_labels: vec![],
             theme: cpe_core::theme::ThemeKnob::default(),
             date_precision_word: false,
+            data_language: None,
             footer_attribution: None,
             not_found_browse: vec![],
             narrative_companion: Default::default(),

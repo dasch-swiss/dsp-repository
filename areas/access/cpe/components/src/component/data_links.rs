@@ -18,7 +18,7 @@ use maud::{html, Markup};
 use super::annotation::{register_page_label, shape_word};
 use super::data_entries::{DataEntry, DataGroup};
 use super::dom::{PANEL_ID, PICKER_ESCAPE_EXPR, PICKER_FOCUSOUT_EXPR};
-use super::values::{member_text, resolve_title_str};
+use super::values::{picked_title, resolve_title, Title};
 use crate::chrome::{
     anno_register_heading, count_resources_text, data_copied_live, data_copy_name, data_count_line, data_entries_text,
     data_entry_name, data_open_name, data_region_role, data_regions_text, data_summary_name, ChromeMsg,
@@ -502,27 +502,28 @@ fn collect(
     lang: &Lang,
     data_arks: &DataArks,
 ) -> Option<DataPanel> {
-    let resource_entry = |resource: &Resource, title: &str| {
+    let resource_entry = |resource: &Resource, title: Title<'_>| {
         data_arks.resource(&resource.id).map(|ark| DataEntry {
             role: resolve_class_label(class_labels, &resource.class, lang),
-            title: title.to_owned(),
-            title_lang: None,
+            title: title.text.to_owned(),
+            title_lang: title.lang.map(str::to_owned),
             number: None,
             class: Some(resource.class.clone()),
             ark: ark.to_owned(),
         })
     };
     let mut entries: Vec<DataEntry> = record
-        .and_then(|(resource, title_property)| {
-            resource_entry(resource, resolve_title_str(resource, title_property, lang))
-        })
+        .and_then(|(resource, title_property)| resource_entry(resource, resolve_title(resource, title_property, lang)))
         .into_iter()
         .collect();
 
     let mut annotations = None;
     if let Some((cp, member)) = compound.and_then(|cp| cp.member.as_ref().map(|m| (cp, m))) {
-        let name = member_text(member, "name", lang);
-        entries.extend(resource_entry(member, name.unwrap_or(&member.id)));
+        let member_title = match picked_title(member, Some("name"), lang) {
+            Some((text, own)) => Title { text, lang: own.filter(|tag| *tag != lang.as_str()) },
+            None => Title { text: &member.id, lang: None },
+        };
+        entries.extend(resource_entry(member, member_title));
         let regions: Vec<DataEntry> = cp
             .annotations
             .iter()
@@ -535,7 +536,9 @@ fn collect(
                 Some(DataEntry {
                     role: data_region_role(*number, lang),
                     title: remark.unwrap_or_else(|| shape_word(annotation.shape).text(lang)).to_owned(),
-                    title_lang: remark.and(annotation.remark_lang.clone()),
+                    title_lang: remark
+                        .and_then(|_| lang.value_lang(annotation.remark_lang.as_deref()))
+                        .map(str::to_owned),
                     number: Some(*number),
                     class: None,
                     ark: ark.to_owned(),
@@ -638,6 +641,7 @@ mod tests {
                 id: member.id.clone(),
                 class: member.class.clone(),
                 name: member.id.clone(),
+                name_lang: None,
             }],
             member: Some(member),
             index: 1,
@@ -702,6 +706,26 @@ mod tests {
         assert_eq!(group.entries[0].number, Some(1));
         assert_eq!(group.entries[0].title_lang.as_deref(), Some("la"));
         assert_eq!(panel.entries[0].number, None);
+    }
+
+    #[test]
+    fn a_listed_titles_own_tag_wins_over_the_data_language() {
+        let mut latin = book();
+        latin.properties[0].values = vec![PropertyValue::Text {
+            text: "Stultifera navis".to_owned(),
+            lang: Some("la".to_owned()),
+        }];
+        let cp = reader(resource("c1v", "Page", "c1v"), vec![]);
+        let panel = collect(
+            Some((&latin, Some("name"))),
+            Some(&cp),
+            &labels(),
+            &crate::test_support::lang_with_data("en", Some("de")),
+            &arks(&["narrenschiff", "c1v"], &[]),
+        )
+        .expect("a panel");
+        let langs: Vec<Option<&str>> = panel.entries.iter().map(|e| e.title_lang.as_deref()).collect();
+        assert_eq!(langs, [Some("la"), None], "a page's siglum takes no data language");
     }
 
     #[test]
@@ -896,6 +920,7 @@ mod tests {
             },
             theme: cpe_core::theme::ThemeKnob::default(),
             date_precision_word: false,
+            data_language: None,
             footer_attribution: None,
             not_found_browse: Vec::new(),
             narrative_companion: Default::default(),

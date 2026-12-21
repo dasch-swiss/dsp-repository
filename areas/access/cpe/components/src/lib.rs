@@ -15,6 +15,35 @@ pub mod chrome;
 pub mod component;
 
 #[cfg(test)]
+mod test_support {
+    pub(crate) fn lang_with_data(code: &str, data_language: Option<&str>) -> cpe_core::lang::Lang {
+        use cpe_core::ir::SiteConfig;
+        let site = SiteConfig {
+            title: "Test".to_owned(),
+            description: None,
+            cover_image: None,
+            image_credit: None,
+            eyebrow: None,
+            languages: vec!["en".to_owned(), "de".to_owned(), "fr".to_owned(), "it".to_owned()],
+            default_language: "en".to_owned(),
+            nav: vec![],
+            chrome: vec![],
+            property_labels: vec![],
+            class_labels: vec![],
+            theme: cpe_core::theme::ThemeKnob::default(),
+            date_precision_word: false,
+            data_language: data_language.map(str::to_owned),
+            footer_attribution: None,
+            not_found_browse: vec![],
+            narrative_companion: Default::default(),
+            narrative_side: Default::default(),
+            text_align: Default::default(),
+        };
+        cpe_core::lang::resolve(&[code.to_owned()], &site)
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};

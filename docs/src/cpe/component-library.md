@@ -11,6 +11,7 @@ The generic components are the modules of `component`: the editorial and narrati
 `search_bar`), the record with its media viewer (`resource_detail`, `media`), the compound viewer, which is the book
 reader, with its page picker (`compound_viewer`, `page_picker`), the annotation register (`annotation`), the crumb line
 and its data links (`breadcrumb`, `data_links`, `data_entries`), and the value and link renderers (`values`, `links`).
+`values` imports no other component, since the others all read values through it.
 Each takes the data `cpe-store` fetched for it and a `context::RenderContext`, reads nothing itself and renders
 synchronously. `component::dom` holds the DOM ids and DataStar expressions more than one component writes or reads.
 

@@ -18,11 +18,15 @@ pub const BUILTIN_LANGUAGES: [&str; 4] = ["en", "de", "fr", "it"];
 /// per-project language declaration to resolve against). Callers should not
 /// construct this type directly.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Lang(String);
+pub struct Lang(String, Option<String>);
 
 impl Lang {
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    pub fn value_lang<'a>(&'a self, own: Option<&'a str>) -> Option<&'a str> {
+        own.or(self.1.as_deref()).filter(|tag| *tag != self.0)
     }
 }
 
@@ -34,10 +38,10 @@ impl Lang {
 fn resolve_against(preferences: &[String], candidates: &[&str], default: &str) -> Lang {
     for pref in preferences {
         if candidates.contains(&pref.as_str()) {
-            return Lang(pref.clone());
+            return Lang(pref.clone(), None);
         }
     }
-    Lang(default.to_owned())
+    Lang(default.to_owned(), None)
 }
 
 /// Resolve an ordered preference list against a project's declared languages.
@@ -49,7 +53,8 @@ fn resolve_against(preferences: &[String], candidates: &[&str], default: &str) -
 /// matches.
 pub fn resolve(preferences: &[String], site: &SiteConfig) -> Lang {
     let candidates: Vec<&str> = site.languages.iter().map(String::as_str).collect();
-    resolve_against(preferences, &candidates, &site.default_language)
+    let Lang(page, _) = resolve_against(preferences, &candidates, &site.default_language);
+    Lang(page, site.data_language.clone())
 }
 
 /// Resolve an ordered preference list against the engine's built-in chrome
@@ -84,12 +89,26 @@ mod tests {
             class_labels: vec![],
             theme: crate::theme::ThemeKnob::default(),
             date_precision_word: false,
+            data_language: None,
             footer_attribution: None,
             not_found_browse: vec![],
             narrative_companion: Default::default(),
             narrative_side: Default::default(),
             text_align: Default::default(),
         }
+    }
+
+    #[test]
+    fn value_lang_is_the_values_tag_else_the_data_language_unless_the_page_is_in_it() {
+        let mut site = make_site();
+        site.data_language = Some("de".to_owned());
+        let en = resolve(&["en".to_owned()], &site);
+        assert_eq!(en.value_lang(None), Some("de"));
+        assert_eq!(en.value_lang(Some("la")), Some("la"));
+        assert_eq!(en.value_lang(Some("en")), None);
+        let de = resolve(&["de".to_owned()], &site);
+        assert_eq!(de.value_lang(None), None);
+        assert_eq!(resolve(&["en".to_owned()], &make_site()).value_lang(None), None);
     }
 
     #[test]

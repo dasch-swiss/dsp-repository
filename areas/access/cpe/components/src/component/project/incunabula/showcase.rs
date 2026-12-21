@@ -38,7 +38,7 @@ use crate::chrome::{
 use crate::component::context::RenderContext;
 use crate::component::data_entries::{DataEntry, DataGroup};
 use crate::component::links::LinkResolver;
-use crate::component::values::{composed_part_texts, resolve_title_str};
+use crate::component::values::{composed_parts, render_composed, resolve_title, resolve_title_str, Piece, Title};
 
 /// Marks a crop's bed failed when its image fails to load: the CSS then
 /// hides the image and shows the label and the alt copy. `el` is the `img`.
@@ -96,7 +96,7 @@ pub(crate) fn woodcut_cases_listing(
                  ark: &str| DataEntry {
         role: data_listed_role(kind, label),
         title: book_of(parent_title, parent.map(|p| p.id.as_str())).to_owned(),
-        title_lang: None,
+        title_lang: book_lang(parent_title, lang).map(str::to_owned),
         number: None,
         class: class.map(str::to_owned),
         ark: ark.to_owned(),
@@ -337,6 +337,10 @@ fn book_of<'a>(parent_title: Option<&'a str>, parent_id: Option<&'a str>) -> &'a
     parent_title.or(parent_id).unwrap_or_default()
 }
 
+fn book_lang<'a>(parent_title: Option<&str>, lang: &'a Lang) -> Option<&'a str> {
+    parent_title.and(lang.value_lang(None))
+}
+
 /// The image's stored size, when it is safe to request and both sides are
 /// known and positive.
 fn sized(image: Option<&CropImage>) -> Option<(&CropImage, i64, i64)> {
@@ -351,6 +355,7 @@ fn sized(image: Option<&CropImage>) -> Option<(&CropImage, i64, i64)> {
 /// bed renders failed) and an aspect of 1.
 struct CropParts<'a> {
     book: &'a str,
+    book_lang: Option<&'a str>,
     page: &'a str,
     alt: Cow<'a, str>,
     alt_lang: &'a str,
@@ -362,6 +367,7 @@ struct CropParts<'a> {
 fn crop_parts<'a>(crop: &'a ShowcaseCrop, source: &'a AnnotationCrop, max_px: i64, env: &'a Env<'_>) -> CropParts<'a> {
     let a = &source.annotation;
     let book = book_of(source.parent_title.as_deref(), source.parent.as_ref().map(|p| p.id.as_str()));
+    let book_lang = book_lang(source.parent_title.as_deref(), env.lang);
     let page = source.resource_label.as_str();
     let (alt, alt_lang) = match &crop.alt {
         Some(alt) => (Cow::Borrowed(alt.as_str()), "de"),
@@ -375,7 +381,7 @@ fn crop_parts<'a>(crop: &'a ShowcaseCrop, source: &'a AnnotationCrop, max_px: i6
         .parent
         .as_ref()
         .and_then(|p| env.links.reader_entry_href(&p.id, &p.class, &a.resource_id, &a.id));
-    CropParts { book, page, alt, alt_lang, src, ar, href }
+    CropParts { book, book_lang, page, alt, alt_lang, src, ar, href }
 }
 
 /// One crop: a link around the bed and the caption (book title, page label,
@@ -391,6 +397,7 @@ fn render_crop(crop: &ShowcaseCrop, source: &AnnotationCrop, env: &Env<'_>) -> M
             ar: parts.ar,
             whole_page: false,
             book: parts.book,
+            book_lang: parts.book_lang,
             page: parts.page,
         },
         env.lang,
@@ -402,6 +409,7 @@ fn render_crop(crop: &ShowcaseCrop, source: &AnnotationCrop, env: &Env<'_>) -> M
 /// page has no single description line that names it whole.
 fn render_page_plate(plate: &PagePlate, link: &str, env: &Env<'_>) -> Markup {
     let book = book_of(plate.parent_title.as_deref(), plate.parent.as_ref().map(|p| p.id.as_str()));
+    let book_lang = book_lang(plate.parent_title.as_deref(), env.lang);
     let page = plate.resource_label.as_str();
     let alt = case_page_alt(book, page, env.lang);
     let sized = sized(plate.image.as_ref());
@@ -419,6 +427,7 @@ fn render_page_plate(plate: &PagePlate, link: &str, env: &Env<'_>) -> Markup {
             bed: render_bed(src.as_deref(), &alt, env.lang.as_str(), env.lang),
             whole_page: true,
             book,
+            book_lang,
             page,
         },
         env.lang,
@@ -433,6 +442,7 @@ struct Item<'a> {
     /// A whole page carries the "Ganze Seite" eyebrow above its caption.
     whole_page: bool,
     book: &'a str,
+    book_lang: Option<&'a str>,
     page: &'a str,
 }
 
@@ -448,7 +458,7 @@ fn render_item(item: Item<'_>, lang: &Lang) -> Markup {
             span.eyebrow.case__whole aria-hidden="true" { (ChromeMsg::CaseWholePage.text(lang)) }
         }
         span.case__cap {
-            em { (item.book) }
+            em lang=[item.book_lang] { (item.book) }
             span.case__page {
                 span {
                     span.visually-hidden { "· " }
@@ -508,7 +518,10 @@ fn render_detail(detail: &ShowcaseCrop, source: &AnnotationCrop, env: &Env<'_>) 
                     @if parts.href.is_some() {
                         span.visually-hidden {
                             "· "
-                            (parts.book)
+                            @match parts.book_lang {
+                                Some(tag) => span lang=(tag) { (parts.book) }
+                                None => (parts.book)
+                            }
                             " "
                             (ChromeMsg::CaseOpenPage.text(env.lang))
                         }
@@ -565,13 +578,12 @@ pub(crate) fn render_edition_cards(
             @for card in cards {
                 @if let Some(book) = payload.books.iter().find(|b| b.resource.id == card.book) {
                     @let resource = &book.resource;
-                    @let imprint_line = composed_part_texts(
-                            resource,
-                            &parts,
-                            site.date_precision_word,
-                            lang,
-                        )
-                        .join(" · ");
+                    @let imprint_line = composed_parts(
+                        resource,
+                        &parts,
+                        site.date_precision_word,
+                        lang,
+                    );
                     @let src = sized(book.cover.as_ref())
                         .and_then(|(image, w, h)| {
                             iiif_confined_url(&image.uri, w, h, PLATE_CARD_FETCH_PX)
@@ -581,7 +593,7 @@ pub(crate) fn render_edition_cards(
                         .lang_label
                         .as_deref()
                         .and_then(|id| chrome_text(&site.chrome, id, lang));
-                    @let title = resolve_title_str(resource, Some("name"), lang);
+                    @let title = resolve_title(resource, Some("name"), lang);
                     @let inner = edition_card_inner(
                         src.as_deref(),
                         eyebrow,
@@ -608,8 +620,8 @@ pub(crate) fn render_edition_cards(
 fn edition_card_inner(
     src: Option<&str>,
     eyebrow: Option<&str>,
-    title: &str,
-    imprint_line: &str,
+    title: Title<'_>,
+    imprint_line: &[Vec<Piece>],
     linked: bool,
     lang: &Lang,
 ) -> Markup {
@@ -623,12 +635,10 @@ fn edition_card_inner(
             @if let Some(label) = eyebrow {
                 span.eyebrow { (label) }
             }
-            span.edition__title { (title) }
+            span.edition__title lang=[title.lang] { (title.text) }
             @if !imprint_line.is_empty() {
-                span.edition__imprint { (imprint_line) }
+                span.edition__imprint { (render_composed(imprint_line)) }
             }
-            // "Read" is a call to follow the link: a card
-            // without one does not show it.
             @if linked {
                 span.edition__read {
                     (ChromeMsg::EditionRead.text(lang))
@@ -1206,6 +1216,36 @@ mod tests {
     }
 
     #[test]
+    fn a_cases_book_title_carries_the_data_language_and_its_id_fallback_none() {
+        let (cases, mut payload) = e1();
+        payload.crops[1].parent_title = None;
+        let routes = routes();
+        let links = LinkResolver::new(cpe_core::url::ROOT.project("incunabula"), &routes);
+        let chrome = chrome();
+        let en = crate::test_support::lang_with_data("en", Some("de"));
+        let env = Env { links: &links, chrome: &chrome, lang: &en };
+        let out = render_woodcut_cases(CaseLayout::Edition, &cases, &payload, &env).into_string();
+        let titled = payload.crops[0].parent_title.clone().expect("a title");
+        assert!(out.contains(&format!(r#"<em lang="de">{titled}</em>"#)), "{out}");
+        let id = payload.crops[1].parent.as_ref().expect("a parent").id.clone();
+        assert!(out.contains(&format!("<em>{id}</em>")), "{out}");
+
+        let c = Component::WoodcutCases {
+            media: "image".to_owned(),
+            layout: CaseLayout::Edition,
+            cases,
+        };
+        let arks = arks_for(&payload, &[]);
+        let groups = woodcut_cases_listing(&c, &ComponentData::WoodcutCases(payload), &listing_site(), &en, &arks);
+        let langs: Vec<(String, Option<String>)> = groups
+            .iter()
+            .flat_map(|g| g.entries.iter().map(|e| (e.title.clone(), e.title_lang.clone())))
+            .collect();
+        assert!(langs.contains(&(titled, Some("de".to_owned()))), "{langs:?}");
+        assert!(langs.contains(&(id, None)), "{langs:?}");
+    }
+
+    #[test]
     fn the_detail_sits_under_the_row_and_reads_alt_eyebrow_and_book() {
         let (cases, payload) = e5();
         let out = render(&cases, &payload, "de");
@@ -1448,6 +1488,7 @@ mod tests {
             class_labels: Vec::new(),
             theme: cpe_core::theme::ThemeKnob::default(),
             date_precision_word: false,
+            data_language: None,
             footer_attribution: None,
             not_found_browse: Vec::new(),
             narrative_companion: Default::default(),
@@ -1567,6 +1608,46 @@ mod tests {
         let maerz = out.find("narrenschiff-lat-maerz\"").expect("März card");
         let dt = out.find("narrenschiff-dt\"").expect("dt card");
         assert!(maerz < dt, "cards follow the configured order: {out}");
+    }
+
+    #[test]
+    fn an_edition_cards_title_and_imprint_names_carry_the_data_language() {
+        let (cards, imprint, payload) = editions();
+        let routes = routes();
+        let links = LinkResolver::new(cpe_core::url::ROOT.project("incunabula"), &routes);
+        let en = crate::test_support::lang_with_data("en", Some("de"));
+        let out = render_edition_cards(&cards, &imprint, &payload, &links, &narrenschiff_site(), &en).into_string();
+        assert!(
+            out.contains(r#"<span class="edition__title" lang="de">[Das] Narrenschiff (lat.) [März 1497]</span>"#),
+            "{out}"
+        );
+        assert!(
+            out.contains(concat!(
+                r#"<span class="edition__imprint"><span lang="de">Basel</span> · "#,
+                r#"<span lang="de">Johann Bergmann de Olpe</span> · "#,
+            )),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn an_edition_cards_title_keeps_its_own_tag() {
+        let (cards, imprint, mut payload) = editions();
+        for book in payload.books.iter_mut() {
+            for property in book.resource.properties.iter_mut().filter(|p| p.name == "name") {
+                for value in property.values.iter_mut() {
+                    if let PropertyValue::Text { lang, .. } = value {
+                        *lang = Some("la".to_owned());
+                    }
+                }
+            }
+        }
+        let routes = routes();
+        let links = LinkResolver::new(cpe_core::url::ROOT.project("incunabula"), &routes);
+        let en = crate::test_support::lang_with_data("en", Some("de"));
+        let out = render_edition_cards(&cards, &imprint, &payload, &links, &narrenschiff_site(), &en).into_string();
+        assert!(out.contains(r#"<span class="edition__title" lang="la">"#), "{out}");
+        assert!(!out.contains(r#"<span class="edition__title" lang="de">"#), "{out}");
     }
 
     #[test]

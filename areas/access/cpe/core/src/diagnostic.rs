@@ -143,6 +143,8 @@ pub enum DiagnosticKind {
     /// `key` is the child's name, `value` what was written, `allowed` the
     /// vocabulary.
     UnknownSiteValue { key: String, value: String, allowed: Vec<String> },
+    /// `site { data-language }` is not shaped like a language tag.
+    InvalidDataLanguage,
     /// A `narrative` that is not its page's first sets `companion=` or
     /// `side=`. The page's layout is read from the first narrative only, so
     /// the attribute would be silently ignored. Hard-fail, config-internal.
@@ -1195,6 +1197,7 @@ impl DiagnosticKind {
             | DiagnosticKind::UnknownResource
             | DiagnosticKind::UnknownThemeValue { .. }
             | DiagnosticKind::UnknownSiteValue { .. }
+            | DiagnosticKind::InvalidDataLanguage
             | DiagnosticKind::NarrativeLayoutNotFirst { .. }
             | DiagnosticKind::MalformedPropertyRow
             | DiagnosticKind::MalformedAnnotation

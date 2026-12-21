@@ -6,7 +6,7 @@ use maud::{html, Markup};
 use crate::chrome::{timeline_decade_label, timeline_extent_text, ChromeMsg};
 use crate::component::context::RenderContext;
 use crate::component::links::LinkResolver;
-use crate::component::values::{format_date_text, resolve_title_str};
+use crate::component::values::{format_date_text, resolve_title};
 
 /// A point bar's width, in percent of the track.
 const POINT_WIDTH_PCT: f64 = 2.2;
@@ -53,6 +53,7 @@ pub(crate) struct Marker<'a> {
     pub date_start: String,
     /// The lane's list-node id; `None` ⇒ the `—` lane.
     pub lane: Option<&'a str>,
+    pub title_lang: Option<String>,
 }
 
 /// A marker's bar in the lanes variant. `left`/`width` are percent of the
@@ -300,6 +301,7 @@ pub(crate) fn build_marker<'a>(
         year_end,
         date_start: start.to_owned(),
         lane,
+        title_lang: None,
     })
 }
 
@@ -484,9 +486,6 @@ pub(crate) fn render_timeline(payload: &TimelinePayload, cfg: &TimelineCfg<'_>, 
     }
 }
 
-/// One bar: an empty `<a>` whose `title` and `aria-label` carry the marker's
-/// label. When the Resource's class has no detail binding there is nowhere to
-/// link, so the bar degrades to a `span` (`role="img"` keeps its label).
 fn render_bar(marker: &Marker<'_>, bar: &Bar, href: Option<&str>) -> Markup {
     let class = if bar.span { "tl__bar tl__bar--span" } else { "tl__bar" };
     let style = format!(
@@ -495,31 +494,35 @@ fn render_bar(marker: &Marker<'_>, bar: &Bar, href: Option<&str>) -> Markup {
         bar.width,
         rows_rem(bar.row)
     );
+    let titled = marker
+        .title_lang
+        .as_deref()
+        .and_then(|tag| Some((tag, marker.label.strip_prefix(marker.short_title.as_str())?)));
+    let name = html! {
+        span.visually-hidden {
+            @match titled {
+                Some((tag, rest)) => {
+                    span lang=(tag) { (marker.short_title) }
+                    (rest)
+                }
+                None => (marker.label)
+            }
+        }
+    };
     html! {
         @match href {
-            Some(href) => a   class=(class)
-                href=(href)
-                title=(marker.label)
-                aria-label=(marker.label)
-                style=(style) {}
-            None => span
-                class=(class)
-                role="img"
-                title=(marker.label)
-                aria-label=(marker.label)
-                style=(style) {}
+            Some(href) => a class=(class) href=(href) title=(marker.label) style=(style) { (name) }
+            None => span class=(class) title=(marker.label) style=(style) { (name) }
         }
     }
 }
 
-/// One decade-list item's link text (the marker's `short_title`), using the
-/// **same** `href` source and no-route fallback as [`render_bar`]: a real
-/// `<a>` when the class has a detail binding, else a plain `<span>`.
 fn render_decade_item(marker: &Marker<'_>, href: Option<&str>) -> Markup {
+    let data_lang = marker.title_lang.as_deref();
     html! {
         @match href {
-            Some(href) => a href=(href) { (marker.short_title) }
-            None => span { (marker.short_title) }
+            Some(href) => a href=(href) lang=[data_lang] { (marker.short_title) }
+            None => span lang=[data_lang] { (marker.short_title) }
         }
     }
 }
@@ -547,8 +550,10 @@ fn resource_marker<'r>(resource: &'r Resource, cfg: &TimelineCfg<'_>, lang: &Lan
         PropertyValue::ListValue { node_id, .. } => Some(node_id.as_str()),
         _ => None,
     });
-    let title = resolve_title_str(resource, Some(TITLE_PROPERTY), lang);
-    build_marker(&resource.id, title, date, extent, lane, lang)
+    let title = resolve_title(resource, Some(TITLE_PROPERTY), lang);
+    let mut marker = build_marker(&resource.id, title.text, date, extent, lane, lang)?;
+    marker.title_lang = title.lang.map(str::to_owned);
+    Some(marker)
 }
 
 /// Every value of `property` on `resource`, in data order.
@@ -708,6 +713,7 @@ mod tests {
             year_end,
             date_start: year.to_string(),
             lane: None,
+            title_lang: None,
         }
     }
 
@@ -1141,6 +1147,10 @@ mod tests {
     }
 
     fn render_with(p: &TimelinePayload, routes: &HashMap<String, String>, code: &str) -> String {
+        render_in(p, routes, &lang(code))
+    }
+
+    fn render_in(p: &TimelinePayload, routes: &HashMap<String, String>, lang: &Lang) -> String {
         let cfg = TimelineCfg {
             date_property: "pub-date",
             lane_property: "office",
@@ -1149,7 +1159,7 @@ mod tests {
             axis_end: END,
             links: LinkResolver::new(cpe_core::url::ROOT.project("demo"), routes),
         };
-        render_timeline(p, &cfg, &lang(code)).into_string()
+        render_timeline(p, &cfg, lang).into_string()
     }
 
     fn render(p: &TimelinePayload, code: &str) -> String {
@@ -1312,7 +1322,7 @@ mod tests {
     fn an_unbound_class_degrades_bars_to_labelled_spans() {
         let out = render_with(&populated(), &HashMap::new(), "de");
         assert!(!out.contains("<a "));
-        assert!(out.contains(r#"<span class="tl__bar" role="img" title="Reise · 1481 · 1 Seite""#));
+        assert!(out.contains(r#"<span class="tl__bar" title="Reise · 1481 · 1 Seite""#));
     }
 
     #[test]
@@ -1345,9 +1355,25 @@ mod tests {
     }
 
     #[test]
-    fn bar_title_and_aria_label_are_identical() {
+    fn a_bars_title_is_its_hidden_name() {
         let out = render(&populated(), "de");
-        assert!(out.contains(r#"title="Orationes · 1492 · 40 Seiten" aria-label="Orationes · 1492 · 40 Seiten""#));
+        assert!(out.contains(r#"title="Orationes · 1492 · 40 Seiten""#), "{out}");
+        assert!(
+            out.contains(r#"<span class="visually-hidden">Orationes · 1492 · 40 Seiten</span>"#),
+            "{out}"
+        );
+        assert!(!out.contains("aria-label"), "{out}");
+    }
+
+    #[test]
+    fn a_bars_and_a_decade_items_title_carry_the_data_language() {
+        let en = crate::test_support::lang_with_data("en", Some("de"));
+        let out = render_in(&populated(), &book_routes(), &en);
+        assert!(
+            out.contains(r#"<span class="visually-hidden"><span lang="de">Orationes</span> · 1492 · 40 pages</span>"#),
+            "{out}"
+        );
+        assert!(out.contains(r#"<a href="/demo/books/reise" lang="de">Reise</a>"#), "{out}");
     }
 
     #[test]
@@ -1366,5 +1392,20 @@ mod tests {
         };
         assert!(!render_axis(1506).contains("tl__grid--end"));
         assert!(render_axis(1510).contains(r#"<div class="tl__grid tl__grid--end""#));
+    }
+
+    #[test]
+    fn a_titles_own_tag_wins_over_the_data_language() {
+        let mut p = populated();
+        for resource in p.resources.items.iter_mut() {
+            for property in resource.properties.iter_mut().filter(|p| p.name == "name") {
+                property.values =
+                    vec![PropertyValue::Text { text: "Orationes".to_owned(), lang: Some("la".to_owned()) }];
+            }
+        }
+        let en = crate::test_support::lang_with_data("en", Some("de"));
+        let out = render_in(&p, &book_routes(), &en);
+        assert!(out.contains(r#"<span lang="la">Orationes</span>"#), "{out}");
+        assert!(!out.contains(r#"lang="de""#), "{out}");
     }
 }

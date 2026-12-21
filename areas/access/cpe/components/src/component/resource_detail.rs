@@ -28,7 +28,7 @@ use std::collections::HashMap;
 
 use cpe_core::ir::{
     DatePrecision, DocumentMode, IncomingLink, IncomingLinks, MemberHeader, Property, PropertyValue, Representation,
-    RepresentationKind, Resource, ResourceLink, SiteConfig,
+    RepresentationKind, Resource, ResourceLink, RowAside, SiteConfig,
 };
 use cpe_core::lang::Lang;
 use cpe_core::util::is_safe_external_url;
@@ -38,7 +38,8 @@ use crate::chrome::{bool_labels, nf_browse_all_text, nf_home_text, nf_id_msg_tex
 use crate::component::links::LinkResolver;
 use crate::component::markdown::render_richtext_fragment;
 use crate::component::values::{
-    composed_part_texts, format_date_text, pick_values, resolve_title_str, split_keyword_label, with_calendar_word,
+    composed_parts, format_date_text, member_name_lang, pick_values, render_composed, resolve_title,
+    split_keyword_label, with_calendar_word, Piece, Title,
 };
 
 // ── Config borrow struct ──────────────────────────────────────────────────────
@@ -254,64 +255,43 @@ pub struct IncomingCfg<'a> {
 
 // ── Public renderer entry points ──────────────────────────────────────────────
 
-/// The header slots under the record's `h1`, in order: `p.record__alt`,
-/// `p.record__author`, `p.record__imprint`, each only when it has text. The
-/// alt title's and the author's language-picked values join with ", "; the
-/// imprint is [`composed_part_texts`] joined with
-/// " · ", its dates carrying the Gregorian marker when `calendar_marker`.
 fn render_head_slots(resource: &Resource, head: &ResolvedHead<'_>, calendar_marker: bool, lang: &Lang) -> Markup {
-    let text_of = |name: Option<&str>| -> Option<String> {
+    let text_of = |name: Option<&str>| -> Option<Vec<Piece>> {
         let property = resource.properties.iter().find(|p| Some(p.name.as_str()) == name)?;
-        let values: Vec<&str> = pick_values(property, lang)
+        let values: Vec<Piece> = pick_values(property, lang)
             .into_iter()
-            .filter_map(|v| match v {
-                PropertyValue::Text { text, .. } | PropertyValue::Richtext { text, .. } if !text.trim().is_empty() => {
-                    Some(text.as_str())
-                }
-                _ => None,
-            })
+            .filter_map(|v| Piece::of_value(v, lang))
+            .filter(|piece| !piece.text.trim().is_empty())
             .collect();
-        (!values.is_empty()).then(|| values.join(", "))
+        (!values.is_empty()).then_some(values)
     };
     let alt = text_of(head.alt_title);
     let author = text_of(head.author);
-    let imprint = composed_part_texts(resource, &head.imprint, calendar_marker, lang).join(" · ");
+    let imprint = composed_parts(resource, &head.imprint, calendar_marker, lang);
     html! {
         @if let Some(alt) = alt {
-            p.record__alt { (alt) }
+            p.record__alt { (render_composed(&[alt])) }
         }
         @if let Some(author) = author {
-            p.record__author { (author) }
+            p.record__author { (render_composed(&[author])) }
         }
         @if !imprint.is_empty() {
-            p.record__imprint { (imprint) }
+            p.record__imprint { (render_composed(&imprint)) }
         }
     }
 }
 
 pub fn render_resource_detail(resource: &Resource, cfg: ResourceDetailCfg<'_>, lang: &Lang) -> Markup {
-    let title = resolve_title_str(resource, cfg.title_property, lang);
+    let Title { text: title, lang: title_lang } = resolve_title(resource, cfg.title_property, lang);
 
     // Determine the set of properties excluded from .props (title + quote).
     let title_prop_name: Option<&str> = cfg.title_property;
 
-    // Find the quote property (if any) and extract its first renderable value
-    // for the blockquote.
-    let quote_text: Option<String> = resource.properties.iter().find(|p| p.name == "quote").and_then(|p| {
-        let values = pick_values(p, lang);
-        for v in values {
-            match v {
-                PropertyValue::Text { text, .. } if !text.is_empty() => {
-                    return Some(text.clone());
-                }
-                PropertyValue::Richtext { text, .. } if !text.is_empty() => {
-                    return Some(text.clone());
-                }
-                _ => {}
-            }
-        }
-        None
-    });
+    let quote = resource
+        .properties
+        .iter()
+        .find(|p| p.name == "quote")
+        .and_then(|p| pick_values(p, lang).into_iter().find_map(|v| Piece::of_value(v, lang)));
 
     // Determine property render order, excluding title_property, "quote", and
     // the media link property (the record viewer
@@ -520,14 +500,14 @@ pub fn render_resource_detail(resource: &Resource, cfg: ResourceDetailCfg<'_>, l
             div.record__class {
                 p.eyebrow { (class_label) }
             }
-            h1.record__title { (title) }
+            h1.record__title lang=[title_lang] { (title) }
             @if let Some(ref head) = cfg.head {
                 (render_head_slots(resource, head, cfg.date_precision_word, lang))
             }
-            @if let Some(ref q) = quote_text {
+            @if let Some(ref q) = quote {
                 blockquote.record__quote {
-                    (q)
-                    cite.record__cite { (title) }
+                    (q.render())
+                    cite.record__cite lang=[title_lang] { (title) }
                 }
             }
         }
@@ -667,7 +647,7 @@ fn render_property_group(
                         )
                     })
                 }
-                @if let Some(row) = &group.links { (render_group_links(row, links)) }
+                @if let Some(row) = &group.links { (render_group_links(row, links, lang)) }
             }
         }
     }
@@ -678,7 +658,7 @@ fn render_property_group(
 /// joins the record to, each its title and an arrow. A resource listed twice
 /// on one line keeps its first listing: a resource link carries no number to
 /// rank by, unlike the register's partners.
-fn render_group_links(row: &GroupLinks<'_>, links: Option<&LinkResolver<'_>>) -> Markup {
+fn render_group_links(row: &GroupLinks<'_>, links: Option<&LinkResolver<'_>>, lang: &Lang) -> Markup {
     let lines = super::annotation::group_by_link_name(
         row.links,
         |l: &ResourceLink| &l.link_name,
@@ -701,12 +681,12 @@ fn render_group_links(row: &GroupLinks<'_>, links: Option<&LinkResolver<'_>>) ->
                                 });
                             @match href {
                                 Some(href) => a.prop__rel-to href=(href) {
-                                    em { (partner.resource_label) }
+                                    em lang=[lang.value_lang(None)] { (partner.resource_label) }
                                     " "
                                     span aria-hidden="true" { "→" }
                                 }
                                 None => span.prop__rel-to {
-                                    em { (partner.resource_label) }
+                                    em lang=[lang.value_lang(None)] { (partner.resource_label) }
                                 }
                             }
                         }
@@ -863,18 +843,29 @@ fn render_grouped_incoming(
                             }
                         });
                     @let count = crate::chrome::group_thousands(group.count, lang);
+                    @let head_lang = if group.head_is_data {
+                        lang.value_lang(None)
+                    } else {
+                        None
+                    };
                     section.incoming__group {
                         @if let Some(ref head) = head {
                             @match layout {
                                 IncomingLayout::Cards => {
                                     h3.incoming__card-head {
-                                        span.incoming__card-label { (head) }
+                                        span.incoming__card-label lang=[head_lang] { (head) }
                                         " "
                                         span.incoming__count-n { (count) }
                                     }
                                 }
                                 IncomingLayout::Columns => {
-                                    h3.incoming__role { (head) " · " (count) }
+                                    h3.incoming__role {
+                                        @if let Some(tag) = head_lang {
+                                            span lang=(tag) { (head) }
+                                        } @else { (head) }
+                                        " · "
+                                        (count)
+                                    }
                                 }
                             }
                         }
@@ -899,6 +890,13 @@ fn render_grouped_incoming(
     }
 }
 
+fn aside_lang<'a>(aside: &'a RowAside, lang: &'a Lang) -> Option<&'a str> {
+    match aside {
+        RowAside::Value { lang: own, .. } => lang.value_lang(own.as_deref()),
+        RowAside::Term(_) => None,
+    }
+}
+
 /// One `li.incoming__item` row — see [`render_incoming_links`]'s row
 /// anatomy. `show_via` ⇒ the trailing faint `span.incoming__via` marker.
 fn render_incoming_row(
@@ -910,18 +908,23 @@ fn render_incoming_row(
 ) -> Markup {
     let href = incoming_row_href(row, links);
     let text = row.label.as_deref().unwrap_or(&row.name);
+    let text_lang = if row.parent.is_some() && row.label.is_none() {
+        None
+    } else {
+        lang.value_lang(None)
+    };
     html! {
         li.incoming__item {
             @if let Some(ref href) = href {
                 a.int-link.incoming__name href=(href) {
-                    span.ref { (text) }
+                    span.ref lang=[text_lang] { (text) }
                 }
             } @else {
-                span.incoming__name { (text) }
+                span.incoming__name lang=[text_lang] { (text) }
             }
             @if let Some(ref aside) = row.aside {
                 " "
-                span.incoming__aside { (aside) }
+                span.incoming__aside lang=[aside_lang(aside, lang)] { (aside.text()) }
             }
             @if show_via {
                 " "
@@ -978,8 +981,8 @@ fn incoming_row_href(row: &IncomingLink, links: Option<&LinkResolver<'_>>) -> Op
 /// subject is named as "{Class} · {id}" instead — still names the subject in
 /// words plus its id, without the demonstrative.
 fn render_host_rights_group(resource: &Resource, class_label: &str, lang: &Lang) -> Markup {
-    let rights_holder = super::media::find_text_property(resource, "rights-holder", lang);
-    let edition = super::media::find_text_property(resource, "edition", lang);
+    let rights_holder = super::media::find_text_piece(resource, "rights-holder", lang);
+    let edition = super::media::find_text_piece(resource, "edition", lang);
     let license = super::media::find_text_property(resource, "license", lang);
 
     if rights_holder.is_none() && edition.is_none() && license.is_none() {
@@ -998,13 +1001,13 @@ fn render_host_rights_group(resource: &Resource, class_label: &str, lang: &Lang)
                 @if let Some(v) = rights_holder {
                     div.rf__row {
                         dt { (ChromeMsg::RvFieldRightsHolder.text(lang)) }
-                        dd { (v) }
+                        dd lang=[v.lang.as_deref()] { (v.text) }
                     }
                 }
                 @if let Some(v) = edition {
                     div.rf__row {
                         dt { (ChromeMsg::RvFieldEdition.text(lang)) }
-                        dd { (v) }
+                        dd lang=[v.lang.as_deref()] { (v.text) }
                     }
                 }
                 @if let Some(v) = license {
@@ -1058,12 +1061,12 @@ fn render_compound_contents(members: &[MemberHeader], links: Option<&LinkResolve
                             @if let Some(ref href) = href {
                                 a.rv-contents__link href=(href) {
                                     span.rv-contents__no { (format!("{ordinal:02}")) }
-                                    span { (m.name) }
+                                    span lang=[member_name_lang(m, false, lang)] { (m.name) }
                                 }
                             } @else {
                                 span.rv-contents__link {
                                     span.rv-contents__no { (format!("{ordinal:02}")) }
-                                    span { (m.name) }
+                                    span lang=[member_name_lang(m, false, lang)] { (m.name) }
                                 }
                             }
                         }
@@ -1461,7 +1464,7 @@ pub(crate) fn render_value_opts(
     date_precision_word: bool,
 ) -> Markup {
     match value {
-        PropertyValue::Text { text, .. } => {
+        PropertyValue::Text { text, lang: own } => {
             if is_safe_external_url(text) {
                 let display = external_link_label(text);
                 // Deliberately NOT `PreEscaped` for the href: `text` is
@@ -1474,17 +1477,17 @@ pub(crate) fn render_value_opts(
                 }
             } else {
                 html! {
-                    span.v-text { (text) }
+                    span.v-text lang=[lang.value_lang(own.as_deref())] { (text) }
                 }
             }
         }
-        PropertyValue::Richtext { text, .. } => {
+        PropertyValue::Richtext { text, lang: own } => {
             // render_richtext_fragment returns PreEscaped — safe here because
             // the markdown pipeline already strips raw HTML events and
             // scheme-filters link/image destinations.
             let inner = render_richtext_fragment(text);
             html! {
-                div.v-richtext { (inner) }
+                div.v-richtext lang=[lang.value_lang(own.as_deref())] { (inner) }
             }
         }
         PropertyValue::Integer(n) => {
@@ -1518,12 +1521,12 @@ pub(crate) fn render_value_opts(
                 // - `.rel` would carry a relation label — we have none here, so omit it.
                 html! {
                     a.int-link href=(url) {
-                        span.ref { (label) }
+                        span.ref lang=[lang.value_lang(None)] { (label) }
                     }
                 }
             } else {
                 html! {
-                    span.v-text { (label) }
+                    span.v-text lang=[lang.value_lang(None)] { (label) }
                 }
             }
         }
@@ -1610,6 +1613,7 @@ pub(crate) struct IncomingGroup<'a> {
     /// resolves its label); otherwise the node label or text key. `None` is
     /// the trailing headless group.
     pub head: Option<String>,
+    pub head_is_data: bool,
     pub count: usize,
     /// In input order.
     pub rows: Vec<&'a IncomingLink>,
@@ -1639,6 +1643,7 @@ pub(crate) fn group_incoming<'a>(
                 if !members.is_empty() {
                     groups.push(IncomingGroup {
                         head: Some(prop.clone()),
+                        head_is_data: false,
                         count: members.len(),
                         rows: members,
                     });
@@ -1671,17 +1676,27 @@ pub(crate) fn group_incoming<'a>(
                 (GroupKey::Text { .. }, GroupKey::List { .. }) => std::cmp::Ordering::Greater,
             });
             for (key, members) in buckets {
-                let head = match key {
-                    GroupKey::List { label, .. } => label,
-                    GroupKey::Text { key } => key,
+                let (head, head_is_data) = match key {
+                    GroupKey::List { label, .. } => (label, false),
+                    GroupKey::Text { key } => (key, true),
                 };
-                groups.push(IncomingGroup { head: Some(head), count: members.len(), rows: members });
+                groups.push(IncomingGroup {
+                    head: Some(head),
+                    head_is_data,
+                    count: members.len(),
+                    rows: members,
+                });
             }
         }
     }
 
     if !headless.is_empty() {
-        groups.push(IncomingGroup { head: None, count: headless.len(), rows: headless });
+        groups.push(IncomingGroup {
+            head: None,
+            head_is_data: false,
+            count: headless.len(),
+            rows: headless,
+        });
     }
     groups
 }
@@ -2031,30 +2046,35 @@ mod tests {
     }
 
     fn make_lang(code: &str) -> Lang {
-        use cpe_core::ir::SiteConfig;
-        // Include the requested code in the declared languages so `resolve`
-        // returns it directly rather than falling back to the default.
-        let site = SiteConfig {
-            title: "Test".to_owned(),
-            description: None,
-            cover_image: None,
-            image_credit: None,
-            eyebrow: None,
-            languages: vec!["en".to_owned(), "de".to_owned(), "fr".to_owned(), "it".to_owned()],
-            default_language: "en".to_owned(),
-            nav: vec![],
-            chrome: vec![],
-            property_labels: vec![],
-            class_labels: vec![],
-            theme: cpe_core::theme::ThemeKnob::default(),
-            date_precision_word: false,
-            footer_attribution: None,
-            not_found_browse: vec![],
-            narrative_companion: Default::default(),
-            narrative_side: Default::default(),
-            text_align: Default::default(),
+        make_lang_with_data(code, None)
+    }
+
+    fn make_lang_with_data(code: &str, data_language: Option<&str>) -> Lang {
+        crate::test_support::lang_with_data(code, data_language)
+    }
+
+    #[test]
+    fn render_value_marks_a_data_value_with_its_language() {
+        let en = make_lang_with_data("en", Some("de"));
+        let text = |text: &str, lang: Option<&str>| PropertyValue::Text {
+            text: text.to_owned(),
+            lang: lang.map(str::to_owned),
         };
-        cpe_core::lang::resolve(&[code.to_owned()], &site)
+        let out = |v: &PropertyValue, l: &Lang| render_value(v, l, None).into_string();
+        assert_eq!(out(&text("Reise", None), &en), r#"<span class="v-text" lang="de">Reise</span>"#);
+        assert_eq!(
+            out(&text("Navis", Some("la")), &en),
+            r#"<span class="v-text" lang="la">Navis</span>"#
+        );
+        assert_eq!(out(&text("Journey", Some("en")), &en), r#"<span class="v-text">Journey</span>"#);
+        assert!(!out(&text("https://example.org/", None), &en).contains("lang="));
+        assert!(!out(&PropertyValue::Integer(3), &en).contains("lang="));
+        let de = make_lang_with_data("de", Some("de"));
+        assert_eq!(out(&text("Reise", None), &de), r#"<span class="v-text">Reise</span>"#);
+        assert_eq!(
+            out(&text("Reise", None), &make_lang("en")),
+            r#"<span class="v-text">Reise</span>"#
+        );
     }
 
     // ── render_value: Text ────────────────────────────────────────────────────
@@ -3018,13 +3038,13 @@ mod tests {
             representations: vec![],
         };
 
-        let de_title = resolve_title_str(&resource, Some("name"), &make_lang("de"));
+        let de_title = crate::component::values::resolve_title_str(&resource, Some("name"), &make_lang("de"));
         assert_eq!(
             de_title, "Das weiße Kaninchen",
             "DE lang must pick the DE-tagged value, got: {de_title}"
         );
 
-        let en_title = resolve_title_str(&resource, Some("name"), &make_lang("en"));
+        let en_title = crate::component::values::resolve_title_str(&resource, Some("name"), &make_lang("en"));
         assert_eq!(
             en_title, "The White Rabbit",
             "EN lang must pick the EN-tagged value, got: {en_title}"
@@ -3439,6 +3459,7 @@ mod tests {
             class_labels: vec![],
             theme: cpe_core::theme::ThemeKnob::default(),
             date_precision_word: false,
+            data_language: None,
             footer_attribution: None,
             not_found_browse: vec![],
             narrative_companion: Default::default(),
@@ -4518,11 +4539,13 @@ mod tests {
                 id: "p-a1r".to_owned(),
                 class: "Page".to_owned(),
                 name: "a1r".to_owned(),
+                name_lang: None,
             },
             MemberHeader {
                 id: "p-a1v".to_owned(),
                 class: "Page".to_owned(),
                 name: "a1v".to_owned(),
+                name_lang: None,
             },
         ]
     }
@@ -5168,6 +5191,83 @@ mod tests {
     }
 
     #[test]
+    fn an_incoming_rows_name_and_aside_carry_the_data_language() {
+        let mut source = row("F_1", "Folio", "band-left", None);
+        source.aside = Some(RowAside::Value { text: "Narrenschiff".to_owned(), lang: None });
+        let en = make_lang_with_data("en", Some("de"));
+        assert_eq!(
+            render_incoming_row(&source, false, None, &[], &en).into_string(),
+            concat!(
+                r#"<li class="incoming__item"><span class="incoming__name" lang="de">Name F_1</span> "#,
+                r#"<span class="incoming__aside" lang="de">Narrenschiff</span></li>"#,
+            )
+        );
+        let de = make_lang_with_data("de", Some("de"));
+        assert!(!render_incoming_row(&source, false, None, &[], &de)
+            .into_string()
+            .contains("lang="));
+        source.aside = Some(RowAside::Value {
+            text: "Stultifera navis".to_owned(),
+            lang: Some("la".to_owned()),
+        });
+        assert!(render_incoming_row(&source, false, None, &[], &en)
+            .into_string()
+            .contains(r#"<span class="incoming__aside" lang="la">Stultifera navis</span>"#));
+        source.aside = Some(RowAside::Term("Tagebuch".to_owned()));
+        assert!(render_incoming_row(&source, false, None, &[], &en)
+            .into_string()
+            .contains(r#"<span class="incoming__aside">Tagebuch</span>"#));
+    }
+
+    #[test]
+    fn a_hosts_rights_holder_and_edition_carry_their_language_and_the_licence_none() {
+        let text = |name: &str, text: &str, lang: Option<&str>| Property {
+            name: name.to_owned(),
+            values: vec![PropertyValue::Text { text: text.to_owned(), lang: lang.map(str::to_owned) }],
+        };
+        let host = Resource {
+            id: "B_1".to_owned(),
+            class: "Book".to_owned(),
+            properties: vec![
+                text("rights-holder", "Universitätsbibliothek Basel", None),
+                text("edition", "Editio princeps", Some("la")),
+                text("license", "CC BY 4.0", None),
+            ],
+            representations: vec![],
+        };
+        let out = render_host_rights_group(&host, "Buch", &make_lang_with_data("en", Some("de"))).into_string();
+        assert!(out.contains(r#"<dd lang="de">Universitätsbibliothek Basel</dd>"#), "{out}");
+        assert!(out.contains(r#"<dd lang="la">Editio princeps</dd>"#), "{out}");
+        assert!(out.contains("<dd>CC BY 4.0</dd>"), "{out}");
+    }
+
+    #[test]
+    fn an_incoming_member_row_shown_by_its_siglum_is_unmarked() {
+        let en = make_lang_with_data("en", Some("de"));
+        let mut member = row("c4r", "Page", "strip", Some(("narrenschiff-dt", "Book")));
+        member.name = "c4r".to_owned();
+        assert_eq!(
+            render_incoming_row(&member, false, None, &[], &en).into_string(),
+            r#"<li class="incoming__item"><span class="incoming__name">c4r</span></li>"#
+        );
+        member.label = Some("Holzschnitt".to_owned());
+        assert!(render_incoming_row(&member, false, None, &[], &en)
+            .into_string()
+            .contains(r#"<span class="incoming__name" lang="de">Holzschnitt</span>"#));
+    }
+
+    #[test]
+    fn a_group_links_partner_title_carries_the_data_language() {
+        let partners = [resource_link("L1", "Übersetzung", "lat", "Narrenschiff (lat.)")];
+        let row = GroupLinks { caption: "Related book", links: &partners };
+        let out = render_group_links(&row, None, &make_lang_with_data("en", Some("de"))).into_string();
+        assert!(
+            out.contains(r#"<span class="prop__rel-to"><em lang="de">Narrenschiff (lat.)</em></span>"#),
+            "{out}"
+        );
+    }
+
+    #[test]
     fn incoming_rung_3_is_a_plain_span() {
         let rows = three_rung_rows();
         let out = render_incoming(Some(&rows), &[], None, "en");
@@ -5390,7 +5490,7 @@ mod tests {
     fn ungrouped_row_label_and_aside_replace_name_and_keep_via() {
         let mut r = row("F_1", "Folio", "band-left", None);
         r.label = Some("28.11.1838".to_owned());
-        r.aside = Some("IB".to_owned());
+        r.aside = Some(RowAside::Term("IB".to_owned()));
         let out = render_incoming(Some(&[r]), &[], None, "en");
         assert!(
             out.contains(concat!(
@@ -5401,6 +5501,44 @@ mod tests {
         );
         assert!(!out.contains("Name F_1"), "row-label wins over name: {out}");
         assert!(!out.contains("incoming--grouped"), "{out}");
+    }
+
+    #[test]
+    fn a_text_group_head_carries_the_data_language_and_a_list_head_none() {
+        use cpe_core::ir::{GroupKey, IncomingGroupBy, IncomingLayout, IncomingLinks};
+        let mut text_row = row("F_1", "Folio", "band-left", None);
+        text_row.group = Some(GroupKey::Text { key: "Basel".to_owned() });
+        let mut list_row = row("F_2", "Folio", "band-left", None);
+        list_row.group = decade("d1", "1830s", 1);
+        let routes = incoming_routes();
+        let labels = incoming_labels();
+        let properties = strings(&["band-left"]);
+        let en = make_lang_with_data("en", Some("de"));
+        let render = |rows: Vec<IncomingLink>, layout| {
+            let links = IncomingLinks { total: rows.len(), rows };
+            let grouping = grouping(IncomingGroupBy::Property("place".into()), layout);
+            let cfg = IncomingCfg {
+                caption: "Folios",
+                links: &links,
+                properties: &properties,
+                grouping: Some(&grouping),
+                note: None,
+            };
+            let resolver = LinkResolver::new(cpe_core::url::ROOT.project("demo"), &routes);
+            render_incoming_links(&cfg, Some(&resolver), &labels, &en).into_string()
+        };
+        let cards = render(vec![text_row.clone()], IncomingLayout::Cards);
+        assert!(
+            cards.contains(r#"<span class="incoming__card-label" lang="de">Basel</span>"#),
+            "{cards}"
+        );
+        let columns = render(vec![text_row], IncomingLayout::Columns);
+        assert!(
+            columns.contains(r#"<h3 class="incoming__role"><span lang="de">Basel</span> · 1</h3>"#),
+            "{columns}"
+        );
+        let list = render(vec![list_row], IncomingLayout::Columns);
+        assert!(list.contains(r#"<h3 class="incoming__role">1830s · 1</h3>"#), "{list}");
     }
 
     #[test]
@@ -5659,6 +5797,10 @@ mod tests {
     }
 
     fn render_slots(resource: &Resource, precision_word: bool, lang: &str) -> String {
+        render_slots_in(resource, precision_word, &make_lang(lang))
+    }
+
+    fn render_slots_in(resource: &Resource, precision_word: bool, lang: &Lang) -> String {
         let cfg = ResourceDetailCfg {
             reader: None,
             annotations: None,
@@ -5670,7 +5812,51 @@ mod tests {
             date_precision_word: precision_word,
             ..make_alice_cfg("narrenschiff-dt", Some("name"), &[], &[])
         };
-        render_resource_detail(resource, cfg, &make_lang(lang)).into_string()
+        render_resource_detail(resource, cfg, lang).into_string()
+    }
+
+    #[test]
+    fn a_head_values_own_tag_wins_over_the_data_language() {
+        let tagged = |name: &str, texts: &[(&str, Option<&str>)]| Property {
+            name: name.to_owned(),
+            values: texts
+                .iter()
+                .map(|(text, tag)| PropertyValue::Text { text: (*text).to_owned(), lang: tag.map(str::to_owned) })
+                .collect(),
+        };
+        let mut book = make_slot_book(&[], day_date());
+        book.properties
+            .retain(|p| !["name", "alt-title", "creator"].contains(&p.name.as_str()));
+        book.properties.push(tagged("name", &[("Stultifera navis", Some("la"))]));
+        book.properties.push(tagged(
+            "alt-title",
+            &[("Navis stultifera", Some("la")), ("Das Narren Schyff", Some("de"))],
+        ));
+        book.properties.push(tagged("creator", &[("Sebastian Brant", None)]));
+        book.properties
+            .push(tagged("quote", &[("Quis dabit capiti meo aquam", Some("la"))]));
+        let out = render_slots_in(&book, false, &make_lang_with_data("en", Some("de")));
+        for expected in [
+            r#"<h1 class="record__title" lang="la">Stultifera navis</h1>"#,
+            r#"<p class="record__alt"><span lang="la">Navis stultifera</span>, <span lang="de">Das Narren Schyff</span></p>"#,
+            r#"<p class="record__author"><span lang="de">Sebastian Brant</span></p>"#,
+            r#"<blockquote class="record__quote"><span lang="la">Quis dabit capiti meo aquam</span><cite class="record__cite" lang="la">Stultifera navis</cite></blockquote>"#,
+        ] {
+            assert!(out.contains(expected), "{expected}\n{out}");
+        }
+    }
+
+    #[test]
+    fn an_imprints_data_parts_carry_the_data_language_and_its_date_and_count_none() {
+        let book = make_slot_book(&["Johann Bergmann de Olpe"], day_date());
+        let out = render_slots_in(&book, false, &make_lang_with_data("en", Some("de")));
+        assert!(
+            out.contains(concat!(
+                r#"<p class="record__imprint"><span lang="de">Basel</span> · "#,
+                r#"<span lang="de">Johann Bergmann de Olpe</span> · 3 March 1495 · 328 Seiten</p>"#,
+            )),
+            "got: {out}"
+        );
     }
 
     #[test]

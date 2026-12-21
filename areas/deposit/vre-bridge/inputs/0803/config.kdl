@@ -44,6 +44,7 @@ site {
     // (Tag/Monat/Jahr/Zeitraum, plus the calendar word only for a
     // Gregorian-dated book at day/month precision) is a project-level opt-in.
     date-precision-word #true
+    data-language "de"
     // Narrative prose and book introductions are justified and hyphenated
     // where their column is at least 30rem wide. Lists, glosses, captions
     // and the lede stay ragged.

@@ -289,6 +289,15 @@ fn broken_heading_id_duplicate_on_page_fails_in_both_arms() {
 }
 
 #[test]
+fn broken_invalid_data_language() {
+    assert_exact_kinds(
+        "broken-invalid-data-language",
+        "broken-invalid-data-language",
+        &[DiagnosticKind::InvalidDataLanguage],
+    );
+}
+
+#[test]
 fn broken_unknown_default_language() {
     assert_exact_kinds(
         "broken-unknown-default-language",

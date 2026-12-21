@@ -28,6 +28,16 @@ _Avoid_: Region as the name for every annotation (a LinkObj is one too), a separ
 `cpe_ports::DataArk`, a resource's plain data ARK (`https://ark.dasch.swiss/ark:/72163/1/<SHORTCODE>/<id+checkdigit>`), carried by every `cpe_ports::Resource`. It resolves to the DSP data and never to CPE (ADR-0007). Distinct from the project or record **Pid** (`RecordPid`) defined in [`../CONTEXT.md`](../CONTEXT.md).
 _Avoid_: presentation ARK (ADR-0007's open kind), version ARK, Pid.
 
+**Data language**:
+The language a project's data values are written in, declared as `site { data-language "…" }` (Incunabula: `de`),
+as distinct from the page language a visitor chooses. Where the two differ, the components mark every rendered data
+value with it in a `lang` attribute, a title in the breadcrumb, a list or the timeline included; a value with its own
+language tag keeps that tag, and the chrome around the values, a URL, a number, a date, a list term, an id shown for an
+untitled resource, a licence, an image's `alt` and a reader page's siglum keep the page language. Set for a project most of whose untagged values are in that language: a value in
+another one is marked wrong unless the data tags it. `cpe_core::lang::Lang` carries it, and `Lang::value_lang` picks
+the attribute (`docs/src/cpe/config-language.md`, *`data-language`*).
+_Avoid_: default language (the page language a project falls back to), content language.
+
 **Curation**:
 What a project's editors authored about one resource and the archive does not record: a resource, a key, an
 optional language and a text, one row per resource in the project's curation file, `curation.csv`. It is a

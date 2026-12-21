@@ -168,6 +168,8 @@ Project-level metadata and chrome.
   line renders empty (the project's `<base>/<project-id>/` path in the card's footer row
   still identifies it, so no card loses its identity).
 - `default-language` — one of `languages`. Default: first listed.
+- `data-language` — the language the project's data is written in (see
+  "`data-language`" below). Absent: data values carry no language mark.
 - `nav` — top navigation items (see below).
 - `chrome` — translations for static UI strings (see below).
 - `theme` — CSS variable overrides (see below).
@@ -283,6 +285,63 @@ catalog entries.
 `InvalidFieldType`, never a silent `false`. Absent, or a bare
 `date-precision-word` node with no argument, lowers to `false` — the
 project's dates render exactly as before this feature existed.
+
+### `data-language`
+
+```kdl
+site {
+    data-language "de"   // a BCP 47 tag; optional
+}
+```
+
+The language the project's data values are written in, as distinct from the
+page language a visitor chooses. Where the two differ, the engine writes a
+`lang` attribute on each data value it renders, so a screen reader reads a
+German title on an English page as German (WCAG 3.1.2). Marked are:
+
+- the record's title, also where its quote cites it, its alternative title,
+  author and quote, and the data parts of its imprint;
+- the record's text, rich-text and link values, the titles of its group links
+  and of its incoming links, an incoming group's head when it is a text
+  value, and an incoming row's aside when it is a text value;
+- the record's rights holder and edition (not its licence);
+- the record's title in the breadcrumb;
+- an image's caption, authorship and copyright (not its licence);
+- a list row's name and each data part of its gloss, a grid tile's name and
+  gloss;
+- in the reader, a member's title in the `contents` layout, also in its
+  contents rail and the rail's current line, the title of a compound without
+  members and the page description;
+- an annotation's remark and a link's comment, the book titles of the
+  annotation register's partners, and the book title in its bookmark;
+- the titles of the showcase's edition cards and woodcut cases, and of the
+  timeline's bars and decade list;
+- the titles in the dataset panel.
+
+A value that carries its own language tag in the data is marked with that tag
+instead. The titles the store hands over without their values (incoming and
+group-link titles, the partners' and woodcut cases' books) take the data
+language. The interface around the values, and anything a project's
+`chrome`/`labels` translate, keeps the page language. A value in the page's
+language gets no attribute, and neither does a URL, a number, a date, a list
+term (an incoming row's list aside and a list group head included), an image's
+or a record's licence, an id shown for a resource without a title, an image's
+`alt` text or a reader page's siglum (`a1r`). A siglum shows as an incoming
+row's name when the row is a compound member without a row label, and as a
+register partner outside a book (`l_1a`); neither is marked. A member's title
+in the `pages` reader's contents rail, in a record's member list and in the
+dataset panel carries only its own tag.
+
+The setting marks every untagged value with one language. Set it when most
+of a project's untagged values are in that language: a value in another one
+is then marked wrong, which a language tag on that value in the data avoids.
+Absent, no value is marked. `Lang::value_lang` in `cpe-core`
+(`core/src/lang.rs`) picks the attribute.
+
+**Validation:** a non-string argument is `InvalidFieldType`; a string that is
+not shaped like a language tag (a primary subtag of 2–3 letters, then
+`-`-separated subtags of 1–8 letters or digits) is `InvalidDataLanguage`.
+Incunabula's `config.kdl` sets `data-language "de"`.
 
 ### `narrative-companion`, `narrative-side` and `text-align` (layout pass)
 

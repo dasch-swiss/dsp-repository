@@ -4253,6 +4253,18 @@ fn lower_site(raw: &RawConfig, report: &mut ValidationReport) -> Option<SiteConf
     // engine's own copy.
     let footer_attribution = lower_site_string(&raw.footer_attribution, "footer-attribution", report);
 
+    let data_language = lower_site_string(&raw.data_language, "data-language", report).filter(|tag| {
+        let ok = is_language_tag(tag);
+        if !ok {
+            let message = format!("data-language '{tag}' is not a language tag such as \"de\" or \"en-GB\"");
+            report.push(match &raw.data_language {
+                Some((_, span)) => Diagnostic::error(DiagnosticKind::InvalidDataLanguage, message, *span),
+                None => Diagnostic::error_spanless(DiagnosticKind::InvalidDataLanguage, message),
+            });
+        }
+        ok
+    });
+
     // ── narrative-companion / narrative-side / text-align ─────────────────────
     let narrative_companion = lower_site_choice(
         &raw.narrative_companion,
@@ -4329,6 +4341,7 @@ fn lower_site(raw: &RawConfig, report: &mut ValidationReport) -> Option<SiteConf
         class_labels: validated_class_labels,
         theme: validated_theme, // ThemeKnob (default when theme block absent)
         date_precision_word,
+        data_language,
         footer_attribution,
         not_found_browse,
         narrative_companion,
@@ -4358,6 +4371,14 @@ fn lower_site_string(raw: &Option<(Value, Span)>, name: &str, report: &mut Valid
             None
         }
     }
+}
+
+fn is_language_tag(tag: &str) -> bool {
+    let mut subtags = tag.split('-');
+    let primary_ok = subtags
+        .next()
+        .is_some_and(|p| (2..=3).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphabetic()));
+    primary_ok && subtags.all(|s| (1..=8).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
 /// Lower a closed-vocabulary `site {}` child: absent ⇒ the default; a
@@ -8035,6 +8056,32 @@ page id="home" route="/"
         let ctx = ValidationContext::for_tests("my-project");
         let config = run(src, &ctx).expect("#true is a valid date-precision-word");
         assert!(config.site.date_precision_word);
+    }
+
+    #[test]
+    fn data_language_reaches_site_config_and_a_malformed_tag_is_refused() {
+        let ctx = ValidationContext::for_tests("my-project");
+        let site = |line: &str| {
+            format!(
+                "site {{\n    title \"T\"\n    languages \"de\" \"en\"\n    {line}\n}}\npage id=\"home\" route=\"/\"\n"
+            )
+        };
+        let config = run(&site(r#"data-language "de-CH""#), &ctx).expect("de-CH is a language tag");
+        assert_eq!(config.site.data_language.as_deref(), Some("de-CH"));
+        let config = run(&site(""), &ctx).expect("data-language is optional");
+        assert_eq!(config.site.data_language, None);
+        for bad in [
+            r#"data-language "German""#,
+            r#"data-language "de_CH""#,
+            r#"data-language "x""#,
+        ] {
+            let report = run(&site(bad), &ctx).expect_err(bad);
+            assert!(
+                kinds(&report).contains(&DiagnosticKind::InvalidDataLanguage),
+                "{bad}: {:?}",
+                kinds(&report)
+            );
+        }
     }
 
     #[test]

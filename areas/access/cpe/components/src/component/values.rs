@@ -1,15 +1,7 @@
-//! Value text: the language pick, the resource title, keyword splitting, date
-//! text and composed-part text that the record, the browse rows, the reader,
-//! the dataset panel and the showcases read from a resource's properties.
-//!
-//! A leaf of the component modules: depends on `chrome`, `labels`, `ir`, `lang` and
-//! `util`, and must not import another component, since the record, the list,
-//! the reader and the panels all depend on it. Text only: a helper returning
-//! `Markup` (`resource_detail::render_value`) stays with its renderer.
-
-use cpe_core::ir::{Calendar, DatePrecision, Property, PropertyValue, Resource};
+use cpe_core::ir::{Calendar, DatePrecision, MemberHeader, Property, PropertyValue, Resource};
 use cpe_core::labels::ResolvedGlossPart;
 use cpe_core::lang::Lang;
+use maud::{html, Markup};
 
 use crate::chrome::ChromeMsg;
 
@@ -71,32 +63,41 @@ pub(crate) fn pick_values<'a>(property: &'a Property, lang: &Lang) -> Vec<&'a Pr
 
 // ── Title resolution ──────────────────────────────────────────────────────────
 
-/// Resolve the display title for a resource to a borrowed `&str`: the first
-/// non-empty language-picked text/richtext value of `title_property`.
-///
-/// Exposed so the breadcrumb renderer and the carousel fragment handler can
-/// reuse the same title-resolution logic without constructing a
-/// `ResourceDetailCfg`. Returns `resource.id` when no title property is
-/// configured or produces no value.
 pub fn resolve_title_str<'a>(resource: &'a Resource, title_property: Option<&str>, lang: &Lang) -> &'a str {
-    let Some(prop_name) = title_property else {
-        return &resource.id;
-    };
+    picked_title(resource, title_property, lang).map_or(&resource.id, |(text, _)| text)
+}
 
-    let Some(prop) = resource.properties.iter().find(|p| p.name == prop_name) else {
-        return &resource.id;
-    };
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Title<'a> {
+    pub text: &'a str,
+    pub lang: Option<&'a str>,
+}
 
-    let picked = pick_values(prop, lang);
-    for v in picked {
-        if let PropertyValue::Text { text, .. } | PropertyValue::Richtext { text, .. } = v {
-            if !text.is_empty() {
-                return text;
-            }
-        }
+impl<'a> From<&'a str> for Title<'a> {
+    fn from(text: &'a str) -> Self {
+        Title { text, lang: None }
     }
+}
 
-    &resource.id
+pub fn resolve_title<'a>(resource: &'a Resource, title_property: Option<&str>, lang: &'a Lang) -> Title<'a> {
+    match picked_title(resource, title_property, lang) {
+        Some((text, own)) => Title { text, lang: lang.value_lang(own) },
+        None => Title { text: &resource.id, lang: None },
+    }
+}
+
+pub(crate) fn picked_title<'a>(
+    resource: &'a Resource,
+    title_property: Option<&str>,
+    lang: &Lang,
+) -> Option<(&'a str, Option<&'a str>)> {
+    let prop = resource.properties.iter().find(|p| Some(p.name.as_str()) == title_property)?;
+    pick_values(prop, lang).into_iter().find_map(|v| match v {
+        PropertyValue::Text { text, lang: own } | PropertyValue::Richtext { text, lang: own } if !text.is_empty() => {
+            Some((text.as_str(), own.as_deref()))
+        }
+        _ => None,
+    })
 }
 
 // ── Keyword split ───────────────────────────────────────────────────────────
@@ -303,41 +304,86 @@ pub(crate) fn member_text<'a>(member: &'a Resource, property: &str, lang: &Lang)
     })
 }
 
+pub(crate) fn member_name_lang<'a>(member: &'a MemberHeader, data_language: bool, lang: &'a Lang) -> Option<&'a str> {
+    if member.name == member.id {
+        return None;
+    }
+    let own = member.name_lang.as_deref();
+    if data_language {
+        lang.value_lang(own)
+    } else {
+        own.filter(|tag| *tag != lang.as_str())
+    }
+}
+
 // ── Composed parts ──────────────────────────────────────────────────────────
 
-/// The rendered text of each composed part (a row gloss's, or a record
-/// header's imprint), in part order: the part's language-picked values joined
-/// with ", ", a part with no rendered value skipped. The caller joins the
-/// parts. `calendar_marker` appends ` · <Gregorian word>` to a
-/// Gregorian-calendar date of day or month precision (never year,
-/// `calendar_word`), as the record's date value does under
-/// `site { date-precision-word #true }` (never the precision word).
-pub(crate) fn composed_part_texts(
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Piece {
+    pub(crate) text: String,
+    pub(crate) lang: Option<String>,
+}
+
+impl Piece {
+    pub(crate) fn of_value(value: &PropertyValue, lang: &Lang) -> Option<Self> {
+        match value {
+            PropertyValue::Text { text, lang: own } | PropertyValue::Richtext { text, lang: own }
+                if !text.is_empty() =>
+            {
+                Some(Piece {
+                    text: text.clone(),
+                    lang: lang.value_lang(own.as_deref()).map(str::to_owned),
+                })
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn render(&self) -> Markup {
+        html! {
+            @if let Some(tag) = &self.lang {
+                span lang=(tag) { (self.text) }
+            } @else { (self.text) }
+        }
+    }
+}
+
+pub(crate) fn composed_parts(
     resource: &Resource,
     parts: &[ResolvedGlossPart<'_>],
     calendar_marker: bool,
     lang: &Lang,
-) -> Vec<String> {
+) -> Vec<Vec<Piece>> {
     parts
         .iter()
         .filter_map(|part| {
             let property = resource.properties.iter().find(|p| p.name == part.property)?;
-            let values: Vec<String> = pick_values(property, lang)
+            let values: Vec<Piece> = pick_values(property, lang)
                 .into_iter()
-                .filter_map(|v| gloss_part_value(v, part.unit, calendar_marker, lang))
-                .filter(|s| !s.is_empty())
+                .filter_map(|v| {
+                    let text = gloss_part_value(v, part.unit, calendar_marker, lang)?;
+                    let lang = Piece::of_value(v, lang).and_then(|piece| piece.lang);
+                    Some(Piece { text, lang })
+                })
+                .filter(|piece| !piece.text.is_empty())
                 .collect();
-            (!values.is_empty()).then(|| values.join(", "))
+            (!values.is_empty()).then_some(values)
         })
         .collect()
 }
 
-/// One value's text within a composed part. A number is substituted
-/// into the part's unit template (`{n}` only, as-is: no plural handling, and
-/// no digit grouping — the values this renders are small page counts); with
-/// no template it renders as bare digits. Boolean, link and list values
-/// contribute nothing (boot validation rejects them as parts). See
-/// [`composed_part_texts`] for `calendar_marker`.
+pub(crate) fn render_composed(parts: &[Vec<Piece>]) -> Markup {
+    html! {
+        @for (i, values) in parts.iter().enumerate() {
+            @if i > 0 { " · " }
+            @for (j, piece) in values.iter().enumerate() {
+                @if j > 0 { ", " }
+                (piece.render())
+            }
+        }
+    }
+}
+
 fn gloss_part_value(value: &PropertyValue, unit: Option<&str>, calendar_marker: bool, lang: &Lang) -> Option<String> {
     let with_unit = |digits: String| match unit {
         Some(template) => cpe_core::util::substitute_count(template, &digits),

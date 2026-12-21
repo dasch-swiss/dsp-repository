@@ -60,7 +60,6 @@
 //! with `aria-hidden="true"` (redundant with the nav label, hidden above
 //! 640px by CSS not written here); at `last > PAGER_NUMBERED_MAX` it has no
 //! `aria-hidden` (it's the only position indicator).
-use std::borrow::Cow;
 use std::collections::HashMap;
 
 use cpe_core::iiif::{iiif_grid_tile_url_clamped, iiif_tall_tile_url, iiif_thumb_url_clamped};
@@ -78,7 +77,7 @@ use crate::chrome::{count_of_text, count_resources_text, pager_page_n, pager_pag
 use crate::component::dom::{PICKER_ESCAPE_EXPR, PICKER_FOCUSOUT_EXPR};
 use crate::component::links::LinkResolver;
 use crate::component::values::{
-    composed_part_texts, format_date_text, pick_values, resolve_title_str, split_keyword_label,
+    composed_parts, format_date_text, pick_values, render_composed, resolve_title, split_keyword_label, Piece, Title,
 };
 
 /// The URL path segment that identifies the resource-list's sort fragment
@@ -742,19 +741,19 @@ fn sort_param(current_query: Option<&str>) -> Option<&str> {
 /// `.rl-annot__main` is a `<div>` (not `<span>`) so it can legally contain the
 /// block-level `p.rl-annot__gloss`.
 fn render_row(resource: &Resource, cfg: &ResourceListCfg<'_>, lang: &Lang) -> Markup {
-    let name = resolve_title_str(resource, Some("name"), lang);
+    let Title { text: name, lang: name_lang } = resolve_title(resource, Some("name"), lang);
     let gloss = row_gloss(resource, cfg.gloss, lang);
     let chips_markup = render_row_chips(resource, cfg.chips, lang);
     let thumb = cfg.media_thumbs.get(&resource.id).filter(|t| is_safe_external_url(&t.uri));
 
     let inner = html! {
         div.rl-annot__main {
-            div.rl-annot__name { (name) }
+            div.rl-annot__name lang=[name_lang] { (name) }
             @if let Some(g) = gloss {
-                @if g.has_teaser {
-                    p.rl-annot__gloss.rl-annot__gloss--teaser { (g.text) }
+                @if g.teaser.is_some() {
+                    p.rl-annot__gloss.rl-annot__gloss--teaser { (g.render()) }
                 } @else {
-                    p.rl-annot__gloss { (g.text) }
+                    p.rl-annot__gloss { (g.render()) }
                 }
             }
             (chips_markup)
@@ -802,7 +801,7 @@ fn render_row(resource: &Resource, cfg: &ResourceListCfg<'_>, lang: &Lang) -> Ma
 /// this resource (mirrors the row's existing gloss resolution). No chips, no
 /// gloss on image tiles — gloss only appears in the text-tile fallback.
 fn render_grid_tile(resource: &Resource, cfg: &ResourceListCfg<'_>, lang: &Lang) -> Markup {
-    let name = resolve_title_str(resource, Some("name"), lang);
+    let Title { text: name, lang: name_lang } = resolve_title(resource, Some("name"), lang);
     let thumb = cfg.media_thumbs.get(&resource.id).filter(|t| is_safe_external_url(&t.uri));
 
     let box_markup = match thumb {
@@ -825,7 +824,7 @@ fn render_grid_tile(resource: &Resource, cfg: &ResourceListCfg<'_>, lang: &Lang)
                     div.gm__text {
                         span.k aria-hidden="true" { (ChromeMsg::GridNoImage.text(lang)) }
                         @if let Some(g) = gloss {
-                            span.g { (g) }
+                            span.g { (g.render()) }
                         }
                     }
                 }
@@ -835,7 +834,7 @@ fn render_grid_tile(resource: &Resource, cfg: &ResourceListCfg<'_>, lang: &Lang)
 
     let inner = html! {
         (box_markup)
-        div.gm__name { (name) }
+        div.gm__name lang=[name_lang] { (name) }
     };
 
     let href = cfg.links.as_ref().and_then(|r| r.href(&resource.id, Some(&resource.class)));
@@ -853,80 +852,57 @@ fn render_grid_tile(resource: &Resource, cfg: &ResourceListCfg<'_>, lang: &Lang)
 
 // ── Row gloss + chips (annotated rows) ────────────────────────────────────
 
-/// A rendered row gloss line.
-struct RowGloss<'a> {
-    text: Cow<'a, str>,
-    /// A teaser rendered, so the row gets the 3-line clamp modifier.
-    has_teaser: bool,
+struct RowGloss {
+    parts: Vec<Vec<Piece>>,
+    teaser: Option<Piece>,
 }
 
-/// The row gloss line for either gloss form.
-fn row_gloss<'a>(resource: &'a Resource, gloss: Option<&ResolvedGloss<'_>>, lang: &Lang) -> Option<RowGloss<'a>> {
-    match gloss? {
-        g @ ResolvedGloss::Property(_) => {
-            row_gloss_text(resource, Some(g), lang).map(|text| RowGloss { text, has_teaser: false })
+impl RowGloss {
+    fn render(&self) -> Markup {
+        html! {
+            (render_composed(&self.parts))
+            @if let Some(teaser) = &self.teaser {
+                @if !self.parts.is_empty() { " — " }
+                (teaser.render())
+            }
         }
-        ResolvedGloss::Composed { parts, teaser } => composed_gloss_text(resource, parts, *teaser, lang),
     }
 }
 
-/// A composed gloss: each part's language-picked values joined with ", ",
-/// the non-empty parts joined with " · ", then the teaser's first
-/// language-picked text appended after " — " (or standing alone when no part
-/// rendered). `None` when nothing at all rendered. Unlike the legacy form, a
-/// part renders every value, not only the first.
-fn composed_gloss_text(
+fn row_gloss(resource: &Resource, gloss: Option<&ResolvedGloss<'_>>, lang: &Lang) -> Option<RowGloss> {
+    match gloss? {
+        g @ ResolvedGloss::Property(_) => {
+            row_gloss_text(resource, Some(g), lang).map(|piece| RowGloss { parts: vec![vec![piece]], teaser: None })
+        }
+        ResolvedGloss::Composed { parts, teaser } => composed_gloss(resource, parts, *teaser, lang),
+    }
+}
+
+fn composed_gloss(
     resource: &Resource,
     parts: &[ResolvedGlossPart<'_>],
     teaser: Option<&str>,
     lang: &Lang,
-) -> Option<RowGloss<'static>> {
+) -> Option<RowGloss> {
     let property = |name: &str| resource.properties.iter().find(|p| p.name == name);
-    let rendered = composed_part_texts(resource, parts, false, lang);
-    let teaser_text = teaser.and_then(property).and_then(|p| {
-        pick_values(p, lang).into_iter().find_map(|v| match v {
-            PropertyValue::Text { text, .. } | PropertyValue::Richtext { text, .. } if !text.is_empty() => {
-                Some(text.as_str())
-            }
-            _ => None,
-        })
-    });
-    let mut text = rendered.join(" · ");
-    if let Some(t) = teaser_text {
-        if !text.is_empty() {
-            text.push_str(" — ");
-        }
-        text.push_str(t);
-    }
-    (!text.is_empty()).then_some(RowGloss { text: Cow::Owned(text), has_teaser: teaser_text.is_some() })
+    let parts = composed_parts(resource, parts, false, lang);
+    let teaser = teaser
+        .and_then(property)
+        .and_then(|p| pick_values(p, lang).into_iter().find_map(|v| Piece::of_value(v, lang)));
+    (!parts.is_empty() || teaser.is_some()).then_some(RowGloss { parts, teaser })
 }
 
-/// Resolve the legacy one-line row gloss (`gloss property="…"`): the first
-/// non-empty `Text`/`Richtext`/`Date` value of the property, language-picked
-/// via `pick_values` (the same requested-lang → universal → any fallback the
-/// detail page uses). A composed gloss yields `None` here: this is also the
-/// grid text tile's gloss, which never shows a composed line.
-///
-/// Returns `None` when no gloss property is configured, the property is absent
-/// from the resource, or it has no non-empty text value — a record with no
-/// gloss simply renders no gloss line (never the resource id, unlike the
-/// title's id fallback). Richtext is rendered as **plain text** (Maud-escaped);
-/// the gloss is a scannable summary, not rendered Markdown. A `Date` value
-/// renders through `values::format_date_text`
-/// — the same plain date text the detail page shows, and never
-/// the precision word (that is `span.prec` markup, detail-page only).
-fn row_gloss_text<'a>(resource: &'a Resource, gloss: Option<&ResolvedGloss<'_>>, lang: &Lang) -> Option<Cow<'a, str>> {
+fn row_gloss_text(resource: &Resource, gloss: Option<&ResolvedGloss<'_>>, lang: &Lang) -> Option<Piece> {
     let prop_name = match gloss? {
         ResolvedGloss::Property(prop_name) => *prop_name,
         ResolvedGloss::Composed { .. } => return None,
     };
     let property = resource.properties.iter().find(|p| p.name == prop_name)?;
     pick_values(property, lang).into_iter().find_map(|v| match v {
-        PropertyValue::Text { text, .. } | PropertyValue::Richtext { text, .. } if !text.is_empty() => {
-            Some(Cow::Borrowed(text.as_str()))
-        }
-        PropertyValue::Date { .. } => Some(format_date_text(v, lang)).filter(|t| !t.is_empty()).map(Cow::Owned),
-        _ => None,
+        PropertyValue::Date { .. } => Some(format_date_text(v, lang))
+            .filter(|t| !t.is_empty())
+            .map(|text| Piece { text, lang: None }),
+        _ => Piece::of_value(v, lang),
     })
 }
 
@@ -1452,6 +1428,7 @@ mod tests {
             class_labels: vec![],
             theme: cpe_core::theme::ThemeKnob::default(),
             date_precision_word: false,
+            data_language: None,
             footer_attribution: None,
             not_found_browse: vec![],
             narrative_companion: Default::default(),
@@ -3437,7 +3414,9 @@ mod tests {
         let r = make_annotated_resource("CH_001", "Alice");
         let lang = make_lang("en");
         assert_eq!(
-            row_gloss_text(&r, Some(&ResolvedGloss::Property("description")), &lang).as_deref(),
+            row_gloss_text(&r, Some(&ResolvedGloss::Property("description")), &lang)
+                .map(|p| p.text)
+                .as_deref(),
             Some("A curious girl in a world of nonsense.")
         );
     }
@@ -3471,11 +3450,15 @@ mod tests {
             }],
         });
         assert_eq!(
-            row_gloss_text(&r, Some(&ResolvedGloss::Property("pub-date")), &make_lang("de")).as_deref(),
+            row_gloss_text(&r, Some(&ResolvedGloss::Property("pub-date")), &make_lang("de"))
+                .map(|p| p.text)
+                .as_deref(),
             Some("11. Februar 1494")
         );
         assert_eq!(
-            row_gloss_text(&r, Some(&ResolvedGloss::Property("pub-date")), &make_lang("en")).as_deref(),
+            row_gloss_text(&r, Some(&ResolvedGloss::Property("pub-date")), &make_lang("en"))
+                .map(|p| p.text)
+                .as_deref(),
             Some("11 February 1494")
         );
 
@@ -3554,7 +3537,23 @@ mod tests {
     }
 
     fn gloss_line(r: &Resource, gloss: &ResolvedGloss<'_>, lang: &str) -> Option<(String, bool)> {
-        row_gloss(r, Some(gloss), &make_lang(lang)).map(|g| (g.text.into_owned(), g.has_teaser))
+        row_gloss(r, Some(gloss), &make_lang(lang)).map(|g| {
+            let mut text = part_texts(&g.parts).join(" · ");
+            if let Some(teaser) = &g.teaser {
+                if !text.is_empty() {
+                    text.push_str(" — ");
+                }
+                text.push_str(&teaser.text);
+            }
+            (text, g.teaser.is_some())
+        })
+    }
+
+    fn part_texts(parts: &[Vec<Piece>]) -> Vec<String> {
+        parts
+            .iter()
+            .map(|values| values.iter().map(|piece| piece.text.as_str()).collect::<Vec<_>>().join(", "))
+            .collect()
     }
 
     #[test]
@@ -3580,8 +3579,8 @@ mod tests {
         ] {
             let mut r = make_resource("B1", "Book", "T");
             r.properties.push(date(start, precision));
-            assert_eq!(composed_part_texts(&r, &parts, true, &en), vec![want]);
-            assert_eq!(composed_part_texts(&r, &parts, false, &en), vec![start]);
+            assert_eq!(part_texts(&composed_parts(&r, &parts, true, &en)), vec![want]);
+            assert_eq!(part_texts(&composed_parts(&r, &parts, false, &en)), vec![start]);
         }
     }
 
@@ -3639,6 +3638,53 @@ mod tests {
             en.ends_with("511 pages — The largest volume."),
             "the EN request picks the en teaser: {en}"
         );
+    }
+
+    #[test]
+    fn a_rows_data_parts_carry_their_own_language_and_its_shell_parts_none() {
+        static ROUTES: std::sync::OnceLock<HashMap<String, String>> = std::sync::OnceLock::new();
+        let resolver = make_resolver("incunabula", ROUTES.get_or_init(make_routes));
+        let gloss = composed(Some("{n} pages"), Some("teaser"));
+        let mut cfg = base_cfg(resolver, "/incunabula/books", Some("lang=en"));
+        cfg.gloss = Some(&gloss);
+        let mut book = make_book();
+        for property in book.properties.iter_mut().filter(|p| p.name == "pub-place") {
+            property.values = vec![text("Basilea", Some("la"))];
+        }
+        let en = crate::test_support::lang_with_data("en", Some("de"));
+        let out = render_row(&book, &cfg, &en).into_string();
+        assert!(
+            out.contains(r#"<div class="rl-annot__main"><div class="rl-annot__name">Bereitung</div>"#),
+            "{out}"
+        );
+        assert!(
+            out.contains(concat!(
+                r#"<span lang="de">Johann Amerbach</span>, <span lang="de">Johann Petri de Langendorff</span>"#,
+                r#" · <span lang="la">Basilea</span> · 1489 · 511 pages — The largest volume.</p>"#,
+            )),
+            "{out}"
+        );
+        let de = crate::test_support::lang_with_data("de", Some("de"));
+        assert!(!render_row(&book, &cfg, &de).into_string().contains("lang=\"de\""));
+    }
+
+    #[test]
+    fn a_names_own_tag_wins_over_the_data_language_in_a_row_and_a_tile() {
+        static ROUTES: std::sync::OnceLock<HashMap<String, String>> = std::sync::OnceLock::new();
+        let resolver = make_resolver("incunabula", ROUTES.get_or_init(make_routes));
+        let cfg = base_cfg(resolver, "/incunabula/books", Some("lang=en"));
+        let mut book = make_book();
+        for property in book.properties.iter_mut().filter(|p| p.name == "name") {
+            property.values = vec![text("Stultifera navis", Some("la"))];
+        }
+        let en = crate::test_support::lang_with_data("en", Some("de"));
+        let row = render_row(&book, &cfg, &en).into_string();
+        assert!(
+            row.contains(r#"<div class="rl-annot__name" lang="la">Stultifera navis</div>"#),
+            "{row}"
+        );
+        let tile = render_grid_tile(&book, &cfg, &en).into_string();
+        assert!(tile.contains(r#"lang="la">Stultifera navis</div>"#), "{tile}");
     }
 
     #[test]

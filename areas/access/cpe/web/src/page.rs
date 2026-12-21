@@ -684,8 +684,8 @@ pub struct ProjectTeaser<'a> {
     pub image_credit: Option<&'a str>,
     /// The project's own `theme.accent`, as its `data-accent` value.
     pub accent: &'static str,
-    /// `site.cover-image`: a path in the project folder.
     pub cover_image: Option<&'a str>,
+    pub lang: Option<String>,
 }
 
 /// Render CPE's overview: the page at its base, one teaser per project it is
@@ -736,11 +736,11 @@ pub fn render_site_index(
                                 } @else {
                                     div class="teaser__ghost" aria-hidden="true" {}
                                 }
-                                p class="teaser__credit" {
+                                p class="teaser__credit" lang=[project.lang.as_deref()] {
                                     @if let Some(credit) = project.image_credit { (credit) }
                                 }
                             }
-                            div class="teaser__body" {
+                            div class="teaser__body" lang=[project.lang.as_deref()] {
                                 p class="eyebrow teaser__eyebrow" {
                                     @if let Some(eyebrow) = project.eyebrow { (eyebrow) }
                                 }
@@ -1088,8 +1088,7 @@ pub(crate) fn render_record_breadcrumb_for_page(
                 Component::ResourceDetail { title_property, class, .. } => {
                     match first_resolved_resource(std::slice::from_ref(slot)) {
                         Some(resource) => {
-                            let resource_title =
-                                values::resolve_title_str(resource, title_property.as_deref(), &ctx.lang);
+                            let resource_title = values::resolve_title(resource, title_property.as_deref(), &ctx.lang);
                             // The detail-page control's
                             // href is the load-time canonical URL for the
                             // current page (no facets on a detail page, hence
@@ -2624,7 +2623,7 @@ fn render_reader_annotations(
     let bookmark = annotation::Bookmark {
         class_label: &book_class_label,
         id: &record.id,
-        title: values::resolve_title_str(record, title_property.as_deref(), &ctx.lang),
+        title: values::resolve_title(record, title_property.as_deref(), &ctx.lang),
     };
     let links = links::LinkResolver::new(ctx.urls(), ctx.link_routes);
     Some(annotation::render_annotations_target(
@@ -3154,11 +3153,13 @@ mod tests {
                     id: "M_1".to_owned(),
                     class: "Page".to_owned(),
                     name: "One".to_owned(),
+                    name_lang: None,
                 },
                 MemberHeader {
                     id: "M_2".to_owned(),
                     class: "Page".to_owned(),
                     name: "Two".to_owned(),
+                    name_lang: None,
                 },
             ],
             member_media: vec![],
@@ -3475,6 +3476,7 @@ mod tests {
             class_labels: vec![],
             theme: cpe_core::theme::ThemeKnob::default(),
             date_precision_word: false,
+            data_language: None,
             footer_attribution: None,
             not_found_browse: vec![],
             narrative_companion: Default::default(),
@@ -5566,6 +5568,7 @@ mod tests {
                 id: format!("p{n}"),
                 class: "Page".to_owned(),
                 name: format!("a{n}r"),
+                name_lang: None,
             })
             .collect();
         let compound = CompoundPage {
@@ -6721,6 +6724,7 @@ mod tests {
                 id: format!("p{n}"),
                 class: "Page".to_owned(),
                 name: format!("a{n}r"),
+                name_lang: None,
             })
             .collect();
         let compound = CompoundPage {
@@ -7609,11 +7613,13 @@ mod tests {
                     id: "M_1".to_owned(),
                     class: "Page".to_owned(),
                     name: "One".to_owned(),
+                    name_lang: None,
                 },
                 MemberHeader {
                     id: "M_2".to_owned(),
                     class: "Page".to_owned(),
                     name: "Two".to_owned(),
+                    name_lang: None,
                 },
             ],
             member_media: vec![],
@@ -10504,11 +10510,13 @@ mod tests {
                     id: "c1r".to_owned(),
                     class: "Page".to_owned(),
                     name: "c1r".to_owned(),
+                    name_lang: None,
                 },
                 cpe_core::ir::MemberHeader {
                     id: "c1v".to_owned(),
                     class: "Page".to_owned(),
                     name: "c1v".to_owned(),
+                    name_lang: None,
                 },
             ],
             member_media: vec![],
@@ -10963,6 +10971,7 @@ mod tests {
                     id: format!("P_{:03}", i + 1),
                     class: "Page".to_owned(),
                     name: (*name).to_owned(),
+                    name_lang: None,
                 })
                 .collect(),
             member_media: vec![scan],

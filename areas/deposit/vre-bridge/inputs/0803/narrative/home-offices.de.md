@@ -34,7 +34,7 @@ Vier Drucke über dreizehn Jahre, vom Perikopenkommentar von 1491 bis zum Method
 Drei Bände um 1489, darunter dieselbe Marien-Pilgerfahrt lateinisch und deutsch.
 
 - [De generatione Christi (1487–1490)](/incunabula/books/de-generatione) — Der kleinste Ysenhut-Druck; ein Holzschnitt kehrt in der *walfart* wieder.
-- [Itinerarius sive peregrinarius (1489)](/incunabula/books/itinerarius-peregrinarius) — Ysenhuts lateinische Marien-Pilgerfahrt; 220 Seiten.
+- [Itinerarius sive peregrinarius (1489)](/incunabula/books/itinerarius-peregrinarius) — Ysenhuts lateinische Marien-Pilgerfahrt; 219 Seiten.
 - [walfart oder bilgerschafft (1489)](/incunabula/books/walfart) — Die deutsche Fassung derselben Pilgerfahrt; teilt einen Holzschnitt mit De generatione, und wohl einen weiteren mit dem Zeitglöcklein (1490).
 
 ### Weitere Drucker

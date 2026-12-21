@@ -62,9 +62,8 @@ repository. The decision, phrased so a violation is describable in code:
 - **The SQL text starts with a header that names where each input came from**, and ends it at the first blank
   line: the facts from the archive projection's snapshot of the shortcode, the remodel block from the bytes
   port as `<shortcode>/config.kdl`, the curation as `<shortcode>/curation.csv` when the block reads a curated
-  key, and, for a project with a hook, that the hook comes from no port. Below the header, Incunabula's text
-  is byte for byte the prototype's, and is pinned by its length and SHA-256; the whole text, header
-  included, is pinned too.
+  key, and, for a project with a hook, that the hook comes from no port. Incunabula's text below the header
+  is pinned by its length and SHA-256, and so is the whole text, header included.
 
 **Remodelling**
 

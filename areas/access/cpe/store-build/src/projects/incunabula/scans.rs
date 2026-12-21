@@ -1,6 +1,3 @@
-//! Calibration scans. A Page whose pagenum is the sentinel alone is a shot of a page beside a
-//! colour chart: no page of its Book, and dropped.
-
 use super::PAGE;
 use crate::error::Rule;
 use crate::generic::text::py_strip;
@@ -10,6 +7,7 @@ use crate::hook::{Draft, Mapped, Refusals, Value};
 const TEXTS: [&str; 2] = ["description", "comment"];
 /// A Page's links to border strips.
 const STRIP_LINKS: [&str; 2] = ["strip-left", "strip-right"];
+const COLOUR_TARGETS: [&str; 1] = ["http://rdfh.ch/0803/kzZTlX99WiKBEDYsoBY6PQ"];
 
 /// Drops every calibration scan.
 ///
@@ -25,7 +23,7 @@ pub(super) fn drop_calibration_scans<'a>(draft: &mut Draft<'a>, refusals: &mut R
         let Mapped::Values([Value::Text(pagenum, _)]) = page.values("name") else {
             continue;
         };
-        if py_strip(pagenum) != sentinel {
+        if py_strip(pagenum) != sentinel && !COLOUR_TARGETS.contains(&page.iri()) {
             continue;
         }
         for name in TEXTS {

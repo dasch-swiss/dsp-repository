@@ -48,8 +48,8 @@ const SUFFIXED_PAGE_IDS: usize = 408;
 fn test_store_resources_are_the_census_by_class() {
     let counts = CLASSES.map(|class| ids_of(class).len());
 
-    assert_eq!(counts, [19, 4022, 38, 4060]);
-    assert_eq!(STORE.resources.len(), 19 + 4022 + 38 + 4060);
+    assert_eq!(counts, [19, 4021, 38, 4059]);
+    assert_eq!(STORE.resources.len(), 19 + 4021 + 38 + 4059);
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn test_store_every_book_page_and_strip_has_an_ark_and_no_image_has() {
             .count()
     });
 
-    assert_eq!(with_ark, [19, 4022, 38, 0]);
+    assert_eq!(with_ark, [19, 4021, 38, 0]);
 }
 
 fn served_pages() -> Vec<&'static Resource> {
@@ -73,23 +73,24 @@ fn served_pages() -> Vec<&'static Resource> {
         .collect()
 }
 
-/// The served Pages whose pagenum is the sentinel: the calibration scans, which get no row.
 fn calibration_scans() -> Vec<&'static Resource> {
     let is_scan = |page: &&Resource| {
         page.values.iter().any(|value| {
             value.property.as_str() == HAS_PAGENUM
-                && matches!(&value.kind, ValueKind::Text { text, .. } if text == "[missing]")
+                && matches!(&value.kind, ValueKind::Text { text, .. }
+                    if text == "[missing]" || text == "Testbild, Farben und Massstab")
         })
     };
     served_pages().into_iter().filter(is_scan).collect()
 }
 
 #[test]
-fn test_store_drops_the_two_calibration_scans() {
+fn test_store_drops_the_three_calibration_scans() {
     let calibration_scans = calibration_scans().len();
 
-    assert_eq!(calibration_scans, 2);
+    assert_eq!(calibration_scans, 3);
     assert_eq!(ids_of("Page").len(), served_pages().len() - calibration_scans);
+    assert!(!ids_of("Page").contains(&"itinerarius-peregrinarius-testbild-farben-und-massstab"));
 }
 
 /// How many of the served annotations have one of `motivations`.
@@ -128,7 +129,7 @@ fn test_store_no_ark_is_stored_twice_across_resources_and_annotations() {
     let arks: Vec<&str> = of_resources.chain(of_annotations).collect();
 
     let distinct: BTreeSet<&str> = arks.iter().copied().collect();
-    assert_eq!(arks.len(), 4079 + 64);
+    assert_eq!(arks.len(), 4078 + 64);
     assert_eq!(distinct.len(), arks.len());
 }
 
@@ -149,7 +150,7 @@ fn test_store_no_kept_annotation_sits_on_a_dropped_page() {
     // The archive has no Region on a scan, kept or not: the refusal of a kept one has its case
     // among the refusals, over a hand-built snapshot.
     assert_eq!(regions_on_scans, 0);
-    assert_eq!(scans.len(), 2);
+    assert_eq!(scans.len(), 3);
     for annotation in &STORE.annotations {
         assert!(pages.contains(annotation.resource_id.as_str()), "{annotation:?}");
     }

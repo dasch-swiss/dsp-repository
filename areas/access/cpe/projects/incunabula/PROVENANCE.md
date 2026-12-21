@@ -105,9 +105,11 @@ shared. Each class's `id` node in the block says how its ids are made.
 
 ### Calibration scans
 
-A Page whose page number is exactly `[missing]` is a shot of a page beside a colour chart: 2 Pages. It is dropped,
+A Page whose page number is exactly `[missing]` is a shot of a page beside a colour chart: 2 Pages. So is one
+colour target catalogued under a page number of its own, `itinerarius-peregrinarius`'s third scan "Testbild,
+Farben und Massstab", which the hook names by IRI (`DATA_ISSUES.md` O1, DEV-8689). Each is dropped,
 with no Page, no part and no Image, and its Book's Pages are numbered 1..n without it. The archive serves 4,024
-Pages and the store holds 4,022. Such a Page carrying a description, a comment or a strip link is refused, and so
+Pages and the store holds 4,021. Such a Page carrying a description, a comment or a strip link is refused, and so
 is a kept annotation on one (rows "Calibration scans", `compound_parts`, "Annotation checks"). The drop is a rule of
 Incunabula's hook, `projects/incunabula/scans.rs`, which the block declares as `drops class="Page"`.
 
@@ -126,8 +128,8 @@ The archive writes `[missing]` where a value is not known. The builder never sho
 ### Covers
 
 A Book's cover is the Image of one of its own Pages, named by the curated `cover_page` (that Page's IRI). The cover
-link and that Page's scan link point at **one** Image, never two: 19 of the 4,022 Page scans are also a cover, and
-the store holds 4,060 Images (4,022 Page scans and 38 strip plates). A cover that is not the Book's own Page, is a
+link and that Page's scan link point at **one** Image, never two: 19 of the 4,021 Page scans are also a cover, and
+the store holds 4,059 Images (4,021 Page scans and 38 strip plates). A cover that is not the Book's own Page, is a
 calibration scan or is the cover of two Books is refused (rows "Image id", "Book `image`"; the `cover` node of the
 Book class, `generic/images.rs`, `covers`).
 
@@ -173,7 +175,7 @@ is temporary: it goes once the address is corrected in DSP and the corrected dat
 
 ### ARKs
 
-`resources.ark` holds the plain data ARK of every Book, Page and border strip (4,079) and is `NULL` for an Image;
+`resources.ark` holds the plain data ARK of every Book, Page and border strip (4,078) and is `NULL` for an Image;
 `annotations.ark` holds the ARK of every kept annotation (64). The builder takes each from the port, and
 `sync-store` computes it from the resource's IRI; none is fetched. `cpe-core`'s check `MalformedDataArk`
 admits only a plain data ARK in either column (`dsp-incubator cpe/docs/SCHEMA.md`).

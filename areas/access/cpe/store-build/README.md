@@ -25,12 +25,10 @@ The writer refuses an empty table where the project's block is present and write
 block is absent: a project with no `list` has no list tables, one with no `member-of` no `compound_parts`.
 `resources` and `properties` are never empty.
 
-Below its header, the rendered text for Incunabula is, byte for byte, the `data.sql` the prototype in
-`dsp-incubator` embeds. That file is not in this repository; `cpe-server`'s test
-`incunabulas_store_text_below_its_header_is_the_prototypes` holds the text after the first blank line to that file's
-length and SHA-256, and `incunabulas_whole_store_text_is_pinned` holds the whole text, header included
-(ADR-0007). The header names both ports, and `sql::header` still writes the prototype's regenerate
-command (`just cpe store-build <project> --inplace`), which does not exist here. Changing the header changes the
+Incunabula's rendered text is pinned: `cpe-server`'s test `incunabulas_store_text_below_its_header_is_pinned`
+holds the text after the first blank line to its length and SHA-256, and `incunabulas_whole_store_text_is_pinned`
+holds the whole text, header included (ADR-0007). The header names both ports, and `sql::header` still writes the
+prototype's regenerate command (`just cpe store-build <project> --inplace`), which does not exist here. Changing the header changes the
 whole text's two constants; changing the layout changes all four.
 
 ## How a build runs
@@ -219,7 +217,7 @@ generic code (the file where one is worth naming), `H` is a hook rule and names 
 | `representations` | `G` `images`, `image=#true`, `documents` | one row per image, and one per document (row "Documents"). Per image: `kind` `image`; `uri` the IIIF base, the asset and `/full/max/0/default.jpg` (`T:186-199`); `width` and `height` from the file; `alt` NULL for an Image of a file, the resource's label for a resource of a declared images class (NEW); `attribution` the image's authorship and the licence declared in the `images` node; `seq` 0. Refused: a zero width or height (`T:760-770`); a file that is not a still image (NEW); an asset ending in neither `.jp2` nor `.jpx` (NEW) | `T:1640-1643`, `T:1693-1696`, `T:1725-1728` |
 | Documents | `G` `documents class=` (`generic/documents.rs`) | each kept resource of the class is a document: its own row and id, and one `representations` row with `kind` `document`, `uri` the `file-base`, the asset and `/file`, no width or height, `alt` its label, `attribution` its authorship and the licence of the `documents` node, `seq` 0; its rights as an image's. Refused: a file that is not a document (`not-document`); an asset not ending in `.pdf` (`not-pdf`); an empty stem (`empty-stem`); a stem a URL does not carry (`id-not-url-safe`). NEW | port |
 | `resources.ark` | `G` | the port's ARK for Book, Page and BorderStrip, and for a resource of a declared images class; NULL for an Image of a file | port |
-| Calibration scans | `H` `scans.rs`; `M` `hook › drops` | a Page whose `inc:hasPagenum` is exactly `[missing]` after a Python-style strip is dropped: no Page, no part, no Image. Refused: such a Page carrying a description, a comment or a strip (`T:993-1004`); a page number that contains but is not `[missing]`; an empty page number (`T:836`) | `T:797-881`, `T:988-1012` |
+| Calibration scans | `H` `scans.rs`; `M` `hook › drops` | a Page whose `inc:hasPagenum` is exactly `[missing]` after a Python-style strip is dropped: no Page, no part, no Image. So is the colour target `scans.rs` names by IRI in `COLOUR_TARGETS`, which has a page number of its own (`itinerarius-peregrinarius`'s third scan, DEV-8689). Refused: such a Page carrying a description, a comment or a strip (`T:993-1004`); a page number that contains but is not `[missing]`; an empty page number (`T:836`) | `T:797-881`, `T:988-1012` |
 | `compound_parts` | `M` `member-of` | a Page has exactly one parent, a Book (`X:1091`); its position is by `(seqnum, IRI local part)`, renumbered 1..n after the drop | `X:1391-1401`, `T:1005-1012`, `T:1683` |
 | Book `name` | `M` `property from="label" curated-key=` | the curated `title_override`, else the label; a label that is empty after a strip is refused, also where an override is curated (`T:681`) | `T:602-604` |
 | Book `alt-title` | `M` `exclude-label` | the `inc:hasTitle` values with the first one equal to the label removed, a title being compared without a trailing U+001E and the whitespace around it (`X:786-793`, `X:1199`); a Book whose label is none of its titles is refused; port order (N1) | `X:1349-1356` |

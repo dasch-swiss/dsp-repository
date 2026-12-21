@@ -121,7 +121,7 @@ a pagenum that literally repeats. The other **390** come from **distinct** pagen
 
 | # | What | Evidence | Severity | Question |
 |---|---|---|---|---|
-| O1 | A colour target catalogued as a page | `itinerarius-peregrinarius-testbild-farben-und-massstab` (seq 3), pagenum `Testbild, Farben und Massstab` | degrades presentation | A scanning test target is not a leaf of the book. Should it be a Page at all? CPE: kept, per "never invent, never drop" |
+| O1 | A colour target catalogued as a page | `itinerarius-peregrinarius-testbild-farben-und-massstab` (seq 3), pagenum `Testbild, Farben und Massstab` | degrades presentation | A scanning test target is not a leaf of the book. Should it be a Page at all? CPE: dropped like the calibration scans of §3 (owner, 2026-12-21, DEV-8689): Incunabula's hook names it by IRI; the archive still holds it |
 | O2 | Descriptive pagenums | Binding and endpaper Pages carry prose pagenums (`Einband, Vorderdeckel, aussen`, `Einband, Spiegel, vorne`, `a1r, Titelblatt, recto`, `o4r; Nachsatzblatt`, `1 recto`). The longest page-local id part is 28 characters, and 90 % are 5 or fewer | cosmetic | None. These are legitimate. The slug rule handles them |
 
 ---

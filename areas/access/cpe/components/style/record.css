@@ -12,12 +12,6 @@
   display: flex; align-items: baseline; gap: var(--space-3);
   margin-bottom: var(--space-4);
 }
-.record__class .record__id {
-  font-family: var(--font-meta);
-  font-size: var(--size-1);
-  color: var(--ink-faint);
-  letter-spacing: 0.08em;
-}
 /* The narrative h1's fluid size (editorial.css). In a narrow `book`
    container the reader's head is `--size-7` instead (`@container book`
    below). */

@@ -1844,7 +1844,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `ServeState`, `Discovery`, `ProjectState`, `Standing`, `Activation`, `BuildOutcome`, `follow::run`,
   `Announcements`, `serve_router`, `route_patterns`, `Faults` (`datei-server`); (design vocabulary,
   `CONTEXT.md`) Presenter, Rebuild, Read model, Rebuild marker, Announcement, Withdrawn, Configuration, Theme, Edition file, Driving
-  file, Table of contents, Image map, Image table, Governed range; `ir::image_map`, `ir::image_table`
+  file, Table of contents, Image map, Image table, Governed range, Preview, Writable handle; `ir::image_map`, `ir::image_table`
   (`datei-core`: the image map's format), `ir::image_resolve` (`datei-store-build`: binds the images and their governed ranges),
   `ir::image_query` (`BoundImage` in `datei-core`; the reads in `datei-store`: a unit's and a node's images,
   `images_for_nodes` for a painting's nodes, `image_by_route_key` for a Trigger route), `ir::image_viewer`
@@ -1976,7 +1976,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   drops it, and start-up deletes every model left. Beside it the project's Rebuild marker `<SC>.rebuilding`,
   single writer `datei-server`'s activation, which survives a restart only when a build was interrupted and is
   cleared by an operator deleting it. Nothing committed.
-- **Fingerprint:** `675af046dc3a`
+- **Fingerprint:** `650f32e568ff`
 
 ### areas/access/sync
 

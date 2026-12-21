@@ -26,7 +26,7 @@ model in `datei-core`. The documents name the file.
 
 `just check` holds the crate boundaries: `check-datei-no-fs.sh` keeps
 `datei-ports`, `datei-core` and `datei-store-build` off the filesystem and
-lets only `IrDb` open a SQLite connection, and `check-capability-deps.sh`
+lets only two files open a SQLite connection, `IrDb` and the pool of `ReadModel`, and `check-capability-deps.sh`
 holds each crate to the third-party crates its role allows.
 
 ## Layer separation
@@ -102,6 +102,7 @@ comes from the `ProjectNames` port.
 | `{base}/{shortcode}/{view}` | a view, at its first unit, or at `?n=`, `?at=` or `?w=` |
 | `{base}/{shortcode}/{view}/css` | the view's Applied CSS |
 | `{base}/{shortcode}/{view}/units` | the unit filter's list (`?n=`, `?q=`) |
+| `{base}/{shortcode}/{view}/toc` | the entries of the view's navigation panel for the addressed unit (`?w=`, `?n=`), narrowed by `?toc-q=`, as a fragment; 404 when the view has no fast filter ([`toc.md`](toc.md), "The panel") |
 | `{base}/{shortcode}/{view}/chunk/{n}` | the unit at position `n` ([`display-units.md`](display-units.md), "Routing") |
 
 There is no overview at `{base}/`. What matches no route gets DaTEI's 404,

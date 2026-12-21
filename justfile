@@ -98,7 +98,7 @@ check-datastar-attributes:
 # `std` is always a dependency, so no BUILD file can keep a crate off the
 # filesystem: only a grep over the sources can.
 
-# Verify datei-ports, datei-core and datei-store-build touch no filesystem and start no process, and only IrDb opens a SQLite connection. Run by `just check`. (ADR-0009)
+# Verify datei-ports, datei-core and datei-store-build touch no filesystem and start no process, and only IrDb and ReadModel's read-only pool open a SQLite connection. Run by `just check`. (ADR-0009)
 check-datei-no-fs:
     bash .github/scripts/check-datei-no-fs.sh
 

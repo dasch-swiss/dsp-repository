@@ -408,7 +408,7 @@ Each kind has three fields (all optional, all view-scoped):
 - `carry_in`: `bool`. When true, the last upstream occurrence of this
   kind (before the chunk boundary) is *also* re-emitted as an
   element at the top of the chunk body — additive to any in-chunk
-  occurrences (see §4a below for the `Open`/`Close` synthesis).
+  occurrences (see the `Open`/`Close` synthesis under §6 above).
 
 Default: **every kind opts in explicitly**. The configuration chooses which
 kinds propagate; there are no baked-in "always on"

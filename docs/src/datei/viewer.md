@@ -482,21 +482,19 @@ it right after the slot is resolved:
   picked range reaches the DOM; CSS decides what shows. Inside a chunk the
   picker considers only elements present in the chunk — a leaf of theirs
   lies in it; ancestors of the chunk root qualify the same way.
-  A file-driven view is defined by its columns standing side by side,
-  and the printer emits no styling — so the layout arrives as **seeded Layer-2
-  rows** (`edited_css_seed::seed_file_driven_layout_rows`), written when
-  a driving file loads and sized to the view's axis. They are ordinary
-  editable rules: visible in the view's edited styles, overwritable, deletable. A
-  rule baked into the printer would be the hidden styling mechanism
-  `CLAUDE.md` forbids; seeding keeps the default visible and the
-  project in charge.
-
 - **`file_driven`** — the **driven-grid printer** (`driven_printer.rs`), on a
   `file_driven` view. The slot names nothing: the window it paints is
   the one the driving file declared at the reading position, and the
   columns are the view's axis. Until band definitions are configured it
   paints the default — one band, every column rendering its aligned
   node — which is what an alignment means without further instruction.
+  A file-driven view is defined by its columns standing side by side,
+  and the printer emits no styling — so the layout arrives as **seeded Layer-2
+  rows** (`edited_css_seed::seed_file_driven_layout_rows`), written when
+  a driving file loads and sized to the view's axis. They are ordinary
+  editable rules: visible in the view's edited styles, overwritable, deletable. A
+  rule baked into the printer would hide the default; seeding keeps the
+  project in charge.
 - **`table`** — the **DaTEI Table printer** (`dt_printer.rs`). The slot
   names a table definition (`dt_tables`, `dt_rows`, `dt_cells`); the
   printer resolves that table's scope at the current reading position,
@@ -924,8 +922,8 @@ Three things differ, all following from the grid being a grid:
 
   The view's **column flow** (*aligned* /
   *free-flowing*) is the body of that rule:
-  `edited_css_seed::set_column_flow` writes it (a library function a
-  caller runs; the crates call it from no other code), and
+  `edited_css_seed::set_column_flow` writes it (through
+  `pipeline::set_column_flow`; no Rebuild or server code calls either), and
   `column_flow` reads the choice back — neither when the rule
   holds anything else, since the columns then sit as the operator's own
   CSS says.

@@ -1419,6 +1419,15 @@ fn render_keyword_item(value: &PropertyValue, lang: &Lang) -> Markup {
     }
 }
 
+fn external_link_label(url: &str) -> &str {
+    let Some(rest) = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")) else {
+        return url.trim_end_matches('/');
+    };
+    let authority = rest.split(['/', '\\', '?', '#']).next().unwrap_or(rest);
+    let host = authority.rsplit('@').next().unwrap_or(authority);
+    host.strip_prefix("www.").unwrap_or(host)
+}
+
 /// Render one `PropertyValue` to `Markup`.
 ///
 /// - `Text` (URL) → `a.ext-link` with `target="_blank" rel="noopener noreferrer"`.
@@ -1454,9 +1463,7 @@ pub(crate) fn render_value_opts(
     match value {
         PropertyValue::Text { text, .. } => {
             if is_safe_external_url(text) {
-                // Trim a display label: strip common scheme prefixes.
-                let display = text.trim_start_matches("https://").trim_start_matches("http://");
-                let display = display.trim_end_matches('/');
+                let display = external_link_label(text);
                 // Deliberately NOT `PreEscaped` for the href: `text` is
                 // reflected user/project data, so we pass it through Maud's
                 // escaped attribute form (`href=(text)`), which HTML-escapes
@@ -2098,6 +2105,22 @@ mod tests {
             "ext-link must have target=_blank, got: {out}"
         );
         assert!(!out.contains("class=\"v-text\""), "URL must not render as v-text, got: {out}");
+    }
+
+    #[test]
+    fn render_value_external_url_reads_as_its_host() {
+        let url = "http://aleph.unibas.ch/F/?local_base=DSV01&func=find-b&request=002610320";
+        let v = PropertyValue::Text { text: url.to_owned(), lang: None };
+        let out = render_value(&v, &make_lang("de"), None).into_string();
+        assert!(out.contains(">aleph.unibas.ch</a>"), "{out}");
+        assert!(
+            out.contains("href=\"http://aleph.unibas.ch/F/?local_base=DSV01&amp;func=find-b"),
+            "{out}"
+        );
+        assert_eq!(external_link_label("https://www.wikidata.org/wiki/Q4931"), "wikidata.org");
+        assert_eq!(external_link_label("https://user@example.org:8080?x"), "example.org:8080");
+        assert_eq!(external_link_label("https://evil.example\\@dasch.swiss/x"), "evil.example");
+        assert_eq!(external_link_label("/some/path/"), "/some/path");
     }
 
     #[test]

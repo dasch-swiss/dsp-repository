@@ -1,6 +1,6 @@
 # DaTEI
 
-The Access Area's third capability: a hypermedia server presenting TEI-based digital editions, one project per route prefix, used instead of a CPE presentation where an edition project wants a custom one. Normally the two are exclusive per project; nothing forbids both. The Presenter and the Rebuild are here; the Configurator is a Deposit-Area concern (see Flagged ambiguities). Its store is a derived read model under ADR-0008, rebuilt from empty from the files its port serves, the project's Configuration among them, and fed by nothing else. Its crates are `datei-ports`, `datei-core`, `datei-store`, `datei-store-build`, `datei-web` and `datei-server`, with the roles and edges ADR-0009 records. `access-server` mounts it at `DATEI_BASE` (`/datei` in the image): a project's pages are under `/datei/<shortcode>`, its Theme at `/datei/<shortcode>/theme.css` and `/datei/<shortcode>/logo.svg`, its static files and fonts under `/datei/_static/`, and there is no overview at `/datei/`. `access-server` compresses DaTEI's responses and adds the Access Area's baseline headers; DaTEI's router does neither. DaTEI keeps its own CSS and does not adopt Mosaic. The projects it is built for are the Gottfried Keller edition (eHKKA, 083C) and the Sephardic Bible edition of *Mapping the Scriptures in Western Sephardic Literature* (086A). Not yet in code: the Configurator building against a vendored copy of DaTEI's crates (DEV-7937); `/datei` and `DATEI_READ_MODEL_DIR` in the image and the deployments (DEV-7935). The Access Area's own terms (DPE, CPE, DIP shape, Landing page) are in [`../CONTEXT.md`](../CONTEXT.md), the contract terms (Project, Shortcode) and the file vocabulary (Preservation File, Service File) in the root [`CONTEXT.md`](../../../CONTEXT.md) `## Shared`. DaTEI's display vocabulary (View, Display unit, Chunk, Window, Witness, Band) is under *What a reader moves through* below.
+The Access Area's third capability: a hypermedia server presenting TEI-based digital editions, one project per route prefix. Its store is a derived read model (ADR-0008), rebuilt from empty from the files its port serves, the project's Configuration among them. Shared terms are in [`../CONTEXT.md`](../CONTEXT.md) (Access Area) and the root [`CONTEXT.md`](../../../CONTEXT.md) `## Shared` (Project, Shortcode, file vocabulary); the display vocabulary is under *What a reader moves through* below.
 
 ## Language
 
@@ -8,16 +8,12 @@ The Access Area's third capability: a hypermedia server presenting TEI-based dig
 
 **Presenter**:
 The read-only public server, DaTEI's only surface in this repository: `datei-server` with its views in `datei-web`. It renders views over the Read model and never writes it.
-_Avoid_: the viewer, the admin, da-tei (say DaTEI).
-
-**Configurator**:
-The authoring GUI that presets a project's Configuration from its files, lets a person edit it, and writes it out as a TOML document. Not a capability of the Access Area: it belongs on the Deposit side, where things are authored. It reads one project through a **File source** over its own project directory, and has no listing of projects.
-_Avoid_: admin, the editor (the metadata editor is a different thing).
+_Avoid_: the viewer.
 
 ### What a project is made of
 
 **Configuration**:
-One TOML document per project, `datei.toml`, the sole authority on how its edition renders; deposited like the Edition files and read through the port (ADR-0012). It is a `ConfigDoc` in the format the Configurator's `backup` writes, and carries the project's **Theme**. DaTEI reads it through the File source's `configuration()`, and only in the current format (its `[meta]` `schema_version` and `config_format_version` those of the DaTEI that reads it), a deviation ADR-0009 records. Its presence in the project's current generation makes `media`'s port list the project, and so makes it a DaTEI project. The Presenter reads it and never writes it. Neither the ODD nor the Project CSS may override it.
+One TOML document per project, `datei.toml`, the sole authority on how its edition renders; deposited like the Edition files and read through the port (ADR-0012). It is a `ConfigDoc`, the format DaTEI defines, and carries the project's **Theme**. DaTEI reads it through the File source's `configuration()`, and only in the current format (its `[meta]` `schema_version` and `config_format_version` those of the DaTEI that reads it), a deviation ADR-0009 records. Its presence in the project's current generation makes `media`'s port list the project, and so makes it a DaTEI project. The Presenter reads it and never writes it. Neither the ODD nor the Project CSS may override it.
 _Avoid_: YAML, KDL (CPE's language), settings, "the user's configuration".
 
 **Default configuration**:
@@ -95,7 +91,7 @@ The name under which `media` holds a file in a project's generation, `<shortcode
 _Avoid_: original file name (the name the file had when uploaded to the VRE, which DaTEI never uses), logical path.
 
 **File layout**:
-`file-layout.xml`, read through the File source's `layout()`: every file of the edition by Logical path and role (edition, odd, css, driving-file, toc, image-map, image-table). Its SHA-256 values are advisory: a mismatch is a warning naming the file, never a refusal. Made with the Configurator. It is not a file of the edition, so its name is not reserved for one.
+`file-layout.xml`, read through the File source's `layout()`: every file of the edition by Logical path and role (edition, odd, css, driving-file, toc, image-map, image-table). Its SHA-256 values are advisory: a mismatch is a warning naming the file, never a refusal. It is not a file of the edition, so its name is not reserved for one.
 _Avoid_: manifest (the **File manifest**), index.
 
 **File manifest** (`media`'s):
@@ -117,7 +113,7 @@ Keyed like CPE's `DepositedFiles`: `projects()`, the projects whose current gene
 _Avoid_: file port, the media port.
 
 **File source** (`FileSource`):
-The trait in `datei-ports` the Rebuild reads one project through: `layout()` serves the File layout, `configuration()` the Configuration, and `file(&LogicalPath)` each file of the edition by Logical path, whole or refused, with *not found* distinct from *unavailable*. In this repository `project(shortcode)` returns one, and every file it serves comes from the one generation it pinned, so a Rebuild never mixes two refreshes; `media`'s adapter maps each Logical path to its Stored name behind it. The Configurator implements it over one project directory, without `configuration()`. `ProjectFiles`, in `datei-core`, reads the File layout through it.
+The trait in `datei-ports` the Rebuild reads one project through: `layout()` serves the File layout, `configuration()` the Configuration, and `file(&LogicalPath)` each file of the edition by Logical path, whole or refused, with *not found* distinct from *unavailable*. In this repository `project(shortcode)` returns one, and every file it serves comes from the one generation it pinned, so a Rebuild never mixes two refreshes; `media`'s adapter maps each Logical path to its Stored name behind it. `ProjectFiles`, in `datei-core`, reads the File layout through it.
 _Avoid_: port (the File source has no projects), file system.
 
 **Rebuild**:
@@ -180,6 +176,14 @@ _Avoid_: row.
 
 ### Inside the engine
 
+**Preview**:
+The HTML fragment of one unit, rendered by the Presenter's own functions without the page around it: the View's configured value variants, no search marks, entity links addressed through `EntityLinks::preview`, and the View's image viewers (`preview_viewers`). `render_preview_fragment` renders it over a `ReadHandle`, from any connection of a read model; the reproduction tool's `--dump-preview` writes it for every unit of the served Read model.
+_Avoid_: draft, sample render.
+
+**Writable handle**:
+An `IrDb` opened for writing, which the Rebuild and tests use, as against the read-only `ReadModel` the Presenter serves from.
+_Avoid_: admin, admin handle.
+
 **Loaded state** / **Derived state**:
 The two kinds of row a Read model holds besides its Configuration: the loaded state is the Edition files turned into rows by load (`source_files`, `nodes`, `attributes`, marker classes); derived state is a pure function of the loaded state and the Configuration (the route map, chunk rows, the search index, the fields, prepared navigation). A **loaded artefact** is a Driving file or Table of contents, loaded verbatim. Bare "loaded" names none of them.
 _Avoid_: parsed, cache, computed (for derived state).
@@ -193,7 +197,7 @@ The sort keys and label generator of a View, read only when Chunk rows are writt
 _Avoid_: bare "Layer A" / "Layer B" in prose ("Layer N" with a number is the CSS layers').
 
 **Extracted, Edited and Applied CSS**:
-The three CSS layers: Extracted CSS (Layer 1) is what the Configurator generates from the ODD; Edited CSS (Layer 2, `view_edited_styles`) is the copy the Configuration carries and the sole source of a View's styles; Applied CSS (Layer 3) is what the browser gets, composed from it.
+The three CSS layers: Extracted CSS (Layer 1) is generated from the ODD's processing model and the Project CSS (`extract_layer_one`) when a View's edited styles are seeded or reseeded (`seed_edited_css_for_new_view`, `reseed_edited_css_from_extracted`), never by the Rebuild; Edited CSS (Layer 2, `view_edited_styles`) is the copy the Configuration carries and the sole source of a View's styles; Applied CSS (Layer 3) is what the browser gets, composed from it.
 _Avoid_: user CSS, final styles.
 
 **Alignment**:
@@ -253,9 +257,6 @@ The files of one project, from the one generation its File source pinned: the Co
 > **Dev:** "Building a project's SQLite takes a while. Do we commit it so it need not be built?"
 > **Domain expert:** "No. It is a **Read model**: the **Rebuild** produces it at activation from what the port serves plus the **Configuration**, and losing it loses nothing. A committed copy would be a second feed, which ADR-0008 rules out."
 
-> **Dev:** "A depositor wants to change how their edition is chunked. Where do they do that?"
-> **Domain expert:** "In the **Configurator**, which is not here. It writes the **Configuration** as TOML, which is deposited and reaches DaTEI through the port like every other file of the edition (ADR-0012). The **Presenter** only ever reads."
-
 > **Dev:** "Someone re-uploaded a TEI file in the VRE, and it has a new internal name. Does the **File layout** need regenerating?"
 > **Domain expert:** "No. The layout names the file by its **Logical path**, and the **File mapping** names the VRE resource by IRI, which did not change. The bridge writes the new **Stored name** into `media`'s **File manifest**, and `media`'s adapter finds the file under it. DaTEI asks by **Logical path** and sees no difference; the new bytes reach its **Read model** when the project is next built."
 
@@ -265,7 +266,7 @@ The files of one project, from the one generation its File source pinned: the Co
 ## Flagged ambiguities
 
 - **Archived data versus authored content** (2026-09-29; resolved 2026-10-13, ADR-0012). Everything the Rebuild consumes is deposited, whoever authored it: Driving files, Tables of contents and the Configuration included. Nothing the Rebuild reads is authored beside the code.
-- **Where the Configuration is authored, and how it reaches DaTEI** (2026-09-29; resolved 2026-10-13, ADR-0012). The Configurator lives on the Deposit side; the TOML it writes is deposited and arrives through the port. Until the archive exists, it is one of the VRE bridge's shipped inputs, with the File layout and File mapping, and the bridge writes it into `media`'s stand-in directory.
+- **How the Configuration reaches DaTEI** (2026-09-29; resolved 2026-10-13, ADR-0012). The TOML is deposited and arrives through the port. Until the archive exists, it is one of the VRE bridge's shipped inputs, with the File layout and File mapping, and the bridge writes it into `media`'s stand-in directory.
 - **"ready"**: the **Ready token** says the bridge has written a project completely; the Project state *ready* says its Read model is built and serving. Resolution: say Ready token for the first, and "ready" only for the Project state.
 - **"file name"** can mean a file's Logical path, its Stored name, or its original name in the VRE. Resolution: say Logical path or Stored name; DaTEI never uses original names, which the VRE keeps as base names only and which are not unique.
 - **"ingest"**: the Archive Area owns the word. Resolution: **Rebuild** in all prose; "load" for turning TEI into rows.

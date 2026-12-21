@@ -110,8 +110,8 @@ fn set_default_deletes_the_row() {
 // -----------------------------------------------------------------
 // 3. JSON-at-leaf round-trip: LabelGenerator (ViewLabelGenerator).
 //
-// `ElementDisabledStyles` was removed in v12 (elements-tab style
-// editor); `ViewLabelGenerator` is now the only JSON-at-leaf variant.
+// `ElementDisabledStyles` was removed in v12 (per-element style
+// editing); `ViewLabelGenerator` is now the only JSON-at-leaf variant.
 // -----------------------------------------------------------------
 #[test]
 fn json_at_leaf_label_generator_round_trip() {

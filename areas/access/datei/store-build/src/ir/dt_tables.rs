@@ -35,7 +35,7 @@ pub fn save_definition(conn: &Connection, table_id: DtTableId, def: &DtTableDef)
     // resolve to an empty scope and paint nothing, silently.
     //
     // Checked here, at the single low-level write, rather than in each
-    // caller: the Tables tab save and the config-doc restore both reach
+    // caller: saving a table definition and the config-doc restore both reach
     // this function, and a third caller would otherwise reopen the gap.
     if def.restrict_to_current_chunk
         && super::view_config::resolve_unit_model(conn, table.view_id)? != super::view_config::UnitModel::Chunks

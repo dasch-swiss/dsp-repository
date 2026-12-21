@@ -27,8 +27,8 @@
 //! written as given. Nothing validates a label against the config, and
 //! `order_index` values are written verbatim — duplicates and gaps
 //! included. This is deliberate: the import is a bulk editing tool, and
-//! an operator who wants the order renumbered densely has the Chunks
-//! tab's ▲/▼ for that.
+//! an operator who wants the order renumbered densely edits the
+//! `order_index` values and imports them again.
 
 use rusqlite::{params, Connection};
 

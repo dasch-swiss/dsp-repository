@@ -6,8 +6,9 @@
 //! its class from the latest release that defines it, so an element a later
 //! release removed keeps its class; each entry also names that release and
 //! every release that defines the element, which only the generator and the
-//! tests read. The table is written by a generator that lives with the
-//! Configurator in dsp-incubator. It is data for the
+//! tests read. The table is derived from TEI P5's `p5subset.xml`, one
+//! compiled specification per release. The table is generated data; it is
+//! not edited by hand. It is data for the
 //! whitespace defaults at load (`docs/src/datei/whitespace.md`); an
 //! edition that uses an element against its class is loaded by the class all
 //! the same.

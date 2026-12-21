@@ -149,7 +149,7 @@ fn existing_label_survives_subsequent_materialisation() {
     let (path, view) = setup();
     rebuild(&path, view);
 
-    // Overwrite a chunk label directly (simulates a Chunks-tab edit).
+    // Overwrite a chunk label directly (simulates a write to a chunk's label).
     let conn = Connection::open(&path).unwrap();
     let chunks = datei_store_build::ir::route::list_route_map_for_conn(&conn, view).unwrap();
     let target_root = chunks[0].root_node_id;

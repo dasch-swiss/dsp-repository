@@ -3,10 +3,9 @@
 //! Pure string manipulation over `view_edited_styles.selector`, a value
 //! the IR stores.
 //!
-//! **Why it lives here and not in a web crate.** Both the Configurator (dsp-incubator) and
-//! the Rebuild's slot-lifecycle step
-//! (`datei-store-build`'s `pipeline`) read and rewrite these selectors,
-//! so the shared code sits in `datei-core`.
+//! **Why it lives here.** The Rebuild's slot-lifecycle step
+//! (`datei-store-build`'s `pipeline`) also rewrites these selectors,
+//! so the code sits in `datei-core`.
 //!
 //! Two concerns, both "read a fact out of a selector string":
 //!
@@ -18,20 +17,11 @@
 //! Plus one writer, [`rewrite_variant_slot_scope`], which splices a slot
 //! scope on or off a selector and refuses what it cannot parse.
 //!
-//! Used by:
-//! - the Configurator, to diff a variant's selectors across a save and to pre-compute the
-//!   Elements-tab slot references.
-//! - `pipeline`'s slot-CSS reconciliation, which rewrites the scope on a deleted or renamed slot's
-//!   rules.
-//!
 //! Implementation is a plain character walker that scans for the
 //! `.grid-` prefix. It does NOT parse the
 //! surrounding selector — negation, combinators, and pseudo-classes
-//! are treated as opaque terminators. Similar in spirit to the
-//! display-only tokenizer in `elements-tab.js`, though not identical:
-//! this lexer (the authoritative one for the token diff) terminates on
-//! a fuller set of characters (`, ) > + ~` and whitespace) than the JS
-//! colouring pass, which only breaks on `[ . :`.
+//! are treated as opaque terminators. This lexer (the authoritative one
+//! for the token diff) terminates on `, ) > + ~`, whitespace, `[`, `.` and `:`.
 
 use std::collections::BTreeSet;
 

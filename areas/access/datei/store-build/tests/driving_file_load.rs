@@ -590,9 +590,9 @@ fn a_witness_without_an_xml_id_is_reported() {
 
 /// The skips outlive the load call.
 ///
-/// The Driving File tab renders from the DB after its page reloads, so
-/// a skip that lived only in the load response would be gone before the
-/// operator saw it. A later clean load must also leave none behind.
+/// The driving-file report reads from the DB after the load call has
+/// returned, so a skip that lived only in the load response would be
+/// gone before the operator saw it. A later clean load must also leave none behind.
 #[test]
 fn skips_are_persisted_and_replaced_wholesale() {
     let dirty = r##"<?xml version="1.0" encoding="UTF-8"?>

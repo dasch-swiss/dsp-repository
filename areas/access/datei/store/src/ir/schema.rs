@@ -128,7 +128,7 @@ const SCHEMA_DDL: &str = r##"
     ) STRICT;
 
     -- ----- View edited styles -------------------------------------
-    -- One row per CSS variant card on the Elements tab. This is
+    -- One row per CSS variant. This is
     -- **Layer 2 (Edited CSS)** of the three-layer separation — the
     -- editable copy of extracted CSS. The composer reads these rows
     -- ordered by (element, order_idx) and emits them in the applied
@@ -306,7 +306,7 @@ const SCHEMA_DDL: &str = r##"
     --     this as a "did you mean…?" hint.
     --   * `raw_target` is the verbatim pointer string from the source
     --     attribute (e.g. `letters.xml#foo`), preserved for the
-    --     diagnostics panel even after the edge is resolved.
+    --     unresolved-references report even after the edge is resolved.
     CREATE TABLE IF NOT EXISTS ref_edges (
         source_node_id           INTEGER NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
         attr_name                TEXT    NOT NULL,
@@ -355,7 +355,7 @@ const SCHEMA_DDL: &str = r##"
     -- whether it appears under `<text>` and/or under `<teiHeader>`.
     -- A pure function of the bound files + `nodes`; recomputed by the
     -- derived-rebuild. `element_name` is the lowercased slug (the form
-    -- the Elements-tab section filter keys on). CASCADEs off the view.
+    -- the section filter keys on). CASCADEs off the view.
     CREATE TABLE IF NOT EXISTS element_section_membership (
         view_id      INTEGER NOT NULL REFERENCES views(id) ON DELETE CASCADE,
         element_name TEXT    NOT NULL,
@@ -391,7 +391,7 @@ const SCHEMA_DDL: &str = r##"
     -- provenance flag distinguishing generated from manual. The
     -- sort preset + label generator (Layer A) populate this table
     -- on demand via repopulation, which wipes and rewrites the
-    -- view's rows in one transaction; a Chunks-tab edit and a bulk
+    -- view's rows in one transaction; an edit to a chunk's label and a bulk
     -- import call `chunk_labels::upsert_label` directly.
     --
     -- CASCADE on both FKs: dropping a view, or reloading a
@@ -687,7 +687,7 @@ const SCHEMA_DDL: &str = r##"
     -- apart.
     --
     -- Persisted rather than returned only in the load response because
-    -- the Driving File tab renders from the DB after the page reloads:
+    -- the driving file report reads from the DB after a reload:
     -- a skip that lived only in that response would be gone before the
     -- operator saw it.
     --

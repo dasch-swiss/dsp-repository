@@ -1,4 +1,4 @@
-//! The incubator presenter tests' helpers over `datei-server`'s layout: a project's model is
+//! Test helpers over `datei-server`'s layout: a project's model is
 //! `<dir>/<SHORTCODE>.sqlite`, its name comes from the name port, and the router is nested at the
 //! base.
 

@@ -192,7 +192,7 @@ pub struct MilestoneKindRow {
     pub observed_attrs: Vec<String>,
 }
 
-/// Gather the per-kind rows for the Milestone handling tab.
+/// Gather the per-kind rows for the milestone handling configuration.
 ///
 /// Kinds are the P5 `is_milestone` registry elements present in the
 /// view; the generic `<milestone>` is expanded into one row per observed
@@ -263,7 +263,7 @@ fn build_milestone_row(
 ///
 /// The milestone's OWN attributes — NOT the public
 /// `list_attributes_for_element_in_view` (which would add `ms-*` options
-/// and recurse). The tab's `some`-mode checkboxes are the milestone's
+/// and recurse). The `some`-mode attribute choices are the milestone's
 /// real attribute names, plus `xml:id` when any occurrence carries one
 /// (stored on `nodes.xml_id`, not in `attributes`), kept consistent with
 /// what `all`-mode propagation emits.
@@ -403,7 +403,7 @@ fn distinct_milestone_units(conn: &Connection, view_id: ViewId) -> Result<Vec<Op
 ///
 /// `count` is the number of source files in which the element
 /// appears at least once (per-file presence, not total
-/// occurrences). Powers the Configurator's (dsp-incubator) element counts.
+/// occurrences).
 ///
 /// Scoped through `view_files` to exactly the files the operator bound
 /// to the view, not every TEI file in the project — and not through
@@ -480,7 +480,7 @@ pub struct SectionMembership {
 /// exactly like [`list_element_names_for_view`]),
 /// report whether it occurs under `<text>` and/or under `<teiHeader>`.
 /// Keyed by **lowercased** element name to match the
-/// `view_edited_styles` slug the Elements-tab UI keys on.
+/// `view_edited_styles` slug.
 ///
 /// Containment uses the load interval model: a node N is a descendant
 /// of a section root A iff they share a `source_file_id` and
@@ -668,10 +668,8 @@ pub fn element_section_membership_for_view(
 /// weighting/sorting, though the initial tree UI treats presence, not
 /// frequency, as the signal.
 ///
-/// The Page Setup tab derives its element picker tree from this
-/// result on demand: no load-time materialisation, no separate
-/// tree tables. The caller composes a nested `ElementTreeNode`
-/// structure from the flat edge list.
+/// The result is a flat edge list computed on demand: no load-time
+/// materialisation, no separate tree tables.
 ///
 /// Ordering is `(parent_name, child_name)` ascending with NULL
 /// parents sorted first, so the caller can rely on stable output
@@ -736,7 +734,7 @@ pub fn list_structural_nodes_for_view(
 /// Return the set of element names present in a view whose TEI-P5
 /// definition is a milestone element (`is_milestone = true`).
 ///
-/// Feeds the Milestone handling tab's per-kind rows
+/// Feeds the milestone handling per-kind rows
 /// ([`milestone_tab_rows`]): the milestone elements present in the
 /// view's bound TEI files. Rendering and the cells' milestone lookup read
 /// one file's names instead ([`list_milestone_elements_in_file`]).
@@ -788,8 +786,8 @@ pub fn is_milestone_name(name: &str) -> bool {
 /// Return observed `(attribute_name, attribute_value)` tuples for the
 /// given element in the view's bound TEI source files.
 ///
-/// Powers the Elements-tab add-variant picker: the user picks
-/// an `(attr, value)` pair to seed a new CSS variant card targeting
+/// Offers the choices for a new CSS variant: an
+/// `(attr, value)` pair seeds a variant targeting
 /// `tei-{element}[data-{attr}="{value}"]`.
 ///
 /// # Sources
@@ -831,7 +829,7 @@ pub fn list_attributes_for_element_in_view(
     // Source 3: propagated milestone attributes. Every
     // non-milestone element may, at render time, carry
     // `data-ms-{kind}-{attr}` from a preceding milestone, so the
-    // Elements-tab variant picker offers those as selectable options.
+    // variant choices include those.
     // We over-offer: the options for every *propagating* milestone kind
     // in the view are surfaced on every element, with the value domain
     // taken from that kind's own observed attrs (a selector that ends up
@@ -1323,7 +1321,7 @@ fn element_own_attrs(conn: &Connection, view_id: ViewId, element_name: &str) -> 
 }
 
 /// `(kind, ms_attr, value)` options for propagated milestone attributes,
-/// for the Elements-tab variant picker. For every milestone
+/// for the variant choices. For every milestone
 /// kind whose effective propagation mode is not `none`, project that
 /// kind's own observed attributes into the `ms-{kind}-{attr}` shape the
 /// renderer stamps onto following content. `<milestone>` expands per
@@ -1943,9 +1941,9 @@ pub struct UnresolvedTarget {
 pub const RULE_NAMES_NO_NODE: &str = "rule_names_no_node";
 
 /// Every unresolved pointer token of the elements of `files`, by file path,
-/// then in document order, then by attribute and position. The
-/// Configurator's diagnostics panel reads its own selection of these
-/// edges ([`super::db::IrDb::list_unresolved_refs_for_view`]).
+/// then in document order, then by attribute and position.
+///
+/// See also [`super::db::IrDb::list_unresolved_refs_for_view`].
 pub fn unresolved_tokens_in_files(
     conn: &impl crate::Reads,
     files: &[SourceFileId],
@@ -3015,7 +3013,7 @@ pub struct ElementChunkHit {
 
 /// Which document section occurrences must fall in.
 ///
-/// Mirrors the Elements tab's own filter, whose default is `<text>` only.
+/// The default is `<text>` only.
 /// Results that ignored it would contradict the rows the operator is
 /// looking at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3025,7 +3023,7 @@ pub struct SectionFilter {
 }
 
 impl Default for SectionFilter {
-    /// `<text>` only — the Elements tab's own default.
+    /// `<text>` only.
     fn default() -> Self {
         Self { text: true, header: false }
     }
@@ -3119,7 +3117,7 @@ fn ensure_section_roots(conn: &Connection) -> Result<(), IrError> {
 /// Chunks containing occurrences of `element`, busiest first, plus the
 /// total number of matching chunks.
 ///
-/// Powers the Elements tab's "jump to chunk" control. Deliberately a
+/// Finds where an element occurs, to jump to a chunk. Deliberately a
 /// *node* query, not a value-variant match: jump and highlight are
 /// decoupled, so this only has to find where an element occurs.
 /// Combinators, pseudo-elements and marker classes are dropped upstream by

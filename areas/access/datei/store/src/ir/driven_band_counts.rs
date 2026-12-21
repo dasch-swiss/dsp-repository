@@ -6,7 +6,7 @@
 //! demand and returned with the `content_hash` it was read against —
 //! never stored on the definition, never cached across a load.
 //!
-//! # Why on demand rather than on tab load
+//! # Why on demand rather than on load
 //!
 //! Counting is per-alignment evaluation of every guard: no index can
 //! serve it, because a guard is an arbitrary expression. Measured on
@@ -27,7 +27,7 @@
 //! one alignment share one conversion rather than doing N.
 //!
 //! ~100 ms is affordable when an operator asks for a reading and still
-//! not affordable on every tab load, so the surface renders an em dash
+//! not affordable on every load, so the surface renders an em dash
 //! until asked. The floor is the evaluation itself: ~12 ms per 100,000
 //! `Program::execute` calls, against ~120 ms for everything around
 //! them before this work.

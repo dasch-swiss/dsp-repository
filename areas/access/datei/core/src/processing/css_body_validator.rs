@@ -1,7 +1,7 @@
-//! CSS declaration-list validator for the Elements-tab style editor.
+//! CSS declaration-list validator for per-element style bodies.
 //!
 //! Free-text CSS bodies on
-//! every variant card. Users edit raw text in a textarea; the server
+//! every variant. Users edit raw text; the server
 //! must reject inputs that escape the implied `selector { … }` scope
 //! before they hit the composer.
 //!

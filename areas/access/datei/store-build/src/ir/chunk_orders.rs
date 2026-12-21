@@ -10,7 +10,7 @@ use super::types::{NodeId, ViewId};
 ///
 /// Inserts the row when absent; on conflict updates the
 /// `order_index` unconditionally. Used by materialisation (many rows
-/// in one transaction), the Chunks tab's ▲/▼ swap endpoint (two
+/// in one transaction), a swap of two chunks' order (two
 /// rows), and `unit_transfer::import`. Runs inside whichever
 /// transaction `conn` is currently inside.
 pub fn upsert_order(conn: &Connection, view_id: ViewId, root_node_id: NodeId, order_index: i64) -> Result<(), IrError> {

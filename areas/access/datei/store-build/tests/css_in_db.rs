@@ -57,7 +57,7 @@ fn css_round_trips_through_db_and_survives_restart() {
         );
     }
 
-    // Reopen — simulates admin restart.
+    // Reopen — simulates a writable handle restarting.
     let db = IrDb::open(&path).unwrap();
     let processed: OutputAsset = db
         .read_output_asset(&view_css_asset_name(view_slug, "processed"))

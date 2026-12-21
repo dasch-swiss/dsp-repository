@@ -29,9 +29,9 @@
 //!   of the same tag name within the current chunk. If `EvalContext::counter` is `None`, counter
 //!   parts contribute the empty string (same fallback rule as missing attributes).
 //! - **Regex failure modes.** A regex that fails to compile yields the empty string for that part
-//!   (defensive — configuration UI should validate at save time via `validate_label_generator`;
-//!   this is the runtime fallback). A `Match` pattern that compiles but does not match yields empty
-//!   string. A `Sub` pattern that compiles but does not match returns the input value unchanged.
+//!   (defensive — `validate_label_generator` rejects such a regex up front; this is the runtime
+//!   fallback). A `Match` pattern that compiles but does not match yields empty string. A `Sub`
+//!   pattern that compiles but does not match returns the input value unchanged.
 //!
 //! ## Scope
 //!

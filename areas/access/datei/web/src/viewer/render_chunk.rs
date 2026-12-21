@@ -136,7 +136,7 @@ pub fn render_html_for_chunk_with_links(
     render_html_for_chunk_grid(conn, view_id, chunk_idx, value_variants, highlight, params, marks, links)
 }
 
-/// The fragment the Configurator (dsp-incubator) preview renders for unit `chunk_idx` of
+/// The preview fragment: what renders for unit `chunk_idx` of
 /// the view: with the view's configured `value_variants`, no marks, and entity
 /// links to the preview of the register's view of project `project`; then the
 /// view's image viewers, their ids carrying the unit

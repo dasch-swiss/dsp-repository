@@ -5,7 +5,7 @@
 //! unit spans every file. Any query that locates a view's files by
 //! joining through it therefore answers "this view has no files", and
 //! every element inventory built on that answer comes back empty: the
-//! element picker offers nothing, the Elements tab lists nothing,
+//! element picker offers nothing, the element listing is empty,
 //! section membership is empty, and CSS seeding matches no rule.
 //!
 //! The file set comes from `view_files` instead, which is what "the
@@ -69,7 +69,7 @@ fn the_element_inventory_is_not_empty_for_a_view_with_no_chunking() {
         .expect("count");
     assert_eq!(empty, 0, "this view has no chunks — the premise");
 
-    // The picker's list, and the Elements tab's.
+    // The picker's list, and the element listing's.
     let names = db.list_distinct_element_names_for_view(view).expect("names");
     assert!(
         names.iter().any(|n| n == "ab"),

@@ -3,7 +3,7 @@
 //! A file-driven view is defined by its columns standing side by side, but
 //! the printer emits no styling — so without a rule the witnesses
 //! stack and the view reads as broken. The layout is therefore
-//! seeded as ordinary Layer-2 rows: visible in the Elements tab,
+//! seeded as ordinary Layer-2 rows: listed with the view's edited styles,
 //! editable, deletable. That is the same contract every other preset
 //! keeps, and the reason this is not a line in `driven_printer.rs`.
 

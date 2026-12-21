@@ -159,7 +159,7 @@ fn composer_emits_default_then_edited_rows() {
     db.with_lifecycle_tx(|tx| {
         view_edited_styles::insert(tx.conn(), view_id, "hi", "tei-hi", 0, "font-weight: bold;", None)?;
         // A `display: none` row in the edited layer, simulating an
-        // Elements-tab "hide" toggle.
+        // "hide element" edit.
         view_edited_styles::insert(tx.conn(), view_id, "del", "tei-del", 0, "display: none;", None)?;
         Ok(())
     })

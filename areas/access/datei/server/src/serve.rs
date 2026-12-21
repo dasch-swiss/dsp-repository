@@ -1,6 +1,6 @@
 //! The presenter: DaTEI's read-only public surface over the read models its activation builds. It
-//! renders through `datei-web`'s viewer, the same render path the Configurator (dsp-incubator)
-//! previews with, and is GET-only. Every URL a page writes starts with the [`Base`] a host nests
+//! renders through `datei-web`'s viewer, the same render path as the preview,
+//! and is GET-only. Every URL a page writes starts with the [`Base`] a host nests
 //! the router at; the router's own routes are relative to it.
 
 use std::collections::{BTreeSet, HashMap};
@@ -899,7 +899,7 @@ async fn read_view_page(
         )?;
         let state = ReadingState { carried, ..base };
 
-        // Same value-variant slice the Configurator passes → the same
+        // Same value-variant slice the preview passes → the same
         // rendered HTML (the viewer render contract), but for the trigger
         // links, which here link the unit's reading route.
         let variants = datei_web::ir::view_spec::materialize_value_variants(c, view_id)?;
@@ -1286,7 +1286,7 @@ fn internal_error_response() -> Response {
         .into_response()
 }
 
-// ===== Chrome (presenter GUI) — never styles edition content ==========
+// ===== Presenter chrome — never styles edition content ==========
 
 /// The presenter's chrome stylesheet, `serve/chrome.css`, served as
 /// `/style.css`: edition header, home page, edition cards, reading-page

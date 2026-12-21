@@ -8,7 +8,7 @@
 //! step 5 builds the search index and the fields in a transaction each,
 //! and step 6 prepares the navigation in one. [`rebuild_with`] asks its
 //! [`Control`] before each step and between the units of work inside it
-//! (each file, view, chunk, index or batch of rows), so a caller can stop a
+//! (each file, view, chunk, index or batch of rows), so the [`Control`] can stop a
 //! build within a step; the step's transaction is rolled back.
 
 use std::fmt;

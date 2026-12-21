@@ -248,7 +248,7 @@ pub fn load(conn: &Connection, view_id: ViewId, original_path: &str, xml: &str) 
 
     // The skips describe the file just loaded, so they are written
     // here with it rather than handed back only in the load response:
-    // the Driving File tab renders from the DB after its page reloads.
+    // the driving-file report reads from the DB after the load returns.
     {
         let mut skip_stmt = conn.prepare(
             "INSERT INTO driving_file_skip (view_id, seq, element, window_id, reason) \

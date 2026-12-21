@@ -18,8 +18,8 @@
 //!
 //! Every row is just a row. The sort preset (`chunk_sort_preset`
 //! on the view spec) is a *preset generator* that populates this
-//! table on demand via `pipeline::repopulate_layer_b`; a Chunks-tab
-//! edit and a bulk import (`unit_transfer::import`) call
+//! table on demand via `pipeline::repopulate_layer_b`; an edit to a
+//! chunk's order and a bulk import (`unit_transfer::import`) call
 //! [`upsert_order`] directly. No writer branches on any provenance
 //! concept.
 //!

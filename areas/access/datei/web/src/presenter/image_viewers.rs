@@ -53,7 +53,7 @@ pub fn image_modals(viewers: &UnitViewers, close: &str) -> Markup {
 }
 
 /// The view's viewers after a unit's grid on a screen that is no reading
-/// route (the Configurator preview, the reproduction dump), which may hold
+/// route (the preview, the reproduction dump), which may hold
 /// several units: the pane, then each modal closed with its button, every
 /// id carrying `unit`.
 pub fn preview_viewers(viewers: &UnitViewers, unit: usize) -> Markup {

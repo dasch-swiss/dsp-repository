@@ -11,7 +11,7 @@ use super::types::{NodeId, ViewId};
 /// Inserts the row when absent; on conflict updates the `label`
 /// unconditionally. There is no provenance guard: every writer of
 /// this table is trusted. Existing rows change through repopulation
-/// (`pipeline::repopulate_layer_b`), a Chunks-tab edit, or a bulk
+/// (`pipeline::repopulate_layer_b`), an edit to a chunk's label, or a bulk
 /// import (`unit_transfer::import`).
 ///
 /// Runs inside whichever transaction `conn` is currently inside.

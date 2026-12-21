@@ -64,7 +64,7 @@ pub fn update_body(conn: &Connection, id: i64, css_body: &str) -> Result<(), IrE
 
 /// Replace the `selector` of an existing card. Element, css_body,
 /// and label_generator are not touched. Used by the plain-edit
-/// raw-CSS editor on the Elements tab, which lets the user rewrite
+/// raw-CSS edit, which lets the operator rewrite
 /// both selector and body of a single rule as free text.
 ///
 /// The selector string is stored verbatim — the caller is
@@ -113,7 +113,7 @@ pub fn delete(conn: &Connection, id: i64) -> Result<(), IrError> {
 }
 
 /// Delete every card for a view. Used by the "reset to defaults"
-/// flow on the Elements tab — the next composer run will fall back
+/// flow — the next composer run will fall back
 /// to structural defaults only.
 pub fn delete_all_for_view(conn: &Connection, view_id: ViewId) -> Result<(), IrError> {
     conn.execute("DELETE FROM view_edited_styles WHERE view_id = ?1", params![view_id.0])?;
@@ -158,9 +158,7 @@ pub fn swap_order(conn: &Connection, id_a: i64, id_b: i64) -> Result<(), IrError
     Ok(())
 }
 
-/// Update many card bodies in a single call. The handler uses this
-/// for the "Save Elements tab" bulk operation: it collects edited
-/// textareas and pushes the whole set at once. Updates run inside
+/// Updates many bodies in one call. Updates run inside
 /// an explicit SAVEPOINT so a single bad row aborts the batch and
 /// leaves the table untouched.
 ///

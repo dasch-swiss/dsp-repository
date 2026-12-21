@@ -96,9 +96,8 @@ pub enum ViewConfigKey {
     /// `view.slot_relocation_stale` — set to `true` when a page-setup
     /// slot change (flags, picker, or binding) has invalidated the
     /// `slot_relocation_membership` table, which is too heavy to rebuild
-    /// inline on an interactive save. The Page-Setup tab shows a
-    /// "recompute layout" control while this is set; the recompute
-    /// endpoint rebuilds the table and clears it. Absent/`false` means
+    /// inline on an interactive save. Recomputing the table clears it.
+    /// Absent/`false` means
     /// the table matches the current slot config. Scalar bool.
     SlotRelocationStale,
 

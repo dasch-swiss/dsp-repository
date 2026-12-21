@@ -6,10 +6,11 @@
 //!
 //! 1. **Source-level regression gate.** `pipeline::repopulate_layer_b` must call `wipe_for_view` on
 //!    BOTH tables before rewriting. Grep-based (weak but catches accidental removal of the wipe).
-//! 2. **Behavioural.** Seed Layer B via full materialisation, mutate a row (simulates a Chunks-tab
-//!    edit), then execute the repopulation sequence (wipe both + materialise both) via the lib
-//!    primitives the handler wraps. Verify: (a) the mutated row is gone, (b) row count matches
-//!    route_map, (c) order_index reflects the preset (not the pre-repopulation state).
+//! 2. **Behavioural.** Seed Layer B via full materialisation, mutate a row (simulates an edit to a
+//!    chunk's label or order), then execute the repopulation sequence (wipe both + materialise
+//!    both) via the library primitives `repopulate_layer_b` uses. Verify: (a) the mutated row is
+//!    gone, (b) row count matches route_map, (c) order_index reflects the preset (not the
+//!    pre-repopulation state).
 
 use datei_store_build::config::{ChunkSortPreset, Direction, SortKey, Target};
 use datei_store_build::ir::materialise::{materialise_chunk_labels_in_conn, materialise_chunk_orders_in_conn};
@@ -155,7 +156,7 @@ fn repopulation_wipes_manual_edit_and_rewrites_from_preset() {
     let chunks_by_chunk_idx = list_route_map_for_conn(&conn, view).unwrap();
     drop(conn);
 
-    // Simulate a Chunks-tab edit: overwrite one row's label directly.
+    // Simulate an edit to a chunk's label: overwrite one row's label directly.
     let first_root = chunks_by_chunk_idx[0].root_node_id;
     {
         let mut conn = Connection::open(&path).unwrap();

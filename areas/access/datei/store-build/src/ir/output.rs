@@ -14,7 +14,7 @@ use super::error::IrError;
 /// `INSERT OR REPLACE` semantics differ from `UPSERT`).
 ///
 /// `updated_at` is **never bound** from Rust: the SQL clause uses
-/// `datetime('now')` so admin and serve agree on the wall clock
+/// `datetime('now')` so every writable handle and every reader agree on the wall clock
 /// (SQLite UTC), with no risk of per-process drift.
 ///
 /// `view_id` is `Option<i64>` rather than `Option<ViewId>` so this

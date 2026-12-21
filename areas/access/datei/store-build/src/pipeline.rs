@@ -69,7 +69,7 @@ pub fn rebuild_view_derived(tx: &mut LifecycleTx<'_>, spec: &ViewSpec) -> Result
 /// (per-node ancestor walks via `apply_ref_filters`); it belongs here —
 /// the rare load/reload/restore path — not on the interactive
 /// mutators that invalidate it: page-setup saves and any
-/// `order_index` rewrite (`repopulate_layer_b`, the Chunks-tab reorder).
+/// `order_index` rewrite (`repopulate_layer_b`, a chunk reorder).
 /// Those mark the table stale and offer an explicit recompute instead.
 pub fn rebuild_view_derived_in_conn(conn: &Connection, spec: &ViewSpec) -> Result<(), IrError> {
     use crate::ir::materialise::{materialise_chunk_labels_in_conn, materialise_chunk_orders_in_conn};
@@ -91,9 +91,8 @@ pub fn rebuild_view_derived_in_conn(conn: &Connection, spec: &ViewSpec) -> Resul
 ///      preset); write one row per chunk root.
 ///
 /// After this returns, Layer B is complete for the view with
-/// preset-authored values throughout. Any manual edits from the
-/// Chunks tab are gone by design — the caller shows a confirm
-/// modal before invoking this.
+/// preset-authored values throughout. This destroys manual edits to
+/// chunk labels and order by design.
 pub fn repopulate_layer_b(tx: &mut LifecycleTx<'_>, spec: &ViewSpec) -> Result<(), IrError> {
     use crate::ir::materialise::{materialise_chunk_labels_in_conn, materialise_chunk_orders_in_conn};
     use crate::ir::{chunk_labels, chunk_orders};
@@ -467,7 +466,7 @@ pub fn recompose_view_css(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SlotCssDisposition {
     /// Strip the slot scope and keep the rule. It becomes a plain
-    /// element rule, visible in the Elements tab. This may duplicate or
+    /// element rule, listed with the element's edited styles. This may duplicate or
     /// conflict with an existing rule for that element — an accepted
     /// outcome when the operator asks for it.
     KeepUnscoped,
@@ -602,8 +601,7 @@ pub fn retarget_renamed_slot_css(
 ///
 /// 1. **Mark slot-relocation membership stale.** The membership table is a pure function of the
 ///    view's *slots*, so it goes stale when a slot is created, deleted, or has its flags or picker
-///    changed — and only then. The Page Setup tab surfaces a "recompute layout" control while the
-///    flag is set. Rebuilding it inline would be too heavy for an interactive save.
+///    changed — and only then. Rebuilding it inline would be too heavy for an interactive save.
 /// 2. **Recompose the view's CSS.** A slot's name is projected into `datei-slot-{token}` selectors,
 ///    so the composed stylesheet is a function of the slot set too.
 ///
@@ -611,7 +609,7 @@ pub fn retarget_renamed_slot_css(
 ///    those classes at render time. The Layer-2 rows that **target**
 ///    them are not — they are operator-authored rows that survive a
 ///    slot's deletion or rename on their own, and reconciling them is a
-///    separate, explicit act. A caller that deletes or renames a slot
+///    separate, explicit act. A writer that deletes or renames a slot
 ///    must therefore also call [`reconcile_deleted_slot_css`] or
 ///    [`retarget_renamed_slot_css`] — **before** this recompose, so the
 ///    stylesheet is composed from the reconciled rows — passing the
@@ -793,8 +791,7 @@ pub fn seed_edited_css_for_new_view(
 /// 4. Compose Layer 3 from the new user copy and write all four CSS layers to the output-asset
 ///    store.
 ///
-/// This is the only path that destroys user edits. The user must opt
-/// in explicitly from the Elements tab.
+/// This is the only path that destroys edited styles.
 ///
 /// See `areas/access/datei/CONTEXT.md` (*Extracted, Edited and Applied CSS*) for the three layers.
 pub fn reseed_edited_css_from_extracted(

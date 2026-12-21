@@ -58,7 +58,7 @@ pub fn materialise_chunk_labels_in_conn(conn: &Connection, spec: &ViewSpec) -> R
 /// For every chunk root that lacks a `chunk_orders` row, computes
 /// a fresh `order_index` value starting at `MAX(order_index) + 1`
 /// for the view (or `0` if the table is empty). Existing rows are
-/// left untouched — user edits from the Chunks tab and preset-
+/// left untouched — edits to a chunk's order and preset-
 /// driven values from repopulation both persist across reload.
 ///
 /// Preset-authored order for newly-materialised rows: when the

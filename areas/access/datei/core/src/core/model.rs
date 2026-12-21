@@ -59,7 +59,7 @@ impl SpecMode {
 /// custom elements regardless of behaviour.
 ///
 /// Behaviours serve as:
-/// 1. Hints for the configuration UI (suggest styling options)
+/// 1. Hints for styling (which elements a configuration may want to style)
 /// 2. CSS selector targets: `[data-behaviour="heading"]`
 /// 3. Documentation of ODD author intent
 ///

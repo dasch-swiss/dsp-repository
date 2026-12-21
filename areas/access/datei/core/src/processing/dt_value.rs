@@ -221,7 +221,7 @@ impl DtValuePart {
     /// reads as undeclared.
     ///
     /// `node` declares none: it emits the matched element's own
-    /// `tei-*` wrappers, which the Elements tab styles. Nor does
+    /// `tei-*` wrappers, which per-element styling targets. Nor does
     /// `iiif_image`: its class goes on its group.
     pub fn class(&self) -> Option<&str> {
         let class = match self {

@@ -11,7 +11,7 @@
 //!   left garbage like `"hi:not("` which doesn't map to any element bucket.
 //!
 //! Together these caused 11 of 17 `tei-hi` rules to vanish from the
-//! Elements tab — in particular the `not(@rendition)` predicate
+//! per-element rule listing — in particular the `not(@rendition)` predicate
 //! variant (`tei-hi.datei-no-rend.datei-no-rendition`) and the bare
 //! `tei-hi { font-style: italic; }` rule.
 

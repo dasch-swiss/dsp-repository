@@ -189,7 +189,7 @@ fn an_element_rule_reaches_inside_a_cell_and_a_scoped_override_wins() {
     let (_tmp, mut db, view) = open_view();
     save(&mut db, view, &styled_definition());
     db.with_lifecycle_tx(|tx| -> Result<(), IrError> {
-        // An ordinary Elements-tab row…
+        // An ordinary edited-layer row…
         datei_store_build::ir::view_edited_styles::insert(
             tx.conn(),
             view,
@@ -221,7 +221,7 @@ fn an_element_rule_reaches_inside_a_cell_and_a_scoped_override_wins() {
     // rewrite, scope or suppress it, so it applies to cell content.
     assert!(
         css.contains("tei-hi {"),
-        "an Elements-tab rule must survive composition intact so it \
+        "an element style rule must survive composition intact so it \
          applies inside painted cells:\n{css}"
     );
     // The override is composed as written too, keeping its descendant

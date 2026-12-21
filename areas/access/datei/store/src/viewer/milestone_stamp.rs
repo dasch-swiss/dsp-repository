@@ -350,7 +350,7 @@ fn propagated_attrs(cfg: &MilestonePropConfig, source: Vec<(String, String)>) ->
         .filter(|(name, _)| match cfg.mode {
             PropagationMode::All => true,
             // `some` matches on the raw source attribute name (e.g. `n`,
-            // `facs`, `xml:id`) as offered by the config tab.
+            // `facs`, `xml:id`) as set in the milestone handling configuration.
             PropagationMode::Some => cfg.attrs.iter().any(|a| a == name),
             PropagationMode::None => false,
         })
@@ -703,7 +703,7 @@ impl LookupFile {
 /// What the `milestone` value part and the `milestone(…)` condition
 /// binding read: per kind a cell looks up, the attributes of its last
 /// occurrence strictly before a node, in the node's file. Every source
-/// attribute is available, whatever the Milestone Handling tab
+/// attribute is available, whatever the milestone handling configuration
 /// propagates. Reads go through one [`Covered`] window per file. A caller
 /// covers every position it will look up before the first `before`;
 /// without that the answers are the same, but each extension of the

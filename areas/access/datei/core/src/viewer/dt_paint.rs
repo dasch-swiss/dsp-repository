@@ -413,7 +413,7 @@ pub fn paint_table(
         let counter = per_row_counters[firing.row_index];
 
         // A firing whose row condition passes is an emitted row even when every cell is filtered
-        // out: it matches the Inspect-button gate.
+        // out.
         let mut cells: Vec<(usize, String)> = Vec::new();
         for (cell_idx, cell) in row.cells.iter().enumerate() {
             if !compiled_row.cells[cell_idx].eval(env, Some(bindings)) {

@@ -334,7 +334,7 @@ pub fn ensure_view_with_name_in_conn(conn: &Connection, name: &str, label: &str)
 /// the value was already current.
 ///
 /// This is the "change-detect" sibling to `view_config::set` for the
-/// `views.label` column: the General tab handler reads the returned
+/// `views.label` column: a caller reads the returned
 /// flag to decide whether to bump `views.cache_generation`. Keeping
 /// the predicate inside the SQL (`WHERE label <> ?1`) means the
 /// caller never needs an extra read round-trip.
@@ -616,7 +616,7 @@ pub trait IrDbWrites {
 
     /// Convenience helper to bind a single source file to a view
     /// without setting up a `LifecycleTx`. Intended for test scaffolding
-    /// and small admin one-offs; production write paths should go
+    /// and small one-offs on a writable handle; production write paths should go
     /// through the lifecycle so the outer `BEGIN IMMEDIATE` covers the
     /// whole change.
     fn bind_view_file(
@@ -854,7 +854,7 @@ impl IrDbWrites for IrDb {
 
     /// Convenience helper to bind a single source file to a view
     /// without setting up a `LifecycleTx`. Intended for test scaffolding
-    /// and small admin one-offs; production write paths should go
+    /// and small one-offs on a writable handle; production write paths should go
     /// through the lifecycle so the outer `BEGIN IMMEDIATE` covers the
     /// whole change.
     fn bind_view_file(

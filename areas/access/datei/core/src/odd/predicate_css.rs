@@ -198,7 +198,7 @@ pub fn element_predicate_to_selector(element: &str, predicate: Option<&str>) -> 
 
 /// Format a predicate for human-readable display.
 ///
-/// Returns a display label like "hi[@rend='superscript']" for use in the UI.
+/// Returns a display label like "hi[@rend='superscript']".
 /// Complex predicates (those that cannot be converted to CSS) are hidden,
 /// and only the element name is shown.
 ///

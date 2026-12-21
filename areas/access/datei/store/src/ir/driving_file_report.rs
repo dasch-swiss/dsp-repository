@@ -1,7 +1,7 @@
 //! What a loaded driving file declared, and how it resolved — the
-//! read behind the Driving File tab.
+//! read a caller shows for a driving file.
 //!
-//! One read per page rather than one per figure: the tab shows the
+//! One read per page rather than one per figure: the report shows the
 //! whole ledger at once, and the arithmetic only checks out if every
 //! number comes from the same snapshot.
 
@@ -15,7 +15,7 @@ use super::{IrError, ViewId};
 
 /// How the declared cells resolved.
 ///
-/// `resolved + absent + unresolved == cells` always. The tab prints
+/// `resolved + absent + unresolved == cells` always. The report states
 /// that sum: it is what makes the ledger checkable rather than merely
 /// readable, and it is how a resolver that lost pointers is caught.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -76,7 +76,7 @@ pub struct AlignmentKindType {
     pub count: i64,
 }
 
-/// Everything the tab needs about one view's driving file.
+/// Everything the report holds about one view's driving file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DrivingFileReport {
     pub registry: DrivingFileRow,

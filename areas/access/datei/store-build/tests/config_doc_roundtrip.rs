@@ -1407,9 +1407,9 @@ fn a_view_with_no_bands_exports_none_and_restores_none() {
 /// A document carrying bands for a view that cannot paint them is
 /// refused, not absorbed.
 ///
-/// Only a `file_driven` view has alignments for a band to paint. The
-/// save endpoint refuses bands for any other kind, because rows no
-/// printer reads and no tab shows are orphan state; a hand-edited
+/// Only a `file_driven` view has alignments for a band to paint. Bands
+/// for any other kind are refused, because rows no
+/// printer reads and no report shows are orphan state; a hand-edited
 /// document naming the wrong view reaches the same place, so apply
 /// stops on it too.
 #[test]

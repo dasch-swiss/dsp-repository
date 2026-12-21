@@ -44,7 +44,7 @@ use crate::prefix::{datei_name, element_tag, TEI_PREFIX};
 ///
 /// After seeding, the list has no runtime effect — the CSS rows are
 /// authoritative. The user can freely delete or edit any row via
-/// the CSS/Styles tab.
+/// the edited-styles write functions.
 ///
 /// Milestones (`pb`, `cb`, `milestone`, `fw`, `lb`) are intentionally
 /// NOT in this list: they have no text runs, so they render as empty
@@ -100,7 +100,7 @@ pub const HIDDEN_BY_DEFAULT_ELEMENTS: &[&str] = &[
 ///
 /// - `element` = bare element name (`hi`, `add`, …) derived via
 ///   [`crate::processing::css_parser::selector_to_element_name`]. The pseudo-element suffix (e.g.
-///   `::after`) is stripped so that per-element grouping in the Elements tab works.
+///   `::after`) is stripped so that per-element grouping of the edited styles works.
 /// - `selector` = the rule's selector verbatim (e.g. `tei-hi[data-rend="bold"]`).
 /// - `order_idx` = per-element counter, preserving source order within each element.
 /// - `css_body` = the rule's declarations verbatim.
@@ -322,8 +322,8 @@ pub fn omit_hide_rows_from_model(merged: &crate::core::ProcessingModel) -> Vec<(
 ///
 /// Not a TEI element: these rules target the printer's own `driven-*`
 /// containers, which no element owns. A name no element can have
-/// keeps them together in the Elements tab without claiming to
-/// belong to one.
+/// keeps them together when edited styles are grouped by element,
+/// without claiming to belong to one.
 pub const FILE_DRIVEN_LAYOUT_GROUP: &str = "file-driven-layout";
 
 /// The element name the seeded link rules are grouped under. Not a TEI
@@ -340,7 +340,7 @@ pub const DRIVEN_COL_SELECTOR: &str = concat!(".", datei_name!("driven-col"));
 /// Stored nowhere but the `.datei-driven-col` layout rule. The choice is a
 /// preset over that one Layer-2 row — reading it means recognising the
 /// row's body, choosing it means writing the body — so an operator who
-/// edits the row in the Elements tab sees the same state the choice
+/// edits the row sees the same state the choice
 /// shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColumnFlow {

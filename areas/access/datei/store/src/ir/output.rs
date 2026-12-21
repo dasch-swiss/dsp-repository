@@ -39,8 +39,8 @@ use sha2::{Digest, Sha256};
 use super::error::IrError;
 
 /// One row from `output_assets`. `view_id` is exposed for callers
-/// that need to verify a view binding (none currently — admin
-/// reads happen by `name`, but the field is here so `read_*`
+/// that need to verify a view binding (none currently — reads
+/// happen by `name`, but the field is here so `read_*`
 /// closes the row shape).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutputAsset {

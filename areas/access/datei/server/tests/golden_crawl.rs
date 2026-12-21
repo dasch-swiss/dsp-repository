@@ -1,6 +1,6 @@
-//! `datei-server` serving the reproduction fixture at `/datei` answers as the incubator's
-//! presenter did when it recorded `golden/crawl.json` from `golden/datei.toml`, but for these
-//! differences:
+//! `datei-server` serving the reproduction fixture at `/datei` answers as `golden/crawl.json`
+//! records, a checked-in recording of the presenter's responses over `golden/datei.toml`, except
+//! for these differences, which this presenter is expected to render differently:
 //!
 //! - `{base}/` is gone (404); `style.css`, `datastar.js` and `fonts/…` moved under
 //!   `{base}/_static/`, where they carry `nosniff` and the asset policy, and a font stylesheet's
@@ -10,8 +10,8 @@
 //! - every Unknown project's 404 carries `no-store`;
 //! - no response is compressed (none was: the crawl asked for `identity`).
 //!
-//! The project is named by the port; the fixture's has no name, so it shows its Shortcode, as the
-//! incubator did without a labels file.
+//! The project is named by the port; the fixture's has no name, so it shows its Shortcode, without
+//! a labels file.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;

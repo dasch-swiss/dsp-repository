@@ -52,7 +52,7 @@
 //! the matched element through the shared emitter
 //! ([`render_events_to_html_dedup`]) with the page's `id`-uniqueness
 //! set and its load marker classes, so `data-behaviour` and
-//! Elements-tab styling hold inside cells exactly as elsewhere, and
+//! per-element styling hold inside cells exactly as elsewhere, and
 //! with milestone propagation seeded from before the matched node. In a
 //! restricted table of a split view the `node` part paints the candidate
 //! reconstructed over the chunk's range, stamped from the milestones in
@@ -448,8 +448,8 @@ pub(crate) fn apply_table(
         groups.matched.set(matches.contains(&true));
     }
     // Case (c): guard passed, scope resolved, but nothing matched here.
-    // An inert marker, hidden by default and revealed only under the
-    // Configurator's (dsp-incubator) `.dt-inspect`. Whitespace-free so the presenter's
+    // An inert marker, hidden by default and revealed only by a stylesheet
+    // that opts in. Whitespace-free so the presenter's
     // layout is byte-for-byte unchanged.
     if rows.is_empty() {
         // `data-table` sits in a double-quoted attribute and the name is

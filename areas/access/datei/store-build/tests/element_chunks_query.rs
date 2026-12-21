@@ -1,5 +1,5 @@
-//! `list_element_chunks` — the backend for the Elements tab's
-//! "jump to chunk" control.
+//! `list_element_chunks` — the backend for a "jump to chunk"
+//! control.
 //!
 //! The cases that matter are the ones where a naive count would lie:
 //! an attribute predicate whose value does not occur, and occurrences

@@ -280,7 +280,7 @@ pub struct ViewDoc {
     /// alignments its driving file declares.
     ///
     /// The view's `driving_file` names the artefact by logical path; its
-    /// bytes are a loaded artefact (the Configurator's `state-model.md`, dsp-incubator), and the
+    /// bytes are a loaded artefact (loaded from its file, never carried by the document), and the
     /// grid it produces is a function of (artefact x corpus). What an operator
     /// authored *about* that grid is configuration, and is what this
     /// carries.
@@ -1045,7 +1045,7 @@ fn validate_grid_spans(view_name: &str, items: &[ItemDoc]) -> Result<(), IrError
 }
 
 /// What [`apply_config`] removed. A loaded artefact is loaded from its
-/// file, never from the document (see the Configurator's `state-model.md`, dsp-incubator),
+/// file, never from the document,
 /// so an apply that wipes the views takes it with it; the caller reports
 /// it so the operator can load it again. A search dimension or grouping
 /// the project cannot hold is dropped from the document as it is applied.

@@ -107,8 +107,7 @@ pub fn render_media_viewer(
                     sel0,
                     &viewer_id,
                     fallback_alt,
-                    strip_open,
-                    None,
+                    ViewerHost::Record { strip_open },
                     lang,
                 )
             })
@@ -153,36 +152,24 @@ pub fn render_media_viewer(
 pub(crate) const HIDDEN_WHEN_WIDE_ATTR: &str =
     "{'inert': $expand ? 'true' : false, 'aria-hidden': $expand ? 'true' : 'false'}";
 
-/// The record viewer's **unit** — `div.rv-unit > div.rv { banner, canvas, bar }`
-/// — extracted from [`render_media_viewer`] so
-/// the compound viewer's `pages` stage mounts the SAME surface, not a fork.
-///
-/// Takes its items, the 0-based selection `sel0` (already clamped into
-/// `0..items.len()`), and the viewer's DOM id (`rv-{first image id}` — the
-/// bar's toggles and the rails derive their own ids from it) as data; it reads
-/// nothing from the host article. `fallback_alt` is the host's title (the
-/// `<img>` alt fallback), `strip_open` seeds the `stripOpen` signal.
-/// `overlay` is the overlay layer's markup (`annotation::render_overlay`):
-/// drawn only where a single-image `<image-viewer>` mounts and the image has
-/// both dimensions, inside a fit box with the fallback `<img>`; ignored
-/// anywhere else, which then renders exactly as with `None`.
-///
-/// The unit declares the viewer's page-global signals (`rail`, `expand`,
-/// `plate`, `stripOpen`, the Adjust values; the canvas adds the zoom flags).
-/// WIDER's visual effect lives on the HOST, which reads `$expand` (see
-/// [`HIDDEN_WHEN_WIDE_ATTR`]), so a page holds at most one unit
-/// (`DiagnosticKind::MultipleImageViewers`).
-///
-/// `items` must be non-empty (both callers gate on it).
+#[derive(Clone, Copy)]
+pub(crate) enum ViewerHost<'a> {
+    Record { strip_open: bool },
+    Reader { overlay: Option<&'a Markup> },
+}
+
 pub(crate) fn render_viewer_unit(
     items: &[Resource],
     sel0: usize,
     viewer_id: &str,
     fallback_alt: &str,
-    strip_open: bool,
-    overlay: Option<&Markup>,
+    host: ViewerHost<'_>,
     lang: &Lang,
 ) -> Markup {
+    let (strip_open, overlay, offers_wider) = match host {
+        ViewerHost::Record { strip_open } => (strip_open, None, true),
+        ViewerHost::Reader { overlay } => (false, overlay, false),
+    };
     let n = items.len();
     // Sequence paging (multi-source `<image-viewer>` + `.pg` pager + strip +
     // the `$plate` per-image toggle) is offered only when EVERY
@@ -317,7 +304,15 @@ pub(crate) fn render_viewer_unit(
                         lang,
                     )
                 })
-                (render_viewer_bar(viewer_id, has_mounted_viewer, has_details, lang))
+                ({
+                    render_viewer_bar(
+                        viewer_id,
+                        has_mounted_viewer,
+                        has_details,
+                        offers_wider,
+                        lang,
+                    )
+                })
             }
         }
     }
@@ -662,23 +657,6 @@ pub(crate) fn overlay_will_draw(image: &Resource) -> bool {
     viewer_will_mount(image) && image_repr(image).and_then(fit_dims).is_some()
 }
 
-/// Render `.rv__canvas` — the crate's territory,
-/// plus both drawers, mounted here because
-/// `.rv__rail--adjust`/`.rv__rail--details` sit inside `.rv__canvas`
-/// alongside `<image-viewer>` — they cover the canvas row only, never the
-/// bar. Mounts `Viewer::new` with `tile-sources` from
-/// [`cpe_core::iiif::iiif_info_json_url`]; degrades to the plain
-/// plate `<img>` inside `.rv__stand`, with **no** `<image-viewer>` element at
-/// all, when the stored URI is not IIIF-shaped (never `.expect()` a
-/// `Some`). Missing/unsafe representations degrade further to the shared
-/// image-placeholder note, same as the plate. The Details rail is emitted in
-/// BOTH the `Some(info_json)` and `None` arms — it only needs `repr`/EAV data,
-/// never the mounted `<image-viewer>` element — mirroring [`render_viewer_bar`]'s
-/// `has_details` gate ([`details_will_render`]); the Adjust rail stays
-/// `Some(info_json)`-only (mirrors `has_viewer`/[`viewer_will_mount`]), since
-/// Adjust genuinely needs the crate's element to act on. Both gates share the
-/// same filter chain as their bar counterparts, so the two can never disagree
-/// about which branch fired. `overlay`: see [`render_viewer_unit`].
 #[allow(clippy::too_many_arguments)]
 fn render_viewer_canvas(
     items: &[Resource],
@@ -1252,7 +1230,7 @@ fn render_viewer_banner(items: &[Resource], sel0: usize, can_sequence: bool, lan
 /// data, so it renders even when no `<image-viewer>` mounted (a degraded/
 /// non-IIIF image), keeping the Details drawer reachable in that case. The
 /// outer `.rv__ctrls` renders whenever either gate is true.
-fn render_viewer_bar(viewer_id: &str, has_viewer: bool, has_details: bool, lang: &Lang) -> Markup {
+fn render_viewer_bar(viewer_id: &str, has_viewer: bool, has_details: bool, offers_wider: bool, lang: &Lang) -> Markup {
     let zoom_out_label = ChromeMsg::RvZoomOutLabel.text(lang);
     let zoom_in_label = ChromeMsg::RvZoomInLabel.text(lang);
     let zoom_home_label = ChromeMsg::RvZoomHomeLabel.text(lang);
@@ -1361,18 +1339,17 @@ fn render_viewer_bar(viewer_id: &str, has_viewer: bool, has_details: bool, lang:
                             { (ico(Icon::Plus)) }
                         }
                     }
-                    // WIDER — rendered whenever the bar renders (a layout-only
-                    // toggle; see `wider_click`'s note above), so it stays
-                    // outside the `@if has_viewer` block.
-                    button
-                        type="button"
-                        class="vctl vctl--icon vctl--wider"
-                        id=(format!("{viewer_id}-wider-toggle"))
-                        data-on:click=(wider_click)
-                        data-attr="{'aria-pressed': $expand ? 'true' : 'false'}"
-                        title=(wider_label)
-                        aria-label=(wider_label)
-                    { (ico(Icon::Maximize)) }
+                    @if offers_wider {
+                        button
+                            type="button"
+                            class="vctl vctl--icon vctl--wider"
+                            id=(format!("{viewer_id}-wider-toggle"))
+                            data-on:click=(wider_click)
+                            data-attr="{'aria-pressed': $expand ? 'true' : 'false'}"
+                            title=(wider_label)
+                            aria-label=(wider_label)
+                        { (ico(Icon::Maximize)) }
+                    }
                 }
             }
         }

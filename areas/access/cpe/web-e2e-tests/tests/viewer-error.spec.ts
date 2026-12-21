@@ -357,6 +357,39 @@ test("an image failing while WIDER is on leaves the record usable", async ({
   await expect(page.locator(".record__body")).not.toHaveAttribute("inert");
 });
 
+test.describe("Wider view", () => {
+  for (const [width, offered] of [
+    [1280, true],
+    [390, false],
+  ] as const) {
+    test(`the record viewer ${offered ? "offers" : "does not offer"} it at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const iiif = await routeIiif(page);
+      iiif.info = [["*", "ok"]];
+      await page.goto(SERVED[0].url);
+      await expect(stage(page).controls).toBeVisible();
+
+      const wider = page.getByRole("button", { name: "Wider view" });
+      if (offered) await expect(wider).toBeVisible();
+      else await expect(wider).toBeHidden();
+    });
+  }
+
+  test("the pages reader does not offer it", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const iiif = await routeIiif(page);
+    iiif.info = [["*", "ok"]];
+    await page.goto(SERVED[1].url);
+    await expect(stage(page).controls).toBeVisible();
+
+    await expect(page.getByRole("button", { name: "Wider view" })).toHaveCount(
+      0,
+    );
+  });
+});
+
 for (const width of [320, 1280]) {
   test(`at ${width}px the bar is never clipped, before and after a failure`, async ({
     page,

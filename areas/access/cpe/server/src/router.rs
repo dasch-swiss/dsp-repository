@@ -457,7 +457,10 @@ fn site_index_handler(
             .get::<RequestedAppearance>()
             .cloned()
             .unwrap_or(RequestedAppearance { value: None, from_query: false });
-        if let Some(redirect) = redirect_without_keys(req.uri(), &["appearance"], &requested_appearance, &base) {
+        let public_origin = origin_cfg.resolve(req.headers());
+        let secure = is_secure_origin(&public_origin);
+        if let Some(redirect) = redirect_without_keys(req.uri(), &["appearance"], &requested_appearance, &base, secure)
+        {
             return std::future::ready(redirect);
         }
 
@@ -468,10 +471,10 @@ fn site_index_handler(
             &teasers,
             &lang,
             requested_appearance.value.unwrap_or_default(),
-            &origin_cfg.resolve(req.headers()),
+            &public_origin,
         );
         let mut resp = (StatusCode::OK, markup).into_response();
-        attach_lang_cookie(&mut resp, &requested, lang.as_str(), &base);
+        attach_lang_cookie(&mut resp, &requested, lang.as_str(), &base, secure);
         std::future::ready(resp)
     }
 }
@@ -931,41 +934,44 @@ impl cpe_core::view_data::PageParams for RequestParams<'_> {
     }
 }
 
+const PREFERENCE_COOKIE_MAX_AGE_SECS: u32 = 365 * 24 * 60 * 60;
+
+fn preference_cookie_attrs(base: &Base, secure: bool) -> String {
+    let secure = if secure { "; Secure" } else { "" };
+    format!(
+        "Path={}; Max-Age={PREFERENCE_COOKIE_MAX_AGE_SECS}; SameSite=Lax{secure}",
+        base.cookie_path()
+    )
+}
+
+fn is_secure_origin(public_origin: &str) -> bool {
+    public_origin.starts_with("https://")
+}
+
 /// Attach a `Set-Cookie: lang=<resolved>` header when the preference came from
 /// `?lang=`.
 ///
 /// The cookie value is always the resolved language code (validated before
 /// this call), never the raw query-string value. This prevents cookie
 /// poisoning with unvalidated input.
-///
-/// Its `Path` is the base (`Base::cookie_path`), so the cookie reaches every
-/// project of CPE and nothing else on the host.
-fn attach_lang_cookie(resp: &mut Response, requested: &RequestedLang, cookie_value: &str, base: &Base) {
+fn attach_lang_cookie(resp: &mut Response, requested: &RequestedLang, cookie_value: &str, base: &Base, secure: bool) {
     if requested.from_query {
-        let cookie = format!("lang={cookie_value}; Path={}; SameSite=Lax", base.cookie_path());
+        let cookie = format!("lang={cookie_value}; {}", preference_cookie_attrs(base, secure));
         let hv = HeaderValue::from_str(&cookie)
             .expect("Set-Cookie value built from a validated language code and base has no control chars");
         resp.headers_mut().insert(header::SET_COOKIE, hv);
     }
 }
 
-/// Manage the `appearance` cookie when the preference came from `?appearance=`.
-///
-/// The cookie only ever holds the non-default `dark` state:
-/// - `Some(Dark)` → `Set-Cookie: appearance=dark`.
-/// - `Some(Light)` → a clearing cookie (`Max-Age=0`); light is the default, so there is no
-///   `appearance=light` value to persist.
-/// - `None` (unknown/unparseable value) → no cookie at all.
-///
-/// The cookie value is a fixed literal, never the raw query string. Its
-/// `Path` is the base, as the language cookie's.
-fn attach_appearance_cookie(resp: &mut Response, requested: &RequestedAppearance, base: &Base) {
+fn attach_appearance_cookie(resp: &mut Response, requested: &RequestedAppearance, base: &Base, secure: bool) {
     if requested.from_query {
-        let path = base.cookie_path();
         let cookie = match requested.value {
-            Some(Appearance::Dark) => format!("appearance=dark; Path={path}; SameSite=Lax"),
+            Some(Appearance::Dark) => format!("appearance=dark; {}", preference_cookie_attrs(base, secure)),
             // Light is the default; clear any persisted dark choice.
-            Some(Appearance::Light) => format!("appearance=; Path={path}; Max-Age=0; SameSite=Lax"),
+            Some(Appearance::Light) => {
+                let secure = if secure { "; Secure" } else { "" };
+                format!("appearance=; Path={}; Max-Age=0; SameSite=Lax{secure}", base.cookie_path())
+            }
             None => return,
         };
         let hv = HeaderValue::from_str(&cookie)
@@ -989,7 +995,13 @@ const STRIPPED_QUERY_KEYS: &[&str] = &["appearance", "accent", "background", "ty
 /// `uri.path()`, so a caller must be a matched route, never the catch-all
 /// fallback (whose path may be `//host/…`, which at a root mount would be
 /// written as it is). The overview's route matches `/` alone.
-fn redirect_without_keys(uri: &Uri, keys: &[&str], appearance: &RequestedAppearance, base: &Base) -> Option<Response> {
+fn redirect_without_keys(
+    uri: &Uri,
+    keys: &[&str],
+    appearance: &RequestedAppearance,
+    base: &Base,
+    secure: bool,
+) -> Option<Response> {
     let pairs: Vec<&str> = uri.query().unwrap_or("").split('&').filter(|kv| !kv.is_empty()).collect();
     let kept: Vec<&str> = pairs
         .iter()
@@ -1007,15 +1019,15 @@ fn redirect_without_keys(uri: &Uri, keys: &[&str], appearance: &RequestedAppeara
     };
     // Redirect::to yields 303 See Other (a GET on the clean URL).
     let mut resp = Redirect::to(&location).into_response();
-    attach_appearance_cookie(&mut resp, appearance, base);
+    attach_appearance_cookie(&mut resp, appearance, base, secure);
     Some(resp)
 }
 
 /// Project pages: any [`STRIPPED_QUERY_KEYS`] key → 303 to the clean URL,
 /// setting only the appearance cookie. A guard-return at the top of each
 /// project handler, before any rendering.
-fn override_redirect(uri: &Uri, appearance: &RequestedAppearance, base: &Base) -> Option<Response> {
-    redirect_without_keys(uri, STRIPPED_QUERY_KEYS, appearance, base)
+fn override_redirect(uri: &Uri, appearance: &RequestedAppearance, base: &Base, secure: bool) -> Option<Response> {
+    redirect_without_keys(uri, STRIPPED_QUERY_KEYS, appearance, base, secure)
 }
 
 /// Create a handler closure for a specific project page.
@@ -1063,7 +1075,9 @@ fn make_handler(
         // `?appearance=` or a retired knob key: 303 to the clean URL (setting
         // only the appearance cookie). Guard-return before rendering, so the
         // page re-renders from the cookie on the redirected request.
-        if let Some(redirect) = override_redirect(req.uri(), &requested_appearance, &base) {
+        if let Some(redirect) =
+            override_redirect(req.uri(), &requested_appearance, &base, is_secure_origin(&public_origin))
+        {
             return std::future::ready(redirect);
         }
 
@@ -1132,7 +1146,7 @@ fn make_handler(
         // Overrides are never `from_query` here (that path 303-redirects above),
         // so only the lang cookie is set on a rendered response.
         let mut resp = (http_status, markup).into_response();
-        attach_lang_cookie(&mut resp, &requested, &cookie_value, &base);
+        attach_lang_cookie(&mut resp, &requested, &cookie_value, &base, is_secure_origin(&public_origin));
 
         std::future::ready(resp)
     }
@@ -1182,7 +1196,9 @@ fn make_parameterized_handler(
         let route_params: Vec<(String, String)> = path_params.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
 
         // Any stripped key → 303 to the clean URL (guard-return).
-        if let Some(redirect) = override_redirect(req.uri(), &requested_appearance, &base) {
+        if let Some(redirect) =
+            override_redirect(req.uri(), &requested_appearance, &base, is_secure_origin(&public_origin))
+        {
             return std::future::ready(redirect);
         }
 
@@ -1246,7 +1262,7 @@ fn make_parameterized_handler(
 
         // Overrides are never `from_query` here (that path 303-redirects above).
         let mut resp = (http_status, markup).into_response();
-        attach_lang_cookie(&mut resp, &requested, &cookie_value, &base);
+        attach_lang_cookie(&mut resp, &requested, &cookie_value, &base, is_secure_origin(&public_origin));
 
         std::future::ready(resp)
     }
@@ -2923,8 +2939,12 @@ mod tests {
     #[tokio::test]
     async fn site_index_query_appearance_dark_redirects_clean_and_sets_cookie() {
         for (base, location, cookie) in [
-            (ROOT.clone(), "/", "appearance=dark; Path=/; SameSite=Lax"),
-            (cpe_base(), "/cpe/", "appearance=dark; Path=/cpe; SameSite=Lax"),
+            (ROOT.clone(), "/", "appearance=dark; Path=/; Max-Age=31536000; SameSite=Lax"),
+            (
+                cpe_base(),
+                "/cpe/",
+                "appearance=dark; Path=/cpe; Max-Age=31536000; SameSite=Lax",
+            ),
         ] {
             let (status, headers, _) = site_index(&[], &base, "/?appearance=dark", &[]).await;
             assert_eq!(status, StatusCode::SEE_OTHER);
@@ -3138,7 +3158,10 @@ mod tests {
     async fn site_index_lang_query_de_localizes_and_sets_cookie() {
         let (status, headers, body) = site_index(&load_fixture_projects(), &cpe_base(), "/?lang=de", &[]).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(headers[header::SET_COOKIE], "lang=de; Path=/cpe; SameSite=Lax");
+        assert_eq!(
+            headers[header::SET_COOKIE],
+            "lang=de; Path=/cpe; Max-Age=31536000; SameSite=Lax"
+        );
         assert!(body.contains("<html lang=\"de\""), "{body}");
         for german in ["Zum Inhalt springen", "<h2>Projekte</h2>", "Öffnen "] {
             assert!(body.contains(german), "{german}: {body}");
@@ -3160,7 +3183,7 @@ mod tests {
         let (status, headers, body) = site_index(&[], &ROOT, "/?lang=zz", &[]).await;
         assert_eq!(status, StatusCode::OK);
         assert!(body.contains("<html lang=\"en\""), "{body}");
-        assert_eq!(headers[header::SET_COOKIE], "lang=en; Path=/; SameSite=Lax");
+        assert_eq!(headers[header::SET_COOKIE], "lang=en; Path=/; Max-Age=31536000; SameSite=Lax");
     }
 
     #[tokio::test]
@@ -4016,7 +4039,7 @@ mod tests {
         ] {
             let raw = format!("/alice-in-daschland/characters?lang=de&{retired}&accents=1&view=grid");
             let uri: Uri = raw.parse().expect("test uri parses");
-            let resp = override_redirect(&uri, &no_appearance(), &cpe_core::url::ROOT)
+            let resp = override_redirect(&uri, &no_appearance(), &cpe_core::url::ROOT, false)
                 .unwrap_or_else(|| panic!("{retired} must produce a redirect"));
             assert_eq!(resp.status(), StatusCode::SEE_OTHER);
             assert_eq!(
@@ -4036,16 +4059,25 @@ mod tests {
             .parse()
             .expect("test uri parses");
         let appearance = RequestedAppearance { value: Some(Appearance::Dark), from_query: true };
-        let resp = override_redirect(&uri, &appearance, &cpe_core::url::ROOT).expect("redirect");
+        let resp = override_redirect(&uri, &appearance, &cpe_core::url::ROOT, false).expect("redirect");
         assert_eq!(location(&resp), "/alice-in-daschland/?lang=de");
-        assert_eq!(set_cookies(&resp), vec!["appearance=dark; Path=/; SameSite=Lax"]);
+        assert_eq!(
+            set_cookies(&resp),
+            vec!["appearance=dark; Path=/; Max-Age=31536000; SameSite=Lax"]
+        );
+        let resp = override_redirect(&uri, &appearance, &cpe_core::url::ROOT, true).expect("redirect");
+        assert_eq!(
+            set_cookies(&resp),
+            vec!["appearance=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure"],
+            "over HTTPS the cookie is Secure"
+        );
     }
 
     #[test]
     fn override_redirect_none_without_override_keys() {
         let uri: Uri = "/alice-in-daschland/?lang=de".parse().expect("test uri parses");
         assert!(
-            override_redirect(&uri, &no_appearance(), &cpe_core::url::ROOT).is_none(),
+            override_redirect(&uri, &no_appearance(), &cpe_core::url::ROOT, false).is_none(),
             "no stripped keys → no redirect"
         );
     }

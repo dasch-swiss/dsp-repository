@@ -1183,7 +1183,11 @@ remodel {
             let (status, headers, _) = get(&router, uri).await;
             assert_eq!(status, StatusCode::SEE_OTHER, "{uri}");
             assert_eq!(headers[header::LOCATION], "/cpe/", "{uri}");
-            assert_eq!(headers[header::SET_COOKIE], "appearance=dark; Path=/cpe; SameSite=Lax", "{uri}");
+            assert_eq!(
+                headers[header::SET_COOKIE],
+                "appearance=dark; Path=/cpe; Max-Age=31536000; SameSite=Lax",
+                "{uri}"
+            );
         }
     }
 

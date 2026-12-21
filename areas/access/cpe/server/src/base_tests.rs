@@ -579,19 +579,25 @@ async fn both_redirects_stay_under_the_base() {
 #[tokio::test]
 async fn both_cookies_are_scoped_to_the_base() {
     let dark = answer(cpe(), "/cpe/incunabula/books?appearance=dark", false).await;
-    assert_eq!(dark.cookies(), ["appearance=dark; Path=/cpe; SameSite=Lax"]);
+    assert_eq!(
+        dark.cookies(),
+        ["appearance=dark; Path=/cpe; Max-Age=31536000; SameSite=Lax; Secure"]
+    );
 
     let light = answer(cpe(), "/cpe/incunabula/books?appearance=light", false).await;
-    assert_eq!(light.cookies(), ["appearance=; Path=/cpe; Max-Age=0; SameSite=Lax"]);
+    assert_eq!(light.cookies(), ["appearance=; Path=/cpe; Max-Age=0; SameSite=Lax; Secure"]);
 
     let german = answer(cpe(), "/cpe/incunabula/books?lang=de", false).await;
     assert_eq!(german.status, StatusCode::OK);
-    assert_eq!(german.cookies(), ["lang=de; Path=/cpe; SameSite=Lax"]);
+    assert_eq!(german.cookies(), ["lang=de; Path=/cpe; Max-Age=31536000; SameSite=Lax; Secure"]);
 
     let dark = answer(cpe(), "/cpe/?appearance=dark", false).await;
-    assert_eq!(dark.cookies(), ["appearance=dark; Path=/cpe; SameSite=Lax"]);
+    assert_eq!(
+        dark.cookies(),
+        ["appearance=dark; Path=/cpe; Max-Age=31536000; SameSite=Lax; Secure"]
+    );
     let german = answer(cpe(), "/cpe/?lang=de", false).await;
-    assert_eq!(german.cookies(), ["lang=de; Path=/cpe; SameSite=Lax"]);
+    assert_eq!(german.cookies(), ["lang=de; Path=/cpe; Max-Age=31536000; SameSite=Lax; Secure"]);
 }
 
 /// The fallback answers a path that names another host with a page: no
@@ -657,16 +663,22 @@ async fn a_base_of_two_segments_is_written_whole() {
     let (status, headers, _) = crate::tests::get(&cpe, "/eta/widgets?appearance=dark&sort=name").await;
     assert_eq!(status, StatusCode::SEE_OTHER);
     assert_eq!(headers[header::LOCATION], "/a/b/eta/widgets?sort=name");
-    assert_eq!(cookies(&headers), ["appearance=dark; Path=/a/b; SameSite=Lax"]);
+    assert_eq!(
+        cookies(&headers),
+        ["appearance=dark; Path=/a/b; Max-Age=31536000; SameSite=Lax; Secure"]
+    );
 
     let (status, headers, _) = crate::tests::get(&cpe, "/eta/widgets?appearance=light").await;
     assert_eq!(status, StatusCode::SEE_OTHER);
     assert_eq!(headers[header::LOCATION], "/a/b/eta/widgets");
-    assert_eq!(cookies(&headers), ["appearance=; Path=/a/b; Max-Age=0; SameSite=Lax"]);
+    assert_eq!(cookies(&headers), ["appearance=; Path=/a/b; Max-Age=0; SameSite=Lax; Secure"]);
 
     let (status, headers, body) = crate::tests::get(&cpe, "/eta/widgets?lang=en").await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(cookies(&headers), ["lang=en; Path=/a/b; SameSite=Lax"]);
+    assert_eq!(
+        cookies(&headers),
+        ["lang=en; Path=/a/b; Max-Age=31536000; SameSite=Lax; Secure"]
+    );
     assert!(body.contains(r#"href="/a/b/eta/_static/cpe/tokens.css""#), "{body}");
     assert!(body.contains(r#"href="/a/b/eta/""#), "the project crumb: {body}");
     assert!(

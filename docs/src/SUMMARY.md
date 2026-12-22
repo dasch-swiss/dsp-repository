@@ -10,6 +10,7 @@
 - [Git Conventions](./git-conventions.md)
 - [Project Structure and Code Organization](./repo_structure.md)
 - [Building with Bazel](./bazel.md)
+- [Building with Datastar](./datastar.md)
 - [Decision Records](./decisions.md)
 - [Release, Deployment and Versioning](./deployment.md)
 - [Security](./security.md)

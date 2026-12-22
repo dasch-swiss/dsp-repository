@@ -655,6 +655,17 @@ fn render_property_group(
                                 )
                             })
                         }
+                        Some(ValuePresentation::Fold) => {
+                            ({
+                                render_fold_block(
+                                    prop,
+                                    lang,
+                                    property_labels,
+                                    links,
+                                    date_precision_word,
+                                )
+                            })
+                        }
                         None => {
                             ({
                                 render_property_block(
@@ -711,6 +722,36 @@ fn render_run_block(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn render_fold_block(
+    property: &Property,
+    lang: &Lang,
+    property_labels: &[cpe_core::ir::PropertyLabel],
+    links: Option<&LinkResolver<'_>>,
+    date_precision_word: bool,
+) -> Markup {
+    let values = pick_values(property, lang);
+    let label = cpe_core::labels::resolve_property_label(property_labels, &property.name, lang);
+    html! {
+        div.prop.prop--fold {
+            div.prop__label { (label) }
+            div.prop__value {
+                details.v-fold {
+                    summary {
+                        span.visually-hidden { (label) ": " }
+                        span.v-fold__open { (crate::chrome::fold_open_text(values.len(), lang)) }
+                        span.v-fold__close { (crate::chrome::fold_close_text(lang)) }
+                    }
+                    @for value in &values {
+                        div.v-multi__item {
+                            (render_value_opts(value, lang, links, date_precision_word))
                         }
                     }
                 }
@@ -4513,6 +4554,33 @@ mod tests {
             "{out}"
         );
         assert!(!out.contains("v-run__more"), "{out}");
+    }
+
+    #[test]
+    fn a_fold_puts_the_values_behind_a_disclosure_that_counts_them() {
+        let out = render_presented(many_texts("note", &["One.", "Two.", "Three."]), ValuePresentation::Fold, "en");
+        assert!(
+            out.contains(concat!(
+                r#"<div class="prop prop--fold"><div class="prop__label">Note</div><div class="prop__value">"#,
+                r#"<details class="v-fold"><summary><span class="visually-hidden">Note: </span>"#,
+                r#"<span class="v-fold__open">Show (3)</span>"#,
+                r#"<span class="v-fold__close">Hide</span></summary>"#,
+                r#"<div class="v-multi__item"><span class="v-text">One.</span></div>"#,
+                r#"<div class="v-multi__item"><span class="v-text">Two.</span></div>"#,
+                r#"<div class="v-multi__item"><span class="v-text">Three.</span></div>"#,
+                r#"</details></div></div>"#,
+            )),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_fold_names_its_summary_in_the_request_language() {
+        let out = render_presented(many_texts("note", &["Eins."]), ValuePresentation::Fold, "de");
+        assert!(
+            out.contains(r#"<span class="v-fold__open">Anzeigen (1)</span><span class="v-fold__close">Ausblenden</span></summary>"#),
+            "{out}"
+        );
     }
 
     #[test]

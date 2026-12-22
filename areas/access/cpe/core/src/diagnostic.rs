@@ -616,6 +616,8 @@ pub enum DiagnosticKind {
     DuplicateGroupPresentation { property: String },
     /// A `group`'s `run` or `fold` names a property the group does not list.
     GroupPresentationNotAMember { property: String },
+    /// A `group`'s `run` or `fold` has an argument it does not read.
+    UnexpectedPresentationArgument { presentation: String, argument: String },
     /// A `compound-viewer layout="pages"` declares no `media=`. The `pages`
     /// layout is scan-first, so without a member image property it has nothing
     /// to show. Config-internal — a hard-fail, checked in
@@ -1239,6 +1241,7 @@ impl DiagnosticKind {
             | DiagnosticKind::DuplicateNarrativeFor { .. }
             | DiagnosticKind::DuplicateGroupPresentation { .. }
             | DiagnosticKind::GroupPresentationNotAMember { .. }
+            | DiagnosticKind::UnexpectedPresentationArgument { .. }
             | DiagnosticKind::PagesLayoutWithoutMedia { .. }
             | DiagnosticKind::PagesLayoutOnly { .. }
             | DiagnosticKind::CompoundMediaOwnership { .. }

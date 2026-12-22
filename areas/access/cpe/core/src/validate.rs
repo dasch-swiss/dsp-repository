@@ -6831,10 +6831,11 @@ fn lower_group_presentations(
     for child in &group.children {
         let presentation = match child.name.as_str() {
             "run" => lower_run(child, report),
+            "fold" => Some(ValuePresentation::Fold),
             _ => {
                 report.push(Diagnostic::error(
                     DiagnosticKind::UnknownChildNode { component: "group".to_owned(), child: child.name.clone() },
-                    format!("group has an unknown child node '{}'; expected run", child.name),
+                    format!("group has an unknown child node '{}'; expected run or fold", child.name),
                     child.span,
                 ));
                 continue;
@@ -6846,6 +6847,33 @@ fn lower_group_presentations(
         let Some(presentation) = presentation else {
             continue;
         };
+        let read: &[&str] = match presentation {
+            ValuePresentation::Run { .. } => &["shown"],
+            ValuePresentation::Fold => &[],
+        };
+        let unexpected: Vec<String> = (2..=child.args.len())
+            .map(|n| format!("positional {n}"))
+            .chain(
+                child
+                    .attrs
+                    .iter()
+                    .map(|(name, _)| name.clone())
+                    .filter(|name| !read.contains(&name.as_str())),
+            )
+            .collect();
+        if !unexpected.is_empty() {
+            for argument in unexpected {
+                report.push(Diagnostic::error(
+                    DiagnosticKind::UnexpectedPresentationArgument {
+                        presentation: child.name.clone(),
+                        argument: argument.clone(),
+                    },
+                    format!("group {} \"{property}\" takes no {argument}", child.name),
+                    child.span,
+                ));
+            }
+            continue;
+        }
         if !members.contains(&property) {
             report.push(Diagnostic::error(
                 DiagnosticKind::GroupPresentationNotAMember { property: property.clone() },
@@ -11603,6 +11631,23 @@ site {
     }
 
     #[test]
+    fn a_groups_fold_child_puts_that_members_values_behind_a_disclosure() {
+        let (groups, kinds) = lowered_groups(
+            r#"        group label="group-a" "creator" "note" {
+            fold "note"
+        }"#,
+        );
+        assert_eq!(kinds, vec![]);
+        assert_eq!(
+            groups.expect("the detail lowers")[0].presentations,
+            vec![MemberPresentation {
+                property: "note".to_owned(),
+                presentation: ValuePresentation::Fold
+            }]
+        );
+    }
+
+    #[test]
     fn a_run_needs_a_positive_number_of_values_shown() {
         for (child, kind) in [
             (r#"run "citation""#, DiagnosticKind::MissingRequiredAttribute),
@@ -11633,6 +11678,28 @@ site {
                 DiagnosticKind::GroupPresentationNotAMember { property: "place".to_owned() },
             ]
         );
+    }
+
+    #[test]
+    fn a_presentation_takes_no_argument_it_does_not_read() {
+        for (child, argument) in [
+            (r#"fold "citation" shown=3"#, ("fold", "shown")),
+            (r#"run "citation" "creator" shown=2"#, ("run", "positional 2")),
+            (r#"run "citation" shown=2 open=#true"#, ("run", "open")),
+        ] {
+            let (groups, kinds) = lowered_groups(&format!(
+                "        group label=\"group-a\" \"creator\" \"citation\" {{\n            {child}\n        }}"
+            ));
+            assert_eq!(
+                kinds,
+                vec![DiagnosticKind::UnexpectedPresentationArgument {
+                    presentation: argument.0.to_owned(),
+                    argument: argument.1.to_owned(),
+                }],
+                "{child}"
+            );
+            assert_eq!(groups.expect("the detail lowers")[0].presentations, vec![], "{child}");
+        }
     }
 
     #[test]

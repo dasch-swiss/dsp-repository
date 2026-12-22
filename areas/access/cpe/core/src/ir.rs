@@ -954,6 +954,7 @@ pub struct MemberPresentation {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ValuePresentation {
     Run { shown: usize },
+    Fold,
 }
 
 /// The `compound-viewer`'s `member-links` row: a caption

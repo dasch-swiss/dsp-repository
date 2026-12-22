@@ -15,7 +15,7 @@ use zip::ZipWriter;
 
 /// The digest of `inputs/0803/`, as `vre_bridge_core::inputs_digest` computes it. The committed
 /// fixture tokens record it too, which `just check-stand-in-fixture` reads from this line.
-const INPUTS_DIGEST_0803: &str = "sha256:155fc10f835060db22e9c83b8db347f8cf717586edcca2b3bf6ac8d6d2da040a";
+const INPUTS_DIGEST_0803: &str = "sha256:2f4cf449c5f04692807aa2ea234323e46aa3d6baeaf87e095bacf49553893cad";
 
 /// The shipped inputs, copied at their repository paths: runfiles are symbolic links, which the
 /// digest refuses.

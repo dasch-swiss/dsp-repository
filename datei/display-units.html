@@ -275,8 +275,9 @@ one: any set of nodes, gathered into a fixed grid and painted by bands.</p>
 <h2 id="split"><a class="header" href="#split">Split</a></h2>
 <p>Each bound file has its own split rule (<code>split_config.{source_file_id}.*</code>):
 the whole file, or divided at an element. The chunks of a file tile it —
-every node lands in exactly one — which is why a structural split needs
-boundaries that do not nest.</p>
+every node lands in exactly one — so a split element must not nest
+within itself. DaTEI does not check this; a nesting split element gives
+wrong units.</p>
 <h2 id="container"><a class="header" href="#container">Container</a></h2>
 <p>One definition for the whole view: an element plus attribute predicates
 on the node itself, e.g. <code>div[@type="chapter"]</code>, in <code>view_config</code> under
@@ -342,8 +343,7 @@ wins, and a relocation slot's chunk joins the candidates
 <code>areas/access/datei/store/src/ir/</code>).</p>
 </li>
 </ul>
-<p>The Configurator's preview (dsp-incubator) addresses units by the same
-positions.</p>
+<p>The preview addresses units by the same positions.</p>
 <p>A <code>file_driven</code> window is also addressable by the <code>&lt;linkGrp xml:id&gt;</code>
 the driving file declares, through
 <code>driven_grid_read::window_position</code> (<code>areas/access/datei/store/src/ir/driven_grid_read.rs</code>). A

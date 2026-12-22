@@ -248,9 +248,8 @@
 page is the overview of its engine and its presenter and links the
 documents that own each part. The vocabulary is in
 <code>areas/access/datei/CONTEXT.md</code>; running it is <a href="operations.html"><code>operations.md</code></a>.</p>
-<p>The Configurator, which authors a project's configuration (<code>datei.toml</code>),
-is not part of this repository: it lives in dsp-incubator and builds
-against the same engine crates.</p>
+<p>DaTEI defines the format of a project's configuration (<code>datei.toml</code>, the
+<code>ConfigDoc</code>) and reads it; who writes the file is outside DaTEI.</p>
 <h2 id="the-crates"><a class="header" href="#the-crates">The crates</a></h2>
 <div class="table-wrapper"><table><thead><tr><th>Crate</th><th>Directory</th><th>Role</th></tr></thead><tbody>
 <tr><td><code>datei-ports</code></td><td><code>areas/access/datei/ports/</code></td><td>the two ports, <code>DateiFiles</code> (<code>media</code> implements it) and <code>ProjectNames</code> (DPE implements it), the logical path and the shortcode; std only</td></tr>
@@ -266,7 +265,7 @@ the read side in <code>datei-store</code>, the writer in <code>datei-store-build
 model in <code>datei-core</code>. The documents name the file.</p>
 <p><code>just check</code> holds the crate boundaries: <code>check-datei-no-fs.sh</code> keeps
 <code>datei-ports</code>, <code>datei-core</code> and <code>datei-store-build</code> off the filesystem and
-lets only <code>IrDb</code> open a SQLite connection, and <code>check-capability-deps.sh</code>
+lets only two files open a SQLite connection, <code>IrDb</code> and the pool of <code>ReadModel</code>, and <code>check-capability-deps.sh</code>
 holds each crate to the third-party crates its role allows.</p>
 <h2 id="layer-separation"><a class="header" href="#layer-separation">Layer separation</a></h2>
 <p>Load, configure, derive, render and serve are distinct workflows, and each
@@ -279,11 +278,13 @@ model or business logic;</li>
 <li>the presenter only reads: it serves read models and writes nothing. The
 Rebuild, in <code>datei-store-build</code>, is the read model's only writer.</li>
 </ul>
-<p>A change to one workflow must not reach into another. Code the Configurator
-and the presenter both use is the engine's and is changed here.</p>
+<p>A change to one workflow must not reach into another. Code that both the
+Presenter and the <a href="../../../areas/access/datei/CONTEXT.html">preview</a> use belongs to the engine crates.</p>
 <p><strong>Configuration is the only authority on rendering.</strong> The ODD and the
-Project CSS are read only to gather information and to preset the
-configuration, in the Configurator; they never dictate how a document is
+Project CSS are read only to gather information and to seed a view's edited
+styles, and only when a view is seeded or reseeded
+(<code>seed_edited_css_for_new_view</code>, <code>reseed_edited_css_from_extracted</code> in
+<code>areas/access/datei/store-build/src/pipeline.rs</code>), never in the Rebuild; they never dictate how a document is
 processed into HTML or styled. A read model renders from its configuration
 alone.</p>
 <p><strong><code>data-behaviour</code> is always preserved.</strong> An ODD's <code>@behaviour</code> is TEI P5
@@ -331,6 +332,7 @@ comes from the <code>ProjectNames</code> port.</p>
 <tr><td><code>{base}/{shortcode}/{view}</code></td><td>a view, at its first unit, or at <code>?n=</code>, <code>?at=</code> or <code>?w=</code></td></tr>
 <tr><td><code>{base}/{shortcode}/{view}/css</code></td><td>the view's Applied CSS</td></tr>
 <tr><td><code>{base}/{shortcode}/{view}/units</code></td><td>the unit filter's list (<code>?n=</code>, <code>?q=</code>)</td></tr>
+<tr><td><code>{base}/{shortcode}/{view}/toc</code></td><td>the entries of the view's navigation panel for the addressed unit (<code>?w=</code>, <code>?n=</code>), narrowed by <code>?toc-q=</code>, as a fragment; 404 when the view has no fast filter (<a href="toc.html"><code>toc.md</code></a>, "The panel")</td></tr>
 <tr><td><code>{base}/{shortcode}/{view}/chunk/{n}</code></td><td>the unit at position <code>n</code> (<a href="display-units.html"><code>display-units.md</code></a>, "Routing")</td></tr>
 </tbody></table>
 </div>
@@ -403,7 +405,7 @@ parsed by a consumer. It survives a rebuild from the same files, unlike a
 unit position, so it is what <code>?at=</code> resolves and what a citation holds. It
 is a plain HTML <code>id</code>, so a <code>#fragment</code> scrolls to it.</p>
 <h2 id="the-url-surface"><a class="header" href="#the-url-surface">The URL surface</a></h2>
-<p>What state a presenter URL carries. The Configurator's preview reads the
+<p>What state a presenter URL carries. The preview reads the
 same highlight and reading-state parameters through the same code
 (<code>HighlightSpec</code>, <code>CarriedQuery</code>), under routes of its own.</p>
 <div class="table-wrapper"><table><thead><tr><th>Parameter</th><th>Meaning</th><th>Missing or invalid</th></tr></thead><tbody>
@@ -425,7 +427,7 @@ same highlight and reading-state parameters through the same code
 <p>Every parameter is read as a string and interpreted leniently, so a stale
 bookmark degrades to a usable page, never a 400 or a blank one. The
 highlight selection and <code>?at=</code> are portable between the presenter and the
-Configurator's preview: <code>HighlightSpec::to_query_suffix</code> and
+preview: <code>HighlightSpec::to_query_suffix</code> and
 <code>CarriedQuery::to_query_suffix</code> are the single writers both use, and
 <code>CarriedQuery::for_view</code> puts <code>hide</code> and <code>hide-slot</code> in the view's order and
 drops names the view does not have.</p>

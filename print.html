@@ -8821,9 +8821,8 @@ and nothing else, so the binary serves the committed data of project 0803 from t
 page is the overview of its engine and its presenter and links the
 documents that own each part. The vocabulary is in
 <code>areas/access/datei/CONTEXT.md</code>; running it is <a href="datei/operations.html"><code>operations.md</code></a>.</p>
-<p>The Configurator, which authors a project's configuration (<code>datei.toml</code>),
-is not part of this repository: it lives in dsp-incubator and builds
-against the same engine crates.</p>
+<p>DaTEI defines the format of a project's configuration (<code>datei.toml</code>, the
+<code>ConfigDoc</code>) and reads it; who writes the file is outside DaTEI.</p>
 <h2 id="the-crates"><a class="header" href="#the-crates">The crates</a></h2>
 <div class="table-wrapper"><table><thead><tr><th>Crate</th><th>Directory</th><th>Role</th></tr></thead><tbody>
 <tr><td><code>datei-ports</code></td><td><code>areas/access/datei/ports/</code></td><td>the two ports, <code>DateiFiles</code> (<code>media</code> implements it) and <code>ProjectNames</code> (DPE implements it), the logical path and the shortcode; std only</td></tr>
@@ -8839,7 +8838,7 @@ the read side in <code>datei-store</code>, the writer in <code>datei-store-build
 model in <code>datei-core</code>. The documents name the file.</p>
 <p><code>just check</code> holds the crate boundaries: <code>check-datei-no-fs.sh</code> keeps
 <code>datei-ports</code>, <code>datei-core</code> and <code>datei-store-build</code> off the filesystem and
-lets only <code>IrDb</code> open a SQLite connection, and <code>check-capability-deps.sh</code>
+lets only two files open a SQLite connection, <code>IrDb</code> and the pool of <code>ReadModel</code>, and <code>check-capability-deps.sh</code>
 holds each crate to the third-party crates its role allows.</p>
 <h2 id="layer-separation"><a class="header" href="#layer-separation">Layer separation</a></h2>
 <p>Load, configure, derive, render and serve are distinct workflows, and each
@@ -8852,11 +8851,13 @@ model or business logic;</li>
 <li>the presenter only reads: it serves read models and writes nothing. The
 Rebuild, in <code>datei-store-build</code>, is the read model's only writer.</li>
 </ul>
-<p>A change to one workflow must not reach into another. Code the Configurator
-and the presenter both use is the engine's and is changed here.</p>
+<p>A change to one workflow must not reach into another. Code that both the
+Presenter and the <a href="datei/../../../areas/access/datei/CONTEXT.html">preview</a> use belongs to the engine crates.</p>
 <p><strong>Configuration is the only authority on rendering.</strong> The ODD and the
-Project CSS are read only to gather information and to preset the
-configuration, in the Configurator; they never dictate how a document is
+Project CSS are read only to gather information and to seed a view's edited
+styles, and only when a view is seeded or reseeded
+(<code>seed_edited_css_for_new_view</code>, <code>reseed_edited_css_from_extracted</code> in
+<code>areas/access/datei/store-build/src/pipeline.rs</code>), never in the Rebuild; they never dictate how a document is
 processed into HTML or styled. A read model renders from its configuration
 alone.</p>
 <p><strong><code>data-behaviour</code> is always preserved.</strong> An ODD's <code>@behaviour</code> is TEI P5
@@ -8904,6 +8905,7 @@ comes from the <code>ProjectNames</code> port.</p>
 <tr><td><code>{base}/{shortcode}/{view}</code></td><td>a view, at its first unit, or at <code>?n=</code>, <code>?at=</code> or <code>?w=</code></td></tr>
 <tr><td><code>{base}/{shortcode}/{view}/css</code></td><td>the view's Applied CSS</td></tr>
 <tr><td><code>{base}/{shortcode}/{view}/units</code></td><td>the unit filter's list (<code>?n=</code>, <code>?q=</code>)</td></tr>
+<tr><td><code>{base}/{shortcode}/{view}/toc</code></td><td>the entries of the view's navigation panel for the addressed unit (<code>?w=</code>, <code>?n=</code>), narrowed by <code>?toc-q=</code>, as a fragment; 404 when the view has no fast filter (<a href="datei/toc.html"><code>toc.md</code></a>, "The panel")</td></tr>
 <tr><td><code>{base}/{shortcode}/{view}/chunk/{n}</code></td><td>the unit at position <code>n</code> (<a href="datei/display-units.html"><code>display-units.md</code></a>, "Routing")</td></tr>
 </tbody></table>
 </div>
@@ -8976,7 +8978,7 @@ parsed by a consumer. It survives a rebuild from the same files, unlike a
 unit position, so it is what <code>?at=</code> resolves and what a citation holds. It
 is a plain HTML <code>id</code>, so a <code>#fragment</code> scrolls to it.</p>
 <h2 id="the-url-surface"><a class="header" href="#the-url-surface">The URL surface</a></h2>
-<p>What state a presenter URL carries. The Configurator's preview reads the
+<p>What state a presenter URL carries. The preview reads the
 same highlight and reading-state parameters through the same code
 (<code>HighlightSpec</code>, <code>CarriedQuery</code>), under routes of its own.</p>
 <div class="table-wrapper"><table><thead><tr><th>Parameter</th><th>Meaning</th><th>Missing or invalid</th></tr></thead><tbody>
@@ -8998,7 +9000,7 @@ same highlight and reading-state parameters through the same code
 <p>Every parameter is read as a string and interpreted leniently, so a stale
 bookmark degrades to a usable page, never a 400 or a blank one. The
 highlight selection and <code>?at=</code> are portable between the presenter and the
-Configurator's preview: <code>HighlightSpec::to_query_suffix</code> and
+preview: <code>HighlightSpec::to_query_suffix</code> and
 <code>CarriedQuery::to_query_suffix</code> are the single writers both use, and
 <code>CarriedQuery::for_view</code> puts <code>hide</code> and <code>hide-slot</code> in the view's order and
 drops names the view does not have.</p>
@@ -9301,7 +9303,7 @@ elements," and derive specifics from the actual loaded data at runtime.</p>
 <p><strong>Design implications</strong></p>
 <ul>
 <li>Never assume "small." A view can bind thousands of files; any list,
-scan, or inventory the UI or the pipeline builds over files or elements
+scan, or inventory built over files or elements
 must stay usable at that size (paginate/scope/lazy-load rather than
 render-all, and prefer indexed read-model queries over per-file loops on
 hot paths — though correctness and simplicity still come first).</li>
@@ -9450,8 +9452,8 @@ its edges.</p>
 <code>areas/access/datei/core/resources/tei-content-models.json</code>: every element of
 every TEI P5 release (1.2.0 to 4.12.0), each with the class of the latest
 release that defines it, the release it takes the class from and every
-release that defines it, written from the releases' <code>p5subset.xml</code> by a
-generator kept with the Configurator (dsp-incubator);
+release that defines it, derived from the releases' <code>p5subset.xml</code>, one
+compiled specification per release;
 <code>areas/access/datei/core/src/ir/content_model.rs</code> reads it. An element outside
 the TEI namespace, or one the table does not know, is mixed.</p>
 <h3 id="xmlspace"><a class="header" href="#xmlspace"><code>xml:space</code></a></h3>
@@ -9548,7 +9550,7 @@ descendants, and <code>trim</code> drops the boundary at its edges
 (<a href="datei/search-index.html"><code>search-index.md</code></a>, "Whitespace boundaries").</p>
 <h2 id="a-views-whitespace-rules"><a class="header" href="#a-views-whitespace-rules">A view's whitespace rules</a></h2>
 <p>A view's whitespace rules (<code>whitespace.rules</code>, configured in the
-Configurator, dsp-incubator) add a space after an
+view's configuration) add a space after an
 element in the reading text and its labels. A rule beside a gap that already
 holds a space adds none. The rules read element names, attributes, load
 markers and the printed text. The search index and snippets do not read them.</p>
@@ -9869,8 +9871,7 @@ deciding (the view's setting, else the project's, else none). The findings
 are: a place declared twice, a project <code>level</code> or a <code>search.diplomatic</code> level
 the realisation lacks, places that give different level sets, two toggles of
 one view binding one realisation, and the two substitution cases above. The
-Configurator (dsp-incubator) prints this report; nothing in this repository
-prints it.</p>
+findings are returned by <code>apply_config</code>.</p>
 <p>Snippets show the whole window in the token sequence that matched, whatever
 level the view shows. The landing marks follow the request's toggles and mark
 what the page shows at them (<a href="datei/search-index.html"><code>search-index.md</code></a>, "Snippets"
@@ -10066,8 +10067,9 @@ one: any set of nodes, gathered into a fixed grid and painted by bands.</p>
 <h2 id="split"><a class="header" href="#split">Split</a></h2>
 <p>Each bound file has its own split rule (<code>split_config.{source_file_id}.*</code>):
 the whole file, or divided at an element. The chunks of a file tile it —
-every node lands in exactly one — which is why a structural split needs
-boundaries that do not nest.</p>
+every node lands in exactly one — so a split element must not nest
+within itself. DaTEI does not check this; a nesting split element gives
+wrong units.</p>
 <h2 id="container"><a class="header" href="#container">Container</a></h2>
 <p>One definition for the whole view: an element plus attribute predicates
 on the node itself, e.g. <code>div[@type="chapter"]</code>, in <code>view_config</code> under
@@ -10133,8 +10135,7 @@ wins, and a relocation slot's chunk joins the candidates
 <code>areas/access/datei/store/src/ir/</code>).</p>
 </li>
 </ul>
-<p>The Configurator's preview (dsp-incubator) addresses units by the same
-positions.</p>
+<p>The preview addresses units by the same positions.</p>
 <p>A <code>file_driven</code> window is also addressable by the <code>&lt;linkGrp xml:id&gt;</code>
 the driving file declares, through
 <code>driven_grid_read::window_position</code> (<code>areas/access/datei/store/src/ir/driven_grid_read.rs</code>). A
@@ -10298,8 +10299,8 @@ are read in <code>areas/access/datei/store/src/ir/driven_grid_read.rs</code>.</p
 </style>
 <h1 id="chunk-order-and-labels-two-layers"><a class="header" href="#chunk-order-and-labels-two-layers">Chunk order and labels: two layers</a></h1>
 <p>How chunk order and chunk labels flow through the engine. A change to the
-chunks pipeline must keep the rules below. How a configuration sets the
-preset is the Configurator's (dsp-incubator).</p>
+chunks pipeline must keep the rules below. The Rebuild applies the preset: it
+repopulates Layer B for every view.</p>
 <h2 id="the-model"><a class="header" href="#the-model">The model</a></h2>
 <p>Two layers, in a strict one-way flow. Layer A is a preset; Layer B is what
 runs.</p>
@@ -10351,8 +10352,8 @@ themselves, and existing rows never move.</li>
 <p><strong>Invariant:</strong> after materialisation, every <code>root_node_id</code> in <code>route_map</code>
 has exactly one row in each Layer B table.</p>
 <p>The Rebuild builds a read model from empty, so here materialisation writes
-every row from the preset; the tail-append and the pruning matter to the
-Configurator, which edits a database in place.</p>
+every row from the preset; the tail-append and the pruning apply only to
+rows that already exist.</p>
 <p>A label part or sort key that targets an ancestor reads the element
 ancestors, nearest first, of the node the unit opens at: the split element, the file's first boundary for the unit that merges
 the preamble, the container node of a container view. A unit that holds no
@@ -10380,8 +10381,11 @@ rebuilt.</p>
 <li>Evaluate the sort preset and label generator against the current
 <code>route_map</code> and write one row per chunk root.</li>
 </ol>
-<p>Every edited order and label is overwritten. Nothing in this repository
-calls it; the Configurator does, on the operator's explicit request.</p>
+<p>Every edited order and label is overwritten. The Rebuild calls it for every
+view (<code>rebuild_project_derived_with</code>), then <code>reapply_chunk_state_with</code>
+restores the configured labels and order (both in
+<code>areas/access/datei/store-build/src/pipeline.rs</code>; the Rebuild calls them
+in <code>areas/access/datei/store-build/src/rebuild.rs</code>).</p>
 <h2 id="the-invariant-that-lets-readers-ignore-layer-a"><a class="header" href="#the-invariant-that-lets-readers-ignore-layer-a">The invariant that lets readers ignore Layer A</a></h2>
 <p>A chunk reader never consults <code>chunk_sort_preset</code> or <code>LabelGenerator</code>: it
 reads the persisted label (<code>read_chunk_labels</code>,
@@ -10393,7 +10397,7 @@ render layer: <code>areas/access/datei/web/src/viewer/render_chunk.rs</code>,
 from <code>LabelGenerator</code> and is the one place allowed to. This is the sibling
 of the no-XML-at-render invariant
 (<code>areas/access/datei/store/tests/ir_no_xml_at_render.rs</code>).</p>
-<!-- unverified: no test in this repository pins the preset-free render layer; the Configurator's tests grep for it. -->
+<!-- unverified: no test in this repository pins the preset-free render layer. -->
 <h2 id="positions-and-identity"><a class="header" href="#positions-and-identity">Positions and identity</a></h2>
 <p>A chunk's position in a URL (<code>/chunk/{n}</code>) is positional into the
 user-visible order (Layer B <code>order_index</code>), not a stable identity key:
@@ -10510,7 +10514,7 @@ anchor governs a range of its own, independent of chunking and of
 propagation. See <a href="datei/images.html#governed-ranges">Governed ranges</a>.</p>
 <h2 id="invariant-milestones-never-carry-data-ms-"><a class="header" href="#invariant-milestones-never-carry-data-ms-">Invariant: milestones never carry <code>data-ms-*</code></a></h2>
 <p>One rule, invariant across every code path (render, configuration, the
-attribute lists the Configurator offers):</p>
+attribute lists the store provides):</p>
 <blockquote>
 <p>A milestone element carries only its own source XML attributes as
 <code>data-{attr}</code>. It never carries <code>data-ms-*</code>, from its own kind or
@@ -10529,7 +10533,7 @@ content receives the stamps.</p>
 <code>areas/access/datei/store/src/viewer/milestone_stamp.rs</code>
 gates on <code>crate::tei::get_element_def(name).is_milestone</code> and stamps
 only when it is <code>false</code>.</li>
-<li>The attribute list the Configurator's variant picker reads —
+<li>The attribute list of an element in a view —
 <code>areas/access/datei/store/src/ir/query.rs::list_attributes_for_element_in_view</code>
 returns only the element's own observed attributes when the target
 is a milestone (same <code>is_milestone</code> gate), never <code>ms-*</code> options.</li>
@@ -10560,8 +10564,8 @@ Guidelines. The doc-comment on the field is authoritative:</p>
 <p>This flag is read by:</p>
 <ul>
 <li><code>areas/access/datei/store/src/ir/query.rs::list_milestone_elements_in_view</code>
-— filters a view's element names to milestones; the Configurator lists
-a view's kinds with it.</li>
+— filters a view's element names to milestones, which lists a view's
+milestone kinds.</li>
 <li><code>areas/access/datei/store/src/ir/query.rs::list_milestone_elements_in_file</code>
 — the milestone element names of one file, as it spells them; read by
 the milestone stamping of a rendered file and by the milestone lookup of
@@ -10571,8 +10575,9 @@ table and file-driven cells.</li>
 <li>Split routing (<code>areas/access/datei/store/src/ir/route.rs</code>) — a bare
 <code>split_element</code> or a single-segment <code>split_path</code> is a milestone-style
 split at every match; a multi-segment <code>split_path</code> is a structural
-split. The Configurator's split-config validation requires a
-multi-segment path for a non-milestone split element.</li>
+split. Which elements may split on a bare path is under §7
+below; a split element must not nest within itself (see
+<a href="datei/display-units.html#split">Display units</a>).</li>
 </ul>
 <h2 id="2-html-dom-emission--milestones-are-ordinary-empty-elements"><a class="header" href="#2-html-dom-emission--milestones-are-ordinary-empty-elements">2. HTML DOM emission — milestones are ordinary empty elements</a></h2>
 <p>The renderer emits every TEI element identically. The milestone's own
@@ -10739,7 +10744,7 @@ text with whitespace collapsed and trimmed. When the view has whitespace
 rules (<code>whitespace.rules</code>, <a href="datei/viewer.html"><code>viewer.md</code></a>), the element's subtree
 runs through the same <code>apply_whitespace_rules</code> pass as the reading text
 first, so a label is spaced exactly as the reading text is.</p>
-<p>This is <strong>not</strong> a DOM injection — it labels the chunk in the UI, not
+<p>This is <strong>not</strong> a DOM injection — it labels the chunk; it adds nothing
 inside the rendered HTML.</p>
 <h3 id="4b-value-variant-injection-dom-level"><a class="header" href="#4b-value-variant-injection-dom-level">4b. Value-variant injection (DOM-level)</a></h3>
 <p>Configured per-node as rows on the view spec (<code>value_variants</code> in
@@ -10749,8 +10754,8 @@ carries its own <code>LabelGenerator</code>.</p>
 <code>&lt;persName&gt;</code> variant injects into <code>&lt;persName&gt;</code> just as a <code>&lt;pb&gt;</code> variant
 injects into <code>&lt;pb&gt;</code>. The value source is the element's own attributes,
 a literal string, or a counter; injecting one element's text into
-another has no data source at render time and is not offered by the
-Configurator's injection editor (it remains available for chunk-label generation).</p>
+another has no data source at render time and is not offered as an
+injection source (it remains available for chunk-label generation).</p>
 <p>Each <code>LabelGenerator</code> carries an <code>inject_at</code> (<code>start</code> | <code>end</code>, default
 <code>start</code>). Emission path —
 <code>render::render_unit_range</code> (<code>areas/access/datei/store/src/viewer/render.rs</code>)
@@ -10798,7 +10803,7 @@ the DOM stays intact ("DOM equivalence" in <a href="datei/architecture.html"><co
 <p>(<code>421</code> = <code>n="42"</code> + counter value <code>1</code> because <code>&lt;pb&gt;</code> is the first
 <code>pb</code> in the chunk.)</p>
 <h2 id="6-attribute-propagation-data-ms--and-carry-in"><a class="header" href="#6-attribute-propagation-data-ms--and-carry-in">6. Attribute propagation (<code>data-ms-*</code>) and carry-in</a></h2>
-<p>Configurable per milestone kind (in the Configurator, dsp-incubator).
+<p>Configurable per milestone kind in the configuration.
 Stored in the view-config <code>milestone_prop.{kind}.{mode|attrs|carry_in}</code>
 key family
 (<code>areas/access/datei/store/src/ir/view_config.rs</code>). Applied at
@@ -10832,7 +10837,7 @@ token.</li>
 <li><code>carry_in</code>: <code>bool</code>. When true, the last upstream occurrence of this
 kind (before the chunk boundary) is <em>also</em> re-emitted as an
 element at the top of the chunk body — additive to any in-chunk
-occurrences (see §4a below for the <code>Open</code>/<code>Close</code> synthesis).</li>
+occurrences (see the <code>Open</code>/<code>Close</code> synthesis under §6 above).</li>
 </ul>
 <p>Default: <strong>every kind opts in explicitly</strong>. The configuration chooses which
 kinds propagate; there are no baked-in "always on"
@@ -10957,9 +10962,9 @@ DOM.</li>
 projected from the dedicated <code>nodes.xml_id</code> column as
 <code>data-xml-id</code>.</li>
 <li><strong>Only <code>is_milestone: true</code> names may split on a bare or
-single-segment path.</strong> The Configurator's validation rejects the
-configuration otherwise; the routing reads any bare element as a
-milestone-style split. So splitting at <code>&lt;div&gt;</code> requires a multi-segment
+single-segment path.</strong> DaTEI does not check this: a bare or
+single-segment split on a non-milestone element is routed as a
+milestone-style split (<code>PerElementMilestone</code>). So splitting at <code>&lt;div&gt;</code> requires a multi-segment
 <code>split_path</code>; splitting at <code>&lt;pb&gt;</code> or <code>&lt;handShift&gt;</code> does not.</li>
 <li><strong>Attribute-filtered milestone splits.</strong> <code>PerElementMilestone</code>
 carries an optional <code>attributes</code> predicate list (reused from
@@ -11095,7 +11100,7 @@ never <code>data-ms-*</code>.</p>
 <p>The viewer (<code>areas/access/datei/web/src/viewer/</code>, with the read side in
 <code>areas/access/datei/store/src/viewer/</code>) is the <strong>one</strong> place read model→HTML
 rendering lives. The presenter renders through it, and so does the
-Configurator's preview (dsp-incubator), so their HTML <strong>cannot diverge</strong> —
+<a href="datei/../../../areas/access/datei/CONTEXT.html">preview</a>, so their HTML <strong>cannot diverge</strong> —
 there is no second renderer. The layer rules are in
 <a href="datei/architecture.html"><code>architecture.md</code></a>.</p>
 <hr />
@@ -11177,7 +11182,7 @@ linked element reopened at the start of a split unit wraps the unit's
 content up to its own end in its link. The
 href lands on the entity (<code>?at=</code> and its <code>id</code> as fragment). Its base is
 the surface's (<code>EntityLinks</code>): the presenter's <code>{base}/{shortcode}/{view}</code>,
-linking only into the views it publishes, or the Configurator preview's
+linking only into the views it publishes, or the preview's
 own address (<code>EntityLinks::preview</code>). A link into the painted view carries the
 reading state (the carried query); one into another view
 carries none. <code>EntityLinks::default()</code> addresses no surface. Text
@@ -11227,7 +11232,7 @@ the reading state carried only into the painted view, as entity links); an
 <code>http</code>, <code>https</code> or <code>mailto</code> target is an external destination; any other
 target is none, and identical URLs count once. The surface is the entity
 links' (<code>LinkSurface</code>): the presenter links into the views it publishes, the
-Configurator preview into every view, and a render without a surface links
+preview into every view, and a render without a surface links
 only destinations on the page and external ones. A reference links to its one
 destination, opens a popover listing several, and with none gets no link.</p>
 <p>A footnote slot is a text slot with a keep-only ref flag
@@ -11295,8 +11300,7 @@ name; inside another link the sign is its text alone:</p>
 &lt;tei-ref&gt;…&lt;button type="button" class="datei-link-trigger datei-link-sign" popovertarget="datei-link-popover-1" aria-label="Go"&gt;→&lt;/button&gt;&lt;span popover class="datei-link-popover" id="datei-link-popover-1"&gt;…&lt;/span&gt;&lt;/tei-ref&gt;
 </code></pre>
 <p>A view's styles are seeded with the <code>reference-links</code> group of Layer-2 rules
-(<code>edited_css_seed::seed_reference_link_rows</code>; the CSS layers are
-documented with the Configurator, dsp-incubator): the arrow <code>→</code> in a content link or trigger
+(<code>edited_css_seed::seed_reference_link_rows</code>): the arrow <code>→</code> in a content link or trigger
 with no content of its own (an empty <code>&lt;ptr/&gt;</code>), the trigger reset to read as
 inline text in the browser's link look (<code>LinkText</code>, underlined, a pointer
 cursor; the focus outline stays the browser's), the popover anchored below
@@ -11387,7 +11391,7 @@ remaining cells keep their placement.</p>
 <p>A slot a view lists in <code>view.popover_slots</code> (a JSON list of slot names) is
 not placed in the grid. Its content renders once, after <code>div.datei-grid</code>, in
 <code>div[popover]#slot-popover-{slot}</code> (the name percent-encoded), on the presenter
-and in the Configurator preview alike. Such a slot, when hideable, gets a
+and in the preview alike. Such a slot, when hideable, gets a
 <code>button.slot-popover[type=button][popovertarget]</code> carrying its toggle label
 (<code>slot_toggles::popover_buttons</code>) instead of a show/hide submit button in the
 slot form; <code>?hide-slot=</code> naming it has no effect. Each popover is a
@@ -11511,38 +11515,31 @@ turn it off when a cell should show the element alone. Implemented by the
 <p>A page-setup slot carries a <code>kind</code>, and <code>render_grid_cell_body</code> branches on
 it right after the slot is resolved:</p>
 <ul>
-<li>
-<p><strong><code>text</code></strong> — the picker path described above: resolve the picker root,
+<li><strong><code>text</code></strong> — the picker path described above: resolve the picker root,
 apply ref filters, clamp to the chunk, reopen the ancestor chain per
 <code>dom_equivalent</code>, render the subtree. Every element with a leaf in the
 picked range reaches the DOM; CSS decides what shows. Inside a chunk the
 picker considers only elements present in the chunk — a leaf of theirs
-lies in it; ancestors of the chunk root qualify the same way.
-A file-driven view is defined by its columns standing side by side,
-and the printer emits no styling — so the layout arrives as <strong>seeded Layer-2
-rows</strong> (<code>edited_css_seed::seed_file_driven_layout_rows</code>), written when
-a driving file loads and sized to the view's axis. They are ordinary
-editable rules: visible in Final Styles, overwritable, deletable. A
-rule baked into the printer would be the hidden styling mechanism
-<code>CLAUDE.md</code> forbids; seeding keeps the default visible and the
-project in charge.</p>
-</li>
-<li>
-<p><strong><code>file_driven</code></strong> — the <strong>driven-grid printer</strong> (<code>driven_printer.rs</code>), on a
+lies in it; ancestors of the chunk root qualify the same way.</li>
+<li><strong><code>file_driven</code></strong> — the <strong>driven-grid printer</strong> (<code>driven_printer.rs</code>), on a
 <code>file_driven</code> view. The slot names nothing: the window it paints is
 the one the driving file declared at the reading position, and the
 columns are the view's axis. Until band definitions are configured it
 paints the default — one band, every column rendering its aligned
-node — which is what an alignment means without further instruction.</p>
-</li>
-<li>
-<p><strong><code>table</code></strong> — the <strong>DaTEI Table printer</strong> (<code>dt_printer.rs</code>). The slot
+node — which is what an alignment means without further instruction.
+A file-driven view is defined by its columns standing side by side,
+and the printer emits no styling — so the layout arrives as <strong>seeded Layer-2
+rows</strong> (<code>edited_css_seed::seed_file_driven_layout_rows</code>), written when
+a driving file loads and sized to the view's axis. They are ordinary
+editable rules: visible in the view's edited styles, overwritable, deletable. A
+rule baked into the printer would hide the default; seeding keeps the
+project in charge.</li>
+<li><strong><code>table</code></strong> — the <strong>DaTEI Table printer</strong> (<code>dt_printer.rs</code>). The slot
 names a table definition (<code>dt_tables</code>, <code>dt_rows</code>, <code>dt_cells</code>); the
 printer resolves that table's scope at the current reading position,
 scans it once, and paints only what a row matches. Content no row
 matches is not emitted at all — the inverse of the picker path. A
-<code>table</code> slot with no definition bound renders an empty cell.</p>
-</li>
+<code>table</code> slot with no definition bound renders an empty cell.</li>
 </ul>
 <p>A view's interactive image viewers are not slots: they are view
 configuration (<code>view.image_viewers</code>), shown in the chrome beside the text
@@ -11613,7 +11610,7 @@ applying the page's current entry, carried reading state and panel groups
 to them. The presenter applies rows the Rebuild's last step prepared
 (<code>nav_prepared_*</code>, written by
 <code>areas/access/datei/store-build/src/viewer/nav_prepare.rs</code>); the
-Configurator preview and the file-driven grid paint live. Both give the
+preview and the file-driven grid paint live. Both give the
 same page. A prepared row
 holds its cells' markup with the carried reading state, the project's
 root and the current-link attributes as markers; a node part's entity
@@ -11661,7 +11658,7 @@ declares none, because it prints a URL, typically inside a link's href;
 <p>Declaring the class does not write a rule for it. The operator adds
 that to the edited stylesheet as they would any other, and a class
 with no rule paints nothing. Where a rule lives is the CSS layer
-model's, documented with the Configurator (dsp-incubator).</p>
+model's.</p>
 </li>
 <li>
 <p><strong>A <code>durable_id</code> value part</strong> paints the matched node's durable id as
@@ -11912,7 +11909,7 @@ so <code>param("datei-{name}")</code> in a condition returns the resolved state,
 the default state as well as when the request carries no param. The
 overlay writes only the view's own toggles: every other key, a <code>datei-</code>
 param no toggle defines included, passes through unchanged and is never
-carried in a link. The Configurator preview resolves the same way.</p>
+carried in a link. The preview resolves the same way.</p>
 <p>The presenter's unit navigation shows one GET form per toggle, after the
 unit navigation: a checkbox for a single-option toggle, a select
 otherwise. The control submits its form on change; the form names the
@@ -11923,9 +11920,9 @@ state, except the toggle's own param, in hidden inputs; an unchecked
 checkbox sends no param and so resolves to <code>off</code>. The edition wrapper
 (<code>.edition</code>, which holds the popover slots) carries every toggle's
 resolved state, defaults included, as <code>data-datei-toggle-{name}</code> so the
-edition's CSS can select on it. The Configurator preview shows the same
-controls and writes the same attributes on its content element
-(<code>#tei-preview-content</code>); both wrappers come from
+edition's CSS can select on it. The preview shows the same
+controls and writes the same attributes on its content element;
+both wrappers come from
 <code>viewer::toggle_controls::with_toggle_state</code>.</p>
 <p>A toggle option may bind realisation levels (<code>levels</code>, by realisation name:
 <code>{"corrections": "sic"}</code>); while the option is chosen, those levels win over
@@ -11944,8 +11941,9 @@ does. It is unrelated to the load-time marker class <code>datei-level-{n}</code>
 <code>[data-datei-toggle-{name}="{state}"]</code>, whitespace, then an ordinary
 <code>tei-</code> selector. <code>name</code> must be a toggle of the view and <code>state</code> one of
 its options (<code>off</code> for a one-option toggle); the prefix occurs nowhere
-else in the selector. The style editor validates it against the view's
-toggles, and so does config import. Slot scoping keeps the prefix in
+else in the selector. Applying the configuration refuses an unknown
+toggle or state with <code>InvalidConfig</code> (<code>validate_definitions</code>,
+<code>split_state_prefix</code>). Slot scoping keeps the prefix in
 front and rewrites only the selector after it.</p>
 <p>With a label configured, <code>viewer::column_control::render_column_control</code>
 renders the reader's control, placed beside Prev/Next on both
@@ -11959,10 +11957,11 @@ that witness toggled (every witness may be hidden); the button is
 <code>-</code> escaped) travels as <code>focus</code>, so the page the server answers with opens
 the <code>&lt;details&gt;</code> and autofocuses that button. Hiding and showing a column
 is a request to the unit; the printer renders the hidden state.</p>
-<p>The Driving File tab's <strong>Column flow</strong> choice (<em>Aligned</em> /
-<em>Free-flowing</em>) is that edit made for the operator:
-<code>edited_css_seed::set_column_flow</code> writes the rule's body, and
-<code>column_flow</code> reads the choice back from it — neither when the rule
+<p>The view's <strong>column flow</strong> (<em>aligned</em> /
+<em>free-flowing</em>) is the body of that rule:
+<code>edited_css_seed::set_column_flow</code> writes it (through
+<code>pipeline::set_column_flow</code>; no Rebuild or server code calls either), and
+<code>column_flow</code> reads the choice back — neither when the rule
 holds anything else, since the columns then sit as the operator's own
 CSS says.</p>
 </li>
@@ -12044,8 +12043,8 @@ concept — the rebuild pass considers <code>text</code> slots only.</p>
 <code>&amp;IrDb</code>. That is what lets both database handles drive the identical
 code:</p>
 <ul>
-<li><strong>Writable <code>IrDb</code></strong> — the handle the Rebuild builds a read model with,
-and the one the Configurator (dsp-incubator) edits — passes its own
+<li><strong>Writable handle</strong> (<code>IrDb</code>) — an <code>IrDb</code> opened for writing, which the Rebuild
+and tests use — passes its own
 connection to the free viewer functions.</li>
 <li><strong>Server</strong> (read-only <code>ReadModel</code>) → lends a pooled connection via
 <code>ReadDb::with_read_conn</code> (<code>areas/access/datei/store/src/ir/readonly.rs</code>):
@@ -12105,7 +12104,7 @@ how a project's theme restyles the chrome are in the chrome contract,
 <p>The tokens are defined on <code>:root</code>, so an edition's CSS may read them as well,
 always with a fallback value (<code>var(--datei-primary, #4a5867)</code>): the chrome
 never depends on an edition's CSS, and an edition's CSS never depends on the
-chrome being loaded (the Configurator preview loads no chrome stylesheet).</p>
+chrome being loaded.</p>
 <h2 id="module-map"><a class="header" href="#module-map">Module map</a></h2>
 <div class="table-wrapper"><table><thead><tr><th>File</th><th>Role</th></tr></thead><tbody>
 <tr><td><code>areas/access/datei/store/src/viewer/render.rs</code></td><td><code>render_unit_range</code> — a chunk's range, seeded with its reopened chain, → <code>UnitEvents</code> (events + <code>body_start</code> + <code>present</code>); under a kept set it reads only the rows it renders; <code>render_range</code> / <code>render_subtree</code> — the same walk with no chain.</td></tr>
@@ -12146,9 +12145,9 @@ render-only
 <code>view_spec::materialize_value_variants</code> (<code>areas/access/datei/store/src/ir/view_spec.rs</code>).
 <strong>No source XML</strong> at render time (enforced by
 <code>areas/access/datei/store/tests/ir_no_xml_at_render.rs</code>).</li>
-<li><strong>Does not:</strong> invoke the Configurator's materializer, hold its editing
+<li><strong>Does not:</strong> hold editing
 state, or depend on <code>axum</code>. The presenter's handlers
-(<code>areas/access/datei/server/src/serve.rs</code>) and the Configurator's wrap the
+(<code>areas/access/datei/server/src/serve.rs</code>) and the preview's wrap the
 viewer's output — they never alter the chunk-body HTML.</li>
 </ul>
 <h2 id="highlighting"><a class="header" href="#highlighting">Highlighting</a></h2>
@@ -12180,8 +12179,7 @@ it with the slot classes for every rendered element in the cell, so both writers
 (<code>.entry(id).or_default().push(…)</code>). An insert-if-vacant merge would drop
 one of the two classes on every candidate node.
 <code>areas/access/datei/server/tests/renderer/highlight_query_params.rs</code> pins a node carrying both.</p>
-<p>The default style is a derived block in the composed stylesheet (the
-CSS layers are documented with the Configurator, dsp-incubator). It is a translucent fill with a thin edge
+<p>The default style is a derived block in the composed stylesheet. It is a translucent fill with a thin edge
 (<code>--datei-hit</code> / <code>--datei-hit-edge</code>, with fallbacks outside the presenter)
 that fades to transparent after 2s and takes no space, so the layout never
 shifts. Highlighting is <strong>view state, not
@@ -12209,8 +12207,7 @@ with <code>Cache-Control: public, max-age=31536000, immutable</code>
 (<code>bundled_fonts::CACHE_CONTROL</code>); any other name under <code>fonts/</code> is a 404. The
 presenter's prefix is <code>{base}/_static</code> (<code>Base::statics</code>), with the route
 <code>{base}/_static/fonts/{file}</code>, answered through <code>bundled_fonts::asset</code>
-(<code>areas/access/datei/server/src/serve/statics.rs</code>). The Configurator serves
-the same files under a prefix of its own.</p>
+(<code>areas/access/datei/server/src/serve/statics.rs</code>).</p>
 <p>The presenter splices these font <code>&lt;link&gt;</code>s into the <code>&lt;head&gt;</code> from the read
 model (<code>IrDb::get_adopted_fonts_in_conn</code> → <code>render_font_head</code>, in
 <code>areas/access/datei/server/src/serve.rs</code>), placed after the inline <code>&lt;style&gt;</code>
@@ -12430,7 +12427,7 @@ not declare is an error rather than a near miss.</p>
 <p>The panel is presenter chrome, rendered in
 <code>areas/access/datei/web/src/presenter/</code> and fed by <code>serve.rs</code>, not in
 <code>areas/access/datei/web/src/viewer/</code> — the viewer is the read model→HTML
-surface the Configurator (dsp-incubator) shares, whose output must not
+surface the preview shares, whose output must not
 diverge from the presenter's, and a navigation panel is neither edition
 content nor shared.</p>
 <h3 id="the-landing-page"><a class="header" href="#the-landing-page">The landing page</a></h3>
@@ -13195,9 +13192,7 @@ the entity link.</p>
 file is a registered TEI file of the project, how many of its elements
 carry an <code>xml:id</code>, and how its local copies resolve — matched, with an id
 no register holds, or with an ambiguous id — and then the number of
-pointers left unresolved as <code>ambiguous_register</code>. Nothing in this
-repository prints it; the Configurator (dsp-incubator) does, when it
-applies a configuration.</p>
+pointers left unresolved as <code>ambiguous_register</code>.</p>
 <div style="break-before: page; page-break-before: always;"></div><style>
 .mdbook-alerts {
   padding: 8px 16px;
@@ -13489,9 +13484,7 @@ stored part or that only one side has. A bound file without a
 <p>A view is named by its current name; a removed one is <code>view #&lt;id&gt; (removed)</code>.</p>
 <p><code>fields_index::ensure_publishable</code> turns out-of-date values into
 <code>IrError::FieldsOutOfDate</code>, whose message names every cause; missing or
-current values pass. Nothing in this repository calls the status or the
-check; the Configurator (dsp-incubator) does, on a database it edits in
-place.</p>
+current values pass.</p>
 <div style="break-before: page; page-break-before: always;"></div><style>
 .mdbook-alerts {
   padding: 8px 16px;
@@ -14179,8 +14172,7 @@ node's anchor; for a node in loose text, to the strings with a span inside
 its subtree. A capped segment is marked with <code>(16 of N combinations)</code>. For a
 <code>file_driven</code> view the strings are followed by one line per window set of
 the file, <code>unit &lt;id&gt;: windows &lt;window id&gt; …</code>; the ids are numbered within
-the file, not the index's. The Configurator (dsp-incubator) prints this
-preview; nothing in this repository does.</p>
+the file, not the index's.</p>
 <h2 id="the-index"><a class="header" href="#the-index">The index</a></h2>
 <p>A view is <strong>searched</strong> unless its <code>search.exclude</code> is set
 (<code>view_config::resolve_search_excluded</code>); <code>search_index::has_searched_view</code>
@@ -14272,8 +14264,7 @@ of a variant point that starts in no window counts too.</li>
 </ul>
 <p>The Rebuild reports the build's progress as <code>RebuildProgress::Search</code>;
 activation logs only the step's start, not the progress, the <code>BuildReport</code>
-or its diagnostics. <code>search_index::discard</code> (<code>clear</code> in one lifecycle transaction) is the
-Configurator's.</p>
+or its diagnostics. <code>search_index::discard</code> is <code>clear</code> in one lifecycle transaction.</p>
 <h2 id="result-sets"><a class="header" href="#result-sets">Result sets</a></h2>
 <p>A view's <code>search.result_sets</code> (<code>view_config::resolve_search_result_sets</code>,
 model in <code>areas/access/datei/core/src/ir/search_result_sets.rs</code>) is
@@ -14371,14 +14362,13 @@ dimension and the count, or the label and both values;
 views.</p>
 <div class="table-wrapper"><table><thead><tr><th>Where</th><th>What happens</th></tr></thead><tbody>
 <tr><td><code>set_search_dimensions_in_conn</code></td><td>refuses the list with <code>IrError::DimensionProblem</code>, the first problem found</td></tr>
-<tr><td>applying the configuration (<code>config_doc::apply_config</code>)</td><td>stores the list unchecked (<code>set_search_dimensions_unchecked_in_conn</code>); a problem is no <code>DroppedArtefact</code> and does not fail the build. Nothing in this repository reports it; the Configurator (dsp-incubator) prints the problems when it applies a configuration, reports them with the index status and refuses to publish a project that has one</td></tr>
+<tr><td>applying the configuration (<code>config_doc::apply_config</code>)</td><td>stores the list unchecked (<code>set_search_dimensions_unchecked_in_conn</code>); a problem is no <code>DroppedArtefact</code> and does not fail the build</td></tr>
 </tbody></table>
 </div>
 <p>Beside the problems, <code>search_query::scoped_filters_without_values</code> lists,
 per searched view with a view-scoped search, each scoped filter whose
 dimension has no value in the view's files (<code>ScopedFilterWithoutValue</code>).
-Readers are offered no such filter, so it is no problem; the Configurator
-prints each when it applies a configuration.</p>
+Readers are offered no such filter, so it is no problem.</p>
 <h2 id="dimension-values"><a class="header" href="#dimension-values">Dimension values</a></h2>
 <p><code>search_query::load_dimension_values(conn, views, dimensions, deadline)</code>
 reads the values of the project's dimensions in the given views (ids, in
@@ -14550,8 +14540,7 @@ stored diagnostics.</p>
 while the view is excluded from search or the index is missing or out of date.</p>
 <p><code>search_index::ensure_publishable</code> turns an out-of-date index into
 <code>IrError::SearchIndexOutOfDate</code>, whose message names every cause; a missing
-or current index passes. Nothing in this repository calls the status, these
-problems or the check; the Configurator (dsp-incubator) does.</p>
+or current index passes.</p>
 <h2 id="reader-queries"><a class="header" href="#reader-queries">Reader queries</a></h2>
 <p><code>ir::search_query</code> (<code>areas/access/datei/core/src/ir/search_query/</code> and
 <code>areas/access/datei/store/src/ir/search_query/</code>) parses what a reader types into query words
@@ -15791,7 +15780,7 @@ directory does not serve has an empty route set.</p>
 <div class="table-wrapper"><table><thead><tr><th>Mode</th><th>Arguments</th><th>What it does</th></tr></thead><tbody>
 <tr><td>directories</td><td><code>--baseline &lt;dir&gt; --candidate &lt;dir&gt;</code></td><td>serves both directories in process and compares what they answer over the union of their route sets, one route at a time (<code>compare</code>)</td></tr>
 <tr><td>servers</td><td><code>--data &lt;dir&gt; --baseline-url &lt;origin&gt; --candidate-url &lt;origin&gt; [--timings]</code></td><td>compares what two running servers serving <code>&lt;dir&gt;</code> answer over its route set, each unit route also with <code>panel=none</code> (<code>compare_urls</code>); an origin includes the base, such as <code>http://127.0.0.1:8131/datei</code></td></tr>
-<tr><td>preview dump</td><td><code>--dump-preview &lt;out&gt; --data &lt;dir&gt;</code></td><td>writes, per unit of each published view, the fragment the Configurator's preview renders with no query to <code>&lt;out&gt;/{view}/{n}.html</code> (<code>dump_preview</code>), so two binaries' dumps compare with <code>diff -r</code>; an <code>&lt;out&gt;</code> that holds anything is refused</td></tr>
+<tr><td>preview dump</td><td><code>--dump-preview &lt;out&gt; --data &lt;dir&gt;</code></td><td>writes, per unit of each published view, the preview fragment, rendered with no query to <code>&lt;out&gt;/{view}/{n}.html</code> (<code>dump_preview</code>), so two binaries' dumps compare with <code>diff -r</code>; an <code>&lt;out&gt;</code> that holds anything is refused</td></tr>
 </tbody></table>
 </div>
 <p>Status, content type and body are compared as served. In the servers mode a
@@ -16012,10 +16001,8 @@ generation; an operator refreshes at once with <code>deposit-server vre-bridge-r
 running <code>deposit-server</code> container. A file replaced on the same resource needs nothing more: continue at
 step 5. A file added, removed or renamed changes the file layout and the file mapping too: step 2.</li>
 <li><strong>The configuration changed, or DaTEI's configuration format changed.</strong> The configuration is made locally
-with the Configurator (dsp-incubator), built against the DaTEI of the release being deployed (through a
-vendored copy of DaTEI's crates, DEV-7937): rebuild the project and check it there, export <code>datei.toml</code>
-with <code>da-tei backup</code>, and rewrite <code>file-layout.xml</code>, and <code>file-mapping.json</code> when files are added or renamed
-or the upload gave resources new IRIs. An image map or an image table is changed in the project's
+in the <code>ConfigDoc</code> format of the DaTEI being deployed: edit <code>datei.toml</code>, and rewrite <code>file-layout.xml</code>
+and <code>file-mapping.json</code> when files are added or renamed or the upload gave resources new IRIs. An image map or an image table is changed in the project's
 inputs directory, where it ships. A theme is written against the chrome contract
 (<code>areas/access/datei/core/src/chrome_contract.rs</code>) and loads only the bundled fonts
 (<code>areas/access/datei/core/resources/fonts/README.md</code>). DaTEI reads <code>datei.toml</code> only in its own format

@@ -270,7 +270,7 @@ directory does not serve has an empty route set.</p>
 <div class="table-wrapper"><table><thead><tr><th>Mode</th><th>Arguments</th><th>What it does</th></tr></thead><tbody>
 <tr><td>directories</td><td><code>--baseline &lt;dir&gt; --candidate &lt;dir&gt;</code></td><td>serves both directories in process and compares what they answer over the union of their route sets, one route at a time (<code>compare</code>)</td></tr>
 <tr><td>servers</td><td><code>--data &lt;dir&gt; --baseline-url &lt;origin&gt; --candidate-url &lt;origin&gt; [--timings]</code></td><td>compares what two running servers serving <code>&lt;dir&gt;</code> answer over its route set, each unit route also with <code>panel=none</code> (<code>compare_urls</code>); an origin includes the base, such as <code>http://127.0.0.1:8131/datei</code></td></tr>
-<tr><td>preview dump</td><td><code>--dump-preview &lt;out&gt; --data &lt;dir&gt;</code></td><td>writes, per unit of each published view, the fragment the Configurator's preview renders with no query to <code>&lt;out&gt;/{view}/{n}.html</code> (<code>dump_preview</code>), so two binaries' dumps compare with <code>diff -r</code>; an <code>&lt;out&gt;</code> that holds anything is refused</td></tr>
+<tr><td>preview dump</td><td><code>--dump-preview &lt;out&gt; --data &lt;dir&gt;</code></td><td>writes, per unit of each published view, the preview fragment, rendered with no query to <code>&lt;out&gt;/{view}/{n}.html</code> (<code>dump_preview</code>), so two binaries' dumps compare with <code>diff -r</code>; an <code>&lt;out&gt;</code> that holds anything is refused</td></tr>
 </tbody></table>
 </div>
 <p>Status, content type and body are compared as served. In the servers mode a

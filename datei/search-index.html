@@ -491,8 +491,7 @@ node's anchor; for a node in loose text, to the strings with a span inside
 its subtree. A capped segment is marked with <code>(16 of N combinations)</code>. For a
 <code>file_driven</code> view the strings are followed by one line per window set of
 the file, <code>unit &lt;id&gt;: windows &lt;window id&gt; …</code>; the ids are numbered within
-the file, not the index's. The Configurator (dsp-incubator) prints this
-preview; nothing in this repository does.</p>
+the file, not the index's.</p>
 <h2 id="the-index"><a class="header" href="#the-index">The index</a></h2>
 <p>A view is <strong>searched</strong> unless its <code>search.exclude</code> is set
 (<code>view_config::resolve_search_excluded</code>); <code>search_index::has_searched_view</code>
@@ -584,8 +583,7 @@ of a variant point that starts in no window counts too.</li>
 </ul>
 <p>The Rebuild reports the build's progress as <code>RebuildProgress::Search</code>;
 activation logs only the step's start, not the progress, the <code>BuildReport</code>
-or its diagnostics. <code>search_index::discard</code> (<code>clear</code> in one lifecycle transaction) is the
-Configurator's.</p>
+or its diagnostics. <code>search_index::discard</code> is <code>clear</code> in one lifecycle transaction.</p>
 <h2 id="result-sets"><a class="header" href="#result-sets">Result sets</a></h2>
 <p>A view's <code>search.result_sets</code> (<code>view_config::resolve_search_result_sets</code>,
 model in <code>areas/access/datei/core/src/ir/search_result_sets.rs</code>) is
@@ -683,14 +681,13 @@ dimension and the count, or the label and both values;
 views.</p>
 <div class="table-wrapper"><table><thead><tr><th>Where</th><th>What happens</th></tr></thead><tbody>
 <tr><td><code>set_search_dimensions_in_conn</code></td><td>refuses the list with <code>IrError::DimensionProblem</code>, the first problem found</td></tr>
-<tr><td>applying the configuration (<code>config_doc::apply_config</code>)</td><td>stores the list unchecked (<code>set_search_dimensions_unchecked_in_conn</code>); a problem is no <code>DroppedArtefact</code> and does not fail the build. Nothing in this repository reports it; the Configurator (dsp-incubator) prints the problems when it applies a configuration, reports them with the index status and refuses to publish a project that has one</td></tr>
+<tr><td>applying the configuration (<code>config_doc::apply_config</code>)</td><td>stores the list unchecked (<code>set_search_dimensions_unchecked_in_conn</code>); a problem is no <code>DroppedArtefact</code> and does not fail the build</td></tr>
 </tbody></table>
 </div>
 <p>Beside the problems, <code>search_query::scoped_filters_without_values</code> lists,
 per searched view with a view-scoped search, each scoped filter whose
 dimension has no value in the view's files (<code>ScopedFilterWithoutValue</code>).
-Readers are offered no such filter, so it is no problem; the Configurator
-prints each when it applies a configuration.</p>
+Readers are offered no such filter, so it is no problem.</p>
 <h2 id="dimension-values"><a class="header" href="#dimension-values">Dimension values</a></h2>
 <p><code>search_query::load_dimension_values(conn, views, dimensions, deadline)</code>
 reads the values of the project's dimensions in the given views (ids, in
@@ -862,8 +859,7 @@ stored diagnostics.</p>
 while the view is excluded from search or the index is missing or out of date.</p>
 <p><code>search_index::ensure_publishable</code> turns an out-of-date index into
 <code>IrError::SearchIndexOutOfDate</code>, whose message names every cause; a missing
-or current index passes. Nothing in this repository calls the status, these
-problems or the check; the Configurator (dsp-incubator) does.</p>
+or current index passes.</p>
 <h2 id="reader-queries"><a class="header" href="#reader-queries">Reader queries</a></h2>
 <p><code>ir::search_query</code> (<code>areas/access/datei/core/src/ir/search_query/</code> and
 <code>areas/access/datei/store/src/ir/search_query/</code>) parses what a reader types into query words

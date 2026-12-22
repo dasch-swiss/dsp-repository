@@ -270,7 +270,7 @@ anchor governs a range of its own, independent of chunking and of
 propagation. See <a href="images.html#governed-ranges">Governed ranges</a>.</p>
 <h2 id="invariant-milestones-never-carry-data-ms-"><a class="header" href="#invariant-milestones-never-carry-data-ms-">Invariant: milestones never carry <code>data-ms-*</code></a></h2>
 <p>One rule, invariant across every code path (render, configuration, the
-attribute lists the Configurator offers):</p>
+attribute lists the store provides):</p>
 <blockquote>
 <p>A milestone element carries only its own source XML attributes as
 <code>data-{attr}</code>. It never carries <code>data-ms-*</code>, from its own kind or
@@ -289,7 +289,7 @@ content receives the stamps.</p>
 <code>areas/access/datei/store/src/viewer/milestone_stamp.rs</code>
 gates on <code>crate::tei::get_element_def(name).is_milestone</code> and stamps
 only when it is <code>false</code>.</li>
-<li>The attribute list the Configurator's variant picker reads —
+<li>The attribute list of an element in a view —
 <code>areas/access/datei/store/src/ir/query.rs::list_attributes_for_element_in_view</code>
 returns only the element's own observed attributes when the target
 is a milestone (same <code>is_milestone</code> gate), never <code>ms-*</code> options.</li>
@@ -320,8 +320,8 @@ Guidelines. The doc-comment on the field is authoritative:</p>
 <p>This flag is read by:</p>
 <ul>
 <li><code>areas/access/datei/store/src/ir/query.rs::list_milestone_elements_in_view</code>
-— filters a view's element names to milestones; the Configurator lists
-a view's kinds with it.</li>
+— filters a view's element names to milestones, which lists a view's
+milestone kinds.</li>
 <li><code>areas/access/datei/store/src/ir/query.rs::list_milestone_elements_in_file</code>
 — the milestone element names of one file, as it spells them; read by
 the milestone stamping of a rendered file and by the milestone lookup of
@@ -331,8 +331,9 @@ table and file-driven cells.</li>
 <li>Split routing (<code>areas/access/datei/store/src/ir/route.rs</code>) — a bare
 <code>split_element</code> or a single-segment <code>split_path</code> is a milestone-style
 split at every match; a multi-segment <code>split_path</code> is a structural
-split. The Configurator's split-config validation requires a
-multi-segment path for a non-milestone split element.</li>
+split. Which elements may split on a bare path is under §7
+below; a split element must not nest within itself (see
+<a href="display-units.html#split">Display units</a>).</li>
 </ul>
 <h2 id="2-html-dom-emission--milestones-are-ordinary-empty-elements"><a class="header" href="#2-html-dom-emission--milestones-are-ordinary-empty-elements">2. HTML DOM emission — milestones are ordinary empty elements</a></h2>
 <p>The renderer emits every TEI element identically. The milestone's own
@@ -499,7 +500,7 @@ text with whitespace collapsed and trimmed. When the view has whitespace
 rules (<code>whitespace.rules</code>, <a href="viewer.html"><code>viewer.md</code></a>), the element's subtree
 runs through the same <code>apply_whitespace_rules</code> pass as the reading text
 first, so a label is spaced exactly as the reading text is.</p>
-<p>This is <strong>not</strong> a DOM injection — it labels the chunk in the UI, not
+<p>This is <strong>not</strong> a DOM injection — it labels the chunk; it adds nothing
 inside the rendered HTML.</p>
 <h3 id="4b-value-variant-injection-dom-level"><a class="header" href="#4b-value-variant-injection-dom-level">4b. Value-variant injection (DOM-level)</a></h3>
 <p>Configured per-node as rows on the view spec (<code>value_variants</code> in
@@ -509,8 +510,8 @@ carries its own <code>LabelGenerator</code>.</p>
 <code>&lt;persName&gt;</code> variant injects into <code>&lt;persName&gt;</code> just as a <code>&lt;pb&gt;</code> variant
 injects into <code>&lt;pb&gt;</code>. The value source is the element's own attributes,
 a literal string, or a counter; injecting one element's text into
-another has no data source at render time and is not offered by the
-Configurator's injection editor (it remains available for chunk-label generation).</p>
+another has no data source at render time and is not offered as an
+injection source (it remains available for chunk-label generation).</p>
 <p>Each <code>LabelGenerator</code> carries an <code>inject_at</code> (<code>start</code> | <code>end</code>, default
 <code>start</code>). Emission path —
 <code>render::render_unit_range</code> (<code>areas/access/datei/store/src/viewer/render.rs</code>)
@@ -558,7 +559,7 @@ the DOM stays intact ("DOM equivalence" in <a href="architecture.html"><code>arc
 <p>(<code>421</code> = <code>n="42"</code> + counter value <code>1</code> because <code>&lt;pb&gt;</code> is the first
 <code>pb</code> in the chunk.)</p>
 <h2 id="6-attribute-propagation-data-ms--and-carry-in"><a class="header" href="#6-attribute-propagation-data-ms--and-carry-in">6. Attribute propagation (<code>data-ms-*</code>) and carry-in</a></h2>
-<p>Configurable per milestone kind (in the Configurator, dsp-incubator).
+<p>Configurable per milestone kind in the configuration.
 Stored in the view-config <code>milestone_prop.{kind}.{mode|attrs|carry_in}</code>
 key family
 (<code>areas/access/datei/store/src/ir/view_config.rs</code>). Applied at
@@ -592,7 +593,7 @@ token.</li>
 <li><code>carry_in</code>: <code>bool</code>. When true, the last upstream occurrence of this
 kind (before the chunk boundary) is <em>also</em> re-emitted as an
 element at the top of the chunk body — additive to any in-chunk
-occurrences (see §4a below for the <code>Open</code>/<code>Close</code> synthesis).</li>
+occurrences (see the <code>Open</code>/<code>Close</code> synthesis under §6 above).</li>
 </ul>
 <p>Default: <strong>every kind opts in explicitly</strong>. The configuration chooses which
 kinds propagate; there are no baked-in "always on"
@@ -717,9 +718,9 @@ DOM.</li>
 projected from the dedicated <code>nodes.xml_id</code> column as
 <code>data-xml-id</code>.</li>
 <li><strong>Only <code>is_milestone: true</code> names may split on a bare or
-single-segment path.</strong> The Configurator's validation rejects the
-configuration otherwise; the routing reads any bare element as a
-milestone-style split. So splitting at <code>&lt;div&gt;</code> requires a multi-segment
+single-segment path.</strong> DaTEI does not check this: a bare or
+single-segment split on a non-milestone element is routed as a
+milestone-style split (<code>PerElementMilestone</code>). So splitting at <code>&lt;div&gt;</code> requires a multi-segment
 <code>split_path</code>; splitting at <code>&lt;pb&gt;</code> or <code>&lt;handShift&gt;</code> does not.</li>
 <li><strong>Attribute-filtered milestone splits.</strong> <code>PerElementMilestone</code>
 carries an optional <code>attributes</code> predicate list (reused from

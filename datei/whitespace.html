@@ -267,8 +267,8 @@ its edges.</p>
 <code>areas/access/datei/core/resources/tei-content-models.json</code>: every element of
 every TEI P5 release (1.2.0 to 4.12.0), each with the class of the latest
 release that defines it, the release it takes the class from and every
-release that defines it, written from the releases' <code>p5subset.xml</code> by a
-generator kept with the Configurator (dsp-incubator);
+release that defines it, derived from the releases' <code>p5subset.xml</code>, one
+compiled specification per release;
 <code>areas/access/datei/core/src/ir/content_model.rs</code> reads it. An element outside
 the TEI namespace, or one the table does not know, is mixed.</p>
 <h3 id="xmlspace"><a class="header" href="#xmlspace"><code>xml:space</code></a></h3>
@@ -365,7 +365,7 @@ descendants, and <code>trim</code> drops the boundary at its edges
 (<a href="search-index.html"><code>search-index.md</code></a>, "Whitespace boundaries").</p>
 <h2 id="a-views-whitespace-rules"><a class="header" href="#a-views-whitespace-rules">A view's whitespace rules</a></h2>
 <p>A view's whitespace rules (<code>whitespace.rules</code>, configured in the
-Configurator, dsp-incubator) add a space after an
+view's configuration) add a space after an
 element in the reading text and its labels. A rule beside a gap that already
 holds a space adds none. The rules read element names, attributes, load
 markers and the printed text. The search index and snippets do not read them.</p>

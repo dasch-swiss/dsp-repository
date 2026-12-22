@@ -246,7 +246,7 @@
 <p>The viewer (<code>areas/access/datei/web/src/viewer/</code>, with the read side in
 <code>areas/access/datei/store/src/viewer/</code>) is the <strong>one</strong> place read model→HTML
 rendering lives. The presenter renders through it, and so does the
-Configurator's preview (dsp-incubator), so their HTML <strong>cannot diverge</strong> —
+<a href="../../../areas/access/datei/CONTEXT.html">preview</a>, so their HTML <strong>cannot diverge</strong> —
 there is no second renderer. The layer rules are in
 <a href="architecture.html"><code>architecture.md</code></a>.</p>
 <hr />
@@ -328,7 +328,7 @@ linked element reopened at the start of a split unit wraps the unit's
 content up to its own end in its link. The
 href lands on the entity (<code>?at=</code> and its <code>id</code> as fragment). Its base is
 the surface's (<code>EntityLinks</code>): the presenter's <code>{base}/{shortcode}/{view}</code>,
-linking only into the views it publishes, or the Configurator preview's
+linking only into the views it publishes, or the preview's
 own address (<code>EntityLinks::preview</code>). A link into the painted view carries the
 reading state (the carried query); one into another view
 carries none. <code>EntityLinks::default()</code> addresses no surface. Text
@@ -378,7 +378,7 @@ the reading state carried only into the painted view, as entity links); an
 <code>http</code>, <code>https</code> or <code>mailto</code> target is an external destination; any other
 target is none, and identical URLs count once. The surface is the entity
 links' (<code>LinkSurface</code>): the presenter links into the views it publishes, the
-Configurator preview into every view, and a render without a surface links
+preview into every view, and a render without a surface links
 only destinations on the page and external ones. A reference links to its one
 destination, opens a popover listing several, and with none gets no link.</p>
 <p>A footnote slot is a text slot with a keep-only ref flag
@@ -446,8 +446,7 @@ name; inside another link the sign is its text alone:</p>
 &lt;tei-ref&gt;…&lt;button type="button" class="datei-link-trigger datei-link-sign" popovertarget="datei-link-popover-1" aria-label="Go"&gt;→&lt;/button&gt;&lt;span popover class="datei-link-popover" id="datei-link-popover-1"&gt;…&lt;/span&gt;&lt;/tei-ref&gt;
 </code></pre>
 <p>A view's styles are seeded with the <code>reference-links</code> group of Layer-2 rules
-(<code>edited_css_seed::seed_reference_link_rows</code>; the CSS layers are
-documented with the Configurator, dsp-incubator): the arrow <code>→</code> in a content link or trigger
+(<code>edited_css_seed::seed_reference_link_rows</code>): the arrow <code>→</code> in a content link or trigger
 with no content of its own (an empty <code>&lt;ptr/&gt;</code>), the trigger reset to read as
 inline text in the browser's link look (<code>LinkText</code>, underlined, a pointer
 cursor; the focus outline stays the browser's), the popover anchored below
@@ -538,7 +537,7 @@ remaining cells keep their placement.</p>
 <p>A slot a view lists in <code>view.popover_slots</code> (a JSON list of slot names) is
 not placed in the grid. Its content renders once, after <code>div.datei-grid</code>, in
 <code>div[popover]#slot-popover-{slot}</code> (the name percent-encoded), on the presenter
-and in the Configurator preview alike. Such a slot, when hideable, gets a
+and in the preview alike. Such a slot, when hideable, gets a
 <code>button.slot-popover[type=button][popovertarget]</code> carrying its toggle label
 (<code>slot_toggles::popover_buttons</code>) instead of a show/hide submit button in the
 slot form; <code>?hide-slot=</code> naming it has no effect. Each popover is a
@@ -662,38 +661,31 @@ turn it off when a cell should show the element alone. Implemented by the
 <p>A page-setup slot carries a <code>kind</code>, and <code>render_grid_cell_body</code> branches on
 it right after the slot is resolved:</p>
 <ul>
-<li>
-<p><strong><code>text</code></strong> — the picker path described above: resolve the picker root,
+<li><strong><code>text</code></strong> — the picker path described above: resolve the picker root,
 apply ref filters, clamp to the chunk, reopen the ancestor chain per
 <code>dom_equivalent</code>, render the subtree. Every element with a leaf in the
 picked range reaches the DOM; CSS decides what shows. Inside a chunk the
 picker considers only elements present in the chunk — a leaf of theirs
-lies in it; ancestors of the chunk root qualify the same way.
-A file-driven view is defined by its columns standing side by side,
-and the printer emits no styling — so the layout arrives as <strong>seeded Layer-2
-rows</strong> (<code>edited_css_seed::seed_file_driven_layout_rows</code>), written when
-a driving file loads and sized to the view's axis. They are ordinary
-editable rules: visible in Final Styles, overwritable, deletable. A
-rule baked into the printer would be the hidden styling mechanism
-<code>CLAUDE.md</code> forbids; seeding keeps the default visible and the
-project in charge.</p>
-</li>
-<li>
-<p><strong><code>file_driven</code></strong> — the <strong>driven-grid printer</strong> (<code>driven_printer.rs</code>), on a
+lies in it; ancestors of the chunk root qualify the same way.</li>
+<li><strong><code>file_driven</code></strong> — the <strong>driven-grid printer</strong> (<code>driven_printer.rs</code>), on a
 <code>file_driven</code> view. The slot names nothing: the window it paints is
 the one the driving file declared at the reading position, and the
 columns are the view's axis. Until band definitions are configured it
 paints the default — one band, every column rendering its aligned
-node — which is what an alignment means without further instruction.</p>
-</li>
-<li>
-<p><strong><code>table</code></strong> — the <strong>DaTEI Table printer</strong> (<code>dt_printer.rs</code>). The slot
+node — which is what an alignment means without further instruction.
+A file-driven view is defined by its columns standing side by side,
+and the printer emits no styling — so the layout arrives as <strong>seeded Layer-2
+rows</strong> (<code>edited_css_seed::seed_file_driven_layout_rows</code>), written when
+a driving file loads and sized to the view's axis. They are ordinary
+editable rules: visible in the view's edited styles, overwritable, deletable. A
+rule baked into the printer would hide the default; seeding keeps the
+project in charge.</li>
+<li><strong><code>table</code></strong> — the <strong>DaTEI Table printer</strong> (<code>dt_printer.rs</code>). The slot
 names a table definition (<code>dt_tables</code>, <code>dt_rows</code>, <code>dt_cells</code>); the
 printer resolves that table's scope at the current reading position,
 scans it once, and paints only what a row matches. Content no row
 matches is not emitted at all — the inverse of the picker path. A
-<code>table</code> slot with no definition bound renders an empty cell.</p>
-</li>
+<code>table</code> slot with no definition bound renders an empty cell.</li>
 </ul>
 <p>A view's interactive image viewers are not slots: they are view
 configuration (<code>view.image_viewers</code>), shown in the chrome beside the text
@@ -764,7 +756,7 @@ applying the page's current entry, carried reading state and panel groups
 to them. The presenter applies rows the Rebuild's last step prepared
 (<code>nav_prepared_*</code>, written by
 <code>areas/access/datei/store-build/src/viewer/nav_prepare.rs</code>); the
-Configurator preview and the file-driven grid paint live. Both give the
+preview and the file-driven grid paint live. Both give the
 same page. A prepared row
 holds its cells' markup with the carried reading state, the project's
 root and the current-link attributes as markers; a node part's entity
@@ -812,7 +804,7 @@ declares none, because it prints a URL, typically inside a link's href;
 <p>Declaring the class does not write a rule for it. The operator adds
 that to the edited stylesheet as they would any other, and a class
 with no rule paints nothing. Where a rule lives is the CSS layer
-model's, documented with the Configurator (dsp-incubator).</p>
+model's.</p>
 </li>
 <li>
 <p><strong>A <code>durable_id</code> value part</strong> paints the matched node's durable id as
@@ -1063,7 +1055,7 @@ so <code>param("datei-{name}")</code> in a condition returns the resolved state,
 the default state as well as when the request carries no param. The
 overlay writes only the view's own toggles: every other key, a <code>datei-</code>
 param no toggle defines included, passes through unchanged and is never
-carried in a link. The Configurator preview resolves the same way.</p>
+carried in a link. The preview resolves the same way.</p>
 <p>The presenter's unit navigation shows one GET form per toggle, after the
 unit navigation: a checkbox for a single-option toggle, a select
 otherwise. The control submits its form on change; the form names the
@@ -1074,9 +1066,9 @@ state, except the toggle's own param, in hidden inputs; an unchecked
 checkbox sends no param and so resolves to <code>off</code>. The edition wrapper
 (<code>.edition</code>, which holds the popover slots) carries every toggle's
 resolved state, defaults included, as <code>data-datei-toggle-{name}</code> so the
-edition's CSS can select on it. The Configurator preview shows the same
-controls and writes the same attributes on its content element
-(<code>#tei-preview-content</code>); both wrappers come from
+edition's CSS can select on it. The preview shows the same
+controls and writes the same attributes on its content element;
+both wrappers come from
 <code>viewer::toggle_controls::with_toggle_state</code>.</p>
 <p>A toggle option may bind realisation levels (<code>levels</code>, by realisation name:
 <code>{"corrections": "sic"}</code>); while the option is chosen, those levels win over
@@ -1095,8 +1087,9 @@ does. It is unrelated to the load-time marker class <code>datei-level-{n}</code>
 <code>[data-datei-toggle-{name}="{state}"]</code>, whitespace, then an ordinary
 <code>tei-</code> selector. <code>name</code> must be a toggle of the view and <code>state</code> one of
 its options (<code>off</code> for a one-option toggle); the prefix occurs nowhere
-else in the selector. The style editor validates it against the view's
-toggles, and so does config import. Slot scoping keeps the prefix in
+else in the selector. Applying the configuration refuses an unknown
+toggle or state with <code>InvalidConfig</code> (<code>validate_definitions</code>,
+<code>split_state_prefix</code>). Slot scoping keeps the prefix in
 front and rewrites only the selector after it.</p>
 <p>With a label configured, <code>viewer::column_control::render_column_control</code>
 renders the reader's control, placed beside Prev/Next on both
@@ -1110,10 +1103,11 @@ that witness toggled (every witness may be hidden); the button is
 <code>-</code> escaped) travels as <code>focus</code>, so the page the server answers with opens
 the <code>&lt;details&gt;</code> and autofocuses that button. Hiding and showing a column
 is a request to the unit; the printer renders the hidden state.</p>
-<p>The Driving File tab's <strong>Column flow</strong> choice (<em>Aligned</em> /
-<em>Free-flowing</em>) is that edit made for the operator:
-<code>edited_css_seed::set_column_flow</code> writes the rule's body, and
-<code>column_flow</code> reads the choice back from it — neither when the rule
+<p>The view's <strong>column flow</strong> (<em>aligned</em> /
+<em>free-flowing</em>) is the body of that rule:
+<code>edited_css_seed::set_column_flow</code> writes it (through
+<code>pipeline::set_column_flow</code>; no Rebuild or server code calls either), and
+<code>column_flow</code> reads the choice back — neither when the rule
 holds anything else, since the columns then sit as the operator's own
 CSS says.</p>
 </li>
@@ -1195,8 +1189,8 @@ concept — the rebuild pass considers <code>text</code> slots only.</p>
 <code>&amp;IrDb</code>. That is what lets both database handles drive the identical
 code:</p>
 <ul>
-<li><strong>Writable <code>IrDb</code></strong> — the handle the Rebuild builds a read model with,
-and the one the Configurator (dsp-incubator) edits — passes its own
+<li><strong>Writable handle</strong> (<code>IrDb</code>) — an <code>IrDb</code> opened for writing, which the Rebuild
+and tests use — passes its own
 connection to the free viewer functions.</li>
 <li><strong>Server</strong> (read-only <code>ReadModel</code>) → lends a pooled connection via
 <code>ReadDb::with_read_conn</code> (<code>areas/access/datei/store/src/ir/readonly.rs</code>):
@@ -1256,7 +1250,7 @@ how a project's theme restyles the chrome are in the chrome contract,
 <p>The tokens are defined on <code>:root</code>, so an edition's CSS may read them as well,
 always with a fallback value (<code>var(--datei-primary, #4a5867)</code>): the chrome
 never depends on an edition's CSS, and an edition's CSS never depends on the
-chrome being loaded (the Configurator preview loads no chrome stylesheet).</p>
+chrome being loaded.</p>
 <h2 id="module-map"><a class="header" href="#module-map">Module map</a></h2>
 <div class="table-wrapper"><table><thead><tr><th>File</th><th>Role</th></tr></thead><tbody>
 <tr><td><code>areas/access/datei/store/src/viewer/render.rs</code></td><td><code>render_unit_range</code> — a chunk's range, seeded with its reopened chain, → <code>UnitEvents</code> (events + <code>body_start</code> + <code>present</code>); under a kept set it reads only the rows it renders; <code>render_range</code> / <code>render_subtree</code> — the same walk with no chain.</td></tr>
@@ -1297,9 +1291,9 @@ render-only
 <code>view_spec::materialize_value_variants</code> (<code>areas/access/datei/store/src/ir/view_spec.rs</code>).
 <strong>No source XML</strong> at render time (enforced by
 <code>areas/access/datei/store/tests/ir_no_xml_at_render.rs</code>).</li>
-<li><strong>Does not:</strong> invoke the Configurator's materializer, hold its editing
+<li><strong>Does not:</strong> hold editing
 state, or depend on <code>axum</code>. The presenter's handlers
-(<code>areas/access/datei/server/src/serve.rs</code>) and the Configurator's wrap the
+(<code>areas/access/datei/server/src/serve.rs</code>) and the preview's wrap the
 viewer's output — they never alter the chunk-body HTML.</li>
 </ul>
 <h2 id="highlighting"><a class="header" href="#highlighting">Highlighting</a></h2>
@@ -1331,8 +1325,7 @@ it with the slot classes for every rendered element in the cell, so both writers
 (<code>.entry(id).or_default().push(…)</code>). An insert-if-vacant merge would drop
 one of the two classes on every candidate node.
 <code>areas/access/datei/server/tests/renderer/highlight_query_params.rs</code> pins a node carrying both.</p>
-<p>The default style is a derived block in the composed stylesheet (the
-CSS layers are documented with the Configurator, dsp-incubator). It is a translucent fill with a thin edge
+<p>The default style is a derived block in the composed stylesheet. It is a translucent fill with a thin edge
 (<code>--datei-hit</code> / <code>--datei-hit-edge</code>, with fallbacks outside the presenter)
 that fades to transparent after 2s and takes no space, so the layout never
 shifts. Highlighting is <strong>view state, not
@@ -1360,8 +1353,7 @@ with <code>Cache-Control: public, max-age=31536000, immutable</code>
 (<code>bundled_fonts::CACHE_CONTROL</code>); any other name under <code>fonts/</code> is a 404. The
 presenter's prefix is <code>{base}/_static</code> (<code>Base::statics</code>), with the route
 <code>{base}/_static/fonts/{file}</code>, answered through <code>bundled_fonts::asset</code>
-(<code>areas/access/datei/server/src/serve/statics.rs</code>). The Configurator serves
-the same files under a prefix of its own.</p>
+(<code>areas/access/datei/server/src/serve/statics.rs</code>).</p>
 <p>The presenter splices these font <code>&lt;link&gt;</code>s into the <code>&lt;head&gt;</code> from the read
 model (<code>IrDb::get_adopted_fonts_in_conn</code> → <code>render_font_head</code>, in
 <code>areas/access/datei/server/src/serve.rs</code>), placed after the inline <code>&lt;style&gt;</code>

@@ -244,8 +244,8 @@
 </style>
 <h1 id="chunk-order-and-labels-two-layers"><a class="header" href="#chunk-order-and-labels-two-layers">Chunk order and labels: two layers</a></h1>
 <p>How chunk order and chunk labels flow through the engine. A change to the
-chunks pipeline must keep the rules below. How a configuration sets the
-preset is the Configurator's (dsp-incubator).</p>
+chunks pipeline must keep the rules below. The Rebuild applies the preset: it
+repopulates Layer B for every view.</p>
 <h2 id="the-model"><a class="header" href="#the-model">The model</a></h2>
 <p>Two layers, in a strict one-way flow. Layer A is a preset; Layer B is what
 runs.</p>
@@ -297,8 +297,8 @@ themselves, and existing rows never move.</li>
 <p><strong>Invariant:</strong> after materialisation, every <code>root_node_id</code> in <code>route_map</code>
 has exactly one row in each Layer B table.</p>
 <p>The Rebuild builds a read model from empty, so here materialisation writes
-every row from the preset; the tail-append and the pruning matter to the
-Configurator, which edits a database in place.</p>
+every row from the preset; the tail-append and the pruning apply only to
+rows that already exist.</p>
 <p>A label part or sort key that targets an ancestor reads the element
 ancestors, nearest first, of the node the unit opens at: the split element, the file's first boundary for the unit that merges
 the preamble, the container node of a container view. A unit that holds no
@@ -326,8 +326,11 @@ rebuilt.</p>
 <li>Evaluate the sort preset and label generator against the current
 <code>route_map</code> and write one row per chunk root.</li>
 </ol>
-<p>Every edited order and label is overwritten. Nothing in this repository
-calls it; the Configurator does, on the operator's explicit request.</p>
+<p>Every edited order and label is overwritten. The Rebuild calls it for every
+view (<code>rebuild_project_derived_with</code>), then <code>reapply_chunk_state_with</code>
+restores the configured labels and order (both in
+<code>areas/access/datei/store-build/src/pipeline.rs</code>; the Rebuild calls them
+in <code>areas/access/datei/store-build/src/rebuild.rs</code>).</p>
 <h2 id="the-invariant-that-lets-readers-ignore-layer-a"><a class="header" href="#the-invariant-that-lets-readers-ignore-layer-a">The invariant that lets readers ignore Layer A</a></h2>
 <p>A chunk reader never consults <code>chunk_sort_preset</code> or <code>LabelGenerator</code>: it
 reads the persisted label (<code>read_chunk_labels</code>,
@@ -339,7 +342,7 @@ render layer: <code>areas/access/datei/web/src/viewer/render_chunk.rs</code>,
 from <code>LabelGenerator</code> and is the one place allowed to. This is the sibling
 of the no-XML-at-render invariant
 (<code>areas/access/datei/store/tests/ir_no_xml_at_render.rs</code>).</p>
-<!-- unverified: no test in this repository pins the preset-free render layer; the Configurator's tests grep for it. -->
+<!-- unverified: no test in this repository pins the preset-free render layer. -->
 <h2 id="positions-and-identity"><a class="header" href="#positions-and-identity">Positions and identity</a></h2>
 <p>A chunk's position in a URL (<code>/chunk/{n}</code>) is positional into the
 user-visible order (Layer B <code>order_index</code>), not a stable identity key:

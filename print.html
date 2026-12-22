@@ -9288,11 +9288,11 @@ per-element scan.</p>
 <p><strong>Any corpus we have seen is one possible data set, usually a small
 subset.</strong> The sample corpora (verse, bibles, prose fixtures, whatever a
 demo uses) are illustrations, not the specification. A solution must hold
-against <strong>all valid TEI shapes</strong>, not just the shapes in front of us — if a
+against <strong>any TEI shape</strong>, valid or not, extended or not, not just the shapes in front of us — if a
 design only works because the test corpus happens to have <code>&lt;l&gt;</code>, or one
 file, or a particular nesting, it is under-specified. When in doubt, treat
-the input as "any schema-valid TEI, at any scale, using any subset of
-elements," and derive specifics from the actual loaded data at runtime.</p>
+the input as "any TEI, at any scale, using any subset of TEI's elements
+and elements of its own," and derive specifics from the actual loaded data at runtime.</p>
 <h2 id="scale"><a class="header" href="#scale">Scale</a></h2>
 <div class="table-wrapper"><table><thead><tr><th>Thing</th><th>Range</th></tr></thead><tbody>
 <tr><td>XML source files in a project</td><td>1 to ~5000</td></tr>
@@ -9428,19 +9428,20 @@ code, add it deliberately rather than re-deriving it ad hoc.</p>
 
 </style>
 <h1 id="whitespace"><a class="header" href="#whitespace">Whitespace</a></h1>
-<p>Load spaces an edition by TEI P5's whitespace model (Guidelines §1.3.1.1.6)
-and records the result once, as gaps on the read model's nodes. The reading
-text, labels, table values, search and snippets all read those gaps; "Who
-reads what" says how each prints them. The project configuration can correct
-the model: per element name, per <code>xml:space</code>, and per element selector.</p>
+<p>Load spaces an edition by TEI P5's whitespace model (Guidelines §1.3.1.1.6;
+<a href="datei/tei.html"><code>tei.md</code></a> states the TEI rules DaTEI relies on) and records the
+result once, as gaps on the read model's nodes. The reading text, labels,
+table values, search and snippets all read those gaps; "Who reads what" says
+how each prints them. The project configuration can correct the model: per
+element name, per <code>xml:space</code>, and per element selector.</p>
 <p>Scope: project. Configured: the project configuration (<code>datei.toml</code>).
 Takes effect: at load, the Rebuild's first step, which reads the project
 part of the configuration before it loads the edition files.</p>
 <h2 id="teis-model-at-load"><a class="header" href="#teis-model-at-load">TEI's model at load</a></h2>
 <p>Load classifies each element by its content model:</p>
 <ul>
-<li><strong>element-only or empty</strong> (its content model admits no text, or nothing at all):
-whitespace between its children is dropped;</li>
+<li><strong>element-only or empty</strong> (its content model admits no text, or nothing at
+all): whitespace between its children is dropped;</li>
 <li><strong>mixed</strong> (its content model admits text): every whitespace sequence,
 line breaks and tabs included, becomes one space, inside text runs and
 between elements alike, and a space at the element's start or end edge
@@ -9448,23 +9449,17 @@ is dropped.</li>
 </ul>
 <p>Text an edition writes into an element-only element is kept, trimmed at
 its edges.</p>
-<p>The class of a TEI element comes from
-<code>areas/access/datei/core/resources/tei-content-models.json</code>: every element of
-every TEI P5 release (1.2.0 to 4.12.0), each with the class of the latest
-release that defines it, the release it takes the class from and every
-release that defines it, derived from the releases' <code>p5subset.xml</code>, one
-compiled specification per release;
-<code>areas/access/datei/core/src/ir/content_model.rs</code> reads it. An element outside
-the TEI namespace, or one the table does not know, is mixed.</p>
+<p>The class of a TEI element comes from the content-model table; an element
+outside the TEI namespace, or one the table does not know, is mixed
+(<a href="datei/tei.html"><code>tei.md</code></a>, "Content models").</p>
 <h3 id="xmlspace"><a class="header" href="#xmlspace"><code>xml:space</code></a></h3>
 <p>Inside an element with <code>xml:space="preserve"</code> (up to a descendant with
 <code>xml:space="default"</code>) load keeps every gap that holds whitespace in the
 source, both edges and the gaps between the children of an element-only
 element included, and still reduces each sequence to one space. Another
 value counts as <code>default</code>.</p>
-<p>The reduction is DaTEI's deviation from TEI: under <code>preserve</code>, TEI makes every
-space, tab and line break significant (§1.3.1.1.6), so a preserved run of
-several spaces or line breaks prints in DaTEI as one space.</p>
+<p>That each run prints as one space deviates from TEI
+(<a href="datei/tei.html"><code>tei.md</code></a>, "Deviation: one space per run").</p>
 <h3 id="precedence"><a class="header" href="#precedence">Precedence</a></h3>
 <p>Load decides a gap in this order, the later step winning: the element's
 class, then TEI's model for that class, then <code>xml:space</code>, then the
@@ -9472,21 +9467,111 @@ overrides. The class is one lookup (<code>content_model::is_element_only</code>)
 operator's class for the element's local name when the configuration names
 one, else the table's.</p>
 <h2 id="what-datei-expects-of-the-encoding"><a class="header" href="#what-datei-expects-of-the-encoding">What DaTEI expects of the encoding</a></h2>
-<p>An edition is spaced as TEI P5 §1.3.1.1.6 reads it
-(<a href="https://tei-c.org/release/doc/tei-p5-doc/en/html/ST.html#STGAxs">https://tei-c.org/release/doc/tei-p5-doc/en/html/ST.html#STGAxs</a>):</p>
+<p>An edition is spaced as TEI P5 §1.3.1.1.6 reads it (<a href="datei/tei.html"><code>tei.md</code></a>):</p>
 <ul>
 <li>whitespace between two child elements of a mixed element is one space, so
 a line break and indentation between <code>&lt;/w&gt;</code> and <code>&lt;pc&gt;</code> inside <code>&lt;p&gt;</code>
 prints and is indexed as a space;</li>
 <li>whitespace next to text stays in the text, as one space;</li>
 <li>whitespace in element-only content is discarded, as TEI says; DaTEI still
-parts words there (its own choice, a Boundary gap);</li>
+parts words there (<a href="datei/tei.html"><code>tei.md</code></a>, "Deviation: word boundaries in
+element-only content");</li>
 <li>whitespace at the start or end of mixed content is dropped.</li>
 </ul>
-<p>The <strong>default configuration</strong> (a defined term) is a project configuration with no
-<code>content_model</code> classes and no overrides under <code>[project.whitespace_config]</code>, the
-default search profile, no realisation declaration, and one published view
-without whitespace rules.</p>
+<p>A whitespace case is judged under the <strong>Default configuration</strong>; what it
+leaves unset is listed in <a href="datei/judging-a-report.html">Judging a Report</a>, "The
+procedure", step 3.</p>
+<h2 id="encoding-patterns-the-model-makes-visible"><a class="header" href="#encoding-patterns-the-model-makes-visible">Encoding patterns the model makes visible</a></h2>
+<p>The encoded forms below are the edition's encoding to correct at the source;
+DaTEI's code does not change for them
+(<a href="datei/../../../areas/access/datei/CONTEXT.html"><code>CONTEXT.md</code></a>, "A defect reproduces
+with correct TEI and the default configuration").</p>
+<p>Each pattern is spaced by the rules above and prints what the gaps say: a
+Space gap prints one space, a Boundary gap nothing. Where a case of
+<code>whitespace_follows_tei</code> (<code>areas/access/datei/store-build/tests/ir_whitespace_tei.rs</code>)
+pins the load-time gap, its label is named.</p>
+<h3 id="whitespace-between-tags-inside-a-word"><a class="header" href="#whitespace-between-tags-inside-a-word">Whitespace between tags inside a word</a></h3>
+<p>Encoded:</p>
+<pre><code class="language-xml">&lt;w&gt;
+  &lt;hi rend="initial"&gt;k&lt;/hi&gt;
+  &lt;expan&gt;on&lt;ex&gt;un&lt;/ex&gt;gr&lt;/expan&gt;
+&lt;/w&gt;
+</code></pre>
+<p><code>w</code> is mixed: the whitespace at its edges is dropped, and the line break
+between <code>&lt;/hi&gt;</code> and <code>&lt;expan&gt;</code> is a Space gap. DaTEI prints and indexes
+<em>k onungr</em>, two tokens. (Case: "mixed content, whitespace between two tags".)</p>
+<p>Corrected:</p>
+<pre><code class="language-xml">&lt;w&gt;&lt;hi rend="initial"&gt;k&lt;/hi&gt;&lt;expan&gt;on&lt;ex&gt;un&lt;/ex&gt;gr&lt;/expan&gt;&lt;/w&gt;
+</code></pre>
+<p>No gap: DaTEI prints and indexes <em>konungr</em>. (Case: "mixed content, no
+whitespace between two tags".)</p>
+<h3 id="a-word-space-lost-at-an-element-edge"><a class="header" href="#a-word-space-lost-at-an-element-edge">A word space lost at an element edge</a></h3>
+<p>Encoded:</p>
+<pre><code class="language-xml">&lt;p&gt;&lt;w&gt;orðum&lt;/w&gt;&lt;hi rend="red"&gt; &lt;w&gt;Ave&lt;/w&gt;&lt;/hi&gt;&lt;/p&gt;
+</code></pre>
+<p>The space at the start of <code>hi</code> is at its edge, where mixed content drops it:
+no gap, and DaTEI prints <em>orðumAve</em>. (Case: "mixed content, whitespace at the
+start edge".) By the same rule, <code>&lt;hi&gt;word &lt;/hi&gt;next</code> prints <em>wordnext</em>; no
+case pins that form.</p>
+<p>Corrected:</p>
+<pre><code class="language-xml">&lt;p&gt;&lt;w&gt;orðum&lt;/w&gt; &lt;hi rend="red"&gt;&lt;w&gt;Ave&lt;/w&gt;&lt;/hi&gt;&lt;/p&gt;
+</code></pre>
+<p>The space between <code>&lt;/w&gt;</code> and <code>&lt;hi&gt;</code> is a Space gap: DaTEI prints <em>orðum Ave</em>.</p>
+<h3 id="whitespace-around-a-pc"><a class="header" href="#whitespace-around-a-pc">Whitespace around a <code>pc</code></a></h3>
+<p>Encoded:</p>
+<pre><code class="language-xml">&lt;p&gt;
+  &lt;w&gt;orðum&lt;/w&gt;
+  &lt;pc&gt;:&lt;/pc&gt;
+  &lt;w&gt;Ave&lt;/w&gt;
+&lt;/p&gt;
+</code></pre>
+<p><code>p</code> is mixed, so each line break between two elements is a Space gap: DaTEI
+prints <em>orðum : Ave</em>. It does not read <code>@pre</code> (<a href="datei/tei.html"><code>tei.md</code></a>, "Word and
+punctuation attributes"), so the same holds after a <code>pc</code> with <code>pre="true"</code>:</p>
+<pre><code class="language-xml">&lt;pc&gt;:&lt;/pc&gt;
+&lt;pc pre="true"&gt;„&lt;/pc&gt;
+&lt;w&gt;Ave&lt;/w&gt;
+</code></pre>
+<p>prints <em>: „ Ave</em>, a space on both sides of the opening mark. (Case: "mixed
+content, whitespace between two tags".)</p>
+<p>Corrected, for a convention with no space before the colon and none after
+the opening mark:</p>
+<pre><code class="language-xml">&lt;p&gt;&lt;w&gt;orðum&lt;/w&gt;&lt;pc&gt;:&lt;/pc&gt; &lt;pc pre="true"&gt;„&lt;/pc&gt;&lt;w&gt;Ave&lt;/w&gt;&lt;/p&gt;
+</code></pre>
+<p>DaTEI prints <em>orðum: „Ave</em>. A convention that wants a space before the colon
+keeps it in the encoding.</p>
+<h2 id="worked-examples-of-correct-tei"><a class="header" href="#worked-examples-of-correct-tei">Worked examples of correct TEI</a></h2>
+<h3 id="indentation-in-element-only-content"><a class="header" href="#indentation-in-element-only-content">Indentation in element-only content</a></h3>
+<pre><code class="language-xml">&lt;w&gt;þ&lt;choice&gt;
+    &lt;abbr&gt;&lt;am&gt;&lt;g ref="#bar"/&gt;&lt;/am&gt;&lt;/abbr&gt;
+    &lt;expan&gt;&lt;ex&gt;en&lt;/ex&gt;&lt;/expan&gt;
+  &lt;/choice&gt;na&lt;/w&gt;
+</code></pre>
+<p><code>choice</code> is element-only, so its indentation is no space: the Boundary gap
+between <code>abbr</code> and <code>expan</code> prints nothing in the reading text, and the word
+reads <em>þenna</em> at the form shown. (Case: "element-only content with
+whitespace"; without indentation, "element-only content without whitespace".)</p>
+<h3 id="at-an-element-edge-without-parting-words"><a class="header" href="#at-an-element-edge-without-parting-words">At an element edge without parting words</a></h3>
+<pre><code class="language-xml">&lt;w&gt;
+  &lt;choice&gt;&lt;orig&gt;maria&lt;/orig&gt;&lt;reg&gt;María&lt;/reg&gt;&lt;/choice&gt;
+&lt;/w&gt;
+</code></pre>
+<p>The whitespace after <code>&lt;w&gt;</code> and before <code>&lt;/w&gt;</code> is dropped. It parts no words,
+since the spaces around the <code>w</code> do that. (Cases: "mixed content, whitespace
+at the start edge", "mixed content, whitespace at the end edge".)</p>
+<h3 id="between-words"><a class="header" href="#between-words">Between words</a></h3>
+<pre><code class="language-xml">&lt;p&gt;
+  &lt;w&gt;komin&lt;/w&gt;
+  &lt;w&gt;af&lt;/w&gt;
+  &lt;persName&gt;&lt;w&gt;María&lt;/w&gt;&lt;/persName&gt;
+&lt;/p&gt;
+</code></pre>
+<p>Each line break between two words, or a word and an inline element, is a
+Space gap: <em>komin af María</em>. Cleaning may shorten it to one space, never
+remove it. (Cases: "mixed content, each gap reads its own whitespace";
+<code>words_on_separate_lines_are_separated_by_a_space</code> pins the plain form.)</p>
+<p>Whitespace next to text stays in the text as one space ("whitespace next to
+text stays in the text", "text with whitespace at element edges").</p>
 <h2 id="the-configuration"><a class="header" href="#the-configuration">The configuration</a></h2>
 <pre><code class="language-toml">[project.whitespace_config]
 honour_xml_space = true            # default; false treats xml:space as a plain attribute
@@ -9624,6 +9709,146 @@ the whitespace rules.</li>
 <li><strong>Word boundaries in search</strong>, in the search profile
 (<code>inner_whitespace = "formatting"</code>, <code>trim</code>).</li>
 </ul>
+<div style="break-before: page; page-break-before: always;"></div><style>
+.mdbook-alerts {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  border-left: 0.25em solid var(--mdbook-alerts-color);
+}
+
+.mdbook-alerts > *:first-child {
+  margin-top: 0;
+}
+
+.mdbook-alerts > *:last-child {
+  margin-bottom: 0;
+}
+
+.mdbook-alerts-title {
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  line-height: 1;
+  color: var(--mdbook-alerts-color);
+  text-transform: capitalize;
+}
+
+.mdbook-alerts-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  background-color: currentColor;
+  -webkit-mask: no-repeat center / 100%;
+  mask: no-repeat center / 100%;
+  -webkit-mask-image: var(--mdbook-alerts-icon);
+  mask-image: var(--mdbook-alerts-icon);
+}
+
+.mdbook-alerts-note {
+  --mdbook-alerts-color: rgb(9, 105, 218);
+  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-tip {
+  --mdbook-alerts-color: rgb(26, 127, 55);
+  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-important {
+  --mdbook-alerts-color: rgb(130, 80, 223);
+  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-warning {
+  --mdbook-alerts-color: rgb(154, 103, 0);
+  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-caution {
+  --mdbook-alerts-color: rgb(207, 34, 46);
+  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
+}
+
+</style>
+<h1 id="the-tei-datei-relies-on"><a class="header" href="#the-tei-datei-relies-on">The TEI DaTEI Relies On</a></h1>
+<p>DaTEI reads an edition by TEI P5 for what its encoding means and for its
+defaults, and TEI is a reference, never a gate
+(<code>areas/access/datei/CONTEXT.md</code>, "TEI is a reference, never a gate"). This
+page lists the TEI rules DaTEI relies on, where the Guidelines state each, and
+where DaTEI deviates. <a href="datei/whitespace.html"><code>whitespace.md</code></a> holds the gap model that
+results and worked encodings.</p>
+<h2 id="xml-whitespace"><a class="header" href="#xml-whitespace">XML whitespace</a></h2>
+<p>TEI P5 §1.3.1.1.6, "XML Whitespace"
+(<a href="https://tei-c.org/release/doc/tei-p5-doc/en/html/ST.html#STGAxs">https://tei-c.org/release/doc/tei-p5-doc/en/html/ST.html#STGAxs</a>), decides
+by an element's content model:</p>
+<ul>
+<li>in <strong>mixed</strong> content, whitespace is normalised to one space, and dropped
+right after a start tag and right before an end tag; a line break with
+indentation between two child elements is one space;</li>
+<li>in <strong>element-only</strong> content, whitespace between the children has no
+meaning and is discarded.</li>
+</ul>
+<p>DaTEI applies both at load (<a href="datei/whitespace.html"><code>whitespace.md</code></a>, "TEI's model at
+load").</p>
+<h3 id="content-models"><a class="header" href="#content-models">Content models</a></h3>
+<p>An element's content model is on its specification page,
+<code>ref-&lt;element&gt;.html</code> under <a href="https://tei-c.org/release/doc/tei-p5-doc/en/html/">https://tei-c.org/release/doc/tei-p5-doc/en/html/</a>,
+for example <code>ref-choice.html</code>. DaTEI reads it from a table,
+<code>areas/access/datei/core/resources/tei-content-models.json</code>. It holds the
+class of every element of every TEI P5 release with a compiled specification, <code>mixed</code>, <code>element-only</code> or
+<code>empty</code>, derived from the releases' <code>p5subset.xml</code> (one compiled specification
+per release) and generated, not edited by hand. An element takes its class
+from the latest release that defines it, so an element a later release removed
+keeps its class (<code>a_removed_element_keeps_its_class</code>).</p>
+<p>How the lookup combines the table with the operator's classes is in
+<a href="datei/whitespace.html"><code>whitespace.md</code></a>, "Precedence".</p>
+<h3 id="deviation-word-boundaries-in-element-only-content"><a class="header" href="#deviation-word-boundaries-in-element-only-content">Deviation: word boundaries in element-only content</a></h3>
+<p>TEI discards the whitespace between the children of an element-only element.
+DaTEI records a Boundary gap between the children, with or without
+whitespace in the source: the words part for search, labels and snippets,
+unless the search profile marks the element's inner whitespace as formatting
+(the default profile does for <code>choice</code>, <code>subst</code> and <code>app</code>), and the reading
+text prints nothing there. See <a href="datei/whitespace.html"><code>whitespace.md</code></a>,
+"What the read model records".</p>
+<h2 id="xmlspace-1"><a class="header" href="#xmlspace-1"><code>xml:space</code></a></h2>
+<p>The <code>xml:space</code> attribute is defined by the XML Recommendation
+(<a href="https://www.w3.org/TR/xml/#sec-white-space">https://www.w3.org/TR/xml/#sec-white-space</a>, §2.10): <code>preserve</code> applies to
+the element and its descendants until a descendant says <code>default</code>. TEI P5
+§1.3.1.1.6 states that <code>xml:space="preserve"</code> makes every whitespace character
+significant. DaTEI honours it by default; the switch is documented in
+<a href="datei/whitespace.html"><code>whitespace.md</code></a>, "<code>xml:space</code>".</p>
+<h3 id="deviation-one-space-per-run"><a class="header" href="#deviation-one-space-per-run">Deviation: one space per run</a></h3>
+<p>Under <code>preserve</code>, DaTEI keeps every gap that holds whitespace in the source
+(both edges, and the gaps in element-only content), but reduces each run of
+spaces, tabs and line breaks to one space. TEI keeps the run itself.</p>
+<h2 id="word-and-punctuation-attributes"><a class="header" href="#word-and-punctuation-attributes">Word and punctuation attributes</a></h2>
+<p>Under the default configuration, load spacing reads none of these
+attributes. DaTEI spaces by the whitespace model alone, so what an attribute
+states about attachment does not change a gap:</p>
+<ul>
+<li><code>break="no"</code> on a member of <code>att.breaking</code>, such as <code>lb</code>, <code>pb</code>, <code>cb</code>
+(<a href="https://tei-c.org/release/doc/tei-p5-doc/en/html/ref-att.breaking.html">https://tei-c.org/release/doc/tei-p5-doc/en/html/ref-att.breaking.html</a>):
+TEI states that the element continues a word.</li>
+<li><code>pre</code> on <code>pc</code> (<a href="https://tei-c.org/release/doc/tei-p5-doc/en/html/ref-pc.html">https://tei-c.org/release/doc/tei-p5-doc/en/html/ref-pc.html</a>):
+TEI states that it "indicates whether this punctuation mark precedes or
+follows the unit it delimits", for example an opening quotation mark.</li>
+<li><code>join</code> on <code>w</code> and <code>pc</code>, and <code>force</code> on <code>pc</code>
+(<a href="https://tei-c.org/release/doc/tei-p5-doc/en/html/ref-w.html">https://tei-c.org/release/doc/tei-p5-doc/en/html/ref-w.html</a>,
+<a href="https://tei-c.org/release/doc/tei-p5-doc/en/html/ref-pc.html">https://tei-c.org/release/doc/tei-p5-doc/en/html/ref-pc.html</a>): TEI states
+how a token attaches to its neighbours.</li>
+</ul>
+<p>Whitespace next to such an element is a space or none as encoded. A spacing
+override can select the attributes (<code>[[project.whitespace_config.override]]</code>,
+for example <code>selector = "tei-pb[data-break=\"no\"]"</code>; see
+<a href="datei/whitespace.html"><code>whitespace.md</code></a>, "The configuration"). The default search
+profile joins the tokens at an <code>lb</code>, <code>pb</code> or <code>cb</code> with <code>break="no"</code>
+(<a href="datei/search-index.html"><code>search-index.md</code></a>).</p>
 <div style="break-before: page; page-break-before: always;"></div><style>
 .mdbook-alerts {
   padding: 8px 16px;
@@ -15685,6 +15910,148 @@ and the marks in the reading render in
 <a href="datei/../../../areas/access/datei/server/tests/landing_marks_render.rs"><code>areas/access/datei/server/tests/landing_marks_render.rs</code></a> and,
 in a file-driven slot, in
 <a href="datei/../../../areas/access/datei/server/tests/landing_marks_driven.rs"><code>areas/access/datei/server/tests/landing_marks_driven.rs</code></a>.</p>
+<div style="break-before: page; page-break-before: always;"></div><style>
+.mdbook-alerts {
+  padding: 8px 16px;
+  margin-bottom: 16px;
+  border-left: 0.25em solid var(--mdbook-alerts-color);
+}
+
+.mdbook-alerts > *:first-child {
+  margin-top: 0;
+}
+
+.mdbook-alerts > *:last-child {
+  margin-bottom: 0;
+}
+
+.mdbook-alerts-title {
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  line-height: 1;
+  color: var(--mdbook-alerts-color);
+  text-transform: capitalize;
+}
+
+.mdbook-alerts-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  background-color: currentColor;
+  -webkit-mask: no-repeat center / 100%;
+  mask: no-repeat center / 100%;
+  -webkit-mask-image: var(--mdbook-alerts-icon);
+  mask-image: var(--mdbook-alerts-icon);
+}
+
+.mdbook-alerts-note {
+  --mdbook-alerts-color: rgb(9, 105, 218);
+  /* https://icon-sets.iconify.design/material-symbols/info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16v-4q0-.425-.288-.712T12 11q-.425 0-.712.288T11 12v4q0 .425.288.713T12 17m0-8q.425 0 .713-.288T13 8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8q0 .425.288.713T12 9m0 13q-2.075 0-3.9-.788t-3.175-2.137q-1.35-1.35-2.137-3.175T2 12q0-2.075.788-3.9t2.137-3.175q1.35-1.35 3.175-2.137T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4Q8.65 4 6.325 6.325T4 12q0 3.35 2.325 5.675T12 20m0-8"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-tip {
+  --mdbook-alerts-color: rgb(26, 127, 55);
+  /* https://icon-sets.iconify.design/material-symbols/lightbulb-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 22q-.825 0-1.412-.587T10 20h4q0 .825-.587 1.413T12 22m-3-3q-.425 0-.712-.288T8 18q0-.425.288-.712T9 17h6q.425 0 .713.288T16 18q0 .425-.288.713T15 19zm-.75-3q-1.725-1.025-2.738-2.75T4.5 9.5q0-3.125 2.188-5.312T12 2q3.125 0 5.313 2.188T19.5 9.5q0 2.025-1.012 3.75T15.75 16zm.6-2h6.3q1.125-.8 1.738-1.975T17.5 9.5q0-2.3-1.6-3.9T12 4Q9.7 4 8.1 5.6T6.5 9.5q0 1.35.613 2.525T8.85 14M12 14"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-important {
+  --mdbook-alerts-color: rgb(130, 80, 223);
+  /* https://icon-sets.iconify.design/material-symbols/chat-info-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 7q.425 0 .713-.288T13 6q0-.425-.288-.712T12 5q-.425 0-.712.288T11 6q0 .425.288.713T12 7m0 8q.425 0 .713-.288T13 14v-4q0-.425-.288-.712T12 9q-.425 0-.712.288T11 10v4q0 .425.288.713T12 15m-6 3l-2.3 2.3q-.475.475-1.088.213T2 19.575V4q0-.825.588-1.412T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-.85-2H20V4H4v13.125zM4 16V4z"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-warning {
+  --mdbook-alerts-color: rgb(154, 103, 0);
+  /* https://icon-sets.iconify.design/material-symbols/warning-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M2.725 21q-.275 0-.5-.137t-.35-.363q-.125-.225-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3q.25 0 .488.125t.387.375l9.25 16q.15.25.138.513t-.138.487q-.125.225-.35.363t-.5.137zm1.725-2h15.1L12 6zM12 18q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18m0-3q.425 0 .713-.288T13 14v-3q0-.425-.288-.712T12 10q-.425 0-.712.288T11 11v3q0 .425.288.713T12 15m0-2.5"%2F%3E%3C%2Fsvg%3E');
+}
+
+.mdbook-alerts-caution {
+  --mdbook-alerts-color: rgb(207, 34, 46);
+  /* https://icon-sets.iconify.design/material-symbols/brightness-alert-outline-rounded/ */
+  --mdbook-alerts-icon: url('data:image/svg+xml,%3Csvg xmlns="http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg" width="24" height="24" viewBox="0 0 24 24"%3E%3Cpath fill="currentColor" d="M12 17q.425 0 .713-.288T13 16q0-.425-.288-.712T12 15q-.425 0-.712.288T11 16q0 .425.288.713T12 17m0-4q.425 0 .713-.288T13 12V8q0-.425-.288-.712T12 7q-.425 0-.712.288T11 8v4q0 .425.288.713T12 13m-3.35 7H6q-.825 0-1.412-.587T4 18v-2.65L2.075 13.4q-.275-.3-.425-.662T1.5 12q0-.375.15-.737t.425-.663L4 8.65V6q0-.825.588-1.412T6 4h2.65l1.95-1.925q.3-.275.663-.425T12 1.5q.375 0 .738.15t.662.425L15.35 4H18q.825 0 1.413.588T20 6v2.65l1.925 1.95q.275.3.425.663t.15.737q0 .375-.15.738t-.425.662L20 15.35V18q0 .825-.587 1.413T18 20h-2.65l-1.95 1.925q-.3.275-.662.425T12 22.5q-.375 0-.737-.15t-.663-.425zm.85-2l2.5 2.5l2.5-2.5H18v-3.5l2.5-2.5L18 9.5V6h-3.5L12 3.5L9.5 6H6v3.5L3.5 12L6 14.5V18zm2.5-6"%2F%3E%3C%2Fsvg%3E');
+}
+
+</style>
+<h1 id="judging-a-report"><a class="header" href="#judging-a-report">Judging a Report</a></h1>
+<p>A report says an edition prints, searches or snippets wrongly; this page is
+the procedure that decides whether it is a DaTEI defect, under "A defect
+reproduces with correct TEI and the default configuration" in
+<a href="datei/../../../areas/access/datei/CONTEXT.html"><code>CONTEXT.md</code></a>.</p>
+<h2 id="the-procedure"><a class="header" href="#the-procedure">The procedure</a></h2>
+<ol>
+<li>
+<p>Write the case twice.</p>
+<ul>
+<li><strong>As reported</strong>: the fragment as the edition has it.</li>
+<li><strong>Correctly encoded</strong>: the same content as TEI P5 means it (see
+<a href="datei/tei.html">The TEI DaTEI Relies On</a> and "What DaTEI expects of the encoding" in
+<a href="datei/whitespace.html">Whitespace</a>).</li>
+</ul>
+</li>
+<li>
+<p>Give each case its own words, so a search tells the two apart.</p>
+</li>
+<li>
+<p>Reproduce both with the <strong>Default configuration</strong> (see
+<a href="datei/../../../areas/access/datei/CONTEXT.html"><code>CONTEXT.md</code></a>): one published
+view over the case, and nothing set for the topic under report. What
+counts as set:</p>
+<ul>
+<li>for search and snippets: the search profile (<code>search_profile</code>) and any
+realisation declaration (<code>[[project.realisation]]</code>);</li>
+<li>for rendering: the view's whitespace rules, its edited styles, and any
+realisation declaration with its levels;</li>
+<li>for whitespace: the <code>content_model</code> classes, overrides under
+<code>[project.whitespace_config]</code>, and <code>honour_xml_space = false</code>.</li>
+</ul>
+<p>A whitespace report reads all three outputs, so for whitespace nothing in
+any of these lists is set. This list is the owner of what "set" means;
+the glossary entry and <a href="datei/whitespace.html">Whitespace</a> point here.</p>
+</li>
+<li>
+<p>Compare three outputs for each case: the search index, the snippets, the
+rendered unit. Say which one shows the report. The index and snippets
+are described in <a href="datei/search-index.html">Search strings and the search index</a>
+and its <a href="datei/search-index.html#snippets">Snippets</a> section.</p>
+</li>
+</ol>
+<h2 id="means-of-reproduction"><a class="header" href="#means-of-reproduction">Means of reproduction</a></h2>
+<p>Both cases go into a test, modelled on <code>whitespace_follows_tei</code>
+(<code>areas/access/datei/store-build/tests/ir_whitespace_tei.rs</code>) for the
+correct case's load-time gaps. A case needs no edition files and no running
+server; each test builds a read model from a TEI string.</p>
+<ul>
+<li><strong>Load, index, search and snippets</strong>: <code>datei-store-build</code> tests. The
+<code>bound</code>, <code>finish</code>, <code>entries_with</code> and <code>marked</code> helpers of
+<code>areas/access/datei/store-build/tests/search_query_snippets.rs</code> show the
+steps. <code>bound</code> calls <code>support::choices_as_readings</code>
+(<code>areas/access/datei/store-build/testing/support.rs</code>), which writes a
+realisation declaration, so it is not the default configuration: a
+default-configuration case drops that call.</li>
+<li><strong>The rendered unit</strong>: a <code>datei-server</code> test. In
+<code>areas/access/datei/server/tests/no_chunking.rs</code>, <code>fixture()</code> builds a
+read model from TEI constants and publishes the view, and <code>Fixture::render</code>
+renders a unit through <code>RenderExt</code>
+(<code>areas/access/datei/server/tests/support/render.rs</code>). Together they are
+the model; a case replaces the constants.</li>
+</ul>
+<h2 id="verdicts"><a class="header" href="#verdicts">Verdicts</a></h2>
+<div class="table-wrapper"><table><thead><tr><th>What the two cases show</th><th>Verdict</th></tr></thead><tbody>
+<tr><td>The correct case is right; the reported case shows the report</td><td>The cause is the edition's encoding or configuration. Show the correct encoding. DaTEI does not change.</td></tr>
+<tr><td>The correct case is wrong too</td><td>A DaTEI defect. State the correct case, the expected and the actual result, and where it fails: the index, the snippet or the rendering. It lands with a regression test of the correct case, failing before the fix and passing after it.</td></tr>
+<tr><td>Neither case shows it</td><td>Not reproduced. It needs the exact fragment and the configuration.</td></tr>
+<tr><td>The behaviour is one DaTEI does not offer</td><td>A feature, not a defect: "Features are generic" in <a href="datei/../../../areas/access/datei/CONTEXT.html"><code>CONTEXT.md</code></a>.</td></tr>
+</tbody></table>
+</div>
+<h2 id="golden-tests"><a class="header" href="#golden-tests">Golden tests</a></h2>
+<p>A test that pins a commitment is no fix for a report: see "A defect
+reproduces with correct TEI and the default configuration" in
+<a href="datei/../../../areas/access/datei/CONTEXT.html"><code>CONTEXT.md</code></a>.</p>
 <div style="break-before: page; page-break-before: always;"></div><style>
 .mdbook-alerts {
   padding: 8px 16px;

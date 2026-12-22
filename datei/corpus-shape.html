@@ -250,11 +250,11 @@ per-element scan.</p>
 <p><strong>Any corpus we have seen is one possible data set, usually a small
 subset.</strong> The sample corpora (verse, bibles, prose fixtures, whatever a
 demo uses) are illustrations, not the specification. A solution must hold
-against <strong>all valid TEI shapes</strong>, not just the shapes in front of us — if a
+against <strong>any TEI shape</strong>, valid or not, extended or not, not just the shapes in front of us — if a
 design only works because the test corpus happens to have <code>&lt;l&gt;</code>, or one
 file, or a particular nesting, it is under-specified. When in doubt, treat
-the input as "any schema-valid TEI, at any scale, using any subset of
-elements," and derive specifics from the actual loaded data at runtime.</p>
+the input as "any TEI, at any scale, using any subset of TEI's elements
+and elements of its own," and derive specifics from the actual loaded data at runtime.</p>
 <h2 id="scale"><a class="header" href="#scale">Scale</a></h2>
 <div class="table-wrapper"><table><thead><tr><th>Thing</th><th>Range</th></tr></thead><tbody>
 <tr><td>XML source files in a project</td><td>1 to ~5000</td></tr>

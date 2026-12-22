@@ -243,19 +243,20 @@
 
 </style>
 <h1 id="whitespace"><a class="header" href="#whitespace">Whitespace</a></h1>
-<p>Load spaces an edition by TEI P5's whitespace model (Guidelines §1.3.1.1.6)
-and records the result once, as gaps on the read model's nodes. The reading
-text, labels, table values, search and snippets all read those gaps; "Who
-reads what" says how each prints them. The project configuration can correct
-the model: per element name, per <code>xml:space</code>, and per element selector.</p>
+<p>Load spaces an edition by TEI P5's whitespace model (Guidelines §1.3.1.1.6;
+<a href="tei.html"><code>tei.md</code></a> states the TEI rules DaTEI relies on) and records the
+result once, as gaps on the read model's nodes. The reading text, labels,
+table values, search and snippets all read those gaps; "Who reads what" says
+how each prints them. The project configuration can correct the model: per
+element name, per <code>xml:space</code>, and per element selector.</p>
 <p>Scope: project. Configured: the project configuration (<code>datei.toml</code>).
 Takes effect: at load, the Rebuild's first step, which reads the project
 part of the configuration before it loads the edition files.</p>
 <h2 id="teis-model-at-load"><a class="header" href="#teis-model-at-load">TEI's model at load</a></h2>
 <p>Load classifies each element by its content model:</p>
 <ul>
-<li><strong>element-only or empty</strong> (its content model admits no text, or nothing at all):
-whitespace between its children is dropped;</li>
+<li><strong>element-only or empty</strong> (its content model admits no text, or nothing at
+all): whitespace between its children is dropped;</li>
 <li><strong>mixed</strong> (its content model admits text): every whitespace sequence,
 line breaks and tabs included, becomes one space, inside text runs and
 between elements alike, and a space at the element's start or end edge
@@ -263,23 +264,17 @@ is dropped.</li>
 </ul>
 <p>Text an edition writes into an element-only element is kept, trimmed at
 its edges.</p>
-<p>The class of a TEI element comes from
-<code>areas/access/datei/core/resources/tei-content-models.json</code>: every element of
-every TEI P5 release (1.2.0 to 4.12.0), each with the class of the latest
-release that defines it, the release it takes the class from and every
-release that defines it, derived from the releases' <code>p5subset.xml</code>, one
-compiled specification per release;
-<code>areas/access/datei/core/src/ir/content_model.rs</code> reads it. An element outside
-the TEI namespace, or one the table does not know, is mixed.</p>
+<p>The class of a TEI element comes from the content-model table; an element
+outside the TEI namespace, or one the table does not know, is mixed
+(<a href="tei.html"><code>tei.md</code></a>, "Content models").</p>
 <h3 id="xmlspace"><a class="header" href="#xmlspace"><code>xml:space</code></a></h3>
 <p>Inside an element with <code>xml:space="preserve"</code> (up to a descendant with
 <code>xml:space="default"</code>) load keeps every gap that holds whitespace in the
 source, both edges and the gaps between the children of an element-only
 element included, and still reduces each sequence to one space. Another
 value counts as <code>default</code>.</p>
-<p>The reduction is DaTEI's deviation from TEI: under <code>preserve</code>, TEI makes every
-space, tab and line break significant (§1.3.1.1.6), so a preserved run of
-several spaces or line breaks prints in DaTEI as one space.</p>
+<p>That each run prints as one space deviates from TEI
+(<a href="tei.html"><code>tei.md</code></a>, "Deviation: one space per run").</p>
 <h3 id="precedence"><a class="header" href="#precedence">Precedence</a></h3>
 <p>Load decides a gap in this order, the later step winning: the element's
 class, then TEI's model for that class, then <code>xml:space</code>, then the
@@ -287,21 +282,111 @@ overrides. The class is one lookup (<code>content_model::is_element_only</code>)
 operator's class for the element's local name when the configuration names
 one, else the table's.</p>
 <h2 id="what-datei-expects-of-the-encoding"><a class="header" href="#what-datei-expects-of-the-encoding">What DaTEI expects of the encoding</a></h2>
-<p>An edition is spaced as TEI P5 §1.3.1.1.6 reads it
-(<a href="https://tei-c.org/release/doc/tei-p5-doc/en/html/ST.html#STGAxs">https://tei-c.org/release/doc/tei-p5-doc/en/html/ST.html#STGAxs</a>):</p>
+<p>An edition is spaced as TEI P5 §1.3.1.1.6 reads it (<a href="tei.html"><code>tei.md</code></a>):</p>
 <ul>
 <li>whitespace between two child elements of a mixed element is one space, so
 a line break and indentation between <code>&lt;/w&gt;</code> and <code>&lt;pc&gt;</code> inside <code>&lt;p&gt;</code>
 prints and is indexed as a space;</li>
 <li>whitespace next to text stays in the text, as one space;</li>
 <li>whitespace in element-only content is discarded, as TEI says; DaTEI still
-parts words there (its own choice, a Boundary gap);</li>
+parts words there (<a href="tei.html"><code>tei.md</code></a>, "Deviation: word boundaries in
+element-only content");</li>
 <li>whitespace at the start or end of mixed content is dropped.</li>
 </ul>
-<p>The <strong>default configuration</strong> (a defined term) is a project configuration with no
-<code>content_model</code> classes and no overrides under <code>[project.whitespace_config]</code>, the
-default search profile, no realisation declaration, and one published view
-without whitespace rules.</p>
+<p>A whitespace case is judged under the <strong>Default configuration</strong>; what it
+leaves unset is listed in <a href="judging-a-report.html">Judging a Report</a>, "The
+procedure", step 3.</p>
+<h2 id="encoding-patterns-the-model-makes-visible"><a class="header" href="#encoding-patterns-the-model-makes-visible">Encoding patterns the model makes visible</a></h2>
+<p>The encoded forms below are the edition's encoding to correct at the source;
+DaTEI's code does not change for them
+(<a href="../../../areas/access/datei/CONTEXT.html"><code>CONTEXT.md</code></a>, "A defect reproduces
+with correct TEI and the default configuration").</p>
+<p>Each pattern is spaced by the rules above and prints what the gaps say: a
+Space gap prints one space, a Boundary gap nothing. Where a case of
+<code>whitespace_follows_tei</code> (<code>areas/access/datei/store-build/tests/ir_whitespace_tei.rs</code>)
+pins the load-time gap, its label is named.</p>
+<h3 id="whitespace-between-tags-inside-a-word"><a class="header" href="#whitespace-between-tags-inside-a-word">Whitespace between tags inside a word</a></h3>
+<p>Encoded:</p>
+<pre><code class="language-xml">&lt;w&gt;
+  &lt;hi rend="initial"&gt;k&lt;/hi&gt;
+  &lt;expan&gt;on&lt;ex&gt;un&lt;/ex&gt;gr&lt;/expan&gt;
+&lt;/w&gt;
+</code></pre>
+<p><code>w</code> is mixed: the whitespace at its edges is dropped, and the line break
+between <code>&lt;/hi&gt;</code> and <code>&lt;expan&gt;</code> is a Space gap. DaTEI prints and indexes
+<em>k onungr</em>, two tokens. (Case: "mixed content, whitespace between two tags".)</p>
+<p>Corrected:</p>
+<pre><code class="language-xml">&lt;w&gt;&lt;hi rend="initial"&gt;k&lt;/hi&gt;&lt;expan&gt;on&lt;ex&gt;un&lt;/ex&gt;gr&lt;/expan&gt;&lt;/w&gt;
+</code></pre>
+<p>No gap: DaTEI prints and indexes <em>konungr</em>. (Case: "mixed content, no
+whitespace between two tags".)</p>
+<h3 id="a-word-space-lost-at-an-element-edge"><a class="header" href="#a-word-space-lost-at-an-element-edge">A word space lost at an element edge</a></h3>
+<p>Encoded:</p>
+<pre><code class="language-xml">&lt;p&gt;&lt;w&gt;orðum&lt;/w&gt;&lt;hi rend="red"&gt; &lt;w&gt;Ave&lt;/w&gt;&lt;/hi&gt;&lt;/p&gt;
+</code></pre>
+<p>The space at the start of <code>hi</code> is at its edge, where mixed content drops it:
+no gap, and DaTEI prints <em>orðumAve</em>. (Case: "mixed content, whitespace at the
+start edge".) By the same rule, <code>&lt;hi&gt;word &lt;/hi&gt;next</code> prints <em>wordnext</em>; no
+case pins that form.</p>
+<p>Corrected:</p>
+<pre><code class="language-xml">&lt;p&gt;&lt;w&gt;orðum&lt;/w&gt; &lt;hi rend="red"&gt;&lt;w&gt;Ave&lt;/w&gt;&lt;/hi&gt;&lt;/p&gt;
+</code></pre>
+<p>The space between <code>&lt;/w&gt;</code> and <code>&lt;hi&gt;</code> is a Space gap: DaTEI prints <em>orðum Ave</em>.</p>
+<h3 id="whitespace-around-a-pc"><a class="header" href="#whitespace-around-a-pc">Whitespace around a <code>pc</code></a></h3>
+<p>Encoded:</p>
+<pre><code class="language-xml">&lt;p&gt;
+  &lt;w&gt;orðum&lt;/w&gt;
+  &lt;pc&gt;:&lt;/pc&gt;
+  &lt;w&gt;Ave&lt;/w&gt;
+&lt;/p&gt;
+</code></pre>
+<p><code>p</code> is mixed, so each line break between two elements is a Space gap: DaTEI
+prints <em>orðum : Ave</em>. It does not read <code>@pre</code> (<a href="tei.html"><code>tei.md</code></a>, "Word and
+punctuation attributes"), so the same holds after a <code>pc</code> with <code>pre="true"</code>:</p>
+<pre><code class="language-xml">&lt;pc&gt;:&lt;/pc&gt;
+&lt;pc pre="true"&gt;„&lt;/pc&gt;
+&lt;w&gt;Ave&lt;/w&gt;
+</code></pre>
+<p>prints <em>: „ Ave</em>, a space on both sides of the opening mark. (Case: "mixed
+content, whitespace between two tags".)</p>
+<p>Corrected, for a convention with no space before the colon and none after
+the opening mark:</p>
+<pre><code class="language-xml">&lt;p&gt;&lt;w&gt;orðum&lt;/w&gt;&lt;pc&gt;:&lt;/pc&gt; &lt;pc pre="true"&gt;„&lt;/pc&gt;&lt;w&gt;Ave&lt;/w&gt;&lt;/p&gt;
+</code></pre>
+<p>DaTEI prints <em>orðum: „Ave</em>. A convention that wants a space before the colon
+keeps it in the encoding.</p>
+<h2 id="worked-examples-of-correct-tei"><a class="header" href="#worked-examples-of-correct-tei">Worked examples of correct TEI</a></h2>
+<h3 id="indentation-in-element-only-content"><a class="header" href="#indentation-in-element-only-content">Indentation in element-only content</a></h3>
+<pre><code class="language-xml">&lt;w&gt;þ&lt;choice&gt;
+    &lt;abbr&gt;&lt;am&gt;&lt;g ref="#bar"/&gt;&lt;/am&gt;&lt;/abbr&gt;
+    &lt;expan&gt;&lt;ex&gt;en&lt;/ex&gt;&lt;/expan&gt;
+  &lt;/choice&gt;na&lt;/w&gt;
+</code></pre>
+<p><code>choice</code> is element-only, so its indentation is no space: the Boundary gap
+between <code>abbr</code> and <code>expan</code> prints nothing in the reading text, and the word
+reads <em>þenna</em> at the form shown. (Case: "element-only content with
+whitespace"; without indentation, "element-only content without whitespace".)</p>
+<h3 id="at-an-element-edge-without-parting-words"><a class="header" href="#at-an-element-edge-without-parting-words">At an element edge without parting words</a></h3>
+<pre><code class="language-xml">&lt;w&gt;
+  &lt;choice&gt;&lt;orig&gt;maria&lt;/orig&gt;&lt;reg&gt;María&lt;/reg&gt;&lt;/choice&gt;
+&lt;/w&gt;
+</code></pre>
+<p>The whitespace after <code>&lt;w&gt;</code> and before <code>&lt;/w&gt;</code> is dropped. It parts no words,
+since the spaces around the <code>w</code> do that. (Cases: "mixed content, whitespace
+at the start edge", "mixed content, whitespace at the end edge".)</p>
+<h3 id="between-words"><a class="header" href="#between-words">Between words</a></h3>
+<pre><code class="language-xml">&lt;p&gt;
+  &lt;w&gt;komin&lt;/w&gt;
+  &lt;w&gt;af&lt;/w&gt;
+  &lt;persName&gt;&lt;w&gt;María&lt;/w&gt;&lt;/persName&gt;
+&lt;/p&gt;
+</code></pre>
+<p>Each line break between two words, or a word and an inline element, is a
+Space gap: <em>komin af María</em>. Cleaning may shorten it to one space, never
+remove it. (Cases: "mixed content, each gap reads its own whitespace";
+<code>words_on_separate_lines_are_separated_by_a_space</code> pins the plain form.)</p>
+<p>Whitespace next to text stays in the text as one space ("whitespace next to
+text stays in the text", "text with whitespace at element edges").</p>
 <h2 id="the-configuration"><a class="header" href="#the-configuration">The configuration</a></h2>
 <pre><code class="language-toml">[project.whitespace_config]
 honour_xml_space = true            # default; false treats xml:space as a plain attribute
@@ -448,7 +533,7 @@ the whitespace rules.</li>
                                 <i class="fa fa-angle-left"></i>
                             </a>
 
-                            <a rel="next prefetch" href="../datei/realisation.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../datei/tei.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <i class="fa fa-angle-right"></i>
                             </a>
 
@@ -462,7 +547,7 @@ the whitespace rules.</li>
                         <i class="fa fa-angle-left"></i>
                     </a>
 
-                    <a rel="next prefetch" href="../datei/realisation.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../datei/tei.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <i class="fa fa-angle-right"></i>
                     </a>
             </nav>

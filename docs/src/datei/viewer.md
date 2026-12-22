@@ -338,8 +338,9 @@ and in the preview alike. Such a slot, when hideable, gets a
 `button.slot-popover[type=button][popovertarget]` carrying its toggle label
 (`slot_toggles::popover_buttons`) instead of a show/hide submit button in the
 slot form; `?hide-slot=` naming it has no effect. Each popover is a
-`div.datei-popover[role=dialog]` that opens with a head row repeating its
-button's label (`span.datei-popover-label`, which the popover's
+`div.datei-popover[role=dialog][tabindex="-1"]` (a click in its text focuses it,
+not the reading text around it, whose arrow keys would turn the unit) that
+opens with a head row repeating its button's label (`span.datei-popover-label`, which the popover's
 `aria-labelledby` names; a slot without a toggle label shows its name) and a
 `button.datei-popover-close` that hides it (`popovertarget`,
 `popovertargetaction="hide"`); the slot's content follows in
@@ -741,6 +742,7 @@ Three things differ, all following from the grid being a grid:
   (`ir::ui_labels`, stored as `project_meta.ui_labels_json`) sets them;
   each key it leaves out keeps its English default. The keys:
   `previous_unit`, `next_unit` (the unit navigation's arrows),
+  `edition_text` (read before the unit's label as the name of the text),
   `back_to_results`, `open_panel`, `close_panel`, `search` (the header
   link, the search page's heading and submit button), `sort_by`,
   `ascending`, `descending`, `show_filters`, `filters_set`,
@@ -802,6 +804,41 @@ Three things differ, all following from the grid being a grid:
   `.nav-info` (the popover slots' buttons, each leading with an
   information sign, then the image pane's show/hide form and the modal
   viewers' buttons).
+
+  The edition's text sits in an element of its own,
+  `section.reading-text#datei-reading-text`, which holds nothing of the
+  chrome and is always named: `edition_text` of the project's labels, then
+  the unit's label ("Edition text: Letter 3"). The Left and Right arrow
+  keys act there: while the section itself has focus, they navigate to the
+  URLs Prev and Next link to, which name the keys in `aria-keyshortcuts`.
+  The section binds them with `data-on:keydown`, built by
+  `shared_datastar::page_keys` as CPE's reader builds its own, and is a Tab
+  stop (`tabindex="0"`), so a reader gives it focus with Tab or a click in
+  the text. Focus on anything else leaves the arrows to what holds it: a
+  link, a search hit or a slot's popover inside the text
+  (`only_when_focused`; the popover carries `tabindex="-1"`, so a click in
+  its text focuses it),
+  the panel's filter, the unit filter, the image pane. A key does nothing
+  when held down or with Shift, Ctrl, Alt or Meta (Alt+Left is the
+  browser's Back). While the text can still scroll sideways in the key's
+  direction the key scrolls it, and turns the unit at the edge.
+
+  A page does not take focus on load, except one an arrow key led to: the
+  key's URL carries `focus=datei-reading-text`, and only then is the
+  section `autofocus`, so the next key acts there too. Where the reading
+  page scrolls as a whole (a narrow viewport), that focus brings the start
+  of the text to the top of the screen. A requested search hit keeps
+  the page's one `autofocus`. An address with a `#fragment` makes the
+  browser skip `autofocus`.
+
+  With keyboard focus the section has the chrome's focus outline, inside
+  its edge. Prev and Next are framed whenever the keys act, after a click
+  too. At the first or last unit only the key with a unit to go to is
+  bound; with no unit on either side the section is no Tab stop.
+
+  Known limit: with the browser's caret browsing on, Left and Right in the
+  focused text turn the unit instead of moving the caret. A script
+  cannot detect that mode.
 
   With `view.unit_nav` = `hidden` (`shown`, the default when absent) the
   `.nav-units` group stays empty: the view's reading pages show no Prev,

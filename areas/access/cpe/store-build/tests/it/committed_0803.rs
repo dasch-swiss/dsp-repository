@@ -443,11 +443,9 @@ fn test_suffixed_counts_a_repeat_and_not_a_number_that_belongs_to_the_pagenum() 
 ///
 /// The list is closed on purpose. A property that is not here and not mapped would be dropped
 /// without a word, and the store file would not change.
-const IGNORED: [(&str, &str); 6] = [
-    (BOOK_CLASS, "http://www.knora.org/ontology/0803/incunabula#hasCitation"),
+const IGNORED: [(&str, &str); 4] = [
     (BOOK_CLASS, HAS_COMMENT),
     (BOOK_CLASS, HAS_DESCRIPTION),
-    (BOOK_CLASS, "http://www.knora.org/ontology/0803/incunabula#hasNote"),
     (PAGE_CLASS, "http://www.knora.org/ontology/0803/incunabula#hasCitation"),
     (PAGE_CLASS, "http://www.knora.org/ontology/0803/incunabula#hasOrigname"),
 ];
@@ -493,7 +491,7 @@ fn mapped_pairs() -> BTreeSet<(&'static str, &'static str)> {
 }
 
 #[test]
-fn test_snapshot_unmapped_properties_are_the_listed_six() {
+fn test_snapshot_unmapped_properties_are_the_listed_four() {
     let served = served_on_declared_classes();
     let mapped = mapped_pairs();
 

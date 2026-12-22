@@ -540,15 +540,11 @@ page id="book" route="/books/:id" {
         // there is no media property to suppress. `links-label` closes it
         // with the book's resource-level annotation links (the Latin
         // translation, the three books bound in one volume).
-        group label="group-apparatus" links-label="related-book" "shelfmark" "physical" "catalogue-uri"
-
-        // SLICE 2/3: "Verweis" (`citation`, a compact mono run with a
-        // "+N weitere" tail) and "Anmerkung" (`note`, behind a
-        // zero-JS <details> per D6) were considered for this slice but
-        // deliberately deferred (decision 3) — they need a new Book-level
-        // extraction path against an uncommitted dump plus two further
-        // generic value-presentation mechanisms, neither named by Slice 3's
-        // PROJECT_PLAN entry. Backlogged.
+        group label="group-apparatus" links-label="related-book" "shelfmark" "physical" "catalogue-uri" \
+            "citation" "note" {
+            run "citation" shown=5
+            fold "note"
+        }
 
         // SLICE 3: the `narrative-for` lookup (O6) landed. Per D6 only
         // these four books carry an introduction.

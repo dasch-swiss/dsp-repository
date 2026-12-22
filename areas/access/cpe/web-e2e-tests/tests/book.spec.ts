@@ -465,3 +465,53 @@ test.describe("a page parameter that names no page", () => {
     await expect(reader(page, 1)).toBeVisible();
   });
 });
+
+test.describe("the Apparat", () => {
+  const LATIN = "/cpe/incunabula/books/narrenschiff-lat-august";
+
+  test("the references show five and open to the other twenty-two", async ({
+    page,
+  }) => {
+    await page.goto(LATIN);
+    const run = page.locator(".prop--run");
+    const rest = run.locator(".v-run__more li");
+    await expect(
+      run.locator(":scope .prop__value > .v-run > li:not(.v-run__more)"),
+    ).toHaveCount(5);
+    const summary = run.locator("summary");
+    await expect(summary).toHaveAccessibleName("Reference: + 22 more");
+    await expect(summary.locator(".v-run__close")).toBeHidden();
+    await expect(rest).toHaveCount(22);
+    await expect(rest.first()).toBeHidden();
+
+    await summary.click();
+    await expect(rest.last()).toBeVisible();
+    await expect(summary).toHaveAccessibleName("Reference: Show fewer");
+  });
+
+  test("the notes open behind their count and close again", async ({
+    page,
+  }) => {
+    await page.goto(LATIN);
+    const fold = page.locator(".prop--fold");
+    const summary = fold.locator("summary");
+    const show = summary.locator(".v-fold__open");
+    const hide = summary.locator(".v-fold__close");
+    const notes = fold.locator(".v-multi__item");
+    await expect(show).toHaveText("Show (13)");
+    await expect(summary).toHaveAccessibleName("Note: Show (13)");
+    await expect(show).toBeVisible();
+    await expect(hide).toBeHidden();
+    await expect(notes.first()).toBeHidden();
+
+    await summary.click();
+    await expect(hide).toHaveText("Hide");
+    await expect(hide).toBeVisible();
+    await expect(show).toBeHidden();
+    await expect(notes).toHaveCount(13);
+    await expect(notes.last()).toBeVisible();
+
+    await summary.click();
+    await expect(notes.first()).toBeHidden();
+  });
+});

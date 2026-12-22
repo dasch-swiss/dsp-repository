@@ -1,11 +1,11 @@
-//! Typed builders for Datastar action expressions (`@get(...)`, `@post(...)`).
+//! Typed builders for Datastar expressions (`@get(...)`, `@post(...)`, [`page_keys`]).
 //!
 //! Attribute names (`data-on:click`, ...) stay Maud literals, since Maud takes
 //! only literal tokens as attribute names, checked by
 //! `.github/scripts/check-datastar-attributes.sh`; this crate types only the
-//! action expression that is the attribute's value.
+//! expression that is the attribute's value.
 //!
-//! [`Get`] and [`Post`] implement [`std::fmt::Display`] and emit raw text.
+//! The builders implement [`std::fmt::Display`] and emit raw text.
 //! They do not implement `maud::Render` and do not escape HTML: Maud escapes
 //! the splice. Signal and JS expressions are deliberately not typed: every
 //! piece of JavaScript a builder takes is a `&'static str`, so no runtime
@@ -197,6 +197,86 @@ impl fmt::Display for Post {
     }
 }
 
+/// What a click on the link an arrow key stands for does.
+#[derive(Debug, Clone)]
+pub enum PageTurn {
+    Navigate(String),
+    Fetch(Get),
+}
+
+impl fmt::Display for PageTurn {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            PageTurn::Navigate(url) => {
+                f.write_str("location.assign('")?;
+                write_encoded_path(f, url)?;
+                f.write_str("')")
+            }
+            PageTurn::Fetch(get) => get.fmt(f),
+        }
+    }
+}
+
+/// The `data-on:keydown` (never `__window`) of the region being read, which must be able to
+/// hold focus. A part of it that uses the arrows itself carries [`keep_arrow_keys`].
+pub fn page_keys(prev: Option<PageTurn>, next: Option<PageTurn>) -> Option<PageKeys> {
+    (prev.is_some() || next.is_some()).then_some(PageKeys { prev, next, only_when_focused: false })
+}
+
+/// The expression [`page_keys`] builds.
+#[derive(Debug, Clone)]
+pub struct PageKeys {
+    prev: Option<PageTurn>,
+    next: Option<PageTurn>,
+    only_when_focused: bool,
+}
+
+impl PageKeys {
+    /// Acts only while the region itself holds focus, not something in it. For a region that is
+    /// a Tab stop; one the reader cannot Tab to would lose its keys.
+    pub fn only_when_focused(mut self) -> Self {
+        self.only_when_focused = true;
+        self
+    }
+}
+
+impl fmt::Display for PageKeys {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.only_when_focused {
+            f.write_str("evt.target === el && ")?;
+        }
+        f.write_str(
+            "!evt.repeat && !evt.defaultPrevented \
+             && !evt.shiftKey && !evt.ctrlKey && !evt.altKey && !evt.metaKey && (",
+        )?;
+        let turns = [
+            ("ArrowLeft", "n.scrollLeft", &self.prev),
+            ("ArrowRight", "n.scrollWidth - n.clientWidth - n.scrollLeft", &self.next),
+        ];
+        let bound = turns
+            .into_iter()
+            .filter_map(|(key, room, turn)| Some((key, room, turn.as_ref()?)));
+        for (i, (key, room, turn)) in bound.enumerate() {
+            if i > 0 {
+                f.write_str(" || ")?;
+            }
+            write!(
+                f,
+                "evt.key === '{key}' \
+                 && !evt.composedPath().some(n => {room} >= 1 \
+                 && ['auto', 'scroll'].includes(getComputedStyle(n).overflowX)) \
+                 && (evt.preventDefault(), {turn})"
+            )?;
+        }
+        f.write_str(")")
+    }
+}
+
+/// The `data-on:keydown` of a part of a [`page_keys`] region that uses the arrow keys itself.
+pub fn keep_arrow_keys() -> &'static str {
+    "(evt.key === 'ArrowLeft' || evt.key === 'ArrowRight') && evt.stopPropagation()"
+}
+
 /// Percent-encodes the characters that would end or alter a single-quoted JS
 /// string literal: `'`, `` ` ``, `\` and a line break (`\n`, `\r`), which
 /// such a literal cannot hold. Everything else passes through.
@@ -299,6 +379,52 @@ mod tests {
              el.form.querySelector('input[name=focus]').disabled = true)"
         );
         assert_eq!(submit_naming_focus().when("ready()").to_string(), format!("ready() && {plain}"));
+    }
+
+    const ONE_PLAIN_PRESS: &str = "!evt.repeat && !evt.defaultPrevented \
+         && !evt.shiftKey && !evt.ctrlKey && !evt.altKey && !evt.metaKey";
+    const LEFT: &str = "evt.key === 'ArrowLeft' && !evt.composedPath().some(n => n.scrollLeft >= 1 \
+         && ['auto', 'scroll'].includes(getComputedStyle(n).overflowX))";
+    const RIGHT: &str = "evt.key === 'ArrowRight' \
+         && !evt.composedPath().some(n => n.scrollWidth - n.clientWidth - n.scrollLeft >= 1 \
+         && ['auto', 'scroll'].includes(getComputedStyle(n).overflowX))";
+
+    #[test]
+    fn page_keys_turn_the_page_once_nothing_scrolls_further_that_way() {
+        let navigate = |url: &str| Some(PageTurn::Navigate(url.to_owned()));
+        assert_eq!(
+            page_keys(navigate("/v?w=1&hide=a"), navigate("/v?w=3")).unwrap().to_string(),
+            format!(
+                "{ONE_PLAIN_PRESS} && ({LEFT} && (evt.preventDefault(), location.assign('/v?w=1&hide=a')) \
+                 || {RIGHT} && (evt.preventDefault(), location.assign('/v?w=3')))"
+            )
+        );
+    }
+
+    #[test]
+    fn page_keys_only_when_focused_refuse_a_key_from_inside_the_region() {
+        let keys = page_keys(Some(PageTurn::Navigate("/v".to_owned())), None).unwrap();
+        let anywhere = keys.to_string();
+        assert_eq!(keys.only_when_focused().to_string(), format!("evt.target === el && {anywhere}"));
+    }
+
+    #[test]
+    fn page_keys_bind_only_the_side_that_has_a_page() {
+        let next = Some(PageTurn::Fetch(get("/r/_compound?page=2")));
+        assert_eq!(
+            page_keys(None, next).unwrap().to_string(),
+            format!("{ONE_PLAIN_PRESS} && ({RIGHT} && (evt.preventDefault(), @get('/r/_compound?page=2')))")
+        );
+        assert!(page_keys(None, None).is_none());
+    }
+
+    #[test]
+    fn page_keys_keep_a_url_inside_its_string_literal() {
+        let keys = page_keys(Some(PageTurn::Navigate("/v?w=a'); alert('b".to_owned())), None).unwrap();
+        assert!(
+            keys.to_string().ends_with("location.assign('/v?w=a%27); alert(%27b')))"),
+            "{keys}"
+        );
     }
 
     /// Guards against a `Render` impl or pre-escaping that would double- or

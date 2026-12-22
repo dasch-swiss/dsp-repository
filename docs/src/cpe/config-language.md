@@ -718,6 +718,8 @@ remodel {
         property "shelfmark" iri="http://www.knora.org/ontology/0803/incunabula#hasLocation" type="text" max=1
         property "physical" iri="http://www.knora.org/ontology/0803/incunabula#hasPhysicalDesc" type="text" max=1
         property "catalogue-uri" iri="http://www.knora.org/ontology/0803/incunabula#hasUri" type="uri" max=1
+        property "citation" iri="http://www.knora.org/ontology/0803/incunabula#hasCitation" type="text"
+        property "note" iri="http://www.knora.org/ontology/0803/incunabula#hasNote" type="text"
         property "pub-date" iri="http://www.knora.org/ontology/0803/incunabula#hasPubdate" type="date" min=1 max=1 display-key="date_display"
         curated "office" key="office" type="list" list="office" min=1
         curated "teaser" key="teaser" type="per-language"

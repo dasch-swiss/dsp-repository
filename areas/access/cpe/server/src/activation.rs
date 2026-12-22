@@ -1558,6 +1558,23 @@ pub(crate) mod tests {
         }
     }
 
+    #[test]
+    fn incunabula_loads_from_the_committed_data_without_a_warning() {
+        let reports = super::validate(
+            &config_for(&committed_projects()),
+            &LiveArchiveProjection::new(sync_data()),
+            &LiveDepositedFiles::new(media_data()),
+            None,
+        );
+
+        let outcomes: Vec<(&str, &crate::ProjectOutcome)> =
+            reports.iter().map(|report| (report.folder.as_str(), &report.outcome)).collect();
+        assert_eq!(
+            outcomes,
+            [("incunabula", &crate::ProjectOutcome::Served { warnings: Vec::new() })]
+        );
+    }
+
     /// The start page, a book's page and a border strip's record page, each with its heading. The
     /// last two headings are values of the committed data.
     const INCUNABULA_PAGES: [(&str, &str); 3] = [
@@ -1569,8 +1586,8 @@ pub(crate) mod tests {
         ("/incunabula/strips/l-10", "<h1 class=\"record__title\">l_10"),
     ];
 
-    const INCUNABULA_STORE_BYTES: usize = 5_630_484;
-    const INCUNABULA_STORE_SHA256: &str = "f3be5045ff1a5f2e20182d503f209c8ec67e63b7d36bd4c7d98057477dc8a9ef";
+    const INCUNABULA_STORE_BYTES: usize = 5_669_880;
+    const INCUNABULA_STORE_SHA256: &str = "972d7c8214eb2dabc96b16238c346a7000f8b7930f120dd52e688c9931161861";
 
     /// Incunabula's store text as the area binary builds it from the committed data.
     fn incunabula_store_text() -> String {
@@ -1599,8 +1616,8 @@ pub(crate) mod tests {
         );
     }
 
-    const INCUNABULA_STORE_BODY_BYTES: usize = 5_630_085;
-    const INCUNABULA_STORE_BODY_SHA256: &str = "9bf4450877757e1502d803e4ded9517a645e27c406aa86fde35806bd48058621";
+    const INCUNABULA_STORE_BODY_BYTES: usize = 5_669_481;
+    const INCUNABULA_STORE_BODY_SHA256: &str = "ad70188268f0b312395a49615c606fc86188c81cfb04a51eb605646b588a630c";
 
     #[test]
     fn incunabulas_store_text_below_its_header_is_pinned() {

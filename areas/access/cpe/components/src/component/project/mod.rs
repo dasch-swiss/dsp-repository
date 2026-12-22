@@ -111,6 +111,12 @@ pub fn render(c: &ir::Component, ctx: &RenderContext<'_>, data: &ComponentData, 
     }
 }
 
+pub const PROJECT_STYLESHEETS: &[(&str, &str)] = &[("incunabula", "cpe/incunabula.css")];
+
+pub fn stylesheet(project: &str) -> Option<&'static str> {
+    PROJECT_STYLESHEETS.iter().find(|(id, _)| *id == project).map(|(_, file)| *file)
+}
+
 /// The `{n}` of the slot of `c` (a per-project component of `project`), from
 /// its data slot, through its row's `ProjectRenderer::slot_n`.
 pub fn slot_n(project: &str, c: &ir::Component, data: &ComponentData) -> Option<usize> {

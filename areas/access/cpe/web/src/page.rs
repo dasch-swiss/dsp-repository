@@ -54,44 +54,12 @@ impl<'a> LinkPreview<'a> {
     }
 }
 
-/// The single source of truth for the CPE document `<head>`.
-///
-/// Emits: charset/viewport meta, the robots meta `noindex, nofollow` for
-/// [`Indexing::NoIndex`] only, `<title>`, two Google Fonts preconnects
-/// (with `display=swap` to avoid FOIT), the Newsreader + IBM Plex Mono font
-/// `<link>`, the 7 CSS `<link>`s in load order:
-/// `tokens.css` → `shell.css` → `editorial.css` → `record.css` → `grid.css`
-/// → `media.css` → `incunabula.css`, the deferred `cpe.js` then DataStar's
-/// module, and `shared_image_viewer::head_tag`
-/// — the `<image-viewer>` custom-element registration, emitted globally on
-/// every page.
-///
-/// Every full page calls this (`render_page`, the overview, the two not-found renderers,
-/// the offline page) so the design-system contract lives in one place — no `<head>` drift.
-/// The host's 503 page before activation is the exception: it loads no file at all.
-///
-/// `view_transitions`: when `true`, the head also
-/// opts the document into cross-document View Transitions, under
-/// `prefers-reduced-motion: no-preference` only. Both documents of a
-/// navigation must opt in, so `render_page` passes `true` only on pages whose
-/// body carries a `compound-viewer` — member paging inside a reader
-/// cross-fades, and every other CPE navigation is unchanged. Every other
-/// caller passes `false`, which emits nothing extra.
-///
-/// `typeface` picks the Google Fonts families to load: `Some(t)` (a project
-/// page) loads `t`'s families plus Lora (the fixed `.dasch-link` face) and IBM
-/// Plex Mono; `None` (a page outside any project) loads Newsreader and Plex Mono.
-///
-/// `statics` is where this page loads the shared static files from: its
-/// project's directory, or CPE's own for a page without a project.
-///
-/// `indexing` is the project's: `NoIndex` for a Hidden project, and
-/// `Indexable` for every page without a project.
 pub fn document_head(
     site_title: &str,
     view_transitions: bool,
     typeface: Option<Typeface>,
     statics: &cpe_core::url::StaticDir,
+    project_stylesheet: Option<&str>,
     indexing: Indexing,
     preview: Option<&LinkPreview<'_>>,
 ) -> Markup {
@@ -135,9 +103,9 @@ pub fn document_head(
             // primitive. Sixth file; see
             // dsp-incubator cpe/docs/adr/0005-css-baseline.md.
             link rel="stylesheet" href=(statics.file("cpe/media.css"));
-            // Incunabula's per-project components (the timeline, the
-            // showcase figures). Seventh file, after media.css.
-            link rel="stylesheet" href=(statics.file("cpe/incunabula.css"));
+            @if let Some(file) = project_stylesheet {
+                link rel="stylesheet" href=(statics.file(file));
+            }
             // CPE's own functions, which DataStar's attributes call. Deferred and before the
             // module: deferred classic and module scripts run in document order, so `window.cpe`
             // exists when DataStar runs `data-init`.
@@ -506,6 +474,7 @@ pub fn render_page(
                 view_transitions,
                 Some(site.theme.typeface),
                 &ctx.urls().static_dir(),
+                cpe_components::component::project::stylesheet(ctx.project_id),
                 indexing,
                 Some(&LinkPreview::of(site, &page_title, ctx)),
             )
@@ -602,6 +571,7 @@ pub fn render_not_found_project(site: &SiteConfig, ctx: &RenderContext<'_>, inde
                 false,
                 Some(site.theme.typeface),
                 &ctx.urls().static_dir(),
+                cpe_components::component::project::stylesheet(ctx.project_id),
                 indexing,
                 None,
             )
@@ -819,7 +789,17 @@ fn site_page(
             data-bg=(data_bg)
             data-pick=(data_pick)
         {
-            (document_head(title, false, None, statics, Indexing::Indexable, preview.as_ref()))
+            ({
+                document_head(
+                    title,
+                    false,
+                    None,
+                    statics,
+                    None,
+                    Indexing::Indexable,
+                    preview.as_ref(),
+                )
+            })
             body {
                 a class="skip-link" href="#main" { (ChromeMsg::SkipToContent.text(lang)) }
                 div class="shell" {
@@ -4550,7 +4530,6 @@ mod tests {
             "record.css",
             "grid.css",
             "media.css",
-            "incunabula.css",
         ];
         let positions: Vec<usize> = order
             .iter()
@@ -4570,11 +4549,35 @@ mod tests {
             );
         }
         assert!(
-            !out.contains("timeline.css"),
-            "the per-project stylesheet is incunabula.css, got: {out}"
+            !out.contains("incunabula.css"),
+            "another project's stylesheet is not linked: {out}"
         );
         // pico must be absent.
         assert!(!out.contains("pico"), "pico must not appear in output, got: {out}");
+    }
+
+    #[test]
+    fn a_projects_own_stylesheet_is_linked_on_its_pages_alone_after_the_shared_ones() {
+        let site = make_alice_site();
+        let route_params = [("id".to_owned(), "CH_001".to_owned())];
+        let mut ctx = book_ctx(&site, &route_params, None, Appearance::Light);
+        ctx.project_id = "incunabula";
+        let lang = ctx.lang.clone();
+        let own = render_not_found_project(&site, &ctx, Indexing::Indexable).into_string();
+        let media_at = own.find("/cpe/media.css\"").expect("media.css is linked");
+        let own_at = own
+            .find("/cpe/incunabula.css\"")
+            .unwrap_or_else(|| panic!("incunabula.css is linked: {own}"));
+        assert!(media_at < own_at, "{own}");
+
+        let overview = render_site_index(&cpe_core::url::ROOT, &[], &lang, Appearance::Light, "http://localhost:8080")
+            .into_string();
+        let site_404 = render_not_found_site(&cpe_core::url::ROOT, &lang, Appearance::Light).into_string();
+        let offline = render_unavailable_site(&cpe_core::url::ROOT, &lang, Appearance::Light).into_string();
+        for (name, out) in [("overview", overview), ("site 404", site_404), ("offline", offline)] {
+            assert!(out.contains("/cpe/media.css\""), "{name} links the shared styles: {out}");
+            assert!(!out.contains("incunabula.css"), "{name} links no project's stylesheet: {out}");
+        }
     }
 
     /// The shell structure must be present: .shell, .shell__header, .shell__main, .shell__footer.
@@ -10751,9 +10754,9 @@ mod tests {
     fn document_head_writes_the_robots_meta_for_noindex_only() {
         const ROBOTS: &str = r#"<meta name="robots" content="noindex, nofollow">"#;
         let statics = cpe_core::url::ROOT.static_dir();
-        let hidden = document_head("T", false, None, &statics, Indexing::NoIndex, None).into_string();
+        let hidden = document_head("T", false, None, &statics, None, Indexing::NoIndex, None).into_string();
         assert!(hidden.contains(ROBOTS), "{hidden}");
-        let indexable = document_head("T", false, None, &statics, Indexing::Indexable, None).into_string();
+        let indexable = document_head("T", false, None, &statics, None, Indexing::Indexable, None).into_string();
         assert!(!indexable.contains("name=\"robots\""), "{indexable}");
     }
 
@@ -11075,7 +11078,7 @@ mod tests {
     #[test]
     fn document_head_loads_cpe_js_deferred_before_datastar() {
         let statics = cpe_core::url::ROOT.static_dir();
-        let head = document_head("T", false, None, &statics, Indexing::Indexable, None).into_string();
+        let head = document_head("T", false, None, &statics, None, Indexing::Indexable, None).into_string();
         let cpe = head
             .find(r#"<script defer src="/_static/cpe/cpe.js"></script>"#)
             .expect("cpe.js is loaded deferred");

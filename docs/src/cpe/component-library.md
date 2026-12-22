@@ -43,6 +43,11 @@ and no build step. `cpe-server` compiles them into the binary and serves them un
 | `media.css` | The record viewer and the image strip, and `.pg`, the one-at-a-time pager |
 | `incunabula.css` | Incunabula's per-project components, one block each |
 
+Every page links the first six. A project's own stylesheet, such as `incunabula.css`, is linked last and only on that
+project's pages, its 404 included; the overview, CPE's own 404 and the offline page link none. The project ids and
+their files are `PROJECT_STYLESHEETS` in `components/src/component/project/mod.rs`, beside the per-project
+components' registry.
+
 `grid.css` owns layout and alignment; the others keep typography and ornament. A stylesheet change is not caught by a
 snapshot: `cpe-web`'s tests read four of the files to hold a few breakpoints and class names to the Rust code, and the
 Playwright suite and a look in the browser cover the rest.

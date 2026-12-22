@@ -34,6 +34,9 @@ code names it.
    changes. `build` refuses a hook without a declaration and the reverse, and `tests/it/hooks.rs` holds rows and
    blocks to each other. The README's *A project with a hook* has every step. A rule other projects would need is a node
    of the grammar instead, in `cpe-core` and the builder.
+   A project's own stylesheet, `components/style/<project id>.css`, is linked on its pages alone: it needs a row in
+   `server/src/static_files.rs`'s table and one in `PROJECT_STYLESHEETS` (`components/src/component/project/mod.rs`),
+   and `a_stylesheet_every_page_does_not_link_is_a_projects` fails until it has both.
 4. **Check it**: `just validate-cpe`. With shipped inputs alone it runs the data-free check (the KDL parses, the block
    loads and declares the folder's shortcode, the narrative it names is there); a project with committed stand-in data
    gets the full load. CI runs it after `just test`.

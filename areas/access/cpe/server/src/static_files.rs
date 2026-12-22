@@ -175,6 +175,40 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn a_stylesheet_every_page_does_not_link_is_a_projects() {
+        let response = get("/").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("response body is small and finite in tests");
+        let overview = String::from_utf8(body.to_vec()).expect("the overview is UTF-8");
+        let shared: Vec<&str> = FILES
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| name.ends_with(".css") && overview.contains(&format!("/_static/{name}\"")))
+            .collect();
+        assert!(shared.len() >= 6, "the overview links the shared stylesheets: {shared:?}");
+
+        let rows = cpe_components::component::project::PROJECT_STYLESHEETS;
+        for (name, _) in FILES
+            .iter()
+            .filter(|(name, _)| name.ends_with(".css") && !shared.contains(name))
+        {
+            assert!(
+                rows.iter().any(|(_, file)| file == name),
+                "{name} is linked by no page: give it a PROJECT_STYLESHEETS row"
+            );
+        }
+        for (project, file) in rows {
+            assert!(
+                FILES.iter().any(|(name, _)| name == file),
+                "{project}'s {file} has no row in FILES"
+            );
+            assert!(!shared.contains(file), "{file} is linked on every page already");
+        }
+    }
+
     #[test]
     fn the_content_types_follow_the_extension() {
         for (path, expected) in [

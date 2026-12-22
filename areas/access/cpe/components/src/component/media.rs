@@ -344,7 +344,7 @@ fn plate_hidden_attr(i: usize) -> String {
 /// single `const` so the two declaration sites and the reset fn can never
 /// drift on this half's key set.
 const CANVAS_SIGNALS_DEFAULT: &str =
-    "atHome: true, atNative: false, atMin: true, atMax: false, viewerError: false, viewerErrorStatus: 0, scale: 'FIT'";
+    "atHome: true, atNative: false, atMin: false, atMax: false, viewerError: false, viewerErrorStatus: 0, scale: 'FIT'";
 
 /// The `.rv`-level signals' RESET body — the same nine keys
 /// `render_viewer_unit`'s own `signals` local declares (`rail`, `expand`,
@@ -2098,12 +2098,6 @@ mod tests {
 
     #[test]
     fn render_media_viewer_zoom_chips_bind_disabled_state_to_zoom_signals() {
-        // Three distinct edges — zoom-out disables at $atMin (the zoom-out
-        // floor, 0.9× fit), fit/home at $atHome (at fit), zoom-in at $atMax (max
-        // magnification, NOT $atNative — magnifying past screen-1:1 up to
-        // maxZoomPixelRatio is allowed). Ties each disabled-state binding to its
-        // OWN chip's `data-on:click` (not just an aggregate count) so a mapping
-        // swap — e.g. zoom-in wrongly tied to $atHome — cannot pass this test.
         let items = vec![image(
             "I_051",
             "https://iiif.demo.dasch.swiss:443/0854/a.jpx/full/max/0/default.jpg",
@@ -2200,10 +2194,10 @@ mod tests {
         )];
         let out = render_media_viewer(&items, "Alice", 1, "/host", None, false, &lang()).into_string();
         assert!(
-            out.contains("data-signals=\"{atHome: true, atNative: false, atMin: true, atMax: false, viewerError: false, viewerErrorStatus: 0, scale: 'FIT'}\""),
+            out.contains("data-signals=\"{atHome: true, atNative: false, atMin: false, atMax: false, viewerError: false, viewerErrorStatus: 0, scale: 'FIT'}\""),
             "the canvas must declare atHome/atNative/atMin/viewerError/viewerErrorStatus/scale signal defaults \
-             (atMin must default true — MIN_HOME_ZOOM_RATIO is 1.0, the zoom-out floor \
-             IS fit, same as atHome; scale must default 'FIT' so the static readout text and \
+             (atMin must default false — the zoom-out floor is far below fit, where the \
+             viewer opens; scale must default 'FIT' so the static readout text and \
              the reactive $scale signal agree before the first viewer-zoom event — owner \
              checkpoint round C), got: {out}"
         );

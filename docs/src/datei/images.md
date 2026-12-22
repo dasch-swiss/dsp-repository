@@ -294,9 +294,16 @@ navigator = true
 | `options` | behaviour options over `[project.image_viewer]` |
 
 The configuration refuses a duplicate or URL-unsafe name, a second pane,
-an empty label or role list, and options that are invalid alone or over
-the project's (`min_zoom_image_ratio` above `max_zoom_pixel_ratio`),
-naming the view and the viewer.
+an empty label or role list, and options that are invalid alone
+(`min_zoom_image_ratio` above `1`) or over the project's
+(`min_zoom_image_ratio` above `max_zoom_pixel_ratio`), naming the view and
+the viewer.
+
+`home_fit = "width"` or `"height"` chooses where an image starts: that side
+spans the viewer, unless this would enlarge the image past its native
+resolution. It does not limit zooming out, which reaches the whole image and
+goes on to `min_zoom_image_ratio` of that size (default `0.1`;
+shared/image-viewer/README.md, "Home and the zoom-out floor").
 
 At each reading position each viewer renders `shared-image-viewer`'s
 `<image-viewer>` over the images `images_in_range` gives for the unit's

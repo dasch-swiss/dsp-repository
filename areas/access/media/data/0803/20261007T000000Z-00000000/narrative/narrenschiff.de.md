@@ -23,6 +23,8 @@ die umfangreichste, die lateinische vom März mit 302 die kürzeste.
 Die Randleisten sind schmale, wiederverwendbare Zierstöcke, links und rechts des Satzspiegels gesetzt und in wechselnden Paaren kombiniert.
 Achtunddreissig Typen lassen sich unterscheiden: achtzehn linke, neunzehn rechte und einer ohne Bezeichnung. Auf 208 Seiten der deutschen
 Ausgabe sind Randleisten nachgewiesen.
+Unter den Abbildungen stehen ihre Signaturen: l steht für links, r für rechts, die Zahl für den Typ;
+ein angehängter Buchstabe wie in l_3a und l_3b unterscheidet Leisten derselben Nummer.
 
 Einunddreissig Typen rahmen mehr als acht Seiten; am häufigsten, auf 23 Seiten, steht eine rechte Leiste.
 

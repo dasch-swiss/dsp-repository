@@ -1,7 +1,6 @@
 // CPE's own script: the longer logic its DataStar attributes call (`cpe-components`'
-// `annotation::arrival_init_expr`, `PICKER_TOGGLE_EXPR`, `picker_click_expr` and
-// `READER_KEYS_EXPR` in `compound_viewer`, and the `VIEWER_*_EXPR`s in `media`), which consume
-// the return values. A function here
+// `annotation::arrival_init_expr`, `PICKER_TOGGLE_EXPR` and `picker_click_expr` in
+// `compound_viewer`, and the `VIEWER_*_EXPR`s in `media`), which consume the return values. A function here
 // sees neither DataStar's signals nor its actions, so it takes `el` and `evt` and returns
 // values.
 //
@@ -18,13 +17,9 @@
 //   .record__tracks
 //   details
 //   summary
-//   .pk
 //   .pk__panel
 //   .pk__band
 //   [aria-current=page]
-//   a[rel=prev]
-//   a[rel=next]
-//   .rv
 //   image-viewer
 //   .rv__canvas
 //
@@ -149,37 +144,6 @@ window.cpe = {
     picker.querySelector("summary").focus({ preventScroll: true });
     if (a.getAttribute("aria-current") === "page") return null;
     return a.search;
-  },
-
-  /**
-   * Left and Right page the reader `el` while focus is inside it, by clicking its own
-   * `a[rel=prev]` or `a[rel=next]`, so the steps' handler runs; at an inert end there is no link.
-   * Stands aside for a held key (one page per press), an event already handled, any modifier
-   * (Alt+Left is the browser's Back), and focus in a form control, a slider, the page picker or
-   * the viewer (the canvas pans with the arrows; its shadow DOM retargets to `image-viewer`).
-   */
-  pageKey(evt, el) {
-    if (evt.key !== "ArrowLeft" && evt.key !== "ArrowRight") return;
-    if (
-      evt.repeat ||
-      evt.defaultPrevented ||
-      evt.shiftKey ||
-      evt.ctrlKey ||
-      evt.altKey ||
-      evt.metaKey
-    ) {
-      return;
-    }
-    if (
-      evt.target.closest(
-        "input,select,textarea,[contenteditable],[role=slider],.pk,image-viewer,.rv",
-      )
-    ) {
-      return;
-    }
-    el.querySelector(
-      evt.key === "ArrowLeft" ? "a[rel=prev]" : "a[rel=next]",
-    )?.click();
   },
 
   /**

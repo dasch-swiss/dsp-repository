@@ -96,12 +96,7 @@ A page's content and its links to other pages are in the first response (ADR-000
 - **A long one goes to `public/cpe.js`**, CPE's own script, as a function on `window.cpe`. A function there sees
   neither DataStar's signals nor its actions: it takes `el` or `evt`, and the ids it needs, and returns values; the
   attribute keeps the signal writes and the action. Today it holds the annotation arrival (`cpe.arrival`), the page
-  picker (`cpe.pickerToggle`, `cpe.pickerTarget`) and the reader's arrow keys (`cpe.pageKey`), which turn the page in
-  the `pages` layout and the chapter in the `contents` layout while focus is in the reader, by clicking its
-  `a[rel=prev]` or `a[rel=next]`; the `contents` chapter head repeats the steps in a compact `.pg--head` without
-  `rel`, so each article keeps one of each. The pagers' step links carry `aria-keyshortcuts`, and a keycap beside each arrow
-  (`.pg__key`, `aria-hidden`) shows only while the reader holds focus, on a fine pointer, and not while the image
-  viewer or the page picker holds it, which keep the arrows. The viewer's error state
+  picker (`cpe.pickerToggle`, `cpe.pickerTarget`) and the viewer's error state, which
   uses three: `cpe.viewerErrorStatus` reads the HTTP status, a number or `0`, from the image viewer's `viewer-error`
   event; `cpe.viewerFailedStatus` reads it, at hydration, from the marks the image viewer leaves on its element when
   it failed before DataStar listened (`-1` when it has not failed); and `cpe.viewerRetry`, Try again on the stage
@@ -109,6 +104,15 @@ A page's content and its links to other pages are in the first response (ADR-000
   classes and attributes it reads, which the Rust markup writes; `cpe_js_header_selectors_occur_in_a_reader_page` in
   `cpe-web` holds the list to a rendered reader page. `document_head` loads it with `defer` before
   DataStar's module script, so `window.cpe` exists when a `data-init` runs. Biome lints it (`just lint-e2e`).
+- **The reader's arrow keys come from `shared-datastar`** (`page_keys`), as DaTEI's do. They turn the page in the
+  `pages` layout and the chapter in the `contents` layout while focus is in the reader: the article's own `keydown`
+  makes the request a click on the pager's step makes, once nothing around the focus scrolls further that way.
+  The stage and the page picker keep the arrows for themselves
+  (`keep_arrow_keys` on each), so a new part of the reader that uses them does the same. The pagers' step links carry
+  `aria-keyshortcuts`, and a keycap beside each arrow (`.pg__key`, `aria-hidden`) shows only while the reader holds
+  focus, on a fine pointer, and not while the image viewer or the page picker holds it. The `contents` chapter head
+  repeats the steps in a compact `.pg--head` without `rel`, so each article keeps one `a[rel=prev]` and one
+  `a[rel=next]`.
 - **The listed exceptions stay inline**, short behaviour DataStar cannot express: the clipboard copy
   (`breadcrumb.rs`, `data_links.rs`), Escape, outside-click and focus-out on disclosures (`dom.rs`), clearing the
   search field (`search_bar.rs`, `facet_panel.rs`), the header menu, the crop-error marks and the record viewer's

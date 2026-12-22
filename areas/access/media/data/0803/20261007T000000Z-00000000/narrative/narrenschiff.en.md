@@ -23,6 +23,8 @@ the Latin one of March the shortest at 302.
 The border strips are narrow, reusable ornamental blocks, set to the left and right of the text block and combined in changing pairs.
 Thirty-eight types can be told apart: eighteen left, nineteen right and one without a designation. Border strips are attested on 208 pages of the
 German edition.
+The captions below the images give their signatures: l stands for left, r for right, the number for the type;
+a letter added, as in l_3a and l_3b, tells apart strips of the same number.
 
 Thirty-one types frame more than eight pages; the most frequent, a right-hand strip, stands on 23.
 

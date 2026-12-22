@@ -612,6 +612,10 @@ pub enum DiagnosticKind {
     ///
     /// `resource_id` is the repeated id; `page` is the page route.
     DuplicateNarrativeFor { resource_id: String, page: String },
+    /// A second `run` or `fold` of a `group` for the same member.
+    DuplicateGroupPresentation { property: String },
+    /// A `group`'s `run` or `fold` names a property the group does not list.
+    GroupPresentationNotAMember { property: String },
     /// A `compound-viewer layout="pages"` declares no `media=`. The `pages`
     /// layout is scan-first, so without a member image property it has nothing
     /// to show. Config-internal — a hard-fail, checked in
@@ -1233,6 +1237,8 @@ impl DiagnosticKind {
             | DiagnosticKind::CompoundViewerWithPagedList { .. }
             | DiagnosticKind::DuplicateGroupedProperty { .. }
             | DiagnosticKind::DuplicateNarrativeFor { .. }
+            | DiagnosticKind::DuplicateGroupPresentation { .. }
+            | DiagnosticKind::GroupPresentationNotAMember { .. }
             | DiagnosticKind::PagesLayoutWithoutMedia { .. }
             | DiagnosticKind::PagesLayoutOnly { .. }
             | DiagnosticKind::CompoundMediaOwnership { .. }

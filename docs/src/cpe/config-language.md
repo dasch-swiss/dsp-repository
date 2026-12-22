@@ -1470,6 +1470,22 @@ target).
 group label="group-apparatus" links-label="related-book" "shelfmark" "physical" "catalogue-uri"
 ```
 
+A member's values show as `render_property_block` shows them: one value inline, several
+stacked. A child node of the group can show one member's values another way, at most one
+child per member:
+
+- `run "<name>" shown=<n>` shows the values as one wrapping line, `ul.v-run` inside
+  `div.prop.prop--run`. The first `n` show, and the rest sit in a closing `<details>`
+  whose summary counts them ("+ 16 mehr", "+ 16 more"). Opening it lists the rest
+  under the summary, which then reads "Weniger anzeigen", "Show fewer". With no more than `n` values there is no `<details>`. `shown=` is
+  required and a positive integer. The run suits short values, such as reference sigla.
+
+```kdl
+group label="group-apparatus" "shelfmark" "citation" {
+    run "citation" shown=5
+}
+```
+
 ```kdl
 resource-detail id="$id" class="Book" title-property="name" {
     group label="group-apparatus" "alt-title" "creator" "publisher" \
@@ -2749,6 +2765,11 @@ the rest land in Phase 5. See the "Validation" section of
   renders as if `empty=` were unset); a non-string `empty=` is
   `InvalidAttributeType`. *(Incunabula Slice 3 / G8 — implemented; `empty=`
   HdM Slice 3.)*
+- A presentation child of a `group` (`run`) that names a property the group does not
+  list is `GroupPresentationNotAMember`, and a second one for the same member is
+  `DuplicateGroupPresentation` (both hard-fail). A `run` without `shown=` is
+  `MissingRequiredAttribute`, one whose `shown=` is not a positive integer
+  `InvalidAttributeType`. Any other child node of a `group` is `UnknownChildNode`.
 - Two `narrative-for` entries on one `resource-detail` naming the same
   resource id is `DuplicateNarrativeFor` (hard-fail). A `narrative-for`
   `file=` runs the same `InvalidNarrativePath`/`NarrativeFileNotFound`

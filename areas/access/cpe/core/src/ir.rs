@@ -942,6 +942,18 @@ pub struct PropertyGroup {
     /// (`ProjectReads::resource_links`). `None` ⇒ no row.
     /// An undeclared id is the Warning `UnknownGroupLinksLabel`.
     pub links_label: Option<String>,
+    pub presentations: Vec<MemberPresentation>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MemberPresentation {
+    pub property: String,
+    pub presentation: ValuePresentation,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValuePresentation {
+    Run { shown: usize },
 }
 
 /// The `compound-viewer`'s `member-links` row: a caption

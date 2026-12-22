@@ -2841,6 +2841,18 @@ fn broken_group_links_label_succeeds_with_warning() {
 }
 
 #[test]
+fn broken_group_presentation_hard_fails() {
+    assert_exact_kinds(
+        "broken-group-presentation",
+        "broken-group-presentation",
+        &[
+            DiagnosticKind::DuplicateGroupPresentation { property: "citation".to_owned() },
+            DiagnosticKind::GroupPresentationNotAMember { property: "note".to_owned() },
+        ],
+    );
+}
+
+#[test]
 fn broken_narrative_for_duplicate_hard_fails() {
     // Two `narrative-for` entries name the same resource id.
     assert_exact_kinds(

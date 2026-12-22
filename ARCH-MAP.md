@@ -1354,12 +1354,16 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Purpose:** `shared-datastar` — a typed builder for Datastar action expressions
   (`@get(…)`, `@post(…)`), spliced into Maud attribute values, so no view crate writes an action
   as a string; a JS expression that guards the action or runs before it goes in through `when` or `after`, and
-  every piece of JavaScript a builder takes is a `&'static str`. Attribute names stay Maud literals: Maud 0.27
+  every piece of JavaScript a builder takes is a `&'static str`. It also holds the arrow keys that turn a page,
+  one implementation for CPE's reader and DaTEI's reading page. Attribute names stay Maud literals: Maud 0.27
   takes only literal tokens as names.
-- **Key entities:** `get`, `post`, `submit_naming_focus`, `Get`, `Post`, `SubmitNamingFocus`
+- **Key entities:** `get`, `post`, `submit_naming_focus`, `page_keys`, `keep_arrow_keys`, `Get`, `Post`,
+  `SubmitNamingFocus`, `PageKeys`, `PageTurn`
 - **Public interface:** `get(path) -> Get` with `plus_js(expr)`, `retry_never()`, `form()`, `when(guard)`
   and `after(expr)`; `post(path) -> Post` with `submitter_first()` and `form()`; `submit_naming_focus()`
-  with `when(guard)`. Both implement `Display`, not
+  with `when(guard)`; `page_keys(prev, next) -> Option<PageKeys>`, each side a `PageTurn`,
+  with `only_when_focused()`;
+  `keep_arrow_keys()`. The builders implement `Display`, not
   `maud::Render`; Maud escapes the splice. A missing option or verb is a new method here, with a
   test of its output; every state change is a POST (ADR-0004).
 - **Local-context kit:** `shared/datastar/src/lib.rs`, `shared/README.md`,

@@ -680,6 +680,10 @@ async fn a_landing_marks_what_the_result_counted_and_leads_back() {
     assert!(body.contains(&format!(
         r#"<mark class="datei-search-hit" id="{fragment}" tabindex="-1" autofocus>ojo</mark>"#
     )));
+    let focused = page(&state, &format!("{url}&focus=datei-reading-text")).await;
+    for body in [&body, &focused] {
+        assert_eq!(body.matches("autofocus").count(), 1, "the hit alone takes the focus");
+    }
     let bar = between(&body, r#"<div class="landing-bar">"#, "</nav>");
     let back = href_after(bar, r#"class="back""#);
     assert_eq!(back, "/0001/search?v=1&q=ojo&f.book=EXO");

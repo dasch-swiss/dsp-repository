@@ -297,9 +297,9 @@ async fn the_presenter_shows_the_table_and_a_pressed_seiten_button() {
             r#"<form class="slot-toggles" id="slot-toggles" method="get" action="/0001/witness/chunk/1">"#,
             r#"<button class="slot-toggle" type="submit" name="hide-slot" value="seiten" aria-pressed="true">Seiten</button>"#,
             r#"</form></div><div class="nav-units">"#,
-            r#"<a class="navlink" href="/0001/witness/chunk/0" title="Previous" aria-label="Previous">←</a>"#,
+            r#"<a class="navlink" href="/0001/witness/chunk/0" title="Previous" aria-keyshortcuts="ArrowLeft" aria-label="Previous">←</a>"#,
             r#"<span class="navpos">Chunk 2</span>"#,
-            r#"<a class="navlink" href="/0001/witness/chunk/2" title="Next" aria-label="Next">→</a>"#,
+            r#"<a class="navlink" href="/0001/witness/chunk/2" title="Next" aria-keyshortcuts="ArrowRight" aria-label="Next">→</a>"#,
             r#"</div><div class="nav-choices"></div><div class="nav-info"></div></nav>"#,
         )
     );
@@ -321,9 +321,9 @@ async fn the_presenter_with_seiten_hidden_drops_the_table_and_its_button_shows_i
             r#"<form class="slot-toggles" id="slot-toggles" method="get" action="/0001/witness/chunk/1">"#,
             r#"<button class="slot-toggle" type="submit" aria-pressed="false">Seiten</button>"#,
             r#"</form></div><div class="nav-units">"#,
-            r#"<a class="navlink" href="/0001/witness/chunk/0?hide-slot=seiten" title="Previous" aria-label="Previous">←</a>"#,
+            r#"<a class="navlink" href="/0001/witness/chunk/0?hide-slot=seiten" title="Previous" aria-keyshortcuts="ArrowLeft" aria-label="Previous">←</a>"#,
             r#"<span class="navpos">Chunk 2</span>"#,
-            r#"<a class="navlink" href="/0001/witness/chunk/2?hide-slot=seiten" title="Next" aria-label="Next">→</a>"#,
+            r#"<a class="navlink" href="/0001/witness/chunk/2?hide-slot=seiten" title="Next" aria-keyshortcuts="ArrowRight" aria-label="Next">→</a>"#,
             r#"</div><div class="nav-choices"></div><div class="nav-info"></div></nav>"#,
         )
     );

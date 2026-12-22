@@ -156,9 +156,9 @@ repository. The decision, phrased so a violation is describable in code:
   and DaTEI's `datei-server`, which serves its files, and `datei-store`, which reads a configured viewer's
   options as `ViewerOptions`, and `datei-web`, which renders the viewer (ADR-0009). Its `visibility` grants exactly these packages, so a further consumer changes that list and this
   record together. It is not part of CPE's component library and
-  depends on no crate of either capability; each host serves its files under its own prefix. CPE's rendered
-  viewer markup and behaviour do not change for another consumer: what a second consumer needs is opt-in,
-  and with none of it set the element renders and behaves as CPE has it. Its files (its JavaScript, the
+  depends on no crate of either capability; each host serves its files under its own prefix. The viewer
+  has one default markup and behaviour, the same for both consumers: what only one consumer needs is opt-in,
+  and a change to the default is decided for both and changes both. Its files (its JavaScript, the
   vendored OpenSeadragon and its sprites) are compiled in through an enumerated `include_bytes!` table, and
   the workspace has no `include_dir`. Which engine is final is open: the incubator keeps developing its
   viewer, what it chooses replaces this crate for both consumers, and a viewer fix lands here and is applied

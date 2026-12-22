@@ -612,6 +612,14 @@ pub fn render_not_found_project(site: &SiteConfig, ctx: &RenderContext<'_>, inde
                 (shell_header(site, ctx, ""))
                 main.shell__main id="main" tabindex="-1" {
                     ({
+                        breadcrumb::render_not_found_breadcrumb(
+                            ctx.urls(),
+                            site_title(site, lang),
+                            None,
+                            lang,
+                        )
+                    })
+                    ({
                         resource_detail::render_not_found_project_body(
                             site,
                             ctx.urls(),
@@ -7832,6 +7840,21 @@ mod tests {
             out.contains(r#"<a href="/alice-in-daschland/characters">Characters</a>"#),
             "the class crumb names the list, in the plural: {out}"
         );
+    }
+
+    #[test]
+    fn the_project_404_has_the_record_404s_breadcrumb_without_a_class_crumb() {
+        let site = make_alice_site();
+        let route_params = [("id".to_owned(), "CH_001".to_owned())];
+        let ctx = book_ctx(&site, &route_params, None, Appearance::Light);
+        let out = render_not_found_project(&site, &ctx, Indexing::Indexable).into_string();
+        let expected =
+            breadcrumb::render_not_found_breadcrumb(ctx.urls(), site_title(&site, &ctx.lang), None, &ctx.lang)
+                .into_string();
+        let main_at = out.find(r#"id="main""#).expect("main");
+        let crumb_at = out.find(&expected).unwrap_or_else(|| panic!("no not-found breadcrumb: {out}"));
+        let article_at = out.find(r#"<article class="notfound"#).expect("article");
+        assert!(main_at < crumb_at && crumb_at < article_at, "{out}");
     }
 
     // ── Breadcrumb: browse surfaces ───────────────────────────────────────────

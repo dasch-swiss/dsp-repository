@@ -3310,9 +3310,6 @@ mod tests {
             .await
             .expect("response body is small and finite in tests");
         let body = String::from_utf8(body_bytes.into()).expect("test fixture bodies are valid UTF-8");
-        // The project's not-found page (`N1` in the messages): mono code +
-        // heading, project chrome (brand shows the project title), no
-        // breadcrumb, no search box.
         assert!(
             body.contains("404 — not found"),
             "N1 must render the mono nf.code mark, got: {body}"
@@ -3325,7 +3322,14 @@ mod tests {
             body.contains("Alpha Fixture"),
             "N1 must render the resolving project's own chrome, got: {body}"
         );
-        assert!(!body.contains("class=\"breadcrumb"), "N1 must have no breadcrumb, got: {body}");
+        assert!(
+            body.contains(r#"breadcrumb__current" aria-current="page">Not found</li>"#),
+            "N1 has the not-found breadcrumb, got: {body}"
+        );
+        assert!(
+            !body.contains("/some/sub/path"),
+            "N1 reflects no part of the unmatched path, got: {body}"
+        );
         assert!(!body.contains("search-row"), "N1 must have no search box, got: {body}");
         // No nav item may carry aria-current — the visitor is nowhere in the project.
         let nav_start = body.find("class=\"header__nav\"").expect("nav present");

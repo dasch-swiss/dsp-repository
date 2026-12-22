@@ -1200,19 +1200,6 @@ fn render_or_browse_line(site: &SiteConfig, urls: cpe_core::url::ProjectUrls<'_>
     }
 }
 
-/// Render the unknown-path not-found **body** — an unmatched, project-prefixed path
-/// (router fallback with the raw first path segment matching a loaded
-/// project id).
-///
-/// Full `.notfound` anatomy: mono `ChromeMsg::NfCode`, `h1` at
-/// `--size-7` (`ChromeMsg::NfPathTitle`), `ChromeMsg::NfPathMsg`, then the one editorial
-/// invitation row (`nf_home_text`, project title, accent `→`) to the project
-/// home, and a mono `"Or browse:"` line with **at most three** of the
-/// project's nav pages (`site.nav.iter().take(3)`).
-///
-/// This is the `.notfound__inner` body only — `render_not_found_project`
-/// (`dsp-incubator cpe/web`'s `page` module) wraps it in the full bespoke page shell (chrome
-/// deltas: no breadcrumb, no search box, no `aria-current`).
 pub fn render_not_found_project_body(site: &SiteConfig, urls: cpe_core::url::ProjectUrls<'_>, lang: &Lang) -> Markup {
     let code = ChromeMsg::NfCode.text(lang);
     let heading = ChromeMsg::NfPathTitle.text(lang);

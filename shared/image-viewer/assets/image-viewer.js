@@ -647,10 +647,9 @@ class ImageViewer extends HTMLElement {
         /* Over-zoom badge — bottom-center, shown only past native 1:1. */
         .overzoom {
           position: absolute; bottom: .5rem; left: 50%; transform: translateX(-50%);
-          z-index: 3; font: 11px/1 system-ui, sans-serif; color: #ffe08a;
-          background: rgba(20,20,22,.82); backdrop-filter: blur(3px);
-          border: 1px solid rgba(255,224,138,.5); border-radius: 6px;
-          padding: .3rem .55rem; pointer-events: none; white-space: nowrap;
+          z-index: 3; font: 11px/1 system-ui, sans-serif; color: var(--iv-control, #fff);
+          background: var(--iv-control-bg, rgba(20,20,22,.82)); backdrop-filter: blur(3px);
+          border-radius: 6px; padding: .3rem .55rem; pointer-events: none; white-space: nowrap;
         }
         .overzoom[hidden] { display: none; }
         /* The displayed image's label, bottom-centre; the over-zoom badge moves above it. */

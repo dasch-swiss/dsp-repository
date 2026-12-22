@@ -812,7 +812,7 @@ page id="strip" route="/strips/:id" {
         // whose strip-left/strip-right property targets this strip,
         // in codicological (compound-seq) order, captioned "Seiten mit
         // dieser Leiste" (site.chrome, below — not a stored property).
-        incoming-links label="pages-using" class="Page" order="compound-seq" \
+        incoming-links label="pages-using" class="Page" order="compound-seq" group-by="via" row-aside="parent" \
             "strip-left" "strip-right"
     }
 }

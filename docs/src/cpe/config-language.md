@@ -1603,8 +1603,12 @@ flat list, byte-identical:
 - `row-label="<property>"` makes the link text a `text` property of the source
   (fallback: its `name`). Also applies to an ungrouped list.
 - `row-aside="<property>"` adds a faint right-aligned `text` or `list_value`
-  label (list values resolve to their node label). Also applies to an
-  ungrouped list.
+  label: the first text value (requested language, then a value without a
+  language, then any), else the first list value's node label (requested
+  language, then any). The reserved word `parent` shows instead the name of
+  the source's compound parent (the parent's id when it has no name; nothing
+  for a source outside a compound), so a page row names its book. Also
+  applies to an ungrouped list.
 - `sort-property="<property>"` orders rows by a `text` property of the source
   (case-insensitive, missing values last, then source id, then `via`); it wins
   over `order=`. An ISO sort key sorts lexicographically, so a year-only key
@@ -1635,7 +1639,7 @@ incoming-links label="person-works-by-role" class="Work" \
 ```kdl
 resource-detail id="$id" class="BorderStrip" title-property="name" media="image" {
     show-properties "description" "side" "page-uses" "comment"
-    incoming-links label="pages-using" class="Page" order="compound-seq" \
+    incoming-links label="pages-using" class="Page" order="compound-seq" group-by="via" row-aside="parent" \
         "strip-left" "strip-right"
 }
 ```

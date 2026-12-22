@@ -19,8 +19,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use cpe_core::ir::{
     parse_annotation_points, Annotation, AnnotationCrop, AnnotationLink, AnnotationPartner, AnnotationShape, Calendar,
     CropImage, DataArks, DatePrecision, GroupKey, IncomingGroupBy, IncomingLink, IncomingLinks, IncomingLinksSpec,
-    IncomingOrder, LaneNode, MemberHeader, MemberParent, PagePlate, Property, PropertyValue, Representation,
-    RepresentationKind, Resource, ResourceLink, RowAside, Sort, SortDir, SortKey, Value, WhereClause,
+    IncomingOrder, IncomingRowAside, LaneNode, MemberHeader, MemberParent, PagePlate, Property, PropertyValue,
+    Representation, RepresentationKind, Resource, ResourceLink, RowAside, Sort, SortDir, SortKey, Value, WhereClause,
 };
 use cpe_core::lang::Lang;
 use cpe_core::util::fts_match_expr;
@@ -1427,6 +1427,16 @@ const INCOMING_TEXT_LANG_PICK: &str = "(SELECT p.value_lang FROM properties p \
      ORDER BY CASE WHEN p.value_lang = ? THEN 0 WHEN p.value_lang IS NULL THEN 1 ELSE 2 END, \
      p.seq LIMIT 1)";
 
+const INCOMING_PARENT_NAME_PICK: &str = "(SELECT p.value_text FROM properties p \
+     WHERE p.resource_id = s.parent_id AND p.name = 'name' AND p.value_type = 'text' \
+     ORDER BY CASE WHEN p.value_lang = ? THEN 0 WHEN p.value_lang IS NULL THEN 1 ELSE 2 END, \
+     p.seq LIMIT 1)";
+
+const INCOMING_PARENT_NAME_LANG_PICK: &str = "(SELECT p.value_lang FROM properties p \
+     WHERE p.resource_id = s.parent_id AND p.name = 'name' AND p.value_type = 'text' \
+     ORDER BY CASE WHEN p.value_lang = ? THEN 0 WHEN p.value_lang IS NULL THEN 1 ELSE 2 END, \
+     p.seq LIMIT 1)";
+
 /// A scalar correlated subquery selecting the LABEL of the source's first
 /// (`seq`) `list_value` node of the `?`-bound property: requested lang → any
 /// (`MIN`, deterministic). `list_node_labels.lang` is NOT NULL, so there is
@@ -1522,16 +1532,26 @@ fn incoming_links_statement(spec: &IncomingLinksSpec, target_id: &str, lang: &La
         params.push(name_v(prop));
         params.push(lang_v());
     }
-    if let Some(prop) = &spec.row_aside {
-        cols.aside_value = Some(push_col(INCOMING_TEXT_PICK, &mut extra_sql));
-        params.push(name_v(prop));
-        params.push(lang_v());
-        cols.aside_value_lang = Some(push_col(INCOMING_TEXT_LANG_PICK, &mut extra_sql));
-        params.push(name_v(prop));
-        params.push(lang_v());
-        cols.aside_term = Some(push_col(INCOMING_LIST_LABEL_PICK, &mut extra_sql));
-        params.push(lang_v());
-        params.push(name_v(prop));
+    match &spec.row_aside {
+        Some(IncomingRowAside::Property(prop)) => {
+            cols.aside_value = Some(push_col(INCOMING_TEXT_PICK, &mut extra_sql));
+            params.push(name_v(prop));
+            params.push(lang_v());
+            cols.aside_value_lang = Some(push_col(INCOMING_TEXT_LANG_PICK, &mut extra_sql));
+            params.push(name_v(prop));
+            params.push(lang_v());
+            cols.aside_term = Some(push_col(INCOMING_LIST_LABEL_PICK, &mut extra_sql));
+            params.push(lang_v());
+            params.push(name_v(prop));
+        }
+        Some(IncomingRowAside::Parent) => {
+            cols.aside_value = Some(push_col(INCOMING_PARENT_NAME_PICK, &mut extra_sql));
+            params.push(lang_v());
+            cols.aside_value_lang = Some(push_col(INCOMING_PARENT_NAME_LANG_PICK, &mut extra_sql));
+            params.push(lang_v());
+            cols.aside_term = Some(push_col("s.parent_id", &mut extra_sql));
+        }
+        None => {}
     }
     let order_by = if let Some(prop) = &spec.sort_property {
         // Selected (and ignored by Rust) so ORDER BY can name it; always the
@@ -2785,8 +2805,9 @@ mod tests {
 
     use cpe_core::ir::{
         Calendar, DataArks, DatePrecision, GroupKey, IncomingGroupBy, IncomingGrouping, IncomingLayout, IncomingLink,
-        IncomingLinks, IncomingLinksSpec, IncomingOrder, MemberParent, PropertyValue, RepresentationKind, RowAside, Sort,
-        SortDir, SortKey, Value, WhereClause, DEFAULT_INCOMING_LINKS_LIMIT, GROUPED_INCOMING_LIMIT_CEILING,
+        IncomingLinks, IncomingLinksSpec, IncomingOrder, IncomingRowAside, MemberParent, PropertyValue,
+        RepresentationKind, RowAside, Sort, SortDir, SortKey, Value, WhereClause, DEFAULT_INCOMING_LINKS_LIMIT,
+        GROUPED_INCOMING_LIMIT_CEILING,
     };
     use cpe_core::lang::Lang;
     use rusqlite::Connection;
@@ -5084,8 +5105,6 @@ mod tests {
         vec!["strip-left".to_owned(), "strip-right".to_owned()]
     }
 
-    /// An ungrouped spec with none of the row options — the Incunabula
-    /// `/strips/:id` shape.
     fn flat_spec(class: &str, properties: &[String], order: IncomingOrder, limit: u32) -> IncomingLinksSpec {
         IncomingLinksSpec {
             label: "caption".to_owned(),
@@ -5323,6 +5342,34 @@ mod tests {
     }
 
     #[test]
+    fn incoming_links_aside_parent_is_the_compound_parents_name_in_the_requested_language() {
+        let conn = setup_incoming_db();
+        conn.execute_batch(
+            "INSERT INTO properties (resource_id, name, seq, value_type, value_text, value_lang) VALUES
+                ('B1', 'name', 0, 'text', 'Book one', 'en'),
+                ('B1', 'name', 1, 'text', 'Buch eins', 'de');",
+        )
+        .expect("book names load");
+        let mut spec = flat_spec("Page", &strip_props(), IncomingOrder::Id, DEFAULT_INCOMING_LINKS_LIMIT);
+        spec.row_aside = Some(IncomingRowAside::Parent);
+        let links = incoming_links(&conn, &spec, "T1", &make_lang_for("de", &["en", "de"]))
+            .expect("should not error")
+            .rows;
+        let aside = |id: &str| links.iter().find(|l| l.id == id).and_then(|l| l.aside.clone());
+        assert_eq!(
+            aside("P_a"),
+            Some(RowAside::Value { text: "Buch eins".to_owned(), lang: Some("de".to_owned()) })
+        );
+        assert_eq!(
+            aside("P_c"),
+            Some(RowAside::Term("B2".to_owned())),
+            "a parent without a name shows its id"
+        );
+        assert_eq!(aside("P_d"), None, "a non-member has no aside");
+        assert_eq!(links.len(), 7, "the aside adds no row");
+    }
+
+    #[test]
     fn incoming_links_name_falls_back_to_id_and_multi_valued_name_is_one_row() {
         let conn = setup_incoming_db();
         let links = incoming_links_flat(
@@ -5463,7 +5510,7 @@ mod tests {
             note_label: None,
         });
         grouped.row_label = Some("date".to_owned());
-        grouped.row_aside = Some("source".to_owned());
+        grouped.row_aside = Some(IncomingRowAside::Property("source".to_owned()));
         grouped.sort_property = Some("sort-key".to_owned());
         specs.push(grouped);
 
@@ -5701,7 +5748,7 @@ mod tests {
     #[test]
     fn incoming_links_aside_text_language_fallback() {
         let mut spec = work_spec(None);
-        spec.row_aside = Some("note".to_owned());
+        spec.row_aside = Some(IncomingRowAside::Property("note".to_owned()));
         let links = run_work(&spec, &make_lang_for("de", &["de", "en"]));
         let value = |text: &str, lang: Option<&str>| {
             Some(RowAside::Value { text: text.to_owned(), lang: lang.map(str::to_owned) })
@@ -5722,7 +5769,7 @@ mod tests {
     #[test]
     fn incoming_links_aside_list_label_language_fallback() {
         let mut spec = work_spec(None);
-        spec.row_aside = Some("source".to_owned());
+        spec.row_aside = Some(IncomingRowAside::Property("source".to_owned()));
         let links = run_work(&spec, &make_lang_for("de", &["de", "en"]));
         assert_eq!(row(&links, "Q1").aside, Some(RowAside::Term("IB".to_owned())), "requested lang");
         assert_eq!(

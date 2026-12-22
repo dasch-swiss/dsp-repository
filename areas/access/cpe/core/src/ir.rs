@@ -449,10 +449,6 @@ pub struct IncomingLink {
     /// first value). `None` when the spec has no `row-label` or the source
     /// lacks the property — the renderer then falls back to [`Self::name`].
     pub label: Option<String>,
-    /// The `row-aside` property's value: a `text` value (requested lang →
-    /// universal → any), else a `list_value`'s node label (requested lang →
-    /// any; list labels have no universal rung). First value only. `None`
-    /// when the spec has no `row-aside` or the source lacks the property.
     pub aside: Option<RowAside>,
 }
 
@@ -1019,9 +1015,7 @@ pub struct IncomingLinksSpec {
     /// resource used as the row's link text instead of its `name` (fallback
     /// `name` when a row lacks it).
     pub row_label: Option<String>,
-    /// Optional `row-aside="<property>"`: a `text` or `list_value` property
-    /// of the source resource rendered faint at the row's right.
-    pub row_aside: Option<String>,
+    pub row_aside: Option<IncomingRowAside>,
     /// Optional `sort-property="<property>"`: a `text` property of the source
     /// resource the rows are ordered by (case-insensitive, missing values
     /// last, then id). Wins over `order`.
@@ -1037,6 +1031,12 @@ pub enum IncomingGroupBy {
     Via,
     /// Any other value: a `list_value` (list-node `seq` order) or `text`
     /// (alphabetical) property of the linking (source) resource.
+    Property(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum IncomingRowAside {
+    Parent,
     Property(String),
 }
 

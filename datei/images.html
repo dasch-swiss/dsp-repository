@@ -494,9 +494,15 @@ navigator = true
 </tbody></table>
 </div>
 <p>The configuration refuses a duplicate or URL-unsafe name, a second pane,
-an empty label or role list, and options that are invalid alone or over
-the project's (<code>min_zoom_image_ratio</code> above <code>max_zoom_pixel_ratio</code>),
-naming the view and the viewer.</p>
+an empty label or role list, and options that are invalid alone
+(<code>min_zoom_image_ratio</code> above <code>1</code>) or over the project's
+(<code>min_zoom_image_ratio</code> above <code>max_zoom_pixel_ratio</code>), naming the view and
+the viewer.</p>
+<p><code>home_fit = "width"</code> or <code>"height"</code> chooses where an image starts: that side
+spans the viewer, unless this would enlarge the image past its native
+resolution. It does not limit zooming out, which reaches the whole image and
+goes on to <code>min_zoom_image_ratio</code> of that size (default <code>0.1</code>;
+shared/image-viewer/README.md, "Home and the zoom-out floor").</p>
 <p>At each reading position each viewer renders <code>shared-image-viewer</code>'s
 <code>&lt;image-viewer&gt;</code> over the images <code>images_in_range</code> gives for the unit's
 ranges, kept to the viewer's roles, in that order

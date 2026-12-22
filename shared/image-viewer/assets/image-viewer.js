@@ -252,28 +252,11 @@ const ADJUST_DEFAULTS = {
   gamma: 1,
 };
 
-// Zoom-out floor as a fraction of the home (fit) zoom. Pinned at fit (1.0),
-// NOT slightly below: a sub-fit floor (e.g. 0.9 = 10% past fit) gives
-// softer haptics but an ugly visual oscillation at the boundary —
-// below fit the image is SMALLER than the viewport, so OSD's image-visibility/
-// pan constraint and its zoom constraint fight each other at the floor and the
-// render jitters (~0.88↔0.90×). At/above fit the image always fills the
-// viewport, so there is no such conflict and the floor is clean. The wheel/
-// gesture path is bound by OSD's `minZoomImageRatio` (which is what oscillates
-// below fit), so a twitch-free sub-fit floor is not achievable here. Used by
-// the OSD `minZoomImageRatio` option (wheel/gesture), the `zoomOut()` clamp
-// (button), and `_emitZoom`'s `atMin` edge — one shared floor, `_minZoomRatio`,
-// which the `min_zoom_image_ratio` option replaces.
-const MIN_HOME_ZOOM_RATIO = 1.0;
+const MIN_ZOOM_FIT_RATIO = 0.1;
 
-// The `options` attribute's allow-list: each key's value type and the
-// OpenSeadragon 6 option it sets. A `gesture` key sets its field in both
-// `gestureSettingsMouse` and `gestureSettingsTouch`; `home_fit` is applied per
-// image by `_applyHomeFit`. `ViewerOptions` in `src/lib.rs` has exactly these
-// fields with matching JSON kinds, which `tests/render.rs` checks: a key added here
-// is added there too, with its README row (one key per line, `key: [type, …]`).
+// key: [value type, OpenSeadragon option], the option null where `_zoomLimits` applies the value.
 const VIEWER_OPTIONS = {
-  min_zoom_image_ratio: ["number", "minZoomImageRatio"],
+  min_zoom_image_ratio: ["number", null],
   max_zoom_pixel_ratio: ["number", "maxZoomPixelRatio"],
   home_fit: ["fit", null],
   scroll_to_zoom: ["gesture", "scrollToZoom"],
@@ -562,7 +545,7 @@ class ImageViewer extends HTMLElement {
     this._overlayState = { visible: true, focus: null };
     this._overlay = null;
     this._hoverId = null; // the last `viewer-overlay-hover` id sent
-    this._minZoomRatio = MIN_HOME_ZOOM_RATIO;
+    this._minZoomRatio = MIN_ZOOM_FIT_RATIO;
     this._homeFit = null;
     // The page `_initOsd` opens on (0-based), until a viewer exists to ask.
     this._page = 0;
@@ -1063,6 +1046,8 @@ class ImageViewer extends HTMLElement {
     if (r.width > 0 && r.height > 0) {
       this._viewer.viewport.resize(new OpenSeadragon.Point(r.width, r.height), false);
       this._viewer.viewport.goHome(true);
+      // OSD's own resize may still follow, from the size it measured while the stage was hidden.
+      this._atHome = true;
     }
     // A goToPage() call queued after init goes first: when it turns the page,
     // this open is not the page that stays, and the overlay is adopted by the
@@ -1171,10 +1156,6 @@ class ImageViewer extends HTMLElement {
     this._applyOverlayState();
   }
 
-  // Animate onto shape `id`: its box padded to `size / fraction` about its
-  // centre, then held between fit and `maxZoom` × fit. That cap is relative to
-  // fit on purpose; OSD's own `maxZoomPixelRatio` is relative to native pixels.
-  // A no-op before open and for an id the current image does not draw.
   zoomToShape(id, opts) {
     const v = this._viewer;
     const item = v && v.world.getItemCount() ? v.world.getItemAt(0) : null;
@@ -1225,16 +1206,8 @@ class ImageViewer extends HTMLElement {
 
   zoomOut() {
     if (!this._viewer) return;
-    // Clamp at the zoom-out floor (`_minZoomRatio` × fit). OSD's `zoomBy`
-    // does NOT apply the `minZoomImageRatio` constraint the way the wheel/
-    // gesture path does, so an unclamped `zoomBy(1/1.5)` let the button shrink
-    // the image far below the floor (to ~0.3× fit) and, spring-fighting the
-    // constraint, produced an ugly twitch and a scale readout stuck on `FIT`.
-    // Clamping the target here (with `minZoomImageRatio` covering the wheel/
-    // gesture path) makes the floor consistent for every zoom-out affordance.
     const vp = this._viewer.viewport;
-    const floor = vp.getHomeZoom() * this._minZoomRatio;
-    vp.zoomTo(Math.max(floor, vp.getZoom() / 1.5));
+    vp.zoomTo(Math.max(vp.getMinZoom(), vp.getZoom() / 1.5));
   }
 
   goHome() {
@@ -1369,24 +1342,8 @@ class ImageViewer extends HTMLElement {
     // reading it freezes the host readout on `FIT` and mis-fires every
     // disabled-state edge below.
     const currentZoom = vp ? vp.getZoom(false) : null;
-    const minZoom = homeZoom * this._minZoomRatio;
-    // Three distinct edges the host chrome disables its controls on:
-    //   atHome — at fit (disables the fit/home reset button)
-    //   atMin  — at the zoom-out floor (disables zoom-out)
-    //   atMax  — at max magnification (disables zoom-in)
-    // `atHome`'s band is RELATIVE, 2% of `getHomeZoom()`, never an absolute
-    // epsilon: `_onOpen`'s resize()+goHome(true) pair can settle the viewport
-    // up to ~0.5% off `getHomeZoom()`, and with an absolute `1e-6` a
-    // host-rendered scale readout then shows a ratio (e.g. `×0.23`) instead of
-    // `FIT` on first open. 2% is above that settling noise and far below the
-    // smallest real zoom step (`zoomIn()`/`zoomOut()` are ×1.5/÷1.5), so a
-    // real zoom-in is never misread as home; scaling by the home zoom keeps
-    // the check meaningful across the range of home-zoom magnitudes. The band
-    // is tight so it names ONLY fit, not the whole fit→floor range (a zoom-out
-    // step below fit must still read as "not home" so the reset button
-    // re-enables). `atNative` (a 5% band around screen 1:1) stays a
-    // readout-only marker, NOT the zoom-in disable edge — magnifying past
-    // native to `maxZoomPixelRatio` is allowed.
+    const minZoom = vp ? vp.getMinZoom() : 0;
+    // 2%: `_onOpen` can settle ~0.5% off the home zoom, and a zoom step is ×1.5.
     const atHome = !!vp && Math.abs(currentZoom - homeZoom) < Math.max(homeZoom * 0.02, 1e-6);
     const atMin = !!vp && !!homeZoom && currentZoom <= minZoom * 1.01;
     const atMax = !!vp && maxZoom > 0 && currentZoom >= maxZoom * 0.99;
@@ -1504,10 +1461,6 @@ class ImageViewer extends HTMLElement {
     });
   }
 
-  // Show the over-zoom badge when magnified past native 1:1. The ratio is
-  // "screen pixels per source pixel": at native it is 1; at 2× the source pixels
-  // are drawn 2× larger. Derived from OSD's zoom (viewport units per source
-  // pixel via the tiled image) times the container width in source-pixel units.
   _updateOverzoom() {
     if (!this._overzoom || !this._viewer) return;
     const ratio = this._zoomRatio();
@@ -1518,24 +1471,14 @@ class ImageViewer extends HTMLElement {
     this._setOverzoom(ratio);
   }
 
-  // Screen pixels per source pixel: 1 at native resolution, >1 past it.
-  // Shared by `_updateOverzoom` (the over-zoom badge) and `_emitZoom` (the
-  // `viewer-zoom` event's `zoomPercent`/`atNative`). Returns null before an
-  // image has opened (no world item to measure against yet).
-  //
-  // imageToViewportZoom(1) = viewport units spanned by 1 source pixel; the
-  // container spans `1 / getZoom()` viewport units across its pixel width. So
-  // screen-px per source-px = getZoom() * containerPx / imageWidthPx.
   _zoomRatio() {
     const v = this._viewer;
     if (!v) return null;
     const item = v.world && v.world.getItemCount() ? v.world.getItemAt(0) : null;
     if (!item) return null;
-    const containerPx = v.viewport.getContainerSize().x;
-    const imageW = item.getContentSize().x;
     // getZoom(false) — the committed zoom that tracks reality; getZoom(true)
     // is pinned at home here (see `_emitZoom`).
-    return (v.viewport.getZoom(false) * containerPx) / imageW;
+    return item.viewportToImageZoom(v.viewport.getZoom(false));
   }
 
   // Shared badge renderer. ratio = screen-px per source-px.
@@ -1723,11 +1666,6 @@ class ImageViewer extends HTMLElement {
       // detail even once the tiles stop resolving finer. OSD's default is ~1.1
       // (barely any overstep); 4 lets you zoom to 4× native.
       maxZoomPixelRatio: 4,
-      // Zoom-out floor for the wheel/gesture path, at `MIN_HOME_ZOOM_RATIO` ×
-      // fit (fit itself — see the constant's note on why not below fit) unless
-      // `min_zoom_image_ratio` replaces it. `zoomOut()` clamps the button path
-      // to the same floor.
-      minZoomImageRatio: MIN_HOME_ZOOM_RATIO,
       // Request tiles as CORS (`crossorigin="anonymous"` on the tile <img>) so a
       // Service Worker can cache them as inspectable, non-opaque responses (an
       // opaque response cannot be served from Cache Storage byte for byte, nor
@@ -1772,32 +1710,24 @@ class ImageViewer extends HTMLElement {
     } else {
       this._margin = 0;
     }
-    this._minZoomRatio = options.minZoomImageRatio ?? MIN_HOME_ZOOM_RATIO;
+    this._minZoomRatio = chosen.min_zoom_image_ratio ?? MIN_ZOOM_FIT_RATIO;
     this._homeFit = chosen.home_fit ?? null;
     this._atHome = false;
 
     this._viewer = OpenSeadragon(options);
+    this._limitZoom(this._viewer);
     // With `scroll_to_zoom` off a wheel over the canvas scrolls the page or its
     // scroller. OpenSeadragon 6.0.2 cancels every wheel event its canvas tracker
     // handles, zoom or not, throttled ones before any `canvas-scroll` handler
     // runs; a tracker without a scroll handler leaves the event alone.
     if (chosen.scroll_to_zoom === false) this._viewer.innerTracker.scrollHandler = null;
     this._viewer.addHandler("open", () => this._onOpen(gen));
-    // OSD raises `resize` from `viewport.resize`, before it re-fits: `_onOpen`'s
-    // resize and every later container size change.
-    this._viewer.addHandler("resize", () => this._applyHomeFit());
-    // With `options`, a view the reader has not moved stays at home when the
-    // container changes size. OSD keeps the image's size on screen instead, then
-    // springs it up to the zoom floor: a column that widens after the open showed
-    // the image small, then growing.
-    if (this._optedIn()) {
-      this._viewer.addHandler("viewport-change", () => {
-        this._atHome = this._isAtHome();
-      });
-      this._viewer.addHandler("resize", () => {
-        if (this._atHome) this._homeAfterResize(gen);
-      });
-    }
+    this._viewer.addHandler("viewport-change", () => {
+      this._atHome = this._isAtHome();
+    });
+    this._viewer.addHandler("resize", () => {
+      if (this._atHome) this._homeAfterResize(gen);
+    });
     // Stack: a failed SEED modality must not be fatal — try the next one; only
     // when every modality has failed do we surface the error. For a non-stack
     // an open failure is fatal.
@@ -1858,21 +1788,25 @@ class ImageViewer extends HTMLElement {
     }
   }
 
-  // `home_fit` names the image side that spans the viewer at home. OSD knows
-  // only "whole image visible" (`homeFillsViewer` false) and "viewer filled"
-  // (true), so which of the two fits that side depends on the image's and the
-  // viewer's aspect ratios: the whole of an image wider than the viewer spans
-  // its width.
-  _applyHomeFit() {
-    const v = this._viewer;
-    const item = this._homeFit && v && v.world.getItemCount() ? v.world.getItemAt(0) : null;
-    if (!item) return;
-    const image = item.getContentSize();
-    const outer = v.viewport.getContainerSize();
-    const box = { x: outer.x - 2 * this._margin, y: outer.y - 2 * this._margin };
-    if (!image.x || !image.y || box.x <= 0 || box.y <= 0) return;
-    const wider = image.x / image.y > box.x / box.y;
-    v.viewport.homeFillsViewer = this._homeFit === "width" ? !wider : wider;
+  _zoomLimits(viewer) {
+    const item = viewer.world.getItemCount() ? viewer.world.getItemAt(0) : null;
+    if (!item) return null;
+    const vp = viewer.viewport;
+    const box = viewer.world.getHomeBounds().rotate(vp.getRotation()).getBoundingBox();
+    const width = 1 / box.width;
+    const height = 1 / (box.height * vp.getAspectRatio());
+    const whole = Math.min(width, height);
+    const native = item.imageToViewportZoom(1);
+    const home = Math.min({ width, height }[this._homeFit] ?? whole, native);
+    return { home, min: Math.min(Math.min(whole, native) * this._minZoomRatio, home) };
+  }
+
+  // OSD reads these two for `goHome`, its buttons and every zoom constraint; an OSD update must keep doing so.
+  _limitZoom(viewer) {
+    const vp = viewer.viewport;
+    const { getHomeZoom, getMinZoom } = vp;
+    vp.getHomeZoom = () => this._zoomLimits(viewer)?.home ?? getHomeZoom.call(vp);
+    vp.getMinZoom = () => this._zoomLimits(viewer)?.min ?? getMinZoom.call(vp);
   }
 
   // The view as `goHome` leaves it: the home zoom within `_emitZoom`'s 2% band,

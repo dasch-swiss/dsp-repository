@@ -284,11 +284,18 @@ fn test_viewer_options_validate_negative_is_rejected() {
 #[test]
 fn test_viewer_options_validate_min_above_max_is_rejected() {
     let options = ViewerOptions {
-        min_zoom_image_ratio: Some(3.0),
-        max_zoom_pixel_ratio: Some(2.0),
+        min_zoom_image_ratio: Some(0.8),
+        max_zoom_pixel_ratio: Some(0.5),
         ..Default::default()
     };
-    assert_eq!(options.validate(), Err(ViewerOptionsError::MinAboveMax { min: 3.0, max: 2.0 }));
+    assert_eq!(options.validate(), Err(ViewerOptionsError::MinAboveMax { min: 0.8, max: 0.5 }));
+}
+
+#[test]
+fn test_viewer_options_validate_min_above_the_whole_image_is_rejected() {
+    let min = |min| ViewerOptions { min_zoom_image_ratio: Some(min), ..Default::default() };
+    assert_eq!(min(1.0).validate(), Ok(()));
+    assert_eq!(min(1.5).validate(), Err(ViewerOptionsError::MinAboveFit { min: 1.5 }));
 }
 
 #[test]

@@ -86,7 +86,7 @@ fn test_project_image_viewer_unknown_key_is_refused() {
 fn test_project_image_viewer_min_above_max_is_refused() {
     let (_dir, mut db, _) = seed();
     let mut doc = export(&mut db);
-    doc.project.image_viewer = Some(project_table("min_zoom_image_ratio = 4.0\nmax_zoom_pixel_ratio = 1.5\n"));
+    doc.project.image_viewer = Some(project_table("min_zoom_image_ratio = 0.8\nmax_zoom_pixel_ratio = 0.5\n"));
     let err = db
         .with_lifecycle_tx(|tx| config_doc::apply_config(tx, PROJECT_ID, &doc))
         .unwrap_err();
@@ -268,9 +268,13 @@ fn test_image_viewers_refusals_name_the_view_and_the_viewer() {
         (r#"[{"name":"detail","place":"modal","label":" "}]"#.to_string(), "viewer `detail`: label is empty"),
         (r#"[{"name":"detail","place":"modal","label":"D","roles":[]}]"#.to_string(), "viewer `detail`: roles is empty"),
         (
-            r#"[{"name":"detail","place":"modal","label":"D","options":{"min_zoom_image_ratio":3,"max_zoom_pixel_ratio":2}}]"#
+            r#"[{"name":"detail","place":"modal","label":"D","options":{"min_zoom_image_ratio":3}}]"#.to_string(),
+            "viewer `detail`: viewer option `min_zoom_image_ratio` (3) is above 1",
+        ),
+        (
+            r#"[{"name":"detail","place":"modal","label":"D","options":{"min_zoom_image_ratio":0.8,"max_zoom_pixel_ratio":0.5}}]"#
                 .to_string(),
-            "viewer `detail`: viewer option `min_zoom_image_ratio` (3) is above",
+            "viewer `detail`: viewer option `min_zoom_image_ratio` (0.8) is above `max_zoom_pixel_ratio`",
         ),
         (r#"[{"name":"detail","place":"grid","label":"D"}]"#.to_string(), "unknown variant `grid`"),
         (r#"[{"name":"detail","place":"modal","label":"D","zoom":2}]"#.to_string(), "unknown field `zoom`"),
@@ -296,28 +300,28 @@ fn test_image_viewers_refusals_name_the_view_and_the_viewer() {
 #[test]
 fn test_image_viewer_options_invalid_over_the_projects_are_refused_by_every_writer() {
     let (_dir, mut db, view) = seed();
-    let min_two = r#"[{"name":"detail","place":"modal","label":"D","options":{"min_zoom_image_ratio":2}}]"#;
-    let max_one = ViewerOptions { max_zoom_pixel_ratio: Some(1.0), ..ViewerOptions::default() };
+    let min_most = r#"[{"name":"detail","place":"modal","label":"D","options":{"min_zoom_image_ratio":0.8}}]"#;
+    let max_half = ViewerOptions { max_zoom_pixel_ratio: Some(0.5), ..ViewerOptions::default() };
 
     let mut doc = export(&mut db);
-    doc.project.image_viewer = Some(project_table("max_zoom_pixel_ratio = 1.0"));
-    with_viewers(&mut doc, min_two);
+    doc.project.image_viewer = Some(project_table("max_zoom_pixel_ratio = 0.5"));
+    with_viewers(&mut doc, min_most);
     let err = config_doc::validate_definitions(&doc).unwrap_err();
     assert!(
         invalid_config(&err).contains("view `reading`: view.image_viewers, viewer `detail` over project.image_viewer"),
         "{err:?}"
     );
 
-    db.with_lifecycle_tx(|tx| image_viewer::set_project_options(tx.conn(), &max_one))
+    db.with_lifecycle_tx(|tx| image_viewer::set_project_options(tx.conn(), &max_half))
         .expect("project options");
-    let err = set_viewers(&mut db, view, min_two).unwrap_err();
+    let err = set_viewers(&mut db, view, min_most).unwrap_err();
     assert!(invalid_config(&err).contains("over project.image_viewer"), "{err:?}");
 
     db.with_lifecycle_tx(|tx| image_viewer::set_project_options(tx.conn(), &ViewerOptions::default()))
         .expect("clear");
-    set_viewers(&mut db, view, min_two).expect("viewer options");
+    set_viewers(&mut db, view, min_most).expect("viewer options");
     let err = db
-        .with_lifecycle_tx(|tx| image_viewer::set_project_options(tx.conn(), &max_one))
+        .with_lifecycle_tx(|tx| image_viewer::set_project_options(tx.conn(), &max_half))
         .unwrap_err();
     assert!(
         invalid_config(&err).contains("viewer `detail` over project.image_viewer"),

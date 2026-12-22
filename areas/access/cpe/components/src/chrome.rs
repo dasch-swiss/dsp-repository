@@ -2350,6 +2350,23 @@ pub(crate) fn run_less_text(lang: &Lang) -> &'static str {
     RUN_LESS.pick(lang)
 }
 
+const FOLD_OPEN: L4 = L4 {
+    en: "Show ({n})",
+    de: "Anzeigen ({n})",
+    fr: "Afficher ({n})",
+    it: "Mostra ({n})",
+};
+
+const FOLD_CLOSE: L4 = L4 { en: "Hide", de: "Ausblenden", fr: "Masquer", it: "Nascondi" };
+
+pub(crate) fn fold_open_text(n: usize, lang: &Lang) -> String {
+    FOLD_OPEN.pick(lang).replace("{n}", &group_thousands(n, lang))
+}
+
+pub(crate) fn fold_close_text(lang: &Lang) -> &'static str {
+    FOLD_CLOSE.pick(lang)
+}
+
 const DATA_ENTRIES_ONE: L4 = L4 {
     en: "{n} entry",
     de: "{n} Eintrag",

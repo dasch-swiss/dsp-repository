@@ -1479,10 +1479,15 @@ child per member:
   whose summary counts them ("+ 16 mehr", "+ 16 more"). Opening it lists the rest
   under the summary, which then reads "Weniger anzeigen", "Show fewer". With no more than `n` values there is no `<details>`. `shown=` is
   required and a positive integer. The run suits short values, such as reference sigla.
+- `fold "<name>"` puts the values, stacked, in a `<details class="v-fold">` inside
+  `div.prop.prop--fold`. Closed, its summary counts them ("Anzeigen (13)", "Show (13)");
+  open, it reads "Ausblenden", "Hide". The fold suits long values few readers need, such
+  as copy notes.
 
 ```kdl
-group label="group-apparatus" "shelfmark" "citation" {
+group label="group-apparatus" "shelfmark" "citation" "note" {
     run "citation" shown=5
+    fold "note"
 }
 ```
 
@@ -2765,11 +2770,13 @@ the rest land in Phase 5. See the "Validation" section of
   renders as if `empty=` were unset); a non-string `empty=` is
   `InvalidAttributeType`. *(Incunabula Slice 3 / G8 — implemented; `empty=`
   HdM Slice 3.)*
-- A presentation child of a `group` (`run`) that names a property the group does not
+- A presentation child of a `group` (`run`, `fold`) that names a property the group does not
   list is `GroupPresentationNotAMember`, and a second one for the same member is
   `DuplicateGroupPresentation` (both hard-fail). A `run` without `shown=` is
   `MissingRequiredAttribute`, one whose `shown=` is not a positive integer
-  `InvalidAttributeType`. Any other child node of a `group` is `UnknownChildNode`.
+  `InvalidAttributeType`. A second positional or any attribute other than a
+  `run`'s `shown=` is `UnexpectedPresentationArgument` (hard-fail). Any other
+  child node of a `group` is `UnknownChildNode`.
 - Two `narrative-for` entries on one `resource-detail` naming the same
   resource id is `DuplicateNarrativeFor` (hard-fail). A `narrative-for`
   `file=` runs the same `InvalidNarrativePath`/`NarrativeFileNotFound`

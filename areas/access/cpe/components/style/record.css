@@ -167,6 +167,26 @@ html[data-align="justify"] .record__intro .prose > p {
 .v-run__more > details > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .v-run__more > details[open] > .v-run { margin-top: var(--space-2); }
 
+.v-fold > summary {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
+  list-style: none;
+  cursor: pointer;
+  font-family: var(--font-meta);
+  font-size: var(--size-1);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  border-bottom: 1px solid var(--rule-strong);
+}
+.v-fold > summary::-webkit-details-marker { display: none; }
+.v-fold > summary:hover { color: var(--ink); }
+.v-fold > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.v-fold__close, .v-fold[open] .v-fold__open { display: none; }
+.v-fold[open] .v-fold__close { display: inline; }
+.v-fold[open] > summary { margin-bottom: var(--space-3); }
+
 /* EDITION: label stacked above value */
 [data-direction="edition"] .prop__label { display: block; margin-bottom: var(--space-3); }
 

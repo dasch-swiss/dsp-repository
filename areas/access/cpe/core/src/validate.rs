@@ -20,10 +20,11 @@ use crate::diagnostic::{Diagnostic, DiagnosticKind, LabelTarget, Severity, Span,
 use crate::ir::{
     AnnotationShape, ChipKind, ChipSpec, ChromeString, ClassLabel, Component, CompoundLayout, DocumentMode, Facet,
     FacetKind, FigureMore, FigureSlot, Gloss, GlossPart, HeadSlots, IncomingGroupBy, IncomingGrouping, IncomingLayout,
-    IncomingLinksSpec, IncomingOrder, IncomingRowAside, MemberIndex, MemberLinks, NarrativeCompanion, NarrativeFor,
-    NarrativeSide, NavItem, NotFoundBrowse, OrderOption, Page, Pagination, PickerMode, PropertyGroup, PropertyLabel,
-    ResourceListId, SiteConfig, Sort, SortDir, SortKey, TextAlign, TileRatio, ValidatedConfig, Value, WhereClause,
-    DEFAULT_INCOMING_LINKS_LIMIT, GROUPED_INCOMING_LIMIT_CEILING,
+    IncomingLinksSpec, IncomingOrder, IncomingRowAside, MemberIndex, MemberLinks, MemberPresentation,
+    NarrativeCompanion, NarrativeFor, NarrativeSide, NavItem, NotFoundBrowse, OrderOption, Page, Pagination,
+    PickerMode, PropertyGroup, PropertyLabel, ResourceListId, SiteConfig, Sort, SortDir, SortKey, TextAlign, TileRatio,
+    ValidatedConfig, Value, ValuePresentation, WhereClause, DEFAULT_INCOMING_LINKS_LIMIT,
+    GROUPED_INCOMING_LIMIT_CEILING,
 };
 use crate::theme::{Accent, Background, ThemeKnob, Typeface};
 use crate::util::split_stem_ext;
@@ -41,7 +42,7 @@ mod timeline;
 use attrs::{
     first_integer_arg, first_positional_string, get_attr, get_bool_attr, get_string_attr, get_typed_integer_attr,
     get_typed_string_attr, optional_string_attr, positional_string_args, require_first_positional_string,
-    require_string_attr, value_type_name,
+    require_integer_attr, require_string_attr, value_type_name,
 };
 use context::ValidationContext;
 use facts::{push_internal_query_error, ProjectFacts};
@@ -6821,6 +6822,64 @@ fn check_group_labels(pages: &[Page], chrome: &[ChromeString], report: &mut Vali
     }
 }
 
+fn lower_group_presentations(
+    group: &crate::config::Component,
+    members: &[String],
+    report: &mut ValidationReport,
+) -> Vec<MemberPresentation> {
+    let mut presentations: Vec<MemberPresentation> = Vec::new();
+    for child in &group.children {
+        let presentation = match child.name.as_str() {
+            "run" => lower_run(child, report),
+            _ => {
+                report.push(Diagnostic::error(
+                    DiagnosticKind::UnknownChildNode { component: "group".to_owned(), child: child.name.clone() },
+                    format!("group has an unknown child node '{}'; expected run", child.name),
+                    child.span,
+                ));
+                continue;
+            }
+        };
+        let Some(property) = require_first_positional_string(child, report) else {
+            continue;
+        };
+        let Some(presentation) = presentation else {
+            continue;
+        };
+        if !members.contains(&property) {
+            report.push(Diagnostic::error(
+                DiagnosticKind::GroupPresentationNotAMember { property: property.clone() },
+                format!("group {} \"{property}\" names a property the group does not list", child.name),
+                child.span,
+            ));
+        } else if presentations.iter().any(|p| p.property == property) {
+            report.push(Diagnostic::error(
+                DiagnosticKind::DuplicateGroupPresentation { property: property.clone() },
+                format!("group member \"{property}\" has more than one presentation"),
+                child.span,
+            ));
+        } else {
+            presentations.push(MemberPresentation { property, presentation });
+        }
+    }
+    presentations
+}
+
+fn lower_run(child: &crate::config::Component, report: &mut ValidationReport) -> Option<ValuePresentation> {
+    let shown = require_integer_attr(child, "shown", report)?;
+    match usize::try_from(shown) {
+        Ok(shown) if shown >= 1 => Some(ValuePresentation::Run { shown }),
+        _ => {
+            report.push(Diagnostic::error(
+                DiagnosticKind::InvalidAttributeType,
+                format!("run attribute 'shown' must be a positive integer, got {shown}"),
+                child.span,
+            ));
+            None
+        }
+    }
+}
+
 fn lower_resource_detail(
     raw: &crate::config::Component,
     page_params: &[String],
@@ -6933,12 +6992,9 @@ fn lower_resource_detail(
             let label = require_string_attr(c, "label", report)?;
             let empty = get_typed_string_attr(c, "empty", report);
             let links_label = get_typed_string_attr(c, "links-label", report);
-            Some(PropertyGroup {
-                label,
-                properties: positional_string_args(c),
-                empty,
-                links_label,
-            })
+            let properties = positional_string_args(c);
+            let presentations = lower_group_presentations(c, &properties, report);
+            Some(PropertyGroup { label, properties, empty, links_label, presentations })
         })
         .collect();
 
@@ -11347,6 +11403,7 @@ page id="detail" route="/items/:id" {{
                 properties: vec!["creator".to_owned()],
                 empty: None,
                 links_label: None,
+                presentations: vec![],
             }],
             "the unknown child must not suppress lowering of its valid sibling"
         );
@@ -11405,12 +11462,14 @@ site {
                     properties: vec!["creator".to_owned(), "date".to_owned()],
                     empty: None,
                     links_label: None,
+                    presentations: vec![],
                 },
                 PropertyGroup {
                     label: "group-a".to_owned(),
                     properties: vec!["place".to_owned()],
                     empty: None,
                     links_label: None,
+                    presentations: vec![],
                 },
             ]
         );
@@ -11512,6 +11571,82 @@ site {
             "expected MissingRequiredAttribute, got: {:?}",
             kinds(&err)
         );
+    }
+
+    fn lowered_groups(detail_body: &str) -> (Option<Vec<PropertyGroup>>, Vec<DiagnosticKind>) {
+        let src = group_src(detail_body);
+        let raw = config::parse(&src).expect("test fixture KDL must be syntactically valid");
+        let ctx = ValidationContext::for_tests("my-project");
+        let mut report = ValidationReport::new();
+        let groups = match lower_resource_detail(&raw.pages[0].body[0], &[], true, &ctx, None, &mut report) {
+            Some(Component::ResourceDetail { groups, .. }) => Some(groups),
+            _ => None,
+        };
+        (groups, kinds(&report))
+    }
+
+    #[test]
+    fn a_groups_run_child_shows_that_members_values_as_a_run() {
+        let (groups, kinds) = lowered_groups(
+            r#"        group label="group-a" "creator" "citation" {
+            run "citation" shown=5
+        }"#,
+        );
+        assert_eq!(kinds, vec![]);
+        assert_eq!(
+            groups.expect("the detail lowers")[0].presentations,
+            vec![MemberPresentation {
+                property: "citation".to_owned(),
+                presentation: ValuePresentation::Run { shown: 5 }
+            }]
+        );
+    }
+
+    #[test]
+    fn a_run_needs_a_positive_number_of_values_shown() {
+        for (child, kind) in [
+            (r#"run "citation""#, DiagnosticKind::MissingRequiredAttribute),
+            (r#"run "citation" shown=0"#, DiagnosticKind::InvalidAttributeType),
+            (r#"run "citation" shown="5""#, DiagnosticKind::InvalidAttributeType),
+        ] {
+            let (groups, kinds) = lowered_groups(&format!(
+                "        group label=\"group-a\" \"citation\" {{\n            {child}\n        }}"
+            ));
+            assert_eq!(kinds, vec![kind], "{child}");
+            assert_eq!(groups.expect("the detail lowers")[0].presentations, vec![], "{child}");
+        }
+    }
+
+    #[test]
+    fn a_presentation_names_a_member_of_its_group_once() {
+        let (_, kinds) = lowered_groups(
+            r#"        group label="group-a" "creator" "citation" {
+            run "citation" shown=5
+            run "citation" shown=3
+            run "place" shown=2
+        }"#,
+        );
+        assert_eq!(
+            kinds,
+            vec![
+                DiagnosticKind::DuplicateGroupPresentation { property: "citation".to_owned() },
+                DiagnosticKind::GroupPresentationNotAMember { property: "place".to_owned() },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_group_takes_no_other_child() {
+        let (groups, kinds) = lowered_groups(
+            r#"        group label="group-a" "creator" {
+            chip "creator"
+        }"#,
+        );
+        assert_eq!(
+            kinds,
+            vec![DiagnosticKind::UnknownChildNode { component: "group".to_owned(), child: "chip".to_owned() }]
+        );
+        assert_eq!(groups.expect("the detail lowers")[0].properties, vec!["creator".to_owned()]);
     }
 
     #[test]

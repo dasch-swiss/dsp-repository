@@ -27,8 +27,8 @@
 use std::collections::HashMap;
 
 use cpe_core::ir::{
-    DatePrecision, DocumentMode, IncomingLink, IncomingLinks, MemberHeader, Property, PropertyValue, Representation,
-    RepresentationKind, Resource, ResourceLink, RowAside, SiteConfig,
+    DatePrecision, DocumentMode, IncomingLink, IncomingLinks, MemberHeader, MemberPresentation, Property,
+    PropertyValue, Representation, RepresentationKind, Resource, ResourceLink, RowAside, SiteConfig, ValuePresentation,
 };
 use cpe_core::lang::Lang;
 use cpe_core::util::is_safe_external_url;
@@ -59,6 +59,7 @@ pub struct GroupCfg<'a> {
     /// `None` ⇒ no row: undeclared, or the record has no resource-level
     /// link partners.
     pub links: Option<GroupLinks<'a>>,
+    pub presentations: &'a [MemberPresentation],
 }
 
 /// A group's closing row of resource-level annotation-link partners.
@@ -637,17 +638,82 @@ fn render_property_group(
             }
             div.props {
                 @for prop in properties {
-                    ({
-                        render_property_block(
-                            prop,
-                            lang,
-                            property_labels,
-                            links,
-                            date_precision_word,
-                        )
-                    })
+                    @let presentation = group
+                        .presentations
+                        .iter()
+                        .find(|p| p.property == prop.name);
+                    @match presentation.map(|p| p.presentation) {
+                        Some(ValuePresentation::Run { shown }) => {
+                            ({
+                                render_run_block(
+                                    prop,
+                                    shown,
+                                    lang,
+                                    property_labels,
+                                    links,
+                                    date_precision_word,
+                                )
+                            })
+                        }
+                        None => {
+                            ({
+                                render_property_block(
+                                    prop,
+                                    lang,
+                                    property_labels,
+                                    links,
+                                    date_precision_word,
+                                )
+                            })
+                        }
+                    }
                 }
                 @if let Some(row) = &group.links { (render_group_links(row, links, lang)) }
+            }
+        }
+    }
+}
+
+fn render_run_block(
+    property: &Property,
+    shown: usize,
+    lang: &Lang,
+    property_labels: &[cpe_core::ir::PropertyLabel],
+    links: Option<&LinkResolver<'_>>,
+    date_precision_word: bool,
+) -> Markup {
+    let values = pick_values(property, lang);
+    let (first, rest) = values.split_at(shown.min(values.len()));
+    let label = cpe_core::labels::resolve_property_label(property_labels, &property.name, lang);
+    html! {
+        div.prop.prop--run {
+            div.prop__label { (label) }
+            div.prop__value {
+                ul.v-run role="list" {
+                    @for value in first {
+                        li { (render_value_opts(value, lang, links, date_precision_word)) }
+                    }
+                    @if !rest.is_empty() {
+                        li.v-run__more {
+                            details {
+                                summary {
+                                    span.visually-hidden { (label) ": " }
+                                    span.v-run__open {
+                                        (crate::chrome::run_more_text(rest.len(), lang))
+                                    }
+                                    span.v-run__close { (crate::chrome::run_less_text(lang)) }
+                                }
+                                ul.v-run role="list" {
+                                    @for value in rest {
+                                        li {
+                                            (render_value_opts(value, lang, links, date_precision_word))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -4288,7 +4354,13 @@ mod tests {
     }
 
     fn grp<'a>(caption: &'a str, properties: &'a [String]) -> GroupCfg<'a> {
-        GroupCfg { caption, properties, empty: None, links: None }
+        GroupCfg {
+            caption,
+            properties,
+            empty: None,
+            links: None,
+            presentations: &[],
+        }
     }
 
     fn grouped_cfg<'a>(show_properties: &'a [String], groups: &'a [GroupCfg<'a>]) -> ResourceDetailCfg<'a> {
@@ -4373,6 +4445,74 @@ mod tests {
         let groups = [grp("Details", members.as_slice())];
         let out = render_resource_detail(&resource, grouped_cfg(&[], &groups), &make_lang("en")).into_string();
         assert!(!out.contains(r#"class="props""#), "no empty div.props: {out}");
+    }
+
+    fn many_texts(name: &str, texts: &[&str]) -> Property {
+        Property {
+            name: name.to_owned(),
+            values: texts
+                .iter()
+                .map(|t| PropertyValue::Text { text: (*t).to_owned(), lang: None })
+                .collect(),
+        }
+    }
+
+    fn render_presented(property: Property, presentation: ValuePresentation, lang: &str) -> String {
+        let members = strings(&[property.name.as_str()]);
+        let presentations = [MemberPresentation { property: property.name.clone(), presentation }];
+        let resource = Resource { properties: vec![property], ..make_grouped_resource() };
+        let groups = [GroupCfg {
+            presentations: &presentations,
+            ..grp("Details", members.as_slice())
+        }];
+        render_resource_detail(&resource, grouped_cfg(&[], &groups), &make_lang(lang)).into_string()
+    }
+
+    #[test]
+    fn a_run_shows_its_first_values_on_one_line_and_the_rest_behind_a_more_disclosure() {
+        let out = render_presented(
+            many_texts("citation", &["GW 1", "GW 2", "GW 3", "GW 4"]),
+            ValuePresentation::Run { shown: 2 },
+            "en",
+        );
+        assert!(
+            out.contains(concat!(
+                r#"<div class="prop prop--run"><div class="prop__label">Citation</div><div class="prop__value">"#,
+                r#"<ul class="v-run" role="list"><li><span class="v-text">GW 1</span></li><li><span class="v-text">GW 2</span></li>"#,
+                r#"<li class="v-run__more"><details><summary><span class="visually-hidden">Citation: </span>"#,
+                r#"<span class="v-run__open">+ 2 more</span><span class="v-run__close">Show fewer</span></summary>"#,
+                r#"<ul class="v-run" role="list"><li><span class="v-text">GW 3</span></li><li><span class="v-text">GW 4</span></li></ul>"#,
+                r#"</details></li></ul></div></div>"#,
+            )),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_run_names_its_tail_in_the_request_language() {
+        let out = render_presented(
+            many_texts("citation", &["a", "b", "c"]),
+            ValuePresentation::Run { shown: 1 },
+            "de",
+        );
+        assert!(
+            out.contains(
+                r#"<span class="v-run__open">+ 2 mehr</span><span class="v-run__close">Weniger anzeigen</span>"#
+            ),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_run_with_no_more_values_than_it_shows_has_no_tail() {
+        let out = render_presented(many_texts("citation", &["a", "b"]), ValuePresentation::Run { shown: 2 }, "en");
+        assert!(
+            out.contains(
+                r#"<ul class="v-run" role="list"><li><span class="v-text">a</span></li><li><span class="v-text">b</span></li></ul>"#
+            ),
+            "{out}"
+        );
+        assert!(!out.contains("v-run__more"), "{out}");
     }
 
     #[test]

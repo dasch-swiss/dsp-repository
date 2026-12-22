@@ -2967,7 +2967,13 @@ fn render_detail_component(
                             links: ctx.resource_links,
                         }
                     });
-                    resource_detail::GroupCfg { caption, properties: g.properties.as_slice(), empty, links }
+                    resource_detail::GroupCfg {
+                        caption,
+                        properties: g.properties.as_slice(),
+                        empty,
+                        links,
+                        presentations: g.presentations.as_slice(),
+                    }
                 })
                 .collect();
             // A `narrative-for` entry naming the RENDERED resource's
@@ -5443,6 +5449,7 @@ mod tests {
                 properties: vec!["description".to_owned()],
                 empty: None,
                 links_label: None,
+                presentations: vec![],
             }],
             narrative_for: vec![],
             incoming_links: None,

@@ -2317,6 +2317,39 @@ pub(crate) fn data_regions_text(n: usize, lang: &Lang) -> String {
     template.pick(lang).replace("{n}", &group_thousands(n, lang))
 }
 
+const RUN_MORE_ONE: L4 = L4 {
+    en: "+ {n} more",
+    de: "+ {n} mehr",
+    fr: "+ {n} autre",
+    it: "+ {n} in più",
+};
+
+const RUN_MORE_OTHER: L4 = L4 {
+    en: "+ {n} more",
+    de: "+ {n} mehr",
+    fr: "+ {n} autres",
+    it: "+ {n} in più",
+};
+
+const RUN_LESS: L4 = L4 {
+    en: "Show fewer",
+    de: "Weniger anzeigen",
+    fr: "Afficher moins",
+    it: "Mostra meno",
+};
+
+pub(crate) fn run_more_text(n: usize, lang: &Lang) -> String {
+    let template = match plural_category(n, lang) {
+        PluralCategory::One => RUN_MORE_ONE,
+        PluralCategory::Other => RUN_MORE_OTHER,
+    };
+    template.pick(lang).replace("{n}", &group_thousands(n, lang))
+}
+
+pub(crate) fn run_less_text(lang: &Lang) -> &'static str {
+    RUN_LESS.pick(lang)
+}
+
 const DATA_ENTRIES_ONE: L4 = L4 {
     en: "{n} entry",
     de: "{n} Eintrag",
@@ -3372,6 +3405,13 @@ mod tests {
         assert_eq!(data_regions_text(1200, &lang("en")), "1,200 Regions");
         assert_eq!(data_regions_text(0, &lang("fr")), "0 région");
         assert_eq!(data_regions_text(2, &lang("it")), "2 regioni");
+    }
+
+    #[test]
+    fn a_runs_tail_counts_one_value_in_the_singular() {
+        let texts = |n| -> Vec<String> { ["en", "de", "fr", "it"].map(|code| run_more_text(n, &lang(code))).to_vec() };
+        assert_eq!(texts(1), ["+ 1 more", "+ 1 mehr", "+ 1 autre", "+ 1 in più"]);
+        assert_eq!(texts(2), ["+ 2 more", "+ 2 mehr", "+ 2 autres", "+ 2 in più"]);
     }
 
     #[test]

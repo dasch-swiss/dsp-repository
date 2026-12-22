@@ -1,0 +1,20 @@
+site {
+    title "Broken Group Presentation"
+    languages "de" "en"
+    chrome {
+        string "group-a" {
+            de "Gruppe A"
+            en "Group A"
+        }
+    }
+}
+
+page id="detail" route="/detail" {
+    resource-detail id="r1" {
+        group label="group-a" "citation" {
+            run "citation" shown=2
+            run "citation" shown=3
+            run "note" shown=1
+        }
+    }
+}

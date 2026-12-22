@@ -320,8 +320,8 @@ the element's shadow DOM:
 | Property | Styles | Unset |
 | --- | --- | --- |
 | `--iv-stage` | the background behind the image | `#111` |
-| `--iv-control` | the text of the element's own toggles and panels (Adjust, Layers) | `#fff` |
-| `--iv-control-bg` | the background of those toggles and panels | `rgba(20,20,22,.82)` |
+| `--iv-control` | the text of the element's own toggles and panels (Adjust, Layers), the caption and the over-zoom badge | `#fff` |
+| `--iv-control-bg` | the background of those | `rgba(20,20,22,.82)` |
 | `--iv-focus` | a 2px inset focus outline on every focusable part of the shadow DOM, when its value is a colour | the browser's own focus ring |
 | `--iv-margin` | with `options`, the `--iv-stage` space around the image at home (`px`, `rem` or `em`; read when the viewer starts) | `12px` |
 
@@ -330,8 +330,8 @@ the element connects, or rebuilds it after. OpenSeadragon's own control buttons
 are sprite images, which `--iv-control` and `--iv-control-bg` do not reach. The
 [overlay layer](#overlay-layer) has its own `--iv-*` properties.
 
-The hooks assume a dark stage and dark panels: the sprites, the control borders
-and the over-zoom badge stay light. A host keeps `--iv-control` on
+The hooks assume a dark stage and dark panels: the sprites and the control borders
+stay light. A host keeps `--iv-control` on
 `--iv-control-bg` at 4.5:1 and `--iv-focus` at 3:1 against `--iv-stage` and the
 panels; forced-colours mode replaces all of them.
 

@@ -1242,7 +1242,7 @@ pub(crate) fn render_record_breadcrumb_for_page(
                             // `render_not_found`'s own browse-all fallback rule).
                             let class_crumb: Option<(String, String)> = class.as_deref().and_then(|c| {
                                 ctx.class_list_routes.get(c).map(|route| {
-                                    let label = resolve_class_label(&site.class_labels, c, &ctx.lang);
+                                    let label = resolve_class_plural_capitalized(&site.class_labels, c, &ctx.lang);
                                     let href = ctx.urls().page(route);
                                     (label, href)
                                 })
@@ -7757,7 +7757,12 @@ mod tests {
     /// never gains a class crumb (only the not-found variant does).
     #[test]
     fn render_page_not_found_breadcrumb_has_class_crumb_when_class_routed() {
-        let site = make_alice_site();
+        let mut site = make_alice_site();
+        site.class_labels = vec![ClassLabel {
+            class: "Character".to_owned(),
+            translations: vec![("en".to_owned(), "Character".to_owned())],
+            plural: vec![("en".to_owned(), "characters".to_owned())],
+        }];
         let page = cpe_core::ir::Page {
             id: "character".to_owned(),
             route: "/characters/:id".to_owned(),
@@ -7822,6 +7827,10 @@ mod tests {
         assert!(
             out.contains("href=\"/alice-in-daschland/characters\""),
             "class crumb must link to the registered browse route, got: {out}"
+        );
+        assert!(
+            out.contains(r#"<a href="/alice-in-daschland/characters">Characters</a>"#),
+            "the class crumb names the list, in the plural: {out}"
         );
     }
 

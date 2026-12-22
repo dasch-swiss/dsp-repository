@@ -20,9 +20,9 @@ use crate::diagnostic::{Diagnostic, DiagnosticKind, LabelTarget, Severity, Span,
 use crate::ir::{
     AnnotationShape, ChipKind, ChipSpec, ChromeString, ClassLabel, Component, CompoundLayout, DocumentMode, Facet,
     FacetKind, FigureMore, FigureSlot, Gloss, GlossPart, HeadSlots, IncomingGroupBy, IncomingGrouping, IncomingLayout,
-    IncomingLinksSpec, IncomingOrder, MemberIndex, MemberLinks, NarrativeCompanion, NarrativeFor, NarrativeSide,
-    NavItem, NotFoundBrowse, OrderOption, Page, Pagination, PickerMode, PropertyGroup, PropertyLabel, ResourceListId,
-    SiteConfig, Sort, SortDir, SortKey, TextAlign, TileRatio, ValidatedConfig, Value, WhereClause,
+    IncomingLinksSpec, IncomingOrder, IncomingRowAside, MemberIndex, MemberLinks, NarrativeCompanion, NarrativeFor,
+    NarrativeSide, NavItem, NotFoundBrowse, OrderOption, Page, Pagination, PickerMode, PropertyGroup, PropertyLabel,
+    ResourceListId, SiteConfig, Sort, SortDir, SortKey, TextAlign, TileRatio, ValidatedConfig, Value, WhereClause,
     DEFAULT_INCOMING_LINKS_LIMIT, GROUPED_INCOMING_LIMIT_CEILING,
 };
 use crate::theme::{Accent, Background, ThemeKnob, Typeface};
@@ -788,7 +788,10 @@ fn check_incoming_links_data(config: &ValidatedConfig, data: &dyn ProjectFacts, 
                         Some(IncomingGroupBy::Via) | None => None,
                     },
                     row_label: spec.row_label.as_deref(),
-                    row_aside: spec.row_aside.as_deref(),
+                    row_aside: match &spec.row_aside {
+                        Some(IncomingRowAside::Property(p)) => Some(p.as_str()),
+                        Some(IncomingRowAside::Parent) | None => None,
+                    },
                     sort_property: spec.sort_property.as_deref(),
                 };
                 check_single_incoming_links(
@@ -839,7 +842,7 @@ fn check_incoming_links_data_into_raw(raw: &RawConfig, data: &dyn ProjectFacts, 
             // arm's order; `group-by="via"` names no source property.
             let group_by = get_string_attr(child, "group-by").filter(|g| g != "via");
             let row_label = get_string_attr(child, "row-label");
-            let row_aside = get_string_attr(child, "row-aside");
+            let row_aside = get_string_attr(child, "row-aside").filter(|a| a != "parent");
             let sort_property = get_string_attr(child, "sort-property");
             let rows = IncomingRowProperties {
                 group_by: group_by.as_deref(),
@@ -7057,7 +7060,15 @@ fn lower_incoming_links(raw: &crate::config::Component, report: &mut ValidationR
     };
     let note_label = optional_string_attr(first, "note-label", report);
     let row_label = optional_string_attr(first, "row-label", report);
-    let row_aside = optional_string_attr(first, "row-aside", report);
+    let row_aside = optional_string_attr(first, "row-aside", report).map(|opt| {
+        opt.map(|s| {
+            if s == "parent" {
+                IncomingRowAside::Parent
+            } else {
+                IncomingRowAside::Property(s)
+            }
+        })
+    });
     let sort_property = optional_string_attr(first, "sort-property", report);
 
     let order_present = first.attrs.iter().any(|(k, _)| k == "order");
@@ -11629,8 +11640,17 @@ site {
             })
         );
         assert_eq!(spec.row_label.as_deref(), Some("date"));
-        assert_eq!(spec.row_aside.as_deref(), Some("source"));
+        assert_eq!(spec.row_aside, Some(IncomingRowAside::Property("source".to_owned())));
         assert_eq!(spec.sort_property.as_deref(), Some("sort-key"));
+    }
+
+    #[test]
+    fn incoming_links_row_aside_parent_is_the_reserved_word_for_the_compound_parent() {
+        let spec = lowered_incoming(&incoming_src(
+            r#"incoming-links label="group-a" class="Page" row-aside="parent" "strip-left""#,
+        ))
+        .expect("spec");
+        assert_eq!(spec.row_aside, Some(IncomingRowAside::Parent));
     }
 
     #[test]

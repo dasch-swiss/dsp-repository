@@ -167,15 +167,15 @@ default. `ViewerOptions` derives `serde`'s traits with `deny_unknown_fields`, so
 host can read it from its own configuration, and `ViewerOptions::merged` layers
 one set over another field by field. The builder renders the options as given:
 check them first with `ViewerOptions::validate`, which rejects a number that is
-not finite or is negative, and a `min_zoom_image_ratio` above
+not finite or is negative, and a `min_zoom_image_ratio` above `1` or above
 `max_zoom_pixel_ratio`; a debug build asserts it. The element itself drops only a
 value of the wrong type and a non-finite or negative number.
 
 | Key | OpenSeadragon option | Default |
 | --- | --- | --- |
-| `min_zoom_image_ratio` | `minZoomImageRatio` (also the floor of `zoomOut()` and `viewer-zoom`'s `atMin`) | `1`, the fit |
+| `min_zoom_image_ratio` | the zoom-out floor, at most `1`: a fraction of the size at which the whole image is visible (see [Home and the zoom-out floor](#home-and-the-zoom-out-floor)) | `0.1` |
 | `max_zoom_pixel_ratio` | `maxZoomPixelRatio` | `4` |
-| `home_fit` (`height` \| `width`) | `homeFillsViewer`, chosen per image so that this side spans the viewer at home | the whole image visible |
+| `home_fit` (`height` \| `width`) | the home zoom: this side of the image spans the viewer, unless that would enlarge the image past its native resolution | the whole image visible |
 | `scroll_to_zoom`, `drag_to_pan`, `dblclick_to_zoom`, `pinch_to_zoom` | `scrollToZoom`, `dragToPan`, `dblClickToZoom`, `pinchToZoom` in both `gestureSettingsMouse` and `gestureSettingsTouch` | OpenSeadragon's, per pointer type |
 | `navigator` | `showNavigator` | the `navigator` attribute |
 | `zoom_controls`, `home_control`, `fullscreen_control` | `showZoomControl`, `showHomeControl`, `showFullPageControl` | on |
@@ -193,6 +193,28 @@ ignored. The element's allow-list (`VIEWER_OPTIONS` in `image-viewer.js`) and th
 fields of `ViewerOptions` are the same list; `tests/render.rs` fails when they
 differ. The reduced-motion default applies only to an element with `options`
 (see [What `options` opts into](#what-options-opts-into)).
+
+### Home and the zoom-out floor
+
+Home is where an image opens and where `goHome()` returns: the whole image
+visible, or with `home_fit` one side spanning the viewer. It never enlarges the
+image past its native resolution (one CSS pixel per image pixel, the unit of the
+over-zoom badge, `max_zoom_pixel_ratio` and `atNative`), so an image smaller than
+the viewer opens at its own size with stage around it, and a `home_fit` side then
+does not span the viewer.
+
+`home_fit` only chooses where the image starts. The zoom-out floor is
+`min_zoom_image_ratio` times the zoom at which the whole image is visible, itself
+not past native resolution, so a reader can always zoom out to the whole image. It
+is never above home, so home stays reachable. The default of a tenth only keeps
+the image from shrinking to a dot; `1` stops at the whole image. One floor holds
+for the wheel, a pinch, the keys, OpenSeadragon's buttons, `zoomOut()` and
+`viewer-zoom`'s `atMin`: the element replaces the viewport's `getHomeZoom` and
+`getMinZoom`, which OpenSeadragon reads for all of them.
+
+While the reader has not moved the view from home, a change of the container's
+size places it at home again in the same frame. OpenSeadragon alone would scale
+the image with the container's diagonal and leave it off the fit.
 
 ### What `options` opts into
 
@@ -216,11 +238,6 @@ turns on:
   enclosing `[popover]`, and when a `ResizeObserver` reports the element's size
   changing from zero. A viewer in a popover, or one given its image while
   hidden, then shows its image fitted however its container is opened;
-- home kept across a resize: while the reader has not moved the view from home,
-  a change of the container's size places it at home again in the same frame,
-  where OpenSeadragon would keep the image's size on screen and then zoom it up
-  to the floor (a column that widens after the open showed the image small,
-  then growing). A view the reader moved keeps OpenSeadragon's behaviour;
 - a margin at home: the home view fits the image inside `--iv-margin` (`12px`)
   of `--iv-stage` on every side; zooming in uses the whole stage. See
   [Theme hooks](#theme-hooks);
@@ -406,7 +423,7 @@ handler wired at render time may run before `_init` finishes. `zoomIn`,
 | `setInvert(on)` | Toggle the invert operator (`boolean`). |
 | `resetAdjust()` | Reset all seven operators to their defaults. |
 | `setOverlayState({visible, focus})` | Show or hide the [overlay layer](#overlay-layer) and emphasise one shape. Replaces the whole state: a missing `visible` is `true`, an empty or missing `focus` is none. Stored, so a call before `open` applies once the image opens. Default `{visible: true, focus: null}`. |
-| `zoomToShape(id, {fraction, maxZoom})` | Animate onto overlay shape `id`: its box padded to `size / fraction` (default `0.6`) about its centre, held between fit and `maxZoom` × fit (default `4`). Does nothing before open and for an id the image does not draw. |
+| `zoomToShape(id, {fraction, maxZoom})` | Animate onto overlay shape `id`: its box padded to `size / fraction` (default `0.6`) about its centre, held between the home zoom and `maxZoom` × that (default `4`). Does nothing before open and for an id the image does not draw. |
 
 With these setters a host renders its **own** adjust panel. The crate's built-in
 panel (`Viewer::adjust(true)`) stays off by default, and the two need not
@@ -421,8 +438,8 @@ right after `open`), for a host-rendered scale readout:
 el.addEventListener("viewer-zoom", (e) => {
   const { zoomPercent, atHome, atNative, atMin, atMax, ratioToHome } = e.detail;
   // zoomPercent/ratioToHome are `null` until an image has actually opened.
-  // atHome: at fit · atMin: at the zoom-out floor (fit, or min_zoom_image_ratio) · atMax: at max
-  // magnification · atNative: screen 1:1 (a readout marker, not the zoom-in
+  // atHome: at the home view · atMin: at the zoom-out floor (a tenth of the whole-image fit, or
+  // min_zoom_image_ratio) · atMax: at max magnification · atNative: screen 1:1 (a readout marker, not the zoom-in
   // limit — you can magnify past native up to `maxZoomPixelRatio`).
 });
 ```
@@ -621,5 +638,6 @@ just test                              # every test; Bazel runs no doc test
 
 The tests pin the Rust contract (attribute rendering, safe URL encoding, asset
 lookup and traversal rejection) and some text of `image-viewer.js`. The viewer's
-runtime behaviour lives in `image-viewer.js`, and no test in this repository
-runs it in a browser.
+runtime behaviour lives in `image-viewer.js`. CPE's Playwright suite
+(`just test-e2e-cpe`) runs it in a browser for its zoom limits
+(`viewer-zoom.spec.ts`) and its error state (`viewer-error.spec.ts`).

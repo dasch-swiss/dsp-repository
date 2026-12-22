@@ -317,14 +317,15 @@ pub enum HomeFit {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "snake_case")]
 pub struct ViewerOptions {
-    /// Zoom-out floor as a multiple of the home zoom (`minZoomImageRatio`; default 1, the fit).
+    /// Zoom-out floor as a fraction, at most 1, of the zoom that shows the whole image (default
+    /// 0.1).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_zoom_image_ratio: Option<f64>,
     /// Zoom-in limit in screen pixels per image pixel (`maxZoomPixelRatio`; default 4).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_zoom_pixel_ratio: Option<f64>,
-    /// The side that spans the viewer at home (sets `homeFillsViewer` per image; default: the
-    /// whole image is visible).
+    /// The side that spans the viewer at home, up to native resolution (default: whole image
+    /// visible).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_fit: Option<HomeFit>,
     /// Wheel zoom (`scrollToZoom`, mouse and touch).
@@ -381,10 +382,8 @@ impl ViewerOptions {
         }
     }
 
-    /// Rejects a number that is not finite or is negative, and a `min_zoom_image_ratio` above
-    /// `max_zoom_pixel_ratio`. The element itself only drops a value of the wrong type or a
-    /// non-finite or negative number, with a `viewer-warning`, so a host validates options where
-    /// it reads them.
+    /// Rejects a non-finite or negative number, and a `min_zoom_image_ratio` above 1 or
+    /// `max_zoom_pixel_ratio`.
     pub fn validate(&self) -> Result<(), ViewerOptionsError> {
         for (option, value) in [
             ("min_zoom_image_ratio", self.min_zoom_image_ratio),
@@ -394,6 +393,9 @@ impl ViewerOptions {
             if let Some(value) = value.filter(|v| !v.is_finite() || *v < 0.0) {
                 return Err(ViewerOptionsError::InvalidNumber { option, value });
             }
+        }
+        if let Some(min) = self.min_zoom_image_ratio.filter(|min| *min > 1.0) {
+            return Err(ViewerOptionsError::MinAboveFit { min });
         }
         if let (Some(min), Some(max)) = (self.min_zoom_image_ratio, self.max_zoom_pixel_ratio) {
             if min > max {
@@ -409,6 +411,8 @@ impl ViewerOptions {
 pub enum ViewerOptionsError {
     /// A number that is NaN, infinite or negative.
     InvalidNumber { option: &'static str, value: f64 },
+    /// `min_zoom_image_ratio` above 1.
+    MinAboveFit { min: f64 },
     /// `min_zoom_image_ratio` above `max_zoom_pixel_ratio`.
     MinAboveMax { min: f64, max: f64 },
 }
@@ -418,6 +422,9 @@ impl fmt::Display for ViewerOptionsError {
         match self {
             Self::InvalidNumber { option, value } => {
                 write!(f, "viewer option `{option}` must be a finite number of at least 0, not {value}")
+            }
+            Self::MinAboveFit { min } => {
+                write!(f, "viewer option `min_zoom_image_ratio` ({min}) is above 1, the whole image")
             }
             Self::MinAboveMax { min, max } => write!(
                 f,

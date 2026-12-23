@@ -115,7 +115,7 @@ just build-fuzz
 
 ## Version stamping
 
-`deposit-shell`'s footer shows `DEPOSIT_VERSION`. A build with `--stamp` takes it from `tools/workspace_status.sh`, which reads the `DEPOSIT_VERSION` environment variable (`DEPOSIT_VERSION=v1.2.3 bazel build --stamp //areas/deposit/server:deposit_server`) and emits `dev` when it is unset. A build without `--stamp`, every test build included, shows `dev`, so a new commit relinks no test.
+`deposit-shell`'s `VERSION`, which its footers show and `deposit-server` answers on `GET /version`, is `DEPOSIT_VERSION`. A build with `--stamp` takes it from `tools/workspace_status.sh`, which reads the `DEPOSIT_VERSION` environment variable (`DEPOSIT_VERSION=v1.2.3 bazel build --stamp //areas/deposit/server:deposit_server`) and emits `dev` when it is unset. A build without `--stamp`, every test build included, shows `dev`, so a new commit relinks no test. The editor's image workflows set `DEPOSIT_VERSION`: the `git describe` form on `main`, the release version on a release, `pr-<N>-<sha7>` on a preview.
 
 Only `deposit_shell` is stamped. Under `--stamp`, `rules_rust` makes Bazel's volatile status file, which holds a timestamp, an input of a stamped crate's compile action, so that action never comes from the remote cache. The server binaries (`access_server`, `deposit_server`, `mosaic_playground`) read no stamp value and set `stamp = 0`; stamped, each image build would compile its binary again with fat LTO, about 100 s each (DEV-8142).
 

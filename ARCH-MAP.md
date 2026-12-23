@@ -532,10 +532,11 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Home` (`PROJECTS`, `START`, `BRIDGE`), `header`,
   `bridge_header`, `footer`, `minimal_footer`, `forbidden`, `not_found`,
   `unavailable`, `safe_next`, `login_url`, `NEXT`, `MAX_NEXT_LEN`, `RDU_ONLY`, `NOT_FOR_STAFF`, `STAFF_ONLY`, `form_card`,
-  `impact_card`, `EDITOR`, `VRE_BRIDGE`, `editor_path!`, `bridge_path!`
+  `impact_card`, `EDITOR`, `VRE_BRIDGE`, `editor_path!`, `bridge_path!`, `VERSION`
 - **Public interface:** the `deposit_shell` library: `apps::{EDITOR, VRE_BRIDGE, editor_path!, bridge_path!}`, `view::{page, bridge_page, Viewer, BridgeViewer, Menu (for_role, items, home), MenuRole, Home (PROJECTS, START, BRIDGE)}`,
   `pages::{forbidden::forbidden, not_found::not_found, problem::unavailable}` (each taking a `Home`),
-  `sign_in::{safe_next, login_url, NEXT}`, `RDU_ONLY`, `NOT_FOR_STAFF`, `STAFF_ONLY`, `form_card`, `impact_card`; the headers and footers are private to
+  `sign_in::{safe_next, login_url, NEXT}`, `RDU_ONLY`, `NOT_FOR_STAFF`, `STAFF_ONLY`, `form_card`, `impact_card`,
+  `VERSION` (the build version, stamped from `DEPOSIT_VERSION`, `dev` unstamped; the footers show it); the headers and footers are private to
   `view`. No routes, no binary.
 - **Local-context kit:** `areas/deposit/shell/src/lib.rs`, `areas/deposit/shell/src/view.rs`,
   `areas/deposit/shell/src/sign_in.rs`, `areas/deposit/shell/src/components/global/header.rs`,
@@ -548,7 +549,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `NOT_FOR_STAFF`, `RDU_ONLY`), every handler module renders the
   problem page, `pages/projects.rs` uses `form_card`, `pages/approved.rs`, `pages/section.rs` and `entity` use
   `impact_card`; the editor's stylesheet scans the shell's `tailwind_sources`), areas/deposit/server (`deposit-server`:
-  `shell.rs` renders the fallback 404 through `page` and `not_found(Home::START)`, `legacy.rs` takes `apps::EDITOR`; its tests render both headers), areas/deposit/identity (`identity-web`: `apps` for the depositors pages' routes and links, `shell.rs` turns its pages into
+  `shell.rs` renders the fallback 404 through `page` and `not_found(Home::START)`, `legacy.rs` takes `apps::EDITOR`, `router.rs` answers `/version` with `VERSION`; its tests render both headers), areas/deposit/identity (`identity-web`: `apps` for the depositors pages' routes and links, `shell.rs` turns its pages into
   responses, `handlers/guard.rs`, `handlers/login.rs` and `handlers/google.rs` build the sign-in redirect,
   `handlers/depositors.rs` and `handlers/google.rs` render the problem page, `pages/login.rs` and `pages/google.rs`
   use `form_card`, `pages/depositors.rs` uses `impact_card`), areas/deposit/vre-bridge (`vre-bridge-web`: `bridge_page`,
@@ -731,8 +732,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   configuration or a database fails to load; `vre-bridge-refresh` exits 0, 2, 1, 75 or 64; the image's entrypoint `./deposit-server`
   with command `serve`; the image is `//areas/deposit/server:image` in its `BUILD.bazel`, built by
   `just build-docker-editor` and `.github/actions/build-editor`; an OCI image has no `HEALTHCHECK`, so
-  `healthcheck` stays a subcommand); its own routes `/healthz`, `POST /telemetry/collect` and the `ServeDir`
-  fallback over `areas/deposit/editor/public`. No library: nothing depends on it.
+  `healthcheck` stays a subcommand); its own routes `/healthz`, `/version` (`deposit_shell::VERSION` as plain text),
+  `POST /telemetry/collect` and the `ServeDir` fallback over `areas/deposit/editor/public`. No library: nothing depends on it.
 - **Local-context kit:** `areas/deposit/server/CLAUDE.md`, `areas/deposit/server/src/serve.rs`,
   `areas/deposit/server/src/router.rs`, `areas/deposit/server/src/config.rs`,
   `areas/deposit/server/src/csrf.rs`, `areas/deposit/server/tests/vre_bridge.rs`,
@@ -746,7 +747,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `route_paths`; `editor-store`: `Database`, `Source`,
   `LiveOpenWork`, built over the editor's store and the published set's data dir; `editor-ports` in
   tests only; data: the editor's `:public`, and `:css` in the image), areas/deposit/shell (`page`, `Home::START`,
-  `not_found`: the fallback 404; `apps::EDITOR`: the legacy redirects' target), areas/deposit/vre-bridge (`vre-bridge-server`:
+  `not_found`: the fallback 404; `apps::EDITOR`: the legacy redirects' target; `VERSION`: `/version`), areas/deposit/vre-bridge (`vre-bridge-server`:
   `VreBridge` (`from_raw`, `inactive`, `router`, `start`, `operator_refresh`, `every_route_path`), `BridgeWeb`,
   `Inactive`, `RawSettings`, `EXIT_UNUSABLE`, `METER_SCOPE`, `HISTORY_FILE`, `panic_payload_withheld`; its tests take
   `vre_bridge_server_test_support`, over `vre-bridge-ports`' test build, and the client's test key
@@ -770,8 +771,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - Depends on no crate of another area, its `testonly` targets included (ADR-0002; **structure** — no target of the other area grants it, `//areas/access/dpe/server:corpus` being the one cross-area grant).
   - The root declares no capability route: `build_router` merges `Editor::router()`,
     `Identity::router()`, the VRE bridge's `VreBridge::router` and `legacy::router()` (redirects only, no page, no
-    `fallback`, kept out of the page-URL normalizer) before the OTel layers, and `build_app` declares `/healthz` and
-    `POST /telemetry/collect` after them, so both stay untraced, then wraps everything in the
+    `fallback`, kept out of the page-URL normalizer) before the OTel layers, and `build_app` declares `/healthz`,
+    `/version` and `POST /telemetry/collect` after them, so all three stay untraced, then wraps everything in the
     CSRF layer (**static-analysis** — `router.rs`'s tests pin the order; the login `POST`s and
     a section save in `cross_capability.rs`, every other `POST` in `csrf.rs`), and that in the
     `frame-ancestors`, `X-Frame-Options`, `nosniff` and `no-store` header layers, so CSRF

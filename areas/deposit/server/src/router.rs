@@ -55,6 +55,7 @@ pub(crate) fn build_app(
         // A liveness probe every 30s would otherwise mint one span per probe
         // and bury the real traffic.
         .route("/healthz", get(|| async { StatusCode::OK }))
+        .route("/version", get(|| async { deposit_shell::VERSION }))
         // The browser beacon: fire-and-forget, unauthenticated, and reachable
         // before login, so it is rate-limited per client IP. Untraced for the
         // same reason as /healthz — tracing it would attach a server span to
@@ -461,6 +462,27 @@ mod tests {
         // job, not a unit test's.
         assert_eq!(
             status_of(traced(test_state("router").await.0), "/healthz").await,
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[tokio::test]
+    async fn version_answers_the_unstamped_build_to_a_request_with_no_session_and_is_not_stored() {
+        use axum::http::header;
+
+        use crate::test_support::{body_string, get};
+
+        let response = app(test_state("router").await.0).oneshot(get("/version")).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "private, no-store");
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "text/plain; charset=utf-8");
+        assert_eq!(body_string(response).await, "dev");
+    }
+
+    #[tokio::test]
+    async fn version_is_not_part_of_the_traced_router() {
+        assert_eq!(
+            status_of(traced(test_state("router").await.0), "/version").await,
             StatusCode::NOT_FOUND
         );
     }

@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use vre_bridge_client::{
     ClientError, DeleteOutcome, ExportStatus, ExportTrigger, FileError, Server, ServiceIdentity, Timeouts,
@@ -57,7 +57,7 @@ async fn test_project_iri_reads_the_project_id_without_credentials() {
 }
 
 #[tokio::test]
-async fn test_changes_sends_cutoff_with_z_and_the_project_header_without_credentials() {
+async fn test_changes_sends_cutoff_cut_to_the_millisecond_and_the_project_header_without_credentials() {
     let mock = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/v2/resources/info"))
@@ -68,7 +68,7 @@ async fn test_changes_sends_cutoff_with_z_and_the_project_header_without_credent
         })))
         .mount(&mock)
         .await;
-    let cutoff: DateTime<Utc> = "2026-11-20T02:02:03.456+01:00".parse().unwrap();
+    let cutoff: Timestamp = "2026-11-20T02:02:03.456789+01:00".parse().unwrap();
 
     let changes = server(&mock.uri()).changes(IRI, cutoff).await.unwrap();
 

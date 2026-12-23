@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use opentelemetry::metrics::{Counter, Meter};
 use opentelemetry::KeyValue;
 use shared_stand_in::Generation;
@@ -32,7 +32,7 @@ pub struct RefreshReport {
     pub outcome: Outcome,
     pub duration: Duration,
     /// When the refresh or removal ended, by the [`Clock`](crate::Clock).
-    pub ended_at: DateTime<Utc>,
+    pub ended_at: Timestamp,
     /// Set for [`Outcome::Refreshed`] only.
     pub sizes: Option<RefreshSizes>,
     pub left_out: Option<LeftOutCount>,

@@ -7,7 +7,8 @@ rust_library(
     crate_name = "vre_bridge_client",
     visibility = ["//areas/deposit/vre-bridge/server:__pkg__"],
     deps = [
-        "@crates//:chrono",
+        "//shared/instant:shared_instant",
+        "@crates//:jiff",
         "@crates//:jsonwebtoken",
         "@crates//:percent-encoding",
         "@crates//:reqwest",
@@ -48,7 +49,7 @@ rust_test(
     compile_data = glob(["testdata/*"]),
     deps = [
         ":vre_bridge_client",
-        "@crates//:chrono",
+        "@crates//:jiff",
         "@crates//:jsonwebtoken",
         "@crates//:rustls",
         "@crates//:serde_json",

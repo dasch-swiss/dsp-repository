@@ -15,8 +15,9 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use rusqlite::{params, OptionalExtension as _, Row};
+use shared_instant::utc_millis;
 
 mod schema;
 mod writer;
@@ -28,7 +29,7 @@ pub const HISTORY_FILE: &str = "vre-bridge.sqlite";
 
 /// How long an event stays in the history; older ones go at the next [`History::prune`], and the
 /// pages' reads (`recent`, `page`, `projects`) leave them out before.
-pub const RETENTION: TimeDelta = TimeDelta::days(30);
+pub const RETENTION: SignedDuration = SignedDuration::from_hours(30 * 24);
 
 #[derive(Debug, thiserror::Error)]
 pub enum HistoryError {
@@ -197,9 +198,9 @@ pub struct Event {
     /// Set for a row that is opened now and closed later by [`History::end`].
     pub event_key: Option<EventKey>,
     /// When the event began.
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     /// `None` while the event runs.
-    pub ended_at: Option<DateTime<Utc>>,
+    pub ended_at: Option<Timestamp>,
     pub kind: Kind,
     pub trigger: Option<Trigger>,
     pub project: Option<String>,
@@ -215,7 +216,7 @@ pub struct Event {
 impl Event {
     /// An event of `kind` at `at`, every other field empty.
     #[must_use]
-    pub fn new(kind: Kind, at: DateTime<Utc>) -> Self {
+    pub fn new(kind: Kind, at: Timestamp) -> Self {
         Self {
             event_key: None,
             at,
@@ -253,23 +254,15 @@ pub struct LeftOut {
 /// How an opened row ends.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct End {
-    pub ended_at: DateTime<Utc>,
+    pub ended_at: Timestamp,
     pub outcome: Option<String>,
     pub reason: Option<String>,
     pub duration_ms: Option<u64>,
     pub sizes: Option<EventSizes>,
 }
 
-/// An instant as stored: RFC 3339 UTC to the millisecond, fixed width, so text order is time
-/// order.
-fn stored(at: DateTime<Utc>) -> String {
-    at.to_rfc3339_opts(SecondsFormat::Millis, true)
-}
-
-fn parsed(text: &str) -> Result<DateTime<Utc>, HistoryError> {
-    DateTime::parse_from_rfc3339(text)
-        .map(|t| t.with_timezone(&Utc))
-        .map_err(|_| HistoryError::Unknown(format!("a time {text:?}")))
+fn parsed(text: &str) -> Result<Timestamp, HistoryError> {
+    text.parse().map_err(|_| HistoryError::Unknown(format!("a time {text:?}")))
 }
 
 /// The handle to an open history; cloning shares it. The writer thread ends once every clone is
@@ -355,13 +348,13 @@ impl History {
     }
 
     /// Deletes the events that began more than [`RETENTION`] before `now`.
-    pub fn prune(&self, now: DateTime<Utc>) {
+    pub fn prune(&self, now: Timestamp) {
         self.send(Write::Prune(now));
     }
 
     /// Closes the open page refreshes and nightly runs that began before `started_before`, with
     /// outcome `interrupted` and reason `restart`: their process ended before they did.
-    pub fn close_interrupted(&self, started_before: DateTime<Utc>) {
+    pub fn close_interrupted(&self, started_before: Timestamp) {
         self.send(Write::CloseInterrupted(started_before));
     }
 
@@ -389,7 +382,7 @@ impl History {
     /// # Errors
     ///
     /// When the file cannot be read.
-    pub fn recent(&self, now: DateTime<Utc>, limit: u32) -> Result<Vec<Event>, HistoryError> {
+    pub fn recent(&self, now: Timestamp, limit: u32) -> Result<Vec<Event>, HistoryError> {
         self.page(now, None, 0, limit)
     }
 
@@ -402,7 +395,7 @@ impl History {
     /// When the file cannot be read.
     pub fn page(
         &self,
-        now: DateTime<Utc>,
+        now: Timestamp,
         project: Option<&str>,
         offset: u64,
         limit: u32,
@@ -414,7 +407,7 @@ impl History {
              FROM events WHERE at >= ?4 AND (?1 IS NULL OR project = ?1) \
              ORDER BY at DESC, id DESC LIMIT ?2 OFFSET ?3",
         )?;
-        let rows = stmt.query_map(params![project, limit, signed(offset), stored(cutoff(now))], raw_event)?;
+        let rows = stmt.query_map(params![project, limit, signed(offset), utc_millis(cutoff(now))], raw_event)?;
         rows.map(|row| row?.event()).collect()
     }
 
@@ -423,11 +416,11 @@ impl History {
     /// # Errors
     ///
     /// When the file cannot be read.
-    pub fn projects(&self, now: DateTime<Utc>) -> Result<Vec<String>, HistoryError> {
+    pub fn projects(&self, now: Timestamp) -> Result<Vec<String>, HistoryError> {
         let conn = schema::open_reader(&self.0.path)?;
         let mut stmt = conn
             .prepare("SELECT DISTINCT project FROM events WHERE project IS NOT NULL AND at >= ?1 ORDER BY project")?;
-        let rows = stmt.query_map([stored(cutoff(now))], |row| row.get(0))?;
+        let rows = stmt.query_map([utc_millis(cutoff(now))], |row| row.get(0))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -437,7 +430,7 @@ impl History {
     /// # Errors
     ///
     /// When the file cannot be read.
-    pub fn last_checks(&self) -> Result<Vec<(String, DateTime<Utc>)>, HistoryError> {
+    pub fn last_checks(&self) -> Result<Vec<(String, Timestamp)>, HistoryError> {
         let conn = schema::open_reader(&self.0.path)?;
         let mut stmt = conn.prepare(
             "SELECT project, max(ended_at) FROM events \
@@ -599,8 +592,8 @@ fn insert(tx: &rusqlite::Transaction<'_>, event: &Event) -> rusqlite::Result<usi
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
         params![
             event.event_key.as_ref().map(EventKey::as_str),
-            stored(event.at),
-            event.ended_at.map(stored),
+            utc_millis(event.at),
+            event.ended_at.map(utc_millis),
             event.kind.as_str(),
             event.trigger.map(Trigger::as_str),
             event.project,
@@ -626,7 +619,7 @@ fn end(tx: &rusqlite::Transaction<'_>, key: &EventKey, end: &End) -> rusqlite::R
          WHERE event_key = ?1 AND ended_at IS NULL",
         params![
             key.as_str(),
-            stored(end.ended_at),
+            utc_millis(end.ended_at),
             end.outcome,
             end.reason,
             end.duration_ms.map(signed),
@@ -657,20 +650,20 @@ fn forget_left_out(tx: &rusqlite::Transaction<'_>, project: &str) -> rusqlite::R
 }
 
 /// The start of the retention that ends at `now`: a row that began before it is past it.
-fn cutoff(now: DateTime<Utc>) -> DateTime<Utc> {
-    now.checked_sub_signed(RETENTION).unwrap_or(DateTime::<Utc>::MIN_UTC)
+fn cutoff(now: Timestamp) -> Timestamp {
+    now.checked_sub(RETENTION).unwrap_or(Timestamp::MIN)
 }
 
-fn prune(tx: &rusqlite::Transaction<'_>, now: DateTime<Utc>) -> rusqlite::Result<usize> {
-    tx.execute("DELETE FROM events WHERE at < ?1", [stored(cutoff(now))])
+fn prune(tx: &rusqlite::Transaction<'_>, now: Timestamp) -> rusqlite::Result<usize> {
+    tx.execute("DELETE FROM events WHERE at < ?1", [utc_millis(cutoff(now))])
 }
 
-fn close_interrupted(tx: &rusqlite::Transaction<'_>, started_before: DateTime<Utc>) -> rusqlite::Result<usize> {
+fn close_interrupted(tx: &rusqlite::Transaction<'_>, started_before: Timestamp) -> rusqlite::Result<usize> {
     tx.execute(
         "UPDATE events SET ended_at = ?1, outcome = 'interrupted', reason = 'restart' \
          WHERE ended_at IS NULL AND at < ?1 \
            AND ((kind = 'refresh' AND \"trigger\" = 'page') OR kind = 'nightly_run')",
-        [stored(started_before)],
+        [utc_millis(started_before)],
     )
 }
 

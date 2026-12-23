@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use vre_bridge_store::Lock;
 
 use crate::bridge::Active;
@@ -14,16 +14,16 @@ pub(crate) enum Activity {
     Idle,
     /// A nightly run that holds the lock, and the project it refreshes, if any.
     Nightly {
-        since: DateTime<Utc>,
+        since: Timestamp,
         project: Option<String>,
     },
     Start {
-        since: DateTime<Utc>,
+        since: Timestamp,
         project: Option<String>,
     },
     /// A member's refresh of `project` from the page, started by the member named `name`.
     Page {
-        since: DateTime<Utc>,
+        since: Timestamp,
         project: String,
         name: String,
     },
@@ -31,7 +31,7 @@ pub(crate) enum Activity {
 
 impl Activity {
     /// When what runs started; `None` when idle.
-    pub(crate) fn since(&self) -> Option<DateTime<Utc>> {
+    pub(crate) fn since(&self) -> Option<Timestamp> {
         match self {
             Self::Nightly { since, .. } | Self::Start { since, .. } | Self::Page { since, .. } => Some(*since),
             Self::Idle => None,

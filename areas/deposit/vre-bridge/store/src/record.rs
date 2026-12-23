@@ -10,7 +10,8 @@
 use std::path::Path;
 use std::{fs, io};
 
-use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
+use shared_instant::utc_millis;
 use shared_stand_in::{Generation, REPLACEMENT_RECORD_FILE};
 
 use crate::writer::write_new;
@@ -20,11 +21,11 @@ pub(crate) const RECORD_FILE: &str = REPLACEMENT_RECORD_FILE;
 pub(crate) const RECORD_TEMP: &str = ".replaced.tmp";
 
 /// How long a replaced generation stays after its replacement.
-pub(crate) const GRACE_PERIOD: TimeDelta = TimeDelta::hours(1);
+pub(crate) const GRACE_PERIOD: SignedDuration = SignedDuration::from_hours(1);
 
 /// A line further ahead of `now` than this is not believed: a clock set back must not keep a
 /// generation for longer than the grace period from now.
-const FUTURE_TOLERANCE: TimeDelta = TimeDelta::minutes(5);
+const FUTURE_TOLERANCE: SignedDuration = SignedDuration::from_mins(5);
 
 /// Far above what the bridge writes.
 const RECORD_MAX_BYTES: u64 = 64 * 1024;
@@ -40,7 +41,7 @@ const RECORD_MAX_BYTES: u64 = 64 * 1024;
 /// # Errors
 ///
 /// When the project directory cannot be listed or a deletion fails.
-pub(crate) fn delete_expired(project: &Path, current: &[Generation], now: DateTime<Utc>) -> Result<usize> {
+pub(crate) fn delete_expired(project: &Path, current: &[Generation], now: Timestamp) -> Result<usize> {
     let before = read_record(project);
     let recorded = parse_lines(project, before.as_deref().unwrap_or_default());
     let mut generations: Vec<Generation> = entries(project)?
@@ -56,7 +57,7 @@ pub(crate) fn delete_expired(project: &Path, current: &[Generation], now: DateTi
     for generation in generations {
         let instant = match recorded.iter().find(|(named, _, _)| *named == generation) {
             Some((_, at, written)) if *at <= now + FUTURE_TOLERANCE => {
-                if now - *at > GRACE_PERIOD {
+                if now.duration_since(*at) > GRACE_PERIOD {
                     continue;
                 }
                 (*written).to_owned()
@@ -65,7 +66,7 @@ pub(crate) fn delete_expired(project: &Path, current: &[Generation], now: DateTi
                 if found.is_some() {
                     tracing::warn!(path = %project.join(RECORD_FILE).display(), %generation, "replacement record line ahead of now ignored; the generation is kept another hour");
                 }
-                now.to_rfc3339_opts(SecondsFormat::Secs, true)
+                utc_millis(now)
             }
         };
         lines.push(format!("{generation} {instant}\n"));
@@ -104,10 +105,10 @@ fn read_record(project: &Path) -> Option<String> {
 
 /// Each readable line's generation, instant and instant as written; a line that does not parse is
 /// logged and left out, as if missing.
-fn parse_lines<'a>(project: &Path, text: &'a str) -> Vec<(Generation, DateTime<Utc>, &'a str)> {
+fn parse_lines<'a>(project: &Path, text: &'a str) -> Vec<(Generation, Timestamp, &'a str)> {
     let parse = |line: &'a str| {
         let (name, written) = line.split_once(' ')?;
-        let at = DateTime::parse_from_rfc3339(written).ok()?.with_timezone(&Utc);
+        let at = written.parse().ok()?;
         Some((Generation::parse(name)?, at, written))
     };
     text.lines()

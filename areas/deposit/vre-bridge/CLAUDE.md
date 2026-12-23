@@ -110,7 +110,7 @@ download, the free-space check, the generation in both subtrees, the report. Thr
 `VreBridge` (`bridge.rs`) is what `deposit-server` builds and starts; `vre-bridge-core` is visible to this crate
 alone, so `RawSettings` and `SigningKeyFiles` are re-exported. `from_raw` makes the bridge inactive, with a reason
 naming the variable, when no output location is set (`Inactive::NotConfigured`: it then touches no file), or
-for a configuration error: `Settings::parse`'s, a `TIME_ZONE` `chrono-tz` does not know, a `WORK_DIR` or
+for a configuration error: `Settings::parse`'s, a `TIME_ZONE` that is not exactly a name in jiff's bundled time zone database, a `WORK_DIR` or
 `LOCK_FILE` at or below an output location (compared after `canonicalize`, and kept canonical; either one a
 symlink is refused), an output location or `LOCK_FILE` the work directory's sweep would delete, or, for a server
 the allowlist uses, a signing key file that cannot be read or lies at or below an output location (after

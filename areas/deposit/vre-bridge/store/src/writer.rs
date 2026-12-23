@@ -5,7 +5,7 @@ use std::io::{self, Read};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use shared_names::{is_file_name, is_shortcode};
 use shared_stand_in::{entry_kind, read_token, EntryKind, Generation, ReadyToken, RIGHTS_RECORD_FILE, TOKEN_FILE};
 
@@ -247,7 +247,7 @@ impl GenerationWriter {
     /// [`StoreError::Internal`] when `token` names another generation or does not survive its own
     /// encoding; an I/O error when the `media` token cannot be read before, or either token cannot
     /// be replaced.
-    pub fn commit(mut self, token: &ReadyToken, now_after_rename: impl FnOnce() -> DateTime<Utc>) -> Result<()> {
+    pub fn commit(mut self, token: &ReadyToken, now_after_rename: impl FnOnce() -> Timestamp) -> Result<()> {
         if token.provenance.generation != self.generation {
             return Err(StoreError::Internal(format!(
                 "the token names {}, not the generation written, {}",

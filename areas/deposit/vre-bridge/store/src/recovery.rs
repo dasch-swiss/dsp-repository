@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::{fs, io};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use shared_names::is_shortcode;
 use shared_stand_in::{entry_kind, EntryKind, Generation, TOKEN_FILE};
 
@@ -45,7 +45,7 @@ impl Subtrees {
     /// Recovers each allowlisted project as [`recover_project`](Self::recover_project) does; a
     /// project that fails is reported and the others go on.
     #[must_use]
-    pub fn recover(&self, allowlist: &[String], now: DateTime<Utc>) -> RecoveryReport {
+    pub fn recover(&self, allowlist: &[String], now: Timestamp) -> RecoveryReport {
         let mut report = RecoveryReport::default();
         for shortcode in allowlist {
             match self.recover_one(shortcode, now) {
@@ -75,11 +75,11 @@ impl Subtrees {
     ///
     /// [`StoreError::Shortcode`] for a name failing `is_shortcode`; an I/O error when a token
     /// cannot be rewritten or a deletion fails (a record that cannot be written is logged).
-    pub fn recover_project(&self, shortcode: &str, now: DateTime<Utc>) -> Result<()> {
+    pub fn recover_project(&self, shortcode: &str, now: Timestamp) -> Result<()> {
         self.recover_one(shortcode, now).map(|_| ())
     }
 
-    fn recover_one(&self, shortcode: &str, now: DateTime<Utc>) -> Result<Recovered> {
+    fn recover_one(&self, shortcode: &str, now: Timestamp) -> Result<Recovered> {
         if !is_shortcode(shortcode) {
             return Err(StoreError::Shortcode(shortcode.to_owned()));
         }

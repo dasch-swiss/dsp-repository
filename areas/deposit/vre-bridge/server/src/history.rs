@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use chrono::TimeDelta;
+use jiff::SignedDuration;
 use tokio::time::Instant;
 use tracing::{error, info, warn};
 use vre_bridge_core::{AllowlistEntry, Delta, Outcome, ServerId};
@@ -106,9 +106,9 @@ impl Report for HistoryReport {
             );
             return;
         }
-        let at = TimeDelta::from_std(r.duration)
+        let at = SignedDuration::try_from(r.duration)
             .ok()
-            .and_then(|took| r.ended_at.checked_sub_signed(took))
+            .and_then(|took| r.ended_at.checked_sub(took).ok())
             .unwrap_or(r.ended_at);
         self.0.append(Event {
             ended_at: Some(r.ended_at),

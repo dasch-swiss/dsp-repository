@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use chrono::TimeDelta;
+use jiff::SignedDuration;
 
 use crate::record::{delete_expired, RECORD_FILE, RECORD_TEMP};
 use crate::test_support::{at, generation, generations, line, names, subtrees, GEN_A, GEN_B, GEN_C, SC};
@@ -49,13 +49,27 @@ fn project_with(root: &Path, names: &[&str], record: &str) -> std::path::PathBuf
 fn test_delete_expired_a_line_exactly_an_hour_old_stays_one_a_second_older_goes() {
     let (_dir, subtrees) = subtrees();
     let root = subtrees.root(Subtree::Sync);
-    let record = line(GEN_A, at(0)) + &line(GEN_B, at(0) + TimeDelta::seconds(1));
+    let record = line(GEN_A, at(0)) + &line(GEN_B, at(0) + SignedDuration::from_secs(1));
     let project = project_with(root, &[GEN_A, GEN_B, GEN_C], &record);
 
-    let deleted = delete_expired(&project, &[generation(GEN_C)], at(60) + TimeDelta::seconds(1)).expect("settle");
+    let deleted =
+        delete_expired(&project, &[generation(GEN_C)], at(60) + SignedDuration::from_secs(1)).expect("settle");
 
     assert_eq!(deleted, 1);
     assert_eq!(generations(root, SC), names(&[GEN_B, GEN_C]));
+}
+
+#[test]
+fn test_delete_expired_stamps_a_generation_with_whole_seconds_and_z() {
+    let (_dir, subtrees) = subtrees();
+    let project = project_with(subtrees.root(Subtree::Sync), &[GEN_A], "");
+
+    delete_expired(&project, &[], "2026-11-20T01:00:05.999Z".parse().unwrap()).expect("settle");
+
+    assert_eq!(
+        fs::read_to_string(project.join(RECORD_FILE)).expect("the record"),
+        format!("{GEN_A} 2026-11-20T01:00:05.999Z\n")
+    );
 }
 
 #[test]
@@ -108,4 +122,15 @@ fn test_delete_expired_record_above_the_size_cap_keeps_every_generation() {
     delete_expired(&project, &[generation(GEN_B)], at(200)).expect("settle");
 
     assert_eq!(generations(root, SC), names(&[GEN_A, GEN_B]));
+}
+
+#[test]
+fn test_delete_expired_reads_a_line_with_whole_seconds() {
+    let (_dir, subtrees) = subtrees();
+    let record = format!("{GEN_A} 2026-11-20T01:00:05Z\n");
+    let project = project_with(subtrees.root(Subtree::Sync), &[GEN_A], &record);
+
+    let deleted = delete_expired(&project, &[], "2026-11-20T02:00:05.001Z".parse().unwrap()).expect("settle");
+
+    assert_eq!(deleted, 1);
 }

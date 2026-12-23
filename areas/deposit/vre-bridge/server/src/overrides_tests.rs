@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode};
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use tower::ServiceExt;
 use vre_bridge_core::{Settings, FILE_MAPPING};
 use vre_bridge_ports::FakeDirectory;
@@ -78,8 +78,8 @@ fn looked_up(vre: &FakeVre) -> Vec<String> {
     vre.calls_of("lookup").into_iter().map(|(project, _)| project).collect()
 }
 
-fn day(n: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, 12, n).unwrap()
+fn day(n: i8) -> Date {
+    Date::new(2026, 12, n).unwrap()
 }
 
 /// The text of the `<tr>` whose header cell holds `shortcode`.
@@ -519,9 +519,9 @@ fn test_a_bridge_built_again_from_the_same_settings_has_no_overrides() {
 /// in the file.
 fn override_rows(history: &History) -> Vec<Event> {
     assert!(history.flush(FLUSH));
-    let now: chrono::DateTime<chrono::Utc> = NOW.parse().unwrap();
+    let now: jiff::Timestamp = NOW.parse().unwrap();
     history
-        .recent(now - chrono::TimeDelta::days(365), 100)
+        .recent(now - jiff::SignedDuration::from_hours(365 * 24), 100)
         .unwrap()
         .into_iter()
         .filter(|row| row.kind == Kind::Override)

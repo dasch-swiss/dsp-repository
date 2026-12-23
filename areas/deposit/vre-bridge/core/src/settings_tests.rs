@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use chrono::NaiveTime;
+use jiff::civil::time;
 
 use crate::{EntryRef, OverridesSetting, RawSettings, ServerId, Settings, SettingsError};
 
@@ -73,7 +73,7 @@ fn test_parse_minimal_settings_take_defaults() {
     assert_eq!(settings.service_name, "dsp-repository");
     assert_eq!(settings.inputs_dir.to_str(), Some("areas/deposit/vre-bridge/inputs"));
     assert_eq!(settings.work_dir, std::env::temp_dir());
-    assert_eq!(settings.nightly_at, NaiveTime::from_hms_opt(2, 0, 0).unwrap());
+    assert_eq!(settings.nightly_at, time(2, 0, 0, 0));
     assert_eq!(settings.time_zone, "Europe/Zurich");
     assert_eq!(settings.dump_retries, 3);
     assert_eq!(settings.dump_retry, Duration::from_secs(1200));
@@ -120,7 +120,7 @@ fn test_parse_every_variable_set_kept() {
     assert_eq!(prod.signing_key_file.to_str(), Some(KEY_FILE));
     assert_eq!(settings.service_name, "dsp-repository-prod");
     assert_eq!(settings.work_dir.to_str(), Some("/var/lib/vre-bridge-work"));
-    assert_eq!(settings.nightly_at, NaiveTime::from_hms_opt(3, 30, 0).unwrap());
+    assert_eq!(settings.nightly_at, time(3, 30, 0, 0));
     assert_eq!(settings.time_zone, "UTC");
     assert_eq!(settings.dump_retries, 0);
     assert_eq!(settings.dump_retry, Duration::from_secs(60));

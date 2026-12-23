@@ -19,7 +19,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use shared_names::is_shortcode;
 use shared_stand_in::{entry_kind, read_token, EntryKind, Generation, ReadyToken, TokenError, TOKEN_FILE};
 
@@ -200,9 +200,9 @@ fn token_state(root: &Path, shortcode: &str) -> TokenState {
 ///
 /// # Errors
 ///
-/// [`StoreError::Internal`] when the name fails `Generation::parse`, as for a year past 9999.
-pub fn new_generation_name(as_of_utc: &DateTime<Utc>) -> Result<Generation> {
-    let name = format!("{}-{:08x}", as_of_utc.format("%Y%m%dT%H%M%SZ"), rand::random::<u32>());
+/// [`StoreError::Internal`] when the name fails `Generation::parse`, as for a year before 0.
+pub fn new_generation_name(as_of_utc: &Timestamp) -> Result<Generation> {
+    let name = format!("{}-{:08x}", as_of_utc.strftime("%Y%m%dT%H%M%SZ"), rand::random::<u32>());
     Generation::parse(&name).ok_or_else(|| StoreError::Internal(format!("{name:?} is not a generation name")))
 }
 

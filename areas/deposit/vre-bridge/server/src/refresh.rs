@@ -5,7 +5,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
+use shared_instant::utc_millis;
 use shared_stand_in::{Generation, Provenance, ReadyToken, FILE_MANIFEST, SNAPSHOT_FILE};
 use tempfile::TempDir;
 use tokio::task::JoinError;
@@ -33,7 +34,7 @@ use crate::{Clock, LeftOutCount, LeftOutOf, RefreshReport, RefreshSizes, Report,
 
 /// How far ahead of the bridge's clock a forced refresh's change check asks: a cutoff in the
 /// future lists no resource and yields only `asOf`, since the endpoint has no paging.
-const FORCED_CUTOFF_AHEAD: TimeDelta = TimeDelta::days(1);
+const FORCED_CUTOFF_AHEAD: SignedDuration = SignedDuration::from_hours(24);
 
 /// The public guard's violations logged one line each; the rest are counted in the total.
 const LOGGED_VIOLATIONS: usize = 50;
@@ -259,12 +260,10 @@ impl Refresher {
         if matches!(start.decision, Decision::CheckChanges { .. }) && changes.count == 0 {
             return Ok(Done { outcome: Outcome::Unchanged, sizes: None, left_out: None });
         }
-        let t = DateTime::parse_from_rfc3339(&changes.as_of)
-            .map(|t| t.with_timezone(&Utc))
-            .map_err(|_| {
-                error!("the change check's asOf is not an RFC 3339 time");
-                Outcome::Failed(FailureReason::Server)
-            })?;
+        let t = changes.as_of.parse().map_err(|e| {
+            error!(error = %e, "the change check's asOf is not a time");
+            Outcome::Failed(FailureReason::Server)
+        })?;
 
         let work = Arc::new(
             self.blocking("creating the private work directory", FailureReason::Internal, {
@@ -315,7 +314,7 @@ impl Refresher {
         &self,
         entry: &AllowlistEntry,
         iri: &str,
-        t: DateTime<Utc>,
+        t: Timestamp,
         start: Start,
         work: &Arc<TempDir>,
     ) -> Result<Done, Stop> {
@@ -368,7 +367,7 @@ impl Refresher {
         self.check_space(entry, &snapshot, files.as_ref()).await?;
 
         let token = Token {
-            as_of: as_of(t),
+            as_of: utc_millis(t),
             server: server.as_str().to_owned(),
             running: start.running,
             previous: start.previous,
@@ -409,12 +408,12 @@ impl Refresher {
     async fn take_offline(
         &self,
         entry: &AllowlistEntry,
-        t: DateTime<Utc>,
+        t: Timestamp,
         start: Start,
         left_out: LeftOut,
     ) -> Result<Done, Stop> {
         let record = EmptyRecord {
-            as_of: as_of(t),
+            as_of: utc_millis(t),
             server: entry.server.as_str().to_owned(),
             interim_format_version: start.running.interim_format_version,
             transformation_version: start.running.transformation_version,
@@ -788,10 +787,6 @@ impl Refresher {
     }
 }
 
-fn as_of(t: DateTime<Utc>) -> String {
-    t.format("%Y-%m-%dT%H:%M:%S%.fZ").to_string()
-}
-
 /// What a new token records beyond its generation.
 struct Token {
     as_of: String,
@@ -841,12 +836,12 @@ fn write_generation(
     subtrees: &Subtrees,
     records: &EmptyRecords,
     shortcode: &str,
-    t: DateTime<Utc>,
+    t: Timestamp,
     snapshot: &Snapshot,
     inputs: &Path,
     files: Option<&Files>,
     token: Token,
-    now_after_rename: impl FnOnce() -> DateTime<Utc>,
+    now_after_rename: impl FnOnce() -> Timestamp,
 ) -> Result<(Generation, vre_bridge_store::Sizes), StoreError> {
     let mut attempt = 1;
     let mut writer = loop {

@@ -58,7 +58,7 @@ fn inner_created_paths_have_reader_modes() {
         },
         previous_generation: None,
     };
-    writer.commit(&token, chrono::Utc::now).expect("commit");
+    writer.commit(&token, jiff::Timestamp::now).expect("commit");
 
     let mut checked = 0;
     for root in [&sync, &media] {

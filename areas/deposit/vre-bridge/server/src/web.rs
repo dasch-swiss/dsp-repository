@@ -12,11 +12,11 @@ use axum::http::request::Parts;
 use axum::http::{Method, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post, MethodRouter};
-use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
 use deposit_shell::apps::{bridge_path, VRE_BRIDGE};
 use deposit_shell::sign_in::{login_url, safe_next};
 use deposit_shell::view::Home;
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
 use maud::Markup;
 use shared_names::is_shortcode;
 use tracing::{error, info};
@@ -74,7 +74,7 @@ pub(crate) struct WebState {
 impl WebState {
     /// The bridge's clock, the system's for an inactive bridge: what the pages read the history
     /// as of.
-    fn now(&self) -> DateTime<Utc> {
+    fn now(&self) -> Timestamp {
         match &self.bridge {
             State::Active(active) => active.clock.now(),
             State::Inactive(_) => SystemClock.now(),
@@ -255,7 +255,7 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>, no
 
     let now = active.clock.now();
     let activity = active.activity();
-    let since = activity.since().map(|at| at.format("%H:%M").to_string()).unwrap_or_default();
+    let since = activity.since().map(|at| at.strftime("%H:%M").to_string()).unwrap_or_default();
     let (running, refreshing) = match &activity {
         Activity::Nightly { project, .. } => {
             let project = project.as_deref();
@@ -281,7 +281,7 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>, no
         .map(|project| project.row(refreshing == Some(project.shortcode.as_str())))
         .collect();
 
-    let next = shown_next_run(now, active.settings.nightly_at, active.time_zone);
+    let next = shown_next_run(now, active.settings.nightly_at, &active.time_zone);
     let next_run = next
         .as_ref()
         .map(|(utc, local)| NextRun { utc: utc.as_str(), local: local.as_str() });
@@ -502,7 +502,7 @@ impl ShownProject {
         (tokens, empty): (TokenStatus, Option<EmptyRecord>),
         ledger: Option<ProjectState>,
         left_out: &[LeftOut],
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Self {
         let online = ledger.and_then(|state| match state.status {
             LedgerStatus::Online { last_write, sizes } => Some((last_write, sizes)),
@@ -512,11 +512,11 @@ impl ShownProject {
         // offline shows no write and the size None, whatever the ledger still holds.
         let online = online.filter(|_| tokens != TokenStatus::Offline);
         let last_write = online.and_then(|(at, _)| {
-            let at = DateTime::<Utc>::from_timestamp(i64::try_from(at).ok()?, 0)?;
+            let at = Timestamp::from_second(i64::try_from(at).ok()?).ok()?;
             Some(ShownWrite {
-                ago_secs: u64::try_from((now - at).num_seconds()).unwrap_or(0),
-                utc: at.format("%Y-%m-%d %H:%M UTC").to_string(),
-                datetime: at.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+                ago_secs: u64::try_from(now.duration_since(at).as_secs()).unwrap_or(0),
+                utc: at.strftime("%Y-%m-%d %H:%M UTC").to_string(),
+                datetime: shared_instant::utc_millis(at),
             })
         });
         let size = match (&tokens, online) {
@@ -588,11 +588,11 @@ impl ShownProject {
 
 /// The next nightly run as the page shows it, by the schedule's own computation: in UTC, and the
 /// configured time zone's time with its name.
-fn shown_next_run(now: DateTime<Utc>, at: chrono::NaiveTime, time_zone: Tz) -> Option<(String, String)> {
+fn shown_next_run(now: Timestamp, at: jiff::civil::Time, time_zone: &TimeZone) -> Option<(String, String)> {
     let next = next_run(now, at, time_zone)?;
     Some((
-        next.format("%Y-%m-%d %H:%M").to_string(),
-        format!("{} {}", next.with_timezone(&time_zone).format("%H:%M"), time_zone.name()),
+        next.strftime("%Y-%m-%d %H:%M").to_string(),
+        format!("{} {}", time_zone.to_datetime(next).strftime("%H:%M"), time_zone.iana_name()?),
     ))
 }
 

@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use rusqlite::{Connection, TransactionBehavior};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
@@ -18,13 +18,13 @@ fn run(f: Box<dyn FnOnce() + Send>) {
     f();
 }
 
-fn utc(rfc3339: &str) -> DateTime<Utc> {
+fn utc(rfc3339: &str) -> Timestamp {
     rfc3339.parse().unwrap()
 }
 
 /// When the tests read: the rows they write, on 2026-12-15 and from 2026-11-15, are within the
 /// retention.
-fn now() -> DateTime<Utc> {
+fn now() -> Timestamp {
     utc("2026-12-15T12:00:00Z")
 }
 
@@ -46,7 +46,7 @@ fn refresh(project: &str, at: &str, outcome: &str) -> Event {
         project: Some(project.to_owned()),
         server: Some("prod".to_owned()),
         outcome: Some(outcome.to_owned()),
-        ended_at: Some(utc(at) + TimeDelta::seconds(30)),
+        ended_at: Some(utc(at) + SignedDuration::from_secs(30)),
         duration_ms: Some(30_000),
         ..Event::new(Kind::Refresh, utc(at))
     }
@@ -61,6 +61,26 @@ fn open_row(kind: Kind, trigger: Trigger, at: &str) -> (EventKey, Event) {
         ..Event::new(kind, utc(at))
     };
     (key, event)
+}
+
+#[test]
+fn test_an_instant_is_stored_to_the_millisecond_cut_off_not_rounded() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = opened(&file(&dir));
+    for (at, stored) in [
+        ("2026-12-15T06:00:00Z", "2026-12-15T06:00:00.000Z"),
+        ("2026-12-15T06:00:01.5Z", "2026-12-15T06:00:01.500Z"),
+        ("2026-12-15T06:00:02.999999999Z", "2026-12-15T06:00:02.999Z"),
+    ] {
+        history.append(Event::new(Kind::Withdrawn, utc(at)));
+        assert!(history.flush(FLUSH));
+        let text: String = Connection::open(file(&dir))
+            .unwrap()
+            .query_row("SELECT at FROM events ORDER BY id DESC LIMIT 1", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(text, stored);
+        assert_eq!(history.recent(now(), 1).unwrap()[0].at, utc(stored));
+    }
 }
 
 // ---------------------------------------------------------------- the schema
@@ -285,7 +305,7 @@ fn test_reads_leave_out_the_rows_older_than_30_days_before_now_unpruned() {
     assert!(history.flush(FLUSH));
     let now = utc("2026-12-15T10:00:00Z");
 
-    let at = |events: Vec<Event>| -> Vec<DateTime<Utc>> { events.into_iter().map(|e| e.at).collect() };
+    let at = |events: Vec<Event>| -> Vec<Timestamp> { events.into_iter().map(|e| e.at).collect() };
     let kept = [utc("2026-12-15T09:00:00Z"), utc("2026-11-15T10:00:00Z")];
     assert_eq!(at(history.recent(now, 10).unwrap()), kept);
     assert_eq!(at(history.page(now, None, 0, 10).unwrap()), kept);

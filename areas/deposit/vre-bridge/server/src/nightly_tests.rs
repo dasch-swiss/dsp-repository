@@ -4,7 +4,8 @@
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use jiff::civil::Date;
+use jiff::{SignedDuration, Timestamp};
 use vre_bridge_core::{Applied, Delta, FailureReason, Outcome};
 use vre_bridge_ports::{Groups, Principal};
 
@@ -17,20 +18,20 @@ const NOW: &str = "2026-11-20T01:00:00Z";
 const OLD: &str = "20261119T010000Z-0000000a";
 const OLDER: &str = "20261118T010000Z-0000000b";
 
-fn utc(rfc3339: &str) -> DateTime<Utc> {
+fn utc(rfc3339: &str) -> Timestamp {
     rfc3339.parse().unwrap()
 }
 
-fn minutes(n: i64) -> DateTime<Utc> {
-    utc(NOW) + TimeDelta::minutes(n)
+fn minutes(n: i64) -> Timestamp {
+    utc(NOW) + SignedDuration::from_mins(n)
 }
 
 /// The local date of [`NOW`] in Zurich.
-fn today() -> NaiveDate {
+fn today() -> Date {
     "2026-11-20".parse().unwrap()
 }
 
-fn tomorrow() -> NaiveDate {
+fn tomorrow() -> Date {
     "2026-11-21".parse().unwrap()
 }
 
@@ -157,7 +158,7 @@ async fn test_the_retry_queue_sleeps_to_the_earliest_and_retries_only_the_projec
         FakeVre::new(Arc::clone(&clock))
             .plays("0803", Plays::Busy)
             .plays("0804", Plays::Busy)
-            .lookup_takes("0804", TimeDelta::minutes(10)),
+            .lookup_takes("0804", SignedDuration::from_mins(10)),
     );
     let recording = Arc::new(Recording::default());
     let bridge = dirs.bridge(settings, vre.clone(), recording.clone(), clock.clone());

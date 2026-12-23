@@ -53,7 +53,7 @@ impl ServiceIdentity {
     pub fn token(&self, audience: &str) -> Result<String, ClientError> {
         let mut header = Header::new(Algorithm::EdDSA);
         header.kid = Some(self.kid.clone());
-        let iat = chrono::Utc::now().timestamp();
+        let iat = jiff::Timestamp::now().as_second();
         let claims = Claims {
             iss: &self.service_name,
             sub: &self.service_name,

@@ -374,8 +374,7 @@ fn test_every_operation_writes_only_below_the_allowlisted_shortcode() {
     let lock = crate::Lock::try_acquire(&dir.path().join("vre-bridge.lock"))
         .expect("open")
         .expect("free");
-    lock.record_nightly(chrono::NaiveDate::from_ymd_opt(2026, 11, 20).expect("a date"))
-        .expect("record");
+    lock.record_nightly(jiff::civil::date(2026, 11, 20)).expect("record");
     lock.record_start(1).expect("record");
     crate::sweep_work_dir(&work, "vre-bridge-dump-").expect("sweep");
     confined("the lock, its records and the sweep");

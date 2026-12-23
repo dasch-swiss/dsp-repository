@@ -88,7 +88,7 @@ These are easy to miss and load-bearing. Reviewers should call them out.
   [Testing Strategy](../docs/src/dsp-cli/testing-strategy.md).
 - **No `unwrap()` / `expect()` outside test code.** Code returns `Result<T, Diagnostic>`, defined
   with `thiserror`; keep the cause chain with `#[source]` / `#[from]`.
-- **`#[allow(clippy::too_many_arguments)]` on six action functions in `src/actions/vre/project.rs`
+- **`#[allow(clippy::too_many_arguments)]` on four action functions in `src/actions/vre/project.rs`
   and `src/actions/vre/sparql.rs` is deliberate**, not an oversight to "clean up" — those signatures
   carry the action layer's full context (config, client, renderer, and command-specific args) by
   design, per the layering in dsp-cli/ADR-0008. Splitting them to satisfy the lint would break the

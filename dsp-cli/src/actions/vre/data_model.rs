@@ -496,6 +496,15 @@ mod tests {
             unimplemented!("download_project_dump not used in data-model action tests")
         }
 
+        fn find_project_dumps(
+            &self,
+            _server: &str,
+            _project_iri: &str,
+            _token: &str,
+        ) -> Result<Option<Vec<crate::model::DumpTask>>, Diagnostic> {
+            unimplemented!("find_project_dumps not used by these tests")
+        }
+
         fn delete_project_dump(
             &self,
             _server: &str,

@@ -195,11 +195,20 @@ Triggered asynchronously by the V3 export API and downloaded once the server fin
 Opaque to dsp-cli — we trigger, poll, and stream the bytes to disk; we do not parse or repackage them.
 _Avoid_: export (the DSP-API verb; reserved for dsp-tools' file-driven `export-project-data` workflow — see dsp-cli/ADR-0004), backup, archive (too generic).
 
+**Kind of dump**:
+A **Dump**'s project together with its choice of **binary assets** and **admin data**. `dsp vre project dump` adopts an existing dump only if it is of the requested kind,
+and a server that holds several dumps replaces the previous one of a kind once a new one has completed.
+The server keeps dumps created by a service apart from those of system administrators, so neither replaces the other; dsp-cli adopts and deletes both.
+A server that holds several dumps lists them (`GET /v3/projects/exports`) and generates one at a time: a `POST …/exports` during that time returns a `409` conflict.
+There, dsp-cli reads only the requested project's dumps from the list and never touches another project's.
+_Avoid_: type, variant.
+
 **Dump slot (server-wide)**:
-The DSP-API holds **one dump at a time across the whole server instance** — not one per project. Only a single dump can exist at any moment.
+A server that cannot list its dumps (`404` on `GET /v3/projects/exports`) holds **one dump at a time across the whole server instance** — not one per project.
 A `POST …/exports` while the slot is occupied returns a `409` conflict identifying the **occupying project** (which may differ from the requested one).
 A command for project B must never silently read, write, or destroy project A's dump; `dsp vre project dump` detects the foreign-slot case and refuses,
 or — with `--replace --discard-other-project` — explicitly discards the occupying dump after warning the user.
+On such a server only the admin data of an existing dump is checked, because it does not report whether the dump holds the binary assets.
 _Avoid_: export slot, per-project quota (it is not per-project).
 
 **Structured data (RDF data)**:
@@ -279,7 +288,7 @@ _Avoid_: page, article, manual, help-topic.
 
 ## Relationships
 
-- The server's **Dump slot** is shared across all **Projects** — at most one **Dump** exists server-wide at any time
+- A **Project** has any number of **Dumps** of different kinds, except on a server with a **Dump slot**, which all **Projects** share
 - A **Project** owns one or more **Data Models**
 - A **Data Model** defines zero or more **Resource Types**
 - A **Resource Type** defines zero or more **Fields** (with cardinality and a value-type per field)

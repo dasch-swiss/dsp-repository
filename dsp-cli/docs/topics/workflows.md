@@ -97,10 +97,11 @@ dsp vre project dump -s prod --project 0803     # writes ./0803-<timestamp>.zip
 ```
 
 Re-running the same `dump` command is idempotent — it adopts the project's in-progress
-or completed dump rather than erroring. The server holds **one dump at a time across
-the whole instance**; if another project occupies the slot, `dump` refuses rather
-than touching it. See `dsp vre project dump --help` for `--skip-assets`,
-`--output`, `--replace`, and `--delete`.
+or completed dump if that has the assets and the admin data you ask for or leave out,
+and creates one otherwise. `--replace` always creates a fresh one, and `--delete`
+removes all finished dumps of the project, whoever created them. The server generates **one dump at a time
+across all projects**; while it does, a new dump ends with a conflict: try again later.
+See `dsp vre project dump --help` for `--skip-assets` and `--output`.
 
 A dump leaves out **admin data**: the project record, groups and permissions, and
 the project's users with their names, email addresses and password hashes. Importing
@@ -111,9 +112,12 @@ and treat the file as personal data:
 dsp vre project dump -s prod --project 0803 --include-admin
 ```
 
-- `dump` refuses to adopt an existing dump that has admin data you did not ask for,
-  or lacks admin data you did ask for. Add `--replace` to get a fresh one.
-- Some servers cannot leave admin data out. Without `--include-admin`, `dump` then
+- Older servers hold **one dump for all projects together**. There, `dump` refuses if
+  the existing dump is another project's, has admin data you did not ask for, or lacks
+  admin data you did ask for; the message says how to replace it. `--delete` has to ask
+  such a server for a dump to find out whether one exists, and may thereby create one.
+  They do not report whether a dump has assets, so check that yourself or use `--replace`.
+- Some of them cannot leave admin data out. Without `--include-admin`, `dump` then
   warns on stderr and still downloads the file, which contains personal data.
 - With `-j`, `data.includes_admin` says whether the file holds admin data. It is
   `false` only when the server confirms that. In `csv`, `tsv` and `lines`, ask for it

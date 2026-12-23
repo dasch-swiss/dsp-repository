@@ -252,12 +252,19 @@ refresh would release the lock while a blocking write goes on; a refresh that pa
   `LiftError::ClosedWorld`, each listing every case; production code calls no `expect`, `unwrap`, `panic!` or
   `unreachable!` (denied in `lift/src/lib.rs`). `lift` blocks and holds the whole dump in memory: an async caller
   runs it in `spawn_blocking`.
-- **`TRANSFORMATION_VERSION` rises with any change to the bytes `lift` writes for the same dump**, in the commit that
-  changes them; `the_rich_fixture_lifts_to_the_pinned_golden_bytes` fails until `lift/testdata/golden.nq` is
-  replaced, so the change is noticed.
+- **`TRANSFORMATION_VERSION` rises with any change to the snapshot, the file manifest or the rights record the bridge
+  writes for the same input**, in the commit that changes them. Pinned cases hold it: each
+  `<crate>/testdata/pinned/<case>/` holds an input and its expected output as files (`lift`: a dump and `golden.nq`;
+  `core`: a file mapping with its project and `file-manifest.json`; `store`: the rights record, which has no input). A
+  test in each crate fails when the output differs, and `just check-transformation-version` (run by `just check`)
+  fails when a case that exists at the merge base with `origin/main` was changed, added to, renamed or removed and
+  the version is not higher than both there and at `origin/main`'s tip, since two parallel branches may not both take
+  the next number; with nothing to compare with, it fails in CI and warns elsewhere. New test data is a new case directory and
+  needs no new version. A change that no pinned case shows is left to review: add a case that shows it.
 - **`INTERIM_FORMAT_VERSION` rises when a reader would read a snapshot differently** (`FORMAT.md` §0). Raising it to
   n needs an `access-server` release whose `sync-store` reads versions n-1 and n first
   (`READABLE_INTERIM_FORMAT_VERSIONS` in `shared-stand-in`); a test in `vre-bridge-core` fails while the list lacks n.
+  That a change needs it is left to review: no check compares it with `main`'s.
 - **`LiftError` goes to the log only.** Its text names paths, graph IRIs and resource and value IRIs of the dump; a
   closed-world violation of a label names the label's text.
 - **`ClientError` carries no secret and no data.** No token, key, URL or response body reaches its text: a

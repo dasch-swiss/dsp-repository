@@ -2342,7 +2342,7 @@ Not code components; they span the repo and are staleness-exempt here:
 - **CI:** `.github/**` — workflows, composite actions, the gate scripts
   (`check-shared-paths.sh`, `check-datastar-attributes.sh`, `check-commit-count.sh`,
   `verify-checksums.sh`, `check-adr-refs.sh`, `check-live-tests-ignored.sh`, `check-capability-deps.sh`, `check-views-no-axum.sh`,
-  `check-stand-in-fixture.sh`, `commit-advisory.sh`),
+  `check-stand-in-fixture.sh`, `check-transformation-version.sh`, `commit-advisory.sh`),
   release-please config
 - **Documentation:** `docs/**` (the mdBook under `docs/src/`, ADRs under `docs/adr/`), an area's decision records under `areas/<area>/docs/adr/` (`areas/deposit/docs/**` today),
   `README.md`, `CLAUDE.md`, `CONVENTIONS.md`, `REVIEW.md`, `CHANGELOG.md`, `LICENSE`,

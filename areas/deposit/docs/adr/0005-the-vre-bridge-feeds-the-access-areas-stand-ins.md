@@ -178,7 +178,9 @@ ops-deploy, and not checked in this repository; the bridge's tests for the publi
 restricted resource and a seeded restricted-view image, for the dump's private unpacking and deletion, for
 writing no symlinks, for writing only below allowlisted shortcodes, for removing a project's Ready tokens
 before its data, for a Ready token never naming an incomplete generation, and for refreshing on a format,
-transformation or shipped-input mismatch (**static-analysis**); an ignored test, run by hand on a real dump,
+transformation or shipped-input mismatch (**static-analysis**); `check-transformation-version.sh`, run by
+`just check`, for the transformation version rising when a pinned output changes (**static-analysis**);
+an ignored test, run by hand on a real dump,
 that the ported `dao-lift` produces the incubator's facts from the same dump (**static-analysis**, manual);
 `check-stand-in-fixture.sh`, run by `just check`, for the committed 0803 `media` fixture holding the shipped
 inputs byte for byte and both fixture tokens recording their digest (**static-analysis**); `vre-bridge-store`'s

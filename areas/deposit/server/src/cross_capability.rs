@@ -8,9 +8,9 @@ mod sign_in {
     use axum::http::{Request, StatusCode};
     use axum::response::Response;
     use axum::Router;
-    use chrono::Utc;
     use identity_store::test_support::{session_exists, touch_session};
     use identity_web::test_support::{LOGIN, SESSION};
+    use jiff::Timestamp;
     use tower::ServiceExt;
 
     use crate::test_support::{
@@ -161,7 +161,7 @@ mod sign_in {
         let session = sign_in(&app, &mailer, KNOWN).await;
 
         // Age it past its absolute expiry, which is never extended.
-        let expired = Utc::now() - chrono::TimeDelta::minutes(1);
+        let expired = Timestamp::now() - jiff::SignedDuration::from_mins(1);
         db.identity.set_session_expiry(&session, expired).await;
 
         let refused = app
@@ -190,7 +190,7 @@ mod sign_in {
         let app = test_app(&state);
         let session = sign_in(&app, &mailer, KNOWN).await;
 
-        let stale = Utc::now() - chrono::TimeDelta::minutes(5);
+        let stale = Timestamp::now() - jiff::SignedDuration::from_mins(5);
         touch_session(&db.identity, &session, stale).await;
 
         let refused = app
@@ -236,12 +236,12 @@ mod depositors {
 
     use axum::body::Body;
     use axum::http::{Request, StatusCode};
-    use chrono::{TimeDelta, Utc};
     use editor_store::test_support::{seed_draft, seed_submission};
     use identity_store::test_support::{
         find_user, find_user_by_email, record_code_issued, record_failed_login, session_exists,
     };
     use identity_web::test_support::SESSION;
+    use jiff::{SignedDuration, Timestamp};
     use tower::ServiceExt;
 
     use crate::test_support::{
@@ -362,9 +362,15 @@ mod depositors {
         let (_, session) = rdu(&state).await;
         let (target, _) = depositor(&state, DEPOSITOR_EMAIL, &["0801", "080C"]).await;
         let created_at = find_user(&state.identity.store, &target).await.unwrap().created_at;
-        let issued = Utc::now() - TimeDelta::hours(3);
+        let issued = Timestamp::now() - SignedDuration::from_hours(3);
         record_code_issued(&state.identity.store, &target, issued).await;
-        record_failed_login(&state.identity.store, &target, Utc::now(), Utc::now() - TimeDelta::hours(1)).await;
+        record_failed_login(
+            &state.identity.store,
+            &target,
+            Timestamp::now(),
+            Timestamp::now() - SignedDuration::from_hours(1),
+        )
+        .await;
         let app = test_app(&state);
 
         let response = app
@@ -403,7 +409,7 @@ mod depositors {
         let (state, _) = test_state("dep-update-draft").await;
         let (_, session) = rdu(&state).await;
         let (target, _) = depositor(&state, DEPOSITOR_EMAIL, &["0801"]).await;
-        seed_draft(&state.editor, "0801", "{}", Some(&target), Utc::now(), Utc::now()).await;
+        seed_draft(&state.editor, "0801", "{}", Some(&target), Timestamp::now(), Timestamp::now()).await;
         let app = test_app(&state);
 
         app.clone()
@@ -472,8 +478,18 @@ mod depositors {
         let (state, _) = test_state("dep-remove-work").await;
         let (_, rdu_session) = rdu(&state).await;
         let (target, _) = depositor(&state, DEPOSITOR_EMAIL, &["0801"]).await;
-        seed_draft(&state.editor, "0801", "{}", Some(&target), Utc::now(), Utc::now()).await;
-        seed_submission(&state.editor, "0812", "{}", "submitted", Some(&target), Utc::now(), None, None).await;
+        seed_draft(&state.editor, "0801", "{}", Some(&target), Timestamp::now(), Timestamp::now()).await;
+        seed_submission(
+            &state.editor,
+            "0812",
+            "{}",
+            "submitted",
+            Some(&target),
+            Timestamp::now(),
+            None,
+            None,
+        )
+        .await;
         let app = test_app(&state);
 
         app.clone()
@@ -505,7 +521,17 @@ mod depositors {
         let (state, _) = test_state("dep-remove-confirm").await;
         let (_, rdu_session) = rdu(&state).await;
         let (target, _) = depositor(&state, DEPOSITOR_EMAIL, &["0801"]).await;
-        seed_submission(&state.editor, "0801", "{}", "submitted", Some(&target), Utc::now(), None, None).await;
+        seed_submission(
+            &state.editor,
+            "0801",
+            "{}",
+            "submitted",
+            Some(&target),
+            Timestamp::now(),
+            None,
+            None,
+        )
+        .await;
         let app = test_app(&state);
 
         let response = app
@@ -581,17 +607,17 @@ mod depositors {
         // store.
         let (state, _) = test_state("review-queue-count").await;
         let (reviewer, session) = rdu(&state).await;
-        seed_submission(&state.editor, "0801", "{}", "submitted", None, Utc::now(), None, None).await;
-        seed_submission(&state.editor, "0802", "{}", "in_review", None, Utc::now(), None, None).await;
+        seed_submission(&state.editor, "0801", "{}", "submitted", None, Timestamp::now(), None, None).await;
+        seed_submission(&state.editor, "0802", "{}", "in_review", None, Timestamp::now(), None, None).await;
         seed_submission(
             &state.editor,
             "0803",
             "{}",
             "approved",
             None,
-            Utc::now(),
+            Timestamp::now(),
             Some(&reviewer),
-            Some(Utc::now()),
+            Some(Timestamp::now()),
         )
         .await;
         let app = test_app(&state);

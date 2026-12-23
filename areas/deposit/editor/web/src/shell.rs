@@ -92,8 +92,8 @@ pub(crate) async fn editor_home() -> axum::response::Redirect {
 
 /// An instant as a page shows it: UTC, and labelled so. Shared so the surfaces that render
 /// one cannot disagree on the format.
-pub(crate) fn format_instant(at: chrono::DateTime<chrono::Utc>) -> String {
-    at.format("%Y-%m-%d %H:%M UTC").to_string()
+pub(crate) fn format_instant(at: jiff::Timestamp) -> String {
+    at.strftime("%Y-%m-%d %H:%M UTC").to_string()
 }
 
 /// Every created project's registration, by its stored key.
@@ -150,6 +150,12 @@ mod tests {
 
     use super::*;
     use crate::fixtures;
+
+    #[test]
+    fn test_format_instant_is_utc_to_the_minute() {
+        let at = "2026-08-05T09:04:59.999Z".parse().unwrap();
+        assert_eq!(super::format_instant(at), "2026-08-05 09:04 UTC");
+    }
 
     #[tokio::test]
     async fn forbidden_renders_the_page_shell_with_a_403_and_a_way_out() {

@@ -510,7 +510,7 @@ fn commit_message(record: &ApprovedRecordView, mapping: &BTreeMap<String, String
 fn pull_request_body(record: &ApprovedRecordView, mapping: &BTreeMap<String, String>, rows: &[String]) -> String {
     format!(
         "Approved in the metadata editor on {}.\n\n{}\n\n{}\n",
-        record.approved_at.format("%Y-%m-%d"),
+        record.approved_at.strftime("%Y-%m-%d"),
         notes(mapping, rows),
         record_line(&record.id.to_string())
     )
@@ -572,7 +572,7 @@ mod tests {
     use std::cell::RefCell;
     use std::path::PathBuf;
 
-    use chrono::Utc;
+    use jiff::Timestamp;
     use uuid::Uuid;
 
     use super::*;
@@ -679,11 +679,21 @@ mod tests {
         ApprovedRecordView {
             id: Uuid::new_v4(),
             shortcode: shortcode.to_string(),
-            approved_at: Utc::now(),
+            approved_at: Timestamp::now(),
             project,
             entities: Vec::new(),
             problem,
         }
+    }
+
+    #[test]
+    fn the_pull_request_body_names_the_approvals_utc_date() {
+        let record = ApprovedRecordView {
+            approved_at: "2026-09-08T01:30:00+02:00".parse().unwrap(),
+            ..record("0803", None, None)
+        };
+        let body = pull_request_body(&record, &BTreeMap::new(), &[]);
+        assert!(body.starts_with("Approved in the metadata editor on 2026-09-07.\n"), "{body}");
     }
 
     #[test]
@@ -1377,7 +1387,7 @@ mod tests {
             shortcode: "08ab".to_string(),
             payload: serde_json::to_string(&draft).expect("a draft serializes"),
             approved_by: None,
-            approved_at: Utc::now(),
+            approved_at: Timestamp::now(),
         };
         let record = ApprovedRecordView::from_record(&approved, &[]);
         let project = record.project.clone().expect("a filled-in created project converts");

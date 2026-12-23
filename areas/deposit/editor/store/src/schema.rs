@@ -15,7 +15,10 @@ use super::{Database, DbError};
 
 /// Ordered: index `i` is migration `i + 1`, and how many have been applied is
 /// `PRAGMA user_version`.
-const MIGRATIONS: &[&str] = &[include_str!("migrations/0001_initial.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/0001_initial.sql"),
+    include_str!("migrations/0002_instants_in_utc_millis.sql"),
+];
 
 impl Database {
     /// Apply every migration this database has not run, and return how many ran.
@@ -36,7 +39,7 @@ impl Database {
 }
 
 /// Apply the entries of `migrations` past `user_version`, and return how many ran.
-/// Takes the list so the upgrade path is testable while [`MIGRATIONS`] has one entry.
+/// Takes the list so a test can bring a database to an earlier version.
 fn apply_outstanding(tx: &rusqlite::Transaction<'_>, migrations: &[&str]) -> rusqlite::Result<u32> {
     let known = migrations.len() as u32;
     let current: u32 = tx.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))?.max(0) as u32;
@@ -139,7 +142,7 @@ mod tests {
             .write(|tx| {
                 tx.execute(
                     "INSERT INTO drafts (shortcode, payload, created_at, updated_at) \
-                     VALUES ('0801', '{}', '2026-08-21 10:00:00+00:00', '2026-08-21 10:00:00+00:00')",
+                     VALUES ('0801', '{}', '2026-08-21T10:00:00.000Z', '2026-08-21T10:00:00.000Z')",
                     [],
                 )
             })
@@ -163,7 +166,10 @@ mod tests {
 
     #[test]
     fn test_merged_migrations_are_never_edited() {
-        const MERGED: &[&str] = &["54b5dc1a890a99ae33642ca4dcf9f2731c3c868b8331ea6dd89304ff2dd09644"];
+        const MERGED: &[&str] = &[
+            "54b5dc1a890a99ae33642ca4dcf9f2731c3c868b8331ea6dd89304ff2dd09644",
+            "00a43459193b19ddc0c2849333e9ecc790cc4d7ac6b629739da4b97349a89c1e",
+        ];
 
         for (i, (sql, pinned)) in MIGRATIONS.iter().zip(MERGED).enumerate() {
             assert_eq!(
@@ -181,40 +187,136 @@ mod tests {
         );
     }
 
-    #[test]
-    fn test_a_database_at_the_previous_version_is_upgraded_in_place() {
-        // A database at the previous version gains the next column and keeps its
-        // rows. The second migration is a stand-in until a real one exists.
-        const NEXT: &str = "ALTER TABLE drafts ADD COLUMN probe TEXT;";
-        let mut conn = rusqlite::Connection::open_in_memory().expect("an in-memory connection should open");
+    const INSTANT_COLUMNS: &[(&str, &str)] = &[
+        ("approved_records", "approved_at"),
+        ("created_projects", "created_at"),
+        ("drafts", "created_at"),
+        ("drafts", "updated_at"),
+        ("entity_proposals", "created_at"),
+        ("entity_proposals", "updated_at"),
+        ("entity_proposals", "decided_at"),
+        ("entity_proposals", "retired_at"),
+        ("review_rounds", "at"),
+        ("submissions", "submitted_at"),
+        ("submissions", "reviewed_at"),
+    ];
 
-        let tx = conn.transaction().unwrap();
-        assert_eq!(apply_outstanding(&tx, MIGRATIONS).unwrap(), 1);
-        tx.execute(
-            "INSERT INTO drafts (shortcode, payload, created_at, updated_at) \
-             VALUES ('0801', '{}', '2026-08-21 10:00:00+00:00', '2026-08-21 10:00:00+00:00')",
-            [],
+    fn instant_columns_of(conn: &rusqlite::Connection) -> Vec<(String, String)> {
+        conn.prepare(
+            "SELECT t.name, c.name FROM sqlite_schema t JOIN pragma_table_info(t.name) c \
+             WHERE t.type = 'table' AND (c.name = 'at' OR c.name GLOB '*_at') ORDER BY t.name, c.cid",
         )
-        .expect("the pre-upgrade row should insert");
-        tx.commit().unwrap();
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+    }
 
-        let upgraded = [MIGRATIONS[0], NEXT];
+    fn a_database_before_the_instants_migration() -> rusqlite::Connection {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
         let tx = conn.transaction().unwrap();
-        assert_eq!(
-            apply_outstanding(&tx, &upgraded).unwrap(),
-            1,
-            "only the outstanding migration runs"
-        );
-        assert_eq!(apply_outstanding(&tx, &upgraded).unwrap(), 0, "the upgrade must not run twice");
+        apply_outstanding(&tx, &MIGRATIONS[..1]).unwrap();
+        tx.execute_batch(
+            "INSERT INTO drafts (shortcode, payload, created_at, updated_at) VALUES ('a', '{}', '2026-08-21 09:00:00+00:00', '2026-08-21 09:00:00+00:00'), ('b', '{}', '2026-08-21 09:00:00+00:00', '2026-08-21 09:00:00+00:00'); \
+             INSERT INTO submissions (id, shortcode, payload, state, submitted_at) VALUES ('a', 'a', '{}', 'submitted', '2026-08-21 09:00:00+00:00'), ('b', 'b', '{}', 'submitted', '2026-08-21 09:00:00+00:00'); \
+             INSERT INTO review_rounds (id, shortcode, submission_id, outcome, at) VALUES ('a', 'a', 'a', 'approved', '2026-08-21 09:00:00+00:00'), ('b', 'b', 'b', 'approved', '2026-08-21 09:00:00+00:00'); \
+             INSERT INTO approved_records (id, shortcode, payload, approved_at) VALUES ('a', 'a', '{}', '2026-08-21 09:00:00+00:00'), ('b', 'b', '{}', '2026-08-21 09:00:00+00:00'); \
+             INSERT INTO entity_proposals (id, shortcode, entity_id, kind, operation, payload, status, created_at, updated_at) VALUES \
+             ('a', 'a', 'p1', 'person', 'new', '{}', 'draft', '2026-08-21 09:00:00+00:00', '2026-08-21 09:00:00+00:00'), \
+             ('b', 'b', 'p2', 'person', 'new', '{}', 'draft', '2026-08-21 09:00:00+00:00', '2026-08-21 09:00:00+00:00'); \
+             INSERT INTO created_projects (shortcode, name, created_at) VALUES ('a', 'A', '2026-08-21 09:00:00+00:00'), ('b', 'B', '2026-08-21 09:00:00+00:00');",
+        )
+        .unwrap();
         tx.commit().unwrap();
+        conn
+    }
 
-        let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
-        let (drafts, unset): (i64, i64) = conn
-            .query_row("SELECT count(*), sum(probe IS NULL) FROM drafts", [], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })
-            .expect("reading the upgraded table should succeed");
-        assert_eq!((version, drafts, unset), (2, 1, 1));
+    fn texts(conn: &rusqlite::Connection, table: &str, column: &str) -> Vec<Option<String>> {
+        conn.prepare(&format!("SELECT {column} FROM {table} ORDER BY rowid"))
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
+    #[test]
+    fn test_migration_0002_rewrites_every_instant_column() {
+        for (old, new) in [
+            ("2026-08-21 10:00:00+00:00", "2026-08-21T10:00:00.000Z"),
+            ("2026-08-21 10:00:00.120+00:00", "2026-08-21T10:00:00.120Z"),
+            ("2026-08-21 10:00:59.999999+00:00", "2026-08-21T10:00:59.999Z"),
+            ("2026-08-21 10:00:00.123456789+00:00", "2026-08-21T10:00:00.123Z"),
+            ("2026-08-21 10:00:00", "2026-08-21T10:00:00.000Z"),
+            ("2026-08-21 10:00:00.123987", "2026-08-21T10:00:00.123Z"),
+            ("2026-08-21T12:30:00.5+02:30", "2026-08-21T10:00:00.500Z"),
+            ("2026-08-21T10:00:00.123Z", "2026-08-21T10:00:00.123Z"),
+        ] {
+            let mut conn = a_database_before_the_instants_migration();
+            assert_eq!(
+                instant_columns_of(&conn),
+                INSTANT_COLUMNS.iter().map(|&(t, c)| (t.into(), c.into())).collect::<Vec<_>>(),
+                "a new instant column is written with `shared_instant::utc_millis` and listed here"
+            );
+            let on_its_own_day = |text: &str, i: usize| text.replace("08-21", &format!("08-{}", 10 + i));
+            for (i, (table, column)) in INSTANT_COLUMNS.iter().enumerate() {
+                conn.execute(
+                    &format!("UPDATE {table} SET {column} = ?1 WHERE rowid = 1"),
+                    [on_its_own_day(old, i)],
+                )
+                .unwrap();
+            }
+
+            let tx = conn.transaction().unwrap();
+            assert_eq!(apply_outstanding(&tx, &MIGRATIONS[..2]).unwrap(), 1);
+            tx.commit().unwrap();
+
+            for (i, (table, column)) in INSTANT_COLUMNS.iter().enumerate() {
+                let after = texts(&conn, table, column);
+                assert_eq!(after[0], Some(on_its_own_day(new, i)), "{table}.{column} from {old}");
+                let nullable: bool = conn
+                    .query_row(
+                        "SELECT \"notnull\" = 0 FROM pragma_table_info(?1) WHERE name = ?2",
+                        [table, column],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                assert_eq!(after[1].is_none(), nullable, "{table}.{column}: NULL stays NULL");
+            }
+        }
+    }
+
+    #[test]
+    fn test_migration_0002_fails_and_changes_nothing_on_an_unreadable_instant() {
+        for (table, column) in INSTANT_COLUMNS {
+            for unreadable in [
+                "soon",
+                "",
+                "now",
+                "2461000.5",
+                "2026-08-21",
+                "2026-02-30 10:00:00+00:00",
+                "2026-08-21 24:00:00+00:00",
+            ] {
+                let mut conn = a_database_before_the_instants_migration();
+                conn.execute(&format!("UPDATE {table} SET {column} = ?1 WHERE rowid = 1"), [unreadable])
+                    .unwrap();
+                let before: Vec<_> = INSTANT_COLUMNS.iter().map(|(t, c)| texts(&conn, t, c)).collect();
+
+                let tx = conn.transaction().unwrap();
+                assert!(
+                    apply_outstanding(&tx, MIGRATIONS).is_err(),
+                    "{table}.{column} holds {unreadable:?}"
+                );
+                drop(tx);
+
+                let after: Vec<_> = INSTANT_COLUMNS.iter().map(|(t, c)| texts(&conn, t, c)).collect();
+                assert_eq!(after, before);
+                let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+                assert_eq!(version, 1);
+            }
+        }
     }
 
     #[tokio::test]

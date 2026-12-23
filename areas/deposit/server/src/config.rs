@@ -543,7 +543,7 @@ impl EditorConfig {
             );
         }
         // Upper bounds, because the deadline arithmetic is not total.
-        // `chrono`'s `DateTime + TimeDelta` panics on overflow, and a duration
+        // Adding a duration to an instant panics on overflow, and a duration
         // large enough to reach that is accepted by every other rule here — so
         // an absurd value validates, boots, and panics on the first sign-in.
         // A year is far beyond any sane session and nowhere near the edge.
@@ -1069,7 +1069,7 @@ mod tests {
 
     #[test]
     fn an_absurd_duration_is_refused_before_it_can_overflow_a_deadline() {
-        // `chrono`'s `DateTime + TimeDelta` panics on overflow, so a value this
+        // Adding a duration to an instant panics on overflow, so a value this
         // large would validate, boot, and panic on the first sign-in.
         figment::Jail::expect_with(|jail| {
             jail.set_env("EDITOR_SESSION_ABSOLUTE_SECS", "9000000000000");

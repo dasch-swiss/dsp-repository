@@ -6,8 +6,9 @@ _COMPILE_DATA = glob(["src/migrations/*.sql"])
 
 _DEPS = [
     "//areas/deposit/identity/core:identity_core",
-    "@crates//:chrono",
+    "//shared/instant:shared_instant",
     "@crates//:deadpool-sqlite",
+    "@crates//:jiff",
     "@crates//:lettre",
     "@crates//:openidconnect",
     "@crates//:reqwest",

@@ -19,7 +19,6 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Form;
-use chrono::{DateTime, Utc};
 use deposit_shell::apps::EDITOR;
 use editor_core::draft::ProjectDraft;
 use editor_core::form::format::FindingKind;
@@ -38,6 +37,7 @@ use editor_core::review::ReviewState;
 use editor_core::status::{classify_record, RecordClassification};
 use editor_core::submission::SubmitRefusal;
 use editor_core::vocabulary;
+use jiff::Timestamp;
 use shared_metadata::is_valid_shortcode;
 use uuid::Uuid;
 
@@ -257,7 +257,7 @@ struct Context<'a> {
     ///
     /// On the context because every rendering wants it and it costs nothing:
     /// the guard already read the session row it comes from.
-    signed_out_at: DateTime<Utc>,
+    signed_out_at: Timestamp,
     /// Who last saved the draft, when that was somebody other than this reader.
     ///
     /// Resolved here rather than in the view, and only when it is somebody
@@ -372,7 +372,7 @@ async fn context<'a>(
     user: &Account,
     shortcode: &str,
     section_id: &str,
-    signed_out_at: DateTime<Utc>,
+    signed_out_at: Timestamp,
 ) -> Result<Context<'a>, Response> {
     if !is_valid_shortcode(shortcode) {
         return Err(crate::shell::not_found(state, user));
@@ -964,7 +964,7 @@ pub(crate) async fn act(
         return propose(&state, &user, &shortcode, &section_id, &context, &body, intent).await;
     }
 
-    // The record's own timestamp rather than a second `Utc::now()`: the
+    // The record's own timestamp rather than a second `Timestamp::now()`: the
     // submission and the draft write it came from must agree.
     let submitted_at = record.updated_at;
     submit(&state, &user, &shortcode, &context, &record, submitted_at).await
@@ -974,11 +974,11 @@ pub(crate) async fn act(
 ///
 /// Half an hour: long enough to finish a paragraph and save, short enough that
 /// the warning is not permanently on screen being ignored.
-const SIGN_OUT_WARNING: chrono::Duration = chrono::Duration::minutes(30);
+const SIGN_OUT_WARNING: jiff::SignedDuration = jiff::SignedDuration::from_mins(30);
 
 /// The deadline, if it is close enough to be worth telling a reader about.
-fn nearly_signed_out(signed_out_at: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    (signed_out_at - Utc::now() <= SIGN_OUT_WARNING).then_some(signed_out_at)
+fn nearly_signed_out(signed_out_at: Timestamp) -> Option<Timestamp> {
+    (signed_out_at.duration_since(Timestamp::now()) <= SIGN_OUT_WARNING).then_some(signed_out_at)
 }
 
 /// When the stored draft is a different revision from the one this form was
@@ -993,8 +993,10 @@ fn nearly_signed_out(signed_out_at: DateTime<Utc>) -> Option<DateTime<Utc>> {
 fn changed_underneath(context: &Context<'_>, body: &FormBody) -> Option<String> {
     let baseline = body.get(page::BASELINE)?;
     let record = context.record.as_ref()?;
-    let stored = record.updated_at.to_rfc3339();
-    (stored != baseline).then(|| crate::shell::format_instant(record.updated_at))
+    let same = baseline
+        .parse()
+        .is_ok_and(|seen| shared_instant::utc_millis(seen) == shared_instant::utc_millis(record.updated_at));
+    (!same).then(|| crate::shell::format_instant(record.updated_at))
 }
 
 /// Apply the posted body to the **in-memory** draft, returning how many fields
@@ -1050,7 +1052,7 @@ async fn apply_and_store(
     let span = tracing::Span::current();
     let applied = apply_posted(context, body);
 
-    let now = Utc::now();
+    let now = Timestamp::now();
     let record = DraftRecord {
         shortcode: normalize_shortcode(shortcode),
         payload: match serde_json::to_string(&context.draft) {
@@ -1172,7 +1174,7 @@ async fn row_action(
     field_id: &str,
     pairs: Vec<(String, String)>,
     removing: Option<&str>,
-    signed_out_at: DateTime<Utc>,
+    signed_out_at: Timestamp,
 ) -> Response {
     let span = tracing::Span::current();
     span.record("auth.actor", tracing::field::display(user.id));
@@ -1289,7 +1291,7 @@ async fn submit(
     shortcode: &str,
     context: &Context<'_>,
     record: &DraftRecord,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Response {
     let span = tracing::Span::current();
 
@@ -1487,7 +1489,7 @@ async fn propose(
     intent: Intent,
 ) -> Response {
     let span = tracing::Span::current();
-    let now = Utc::now();
+    let now = Timestamp::now();
 
     let outcome = match intent {
         Intent::ProposePerson | Intent::ProposeOrganization => {
@@ -1705,7 +1707,7 @@ async fn discard(
     // and citation are display-only, so nobody could enter them again.
     let discarded = match context.created_seed(shortcode) {
         Some(seed) => {
-            let now = Utc::now();
+            let now = Timestamp::now();
             let reseeded = DraftRecord {
                 shortcode: normalize_shortcode(shortcode),
                 payload: serde_json::to_string(&seed).expect("a draft always serializes"),
@@ -1777,7 +1779,7 @@ async fn withdraw(
         // a submission the depositor then took back.
         review_state: submission.review_state.clone(),
         actor: Some(user.id),
-        at: Utc::now(),
+        at: Timestamp::now(),
     };
 
     match ReviewRoundRepository::discard(&*state.editor, submission.id, &round).await {
@@ -1983,7 +1985,10 @@ fn stored_of(context: &Context<'_>) -> Stored {
             .record
             .as_ref()
             .map(|record| crate::shell::format_instant(record.updated_at)),
-        baseline: context.record.as_ref().map(|record| record.updated_at.to_rfc3339()),
+        baseline: context
+            .record
+            .as_ref()
+            .map(|record| shared_instant::utc_millis(record.updated_at)),
         signed_out_at: nearly_signed_out(context.signed_out_at).map(crate::shell::format_instant),
     }
 }
@@ -2116,8 +2121,7 @@ mod tests {
     ///
     /// Delegates to `fixtures`' encoder rather than keeping a second one. A second encoder
     /// that missed a character silently truncates a posted value and compares the truncation
-    /// against the file: a draft revision reads `…45.345567+00:00`, so an unescaped `+` arrives
-    /// as a space and a baseline compares unequal to itself.
+    /// against the file: an unescaped `+` arrives as a space.
     fn urlencoding(value: &str) -> String {
         crate::fixtures::urlencode(value)
     }
@@ -2423,9 +2427,9 @@ mod tests {
             payload: "{}".to_string(),
             state: SubmissionState::InReview,
             submitted_by: Some(actor),
-            submitted_at: Utc::now(),
+            submitted_at: Timestamp::now(),
             reviewed_by: Some(actor),
-            reviewed_at: Some(Utc::now()),
+            reviewed_at: Some(Timestamp::now()),
             reviewer_note: None,
             review_state: review_state.map(str::to_string),
         };
@@ -2438,7 +2442,7 @@ mod tests {
             note: note.map(str::to_string),
             review_state: submission.review_state.clone(),
             actor: Some(actor),
-            at: Utc::now(),
+            at: Timestamp::now(),
         };
         let applied = ReviewRoundRepository::discard(&*state.editor, submission.id, &round)
             .await
@@ -2463,7 +2467,7 @@ mod tests {
                 shortcode: "0801d".to_string(),
                 payload: serde_json::to_string(&approved).expect("serializes"),
                 approved_by: Some(approved_by),
-                approved_at: chrono::Utc::now(),
+                approved_at: jiff::Timestamp::now(),
             },
         )
         .await
@@ -2940,8 +2944,8 @@ mod tests {
                 shortcode: "0801d".to_string(),
                 payload: serde_json::to_string(&draft).unwrap(),
                 updated_by: None,
-                created_at: Utc::now(),
-                updated_at: Utc::now(),
+                created_at: Timestamp::now(),
+                updated_at: Timestamp::now(),
             },
         )
         .await
@@ -3490,8 +3494,8 @@ mod tests {
                 shortcode: "0801d".to_string(),
                 payload: serde_json::to_string(&draft).unwrap(),
                 updated_by: Some(user.id),
-                created_at: Utc::now(),
-                updated_at: Utc::now(),
+                created_at: Timestamp::now(),
+                updated_at: Timestamp::now(),
             },
         )
         .await
@@ -3524,8 +3528,8 @@ mod tests {
                 shortcode: "0801d".to_string(),
                 payload: serde_json::to_string(&draft).unwrap(),
                 updated_by: Some(user.id),
-                created_at: Utc::now(),
-                updated_at: Utc::now(),
+                created_at: Timestamp::now(),
+                updated_at: Timestamp::now(),
             },
         )
         .await
@@ -4492,8 +4496,8 @@ mod tests {
                 shortcode: "0801d".to_string(),
                 payload: serde_json::to_string(&draft).unwrap(),
                 updated_by: Some(user.id),
-                created_at: Utc::now(),
-                updated_at: Utc::now(),
+                created_at: Timestamp::now(),
+                updated_at: Timestamp::now(),
             },
         )
         .await
@@ -4608,7 +4612,7 @@ mod tests {
             // test is about the write, not about the form being read-only.
             state: SubmissionState::Approved,
             submitted_by: Some(user.id),
-            submitted_at: Utc::now(),
+            submitted_at: Timestamp::now(),
             reviewed_by: None,
             reviewed_at: None,
             reviewer_note: None,
@@ -4771,7 +4775,7 @@ mod tests {
             .await
             .unwrap()
             .expect("a draft to take a baseline from");
-        urlencoding(&record.updated_at.to_rfc3339())
+        urlencoding(&shared_instant::utc_millis(record.updated_at))
     }
 
     #[test]
@@ -4780,12 +4784,12 @@ mod tests {
         // the deadline already filtered, so a test that injects one proves the
         // markup and not the threshold. Removing the filter passed both of
         // those, which is what this closes.
-        let now = Utc::now();
-        assert!(nearly_signed_out(now + chrono::Duration::minutes(29)).is_some());
-        assert!(nearly_signed_out(now + chrono::Duration::minutes(31)).is_none());
+        let now = Timestamp::now();
+        assert!(nearly_signed_out(now + jiff::SignedDuration::from_mins(29)).is_some());
+        assert!(nearly_signed_out(now + jiff::SignedDuration::from_mins(31)).is_none());
         // A session that has just run out still warrants saying so, rather than
         // going quiet at the moment it matters most.
-        assert!(nearly_signed_out(now - chrono::Duration::minutes(1)).is_some());
+        assert!(nearly_signed_out(now - jiff::SignedDuration::from_mins(1)).is_some());
     }
 
     #[tokio::test]
@@ -4864,6 +4868,27 @@ mod tests {
             stored.payload
         );
         assert!(!stored.payload.contains("Bo was here"), "{}", stored.payload);
+    }
+
+    #[tokio::test]
+    async fn a_form_opened_before_instants_were_cut_to_the_millisecond_still_saves() {
+        let (state, _) = test_state("section-old-baseline").await;
+        let (_first, first_session, _second, _) = two_project_mates(&state).await;
+        let app = test_app(&state);
+        as_session(&app, enhanced(OVERVIEW, "name=Ada+was+here"), &first_session).await;
+        let record = DraftRepository::find(&*state.editor, "0801d").await.unwrap().expect("a draft");
+        let millis = shared_instant::utc_millis(record.updated_at);
+        let old = urlencoding(&millis.replace('Z', "456+00:00"));
+
+        as_session(
+            &app,
+            enhanced(OVERVIEW, &format!("name=Ada+again&baseline={old}")),
+            &first_session,
+        )
+        .await;
+
+        let stored = DraftRepository::find(&*state.editor, "0801d").await.unwrap().expect("a draft");
+        assert!(stored.payload.contains("Ada again"), "{}", stored.payload);
     }
 
     #[tokio::test]
@@ -4952,7 +4977,7 @@ mod tests {
         assert!(opened.contains(r#"name="baseline""#), "{opened}");
         let record = DraftRepository::find(&*state.editor, "0801d").await.unwrap().expect("a draft");
         assert!(
-            opened.contains(&record.updated_at.to_rfc3339()),
+            opened.contains(&shared_instant::utc_millis(record.updated_at)),
             "the stored revision, not a formatted time: {opened}"
         );
     }
@@ -5285,9 +5310,9 @@ mod tests {
             payload: "{}".to_string(),
             state: SubmissionState::InReview,
             submitted_by: Some(user),
-            submitted_at: Utc::now(),
+            submitted_at: Timestamp::now(),
             reviewed_by: Some(user),
-            reviewed_at: Some(Utc::now()),
+            reviewed_at: Some(Timestamp::now()),
             reviewer_note: None,
             review_state: Some(format!(r#"{{"{field}":{{"decision":"accept"}}}}"#)),
         };
@@ -5300,7 +5325,7 @@ mod tests {
             note: Some("Please add a German description.".to_string()),
             review_state: submission.review_state.clone(),
             actor: Some(user),
-            at: Utc::now(),
+            at: Timestamp::now(),
         };
         let applied = ReviewRoundRepository::request_changes(
             &*state.editor,
@@ -5310,8 +5335,8 @@ mod tests {
                 payload: serde_json::to_string(&ProjectDraft::from_raw(state.published.get("0801d").expect("0801d")))
                     .unwrap(),
                 updated_by: Some(user),
-                created_at: Utc::now(),
-                updated_at: Utc::now(),
+                created_at: Timestamp::now(),
+                updated_at: Timestamp::now(),
             },
             &round,
         )
@@ -5445,7 +5470,7 @@ mod tests {
                 // so the test would pass against no filter at all.
                 review_state: Some(r#"{"name":{"decision":"accept"}}"#.to_string()),
                 actor: Some(user.id),
-                at: Utc::now() + chrono::Duration::seconds(1),
+                at: Timestamp::now() + jiff::SignedDuration::from_secs(1),
             },
         )
         .await
@@ -5498,7 +5523,7 @@ mod tests {
             payload: "{}".to_string(),
             state: submission_state,
             submitted_by: Some(user),
-            submitted_at: Utc::now(),
+            submitted_at: Timestamp::now(),
             reviewed_by: None,
             reviewed_at: None,
             reviewer_note: None,
@@ -5829,7 +5854,7 @@ mod tests {
         let proposal = proposals_for(&state, "0801d").await.into_iter().next().expect("a proposal");
         let mut payload: Value = serde_json::from_str(&proposal.payload).expect("the seeded payload is JSON");
         payload["name"] = json!("Renamed By The Depositor");
-        EntityProposalRepository::update_payload(&*state.editor, proposal.id, &payload.to_string(), Utc::now())
+        EntityProposalRepository::update_payload(&*state.editor, proposal.id, &payload.to_string(), Timestamp::now())
             .await
             .expect("the payload should update");
 
@@ -5979,7 +6004,7 @@ mod tests {
             &*state.editor,
             proposal.id,
             r#"{"givenNames":["Ada"],"familyNames":["Lovelace"],"jobTitles":[]}"#,
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap();
@@ -6016,7 +6041,7 @@ mod tests {
             &*state.editor,
             proposal.id,
             r#"{"givenNames":["Ada"],"familyNames":["Lovelace"],"jobTitles":[]}"#,
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap();
@@ -6623,7 +6648,7 @@ mod tests {
                 shortcode: "0801d".to_string(),
                 payload: serde_json::to_string(&ProjectDraft::from_raw(published)).expect("serializes"),
                 approved_by: Some(user.id),
-                approved_at: chrono::Utc::now(),
+                approved_at: jiff::Timestamp::now(),
             },
         )
         .await
@@ -6648,7 +6673,7 @@ mod tests {
                 shortcode: "0801d".to_string(),
                 payload: "{ not json".to_string(),
                 approved_by: Some(user.id),
-                approved_at: chrono::Utc::now(),
+                approved_at: jiff::Timestamp::now(),
             },
         )
         .await
@@ -6683,7 +6708,7 @@ mod tests {
                 shortcode: "9999".to_string(),
                 payload: serde_json::to_string(&dropped).expect("serializes"),
                 approved_by: Some(user.id),
-                approved_at: chrono::Utc::now(),
+                approved_at: jiff::Timestamp::now(),
             },
         )
         .await
@@ -6718,7 +6743,7 @@ mod tests {
                 shortcode: "08ab".to_string(),
                 payload: serde_json::to_string(&stored_draft(&state, "08ab").await).expect("serializes"),
                 approved_by: Some(rdu.id),
-                approved_at: chrono::Utc::now(),
+                approved_at: jiff::Timestamp::now(),
             },
         )
         .await

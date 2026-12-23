@@ -78,7 +78,7 @@ rust_test(
         "//areas/deposit/identity/store:identity_store_test_support",
         "//areas/deposit/identity/web:identity_web_test_support",
         "//areas/deposit/vre-bridge/server:vre_bridge_server_test_support",
-        "@crates//:chrono",
+        "@crates//:jiff",
         "@crates//:reqwest",
         "@crates//:tempfile",
         "@crates//:tower",

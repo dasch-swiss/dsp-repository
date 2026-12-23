@@ -9,7 +9,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use uuid::Uuid;
 
 /// A stored value outside the known set. Reachable only if the database is
@@ -53,8 +53,8 @@ pub struct DraftRecord {
     /// work with it, and the review queue's "last editor" column reads an id
     /// that names no account as unknown.
     pub updated_by: Option<Uuid>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// A project RDU created in the editor, before the published set carries it.
@@ -69,7 +69,7 @@ pub struct CreatedProject {
     pub name: String,
     /// The creating RDU member's account id, kept when the account is removed.
     pub created_by: Option<Uuid>,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 }
 
 /// Where a submission sits in review.
@@ -139,9 +139,9 @@ pub struct Submission {
     pub state: SubmissionState,
     /// Kept when the submitter's account is removed; see [`DraftRecord::updated_by`].
     pub submitted_by: Option<Uuid>,
-    pub submitted_at: DateTime<Utc>,
+    pub submitted_at: Timestamp,
     pub reviewed_by: Option<Uuid>,
-    pub reviewed_at: Option<DateTime<Utc>>,
+    pub reviewed_at: Option<Timestamp>,
     /// The reviewer's working note, kept across saves while the review runs.
     /// What the depositor reads is [`ReviewRound::note`]: this row is deleted by
     /// the transition that ends the round.
@@ -160,7 +160,7 @@ pub struct ApprovedRecord {
     pub payload: String,
     /// Kept when the approver's account is removed; see [`DraftRecord::updated_by`].
     pub approved_by: Option<Uuid>,
-    pub approved_at: DateTime<Utc>,
+    pub approved_at: Timestamp,
 }
 
 /// How a review round ended.
@@ -258,7 +258,7 @@ pub struct ReviewRound {
     /// Who ended the round, kept when that account is removed; see
     /// [`DraftRecord::updated_by`]. For a withdrawal this is the depositor.
     pub actor: Option<Uuid>,
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
 }
 
 #[cfg(test)]

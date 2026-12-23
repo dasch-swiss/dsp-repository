@@ -1,13 +1,14 @@
 //! [`CreatedProjectRepository`] against SQLite.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use editor_core::proposals::ProposalStatus;
 use editor_core::records::{CreatedProject, DraftRecord};
 use editor_core::repository::{CreatedProjectRepository, Removal, Result};
+use jiff::Timestamp;
 use rusqlite::{params, Row};
+use shared_instant::utc_millis;
 
-use super::mapping::{optional_uuid_column, OptionalRow};
+use super::mapping::{instant_column, optional_uuid_column, OptionalRow};
 use super::Database;
 
 const ENTITY: &str = "created project";
@@ -24,7 +25,7 @@ fn map_row(row: &Row<'_>) -> rusqlite::Result<CreatedProject> {
         shortcode: row.get(0)?,
         name: row.get(1)?,
         created_by: optional_uuid_column(row, 2)?,
-        created_at: row.get(3)?,
+        created_at: instant_column(row, 3)?,
     })
 }
 
@@ -40,7 +41,7 @@ impl CreatedProjectRepository for Database {
                     project.shortcode,
                     project.name,
                     project.created_by.map(|id| id.to_string()),
-                    project.created_at,
+                    utc_millis(project.created_at),
                 ],
             )?;
             // A plain insert, unlike `DraftRepository::upsert`: an existing draft is a conflict.
@@ -51,8 +52,8 @@ impl CreatedProjectRepository for Database {
                     draft.shortcode,
                     draft.payload,
                     draft.updated_by.map(|id| id.to_string()),
-                    draft.created_at,
-                    draft.updated_at,
+                    utc_millis(draft.created_at),
+                    utc_millis(draft.updated_at),
                 ],
             )
         })
@@ -97,7 +98,7 @@ impl CreatedProjectRepository for Database {
         Ok(!pending)
     }
 
-    async fn remove(&self, shortcode: &str, at: DateTime<Utc>) -> Result<Removal> {
+    async fn remove(&self, shortcode: &str, at: Timestamp) -> Result<Removal> {
         let shortcode = shortcode.to_string();
         Ok(self
             .write(move |tx| {
@@ -122,7 +123,7 @@ impl CreatedProjectRepository for Database {
                     params![
                         shortcode,
                         ProposalStatus::Withdrawn.as_str(),
-                        at,
+                        utc_millis(at),
                         ProposalStatus::Draft.as_str(),
                         ProposalStatus::Submitted.as_str(),
                         ProposalStatus::Accepted.as_str(),
@@ -139,7 +140,6 @@ impl CreatedProjectRepository for Database {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
     use editor_core::proposals::{EntityProposal, ProposalKind, ProposalOperation};
     use editor_core::records::{Submission, SubmissionState};
     use editor_core::repository::{DraftRepository, EntityProposalRepository, RepositoryError};
@@ -148,8 +148,8 @@ mod tests {
     use super::super::tests::{count, test_db};
     use super::*;
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 11, 3, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> Timestamp {
+        format!("2026-11-03T{hour:02}:00:00Z").parse().unwrap()
     }
 
     fn project(shortcode: &str, hour: u32) -> CreatedProject {
@@ -275,7 +275,11 @@ mod tests {
             tx.execute(
                 "INSERT INTO review_rounds (id, shortcode, submission_id, outcome, at) \
                  VALUES (?1, '1111', ?2, 'rejected', ?3)",
-                params![Uuid::new_v4().to_string(), Uuid::new_v4().to_string(), at(11)],
+                params![
+                    Uuid::new_v4().to_string(),
+                    Uuid::new_v4().to_string(),
+                    utc_millis(at(11))
+                ],
             )
         })
         .await

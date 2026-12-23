@@ -4,9 +4,10 @@ use async_trait::async_trait;
 use editor_core::records::ApprovedRecord;
 use editor_core::repository::{ApprovedRecordRepository, Result};
 use rusqlite::{params, Row};
+use shared_instant::utc_millis;
 use uuid::Uuid;
 
-use super::mapping::{optional_uuid_column, uuid_column};
+use super::mapping::{instant_column, optional_uuid_column, uuid_column};
 use super::Database;
 
 const ENTITY: &str = "approved record";
@@ -19,7 +20,7 @@ fn map_row(row: &Row<'_>) -> rusqlite::Result<ApprovedRecord> {
         shortcode: row.get(1)?,
         payload: row.get(2)?,
         approved_by: optional_uuid_column(row, 3)?,
-        approved_at: row.get(4)?,
+        approved_at: instant_column(row, 4)?,
     })
 }
 
@@ -36,7 +37,7 @@ impl ApprovedRecordRepository for Database {
                     record.shortcode,
                     record.payload,
                     record.approved_by.map(|id| id.to_string()),
-                    record.approved_at,
+                    utc_millis(record.approved_at),
                 ],
             )
         })
@@ -77,16 +78,16 @@ impl ApprovedRecordRepository for Database {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, TimeZone, Utc};
+    use jiff::Timestamp;
 
     use super::super::tests::{count, test_db};
     use super::*;
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 8, 21, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> Timestamp {
+        format!("2026-08-21T{hour:02}:00:00Z").parse().unwrap()
     }
 
-    fn record(shortcode: &str, approver: Option<Uuid>, approved: DateTime<Utc>) -> ApprovedRecord {
+    fn record(shortcode: &str, approver: Option<Uuid>, approved: Timestamp) -> ApprovedRecord {
         ApprovedRecord {
             id: Uuid::new_v4(),
             shortcode: shortcode.to_string(),

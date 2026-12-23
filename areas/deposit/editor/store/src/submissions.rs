@@ -11,9 +11,12 @@ use editor_core::proposals::ProposalStatus;
 use editor_core::records::{normalize_shortcode, Submission, SubmissionState};
 use editor_core::repository::{RepositoryError, Result, SubmissionRepository};
 use rusqlite::{params, Row};
+use shared_instant::utc_millis;
 use uuid::Uuid;
 
-use super::mapping::{optional_uuid_column, parsed_column, uuid_column, OptionalRow};
+use super::mapping::{
+    instant_column, optional_instant_column, optional_uuid_column, parsed_column, uuid_column, OptionalRow,
+};
 use super::Database;
 
 const ENTITY: &str = "submission";
@@ -28,9 +31,9 @@ fn map_row(row: &Row<'_>) -> rusqlite::Result<Submission> {
         payload: row.get(2)?,
         state: parsed_column::<SubmissionState>(row, 3)?,
         submitted_by: optional_uuid_column(row, 4)?,
-        submitted_at: row.get(5)?,
+        submitted_at: instant_column(row, 5)?,
         reviewed_by: optional_uuid_column(row, 6)?,
-        reviewed_at: row.get(7)?,
+        reviewed_at: optional_instant_column(row, 7)?,
         reviewer_note: row.get(8)?,
         review_state: row.get(9)?,
     })
@@ -50,9 +53,9 @@ impl SubmissionRepository for Database {
                     submission.payload,
                     submission.state.as_str(),
                     submission.submitted_by.map(|id| id.to_string()),
-                    submission.submitted_at,
+                    utc_millis(submission.submitted_at),
                     submission.reviewed_by.map(|id| id.to_string()),
-                    submission.reviewed_at,
+                    submission.reviewed_at.map(utc_millis),
                     submission.reviewer_note,
                     submission.review_state,
                 ],
@@ -71,7 +74,7 @@ impl SubmissionRepository for Database {
                     normalize_shortcode(&submission.shortcode),
                     ProposalStatus::Draft.as_str(),
                     ProposalStatus::Submitted.as_str(),
-                    submission.submitted_at,
+                    utc_millis(submission.submitted_at),
                 ],
             )?;
             Ok(())
@@ -96,7 +99,7 @@ impl SubmissionRepository for Database {
                         submission.payload,
                         submission.state.as_str(),
                         submission.reviewed_by.map(|id| id.to_string()),
-                        submission.reviewed_at,
+                        submission.reviewed_at.map(utc_millis),
                         submission.reviewer_note,
                         submission.review_state,
                     ],
@@ -167,18 +170,18 @@ impl SubmissionRepository for Database {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, TimeZone, Utc};
     use editor_core::proposals::{EntityProposal, ProposalKind, ProposalOperation};
     use editor_core::repository::EntityProposalRepository;
+    use jiff::Timestamp;
 
     use super::super::tests::{count, test_db};
     use super::*;
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 8, 21, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> Timestamp {
+        format!("2026-08-21T{hour:02}:00:00Z").parse().unwrap()
     }
 
-    fn submission(shortcode: &str, author: Option<Uuid>, submitted: DateTime<Utc>) -> Submission {
+    fn submission(shortcode: &str, author: Option<Uuid>, submitted: Timestamp) -> Submission {
         Submission {
             id: Uuid::new_v4(),
             shortcode: shortcode.to_string(),
@@ -423,7 +426,7 @@ mod tests {
             .write(|tx| {
                 tx.execute(
                     "INSERT INTO submissions (id, shortcode, payload, state, submitted_at) \
-                     VALUES ('s1', '0801', '{}', 'rejected', '2026-08-21 11:00:00+00:00')",
+                     VALUES ('s1', '0801', '{}', 'rejected', '2026-08-21T11:00:00.000Z')",
                     [],
                 )
             })

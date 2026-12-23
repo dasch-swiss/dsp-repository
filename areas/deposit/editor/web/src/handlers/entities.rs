@@ -16,7 +16,6 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Form;
-use chrono::Utc;
 use deposit_shell::apps::EDITOR;
 use editor_core::agents::AgentScope;
 use editor_core::draft::ProjectDraft;
@@ -26,6 +25,7 @@ use editor_core::form::{apply, FormBody, Shape, WhenCleared};
 use editor_core::proposals::{proposal_for, EntityProposal, ProposalKind, ProposalOperation, ProposalStatus};
 use editor_core::records::normalize_shortcode;
 use editor_core::repository::{DraftRewrite, EntityProposalRepository, RepositoryError};
+use jiff::Timestamp;
 use serde_json::Value;
 use shared_metadata::is_valid_shortcode;
 
@@ -278,7 +278,7 @@ pub(crate) async fn act(
     apply_posted(&mut context.draft, context.proposal.kind, &body);
     let payload = serde_json::to_string(&context.draft).unwrap_or_default();
 
-    let now = Utc::now();
+    let now = Timestamp::now();
     match EntityProposalRepository::update_payload(&*state.editor, context.proposal.id, &payload, now).await {
         Ok(()) => {
             span.record(
@@ -379,7 +379,9 @@ async fn row_action(
 
     apply_posted(&mut context.draft, context.proposal.kind, &body);
     let payload = serde_json::to_string(&context.draft).unwrap_or_default();
-    match EntityProposalRepository::update_payload(&*state.editor, context.proposal.id, &payload, Utc::now()).await {
+    match EntityProposalRepository::update_payload(&*state.editor, context.proposal.id, &payload, Timestamp::now())
+        .await
+    {
         Ok(()) => {}
         Err(RepositoryError::NotFound { .. }) => {
             return refused(shortcode, &context, SAVE_REFUSED_NOT_LIVE);
@@ -434,7 +436,7 @@ async fn discard(
 /// Withdraw the proposal. A `New` one also leaves the project's draft in the same write: its id
 /// now resolves to nobody, so every row naming it would render "not found" and refuse the submit.
 async fn withdraw(state: &EditorState, user: &Account, context: &Context<'_>) -> Result<(), RepositoryError> {
-    let now = Utc::now();
+    let now = Timestamp::now();
     if context.proposal.operation == ProposalOperation::Change {
         return EntityProposalRepository::withdraw(&*state.editor, context.proposal.id, now).await;
     }
@@ -908,7 +910,7 @@ mod tests {
             &*state.editor,
             proposal.id,
             r#"{"somethingTheFormDoesNotRender": 42}"#,
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .expect("the payload should update");
@@ -1018,7 +1020,7 @@ mod tests {
             proposal.id,
             r#"{"name":"Test Org","url":"https://example.org/","address":{"street":"Bahnhofstrasse 1",
                "postalCode":"3000","locality":"Bern","country":"Switzerland"}}"#,
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .expect("the payload should update");
@@ -1074,7 +1076,7 @@ mod tests {
             proposal.id,
             r#"{"name":"Test Org","url":"https://example.org/","address":{"street":"Main St",
                "postalCode":"1000","locality":"Town","country":"Switzerland ","canton":"Zurich"}}"#,
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .expect("the payload should update");
@@ -1127,7 +1129,7 @@ mod tests {
             &*state.editor,
             proposal.id,
             r#"{"id":"person-417","givenNames":["Ada"],"familyNames":["Lovelace"],"jobTitles":[]}"#,
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .expect("the payload should update");

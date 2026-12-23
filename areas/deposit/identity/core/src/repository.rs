@@ -10,7 +10,7 @@
 //! fail.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use uuid::Uuid;
 
 use crate::google::Admitted;
@@ -92,7 +92,7 @@ pub trait UserRepository: Send + Sync {
     /// The account at `who`'s address, created in `staff` if there is none, and in `staff`
     /// either way: an existing account keeps its other groups. One transaction, so concurrent
     /// sign-ins for one address create one account.
-    async fn find_or_create_staff(&self, who: &Admitted, now: DateTime<Utc>) -> Result<Signed>;
+    async fn find_or_create_staff(&self, who: &Admitted, now: Timestamp) -> Result<Signed>;
 
     /// Every user, for the RDU depositor list.
     async fn list(&self) -> Result<Vec<User>>;
@@ -107,7 +107,7 @@ pub trait UserRepository: Send + Sync {
     /// forever, a cheap denial of service against any known address. NIST SP
     /// 800-63B-4 forbids resetting the count on a new secret and says nothing
     /// about an elapsed window.
-    async fn record_failed_login(&self, id: Uuid, at: DateTime<Utc>, decay_before: DateTime<Utc>) -> Result<u32>;
+    async fn record_failed_login(&self, id: Uuid, at: Timestamp, decay_before: Timestamp) -> Result<u32>;
 
     /// Clear the counter and the instant. Only a successful authentication may
     /// call this.
@@ -115,7 +115,7 @@ pub trait UserRepository: Send + Sync {
 
     /// Stamp when a code was last issued to this user, so a send can be diagnosed without an
     /// address in a log.
-    async fn record_code_issued(&self, id: Uuid, at: DateTime<Utc>) -> Result<()>;
+    async fn record_code_issued(&self, id: Uuid, at: Timestamp) -> Result<()>;
 }
 
 /// Sessions.
@@ -126,13 +126,13 @@ pub trait SessionRepository: Send + Sync {
     async fn find(&self, id: &str) -> Result<Option<Session>>;
 
     /// Advance `last_seen_at` for the idle timeout.
-    async fn touch(&self, id: &str, at: DateTime<Utc>) -> Result<()>;
+    async fn touch(&self, id: &str, at: Timestamp) -> Result<()>;
 
     /// Delete one session. `false` if it was already gone.
     async fn delete(&self, id: &str) -> Result<bool>;
 
     /// Drop sessions past their absolute expiry. Returns how many went.
-    async fn delete_expired(&self, now: DateTime<Utc>) -> Result<u64>;
+    async fn delete_expired(&self, now: Timestamp) -> Result<u64>;
 }
 
 /// What [`LoginCodeRepository::claim_attempt`] found.
@@ -174,7 +174,7 @@ pub trait LoginCodeRepository: Send + Sync {
     /// Atomic rather than a read followed by [`Self::create`]: reads go to the
     /// reader pool, so two simultaneous requests for one address would both see
     /// no recent code, both insert and both send.
-    async fn create_unless_issued_since(&self, code: &LoginCode, not_before: DateTime<Utc>) -> Result<Issued>;
+    async fn create_unless_issued_since(&self, code: &LoginCode, not_before: Timestamp) -> Result<Issued>;
 
     /// The code a browser is bound to, by the token it holds. `None` for a token
     /// that matches nothing — which is the ordinary case for an address that was
@@ -186,7 +186,7 @@ pub trait LoginCodeRepository: Send + Sync {
     async fn delete(&self, id: Uuid) -> Result<bool>;
 
     /// The user's newest code that has not expired and has not been consumed.
-    async fn find_active_for_user(&self, user_id: Uuid, now: DateTime<Utc>) -> Result<Option<LoginCode>>;
+    async fn find_active_for_user(&self, user_id: Uuid, now: Timestamp) -> Result<Option<LoginCode>>;
 
     /// Claim one of this code's attempts, and report what happened.
     ///
@@ -210,7 +210,7 @@ pub trait LoginCodeRepository: Send + Sync {
 
     /// Mark a code used, once. `false` means it was already consumed — a replay,
     /// which must not authenticate (NIST SP 800-63B-4 §3.1.3.2).
-    async fn consume(&self, id: Uuid, at: DateTime<Utc>) -> Result<bool>;
+    async fn consume(&self, id: Uuid, at: Timestamp) -> Result<bool>;
 
     /// Delete a user's codes that were never spent, leaving any consumed one in
     /// place.
@@ -229,7 +229,7 @@ pub trait LoginCodeRepository: Send + Sync {
     async fn unconsume(&self, id: Uuid) -> Result<bool>;
 
     /// Drop expired codes. Returns how many went.
-    async fn delete_expired(&self, now: DateTime<Utc>) -> Result<u64>;
+    async fn delete_expired(&self, now: Timestamp) -> Result<u64>;
 }
 
 /// An append-only record of the mail that went out, and the only thing the
@@ -244,12 +244,12 @@ pub trait LoginCodeRepository: Send + Sync {
 pub trait MailSendRepository: Send + Sync {
     /// Record one message as sent. Append-only: there is no update and no
     /// delete-by-id, only [`Self::delete_before`].
-    async fn record(&self, user_id: Uuid, sent_at: DateTime<Utc>) -> Result<()>;
+    async fn record(&self, user_id: Uuid, sent_at: Timestamp) -> Result<()>;
 
     /// Sends across all users since `since`, for the global daily cap — without
     /// it, looping resend exhausts the shared relay quota and locks out every
     /// user including RDU.
-    async fn count_since(&self, since: DateTime<Utc>) -> Result<u64>;
+    async fn count_since(&self, since: Timestamp) -> Result<u64>;
 
     /// Sends to one account since `since`, for the per-account daily cap.
     ///
@@ -257,13 +257,13 @@ pub trait MailSendRepository: Send + Sync {
     /// at its sixty-second default one address can be sent 1,440 codes a day
     /// against a global default of 500, and one known address could spend the
     /// whole shared budget.
-    async fn count_for_user_since(&self, user_id: Uuid, since: DateTime<Utc>) -> Result<u64>;
+    async fn count_for_user_since(&self, user_id: Uuid, since: Timestamp) -> Result<u64>;
 
     /// Drop sends older than `cutoff`. Returns how many went.
     ///
     /// The caller passes the caps' own window, so retention and the count are
     /// one span; pruning anything the count still reads would free budget.
-    async fn delete_before(&self, cutoff: DateTime<Utc>) -> Result<u64>;
+    async fn delete_before(&self, cutoff: Timestamp) -> Result<u64>;
 }
 
 /// The four identity ports at once, so one handle can serve all of them.

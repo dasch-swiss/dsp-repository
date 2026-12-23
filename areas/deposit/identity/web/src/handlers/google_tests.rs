@@ -372,7 +372,7 @@ async fn test_callback_session_lives_as_a_code_session_and_replaces_the_presente
     assert_eq!(SessionRepository::find(&*fixture.state.store, &old).await.unwrap(), None);
     let session = SessionRepository::find(&*fixture.state.store, &new).await.unwrap().unwrap();
     assert_eq!(
-        (session.expires_at - session.created_at).to_std().unwrap(),
+        std::time::Duration::try_from(session.expires_at.duration_since(session.created_at)).unwrap(),
         fixture.state.auth.session_absolute
     );
     let set_cookie = response
@@ -396,9 +396,14 @@ async fn test_callback_leaves_the_code_path_state_unchanged() {
     let app = test_app(&fixture.state);
     let issued = app.clone().oneshot(post("/login", "email=ada%40dasch.swiss")).await.unwrap();
     assert!(cookie_set(&issued, LOGIN).is_some());
-    let now = Utc::now();
-    identity_store::test_support::record_failed_login(&fixture.store, &id, now, now - chrono::TimeDelta::hours(1))
-        .await;
+    let now = Timestamp::now();
+    identity_store::test_support::record_failed_login(
+        &fixture.store,
+        &id,
+        now,
+        now - jiff::SignedDuration::from_hours(1),
+    )
+    .await;
     let user_before = find_user_by_email(&fixture.store, MEMBER).await.unwrap();
     assert_eq!(user_before.failed_logins, 1);
     assert!(user_before.last_code_at.is_some());

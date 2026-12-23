@@ -307,7 +307,7 @@ pub fn depositor_state(
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
+    use jiff::Timestamp;
     use serde_json::json;
     use uuid::Uuid;
 
@@ -327,7 +327,7 @@ mod tests {
             shortcode: "0102".to_string(),
             payload: payload.to_string(),
             approved_by: None,
-            approved_at: Utc::now(),
+            approved_at: Timestamp::now(),
         }
     }
 

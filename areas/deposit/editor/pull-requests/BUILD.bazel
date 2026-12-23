@@ -21,7 +21,7 @@ rust_test(
     crate = ":editor_pull_requests",
     data = ["//areas/access/dpe/server:corpus"],
     deps = [
-        "@crates//:chrono",
+        "@crates//:jiff",
         "@crates//:uuid",
     ],
 )

@@ -28,9 +28,10 @@ use editor_core::proposals::{ProposalDecision, ProposalStatus};
 use editor_core::records::{normalize_shortcode, ApprovedRecord, DraftRecord, ReviewOutcome, ReviewRound};
 use editor_core::repository::{Result, ReviewRoundRepository, Transition};
 use rusqlite::{params, Row, Transaction};
+use shared_instant::utc_millis;
 use uuid::Uuid;
 
-use super::mapping::{optional_uuid_column, parsed_column, uuid_column};
+use super::mapping::{instant_column, optional_uuid_column, parsed_column, uuid_column};
 use super::Database;
 
 const ENTITY: &str = "review round";
@@ -46,7 +47,7 @@ fn map_row(row: &Row<'_>) -> rusqlite::Result<ReviewRound> {
         note: row.get(4)?,
         review_state: row.get(5)?,
         actor: optional_uuid_column(row, 6)?,
-        at: row.get(7)?,
+        at: instant_column(row, 7)?,
     })
 }
 
@@ -74,7 +75,7 @@ fn insert_round(tx: &Transaction<'_>, round: &ReviewRound) -> rusqlite::Result<(
             round.note,
             round.review_state,
             round.actor.map(|id| id.to_string()),
-            round.at,
+            utc_millis(round.at),
         ],
     )?;
     Ok(())
@@ -90,7 +91,7 @@ fn move_submitted_proposals(
     tx: &Transaction<'_>,
     shortcode: &str,
     status: ProposalStatus,
-    at: chrono::DateTime<chrono::Utc>,
+    at: jiff::Timestamp,
 ) -> rusqlite::Result<usize> {
     tx.execute(
         "UPDATE entity_proposals SET status = ?3, updated_at = ?4 WHERE shortcode = ?1 AND status = ?2",
@@ -98,7 +99,7 @@ fn move_submitted_proposals(
             normalize_shortcode(shortcode),
             ProposalStatus::Submitted.as_str(),
             status.as_str(),
-            at
+            utc_millis(at)
         ],
     )
 }
@@ -126,7 +127,7 @@ impl ReviewRoundRepository for Database {
                     record.shortcode,
                     record.payload,
                     record.approved_by.map(|id| id.to_string()),
-                    record.approved_at,
+                    utc_millis(record.approved_at),
                 ],
             )?;
             insert_round(tx, &round)?;
@@ -144,7 +145,7 @@ impl ReviewRoundRepository for Database {
                     ProposalDecision::Accept.as_str(),
                     ProposalStatus::Accepted.as_str(),
                     ProposalStatus::Rejected.as_str(),
-                    round.at,
+                    utc_millis(round.at),
                 ],
             )?;
             Ok(Transition::Applied)
@@ -177,8 +178,8 @@ impl ReviewRoundRepository for Database {
                     draft.shortcode,
                     draft.payload,
                     draft.updated_by.map(|id| id.to_string()),
-                    draft.created_at,
-                    draft.updated_at,
+                    utc_millis(draft.created_at),
+                    utc_millis(draft.updated_at),
                 ],
             )?;
             insert_round(tx, &round)?;
@@ -236,7 +237,6 @@ impl ReviewRoundRepository for Database {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, TimeZone, Utc};
     use editor_core::proposals::{EntityProposal, ProposalKind, ProposalOperation};
     use editor_core::records::{Submission, SubmissionState};
     // `EntityProposalRepository` is not `use`d here: it and `ReviewRoundRepository` both declare
@@ -244,12 +244,13 @@ mod tests {
     // `db.list_for_shortcode(..)` call below ambiguous. Its methods are called through the fully
     // qualified `entity_proposals()` helper below instead.
     use editor_core::repository::{ApprovedRecordRepository, DraftRepository, SubmissionRepository};
+    use jiff::Timestamp;
 
     use super::super::tests::{count, test_db};
     use super::*;
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 9, 8, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> Timestamp {
+        format!("2026-09-08T{hour:02}:00:00Z").parse().unwrap()
     }
 
     /// A pending submission on `0801`, carrying a review state so the snapshot
@@ -773,7 +774,7 @@ mod tests {
             .write(|tx| {
                 tx.execute(
                     "INSERT INTO review_rounds (id, shortcode, submission_id, outcome, at) \
-                     VALUES ('r1', '0801', 's1', 'submitted', '2026-09-08 13:00:00+00:00')",
+                     VALUES ('r1', '0801', 's1', 'submitted', '2026-09-08T13:00:00.000Z')",
                     [],
                 )
             })

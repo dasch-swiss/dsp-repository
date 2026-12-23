@@ -9,11 +9,11 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use chrono::{DateTime, Utc};
 use identity_core::login::AuthConfig;
 use identity_core::records::{Group, Groups};
 use identity_core::repository::{IdentityRepositories, UserRepository};
 use identity_core::session;
+use jiff::Timestamp;
 use uuid::Uuid;
 use vre_bridge_ports::{Authenticator, Directory, PortFuture, Principal, Unavailable};
 
@@ -32,13 +32,14 @@ impl LiveBridgeAuthenticator {
 impl Authenticator for LiveBridgeAuthenticator {
     fn authenticate<'a>(&'a self, cookie_headers: &'a [&'a str], now: SystemTime) -> PortFuture<'a, Option<Principal>> {
         Box::pin(async move {
-            let viewer = session::current(&*self.store, &self.auth, cookie_headers, DateTime::<Utc>::from(now)).await?;
+            let viewer =
+                session::current(&*self.store, &self.auth, cookie_headers, Timestamp::try_from(now).ok()?).await?;
             let user = viewer.user;
             Some(Principal {
                 account_id: user.id.to_string(),
                 display_name: user.name,
                 groups: bridge_groups(user.groups),
-                signed_out_at: viewer.signed_out_at.into(),
+                signed_out_at: viewer.signed_out_at.try_into().ok()?,
             })
         })
     }
@@ -91,9 +92,9 @@ impl Directory for LiveBridgeDirectory {
 mod tests {
     use std::time::Duration;
 
-    use chrono::TimeDelta;
     use identity_core::cookie::SESSION;
     use identity_core::repository::SessionRepository;
+    use jiff::SignedDuration;
     use vre_bridge_ports::Groups;
 
     use super::*;
@@ -117,7 +118,7 @@ mod tests {
         Arc::new(open_for_test(label).await)
     }
 
-    async fn sign_in(db: &Arc<Database>, user_id: &str, now: DateTime<Utc>) -> String {
+    async fn sign_in(db: &Arc<Database>, user_id: &str, now: Timestamp) -> String {
         session::begin(&**db, &auth(), Uuid::parse_str(user_id).unwrap(), now)
             .await
             .unwrap()
@@ -128,9 +129,9 @@ mod tests {
         format!("{SESSION}={token}")
     }
 
-    async fn authenticate(db: &Arc<Database>, headers: &[&str], now: DateTime<Utc>) -> Option<Principal> {
+    async fn authenticate(db: &Arc<Database>, headers: &[&str], now: Timestamp) -> Option<Principal> {
         LiveBridgeAuthenticator::new(db.clone(), auth())
-            .authenticate(headers, now.into())
+            .authenticate(headers, now.try_into().unwrap())
             .await
     }
 
@@ -138,10 +139,14 @@ mod tests {
         groups.iter().copied().collect()
     }
 
+    fn now() -> Timestamp {
+        Timestamp::from_millisecond(Timestamp::now().as_millisecond()).unwrap()
+    }
+
     #[tokio::test]
     async fn test_bridge_authenticate_live_session_answers_with_the_principal() {
         let db = store("bridge-live").await;
-        let now = Utc::now();
+        let now = now();
         let id = seed_user(&db, "a.member@dasch.swiss", "A Member", "staff", &[]).await;
         let token = sign_in(&db, &id, now).await;
 
@@ -150,7 +155,7 @@ mod tests {
         assert_eq!(principal.display_name, "A Member");
         assert_eq!(principal.groups, groups(&[vre_bridge_ports::Group::Staff]));
         assert_eq!(
-            DateTime::<Utc>::from(principal.signed_out_at),
+            Timestamp::try_from(principal.signed_out_at).unwrap(),
             now + identity_core::login::delta(auth().session_idle)
         );
     }
@@ -158,7 +163,7 @@ mod tests {
     #[tokio::test]
     async fn test_bridge_authenticate_account_in_several_groups_carries_every_group() {
         let db = store("bridge-groups").await;
-        let now = Utc::now();
+        let now = now();
         let both = seed_user_in(&db, "both@dasch.swiss", "Both", &["depositor", "staff"], &["0801"]).await;
         let rdu = seed_user(&db, "rdu@dasch.swiss", "An Admin", "rdu", &[]).await;
         let both_token = sign_in(&db, &both, now).await;
@@ -198,7 +203,7 @@ mod tests {
     #[tokio::test]
     async fn test_bridge_authenticate_no_unknown_expired_or_ended_session_is_none() {
         let db = store("bridge-none").await;
-        let now = Utc::now();
+        let now = now();
         let id = seed_user(&db, "a.member@dasch.swiss", "A Member", "staff", &[]).await;
 
         assert!(authenticate(&db, &[], now).await.is_none(), "no cookie");
@@ -208,14 +213,16 @@ mod tests {
         );
 
         let expired = sign_in(&db, &id, now).await;
-        db.set_session_expiry(&expired, now - TimeDelta::minutes(1)).await;
+        db.set_session_expiry(&expired, now - SignedDuration::from_mins(1)).await;
         assert!(
             authenticate(&db, &[&cookie(&expired)], now).await.is_none(),
             "past its absolute expiry"
         );
 
         let idle = sign_in(&db, &id, now).await;
-        SessionRepository::touch(&*db, &idle, now - TimeDelta::hours(2)).await.unwrap();
+        SessionRepository::touch(&*db, &idle, now - SignedDuration::from_hours(2))
+            .await
+            .unwrap();
         assert!(authenticate(&db, &[&cookie(&idle)], now).await.is_none(), "idle");
 
         let ended = sign_in(&db, &id, now).await;
@@ -227,10 +234,10 @@ mod tests {
     #[tokio::test]
     async fn test_bridge_authenticate_session_in_use_touches_its_idle_timer() {
         let db = store("bridge-touch").await;
-        let start = Utc::now() - TimeDelta::minutes(30);
+        let start = now() - SignedDuration::from_mins(30);
         let id = seed_user(&db, "a.member@dasch.swiss", "A Member", "staff", &[]).await;
         let token = sign_in(&db, &id, start).await;
-        let now = Utc::now();
+        let now = now();
 
         authenticate(&db, &[&cookie(&token)], now).await.expect("still live");
         let session = SessionRepository::find(&*db, &token).await.unwrap().unwrap();

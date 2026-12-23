@@ -13,7 +13,6 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::Form;
-use chrono::Utc;
 use deposit_shell::apps::EDITOR;
 use editor_core::draft::ProjectDraft;
 use editor_core::published::ProjectSummary;
@@ -23,6 +22,7 @@ use editor_core::repository::{
 };
 use editor_core::status::{depositor_state, Comparison, ProjectState};
 use editor_ports::Group;
+use jiff::Timestamp;
 use shared_metadata::is_valid_shortcode;
 
 use crate::handlers::auth::{Authenticated, Rdu};
@@ -242,7 +242,7 @@ pub(crate) async fn create(
     span.record("project.shortcode", shortcode);
 
     let key = normalize_shortcode(shortcode);
-    let now = Utc::now();
+    let now = Timestamp::now();
     let project = CreatedProject {
         shortcode: key.clone(),
         name: name.to_string(),
@@ -420,7 +420,7 @@ pub(crate) async fn remove(
         Err(response) => return response,
     };
     span.record("project.shortcode", shortcode.as_str());
-    match CreatedProjectRepository::remove(&*state.editor, &project.shortcode, Utc::now()).await {
+    match CreatedProjectRepository::remove(&*state.editor, &project.shortcode, Timestamp::now()).await {
         Ok(Removal::Removed) => {
             span.record("form.outcome", "removed");
             tracing::info!("removed a created project and its draft");
@@ -813,8 +813,8 @@ mod tests {
                 shortcode: normalize_shortcode("080C"),
                 payload: r#"{"name":"Work in progress"}"#.to_string(),
                 updated_by: Some(user.id),
-                created_at: chrono::Utc::now(),
-                updated_at: chrono::Utc::now(),
+                created_at: jiff::Timestamp::now(),
+                updated_at: jiff::Timestamp::now(),
             },
         )
         .await
@@ -972,8 +972,8 @@ mod tests {
                 shortcode: "2222".to_string(),
                 payload: "{}".to_string(),
                 updated_by: None,
-                created_at: chrono::Utc::now(),
-                updated_at: chrono::Utc::now(),
+                created_at: jiff::Timestamp::now(),
+                updated_at: jiff::Timestamp::now(),
             },
         )
         .await
@@ -986,7 +986,7 @@ mod tests {
                 payload: "{}".to_string(),
                 state: editor_core::records::SubmissionState::Submitted,
                 submitted_by: None,
-                submitted_at: chrono::Utc::now(),
+                submitted_at: jiff::Timestamp::now(),
                 reviewed_by: None,
                 reviewed_at: None,
                 reviewer_note: None,
@@ -1002,7 +1002,7 @@ mod tests {
                 shortcode: "4444".to_string(),
                 payload: "{}".to_string(),
                 approved_by: None,
-                approved_at: chrono::Utc::now(),
+                approved_at: jiff::Timestamp::now(),
             },
         )
         .await
@@ -1120,7 +1120,7 @@ mod tests {
                 payload: "{}".to_string(),
                 state: editor_core::records::SubmissionState::Submitted,
                 submitted_by: None,
-                submitted_at: chrono::Utc::now(),
+                submitted_at: jiff::Timestamp::now(),
                 reviewed_by: None,
                 reviewed_at: None,
                 reviewer_note: None,

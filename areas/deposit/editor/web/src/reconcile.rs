@@ -19,7 +19,6 @@
 //! cost is a stale status label; refusing to start costs the whole service.
 use std::collections::BTreeSet;
 
-use chrono::Utc;
 use editor_core::agents::Agents;
 use editor_core::proposals::ProposalOperation;
 use editor_core::published::PublishedProjects;
@@ -27,6 +26,7 @@ use editor_core::repository::{
     ApprovedRecordRepository, CreatedProjectRepository, EntityProposalRepository, RepositoryError,
 };
 use editor_core::status::{classify_record, RecordClassification};
+use jiff::Timestamp;
 
 /// What one startup pass did, for the log line and for tests.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -246,7 +246,7 @@ async fn retire_accepted_proposals(
         if proposal.operation != ProposalOperation::New || !agents.has(&proposal.entity_id) {
             continue;
         }
-        match proposals.retire(proposal.id, Utc::now()).await {
+        match proposals.retire(proposal.id, Timestamp::now()).await {
             // `false` means another instance retired it between the enumeration
             // and this write. Counting it would report a retirement this pass
             // did not make, the same reason the record loop above splits its
@@ -280,10 +280,10 @@ async fn retire_accepted_proposals(
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use editor_core::draft::ProjectDraft;
     use editor_core::proposals::{EntityProposal, ProposalKind, ProposalOperation, ProposalStatus};
     use editor_core::records::ApprovedRecord;
+    use jiff::Timestamp;
     use uuid::Uuid;
 
     use super::*;
@@ -298,7 +298,7 @@ mod tests {
             shortcode: shortcode.to_string(),
             payload: payload.to_string(),
             approved_by: None,
-            approved_at: Utc::now(),
+            approved_at: Timestamp::now(),
         }
     }
 
@@ -487,8 +487,8 @@ mod tests {
             status,
             decision: None,
             proposed_by: None,
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
+            created_at: Timestamp::now(),
+            updated_at: Timestamp::now(),
             decided_by: None,
             decided_at: None,
             retired_at: None,
@@ -683,14 +683,14 @@ mod tests {
                 shortcode: shortcode.to_string(),
                 name: "Created".to_string(),
                 created_by: None,
-                created_at: Utc::now(),
+                created_at: Timestamp::now(),
             },
             &DraftRecord {
                 shortcode: shortcode.to_string(),
                 payload: payload.to_string(),
                 updated_by: None,
-                created_at: Utc::now(),
-                updated_at: Utc::now(),
+                created_at: Timestamp::now(),
+                updated_at: Timestamp::now(),
             },
         )
         .await

@@ -9,7 +9,7 @@
 //! fail.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use uuid::Uuid;
 
 use crate::proposals::{EntityProposal, ProposalDecision};
@@ -147,7 +147,7 @@ pub trait CreatedProjectRepository: Send + Sync {
     /// unless the shortcode has a submission or an approved record.
     /// The check is inside the transaction, so a submission made after the caller's own check
     /// still refuses it.
-    async fn remove(&self, shortcode: &str, at: DateTime<Utc>) -> Result<Removal>;
+    async fn remove(&self, shortcode: &str, at: Timestamp) -> Result<Removal>;
 }
 
 /// What [`CreatedProjectRepository::remove`] did. Anything but `Removed` wrote nothing.
@@ -228,7 +228,7 @@ pub trait EntityProposalRepository: Send + Sync {
 
     /// Replace a proposal's payload, stamping `updated_at`, while it is `Draft` or `Submitted`:
     /// [`RepositoryError::NotFound`] for any other status, as for an unknown id.
-    async fn update_payload(&self, id: Uuid, payload: &str, at: DateTime<Utc>) -> Result<()>;
+    async fn update_payload(&self, id: Uuid, payload: &str, at: Timestamp) -> Result<()>;
 
     /// Record what RDU decided about this proposal, or clear it. Leaves
     /// `status` alone — the status changes only when the round ends.
@@ -237,7 +237,7 @@ pub trait EntityProposalRepository: Send + Sync {
         id: Uuid,
         decision: Option<ProposalDecision>,
         by: Option<Uuid>,
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> Result<()>;
 
     async fn find(&self, id: Uuid) -> Result<Option<EntityProposal>>;
@@ -260,7 +260,7 @@ pub trait EntityProposalRepository: Send + Sync {
 
     /// Discard a proposal the depositor abandoned. The row survives as a
     /// tombstone so its allocated id is never handed out again.
-    async fn withdraw(&self, id: Uuid, at: DateTime<Utc>) -> Result<()>;
+    async fn withdraw(&self, id: Uuid, at: Timestamp) -> Result<()>;
 
     /// [`Self::withdraw`], and in the same transaction replace the payload of the proposal's
     /// project draft with what `rewrite` returns for it (`None` leaves it), stamped `at` by `by`.
@@ -269,7 +269,7 @@ pub trait EntityProposalRepository: Send + Sync {
     async fn withdraw_rewriting_draft(
         &self,
         id: Uuid,
-        at: DateTime<Utc>,
+        at: Timestamp,
         by: Option<Uuid>,
         rewrite: DraftRewrite,
     ) -> Result<()>;
@@ -287,7 +287,7 @@ pub trait EntityProposalRepository: Send + Sync {
     /// `false` when the row was already retired, when it is a `change`, or when
     /// `id` names no row. A caller counting retirements distinguishes it from
     /// `true`; one merely ensuring the state does not have to.
-    async fn retire(&self, id: Uuid, at: DateTime<Utc>) -> Result<bool>;
+    async fn retire(&self, id: Uuid, at: Timestamp) -> Result<bool>;
 }
 
 /// The six editor ports at once, so one handle can serve all of them.

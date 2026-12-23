@@ -8,7 +8,7 @@
 //! here, and the key-set test below pins the allow-list so a new member on the
 //! stored record cannot cross the boundary unnoticed.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use shared_metadata::project::ProjectRaw;
@@ -40,7 +40,8 @@ pub struct ApprovedRecordsResponse {
 pub struct ApprovedRecordView {
     pub id: Uuid,
     pub shortcode: String,
-    pub approved_at: DateTime<Utc>,
+    #[serde(with = "shared_instant::json")]
+    pub approved_at: Timestamp,
     pub project: Option<ProjectRaw>,
     pub entities: Vec<ProposedEntityView>,
     /// Why [`Self::project`] is `None`, or `None` when it converted cleanly.
@@ -131,7 +132,7 @@ impl ProposedEntityView {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
+    use jiff::Timestamp;
     use serde_json::json;
     use shared_metadata::person::Person;
     use uuid::Uuid;
@@ -147,7 +148,7 @@ mod tests {
             shortcode: "0803".to_string(),
             payload: serde_json::to_string(&draft).expect("a draft serializes"),
             approved_by: Some(Uuid::new_v4()),
-            approved_at: Utc::now(),
+            approved_at: Timestamp::now(),
         }
     }
 
@@ -161,11 +162,11 @@ mod tests {
             payload: payload.to_string(),
             status: ProposalStatus::Accepted,
             proposed_by: Some(Uuid::new_v4()),
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
+            created_at: Timestamp::now(),
+            updated_at: Timestamp::now(),
             decision: Some(ProposalDecision::Accept),
             decided_by: Some(Uuid::new_v4()),
-            decided_at: Some(Utc::now()),
+            decided_at: Some(Timestamp::now()),
             retired_at: None,
         }
     }
@@ -174,6 +175,18 @@ mod tests {
         let mut keys: Vec<String> = value.as_object().expect("an object").keys().cloned().collect();
         keys.sort();
         keys
+    }
+
+    #[test]
+    fn approved_at_is_utc_with_three_fractional_digits() {
+        let record = ApprovedRecord {
+            approved_at: "2026-09-17T14:22:03.123456Z".parse().unwrap(),
+            ..fully_populated_record()
+        };
+        let value = serde_json::to_value(ApprovedRecordView::from_record(&record, &[])).expect("serializes");
+        assert_eq!(value["approvedAt"], "2026-09-17T14:22:03.123Z");
+        let read: ApprovedRecordView = serde_json::from_value(value).expect("deserializes");
+        assert_eq!(read.approved_at, "2026-09-17T14:22:03.123Z".parse().unwrap());
     }
 
     /// Pins the allow-list. A member added to or removed from `ApprovedRecordView` must show up
@@ -256,7 +269,7 @@ mod tests {
         let record = fully_populated_record();
         let live = accepted_proposal(ProposalKind::Person, "person-1", json!({}));
         let mut retired = accepted_proposal(ProposalKind::Organization, "organization-1", json!({}));
-        retired.retired_at = Some(Utc::now());
+        retired.retired_at = Some(Timestamp::now());
 
         let view = ApprovedRecordView::from_record(&record, &[live, retired]);
 

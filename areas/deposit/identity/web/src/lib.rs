@@ -127,7 +127,7 @@ impl Identity {
         store: Arc<dyn IdentityRepositories>,
         open_work: Arc<dyn OpenWork>,
     ) -> Result<Self, StartupError> {
-        let changed = handlers::accounts::ensure_rdu(&*store, &settings.rdu_addresses, chrono::Utc::now())
+        let changed = handlers::accounts::ensure_rdu(&*store, &settings.rdu_addresses, jiff::Timestamp::now())
             .await
             .map_err(StartupError::Rdu)?;
         tracing::info!(
@@ -238,7 +238,7 @@ fn spawn_sweep(store: Arc<dyn IdentityRepositories>) {
         ticker.tick().await;
         loop {
             ticker.tick().await;
-            let now = chrono::Utc::now();
+            let now = jiff::Timestamp::now();
             // Pruned at the caps' own window: a shorter one would hand back spent budget.
             let window_start = now - identity_core::login::delta(identity_core::login::SEND_WINDOW);
             match (

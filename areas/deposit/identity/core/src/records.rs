@@ -3,7 +3,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use uuid::Uuid;
 
 /// A group an account can be a member of. An account holds any combination.
@@ -145,11 +145,11 @@ pub struct User {
     /// When [`Self::failed_logins`] last went up, and so when a lockout started.
     /// The counter alone cannot express a lockout that ends, since it resets only
     /// on success; throttling measures from this. Cleared with the counter.
-    pub failed_login_at: Option<DateTime<Utc>>,
+    pub failed_login_at: Option<Timestamp>,
     /// When a login code was last issued, so RDU can answer "I never got a
     /// code" without an address reaching a log.
-    pub last_code_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
+    pub last_code_at: Option<Timestamp>,
+    pub created_at: Timestamp,
 }
 
 impl User {
@@ -179,11 +179,11 @@ impl User {
 pub struct Session {
     pub id: String,
     pub user_id: Uuid,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     /// Advanced on use, for the idle timeout.
-    pub last_seen_at: DateTime<Utc>,
+    pub last_seen_at: Timestamp,
     /// Absolute expiry, set at creation and never extended.
-    pub expires_at: DateTime<Utc>,
+    pub expires_at: Timestamp,
 }
 
 /// A one-time login code.
@@ -198,11 +198,11 @@ pub struct LoginCode {
     /// Wrong entries against *this* code. Three invalidates it; the
     /// account-level counter that survives a resend is [`User::failed_logins`].
     pub attempts: u32,
-    pub created_at: DateTime<Utc>,
-    pub expires_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub expires_at: Timestamp,
     /// Set when the code is accepted. A code is usable once, for replay
     /// resistance (NIST SP 800-63B-4 §3.1.3.2).
-    pub consumed_at: Option<DateTime<Utc>>,
+    pub consumed_at: Option<Timestamp>,
     /// The opaque token held by the browser that asked for this code, and the
     /// only browser that may spend it.
     ///

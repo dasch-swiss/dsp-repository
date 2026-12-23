@@ -1444,9 +1444,6 @@ mod tests {
         }
     }
 
-    /// A minimal proposal fixture. `id` and the timestamps are `Default::default()`:
-    /// neither `uuid` nor `chrono` is a dependency of this crate, and nothing the
-    /// surface renders reads them.
     fn an_entity_proposal(kind: ProposalKind, operation: ProposalOperation, entity_id: &str) -> EntityProposal {
         EntityProposal {
             id: Default::default(),

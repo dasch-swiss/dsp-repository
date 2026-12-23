@@ -9,11 +9,11 @@ use axum::http::header::COOKIE;
 use axum::http::request::Parts;
 use axum::http::Method;
 use axum::response::{IntoResponse, Redirect, Response};
-use chrono::{DateTime, Utc};
 use deposit_shell::sign_in::login_url;
 use deposit_shell::view::{Home, Menu, MenuRole, Viewer};
 use editor_core::repository::SubmissionRepository;
 use editor_ports::{Actor, Group};
+use jiff::Timestamp;
 use uuid::Uuid;
 
 use crate::shell::EditorState;
@@ -50,8 +50,8 @@ pub(crate) struct Account {
 }
 
 impl Account {
-    pub(crate) fn signed_out_at(&self) -> DateTime<Utc> {
-        self.actor.signed_out_at.into()
+    pub(crate) fn signed_out_at(&self) -> Timestamp {
+        Timestamp::try_from(self.actor.signed_out_at).unwrap_or(Timestamp::MAX)
     }
 
     #[cfg(test)]
@@ -332,7 +332,7 @@ mod tests {
     #[tokio::test]
     async fn test_rdu_sees_the_full_menu_with_the_pending_count() {
         let db = crate::fixtures::open_test_db("header-rdu").await;
-        let now = Utc::now();
+        let now = Timestamp::now();
         for (shortcode, state) in [("0801d", "submitted"), ("0803d", "in_review")] {
             editor_store::test_support::seed_submission(&db.editor, shortcode, "{}", state, None, now, None, None)
                 .await;
@@ -358,7 +358,7 @@ mod tests {
             "{}",
             "submitted",
             None,
-            Utc::now(),
+            Timestamp::now(),
             None,
             None,
         )

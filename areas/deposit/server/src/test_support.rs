@@ -160,8 +160,8 @@ pub(crate) async fn a_user(state: &TestState, email: &str, name: &str, group: &s
 /// reach a page should fail when authorization breaks, not when the mail
 /// transport does.
 pub(crate) async fn a_session(state: &TestState, user_id: &str) -> String {
-    let now = chrono::Utc::now();
-    let lifetime = chrono::TimeDelta::from_std(state.identity.settings.session_absolute)
+    let now = jiff::Timestamp::now();
+    let lifetime = jiff::SignedDuration::try_from(state.identity.settings.session_absolute)
         .expect("the session lifetime should fit a duration");
     identity_store::test_support::seed_session(&state.identity.store, user_id, now, now + lifetime).await
 }

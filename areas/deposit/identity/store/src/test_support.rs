@@ -8,13 +8,13 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use identity_core::google::Admitted;
 use identity_core::records::{Group, LoginCode, Session, User};
 use identity_core::repository::{
     Attempt, Issued, LoginCodeRepository, MailSendRepository, RepositoryError, Result, SessionRepository, Signed,
     UserRepository,
 };
+use jiff::Timestamp;
 use uuid::Uuid;
 
 use crate::{Database, Source};
@@ -54,12 +54,12 @@ impl Database {
 
     /// Move a session's absolute expiry, which no repository method can: it is set at creation
     /// and never extended.
-    pub async fn set_session_expiry(&self, id: &str, expires_at: DateTime<Utc>) {
+    pub async fn set_session_expiry(&self, id: &str, expires_at: Timestamp) {
         let id = id.to_string();
         self.write(move |tx| {
             tx.execute(
                 "UPDATE sessions SET expires_at = ?2 WHERE id = ?1",
-                rusqlite::params![id, expires_at],
+                rusqlite::params![id, shared_instant::utc_millis(expires_at)],
             )
         })
         .await
@@ -87,7 +87,7 @@ pub async fn seed_user_in(db: &Database, email: &str, name: &str, groups: &[&str
         failed_logins: 0,
         failed_login_at: None,
         last_code_at: None,
-        created_at: Utc::now(),
+        created_at: Timestamp::now(),
     };
     UserRepository::create(db, &user).await.expect("the seeded user should insert");
     user.id.to_string()
@@ -95,7 +95,7 @@ pub async fn seed_user_in(db: &Database, email: &str, name: &str, groups: &[&str
 
 /// Insert a session for `user_id` that began at `now` and expires at `expires_at`, and return its
 /// token, the session cookie's value.
-pub async fn seed_session(db: &Database, user_id: &str, now: DateTime<Utc>, expires_at: DateTime<Utc>) -> String {
+pub async fn seed_session(db: &Database, user_id: &str, now: Timestamp, expires_at: Timestamp) -> String {
     let session = Session {
         id: Uuid::new_v4().simple().to_string(),
         user_id: Uuid::parse_str(user_id).expect("the user id should be a uuid"),
@@ -119,8 +119,8 @@ pub struct UserRow {
     pub groups: Vec<&'static str>,
     pub shortcodes: Vec<String>,
     pub failed_logins: u32,
-    pub last_code_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
+    pub last_code_at: Option<Timestamp>,
+    pub created_at: Timestamp,
 }
 
 impl From<User> for UserRow {
@@ -160,13 +160,13 @@ pub async fn session_exists(db: &Database, token: &str) -> bool {
         .is_some()
 }
 
-pub async fn touch_session(db: &Database, token: &str, at: DateTime<Utc>) {
+pub async fn touch_session(db: &Database, token: &str, at: Timestamp) {
     SessionRepository::touch(db, token, at)
         .await
         .expect("touching the session should succeed");
 }
 
-pub async fn record_code_issued(db: &Database, user_id: &str, at: DateTime<Utc>) {
+pub async fn record_code_issued(db: &Database, user_id: &str, at: Timestamp) {
     UserRepository::record_code_issued(db, Uuid::parse_str(user_id).expect("the user id should be a uuid"), at)
         .await
         .expect("recording the code should succeed");
@@ -174,7 +174,7 @@ pub async fn record_code_issued(db: &Database, user_id: &str, at: DateTime<Utc>)
 
 /// Count one failed login at `at` against the account. Failures before `decay_before` no longer
 /// count.
-pub async fn record_failed_login(db: &Database, user_id: &str, at: DateTime<Utc>, decay_before: DateTime<Utc>) {
+pub async fn record_failed_login(db: &Database, user_id: &str, at: Timestamp, decay_before: Timestamp) {
     UserRepository::record_failed_login(
         db,
         Uuid::parse_str(user_id).expect("the user id should be a uuid"),
@@ -265,14 +265,14 @@ impl UserRepository for FaultyStore {
         UserRepository::list(&*self.inner).await
     }
 
-    async fn find_or_create_staff(&self, who: &Admitted, now: DateTime<Utc>) -> Result<Signed> {
+    async fn find_or_create_staff(&self, who: &Admitted, now: Timestamp) -> Result<Signed> {
         if self.faults.find_or_create_staff {
             return Err(injected("UserRepository::find_or_create_staff"));
         }
         UserRepository::find_or_create_staff(&*self.inner, who, now).await
     }
 
-    async fn record_failed_login(&self, id: Uuid, at: DateTime<Utc>, decay_before: DateTime<Utc>) -> Result<u32> {
+    async fn record_failed_login(&self, id: Uuid, at: Timestamp, decay_before: Timestamp) -> Result<u32> {
         if self.faults.record_failed_login {
             return Err(injected("UserRepository::record_failed_login"));
         }
@@ -283,7 +283,7 @@ impl UserRepository for FaultyStore {
         UserRepository::clear_failed_logins(&*self.inner, id).await
     }
 
-    async fn record_code_issued(&self, id: Uuid, at: DateTime<Utc>) -> Result<()> {
+    async fn record_code_issued(&self, id: Uuid, at: Timestamp) -> Result<()> {
         UserRepository::record_code_issued(&*self.inner, id, at).await
     }
 }
@@ -298,7 +298,7 @@ impl SessionRepository for FaultyStore {
         SessionRepository::find(&*self.inner, id).await
     }
 
-    async fn touch(&self, id: &str, at: DateTime<Utc>) -> Result<()> {
+    async fn touch(&self, id: &str, at: Timestamp) -> Result<()> {
         SessionRepository::touch(&*self.inner, id, at).await
     }
 
@@ -306,7 +306,7 @@ impl SessionRepository for FaultyStore {
         SessionRepository::delete(&*self.inner, id).await
     }
 
-    async fn delete_expired(&self, now: DateTime<Utc>) -> Result<u64> {
+    async fn delete_expired(&self, now: Timestamp) -> Result<u64> {
         SessionRepository::delete_expired(&*self.inner, now).await
     }
 }
@@ -317,7 +317,7 @@ impl LoginCodeRepository for FaultyStore {
         LoginCodeRepository::create(&*self.inner, code).await
     }
 
-    async fn create_unless_issued_since(&self, code: &LoginCode, not_before: DateTime<Utc>) -> Result<Issued> {
+    async fn create_unless_issued_since(&self, code: &LoginCode, not_before: Timestamp) -> Result<Issued> {
         LoginCodeRepository::create_unless_issued_since(&*self.inner, code, not_before).await
     }
 
@@ -329,7 +329,7 @@ impl LoginCodeRepository for FaultyStore {
         LoginCodeRepository::delete(&*self.inner, id).await
     }
 
-    async fn find_active_for_user(&self, user_id: Uuid, now: DateTime<Utc>) -> Result<Option<LoginCode>> {
+    async fn find_active_for_user(&self, user_id: Uuid, now: Timestamp) -> Result<Option<LoginCode>> {
         LoginCodeRepository::find_active_for_user(&*self.inner, user_id, now).await
     }
 
@@ -347,7 +347,7 @@ impl LoginCodeRepository for FaultyStore {
         LoginCodeRepository::rebind_browser_token(&*self.inner, presented, replacement).await
     }
 
-    async fn consume(&self, id: Uuid, at: DateTime<Utc>) -> Result<bool> {
+    async fn consume(&self, id: Uuid, at: Timestamp) -> Result<bool> {
         LoginCodeRepository::consume(&*self.inner, id, at).await
     }
 
@@ -359,29 +359,29 @@ impl LoginCodeRepository for FaultyStore {
         LoginCodeRepository::unconsume(&*self.inner, id).await
     }
 
-    async fn delete_expired(&self, now: DateTime<Utc>) -> Result<u64> {
+    async fn delete_expired(&self, now: Timestamp) -> Result<u64> {
         LoginCodeRepository::delete_expired(&*self.inner, now).await
     }
 }
 
 #[async_trait]
 impl MailSendRepository for FaultyStore {
-    async fn record(&self, user_id: Uuid, sent_at: DateTime<Utc>) -> Result<()> {
+    async fn record(&self, user_id: Uuid, sent_at: Timestamp) -> Result<()> {
         if self.faults.record_mail_send {
             return Err(injected("MailSendRepository::record"));
         }
         MailSendRepository::record(&*self.inner, user_id, sent_at).await
     }
 
-    async fn count_since(&self, since: DateTime<Utc>) -> Result<u64> {
+    async fn count_since(&self, since: Timestamp) -> Result<u64> {
         MailSendRepository::count_since(&*self.inner, since).await
     }
 
-    async fn count_for_user_since(&self, user_id: Uuid, since: DateTime<Utc>) -> Result<u64> {
+    async fn count_for_user_since(&self, user_id: Uuid, since: Timestamp) -> Result<u64> {
         MailSendRepository::count_for_user_since(&*self.inner, user_id, since).await
     }
 
-    async fn delete_before(&self, cutoff: DateTime<Utc>) -> Result<u64> {
+    async fn delete_before(&self, cutoff: Timestamp) -> Result<u64> {
         MailSendRepository::delete_before(&*self.inner, cutoff).await
     }
 }

@@ -6,8 +6,9 @@ _COMPILE_DATA = glob(["src/migrations/*.sql"])
 
 _DEPS = [
     "//areas/deposit/editor/core:editor_core",
-    "@crates//:chrono",
+    "//shared/instant:shared_instant",
     "@crates//:deadpool-sqlite",
+    "@crates//:jiff",
     "@crates//:rusqlite",
     "@crates//:thiserror",
     "@crates//:tracing",

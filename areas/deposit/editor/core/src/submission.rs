@@ -219,7 +219,7 @@ pub fn unresolved_temporal_coverage(
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, Utc};
+    use jiff::Timestamp;
     use serde_json::json;
     use shared_metadata::project::TemporalCoverage;
     use shared_metadata::utils::Multilingual;
@@ -360,8 +360,8 @@ mod tests {
             status,
             decision: None,
             proposed_by: None,
-            created_at: DateTime::<Utc>::MIN_UTC,
-            updated_at: DateTime::<Utc>::MIN_UTC,
+            created_at: Timestamp::MIN,
+            updated_at: Timestamp::MIN,
             decided_by: None,
             decided_at: None,
             retired_at: None,

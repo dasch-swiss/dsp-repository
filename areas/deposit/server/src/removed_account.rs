@@ -3,9 +3,9 @@
 //! missing author.
 
 use axum::http::StatusCode;
-use chrono::{DateTime, TimeZone, Utc};
 use editor_store::test_support::{seed_draft, seed_entity_proposal, seed_review_round, seed_submission};
 use identity_store::test_support::{delete_user, seed_session, seed_user};
+use jiff::Timestamp;
 use tower::ServiceExt;
 
 use crate::test_support::{
@@ -15,8 +15,8 @@ use crate::test_support::{
 const PROJECT_A: &str = "0801d";
 const PROJECT_B: &str = "0803";
 
-fn at(hour: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 8, hour, 0, 0).unwrap()
+fn at(hour: u32) -> Timestamp {
+    format!("2026-09-08T{hour:02}:00:00Z").parse().unwrap()
 }
 
 fn main_of(body: &str) -> &str {
@@ -74,9 +74,9 @@ async fn deleted_authors(label: &str) -> Fixture {
     delete_user(identity, &d).await;
     delete_user(identity, &r2).await;
 
-    let now = Utc::now();
-    let depositor_session = seed_session(identity, &d2, now, now + chrono::TimeDelta::hours(12)).await;
-    let reviewer_session = seed_session(identity, &r1, now, now + chrono::TimeDelta::hours(12)).await;
+    let now = Timestamp::now();
+    let depositor_session = seed_session(identity, &d2, now, now + jiff::SignedDuration::from_hours(12)).await;
+    let reviewer_session = seed_session(identity, &r1, now, now + jiff::SignedDuration::from_hours(12)).await;
     let state = state_over(stores.identity.clone(), stores.editor.clone(), RecordingMailer::new(), |_| {});
     Fixture { state, deleted: [d, r2], depositor_session, reviewer_session }
 }

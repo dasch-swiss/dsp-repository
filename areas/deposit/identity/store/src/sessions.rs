@@ -1,12 +1,13 @@
 //! [`SessionRepository`] against SQLite.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use identity_core::records::Session;
 use identity_core::repository::{RepositoryError, Result, SessionRepository};
+use jiff::Timestamp;
 use rusqlite::{params, Row};
+use shared_instant::utc_millis;
 
-use super::mapping::{uuid_column, OptionalRow};
+use super::mapping::{instant_column, uuid_column, OptionalRow};
 use super::Database;
 
 const ENTITY: &str = "session";
@@ -17,9 +18,9 @@ fn map_row(row: &Row<'_>) -> rusqlite::Result<Session> {
     Ok(Session {
         id: row.get(0)?,
         user_id: uuid_column(row, 1)?,
-        created_at: row.get(2)?,
-        last_seen_at: row.get(3)?,
-        expires_at: row.get(4)?,
+        created_at: instant_column(row, 2)?,
+        last_seen_at: instant_column(row, 3)?,
+        expires_at: instant_column(row, 4)?,
     })
 }
 
@@ -33,9 +34,9 @@ impl SessionRepository for Database {
                 params![
                     session.id,
                     session.user_id.to_string(),
-                    session.created_at,
-                    session.last_seen_at,
-                    session.expires_at,
+                    utc_millis(session.created_at),
+                    utc_millis(session.last_seen_at),
+                    utc_millis(session.expires_at),
                 ],
             )
         })
@@ -54,10 +55,15 @@ impl SessionRepository for Database {
             .await?)
     }
 
-    async fn touch(&self, id: &str, at: DateTime<Utc>) -> Result<()> {
+    async fn touch(&self, id: &str, at: Timestamp) -> Result<()> {
         let id = id.to_string();
         let updated = self
-            .write(move |tx| tx.execute("UPDATE sessions SET last_seen_at = ?2 WHERE id = ?1", params![id, at]))
+            .write(move |tx| {
+                tx.execute(
+                    "UPDATE sessions SET last_seen_at = ?2 WHERE id = ?1",
+                    params![id, utc_millis(at)],
+                )
+            })
             .await?;
         if updated == 0 {
             return Err(RepositoryError::NotFound { entity: ENTITY });
@@ -73,9 +79,9 @@ impl SessionRepository for Database {
         Ok(deleted > 0)
     }
 
-    async fn delete_expired(&self, now: DateTime<Utc>) -> Result<u64> {
+    async fn delete_expired(&self, now: Timestamp) -> Result<u64> {
         let deleted = self
-            .write(move |tx| tx.execute("DELETE FROM sessions WHERE expires_at <= ?1", params![now]))
+            .write(move |tx| tx.execute("DELETE FROM sessions WHERE expires_at <= ?1", params![utc_millis(now)]))
             .await?;
         Ok(deleted as u64)
     }
@@ -83,7 +89,6 @@ impl SessionRepository for Database {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
     use identity_core::records::{Group, User};
     use identity_core::repository::UserRepository;
     use uuid::Uuid;
@@ -91,8 +96,8 @@ mod tests {
     use super::super::tests::{count, test_db};
     use super::*;
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 8, 21, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> Timestamp {
+        format!("2026-08-21T{hour:02}:00:00Z").parse().unwrap()
     }
 
     async fn a_user(db: &Database) -> Uuid {
@@ -111,7 +116,7 @@ mod tests {
         user.id
     }
 
-    fn session(id: &str, user_id: Uuid, expires: DateTime<Utc>) -> Session {
+    fn session(id: &str, user_id: Uuid, expires: Timestamp) -> Session {
         Session {
             id: id.to_string(),
             user_id,
@@ -129,6 +134,28 @@ mod tests {
         SessionRepository::create(&db, &session).await.unwrap();
 
         assert_eq!(db.find("token-1").await.unwrap(), Some(session));
+    }
+
+    #[tokio::test]
+    async fn test_an_instant_is_stored_cut_to_the_millisecond_and_a_malformed_one_is_an_error() {
+        let db = test_db("sessions-instant-text").await;
+        let user_id = a_user(&db).await;
+        let expires = "2026-08-21T10:00:00.123999Z".parse().unwrap();
+        SessionRepository::create(&db, &session("token-1", user_id, expires))
+            .await
+            .unwrap();
+        let text: String = db
+            .read(|conn| conn.query_row("SELECT expires_at FROM sessions", [], |row| row.get(0)))
+            .await
+            .unwrap();
+        assert_eq!(text, "2026-08-21T10:00:00.123Z");
+        let read = db.find("token-1").await.unwrap().unwrap().expires_at;
+        assert_eq!(read, "2026-08-21T10:00:00.123Z".parse().unwrap());
+
+        db.write(|tx| tx.execute("UPDATE sessions SET expires_at = 'soon'", []))
+            .await
+            .unwrap();
+        assert!(db.find("token-1").await.is_err());
     }
 
     #[tokio::test]

@@ -142,7 +142,7 @@ pub(crate) async fn a_user(
         failed_logins: 0,
         failed_login_at: None,
         last_code_at: None,
-        created_at: chrono::Utc::now(),
+        created_at: jiff::Timestamp::from_millisecond(jiff::Timestamp::now().as_millisecond()).unwrap(),
     };
     UserRepository::create(&*state.store, &user)
         .await
@@ -156,7 +156,7 @@ pub(crate) async fn a_user(
 /// reach a page should fail when authorization breaks, not when the mail
 /// transport does.
 pub(crate) async fn a_session(state: &IdentityState, user_id: uuid::Uuid) -> String {
-    identity_core::session::begin(&*state.store, &state.auth, user_id, chrono::Utc::now())
+    identity_core::session::begin(&*state.store, &state.auth, user_id, jiff::Timestamp::now())
         .await
         .expect("the fixture session should insert")
         .id

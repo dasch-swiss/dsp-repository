@@ -1,9 +1,10 @@
 //! [`MailSendRepository`] against SQLite.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use identity_core::repository::{MailSendRepository, Result};
+use jiff::Timestamp;
 use rusqlite::params;
+use shared_instant::utc_millis;
 use uuid::Uuid;
 
 use super::mapping::row_count;
@@ -11,36 +12,25 @@ use super::Database;
 
 #[async_trait]
 impl MailSendRepository for Database {
-    async fn record(&self, user_id: Uuid, sent_at: DateTime<Utc>) -> Result<()> {
+    async fn record(&self, user_id: Uuid, sent_at: Timestamp) -> Result<()> {
         self.write(move |tx| {
             tx.execute(
                 "INSERT INTO mail_sends (user_id, sent_at) VALUES (?1, ?2)",
-                params![user_id.to_string(), sent_at],
+                params![user_id.to_string(), utc_millis(sent_at)],
             )
         })
         .await?;
         Ok(())
     }
 
-    async fn count_since(&self, since: DateTime<Utc>) -> Result<u64> {
+    async fn count_since(&self, since: Timestamp) -> Result<u64> {
         // Across all users, including sends whose account has since been
         // deleted: the relay quota they spent is spent either way.
         let counted: i64 = self
             .read(move |conn| {
-                conn.query_row("SELECT count(*) FROM mail_sends WHERE sent_at >= ?1", params![since], |row| {
-                    row.get(0)
-                })
-            })
-            .await?;
-        Ok(row_count(counted))
-    }
-
-    async fn count_for_user_since(&self, user_id: Uuid, since: DateTime<Utc>) -> Result<u64> {
-        let counted: i64 = self
-            .read(move |conn| {
                 conn.query_row(
-                    "SELECT count(*) FROM mail_sends WHERE user_id = ?1 AND sent_at >= ?2",
-                    params![user_id.to_string(), since],
+                    "SELECT count(*) FROM mail_sends WHERE sent_at >= ?1",
+                    params![utc_millis(since)],
                     |row| row.get(0),
                 )
             })
@@ -48,9 +38,22 @@ impl MailSendRepository for Database {
         Ok(row_count(counted))
     }
 
-    async fn delete_before(&self, cutoff: DateTime<Utc>) -> Result<u64> {
+    async fn count_for_user_since(&self, user_id: Uuid, since: Timestamp) -> Result<u64> {
+        let counted: i64 = self
+            .read(move |conn| {
+                conn.query_row(
+                    "SELECT count(*) FROM mail_sends WHERE user_id = ?1 AND sent_at >= ?2",
+                    params![user_id.to_string(), utc_millis(since)],
+                    |row| row.get(0),
+                )
+            })
+            .await?;
+        Ok(row_count(counted))
+    }
+
+    async fn delete_before(&self, cutoff: Timestamp) -> Result<u64> {
         let deleted = self
-            .write(move |tx| tx.execute("DELETE FROM mail_sends WHERE sent_at < ?1", params![cutoff]))
+            .write(move |tx| tx.execute("DELETE FROM mail_sends WHERE sent_at < ?1", params![utc_millis(cutoff)]))
             .await?;
         Ok(deleted as u64)
     }
@@ -58,15 +61,14 @@ impl MailSendRepository for Database {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
     use identity_core::records::{Group, User};
     use identity_core::repository::UserRepository;
 
     use super::super::tests::{count, test_db};
     use super::*;
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 8, 21, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> Timestamp {
+        format!("2026-08-21T{hour:02}:00:00Z").parse().unwrap()
     }
 
     async fn a_user(db: &Database, email: &str) -> Uuid {

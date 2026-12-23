@@ -1,14 +1,15 @@
 //! [`UserRepository`] against SQLite.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use identity_core::google::Admitted;
 use identity_core::records::{Group, Groups, User};
 use identity_core::repository::{Result, Signed, UserRepository};
+use jiff::Timestamp;
 use rusqlite::{params, Row, Transaction};
+use shared_instant::utc_millis;
 use uuid::Uuid;
 
-use super::mapping::{counter, parsed_column, uuid_column};
+use super::mapping::{counter, instant_column, optional_instant_column, parsed_column, uuid_column};
 use super::Database;
 
 const ENTITY: &str = "user";
@@ -25,9 +26,9 @@ fn map_row(row: &Row<'_>) -> rusqlite::Result<User> {
         groups: Groups::default(),
         shortcodes: Vec::new(),
         failed_logins: counter(row.get::<_, i64>(3)?),
-        failed_login_at: row.get(4)?,
-        last_code_at: row.get(5)?,
-        created_at: row.get(6)?,
+        failed_login_at: optional_instant_column(row, 4)?,
+        last_code_at: optional_instant_column(row, 5)?,
+        created_at: instant_column(row, 6)?,
     })
 }
 
@@ -88,9 +89,9 @@ impl UserRepository for Database {
                     email_normalized,
                     user.name,
                     i64::from(user.failed_logins),
-                    user.failed_login_at,
-                    user.last_code_at,
-                    user.created_at,
+                    user.failed_login_at.map(utc_millis),
+                    user.last_code_at.map(utc_millis),
+                    utc_millis(user.created_at),
                 ],
             )?;
             replace_groups(tx, user.id, user.groups)?;
@@ -202,7 +203,7 @@ impl UserRepository for Database {
             .await?)
     }
 
-    async fn find_or_create_staff(&self, who: &Admitted, now: DateTime<Utc>) -> Result<Signed> {
+    async fn find_or_create_staff(&self, who: &Admitted, now: Timestamp) -> Result<Signed> {
         let email = who.email().to_string();
         let name = who.name().to_string();
         let id = Uuid::new_v4();
@@ -211,7 +212,7 @@ impl UserRepository for Database {
                 let inserted = tx.execute(
                     "INSERT INTO users (id, email, email_normalized, name, failed_logins, created_at) \
                      VALUES (?1, ?2, ?2, ?3, 0, ?4) ON CONFLICT (email_normalized) DO NOTHING",
-                    params![id.to_string(), email, name, now],
+                    params![id.to_string(), email, name, utc_millis(now)],
                 )?;
                 let user = tx.query_row(&format!("{SELECT} WHERE email_normalized = ?1"), params![email], map_row)?;
                 let mut user = completed(tx, user)?;
@@ -264,7 +265,7 @@ impl UserRepository for Database {
             .await?)
     }
 
-    async fn record_failed_login(&self, id: Uuid, at: DateTime<Utc>, decay_before: DateTime<Utc>) -> Result<u32> {
+    async fn record_failed_login(&self, id: Uuid, at: Timestamp, decay_before: Timestamp) -> Result<u32> {
         // Incremented and read back in one transaction, so two simultaneous wrong
         // codes cannot both read the old value and count as one.
         //
@@ -280,7 +281,7 @@ impl UserRepository for Database {
                        WHEN failed_login_at IS NULL OR failed_login_at <= ?3 THEN 1 \
                        ELSE failed_logins + 1 END, \
                      failed_login_at = ?2 WHERE id = ?1",
-                    params![id.to_string(), at, decay_before],
+                    params![id.to_string(), utc_millis(at), utc_millis(decay_before)],
                 )?;
                 if updated == 0 {
                     return Ok(None);
@@ -311,10 +312,13 @@ impl UserRepository for Database {
         Ok(())
     }
 
-    async fn record_code_issued(&self, id: Uuid, at: DateTime<Utc>) -> Result<()> {
+    async fn record_code_issued(&self, id: Uuid, at: Timestamp) -> Result<()> {
         let updated = self
             .write(move |tx| {
-                tx.execute("UPDATE users SET last_code_at = ?2 WHERE id = ?1", params![id.to_string(), at])
+                tx.execute(
+                    "UPDATE users SET last_code_at = ?2 WHERE id = ?1",
+                    params![id.to_string(), utc_millis(at)],
+                )
             })
             .await?;
         if updated == 0 {
@@ -326,15 +330,14 @@ impl UserRepository for Database {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
     use identity_core::google::{admit, GoogleClaims, DASCH_DOMAIN};
     use identity_core::repository::RepositoryError;
 
     use super::super::tests::{count, test_db};
     use super::*;
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 8, 21, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> Timestamp {
+        format!("2026-08-21T{hour:02}:00:00Z").parse().unwrap()
     }
 
     fn depositor(email: &str, shortcodes: &[&str]) -> User {
@@ -462,11 +465,16 @@ mod tests {
             tx.execute(
                 "INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at) \
                  VALUES ('s1', ?1, ?2, ?2, ?3)",
-                params![user_id, at(10), at(12)],
+                params![user_id, utc_millis(at(10)), utc_millis(at(12))],
             )?;
             tx.execute(
                 "INSERT INTO login_codes (id, user_id, code, created_at, expires_at) VALUES (?1, ?2, '123456', ?3, ?4)",
-                params![Uuid::new_v4().to_string(), user_id, at(10), at(11)],
+                params![
+                    Uuid::new_v4().to_string(),
+                    user_id,
+                    utc_millis(at(10)),
+                    utc_millis(at(11))
+                ],
             )
         })
         .await

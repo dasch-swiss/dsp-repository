@@ -548,7 +548,7 @@ mod tests {
         db.write(|tx| {
             tx.execute(
                 "INSERT INTO users (id, email, email_normalized, name, created_at) \
-                 VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21 10:00:00+00:00')",
+                 VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21T10:00:00.000Z')",
                 [],
             )
         })
@@ -591,7 +591,7 @@ mod tests {
             .read(|conn| {
                 conn.execute(
                     "INSERT INTO users (id, email, email_normalized, name, created_at) \
-                     VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21 10:00:00+00:00')",
+                     VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21T10:00:00.000Z')",
                     [],
                 )
             })
@@ -610,7 +610,7 @@ mod tests {
             .read_tx(|tx| {
                 tx.execute(
                     "INSERT INTO users (id, email, email_normalized, name, created_at) \
-                     VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21 10:00:00+00:00')",
+                     VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21T10:00:00.000Z')",
                     [],
                 )
             })
@@ -635,7 +635,7 @@ mod tests {
         db.write(|tx| {
             tx.execute(
                 "INSERT INTO users (id, email, email_normalized, name, created_at) \
-                 VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21 10:00:00+00:00')",
+                 VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21T10:00:00.000Z')",
                 [],
             )
         })
@@ -654,8 +654,8 @@ mod tests {
             .write(|tx| {
                 tx.execute(
                     "INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at) \
-                     VALUES ('s1', 'no-such-user', '2026-08-21 10:00:00+00:00', '2026-08-21 10:00:00+00:00', \
-                     '2026-08-21 11:00:00+00:00')",
+                     VALUES ('s1', 'no-such-user', '2026-08-21T10:00:00.000Z', '2026-08-21T10:00:00.000Z', \
+                     '2026-08-21T11:00:00.000Z')",
                     [],
                 )
             })
@@ -705,14 +705,14 @@ mod tests {
             .write(|tx| {
                 tx.execute(
                     "INSERT INTO users (id, email, email_normalized, name, created_at) \
-                     VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21 10:00:00+00:00')",
+                     VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21T10:00:00.000Z')",
                     [],
                 )?;
                 // Same primary key: the statement fails, so the closure returns
                 // Err and the whole transaction must go, first insert included.
                 tx.execute(
                     "INSERT INTO users (id, email, email_normalized, name, created_at) \
-                     VALUES ('u1', 'b@x.test', 'b@x.test', 'B', '2026-08-21 10:00:00+00:00')",
+                     VALUES ('u1', 'b@x.test', 'b@x.test', 'B', '2026-08-21T10:00:00.000Z')",
                     [],
                 )?;
                 Ok(())
@@ -744,7 +744,7 @@ mod tests {
                     let existing: i64 = tx.query_row("SELECT count(*) FROM users", [], |row| row.get(0))?;
                     tx.execute(
                         "INSERT INTO users (id, email, email_normalized, name, created_at) \
-                         VALUES (?1, ?2, ?2, ?3, '2026-08-21 10:00:00+00:00')",
+                         VALUES (?1, ?2, ?2, ?3, '2026-08-21T10:00:00.000Z')",
                         rusqlite::params![format!("u{i}"), format!("u{i}@x.test"), format!("User {existing}")],
                     )
                 })
@@ -838,7 +838,7 @@ mod tests {
         db.write(|tx| {
             tx.execute(
                 "INSERT INTO users (id, email, email_normalized, name, created_at) \
-                 VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21 10:00:00+00:00')",
+                 VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21T10:00:00.000Z')",
                 [],
             )
         })

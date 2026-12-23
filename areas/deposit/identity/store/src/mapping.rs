@@ -7,9 +7,25 @@
 
 use std::str::FromStr;
 
+use jiff::Timestamp;
 use rusqlite::types::Type;
 use rusqlite::Row;
 use uuid::Uuid;
+
+pub(super) fn instant_column(row: &Row<'_>, index: usize) -> rusqlite::Result<Timestamp> {
+    let raw: String = row.get(index)?;
+    parsed_instant(&raw, index)
+}
+
+pub(super) fn optional_instant_column(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<Timestamp>> {
+    let raw: Option<String> = row.get(index)?;
+    raw.map(|raw| parsed_instant(&raw, index)).transpose()
+}
+
+fn parsed_instant(raw: &str, index: usize) -> rusqlite::Result<Timestamp> {
+    raw.parse()
+        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(index, Type::Text, Box::new(e)))
+}
 
 pub(super) fn uuid_column(row: &Row<'_>, index: usize) -> rusqlite::Result<Uuid> {
     let raw: String = row.get(index)?;

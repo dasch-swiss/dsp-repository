@@ -233,12 +233,12 @@ const SURFACE: StorageSurface = StorageSurface {
 mod tests {
     use axum::body::{to_bytes, Body};
     use axum::http::Request;
-    use chrono::Utc;
     use editor_core::draft::ProjectDraft;
     use editor_core::proposals::{EntityProposal, ProposalKind, ProposalOperation, ProposalStatus};
     use editor_core::records::ApprovedRecord;
     use editor_core::repository::{ApprovedRecordRepository, EntityProposalRepository};
     use editor_ports::Group;
+    use jiff::Timestamp;
     use serde_json::{json, Value};
     use tower::ServiceExt;
     use uuid::Uuid;
@@ -285,7 +285,7 @@ mod tests {
             shortcode: shortcode.to_string(),
             payload: payload.to_string(),
             approved_by: None,
-            approved_at: Utc::now(),
+            approved_at: Timestamp::now(),
         }
     }
 
@@ -299,8 +299,8 @@ mod tests {
             payload: payload.to_string(),
             status: ProposalStatus::Accepted,
             proposed_by: None,
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
+            created_at: Timestamp::now(),
+            updated_at: Timestamp::now(),
             decision: None,
             decided_by: None,
             decided_at: None,
@@ -538,14 +538,14 @@ mod tests {
                 shortcode: "08ab".to_string(),
                 name: "Basler Fotoarchiv".to_string(),
                 created_by: None,
-                created_at: Utc::now(),
+                created_at: Timestamp::now(),
             },
             &DraftRecord {
                 shortcode: "08ab".to_string(),
                 payload: seed.clone(),
                 updated_by: None,
-                created_at: Utc::now(),
-                updated_at: Utc::now(),
+                created_at: Timestamp::now(),
+                updated_at: Timestamp::now(),
             },
         )
         .await

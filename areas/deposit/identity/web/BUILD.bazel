@@ -10,7 +10,7 @@ _DEPS = [
     "//shared/rate-limit:shared_rate_limit",
     "//shared/telemetry:shared_telemetry",
     "@crates//:axum",
-    "@crates//:chrono",
+    "@crates//:jiff",
     "@crates//:maud",
     "@crates//:opentelemetry",
     "@crates//:serde",

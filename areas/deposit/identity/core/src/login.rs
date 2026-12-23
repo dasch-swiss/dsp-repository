@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use crate::records::User;
 
@@ -49,13 +49,13 @@ pub struct AuthConfig {
     pub break_glass: bool,
 }
 
-/// `std::time::Duration` as the `chrono` delta the records are stamped with.
+/// `std::time::Duration` as the signed duration the records are stamped with.
 ///
 /// Saturates rather than unwrapping: every value here comes from config that
 /// validation has already bounded, and a panic in an auth path is a worse
 /// failure than an implausibly distant deadline.
-pub fn delta(duration: Duration) -> chrono::TimeDelta {
-    chrono::TimeDelta::from_std(duration).unwrap_or(chrono::TimeDelta::MAX)
+pub fn delta(duration: Duration) -> jiff::SignedDuration {
+    jiff::SignedDuration::try_from(duration).unwrap_or(jiff::SignedDuration::MAX)
 }
 
 /// Whether `candidate` could be an address at all.
@@ -93,7 +93,7 @@ pub fn is_plausible_address(candidate: &str) -> bool {
 /// [`crate::repository::UserRepository::record_failed_login`]: once the
 /// window has passed, the next failure starts the count over, so re-locking an
 /// account costs a fresh `max_failed` failures rather than one.
-pub fn locked_out(user: &User, auth: &AuthConfig, now: DateTime<Utc>) -> bool {
+pub fn locked_out(user: &User, auth: &AuthConfig, now: Timestamp) -> bool {
     if user.failed_logins < auth.max_failed {
         return false;
     }
@@ -110,12 +110,11 @@ pub fn locked_out(user: &User, auth: &AuthConfig, now: DateTime<Utc>) -> bool {
 mod tests {
     use super::*;
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        use chrono::TimeZone;
-        Utc.with_ymd_and_hms(2026, 8, 21, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> Timestamp {
+        format!("2026-08-21T{hour:02}:00:00Z").parse().unwrap()
     }
 
-    fn user(failed_logins: u32, failed_login_at: Option<DateTime<Utc>>) -> User {
+    fn user(failed_logins: u32, failed_login_at: Option<Timestamp>) -> User {
         User {
             id: uuid::Uuid::new_v4(),
             email: "a@x.test".to_string(),

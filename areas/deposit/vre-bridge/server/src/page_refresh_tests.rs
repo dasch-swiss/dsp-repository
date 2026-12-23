@@ -68,8 +68,8 @@ async fn waits_for_the_lock() {
 /// file.
 fn rows(history: &History) -> Vec<Event> {
     assert!(history.flush(FLUSH));
-    let now: chrono::DateTime<chrono::Utc> = NOW.parse().unwrap();
-    history.recent(now - chrono::TimeDelta::days(365), 100).unwrap()
+    let now: jiff::Timestamp = NOW.parse().unwrap();
+    history.recent(now - jiff::SignedDuration::from_hours(365 * 24), 100).unwrap()
 }
 
 /// Asks for 0803's refresh as `staff-only`; the answer's status and location.

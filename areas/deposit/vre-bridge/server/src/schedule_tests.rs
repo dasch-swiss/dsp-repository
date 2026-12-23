@@ -3,41 +3,44 @@
 
 use std::sync::Arc;
 
-use chrono::{DateTime, NaiveTime, TimeDelta, Utc};
-use chrono_tz::Tz;
+use jiff::civil::Time;
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use tokio::sync::mpsc::UnboundedReceiver;
 use vre_bridge_store::Lock;
 
 use crate::clock::FakeClock;
-use crate::schedule::next_run;
+use crate::schedule::{next_run, time_zone};
 use crate::test_support::{Dirs, FakeVre, Plays, Recording};
 
-fn utc(rfc3339: &str) -> DateTime<Utc> {
+fn utc(rfc3339: &str) -> Timestamp {
     rfc3339.parse().unwrap()
 }
 
-fn hh_mm(text: &str) -> NaiveTime {
-    NaiveTime::parse_from_str(text, "%H:%M").unwrap()
+fn hh_mm(text: &str) -> Time {
+    Time::strptime("%H:%M", text).unwrap()
 }
 
-const ZURICH: Tz = chrono_tz::Europe::Zurich;
+fn zurich() -> TimeZone {
+    time_zone("Europe/Zurich").unwrap()
+}
 
 #[test]
 fn test_next_run_at_03_00_is_tomorrow_02_00() {
     // 03:00 CET.
-    let next = next_run(utc("2026-11-20T02:00:00Z"), hh_mm("02:00"), ZURICH);
+    let next = next_run(utc("2026-11-20T02:00:00Z"), hh_mm("02:00"), &zurich());
     assert_eq!(next, Some(utc("2026-11-21T01:00:00Z")));
 }
 
 #[test]
 fn test_next_run_before_its_time_is_today() {
-    let next = next_run(utc("2026-11-20T00:59:59Z"), hh_mm("02:00"), ZURICH);
+    let next = next_run(utc("2026-11-20T00:59:59Z"), hh_mm("02:00"), &zurich());
     assert_eq!(next, Some(utc("2026-11-20T01:00:00Z")));
 }
 
 #[test]
 fn test_next_run_at_its_own_instant_is_the_next_day() {
-    let next = next_run(utc("2026-11-20T01:00:00Z"), hh_mm("02:00"), ZURICH);
+    let next = next_run(utc("2026-11-20T01:00:00Z"), hh_mm("02:00"), &zurich());
     assert_eq!(next, Some(utc("2026-11-21T01:00:00Z")));
 }
 
@@ -45,12 +48,12 @@ fn test_next_run_at_its_own_instant_is_the_next_day() {
 /// so a run time among them moves forward in steps of 15 minutes until it occurs.
 #[test]
 fn test_next_run_in_the_spring_gap_steps_forward_to_03_00_cest() {
-    let next = next_run(utc("2027-03-27T12:00:00Z"), hh_mm("02:00"), ZURICH);
+    let next = next_run(utc("2027-03-27T12:00:00Z"), hh_mm("02:00"), &zurich());
     assert_eq!(next, Some(utc("2027-03-28T01:00:00Z")));
     // 02:55 does not occur either; 03:10 CEST does.
-    let next = next_run(utc("2027-03-27T12:00:00Z"), hh_mm("02:40"), ZURICH);
+    let next = next_run(utc("2027-03-27T12:00:00Z"), hh_mm("02:40"), &zurich());
     assert_eq!(next, Some(utc("2027-03-28T01:10:00Z")));
-    let after = next_run(utc("2027-03-28T01:00:00Z"), hh_mm("02:00"), ZURICH);
+    let after = next_run(utc("2027-03-28T01:00:00Z"), hh_mm("02:00"), &zurich());
     assert_eq!(after, Some(utc("2027-03-29T00:00:00Z")));
 }
 
@@ -58,12 +61,12 @@ fn test_next_run_in_the_spring_gap_steps_forward_to_03_00_cest() {
 /// twice, and the run takes the first.
 #[test]
 fn test_next_run_in_the_autumn_overlap_takes_the_first_occurrence() {
-    let next = next_run(utc("2027-10-30T12:00:00Z"), hh_mm("02:00"), ZURICH);
+    let next = next_run(utc("2027-10-30T12:00:00Z"), hh_mm("02:00"), &zurich());
     assert_eq!(next, Some(utc("2027-10-31T00:00:00Z")));
-    let next = next_run(utc("2027-10-30T12:00:00Z"), hh_mm("02:30"), ZURICH);
+    let next = next_run(utc("2027-10-30T12:00:00Z"), hh_mm("02:30"), &zurich());
     assert_eq!(next, Some(utc("2027-10-31T00:30:00Z")));
     // The second 02:30 is past the first, so the next run is the next day's.
-    let next = next_run(utc("2027-10-31T01:30:00Z"), hh_mm("02:30"), ZURICH);
+    let next = next_run(utc("2027-10-31T01:30:00Z"), hh_mm("02:30"), &zurich());
     assert_eq!(next, Some(utc("2027-11-01T01:30:00Z")));
 }
 
@@ -76,7 +79,7 @@ fn started(
     now: &str,
     nightly_at: &str,
     plays: Plays,
-) -> (Arc<FakeClock>, UnboundedReceiver<DateTime<Utc>>, Arc<FakeVre>) {
+) -> (Arc<FakeClock>, UnboundedReceiver<Timestamp>, Arc<FakeVre>) {
     let (clock, sleeps) = FakeClock::gated(now);
     let clock = Arc::new(clock);
     let vre = Arc::new(FakeVre::new(Arc::clone(&clock)).plays("0803", plays));
@@ -126,7 +129,7 @@ async fn test_a_run_that_gets_the_lock_after_midnight_records_its_scheduled_date
 
     assert_eq!(sleeps.recv().await, Some(utc("2026-11-20T22:59:00Z")));
     // The run starts at 01:30 CET the next day (00:30Z), as after waiting for the lock.
-    clock.advance(TimeDelta::minutes(150));
+    clock.advance(SignedDuration::from_mins(150));
     clock.release(1);
     assert_eq!(sleeps.recv().await, Some(utc("2026-11-21T22:59:00Z")));
     clock.release(1);

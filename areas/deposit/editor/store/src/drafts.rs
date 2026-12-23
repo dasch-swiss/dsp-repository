@@ -4,8 +4,9 @@ use async_trait::async_trait;
 use editor_core::records::DraftRecord;
 use editor_core::repository::{DraftRepository, Result};
 use rusqlite::{params, Row};
+use shared_instant::utc_millis;
 
-use super::mapping::{optional_uuid_column, OptionalRow};
+use super::mapping::{instant_column, optional_uuid_column, OptionalRow};
 use super::Database;
 
 const ENTITY: &str = "draft";
@@ -17,8 +18,8 @@ fn map_row(row: &Row<'_>) -> rusqlite::Result<DraftRecord> {
         shortcode: row.get(0)?,
         payload: row.get(1)?,
         updated_by: optional_uuid_column(row, 2)?,
-        created_at: row.get(3)?,
-        updated_at: row.get(4)?,
+        created_at: instant_column(row, 3)?,
+        updated_at: instant_column(row, 4)?,
     })
 }
 
@@ -40,8 +41,8 @@ impl DraftRepository for Database {
                     draft.shortcode,
                     draft.payload,
                     draft.updated_by.map(|id| id.to_string()),
-                    draft.created_at,
-                    draft.updated_at,
+                    utc_millis(draft.created_at),
+                    utc_millis(draft.updated_at),
                 ],
             )
         })
@@ -81,17 +82,17 @@ impl DraftRepository for Database {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, TimeZone, Utc};
+    use jiff::Timestamp;
     use uuid::Uuid;
 
     use super::super::tests::{count, test_db};
     use super::*;
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 8, 21, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> Timestamp {
+        format!("2026-08-21T{hour:02}:00:00Z").parse().unwrap()
     }
 
-    fn draft(shortcode: &str, payload: &str, author: Option<Uuid>, updated: DateTime<Utc>) -> DraftRecord {
+    fn draft(shortcode: &str, payload: &str, author: Option<Uuid>, updated: Timestamp) -> DraftRecord {
         DraftRecord {
             shortcode: shortcode.to_string(),
             payload: payload.to_string(),
@@ -109,6 +110,25 @@ mod tests {
         db.upsert(&draft).await.unwrap();
 
         assert_eq!(DraftRepository::find(&db, "0801").await.unwrap(), Some(draft));
+    }
+
+    #[tokio::test]
+    async fn test_an_instant_is_stored_cut_to_the_millisecond_and_a_malformed_one_is_an_error() {
+        let db = test_db("drafts-instant-text").await;
+        let updated = "2026-08-21T10:00:00.123999Z".parse().unwrap();
+        db.upsert(&draft("0801", "{}", None, updated)).await.unwrap();
+        let text: String = db
+            .read(|conn| conn.query_row("SELECT updated_at FROM drafts", [], |row| row.get(0)))
+            .await
+            .unwrap();
+        assert_eq!(text, "2026-08-21T10:00:00.123Z");
+        let read = DraftRepository::find(&db, "0801").await.unwrap().unwrap().updated_at;
+        assert_eq!(read, "2026-08-21T10:00:00.123Z".parse().unwrap());
+
+        db.write(|tx| tx.execute("UPDATE drafts SET updated_at = 'soon'", []))
+            .await
+            .unwrap();
+        assert!(DraftRepository::find(&db, "0801").await.is_err());
     }
 
     #[tokio::test]

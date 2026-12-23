@@ -208,12 +208,38 @@ fn test_from_raw_with_the_lock_file_inside_an_output_location_is_inactive() {
 #[test]
 fn test_from_raw_with_an_invalid_time_zone_is_inactive() {
     let dirs = Dirs::new();
-    let raw = RawSettings {
-        time_zone: Some("Europe/Atlantis".to_owned()),
-        ..dirs.raw("0803=prod")
-    };
+    for name in [
+        "Europe/Atlantis",
+        "europe/zurich",
+        "utc",
+        "+01:00",
+        "Etc/Unknown",
+        "Factory",
+    ] {
+        let raw = RawSettings { time_zone: Some(name.to_owned()), ..dirs.raw("0803=prod") };
 
-    assert!(reason(&from_raw(raw)).contains("EDITOR_VRE_BRIDGE_TIME_ZONE"));
+        assert_eq!(
+            reason(&from_raw(raw)),
+            "EDITOR_VRE_BRIDGE_TIME_ZONE is not an IANA time zone name",
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn test_from_raw_takes_a_time_zone_by_its_canonical_or_an_older_name() {
+    let dirs = Dirs::new();
+    for name in [
+        "Europe/Zurich",
+        "UTC",
+        "America/Argentina/Buenos_Aires",
+        "US/Pacific",
+        "GB",
+    ] {
+        let raw = RawSettings { time_zone: Some(name.to_owned()), ..dirs.raw("0803=prod") };
+
+        assert!(from_raw(raw).is_active(), "{name}");
+    }
 }
 
 /// `dirs.raw("0803=prod")` with the key file of server `prod` at `path`.

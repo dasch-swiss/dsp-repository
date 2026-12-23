@@ -31,7 +31,8 @@ contexts, and what they share or what serves them.
   every per-IP rate limit buckets on), `shared-fair` (the FAIR exposure engine, whose Deposit-Area
   consumer ADR-0005 names), `shared-datastar` (typed Datastar actions), `shared-names` (the name rules
   `is_shortcode` and `is_file_name`, by which the VRE bridge writes and `sync`, `media` and CPE read; they
-  outlive the stand-ins), `shared-stand-in` (the stand-in directory below: its layout, the Ready token's
+  outlive the stand-ins), `shared-instant` (the one text an instant is written as, in the Deposit Area's
+  databases, tokens and requests), `shared-stand-in` (the stand-in directory below: its layout, the Ready token's
   types and the Ready-token poll each reader runs over its own subtree, which the VRE bridge and the readers
   depend on, while only the write and replace code lives in `vre-bridge-*`; it ends with the stand-ins) and `shared-image-viewer` (the IIIF image viewer CPE and DaTEI
   share, ADR-0007).

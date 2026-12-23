@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering::SeqCst;
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 
 use async_trait::async_trait;
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use shared_stand_in::{Generation, Provenance, ReadyToken, TOKEN_FILE};
 use tempfile::TempDir;
 use vre_bridge_client::{Changes, ClientError, DeleteOutcome, DumpZip, ExportStatus, ExportTrigger, FileError};
@@ -22,7 +22,7 @@ use crate::{Clock, LogReport, Online, RefreshReport, Report, Vre, VreBridge};
 pub(crate) const KEY: &str = include_str!("../../client/testdata/ed25519-private.pem");
 
 /// The `asOf` every change check of [`FakeVre`] answers.
-pub(crate) const FAKE_AS_OF: &str = "2026-11-20T01:00:05Z";
+pub(crate) const FAKE_AS_OF: &str = "2026-11-20T01:00:05.000Z";
 
 // ---------------------------------------------------------------- the report
 
@@ -318,14 +318,14 @@ impl Gate {
 pub(crate) struct Call {
     pub(crate) what: &'static str,
     pub(crate) project: String,
-    pub(crate) at: DateTime<Utc>,
+    pub(crate) at: Timestamp,
 }
 
 /// A VRE server per project, played from a script; a project without one fails its lookup.
 pub(crate) struct FakeVre {
     clock: Arc<FakeClock>,
     plays: BTreeMap<String, Plays>,
-    lookup_takes: BTreeMap<String, TimeDelta>,
+    lookup_takes: BTreeMap<String, SignedDuration>,
     changed: usize,
     file: Option<&'static str>,
     calls: Mutex<Vec<Call>>,
@@ -349,7 +349,7 @@ impl FakeVre {
     }
 
     /// Each lookup of the project moves the clock forward by `by`.
-    pub(crate) fn lookup_takes(mut self, shortcode: &str, by: TimeDelta) -> Self {
+    pub(crate) fn lookup_takes(mut self, shortcode: &str, by: SignedDuration) -> Self {
         self.lookup_takes.insert(shortcode.to_owned(), by);
         self
     }
@@ -369,7 +369,7 @@ impl FakeVre {
     }
 
     /// The calls of one kind, as (project, clock time).
-    pub(crate) fn calls_of(&self, what: &str) -> Vec<(String, DateTime<Utc>)> {
+    pub(crate) fn calls_of(&self, what: &str) -> Vec<(String, Timestamp)> {
         self.calls()
             .into_iter()
             .filter(|call| call.what == what)
@@ -409,7 +409,7 @@ impl Vre for FakeVre {
         }
     }
 
-    async fn changes(&self, _server: &ServerId, iri: &str, _cutoff: DateTime<Utc>) -> Result<Changes, ClientError> {
+    async fn changes(&self, _server: &ServerId, iri: &str, _cutoff: Timestamp) -> Result<Changes, ClientError> {
         self.record("changes", shortcode(iri));
         Ok(Changes { as_of: FAKE_AS_OF.to_owned(), count: self.changed })
     }

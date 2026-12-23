@@ -10,16 +10,20 @@
 //! stops two proposals inside the editor allocating the same id first.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use editor_core::proposals::{
     format_entity_id, next_entity_id, EntityProposal, ProposalDecision, ProposalKind, ProposalOperation, ProposalStatus,
 };
 use editor_core::records::{normalize_shortcode, SubmissionState};
 use editor_core::repository::{DraftRewrite, EntityProposalRepository, RepositoryError, Result};
+use jiff::Timestamp;
 use rusqlite::{params, OptionalExtension, Row, Transaction};
+use shared_instant::utc_millis;
 use uuid::Uuid;
 
-use super::mapping::{optional_parsed_column, optional_uuid_column, parsed_column, uuid_column, OptionalRow};
+use super::mapping::{
+    instant_column, optional_instant_column, optional_parsed_column, optional_uuid_column, parsed_column, uuid_column,
+    OptionalRow,
+};
 use super::Database;
 
 const ENTITY: &str = "entity proposal";
@@ -38,11 +42,11 @@ fn map_row(row: &Row<'_>) -> rusqlite::Result<EntityProposal> {
         status: parsed_column::<ProposalStatus>(row, 6)?,
         decision: optional_parsed_column::<ProposalDecision>(row, 7)?,
         proposed_by: optional_uuid_column(row, 8)?,
-        created_at: row.get(9)?,
-        updated_at: row.get(10)?,
+        created_at: instant_column(row, 9)?,
+        updated_at: instant_column(row, 10)?,
         decided_by: optional_uuid_column(row, 11)?,
-        decided_at: row.get(12)?,
-        retired_at: row.get(13)?,
+        decided_at: optional_instant_column(row, 12)?,
+        retired_at: optional_instant_column(row, 13)?,
     })
 }
 
@@ -61,11 +65,11 @@ fn insert_proposal(tx: &Transaction<'_>, proposal: &EntityProposal) -> rusqlite:
             proposal.status.as_str(),
             proposal.decision.map(ProposalDecision::as_str),
             proposal.proposed_by.map(|id| id.to_string()),
-            proposal.created_at,
-            proposal.updated_at,
+            utc_millis(proposal.created_at),
+            utc_millis(proposal.updated_at),
             proposal.decided_by.map(|id| id.to_string()),
-            proposal.decided_at,
-            proposal.retired_at,
+            proposal.decided_at.map(utc_millis),
+            proposal.retired_at.map(utc_millis),
         ],
     )?;
     Ok(())
@@ -107,7 +111,7 @@ impl EntityProposalRepository for Database {
             .map_err(|e| e.into_repository_error(ENTITY))
     }
 
-    async fn update_payload(&self, id: Uuid, payload: &str, at: DateTime<Utc>) -> Result<()> {
+    async fn update_payload(&self, id: Uuid, payload: &str, at: Timestamp) -> Result<()> {
         let payload = payload.to_string();
         let updated = self
             .write(move |tx| {
@@ -119,7 +123,7 @@ impl EntityProposalRepository for Database {
                     params![
                         id.to_string(),
                         payload,
-                        at,
+                        utc_millis(at),
                         ProposalStatus::Draft.as_str(),
                         ProposalStatus::Submitted.as_str(),
                     ],
@@ -138,7 +142,7 @@ impl EntityProposalRepository for Database {
         id: Uuid,
         decision: Option<ProposalDecision>,
         by: Option<Uuid>,
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> Result<()> {
         let updated = self
             .write(move |tx| {
@@ -148,7 +152,7 @@ impl EntityProposalRepository for Database {
                         id.to_string(),
                         decision.map(ProposalDecision::as_str),
                         by.map(|id| id.to_string()),
-                        at
+                        utc_millis(at)
                     ],
                 )
             })
@@ -208,12 +212,12 @@ impl EntityProposalRepository for Database {
             .await?)
     }
 
-    async fn withdraw(&self, id: Uuid, at: DateTime<Utc>) -> Result<()> {
+    async fn withdraw(&self, id: Uuid, at: Timestamp) -> Result<()> {
         let updated = self
             .write(move |tx| {
                 tx.execute(
                     "UPDATE entity_proposals SET status = ?2, updated_at = ?3 WHERE id = ?1",
-                    params![id.to_string(), ProposalStatus::Withdrawn.as_str(), at],
+                    params![id.to_string(), ProposalStatus::Withdrawn.as_str(), utc_millis(at)],
                 )
             })
             .await
@@ -227,7 +231,7 @@ impl EntityProposalRepository for Database {
     async fn withdraw_rewriting_draft(
         &self,
         id: Uuid,
-        at: DateTime<Utc>,
+        at: Timestamp,
         by: Option<Uuid>,
         rewrite: DraftRewrite,
     ) -> Result<()> {
@@ -236,7 +240,7 @@ impl EntityProposalRepository for Database {
                 let shortcode: Option<String> = tx
                     .query_row(
                         "UPDATE entity_proposals SET status = ?2, updated_at = ?3 WHERE id = ?1 RETURNING shortcode",
-                        params![id.to_string(), ProposalStatus::Withdrawn.as_str(), at],
+                        params![id.to_string(), ProposalStatus::Withdrawn.as_str(), utc_millis(at)],
                         |row| row.get(0),
                     )
                     .optional()?;
@@ -265,7 +269,7 @@ impl EntityProposalRepository for Database {
                 if let Some(rewritten) = payload.and_then(|payload| rewrite(&payload)) {
                     tx.execute(
                         "UPDATE drafts SET payload = ?2, updated_by = ?3, updated_at = ?4 WHERE shortcode = ?1",
-                        params![shortcode, rewritten, by.map(|by| by.to_string()), at],
+                        params![shortcode, rewritten, by.map(|by| by.to_string()), utc_millis(at)],
                     )?;
                 }
                 Ok(true)
@@ -278,13 +282,13 @@ impl EntityProposalRepository for Database {
         Ok(())
     }
 
-    async fn retire(&self, id: Uuid, at: DateTime<Utc>) -> Result<bool> {
+    async fn retire(&self, id: Uuid, at: Timestamp) -> Result<bool> {
         let updated = self
             .write(move |tx| {
                 tx.execute(
                     "UPDATE entity_proposals SET retired_at = ?2 \
                      WHERE id = ?1 AND retired_at IS NULL AND operation = 'new'",
-                    params![id.to_string(), at],
+                    params![id.to_string(), utc_millis(at)],
                 )
             })
             .await
@@ -295,13 +299,13 @@ impl EntityProposalRepository for Database {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeZone, Utc};
+    use jiff::Timestamp;
 
     use super::super::tests::test_db;
     use super::*;
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 9, 10, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> Timestamp {
+        format!("2026-09-10T{hour:02}:00:00Z").parse().unwrap()
     }
 
     fn a_proposal(

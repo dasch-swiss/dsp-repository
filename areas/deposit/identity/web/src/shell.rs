@@ -68,6 +68,6 @@ pub(crate) fn not_found(state: &IdentityState, viewer: &crate::handlers::guard::
 }
 
 /// An instant as a page shows it: UTC, and labelled so.
-pub(crate) fn format_instant(at: chrono::DateTime<chrono::Utc>) -> String {
-    at.format("%Y-%m-%d %H:%M UTC").to_string()
+pub(crate) fn format_instant(at: jiff::Timestamp) -> String {
+    at.strftime("%Y-%m-%d %H:%M UTC").to_string()
 }

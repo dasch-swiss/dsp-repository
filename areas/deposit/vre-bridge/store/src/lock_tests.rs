@@ -1,6 +1,6 @@
 use std::fs;
 
-use chrono::NaiveDate;
+use jiff::civil::date;
 use tempfile::TempDir;
 
 use crate::{is_swept, sweep_work_dir, Lock, StoreError};
@@ -37,8 +37,8 @@ fn test_nightly_record_round_trips_a_date() {
     let lock = Lock::try_acquire(&dir.path().join("vre-bridge.lock"))
         .expect("open")
         .expect("free");
-    let night = NaiveDate::from_ymd_opt(2026, 11, 20).expect("a date");
-    let next = NaiveDate::from_ymd_opt(2026, 11, 21).expect("a date");
+    let night = date(2026, 11, 20);
+    let next = date(2026, 11, 21);
 
     assert!(!lock.nightly_done_on(night), "no record yet");
     lock.record_nightly(night).expect("record");

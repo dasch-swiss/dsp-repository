@@ -7,8 +7,8 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::{fmt, io};
 
-use chrono::{DateTime, TimeDelta, Utc};
-use chrono_tz::Tz;
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use opentelemetry::metrics::Meter;
 use shared_names::is_shortcode;
 use tokio::time::Instant;
@@ -27,6 +27,7 @@ use crate::expiry::{expire_every, EXPIRE_EVERY};
 use crate::history::{HistoryReport, HistoryState, Reports};
 use crate::ledger::{Ledgered, ProjectLedger};
 use crate::report::{observe_active, OtelReport};
+use crate::schedule::time_zone;
 use crate::space::{observe_locations, sample_every, Spaces, SAMPLE_EVERY};
 use crate::withhold::{spawn, spawn_blocking};
 use crate::{schedule, sweep_dump_dirs, Busy, Clock, RefreshReport, Refresher, Report, SystemClock, Vre};
@@ -131,13 +132,13 @@ pub(crate) struct Active {
     overrides: Mutex<Overrides>,
     pub(crate) subtrees: Subtrees,
     pub(crate) clock: Arc<dyn Clock>,
-    pub(crate) time_zone: Tz,
+    pub(crate) time_zone: TimeZone,
     /// The history every report and nightly run writes to; `None` when none is kept or it is
     /// unavailable.
     pub(crate) history: Option<History>,
     /// When this bridge was built: a history row still open from before was left by another
     /// process.
-    pub(crate) built_at: DateTime<Utc>,
+    pub(crate) built_at: Timestamp,
 }
 
 impl VreBridge {
@@ -398,7 +399,7 @@ impl Active {
     /// first, then `report`, then the history.
     fn new(
         settings: Settings,
-        time_zone: Tz,
+        time_zone: TimeZone,
         vre: Arc<dyn Vre>,
         report: impl FnOnce(&ProjectLedger) -> Arc<dyn Report>,
         clock: Arc<dyn Clock>,
@@ -591,15 +592,15 @@ impl Active {
     }
 
     /// Returns once the clock reads `t` or later.
-    pub(crate) async fn sleep_until(&self, t: DateTime<Utc>) {
+    pub(crate) async fn sleep_until(&self, t: Timestamp) {
         while self.clock.now() < t {
             self.clock.sleep_until(t).await;
         }
     }
 
     /// `d` from now; `None` past the clock's range.
-    pub(crate) fn later_by(&self, d: std::time::Duration) -> Option<DateTime<Utc>> {
-        self.clock.now().checked_add_signed(TimeDelta::from_std(d).ok()?)
+    pub(crate) fn later_by(&self, d: std::time::Duration) -> Option<Timestamp> {
+        self.clock.now().checked_add(SignedDuration::try_from(d).ok()?).ok()
     }
 
     /// The start-time work: under the lock, if no one holds it, the sweep of leftover dump
@@ -689,11 +690,9 @@ fn invalid(var: &'static str, reason: String) -> Inactive {
 /// of the work directory would delete it. Paths are compared after `canonicalize`, so both output
 /// locations and the work directory must exist; the settings keep the canonical work directory and
 /// lock file, so a symlink placed later changes neither.
-fn check(settings: &mut Settings) -> Result<Tz, Inactive> {
-    let time_zone = settings
-        .time_zone
-        .parse::<Tz>()
-        .map_err(|_| invalid(TIME_ZONE, format!("{TIME_ZONE} is not an IANA time zone name")))?;
+fn check(settings: &mut Settings) -> Result<TimeZone, Inactive> {
+    let time_zone = time_zone(&settings.time_zone)
+        .ok_or_else(|| invalid(TIME_ZONE, format!("{TIME_ZONE} is not an IANA time zone name")))?;
     let inputs = settings.inputs_dir.clone();
     settings
         .check_iiif_bases(|shortcode| ships_mapping(&inputs, shortcode))

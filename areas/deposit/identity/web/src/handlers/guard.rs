@@ -18,11 +18,11 @@ use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use axum::http::Method;
 use axum::response::{IntoResponse, Redirect, Response};
-use chrono::Utc;
 use deposit_shell::sign_in::{login_url, safe_next, NEXT};
 use deposit_shell::view::{Home, Menu, MenuRole, Viewer};
 use identity_core::records::{Group, User};
 use identity_core::session;
+use jiff::Timestamp;
 
 use super::cookie;
 use crate::shell::IdentityState;
@@ -73,7 +73,7 @@ async fn menu(user: &User, state: &IdentityState) -> Menu {
     reason = "the Err is the response the extractor rejects with, once per request"
 )]
 async fn signed_in(parts: &Parts, state: &IdentityState) -> Result<SignedIn, Response> {
-    match session::current(&*state.store, &state.auth, &cookie::values(&parts.headers), Utc::now()).await {
+    match session::current(&*state.store, &state.auth, &cookie::values(&parts.headers), Timestamp::now()).await {
         Some(viewer) => {
             let menu = menu(&viewer.user, state).await;
             Ok(SignedIn { user: viewer.user, menu, path: parts.uri.path().to_owned() })

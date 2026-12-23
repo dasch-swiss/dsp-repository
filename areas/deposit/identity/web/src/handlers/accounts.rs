@@ -11,9 +11,9 @@
 //! warning names any `rdu` account the configuration no longer lists and nothing
 //! else happens.
 
-use chrono::{DateTime, Utc};
 use identity_core::records::{Group, User};
 use identity_core::repository::{RepositoryError, UserRepository};
+use jiff::Timestamp;
 use uuid::Uuid;
 
 /// Create an account in `rdu`, or add the existing one to it, for every
@@ -24,7 +24,7 @@ use uuid::Uuid;
 pub(crate) async fn ensure_rdu(
     db: &dyn UserRepository,
     addresses: &[String],
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<usize, RepositoryError> {
     let mut changed = 0;
 
@@ -86,7 +86,6 @@ async fn report_unlisted(db: &dyn UserRepository, addresses: &[String]) -> Resul
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
     use identity_store::Database;
 
     use super::*;
@@ -95,8 +94,8 @@ mod tests {
         identity_store::test_support::open_for_test(label).await
     }
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 8, 21, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> Timestamp {
+        format!("2026-08-21T{hour:02}:00:00Z").parse().unwrap()
     }
 
     fn addresses(list: &[&str]) -> Vec<String> {

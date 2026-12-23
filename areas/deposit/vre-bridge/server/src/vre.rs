@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tempfile::TempDir;
 use vre_bridge_client::{Changes, ClientError, DeleteOutcome, DumpZip, ExportStatus, ExportTrigger, FileError, Server};
 use vre_bridge_core::ServerId;
@@ -15,12 +15,7 @@ use vre_bridge_core::ServerId;
 pub trait Vre: Send + Sync {
     async fn project_iri(&self, server: &ServerId, shortcode: &str) -> Result<String, ClientError>;
 
-    async fn changes(
-        &self,
-        server: &ServerId,
-        project_iri: &str,
-        cutoff: DateTime<Utc>,
-    ) -> Result<Changes, ClientError>;
+    async fn changes(&self, server: &ServerId, project_iri: &str, cutoff: Timestamp) -> Result<Changes, ClientError>;
 
     async fn export(&self, server: &ServerId, project_iri: &str) -> Result<ExportTrigger, ClientError>;
 
@@ -58,7 +53,7 @@ impl Vre for BTreeMap<ServerId, Server> {
         server(self, id)?.project_iri(shortcode).await
     }
 
-    async fn changes(&self, id: &ServerId, project_iri: &str, cutoff: DateTime<Utc>) -> Result<Changes, ClientError> {
+    async fn changes(&self, id: &ServerId, project_iri: &str, cutoff: Timestamp) -> Result<Changes, ClientError> {
         server(self, id)?.changes(project_iri, cutoff).await
     }
 

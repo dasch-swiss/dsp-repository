@@ -121,7 +121,7 @@ fn test_decide_current_tokens_check_changes_from_t_minus_60_s() {
     let Decision::CheckChanges { cutoff } = decision else {
         panic!("{decision:?}")
     };
-    assert_eq!(cutoff.format("%Y-%m-%dT%H:%M:%S%.fZ").to_string(), "2026-11-20T01:01:03.456Z");
+    assert_eq!(cutoff, "2026-11-20T01:01:03.456Z".parse().unwrap());
 }
 
 #[test]
@@ -133,10 +133,22 @@ fn test_decide_t_with_six_fractional_digits_cutoff_keeps_them() {
     let Decision::CheckChanges { cutoff } = decision else {
         panic!("{decision:?}")
     };
-    assert_eq!(
-        cutoff.format("%Y-%m-%dT%H:%M:%S%.fZ").to_string(),
-        "2026-11-19T23:59:30.123456Z"
-    );
+    assert_eq!(cutoff, "2026-11-19T23:59:30.123456Z".parse().unwrap());
+}
+
+#[test]
+fn test_decide_t_that_is_not_a_time_reports_missing_token() {
+    for as_of in ["", "2026-11-20", "2026-11-20T01:00:00", "2026-02-30T01:00:00Z"] {
+        let decision = decide(
+            Some(&token(as_of)),
+            Some(&current()),
+            None,
+            &entry(),
+            &running(),
+            Demand::IfChanged,
+        );
+        assert_eq!(decision, Decision::Forced(RefreshReason::MissingToken), "{as_of}");
+    }
 }
 
 #[test]

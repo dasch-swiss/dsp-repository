@@ -9,14 +9,15 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use editor_core::proposals::{EntityProposal, ProposalDecision};
 use editor_core::records::{ApprovedRecord, CreatedProject, DraftRecord, ReviewRound, Submission};
 use editor_core::repository::{
     ApprovedRecordRepository, CreatedProjectRepository, DraftRepository, DraftRewrite, EntityProposalRepository,
     Removal, RepositoryError, Result, ReviewRoundRepository, SubmissionRepository, Transition,
 };
+use jiff::Timestamp;
 use rusqlite::params;
+use shared_instant::utc_millis;
 use uuid::Uuid;
 
 use crate::{Database, Source};
@@ -60,8 +61,8 @@ pub async fn seed_draft(
     shortcode: &str,
     payload: &str,
     updated_by: Option<&str>,
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
+    created_at: Timestamp,
+    updated_at: Timestamp,
 ) {
     let draft = DraftRecord {
         shortcode: shortcode.to_string(),
@@ -83,9 +84,9 @@ pub async fn seed_submission(
     payload: &str,
     state: &str,
     submitted_by: Option<&str>,
-    submitted_at: DateTime<Utc>,
+    submitted_at: Timestamp,
     reviewed_by: Option<&str>,
-    reviewed_at: Option<DateTime<Utc>>,
+    reviewed_at: Option<Timestamp>,
 ) -> String {
     let submission = Submission {
         id: Uuid::new_v4(),
@@ -114,7 +115,7 @@ pub async fn seed_review_round(
     outcome: &str,
     note: Option<&str>,
     actor: Option<&str>,
-    at: DateTime<Utc>,
+    at: Timestamp,
 ) {
     let (shortcode, outcome, note, actor) = (
         shortcode.to_string(),
@@ -133,7 +134,7 @@ pub async fn seed_review_round(
                 outcome,
                 note,
                 actor,
-                at
+                utc_millis(at)
             ],
         )
     })
@@ -155,7 +156,7 @@ pub async fn seed_entity_proposal(
     payload: &str,
     status: &str,
     proposed_by: Option<&str>,
-    at: DateTime<Utc>,
+    at: Timestamp,
 ) -> String {
     let id = Uuid::new_v4().to_string();
     let row = (
@@ -182,7 +183,7 @@ pub async fn seed_entity_proposal(
                 payload,
                 status,
                 proposed_by,
-                at
+                utc_millis(at)
             ],
         )
     })
@@ -392,7 +393,7 @@ impl EntityProposalRepository for FaultyStore {
         EntityProposalRepository::create_change(&*self.inner, proposal).await
     }
 
-    async fn update_payload(&self, id: Uuid, payload: &str, at: DateTime<Utc>) -> Result<()> {
+    async fn update_payload(&self, id: Uuid, payload: &str, at: Timestamp) -> Result<()> {
         EntityProposalRepository::update_payload(&*self.inner, id, payload, at).await
     }
 
@@ -401,7 +402,7 @@ impl EntityProposalRepository for FaultyStore {
         id: Uuid,
         decision: Option<ProposalDecision>,
         by: Option<Uuid>,
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> Result<()> {
         EntityProposalRepository::set_decision(&*self.inner, id, decision, by, at).await
     }
@@ -425,21 +426,21 @@ impl EntityProposalRepository for FaultyStore {
         EntityProposalRepository::list_accepted_unretired(&*self.inner).await
     }
 
-    async fn withdraw(&self, id: Uuid, at: DateTime<Utc>) -> Result<()> {
+    async fn withdraw(&self, id: Uuid, at: Timestamp) -> Result<()> {
         EntityProposalRepository::withdraw(&*self.inner, id, at).await
     }
 
     async fn withdraw_rewriting_draft(
         &self,
         id: Uuid,
-        at: DateTime<Utc>,
+        at: Timestamp,
         by: Option<Uuid>,
         rewrite: DraftRewrite,
     ) -> Result<()> {
         EntityProposalRepository::withdraw_rewriting_draft(&*self.inner, id, at, by, rewrite).await
     }
 
-    async fn retire(&self, id: Uuid, at: DateTime<Utc>) -> Result<bool> {
+    async fn retire(&self, id: Uuid, at: Timestamp) -> Result<bool> {
         if self.faults.entity_proposals_retire {
             return Err(injected("EntityProposalRepository::retire"));
         }
@@ -472,7 +473,7 @@ impl CreatedProjectRepository for FaultyStore {
         CreatedProjectRepository::removable(&*self.inner, shortcode).await
     }
 
-    async fn remove(&self, shortcode: &str, at: DateTime<Utc>) -> Result<Removal> {
+    async fn remove(&self, shortcode: &str, at: Timestamp) -> Result<Removal> {
         CreatedProjectRepository::remove(&*self.inner, shortcode, at).await
     }
 }

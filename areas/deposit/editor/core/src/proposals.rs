@@ -16,7 +16,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use uuid::Uuid;
 
 use crate::form::format::ValueKind;
@@ -222,16 +222,16 @@ pub struct EntityProposal {
     /// Kept when that account is removed; see
     /// [`DraftRecord::updated_by`](crate::records::DraftRecord::updated_by).
     pub proposed_by: Option<Uuid>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
     /// What RDU recorded this round, `None` while undecided. Retained across a
     /// request-changes return, for the reason `review::ReviewState` is.
     pub decision: Option<ProposalDecision>,
     pub decided_by: Option<Uuid>,
-    pub decided_at: Option<DateTime<Utc>>,
+    pub decided_at: Option<Timestamp>,
     /// `None` until the startup reconciliation pass observes this proposal's
     /// entity in the published set; see [`crate::repository::EntityProposalRepository::retire`].
-    pub retired_at: Option<DateTime<Utc>>,
+    pub retired_at: Option<Timestamp>,
 }
 
 impl EntityProposal {
@@ -618,8 +618,8 @@ mod tests {
             status,
             decision: None,
             proposed_by: None,
-            created_at: DateTime::<Utc>::MIN_UTC,
-            updated_at: DateTime::<Utc>::MIN_UTC,
+            created_at: Timestamp::MIN,
+            updated_at: Timestamp::MIN,
             decided_by: None,
             decided_at: None,
             retired_at: None,
@@ -647,7 +647,7 @@ mod tests {
 
     #[test]
     fn proposal_for_prefers_the_live_proposal_then_the_most_recently_updated() {
-        let at = |seconds| DateTime::<Utc>::from_timestamp(seconds, 0).expect("a timestamp");
+        let at = |seconds| Timestamp::from_second(seconds).expect("a timestamp");
         let with = |status, updated_at, entity_id: &str| EntityProposal {
             updated_at,
             entity_id: entity_id.to_string(),

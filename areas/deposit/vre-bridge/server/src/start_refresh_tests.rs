@@ -3,7 +3,7 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use shared_stand_in::{Provenance, TOKEN_FILE};
 use vre_bridge_core::{Applied, Delta, FailureReason, Outcome, RefusalReason};
 use vre_bridge_store::history::{History, Kind};
@@ -218,7 +218,7 @@ async fn test_a_busy_export_slot_is_retried_and_then_failed() {
 
         let asked = started.vre.calls_of("export");
         assert_eq!(asked.len(), exports);
-        assert_eq!(asked[1].1 - asked[0].1, chrono::TimeDelta::minutes(20));
+        assert_eq!(asked[1].1 - asked[0].1, jiff::SignedDuration::from_mins(20));
         assert_eq!(ended(&started.recording), of_0803(outcome));
     }
 }
@@ -402,7 +402,7 @@ async fn test_the_allowlist_is_the_effective_one_when_the_lock_is_free() {
 #[tokio::test]
 async fn test_a_nightly_run_due_while_the_refresh_at_start_retries_runs_after_it() {
     let dirs = Dirs::new();
-    let night: NaiveDate = "2026-11-20".parse().unwrap();
+    let night: Date = "2026-11-20".parse().unwrap();
     let (clock, mut sleeps) = FakeClock::gated("2026-11-20T00:50:00Z");
     let clock = Arc::new(clock);
     let plays = Plays::BusyThenDump(AtomicUsize::new(2), public_dump());
@@ -413,13 +413,13 @@ async fn test_a_nightly_run_due_while_the_refresh_at_start_retries_runs_after_it
     let bridge = dirs.bridge(settings, vre, recording.clone(), clock.clone());
 
     bridge.start();
-    let mut slept = [sleeps.recv().await.unwrap(), sleeps.recv().await.unwrap()].map(|t| t.to_rfc3339());
+    let mut slept = [sleeps.recv().await.unwrap(), sleeps.recv().await.unwrap()].map(shared_instant::utc_millis);
     slept.sort();
-    assert_eq!(slept, ["2026-11-20T01:00:00+00:00", "2026-11-20T01:10:00+00:00"]);
+    assert_eq!(slept, ["2026-11-20T01:00:00.000Z", "2026-11-20T01:10:00.000Z"]);
     clock.release(2);
     let next = sleeps.recv().await.unwrap();
 
-    assert_eq!(next.to_rfc3339(), "2026-11-21T01:00:00+00:00");
+    assert_eq!(shared_instant::utc_millis(next), "2026-11-21T01:00:00.000Z");
     assert_eq!(
         ended(&recording),
         [

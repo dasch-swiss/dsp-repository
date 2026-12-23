@@ -17,8 +17,9 @@ rust_library(
         "//areas/deposit/editor/web:__pkg__",
     ],
     deps = [
+        "//shared/instant:shared_instant",
         "//shared/metadata:shared_metadata",
-        "@crates//:chrono",
+        "@crates//:jiff",
         "@crates//:serde",
         "@crates//:serde_json",
         "@crates//:thiserror",

@@ -34,7 +34,7 @@ reason = "opentelemetry_sdk 0.31 W3C Baggage parser allocates without bound on a
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0543"
-reason = "chrono is unmaintained; informational, no vulnerability and no fixed release. Replacing it is a change of its own. cargo-audit reports it as a warning only."
+reason = "chrono is unmaintained; informational, no vulnerability and no fixed release. Third-party crates need it: oauth2 and openidconnect (Google sign-in), cel, datastar and opentelemetry-stdout. cargo-audit reports it as a warning only."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0105"
@@ -43,7 +43,3 @@ reason = "core2 is unmaintained and yanked; informational, no vulnerability. Rea
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0441"
 reason = "pin-utils is unmaintained; informational, no vulnerability. Reached through hyper. cargo-audit reports it as a warning only."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0555"
-reason = "chrono-tz is unmaintained; informational, no vulnerability and no fixed release. vre-bridge-server uses it only to parse the configured time zone and compute the nightly run's local time; the input is operator configuration. Replaced together with chrono in a change of its own. cargo-audit reports it as a warning only."

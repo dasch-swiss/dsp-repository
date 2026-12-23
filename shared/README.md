@@ -7,6 +7,7 @@ shared/
 ├── datastar/          # Typed builder for Datastar actions (crate: shared-datastar)
 ├── fair/              # FAIR exposure engine: resolved graphs + representation writers (crate: shared-fair)
 ├── image-viewer/      # The `<image-viewer>` IIIF deep-zoom web component and its Maud builder (crate: shared-image-viewer)
+├── instant/           # The one text an instant is written as (crate: shared-instant)
 ├── metadata/          # Research-metadata wire contract (crate: shared-metadata)
 ├── names/             # The shortcode and file-name rules of stand-in data (crate: shared-names)
 ├── rate-limit/        # Per-client-IP key extractor for the rate limiters (crate: shared-rate-limit)
@@ -87,6 +88,21 @@ No web framework, no Maud, no routes: a writer returns a `String` or a `serde_js
 Two consumers today: `dpe-api-oai` for the OAI writers, and `dpe-server` for the landing page's JSON-LD, meta tags and Signposting links. Unlike the other two crates here, `shared-fair` was shared from the start rather than on a second consumer's arrival, because ADR-0005 names the ones after those: DPE's record pages and CPE in the Access Area, and the Deposit Area, where a depositor assesses a project's FAIRness before submitting it.
 
 Dependencies: `shared-metadata`, and `serde_json` at runtime — the JSON-LD writer's output type is `serde_json::Value`, taken from the workspace so `preserve_order` holds. Nothing else.
+
+## `shared-instant` (instant/)
+
+The one text the servers write an instant (`jiff::Timestamp`) as, wherever a program reads it again: `2026-11-20T01:00:05.123Z`, in UTC, always with three fractional digits.
+
+- **`utc_millis`** writes it. It cuts to the millisecond, never rounds, so a written instant is never later than the one it came from. The length is fixed, so text order is time order, which SQL's comparisons of the SQLite columns rely on. jiff's own `Display` writes as many fractional digits as the value needs, and such texts sort wrongly
+- **`json`** is the same text for `#[serde(with = "shared_instant::json")]`
+
+An instant is read with jiff's own parser (`text.parse::<Timestamp>()`), which takes any number of fractional digits and any offset, but needs an offset. An instant kept in memory still has its nanoseconds: before comparing it for equality with one that was stored, write both with `utc_millis`.
+
+Not written with it: the OAI-PMH `responseDate` (whole seconds, by the standard), generation names, and dates and times shown to people.
+
+Used by `editor-core`, `editor-store`, `editor-web`, `identity-store`, `vre-bridge-client`, `vre-bridge-store` and `vre-bridge-server`.
+
+Dependencies: `jiff` and `serde`.
 
 ## `shared-names` (names/)
 

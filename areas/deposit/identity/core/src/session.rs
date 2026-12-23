@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use uuid::Uuid;
 
 use crate::login::{delta, AuthConfig};
@@ -31,7 +31,7 @@ pub async fn begin(
     db: &dyn SessionRepository,
     auth: &AuthConfig,
     user_id: Uuid,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Session, RepositoryError> {
     let session = Session {
         id: secret::token(),
@@ -57,7 +57,7 @@ pub async fn current(
     db: &dyn IdentityRepositories,
     auth: &AuthConfig,
     cookie_headers: &[&str],
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Option<Viewer> {
     let id = cookie::read(cookie_headers, cookie::SESSION)?;
 
@@ -94,7 +94,7 @@ pub async fn current(
         }
     };
 
-    if now - session.last_seen_at >= delta(TOUCH_INTERVAL) {
+    if now.duration_since(session.last_seen_at) >= delta(TOUCH_INTERVAL) {
         if let Err(error) = SessionRepository::touch(db, &id, now).await {
             // Not fatal: the session is valid, and the only cost of a failed
             // touch is that the idle timeout measures from slightly further back.
@@ -113,7 +113,7 @@ pub async fn current(
 pub struct Viewer {
     pub user: User,
     /// The earlier of the absolute expiry and the idle timeout.
-    pub signed_out_at: DateTime<Utc>,
+    pub signed_out_at: Timestamp,
 }
 
 /// What [`end`] did.

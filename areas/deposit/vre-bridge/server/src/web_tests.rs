@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode};
-use chrono::NaiveTime;
+use jiff::civil::Time;
 use tower::ServiceExt;
 use vre_bridge_core::{FailureReason, Outcome};
 use vre_bridge_ports::{FakeAuthenticator, FakeDirectory, Group, Groups, Principal};
@@ -84,7 +84,7 @@ pub(crate) fn inactive() -> VreBridge {
 fn active(dirs: &Dirs, now: &str, nightly_at: &str) -> VreBridge {
     let clock = Arc::new(FakeClock::at(now));
     let mut settings = dirs.settings("0803=prod");
-    settings.nightly_at = NaiveTime::parse_from_str(nightly_at, "%H:%M").unwrap();
+    settings.nightly_at = Time::strptime("%H:%M", nightly_at).unwrap();
     settings.time_zone = "Europe/Zurich".to_owned();
     let vre = Arc::new(FakeVre::new(Arc::clone(&clock)));
     dirs.bridge(settings, vre, Arc::new(Recording::default()), clock)
@@ -324,9 +324,9 @@ pub(crate) fn online(dirs: &Dirs, shortcode: &str) {
 }
 
 fn written(rfc3339: &str, sync: u64, media: u64) -> Option<Online> {
-    let at: chrono::DateTime<chrono::Utc> = rfc3339.parse().unwrap();
+    let at: jiff::Timestamp = rfc3339.parse().unwrap();
     Some(Online {
-        written_at: at.into(),
+        written_at: at.try_into().unwrap(),
         sizes: Some(OnlineSizes { sync, media }),
     })
 }
@@ -721,7 +721,7 @@ pub(crate) fn kept_history() -> (tempfile::TempDir, History) {
 
 /// A finished row of `kind` at `at`, for `project`.
 fn row_at(kind: Kind, at: &str, project: Option<&str>, outcome: Option<&str>) -> Event {
-    let at: chrono::DateTime<chrono::Utc> = at.parse().unwrap();
+    let at: jiff::Timestamp = at.parse().unwrap();
     Event {
         ended_at: Some(at),
         trigger: Some(crate::Trigger::Nightly),
@@ -886,9 +886,9 @@ fn whens(out: &str) -> Vec<String> {
 
 /// `n` refreshes of `project` a minute apart from 2026-12-14 00:00, the newest last.
 fn refreshes(history: &History, project: &str, n: i64) {
-    let start: chrono::DateTime<chrono::Utc> = "2026-12-14T00:00:00Z".parse().unwrap();
+    let start: jiff::Timestamp = "2026-12-14T00:00:00Z".parse().unwrap();
     for i in 0..n {
-        let at = (start + chrono::TimeDelta::minutes(i)).to_rfc3339();
+        let at = (start + jiff::SignedDuration::from_mins(i)).to_string();
         history.append(row_at(Kind::Refresh, &at, Some(project), Some("unchanged")));
     }
 }
@@ -1022,10 +1022,10 @@ async fn test_a_malformed_project_or_page_is_the_bridges_404() {
 async fn test_an_inactive_bridge_with_a_history_serves_its_entries_and_links_them_from_its_page() {
     let (dir, history) = kept_history();
     // An inactive bridge reads its history as of the system's clock.
-    let now = chrono::Utc::now();
-    let at = now - chrono::TimeDelta::hours(1);
-    history.append(row_at(Kind::Refresh, &at.to_rfc3339(), Some("083C"), Some("failed")));
-    let old = (now - chrono::TimeDelta::days(31)).to_rfc3339();
+    let now = jiff::Timestamp::now();
+    let at = now - jiff::SignedDuration::from_hours(1);
+    history.append(row_at(Kind::Refresh, &at.to_string(), Some("083C"), Some("failed")));
+    let old = (now - jiff::SignedDuration::from_hours(31 * 24)).to_string();
     history.append(row_at(Kind::Withdrawn, &old, Some("0854"), None));
     assert!(history.flush(Duration::from_secs(10)));
     drop(history);
@@ -1045,7 +1045,7 @@ async fn test_an_inactive_bridge_with_a_history_serves_its_entries_and_links_the
     );
     let (status, out) = page_of(&app, "/vre-bridge/history").await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(whens(&out), [at.format("%Y-%m-%d %H:%M").to_string()]);
+    assert_eq!(whens(&out), [at.strftime("%Y-%m-%d %H:%M").to_string()]);
     assert!(out.contains("Refresh failed"), "{out}");
     assert!(out.contains(r#"<option value="083C">083C</option>"#), "{out}");
     assert!(!out.contains("0854"), "a row older than 30 days is left out: {out}");

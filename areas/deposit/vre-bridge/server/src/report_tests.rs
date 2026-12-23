@@ -236,11 +236,11 @@ const SEEDED: &str = "2026-11-19T02:00:00Z";
 
 /// Seconds since the epoch of an RFC 3339 time.
 fn epoch(rfc3339: &str) -> f64 {
-    rfc3339.parse::<chrono::DateTime<chrono::Utc>>().unwrap().timestamp() as f64
+    rfc3339.parse::<jiff::Timestamp>().unwrap().as_second() as f64
 }
 
 fn online(written_at: &str, sync: u64, media: u64) -> Online {
-    let written_at = written_at.parse::<chrono::DateTime<chrono::Utc>>().unwrap().into();
+    let written_at = written_at.parse::<jiff::Timestamp>().unwrap().try_into().unwrap();
     Online { written_at, sizes: Some(OnlineSizes { sync, media }) }
 }
 
@@ -335,7 +335,7 @@ fn test_online_seeds_check_and_write_from_the_token_and_the_size_from_its_genera
 fn test_online_without_sizes_shows_online_with_its_times_and_no_size() {
     let (provider, exported) = provider();
     let report_to = otel(&provider.meter(METER_SCOPE));
-    let written_at = SEEDED.parse::<chrono::DateTime<chrono::Utc>>().unwrap().into();
+    let written_at = SEEDED.parse::<jiff::Timestamp>().unwrap().try_into().unwrap();
     report_to.online("0803", Some(Online { written_at, sizes: None }));
     provider.force_flush().unwrap();
 

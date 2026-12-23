@@ -5,7 +5,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, Datelike as _, NaiveDate, Utc, Weekday};
+use jiff::civil::{Date, Weekday};
+use jiff::Timestamp;
 use tokio::time::Instant;
 use tracing::{error, info, warn, Instrument as _};
 use vre_bridge_core::{Allowlist, AllowlistEntry, Demand, FailureReason, Outcome};
@@ -29,7 +30,7 @@ pub(crate) const NO_PROJECT: &str = "(none)";
 /// A project whose dump slot was busy, waiting for its next try.
 struct Waiting<'a> {
     entry: &'a AllowlistEntry,
-    not_before: DateTime<Utc>,
+    not_before: Timestamp,
     /// Retries made so far.
     retries: u64,
     started: Instant,
@@ -41,9 +42,9 @@ pub(crate) struct Run {
     pub(crate) trigger: Trigger,
 }
 
-fn nightly_demand(date: NaiveDate) -> Demand {
+fn nightly_demand(date: Date) -> Demand {
     match date.weekday() {
-        Weekday::Sun => Demand::IfOutputDiffers,
+        Weekday::Sunday => Demand::IfOutputDiffers,
         _ => Demand::IfChanged,
     }
 }
@@ -63,7 +64,7 @@ impl Active {
     /// held to the run's end, retries included, and the page shows the run from when it holds the
     /// lock to when it releases it. The run reads the effective allowlist once, when it holds the
     /// lock: an override applied meanwhile acts at the next run.
-    pub(crate) async fn nightly_run(self: &Arc<Self>, today: NaiveDate) {
+    pub(crate) async fn nightly_run(self: &Arc<Self>, today: Date) {
         let span = tracing::info_span!("nightly_run", date = %today);
         async {
             let Some(lock) = self.lock_waiting("the nightly run").await else {
@@ -126,7 +127,7 @@ impl Active {
     /// The record, the sweep, recovery and removal, in that order; `None` when the run is not
     /// to go on. The projects without a token are taken first, so removal deletes only a
     /// directory that had no token when the run began.
-    async fn prepare(&self, lock: &Arc<Lock>, today: NaiveDate, allowlist: &Allowlist) -> Option<Prepared> {
+    async fn prepare(&self, lock: &Arc<Lock>, today: Date, allowlist: &Allowlist) -> Option<Prepared> {
         let lock = Arc::clone(lock);
         let work_dir = self.settings.work_dir.clone();
         let subtrees = self.subtrees.clone();

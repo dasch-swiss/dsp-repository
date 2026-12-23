@@ -6,7 +6,8 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use jiff::civil::Date;
+use jiff::{SignedDuration, Timestamp};
 use tempfile::TempDir;
 use vre_bridge_store::history::{Event, EventKey, History, Kind, HISTORY_FILE};
 use vre_bridge_store::Lock;
@@ -21,11 +22,11 @@ const NOW: &str = "2026-11-20T01:00:00Z";
 const OLD: &str = "20261119T010000Z-0000000a";
 const FLUSH: Duration = Duration::from_secs(10);
 
-fn utc(rfc3339: &str) -> DateTime<Utc> {
+fn utc(rfc3339: &str) -> Timestamp {
     rfc3339.parse().unwrap()
 }
 
-fn today() -> NaiveDate {
+fn today() -> Date {
     "2026-11-20".parse().unwrap()
 }
 
@@ -52,14 +53,14 @@ fn bridge(dirs: &Dirs, allowlist: &str, plays: Vec<(&str, Plays)>, history: &His
 /// file.
 fn rows(history: &History) -> Vec<Event> {
     assert!(history.flush(FLUSH));
-    history.recent(utc(NOW) - TimeDelta::days(365), 100).unwrap()
+    history.recent(utc(NOW) - SignedDuration::from_hours(365 * 24), 100).unwrap()
 }
 
 fn of_kind(rows: &[Event], kind: Kind) -> Vec<Event> {
     rows.iter().filter(|row| row.kind == kind).cloned().collect()
 }
 
-fn open_row(trigger: Trigger, kind: Kind, at: DateTime<Utc>) -> (EventKey, Event) {
+fn open_row(trigger: Trigger, kind: Kind, at: Timestamp) -> (EventKey, Event) {
     let key = EventKey::new();
     (
         key.clone(),
@@ -160,7 +161,7 @@ async fn test_a_nightly_run_deletes_the_entries_older_than_30_days() {
     let (dirs, dir) = (Dirs::new(), tempfile::tempdir().unwrap());
     let history = open(&dir);
     for days in [31, 29] {
-        let at = utc(NOW) - TimeDelta::days(days);
+        let at = utc(NOW) - SignedDuration::from_hours(days * 24);
         history.append(Event {
             project: Some(format!("08{days}")),
             ended_at: Some(at),
@@ -181,7 +182,7 @@ async fn test_a_started_bridge_deletes_the_entries_older_than_30_days() {
     let (dirs, dir) = (Dirs::new(), tempfile::tempdir().unwrap());
     let history = open(&dir);
     for days in [31, 29] {
-        let at = utc(NOW) - TimeDelta::days(days);
+        let at = utc(NOW) - SignedDuration::from_hours(days * 24);
         history.append(Event {
             project: Some(format!("08{days}")),
             ended_at: Some(at),
@@ -202,9 +203,9 @@ async fn test_a_started_inactive_bridge_deletes_the_entries_older_than_30_days()
     let dir = tempfile::tempdir().unwrap();
     let history = open(&dir);
     // An inactive bridge has no clock of its own: it prunes by the system's.
-    let now = Utc::now();
+    let now = Timestamp::now();
     for days in [31, 29] {
-        let at = now - TimeDelta::days(days);
+        let at = now - SignedDuration::from_hours(days * 24);
         history.append(Event {
             project: Some(format!("08{days}")),
             ended_at: Some(at),
@@ -223,7 +224,7 @@ async fn test_a_started_inactive_bridge_deletes_the_entries_older_than_30_days()
 
     assert!(bridge.history.history().unwrap().flush(FLUSH));
     let projects: Vec<_> = history
-        .recent(now - TimeDelta::days(365), 100)
+        .recent(now - SignedDuration::from_hours(365 * 24), 100)
         .unwrap()
         .into_iter()
         .filter_map(|row| row.project)
@@ -235,7 +236,7 @@ async fn test_a_started_inactive_bridge_deletes_the_entries_older_than_30_days()
 async fn test_an_operator_refresh_on_a_second_bridge_leaves_the_open_page_row_open() {
     let (dirs, dir) = (Dirs::new(), tempfile::tempdir().unwrap());
     let server_history = open(&dir);
-    let (page, page_row) = open_row(Trigger::Page, Kind::Refresh, utc(NOW) - TimeDelta::minutes(5));
+    let (page, page_row) = open_row(Trigger::Page, Kind::Refresh, utc(NOW) - SignedDuration::from_mins(5));
     server_history.append(page_row);
     assert!(server_history.flush(FLUSH));
     // The operator's process opens the same file with a writer of its own.
@@ -266,9 +267,9 @@ async fn test_an_operator_refresh_on_a_second_bridge_leaves_the_open_page_row_op
 async fn test_a_bridge_started_while_the_lock_is_held_closes_the_rows_begun_before_it_was_built() {
     let (dirs, dir) = (Dirs::new(), tempfile::tempdir().unwrap());
     let history = open(&dir);
-    let (before, before_row) = open_row(Trigger::Page, Kind::Refresh, utc(NOW) - TimeDelta::minutes(1));
-    let (nightly, nightly_row) = open_row(Trigger::Nightly, Kind::NightlyRun, utc(NOW) - TimeDelta::hours(1));
-    let (after, after_row) = open_row(Trigger::Page, Kind::Refresh, utc(NOW) + TimeDelta::minutes(1));
+    let (before, before_row) = open_row(Trigger::Page, Kind::Refresh, utc(NOW) - SignedDuration::from_mins(1));
+    let (nightly, nightly_row) = open_row(Trigger::Nightly, Kind::NightlyRun, utc(NOW) - SignedDuration::from_hours(1));
+    let (after, after_row) = open_row(Trigger::Page, Kind::Refresh, utc(NOW) + SignedDuration::from_mins(1));
     for row in [before_row, nightly_row, after_row] {
         history.append(row);
     }
@@ -309,7 +310,7 @@ async fn test_last_check_after_a_rebuilt_bridge_comes_from_the_history_when_late
         dirs.seed(dirs.media.path(), sc, OLD);
     }
     // The tokens are written now, by the wall clock: a day later is later, 2020 earlier.
-    let later = Utc::now() + TimeDelta::days(1);
+    let later = Timestamp::now() + SignedDuration::from_hours(24);
     for (sc, ended) in [("0803", later), ("0804", utc("2020-01-01T00:00:00Z"))] {
         history.append(Event {
             trigger: Some(Trigger::Nightly),
@@ -335,7 +336,7 @@ async fn test_last_check_after_a_rebuilt_bridge_comes_from_the_history_when_late
     sleeps.recv().await.unwrap();
 
     let ledger = &bridge.active().ledger;
-    let secs = |t: DateTime<Utc>| u64::try_from(t.timestamp()).unwrap();
+    let secs = |t: Timestamp| u64::try_from(t.as_second()).unwrap();
     assert_eq!(ledger.get("0803").unwrap().last_check, Some(secs(later)));
     let token_time = ledger.get("0804").unwrap().last_check.unwrap();
     assert!(

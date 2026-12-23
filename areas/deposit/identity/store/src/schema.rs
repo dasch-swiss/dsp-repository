@@ -21,6 +21,7 @@ use super::{Database, DbError};
 const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_initial.sql"),
     include_str!("migrations/0002_user_groups.sql"),
+    include_str!("migrations/0003_instants_in_utc_millis.sql"),
 ];
 
 impl Database {
@@ -145,7 +146,7 @@ mod tests {
             .write(|tx| {
                 tx.execute(
                     "INSERT INTO users (id, email, email_normalized, name, created_at) \
-                     VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21 10:00:00+00:00')",
+                     VALUES ('u1', 'a@x.test', 'a@x.test', 'A', '2026-08-21T10:00:00.000Z')",
                     [],
                 )
             })
@@ -172,6 +173,7 @@ mod tests {
         const MERGED: &[&str] = &[
             "a372d3f028fe233eb4beb065615005107a9fb67a8b78517fe7d9741f25cf0a09",
             "b8e230521c2b495f6289adb30ea5516c30977901a2b7be20fc72208553a49c58",
+            "83834c7329f291cfe42e388f801a456455973db5248a927de342d222f3e4bd69",
         ];
 
         for (i, (sql, pinned)) in MIGRATIONS.iter().zip(MERGED).enumerate() {
@@ -275,20 +277,20 @@ mod tests {
         tx.execute_batch(
             "INSERT INTO users (id, email, email_normalized, name, role, failed_logins, last_code_at, created_at, \
                                 failed_login_at) VALUES \
-                 ('u1', 'A@x.test', 'a@x.test', 'A', 'depositor', 2, '2026-08-21 10:00:00+00:00', \
-                  '2026-08-20 10:00:00+00:00', '2026-08-21 09:00:00+00:00'), \
-                 ('u2', 'b@x.test', 'b@x.test', 'B', 'rdu', 0, NULL, '2026-08-20 11:00:00+00:00', NULL); \
+                 ('u1', 'A@x.test', 'a@x.test', 'A', 'depositor', 2, '2026-08-21T10:00:00.000Z', \
+                  '2026-08-20T10:00:00.000Z', '2026-08-21T09:00:00.000Z'), \
+                 ('u2', 'b@x.test', 'b@x.test', 'B', 'rdu', 0, NULL, '2026-08-20T11:00:00.000Z', NULL); \
              INSERT INTO user_shortcodes (user_id, shortcode) VALUES ('u1', '0801'), ('u1', '0812'); \
              INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at) VALUES \
-                 ('s1', 'u1', '2026-08-21 10:00:00+00:00', '2026-08-21 10:05:00+00:00', '2026-08-21 18:00:00+00:00'), \
-                 ('s2', 'u2', '2026-08-21 10:00:00+00:00', '2026-08-21 10:00:00+00:00', '2026-08-21 18:00:00+00:00'); \
+                 ('s1', 'u1', '2026-08-21T10:00:00.000Z', '2026-08-21T10:05:00.000Z', '2026-08-21T18:00:00.000Z'), \
+                 ('s2', 'u2', '2026-08-21T10:00:00.000Z', '2026-08-21T10:00:00.000Z', '2026-08-21T18:00:00.000Z'); \
              INSERT INTO login_codes (id, user_id, code, attempts, created_at, expires_at, consumed_at, \
                                       browser_token) VALUES \
-                 ('c1', 'u1', '123456', 1, '2026-08-21 10:00:00+00:00', '2026-08-21 10:10:00+00:00', NULL, 'b1'), \
-                 ('c2', 'u1', '654321', 0, '2026-08-21 09:00:00+00:00', '2026-08-21 09:10:00+00:00', \
-                  '2026-08-21 09:01:00+00:00', NULL); \
+                 ('c1', 'u1', '123456', 1, '2026-08-21T10:00:00.000Z', '2026-08-21T10:10:00.000Z', NULL, 'b1'), \
+                 ('c2', 'u1', '654321', 0, '2026-08-21T09:00:00.000Z', '2026-08-21T09:10:00.000Z', \
+                  '2026-08-21T09:01:00.000Z', NULL); \
              INSERT INTO mail_sends (user_id, sent_at) VALUES \
-                 ('u1', '2026-08-21 10:00:00+00:00'), (NULL, '2026-08-21 08:00:00+00:00');",
+                 ('u1', '2026-08-21T10:00:00.000Z'), (NULL, '2026-08-21T08:00:00.000Z');",
         )
         .expect("the version 1 rows should insert");
         tx.commit().unwrap();
@@ -311,10 +313,10 @@ mod tests {
         let (before, _, _) = a_version_1_database(dir.path());
         let db = opened(dir.path()).await;
 
-        assert_eq!(db.schema_version().await.unwrap(), 2);
+        assert_eq!(db.schema_version().await.unwrap(), SCHEMA_VERSION);
         let after = db.read(contents).await.unwrap();
         assert_eq!(after, before, "every row survives, and each role becomes its group");
-        assert_eq!(db.migrate().await.unwrap(), 0, "only the outstanding migration runs, once");
+        assert_eq!(db.migrate().await.unwrap(), 0, "the outstanding migrations run once");
 
         let (violations, strict) = db
             .write(|tx| {
@@ -379,7 +381,7 @@ mod tests {
             let insert = |id: &str, normalized: &str| {
                 tx.execute(
                     "INSERT INTO users (id, email, email_normalized, name, created_at) \
-                     VALUES (?1, ?2, ?2, 'N', '2026-08-21 10:00:00+00:00')",
+                     VALUES (?1, ?2, ?2, 'N', '2026-08-21T10:00:00.000Z')",
                     rusqlite::params![id, normalized],
                 )
             };
@@ -400,7 +402,7 @@ mod tests {
             assert!(
                 refused(tx.execute(
                     "INSERT INTO login_codes (id, user_id, code, created_at, expires_at, browser_token) \
-                     VALUES ('c3', 'u2', '111111', '2026-08-21 10:00:00+00:00', '2026-08-21 10:10:00+00:00', 'b1')",
+                     VALUES ('c3', 'u2', '111111', '2026-08-21T10:00:00.000Z', '2026-08-21T10:10:00.000Z', 'b1')",
                     [],
                 )),
                 "login_codes_browser_token stays UNIQUE"
@@ -440,6 +442,133 @@ mod tests {
         assert_eq!(upgraded, expected);
     }
 
+    const INSTANT_COLUMNS: &[(&str, &str)] = &[
+        ("login_codes", "created_at"),
+        ("login_codes", "expires_at"),
+        ("login_codes", "consumed_at"),
+        ("mail_sends", "sent_at"),
+        ("sessions", "created_at"),
+        ("sessions", "last_seen_at"),
+        ("sessions", "expires_at"),
+        ("users", "last_code_at"),
+        ("users", "created_at"),
+        ("users", "failed_login_at"),
+    ];
+
+    fn instant_columns_of(conn: &rusqlite::Connection) -> Vec<(String, String)> {
+        conn.prepare(
+            "SELECT t.name, c.name FROM sqlite_schema t JOIN pragma_table_info(t.name) c \
+             WHERE t.type = 'table' AND (c.name = 'at' OR c.name GLOB '*_at') ORDER BY t.name, c.cid",
+        )
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+    }
+
+    fn a_database_before_the_instants_migration() -> rusqlite::Connection {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        let tx = conn.transaction().unwrap();
+        apply_outstanding(&tx, &MIGRATIONS[..2]).unwrap();
+        tx.execute_batch(
+            "INSERT INTO users (id, email, email_normalized, name, created_at) VALUES ('a', 'a', 'a', 'A', '2026-08-21 09:00:00+00:00'), ('b', 'b', 'b', 'B', '2026-08-21 09:00:00+00:00'); \
+             INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at) VALUES ('a', 'a', '2026-08-21 09:00:00+00:00', '2026-08-21 09:00:00+00:00', '2026-08-21 09:00:00+00:00'), ('b', 'b', '2026-08-21 09:00:00+00:00', '2026-08-21 09:00:00+00:00', '2026-08-21 09:00:00+00:00'); \
+             INSERT INTO login_codes (id, user_id, code, created_at, expires_at) VALUES ('a', 'a', '1', '2026-08-21 09:00:00+00:00', '2026-08-21 09:00:00+00:00'), ('b', 'b', '2', '2026-08-21 09:00:00+00:00', '2026-08-21 09:00:00+00:00'); \
+             INSERT INTO mail_sends (user_id, sent_at) VALUES ('a', '2026-08-21 09:00:00+00:00'), ('b', '2026-08-21 09:00:00+00:00');",
+        )
+        .unwrap();
+        tx.commit().unwrap();
+        conn
+    }
+
+    fn texts(conn: &rusqlite::Connection, table: &str, column: &str) -> Vec<Option<String>> {
+        conn.prepare(&format!("SELECT {column} FROM {table} ORDER BY rowid"))
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
+    #[test]
+    fn test_migration_0003_rewrites_every_instant_column() {
+        for (old, new) in [
+            ("2026-08-21 10:00:00+00:00", "2026-08-21T10:00:00.000Z"),
+            ("2026-08-21 10:00:00.120+00:00", "2026-08-21T10:00:00.120Z"),
+            ("2026-08-21 10:00:59.999999+00:00", "2026-08-21T10:00:59.999Z"),
+            ("2026-08-21 10:00:00.123456789+00:00", "2026-08-21T10:00:00.123Z"),
+            ("2026-08-21 10:00:00", "2026-08-21T10:00:00.000Z"),
+            ("2026-08-21 10:00:00.123987", "2026-08-21T10:00:00.123Z"),
+            ("2026-08-21T12:30:00.5+02:30", "2026-08-21T10:00:00.500Z"),
+            ("2026-08-21T10:00:00.123Z", "2026-08-21T10:00:00.123Z"),
+        ] {
+            let mut conn = a_database_before_the_instants_migration();
+            assert_eq!(
+                instant_columns_of(&conn),
+                INSTANT_COLUMNS.iter().map(|&(t, c)| (t.into(), c.into())).collect::<Vec<_>>(),
+                "a new instant column is written with `shared_instant::utc_millis` and listed here"
+            );
+            let on_its_own_day = |text: &str, i: usize| text.replace("08-21", &format!("08-{}", 10 + i));
+            for (i, (table, column)) in INSTANT_COLUMNS.iter().enumerate() {
+                conn.execute(
+                    &format!("UPDATE {table} SET {column} = ?1 WHERE rowid = 1"),
+                    [on_its_own_day(old, i)],
+                )
+                .unwrap();
+            }
+
+            let tx = conn.transaction().unwrap();
+            assert_eq!(apply_outstanding(&tx, &MIGRATIONS[..3]).unwrap(), 1);
+            tx.commit().unwrap();
+
+            for (i, (table, column)) in INSTANT_COLUMNS.iter().enumerate() {
+                let after = texts(&conn, table, column);
+                assert_eq!(after[0], Some(on_its_own_day(new, i)), "{table}.{column} from {old}");
+                let nullable: bool = conn
+                    .query_row(
+                        "SELECT \"notnull\" = 0 FROM pragma_table_info(?1) WHERE name = ?2",
+                        [table, column],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                assert_eq!(after[1].is_none(), nullable, "{table}.{column}: NULL stays NULL");
+            }
+        }
+    }
+
+    #[test]
+    fn test_migration_0003_fails_and_changes_nothing_on_an_unreadable_instant() {
+        for (table, column) in INSTANT_COLUMNS {
+            for unreadable in [
+                "soon",
+                "",
+                "now",
+                "2461000.5",
+                "2026-08-21",
+                "2026-02-30 10:00:00+00:00",
+                "2026-08-21 24:00:00+00:00",
+            ] {
+                let mut conn = a_database_before_the_instants_migration();
+                conn.execute(&format!("UPDATE {table} SET {column} = ?1 WHERE rowid = 1"), [unreadable])
+                    .unwrap();
+                let before: Vec<_> = INSTANT_COLUMNS.iter().map(|(t, c)| texts(&conn, t, c)).collect();
+
+                let tx = conn.transaction().unwrap();
+                assert!(
+                    apply_outstanding(&tx, MIGRATIONS).is_err(),
+                    "{table}.{column} holds {unreadable:?}"
+                );
+                drop(tx);
+
+                let after: Vec<_> = INSTANT_COLUMNS.iter().map(|(t, c)| texts(&conn, t, c)).collect();
+                assert_eq!(after, before);
+                let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+                assert_eq!(version, 2);
+            }
+        }
+    }
+
     #[tokio::test]
     async fn test_a_database_from_a_newer_release_is_refused() {
         // The rollback case: an older image against a newer schema. Running the
@@ -460,28 +589,25 @@ mod tests {
 
     #[tokio::test]
     async fn test_timestamp_columns_order_chronologically_as_text() {
-        // Timestamps are TEXT, so `expires_at > ?` is a string comparison.
-        // rusqlite's chrono format is fixed-width and always UTC, which is what
-        // makes that comparison chronological — a mixed-offset or variable-width
-        // format would sort wrongly and silently accept expired sessions.
-        use chrono::{TimeZone, Utc};
+        use jiff::Timestamp;
+        use shared_instant::utc_millis;
 
         let db = test_db("timestamp-order").await;
-        let base = Utc.with_ymd_and_hms(2026, 8, 21, 10, 0, 0).unwrap();
-        let later = Utc.with_ymd_and_hms(2026, 8, 21, 11, 0, 0).unwrap();
-        let much_later = Utc.with_ymd_and_hms(2026, 12, 1, 9, 0, 0).unwrap();
+        let base: Timestamp = "2026-08-21T10:00:00Z".parse().unwrap();
+        let later: Timestamp = "2026-08-21T11:00:00Z".parse().unwrap();
+        let much_later: Timestamp = "2026-12-01T09:00:00Z".parse().unwrap();
 
         db.write(move |tx| {
             tx.execute(
                 "INSERT INTO users (id, email, email_normalized, name, created_at) \
                  VALUES ('u1', 'a@x.test', 'a@x.test', 'A', ?1)",
-                rusqlite::params![base],
+                rusqlite::params![utc_millis(base)],
             )?;
             for (id, expires) in [("s1", base), ("s2", later), ("s3", much_later)] {
                 tx.execute(
                     "INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at) \
                      VALUES (?1, 'u1', ?2, ?2, ?3)",
-                    rusqlite::params![id, base, expires],
+                    rusqlite::params![id, utc_millis(base), utc_millis(expires)],
                 )?;
             }
             Ok(())
@@ -492,7 +618,7 @@ mod tests {
         let live: Vec<String> = db
             .read(move |conn| {
                 let mut stmt = conn.prepare("SELECT id FROM sessions WHERE expires_at > ?1 ORDER BY expires_at")?;
-                let rows = stmt.query_map(rusqlite::params![later], |row| row.get(0))?;
+                let rows = stmt.query_map(rusqlite::params![utc_millis(later)], |row| row.get(0))?;
                 rows.collect()
             })
             .await

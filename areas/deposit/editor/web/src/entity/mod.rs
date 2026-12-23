@@ -1050,7 +1050,7 @@ mod tests {
     }
 
     fn person_proposal() -> EntityProposal {
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now();
         EntityProposal {
             id: uuid::Uuid::nil(),
             shortcode: "0801d".to_string(),
@@ -1253,7 +1253,7 @@ mod tests {
 
     #[test]
     fn a_format_finding_marks_the_organisations_url_and_same_as_link() {
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now();
         let proposal = EntityProposal {
             id: uuid::Uuid::nil(),
             shortcode: "0801d".to_string(),

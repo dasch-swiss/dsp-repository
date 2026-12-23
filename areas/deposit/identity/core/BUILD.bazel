@@ -11,7 +11,7 @@ rust_library(
     ],
     deps = [
         "@crates//:base64",
-        "@crates//:chrono",
+        "@crates//:jiff",
         "@crates//:rand",
         "@crates//:subtle",
         "@crates//:thiserror",

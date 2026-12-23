@@ -1,17 +1,17 @@
 //! Wall-clock time, injected so that tests set it.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 /// The bridge's wall clock.
 #[async_trait]
 pub trait Clock: Send + Sync {
-    fn now(&self) -> DateTime<Utc>;
+    fn now(&self) -> Timestamp;
 
     /// Waits towards `t`, returning at once if it has passed. It may return before `t` (a
     /// monotonic sleep drifts across a host suspend or a clock step), so a caller sleeps again
     /// until `now() >= t`.
-    async fn sleep_until(&self, t: DateTime<Utc>);
+    async fn sleep_until(&self, t: Timestamp);
 }
 
 /// The longest single sleep of [`SystemClock`]; a caller loops until `now() >= t`.
@@ -23,14 +23,14 @@ pub struct SystemClock;
 
 #[async_trait]
 impl Clock for SystemClock {
-    fn now(&self) -> DateTime<Utc> {
-        Utc::now()
+    fn now(&self) -> Timestamp {
+        Timestamp::now()
     }
 
     /// Sleeps at most [`SLEEP_SLICE`] at a time, so a wake after a host suspend or a clock step
     /// is late by no more than that.
-    async fn sleep_until(&self, t: DateTime<Utc>) {
-        if let Ok(wait) = (t - Utc::now()).to_std() {
+    async fn sleep_until(&self, t: Timestamp) {
+        if let Ok(wait) = std::time::Duration::try_from(t.duration_since(Timestamp::now())) {
             tokio::time::sleep(wait.min(SLEEP_SLICE)).await;
         }
     }
@@ -40,14 +40,14 @@ impl Clock for SystemClock {
 /// gated one reports each sleep's end and waits for the test's `release` before it returns.
 #[cfg(test)]
 pub(crate) struct FakeClock {
-    now: std::sync::Mutex<DateTime<Utc>>,
-    slept: std::sync::Mutex<Vec<DateTime<Utc>>>,
+    now: std::sync::Mutex<Timestamp>,
+    slept: std::sync::Mutex<Vec<Timestamp>>,
     gate: Option<Gate>,
 }
 
 #[cfg(test)]
 struct Gate {
-    sleeps: tokio::sync::mpsc::UnboundedSender<DateTime<Utc>>,
+    sleeps: tokio::sync::mpsc::UnboundedSender<Timestamp>,
     permits: tokio::sync::Semaphore,
 }
 
@@ -62,7 +62,7 @@ impl FakeClock {
     }
 
     /// A clock whose sleeps each send their end to the receiver, then wait for a permit.
-    pub(crate) fn gated(rfc3339: &str) -> (Self, tokio::sync::mpsc::UnboundedReceiver<DateTime<Utc>>) {
+    pub(crate) fn gated(rfc3339: &str) -> (Self, tokio::sync::mpsc::UnboundedReceiver<Timestamp>) {
         let (sleeps, receiver) = tokio::sync::mpsc::unbounded_channel();
         let gate = Gate { sleeps, permits: tokio::sync::Semaphore::new(0) };
         (Self { gate: Some(gate), ..Self::at(rfc3339) }, receiver)
@@ -74,11 +74,11 @@ impl FakeClock {
     }
 
     /// Each sleep's end, in order.
-    pub(crate) fn slept(&self) -> Vec<DateTime<Utc>> {
+    pub(crate) fn slept(&self) -> Vec<Timestamp> {
         self.slept.lock().unwrap().clone()
     }
 
-    pub(crate) fn advance(&self, by: chrono::TimeDelta) {
+    pub(crate) fn advance(&self, by: jiff::SignedDuration) {
         *self.now.lock().unwrap() += by;
     }
 }
@@ -86,11 +86,11 @@ impl FakeClock {
 #[cfg(test)]
 #[async_trait]
 impl Clock for FakeClock {
-    fn now(&self) -> DateTime<Utc> {
+    fn now(&self) -> Timestamp {
         *self.now.lock().unwrap()
     }
 
-    async fn sleep_until(&self, t: DateTime<Utc>) {
+    async fn sleep_until(&self, t: Timestamp) {
         self.slept.lock().unwrap().push(t);
         if let Some(gate) = &self.gate {
             let _ = gate.sleeps.send(t);

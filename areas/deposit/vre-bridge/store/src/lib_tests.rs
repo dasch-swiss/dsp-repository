@@ -1,6 +1,6 @@
 use std::fs;
 
-use chrono::{TimeZone, Utc};
+use jiff::Timestamp;
 use shared_stand_in::{Generation, TokenError, TOKEN_FILE};
 
 use crate::test_support::{commit, names, place, subtrees, token, GEN_A, GEN_B, SC};
@@ -9,9 +9,9 @@ use crate::{new_generation_name, Broken, StoreError, Subtree, TokenState};
 #[test]
 fn test_new_generation_name_every_minted_name_passes_generation_parse() {
     let times = [
-        Utc.with_ymd_and_hms(2026, 11, 20, 1, 2, 3).unwrap(),
-        Utc.with_ymd_and_hms(1970, 1, 1, 0, 0, 0).unwrap(),
-        Utc.with_ymd_and_hms(9999, 12, 31, 23, 59, 59).unwrap(),
+        "2026-11-20T01:02:03Z".parse().unwrap(),
+        "1970-01-01T00:00:00Z".parse().unwrap(),
+        Timestamp::MAX,
     ];
     for time in times {
         for _ in 0..100 {
@@ -25,7 +25,7 @@ fn test_new_generation_name_every_minted_name_passes_generation_parse() {
 
 #[test]
 fn test_new_generation_name_two_names_for_one_time_differ() {
-    let time = Utc.with_ymd_and_hms(2026, 11, 20, 1, 2, 3).unwrap();
+    let time = "2026-11-20T01:02:03Z".parse().unwrap();
     let minted: std::collections::BTreeSet<_> = (0..20)
         .map(|_| new_generation_name(&time).expect("a name").to_string())
         .collect();
@@ -33,8 +33,8 @@ fn test_new_generation_name_two_names_for_one_time_differ() {
 }
 
 #[test]
-fn test_new_generation_name_year_past_9999_internal_error() {
-    let time = Utc.with_ymd_and_hms(10000, 1, 1, 0, 0, 0).unwrap();
+fn test_new_generation_name_year_before_0_internal_error() {
+    let time = "-000001-01-01T00:00:00Z".parse().unwrap();
     assert!(matches!(new_generation_name(&time), Err(StoreError::Internal(_))));
 }
 

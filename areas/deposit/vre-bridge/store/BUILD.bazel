@@ -9,9 +9,10 @@ rust_library(
     crate_name = "vre_bridge_store",
     visibility = ["//areas/deposit/vre-bridge/server:__pkg__"],
     deps = [
+        "//shared/instant:shared_instant",
         "//shared/names:shared_names",
         "//shared/stand-in:shared_stand_in",
-        "@crates//:chrono",
+        "@crates//:jiff",
         "@crates//:rand",
         "@crates//:rusqlite",
         "@crates//:rustix",
@@ -37,7 +38,7 @@ rust_test(
     deps = [
         ":vre_bridge_store",
         "//shared/stand-in:shared_stand_in",
-        "@crates//:chrono",
+        "@crates//:jiff",
         "@crates//:tempfile",
     ],
 )

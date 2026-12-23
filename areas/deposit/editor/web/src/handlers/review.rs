@@ -31,7 +31,6 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Form;
-use chrono::{DateTime, Utc};
 use deposit_shell::apps::{editor_path, EDITOR};
 use editor_core::agents::AgentScope;
 use editor_core::draft::{ProjectDraft, UrlSlot};
@@ -44,6 +43,7 @@ use editor_core::repository::{
     DraftRepository, EntityProposalRepository, RepositoryError, ReviewRoundRepository, SubmissionRepository, Transition,
 };
 use editor_core::review::{approval, decided_draft, decisions, diff, ApproveRefusal, Decision, FieldDiff, ReviewState};
+use jiff::Timestamp;
 use serde_json::Value;
 use shared_metadata::is_valid_shortcode;
 use uuid::Uuid;
@@ -454,7 +454,9 @@ async fn store_entity_decisions(
     context: &mut Context<'_>,
     body: &FormBody,
 ) -> Result<(), Response> {
-    if let Err(error) = apply_entity_decisions(state, &mut context.entity_proposals, body, user.id, Utc::now()).await {
+    if let Err(error) =
+        apply_entity_decisions(state, &mut context.entity_proposals, body, user.id, Timestamp::now()).await
+    {
         tracing::Span::current().record("review.outcome", "store_failed");
         tracing::error!(error = %error, "an entity proposal decision could not be recorded");
         return Err(refused(context, posted_filter(body), SAVE_REFUSED_STORAGE));
@@ -492,7 +494,7 @@ async fn record(
     let claiming = matches!(intent, page::CLAIM | page::OPEN);
     let review_page = format!("{EDITOR}/review/{}", context.shortcode);
 
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut submission = context.submission.clone();
     let notice = if claiming {
         page::Notice::Claimed
@@ -696,7 +698,7 @@ async fn finish(
             }
         },
         actor: Some(user.id),
-        at: Utc::now(),
+        at: Timestamp::now(),
     };
 
     let transition = match outcome {
@@ -780,7 +782,7 @@ fn working_note<'a>(context: &'a Context<'_>, body: &'a FormBody) -> &'a str {
 ///
 /// `None` only if the result will not serialize, which cannot happen for a
 /// draft that already did.
-fn approved_record(context: &Context<'_>, user: &Account, at: DateTime<Utc>) -> Option<ApprovedRecord> {
+fn approved_record(context: &Context<'_>, user: &Account, at: Timestamp) -> Option<ApprovedRecord> {
     Some(ApprovedRecord {
         id: Uuid::new_v4(),
         shortcode: context.submission.shortcode.clone(),
@@ -796,7 +798,7 @@ fn approved_record(context: &Context<'_>, user: &Account, at: DateTime<Utc>) -> 
 /// from what they sent, which is what the note and the per-field decisions are
 /// about. What RDU decided rides on the round, so nothing about the review is
 /// written into the draft itself.
-fn returned_draft(context: &Context<'_>, user: &Account, at: DateTime<Utc>) -> Option<DraftRecord> {
+fn returned_draft(context: &Context<'_>, user: &Account, at: Timestamp) -> Option<DraftRecord> {
     Some(DraftRecord {
         shortcode: context.submission.shortcode.clone(),
         payload: serde_json::to_string(&context.submitted).ok()?,
@@ -1035,7 +1037,7 @@ async fn apply_entity_decisions(
     proposals: &mut [EntityProposal],
     body: &FormBody,
     by: Uuid,
-    at: DateTime<Utc>,
+    at: Timestamp,
 ) -> Result<(), RepositoryError> {
     for proposal in proposals.iter_mut() {
         let posted = body.get(&format!("{}.{}", page::ENTITY_DECISION_PREFIX, proposal.entity_id));
@@ -1719,8 +1721,8 @@ mod tests {
                 shortcode: "0801d".to_string(),
                 payload: submission.payload.clone(),
                 updated_by: None,
-                created_at: Utc::now(),
-                updated_at: Utc::now(),
+                created_at: Timestamp::now(),
+                updated_at: Timestamp::now(),
             },
         )
         .await
@@ -2114,7 +2116,7 @@ mod tests {
             payload: serde_json::to_string(&draft).expect("a draft serializes"),
             state: SubmissionState::Submitted,
             submitted_by: author,
-            submitted_at: Utc::now(),
+            submitted_at: Timestamp::now(),
             reviewed_by: None,
             reviewed_at: None,
             reviewer_note: None,
@@ -2153,8 +2155,8 @@ mod tests {
             status: ProposalStatus::Submitted,
             decision: None,
             proposed_by: None,
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
+            created_at: Timestamp::now(),
+            updated_at: Timestamp::now(),
             decided_by: None,
             decided_at: None,
             retired_at: None,
@@ -2191,7 +2193,7 @@ mod tests {
         let second = a_submission(&state, "080C", Some(author.id), json!({ "name": "Other" })).await;
         // Push the first one into the past, so the order is not the insert
         // order by accident.
-        first.submitted_at = Utc::now() - chrono::Duration::hours(3);
+        first.submitted_at = Timestamp::now() - jiff::SignedDuration::from_hours(3);
         SubmissionRepository::update(&*state.editor, &first).await.unwrap();
         let _ = second;
         let app = test_app(&state);
@@ -2227,14 +2229,14 @@ mod tests {
                 shortcode: "08ab".to_string(),
                 name: "Basler Fotoarchiv".to_string(),
                 created_by: None,
-                created_at: Utc::now(),
+                created_at: Timestamp::now(),
             },
             &DraftRecord {
                 shortcode: "08ab".to_string(),
                 payload: serde_json::to_string(&seed).unwrap(),
                 updated_by: None,
-                created_at: Utc::now(),
-                updated_at: Utc::now(),
+                created_at: Timestamp::now(),
+                updated_at: Timestamp::now(),
             },
         )
         .await
@@ -2261,7 +2263,7 @@ mod tests {
             payload: serde_json::to_string(&seed).unwrap(),
             state: SubmissionState::Submitted,
             submitted_by: None,
-            submitted_at: Utc::now(),
+            submitted_at: Timestamp::now(),
             reviewed_by: None,
             reviewed_at: None,
             reviewer_note: None,
@@ -2279,7 +2281,7 @@ mod tests {
         assert!(page.contains("Review Basler Fotoarchiv"), "the heading names it: {page}");
     }
 
-    async fn a_draft(state: &EditorState, shortcode: &str, updated_at: DateTime<Utc>) {
+    async fn a_draft(state: &EditorState, shortcode: &str, updated_at: Timestamp) {
         DraftRepository::upsert(
             &*state.editor,
             &DraftRecord {
@@ -2295,7 +2297,7 @@ mod tests {
     }
 
     /// As the handler's approval: the submission is deleted, the draft stays.
-    async fn approved_at(state: &EditorState, shortcode: &str, at: DateTime<Utc>) {
+    async fn approved_at(state: &EditorState, shortcode: &str, at: Timestamp) {
         let submission = a_submission(state, shortcode, None, json!({ "name": "New" })).await;
         let record = ApprovedRecord {
             id: Uuid::new_v4(),
@@ -2324,7 +2326,7 @@ mod tests {
         // The reviewer account is assigned no projects.
         let (state, _) = test_state("review-queue-drafts").await;
         let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
-        a_draft(&state, "0801d", Utc::now()).await;
+        a_draft(&state, "0801d", Timestamp::now()).await;
         let app = test_app(&state);
 
         let body = body_string(as_session(&app, get("/editor/review"), &session).await).await;
@@ -2338,7 +2340,7 @@ mod tests {
         // Submitting keeps the draft row.
         let (state, _) = test_state("review-queue-submitted-draft").await;
         let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
-        a_draft(&state, "0801d", Utc::now()).await;
+        a_draft(&state, "0801d", Timestamp::now()).await;
         a_submission(&state, "0801d", None, json!({ "name": "New" })).await;
         let app = test_app(&state);
 
@@ -2350,15 +2352,15 @@ mod tests {
     async fn an_approved_project_is_not_listed_as_a_draft_until_it_is_edited_again() {
         let (state, _) = test_state("review-queue-approved-draft").await;
         let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
-        let approved = Utc::now() - chrono::Duration::hours(1);
-        a_draft(&state, "0801d", approved - chrono::Duration::minutes(5)).await;
+        let approved = Timestamp::now() - jiff::SignedDuration::from_hours(1);
+        a_draft(&state, "0801d", approved - jiff::SignedDuration::from_mins(5)).await;
         approved_at(&state, "0801d", approved).await;
         let app = test_app(&state);
 
         let body = body_string(as_session(&app, get("/editor/review"), &session).await).await;
         assert!(body.contains("No drafts are in progress."), "{body}");
 
-        a_draft(&state, "0801d", approved + chrono::Duration::minutes(5)).await;
+        a_draft(&state, "0801d", approved + jiff::SignedDuration::from_mins(5)).await;
 
         let body = body_string(as_session(&app, get("/editor/review"), &session).await).await;
         assert!(!body.contains("No drafts are in progress."), "{body}");
@@ -2371,8 +2373,8 @@ mod tests {
         // keyed on the folded form.
         let (state, _) = test_state("review-queue-unfolded-draft").await;
         let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
-        let approved = Utc::now() - chrono::Duration::hours(1);
-        a_draft(&state, "080C", approved - chrono::Duration::minutes(5)).await;
+        let approved = Timestamp::now() - jiff::SignedDuration::from_hours(1);
+        a_draft(&state, "080C", approved - jiff::SignedDuration::from_mins(5)).await;
         approved_at(&state, "080C", approved).await;
         let app = test_app(&state);
 
@@ -2381,7 +2383,7 @@ mod tests {
 
         let (state, _) = test_state("review-queue-unfolded-submitted").await;
         let (_, session) = a_reviewer(&state, "rdu@dasch.swiss", "A Reviewer").await;
-        a_draft(&state, "080C", Utc::now()).await;
+        a_draft(&state, "080C", Timestamp::now()).await;
         a_submission(&state, "080C", None, json!({ "name": "New" })).await;
         let app = test_app(&state);
 
@@ -2395,7 +2397,7 @@ mod tests {
         let sound = state_over(db.editor.clone());
         let (_, session) = a_reviewer(&sound, "rdu@dasch.swiss", "A Reviewer").await;
         a_submission(&sound, "0802a", None, json!({ "name": "New" })).await;
-        a_draft(&sound, "0801d", Utc::now()).await;
+        a_draft(&sound, "0801d", Timestamp::now()).await;
         let faulty = sound.with_store(std::sync::Arc::new(FaultyStore::new(
             db.editor.clone(),
             Faults { review_rounds_list: true, ..Faults::default() },
@@ -3531,7 +3533,7 @@ mod tests {
             "jobTitles": [],
             "sameAs": [{ "type": "URL", "url": "javascript:alert(1)" }],
         });
-        EntityProposalRepository::update_payload(&*state.editor, proposal.id, &edited.to_string(), Utc::now())
+        EntityProposalRepository::update_payload(&*state.editor, proposal.id, &edited.to_string(), Timestamp::now())
             .await
             .unwrap();
         let app = test_app(&state);

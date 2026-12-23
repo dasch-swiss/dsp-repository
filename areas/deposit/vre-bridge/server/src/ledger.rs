@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use vre_bridge_core::Outcome;
 use vre_bridge_store::{Online, OnlineSizes};
 
@@ -42,8 +42,8 @@ fn epoch_secs(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-fn epoch_secs_utc(time: DateTime<Utc>) -> u64 {
-    u64::try_from(time.timestamp()).unwrap_or(0)
+fn epoch_secs_utc(time: Timestamp) -> u64 {
+    u64::try_from(time.as_second()).unwrap_or(0)
 }
 
 impl ProjectLedger {
@@ -84,7 +84,7 @@ impl ProjectLedger {
 
     /// A last check the history holds from before this process, kept when later than the one
     /// known.
-    pub(crate) fn seed_last_check(&self, project: &str, at: DateTime<Utc>) {
+    pub(crate) fn seed_last_check(&self, project: &str, at: Timestamp) {
         let at = epoch_secs_utc(at);
         let mut entries = self.entries();
         let state = entries.entry(project.to_owned()).or_default();

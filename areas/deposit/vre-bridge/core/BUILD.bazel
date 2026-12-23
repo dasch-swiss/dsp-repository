@@ -11,7 +11,7 @@ rust_library(
         "//areas/deposit/vre-bridge/lift:vre_bridge_lift",
         "//shared/names:shared_names",
         "//shared/stand-in:shared_stand_in",
-        "@crates//:chrono",
+        "@crates//:jiff",
         "@crates//:serde",
         "@crates//:serde_json",
         "@crates//:sha2",

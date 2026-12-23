@@ -22,7 +22,7 @@ The response performs no write and carries no generation timestamp, so two reque
     {
       "id": "0f9c…",
       "shortcode": "0803",
-      "approvedAt": "2026-09-17T14:22:03Z",
+      "approvedAt": "2026-09-17T14:22:03.123Z",
       "project": { "…": "the project, as ProjectRaw" },
       "entities": [
         { "kind": "person", "operation": "new", "id": "person-417", "body": { "…": "Person" } }

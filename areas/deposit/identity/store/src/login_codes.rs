@@ -1,13 +1,14 @@
 //! [`LoginCodeRepository`] against SQLite.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use identity_core::records::LoginCode;
 use identity_core::repository::{Attempt, Issued, LoginCodeRepository, Result};
+use jiff::Timestamp;
 use rusqlite::{params, Row};
+use shared_instant::utc_millis;
 use uuid::Uuid;
 
-use super::mapping::{counter, uuid_column, OptionalRow};
+use super::mapping::{counter, instant_column, optional_instant_column, uuid_column, OptionalRow};
 use super::Database;
 
 const ENTITY: &str = "login code";
@@ -21,9 +22,9 @@ fn map_row(row: &Row<'_>) -> rusqlite::Result<LoginCode> {
         user_id: uuid_column(row, 1)?,
         code: row.get(2)?,
         attempts: counter(row.get::<_, i64>(3)?),
-        created_at: row.get(4)?,
-        expires_at: row.get(5)?,
-        consumed_at: row.get(6)?,
+        created_at: instant_column(row, 4)?,
+        expires_at: instant_column(row, 5)?,
+        consumed_at: optional_instant_column(row, 6)?,
         browser_token: row.get(7)?,
     })
 }
@@ -40,9 +41,9 @@ fn insert(tx: &rusqlite::Transaction<'_>, code: &LoginCode) -> rusqlite::Result<
             code.user_id.to_string(),
             code.code,
             i64::from(code.attempts),
-            code.created_at,
-            code.expires_at,
-            code.consumed_at,
+            utc_millis(code.created_at),
+            utc_millis(code.expires_at),
+            code.consumed_at.map(utc_millis),
             code.browser_token,
         ],
     )
@@ -58,7 +59,7 @@ impl LoginCodeRepository for Database {
         Ok(())
     }
 
-    async fn create_unless_issued_since(&self, code: &LoginCode, not_before: DateTime<Utc>) -> Result<Issued> {
+    async fn create_unless_issued_since(&self, code: &LoginCode, not_before: Timestamp) -> Result<Issued> {
         // The whole decision happens inside one `BEGIN IMMEDIATE`, which is what
         // makes it a compare-and-set: checking through `read` and then inserting
         // would let two simultaneous requests for one address both see no recent
@@ -69,7 +70,7 @@ impl LoginCodeRepository for Database {
                 let recent: Option<i64> = tx
                     .query_row(
                         "SELECT 1 FROM login_codes WHERE user_id = ?1 AND created_at >= ?2 LIMIT 1",
-                        params![code.user_id.to_string(), not_before],
+                        params![code.user_id.to_string(), utc_millis(not_before)],
                         |row| row.get(0),
                     )
                     .optional_row()?;
@@ -101,7 +102,7 @@ impl LoginCodeRepository for Database {
         Ok(deleted > 0)
     }
 
-    async fn find_active_for_user(&self, user_id: Uuid, now: DateTime<Utc>) -> Result<Option<LoginCode>> {
+    async fn find_active_for_user(&self, user_id: Uuid, now: Timestamp) -> Result<Option<LoginCode>> {
         Ok(self
             .read(move |conn| {
                 conn.query_row(
@@ -109,7 +110,7 @@ impl LoginCodeRepository for Database {
                         "{SELECT} WHERE user_id = ?1 AND consumed_at IS NULL AND expires_at > ?2 \
                          ORDER BY created_at DESC LIMIT 1"
                     ),
-                    params![user_id.to_string(), now],
+                    params![user_id.to_string(), utc_millis(now)],
                     map_row,
                 )
                 .optional_row()
@@ -176,7 +177,7 @@ impl LoginCodeRepository for Database {
         Ok(moved > 0)
     }
 
-    async fn consume(&self, id: Uuid, at: DateTime<Utc>) -> Result<bool> {
+    async fn consume(&self, id: Uuid, at: Timestamp) -> Result<bool> {
         // `consumed_at IS NULL` in the WHERE clause is what makes this
         // single-use: a replay updates zero rows and gets `false`. Checking
         // first and then updating would leave a window in which two requests
@@ -185,7 +186,7 @@ impl LoginCodeRepository for Database {
             .write(move |tx| {
                 tx.execute(
                     "UPDATE login_codes SET consumed_at = ?2 WHERE id = ?1 AND consumed_at IS NULL",
-                    params![id.to_string(), at],
+                    params![id.to_string(), utc_millis(at)],
                 )
             })
             .await?;
@@ -221,9 +222,9 @@ impl LoginCodeRepository for Database {
         Ok(reopened > 0)
     }
 
-    async fn delete_expired(&self, now: DateTime<Utc>) -> Result<u64> {
+    async fn delete_expired(&self, now: Timestamp) -> Result<u64> {
         let deleted = self
-            .write(move |tx| tx.execute("DELETE FROM login_codes WHERE expires_at <= ?1", params![now]))
+            .write(move |tx| tx.execute("DELETE FROM login_codes WHERE expires_at <= ?1", params![utc_millis(now)]))
             .await?;
         Ok(deleted as u64)
     }
@@ -231,15 +232,14 @@ impl LoginCodeRepository for Database {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
     use identity_core::records::{Group, User};
     use identity_core::repository::{RepositoryError, UserRepository};
 
     use super::super::tests::{count, test_db};
     use super::*;
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 8, 21, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> Timestamp {
+        format!("2026-08-21T{hour:02}:00:00Z").parse().unwrap()
     }
 
     async fn a_user(db: &Database, email: &str) -> Uuid {
@@ -258,7 +258,7 @@ mod tests {
         user.id
     }
 
-    fn code(user_id: Uuid, digits: &str, created: DateTime<Utc>, expires: DateTime<Utc>) -> LoginCode {
+    fn code(user_id: Uuid, digits: &str, created: Timestamp, expires: Timestamp) -> LoginCode {
         LoginCode {
             id: Uuid::new_v4(),
             user_id,

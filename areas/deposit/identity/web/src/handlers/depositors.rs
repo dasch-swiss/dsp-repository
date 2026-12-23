@@ -25,10 +25,10 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::Form;
-use chrono::Utc;
 use deposit_shell::apps::editor_path;
 use identity_core::records::{Group, User};
 use identity_core::repository::{RepositoryError, UserRepository};
+use jiff::Timestamp;
 use serde::Deserialize;
 use shared_metadata::is_valid_shortcode;
 use uuid::Uuid;
@@ -232,7 +232,7 @@ pub(crate) async fn create(
         failed_logins: 0,
         failed_login_at: None,
         last_code_at: None,
-        created_at: Utc::now(),
+        created_at: Timestamp::now(),
     };
 
     match UserRepository::create(&*state.store, &user).await {
@@ -610,9 +610,7 @@ mod tests {
 
     #[test]
     fn test_an_instant_is_shown_in_utc_and_says_so() {
-        use chrono::TimeZone;
-
-        let at = Utc.with_ymd_and_hms(2026, 8, 25, 9, 14, 30).unwrap();
+        let at = "2026-08-25T09:14:30Z".parse().unwrap();
         assert_eq!(format_instant(at), "2026-08-25 09:14 UTC");
     }
 }
@@ -1106,7 +1104,7 @@ mod route_tests {
         .await;
         assert!(before.contains("never"), "{before}");
 
-        UserRepository::record_code_issued(&*state.store, target.id, Utc::now())
+        UserRepository::record_code_issued(&*state.store, target.id, Timestamp::now())
             .await
             .unwrap();
         let after = body_string(

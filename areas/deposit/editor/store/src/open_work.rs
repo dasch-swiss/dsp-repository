@@ -102,8 +102,8 @@ impl OpenWork for LiveOpenWork {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use editor_core::records::{CreatedProject, DraftRecord};
+    use jiff::Timestamp;
 
     use super::*;
     use crate::test_support::{open_for_test, seed_draft, seed_submission};
@@ -121,7 +121,7 @@ mod tests {
     }
 
     async fn create_project(db: &crate::Database, shortcode: &str) {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let project = CreatedProject {
             shortcode: shortcode.to_string(),
             name: "A created project".to_string(),
@@ -161,7 +161,7 @@ mod tests {
     #[tokio::test]
     async fn test_the_drafts_are_the_ones_the_account_saved_last() {
         let (db, work) = work("open-drafts").await;
-        let now = Utc::now();
+        let now = Timestamp::now();
         seed_draft(&db, "0801", "{}", Some(AUTHOR), now, now).await;
         seed_draft(&db, "0803", "{}", Some(SOMEONE_ELSE), now, now).await;
         seed_draft(&db, "0804", "{}", None, now, now).await;
@@ -172,7 +172,7 @@ mod tests {
     #[tokio::test]
     async fn test_every_submission_short_of_approved_is_open() {
         let (db, work) = work("open-submissions").await;
-        let now = Utc::now();
+        let now = Timestamp::now();
         seed_submission(&db, "0801", "{}", "submitted", Some(AUTHOR), now, None, None).await;
         seed_submission(&db, "0803", "{}", "in_review", Some(AUTHOR), now, Some(SOMEONE_ELSE), Some(now)).await;
         seed_submission(&db, "0804", "{}", "approved", Some(AUTHOR), now, Some(SOMEONE_ELSE), Some(now)).await;
@@ -186,7 +186,7 @@ mod tests {
     #[tokio::test]
     async fn test_an_id_that_is_not_a_uuid_has_no_open_work() {
         let (db, work) = work("open-not-a-uuid").await;
-        let now = Utc::now();
+        let now = Timestamp::now();
         seed_draft(&db, "0801", "{}", Some(AUTHOR), now, now).await;
 
         assert!(work.drafts("not-a-uuid").await.unwrap().is_empty());

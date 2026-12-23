@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::mpsc::Receiver;
 use std::sync::{PoisonError, Weak};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rusqlite::{Connection, TransactionBehavior};
 
 use super::{End, Event, EventKey, Inner, LeftOut};
@@ -14,8 +14,8 @@ pub(super) enum Write {
     End(EventKey, End),
     SetLeftOut(LeftOut),
     ForgetLeftOut(String),
-    Prune(DateTime<Utc>),
-    CloseInterrupted(DateTime<Utc>),
+    Prune(Timestamp),
+    CloseInterrupted(Timestamp),
 }
 
 impl Write {

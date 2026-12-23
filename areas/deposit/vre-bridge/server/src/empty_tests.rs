@@ -419,7 +419,7 @@ async fn test_the_nightly_run_deletes_the_record_of_a_project_off_the_allowlist(
     assert!(record(&site).is_some());
 
     let without = site.process("0804=prod", |vre| vre);
-    without.bridge.active().nightly_run(night.succ_opt().unwrap()).await;
+    without.bridge.active().nightly_run(night.tomorrow().unwrap()).await;
     assert_eq!(records(&site).read(SC), None);
 }
 

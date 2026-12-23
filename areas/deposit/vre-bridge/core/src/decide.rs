@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use shared_stand_in::ReadyToken;
 use vre_bridge_lift::{INTERIM_FORMAT_VERSION, TRANSFORMATION_VERSION};
 
@@ -10,7 +10,7 @@ use crate::settings::AllowlistEntry;
 use crate::EmptyRecord;
 
 /// How far before T the change check starts.
-const CUTOFF_MARGIN: TimeDelta = TimeDelta::seconds(60);
+const CUTOFF_MARGIN: SignedDuration = SignedDuration::from_secs(60);
 
 /// What the running bridge writes into a token; a token that records anything else is refreshed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,7 +87,7 @@ pub enum Decision {
     Forced(RefreshReason),
     /// Ask the change check for resources changed at or after `cutoff`, T − 60 s at T's full
     /// precision; refresh only if it lists any.
-    CheckChanges { cutoff: DateTime<Utc> },
+    CheckChanges { cutoff: Timestamp },
     /// Take an export and refresh only if its output differs from what is online.
     CompareOutput,
 }
@@ -167,9 +167,7 @@ pub fn decide(
     if let Some(reason) = mismatch {
         return Decision::Forced(reason);
     }
-    let cutoff = DateTime::parse_from_rfc3339(known.as_of)
-        .ok()
-        .and_then(|t| t.with_timezone(&Utc).checked_sub_signed(CUTOFF_MARGIN));
+    let cutoff = known.as_of.parse::<Timestamp>().and_then(|t| t.checked_sub(CUTOFF_MARGIN)).ok();
     match (demand, cutoff) {
         (Demand::Always, _) => Decision::Forced(RefreshReason::Operator),
         (Demand::IfChanged | Demand::IfOutputDiffers, None) => Decision::Forced(RefreshReason::MissingToken),

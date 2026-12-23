@@ -6,7 +6,7 @@ use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 
 use crate::writer::write_new;
 use crate::{io_error, sync_dir, Result, StoreError};
@@ -60,10 +60,10 @@ impl Lock {
     /// Whether the nightly run of `date` (local date) has started already. A record that cannot
     /// be read counts as no run.
     #[must_use]
-    pub fn nightly_done_on(&self, date: NaiveDate) -> bool {
+    pub fn nightly_done_on(&self, date: Date) -> bool {
         let path = self.nightly_path();
         match fs::read_to_string(&path) {
-            Ok(text) => NaiveDate::parse_from_str(text.trim_end(), "%Y-%m-%d") == Ok(date),
+            Ok(text) => Date::strptime("%Y-%m-%d", text.trim_end()).is_ok_and(|recorded| recorded == date),
             Err(e) if e.kind() == io::ErrorKind::NotFound => false,
             Err(e) => {
                 tracing::warn!(path = %path.display(), error = %e, "the nightly-run record cannot be read");
@@ -77,8 +77,8 @@ impl Lock {
     /// # Errors
     ///
     /// When the record cannot be written.
-    pub fn record_nightly(&self, date: NaiveDate) -> Result<()> {
-        replace(&self.nightly_path(), &format!("{}\n", date.format("%Y-%m-%d")))
+    pub fn record_nightly(&self, date: Date) -> Result<()> {
+        replace(&self.nightly_path(), &format!("{}\n", date.strftime("%Y-%m-%d")))
     }
 
     /// How many refreshes at start in a row were cut short; an unusable record counts as 0.

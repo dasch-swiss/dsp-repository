@@ -110,8 +110,8 @@ pub(crate) async fn shown(directory: &dyn Directory, events: Vec<Event>) -> Vec<
                 (Some(Trigger::Page) | None, _) => ShownBy::Nobody,
             };
             ShownEntry {
-                when: event.at.format("%Y-%m-%d %H:%M").to_string(),
-                datetime: event.at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                when: event.at.strftime("%Y-%m-%d %H:%M").to_string(),
+                datetime: shared_instant::utc_millis(event.at),
                 event,
                 by,
             }
@@ -156,13 +156,13 @@ fn change(detail: Option<&str>) -> Change<'_> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, Utc};
+    use jiff::Timestamp;
     use vre_bridge_ports::FakeDirectory;
     use vre_bridge_store::history::OUTCOMES;
 
     use super::*;
 
-    fn at() -> DateTime<Utc> {
+    fn at() -> Timestamp {
         "2026-12-15T09:58:12Z".parse().unwrap()
     }
 
@@ -344,7 +344,7 @@ mod tests {
             ]
         );
         assert_eq!(rows[0].entry().unwrap().when, "2026-12-15 09:58");
-        assert_eq!(rows[0].entry().unwrap().datetime, "2026-12-15T09:58:12Z");
+        assert_eq!(rows[0].entry().unwrap().datetime, "2026-12-15T09:58:12.000Z");
     }
 
     #[tokio::test]

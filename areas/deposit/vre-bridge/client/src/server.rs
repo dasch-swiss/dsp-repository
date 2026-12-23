@@ -2,7 +2,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use reqwest::{Response, StatusCode};
 use serde::de::DeserializeOwned;
@@ -178,9 +178,9 @@ impl Server {
     /// The change check, without credentials: the resources of the project changed at or after
     /// `cutoff`, and the server's `asOf`.
     #[tracing::instrument(skip_all)]
-    pub async fn changes(&self, project_iri: &str, cutoff: DateTime<Utc>) -> Result<Changes, ClientError> {
+    pub async fn changes(&self, project_iri: &str, cutoff: Timestamp) -> Result<Changes, ClientError> {
         // Always `Z`: a `+` offset in a query string reads as a space.
-        let cutoff = cutoff.format("%Y-%m-%dT%H:%M:%S%.fZ").to_string();
+        let cutoff = shared_instant::utc_millis(cutoff);
         let request = self
             .client
             .get(self.url("/v2/resources/info"))

@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use shared_stand_in::{Generation, Provenance, ReadyToken, TOKEN_FILE};
 use tempfile::TempDir;
 
@@ -48,11 +48,8 @@ pub fn subtrees() -> (TempDir, Subtrees) {
 }
 
 /// `minutes` after a fixed instant, the tests' clock.
-pub fn at(minutes: i64) -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339("2026-11-20T01:00:00Z")
-        .expect("an instant")
-        .with_timezone(&Utc)
-        + TimeDelta::minutes(minutes)
+pub fn at(minutes: i64) -> Timestamp {
+    "2026-11-20T01:00:00Z".parse::<Timestamp>().expect("an instant") + SignedDuration::from_mins(minutes)
 }
 
 /// Writes a generation with a snapshot and the rights record and commits `token` for it at
@@ -62,7 +59,7 @@ pub fn commit(subtrees: &Subtrees, shortcode: &str, token: &ReadyToken) {
 }
 
 /// As [`commit`], with the commit's instant `now`.
-pub fn commit_at(subtrees: &Subtrees, shortcode: &str, token: &ReadyToken, now: DateTime<Utc>) {
+pub fn commit_at(subtrees: &Subtrees, shortcode: &str, token: &ReadyToken, now: Timestamp) {
     let mut writer = subtrees.begin(shortcode, token.provenance.generation.clone()).expect("begin");
     writer
         .write(Subtree::Sync, "snapshot.nq", b"<a> <b> <c> <g> .\n")
@@ -77,8 +74,8 @@ pub fn record(root: &Path, shortcode: &str) -> Option<String> {
 }
 
 /// The record's line for `generation` replaced at `now`.
-pub fn line(generation: &str, now: DateTime<Utc>) -> String {
-    format!("{generation} {}\n", now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+pub fn line(generation: &str, now: Timestamp) -> String {
+    format!("{generation} {}\n", shared_instant::utc_millis(now))
 }
 
 /// The names of the generation directories in `<root>/<shortcode>/`.

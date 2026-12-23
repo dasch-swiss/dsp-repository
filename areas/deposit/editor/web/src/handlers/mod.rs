@@ -216,10 +216,10 @@ mod tests {
     /// without [`DATASTAR_REQUEST`] with a `303` to its page and nothing stored.
     #[tokio::test]
     async fn every_datastar_write_refuses_a_plain_post_and_stores_nothing() {
-        use chrono::Utc;
         use editor_core::records::{Submission, SubmissionState};
         use editor_core::repository::{DraftRepository, EntityProposalRepository, SubmissionRepository};
         use editor_ports::Group;
+        use jiff::Timestamp;
         use tower::ServiceExt;
         use uuid::Uuid;
 
@@ -271,7 +271,7 @@ mod tests {
                 payload: "{}".to_string(),
                 state: SubmissionState::Submitted,
                 submitted_by: Some(depositor.id),
-                submitted_at: Utc::now(),
+                submitted_at: Timestamp::now(),
                 reviewed_by: None,
                 reviewed_at: None,
                 reviewer_note: None,

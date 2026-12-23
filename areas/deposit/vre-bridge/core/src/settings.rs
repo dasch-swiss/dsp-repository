@@ -15,7 +15,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use chrono::NaiveTime;
+use jiff::civil::Time;
 use shared_names::is_shortcode;
 use shared_stand_in::is_server_id;
 
@@ -215,7 +215,7 @@ pub struct Settings {
     /// The parent of the private dump directories.
     pub work_dir: PathBuf,
     /// The nightly run's local time.
-    pub nightly_at: NaiveTime,
+    pub nightly_at: Time,
     /// An IANA zone name, unchecked here: whoever schedules the nightly run resolves it.
     pub time_zone: String,
     pub dump_retries: u64,
@@ -424,13 +424,13 @@ fn secs(value: &Option<String>, default: u64, var: &'static str) -> Result<Durat
 }
 
 /// `HH:MM`, two digits each, 00:00 to 23:59.
-fn parse_hh_mm(text: &str) -> Option<NaiveTime> {
+fn parse_hh_mm(text: &str) -> Option<Time> {
     let (hours, minutes) = text.split_once(':')?;
     let two_digits = |s: &str| s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit());
     if !two_digits(hours) || !two_digits(minutes) {
         return None;
     }
-    NaiveTime::from_hms_opt(hours.parse().ok()?, minutes.parse().ok()?, 0)
+    Time::new(hours.parse().ok()?, minutes.parse().ok()?, 0, 0).ok()
 }
 
 /// The entries of a list variable as `(key, value)`, keys unique. With `secret`, an error names

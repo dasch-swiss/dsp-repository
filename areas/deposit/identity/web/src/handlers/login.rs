@@ -10,7 +10,6 @@ use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::Form;
-use chrono::{DateTime, Utc};
 use deposit_shell::sign_in::{login_url, NEXT};
 use identity_core::cookie::{LOGIN, SESSION};
 use identity_core::login::{delta, is_plausible_address, locked_out, CODE_TTL, SEND_WINDOW};
@@ -20,6 +19,7 @@ use identity_core::repository::{
     Attempt, Issued, LoginCodeRepository, MailSendRepository, RepositoryError, UserRepository,
 };
 use identity_core::{secret, session};
+use jiff::Timestamp;
 use maud::Markup;
 use serde::Deserialize;
 use uuid::Uuid;
@@ -104,7 +104,7 @@ fn mail_body(code: &str) -> String {
 /// every step it crosses.
 pub(crate) async fn login_form(State(state): State<IdentityState>, uri: Uri, headers: HeaderMap) -> Response {
     let next = next_from(&uri);
-    if session::current(&*state.store, &state.auth, &cookie::values(&headers), Utc::now())
+    if session::current(&*state.store, &state.auth, &cookie::values(&headers), Timestamp::now())
         .await
         .is_some()
     {
@@ -152,7 +152,7 @@ pub(crate) async fn login_submit(
     }
 
     let presented = cookie::read(&headers, LOGIN);
-    let token = issue(&state, email, presented.as_deref(), Utc::now()).await;
+    let token = issue(&state, email, presented.as_deref(), Timestamp::now()).await;
 
     // Unconditional. Whether a cookie comes back must not depend on anything the
     // request revealed about the address — see [`issue`]. The destination is
@@ -184,7 +184,7 @@ pub(crate) async fn login_submit(
 /// A storage failure yields `Hidden`: a screen that cannot show the code is a
 /// nuisance on a preview, it must not claim there is no code, and guessing is
 /// not an option for a credential.
-async fn revealed_code(state: &IdentityState, token: &str, now: DateTime<Utc>) -> Revealed {
+async fn revealed_code(state: &IdentityState, token: &str, now: Timestamp) -> Revealed {
     if !state.reveal_login_code {
         return Revealed::Hidden;
     }
@@ -201,7 +201,7 @@ async fn revealed_code(state: &IdentityState, token: &str, now: DateTime<Utc>) -
 /// `GET /login/code` — the code form.
 pub(crate) async fn code_form(State(state): State<IdentityState>, uri: Uri, headers: HeaderMap) -> Response {
     let next = next_from(&uri);
-    if session::current(&*state.store, &state.auth, &cookie::values(&headers), Utc::now())
+    if session::current(&*state.store, &state.auth, &cookie::values(&headers), Timestamp::now())
         .await
         .is_some()
     {
@@ -213,7 +213,7 @@ pub(crate) async fn code_form(State(state): State<IdentityState>, uri: Uri, head
         // cookie is set for every address, known or not.
         return Redirect::to(&login_url(next)).into_response();
     };
-    let revealed = revealed_code(&state, &token, Utc::now()).await;
+    let revealed = revealed_code(&state, &token, Timestamp::now()).await;
     render(
         &state,
         ENTER_CODE_TITLE,
@@ -242,7 +242,7 @@ pub(crate) async fn code_submit(
         return Redirect::to(&login_url(next)).into_response();
     };
 
-    match verify(&state, &headers, &token, form.code.trim(), Utc::now()).await {
+    match verify(&state, &headers, &token, form.code.trim(), Timestamp::now()).await {
         Ok(session) => {
             // Re-validated at the point of use rather than trusted from the
             // query it crossed: this is the one redirect a signed-in browser
@@ -259,7 +259,7 @@ pub(crate) async fn code_submit(
         // Shown again on a rejected entry: the reader mistyped a code they can
         // see, and hiding it now would be the one moment it is actually needed.
         Err(()) => {
-            let revealed = revealed_code(&state, &token, Utc::now()).await;
+            let revealed = revealed_code(&state, &token, Timestamp::now()).await;
             render(
                 &state,
                 ENTER_CODE_TITLE,
@@ -313,7 +313,7 @@ pub(super) async fn replace_session(
     state: &IdentityState,
     headers: &HeaderMap,
     user_id: Uuid,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Session, RepositoryError> {
     let _ = session::end(&*state.store, &cookie::values(headers)).await;
     session::begin(&*state.store, &state.auth, user_id, now).await
@@ -348,7 +348,7 @@ pub(super) fn session_cookie(state: &IdentityState, session: &Session) -> axum::
         auth.rebind = tracing::field::Empty,
     )
 )]
-async fn issue(state: &IdentityState, email: &str, presented: Option<&str>, now: DateTime<Utc>) -> String {
+async fn issue(state: &IdentityState, email: &str, presented: Option<&str>, now: Timestamp) -> String {
     let token = secret::token();
     if issue_to_account(state, email, &token, now).await {
         return token;
@@ -384,7 +384,7 @@ async fn issue(state: &IdentityState, email: &str, presented: Option<&str>, now:
 
 /// The half of [`issue`] that may actually send something. `true` means a code
 /// was issued carrying `token`.
-async fn issue_to_account(state: &IdentityState, email: &str, token: &str, now: DateTime<Utc>) -> bool {
+async fn issue_to_account(state: &IdentityState, email: &str, token: &str, now: Timestamp) -> bool {
     let span = tracing::Span::current();
     let outcome = |value: &'static str| span.record("auth.outcome", value);
 
@@ -566,7 +566,7 @@ async fn issue_to_account(state: &IdentityState, email: &str, token: &str, now: 
 /// gone: there is nothing to roll back, and refusing the request now would deny
 /// a user a code they are about to receive. The cost is a cap that under-counts
 /// by one until the window rolls.
-async fn record_send(state: &IdentityState, user_id: Uuid, now: DateTime<Utc>) {
+async fn record_send(state: &IdentityState, user_id: Uuid, now: Timestamp) {
     if let Err(error) = MailSendRepository::record(&*state.store, user_id, now).await {
         tracing::error!(error = %error, "a login code was sent but could not be recorded against the daily send caps");
     }
@@ -574,7 +574,7 @@ async fn record_send(state: &IdentityState, user_id: Uuid, now: DateTime<Utc>) {
 
 /// Stamp when this account last had a code issued, so RDU can answer "I never
 /// got a code" without an address reaching a log.
-async fn stamp_issued(state: &IdentityState, user_id: Uuid, now: DateTime<Utc>) {
+async fn stamp_issued(state: &IdentityState, user_id: Uuid, now: Timestamp) {
     if let Err(error) = UserRepository::record_code_issued(&*state.store, user_id, now).await {
         tracing::warn!(error = %error, "could not stamp when a login code was issued");
     }
@@ -599,7 +599,7 @@ async fn verify(
     headers: &HeaderMap,
     token: &str,
     submitted: &str,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Session, ()> {
     let span = tracing::Span::current();
     let outcome = |value: &'static str| span.record("auth.outcome", value);
@@ -788,8 +788,13 @@ mod tests {
             .id
     }
 
+    async fn a_millisecond_later() {
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+
     /// `POST /login` for `email`, carrying `binding` as the login cookie if given.
     async fn request_code(app: &Router, email: &str, binding: Option<&str>) -> Response {
+        a_millisecond_later().await;
         let form = format!("email={}", urlencode(email));
         let mut request = post("/login", &form);
         if let Some(binding) = binding {
@@ -1344,8 +1349,8 @@ mod tests {
         UserRepository::record_failed_login(
             &*state.store,
             user_id,
-            Utc::now(),
-            Utc::now() - chrono::TimeDelta::hours(1),
+            Timestamp::now(),
+            Timestamp::now() - jiff::SignedDuration::from_hours(1),
         )
         .await
         .unwrap();
@@ -1393,7 +1398,7 @@ mod tests {
         let user = UserRepository::find_by_id(&*state.store, user_id).await.unwrap().unwrap();
         assert_eq!(user.failed_logins, 1, "the account counter must move");
         assert!(user.failed_login_at.is_some(), "and carry the instant a lockout measures from");
-        let code = LoginCodeRepository::find_active_for_user(&*state.store, user_id, Utc::now())
+        let code = LoginCodeRepository::find_active_for_user(&*state.store, user_id, Timestamp::now())
             .await
             .unwrap()
             .unwrap();
@@ -1770,16 +1775,16 @@ mod tests {
         UserRepository::record_failed_login(
             &*state.store,
             user_id,
-            Utc::now(),
-            Utc::now() - chrono::TimeDelta::hours(1),
+            Timestamp::now(),
+            Timestamp::now() - jiff::SignedDuration::from_hours(1),
         )
         .await
         .unwrap();
         UserRepository::record_failed_login(
             &*state.store,
             user_id,
-            Utc::now(),
-            Utc::now() - chrono::TimeDelta::hours(1),
+            Timestamp::now(),
+            Timestamp::now() - jiff::SignedDuration::from_hours(1),
         )
         .await
         .unwrap();
@@ -1896,6 +1901,7 @@ mod tests {
         let app = test_app(&state);
         let first = sign_in(&app, &mailer, KNOWN).await;
 
+        a_millisecond_later().await;
         // Sign in again from the same browser, still carrying the first session.
         let issued = app
             .clone()
@@ -2228,7 +2234,7 @@ mod tests {
         assert!(cookie_set(&issued, LOGIN).is_some(), "and is bound to the code as usual");
         assert_eq!(mailer.sent().len(), 1, "the code was mailed");
 
-        let window = Utc::now() - delta(SEND_WINDOW);
+        let window = Timestamp::now() - delta(SEND_WINDOW);
         assert_eq!(
             MailSendRepository::count_since(&*db.identity, window).await.unwrap(),
             0,

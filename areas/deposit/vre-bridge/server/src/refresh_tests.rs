@@ -30,11 +30,12 @@ const IRI: &str = "http://rdfh.ch/projects/0803";
 const ENCODED_IRI: &str = "http%3A%2F%2Frdfh%2Ech%2Fprojects%2F0803";
 const NOW: &str = "2026-11-20T01:00:00Z";
 /// One day after `NOW`, as the client writes a cutoff.
-const FORCED_CUTOFF: &str = "2026-11-21T01:00:00Z";
-const AS_OF: &str = "2026-11-20T01:00:05.123456Z";
+const FORCED_CUTOFF: &str = "2026-11-21T01:00:00.000Z";
+const AS_OF: &str = "2026-11-20T01:00:05.123999Z";
+const STORED_AS_OF: &str = "2026-11-20T01:00:05.123Z";
 const OLD_AS_OF: &str = "2026-11-19T01:00:00Z";
 /// `OLD_AS_OF` minus 60 seconds.
-const OLD_CUTOFF: &str = "2026-11-19T00:59:00Z";
+const OLD_CUTOFF: &str = "2026-11-19T00:59:00.000Z";
 const OLD_GENERATION: &str = "20261119T010000Z-0000000a";
 
 const ONTO: &str = "http://www.knora.org/ontology/0803/incunabula";
@@ -508,7 +509,7 @@ async fn test_forced_without_tokens_asks_one_day_ahead_and_takes_t_from_as_of() 
 
     assert_eq!(outcome, Ok(Outcome::Refreshed));
     let token = env.token(env.sync.path(), "0803");
-    assert_eq!(token.provenance.as_of, AS_OF);
+    assert_eq!(token.provenance.as_of, STORED_AS_OF);
     assert!(
         token.provenance.generation.as_str().starts_with("20261120T010005Z-"),
         "{token:?}"
@@ -534,7 +535,7 @@ async fn test_operator_refresh_asks_one_day_ahead_whatever_t_is() {
     let outcome = env.refresh("0803", true).await;
 
     assert_eq!(outcome, Ok(Outcome::Refreshed));
-    assert_eq!(env.token(env.media.path(), "0803").provenance.as_of, AS_OF);
+    assert_eq!(env.token(env.media.path(), "0803").provenance.as_of, STORED_AS_OF);
 }
 
 #[tokio::test]
@@ -548,7 +549,12 @@ async fn test_refresh_records_the_replaced_generation_at_the_clocks_now() {
 
     for root in [env.sync.path(), env.media.path()] {
         let record = std::fs::read_to_string(root.join("0803").join(".replaced")).expect("the record");
-        assert_eq!(record, format!("{OLD_GENERATION} {NOW}\n"), "{}", root.display());
+        assert_eq!(
+            record,
+            format!("{OLD_GENERATION} 2026-11-20T01:00:00.000Z\n"),
+            "{}",
+            root.display()
+        );
         assert!(root.join("0803").join(OLD_GENERATION).is_dir(), "{}", root.display());
     }
 }
@@ -595,7 +601,7 @@ async fn test_unchanged_project_leaves_its_tokens_and_starts_no_export() {
     let reports = env.recording.reports();
     assert_eq!(reports.len(), 1);
     assert_eq!((reports[0].outcome, reports[0].sizes), (Outcome::Unchanged, None));
-    assert_eq!(reports[0].ended_at, NOW.parse::<chrono::DateTime<chrono::Utc>>().unwrap());
+    assert_eq!(reports[0].ended_at, NOW.parse::<jiff::Timestamp>().unwrap());
 }
 
 #[tokio::test]
@@ -619,7 +625,7 @@ async fn test_changed_project_is_refreshed_into_both_subtrees_and_its_export_del
     let (sync, media) = env.token_bytes("0803");
     assert_eq!(sync, media);
     let token = env.token(env.sync.path(), "0803");
-    assert_eq!(token.provenance.as_of, AS_OF);
+    assert_eq!(token.provenance.as_of, STORED_AS_OF);
     assert_eq!(token.provenance.inputs_digest, digest);
     assert_eq!(token.provenance.server, "prod");
     assert_eq!(token.previous_generation.as_ref().map(Generation::as_str), Some(OLD_GENERATION));
@@ -633,7 +639,7 @@ async fn test_changed_project_is_refreshed_into_both_subtrees_and_its_export_del
     let reports = env.recording.reports();
     assert_eq!(reports.len(), 1);
     assert_eq!(reports[0].outcome, Outcome::Refreshed);
-    assert_eq!(reports[0].ended_at, NOW.parse::<chrono::DateTime<chrono::Utc>>().unwrap());
+    assert_eq!(reports[0].ended_at, NOW.parse::<jiff::Timestamp>().unwrap());
     let sizes = reports[0].sizes.unwrap();
     assert_eq!(sizes.dump, zip.len() as u64);
     assert_eq!(sizes.snapshot, snapshot.len() as u64);

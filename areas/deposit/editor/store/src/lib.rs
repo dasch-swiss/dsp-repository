@@ -503,7 +503,7 @@ mod tests {
         db.write(|tx| {
             tx.execute(
                 "INSERT INTO drafts (shortcode, payload, created_at, updated_at) \
-                 VALUES ('0801', '{}', '2026-08-21 10:00:00+00:00', '2026-08-21 10:00:00+00:00')",
+                 VALUES ('0801', '{}', '2026-08-21T10:00:00.000Z', '2026-08-21T10:00:00.000Z')",
                 [],
             )
         })
@@ -546,7 +546,7 @@ mod tests {
             .read(|conn| {
                 conn.execute(
                     "INSERT INTO drafts (shortcode, payload, created_at, updated_at) \
-                     VALUES ('0801', '{}', '2026-08-21 10:00:00+00:00', '2026-08-21 10:00:00+00:00')",
+                     VALUES ('0801', '{}', '2026-08-21T10:00:00.000Z', '2026-08-21T10:00:00.000Z')",
                     [],
                 )
             })
@@ -589,14 +589,14 @@ mod tests {
             .write(|tx| {
                 tx.execute(
                     "INSERT INTO drafts (shortcode, payload, created_at, updated_at) \
-                     VALUES ('0801', '{}', '2026-08-21 10:00:00+00:00', '2026-08-21 10:00:00+00:00')",
+                     VALUES ('0801', '{}', '2026-08-21T10:00:00.000Z', '2026-08-21T10:00:00.000Z')",
                     [],
                 )?;
                 // Same primary key: the statement fails, so the closure returns
                 // Err and the whole transaction must go, first insert included.
                 tx.execute(
                     "INSERT INTO drafts (shortcode, payload, created_at, updated_at) \
-                     VALUES ('0801', '{}', '2026-08-21 10:00:00+00:00', '2026-08-21 10:00:00+00:00')",
+                     VALUES ('0801', '{}', '2026-08-21T10:00:00.000Z', '2026-08-21T10:00:00.000Z')",
                     [],
                 )?;
                 Ok(())
@@ -628,7 +628,7 @@ mod tests {
                     let existing: i64 = tx.query_row("SELECT count(*) FROM drafts", [], |row| row.get(0))?;
                     tx.execute(
                         "INSERT INTO drafts (shortcode, payload, created_at, updated_at) \
-                         VALUES (?1, ?2, '2026-08-21 10:00:00+00:00', '2026-08-21 10:00:00+00:00')",
+                         VALUES (?1, ?2, '2026-08-21T10:00:00.000Z', '2026-08-21T10:00:00.000Z')",
                         rusqlite::params![format!("{i:04}"), format!("{{\"n\":{existing}}}")],
                     )
                 })
@@ -722,7 +722,7 @@ mod tests {
         db.write(|tx| {
             tx.execute(
                 "INSERT INTO drafts (shortcode, payload, created_at, updated_at) \
-                 VALUES ('0801', '{}', '2026-08-21 10:00:00+00:00', '2026-08-21 10:00:00+00:00')",
+                 VALUES ('0801', '{}', '2026-08-21T10:00:00.000Z', '2026-08-21T10:00:00.000Z')",
                 [],
             )
         })

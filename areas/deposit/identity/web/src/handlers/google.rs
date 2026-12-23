@@ -7,13 +7,13 @@ use axum::http::uri::PathAndQuery;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
-use chrono::Utc;
 use deposit_shell::sign_in::safe_next;
 use deposit_shell::view::Home;
 use identity_core::cookie::GOOGLE;
 use identity_core::google::{admit, AuthCode, CsrfState, ExchangeError, Nonce, PkceVerifier};
 use identity_core::repository::{Signed, UserRepository};
 use identity_core::{secret, session};
+use jiff::Timestamp;
 use serde::Deserialize;
 use tracing::field::Empty;
 
@@ -185,7 +185,7 @@ async fn finish(state: &IdentityState, headers: &HeaderMap, query: Option<&Callb
     };
 
     let Some(pre_auth) = cookie::read(headers, GOOGLE).and_then(|value| value.parse::<PreAuth>().ok()) else {
-        let now = Utc::now();
+        let now = Timestamp::now();
         if session::current(&*state.store, &state.auth, &cookie::values(headers), now)
             .await
             .is_some()
@@ -240,7 +240,7 @@ async fn finish(state: &IdentityState, headers: &HeaderMap, query: Option<&Callb
         return refuse(state, Refusal::NotMember);
     };
 
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (user, outcome) = match UserRepository::find_or_create_staff(&*state.store, &admitted, now).await {
         Ok(Signed::Existing(user)) => (user, "signed_in"),
         Ok(Signed::Created(user)) => (user, "account_created"),

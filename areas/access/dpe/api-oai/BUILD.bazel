@@ -13,7 +13,7 @@ rust_library(
         "//shared/metadata:shared_metadata",
         "@crates//:axum",
         "@crates//:base64",
-        "@crates//:chrono",
+        "@crates//:jiff",
         "@crates//:quick-xml",
         "@crates//:serde",
         "@crates//:serde_json",

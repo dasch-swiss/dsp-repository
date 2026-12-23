@@ -2,7 +2,7 @@ name: Build editor
 description: >
   Build the metadata editor image with Bazel (`//areas/deposit/server:image`) and load it into
   Docker as `local-scan/editor:latest`, the tag the Scout scan reads. The build is stamped: the
-  footer shows `DEPOSIT_VERSION` from the calling step's environment, `dev` when it is unset.
+  footer and `/version` show `DEPOSIT_VERSION` from the calling step's environment, `dev` when it is unset.
 
 inputs:
   rbe-runner-endpoint:

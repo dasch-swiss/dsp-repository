@@ -15,7 +15,7 @@ use crate::cli::{ProjectDescribeArgs, ProjectDumpArgs, ProjectListArgs};
 use crate::client::DspClient;
 use crate::config::{AuthCache, Config, resolve_token};
 use crate::diagnostic::Diagnostic;
-use crate::model::{CreateDumpOutcome, DumpStatus};
+use crate::model::{CreateDumpOutcome, DumpStatus, DumpTask};
 use crate::render::progress::ProgressReporter;
 use crate::render::{DumpDeleteOutcome, DumpEvent, DumpOutcome, MetaContext, ProjectListView, Renderer};
 
@@ -353,36 +353,37 @@ run `dsp auth login --server <s>` or set DSP_TOKEN"
     };
 
     // ── 9. Dispatch by mode + create outcome ──────────────────────────────────
-    match mode {
-        DumpMode::Default => handle_default(
-            create_outcome,
-            args,
-            cfg,
-            client,
-            renderer,
-            reporter,
-            &token,
-            &proj.iri,
-            output_path.ok_or_else(|| Diagnostic::Internal("output_path unexpectedly None in Default mode".into()))?,
-            &meta,
-            sleeper,
+    let (task, reused) = match mode {
+        DumpMode::Default => handle_default(create_outcome, cfg, client, reporter, &token, &proj.iri)?,
+        DumpMode::Replace => (
+            handle_replace(create_outcome, args, cfg, client, reporter, &token, &proj.iri)?,
+            false,
         ),
-        DumpMode::Replace => handle_replace(
-            create_outcome,
-            args,
-            cfg,
-            client,
-            renderer,
-            reporter,
-            &token,
-            &proj.iri,
-            args.skip_assets,
-            output_path.ok_or_else(|| Diagnostic::Internal("output_path unexpectedly None in Replace mode".into()))?,
-            &meta,
-            sleeper,
-        ),
-        DumpMode::Delete => handle_delete(create_outcome, cfg, client, renderer, reporter, &token, &proj.iri, &meta),
+        DumpMode::Delete => {
+            return handle_delete(create_outcome, cfg, client, renderer, reporter, &token, &proj.iri, &meta);
+        }
+    };
+    let output_path =
+        output_path.ok_or_else(|| Diagnostic::Internal("output_path unexpectedly None when downloading".into()))?;
+
+    // ── 10. Wait, download, clean up, render ──────────────────────────────────
+    if task.status != DumpStatus::Completed {
+        poll_until_done(client, cfg, reporter, &token, &proj.iri, &task.id, args.timeout, sleeper)?;
     }
+    reporter.report(&DumpEvent::Downloading)?;
+    let bytes = stream_dump_to_path(client, &cfg.server, &proj.iri, &task.id, &token, &output_path)?;
+    let cleaned_up = run_cleanup(args.cleanup, client, &cfg.server, &proj.iri, &task.id, &token);
+    reporter.report(&DumpEvent::Done { bytes })?;
+    renderer.project_dump(
+        &DumpOutcome {
+            path: output_path,
+            bytes,
+            cleaned_up,
+            reused,
+            created_at: task.created_at,
+        },
+        &meta,
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -390,19 +391,13 @@ run `dsp auth login --server <s>` or set DSP_TOKEN"
 // ---------------------------------------------------------------------------
 
 /// Map a `CreateDumpOutcome` from the second `create_project_dump` call in
-/// `handle_replace` (after an existing dump was deleted) to `(id, created_at)`.
+/// `handle_replace` (after an existing dump was deleted) to the new dump's task.
 ///
-/// Both the `ExistsForOtherProject`-then-discard path and the `Exists`-then-delete
-/// path use identical race-handling arms after the re-create call. This helper
-/// centralises that logic so the messages stay byte-identical across both paths.
-///
-/// Returns `Ok((id, created_at))` on `Created`, or a `Conflict` error for the
-/// two race variants (`Exists` again, or `ExistsForOtherProject` with a new racer).
-fn recreated_dump_ids(
-    outcome: CreateDumpOutcome,
-) -> Result<(String, Option<chrono::DateTime<chrono::Utc>>), Diagnostic> {
+/// Returns a `Conflict` error for the two race variants (`Exists` again, or
+/// `ExistsForOtherProject` with a new racer).
+fn recreated_dump(outcome: CreateDumpOutcome) -> Result<DumpTask, Diagnostic> {
     match outcome {
-        CreateDumpOutcome::Created(task2) => Ok((task2.id, task2.created_at)),
+        CreateDumpOutcome::Created(task) => Ok(task),
         CreateDumpOutcome::Exists { .. } => Err(Diagnostic::Conflict(
             "the dump was recreated before it could be replaced; try again".into(),
         )),
@@ -419,45 +414,24 @@ before this one could be created; try again"
 
 /// Handle `create_project_dump` result in **Default** mode.
 ///
-/// - `Created(task)` → poll → download → optional cleanup → `DumpOutcome{reused:false}`.
+/// Returns the dump to download and whether it is an adopted one:
+///
+/// - `Created(task)` → that task, `false`.
 /// - `Exists{id}` → fetch status:
-///   - `Completed` → Adopting → download → cleanup → `DumpOutcome{reused:true}`.
-///   - `InProgress` → Adopting → poll → download → cleanup → `DumpOutcome{reused:true}`.
+///   - `Completed` / `InProgress` → Adopting → the existing task, `true`.
 ///   - `Failed` → `Conflict` with hint to use `--replace` or `--delete`.
-#[allow(clippy::too_many_arguments)]
 fn handle_default(
     create_outcome: CreateDumpOutcome,
-    args: &ProjectDumpArgs,
     cfg: &Config,
     client: &dyn DspClient,
-    renderer: &mut dyn Renderer,
     reporter: &mut dyn ProgressReporter,
     token: &str,
     project_iri: &str,
-    output_path: PathBuf,
-    meta: &MetaContext,
-    sleeper: &dyn Fn(Duration),
-) -> Result<(), Diagnostic> {
+) -> Result<(DumpTask, bool), Diagnostic> {
     match create_outcome {
         CreateDumpOutcome::Created(task) => {
             reporter.report(&DumpEvent::Triggered { id: task.id.clone() })?;
-            let created_at = task.created_at;
-            let id = task.id;
-            poll_until_done(client, cfg, reporter, token, project_iri, &id, args.timeout, sleeper)?;
-            reporter.report(&DumpEvent::Downloading)?;
-            let bytes = stream_dump_to_path(client, &cfg.server, project_iri, &id, token, &output_path)?;
-            let cleaned_up = run_cleanup(args.cleanup, client, &cfg.server, project_iri, &id, token);
-            reporter.report(&DumpEvent::Done { bytes })?;
-            renderer.project_dump(
-                &DumpOutcome {
-                    path: output_path,
-                    bytes,
-                    cleaned_up,
-                    reused: false,
-                    created_at,
-                },
-                meta,
-            )
+            Ok((task, false))
         }
         CreateDumpOutcome::ExistsForOtherProject { project_iri: foreign_iri, .. } => {
             Err(Diagnostic::Conflict(format!(
@@ -468,100 +442,42 @@ project's, or wait for it to be removed."
             )))
         }
         CreateDumpOutcome::Exists { id } => {
-            // Fetch current status to decide what to do.
-            let status_task = client.get_project_dump_status(&cfg.server, project_iri, &id, token)?;
-            match status_task.status {
-                DumpStatus::Failed => Err(Diagnostic::Conflict(format!(
+            let task = client.get_project_dump_status(&cfg.server, project_iri, &id, token)?;
+            if task.status == DumpStatus::Failed {
+                return Err(Diagnostic::Conflict(format!(
                     "the existing dump failed: {}; re-run with --replace to discard \
 and create a fresh one, or --delete to remove it",
-                    status_task.error_message.unwrap_or_default()
-                ))),
-                DumpStatus::Completed => {
-                    reporter.report(&DumpEvent::Adopting { id: id.clone() })?;
-                    reporter.report(&DumpEvent::Downloading)?;
-                    let bytes = stream_dump_to_path(client, &cfg.server, project_iri, &id, token, &output_path)?;
-                    let cleaned_up = run_cleanup(args.cleanup, client, &cfg.server, project_iri, &id, token);
-                    reporter.report(&DumpEvent::Done { bytes })?;
-                    renderer.project_dump(
-                        &DumpOutcome {
-                            path: output_path,
-                            bytes,
-                            cleaned_up,
-                            reused: true,
-                            created_at: status_task.created_at,
-                        },
-                        meta,
-                    )
-                }
-                DumpStatus::InProgress => {
-                    reporter.report(&DumpEvent::Adopting { id: id.clone() })?;
-                    let created_at = status_task.created_at;
-                    poll_until_done(client, cfg, reporter, token, project_iri, &id, args.timeout, sleeper)?;
-                    reporter.report(&DumpEvent::Downloading)?;
-                    let bytes = stream_dump_to_path(client, &cfg.server, project_iri, &id, token, &output_path)?;
-                    let cleaned_up = run_cleanup(args.cleanup, client, &cfg.server, project_iri, &id, token);
-                    reporter.report(&DumpEvent::Done { bytes })?;
-                    renderer.project_dump(
-                        &DumpOutcome {
-                            path: output_path,
-                            bytes,
-                            cleaned_up,
-                            reused: true,
-                            created_at,
-                        },
-                        meta,
-                    )
-                }
+                    task.error_message.unwrap_or_default()
+                )));
             }
+            reporter.report(&DumpEvent::Adopting { id: id.clone() })?;
+            Ok((DumpTask { id, ..task }, true))
         }
     }
 }
 
 /// Handle `create_project_dump` result in **Replace** mode.
 ///
-/// - `Created(task)` → poll → download → `DumpOutcome{reused:false}`.
+/// Returns the fresh dump to download:
+///
+/// - `Created(task)` → that task.
 /// - `Exists{id}`:
 ///   - `InProgress` → `Conflict` (can't replace in-progress).
 ///   - `Completed`/`Failed` → Deleting → delete → create again:
-///     - `Created(task2)` → poll → download → `DumpOutcome{reused:false}`.
+///     - `Created(task2)` → that task.
 ///     - `Exists{..}` again (race) → `Conflict`.
 ///     - `Err(_)` propagates.
-#[allow(clippy::too_many_arguments)]
 fn handle_replace(
     create_outcome: CreateDumpOutcome,
     args: &ProjectDumpArgs,
     cfg: &Config,
     client: &dyn DspClient,
-    renderer: &mut dyn Renderer,
     reporter: &mut dyn ProgressReporter,
     token: &str,
     project_iri: &str,
-    skip_assets: bool,
-    output_path: PathBuf,
-    meta: &MetaContext,
-    sleeper: &dyn Fn(Duration),
-) -> Result<(), Diagnostic> {
-    let (id, created_at) = match create_outcome {
-        CreateDumpOutcome::Created(task) => {
-            reporter.report(&DumpEvent::Triggered { id: task.id.clone() })?;
-            let created_at = task.created_at;
-            let id = task.id;
-            poll_until_done(client, cfg, reporter, token, project_iri, &id, args.timeout, sleeper)?;
-            reporter.report(&DumpEvent::Downloading)?;
-            let bytes = stream_dump_to_path(client, &cfg.server, project_iri, &id, token, &output_path)?;
-            let cleaned_up = run_cleanup(args.cleanup, client, &cfg.server, project_iri, &id, token);
-            reporter.report(&DumpEvent::Done { bytes })?;
-            return renderer.project_dump(
-                &DumpOutcome {
-                    path: output_path,
-                    bytes,
-                    cleaned_up,
-                    reused: false,
-                    created_at,
-                },
-                meta,
-            );
-        }
+) -> Result<DumpTask, Diagnostic> {
+    let task = match create_outcome {
+        CreateDumpOutcome::Created(task) => task,
         CreateDumpOutcome::ExistsForOtherProject { id: foreign_id, project_iri: foreign_iri } => {
             if !args.discard_other_project {
                 return Err(Diagnostic::Conflict(format!(
@@ -587,8 +503,8 @@ progress; it cannot be discarded until it finishes — wait and retry"
                     })?;
                     client.delete_project_dump(&cfg.server, &foreign_iri, &foreign_id, token)?;
                     // Recreate for the REQUESTED project (outer project_iri).
-                    let create2 = client.create_project_dump(&cfg.server, project_iri, skip_assets, token)?;
-                    recreated_dump_ids(create2)?
+                    let create2 = client.create_project_dump(&cfg.server, project_iri, args.skip_assets, token)?;
+                    recreated_dump(create2)?
                 }
             }
         }
@@ -605,29 +521,15 @@ progress; it cannot be discarded until it finishes — wait and retry"
                     reporter.report(&DumpEvent::Deleting { id: id.clone() })?;
                     client.delete_project_dump(&cfg.server, project_iri, &id, token)?;
                     // Re-create — may race with another client.
-                    let create2 = client.create_project_dump(&cfg.server, project_iri, skip_assets, token)?;
-                    recreated_dump_ids(create2)?
+                    let create2 = client.create_project_dump(&cfg.server, project_iri, args.skip_assets, token)?;
+                    recreated_dump(create2)?
                 }
             }
         }
     };
 
-    reporter.report(&DumpEvent::Triggered { id: id.clone() })?;
-    poll_until_done(client, cfg, reporter, token, project_iri, &id, args.timeout, sleeper)?;
-    reporter.report(&DumpEvent::Downloading)?;
-    let bytes = stream_dump_to_path(client, &cfg.server, project_iri, &id, token, &output_path)?;
-    let cleaned_up = run_cleanup(args.cleanup, client, &cfg.server, project_iri, &id, token);
-    reporter.report(&DumpEvent::Done { bytes })?;
-    renderer.project_dump(
-        &DumpOutcome {
-            path: output_path,
-            bytes,
-            cleaned_up,
-            reused: false,
-            created_at,
-        },
-        meta,
-    )
+    reporter.report(&DumpEvent::Triggered { id: task.id.clone() })?;
+    Ok(task)
 }
 
 /// Handle `create_project_dump` result in **Delete** mode.

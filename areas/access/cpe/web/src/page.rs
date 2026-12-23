@@ -438,6 +438,11 @@ pub fn render_page(
     // once its first narrative is drawn, and `<html>` carries the answer.
     let (main, layout) = render_main_content(site, page, narrative, ctx, components, data_arks);
 
+    let indexing = if is_narrowed(page, ctx.current_query) {
+        Indexing::NoIndex
+    } else {
+        indexing
+    };
     let inner = html! {
         ({
             document_head(
@@ -2198,6 +2203,7 @@ fn render_browse_group(
         list_id,
         current_path: ctx.current_path,
         current_query: ctx.current_query,
+        nofollow: is_narrowed(page, ctx.current_query),
     };
     let content = html! {
         @if let Some(s) = group.search { (render_search_row(&page.body[s], ctx, site, !faceted)) }
@@ -2228,6 +2234,7 @@ fn render_browse_group(
                 site,
                 narrowing.search_surface(),
                 narrowing.narrowed_surface(),
+                is_narrowed(page, ctx.current_query),
             )
         })
     };
@@ -2258,6 +2265,15 @@ fn has_value_for(query: Option<&str>, keys: &[&str]) -> bool {
     hidden_pairs_dropping(query, &[])
         .iter()
         .any(|(key, value)| !value.is_empty() && keys.contains(&key.as_str()))
+}
+
+fn is_narrowed(page: &cpe_core::ir::Page, query: Option<&str>) -> bool {
+    let mut keys = declared_facet_keys(page);
+    keys.push("q");
+    page.body
+        .iter()
+        .any(|c| matches!(c, Component::ResourceList { id: Some(_), .. }))
+        && has_value_for(query, &keys)
 }
 
 /// The fewest entries a page rail is rendered for: a list of one section
@@ -2353,6 +2369,7 @@ fn render_list_component(
     site: &SiteConfig,
     search: Option<resource_list::SearchSurface<'_>>,
     narrowed: Option<resource_list::NarrowedSurface<'_>>,
+    nofollow: bool,
 ) -> Markup {
     let Component::ResourceList {
         id,
@@ -2390,6 +2407,7 @@ fn render_list_component(
                 current_path: ctx.current_path,
                 current_query: ctx.current_query,
                 list_id: id.as_deref(),
+                nofollow,
                 // Annotated-row config: gloss + chip properties.
                 gloss: resolved_gloss.as_ref(),
                 chips,
@@ -2529,7 +2547,7 @@ fn render_component(
              rail) and no other caller dispatches one"
         ),
         Component::ResourceDetail { .. } => render_detail_component(c, ctx, narrative, data, default_lang, site, None),
-        Component::ResourceList { .. } => render_list_component(c, ctx, data, site, None, None),
+        Component::ResourceList { .. } => render_list_component(c, ctx, data, site, None, None, false),
         Component::CompoundViewer { .. } => render_compound_component(c, ctx, data, site, true),
         Component::FacetPanel { .. } | Component::SearchBar { .. } => html! {},
         // Per-project components render through the `(project, name)`
@@ -7832,6 +7850,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: Some("character-list"),
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -9333,11 +9352,11 @@ mod tests {
              no-match state, got: {out}"
         );
         assert!(
-            out.contains(r#"href="/alice-in-daschland/characters?role=R_01">Clear search<"#),
+            out.contains(r#"href="/alice-in-daschland/characters?role=R_01" rel="nofollow">Clear search<"#),
             "Clear search must drop only q, preserving role=R_01, got: {out}"
         );
         assert!(
-            out.contains(r#"href="/alice-in-daschland/characters">Clear all filters<"#),
+            out.contains(r#"href="/alice-in-daschland/characters" rel="nofollow">Clear all filters<"#),
             "Clear all filters must drop both the role=R_01 facet and q=xyzzy \
              (step 9), leaving the bare path, got: {out}"
         );
@@ -10005,6 +10024,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: Some("character-list"),
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",

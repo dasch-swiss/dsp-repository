@@ -3829,7 +3829,7 @@ mod tests {
                 assert!(body.contains("1 of 3") && body.contains("Teapot Widget"), "{body}");
                 assert!(
                     body.contains(
-                        r#"href="/eta/widgets?category=cat-a&amp;q=teapot" aria-label="Remove filter: Category B""#
+                        r#"href="/eta/widgets?category=cat-a&amp;q=teapot" rel="nofollow" aria-label="Remove filter: Category B""#
                     ),
                     "{body}"
                 );
@@ -3861,6 +3861,68 @@ mod tests {
             for href in body.split("href=\"").skip(1).filter_map(|rest| rest.split('"').next()) {
                 assert!(!href.contains("category=") && !href.contains("q="), "{uri}: {href}");
             }
+        }
+    }
+
+    fn view_links(body: &str) -> Vec<&str> {
+        main_of_page(body)
+            .split("<a ")
+            .skip(1)
+            .map(|rest| &rest[..rest.find('>').expect("a tag ends")])
+            .filter(|tag| {
+                [
+                    "pager__",
+                    "viewtoggle__opt",
+                    "filterchip",
+                    "filterbar__clear",
+                    "facet-group__clear",
+                    "search-empty__act",
+                ]
+                .iter()
+                .any(|class| tag.contains(class))
+            })
+            .collect()
+    }
+
+    const ROBOTS_META: &str = r#"<meta name="robots" content="noindex, nofollow">"#;
+
+    #[tokio::test]
+    async fn a_narrowed_page_tells_crawlers_to_leave_it_alone() {
+        for query in [
+            "category=cat-a",
+            "category=a%26b%3Dc%2Bd+%C3%A9",
+            "category=no-such-value",
+            "q=widget",
+            "q=no-match",
+            "q=widget&category=cat-a&sort=name",
+        ] {
+            let (_, _, body) = get_eta(&format!("/eta/widgets?{query}")).await;
+            assert!(body.contains(ROBOTS_META), "{query}");
+            for link in view_links(&body) {
+                assert!(link.contains(r#"rel="nofollow""#), "{query}: {link}");
+            }
+            if !query.contains("no-such-value") {
+                assert!(!view_links(&body).is_empty(), "{query}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_page_that_is_not_narrowed_stays_open_to_crawlers() {
+        for query in [
+            "",
+            "sort=name",
+            "page=2",
+            "view=grid",
+            "q=",
+            "q=&category=&sort=default",
+            "other=1",
+        ] {
+            let (status, _, body) = get_eta(&format!("/eta/widgets?{query}")).await;
+            assert_eq!(status, StatusCode::OK, "{query}");
+            assert!(!body.contains(r#"name="robots""#), "{query}");
+            assert!(!view_links(&body).is_empty(), "{query}: the pager");
+            assert!(!body.contains(r#"rel="nofollow""#), "{query}");
         }
     }
 

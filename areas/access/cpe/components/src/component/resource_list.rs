@@ -245,6 +245,8 @@ pub struct ResourceListCfg<'a> {
     pub current_query: Option<&'a str>,
     #[doc(hidden)]
     pub list_id: Option<&'a str>,
+    #[doc(hidden)]
+    pub nofollow: bool,
     /// The row gloss (`p.rl-annot__gloss`), already resolved for the request
     /// language by [`cpe_core::labels::resolve_gloss`]. `None` ⇒ no gloss line. From the
     /// IR `ResourceList.gloss`.
@@ -389,10 +391,12 @@ pub fn render_resource_list(list: &ResourceListPage, cfg: &ResourceListCfg<'_>, 
                     p.search-empty__msg { (surface.no_match_msg) }
                     div.search-empty__acts {
                         @if let Some(href) = surface.clear_search_href {
-                            a.search-empty__act href=(href) { (ChromeMsg::SearchClear.text(lang)) }
+                            a.search-empty__act href=(href) rel=[cfg.nofollow.then_some("nofollow")] {
+                                (ChromeMsg::SearchClear.text(lang))
+                            }
                         }
                         @if let Some(href) = surface.clear_all_href {
-                            a.search-empty__act href=(href) {
+                            a.search-empty__act href=(href) rel=[cfg.nofollow.then_some("nofollow")] {
                                 (ChromeMsg::EmptyClearFilters.text(lang))
                             }
                         }
@@ -539,10 +543,12 @@ fn render_view_toggle(cfg: &ResourceListCfg<'_>, view: ViewMode, lang: &Lang) ->
             div.viewtoggle__opts role="group" aria-labelledby="viewtoggle-lbl" {
                 a   .viewtoggle__opt
                     href=(list_href)
+                    rel=[cfg.nofollow.then_some("nofollow")]
                     aria-current=[(view == ViewMode::List).then_some("true")]
                 { (ChromeMsg::ViewOptionList.text(lang)) }
                 a   .viewtoggle__opt
                     href=(grid_href)
+                    rel=[cfg.nofollow.then_some("nofollow")]
                     aria-current=[(view == ViewMode::Grid).then_some("true")]
                 { (ChromeMsg::ViewOptionGrid.text(lang)) }
             }
@@ -1104,7 +1110,7 @@ fn render_browse_pager(list: &ResourceListPage, cfg: &ResourceListCfg<'_>, lang:
             // `aria-hidden` — the inert end stays readable, the AT cue is the
             // absence of a link.
             @if let Some(ref h) = prev_href {
-                a.pager__step href=(h) { (prev_word) }
+                a.pager__step href=(h) rel=[cfg.nofollow.then_some("nofollow")] { (prev_word) }
             } @else {
                 span.pager__step aria-disabled="true" { (prev_word) }
             }
@@ -1114,9 +1120,18 @@ fn render_browse_pager(list: &ResourceListPage, cfg: &ResourceListCfg<'_>, lang:
                         @let href = build_pager_href(cfg.current_path, cfg.current_query, n);
                         @let num_aria = pager_page_n(n, lang);
                         @if n == page {
-                            a.pager__num href=(href) aria-label=(num_aria) aria-current="page" { (n) }
+                            a   .pager__num
+                                href=(href)
+                                rel=[cfg.nofollow.then_some("nofollow")]
+                                aria-label=(num_aria)
+                                aria-current="page"
+                            { (n) }
                         } @else {
-                            a.pager__num href=(href) aria-label=(num_aria) { (n) }
+                            a   .pager__num
+                                href=(href)
+                                rel=[cfg.nofollow.then_some("nofollow")]
+                                aria-label=(num_aria)
+                            { (n) }
                         }
                     }
                 }
@@ -1131,7 +1146,7 @@ fn render_browse_pager(list: &ResourceListPage, cfg: &ResourceListCfg<'_>, lang:
             }
             // Next step: active anchor or inert span at last page.
             @if let Some(ref h) = next_href {
-                a.pager__step href=(h) { (next_word) }
+                a.pager__step href=(h) rel=[cfg.nofollow.then_some("nofollow")] { (next_word) }
             } @else {
                 span.pager__step aria-disabled="true" { (next_word) }
             }
@@ -1287,6 +1302,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -1334,6 +1350,7 @@ mod tests {
             current_path: "/incunabula/strips",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "BorderStrip",
@@ -1447,6 +1464,7 @@ mod tests {
             current_path,
             current_query,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -1664,6 +1682,7 @@ mod tests {
             current_path,
             current_query,
             list_id,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -1778,6 +1797,32 @@ mod tests {
             out.contains(r#"data-active="true""#),
             "a non-default ordering must carry data-active=\"true\", got: {out}"
         );
+    }
+
+    #[test]
+    fn links_to_other_views_carry_nofollow_only_when_asked() {
+        let list = make_list_page(vec![make_resource("B_1", "Book", "A")], 200, 2, Pagination::PerPage(1));
+        let short = make_list_page(vec![make_resource("B_1", "Book", "A")], 3, 2, Pagination::PerPage(1));
+        let empty = make_list_page(vec![], 0, 1, Pagination::PerPage(1));
+        for nofollow in [true, false] {
+            let cfg = || ResourceListCfg {
+                nofollow,
+                grid: true,
+                narrowed: Some(NarrowedSurface {
+                    no_match_msg: html! {},
+                    no_match_hint: None,
+                    clear_search_href: Some("/x/books"),
+                    clear_all_href: Some("/x/books"),
+                }),
+                ..make_sort_cfg("/x/books", Some("role=R_01"), Some("books"))
+            };
+            for (list, links) in [(&list, 4), (&short, 7), (&empty, 4)] {
+                let out = render_resource_list(list, &cfg(), &make_lang("en")).into_string();
+                let expected = if nofollow { links } else { 0 };
+                assert_eq!(out.matches(r#"href="/x/books"#).count(), links, "{out}");
+                assert_eq!(out.matches(r#" rel="nofollow""#).count(), expected, "{out}");
+            }
+        }
     }
 
     #[test]
@@ -2335,6 +2380,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -2419,6 +2465,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("lang=en"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -2457,6 +2504,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -2495,6 +2543,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("lang=de"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -2533,6 +2582,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -2570,6 +2620,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -2602,6 +2653,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -2653,6 +2705,7 @@ mod tests {
             current_path: "/alice-in-daschland/locations",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Location",
@@ -2708,6 +2761,7 @@ mod tests {
             current_path: "/alice-in-daschland/locations",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Location",
@@ -2763,6 +2817,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("role=n1&sort=name"),
             list_id: Some("character-list"),
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -2982,6 +3037,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -3034,6 +3090,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("lang=en"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -3707,6 +3764,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: Some(&ResolvedGloss::Property("description")),
             chips: &chips,
             class: "Character",
@@ -3750,6 +3808,7 @@ mod tests {
             current_path: "/hdm/performances",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &chips,
             class: "Performance",
@@ -3801,6 +3860,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -3875,6 +3935,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("q=rab"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -3924,6 +3985,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("q=rab"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -3978,6 +4040,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("q=xyzzy&role=R_01"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -4029,6 +4092,7 @@ mod tests {
             current_path: "/alice-in-daschland/chapters",
             current_query: Some("q=xyzzy"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -4074,6 +4138,7 @@ mod tests {
             current_path,
             current_query,
             list_id: None,
+            nofollow: false,
             gloss: Some(&ResolvedGloss::Property("description")),
             chips: &[],
             class_labels: &[],
@@ -4399,6 +4464,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class_labels: &[],
@@ -4460,6 +4526,7 @@ mod tests {
             current_path: "/incunabula/strips",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class_labels: &[],
@@ -4502,6 +4569,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class_labels: &[],
@@ -4535,6 +4603,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: Some(&ResolvedGloss::Property("description")),
             chips: &[],
             class_labels: &[],
@@ -4578,6 +4647,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class_labels: &[],
@@ -4623,6 +4693,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: Some(&ResolvedGloss::Property("description")),
             chips: &[],
             class_labels: &[],
@@ -4655,6 +4726,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class_labels: &[],
@@ -4694,6 +4766,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class_labels: &[],
@@ -4812,6 +4885,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("view=grid"),
             list_id: None,
+            nofollow: false,
             gloss: Some(&ResolvedGloss::Property("description")),
             chips: &[],
             class_labels: &[],
@@ -4847,6 +4921,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("view=grid"),
             list_id: None,
+            nofollow: false,
             gloss: Some(&ResolvedGloss::Property("description")),
             chips: &[],
             class_labels: &[],
@@ -4880,6 +4955,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("view=grid"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class_labels: &[],
@@ -4924,6 +5000,7 @@ mod tests {
             current_path: "/alice-in-daschland/locations",
             current_query: Some("location-type=lt-wonderland"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Location",

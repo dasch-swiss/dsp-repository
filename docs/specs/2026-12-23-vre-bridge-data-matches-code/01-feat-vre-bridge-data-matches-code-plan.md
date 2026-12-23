@@ -74,6 +74,7 @@ Against the simulated DSP-API of the bridge's tests:
 | Start waits past `NIGHTLY_AT` | the nightly run is not lost: it runs once it gets the lock |
 | Start waited while the holder refreshed the project | nothing to do |
 | Three starts cut short in a row | the fourth skips the refresh and logs an error, the fifth tries again |
+| Status page after a skipped refresh | a warning names the outdated projects until their tokens match |
 | Existing history file | migrated with its rows kept, then accepts `start` |
 | Sunday, no change, same output | export taken, `unchanged`, tokens byte-identical, no mapped file requested |
 | Sunday, change check lists nothing, output differs | `refreshed` |
@@ -133,6 +134,8 @@ The agent's, open to a veto:
 13. **After three refreshes at start cut short in a row, the next start skips it once** and logs an error. Without this, a
     project whose export exceeds the host's memory would take `deposit-server` down again at every restart. The count is
     `<LOCK_FILE>.start`, beside the nightly run's record; the nightly run still tries the project once a night.
+    The status page warns after a skip and names the projects that are still outdated, judged by their tokens on each view,
+    so a refresh in another process counts too. The list is in memory: the next start sets it anew.
 
 Correction to the brief: CI's `check` job does not fetch the history today, only `publish-dry-run-changes` does. The
 job gets `fetch-depth: 0`.

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use tokio::time::Instant;
 use tracing::{error, warn};
-use vre_bridge_core::{AllowlistEntry, FailureReason, Outcome};
+use vre_bridge_core::{AllowlistEntry, Demand, FailureReason, Outcome};
 use vre_bridge_ports::Principal;
 use vre_bridge_store::history::Trigger;
 use vre_bridge_store::Lock;
@@ -102,7 +102,7 @@ impl Active {
         spawn(async move {
             let key = key.as_ref();
             let refreshed = active
-                .refresh_guarded(&held.lock, &entry, true, Trigger::Page, key, started)
+                .refresh_guarded(&held.lock, &entry, Demand::Always, Trigger::Page, key, started)
                 .await;
             if let Err(Busy) = refreshed {
                 active.give_up(&entry, Trigger::Page, key, started);

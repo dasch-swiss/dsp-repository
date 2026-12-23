@@ -1,14 +1,14 @@
 //! The writing side of the stand-in contract, the VRE bridge's only code that writes the `sync`
 //! and `media` subtrees: a new generation per refresh, the Ready tokens that make it current,
 //! the rollback of a half-replaced pair, the replacement record that keeps a replaced generation
-//! for an hour, recovery, removal, and the lock and nightly-run record.
+//! for an hour, recovery, removal, and the lock with the nightly-run and start records.
 //!
 //! The reading side, the layout and the token's encoding, is `shared-stand-in`'s; this crate
 //! writes what it reads. A token is replaced by writing `.ready.<generation>.tmp` and renaming it
 //! over `.ready`, `media` before `sync`; that rename within one directory is the only step
 //! assumed atomic, since the subtrees may be NFS. No symlink is ever created. Nothing is written
-//! outside `<root>/<shortcode>/` but the lock file and its record (with the record's temporary
-//! file) and the [`history`] file, and nothing deleted outside it but the leftover dump
+//! outside `<root>/<shortcode>/` but the lock file and its records (with their temporary
+//! files) and the [`history`] file, and nothing deleted outside it but the leftover dump
 //! directories `sweep_work_dir` removes from the work directory.
 //!
 //! Every call is synchronous, on the file system or the history's SQLite connection: an async

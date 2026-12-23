@@ -32,6 +32,13 @@ impl Running {
     }
 }
 
+/// What to do about a project whose tokens match the running bridge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Demand {
+    IfChanged,
+    Always,
+}
+
 /// Why a refresh is forced, whatever the change check would report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefreshReason {
@@ -91,7 +98,7 @@ pub fn decide(
     media: Option<&ReadyToken>,
     entry: &AllowlistEntry,
     running: &Running,
-    operator: bool,
+    demand: Demand,
 ) -> Decision {
     let (Some(sync), Some(media)) = (sync, media) else {
         return Decision::Forced(RefreshReason::MissingToken);
@@ -114,9 +121,9 @@ pub fn decide(
     let cutoff = DateTime::parse_from_rfc3339(&sync.provenance.as_of)
         .ok()
         .and_then(|t| t.with_timezone(&Utc).checked_sub_signed(CUTOFF_MARGIN));
-    match (operator, cutoff) {
-        (true, _) => Decision::Forced(RefreshReason::Operator),
-        (false, None) => Decision::Forced(RefreshReason::MissingToken),
-        (false, Some(cutoff)) => Decision::CheckChanges { cutoff },
+    match (demand, cutoff) {
+        (Demand::Always, _) => Decision::Forced(RefreshReason::Operator),
+        (Demand::IfChanged, None) => Decision::Forced(RefreshReason::MissingToken),
+        (Demand::IfChanged, Some(cutoff)) => Decision::CheckChanges { cutoff },
     }
 }

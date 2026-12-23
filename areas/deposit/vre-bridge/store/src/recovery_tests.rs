@@ -318,8 +318,9 @@ fn test_every_operation_writes_only_below_the_allowlisted_shortcode() {
         .expect("free");
     lock.record_nightly(chrono::NaiveDate::from_ymd_opt(2026, 11, 20).expect("a date"))
         .expect("record");
+    lock.record_start(1).expect("record");
     crate::sweep_work_dir(&work, "vre-bridge-dump-").expect("sweep");
-    confined("the lock, its record and the sweep");
+    confined("the lock, its records and the sweep");
     let beside: BTreeSet<String> = fs::read_dir(dir.path())
         .expect("list")
         .map(|entry| entry.expect("entry").file_name().into_string().expect("UTF-8"))
@@ -332,9 +333,10 @@ fn test_every_operation_writes_only_below_the_allowlisted_shortcode() {
             "sync",
             "vre-bridge.lock",
             "vre-bridge.lock.nightly",
+            "vre-bridge.lock.start",
             "work"
         ]),
-        "nothing but the lock and its record is written beside the subtrees"
+        "nothing but the lock and its records is written beside the subtrees"
     );
     assert_eq!(fs::read_dir(&work).expect("list").count(), 0);
 }

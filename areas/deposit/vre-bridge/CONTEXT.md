@@ -27,6 +27,13 @@ once per local date across processes (the **Nightly-run record**); a missed one 
 allowlisted project, removes the projects no longer on the **Allowlist**, then refreshes each allowlisted
 project, retrying one whose slot is **Busy** later in the same run a bounded number of times.
 
+**Refresh at start**:
+What the bridge does each time it starts, in the background: once it has the **Lock file**'s lock, it refreshes the
+projects of the **Effective allowlist** whose **Ready tokens** are missing or do not match the running bridge (see
+**Forced refresh**), retrying a **Busy** slot as the **Nightly run** does. A project that matches is left alone.
+_Avoid_: recovery (the repair of tokens and generations, which precedes it), catch-up run (a missed **Nightly run**
+is not caught up).
+
 **Removal**:
 What the **Nightly run** does to a project no longer on a non-empty **Allowlist**: its **Ready tokens** go first,
 `sync`'s before `media`'s, reported as outcome removed; its directories go in a later run, once it had no token
@@ -117,13 +124,18 @@ holds its provenance and marks the project known; replaced by one file rename.
 
 **Lock file**:
 The file on local disk, named by a setting of its own, whose lock every **Refresh** runs
-under: the **Nightly run** waits for it; the **Operator's refresh**, the **Page refresh**, and the bridge's start for
+under: the **Nightly run** and the **Refresh at start** wait for it; the **Operator's refresh**, the **Page refresh**, and the bridge's start for
 its sweep and recovery, and the expiry pass every minute, take it without waiting. So at most one refresh runs at a time across processes. It is never in a subtree; the subtrees themselves are never locked.
 _Avoid_: lock on the subtrees (there is none: they may be NFS).
 
 **Nightly-run record**:
 `<lock file>.nightly`: the local date of the last **Nightly run** that started, written under the **Lock file**'s
 lock before the run does anything else, so a second process, or a restart that night, does not run it again.
+
+**Start record**:
+`<lock file>.start`: how many **Refreshes at start** in a row were cut short, by the process's end. Raised under the
+**Lock file**'s lock before the first refresh and deleted when the run ends; after three, one run is skipped, and the
+**Bridge page** names the projects it left outdated until they match.
 
 **History**:
 The bridge's record of what it did, kept for 30 days in `<EDITOR_DB_DIR>/vre-bridge.sqlite`: one row per
@@ -133,7 +145,7 @@ a restart it hands back two facts: a project's last check, when later than the t
 _Avoid_: log, audit log (the log is the outcome lines).
 
 **Trigger**:
-What started a **Refresh**: `nightly` (the **Nightly run**), `page` (a member on the **Bridge page**) or
+What started a **Refresh**: `nightly` (the **Nightly run**), `start` (the **Refresh at start**), `page` (a member on the **Bridge page**) or
 `operator` (the **Operator's refresh**). A withdrawal and a failed removal are always `nightly`.
 
 **Allowlist**:
@@ -147,7 +159,7 @@ server. It lasts until the process restarts; removing the last project is refuse
 _Avoid_: allowlist edit (the **Allowlist** is the environment's and does not change).
 
 **Effective allowlist**:
-The **Allowlist** with the **Overrides** applied: what the bridge runs. Every **Nightly run**, **Page refresh**,
+The **Allowlist** with the **Overrides** applied: what the bridge runs. Every **Nightly run**, **Refresh at start**, **Page refresh**,
 page and gauge reads it; the bridge's start-time checks and the **Operator's refresh**, another process, read the
 **Allowlist** itself. Without overrides they are the same. In code a single **Override** is a `Delta`, the set the
 process holds `Overrides`, and how one project differs from the **Allowlist** a `Difference`.
@@ -224,7 +236,7 @@ _Avoid_: dump (the zip the export produces).
 **Busy**:
 Another caller's **Export** holds a server's slot, so a **Refresh** cannot start one (`vre-bridge-server`'s
 `Busy`). Not an **Outcome** in itself: the caller tries again or gives up, and only giving up is reported, as
-a **Failure** with the reason busy (`FailureReason::Busy`): by the **Nightly run** after its retries, by the
+a **Failure** with the reason busy (`FailureReason::Busy`): by the **Nightly run** and the **Refresh at start** after their retries, by the
 **Operator's refresh** and the **Page refresh** at once.
 
 **Private work directory**:

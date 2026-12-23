@@ -7,7 +7,7 @@
   "spec": {
     "annotations": [],
     "cursorSync": "Off",
-    "description": "The VRE bridge in deposit-server: whether it runs, what each project has online, and what the nightly runs did. Metrics from the vre_bridge meter scope (service_name=deposit), run history from the refresh ended log lines. See grafana-dashboards/vre-bridge/README.md and docs/src/vre-bridge/operations.md.",
+    "description": "The VRE bridge in deposit-server: whether it runs, what each project has online, and what the refreshes did. Metrics from the vre_bridge meter scope (service_name=deposit), run history from the refresh ended log lines. See grafana-dashboards/vre-bridge/README.md and docs/src/vre-bridge/operations.md.",
     "editable": true,
     "elements": {
       "panel-1": {
@@ -561,7 +561,7 @@
         "spec": {
           "id": 5,
           "title": "Outcomes per run",
-          "description": "Ended refreshes and withdrawals by outcome, in hourly buckets so that each nightly run is one bar, counted from the refresh ended and project withdrawn log lines. The operator's refresh logs to the docker exec output only and is not counted.",
+          "description": "Ended refreshes and withdrawals by outcome, in hourly buckets so that each nightly run is one bar; a refresh at the bridge's start or from the page adds to the bar of its hour. Counted from the refresh ended and project withdrawn log lines. The operator's refresh logs to the docker exec output only and is not counted.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1340,7 +1340,7 @@
           {
             "kind": "RowsLayoutRow",
             "spec": {
-              "title": "Nightly runs",
+              "title": "Refreshes",
               "collapse": false,
               "layout": {
                 "kind": "GridLayout",

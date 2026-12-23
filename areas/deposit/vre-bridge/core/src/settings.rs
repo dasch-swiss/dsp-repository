@@ -201,7 +201,7 @@ pub struct ServerSettings {
 pub struct Settings {
     pub sync_dir: PathBuf,
     pub media_dir: PathBuf,
-    /// On local disk; the nightly-run record is `<lock_file>.nightly`.
+    /// On local disk; the records beside it are `<lock_file>.nightly` and `<lock_file>.start`.
     pub lock_file: PathBuf,
     /// The environment's allowlist, `EDITOR_VRE_BRIDGE_ALLOWLIST`: what the bridge runs only
     /// without overrides. The running process reads the effective one (`Active::allowlist`).

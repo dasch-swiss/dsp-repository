@@ -166,8 +166,8 @@ Each step says where it happens.
    `areas/deposit/vre-bridge/inputs/<shortcode>/`, which `deposit-server`'s image carries: on stage from the
    merge on, since every merge to `main` is deployed there; on prod with a release.
 4. **Deploy the release** through ops-deploy, as [Deployment](../deployment.md) describes. The changed inputs
-   digest makes the bridge's next nightly run refresh the project; the operator's refresh of step 1 does it at
-   once.
+   digest makes the bridge refresh the project when the release starts. If that refresh fails, the next nightly run
+   tries again, or the operator's refresh of step 1.
 5. **DaTEI rebuilds the project** once the bridge has written the new generation: `media` sees the replaced
    Ready token within `MEDIA_POLL_SECS`, and DaTEI rebuilds the project in place
    ([Following announcements](#following-announcements)). Nothing is restarted or deployed; the project answers

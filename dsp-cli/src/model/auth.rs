@@ -12,5 +12,5 @@
 pub struct LoginResponse {
     pub token: String,
     pub user: String,
-    pub expires_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub expires_at: Option<jiff::Timestamp>,
 }

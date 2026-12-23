@@ -13,7 +13,7 @@
 //! boundary is about `ontology`/`class`/`property` terms). Accepted as a shared
 //! model type.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use crate::model::DumpStatus;
 
@@ -33,7 +33,7 @@ pub struct DumpOutcome {
     /// When the server-side dump was originally created, if known.
     /// May be `None` if the server omitted `createdAt` or the timestamp
     /// failed to parse.
-    pub created_at: Option<DateTime<Utc>>,
+    pub created_at: Option<Timestamp>,
     pub includes_admin: bool,
 }
 
@@ -141,8 +141,7 @@ mod tests {
 
     #[test]
     fn dump_outcome_reused_with_created_at() {
-        use chrono::TimeZone;
-        let ts = Utc.with_ymd_and_hms(2026, 5, 20, 14, 3, 0).unwrap();
+        let ts: jiff::Timestamp = "2026-05-20T14:03:00Z".parse().unwrap();
         let outcome = DumpOutcome {
             path: std::path::PathBuf::from("./0001-20260529T120000Z.zip"),
             bytes: 999,

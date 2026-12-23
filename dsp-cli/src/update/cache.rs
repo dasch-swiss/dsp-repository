@@ -13,7 +13,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::diagnostic::Diagnostic;
@@ -34,7 +34,8 @@ const MAX_CACHE_FILE_BYTES: u64 = 1 << 20;
 pub struct UpdateCheckCache {
     /// When the crates.io sparse index was last fetched (successfully or
     /// not — a failed attempt still counts, so the 24h backoff holds).
-    pub last_checked: Option<DateTime<Utc>>,
+    #[serde(default, with = "crate::util::instant")]
+    pub last_checked: Option<Timestamp>,
 
     /// The highest stable version last observed on the index, as a plain
     /// string (re-parsed through `semver::Version` before use — see
@@ -210,7 +211,6 @@ fn temp_sibling_path(path: &Path) -> Result<PathBuf, Diagnostic> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
     use tempfile::TempDir;
 
     use super::*;
@@ -220,7 +220,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("update_check.toml");
 
-        let checked = Utc.with_ymd_and_hms(2026, 7, 21, 9, 0, 0).unwrap();
+        let checked: jiff::Timestamp = "2026-07-21T09:00:00Z".parse().unwrap();
         let cache = UpdateCheckCache {
             last_checked: Some(checked),
             latest_seen: Some("0.1.5".to_string()),
@@ -230,6 +230,12 @@ mod tests {
         let loaded = UpdateCheckCache::load_from(&path);
         assert_eq!(loaded.last_checked, Some(checked));
         assert_eq!(loaded.latest_seen, Some("0.1.5".to_string()));
+    }
+
+    #[test]
+    fn an_unknown_time_is_left_out() {
+        let cache = UpdateCheckCache { last_checked: None, latest_seen: Some("0.1.5".to_string()) };
+        assert_eq!(toml::to_string(&cache).unwrap(), "latest_seen = \"0.1.5\"\n");
     }
 
     #[test]

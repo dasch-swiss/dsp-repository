@@ -54,8 +54,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 percent-encoding = "2"
 # Prompts for passwords without echoing; falls back to stdin pipe when not a TTY.
 rpassword = "7"
-# Timestamps for token acquired_at / expires_at in the auth cache; serde+clock features for serialisation and Utc::now().
-chrono = { version = "0.4", default-features = false, features = ["serde", "clock"] }
+jiff = { version = "1.1", default-features = false, features = ["std"] }
 # JWT decoding to extract the exp claim from login response tokens (signature validation disabled — token is freshly issued by the server we just authenticated to).
 # No crypto backend is bundled (since v10): exactly one of `rust_crypto`/`aws_lc_rs` must be chosen. `rust_crypto` is pure Rust (no C toolchain — consistent with the rustls choice above). The production path (`insecure_decode`) never touches it; the tests' `encode` helper does.
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }

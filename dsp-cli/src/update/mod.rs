@@ -133,14 +133,10 @@ fn gate_open(fmt: Option<crate::render::Format>, stderr_is_tty: bool, opted_out:
 /// Pure staleness check: `true` iff the cache has never been checked, or the
 /// last check was at least `interval_hours` ago (boundary inclusive — exactly
 /// `interval_hours` ago counts as stale).
-fn is_stale(
-    now: chrono::DateTime<chrono::Utc>,
-    last_checked: Option<chrono::DateTime<chrono::Utc>>,
-    interval_hours: i64,
-) -> bool {
+fn is_stale(now: jiff::Timestamp, last_checked: Option<jiff::Timestamp>, interval_hours: i64) -> bool {
     match last_checked {
         None => true,
-        Some(last) => now - last >= chrono::Duration::hours(interval_hours),
+        Some(last) => now.duration_since(last) >= jiff::SignedDuration::from_hours(interval_hours),
     }
 }
 
@@ -197,7 +193,7 @@ fn run_check_and_notify() -> Result<(), crate::diagnostic::Diagnostic> {
         .map_err(|e| crate::diagnostic::Diagnostic::Internal(format!("could not parse own version: {e}")))?;
 
     let mut cache = cache::UpdateCheckCache::load();
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
 
     let latest: Option<semver::Version> = if is_stale(now, cache.last_checked, CHECK_INTERVAL_HOURS) {
         // Stamp before the fetch so the 24h backoff holds even on failure —
@@ -309,28 +305,28 @@ mod tests {
 
     #[test]
     fn is_stale_when_never_checked() {
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now();
         assert!(is_stale(now, None, CHECK_INTERVAL_HOURS));
     }
 
     #[test]
     fn is_stale_when_last_checked_25_hours_ago() {
-        let now = chrono::Utc::now();
-        let last = now - chrono::Duration::hours(25);
+        let now = jiff::Timestamp::now();
+        let last = now - jiff::SignedDuration::from_hours(25);
         assert!(is_stale(now, Some(last), CHECK_INTERVAL_HOURS));
     }
 
     #[test]
     fn is_fresh_when_last_checked_1_hour_ago() {
-        let now = chrono::Utc::now();
-        let last = now - chrono::Duration::hours(1);
+        let now = jiff::Timestamp::now();
+        let last = now - jiff::SignedDuration::from_hours(1);
         assert!(!is_stale(now, Some(last), CHECK_INTERVAL_HOURS));
     }
 
     #[test]
     fn is_stale_at_exact_24_hour_boundary() {
-        let now = chrono::Utc::now();
-        let last = now - chrono::Duration::hours(24);
+        let now = jiff::Timestamp::now();
+        let last = now - jiff::SignedDuration::from_hours(24);
         assert!(is_stale(now, Some(last), CHECK_INTERVAL_HOURS));
     }
 

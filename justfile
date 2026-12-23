@@ -318,8 +318,6 @@ audit:
     cargo audit --file dsp-cli/Cargo.lock "${ignores[@]}"
     osv-scanner scan source --lockfile=Cargo.lock:Cargo.Bazel.lock --lockfile=Cargo.lock:dsp-cli/Cargo.lock --config=osv-scanner.toml
 
-# The images' build flags: a release build, stamped (the editor's footer version). The targets select the musl platform themselves (`//tools/image:defs.bzl`).
-
 IMAGE_FLAGS := "--config=release --stamp"
 
 # Build the DPE image and load it into Docker as `local-scan/dpe:latest`. FLAGS: extra Bazel flags, such as CI's.

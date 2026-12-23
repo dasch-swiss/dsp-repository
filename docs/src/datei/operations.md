@@ -13,7 +13,7 @@ at `/datei/<shortcode>/theme.css` and `/datei/<shortcode>/logo.svg`, static file
 | `MEDIA_DATA_DIR` | read only | `media`'s subtree, which the VRE bridge writes: per project `<shortcode>/.ready` naming the current generation, which holds the edition's files under their stored names, `file-manifest.json`, `file-layout.xml` and `datei.toml` (`areas/access/media/CONTEXT.md`). CPE reads the same directory. |
 | `DATEI_READ_MODEL_DIR` | written | One read model per project, `<shortcode>.<n>.sqlite`, built at every start and again whenever `media` announces the project; `n` counts the builds since the process started, so each build's model has a name of its own. While a project builds: `<shortcode>.building.sqlite` (and its `-wal`/`-shm`) and the Rebuild marker `<shortcode>.rebuilding`. A model is deleted once it is no longer served and its last request has ended. DaTEI creates the directory if it is missing and checks it is writable. |
 
-An empty or unset `DATEI_BASE` leaves DaTEI unmounted; so does a base equal to or under `/dpe`, `/healthz`,
+An empty or unset `DATEI_BASE` leaves DaTEI unmounted; so does a base equal to or under `/dpe`, `/healthz`, `/version`,
 `/telemetry`, `/ark:` or `CPE_BASE`, or an unset `DATEI_READ_MODEL_DIR`. Each is logged at start and none stops
 the binary.
 

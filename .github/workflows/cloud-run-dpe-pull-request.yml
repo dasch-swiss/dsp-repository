@@ -78,6 +78,11 @@ jobs:
         with:
           submodules: true
 
+      - name: Set build version
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: echo "ACCESS_VERSION=pr-${PR_NUMBER}-${HEAD_SHA::7}" >> "$GITHUB_ENV"
+
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
         with:

@@ -2206,13 +2206,21 @@ pub fn localized_quote(q: &str, lang: &Lang) -> String {
     }
 }
 
-#[doc(hidden)]
-pub fn language_menu_prefix(lang: &Lang) -> String {
-    let label = ChromeMsg::LanguageSwitcherLabel.text(lang);
+fn label_prefix(label: ChromeMsg, lang: &Lang) -> String {
+    let label = label.text(lang);
     match lang.as_str() {
         "fr" => format!("{label}\u{00A0}: "),
         _ => format!("{label}: "),
     }
+}
+
+#[doc(hidden)]
+pub fn language_menu_prefix(lang: &Lang) -> String {
+    label_prefix(ChromeMsg::LanguageSwitcherLabel, lang)
+}
+
+pub(crate) fn remove_search_label(lang: &Lang, visible_query: &str) -> String {
+    format!("{}{visible_query}", label_prefix(ChromeMsg::SearchClear, lang))
 }
 
 /// Localized `aria-label` for the facet filter chip's remove control:
@@ -3772,6 +3780,18 @@ mod tests {
     fn remove_filter_label_interpolates_across_languages() {
         assert_eq!(remove_filter_label(&lang("en"), "Alice"), "Remove filter: Alice");
         assert_eq!(remove_filter_label(&lang("fr"), "Alice"), "Retirer le filtre : Alice");
+    }
+
+    #[test]
+    fn remove_search_label_holds_the_chips_text_in_every_language() {
+        for (code, expected) in [
+            ("en", "Clear search: \"rab\""),
+            ("de", "Suche löschen: \"rab\""),
+            ("fr", "Effacer la recherche\u{00A0}: \"rab\""),
+            ("it", "Cancella ricerca: \"rab\""),
+        ] {
+            assert_eq!(remove_search_label(&lang(code), "\"rab\""), expected);
+        }
     }
 
     // ── narrowed_to_zero_text ─────────────────────────────────────────────────

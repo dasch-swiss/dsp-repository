@@ -4,7 +4,9 @@ use cpe_core::util::{hidden_pairs_dropping, percent_encode_component};
 use maud::{html, Markup};
 
 use super::browse_form::{fetch_view, href_without};
-use crate::chrome::{facet_empty_group_text, facet_group_remainder_text, remove_filter_label, ChromeMsg};
+use crate::chrome::{
+    facet_empty_group_text, facet_group_remainder_text, remove_filter_label, remove_search_label, ChromeMsg,
+};
 
 pub(crate) const FACET_GROUP_COLLAPSE_THRESHOLD: usize = 16;
 
@@ -148,18 +150,19 @@ pub fn render_active_filters(
     query: Option<&str>,
 ) -> Markup {
     let href = |drop: &dyn Fn(&str, &str) -> bool| href_without(cfg.current_path, cfg.current_query, drop);
+    let query = query.map(|q| format!("\"{q}\""));
     html! {
         div.filterbar id={ "filters-" (cfg.list_id) } aria-live="polite" aria-atomic="true" {
             @if query.is_some() || any_facet_selected(groups) {
                 span.filterbar__lbl { (ChromeMsg::FacetFiltersWord.text(lang)) }
-                @if let Some(q) = query {
+                @if let Some(q) = &query {
                     a   .filterchip
                         .filterchip--query
                         href=(href(&|key, _| key == "q"))
                         rel=[cfg.nofollow.then_some("nofollow")]
-                        aria-label=(ChromeMsg::SearchClear.text(lang))
+                        aria-label=(remove_search_label(lang, q))
                     {
-                        span.q { "\"" (q) "\"" }
+                        span.q { (q) }
                         span.filterchip__x aria-hidden="true" { "×" }
                     }
                 }

@@ -11,6 +11,7 @@ _DEPS = [
     "//areas/access/datei/ports:datei_ports",
     "//areas/access/datei/server:datei_server",
     "//areas/access/media/store:media_store",
+    "//areas/access/server/version:access_version",
     "//areas/access/sync/store:sync_store",
     "//shared/rate-limit:shared_rate_limit",
     "//shared/telemetry:shared_telemetry",

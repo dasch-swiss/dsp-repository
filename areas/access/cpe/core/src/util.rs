@@ -529,7 +529,7 @@ pub fn percent_encode_component(s: &str) -> String {
 /// original case is correct.
 pub fn fts_match_expr(q: &str) -> Option<String> {
     let terms: Vec<String> = q
-        .split_whitespace()
+        .split(|c: char| c.is_whitespace() || c.is_control())
         .filter(|tok| tok.chars().any(|c| c.is_alphanumeric()))
         .map(|tok| format!("\"{}\"*", tok.replace('"', "\"\"")))
         .collect();
@@ -717,6 +717,13 @@ mod tests {
     #[test]
     fn fts_match_expr_multi_term_with_spaces() {
         assert_eq!(fts_match_expr("quantum cat"), Some("\"quantum\"* \"cat\"*".to_owned()));
+    }
+
+    #[test]
+    fn fts_match_expr_separates_terms_at_control_characters() {
+        assert_eq!(fts_match_expr("a\0"), Some("\"a\"*".to_owned()));
+        assert_eq!(fts_match_expr("a\0b\u{1}c"), Some("\"a\"* \"b\"* \"c\"*".to_owned()));
+        assert_eq!(fts_match_expr("\0"), None);
     }
 
     #[test]

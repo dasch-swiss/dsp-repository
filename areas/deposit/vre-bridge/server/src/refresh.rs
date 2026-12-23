@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use chrono::{DateTime, TimeDelta, Utc};
-use shared_stand_in::{Generation, Provenance, ReadyToken};
+use shared_stand_in::{Generation, Provenance, ReadyToken, FILE_MANIFEST, SNAPSHOT_FILE};
 use tempfile::TempDir;
 use tokio::task::JoinError;
 use tokio::time::Instant;
@@ -16,8 +16,7 @@ use vre_bridge_client::{
 };
 use vre_bridge_core::{
     decide, inputs_digest, manifest_bytes, plan_files, shipped_names, AllowlistEntry, Decision, Download,
-    FailureReason, FileMapping, FileValue, Outcome, RefusalReason, Running, ServerId, Settings, FILE_MANIFEST,
-    FILE_MAPPING,
+    FailureReason, FileMapping, FileValue, Outcome, RefusalReason, Running, ServerId, Settings, FILE_MAPPING,
 };
 use vre_bridge_lift::{LiftError, Lifted, SelectedFiles, Snapshot, Violation};
 use vre_bridge_store::history::{EventKey, Trigger};
@@ -25,11 +24,6 @@ use vre_bridge_store::{new_generation_name, Lock, StoreError, Subtree, Subtrees,
 
 use crate::withhold::withheld;
 use crate::{Clock, RefreshReport, RefreshSizes, Report, Vre};
-
-/// The interim snapshot's name in a `sync` generation. `sync-store` reads the same name, its own
-/// `SNAPSHOT_FILE` in `areas/access/sync/store/src/lib.rs`; `shared-stand-in` holds no constant
-/// for it, so the two change together.
-pub const SNAPSHOT_FILE: &str = "snapshot.nq";
 
 /// How far ahead of the bridge's clock a forced refresh's change check asks: a cutoff in the
 /// future lists no resource and yields only `asOf`, since the endpoint has no paging.

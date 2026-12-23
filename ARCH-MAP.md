@@ -883,12 +883,12 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Settings::check_iiif_bases`, `inputs_digest(dir) -> Result<String, DigestError>`, `shipped_names`,
   `RESERVED_NAMES`, `Running::new`, `decide(sync, media, entry, running, operator) -> Decision`,
   `Outcome::{exit_code, as_str, reason}`, `FileMapping::{parse, entries, iris}`, `plan_files`, `manifest_bytes`,
-  `FILE_MAPPING`, `FILE_MANIFEST`, `Delta`, `Overrides`, `Allowlist::apply`, `Refusal`.
+  `FILE_MAPPING`, `Delta`, `Overrides`, `Allowlist::apply`, `Refusal`.
   The `vre_bridge_store` library: `new_generation_name`, `Subtrees::{new, root, begin, read_tokens, recover, recover_project,
   remove_unlisted, tokenless_projects, token_status, pending_removal}`, `history::History::{open, append, end, prune, page}`,
   `RETENTION`, `Online`, `GenerationWriter::{generation, write, write_from, copy_tree, copy_file,
   write_rights_record, sizes, commit, abort}`, `Lock::{try_acquire, nightly_done_on, record_nightly}`, `sweep_work_dir`, `is_swept`,
-  `free_space`, `Space`, `RIGHTS_RECORD`, `RIGHTS_RECORD_FILE`, `Result`; synchronous file-system calls. The `vre_bridge_client` library:
+  `free_space`, `Space`, `RIGHTS_RECORD`, `Result`; synchronous file-system calls. The `vre_bridge_client` library:
   `ServiceIdentity::{new, token}`; `Server::{new, with_file_base, project_iri, changes, export, export_status,
   wait_completed, wait_finished, download, delete_export, download_file}` (`download` and `download_file` with
   a byte cap); `private_work_dir`,
@@ -905,7 +905,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   location gauges `vre_bridge.location.free` and `.size` on the meter `from_raw` is given; `Refresher::{new, refresh}`
   (`new(vre, report, subtrees, settings, clock)`, `refresh(&Lock, &AllowlistEntry,
   operator, Trigger, Option<EventKey>) -> Result<Outcome, Busy>`), the `Vre` trait (implemented for `BTreeMap<ServerId, Server>`), `Report` with
-  `LogReport`, `Clock` with `SystemClock`, `sweep_dump_dirs`, `SNAPSHOT_FILE`; `VreBridge::{router, route_paths,
+  `LogReport`, `Clock` with `SystemClock`, `sweep_dump_dirs`; `VreBridge::{router, route_paths,
   every_route_path, inactive}` with `BridgeWeb { authenticator, directory, css_href, traceparent }`, and the routes
   `GET /vre-bridge`, `GET /vre-bridge/history`,
   `POST /vre-bridge/projects/{shortcode}/refresh` and the override routes (`has_editor_access`, `may_refresh`,
@@ -2018,11 +2018,12 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   with their geometry and color verbatim. Each resource's data ARK is derived from its IRI with
   dsp-api's algorithm (`ark.rs`), not read from the file, until DAO carries it; the incubator's
   ARKs for 0803 are committed as `data/0803-arks.txt` and pinned by the committed-file tests.
-  The snapshot is interim-DAO N-Quads in an interim format version `READABLE` lists
+  The snapshot is interim-DAO N-Quads in an interim format version
+  `shared-stand-in`'s `READABLE_INTERIM_FORMAT_VERSIONS` lists
   (ADR-0007, `areas/deposit/vre-bridge/lift/FORMAT.md`), read with a strict `oxttl` parse. DPE keeps reading its corpus
   directly; moving it onto `sync` is its own decision.
 - **Key entities:** `LiveArchiveProjection` (`with_poll_interval`), `read_snapshot`, `DEFAULT_POLL_INTERVAL`
-  (re-exported from `shared-stand-in`), `READABLE`, `SnapshotError`, `InvalidFact`,
+  (re-exported from `shared-stand-in`), `SnapshotError`, `InvalidFact`,
   `ArkError` (in `sync-store`; a resource IRI with no data ARK is `InvalidFact::NoDataArk`);
   (design vocabulary) Projection (`chischtli/CONTEXT.md`), Data product
   (`areas/archive/CONTEXT.md`)

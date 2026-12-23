@@ -147,13 +147,29 @@ lookups place what they yield alike: a node the page shows in a text cell (a
 footnote slot's cell, hidden or not, or another text cell the grid places)
 is a destination on the page (`#{id}`); any other node is one destination
 per view of the surface whose units hold it (`{base}?at={id}{carried}#{id}`,
-the reading state carried only into the painted view, as entity links); an
+the reading state carried only into the painted view, as entity links),
+except in a `file_driven` view, where it is one destination per window
+holding it (`{base}?w={window}{carried}#{id}`), labelled with the window's
+label (its `@n`, else its id); on a driven page the painted window's
+destination is the fragment `#{id}`. Which windows hold a node is defined in
+[`display-units.md`](display-units.md), "Routing". An
 `http`, `https` or `mailto` target is an external destination; any other
 target is none, and identical URLs count once. The surface is the entity
 links' (`LinkSurface`): the presenter links into the views it publishes, the
-preview into every view, and a render without a surface links
-only destinations on the page and external ones. A reference links to its one
-destination, opens a popover listing several, and with none gets no link.
+preview into every view, and a render without a surface links only nodes in
+text cells and external targets. A reference links to its one
+destination, opens a popover listing several, and with none gets no link. A
+link that names one unit only (`?at=`, an entity link, a table's
+`unit_link`) lands in the lowest holding window.
+
+A window may hold a node it does not paint: a band guard, a cell condition,
+a node part's filter, a toggle or an unplaced or hidden grid slot can leave
+it out. The link still lands on the window, or is `#{id}` on the page, and
+`:target` finds nothing, as for a relocated or hidden node in a chunk. A band
+that paints the node only through text or attribute parts, not a node part,
+gives it no id. A node in a column hidden with `?hide=` lands hidden; when
+one window paints the node in several columns, the first holds the id and so
+`:target`.
 
 A footnote slot is a text slot with a keep-only ref flag
 (`keep_only_targets_of_chunk_refs` or `keep_only_sources_linking_to_chunk`).
@@ -206,7 +222,8 @@ content alone. The popover is phrasing content, so it may sit in running
 text, and opens and closes without script. Its id is the first
 `datei-link-popover-{n}` the page has not emitted, so each popover on a page
 has its own however often a cell paints. Entries are labelled and sorted as
-`viewer::destinations::popover_entries` documents: `view label: unit label`,
+`viewer::destinations::popover_entries` documents, in each view's reading
+order: `view label: unit label`,
 shortened to the unit label when every destination is in the painted view,
 to the view label for a unit without a label, with the unit's position
 in parentheses where two entries in different units would otherwise read
@@ -298,7 +315,11 @@ referrer is decided at each destination in the state the reader arrives in:
 in another unit of the painted view the request's current toggle states, in
 another view that view's toggles in their default states. A referrer
 outside the unit reads its own file name and milestones in its condition,
-and `chunk.index` has no value for it. A
+and `chunk.index` has no value for it. A referrer in a driven window outside
+the painted unit is decided the same way. A driven cell itself renders with
+no `file.name`, so a condition on `file.name` can give a back-link to an
+element that is not a link in its window. Entries painted in a driven window
+get no back-links, a driven page having no text cells. A
 destination whose referrer does not count is dropped, and the entry takes
 the `back_link` of the deciding row of its first remaining referrer in load
 order. One destination is a back-link, several a button opening their popover,
@@ -613,9 +634,9 @@ The printer's own contract:
 - **A `unit_link` value part** renders the relative URL
   `?at={durable id}`, percent-encoded, which opens the unit at its top. The
   preview and the presenter both resolve it to the unit of the view
-  holding the node, so both surfaces paint the same table. It renders
-  empty for a node in no unit of the view and in a band cell of a driven
-  view. It is typically a link's `href`. A table resolves its unit links
+  holding the node, so both surfaces paint the same table. It renders empty
+  for a node in no unit of the view and in a band cell of a driven view. It
+  is typically a link's `href`. A table resolves its unit links
   in one batch per render (`cross_view::unit_positions_for_nodes`), when
   its definition has a `unit_link` part. The render context carries the
   displayed unit's `position` (also the `chunk.index` binding).

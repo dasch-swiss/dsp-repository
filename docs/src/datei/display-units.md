@@ -94,17 +94,21 @@ Every unit model is served by the one reader route:
   view's unit model — `route_map` in Layer B order for chunks, position
   0 for the whole view, `driven_window` for a driven view.
   Out-of-range → 404. `?at=` resolves to the chunk holding the node, to
-  0 in a view with no chunking, and to nothing for a driven view: both
-  of its sources are chunk positions, so answering would hand back a
-  number on the wrong axis. The requested position stands. A table's
-  `unit_link` value part resolves through `?at=` like a citation, and
-  renders empty for a `file_driven` view, whose units `?at=` does not
-  resolve.
+  0 in a view with no chunking, and to the lowest window holding the
+  node in a driven view; a node no unit holds keeps the requested
+  position. `?w=` beats `?at=`. A table's `unit_link` value part
+  resolves through `?at=` like a citation.
 
-  "Holding" depends on the chunking. In a `split` view a node is held by
-  every chunk it is *present* in — a chunk in which one of its leaves (a
-  text run or an empty element, `subtree_end = doc_order`) lies — and
-  resolves to the lowest display position among them; an element whose
+  A window of a `file_driven` view holds a node whose start tag lies in
+  the subtree of a node one of its cells (`<link>` or `<ptr>`) resolves
+  to; an unresolved cell holds nothing. A node may be held by several
+  windows or by none. Holding says nothing about what the window paints.
+
+  In a chunked view "holding" depends on the chunking. In a `split` view
+  a node is held by every chunk it is *present* in — a chunk in which one
+  of its leaves (a text run or an empty element, `subtree_end =
+  doc_order`) lies — and resolves to the lowest display position among
+  them; an element whose
   start tag precedes a cut while its content follows it is therefore
   held by the later chunk. In a `container` view a node is held by the
   chunks enclosing its start tag. Either way the lowest display position
@@ -121,7 +125,7 @@ position shifts whenever a regenerated file inserts a window before
 it; the declared id does not, so it is what a citation holds onto.
 Both that resolver and `read_window` order by `(window_idx,
 window_id)` — the same tuple, so an id always resolves to the position
-that renders it.
+that renders it. Windows without resolved cells count in that order.
 
 ## What a driving file may declare about an alignment
 

@@ -190,11 +190,11 @@ the unit of its first item; a variant point to the unit of its placement. Its
 **last unit** is the unit of its last character: its own unit, unless its
 last token crosses a unit boundary.
 
-A `file_driven` view's unit is a **window set**: a node lies in every
-window with a cell whose node's subtree holds it (`doc_order` from the
-cell node's to its `subtree_end`), so in any number of windows — a cell
-nested in another window's cell, a node two windows point at, a `<ptr>`
-several windows share — or in none. A node in no window is not indexed.
+A `file_driven` view's unit is a **window set**: the windows holding the
+node, by the holding rule of [`display-units.md`](display-units.md),
+"Routing", so any number of windows — a cell nested in another window's
+cell, a node two windows point at, a `<ptr>` several windows share — or
+none. A node in no window is not indexed.
 Membership is structural, as a node's chunk is: what the window then paints
 does not change it. The walk computes it per file in one sweep over the
 cells resolved into the file, and interns each set of windows, by their

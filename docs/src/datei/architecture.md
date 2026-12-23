@@ -204,7 +204,7 @@ same highlight and reading-state parameters through the same code
 |---|---|---|
 | `/chunk/{n}` | the unit at position `n` in the view's display order | non-numeric → rejected by the path extractor; out of range → 404 |
 | `?n=` | the unit at this position; what the unit filter submits to `{base}/{shortcode}/{view}`. Beats the path position, beaten by `?at=` and `?w=` | not a number → ignored; out of range → 404 |
-| `?at=` | the unit that renders this durable id; beats `?n=` and the path position. A relocation slot may place a node in another unit; the earliest of the positional and relocation units wins | a durable id that does not resolve falls back to `?n=`, else the path position; never a 404 |
+| `?at=` | the unit that renders this durable id (in a `file_driven` view the lowest window holding it, painted or not); beats `?n=` and the path position. In a chunked view a relocation slot may place a node in another unit; the earliest of the positional and relocation units wins | a durable id that does not resolve falls back to `?n=`, else the path position; never a 404 |
 | `?w=` | a `file_driven` view's window, by the `<linkGrp xml:id>` its driving file declares; beats `?at=` and `?n=` | an id the view does not declare → 404: a window id names the unit itself |
 | `?elem=` | highlight selection: a TEI local name, case-insensitive | empty → no selection |
 | `?attr=` + `?attr-value=` | highlight selection as a pair (`xml:id` is not reachable this way) | one of the pair alone → no selection |

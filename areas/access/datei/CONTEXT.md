@@ -163,7 +163,7 @@ A View whose units its Driving file declares: each Window is a unit, and the Wit
 _Avoid_: mode (the Display unit's kind makes a View file-driven).
 
 **Window**:
-A unit of a File-driven view: one `<linkGrp>` of its Driving file, identified by its `@xml:id`, whose alignments (`<link>`, `<ptr>`) say which nodes of the Edition files go together.
+A unit of a File-driven view: one `<linkGrp>` of its Driving file, identified by its `@xml:id`, whose alignments (`<link>`, `<ptr>`) say which nodes of the Edition files go together. It holds the nodes in the subtrees of the nodes its alignments resolve to.
 _Avoid_: container (a file-based View's chunking), page.
 
 **Witness**:

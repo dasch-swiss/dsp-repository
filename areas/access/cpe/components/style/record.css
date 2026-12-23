@@ -369,7 +369,7 @@ html[data-align="justify"] .record__intro .prose > p {
 /* ============================================================================
    BROWSE LAYOUT  —  search row + facet sidebar + filterbar + resource list
    `render_body` composes an optional `search-bar`, a `facet-panel`, and its
-   target `resource-list` as FLAT direct children of `section.browse.page`
+   target `resource-list` as FLAT direct children of `form.browse.page`
    (3 children with no search-bar, 4 with one — no wrapper div: a wrapper would make the list a
    grandchild and break the `.browse > .page` neutralizer below, reintroducing
    a doubled dead band): the search row (`.search-row` — grid child, NOT a
@@ -400,8 +400,7 @@ html[data-align="justify"] .record__intro .prose > p {
   /* NOT a positive row-gap: row-gap is unconditional and would offset the
      list down from the rail's top even when the filterbar is empty. The
      filterbar↔list gap instead comes from `.filterbar`'s own margin-bottom,
-     which naturally stops applying once `.filterbar:empty { display: none }`
-     takes over (mirrors the existing `.browse > .facet-panel.page
+     which `.filterbar:empty` drops (mirrors the existing `.browse > .facet-panel.page
      { margin-bottom }` collapse pattern below). */
   row-gap: 0;
   align-items: start;
@@ -464,11 +463,6 @@ html[data-align="justify"] .record__intro .prose > p {
    <summary> is hidden — identical to how it has always rendered. Below it,
    the browse grid collapses to document order, which stacked the entire facet
    vocabulary ABOVE the results; the disclosure lets it fold away.
-
-   The server always emits `<details open>`, so every page load is open. The
-   `::details-content` override covers the one residual case (fold at narrow
-   width, then widen without reloading) on engines that support it; elsewhere
-   a reload resolves it.
    ------------------------------------------------------------------------- */
 .facet-panel__disclosure { border: 0; margin: 0; padding: 0; }
 .facet-panel__toggle {
@@ -560,20 +554,7 @@ html[data-align="justify"] .record__intro .prose > p {
      (see its comment): don't cap a non-sticky list to an arbitrary small box. */
 }
 
-/* `.facet-option` (the <li>) needs no rules — the toggle link's padding
-   provides the row rhythm, mirroring .rl-annot__item. */
 
-/* ---- Per-group disclosure -------------------------------------------
-   A facet group above FACET_GROUP_COLLAPSE_THRESHOLD (16) shows its 12 densest
-   options plus every selected one, and folds the rest behind this `<details>`.
-   Unlike `.facet-panel__disclosure` above — which only exists below the 860px
-   browse breakpoint — this one is live at EVERY width: a 94-season group is
-   unusable as a flat rail on a desktop too.
-
-   Deliberately minimal: the summary is styled as the same faint mono label the group
-   heading uses, and the remainder list reuses `.facet-options` verbatim (no
-   indent, no separate rhythm) so an opened group reads as one continuous list.
-   ------------------------------------------------------------------------- */
 .facet-group__more { border: 0; margin: 0; padding: 0; }
 .facet-group__more-toggle {
   display: flex;
@@ -609,39 +590,35 @@ html[data-align="justify"] .record__intro .prose > p {
    padding is the only separation, so an opened group reads continuously. */
 .facet-options--rest { padding-top: var(--space-2); }
 
-/* ---- Toggle link --------------------------------------------------------- */
 .facet-option__toggle {
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
   padding: var(--space-2) 0;
-  text-decoration: none;
   color: var(--ink);
   font-size: var(--size-3);
   line-height: var(--leading-snug);
+  cursor: pointer;
   transition: color var(--dur) var(--ease);
 }
 .facet-option__toggle:hover {
   color: var(--accent-strong);
 }
 
-/* Selected state — the "ink-fill" idiom.
-   A selected toggle carries aria-current="true" (link role; aria-pressed is
-   invalid on links). */
-.facet-option__toggle[aria-current="true"] {
+.facet-option__toggle:has(:checked) {
   color: var(--ink);
   font-weight: var(--weight-medium);
 }
 
-/* ---- Check-box glyph (CSS-drawn, no SVG icon) --------------------------- */
 .facet-option__box {
-  /* A hairline square that fills solid when selected. Inlined on `<span
-     aria-hidden="true">` so screen readers skip it. */
-  display: inline-block;
+  appearance: none;
+  margin: 0;
+  cursor: pointer;
   flex-shrink: 0;
+  font: inherit;
   width: 0.75em;
   height: 0.75em;
-  border: 1.5px solid var(--rule-strong);
+  border: 1.5px solid var(--ink-faint);
   border-radius: var(--radius-1);
   background: transparent;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
@@ -649,9 +626,13 @@ html[data-align="justify"] .record__intro .prose > p {
   position: relative;
   top: -0.05em; /* optical alignment with the text baseline */
 }
-.facet-option__toggle[aria-current="true"] .facet-option__box {
+.facet-option__box:checked {
   background: var(--ink);
   border-color: var(--ink);
+}
+.facet-option__box:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+@media (forced-colors: active) {
+  .facet-option__box { appearance: auto; }
 }
 
 /* ---- Label and count ---------------------------------------------------- */
@@ -676,13 +657,8 @@ html[data-align="justify"] .record__intro .prose > p {
   padding-block: var(--space-3);
 }
 
-/* ============================================================================
-   FILTERBAR + CHIPS + PER-GROUP CLEAR  (token-only. `.filterbar:empty` hides the
-   empty bar; the per-group clear reveals on `:focus-within`
-   in addition to `:hover` for keyboard/SR reachability.)
-   ========================================================================== */
 .filterbar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-4); min-height: 1.6em; }
-.filterbar:empty { display: none; }
+.filterbar:empty { min-height: 0; margin: 0; }
 .filterbar__lbl { font-family: var(--font-meta); font-size: var(--size-1); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-faint); margin-right: var(--space-1); }
 .filterchip { display: inline-flex; align-items: center; gap: 0.5em; position: relative; font-family: var(--font-meta); font-size: var(--size-1); background: var(--ink); color: var(--surface); border: 0; border-radius: var(--radius-1); padding: 0.3em 0.35em 0.3em 0.6em; cursor: pointer; line-height: 1; text-decoration: none; }
 /* WCAG 2.5.8 (min 24x24px target): the pill's own rendered box (~20px tall)
@@ -697,7 +673,7 @@ html[data-align="justify"] .record__intro .prose > p {
 .filterbar__clear:hover { color: var(--accent-strong); }
 .facet-group__titlerow { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-3); }
 .facet-group__titlerow .facet-group__title { margin: 0; }
-.facet-group__clear { font-family: var(--font-meta); font-size: var(--size-1); color: var(--ink-faint); text-decoration: underline; text-underline-offset: 0.15em; cursor: pointer; background: transparent; border: 0; opacity: 0; transition: opacity var(--dur) var(--ease); }
+.facet-group__clear { font-family: var(--font-meta); font-size: var(--size-1); line-height: var(--leading-tight); color: var(--ink-faint); text-decoration: underline; text-underline-offset: 0.15em; cursor: pointer; background: transparent; border: 0; opacity: 0; transition: opacity var(--dur) var(--ease); }
 .facet-group:hover .facet-group__clear, .facet-group:focus-within .facet-group__clear { opacity: 1; }
 .facet-group__clear:hover { color: var(--accent-strong); }
 /* Both are 24px targets by the padding rule under `.cv-aside__more`. */

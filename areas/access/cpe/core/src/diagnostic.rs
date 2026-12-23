@@ -358,9 +358,8 @@ pub enum DiagnosticKind {
     /// engine assumes is a page-level singleton. Only `resource-detail`
     /// (the record viewer emits the fixed `id="record-figure"` — a second
     /// instance would already emit a duplicate id on the rendered page)
-    /// and `facet-panel` (the `_facets` fragment handler locates only
-    /// the first `FacetPanel` on the page, so a second panel's target list
-    /// would never update) are checked. This is a boot-time hard-fail —
+    /// and `facet-panel` (a second panel on the page would target the same
+    /// list and be left out of its form) are checked. This is a boot-time hard-fail —
     /// letting it through would produce broken HTML or silently-inert UI at
     /// render time.
     ///

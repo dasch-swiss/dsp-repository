@@ -4510,18 +4510,6 @@ fn check_and_lower_pages(
             report,
         );
 
-        // DuplicateSingletonComponent — the engine assumes at most one
-        // `resource-detail` (fixed record-viewer id `record-figure`), at
-        // most one `facet-panel` (`_facets` fragment handler assumes exactly
-        // one panel per page), at most one `resource-list` (the surf-head's
-        // result count is a fixed `id="browse-count"`), and at most one
-        // `search-bar` (its input is a fixed `id="q"`) per page. A second
-        // instance of any of these would collide on that fixed id/handler at
-        // render time, so this is a boot hard-fail. Checked regardless of
-        // whether a `resource-list` declares an `id` at all — `id` is
-        // optional and orthogonal to this count (contrast with
-        // `DuplicateResourceListId`, which only fires when two *declared*
-        // ids collide).
         for (component_name, count) in [
             (
                 "resource-detail",

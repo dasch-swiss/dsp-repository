@@ -4,11 +4,8 @@
 //! [`page_data`] walks `page.body` and fetches each slot's data (the
 //! per-slot [`ComponentData`]), rolls the slots' fetch outcomes up into the
 //! page's [`PageStatus`], and then runs the side-data lookups
-//! `RenderContext` borrows, only those the request's scope needs: which scope
-//! runs which lookup is the table on [`PageScope`].
+//! `RenderContext` borrows, only those the request's scope needs.
 //!
-//! A fragment scope whose status is [`PageStatus::Error`] runs no side
-//! lookup: its host answers a bare 500 without reading any.
 //!
 //! Pure assembly: every read goes through a `ProjectReads` method, one after
 //! another, and this module never takes the connection itself (the reads
@@ -52,14 +49,10 @@ pub fn page_data(
 ) -> PageData {
     let (components, status) = build_components(reads, property_labels, page, request, lang);
 
-    // Which lookups run: (thumbs, record, links), the columns of the scope
-    // table. "record" is media items, compound members and parents, and
-    // incoming links. A fragment that errored runs none.
     let ok = status != PageStatus::Error;
-    let (thumbs, record, links) = match request.scope {
-        PageScope::Page => (true, true, true),
-        PageScope::CompoundFragment => (ok, ok, false),
-        PageScope::ListFragment => (ok, false, false),
+    let (record, links) = match request.scope {
+        PageScope::Page => (true, true),
+        PageScope::CompoundFragment => (ok, false),
     };
 
     let media_items = if record {
@@ -72,7 +65,7 @@ pub fn page_data(
     } else {
         None
     };
-    let media_thumbs = if thumbs {
+    let media_thumbs = if record {
         media_thumbs_for_page(reads, page, &components)
     } else {
         HashMap::new()

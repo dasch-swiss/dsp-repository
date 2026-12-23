@@ -121,10 +121,10 @@ response headers around it. Inside, the router (`router.rs`) has:
   files at `<base>/<project id>/_assets/…`; an SVG of either carries a script-blocking policy;
 - one route per **page** a project's KDL declares, at `<base>/<project id><route>`, with `:name` parameters
   translated to axum's syntax (`axum_route`);
-- the **fragment endpoints** of a page whose body holds the component: `_facets`, `_sort`, `_search` and
-  `_compound`, each a DataStar SSE response that patches parts of the page. The segments are constants of
-  `cpe-components` (`FACET_FRAGMENT_SEGMENT`, `SORT_FRAGMENT_SEGMENT`, `SEARCH_FRAGMENT_SEGMENT`,
-  `COMPOUND_FRAGMENT_SEGMENT`); the `_` namespace is the engine's, and a page whose route's first segment starts
+- the **fragment endpoints** of a page whose body holds the component, each a DataStar SSE response: `_browse` for a
+  resource list with an `id`, whose form it answers with the content of `main` ([Component library](component-library.md),
+  *The Browse Form*), and `_compound` for the compound viewer. The segments are constants of `cpe-components`
+  (`BROWSE_FRAGMENT_SEGMENT`, `COMPOUND_FRAGMENT_SEGMENT`); the `_` namespace is the engine's, and a page whose route's first segment starts
   with `_` is refused (`ReservedRoute`);
 - a **fallback**: the project's not-found page under a loaded project, the offline page (503, in CPE's bare
   chrome and a built-in language, naming neither the project nor the cause) under a failed one, CPE's own

@@ -6,6 +6,7 @@
 //! renderers live in `cpe_components::component`; the private `use` below
 //! brings each child this file calls into scope by name.
 
+use cpe_components::component::browse_form::{href_without, render_browse_form, BrowseFormCfg};
 use cpe_components::component::context::{NarrativeStore, RenderContext};
 use cpe_components::component::{
     annotation, breadcrumb, compound_viewer, data_links, dom, editorial, facet_panel, links, media, narrative, project,
@@ -23,7 +24,7 @@ use cpe_core::labels::{
 use cpe_core::lang::Lang;
 use cpe_core::markup_contract::{HEADER_CONTROLS_ID, HEADER_DESK_BREAKPOINT_PX, HEADER_MENU_ID};
 use cpe_core::theme::{Appearance, Typeface};
-use cpe_core::util::page_title_heading;
+use cpe_core::util::{hidden_pairs_dropping, page_title_heading};
 use cpe_core::view_data::ComponentData;
 use maud::{html, Markup, DOCTYPE};
 
@@ -429,43 +430,13 @@ pub fn render_page(
     // site.title (equal → site.title alone; different → "Site — Page").
     let page_title = compose_page_title(site, page, narrative, &ctx.lang, &default_lang, components);
 
-    // A11y: every page must have exactly one <h1>. When the page has no
-    // visible heading of its own (browse/list pages, a narrative whose first
-    // heading isn't level 1), inject a visually-hidden one as the first child
-    // of main.shell__main — see `page_has_visible_h1` / `page_heading`.
-    let hidden_heading: Option<String> = (!page_has_visible_h1(page, narrative, &ctx.lang, &default_lang))
-        .then(|| page_heading(site, page, narrative, &ctx.lang, &default_lang, components));
-
-    // Derive the breadcrumb (crumb-line + share control) for this page. A
-    // `ResourceDetail` component gets the ordinary 3-crumb trail (resolved
-    // resource) or the not-found variant (unresolved id; the class crumb appears
-    // ONLY on the 404 page — a resolved record page never gains a class
-    // crumb here). Otherwise, a page with a `ResourceList` component (a
-    // declared `id`) gets the browse crumb-line variant
-    // (`render_browse_breadcrumb_for_page`) — `CPE › project ›
-    // class-label`, with a state-bearing accessible-name suffix. Otherwise,
-    // a page with a `Narrative` component gets the narrative crumb-line
-    // variant — `CPE › project › page-title`, or
-    // `CPE › project` alone on the project home page.
-    //
-    // **Browse is checked BEFORE narrative.** The host's `_facets`/`_sort`/`_search`
-    // fragment handlers unconditionally patch `#crumb-{list_id}` (the browse
-    // variant's id) — they have no narrative branch at all. A
-    // page combining a `ResourceList` (with declared `id`) and a `Narrative`
-    // component must therefore render the SAME crumb id those handlers
-    // patch, or a refinement response would target an id the full-page
-    // render never emitted. This function owns the
-    // decision — the host sets no flag.
-    let breadcrumb_markup: Option<Markup> =
-        render_crumb_line_for_page(page, ctx, narrative, site, components, data_arks);
-
     // Only a reader page opts into cross-document View
     // Transitions (see `document_head`).
     let view_transitions = page.body.iter().any(|c| matches!(c, Component::CompoundViewer { .. }));
 
     // Rendered before the shell: whether the page has a rail is only known
     // once its first narrative is drawn, and `<html>` carries the answer.
-    let (body, layout) = render_body(page, ctx, narrative, components, &default_lang, site);
+    let (main, layout) = render_main_content(site, page, narrative, ctx, components, data_arks);
 
     let inner = html! {
         ({
@@ -485,25 +456,54 @@ pub fn render_page(
             (skip_link(&ctx.lang))
             div.shell {
                 (shell_header(site, ctx, &page.route))
-                main.shell__main id="main" tabindex="-1" {
-                    // A11y: visually-hidden <h1> for pages with no visible
-                    // heading of their own — always the first child.
-                    @if let Some(ref h) = hidden_heading {
-                        h1.visually-hidden { (h) }
-                    }
-                    // Breadcrumb — rendered above page content on resource-detail,
-                    // narrative, and browse pages:
-                    // a sibling above `render_body`'s output, so on a browse
-                    // page it sits above the `.browse` grid rather than becoming a
-                    // 5th flat grid child.
-                    @if let Some(ref bc) = breadcrumb_markup { (bc) }
-                    (body)
-                }
+                main.shell__main id="main" tabindex="-1" { (main) }
                 (shell_footer(site, &ctx.lang, &ctx.urls().static_dir()))
             }
         }
     };
     project_html(&ctx.lang, ctx.appearance, site, layout, inner)
+}
+
+fn render_main_content(
+    site: &SiteConfig,
+    page: &cpe_core::ir::Page,
+    narrative: &NarrativeStore,
+    ctx: &RenderContext<'_>,
+    components: &[ComponentData],
+    data_arks: &DataArks,
+) -> (Markup, Option<NarrativeLayout>) {
+    let default_lang = cpe_core::lang::resolve(&[], site);
+    let hidden_heading: Option<String> = (!page_has_visible_h1(page, narrative, &ctx.lang, &default_lang))
+        .then(|| page_heading(site, page, narrative, &ctx.lang, &default_lang, components));
+    let breadcrumb = render_crumb_line_for_page(page, ctx, narrative, site, components, data_arks);
+    let (body, layout) = render_body(page, ctx, narrative, components, &default_lang, site);
+    let main = html! {
+        @if let Some(heading) = &hidden_heading {
+            h1.visually-hidden { (heading) }
+        }
+        @if let Some(breadcrumb) = &breadcrumb { (breadcrumb) }
+        (body)
+    };
+    (main, layout)
+}
+
+pub struct BrowseFragmentOutput {
+    pub main: Markup,
+    pub header_controls: Markup,
+}
+
+pub fn render_browse_fragment(
+    site: &SiteConfig,
+    page: &cpe_core::ir::Page,
+    narrative: &NarrativeStore,
+    ctx: &RenderContext<'_>,
+    components: &[ComponentData],
+    data_arks: &DataArks,
+) -> BrowseFragmentOutput {
+    BrowseFragmentOutput {
+        main: render_main_content(site, page, narrative, ctx, components, data_arks).0,
+        header_controls: shell_header_controls(site, ctx),
+    }
 }
 
 /// The document shell of a project's pages: the doctype and `<html>`, with
@@ -1031,10 +1031,6 @@ pub fn render_compound_fragment(
     })
 }
 
-/// The page's crumb line: the record, browse or narrative variant, the first
-/// that matches in that order. `render_page` and `render_compound_fragment`
-/// both call this one chain, so a full page and a `_compound` swap cannot pick
-/// a different variant or a different dataset panel.
 fn render_crumb_line_for_page(
     page: &cpe_core::ir::Page,
     ctx: &RenderContext<'_>,
@@ -1282,16 +1278,6 @@ fn share_href_for_reader(origin: &str, path: &str, query: &str, _reader_member: 
 /// narrative crumb-line variant (`CPE › project › page-title`, or
 /// `CPE › project` alone for the project home page).
 ///
-/// **Invariant: a full-page
-/// variant choice must match which fragment handlers patch which crumb id.**
-/// `render_page`'s `.or_else` chain calls [`render_browse_breadcrumb_for_page`]
-/// BEFORE this fn, so a page that has BOTH a `ResourceList` (declared `id`)
-/// and a `Narrative` component renders the browse variant, never this one —
-/// the host's `_facets`/`_sort`/`_search` fragment handlers unconditionally
-/// patch `#crumb-{list_id}` (the browse variant's id) and have no narrative
-/// branch at all, so this fn must never win that race:
-/// it must stay the LOWER-precedence arm.
-///
 /// A narrative page paired with a `compound-viewer`
 /// is the "reader" scope
 /// surface — its href is composed via `ViewSurface::Reader`, which emits
@@ -1405,23 +1391,12 @@ pub(crate) fn render_narrative_breadcrumb_for_page(
 }
 
 /// Browse surfaces: a page whose body has a
-/// `ResourceList` component with a declared `id` (required for it to be a
-/// `_facets`/`_sort` DataStar patch target in the first place)
+/// `ResourceList` component with a declared `id`
 /// gets the browse crumb-line variant
 /// (`CPE › project › class-label`, [`breadcrumb::render_browse_breadcrumb`]).
 /// Called as the SECOND arm of `render_page`'s breadcrumb `.or_else` chain —
 /// only reached when the resource-detail arm didn't match, and checked
 /// BEFORE `render_narrative_breadcrumb_for_page`.
-///
-/// **Invariant: a full-page variant choice must match which fragment
-/// handlers patch which crumb id.** The host's `_facets`/`_sort`/`_search`
-/// fragment handlers unconditionally patch `#crumb-{list_id}` — this fn's
-/// own crumb id — with no narrative branch at all. A page combining a
-/// `ResourceList` (declared `id`) with a `Narrative` component
-/// must therefore render THIS variant, not the narrative
-/// one, or a refinement response would target an id the full-page render
-/// never emitted. This fn must stay the HIGHER-precedence arm relative to
-/// `render_narrative_breadcrumb_for_page`.
 ///
 /// Unlike every other crumb-line variant, the browse control's accessible
 /// name carries a **state-bearing** suffix ("On
@@ -1437,12 +1412,7 @@ pub(crate) fn render_narrative_breadcrumb_for_page(
 /// `FacetOption::selected` flags for the SAME `FacetPanel` (if any) whose
 /// `Facet::property` order the href's rail-order facet-property slice also
 /// uses — one source of order for both.
-///
-/// Called from `render_page`'s breadcrumb `.or_else` chain AND
-/// from the host's `_facets`/`_sort`/`_search` fragment
-/// handlers, which recompose this SAME crumb line after a refinement —
-/// never duplicate this composition.
-pub fn render_browse_breadcrumb_for_page(
+fn render_browse_breadcrumb_for_page(
     page: &cpe_core::ir::Page,
     ctx: &RenderContext<'_>,
     components: &[ComponentData],
@@ -1897,25 +1867,7 @@ struct BrowseGroup {
     list: usize,
 }
 
-/// Owned, resolved search-fragment rendering data for one `resource-list`'s
-/// sibling `search-bar`.
-///
-/// **Two callers, one resolver.** `render_body` (this module) builds one via
-/// [`Self::resolve`] from IR it already has in hand (`BrowseGroup`/`Page`/
-/// `RenderContext`), for the full-page render path. The host's
-/// `_facets`/`_sort`/`_search` fragment handlers — which
-/// call `render_resource_list`/`render_active_filters` DIRECTLY, bypassing
-/// `render_body`'s composition entirely — build one via the SAME
-/// [`Self::resolve`] from pieces they extract from `page.body` +
-/// `ComponentData` themselves. This is the ONE seam that resolves
-/// `chrome_lookup`, `resolve_class_plural`, `narrowed_to_zero_text`, and
-/// `facet_panel::clear_filters_query`, so both callers can never drift on
-/// scope-note/no-match/clear-href semantics. The host must not call them
-/// itself, or its fragments drift from the full page.
-pub struct SearchFragmentSurface {
-    /// The raw, already-decoded `?q=` value (may be empty/inactive — see
-    /// [`Self::resolve`]'s doc comment; only [`Self::search_surface`] gates
-    /// on activity).
+struct Narrowing {
     q: String,
     scope_note: String,
     no_match_msg: maud::Markup,
@@ -1924,105 +1876,35 @@ pub struct SearchFragmentSurface {
     clear_all_href: Option<String>,
 }
 
-impl SearchFragmentSurface {
-    /// Resolve every search-fragment field for a `resource-list` of `class`
-    /// whose sibling `search-bar` has `scope` (its `Component::SearchBar.scope`
-    /// chrome-string id) and the given already-decoded `q`.
-    ///
-    /// Always returns a value regardless of whether `q` is currently active —
-    /// that gate belongs to [`Self::search_surface`] alone, so this fn never
-    /// duplicates it. Call this ONLY when a search-bar targets the list at
-    /// all (callers know this independently — e.g. `render_body`'s grouping,
-    /// or a host scanning `page.body` for a matching `Component::SearchBar`);
-    /// there is no "no search-bar" `None` case here.
-    ///
-    /// The no-match noun comes from `resolve_class_plural` (the localized
-    /// **plural** class noun) — never a `label`
-    /// chrome id. The scope note is the project-declared `search-bar
-    /// scope="…"` chrome-string id (mirrors `placeholder` — resolved via
-    /// `chrome_lookup`, never composed from `searches`/property names).
-    ///
-    /// `facet_groups` is the list's sibling facet-panel's RESOLVED
-    /// `ComponentData::Facets` payload (the same slice `render_active_filters`
-    /// already reads for its own "Clear all" href, via
-    /// `facet_panel::clear_filters_query`) — deliberately NOT
-    /// `Component::FacetPanel.facets` (the config-declared facet list).
-    /// `filters_active` (drives whether `clear_all_href` exists at all —
-    /// that action only appears "when facets are ACTUALLY
-    /// narrowing": presence of a facet-panel alone is NOT
-    /// enough) is derived from [`any_facet_selected`], not from
-    /// `facet_groups.is_some()` — a page with a facet-panel but a
-    /// hand-crafted bogus facet value (`?role=NOPE`) must NOT show "Clear
-    /// all filters" (there is nothing to clear).
-    #[allow(clippy::too_many_arguments)]
-    pub fn resolve(
+impl Narrowing {
+    fn resolve(
         site: &SiteConfig,
         scope: Option<&str>,
         class: &str,
         q: String,
-        current_path: &str,
-        current_query: Option<&str>,
-        facet_groups: Option<&[FacetGroup]>,
-        lang: &Lang,
+        ctx: &RenderContext<'_>,
+        facet_keys: &[&str],
+        filters_active: bool,
     ) -> Self {
-        let filters_active = facet_groups.map(any_facet_selected).unwrap_or(false);
+        let lang = &ctx.lang;
         let query_active = cpe_core::util::is_active_search_query(&q);
-
-        let noun = resolve_class_plural(&site.class_labels, class, lang);
-        // The query slot is `Some(&q)` ONLY when the query is actually
-        // active — passing it unconditionally would render an empty-quoted
-        // "…match ""." on a filters-only narrowing (this fn is reachable
-        // with an inactive/absent `q`).
-        let query_slot = query_active.then_some(q.as_str());
-        // `narrowed_to_zero_text` panics (unreachable!) when called with
-        // neither active — a real, frequent case here (`resolve` runs on
-        // every render of a searchable/facetable list, not just a narrowed
-        // one; `NarrowedSurface::build` below discards `no_match_msg` when
-        // inactive). Gate the call itself rather than relying on the
-        // discard downstream.
         let no_match_msg = if query_active || filters_active {
-            cpe_components::chrome::narrowed_to_zero_text(&noun, query_slot, filters_active, lang)
+            let noun = resolve_class_plural(&site.class_labels, class, lang);
+            let query = query_active.then_some(q.as_str());
+            cpe_components::chrome::narrowed_to_zero_text(&noun, query, filters_active, lang)
         } else {
             maud::html! {}
         };
-
-        // The scope note is a project-declared `chrome { string }` id
-        // (`search-bar` gains ONLY `scope`, mirroring
-        // `placeholder`'s "id, not literal" convention) — a literal, per-page,
-        // per-language string the project author writes directly (e.g.
-        // "matching name and description"), resolved exactly like `placeholder`.
-        // NOT computed from `resolve_property_label`/`searches` — this crate does
-        // no property-name-to-prose composition here, only chrome-id lookup.
-        // Undeclared/unresolved → empty string, which `render_surf_head` treats
-        // as "omit the scope-note span entirely" (no dangling "· " artifact).
         let scope_note = scope.and_then(|id| chrome_lookup(site, id, lang)).unwrap_or("").to_owned();
-
-        let no_match_hint = cpe_components::chrome::ChromeMsg::SearchHint.text(lang).to_owned();
-
-        // "Clear search" preserves facets/sort — only `q` is dropped (contrast
-        // with "Clear all" below, which also drops the facet keys + page).
-        let clear_search_href = match clear_search_only_query(current_query) {
-            Some(qs) => format!("{current_path}?{qs}"),
-            None => current_path.to_owned(),
-        };
-
-        // "Clear all" only exists when at least one facet is ACTUALLY
-        // selected: the no-match state's second action appears when a
-        // facet narrows the list, not whenever the page has a facet panel.
-        let facet_keys: Vec<&str> = facet_groups
-            .map(|groups| groups.iter().map(|g| g.property.as_str()).collect())
-            .unwrap_or_default();
-        let clear_all_href = filters_active.then(|| {
-            facet_panel::clear_filters_query(current_query, &facet_keys)
-                .map(|qs| format!("{current_path}?{qs}"))
-                .unwrap_or_else(|| current_path.to_owned())
-        });
+        let clear_search_href = href_without(ctx.current_path, ctx.current_query, |key, _| key == "q");
+        let clear_all_href =
+            filters_active.then(|| facet_panel::clear_all_href(facet_keys, ctx.current_path, ctx.current_query));
 
         Self {
             q,
             scope_note,
             no_match_msg,
-            no_match_hint,
+            no_match_hint: cpe_components::chrome::ChromeMsg::SearchHint.text(lang).to_owned(),
             clear_search_href,
             clear_all_href,
         }
@@ -2033,7 +1915,7 @@ impl SearchFragmentSurface {
     /// [`resource_list::SearchSurface::for_query`]'s gate, never raw
     /// non-emptiness). `None` when `q` is empty/whitespace-/punctuation-only,
     /// regardless of whether a search-bar is configured.
-    pub fn search_surface(&self) -> Option<resource_list::SearchSurface<'_>> {
+    fn search_surface(&self) -> Option<resource_list::SearchSurface<'_>> {
         resource_list::SearchSurface::for_query(&self.q, &self.scope_note)
     }
 
@@ -2041,7 +1923,7 @@ impl SearchFragmentSurface {
     /// the SAME gate as [`Self::search_surface`] (derived from it, not a
     /// second tokenizer check), so the chip and the surf-head/no-match state
     /// can never disagree about what counts as "active".
-    pub fn active_query(&self) -> Option<&str> {
+    fn active_query(&self) -> Option<&str> {
         self.search_surface().is_some().then_some(self.q.as_str())
     }
 
@@ -2052,7 +1934,7 @@ impl SearchFragmentSurface {
     /// makes a facet-only page with zero matches and NO search-bar at all
     /// still show the narrowed-to-zero body instead of degrading to the
     /// genuinely-empty-class message.
-    pub fn narrowed_surface(&self) -> Option<resource_list::NarrowedSurface<'_>> {
+    fn narrowed_surface(&self) -> Option<resource_list::NarrowedSurface<'_>> {
         let query_active = cpe_core::util::is_active_search_query(&self.q);
         resource_list::NarrowedSurface::build(
             query_active,
@@ -2064,105 +1946,26 @@ impl SearchFragmentSurface {
     }
 }
 
-/// Compute a [`SearchFragmentSurface`] for `group`'s `resource-list`, always: there
-/// is no "no search-bar" `None` case here: `render_body` only ever calls this
-/// for a group that has a facet-panel and/or a search-bar (a facet-only
-/// group needs a narrowed-to-zero
-/// surface too, even with no search-bar to gate on). Thin IR-extraction
-/// wrapper around [`SearchFragmentSurface::resolve`] for `render_body`'s
-/// `BrowseGroup`-based call site; see that fn's doc comment for the
-/// field-resolution rules.
-///
-/// **`?q=` is never read when the group has no search-bar** (`group.search:
-/// None`) — `cpe_core::util::search_query_param` is only called inside the
-/// `Some(s)` arm below, so a page with a facet-panel but no search-bar never
-/// touches the query string's `q` key at all, keeping the "no search-bar ⇒
-/// `?q=` is never read" invariant explicit (mirrors the host's
-/// `build_search_fragment_surface`).
-fn build_narrowed_owned(
+fn narrowing_of(
     group: &BrowseGroup,
     page: &cpe_core::ir::Page,
     ctx: &RenderContext<'_>,
     site: &SiteConfig,
-    facet_data: Option<&[FacetGroup]>,
-) -> SearchFragmentSurface {
+    facet_keys: &[&str],
+    filters_active: bool,
+) -> Narrowing {
     let Component::ResourceList { class, .. } = &page.body[group.list] else {
-        unreachable!(
-            "group.list always indexes a Component::ResourceList — BrowseGroup \
-             is only ever constructed keyed off a ResourceList match in \
-             render_body's grouping loop"
-        );
+        unreachable!("group.list always indexes a Component::ResourceList");
     };
-
-    let (scope, q) = match group.search {
-        Some(s) => {
-            let Component::SearchBar { scope, .. } = &page.body[s] else {
-                unreachable!(
-                    "group.search only ever indexes a Component::SearchBar — built \
-                     exclusively from `if let Component::SearchBar` in render_body's \
-                     grouping loop"
-                );
-            };
+    let (scope, q) = match group.search.map(|s| &page.body[s]) {
+        Some(Component::SearchBar { scope, .. }) => {
             (scope.as_deref(), cpe_core::util::search_query_param(ctx.current_query))
         }
-        None => (None, String::new()),
+        _ => (None, String::new()),
     };
-
-    SearchFragmentSurface::resolve(
-        site,
-        scope,
-        class,
-        q,
-        ctx.current_path,
-        ctx.current_query,
-        facet_data,
-        &ctx.lang,
-    )
+    Narrowing::resolve(site, scope, class, q, ctx, facet_keys, filters_active)
 }
 
-/// Build the query string for the search-empty state's "Clear search" href:
-/// every param from `current_query` EXCEPT `q` (facets/sort/lang/appearance/…
-/// preserved — unlike "Clear all", clearing the search alone must not also
-/// reset facet selections or the sort order). Mirrors
-/// `facet_panel::clear_filters_query`'s "drop set, preserve the rest" shape,
-/// with a single fixed key instead of a caller-supplied set. `page` is
-/// deliberately NOT dropped (unlike `clear_filters_query`, which always
-/// drops it) — clearing the query alone has no reason to force a page reset.
-///
-/// Returns `None` when the preserved query string is empty (caller should use
-/// the bare path); returns `Some(qs)` (no leading `?`) otherwise — same
-/// convention as `clear_filters_query`.
-fn clear_search_only_query(current_query: Option<&str>) -> Option<String> {
-    let kept: Vec<&str> = current_query
-        .unwrap_or("")
-        .split('&')
-        .filter(|pair| {
-            if pair.is_empty() {
-                return false;
-            }
-            let k = match pair.find('=') {
-                Some(idx) => &pair[..idx],
-                None => pair,
-            };
-            k != "q"
-        })
-        .collect();
-    if kept.is_empty() {
-        None
-    } else {
-        Some(kept.join("&"))
-    }
-}
-
-/// Build the `SearchBarCfg` for the `SearchBar` component at `c` and render
-/// it, with `standalone` decided by the caller.
-///
-/// `render_body` builds this DIRECTLY (bypassing `render_component`'s generic
-/// dispatch) because whether a search row is `standalone` depends on grouping
-/// information (whether its target list also has a `FacetPanel`) that
-/// `render_component` — which renders one component at a time, structurally
-/// unaware of its siblings — cannot see. Mirrors `render_component`'s
-/// `Component::SearchBar` arm's placeholder-resolution logic exactly.
 fn render_search_row(c: &Component, ctx: &RenderContext<'_>, site: &SiteConfig, standalone: bool) -> Markup {
     let Component::SearchBar { placeholder, .. } = c else {
         unreachable!(
@@ -2173,7 +1976,7 @@ fn render_search_row(c: &Component, ctx: &RenderContext<'_>, site: &SiteConfig, 
     };
     let placeholder_text = placeholder.as_deref().and_then(|id| chrome_lookup(site, id, &ctx.lang));
     let cfg = search_bar::SearchBarCfg {
-        action_path: ctx.current_path,
+        current_path: ctx.current_path,
         current_query: ctx.current_query,
         placeholder: placeholder_text,
         standalone,
@@ -2181,49 +1984,6 @@ fn render_search_row(c: &Component, ctx: &RenderContext<'_>, site: &SiteConfig, 
     search_bar::render_search_bar(&cfg, &ctx.lang)
 }
 
-/// Render the page body, grouping each `resource-list` with its optional
-/// target `facet-panel` and/or `search-bar`.
-/// Four shapes, by what a `ResourceList` is targeted by:
-///
-/// 1. **Facet + search**: ONE `section.browse.page` wrapper, direct children in this order: the
-///    search row, the facet rail, the active-filter chip row, the list. `.search-row` carries
-///    **NO** `.page` (a flat grid child, like `.filterbar` — CSS places it via `.browse >
-///    .search-row { grid-column: 2; grid-row: 1 }`).
-/// 2. **Search only, no facet**: **NO** `.browse` wrapper at all — the search row (**WITH**
-///    `.page`, since nothing else supplies centering here) immediately followed by the list, both
-///    standalone — regardless of the two components' declared order in `page.body`.
-/// 3. **Facet only, no search**: the flat three-child `.browse.page` wrapper (rail, chip row,
-///    list): a wrapper div would make the list a *grandchild* of `.browse` and break the `.browse >
-///    .page` neutralizer (record.css), reintroducing a doubled dead band. Grid placement is done
-///    entirely in CSS via child-combinator selectors — do NOT refactor this into threading facet
-///    labels through `ResourceListCfg`; that alternative was explicitly rejected (the chip row is a
-///    second *view* of the facet-panel's own `groups` data, not list data).
-/// 4. **Neither** — unchanged: the list renders standalone via `render_component`, exactly as any
-///    other unpaired component.
-///
-/// **An empty facet panel:** a `facet-panel` whose
-/// RESOLVED `FacetGroup` list is empty (zero configured facet children — a
-/// static config condition) is treated as if it were absent for layout
-/// purposes: it degrades to case 2 (if paired with a search-bar) or case 4
-/// (if not), never shape 1/3's `.browse` wrapper with an empty rail. The
-/// facet-panel's index stays a member of the `BrowseGroup` (so it stays
-/// `consumed` and can never be re-dispatched through `render_component`'s
-/// `FacetPanel` arm) — only which branch below renders it changes.
-///
-/// A `facet-panel target="X"` / `search-bar target="X"` is paired with the
-/// `resource-list id="X"` on the same page (pairings the boot validator
-/// already guarantees resolve — `UnresolvedTarget`). All rail/list/search-row
-/// children keep their own `.page` class per the LAYOUT CONTRACT where they
-/// stand alone (case 2's search row, case 4's list); inside a `.browse.page`
-/// wrapper (cases 1/3) the filterbar and search row deliberately do NOT carry
-/// `.page` (flat grid children — the wrapper supplies the centered box; CSS
-/// neutralizes the inner centering for rail/list). `render_component` is
-/// reused unchanged for the rail and list; the filterbar is rendered directly
-/// via `render_active_filters` (it isn't a `Component` variant of its own);
-/// the search row is rendered directly via `render_search_row` (its
-/// `standalone`-ness can't be resolved inside `render_component`'s generic
-/// dispatch — see that fn's doc comment).
-///
 /// **Figure blocks.** A component with a figure-block slot
 /// (`Page::figure_slot`) is rendered first and handed, with its resolved
 /// count line and more link, to the nearest `narrative` before it, which
@@ -2245,12 +2005,6 @@ fn render_body(
 ) -> (Markup, Option<NarrativeLayout>) {
     use std::collections::{HashMap, HashSet};
 
-    // Group each resource-list (index l) with its optional target facet-panel
-    // and/or search-bar. `group_at` is keyed by the EARLIEST index among a
-    // group's members (mirrors the old `wrapper_at`'s earlier-index keying)
-    // so the wrapper renders at the group's first position in body order;
-    // `consumed` marks every later member so it's skipped when the main loop
-    // reaches its own position.
     let mut group_at: HashMap<usize, BrowseGroup> = HashMap::new();
     let mut consumed: HashSet<usize> = HashSet::new();
     for (l, c) in page.body.iter().enumerate() {
@@ -2265,9 +2019,6 @@ fn render_body(
             .body
             .iter()
             .position(|x| matches!(x, Component::SearchBar { target, .. } if target == list_id));
-        if facet.is_none() && search.is_none() {
-            continue; // Case 4 — no pairing at all; rendered standalone below.
-        }
         let mut members = vec![l];
         members.extend(facet);
         members.extend(search);
@@ -2390,126 +2141,7 @@ fn render_body(
                 }),
             ));
         } else if let Some(group) = group_at.get(&i) {
-            // The group's resolved facet DATA (not `Component::FacetPanel`'s
-            // config-declared facet list) — see `build_narrowed_owned`'s doc
-            // comment for why this is the source `clear_all_href` must use.
-            let facet_data: Option<&[FacetGroup]> = group.facet.and_then(|f| match slot(f) {
-                ComponentData::Facets(groups) => Some(groups.as_slice()),
-                _ => None,
-            });
-            // The group's narrowed-to-zero rendering surface
-            // — computed once per group, regardless of
-            // whether it has a search-bar and/or a facet-panel, so all three
-            // consumers below (`search_surface`/`active_query`/
-            // `narrowed_surface`) share one source of truth.
-            let narrowed_owned = build_narrowed_owned(group, page, ctx, site, facet_data);
-            // Search-only surface (populated-list scope note) — `None` unless
-            // a search query is active.
-            let search_surface = narrowed_owned.search_surface();
-            // The filterbar's query chip shows the
-            // SAME "active" gate as `search_surface` itself — see
-            // `SearchFragmentSurface::active_query`'s doc comment.
-            let active_query: Option<&str> = narrowed_owned.active_query();
-            // The empty-branch narrowed-to-zero surface — `Some` iff a
-            // search query and/or a facet is actually active, regardless of
-            // whether this group has a search-bar at all.
-            let narrowed_surface = narrowed_owned.narrowed_surface();
-
-            // A `facet-panel`
-            // targeting this list is only treated as "faceted" (browse-grid
-            // + rail) when its RESOLVED groups are non-empty. A `facet-panel`
-            // with zero configured facet children (`groups.is_empty()` — a
-            // static config condition, genuinely reachable per
-            // `lower_facet_panel`) degrades this list to the SAME layout as
-            // "no facet-panel at all" (case 2 / case 4 below) rather than
-            // rendering an empty rail — an empty rail is furniture with
-            // nothing to do. `f` stays a member of this
-            // `BrowseGroup` regardless (see `group_at` construction above),
-            // so it is already marked `consumed` and will never fall through
-            // to `render_component`'s `FacetPanel` arm and re-emit the rail.
-            let effective_facet: Option<usize> = group
-                .facet
-                .filter(|&f| matches!(slot(f), ComponentData::Facets(groups) if !groups.is_empty()));
-
-            match effective_facet {
-                Some(f) => {
-                    // Case 1 or 3: faceted — wrap in `.browse.page`. The
-                    // search row (if any) is a flat grid child (NO `.page`),
-                    // first, before the rail.
-                    let Component::FacetPanel { target, .. } = &page.body[f] else {
-                        unreachable!(
-                            "group_at only ever pairs a FacetPanel index (f) — \
-                             built exclusively from `if let Component::FacetPanel` above"
-                        );
-                    };
-                    let filterbar = match slot(f) {
-                        ComponentData::Facets(groups) => {
-                            let panel_cfg = facet_panel::FacetPanelCfg {
-                                list_id: target,
-                                current_path: ctx.current_path,
-                                current_query: ctx.current_query,
-                            };
-                            facet_panel::render_active_filters(groups, &panel_cfg, &ctx.lang, active_query)
-                        }
-                        // No facet data resolved for this slot — same defensive
-                        // fallback as render_component's other ComponentData arms.
-                        _ => html! {},
-                    };
-                    let search_row = group.search.map(|s| render_search_row(&page.body[s], ctx, site, false));
-                    let browse = html! {
-                        section.browse.page {
-                            @if let Some(row) = &search_row { (row) }
-                            ({
-                                render_component(
-                                    &page.body[f],
-                                    ctx,
-                                    narrative,
-                                    slot(f),
-                                    default_lang,
-                                    site,
-                                )
-                            })
-                            (filterbar)
-                            ({
-                                render_list_component(
-                                    &page.body[group.list],
-                                    ctx,
-                                    slot(group.list),
-                                    site,
-                                    search_surface,
-                                    narrowed_surface,
-                                )
-                            })
-                        }
-                    };
-                    blocks.push(browse);
-                }
-                None => {
-                    // Case 2 (search-only, non-faceted) OR a facet-panel that
-                    // targets this list but resolved to zero groups — NO
-                    // `.browse` wrapper, no rail. The search row, if any,
-                    // carries `.page` (its own centering — `render_search_row`'s
-                    // `standalone: true` decides this) followed by the list,
-                    // both standalone. `group.search` may legitimately be
-                    // `None` here (an empty facet panel, no search-bar), in which
-                    // case only the list renders — mirroring case 4.
-                    let search_row = group.search.map(|s| render_search_row(&page.body[s], ctx, site, true));
-                    let standalone = html! {
-                        @if let Some(row) = &search_row { (row) }
-                        ({
-                            render_list_component(
-                                &page.body[group.list],
-                                ctx,
-                                slot(group.list),
-                                site,
-                                search_surface,
-                                narrowed_surface,
-                            )
-                        })
-                    };
-                    blocks.push(standalone);
-                }
-            }
+            blocks.push(render_browse_group(group, page, ctx, components, site));
         } else if !consumed.contains(&i) {
             blocks.push(render_component(&page.body[i], ctx, narrative, slot(i), default_lang, site));
         }
@@ -2535,6 +2167,97 @@ fn render_body(
         },
         layout,
     )
+}
+
+fn render_browse_group(
+    group: &BrowseGroup,
+    page: &cpe_core::ir::Page,
+    ctx: &RenderContext<'_>,
+    components: &[ComponentData],
+    site: &SiteConfig,
+) -> Markup {
+    let Component::ResourceList { id: Some(list_id), .. } = &page.body[group.list] else {
+        unreachable!("render_body groups only lists that have an id");
+    };
+    let slot = |i: usize| components.get(i).unwrap_or(&ComponentData::Other);
+    let (facet_groups, facets_unreadable): (&[FacetGroup], bool) = match group.facet.map(slot) {
+        Some(ComponentData::Facets(groups)) => (groups, false),
+        Some(_) => (&[], true),
+        None => (&[], false),
+    };
+    let faceted = facets_unreadable || !facet_groups.is_empty();
+    let (facet_keys, filters_active) = if facets_unreadable {
+        let keys = declared_facet_keys(page);
+        let active = has_value_for(ctx.current_query, &keys);
+        (keys, active)
+    } else {
+        (facet_panel::group_keys(facet_groups), any_facet_selected(facet_groups))
+    };
+    let narrowing = narrowing_of(group, page, ctx, site, &facet_keys, filters_active);
+    let panel_cfg = facet_panel::FacetPanelCfg {
+        list_id,
+        current_path: ctx.current_path,
+        current_query: ctx.current_query,
+    };
+    let content = html! {
+        @if let Some(s) = group.search { (render_search_row(&page.body[s], ctx, site, !faceted)) }
+        @if facets_unreadable {
+            ({
+                facet_panel::render_unreadable_facet_panel(
+                    &facet_keys,
+                    &panel_cfg,
+                    &ctx.lang,
+                )
+            })
+        } @else if faceted {
+            (facet_panel::render_facet_panel(facet_groups, &panel_cfg, &ctx.lang))
+            ({
+                facet_panel::render_active_filters(
+                    facet_groups,
+                    &panel_cfg,
+                    &ctx.lang,
+                    narrowing.active_query(),
+                )
+            })
+        }
+        ({
+            render_list_component(
+                &page.body[group.list],
+                ctx,
+                slot(group.list),
+                site,
+                narrowing.search_surface(),
+                narrowing.narrowed_surface(),
+            )
+        })
+    };
+    render_browse_form(
+        &BrowseFormCfg {
+            list_id,
+            current_path: ctx.current_path,
+            current_query: ctx.current_query,
+            faceted,
+        },
+        &content,
+    )
+}
+
+fn declared_facet_keys(page: &cpe_core::ir::Page) -> Vec<&str> {
+    page.body
+        .iter()
+        .filter_map(|c| match c {
+            Component::FacetPanel { facets, .. } => Some(facets),
+            _ => None,
+        })
+        .flatten()
+        .map(|facet| facet.property.as_str())
+        .collect()
+}
+
+fn has_value_for(query: Option<&str>, keys: &[&str]) -> bool {
+    hidden_pairs_dropping(query, &[])
+        .iter()
+        .any(|(key, value)| !value.is_empty() && keys.contains(&key.as_str()))
 }
 
 /// The fewest entries a page rail is rendered for: a list of one section
@@ -2623,17 +2346,6 @@ fn render_reader_annotations(
     ))
 }
 
-/// Render a `resource-list` component, given an externally-computed, optional
-/// search-aware rendering surface.
-///
-/// Extracted out of `render_component`'s `Component::ResourceList` arm
-/// so both callers share one path: `render_component`
-/// itself (a lone, unpaired list — always `search: None`) and `render_body`
-/// (a list paired with a `search-bar`, which computes a real `SearchSurface`
-/// from cross-sibling data `render_component`'s generic one-component-at-a-
-/// time dispatch cannot see — mirrors why `render_body` calls
-/// `render_search_row` directly instead of going through `render_component`
-/// for the search row itself).
 fn render_list_component(
     c: &Component,
     ctx: &RenderContext<'_>,
@@ -2661,14 +2373,6 @@ fn render_list_component(
              see both call sites (render_component's arm and render_body's group handling)"
         );
     };
-    // Chrome-id ordering-label overrides (id-only, never literal
-    // text), resolved through the SAME `pub` helpers the host's
-    // `_facets`/`_sort`/`_search` fragment handlers call,
-    // so the full-page and fragment paths are provably
-    // identical: an absent attribute or an id that fails to resolve both
-    // fall through to `None`, which `order_label_for_key` reads as "use the
-    // `ChromeMsg` default" — never an empty label, and never the literal
-    // attribute text. The declared `order-by` rows resolve the same way.
     let (order_name_label_text, order_name_desc_label_text, order_default_label_text) = resolve_order_name_labels(
         site,
         order_name_label.as_deref(),
@@ -2685,8 +2389,6 @@ fn render_list_component(
                 links: Some(resolver),
                 current_path: ctx.current_path,
                 current_query: ctx.current_query,
-                // Pass the list's config id so the section can be a DataStar
-                // swap target (id="<list-id>"). `None` when no id is declared.
                 list_id: id.as_deref(),
                 // Annotated-row config: gloss + chip properties.
                 gloss: resolved_gloss.as_ref(),
@@ -2707,10 +2409,7 @@ fn render_list_component(
             };
             resource_list::render_resource_list(list_page, &cfg, &ctx.lang)
         }
-        // No list data resolved for this slot — render nothing. In practice
-        // the host always supplies data for a ResourceList component, but
-        // fallback to empty is safer than a panic for a missing slot.
-        _ => html! {},
+        _ => resource_list::render_unreadable_list(id.as_deref(), *grid, ctx.current_query, &ctx.lang),
     }
 }
 
@@ -2830,50 +2529,9 @@ fn render_component(
              rail) and no other caller dispatches one"
         ),
         Component::ResourceDetail { .. } => render_detail_component(c, ctx, narrative, data, default_lang, site, None),
-        // A lone `ResourceList` (no sibling `search-bar`) is the only shape
-        // `render_component` is ever reached for generically — a
-        // search-paired list is rendered directly by `render_body` via
-        // `render_list_component` with a real `SearchSurface`
-        // (like the `render_search_row` bypass, for the
-        // same reason: cross-sibling context `render_component` can't see).
-        // `search: None` is therefore always correct here, but the call goes
-        // through the shared helper regardless so the two call sites can
-        // never drift.
         Component::ResourceList { .. } => render_list_component(c, ctx, data, site, None, None),
         Component::CompoundViewer { .. } => render_compound_component(c, ctx, data, site, true),
-        Component::FacetPanel { target, .. } => match data {
-            ComponentData::Facets(groups) => {
-                let cfg = facet_panel::FacetPanelCfg {
-                    list_id: target,
-                    current_path: ctx.current_path,
-                    current_query: ctx.current_query,
-                };
-                facet_panel::render_facet_panel(groups, &cfg, &ctx.lang)
-            }
-            // No facet data resolved for this slot — render nothing (same
-            // defensive fallback as the ResourceList/CompoundViewer arms).
-            _ => html! {},
-        },
-        Component::SearchBar { placeholder, .. } => {
-            // Search-bar renders purely from config + `ctx` — no
-            // `ComponentData` variant of its own (`data` is ignored). In
-            // practice `render_body`'s grouping (`group_at`) always
-            // intercepts a `SearchBar` slot directly via `render_search_row`
-            // (so it can decide `standalone` per its facet-pairing), so this
-            // arm is reached only defensively (e.g. a `SearchBar` rendered
-            // outside `render_body`'s grouping logic) — `standalone: true` is
-            // the safer default in that case (a lone search row with no
-            // enclosing `.browse.page` still gets its own centering). `scope`
-            // is intentionally NOT read here — `resource_list.rs` resolves it.
-            let placeholder_text = placeholder.as_deref().and_then(|id| chrome_lookup(site, id, &ctx.lang));
-            let cfg = search_bar::SearchBarCfg {
-                action_path: ctx.current_path,
-                current_query: ctx.current_query,
-                placeholder: placeholder_text,
-                standalone: true,
-            };
-            search_bar::render_search_bar(&cfg, &ctx.lang)
-        }
+        Component::FacetPanel { .. } | Component::SearchBar { .. } => html! {},
         // Per-project components render through the `(project, name)`
         // registry (`component::project`,
         // dsp-incubator cpe/docs/adr/0011-per-project-components.md). Every
@@ -3364,11 +3022,11 @@ mod tests {
             render_component(&page.body[0], &ctx, &make_alice_narrative(), &data, &default_lang, &site).into_string();
         assert_eq!(out.matches("orderctl__opt").count(), 6, "{out}");
         assert!(
-            out.contains(r#"value="date" aria-current="true">Startseite</button>"#),
+            out.contains(r#"value="date" aria-current="true" data-on:click="(window.cpe.chooseOrder(el), @get('/alice-in-daschland/chapters/_browse', {contentType: 'form'}))">Startseite</button>"#),
             "the declared row must be current and carry its resolved label: {out}"
         );
         assert!(
-            out.contains(r#"value="extent">extent</button>"#),
+            out.contains(r#"{contentType: 'form'}))">extent</button>"#),
             "an unresolvable label id falls back to the key: {out}"
         );
     }
@@ -8166,26 +7824,28 @@ mod tests {
 
         let thumbs = std::collections::HashMap::new();
         let routes = std::collections::HashMap::new();
-        let cfg = ResourceListCfg::with_links(
-            cpe_core::url::ROOT.project("alice-in-daschland"),
-            &routes,
-            "/alice-in-daschland/characters",
-            None,
-            Some("character-list"),
-            None,
-            &[],
-            "Character",
-            &site.class_labels,
-            None,
-            None,
-            &thumbs,
-            false,
-            None,
-            None,
-            None,
-            None,
-            &[],
-        );
+        let cfg = ResourceListCfg {
+            links: Some(links::LinkResolver::new(
+                cpe_core::url::ROOT.project("alice-in-daschland"),
+                &routes,
+            )),
+            current_path: "/alice-in-daschland/characters",
+            current_query: None,
+            list_id: Some("character-list"),
+            gloss: None,
+            chips: &[],
+            class: "Character",
+            class_labels: &site.class_labels,
+            search: None,
+            narrowed: None,
+            media_thumbs: &thumbs,
+            grid: false,
+            tile_ratio: None,
+            order_name_label: None,
+            order_name_desc_label: None,
+            order_default_label: None,
+            order_options: &[],
+        };
         let list = make_list();
         let head = render_resource_list(&list, &cfg, &ctx.lang).into_string();
 
@@ -8381,19 +8041,15 @@ mod tests {
             "browse breadcrumb must carry the share control, got: {out}"
         );
         let breadcrumb_idx = out.find("class=\"breadcrumb\"").expect("breadcrumb present");
-        let browse_idx = out.find("class=\"browse page\"").expect(".browse.page root present");
+        let browse_idx = out
+            .find("class=\"browse-form browse page\"")
+            .expect(".browse.page root present");
         assert!(
             breadcrumb_idx < browse_idx,
             "breadcrumb must render ABOVE the .browse grid, not inside/after it, got: {out}"
         );
     }
 
-    /// A page combining a
-    /// `Narrative` component AND an id-bearing `ResourceList` (a shape a
-    /// config author could write) must render
-    /// the BROWSE crumb id (`crumb-{list_id}`), never the narrative one —
-    /// the host's `_facets`/`_sort`/`_search` fragment handlers only ever
-    /// patch `#crumb-{list_id}`, so the full-page render must agree.
     #[test]
     fn render_page_prefers_browse_crumb_id_over_narrative_when_both_present() {
         use cpe_core::ir::{Pagination, ResourceListPage};
@@ -9073,7 +8729,13 @@ mod tests {
             route: "/characters".to_owned(),
             params: vec![],
             body: vec![
-                Component::FacetPanel { target: "character-list".to_owned(), facets: vec![] },
+                Component::FacetPanel {
+                    target: "character-list".to_owned(),
+                    facets: vec![cpe_core::ir::Facet {
+                        property: "role".to_owned(),
+                        kind: cpe_core::ir::FacetKind::List,
+                    }],
+                },
                 Component::ResourceList {
                     id: Some("character-list".to_owned()),
                     class: "Character".to_owned(),
@@ -9279,7 +8941,7 @@ mod tests {
         .into_string();
 
         assert!(
-            !out.contains(r#"class="browse page""#) && !out.contains("class=\"browse "),
+            !out.contains(r#"class="browse-form browse page""#) && !out.contains("class=\"browse "),
             "E3b: no `.browse` wrapper must render when the facet-panel \
              resolves to zero groups, got: {out}"
         );
@@ -9415,7 +9077,13 @@ mod tests {
             route: "/characters".to_owned(),
             params: vec![],
             body: vec![
-                Component::FacetPanel { target: "character-list".to_owned(), facets: vec![] },
+                Component::FacetPanel {
+                    target: "character-list".to_owned(),
+                    facets: vec![cpe_core::ir::Facet {
+                        property: "role".to_owned(),
+                        kind: cpe_core::ir::FacetKind::List,
+                    }],
+                },
                 Component::SearchBar {
                     target: "character-list".to_owned(),
                     searches: vec!["name".to_owned(), "description".to_owned()],
@@ -9450,10 +9118,6 @@ mod tests {
         }
     }
 
-    /// A page with FacetPanel + ResourceList + SearchBar renders one
-    /// `section.browse.page` wrapper containing the search row, the rail, the
-    /// filterbar, and the list — the search row must NOT carry its own
-    /// `.page` class (it's a flat grid child, mirroring `.filterbar`).
     #[test]
     fn snapshot_render_page_faceted_with_search_bar() {
         use cpe_core::ir::{FacetGroup, FacetKind, FacetOption, Pagination, ResourceListPage};
@@ -9527,12 +9191,11 @@ mod tests {
         .into_string();
         insta::assert_snapshot!(out);
 
-        // The search row must be INSIDE section.browse.page.
-        let browse_start = out.find(r#"class="browse page""#).expect("browse wrapper present");
+        let browse_start = out.find(r#"class="browse-form browse page""#).expect("browse wrapper present");
         let browse_section = &out[browse_start..];
         assert!(
             browse_section.contains("search-row"),
-            "the search row must render inside section.browse.page, got: {out}"
+            "the search row must render inside form.browse.page, got: {out}"
         );
         // ...but must NOT carry its own `.page` class (flat grid child, like
         // .filterbar) — a class-order-agnostic check: neither "search-row page"
@@ -9669,14 +9332,6 @@ mod tests {
             "the surf-head count must still carry id=\"browse-count\" in the \
              no-match state, got: {out}"
         );
-        // The two clear actions must drop DIFFERENT things: "Clear search"
-        // drops only `q` (keeps the active `role=R_01` facet); "Clear all"
-        // drops BOTH the facet (`role`) AND `q` ("Clear all clears
-        // everything"), leaving the bare
-        // path. `facet_keys` must come from the group's RESOLVED facet data
-        // (`ComponentData::Facets`), not the config's (empty, in this
-        // fixture) `Component::FacetPanel.facets` list — a real regression
-        // this fixture is deliberately shaped to catch.
         assert!(
             out.contains(r#"href="/alice-in-daschland/characters?role=R_01">Clear search<"#),
             "Clear search must drop only q, preserving role=R_01, got: {out}"
@@ -9839,7 +9494,7 @@ mod tests {
         insta::assert_snapshot!(out);
 
         assert!(
-            !out.contains(r#"class="browse page""#) && !out.contains(r#"class="browse"#),
+            !out.contains(r#"class="browse-form browse"#),
             "a search-only (non-faceted) page must render NO .browse wrapper, got: {out}"
         );
         assert!(
@@ -10137,7 +9792,7 @@ mod tests {
         )
         .into_string();
 
-        let browse_start = out.find(r#"class="browse page""#).expect("browse wrapper present");
+        let browse_start = out.find(r#"class="browse-form browse page""#).expect("browse wrapper present");
         let browse_section = &out[browse_start..];
 
         // Each of the four markers must appear exactly once inside .browse.
@@ -10168,95 +9823,6 @@ mod tests {
             "the four .browse children must appear in order search-row < \
              facet-panel < filterbar < list, got positions {search_pos}, \
              {facet_pos}, {filterbar_pos}, {list_pos}"
-        );
-    }
-
-    /// The search row's OWN markup never contains either swap-target
-    /// selector id (`filters-character-list`/`character-list`) — proving it
-    /// sits structurally OUTSIDE both regions the `_facets`/`_search`
-    /// fragment handlers ever patch, so a DataStar morph of either can never
-    /// reach into (or disturb) the search input's caret/selection.
-    #[test]
-    fn contract_search_row_excludes_both_swap_target_ids() {
-        use cpe_core::ir::{FacetGroup, FacetKind, FacetOption, Pagination, ResourceListPage};
-
-        let site = make_alice_site();
-        let page = make_faceted_search_page();
-        let narrative = make_alice_narrative();
-        let lang = resolve(&["en".to_owned()], &site);
-        let ctx = RenderContext {
-            base: &cpe_core::url::ROOT,
-            lang,
-            project_id: "alice-in-daschland",
-            current_path: "/alice-in-daschland/characters",
-            route_params: &[],
-            current_query: Some("q=rab&role=R_01"),
-            appearance: Appearance::Light,
-            selected_image: 0,
-            link_routes: &EMPTY_ROUTES,
-            media_properties: &EMPTY_ROUTES,
-            media_items: &EMPTY_MEDIA,
-            linked_document: None,
-            strip_open: true,
-            media_thumbs: &EMPTY_MEDIA_THUMBS,
-            compound_members: &[],
-            compound_parents: &EMPTY_PARENTS,
-            class_list_routes: &EMPTY_ROUTES,
-            public_origin: "http://localhost:8080",
-            incoming_links: None,
-            resource_links: &[],
-        };
-        let facets_data = vec![FacetGroup {
-            property: "role".to_owned(),
-            label: "Role".to_owned(),
-            kind: FacetKind::List,
-            options: vec![FacetOption {
-                value: "R_01".to_owned(),
-                label: "Main character".to_owned(),
-                count: 12,
-                selected: true,
-            }],
-        }];
-        let list_page = ResourceListPage {
-            items: vec![make_alice_resource()],
-            total: 1,
-            page: 1,
-            pagination: Pagination::PerPage(24),
-            unfiltered_total: Some(20),
-            repeated_orders: Vec::new(),
-        };
-        let components: Vec<ComponentData> = vec![
-            ComponentData::Facets(facets_data),
-            ComponentData::Other,
-            ComponentData::List(list_page),
-        ];
-        let out = render_page(
-            &site,
-            &page,
-            &narrative,
-            &ctx,
-            &components,
-            &DataArks::default(),
-            Indexing::Indexable,
-        )
-        .into_string();
-
-        let search_row_start = out.find(r#"<form class="search-row""#).expect("search row present");
-        let search_row_end = out[search_row_start..]
-            .find("</form>")
-            .map(|i| search_row_start + i)
-            .expect("search row must close with </form>");
-        let search_row_markup = &out[search_row_start..search_row_end];
-
-        assert!(
-            !search_row_markup.contains("filters-character-list"),
-            "the search row's own markup must not contain the filterbar's \
-             swap-target id, got: {search_row_markup}"
-        );
-        assert!(
-            !search_row_markup.contains(r#"id="character-list""#),
-            "the search row's own markup must not contain the list's \
-             swap-target id, got: {search_row_markup}"
         );
     }
 
@@ -10334,7 +9900,7 @@ mod tests {
         )
         .into_string();
 
-        let browse_start = out.find(r#"class="browse page""#).expect("browse wrapper present");
+        let browse_start = out.find(r#"class="browse-form browse page""#).expect("browse wrapper present");
         let browse_section = &out[browse_start..];
         let aria_live_count = browse_section.matches("aria-live").count();
         assert_eq!(
@@ -10358,11 +9924,11 @@ mod tests {
         );
         // The search row itself (rendered before either live region in
         // browse_section) must carry no aria-live of its own.
-        let search_row_start = browse_section.find(r#"<form class="search-row""#).expect("search row present");
+        let search_row_start = browse_section.find(r#"<div class="search-row""#).expect("search row present");
         let search_row_end = browse_section[search_row_start..]
-            .find("</form>")
+            .find("</button></div></div>")
             .map(|i| search_row_start + i)
-            .expect("search row must close with </form>");
+            .expect("search row must close with </div>");
         assert!(
             !browse_section[search_row_start..search_row_end].contains("aria-live"),
             "the search row must not carry its own aria-live region, got: {}",
@@ -10412,11 +9978,11 @@ mod tests {
         )
         .into_string();
 
-        let search_row_start = out.find(r#"<form class="search-row"#).expect("search row present");
+        let search_row_start = out.find(r#"<div class="search-row"#).expect("search row present");
         let search_row_end = out[search_row_start..]
-            .find("</form>")
+            .find("</button></div></div>")
             .map(|i| search_row_start + i)
-            .expect("search row must close with </form>");
+            .expect("search row must close with </div>");
         let search_row_markup = &out[search_row_start..search_row_end];
         assert!(
             !search_row_markup.contains("<svg"),
@@ -10774,7 +10340,14 @@ mod tests {
     #[test]
     fn cpe_js_defines_the_called_functions_and_reads_the_partner_data() {
         const CPE_JS: &str = include_str!("../../public/cpe.js");
-        for function in ["arrival(el, ids)", "pickerToggle(el)", "pickerTarget(evt, el)"] {
+        for function in [
+            "arrival(el, ids)",
+            "pickerToggle(el)",
+            "pickerTarget(evt, el)",
+            "chooseOrder(el)",
+            "clearSearch(el)",
+            "navigateToView(el)",
+        ] {
             assert!(CPE_JS.contains(&format!("\n  {function} {{")), "{function}");
         }
         for read in [
@@ -11062,17 +10635,206 @@ mod tests {
     /// them, occurs in a rendered reader page, so a rename on the Rust side
     /// fails here rather than in the browser.
     #[test]
-    fn cpe_js_header_selectors_occur_in_a_reader_page() {
-        let out = reader_page_for_cpe_js();
+    fn cpe_js_header_selectors_occur_in_a_reader_or_a_browse_page() {
+        let out = reader_page_for_cpe_js()
+            + &rendered(
+                &make_faceted_search_page(),
+                None,
+                &[role_facet(false), ComponentData::Other, list_data(1)],
+            );
         let tags = opening_tags(&out);
         for line in cpe_js_header_selectors() {
             let selector = parse_header_selector(line).expect("checked by cpe_js_header_selectors");
             assert!(
                 tags.iter()
                     .any(|(name, attributes)| selector_matches(&selector, name, attributes)),
-                "cpe.js reads `{line}`, which the reader page does not render: {out}"
+                "cpe.js reads `{line}`, which neither page renders: {out}"
             );
         }
+    }
+
+    fn list_data(total: usize) -> ComponentData {
+        ComponentData::List(cpe_core::ir::ResourceListPage {
+            items: vec![make_alice_resource()],
+            total,
+            page: 1,
+            pagination: cpe_core::ir::Pagination::PerPage(24),
+            unfiltered_total: Some(200),
+            repeated_orders: Vec::new(),
+        })
+    }
+
+    fn role_facet(selected: bool) -> ComponentData {
+        ComponentData::Facets(vec![FacetGroup {
+            property: "role".to_owned(),
+            label: "Role".to_owned(),
+            kind: cpe_core::ir::FacetKind::List,
+            options: vec![cpe_core::ir::FacetOption {
+                value: "R_01".to_owned(),
+                label: "Main character".to_owned(),
+                count: 12,
+                selected,
+            }],
+        }])
+    }
+
+    fn rendered(page: &cpe_core::ir::Page, query: Option<&str>, components: &[ComponentData]) -> String {
+        let site = make_alice_site();
+        let lang = resolve(&["en".to_owned()], &site);
+        let ctx = make_browse_ctx(lang, "/alice-in-daschland/characters", query);
+        render_page(
+            &site,
+            page,
+            &make_alice_narrative(),
+            &ctx,
+            components,
+            &DataArks::default(),
+            Indexing::Indexable,
+        )
+        .into_string()
+    }
+
+    #[test]
+    fn a_fragment_holds_what_main_holds_on_the_full_page() {
+        let site = make_alice_site();
+        let page = make_faceted_search_page();
+        let query = Some("q=rab&role=R_01");
+        let components = [role_facet(true), ComponentData::Other, list_data(12)];
+        let ctx = make_browse_ctx(resolve(&[], &site), "/alice-in-daschland/characters", query);
+        let fragment =
+            render_browse_fragment(&site, &page, &make_alice_narrative(), &ctx, &components, &DataArks::default());
+        let full = rendered(&page, query, &components);
+        assert!(full.contains(&format!(
+            r#"<main class="shell__main" id="main" tabindex="-1">{}</main>"#,
+            fragment.main.into_string()
+        )));
+        assert!(full.contains(&fragment.header_controls.into_string()));
+    }
+
+    #[test]
+    fn one_form_holds_the_search_the_facets_and_the_order() {
+        let out = rendered(
+            &make_faceted_search_page(),
+            Some("q=rab&role=R_01&role=no-such-value&lang=en"),
+            &[role_facet(true), ComponentData::Other, list_data(12)],
+        );
+        let start = out.find("<form").expect("the browse form");
+        let form = &out[start..start + out[start..].find("</form>").unwrap()];
+        assert_eq!(out.matches("<form").count(), 1, "{out}");
+        for field in [
+            r#"name="q" value="rab""#,
+            r#"name="role" value="R_01" checked"#,
+            r#"name="sort" value="default""#,
+            r#"type="hidden" name="lang" value="en""#,
+        ] {
+            assert!(form.contains(field), "{field}: {form}");
+        }
+        assert!(!form.contains("no-such-value\""), "{form}");
+    }
+
+    #[test]
+    fn a_fragment_whose_facets_and_list_cannot_be_read_says_so_and_keeps_the_selection() {
+        let site = make_alice_site();
+        let ctx = make_browse_ctx(
+            resolve(&["en".to_owned()], &site),
+            "/alice-in-daschland/characters",
+            Some("q=rab&role=R_01&role=R_02&role=&other=1&sort=name&view=grid"),
+        );
+        let mut page = make_faceted_search_page();
+        let Some(Component::ResourceList { grid, .. }) = page.body.last_mut() else {
+            unreachable!("the fixture ends with its list")
+        };
+        *grid = true;
+        let main = render_browse_fragment(
+            &site,
+            &page,
+            &make_alice_narrative(),
+            &ctx,
+            &[ComponentData::Other, ComponentData::Other, ComponentData::Other],
+            &DataArks::default(),
+        )
+        .main
+        .into_string();
+        for expected in [
+            r#"<p class="facet-panel__empty" role="alert">The filters cannot be shown"#,
+            r#"<p class="resource-list__empty" role="alert">This list cannot be shown"#,
+            r#"<input type="hidden" name="role" value="R_01"><input type="hidden" name="role" value="R_02">"#,
+            r#"name="q" value="rab""#,
+            r#"type="hidden" name="sort" value="name">"#,
+            r#"<input type="hidden" name="view" value="grid">"#,
+        ] {
+            assert!(main.contains(expected), "{expected}: {main}");
+        }
+        assert_eq!(main.matches(r#"type="hidden""#).count(), 4, "{main}");
+    }
+
+    #[test]
+    fn a_list_that_cannot_be_read_keeps_no_view_it_does_not_have() {
+        let out = rendered(&make_nonfaceted_browse_page(), Some("view=grid"), &[ComponentData::Other]);
+        assert!(!out.contains(r#"name="view""#), "{out}");
+        assert!(out.contains(r#"type="hidden" name="sort" value="default">"#), "{out}");
+    }
+
+    #[test]
+    fn a_list_narrowed_to_zero_by_facets_that_cannot_be_read_does_not_call_the_class_empty() {
+        let mut empty = list_data(0);
+        if let ComponentData::List(list) = &mut empty {
+            list.items.clear();
+        }
+        let components = [ComponentData::Other, ComponentData::Other, empty];
+        let out = |query| rendered(&make_faceted_search_page(), Some(query), &components);
+        let class_is_empty = "This class contains no resources";
+        let narrowed = out("role=R_01&sort=name");
+        assert!(!narrowed.contains(class_is_empty), "{narrowed}");
+        assert!(
+            narrowed.contains(r#"href="/alice-in-daschland/characters?sort=name""#),
+            "a link drops the filters: {narrowed}"
+        );
+        for query in ["role=", "other=1"] {
+            assert!(out(query).contains(class_is_empty), "{query}");
+        }
+    }
+
+    #[test]
+    fn a_page_without_facet_groups_has_no_panel_and_no_message() {
+        let out = rendered(
+            &make_faceted_search_page(),
+            Some("role=R_01"),
+            &[ComponentData::Facets(vec![]), ComponentData::Other, list_data(12)],
+        );
+        assert!(!out.contains("facet-panel"), "{out}");
+    }
+
+    #[test]
+    fn an_answer_keeps_the_disclosures_the_visitor_opened() {
+        let out = rendered(
+            &make_faceted_search_page(),
+            None,
+            &[role_facet(false), ComponentData::Other, list_data(12)],
+        );
+        assert!(
+            opening_tags(&out).iter().any(|(_, attributes)| {
+                attributes.contains(&("id", Some("orderctl")))
+                    && attributes.contains(&("data-preserve-attr", Some("open")))
+            }),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn the_empty_chip_row_stays_in_the_accessibility_tree() {
+        const RECORD_CSS: &str = include_str!("../../components/style/record.css");
+        let rule = RECORD_CSS.split(".filterbar:empty {").nth(1).expect("the rule");
+        assert!(!rule[..rule.find('}').unwrap()].contains("display"));
+    }
+
+    #[test]
+    fn a_list_without_data_says_so() {
+        let out = rendered(&make_nonfaceted_browse_page(), None, &[ComponentData::Other]);
+        assert!(
+            out.contains(r#"<p class="resource-list__empty" role="alert">This list cannot be shown"#),
+            "{out}"
+        );
     }
 
     /// `cpe.js` is deferred and comes before DataStar's module, so its

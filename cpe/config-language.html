@@ -393,6 +393,8 @@ existence validation beyond parsing. Absent → the card's reserved eyebrow
 line renders empty (the project's <code>&lt;base&gt;/&lt;project-id&gt;/</code> path in the card's footer row
 still identifies it, so no card loses its identity).</li>
 <li><code>default-language</code> — one of <code>languages</code>. Default: first listed.</li>
+<li><code>data-language</code> — the language the project's data is written in (see
+"<code>data-language</code>" below). Absent: data values carry no language mark.</li>
 <li><code>nav</code> — top navigation items (see below).</li>
 <li><code>chrome</code> — translations for static UI strings (see below).</li>
 <li><code>theme</code> — CSS variable overrides (see below).</li>
@@ -495,6 +497,57 @@ catalog entries.</p>
 <code>InvalidFieldType</code>, never a silent <code>false</code>. Absent, or a bare
 <code>date-precision-word</code> node with no argument, lowers to <code>false</code> — the
 project's dates render exactly as before this feature existed.</p>
+<h3 id="data-language"><a class="header" href="#data-language"><code>data-language</code></a></h3>
+<pre><code class="language-kdl">site {
+    data-language "de"   // a BCP 47 tag; optional
+}
+</code></pre>
+<p>The language the project's data values are written in, as distinct from the
+page language a visitor chooses. Where the two differ, the engine writes a
+<code>lang</code> attribute on each data value it renders, so a screen reader reads a
+German title on an English page as German (WCAG 3.1.2). Marked are:</p>
+<ul>
+<li>the record's title, also where its quote cites it, its alternative title,
+author and quote, and the data parts of its imprint;</li>
+<li>the record's text, rich-text and link values, the titles of its group links
+and of its incoming links, an incoming group's head when it is a text
+value, and an incoming row's aside when it is a text value;</li>
+<li>the record's rights holder and edition (not its licence);</li>
+<li>the record's title in the breadcrumb;</li>
+<li>an image's caption, authorship and copyright (not its licence);</li>
+<li>a list row's name and each data part of its gloss, a grid tile's name and
+gloss;</li>
+<li>in the reader, a member's title in the <code>contents</code> layout, also in its
+contents rail and the rail's current line, the title of a compound without
+members and the page description;</li>
+<li>an annotation's remark and a link's comment, the book titles of the
+annotation register's partners, and the book title in its bookmark;</li>
+<li>the titles of the showcase's edition cards and woodcut cases, and of the
+timeline's bars and decade list;</li>
+<li>the titles in the dataset panel.</li>
+</ul>
+<p>A value that carries its own language tag in the data is marked with that tag
+instead. The titles the store hands over without their values (incoming and
+group-link titles, the partners' and woodcut cases' books) take the data
+language. The interface around the values, and anything a project's
+<code>chrome</code>/<code>labels</code> translate, keeps the page language. A value in the page's
+language gets no attribute, and neither does a URL, a number, a date, a list
+term (an incoming row's list aside and a list group head included), an image's
+or a record's licence, an id shown for a resource without a title, an image's
+<code>alt</code> text or a reader page's siglum (<code>a1r</code>). A siglum shows as an incoming
+row's name when the row is a compound member without a row label, and as a
+register partner outside a book (<code>l_1a</code>); neither is marked. A member's title
+in the <code>pages</code> reader's contents rail, in a record's member list and in the
+dataset panel carries only its own tag.</p>
+<p>The setting marks every untagged value with one language. Set it when most
+of a project's untagged values are in that language: a value in another one
+is then marked wrong, which a language tag on that value in the data avoids.
+Absent, no value is marked. <code>Lang::value_lang</code> in <code>cpe-core</code>
+(<code>core/src/lang.rs</code>) picks the attribute.</p>
+<p><strong>Validation:</strong> a non-string argument is <code>InvalidFieldType</code>; a string that is
+not shaped like a language tag (a primary subtag of 2–3 letters, then
+<code>-</code>-separated subtags of 1–8 letters or digits) is <code>InvalidDataLanguage</code>.
+Incunabula's <code>config.kdl</code> sets <code>data-language "de"</code>.</p>
 <h3 id="narrative-companion-narrative-side-and-text-align-layout-pass"><a class="header" href="#narrative-companion-narrative-side-and-text-align-layout-pass"><code>narrative-companion</code>, <code>narrative-side</code> and <code>text-align</code> (layout pass)</a></h3>
 <pre><code class="language-kdl">site {
     narrative-companion "rail"   // "rail" (default) or "text"
@@ -825,6 +878,8 @@ remodel {
         property "shelfmark" iri="http://www.knora.org/ontology/0803/incunabula#hasLocation" type="text" max=1
         property "physical" iri="http://www.knora.org/ontology/0803/incunabula#hasPhysicalDesc" type="text" max=1
         property "catalogue-uri" iri="http://www.knora.org/ontology/0803/incunabula#hasUri" type="uri" max=1
+        property "citation" iri="http://www.knora.org/ontology/0803/incunabula#hasCitation" type="text"
+        property "note" iri="http://www.knora.org/ontology/0803/incunabula#hasNote" type="text"
         property "pub-date" iri="http://www.knora.org/ontology/0803/incunabula#hasPubdate" type="date" min=1 max=1 display-key="date_display"
         curated "office" key="office" type="list" list="office" min=1
         curated "teaser" key="teaser" type="per-language"
@@ -1533,6 +1588,25 @@ only for a full-page request (<code>PageScope::Page</code>; the Apparat is outsi
 target).</p>
 <pre><code class="language-kdl">group label="group-apparatus" links-label="related-book" "shelfmark" "physical" "catalogue-uri"
 </code></pre>
+<p>A member's values show as <code>render_property_block</code> shows them: one value inline, several
+stacked. A child node of the group can show one member's values another way, at most one
+child per member:</p>
+<ul>
+<li><code>run "&lt;name&gt;" shown=&lt;n&gt;</code> shows the values as one wrapping line, <code>ul.v-run</code> inside
+<code>div.prop.prop--run</code>. The first <code>n</code> show, and the rest sit in a closing <code>&lt;details&gt;</code>
+whose summary counts them ("+ 16 mehr", "+ 16 more"). Opening it lists the rest
+under the summary, which then reads "Weniger anzeigen", "Show fewer". With no more than <code>n</code> values there is no <code>&lt;details&gt;</code>. <code>shown=</code> is
+required and a positive integer. The run suits short values, such as reference sigla.</li>
+<li><code>fold "&lt;name&gt;"</code> puts the values, stacked, in a <code>&lt;details class="v-fold"&gt;</code> inside
+<code>div.prop.prop--fold</code>. Closed, its summary counts them ("Anzeigen (13)", "Show (13)");
+open, it reads "Ausblenden", "Hide". The fold suits long values few readers need, such
+as copy notes.</li>
+</ul>
+<pre><code class="language-kdl">group label="group-apparatus" "shelfmark" "citation" "note" {
+    run "citation" shown=5
+    fold "note"
+}
+</code></pre>
 <pre><code class="language-kdl">resource-detail id="$id" class="Book" title-property="name" {
     group label="group-apparatus" "alt-title" "creator" "publisher" \
         "date-display" "pub-date" "pub-place" "shelfmark" "physical" \
@@ -1655,8 +1729,12 @@ without <code>group-by</code>.</li>
 <li><code>row-label="&lt;property&gt;"</code> makes the link text a <code>text</code> property of the source
 (fallback: its <code>name</code>). Also applies to an ungrouped list.</li>
 <li><code>row-aside="&lt;property&gt;"</code> adds a faint right-aligned <code>text</code> or <code>list_value</code>
-label (list values resolve to their node label). Also applies to an
-ungrouped list.</li>
+label: the first text value (requested language, then a value without a
+language, then any), else the first list value's node label (requested
+language, then any). The reserved word <code>parent</code> shows instead the name of
+the source's compound parent (the parent's id when it has no name; nothing
+for a source outside a compound), so a page row names its book. Also
+applies to an ungrouped list.</li>
 <li><code>sort-property="&lt;property&gt;"</code> orders rows by a <code>text</code> property of the source
 (case-insensitive, missing values last, then source id, then <code>via</code>); it wins
 over <code>order=</code>. An ISO sort key sorts lexicographically, so a year-only key
@@ -1682,7 +1760,7 @@ incoming-links label="person-works-by-role" class="Work" \
 </code></pre>
 <pre><code class="language-kdl">resource-detail id="$id" class="BorderStrip" title-property="name" media="image" {
     show-properties "description" "side" "page-uses" "comment"
-    incoming-links label="pages-using" class="Page" order="compound-seq" \
+    incoming-links label="pages-using" class="Page" order="compound-seq" group-by="via" row-aside="parent" \
         "strip-left" "strip-right"
 }
 </code></pre>
@@ -1737,13 +1815,18 @@ appended to the marker's accessible label; absent ⇒ the segment is
 omitted.</li>
 <li><code>axis-start</code> / <code>axis-end</code> (both required, integer) — the inclusive
 first/last year of the axis. Explicit config, never derived from the
-data; <code>axis-end</code> must exceed <code>axis-start</code> by at least three years.</li>
+data; <code>axis-end</code> must exceed <code>axis-start</code> by at least ten years. The grid
+draws a line and a label every ten years from <code>axis-start</code>, so a shorter axis
+has no whole grid cell.</li>
 </ul>
+<p>The timeline renders two variants, lanes of bars per printing office and a
+list by decade; <code>incunabula.css</code> shows the list alone below 860px and on a
+touch screen, else the lanes, so assistive technology meets one of them.</p>
 <p><strong>Validation surface (boot-time):</strong></p>
 <div class="table-wrapper"><table><thead><tr><th>Diagnostic</th><th>Severity</th><th>Trigger</th></tr></thead><tbody>
 <tr><td><code>MissingRequiredAttribute</code> / <code>InvalidAttributeType</code></td><td>Error</td><td><code>class</code>/<code>date-property</code>/<code>lane-property</code> absent, or any attribute wrong-typed (config-internal, span-located — no <code>page</code> field)</td></tr>
 <tr><td><code>TimelineAxisOutOfRange</code></td><td>Error</td><td><code>axis-start</code>/<code>axis-end</code> doesn't fit in an <code>i32</code> (config-internal)</td></tr>
-<tr><td><code>InvalidTimelineAxis</code></td><td>Error</td><td><code>axis-end &lt;= axis-start</code>, or the span is under three years (config-internal)</td></tr>
+<tr><td><code>InvalidTimelineAxis</code></td><td>Error</td><td><code>axis-end &lt;= axis-start</code>, or the span is under ten years (config-internal)</td></tr>
 <tr><td><code>UnknownTimelineClass</code></td><td>Error</td><td><code>class</code> names a Class absent from the data (data-dependent, both <code>validate_with_data</code> arms)</td></tr>
 <tr><td><code>UnknownTimelineProperty</code></td><td>Error</td><td><code>date-property</code>/<code>lane-property</code>/<code>extent-property</code> absent from the data entirely (data-dependent)</td></tr>
 <tr><td><code>MissingTimelineProperty</code></td><td>Error</td><td><code>date-property</code> or <code>lane-property</code> exists in the data but on no resource of <code>class</code> — a deliberate hard-fail, unlike the usual sparse-warn tier: without a date the marker is skipped, without a lane it falls to the <code>—</code> lane, so the component would render nothing useful (data-dependent)</td></tr>
@@ -1961,14 +2044,17 @@ AND-combine:</p>
 <p>Multiple <code>sort</code> nodes apply in order (primary, secondary, …).
 <code>direction</code> defaults to <code>asc</code>. This config <code>sort</code> sets the list's
 <strong>default</strong> order.</p>
-<p><strong>Text sorts are case-insensitive</strong> (since 2026-09-29): every text-valued
-sort — config <code>sort</code>, a declared <code>order-by</code>, the built-in name rows, and
-<code>incoming-links order="name"</code> — compares with SQLite's <code>COLLATE NOCASE</code>, so
-<code>A</code>, <code>b</code>, <code>C</code> sort as <code>A, b, C</code> and values equal under case-folding fall back
-to the resource-id tie-break. NOCASE folds <strong>ASCII <code>A–Z</code> only</strong>: an <code>Ä…</code>,
-<code>É…</code> or other non-ASCII initial still files after <code>z…</code>. Integer, decimal and
-ISO-date sort values are unaffected (SQLite applies a collation only between
-two text values). <strong>Facet-option ordering is not case-insensitive:</strong> a
+<p><strong>Text sorts are case-insensitive and natural</strong>: every text-valued sort of a
+list — config <code>sort</code>, a declared <code>order-by</code>, the built-in name rows and the
+<code>id</code> row — compares with the store's <code>NATSORT</code> collation (<code>cpe-store</code>'s
+<code>natural.rs</code>). Runs of digits compare by their value, so <code>l_2</code> files before
+<code>l_10</code>; everything else compares as SQLite's <code>NOCASE</code>, so <code>A</code>, <code>b</code>, <code>C</code> sort as
+<code>A, b, C</code>, and values equal under that order (case variants, leading zeros)
+fall back to the resource-id tie-break. The folding covers <strong>ASCII <code>A–Z</code>
+only</strong>: an <code>Ä…</code>, <code>É…</code> or other non-ASCII initial still files after <code>z…</code>.
+Integer, decimal and ISO-date sort values are unaffected (SQLite applies a
+collation only between two text values). <code>incoming-links order="name"</code>
+compares with <code>NOCASE</code> itself, without the numeric runs. <strong>Facet-option ordering is not case-insensitive:</strong> a
 <code>facet-panel</code> group lists its options by count, then label in plain byte
 order — an accepted inconsistency, since the label only breaks ties between
 equal counts.</p>
@@ -1979,7 +2065,11 @@ above. It is a fixed, closed vocabulary — <code>default</code> / <code>name</c
 like config <code>sort property="…"</code>. When present and recognised, it overrides
 the page's configured <code>sort</code> nodes for that request only; when
 absent/unknown (including <code>default</code>), the configured order applies
-unchanged. See <code>CLAUDE.md</code>'s Non-obvious constraints and
+unchanged. The control offers only rows that order the whole list (its config
+<code>where</code>s) differently: a row whose order equals an earlier row's, in the
+order <code>default</code>, <code>name</code>, <code>name-desc</code>, <code>id</code>, then the declared <code>order-by</code>
+options, is left out, unless it is the current one
+(<code>ResourceListPage::repeated_orders</code>, computed once per list from the data). See <code>CLAUDE.md</code>'s Non-obvious constraints and
 <code>COMPONENT_LIBRARY.md</code>'s <code>resource-list</code> contract.</p>
 <h3 id="order-by-declared-ordering-options-incunabula-slice-8--g9"><a class="header" href="#order-by-declared-ordering-options-incunabula-slice-8--g9"><code>order-by</code> (declared ordering options, Incunabula Slice 8 / G9)</a></h3>
 <pre><code class="language-kdl">resource-list id="book-list" class="Book" media="image" {
@@ -2670,6 +2760,13 @@ not a declared chrome id is <code>UnknownGroupEmptyLabel</code> (warning — the
 renders as if <code>empty=</code> were unset); a non-string <code>empty=</code> is
 <code>InvalidAttributeType</code>. <em>(Incunabula Slice 3 / G8 — implemented; <code>empty=</code>
 HdM Slice 3.)</em></li>
+<li>A presentation child of a <code>group</code> (<code>run</code>, <code>fold</code>) that names a property the group does not
+list is <code>GroupPresentationNotAMember</code>, and a second one for the same member is
+<code>DuplicateGroupPresentation</code> (both hard-fail). A <code>run</code> without <code>shown=</code> is
+<code>MissingRequiredAttribute</code>, one whose <code>shown=</code> is not a positive integer
+<code>InvalidAttributeType</code>. A second positional or any attribute other than a
+<code>run</code>'s <code>shown=</code> is <code>UnexpectedPresentationArgument</code> (hard-fail). Any other
+child node of a <code>group</code> is <code>UnknownChildNode</code>.</li>
 <li>Two <code>narrative-for</code> entries on one <code>resource-detail</code> naming the same
 resource id is <code>DuplicateNarrativeFor</code> (hard-fail). A <code>narrative-for</code>
 <code>file=</code> runs the same <code>InvalidNarrativePath</code>/<code>NarrativeFileNotFound</code>
@@ -2932,7 +3029,7 @@ implemented.)</em></li>
 any attribute wrong-typed, is <code>MissingRequiredAttribute</code>/
 <code>InvalidAttributeType</code> (config-internal, span-located). An <code>axis-start</code>/
 <code>axis-end</code> integer out of <code>i32</code> range is <code>TimelineAxisOutOfRange</code>; an
-axis with <code>axis-end &lt;= axis-start</code> or a span under three years is
+axis with <code>axis-end &lt;= axis-start</code> or a span under ten years is
 <code>InvalidTimelineAxis</code> (both config-internal). Three data-dependent
 checks, all in both <code>validate_with_data</code> arms: <code>class</code> naming a Class
 absent from the data is <code>UnknownTimelineClass</code> (hard-fail — a query

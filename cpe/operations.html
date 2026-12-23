@@ -277,10 +277,19 @@ re-activation builds, the stores it replaces are still in memory, so it needs ab
 rebuilding the one named (DEV-7989).</li>
 <li><strong>Static files</strong>: CPE's stylesheets, scripts and logos are compiled into the binary and served at
 <code>/cpe/&lt;project id&gt;/_static/…</code>, and at <code>/cpe/_static/…</code> for the overview, CPE's not-found page and the
-offline page of a failed project; a project's own files at <code>/cpe/&lt;project id&gt;/_assets/…</code>. <code>cpe/cpe.js</code> is answered with
-<code>Cache-Control: no-cache</code> and an <code>ETag</code> from its bytes, so a browser revalidates it on every page load
-(a <code>304</code> while it is unchanged) and never pairs a deployment's HTML with another deployment's script. The
-other static files carry no <code>Cache-Control</code> and no validator; the browser's heuristics decide.</li>
+offline page of a failed project; a project's own files at <code>/cpe/&lt;project id&gt;/_assets/…</code>. Every one of these
+files, the image viewer's and a project's own included, is answered with <code>Cache-Control: no-cache</code> and an <code>ETag</code> from its bytes, so a
+browser revalidates it on every page load (a <code>304</code> while it is unchanged) and never pairs a deployment's HTML
+with another deployment's stylesheet or script. The <code>ETag</code> is weak (<code>W/</code>): the compression layer serves
+identity, gzip and br under the one tag, which a strong validator may not do.</li>
+<li><strong>HTML pages</strong> carry <code>Cache-Control: private, no-cache</code> (unless they set their own, as a 404's and a 503's
+<code>no-store</code>) and <code>Vary: cookie, accept-language</code> beside the compression layer's <code>accept-encoding</code>: a page's
+language and appearance follow the visitor's cookies and <code>Accept-Language</code>, so no shared cache may keep it
+(<code>request::private_html</code>).</li>
+<li><strong>Preference cookies</strong>: <code>lang</code> and <code>appearance</code> carry <code>Path=&lt;base&gt;</code>, so they reach every CPE project and
+nothing else on the host, a <code>Max-Age</code> of a year, so a choice outlives the browser session, <code>SameSite=Lax</code>, and
+<code>Secure</code> when the request's public origin is <code>https://</code>. A local <code>http://</code> server sets no <code>Secure</code>, which a
+browser would refuse there.</li>
 <li><strong>Response headers</strong>: every answer under <code>/cpe</code> carries <code>X-Content-Type-Options: nosniff</code> and
 <code>Content-Security-Policy: base-uri 'self'; object-src 'none'</code>, its 404 and 503 included
 (<a href="../dpe/operations.html#response-headers">DPE Operations</a>). An SVG, of <code>_static</code> or of a project's

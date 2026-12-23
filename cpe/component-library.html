@@ -252,6 +252,7 @@ not Mosaic. Where it sits among CPE's crates is on <a href="./architecture.html"
 <code>search_bar</code>), the record with its media viewer (<code>resource_detail</code>, <code>media</code>), the compound viewer, which is the book
 reader, with its page picker (<code>compound_viewer</code>, <code>page_picker</code>), the annotation register (<code>annotation</code>), the crumb line
 and its data links (<code>breadcrumb</code>, <code>data_links</code>, <code>data_entries</code>), and the value and link renderers (<code>values</code>, <code>links</code>).
+<code>values</code> imports no other component, since the others all read values through it.
 Each takes the data <code>cpe-store</code> fetched for it and a <code>context::RenderContext</code>, reads nothing itself and renders
 synchronously. <code>component::dom</code> holds the DOM ids and DataStar expressions more than one component writes or reads.</p>
 <p>The strings of the interface itself, in each of CPE's languages, are <code>chrome::ChromeMsg</code>: an engine string that varies
@@ -277,6 +278,10 @@ and no build step. <code>cpe-server</code> compiles them into the binary and ser
 <tr><td><code>incunabula.css</code></td><td>Incunabula's per-project components, one block each</td></tr>
 </tbody></table>
 </div>
+<p>Every page links the first six. A project's own stylesheet, such as <code>incunabula.css</code>, is linked last and only on that
+project's pages, its 404 included; the overview, CPE's own 404 and the offline page link none. The project ids and
+their files are <code>PROJECT_STYLESHEETS</code> in <code>components/src/component/project/mod.rs</code>, beside the per-project
+components' registry.</p>
 <p><code>grid.css</code> owns layout and alignment; the others keep typography and ornament. A stylesheet change is not caught by a
 snapshot: <code>cpe-web</code>'s tests read four of the files to hold a few breakpoints and class names to the Rust code, and the
 Playwright suite and a look in the browser cover the rest.</p>

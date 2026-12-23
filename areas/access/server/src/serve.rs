@@ -228,6 +228,10 @@ fn assemble(capabilities: Router) -> Router {
         // Routes declared AFTER .layer() calls are NOT wrapped by those layers.
         .route("/healthz", get(|| async { StatusCode::OK }))
         .route(
+            "/version",
+            get(|| async { ([(header::CACHE_CONTROL, "no-store")], access_version::VERSION) }),
+        )
+        .route(
             "/telemetry/collect",
             // "dpe" names the OTel instrumentation scope (`dpe.browser`) the
             // dashboards filter on: DPE's telemetry identity, not this crate's
@@ -333,7 +337,7 @@ fn activate_in_background(
 
 /// The paths DaTEI's base may neither be nor sit under: DPE's, the binary's own routes and the ARK
 /// resolver's.
-const NOT_DATEIS: [&str; 4] = ["/dpe", "/healthz", "/telemetry", "/ark:"];
+const NOT_DATEIS: [&str; 5] = ["/dpe", "/healthz", "/version", "/telemetry", "/ark:"];
 
 /// Why DaTEI may not be mounted at `base` beside CPE at `cpe_base` (empty: no CPE), or `None`.
 fn datei_base_refusal(base: &str, cpe_base: &str) -> Option<String> {
@@ -903,11 +907,13 @@ remodel {
         let (_folder, cpe) = things_and_offline(BASE);
         let router = app(&dpe(), &cpe);
 
-        assert_eq!(
-            traceparent_header_of(router.clone(), "/healthz").await,
-            None,
-            "/healthz is declared after the OTel layers"
-        );
+        for uri in ["/healthz", "/version"] {
+            assert_eq!(
+                traceparent_header_of(router.clone(), uri).await,
+                None,
+                "{uri} is declared after the OTel layers"
+            );
+        }
         assert!(
             traceparent_header_of(router.clone(), "/dpe/projects").await.is_some(),
             "a DPE page is declared before the OTel layers"
@@ -1688,6 +1694,7 @@ remodel {
         let folder = projects_folder(&[("things", "0001")]);
         for base in [
             "/healthz",
+            "/version",
             "/telemetry/collect",
             "/telemetry",
             "/dpe",
@@ -1705,6 +1712,7 @@ remodel {
 
             for uri in [
                 "/healthz",
+                "/version",
                 "/dpe/projects",
                 "/dpe/projects/0803",
                 "/dpe/oai?verb=Identify",
@@ -2114,6 +2122,8 @@ remodel {
             "/dpe",
             "/dpe/datei",
             "/healthz",
+            "/version",
+            "/version/datei",
             "/telemetry",
             "/telemetry/collect",
             "/cpe",
@@ -2212,6 +2222,19 @@ remodel {
             let (status, headers, _) = get(&with_datei.router, uri).await;
             assert_unavailable(status, &headers, uri);
         }
+    }
+
+    #[tokio::test]
+    async fn version_answers_the_unstamped_build_uncached_beside_dpe_cpe_and_datei() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_folder, cpe) = things_and_offline(BASE);
+        let with_datei = app_with_datei(dpe().router(), &cpe, &datei(dir.path(), &[]));
+        assert!(with_datei.cpe && with_datei.datei);
+
+        let (status, headers, body) = get(&with_datei.router, "/version").await;
+        assert_eq!((status, body.as_str()), (StatusCode::OK, "dev"));
+        assert_eq!(values_of(&headers, header::CACHE_CONTROL), ["no-store"]);
+        assert_eq!(values_of(&headers, header::CONTENT_TYPE), ["text/plain; charset=utf-8"]);
     }
 
     #[tokio::test]

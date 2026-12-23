@@ -123,7 +123,7 @@ A library, DPE's router and configuration; no binary. Contains:
 - **Page-URL normalization**: `page_url.rs` — bounds the telemetry `page.url` metric attribute to DPE's own known routes
 - **Configuration**: `config.rs` — figment-based layered config (defaults → `dpe.toml` → `DPE_*` env vars)
 
-`/healthz`, `POST /telemetry/collect`, CLI dispatch and OTel/Pyroscope init live in `access-server` (`areas/access/server`), the Access Area's composition root — see its `CLAUDE.md`.
+`/healthz`, `/version`, `POST /telemetry/collect`, CLI dispatch and OTel/Pyroscope init live in `access-server` (`areas/access/server`), the Access Area's composition root — see its `CLAUDE.md`.
 
 ## Key Patterns
 

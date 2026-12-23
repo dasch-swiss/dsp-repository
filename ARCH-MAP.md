@@ -140,8 +140,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - Page, fragment and API routes live in `server/src/router.rs`, un-layered: `build_router`, plus
     the rate-limited `/dpe/oai` and representation routes that `rate_limited_router[_with]` builds
     in the same file and `build_router` merges in;
-    the OTel layers and the two untraced routes, `/healthz` and `POST /telemetry/collect`, are
-    areas/access/server's.
+    the OTel layers and the three untraced routes, `/healthz`, `/version` and
+    `POST /telemetry/collect`, are areas/access/server's.
   - No process-global state: the corpus, the OAI base URL and the placeholder flag are values
     (`Corpus`, `OaiState`, `RenderContext`, `AppState`) built from `DpeConfig` by `Dpe::new`; no
     `static` `OnceLock`/`LazyLock` outside `#[cfg(test)]` (**review**; ADR-0007).
@@ -178,7 +178,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   activate over them in the background, after the listener is bound.
 - **Key entities:** `app`, `App`, `try_mount`, `assemble`, `mount`, `mount_cpe`, `name_span_by_cpe_route`,
   `activate_in_background`, `activate_datei_in_background`, `datei_config`, `datei_base_refusal`, `NOT_DATEIS`,
-  `datei_hidden`, `serve`, `ShutdownOnDrop`,
+  `datei_hidden`, `serve`, `ShutdownOnDrop`, `access_version::VERSION` (in the package `version/`, the one stamped
+  crate of the component: `ACCESS_VERSION` under `--stamp`, `dev` otherwise; the binary stays unstamped),
   `cpe_setup_from_env` (CPE's configuration and data directories, for both verbs), `validate` (the verb), `DEFAULT_SYNC_DATA_DIR`, `DEFAULT_MEDIA_DATA_DIR`, `data_dir`, `poll_interval`, `parse_hidden_projects`, `shutdown_signal`,
   `init_otel`, `init_pyroscope`, `install_tracing_panic_hook`, `TELEMETRY_NAME`, `hidden_projects_from_env`, `CpeSetup`,
   `RETRY_AFTER_POLLS`, `Cli`, `Commands`, `healthcheck` and `is_allowed_healthcheck_url` (in `cli.rs`); the
@@ -188,7 +189,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Public interface:** the `access-server serve | validate <data_dir> [--inputs <dir>] [--must-serve <shortcode>…] | healthcheck [--url <url>]` CLI
   (`--must-serve` repeatable and comma-separated, each value upper-cased and checked as a shortcode; `--url` defaults
   to `http://localhost:8080/healthz`, loopback only);
-  `/healthz` and `POST /telemetry/collect` (untraced), every route DPE's router carries, and every
+  `/healthz`, `/version` (the build version as plain text, `Cache-Control: no-store`) and `POST /telemetry/collect`
+  (untraced), every route DPE's router carries, and every
   path under `Cpe::base()` (`CPE_BASE`, `/cpe` in the image), which is CPE's, and every path under
   `Datei::base()` (`DATEI_BASE`), which is DaTEI's. `DPE_SITE_ADDR`,
   `SYNC_DATA_DIR`, `SYNC_POLL_SECS`, `MEDIA_DATA_DIR`, `MEDIA_POLL_SECS` and `ACCESS_HIDDEN_PROJECTS` are read here (an empty data directory variable is unset;
@@ -238,9 +240,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   - The baseline headers (`nosniff`, `base-uri 'self'; object-src 'none'`) are layered once, in `assemble`, with the
     OTel layers, and with `if_not_present`: a capability overrides one only by setting that header on its answer,
     as CPE's SVGs and DaTEI's `logo.svg` do (**static-analysis**: `serve.rs` tests pin every answer kind and
-    `/healthz` without them).
+    `/healthz` without them; `/version` is declared beside `/healthz`, **review**).
   - Compression (gzip and brotli) is layered once, in `assemble`, inside the OTel layers, for DPE, CPE and DaTEI
-    alike, never for a `font/*` answer, `/healthz` or `/telemetry/collect`; no capability compresses its own answers
+    alike, never for a `font/*` answer, `/healthz`, `/version` or `/telemetry/collect`; no capability compresses its own answers
     (**static-analysis**: `serve.rs` tests for a DPE, a CPE and a DaTEI page and a DaTEI font).
   - No adapter or domain logic: wiring only (**review**).
   - Sets no router fallback: DPE's router carries the `ServeDir` fallback, and axum panics when
@@ -248,7 +250,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     path outside the base is answered as with no CPE in the binary (**static-analysis**: `serve.rs`
     tests).
   - Writes no path of CPE's or DaTEI's: the mounts are `Cpe::base()` and `Datei::base()`, and without a base
-    (`CPE_BASE` unset or refused; `DATEI_BASE` empty, or equal to or under `/dpe`, `/healthz`, `/telemetry`,
+    (`CPE_BASE` unset or refused; `DATEI_BASE` empty, or equal to or under `/dpe`, `/healthz`, `/version`, `/telemetry`,
     `/ark:` or CPE's base) the capability is not mounted, with a log line (**static-analysis**: `serve.rs` tests,
     one of them a search of every file of this crate's `src/` for a `"/cpe` or `"/datei` literal outside a test
     module).

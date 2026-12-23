@@ -34,6 +34,7 @@ pub struct DumpOutcome {
     /// May be `None` if the server omitted `createdAt` or the timestamp
     /// failed to parse.
     pub created_at: Option<DateTime<Utc>>,
+    pub includes_admin: bool,
 }
 
 /// Final result of a delete operation, passed from the action layer to the
@@ -78,6 +79,7 @@ pub enum DumpEvent {
         /// Current task status as reported by the server.
         status: DumpStatus,
     },
+    AdminDataNotReported,
     /// The dump is complete on the server and download has started.
     Downloading,
     /// The download finished. Consumed only by the `ProgressReporter`;
@@ -127,6 +129,7 @@ mod tests {
             cleaned_up: true,
             reused: false,
             created_at: None,
+            includes_admin: false,
         };
         assert_eq!(outcome.bytes, 1024);
         assert!(outcome.cleaned_up);
@@ -145,6 +148,7 @@ mod tests {
             cleaned_up: false,
             reused: true,
             created_at: Some(ts),
+            includes_admin: false,
         };
         assert!(outcome.reused);
         assert_eq!(outcome.created_at, Some(ts));

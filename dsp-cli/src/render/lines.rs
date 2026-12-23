@@ -21,10 +21,11 @@ use crate::render::vocabulary::{build_vocabulary_list_rows, build_vocabulary_row
 use crate::render::{
     AUTH_LOGIN_COLUMNS, AUTH_LOGOUT_COLUMNS, DATA_MODEL_DESCRIBE_COLUMNS, DATA_MODEL_STRUCTURE_COLUMNS,
     DATA_MODELS_COLUMNS, DataModelListView, HeaderMode, MetaContext, PROJECT_DUMP_COLUMNS,
-    PROJECT_DUMP_DELETED_COLUMNS, PROJECTS_COLUMNS, ProjectListView, QuoteMode, RESOURCE_DESCRIBE_COLUMNS,
-    RESOURCE_DESCRIBE_VALUES_COLUMNS, RESOURCE_DESCRIBE_VALUES_DEFAULT_COLUMNS, RESOURCE_LIST_COLUMNS,
-    RESOURCE_TYPE_DESCRIBE_COLUMNS, RESOURCE_TYPES_COLUMNS, Renderer, ResourceListView, ResourceTypeListView,
-    TableOptions, TableSpec, VOCABULARIES_COLUMNS, VOCABULARY_DESCRIBE_COLUMNS, VocabularyListView, render_table,
+    PROJECT_DUMP_DEFAULT_COLUMNS, PROJECT_DUMP_DELETED_COLUMNS, PROJECTS_COLUMNS, ProjectListView, QuoteMode,
+    RESOURCE_DESCRIBE_COLUMNS, RESOURCE_DESCRIBE_VALUES_COLUMNS, RESOURCE_DESCRIBE_VALUES_DEFAULT_COLUMNS,
+    RESOURCE_LIST_COLUMNS, RESOURCE_TYPE_DESCRIBE_COLUMNS, RESOURCE_TYPES_COLUMNS, Renderer, ResourceListView,
+    ResourceTypeListView, TableOptions, TableSpec, VOCABULARIES_COLUMNS, VOCABULARY_DESCRIBE_COLUMNS,
+    VocabularyListView, render_table,
 };
 use crate::util::text::replace_control_chars;
 
@@ -213,14 +214,15 @@ impl Renderer for LinesRenderer {
     }
 
     fn project_dump(&mut self, outcome: &DumpOutcome, _meta: &MetaContext) -> Result<(), Diagnostic> {
-        // Lines format: bare path only; cleanup disclosure is omitted (prose/json only).
-        // reused/created_at are also prose/json only.
-        let rows = vec![vec![outcome.path.display().to_string()]];
+        let rows = vec![vec![
+            outcome.path.display().to_string(),
+            outcome.includes_admin.to_string(),
+        ]];
         let projected = self.options.projected();
         let spec = TableSpec {
             all_columns: PROJECT_DUMP_COLUMNS,
             rows: &rows,
-            default_columns: Some(&["path"]),
+            default_columns: Some(PROJECT_DUMP_DEFAULT_COLUMNS),
             projected,
             quote: QuoteMode::Lines,
             header: HeaderMode::Off,

@@ -27,7 +27,7 @@ use dsp_cli::render::json::JsonRenderer;
 use dsp_cli::render::lines::LinesRenderer;
 use dsp_cli::render::prose::ProseRenderer;
 use dsp_cli::render::tsv::TsvRenderer;
-use dsp_cli::render::{MetaContext, Renderer};
+use dsp_cli::render::{HeaderMode, MetaContext, Renderer, TableOptions};
 
 mod support;
 use support::{buf_to_string, shared_buf};
@@ -42,6 +42,7 @@ fn dump_outcome_not_cleaned() -> DumpOutcome {
         cleaned_up: false,
         reused: false,
         created_at: None,
+        includes_admin: false,
     }
 }
 
@@ -53,6 +54,7 @@ fn dump_outcome_cleaned() -> DumpOutcome {
         cleaned_up: true,
         reused: false,
         created_at: None,
+        includes_admin: false,
     }
 }
 
@@ -71,7 +73,12 @@ fn dump_outcome_reused() -> DumpOutcome {
         cleaned_up: false,
         reused: true,
         created_at: Some(fixed_created_at()),
+        includes_admin: false,
     }
+}
+
+fn dump_outcome_with_admin() -> DumpOutcome {
+    DumpOutcome { includes_admin: true, ..dump_outcome_not_cleaned() }
 }
 
 /// Fixed `DumpDeleteOutcome` with `deleted: true`.
@@ -215,6 +222,51 @@ fn project_dump_json_reused() {
         "json reused=true must include reused field; got: {out}"
     );
     insta::assert_snapshot!(out);
+}
+
+// ── cells: includes_admin=true ───────────────────────────────────────────────
+
+#[test]
+fn project_dump_prose_with_admin() {
+    let (buf, w) = shared_buf();
+    let mut r = ProseRenderer::with_writer(w);
+    r.project_dump(&dump_outcome_with_admin(), &dump_meta()).unwrap();
+    insta::assert_snapshot!(buf_to_string(&buf));
+}
+
+#[test]
+fn project_dump_json_with_admin() {
+    let (buf, w) = shared_buf();
+    let mut r = JsonRenderer::with_writer(w);
+    r.project_dump(&dump_outcome_with_admin(), &dump_meta()).unwrap();
+    insta::assert_snapshot!(buf_to_string(&buf));
+}
+
+#[test]
+fn project_dump_tabular_reports_admin_data_when_the_column_is_asked_for() {
+    for (outcome, expected) in [
+        (dump_outcome_with_admin(), "true\n"),
+        (dump_outcome_not_cleaned(), "false\n"),
+    ] {
+        let options = || TableOptions {
+            columns: Some(vec!["includes_admin".to_string()]),
+            header: HeaderMode::Off,
+        };
+        let (csv, csv_writer) = shared_buf();
+        let (tsv, tsv_writer) = shared_buf();
+        let (lines, lines_writer) = shared_buf();
+        let mut renderers: [Box<dyn Renderer>; 3] = [
+            Box::new(CsvRenderer::with_writer(csv_writer).with_options(options())),
+            Box::new(TsvRenderer::with_writer(tsv_writer).with_options(options())),
+            Box::new(LinesRenderer::with_writer(lines_writer).with_options(options())),
+        ];
+        for renderer in &mut renderers {
+            renderer.project_dump(&outcome, &dump_meta()).unwrap();
+        }
+        for buf in [&csv, &tsv, &lines] {
+            assert_eq!(buf_to_string(buf), expected);
+        }
+    }
 }
 
 // ── cells: project_dump_deleted (deleted=true) ───────────────────────────────

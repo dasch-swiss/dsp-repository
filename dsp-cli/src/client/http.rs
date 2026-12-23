@@ -38,9 +38,9 @@ use crate::diagnostic::Diagnostic;
 use crate::model::auth::LoginResponse;
 use crate::model::resource::{DatePoint, DateValue, FieldValues, FileValue, Value, ValueContent};
 use crate::model::{
-    Cardinality, CreateDumpOutcome, DataModel, DataModelDetail, DataModelStructure, DataModelSummary, DumpStatus,
-    DumpTask, Field, LocalizedText, Project, ProjectDescription, ProjectDetail, ProjectRef, Relation, RelationKind,
-    Representation, ResourceAccess, ResourceDetail, ResourcePage, ResourceSummary, ResourceTypeDetail,
+    Cardinality, CreateDumpOutcome, DataModel, DataModelDetail, DataModelStructure, DataModelSummary, DumpOptions,
+    DumpStatus, DumpTask, Field, LocalizedText, Project, ProjectDescription, ProjectDetail, ProjectRef, Relation,
+    RelationKind, Representation, ResourceAccess, ResourceDetail, ResourcePage, ResourceSummary, ResourceTypeDetail,
     ResourceTypeSummary, ResourceVisibility, ValueType, Vocabulary, VocabularyHeader, VocabularyNode, VocabularyTree,
 };
 
@@ -77,8 +77,8 @@ struct ProjectApiDto {
 /// DSP-API wire type for a dump/export task status response.
 ///
 /// JSON wire shape: `{ "id": "…", "status": "in_progress"|"completed"|"failed",
-/// "errorMessage": "…", "createdAt": "…" }` (camelCase on the wire; optional
-/// fields may be absent). This DTO is private to `http.rs` — the translation to
+/// "errorMessage": "…", "createdAt": "…", "includesAdmin": true|false }` (camelCase on the wire;
+/// optional fields may be absent). This DTO is private to `http.rs` — the translation to
 /// `DumpTask` (dsp-cli vocabulary) happens in `into_dump_task`. See dsp-cli/ADR-0001.
 #[derive(serde::Deserialize)]
 struct DataTaskStatusApiResponse {
@@ -92,6 +92,8 @@ struct DataTaskStatusApiResponse {
     /// `into_dump_task`, and fall back to `None` on failure.
     #[serde(default, rename = "createdAt")]
     created_at: Option<String>,
+    #[serde(default, rename = "includesAdmin")]
+    includes_admin: Option<bool>,
 }
 
 /// DSP-API V3 error envelope for 409 conflict responses.
@@ -411,7 +413,13 @@ impl DataTaskStatusApiResponse {
             }
         });
 
-        Ok(DumpTask { id: self.id, status, error_message, created_at })
+        Ok(DumpTask {
+            id: self.id,
+            status,
+            error_message,
+            created_at,
+            includes_admin: self.includes_admin,
+        })
     }
 }
 
@@ -2193,15 +2201,19 @@ impl DspClient for HttpDspClient {
         &self,
         server: &str,
         project_iri: &str,
-        skip_assets: bool,
+        options: DumpOptions,
         token: &str,
     ) -> Result<CreateDumpOutcome, Diagnostic> {
         let base = server.trim_end_matches('/');
         // DSP-API calls this resource an "export" — the CLI calls it a "dump".
         // The word "export" is confined to this URL and http.rs internals only;
         // the trait and all layers above use "dump" exclusively (dsp-cli/ADR-0001).
-        // skipAssets is a query parameter: ?skipAssets=true|false
-        let url = format!("{base}/v3/projects/{}/exports?skipAssets={skip_assets}", enc(project_iri));
+        let url = format!(
+            "{base}/v3/projects/{}/exports?skipAssets={}&includeAdmin={}",
+            enc(project_iri),
+            options.skip_assets,
+            options.include_admin
+        );
 
         let response = self
             .client
@@ -3811,6 +3823,7 @@ mod tests {
             status: "in_progress".into(),
             error_message: None,
             created_at: None,
+            includes_admin: None,
         };
         let task = api.into_dump_task().expect("should parse in_progress");
         assert_eq!(task.id, "abc123");
@@ -3826,6 +3839,7 @@ mod tests {
             status: "completed".into(),
             error_message: None,
             created_at: None,
+            includes_admin: None,
         };
         let task = api.into_dump_task().expect("should parse completed");
         assert_eq!(task.status, DumpStatus::Completed);
@@ -3838,6 +3852,7 @@ mod tests {
             status: "failed".into(),
             error_message: Some("disk full".into()),
             created_at: None,
+            includes_admin: None,
         };
         let task = api.into_dump_task().expect("should parse failed");
         assert_eq!(task.status, DumpStatus::Failed);
@@ -3851,6 +3866,7 @@ mod tests {
             status: "pending".into(), // not a known status
             error_message: None,
             created_at: None,
+            includes_admin: None,
         };
         let result = api.into_dump_task();
         assert!(result.is_err(), "unknown status should yield an error");
@@ -3869,6 +3885,7 @@ mod tests {
             status: "failed".into(),
             error_message: Some(long_msg),
             created_at: None,
+            includes_admin: None,
         };
         let task = api.into_dump_task().expect("should parse even with long message");
         let stored = task.error_message.unwrap();
@@ -3888,6 +3905,7 @@ mod tests {
             status: "failed".into(),
             error_message: Some(exact_msg.clone()),
             created_at: None,
+            includes_admin: None,
         };
         let task = api.into_dump_task().expect("should parse");
         assert_eq!(task.error_message.unwrap(), exact_msg);
@@ -3904,6 +3922,7 @@ mod tests {
             status: "completed".into(),
             error_message: None,
             created_at: Some("2026-05-20T14:03:00Z".into()),
+            includes_admin: None,
         };
         let task = api.into_dump_task().expect("should parse with created_at");
         use chrono::Datelike;
@@ -3920,6 +3939,7 @@ mod tests {
             status: "in_progress".into(),
             error_message: None,
             created_at: Some("not-a-date!!".into()),
+            includes_admin: None,
         };
         // Must succeed (garbage timestamp ≠ parse failure for the whole task).
         let task = api.into_dump_task().expect("garbage created_at must not fail parse");

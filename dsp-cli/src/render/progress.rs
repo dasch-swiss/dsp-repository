@@ -73,6 +73,13 @@ impl ProgressReporter for HumanProgress {
                     status = status.as_str(),
                 )?;
             }
+            DumpEvent::AdminDataNotReported => {
+                writeln!(
+                    self.err,
+                    "\u{26a0} This server's dumps always contain personal data: the names, email addresses and \
+password hashes of the project's users."
+                )?;
+            }
             DumpEvent::Downloading => {
                 writeln!(self.err, "Downloading…")?;
             }
@@ -153,6 +160,9 @@ impl ProgressReporter for JsonProgress {
                     "elapsed_s": elapsed_secs,
                     "status": status.as_str(),
                 })
+            }
+            DumpEvent::AdminDataNotReported => {
+                serde_json::json!({"event": "admin_data_not_reported", "includes_admin": true})
             }
             DumpEvent::Downloading => {
                 serde_json::json!({"event": "downloading"})

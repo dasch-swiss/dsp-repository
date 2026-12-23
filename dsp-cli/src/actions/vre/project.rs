@@ -15,7 +15,7 @@ use crate::cli::{ProjectDescribeArgs, ProjectDumpArgs, ProjectListArgs};
 use crate::client::DspClient;
 use crate::config::{AuthCache, Config, resolve_token};
 use crate::diagnostic::Diagnostic;
-use crate::model::{CreateDumpOutcome, DumpStatus};
+use crate::model::{CreateDumpOutcome, DumpOptions, DumpStatus, DumpTask};
 use crate::render::progress::ProgressReporter;
 use crate::render::{DumpDeleteOutcome, DumpEvent, DumpOutcome, MetaContext, ProjectListView, Renderer};
 
@@ -339,7 +339,8 @@ run `dsp auth login --server <s>` or set DSP_TOKEN"
     };
 
     // ── 7. Create (probe) the dump ────────────────────────────────────────────
-    let create_outcome = client.create_project_dump(&cfg.server, &proj.iri, args.skip_assets, &token)?;
+    let options = dump_options(args);
+    let create_outcome = client.create_project_dump(&cfg.server, &proj.iri, options, &token)?;
 
     // ── 8. Build MetaContext for the final render ─────────────────────────────
     // Use the shared dsp-cli/ADR-0007 helper so _meta.auth uses the same uniform
@@ -353,56 +354,64 @@ run `dsp auth login --server <s>` or set DSP_TOKEN"
     };
 
     // ── 9. Dispatch by mode + create outcome ──────────────────────────────────
-    match mode {
-        DumpMode::Default => handle_default(
-            create_outcome,
-            args,
-            cfg,
-            client,
-            renderer,
-            reporter,
-            &token,
-            &proj.iri,
-            output_path.ok_or_else(|| Diagnostic::Internal("output_path unexpectedly None in Default mode".into()))?,
-            &meta,
-            sleeper,
+    let (task, reused) = match mode {
+        DumpMode::Default => handle_default(create_outcome, options, cfg, client, reporter, &token, &proj.iri)?,
+        DumpMode::Replace => (
+            handle_replace(create_outcome, args, cfg, client, reporter, &token, &proj.iri)?,
+            false,
         ),
-        DumpMode::Replace => handle_replace(
-            create_outcome,
-            args,
-            cfg,
-            client,
-            renderer,
-            reporter,
-            &token,
-            &proj.iri,
-            args.skip_assets,
-            output_path.ok_or_else(|| Diagnostic::Internal("output_path unexpectedly None in Replace mode".into()))?,
-            &meta,
-            sleeper,
-        ),
-        DumpMode::Delete => handle_delete(create_outcome, cfg, client, renderer, reporter, &token, &proj.iri, &meta),
+        DumpMode::Delete => {
+            return handle_delete(create_outcome, cfg, client, renderer, reporter, &token, &proj.iri, &meta);
+        }
+    };
+    let output_path =
+        output_path.ok_or_else(|| Diagnostic::Internal("output_path unexpectedly None when downloading".into()))?;
+
+    // ── 10. Wait, download, clean up, render ──────────────────────────────────
+    let done = if task.status == DumpStatus::Completed {
+        task.clone()
+    } else {
+        poll_until_done(client, cfg, reporter, &token, &proj.iri, &task.id, args.timeout, sleeper)?
+    };
+    if done.includes_admin.is_none() && !args.include_admin {
+        reporter.report(&DumpEvent::AdminDataNotReported)?;
     }
+    reporter.report(&DumpEvent::Downloading)?;
+    let bytes = stream_dump_to_path(client, &cfg.server, &proj.iri, &task.id, &token, &output_path)?;
+    let cleaned_up = run_cleanup(args.cleanup, client, &cfg.server, &proj.iri, &task.id, &token);
+    reporter.report(&DumpEvent::Done { bytes })?;
+    renderer.project_dump(
+        &DumpOutcome {
+            path: output_path,
+            bytes,
+            cleaned_up,
+            reused,
+            created_at: task.created_at,
+            includes_admin: done.holds_admin_data(),
+        },
+        &meta,
+    )
 }
 
 // ---------------------------------------------------------------------------
 // Private helpers
 // ---------------------------------------------------------------------------
 
+fn dump_options(args: &ProjectDumpArgs) -> DumpOptions {
+    DumpOptions {
+        skip_assets: args.skip_assets,
+        include_admin: args.include_admin,
+    }
+}
+
 /// Map a `CreateDumpOutcome` from the second `create_project_dump` call in
-/// `handle_replace` (after an existing dump was deleted) to `(id, created_at)`.
+/// `handle_replace` (after an existing dump was deleted) to the new dump's task.
 ///
-/// Both the `ExistsForOtherProject`-then-discard path and the `Exists`-then-delete
-/// path use identical race-handling arms after the re-create call. This helper
-/// centralises that logic so the messages stay byte-identical across both paths.
-///
-/// Returns `Ok((id, created_at))` on `Created`, or a `Conflict` error for the
-/// two race variants (`Exists` again, or `ExistsForOtherProject` with a new racer).
-fn recreated_dump_ids(
-    outcome: CreateDumpOutcome,
-) -> Result<(String, Option<chrono::DateTime<chrono::Utc>>), Diagnostic> {
+/// Returns a `Conflict` error for the two race variants (`Exists` again, or
+/// `ExistsForOtherProject` with a new racer).
+fn recreated_dump(outcome: CreateDumpOutcome) -> Result<DumpTask, Diagnostic> {
     match outcome {
-        CreateDumpOutcome::Created(task2) => Ok((task2.id, task2.created_at)),
+        CreateDumpOutcome::Created(task) => Ok(task),
         CreateDumpOutcome::Exists { .. } => Err(Diagnostic::Conflict(
             "the dump was recreated before it could be replaced; try again".into(),
         )),
@@ -419,45 +428,26 @@ before this one could be created; try again"
 
 /// Handle `create_project_dump` result in **Default** mode.
 ///
-/// - `Created(task)` → poll → download → optional cleanup → `DumpOutcome{reused:false}`.
+/// Returns the dump to download and whether it is an adopted one:
+///
+/// - `Created(task)` → that task, `false`.
 /// - `Exists{id}` → fetch status:
-///   - `Completed` → Adopting → download → cleanup → `DumpOutcome{reused:true}`.
-///   - `InProgress` → Adopting → poll → download → cleanup → `DumpOutcome{reused:true}`.
+///   - `Completed` / `InProgress` → Adopting → the existing task, `true`.
 ///   - `Failed` → `Conflict` with hint to use `--replace` or `--delete`.
-#[allow(clippy::too_many_arguments)]
+///   - admin data included or left out against the request → `Conflict`, likewise.
 fn handle_default(
     create_outcome: CreateDumpOutcome,
-    args: &ProjectDumpArgs,
+    options: DumpOptions,
     cfg: &Config,
     client: &dyn DspClient,
-    renderer: &mut dyn Renderer,
     reporter: &mut dyn ProgressReporter,
     token: &str,
     project_iri: &str,
-    output_path: PathBuf,
-    meta: &MetaContext,
-    sleeper: &dyn Fn(Duration),
-) -> Result<(), Diagnostic> {
+) -> Result<(DumpTask, bool), Diagnostic> {
     match create_outcome {
         CreateDumpOutcome::Created(task) => {
             reporter.report(&DumpEvent::Triggered { id: task.id.clone() })?;
-            let created_at = task.created_at;
-            let id = task.id;
-            poll_until_done(client, cfg, reporter, token, project_iri, &id, args.timeout, sleeper)?;
-            reporter.report(&DumpEvent::Downloading)?;
-            let bytes = stream_dump_to_path(client, &cfg.server, project_iri, &id, token, &output_path)?;
-            let cleaned_up = run_cleanup(args.cleanup, client, &cfg.server, project_iri, &id, token);
-            reporter.report(&DumpEvent::Done { bytes })?;
-            renderer.project_dump(
-                &DumpOutcome {
-                    path: output_path,
-                    bytes,
-                    cleaned_up,
-                    reused: false,
-                    created_at,
-                },
-                meta,
-            )
+            Ok((task, false))
         }
         CreateDumpOutcome::ExistsForOtherProject { project_iri: foreign_iri, .. } => {
             Err(Diagnostic::Conflict(format!(
@@ -468,100 +458,65 @@ project's, or wait for it to be removed."
             )))
         }
         CreateDumpOutcome::Exists { id } => {
-            // Fetch current status to decide what to do.
-            let status_task = client.get_project_dump_status(&cfg.server, project_iri, &id, token)?;
-            match status_task.status {
-                DumpStatus::Failed => Err(Diagnostic::Conflict(format!(
+            let task = client.get_project_dump_status(&cfg.server, project_iri, &id, token)?;
+            if task.status == DumpStatus::Failed {
+                return Err(Diagnostic::Conflict(format!(
                     "the existing dump failed: {}; re-run with --replace to discard \
 and create a fresh one, or --delete to remove it",
-                    status_task.error_message.unwrap_or_default()
-                ))),
-                DumpStatus::Completed => {
-                    reporter.report(&DumpEvent::Adopting { id: id.clone() })?;
-                    reporter.report(&DumpEvent::Downloading)?;
-                    let bytes = stream_dump_to_path(client, &cfg.server, project_iri, &id, token, &output_path)?;
-                    let cleaned_up = run_cleanup(args.cleanup, client, &cfg.server, project_iri, &id, token);
-                    reporter.report(&DumpEvent::Done { bytes })?;
-                    renderer.project_dump(
-                        &DumpOutcome {
-                            path: output_path,
-                            bytes,
-                            cleaned_up,
-                            reused: true,
-                            created_at: status_task.created_at,
-                        },
-                        meta,
-                    )
-                }
-                DumpStatus::InProgress => {
-                    reporter.report(&DumpEvent::Adopting { id: id.clone() })?;
-                    let created_at = status_task.created_at;
-                    poll_until_done(client, cfg, reporter, token, project_iri, &id, args.timeout, sleeper)?;
-                    reporter.report(&DumpEvent::Downloading)?;
-                    let bytes = stream_dump_to_path(client, &cfg.server, project_iri, &id, token, &output_path)?;
-                    let cleaned_up = run_cleanup(args.cleanup, client, &cfg.server, project_iri, &id, token);
-                    reporter.report(&DumpEvent::Done { bytes })?;
-                    renderer.project_dump(
-                        &DumpOutcome {
-                            path: output_path,
-                            bytes,
-                            cleaned_up,
-                            reused: true,
-                            created_at,
-                        },
-                        meta,
-                    )
-                }
+                    task.error_message.unwrap_or_default()
+                )));
             }
+            refuse_unexpected_admin_data(&task, options.include_admin)?;
+            reporter.report(&DumpEvent::Adopting { id: id.clone() })?;
+            Ok((DumpTask { id, ..task }, true))
         }
     }
 }
 
+fn refuse_unexpected_admin_data(task: &DumpTask, requested: bool) -> Result<(), Diagnostic> {
+    let mismatch = match (task.includes_admin, requested) {
+        (Some(true), false) => {
+            "the existing dump contains admin data (names, email addresses and password hashes of the \
+project's users), which was not asked for; re-run with --replace to discard it and create one \
+without, or with --include-admin to download it as it is"
+        }
+        (Some(false), true) => {
+            "the existing dump does not contain the admin data that --include-admin asks for; re-run \
+with --include-admin --replace to discard it and create one that does"
+        }
+        _ => return Ok(()),
+    };
+    let wait = if task.status == DumpStatus::InProgress {
+        " (it is still in progress and can only be replaced once it has finished)"
+    } else {
+        ""
+    };
+    Err(Diagnostic::Conflict(format!("{mismatch}{wait}")))
+}
+
 /// Handle `create_project_dump` result in **Replace** mode.
 ///
-/// - `Created(task)` → poll → download → `DumpOutcome{reused:false}`.
+/// Returns the fresh dump to download:
+///
+/// - `Created(task)` → that task.
 /// - `Exists{id}`:
 ///   - `InProgress` → `Conflict` (can't replace in-progress).
 ///   - `Completed`/`Failed` → Deleting → delete → create again:
-///     - `Created(task2)` → poll → download → `DumpOutcome{reused:false}`.
+///     - `Created(task2)` → that task.
 ///     - `Exists{..}` again (race) → `Conflict`.
 ///     - `Err(_)` propagates.
-#[allow(clippy::too_many_arguments)]
 fn handle_replace(
     create_outcome: CreateDumpOutcome,
     args: &ProjectDumpArgs,
     cfg: &Config,
     client: &dyn DspClient,
-    renderer: &mut dyn Renderer,
     reporter: &mut dyn ProgressReporter,
     token: &str,
     project_iri: &str,
-    skip_assets: bool,
-    output_path: PathBuf,
-    meta: &MetaContext,
-    sleeper: &dyn Fn(Duration),
-) -> Result<(), Diagnostic> {
-    let (id, created_at) = match create_outcome {
-        CreateDumpOutcome::Created(task) => {
-            reporter.report(&DumpEvent::Triggered { id: task.id.clone() })?;
-            let created_at = task.created_at;
-            let id = task.id;
-            poll_until_done(client, cfg, reporter, token, project_iri, &id, args.timeout, sleeper)?;
-            reporter.report(&DumpEvent::Downloading)?;
-            let bytes = stream_dump_to_path(client, &cfg.server, project_iri, &id, token, &output_path)?;
-            let cleaned_up = run_cleanup(args.cleanup, client, &cfg.server, project_iri, &id, token);
-            reporter.report(&DumpEvent::Done { bytes })?;
-            return renderer.project_dump(
-                &DumpOutcome {
-                    path: output_path,
-                    bytes,
-                    cleaned_up,
-                    reused: false,
-                    created_at,
-                },
-                meta,
-            );
-        }
+) -> Result<DumpTask, Diagnostic> {
+    let options = dump_options(args);
+    let task = match create_outcome {
+        CreateDumpOutcome::Created(task) => task,
         CreateDumpOutcome::ExistsForOtherProject { id: foreign_id, project_iri: foreign_iri } => {
             if !args.discard_other_project {
                 return Err(Diagnostic::Conflict(format!(
@@ -587,8 +542,8 @@ progress; it cannot be discarded until it finishes — wait and retry"
                     })?;
                     client.delete_project_dump(&cfg.server, &foreign_iri, &foreign_id, token)?;
                     // Recreate for the REQUESTED project (outer project_iri).
-                    let create2 = client.create_project_dump(&cfg.server, project_iri, skip_assets, token)?;
-                    recreated_dump_ids(create2)?
+                    let create2 = client.create_project_dump(&cfg.server, project_iri, options, token)?;
+                    recreated_dump(create2)?
                 }
             }
         }
@@ -605,29 +560,15 @@ progress; it cannot be discarded until it finishes — wait and retry"
                     reporter.report(&DumpEvent::Deleting { id: id.clone() })?;
                     client.delete_project_dump(&cfg.server, project_iri, &id, token)?;
                     // Re-create — may race with another client.
-                    let create2 = client.create_project_dump(&cfg.server, project_iri, skip_assets, token)?;
-                    recreated_dump_ids(create2)?
+                    let create2 = client.create_project_dump(&cfg.server, project_iri, options, token)?;
+                    recreated_dump(create2)?
                 }
             }
         }
     };
 
-    reporter.report(&DumpEvent::Triggered { id: id.clone() })?;
-    poll_until_done(client, cfg, reporter, token, project_iri, &id, args.timeout, sleeper)?;
-    reporter.report(&DumpEvent::Downloading)?;
-    let bytes = stream_dump_to_path(client, &cfg.server, project_iri, &id, token, &output_path)?;
-    let cleaned_up = run_cleanup(args.cleanup, client, &cfg.server, project_iri, &id, token);
-    reporter.report(&DumpEvent::Done { bytes })?;
-    renderer.project_dump(
-        &DumpOutcome {
-            path: output_path,
-            bytes,
-            cleaned_up,
-            reused: false,
-            created_at,
-        },
-        meta,
-    )
+    reporter.report(&DumpEvent::Triggered { id: task.id.clone() })?;
+    Ok(task)
 }
 
 /// Handle `create_project_dump` result in **Delete** mode.
@@ -700,7 +641,7 @@ that will complete server-side",
 /// Poll `get_project_dump_status` until `Completed`, using a deterministic
 /// logical clock and capped exponential backoff.
 ///
-/// Returns `Ok(())` on completion. Returns `Err(ServerError)` on:
+/// Returns the completed dump's task. Returns `Err(ServerError)` on:
 /// - `Failed` status from the server.
 /// - Timeout (logical elapsed ≥ `timeout_secs`).
 #[allow(clippy::too_many_arguments)]
@@ -713,7 +654,7 @@ fn poll_until_done(
     dump_id: &str,
     timeout_secs: u64,
     sleeper: &dyn Fn(Duration),
-) -> Result<(), Diagnostic> {
+) -> Result<DumpTask, Diagnostic> {
     const BASE: Duration = Duration::from_secs(1);
     const CAP: Duration = Duration::from_secs(30);
     let timeout = Duration::from_secs(timeout_secs);
@@ -723,7 +664,7 @@ fn poll_until_done(
     loop {
         let t = client.get_project_dump_status(&cfg.server, project_iri, dump_id, token)?;
         match t.status {
-            DumpStatus::Completed => return Ok(()),
+            DumpStatus::Completed => return Ok(t),
             DumpStatus::Failed => {
                 return Err(Diagnostic::ServerError(format!(
                     "server-side dump failed: {}",
@@ -890,7 +831,7 @@ fn default_output_path(base: &Path, shortcode: &str, now: DateTime<Utc>) -> Path
 
 #[cfg(test)]
 mod tests {
-    use std::cell::{Cell, RefCell};
+    use std::cell::RefCell;
     use std::collections::VecDeque;
     use std::path::PathBuf;
     use std::time::Duration;
@@ -905,8 +846,8 @@ mod tests {
     use crate::config::{AuthCache, Config};
     use crate::diagnostic::Diagnostic;
     use crate::model::{
-        CreateDumpOutcome, DataModelSummary, DumpStatus, DumpTask, Project, ProjectDescription, ProjectDetail,
-        ProjectRef,
+        CreateDumpOutcome, DataModelSummary, DumpOptions, DumpStatus, DumpTask, Project, ProjectDescription,
+        ProjectDetail, ProjectRef,
     };
     use crate::render::auth::{AuthLoginOutcome, AuthLogoutOutcome, AuthSetTokenOutcome, AuthStatusOutcome};
     use crate::render::progress::ProgressReporter;
@@ -947,7 +888,7 @@ mod tests {
     /// call order so tests can assert "no server call was made" for the
     /// fail-fast guard paths, and assert the exact sequence per mode.
     ///
-    /// Also records the `skip_assets` value passed to `create_project_dump`.
+    /// Also records the options passed to `create_project_dump`.
     /// For `--replace` mode, `create_result` may be used twice — the second
     /// call pops from `create_sequence` if set.
     struct MockDspClient {
@@ -960,9 +901,8 @@ mod tests {
         /// instead of using `create_result` again.
         create_sequence: RefCell<VecDeque<Result<CreateDumpOutcome, Diagnostic>>>,
         create_calls: RefCell<u32>,
-        /// Records the `skip_assets` argument passed on the most recent call to
-        /// `create_project_dump`. `None` means the method was never called.
-        create_skip_assets: Cell<Option<bool>>,
+        /// The options passed to each call of `create_project_dump`, in order.
+        create_options: RefCell<Vec<DumpOptions>>,
 
         // Poll progression: pop-front per call; panics on exhaustion so an
         // over-eager loop fails loudly instead of silently looping forever.
@@ -1006,7 +946,7 @@ mod tests {
                 create_result: None,
                 create_sequence: RefCell::new(VecDeque::new()),
                 create_calls: RefCell::new(0),
-                create_skip_assets: Cell::new(None),
+                create_options: RefCell::new(Vec::new()),
                 poll_sequence: RefCell::new(VecDeque::new()),
                 poll_calls: RefCell::new(0),
                 status_sequence: RefCell::new(VecDeque::new()),
@@ -1145,14 +1085,14 @@ mod tests {
             &self,
             _server: &str,
             project_iri: &str,
-            skip_assets: bool,
+            options: DumpOptions,
             _token: &str,
         ) -> Result<CreateDumpOutcome, Diagnostic> {
             *self.create_calls.borrow_mut() += 1;
             self.call_log
                 .borrow_mut()
                 .push(CallRecord::Create { project_iri: project_iri.to_string() });
-            self.create_skip_assets.set(Some(skip_assets));
+            self.create_options.borrow_mut().push(options);
             // On the second+ call, pop from create_sequence if available.
             if *self.create_calls.borrow() > 1
                 && let Some(result) = self.create_sequence.borrow_mut().pop_front()
@@ -1421,6 +1361,7 @@ mod tests {
                 cleaned_up: outcome.cleaned_up,
                 reused: outcome.reused,
                 created_at: outcome.created_at,
+                includes_admin: outcome.includes_admin,
             });
             self.dump_meta = Some(meta.clone());
             Ok(())
@@ -1534,6 +1475,7 @@ mod tests {
         Deleting(String),
         ProbeCreated(String),
         DiscardingOtherProjectDump { id: String, project_iri: String },
+        AdminDataNotReported,
     }
 
     impl RecordingProgressReporter {
@@ -1547,6 +1489,7 @@ mod tests {
             match event {
                 DumpEvent::Triggered { id } => self.events.push(EventRecord::Triggered(id.clone())),
                 DumpEvent::Polling { elapsed_secs, .. } => self.events.push(EventRecord::Polling(*elapsed_secs)),
+                DumpEvent::AdminDataNotReported => self.events.push(EventRecord::AdminDataNotReported),
                 DumpEvent::Downloading => self.events.push(EventRecord::Downloading),
                 DumpEvent::Done { bytes } => self.events.push(EventRecord::Done(*bytes)),
                 DumpEvent::Adopting { id } => self.events.push(EventRecord::Adopting(id.clone())),
@@ -1580,6 +1523,7 @@ mod tests {
             status,
             error_message: None,
             created_at: None,
+            includes_admin: Some(false),
         }
     }
 
@@ -1592,6 +1536,7 @@ mod tests {
             server: Some("https://api.test.dasch.swiss".to_string()),
             project: Some("0001".to_string()),
             skip_assets: false,
+            include_admin: false,
             output: Some(dir.path().join("out.zip")),
             force: false,
             cleanup: false,
@@ -1679,6 +1624,7 @@ mod tests {
             server: Some("https://api.test.dasch.swiss".to_string()),
             project: Some("0001".to_string()),
             skip_assets: false,
+            include_admin: false,
             output: None,
             force: true, // skip the overwrite guard; we just want to verify the name
             cleanup: false,
@@ -1810,6 +1756,7 @@ mod tests {
             server: Some("https://api.test.dasch.swiss".to_string()),
             project: Some("0001".to_string()),
             skip_assets: false,
+            include_admin: false,
             output: None,
             force: false,
             cleanup: false,
@@ -1941,6 +1888,7 @@ mod tests {
             status: DumpStatus::Failed,
             error_message: Some("out of disk space".to_string()),
             created_at: None,
+            includes_admin: Some(false),
         };
         let client = MockDspClient::new()
             .with_resolve_project(Ok(make_project_ref()))
@@ -2188,6 +2136,7 @@ mod tests {
             server: Some("https://api.test.dasch.swiss".to_string()),
             project: Some("0001".to_string()),
             skip_assets: false,
+            include_admin: false,
             output: Some(out_path),
             force: false,
             cleanup: false,
@@ -2361,8 +2310,8 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            client.create_skip_assets.get(),
-            Some(true),
+            *client.create_options.borrow(),
+            [DumpOptions { skip_assets: true, include_admin: false }],
             "skip_assets=true must be forwarded to create_project_dump"
         );
     }
@@ -2397,8 +2346,8 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            client.create_skip_assets.get(),
-            Some(false),
+            *client.create_options.borrow(),
+            [DumpOptions { skip_assets: false, include_admin: false }],
             "skip_assets=false must be forwarded to create_project_dump"
         );
     }
@@ -2422,6 +2371,7 @@ mod tests {
                 status: DumpStatus::InProgress,
                 error_message: None,
                 created_at: Some(ts),
+                includes_admin: Some(false),
             })))
             .with_poll_sequence([Ok(make_dump_task(DumpStatus::Completed))])
             .with_download_bytes(b"zipdata".to_vec());
@@ -2468,6 +2418,7 @@ mod tests {
             status: DumpStatus::Completed,
             error_message: None,
             created_at: Some(ts),
+            includes_admin: Some(false),
         };
 
         let client = MockDspClient::new()
@@ -2529,6 +2480,7 @@ mod tests {
             status: DumpStatus::InProgress,
             error_message: None,
             created_at: Some(ts),
+            includes_admin: Some(false),
         };
 
         let client = MockDspClient::new()
@@ -2608,6 +2560,7 @@ mod tests {
             status: DumpStatus::Failed,
             error_message: Some("disk full".into()),
             created_at: None,
+            includes_admin: Some(false),
         };
 
         let client = MockDspClient::new()
@@ -2641,6 +2594,155 @@ mod tests {
         assert!(msg.contains("disk full"), "message must include server error: {msg}");
         assert!(msg.contains("--replace"), "message must hint at --replace: {msg}");
         assert!(msg.contains("--delete"), "message must hint at --delete: {msg}");
+    }
+
+    // --- Admin data ---
+
+    fn run_dump(
+        args: &ProjectDumpArgs,
+        cfg: &Config,
+        client: &MockDspClient,
+        dir: &TempDir,
+    ) -> (Result<(), Diagnostic>, Option<DumpOutcome>, Vec<EventRecord>) {
+        let mut renderer = RecordingRenderer::new();
+        let mut reporter = RecordingProgressReporter::new();
+        let result = run_impl(
+            args,
+            cfg,
+            client,
+            &mut renderer,
+            &mut reporter,
+            Some("tok".to_string()),
+            &no_op_sleeper(),
+            fixed_now(),
+            None,
+            dir.path(),
+        );
+        (result, renderer.dump_outcome, reporter.events)
+    }
+
+    fn task_with_admin(status: DumpStatus, includes_admin: Option<bool>) -> DumpTask {
+        DumpTask { includes_admin, ..make_dump_task(status) }
+    }
+
+    fn existing_dump(status: DumpStatus, includes_admin: Option<bool>) -> MockDspClient {
+        MockDspClient::new()
+            .with_resolve_project(Ok(make_project_ref()))
+            .with_create_exists("dump-id-42")
+            .with_status_sequence([Ok(task_with_admin(status, includes_admin))])
+            .with_poll_sequence([Ok(task_with_admin(DumpStatus::Completed, includes_admin))])
+            .with_download_bytes(b"zip".to_vec())
+    }
+
+    #[test]
+    fn include_admin_is_requested_again_when_the_dump_is_replaced() {
+        let dir = TempDir::new().unwrap();
+        let (mut args, cfg) = make_args(&dir);
+        args.include_admin = true;
+        args.replace = true;
+        let client = existing_dump(DumpStatus::Completed, Some(false))
+            .with_create_sequence([Ok(created_task(DumpStatus::InProgress))])
+            .with_poll_sequence([Ok(task_with_admin(DumpStatus::Completed, Some(true)))])
+            .with_delete_result(Ok(()));
+
+        let (result, outcome, _) = run_dump(&args, &cfg, &client, &dir);
+
+        result.unwrap();
+        assert!(outcome.unwrap().includes_admin);
+        assert_eq!(
+            *client.create_options.borrow(),
+            [DumpOptions { skip_assets: false, include_admin: true }; 2]
+        );
+    }
+
+    #[test]
+    fn adopt_matching_admin_data_downloads_without_warning() {
+        for status in [DumpStatus::Completed, DumpStatus::InProgress] {
+            for included in [true, false] {
+                let dir = TempDir::new().unwrap();
+                let (mut args, cfg) = make_args(&dir);
+                args.include_admin = included;
+                let client = existing_dump(status, Some(included));
+
+                let (result, outcome, events) = run_dump(&args, &cfg, &client, &dir);
+
+                result.unwrap();
+                assert_eq!(outcome.unwrap().includes_admin, included);
+                assert!(!events.contains(&EventRecord::AdminDataNotReported));
+            }
+        }
+    }
+
+    #[test]
+    fn adopt_mismatching_admin_data_is_refused_before_download() {
+        for status in [DumpStatus::Completed, DumpStatus::InProgress] {
+            for requested in [true, false] {
+                let dir = TempDir::new().unwrap();
+                let (mut args, cfg) = make_args(&dir);
+                args.include_admin = requested;
+                let client = existing_dump(status, Some(!requested));
+
+                let (result, outcome, events) = run_dump(&args, &cfg, &client, &dir);
+
+                let err = result.unwrap_err();
+                assert!(matches!(err, Diagnostic::Conflict(_)), "got: {err:?}");
+                let msg = err.to_string();
+                assert!(msg.contains("--replace"), "{msg}");
+                assert!(msg.contains("--include-admin"), "{msg}");
+                assert_eq!(msg.contains("in progress"), status == DumpStatus::InProgress, "{msg}");
+                assert!(outcome.is_none());
+                assert!(events.is_empty());
+                assert_eq!(*client.download_calls.borrow(), 0);
+                assert_eq!(*client.poll_calls.borrow(), 0);
+                assert_eq!(*client.delete_calls.borrow(), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn adopt_from_server_not_reporting_admin_data_warns_unless_it_was_requested() {
+        for status in [DumpStatus::Completed, DumpStatus::InProgress] {
+            for requested in [true, false] {
+                let dir = TempDir::new().unwrap();
+                let (mut args, cfg) = make_args(&dir);
+                args.include_admin = requested;
+                let client = existing_dump(status, None);
+
+                let (result, outcome, events) = run_dump(&args, &cfg, &client, &dir);
+
+                result.unwrap();
+                assert!(outcome.unwrap().includes_admin);
+                assert_eq!(events.contains(&EventRecord::AdminDataNotReported), !requested);
+            }
+        }
+    }
+
+    #[test]
+    fn fresh_dump_from_server_not_reporting_admin_data_warns_unless_it_was_requested() {
+        for replace in [true, false] {
+            for requested in [true, false] {
+                let dir = TempDir::new().unwrap();
+                let (mut args, cfg) = make_args(&dir);
+                args.replace = replace;
+                args.include_admin = requested;
+                let client = MockDspClient::new()
+                    .with_resolve_project(Ok(make_project_ref()))
+                    .with_create_dump(Ok(CreateDumpOutcome::Created(task_with_admin(DumpStatus::InProgress, None))))
+                    .with_poll_sequence([Ok(task_with_admin(DumpStatus::Completed, None))])
+                    .with_download_bytes(b"zip".to_vec());
+
+                let (result, outcome, events) = run_dump(&args, &cfg, &client, &dir);
+
+                result.unwrap();
+                assert!(outcome.unwrap().includes_admin);
+                let mut expected = vec![EventRecord::Triggered("dump-id-42".into())];
+                if !requested {
+                    expected.push(EventRecord::AdminDataNotReported);
+                }
+                expected.extend([EventRecord::Downloading, EventRecord::Done(3)]);
+                assert_eq!(events, expected);
+            }
+        }
     }
 
     // --- Replace mode ---
@@ -2693,12 +2795,14 @@ mod tests {
             status: DumpStatus::Completed,
             error_message: None,
             created_at: None,
+            includes_admin: Some(false),
         };
         let task2 = DumpTask {
             id: "new-id".into(),
             status: DumpStatus::InProgress,
             error_message: None,
             created_at: None,
+            includes_admin: Some(false),
         };
 
         let client = MockDspClient::new()
@@ -2780,12 +2884,14 @@ mod tests {
             status: DumpStatus::Failed,
             error_message: Some("ran out of space".into()),
             created_at: None,
+            includes_admin: Some(false),
         };
         let task2 = DumpTask {
             id: "new-id-2".into(),
             status: DumpStatus::InProgress,
             error_message: None,
             created_at: None,
+            includes_admin: Some(false),
         };
 
         let client = MockDspClient::new()
@@ -2830,6 +2936,7 @@ mod tests {
             status: DumpStatus::Completed,
             error_message: None,
             created_at: None,
+            includes_admin: Some(false),
         };
 
         let client = MockDspClient::new()
@@ -2873,6 +2980,7 @@ mod tests {
             status: DumpStatus::InProgress,
             error_message: None,
             created_at: None,
+            includes_admin: Some(false),
         };
 
         let client = MockDspClient::new()
@@ -2921,6 +3029,7 @@ mod tests {
             status: DumpStatus::Completed,
             error_message: None,
             created_at: None,
+            includes_admin: Some(false),
         };
 
         let client = MockDspClient::new()
@@ -2989,6 +3098,7 @@ mod tests {
             status: DumpStatus::Failed,
             error_message: Some("disk full".into()),
             created_at: None,
+            includes_admin: Some(false),
         };
 
         let client = MockDspClient::new()
@@ -3057,6 +3167,7 @@ mod tests {
             status: DumpStatus::InProgress,
             error_message: None,
             created_at: None,
+            includes_admin: Some(false),
         };
 
         let client = MockDspClient::new()
@@ -3252,12 +3363,14 @@ mod tests {
             status: DumpStatus::Completed,
             error_message: None,
             created_at: None,
+            includes_admin: Some(false),
         };
         let new_task = DumpTask {
             id: "new-dump-id".into(),
             status: DumpStatus::InProgress,
             error_message: None,
             created_at: None,
+            includes_admin: Some(false),
         };
 
         let client = MockDspClient::new()
@@ -3348,12 +3461,14 @@ mod tests {
             status: DumpStatus::Failed,
             error_message: Some("out of disk space".into()),
             created_at: None,
+            includes_admin: Some(false),
         };
         let new_task = DumpTask {
             id: "new-dump-id".into(),
             status: DumpStatus::InProgress,
             error_message: None,
             created_at: None,
+            includes_admin: Some(false),
         };
 
         let client = MockDspClient::new()
@@ -3443,6 +3558,7 @@ mod tests {
             status: DumpStatus::InProgress,
             error_message: None,
             created_at: None,
+            includes_admin: Some(false),
         };
 
         let client = MockDspClient::new()

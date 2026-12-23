@@ -344,7 +344,7 @@ impl DspClient for MockDspClient {
         &self,
         _server: &str,
         _project_iri: &str,
-        _skip_assets: bool,
+        _options: dsp_cli::model::DumpOptions,
         _token: &str,
     ) -> Result<CreateDumpOutcome, Diagnostic> {
         self.create_dump_result

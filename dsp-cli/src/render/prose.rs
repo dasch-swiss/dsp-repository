@@ -151,6 +151,12 @@ impl Renderer for ProseRenderer {
             }
         }
         writeln!(self.out, "Wrote {} ({} bytes).", outcome.path.display(), outcome.bytes,)?;
+        if outcome.includes_admin {
+            writeln!(
+                self.out,
+                "It contains admin data: names, email addresses and password hashes of the project's users."
+            )?;
+        }
         if outcome.cleaned_up {
             writeln!(self.out, "Cleaned up the server-side dump.")?;
         }

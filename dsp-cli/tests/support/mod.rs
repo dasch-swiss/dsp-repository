@@ -381,6 +381,15 @@ impl DspClient for MockDspClient {
         Ok(bytes.len() as u64)
     }
 
+    fn find_project_dumps(
+        &self,
+        _server: &str,
+        _project_iri: &str,
+        _token: &str,
+    ) -> Result<Option<Vec<DumpTask>>, Diagnostic> {
+        Ok(None)
+    }
+
     fn delete_project_dump(
         &self,
         _server: &str,

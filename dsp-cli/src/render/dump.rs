@@ -40,7 +40,8 @@ pub struct DumpOutcome {
 /// Final result of a delete operation, passed from the action layer to the
 /// `Renderer` via `Renderer::project_dump_deleted`.
 ///
-/// `deleted: false` has two distinct meanings, discriminated by `note`:
+/// `deleted: false` has three distinct meanings, discriminated by `note`. On a server that lists
+/// its dumps it means that the project has none; on any other server:
 /// - **(a) Probe case**: no existing dump was found — `create_project_dump` created a new
 ///   in-progress dump as a probe side effect. `note` describes the probe dump id.
 /// - **(b) Foreign-slot case**: the server's single dump slot is occupied by a different project's
@@ -52,7 +53,7 @@ pub struct DumpOutcome {
 pub struct DumpDeleteOutcome {
     /// `true` when an existing dump was actually removed.
     /// `false` when no completed/failed dump existed (see doc-comment above for
-    /// the two `false` cases).
+    /// the `false` cases).
     pub deleted: bool,
     /// Human-readable note for the `deleted: false` cases.
     /// `None` when `deleted: true`.

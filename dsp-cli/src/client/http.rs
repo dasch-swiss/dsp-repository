@@ -94,6 +94,16 @@ struct DataTaskStatusApiResponse {
     created_at: Option<String>,
     #[serde(default, rename = "includesAdmin")]
     includes_admin: Option<bool>,
+    #[serde(default, rename = "includesAssets")]
+    includes_assets: Option<bool>,
+}
+
+#[derive(serde::Deserialize)]
+struct ListedDataTaskApiResponse {
+    #[serde(rename = "projectIri")]
+    project_iri: String,
+    #[serde(flatten)]
+    task: DataTaskStatusApiResponse,
 }
 
 /// DSP-API V3 error envelope for 409 conflict responses.
@@ -419,6 +429,7 @@ impl DataTaskStatusApiResponse {
             error_message,
             created_at,
             includes_admin: self.includes_admin,
+            includes_assets: self.includes_assets,
         })
     }
 }
@@ -2328,6 +2339,43 @@ project owns the existing dump; cannot safely proceed"
         }
     }
 
+    fn find_project_dumps(
+        &self,
+        server: &str,
+        project_iri: &str,
+        token: &str,
+    ) -> Result<Option<Vec<DumpTask>>, Diagnostic> {
+        let url = format!("{}/v3/projects/exports", server.trim_end_matches('/'));
+
+        let response = self
+            .client
+            .get(&url)
+            .bearer_auth(token)
+            .send()
+            .map_err(|e| Diagnostic::Network(e.to_string()))?;
+
+        let status = response.status();
+
+        match status.as_u16() {
+            200 => {
+                let listed: Vec<ListedDataTaskApiResponse> = response
+                    .json()
+                    .map_err(|e| Diagnostic::ServerError(format!("dump list response could not be parsed: {e}")))?;
+                listed
+                    .into_iter()
+                    .filter(|dump| dump.project_iri == project_iri)
+                    .map(|dump| dump.task.into_dump_task())
+                    .collect::<Result<Vec<_>, _>>()
+                    .map(Some)
+            }
+            404 => Ok(None),
+            401 | 403 => Err(Diagnostic::AuthRequired(
+                "listing dumps requires a system-administrator token".into(),
+            )),
+            _ => Err(map_unexpected_status(status, &url)),
+        }
+    }
+
     fn download_project_dump(
         &self,
         server: &str,
@@ -3824,6 +3872,7 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin: None,
+            includes_assets: None,
         };
         let task = api.into_dump_task().expect("should parse in_progress");
         assert_eq!(task.id, "abc123");
@@ -3840,6 +3889,7 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin: None,
+            includes_assets: None,
         };
         let task = api.into_dump_task().expect("should parse completed");
         assert_eq!(task.status, DumpStatus::Completed);
@@ -3853,6 +3903,7 @@ mod tests {
             error_message: Some("disk full".into()),
             created_at: None,
             includes_admin: None,
+            includes_assets: None,
         };
         let task = api.into_dump_task().expect("should parse failed");
         assert_eq!(task.status, DumpStatus::Failed);
@@ -3867,6 +3918,7 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin: None,
+            includes_assets: None,
         };
         let result = api.into_dump_task();
         assert!(result.is_err(), "unknown status should yield an error");
@@ -3886,6 +3938,7 @@ mod tests {
             error_message: Some(long_msg),
             created_at: None,
             includes_admin: None,
+            includes_assets: None,
         };
         let task = api.into_dump_task().expect("should parse even with long message");
         let stored = task.error_message.unwrap();
@@ -3906,6 +3959,7 @@ mod tests {
             error_message: Some(exact_msg.clone()),
             created_at: None,
             includes_admin: None,
+            includes_assets: None,
         };
         let task = api.into_dump_task().expect("should parse");
         assert_eq!(task.error_message.unwrap(), exact_msg);
@@ -3923,6 +3977,7 @@ mod tests {
             error_message: None,
             created_at: Some("2026-05-20T14:03:00Z".into()),
             includes_admin: None,
+            includes_assets: None,
         };
         let task = api.into_dump_task().expect("should parse with created_at");
         use chrono::Datelike;
@@ -3940,6 +3995,7 @@ mod tests {
             error_message: None,
             created_at: Some("not-a-date!!".into()),
             includes_admin: None,
+            includes_assets: None,
         };
         // Must succeed (garbage timestamp ≠ parse failure for the whole task).
         let task = api.into_dump_task().expect("garbage created_at must not fail parse");

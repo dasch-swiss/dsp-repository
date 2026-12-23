@@ -179,6 +179,14 @@ skipping live test (manual --discard-other-project required)"
         magic
     );
 
+    let listed = client
+        .find_project_dumps(&cfg.server, &proj.iri, &token)
+        .expect("find_project_dumps failed");
+    match listed {
+        Some(dumps) => assert!(dumps.iter().any(|dump| dump.id == dump_id), "the dump must be listed"),
+        None => eprintln!("live test: the server does not list its dumps"),
+    }
+
     // ── 7. Idempotent-adopt extension (best-effort, skip-safe) ───────────────
     // A second create on the same project should return Exists { id } — the
     // core of Amendment 1's "adopt" behaviour. This assertion exercises the

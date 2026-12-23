@@ -1,5 +1,7 @@
 use maud::{html, Markup};
 
+use crate::VERSION;
+
 /// Legal links every DaSCH service carries; the legal minimum for an
 /// authenticated tool.
 const LEGAL_LINKS: [(&str, &str); 3] = [
@@ -7,12 +9,6 @@ const LEGAL_LINKS: [(&str, &str); 3] = [
     ("Privacy Policy", "https://dasch.swiss/privacy-policy"),
     ("Impressum", "https://dasch.swiss/impressum"),
 ];
-
-/// Set by `editor-docker-publish.yml` at compile time; other builds read `dev`.
-const VERSION: &str = match option_env!("DEPOSIT_VERSION") {
-    Some(version) => version,
-    None => "dev",
-};
 
 /// The global footer: a slim row of legal links and the version.
 ///

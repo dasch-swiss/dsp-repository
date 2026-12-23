@@ -23,6 +23,11 @@ pub mod view;
 
 pub use components::{form_card, impact_card};
 
+pub const VERSION: &str = match option_env!("DEPOSIT_VERSION") {
+    Some(version) => version,
+    None => "dev",
+};
+
 /// What a depositor is told if they find their way to an RDU-only page.
 ///
 /// Deliberately says nothing about what the page holds. Unlike the project 403,

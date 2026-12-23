@@ -1,5 +1,83 @@
 # Changelog
 
+## [0.9.4](https://github.com/dasch-swiss/dsp-repository/compare/v0.9.3...v0.9.4) (2026-12-23)
+
+
+### Features
+
+* **cpe:** Carry Incunabula's book notes and citations into its store (DEV-8083) ([d4236a8](https://github.com/dasch-swiss/dsp-repository/commit/d4236a8971c48a8e7ea8df38c6b5b987844fff41))
+* **cpe:** Give a project page a meta description and link-preview tags (DEV-8691) ([0f802f0](https://github.com/dasch-swiss/dsp-repository/commit/0f802f0582d245cfdd5a0ed5351a097e43b34de6))
+* **cpe:** Mark data values with the project's data language (DEV-8694) ([b79dc4c](https://github.com/dasch-swiss/dsp-repository/commit/b79dc4c30107ca307a743dd739e086970cd030f6))
+* **cpe:** Name a strip's book on each of its pages (DEV-8691) ([8753ed9](https://github.com/dasch-swiss/dsp-repository/commit/8753ed913cc6f7885ee6d1563a9da49010059d51))
+* **cpe:** Show a book's references and notes in its Apparat (DEV-8083) ([5463fbf](https://github.com/dasch-swiss/dsp-repository/commit/5463fbf0f98a2ef42f0801a5b90504936e7b34c1))
+* **cpe:** Show a group member's values as a run with a "+N more" tail (DEV-8083) ([248e158](https://github.com/dasch-swiss/dsp-repository/commit/248e158812a07cf0af51c5bfb546b5b8f3920c05))
+* **cpe:** Show a group member's values behind a disclosure (DEV-8083) ([ac08309](https://github.com/dasch-swiss/dsp-repository/commit/ac0830935476c82cbde9986b596c394be9d1986b))
+
+
+### Bug Fixes
+
+* **cpe:** Close the phone header menu when focus leaves it (DEV-8690) ([185a7d5](https://github.com/dasch-swiss/dsp-repository/commit/185a7d5aff75f5a457bbd2fe80da97999b41dbf0))
+* **cpe:** Correct two claims of Incunabula's narrative about the Zeitglöcklein (DEV-8686) ([121e7b2](https://github.com/dasch-swiss/dsp-repository/commit/121e7b25186f5e8a62d71d7b7350168e98c65144))
+* **cpe:** Drop Itinerarius peregrinarius's colour target with the calibration scans (DEV-8689) ([3005012](https://github.com/dasch-swiss/dsp-repository/commit/3005012f64425e69f840e5e3486d02e1a95fcc49))
+* **cpe:** Drop the URL slug from a record's eyebrow (DEV-8684) ([ad5e7b7](https://github.com/dasch-swiss/dsp-repository/commit/ad5e7b72af1575a7b68cedc1e29c9177efe76a9a))
+* **cpe:** Explain the border strips' signatures on the Narrenschiff page (DEV-8691) ([f66d6d8](https://github.com/dasch-swiss/dsp-repository/commit/f66d6d817a14244b87a1658526a2edfde734da1d))
+* **cpe:** Give a project's 404 the breadcrumb its record 404 has (DEV-8691) ([a081e3c](https://github.com/dasch-swiss/dsp-repository/commit/a081e3cdcd25b97fb3b259e0da7d04623ed2b31e))
+* **cpe:** Give a strip's page count a unit (DEV-8691) ([6d17835](https://github.com/dasch-swiss/dsp-repository/commit/6d1783546f9527a5d1638447bd1cb52e90bd756d))
+* **cpe:** Give the overview a language switch and translated footer chrome (DEV-8685) ([f3e07c1](https://github.com/dasch-swiss/dsp-repository/commit/f3e07c1f0f9b334f714b4e443dcf894c1065c345))
+* **cpe:** Keep a siglum's case in the dataset panel (DEV-8691) ([45b31fb](https://github.com/dasch-swiss/dsp-repository/commit/45b31fb05ea1f5c658ba6ea84b89202c9f2e8ed0))
+* **cpe:** Keep an invite gloss whole past its inline markup (DEV-8681) ([3c535a3](https://github.com/dasch-swiss/dsp-repository/commit/3c535a3b990757b03b2f99290b2f36e1a25474b7))
+* **cpe:** Keep the language and appearance choices for a year, Secure over HTTPS (DEV-8691) ([6facba4](https://github.com/dasch-swiss/dsp-repository/commit/6facba4118e6dec1ee8a7937322a9a6fcf741bcb))
+* **cpe:** Keep the reader's page picker and pager clear of each other and the header (DEV-8682) ([9368ed3](https://github.com/dasch-swiss/dsp-repository/commit/9368ed3e7e1de0f1140548f0c1812a4c52151d2c))
+* **cpe:** Link a project's own stylesheet on its pages alone (DEV-7942) ([389a2da](https://github.com/dasch-swiss/dsp-repository/commit/389a2dabe6959ce556f6a804f2541e9ebe06db52))
+* **cpe:** Make pages private and revalidate every static file (DEV-8692) ([666d31e](https://github.com/dasch-swiss/dsp-repository/commit/666d31eac774e035e496e53cda08fe6b26e1028a))
+* **cpe:** Name the list in the plural in a record 404's breadcrumb (DEV-8691) ([480fc32](https://github.com/dasch-swiss/dsp-repository/commit/480fc32778e2eae076c1b5be4eb9a23f5c5e4bc2))
+* **cpe:** Offer Wider view only where it widens the record viewer (DEV-8683) ([b449179](https://github.com/dasch-swiss/dsp-repository/commit/b4491791cdd69b51dac068e3d4b152eff49b85be))
+* **cpe:** Put the timeline's decade labels on grid lines and its details within touch reach (DEV-8691) ([cde67b8](https://github.com/dasch-swiss/dsp-repository/commit/cde67b8b3e9b89280caf2322a7da55588eff9253))
+* **cpe:** Send a page's slashed path to the page and write list links in one order (DEV-8691) ([364dc4e](https://github.com/dasch-swiss/dsp-repository/commit/364dc4e2535e2af5063dbfa8627822c4585c6b6a))
+* **cpe:** Show an external link's host instead of its whole URL (DEV-8691) ([4c21794](https://github.com/dasch-swiss/dsp-repository/commit/4c2179423b09856f3d8d5fb45549fa25dac8c624))
+* **cpe:** Sort list names naturally and offer only distinct orders (DEV-8693) ([e714845](https://github.com/dasch-swiss/dsp-repository/commit/e71484531e9bc7ec4c059f606fad444ad98f61d7))
+* **cpe:** The reader's zoom-out button starts enabled (DEV-8710) ([8557216](https://github.com/dasch-swiss/dsp-repository/commit/85572161dbea14d2cb0c7494c3e983a8a73e45ea))
+* **cpe:** Title a list page's tab with its nav label (DEV-8691) ([27b0fcc](https://github.com/dasch-swiss/dsp-repository/commit/27b0fcc09d43ff11b4b796889ed806a5f9e946b9))
+* **cpe:** Translate the viewer's zoom readout (DEV-8691) ([fe0975f](https://github.com/dasch-swiss/dsp-repository/commit/fe0975fc10da9420b5d326bac364309f2e368c3d))
+* **cpe:** Write a record 404's class noun in sentence case and part its links (DEV-8691) ([18f705d](https://github.com/dasch-swiss/dsp-repository/commit/18f705ddf495844dc17d657e882090b7dd35af3f))
+* **shared-image-viewer:** The over-zoom badge takes the controls' colours (DEV-8710) ([7e85b54](https://github.com/dasch-swiss/dsp-repository/commit/7e85b54d534ae934f9e77ffb1086491d9f222cb7))
+* **shared-image-viewer:** Zoom out past the whole image, and never open enlarged (DEV-8710) ([025ac83](https://github.com/dasch-swiss/dsp-repository/commit/025ac837edf9c35db4e1822fc36a5989039e2eb5))
+
+
+### Code Refactoring
+
+* **datei:** DaTEI's code comments and tests name no caller ([8caaa27](https://github.com/dasch-swiss/dsp-repository/commit/8caaa279006757fa6c2da1878e12cdf223d034f7))
+
+
+### Documentation
+
+* Component-library.md, *The Stylesheets*. ([389a2da](https://github.com/dasch-swiss/dsp-repository/commit/389a2dabe6959ce556f6a804f2541e9ebe06db52))
+* Config-language.md, row-aside, with the language fallback the removed IR doc held. ([8753ed9](https://github.com/dasch-swiss/dsp-repository/commit/8753ed913cc6f7885ee6d1563a9da49010059d51))
+* **cpe:** ADR-0007 lets the image viewer's default change for both consumers (DEV-8710) ([2bc6d4a](https://github.com/dasch-swiss/dsp-repository/commit/2bc6d4afd83577cc6a250dd3739c52e098047dba))
+* **cpe:** Record the sweep's data observations in Incunabula's issue register (DEV-8691) ([b20701b](https://github.com/dasch-swiss/dsp-repository/commit/b20701b07fbcaa1b931a2b622a3518e7e8deaaed))
+* **datei:** `home_fit` chooses where an image starts, not how far out it zooms (DEV-8710) ([be30371](https://github.com/dasch-swiss/dsp-repository/commit/be303719ab8a39ae0548f074a4c8c26c118d8b78))
+* **datei:** Bind DaTEI's rules for eng ([046d132](https://github.com/dasch-swiss/dsp-repository/commit/046d1326ddb14d9201e640bbee184ad952676e7c))
+* **datei:** DaTEI's docs and map match the code ([4bd829a](https://github.com/dasch-swiss/dsp-repository/commit/4bd829aaad7b6e9832ad8671feae8969202685c6))
+* **datei:** DaTEI's docs name no caller ([1675fc2](https://github.com/dasch-swiss/dsp-repository/commit/1675fc2dcd59ab55ddcaf1a2e7d1d8ecab4f7f9d))
+* **datei:** DaTEI's rules as boundary commitments ([78b78ce](https://github.com/dasch-swiss/dsp-repository/commit/78b78ceb8d211a4a6461e2f3ec5b2dcb8ba900f6))
+* **datei:** DaTEI's vocabulary and ADR-0009 name no caller ([d6d08cc](https://github.com/dasch-swiss/dsp-repository/commit/d6d08cc5d54028a93d916b5374a8593ea5352020))
+* **datei:** Judging a report ([f4ea2e3](https://github.com/dasch-swiss/dsp-repository/commit/f4ea2e348b36ab6ea1174000cf8d8b5fd98abf1d))
+* **datei:** Plan DaTEI's documentation and code without caller or vendor ([8442033](https://github.com/dasch-swiss/dsp-repository/commit/84420330c36e5f6071b0c9fb86d6e6be11fc69ee))
+* **datei:** Plan DaTEI's rules, its TEI and judging a report, bound for eng ([33078b4](https://github.com/dasch-swiss/dsp-repository/commit/33078b4aa9371ba18a36b8b3b332476cb444761e))
+* **datei:** State the whitespace model DaTEI expects, and guard against fixing it for bad encoding ([8949763](https://github.com/dasch-swiss/dsp-repository/commit/8949763bc1d063f44e31d9701eecfb5037905ee9))
+* **datei:** The TEI DaTEI relies on, with worked whitespace examples ([1cca3f7](https://github.com/dasch-swiss/dsp-repository/commit/1cca3f731a97fbd6edf20f75dfc0b58469c235e4))
+
+
+### Tests
+
+* **datei:** Enforce "Whitespace follows TEI" with a golden spacing test ([2c2c4f8](https://github.com/dasch-swiss/dsp-repository/commit/2c2c4f88d1f8eef6eda66ba2ee9896c79c1d577b))
+* **datei:** Restore the guard that keeps the chunk sort preset out of render code ([f4d9a41](https://github.com/dasch-swiss/dsp-repository/commit/f4d9a41057130a4afa13a77207b5eb0a0ac0dd73))
+
+
+### Build System
+
+* **deps:** Bump the vendored Datastar client to 1.0.5 ([e1cd32d](https://github.com/dasch-swiss/dsp-repository/commit/e1cd32d7575fc79105c3f52aca1020a36882b134))
+
 ## [0.9.3](https://github.com/dasch-swiss/dsp-repository/compare/v0.9.2...v0.9.3) (2026-12-20)
 
 

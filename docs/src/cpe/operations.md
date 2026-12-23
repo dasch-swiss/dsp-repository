@@ -75,6 +75,19 @@ and each listed shortcode that no project folder has (`a hidden shortcode names 
 shows there. A hidden project with no Ready token is not among the hidden project ids and carries no
 `X-Robots-Tag`: it answers `404` as any project with no Ready token does.
 
+### Crawlers
+
+A page with a resource list has as many views as there are combinations of its filters. Crawlers are kept out of them:
+
+- A page that is not narrowed has no link to one that is: a facet option is a checkbox, not a link.
+- A narrowed page, one whose query has a non-empty value for `q` or for a facet the page declares, carries
+  `<meta name="robots" content="noindex, nofollow">`, also when the value matches nothing. Its pager, view toggle,
+  chips and clear links carry `rel="nofollow"`.
+- Order, page number and list or grid view alone do not narrow a page: those views stay open to crawlers.
+
+`robots.txt` does not mention these pages. A crawler that may not fetch a page cannot read its `noindex`, so a rule
+there would undo the meta. For the same reason they carry no canonical link, which would contradict it.
+
 ### Releasing a project on a deployment
 
 A project is released on a deployment by adding its shortcode to that deployment's VRE bridge allowlist,

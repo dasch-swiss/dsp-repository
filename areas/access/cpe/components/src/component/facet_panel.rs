@@ -22,6 +22,7 @@ pub struct FacetPanelCfg<'a> {
     pub list_id: &'a str,
     pub current_path: &'a str,
     pub current_query: Option<&'a str>,
+    pub nofollow: bool,
 }
 
 pub fn render_facet_panel(groups: &[FacetGroup], cfg: &FacetPanelCfg<'_>, lang: &Lang) -> Markup {
@@ -86,6 +87,7 @@ fn render_facet_group(cfg: &FacetPanelCfg<'_>, group: &FacetGroup, lang: &Lang) 
                                 |key, _| key == group.property,
                             )
                         })
+                        rel=[cfg.nofollow.then_some("nofollow")]
                     { (ChromeMsg::FacetGroupClearLabel.text(lang)) }
                 }
             }
@@ -154,6 +156,7 @@ pub fn render_active_filters(
                     a   .filterchip
                         .filterchip--query
                         href=(href(&|key, _| key == "q"))
+                        rel=[cfg.nofollow.then_some("nofollow")]
                         aria-label=(ChromeMsg::SearchClear.text(lang))
                     {
                         span.q { "\"" (q) "\"" }
@@ -168,6 +171,7 @@ pub fn render_active_filters(
                                     &|key, value| key == group.property && value == option.value,
                                 )
                             })
+                            rel=[cfg.nofollow.then_some("nofollow")]
                             aria-label=(remove_filter_label(lang, &option.label))
                         {
                             (option.label)
@@ -183,6 +187,7 @@ pub fn render_active_filters(
                             cfg.current_query,
                         )
                     })
+                    rel=[cfg.nofollow.then_some("nofollow")]
                 { (ChromeMsg::FacetClearAllLabel.text(lang)) }
             }
         }
@@ -232,7 +237,7 @@ mod tests {
     }
 
     fn make_cfg<'a>(list_id: &'a str, current_path: &'a str, current_query: Option<&'a str>) -> FacetPanelCfg<'a> {
-        FacetPanelCfg { list_id, current_path, current_query }
+        FacetPanelCfg { list_id, current_path, current_query, nofollow: false }
     }
 
     fn make_group(property: &str, label: &str, options: Vec<FacetOption>) -> FacetGroup {
@@ -541,6 +546,19 @@ mod tests {
             chips.contains(r#"href="/x/l?role=a%26b%3Dc%2Bd%20%C3%A9" aria-label="Remove filter: Plain""#),
             "{chips}"
         );
+    }
+
+    #[test]
+    fn chips_and_clears_carry_nofollow_only_when_asked() {
+        let groups = vec![make_group("role", "Role", vec![make_option("R_01", "Main", 1, true)])];
+        for (nofollow, expected) in [(true, 4), (false, 0)] {
+            let cfg = FacetPanelCfg { nofollow, ..make_cfg("l", "/x/l", Some("q=rab&role=R_01")) };
+            let lang = make_lang("en");
+            let out = render_facet_panel(&groups, &cfg, &lang).into_string()
+                + &render_active_filters(&groups, &cfg, &lang, Some("rab")).into_string();
+            assert_eq!(out.matches("href=").count(), 4, "{out}");
+            assert_eq!(out.matches(r#" rel="nofollow""#).count(), expected, "{out}");
+        }
     }
 
     #[test]

@@ -32,8 +32,9 @@ clap's own arg-parse behaviour.
 - **exit 1, "not found":** the identifier doesn't exist on that server. Re-run the
   matching `list` command to get valid identifiers (see `dsp docs workflows`).
 - **exit 1, "conflict":** a server-side resource is busy or already exists — most
-  often the single server-wide dump slot is occupied. See
-  `dsp vre project dump --help` for `--replace` / `--delete`.
+  often the single server-wide dump slot is occupied, or the existing dump does not
+  match your `--include-admin` choice. See `dsp vre project dump --help` for
+  `--replace` / `--delete`.
 - **exit 1, network/server:** the server is unreachable or returned a 5xx — usually
   transient or an environment problem. Check the server URL and `<server>/health`.
 - **exit 1, io:** a local file operation you requested failed (e.g. writing a dump);

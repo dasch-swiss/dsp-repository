@@ -179,7 +179,7 @@ mod tests {
             &self,
             _server: &str,
             _project_iri: &str,
-            _skip_assets: bool,
+            _options: crate::model::DumpOptions,
             _token: &str,
         ) -> Result<CreateDumpOutcome, Diagnostic> {
             unimplemented!("create_project_dump not used by set-token tests")

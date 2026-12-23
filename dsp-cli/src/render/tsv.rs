@@ -21,13 +21,13 @@ use crate::render::value::{build_metadata_row, build_value_rows};
 use crate::render::vocabulary::{build_vocabulary_list_rows, build_vocabulary_rows};
 use crate::render::{
     AUTH_LOGIN_COLUMNS, AUTH_LOGOUT_COLUMNS, DATA_MODEL_DESCRIBE_COLUMNS, DATA_MODEL_STRUCTURE_COLUMNS,
-    DATA_MODELS_COLUMNS, DataModelListView, MetaContext, PROJECT_DUMP_COLUMNS, PROJECT_DUMP_DELETED_COLUMNS,
-    PROJECTS_COLUMNS, ProjectListView, QuoteMode, RESOURCE_DESCRIBE_COLUMNS, RESOURCE_DESCRIBE_VALUES_COLUMNS,
-    RESOURCE_DESCRIBE_VALUES_DEFAULT_COLUMNS, RESOURCE_LIST_COLUMNS, RESOURCE_TYPE_DESCRIBE_COLUMNS,
-    RESOURCE_TYPE_DESCRIBE_DEFAULT_COLUMNS, RESOURCE_TYPES_COLUMNS, RESOURCE_TYPES_DEFAULT_COLUMNS, Renderer,
-    ResourceListView, ResourceTypeListView, TableOptions, TableSpec, VOCABULARIES_COLUMNS,
-    VOCABULARIES_COUNTED_DEFAULT_COLUMNS, VOCABULARIES_DEFAULT_COLUMNS, VOCABULARY_DESCRIBE_COLUMNS,
-    VOCABULARY_DESCRIBE_DEFAULT_COLUMNS, VocabularyListView, render_table,
+    DATA_MODELS_COLUMNS, DataModelListView, MetaContext, PROJECT_DUMP_COLUMNS, PROJECT_DUMP_DEFAULT_COLUMNS,
+    PROJECT_DUMP_DELETED_COLUMNS, PROJECTS_COLUMNS, ProjectListView, QuoteMode, RESOURCE_DESCRIBE_COLUMNS,
+    RESOURCE_DESCRIBE_VALUES_COLUMNS, RESOURCE_DESCRIBE_VALUES_DEFAULT_COLUMNS, RESOURCE_LIST_COLUMNS,
+    RESOURCE_TYPE_DESCRIBE_COLUMNS, RESOURCE_TYPE_DESCRIBE_DEFAULT_COLUMNS, RESOURCE_TYPES_COLUMNS,
+    RESOURCE_TYPES_DEFAULT_COLUMNS, Renderer, ResourceListView, ResourceTypeListView, TableOptions, TableSpec,
+    VOCABULARIES_COLUMNS, VOCABULARIES_COUNTED_DEFAULT_COLUMNS, VOCABULARIES_DEFAULT_COLUMNS,
+    VOCABULARY_DESCRIBE_COLUMNS, VOCABULARY_DESCRIBE_DEFAULT_COLUMNS, VocabularyListView, render_table,
 };
 
 /// Renders output as tab-separated values with a header row.
@@ -193,14 +193,15 @@ impl Renderer for TsvRenderer {
     }
 
     fn project_dump(&mut self, outcome: &DumpOutcome, _meta: &MetaContext) -> Result<(), Diagnostic> {
-        // TSV format: path only; cleanup disclosure is omitted (prose/json only).
-        // reused/created_at are also prose/json only.
-        let rows = vec![vec![outcome.path.display().to_string()]];
+        let rows = vec![vec![
+            outcome.path.display().to_string(),
+            outcome.includes_admin.to_string(),
+        ]];
         let projected = self.options.projected();
         let spec = TableSpec {
             all_columns: PROJECT_DUMP_COLUMNS,
             rows: &rows,
-            default_columns: None,
+            default_columns: Some(PROJECT_DUMP_DEFAULT_COLUMNS),
             projected,
             quote: QuoteMode::Tsv,
             header: self.options.header,

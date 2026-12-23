@@ -22,7 +22,7 @@ const AFTER_HELP_PROJECT_LIST: &str = "Columns (--columns): shortcode, shortname
 
 const AFTER_HELP_PROJECT_DESCRIBE: &str = "Columns (--columns): shortcode, shortname, longname, data_models, iri";
 
-const AFTER_HELP_PROJECT_DUMP: &str = "Columns (--columns): path  (--delete mode: deleted)";
+const AFTER_HELP_PROJECT_DUMP: &str = "Columns (--columns): path, includes_admin  (--delete mode: deleted)";
 
 const AFTER_HELP_DATA_MODEL_LIST: &str = "Columns (--columns): name, iri, label, last_modified, is_builtin";
 
@@ -565,7 +565,8 @@ pub enum ProjectCmd {
     /// project, polls until the dump is ready, and downloads the resulting
     /// bagit-zip archive to a local file. Binary assets (images, audio, video,
     /// etc.) are included by default; pass `--skip-assets` to download only
-    /// the structured RDF data.
+    /// the structured RDF data. Admin data, which is personal data, is left out
+    /// unless `--include-admin` is given.
     ///
     /// **Requires a system-administrator token.** Obtain one via
     /// `dsp auth login --server <server>` or set the `DSP_TOKEN` environment
@@ -640,6 +641,15 @@ pub struct ProjectDumpArgs {
     #[arg(long)]
     pub skip_assets: bool,
 
+    /// Include the project's admin data: the project record, its groups and
+    /// permissions, and its users with their names, email addresses and password
+    /// hashes. This is personal data: only ask for it to import the dump into
+    /// another DSP server, which needs it. Requires a system administrator. A
+    /// server that does not support this choice always includes admin data;
+    /// without this flag, the command then warns.
+    #[arg(long)]
+    pub include_admin: bool,
+
     /// Write the dump to this path instead of the default
     /// `./<shortcode>-<timestamp>.zip`.
     #[arg(short = 'o', long)]
@@ -669,7 +679,7 @@ pub struct ProjectDumpArgs {
     /// different project, this is a no-op (it never removes another project's dump).
     #[arg(
         long,
-        conflicts_with_all = ["replace", "output", "force", "skip_assets", "cleanup"]
+        conflicts_with_all = ["replace", "output", "force", "skip_assets", "include_admin", "cleanup"]
     )]
     pub delete: bool,
 
@@ -1420,8 +1430,8 @@ mod tests {
         // PROJECT_DUMP is bespoke (two-mode literal) — check it structurally.
         let dump_extracted = extract_columns_part(AFTER_HELP_PROJECT_DUMP);
         assert!(
-            dump_extracted.starts_with(PROJECT_DUMP_COLUMNS[0]),
-            "AFTER_HELP_PROJECT_DUMP must start with PROJECT_DUMP_COLUMNS[0] (\"path\"); \
+            dump_extracted.starts_with(&PROJECT_DUMP_COLUMNS.join(", ")),
+            "AFTER_HELP_PROJECT_DUMP must start with PROJECT_DUMP_COLUMNS; \
              got \"{dump_extracted}\""
         );
         assert!(

@@ -4,7 +4,7 @@ expression: text
 ---
 Trigger and download a project dump (a server-produced bagit-zip archive).
 
-Connects to the DSP server, triggers a server-side dump of the specified project, polls until the dump is ready, and downloads the resulting bagit-zip archive to a local file. Binary assets (images, audio, video, etc.) are included by default; pass `--skip-assets` to download only the structured RDF data.
+Connects to the DSP server, triggers a server-side dump of the specified project, polls until the dump is ready, and downloads the resulting bagit-zip archive to a local file. Binary assets (images, audio, video, etc.) are included by default; pass `--skip-assets` to download only the structured RDF data. Admin data, which is personal data, is left out unless `--include-admin` is given.
 
 **Requires a system-administrator token.** Obtain one via `dsp auth login --server <server>` or set the `DSP_TOKEN` environment variable.
 
@@ -29,6 +29,9 @@ Options:
 
       --skip-assets
           Skip binary assets (images, audio, video, etc.); download only the project's structured RDF data. Assets are included by default
+
+      --include-admin
+          Include the project's admin data: the project record, its groups and permissions, and its users with their names, email addresses and password hashes. This is personal data: only ask for it to import the dump into another DSP server, which needs it. Requires a system administrator. A server that does not support this choice always includes admin data; without this flag, the command then warns
 
   -o, --output <OUTPUT>
           Write the dump to this path instead of the default `./<shortcode>-<timestamp>.zip`
@@ -83,4 +86,4 @@ Options:
   -h, --help
           Print help (see a summary with '-h')
 
-Columns (--columns): path  (--delete mode: deleted)
+Columns (--columns): path, includes_admin  (--delete mode: deleted)

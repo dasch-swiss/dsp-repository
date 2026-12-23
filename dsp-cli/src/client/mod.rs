@@ -20,8 +20,8 @@ use sparql::SparqlResponse;
 use crate::diagnostic::Diagnostic;
 use crate::model::auth::LoginResponse;
 use crate::model::{
-    CreateDumpOutcome, DataModel, DataModelDetail, DataModelStructure, DumpTask, Project, ProjectDetail, ProjectRef,
-    ResourceDetail, ResourcePage, ResourceTypeDetail, Vocabulary, VocabularyTree,
+    CreateDumpOutcome, DataModel, DataModelDetail, DataModelStructure, DumpOptions, DumpTask, Project, ProjectDetail,
+    ProjectRef, ResourceDetail, ResourcePage, ResourceTypeDetail, Vocabulary, VocabularyTree,
 };
 
 /// The `DspClient` trait. Methods are added as commands need them.
@@ -63,7 +63,7 @@ pub trait DspClient {
         &self,
         server: &str,
         project_iri: &str,
-        skip_assets: bool,
+        options: DumpOptions,
         token: &str,
     ) -> Result<CreateDumpOutcome, Diagnostic>;
 

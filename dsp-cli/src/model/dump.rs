@@ -32,6 +32,12 @@ impl DumpStatus {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DumpOptions {
+    pub skip_assets: bool,
+    pub include_admin: bool,
+}
+
 /// A server-side dump task (boundary-translated from DSP-API's DataTask).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DumpTask {
@@ -50,6 +56,13 @@ pub struct DumpTask {
     /// (RFC 3339). `None` if the field is absent or cannot be parsed —
     /// `created_at` is display-only, never load-bearing.
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub includes_admin: Option<bool>,
+}
+
+impl DumpTask {
+    pub fn holds_admin_data(&self) -> bool {
+        self.includes_admin.unwrap_or(true)
+    }
 }
 
 /// The outcome of `create_project_dump`, crossing the client→action boundary.
@@ -105,6 +118,7 @@ mod tests {
             status: DumpStatus::InProgress,
             error_message: None,
             created_at: None,
+            includes_admin: None,
         };
         let cloned = task.clone();
         assert_eq!(task, cloned);
@@ -114,9 +128,24 @@ mod tests {
             status: DumpStatus::Failed,
             error_message: Some("disk full".into()),
             created_at: None,
+            includes_admin: None,
         };
         assert_ne!(task, failed);
         assert_eq!(failed.error_message.as_deref(), Some("disk full"));
+    }
+
+    #[test]
+    fn dump_task_holds_admin_data_unless_the_server_denies_it() {
+        let task = |includes_admin| DumpTask {
+            id: "t".into(),
+            status: DumpStatus::Completed,
+            error_message: None,
+            created_at: None,
+            includes_admin,
+        };
+        assert!(task(Some(true)).holds_admin_data());
+        assert!(!task(Some(false)).holds_admin_data());
+        assert!(task(None).holds_admin_data());
     }
 
     #[test]
@@ -128,6 +157,7 @@ mod tests {
             status: DumpStatus::InProgress,
             error_message: None,
             created_at: Some(ts),
+            includes_admin: None,
         };
         let created = CreateDumpOutcome::Created(task.clone());
         assert!(matches!(created, CreateDumpOutcome::Created(_)));

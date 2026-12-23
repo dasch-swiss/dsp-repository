@@ -190,7 +190,7 @@ in modern DaSCH tooling, "annotation" resources are expressed as `Region`, `Audi
 _Avoid_: inherited, system, knora-api (used too broadly).
 
 **Dump**:
-A server-produced bagit-zip archive containing a project's **structured data** and, by default, its **binary assets**.
+A server-produced bagit-zip archive containing a project's **structured data**, by default its **binary assets**, and only on request its **admin data**.
 Triggered asynchronously by the V3 export API and downloaded once the server finishes packaging it.
 Opaque to dsp-cli — we trigger, poll, and stream the bytes to disk; we do not parse or repackage them.
 _Avoid_: export (the DSP-API verb; reserved for dsp-tools' file-driven `export-project-data` workflow — see dsp-cli/ADR-0004), backup, archive (too generic).
@@ -203,13 +203,19 @@ or — with `--replace --discard-other-project` — explicitly discards the occu
 _Avoid_: export slot, per-project quota (it is not per-project).
 
 **Structured data (RDF data)**:
-The non-binary content of a project, stored as RDF in the triplestore — its data-models, resources, and values, together with the project's administrative and permission records.
-One of the two things a **Dump** contains; the portion `--skip-assets` keeps.
+The non-binary content of a project, stored as RDF in the triplestore — its data-models, resources, and values.
+The part every **Dump** contains. It names the users who created resources and values by IRI only.
 _Avoid_: metadata (see _Flagged ambiguities_ — in DaSCH "metadata" is the Repository/DPE descriptive layer, not the project's research data).
 
 **Binary asset**:
-An on-site media file (image, audio, video, document, archive) attached to a resource. The other thing a **Dump** contains; the portion `--skip-assets` omits.
+An on-site media file (image, audio, video, document, archive) attached to a resource. The part of a **Dump** that `--skip-assets` omits.
 _Avoid_: file, attachment (too loose).
+
+**Admin data**:
+The project record, its groups and permissions, and its users with their names, email addresses and password hashes. **Personal data.**
+The part of a **Dump** that only `--include-admin` adds; importing a dump into another DSP server needs it.
+A server that does not report whether a dump holds admin data puts it into every dump: dsp-cli treats such a dump as holding it, and warns unless admin data was asked for.
+_Avoid_: metadata, user data (too narrow: it also holds the project record, groups and permissions).
 
 **SPARQL query**:
 A query written in SPARQL 1.1, DSP-API's underlying triplestore's own query language, sent raw and unabstracted via `dsp vre sparql query`

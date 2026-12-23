@@ -325,7 +325,9 @@ pub(crate) const AUTH_LOGIN_COLUMNS: &[&str] = &["server", "user", "expires_at",
 pub(crate) const AUTH_LOGOUT_COLUMNS: &[&str] = &["server", "was_cached"];
 
 /// Column set for `project dump`.
-pub(crate) const PROJECT_DUMP_COLUMNS: &[&str] = &["path"];
+pub(crate) const PROJECT_DUMP_COLUMNS: &[&str] = &["path", "includes_admin"];
+
+pub(crate) const PROJECT_DUMP_DEFAULT_COLUMNS: &[&str] = &["path"];
 
 /// Column set for `project dump --delete`.
 pub(crate) const PROJECT_DUMP_DELETED_COLUMNS: &[&str] = &["deleted"];

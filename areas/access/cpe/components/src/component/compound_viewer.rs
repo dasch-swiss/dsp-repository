@@ -121,8 +121,7 @@ use crate::component::values::{member_name_lang, member_text, resolve_title, Tit
 /// lives at `{page-path}/{COMPOUND_FRAGMENT_SEGMENT}?…`. Both the engine (to
 /// build the `data-on:click__prevent` `@get` URLs) and `dsp-incubator cpe/bin` (to register
 /// the Axum route) reference this constant so no magic-string mismatch is
-/// possible. Mirrors `FACET_FRAGMENT_SEGMENT` / `SORT_FRAGMENT_SEGMENT` /
-/// `SEARCH_FRAGMENT_SEGMENT`.
+/// possible.
 pub const COMPOUND_FRAGMENT_SEGMENT: &str = "_compound";
 
 // ── Config borrow struct ──────────────────────────────────────────────────────

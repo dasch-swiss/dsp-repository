@@ -1666,7 +1666,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `get_resource`) and `project::LoadError`, `page::render_page`, `page::render_compound_fragment` and
   `page::CompoundFragmentOutput`, `page::render_site_index` and `page::ProjectTeaser` (the overview and one
   project on it, from `Project::teaser`), `page::render_not_found_project`, `page::render_not_found_site`,
-  `page::render_browse_breadcrumb_for_page`, `page::SearchFragmentSurface`, `page::document_head`, `page::Indexing`
+  `page::render_browse_fragment`, `page::BrowseFragmentOutput`, `page::document_head`, `page::Indexing`
   (whether a document carries the robots meta, `NoIndex` for a Hidden project),
   `share_link::compose_canonical_query`, `share_link::compose_absolute_url`, `share_link::ViewSurface`. In
   `cpe-server`: `CpeConfig` (`CPE_PROJECTS_DIR`, `CPE_PUBLIC_ORIGIN`, `CPE_BASE`, and `hidden_shortcodes`, which the

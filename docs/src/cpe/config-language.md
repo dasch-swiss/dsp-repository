@@ -588,7 +588,7 @@ Its consumers:
 
 1. the **narrowed-to-zero copy** (search and facet no-match) —
    `chrome::narrowed_to_zero_text`'s noun, via `resolve_class_plural` in
-   `SearchFragmentSurface::resolve` (`web/src/page.rs`); used as declared.
+   `Narrowing::resolve` (`web/src/page.rs`); used as declared.
 2. the **browse breadcrumb / eyebrow** — `resolve_class_plural_capitalized`
    (`render_browse_breadcrumb_for_page`, `web/src/page.rs`).
 3. the **`resource-detail` class crumb** —
@@ -2034,8 +2034,8 @@ default order: relabel the default row instead (Incunabula's "Nach Datum"
 is its relabelled default, not an `order-by key="date"`).
 
 - `key="…"` — **required**, the `?sort=` wire token. Must be non-empty and
-  use only `[a-z0-9-]` (`InvalidOrderKey`, hard-fail — the bin never
-  percent-decodes `?sort=`, so any other character would be form-encoded
+  use only `[a-z0-9-]` (`InvalidOrderKey`, hard-fail — `?sort=` is matched
+  without percent-decoding, so any other character would be form-encoded
   on submit and never match). Must not be a built-in token — `default`,
   `name`, `name-desc`, `class`, `id` (`ReservedOrderKey`, hard-fail) — and
   must be unique within the list (`DuplicateOrderKey`, hard-fail; the same

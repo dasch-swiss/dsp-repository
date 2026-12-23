@@ -37,10 +37,12 @@ use axum::response::sse::Event;
 use axum::response::{IntoResponse, Redirect, Response, Sse};
 use axum::routing::get;
 use axum::Router;
+use cpe_components::component::browse_form::BROWSE_FRAGMENT_SEGMENT;
 use cpe_core::theme::Appearance;
 use cpe_core::url::{Base, ROOT};
+use cpe_core::util::{hidden_pairs_dropping, normalize_query, search_query_param};
 use cpe_web::page::Indexing;
-use datastar::prelude::{ExecuteScript, PatchElements, PatchSignals};
+use datastar::prelude::{ElementPatchMode, ExecuteScript, PatchElements, PatchSignals};
 use futures_util::stream;
 
 use crate::assets::AssetInventory;
@@ -185,74 +187,11 @@ pub(crate) fn build(
                     );
                 }
 
-                // Register a DataStar SSE facet fragment route for every static page
-                // whose body contains a FacetPanel component. The fragment endpoint
-                // lives at `{page-path}/_facets` — see
-                // `make_facet_fragment_handler`'s doc comment for the exact event set it
-                // returns: four `datastar-patch-elements` events in one SSE stream — panel
-                // (#facets-<list-id>), filterbar (#filters-<list-id>), list
-                // (#<list-id>), crumb line (#crumb-<list-id>) — plus a
-                // `datastar-patch-signals` $copied reset. The filterbar is its own patch
-                // region so the active-filter chip row never goes stale on a JS facet
-                // interaction.
-                let has_facet_panel = page
-                    .body
-                    .iter()
-                    .any(|c| matches!(c, cpe_core::ir::Component::FacetPanel { .. }));
-                if has_facet_panel {
-                    let facets_path =
-                        format!("{}/{}", p, cpe_components::component::facet_panel::FACET_FRAGMENT_SEGMENT);
+                if has_browse_form(page) {
+                    let browse_path = format!("{p}/{BROWSE_FRAGMENT_SEGMENT}");
                     app = app.route(
-                        &axum_route(&facets_path),
-                        get(make_facet_fragment_handler(
-                            Arc::clone(project),
-                            idx,
-                            origin_cfg.clone(),
-                            base.clone(),
-                        )),
-                    );
-                }
-
-                // Register a DataStar SSE sort fragment route for every static page
-                // whose body contains a ResourceList component. The fragment endpoint
-                // lives at `{page-path}/_sort` — see `make_sort_fragment_handler`'s doc
-                // comment for the exact event set it returns; sort never touches
-                // facets/filters (contrast with `_facets`'s three-region morph).
-                let has_resource_list = page
-                    .body
-                    .iter()
-                    .any(|c| matches!(c, cpe_core::ir::Component::ResourceList { .. }));
-                if has_resource_list {
-                    let sort_path =
-                        format!("{}/{}", p, cpe_components::component::resource_list::SORT_FRAGMENT_SEGMENT);
-                    app = app.route(
-                        &axum_route(&sort_path),
-                        get(make_sort_fragment_handler(
-                            Arc::clone(project),
-                            idx,
-                            origin_cfg.clone(),
-                            base.clone(),
-                        )),
-                    );
-                }
-
-                // Register a DataStar SSE search fragment route for every static
-                // page whose body contains a SearchBar component. The fragment
-                // endpoint lives at `{page-path}/_search` — see
-                // `make_search_fragment_handler`'s doc comment for the exact event set it
-                // returns: THREE `datastar-patch-elements` events when the list has a
-                // facet-panel with at least one non-empty group (filterbar
-                // `#filters-<list-id>` + list `#<list-id>` + crumb line
-                // `#crumb-<list-id>`) or TWO otherwise (list + crumb), plus a
-                // `datastar-patch-signals` $copied reset — the search row itself
-                // (`#q`/`.search-row`) is in no target selector.
-                let has_search_bar = page.body.iter().any(|c| matches!(c, cpe_core::ir::Component::SearchBar { .. }));
-                if has_search_bar {
-                    let search_path =
-                        format!("{}/{}", p, cpe_components::component::search_bar::SEARCH_FRAGMENT_SEGMENT);
-                    app = app.route(
-                        &axum_route(&search_path),
-                        get(make_search_fragment_handler(
+                        &axum_route(&browse_path),
+                        get(make_browse_fragment_handler(
                             Arc::clone(project),
                             idx,
                             origin_cfg.clone(),
@@ -266,12 +205,6 @@ pub(crate) fn build(
                 // via the `$plate` signal + `goToPage`, never `@get`
                 // (`dsp-incubator cpe/docs/adr/0007-fragment-swaps-are-transient.md`).
 
-                // Register a DataStar SSE compound-viewer fragment route for
-                // every static page whose body contains a CompoundViewer
-                // component. A static-source compound-viewer never needs a
-                // route param, so `make_compound_fragment_handler` (no `Path`
-                // extractor) is correct here, mirroring the static-page
-                // facet/sort/search registrations above.
                 let has_compound_viewer = page
                     .body
                     .iter()
@@ -310,19 +243,11 @@ pub(crate) fn build(
                 // No record-viewer fragment route here either (see the note in
                 // the static-page branch above).
 
-                // Register a DataStar SSE facet fragment route for every parameterised
-                // page whose body contains a FacetPanel component. Symmetrical with the
-                // static-page branch.
-                let has_facet_panel_param = page
-                    .body
-                    .iter()
-                    .any(|c| matches!(c, cpe_core::ir::Component::FacetPanel { .. }));
-                if has_facet_panel_param {
-                    let facets_path =
-                        format!("{}/{}", p, cpe_components::component::facet_panel::FACET_FRAGMENT_SEGMENT);
+                if has_browse_form(page) {
+                    let browse_path = format!("{p}/{BROWSE_FRAGMENT_SEGMENT}");
                     app = app.route(
-                        &axum_route(&facets_path),
-                        get(make_facet_fragment_handler(
+                        &axum_route(&browse_path),
+                        get(make_browse_fragment_handler_param(
                             Arc::clone(project),
                             idx,
                             origin_cfg.clone(),
@@ -331,56 +256,6 @@ pub(crate) fn build(
                     );
                 }
 
-                // Register a DataStar SSE sort fragment route for every parameterised
-                // page whose body contains a ResourceList component. Symmetrical with
-                // the static-page branch.
-                let has_resource_list_param = page
-                    .body
-                    .iter()
-                    .any(|c| matches!(c, cpe_core::ir::Component::ResourceList { .. }));
-                if has_resource_list_param {
-                    let sort_path =
-                        format!("{}/{}", p, cpe_components::component::resource_list::SORT_FRAGMENT_SEGMENT);
-                    app = app.route(
-                        &axum_route(&sort_path),
-                        get(make_sort_fragment_handler(
-                            Arc::clone(project),
-                            idx,
-                            origin_cfg.clone(),
-                            base.clone(),
-                        )),
-                    );
-                }
-
-                // Register a DataStar SSE search fragment route for every
-                // parameterised page whose body contains a SearchBar component.
-                // Symmetrical with the static-page branch.
-                let has_search_bar_param =
-                    page.body.iter().any(|c| matches!(c, cpe_core::ir::Component::SearchBar { .. }));
-                if has_search_bar_param {
-                    let search_path =
-                        format!("{}/{}", p, cpe_components::component::search_bar::SEARCH_FRAGMENT_SEGMENT);
-                    app = app.route(
-                        &axum_route(&search_path),
-                        get(make_search_fragment_handler(
-                            Arc::clone(project),
-                            idx,
-                            origin_cfg.clone(),
-                            base.clone(),
-                        )),
-                    );
-                }
-
-                // Register a DataStar SSE compound-viewer fragment route for
-                // every parameterised page whose body contains a
-                // CompoundViewer component. Unlike the static-page branch
-                // above, this registration needs REAL `Path` extraction
-                // (`make_compound_fragment_handler_param`, following
-                // `make_parameterized_handler`'s pattern) — NOT
-                // `make_facet_fragment_handler`'s param-less shape: a
-                // route-param compound page's `compound-viewer source="$id"`
-                // (Incunabula's book reader, `/incunabula/books/:id`) needs
-                // the real `:id` value to resolve at all.
                 let has_compound_viewer_param = page
                     .body
                     .iter()
@@ -414,6 +289,20 @@ pub(crate) fn build(
         origin_cfg,
         base.clone(),
     ))
+}
+
+fn has_browse_form(page: &cpe_core::ir::Page) -> bool {
+    page.body
+        .iter()
+        .any(|c| matches!(c, cpe_core::ir::Component::ResourceList { id: Some(_), .. }))
+}
+
+fn page_query(page: &cpe_core::ir::Page, raw: Option<&str>) -> Option<String> {
+    if has_browse_form(page) {
+        normalize_query(raw, &["datastar"])
+    } else {
+        raw.map(ToOwned::to_owned)
+    }
 }
 
 /// Whether the pages of project `id` may be indexed.
@@ -797,37 +686,6 @@ fn query_param_one<'q>(query: Option<&'q str>, key: &str) -> Option<&'q str> {
     query_pairs(query).find(|(k, v)| *k == key && !v.is_empty()).map(|(_, v)| v)
 }
 
-/// Read and decode the search-bar's `?q=` value: the free-text search query.
-///
-/// **Why `q` alone is decoded:** `query_pairs`/`query_param_one`/
-/// `query_param_all` (`request.rs`, this file) split a raw query string on
-/// `&` then `=` and hand back byte slices verbatim — no percent-decoding, no
-/// `+`-means-space handling. Every OTHER query value read here (facet/
-/// list-node ids, the `?sort=` closed vocabulary, language codes, numeric
-/// `page`/`member` indices) is a closed-vocabulary identifier that never
-/// legitimately contains a space or a reserved URL character. `q` is free
-/// text: a search term routinely contains a space (`"quantum cat"`), and
-/// BOTH of `search-bar`'s two input paths produce escaped bytes for that
-/// space — the `<form method=get>` submit sends
-/// `application/x-www-form-urlencoded` (space → `+`), and the DataStar
-/// debounced-live path's `encodeURIComponent` escapes it as `%20` — so `q`
-/// needs BOTH percent-decoding and `+`→space handling. Call THIS everywhere
-/// `q` is read, never raw `query_param_one(current_query, "q")`, so decoding
-/// is never forgotten at one call site and not another.
-///
-/// Returns `""` (never panics) when the key is absent or decoding fails.
-fn read_search_query_param(query: Option<&str>) -> String {
-    let raw = query_param_one(query, "q").unwrap_or("");
-    // `application/x-www-form-urlencoded` value decoding: a literal `+`
-    // means a space (applied BEFORE `%XX` percent-decoding — raw
-    // percent-decoding alone does not treat `+` specially).
-    let plus_decoded = raw.replace('+', " ");
-    percent_encoding::percent_decode_str(&plus_decoded)
-        .decode_utf8()
-        .map(|cow| cow.into_owned())
-        .unwrap_or_else(|_| raw.to_owned())
-}
-
 /// Resolve the effective sort criteria for a `ResourceList` request, in
 /// three tiers: (1) the raw `?sort=` value parsed via `Sort::parse_wire` (the
 /// built-ins); else (2) the value matched against the list's declared
@@ -854,53 +712,21 @@ fn resolve_sorts(
     }
 }
 
-/// Return **all** values for a repeated query-param key.
-///
-/// `?role=R_01&role=R_02` with `key="role"` → `["R_01", "R_02"]`.
-/// `?page=1` with `key="role"` → `[]`.
-/// `None` query → `[]`.
-///
-/// Values are returned in the order they appear in the query string.
-/// This function is **total** — it never panics.
-pub(crate) fn query_param_all(query: Option<&str>, key: &str) -> Vec<String> {
-    query_pairs(query)
-        .filter(|(k, v)| *k == key && !v.is_empty())
-        .map(|(_, v)| v.to_owned())
-        .collect()
-}
-
 /// Cap on the number of distinct values a single facet query-param key may
 /// contribute to a `TargetIn` where-clause.
 pub(crate) const MAX_FACET_VALUES: usize = 256;
 
-/// Return the deduplicated, capped set of values for a repeated facet
-/// query-param key, in first-occurrence order.
-///
-/// Built on top of [`query_param_all`]: duplicates are removed BEFORE the
-/// [`MAX_FACET_VALUES`] cap is applied, so a repeated value can never
-/// consume a slot in the capped list — `"role=R&role=R&role=R&..."` (however
-/// many times repeated) always yields `["R"]`, never an empty or truncated
-/// result starved by its own duplicates.
 pub(crate) fn facet_param_values(query: Option<&str>, key: &str) -> Vec<String> {
-    let all = query_param_all(query, key);
-    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
-    let mut deduped: Vec<String> = Vec::with_capacity(all.len());
-    for value in &all {
-        if seen.insert(value.as_str()) {
-            deduped.push(value.clone());
-        }
-    }
-    deduped.truncate(MAX_FACET_VALUES);
-    deduped
+    let mut seen = std::collections::HashSet::new();
+    hidden_pairs_dropping(query, &[])
+        .into_iter()
+        .filter(|(k, value)| k == key && !value.is_empty())
+        .map(|(_, value)| value)
+        .filter(|value| seen.insert(value.clone()))
+        .take(MAX_FACET_VALUES)
+        .collect()
 }
 
-/// The request's query values as the store asks for them
-/// ([`cpe_core::view_data::PageParams`], read by `Project::page_data`).
-///
-/// Each method calls the reader that owns that value, so the decode
-/// points stay here: `?q=` is decoded only by `read_search_query_param`, and
-/// a compound reader's `?page=` reaches `Project::page_data` raw (it is decoded once,
-/// when it resolves the member).
 struct RequestParams<'q>(Option<&'q str>);
 
 impl cpe_core::view_data::PageParams for RequestParams<'_> {
@@ -930,7 +756,7 @@ impl cpe_core::view_data::PageParams for RequestParams<'_> {
     }
 
     fn search(&self) -> String {
-        read_search_query_param(self.0)
+        search_query_param(self.0)
     }
 }
 
@@ -1081,7 +907,7 @@ fn make_handler(
             return std::future::ready(redirect);
         }
 
-        let query_str = req.uri().query().map(ToOwned::to_owned);
+        let query_str = page_query(page, req.uri().query());
         let selected_image = crate::request::query_img(req.uri().query());
         let strip_open = crate::request::query_strip(req.uri().query());
 
@@ -1108,7 +934,7 @@ fn make_handler(
         } = project.page_data(page, &request, &lang);
         let http_status = status_code(status);
         // Canonical page 303 — guard-return, HTML page handler only.
-        if let Some(redirect) = canonical_page_redirect(&path, query_str.as_deref(), http_status, &components) {
+        if let Some(redirect) = canonical_page_redirect(&path, req.uri().query(), http_status, &components) {
             return std::future::ready(redirect);
         }
         let ctx = cpe_components::component::context::RenderContext {
@@ -1202,7 +1028,7 @@ fn make_parameterized_handler(
             return std::future::ready(redirect);
         }
 
-        let query_str = req.uri().query().map(ToOwned::to_owned);
+        let query_str = page_query(page, req.uri().query());
         let selected_image = crate::request::query_img(req.uri().query());
         let strip_open = crate::request::query_strip(req.uri().query());
 
@@ -1225,7 +1051,7 @@ fn make_parameterized_handler(
         } = project.page_data(page, &request, &lang);
         let http_status = status_code(status);
         // Canonical page 303 — guard-return, HTML page handler only.
-        if let Some(redirect) = canonical_page_redirect(&path, query_str.as_deref(), http_status, &components) {
+        if let Some(redirect) = canonical_page_redirect(&path, req.uri().query(), http_status, &components) {
             return std::future::ready(redirect);
         }
         let ctx = cpe_components::component::context::RenderContext {
@@ -1270,10 +1096,6 @@ fn make_parameterized_handler(
 
 /// Strip the DataStar `datastar=<json>` marker from a raw request query string.
 ///
-/// DataStar appends a `datastar=<json>` key-value pair to every `@get(…)` request; each
-/// fragment handler removes it before re-deriving `current_query`, so hrefs/params rendered
-/// back into the swapped-in fragment don't accumulate the marker on the next round-trip.
-///
 /// Splits on `&`, drops empty pairs and the pair whose key (the part before the first `=`,
 /// or the whole pair if there is no `=`) is exactly `"datastar"`, then rejoins the remaining
 /// pairs with `&` — same separator, same order. Returns `None` iff `raw_query` is `None`;
@@ -1294,14 +1116,6 @@ fn strip_datastar_marker(raw_query: Option<&str>) -> Option<String> {
     })
 }
 
-/// Compute the parent-page path by stripping the trailing `/<segment>` fragment suffix
-/// (e.g. `/_facets`) from the request path.
-///
-/// Every DataStar fragment handler needs the *page's* path (not the fragment endpoint's) so
-/// hrefs it emits stay page-relative instead of accumulating a repeated `/_<segment>/_<segment>`
-/// suffix. A fragment's route is only ever reached as `<page-path>/<segment>`, so a path without
-/// the suffix means a caller passed the wrong segment: a debug build panics on it, and a release
-/// build returns `full_path` unchanged.
 fn strip_fragment_suffix<'a>(full_path: &'a str, segment: &str) -> &'a str {
     let page = full_path.strip_suffix(segment).and_then(|page| page.strip_suffix('/'));
     debug_assert!(
@@ -1311,100 +1125,6 @@ fn strip_fragment_suffix<'a>(full_path: &'a str, segment: &str) -> &'a str {
     page.unwrap_or(full_path)
 }
 
-/// Build the "throwaway" [`cpe_components::component::context::RenderContext`] the crumb-patch
-/// helper below needs — one shared by all three fragment handlers
-/// (`_facets`/`_sort`/`_search`). A
-/// crumb-line re-render only ever reads `base`/`lang`/`project_id`/`current_path`/
-/// `current_query`/`link_routes`/`media_properties`/
-/// `class_list_routes`/`public_origin` off the context — every resource/
-/// media/facet-selection field is irrelevant to composing a crumb line, so
-/// this helper hardcodes them to their empty/default values rather than
-/// making every call site plumb a dozen fields it will never use.
-fn crumb_render_ctx<'a>(
-    req: &CrumbPatchRequest<'a>,
-    empty_compound_parents: &'a HashMap<String, cpe_core::ir::Resource>,
-    empty_media_thumbs: &'a HashMap<String, cpe_core::ir::MediaThumb>,
-) -> cpe_components::component::context::RenderContext<'a> {
-    let project = req.project;
-    cpe_components::component::context::RenderContext {
-        base: req.base,
-        lang: req.lang.clone(),
-        project_id: project.id(),
-        current_path: req.current_path,
-        current_query: req.current_query,
-        route_params: &[],
-        appearance: cpe_core::theme::Appearance::default(),
-        selected_image: 0,
-        strip_open: true,
-        link_routes: project.class_routes(),
-        media_properties: project.media_properties(),
-        media_items: &[],
-        linked_document: None,
-        media_thumbs: empty_media_thumbs,
-        compound_members: &[],
-        compound_parents: empty_compound_parents,
-        class_list_routes: project.class_list_routes(),
-        public_origin: req.public_origin,
-        incoming_links: None,
-        resource_links: &[],
-    }
-}
-
-/// The shared per-request fields the crumb-patch helper needs — bundled
-/// into one struct so the builder fn below (and its three call sites)
-/// doesn't carry six near-identical positional arguments (clippy's
-/// `too_many_arguments`).
-struct CrumbPatchRequest<'a> {
-    project: &'a cpe_web::project::Project,
-    page: &'a cpe_core::ir::Page,
-    lang: &'a cpe_core::lang::Lang,
-    current_path: &'a str,
-    current_query: Option<&'a str>,
-    public_origin: &'a str,
-    base: &'a Base,
-}
-
-/// Build the crumb-patch SSE `Event` for the BROWSE crumb-line variant —
-/// shared by the `_facets`/`_sort`/`_search` fragment handlers.
-/// Recomposes the crumb line via the SAME
-/// `cpe_web::page::render_browse_breadcrumb_for_page` helper the full-page
-/// render calls — the caller must never re-derive the crumb inline. Returns
-/// `None` when the page has no id-bearing `ResourceList` (the helper's own
-/// contract); every caller here is only ever registered for a page that
-/// does have one, but the branch degrades gracefully rather than panicking
-/// if that invariant is ever violated.
-fn browse_crumb_patch_event(
-    req: &CrumbPatchRequest<'_>,
-    comp_data: &[cpe_core::view_data::ComponentData],
-    list_id: &str,
-) -> Option<Event> {
-    let empty_compound_parents: HashMap<String, cpe_core::ir::Resource> = HashMap::new();
-    let empty_media_thumbs: HashMap<String, cpe_core::ir::MediaThumb> = HashMap::new();
-    let crumb_ctx = crumb_render_ctx(req, &empty_compound_parents, &empty_media_thumbs);
-    let crumb_markup =
-        cpe_web::page::render_browse_breadcrumb_for_page(req.page, &crumb_ctx, comp_data, &req.project.config().site)?;
-    let crumb_id = cpe_components::component::breadcrumb::crumb_element_id(&format!("share-{list_id}"));
-    let crumb_selector = format!("#{crumb_id}");
-    Some(PatchElements::new(crumb_markup.into_string()).selector(&crumb_selector).into())
-}
-
-/// Build the `datastar-patch-signals` SSE `Event` that resets the
-/// page-global `$copied` "Copied" receipt to `false`.
-///
-/// `$copied` is a DataStar signal, not an element — it survives ANY
-/// element patch untouched (re-applying `data-signals="{copied:false}"`
-/// on freshly patched crumb markup does NOT reset an already-set
-/// signal, and `data-class="{'is-copied': $copied}"` just re-applies the
-/// stale `true` to the new markup). Every refinement fragment response
-/// (`_facets`/`_sort`/`_search`) must emit this event
-/// alongside its `PatchElements` events so a refinement landing mid-receipt
-/// clears the "Copied" state — the copied link is no longer this view.
-/// One shared fn so all three handlers can't drift on the signal name or
-/// the JSON shape.
-///
-/// `_dataCopied` is the dataset panel's receipt (`cpe-components`'
-/// `data_links::DATA_SIGNALS`), reset the same way; on a page without a panel
-/// the key is created and never read.
 fn copied_signal_reset_event() -> Event {
     PatchSignals::new("{copied: false, _dataCopied: ''}").into()
 }
@@ -1412,12 +1132,7 @@ fn copied_signal_reset_event() -> Event {
 /// Create a handler closure for a DataStar SSE fragment for the
 /// compound-viewer member pager, for a STATIC page (no path params): a
 /// URL-writing `pushState` swap for FORWARD clicks only (Back/Forward is a
-/// real page load and never reaches this handler). Mirrors
-/// `make_facet_fragment_handler`'s overall shape (arg shape,
-/// `strip_datastar_marker`/`strip_fragment_suffix` use) — the route-param
-/// sibling below is the one exception (real `Path` extraction,
-/// `make_parameterized_handler`'s pattern), since a static-source
-/// compound-viewer never needs one.
+/// real page load and never reaches this handler).
 ///
 /// This handler is registered at
 /// `/{project}/{page}/{COMPOUND_FRAGMENT_SEGMENT}` for every STATIC page
@@ -1453,9 +1168,6 @@ fn make_compound_fragment_handler(
 /// pattern), because a route-param compound page's `compound-viewer
 /// source="$id"` needs the real `:id` value to resolve at all (Incunabula's
 /// book reader, `/incunabula/books/:id`).
-/// `make_facet_fragment_handler`'s param-less shape (`&HashMap::new()`) is
-/// fine for `_facets`/`_sort`/`_search` — no facet/sort/search page needs a
-/// route param to resolve — but wrong here.
 fn make_compound_fragment_handler_param(
     project: Arc<cpe_web::project::Project>,
     page_idx: usize,
@@ -1478,8 +1190,7 @@ fn make_compound_fragment_handler_param(
 /// difference between a static and a route-param compound page is whether
 /// `route_params` is empty or populated from a real `Path` extraction.
 ///
-/// SSE must NOT 303: same rationale as the facet/sort/search handlers —
-/// `override_redirect` never runs here (only `datastar` is stripped from
+/// SSE must NOT 303: `override_redirect` never runs here (only `datastar` is stripped from
 /// `current_query`), and a redirect would break the SSE response;
 /// `canonical_page_redirect` is never called from any fragment
 /// handler, this one included.
@@ -1492,8 +1203,7 @@ fn make_compound_fragment_handler_param(
 /// There is therefore no `pushState`-vs-`replaceState` discrimination to
 /// make here — every response always `pushState`s.
 ///
-/// Event order (mirroring how
-/// `_facets`/`_sort`/`_search` order their own events): `PatchElements` for
+/// Event order: `PatchElements` for
 /// `#compound-viewer`, then an optional `PatchElements` for `#crumb-<id>`,
 /// then a `PatchElements` for `#header-controls` (every swap, so the
 /// language and appearance hrefs follow the new `?page=`; the appearance is
@@ -1536,8 +1246,6 @@ fn compound_fragment_response(
 
     let lang = cpe_core::lang::resolve(&requested.prefs, &project.config().site);
 
-    // Strip the `datastar` marker (mirrors the facet/sort/search handlers)
-    // so hrefs rendered back into the swapped-in fragment don't accumulate it.
     let raw_query = req.uri().query();
     let filtered_query: Option<String> = strip_datastar_marker(raw_query);
     let current_query: Option<&str> = filtered_query.as_deref().filter(|s| !s.is_empty());
@@ -1610,12 +1318,6 @@ fn compound_fragment_response(
         &comp_data,
         project.data_arks(),
     ) else {
-        // No CompoundViewer component resolved data for this page — should
-        // not happen (registration guard), but degrade to a bare non-200
-        // status rather than panic, mirroring the other fragment handlers'
-        // "boot invariant violated" defensive branches (bare status, empty
-        // body — the actual convention those handlers use, not a full HTML
-        // page morphed into an SSE target).
         tracing::error!(
             page = page.route.as_str(),
             "_compound fragment handler reached for a page with no resolved \
@@ -1630,12 +1332,6 @@ fn compound_fragment_response(
 
     let mut events = vec![Ok::<Event, Infallible>(viewer_event)];
 
-    // The crumb patch is an `Option` (mirroring the facet/sort/search
-    // handlers' own defensive crumb degrade): `render_compound_fragment`
-    // returns `None` for a compound-viewer page with no sibling
-    // `ResourceDetail`/`ResourceList`/`Narrative` component to derive a
-    // crumb line from — uncommon (every real project pairs one), but not a
-    // hard requirement.
     if let (Some(crumb), Some(crumb_id)) = (output.crumb, output.crumb_id) {
         let crumb_selector = format!("#{crumb_id}");
         let crumb_event: Event = PatchElements::new(crumb.into_string()).selector(&crumb_selector).into();
@@ -1691,9 +1387,6 @@ fn compound_fragment_response(
         events.push(Ok::<Event, Infallible>(reset.into()));
     }
 
-    // Also on EVERY swap (both layouts): reset the share-view `$copied`
-    // signal, exactly like the other three fragment handlers do alongside
-    // their own crumb patch: any swap that patches the crumb resets `copied`.
     events.push(Ok::<Event, Infallible>(copied_signal_reset_event()));
 
     // pushState + the window.__cpeReaderUrl update + title + focus script.
@@ -1744,926 +1437,128 @@ fn compound_fragment_response(
     Sse::new(sse_stream).into_response()
 }
 
-/// Everything `cpe_web::page::SearchFragmentSurface::resolve` needs for one
-/// `resource-list`, scanned out of `page.body` + its resolved `ComponentData`.
-///
-/// The three fragment handlers (`_facets`/`_sort`/`_search`) all call
-/// `render_resource_list`/`render_active_filters` DIRECTLY — unlike the
-/// initial page render (`cpe_web::page::render_page` → `render_body`), which
-/// resolves this internally — so each needs this same lookup. Kept as one
-/// shared helper rather than three copies.
-struct SearchWiring<'a> {
-    /// The list's `Component::ResourceList.class` (empty string if somehow
-    /// not found — defensive; every handler that calls this already knows
-    /// `list_id` names a real `ResourceList` in `page.body`).
-    class: &'a str,
-    /// The sibling facet-panel's RESOLVED `FacetGroup` data, or `None` when
-    /// this page has no facet-panel targeting `list_id` (or its data didn't
-    /// resolve this request) — the SAME source `render_active_filters`'s own
-    /// "Clear all" uses, never `Component::FacetPanel.facets` (config).
-    facet_groups: Option<&'a [cpe_core::ir::FacetGroup]>,
-    /// `Some(scope)` iff a `Component::SearchBar` targets `list_id` at all
-    /// (`scope` itself may be `None` — undeclared `scope` attr). `None` means
-    /// no search-bar targets this list — the caller must not attempt to
-    /// build a `SearchFragmentSurface` in that case.
-    search_bar_scope: Option<Option<&'a str>>,
-}
-
-/// Scan `page.body` (zipped with its resolved `comp_data`) for `list_id`'s
-/// class, its sibling facet-panel's resolved data, and whether a search-bar
-/// targets it at all.
-fn resolve_search_wiring<'a>(
-    page: &'a cpe_core::ir::Page,
-    comp_data: &'a [cpe_core::view_data::ComponentData],
-    list_id: &str,
-) -> SearchWiring<'a> {
-    let mut class: &str = "";
-    let mut facet_groups: Option<&[cpe_core::ir::FacetGroup]> = None;
-    let mut search_bar_scope: Option<Option<&str>> = None;
-
-    for (c, d) in page.body.iter().zip(comp_data.iter()) {
-        match c {
-            cpe_core::ir::Component::ResourceList { id: Some(id), class: cls, .. } if id.as_str() == list_id => {
-                class = cls.as_str();
-            }
-            cpe_core::ir::Component::FacetPanel { target, .. } if target == list_id => {
-                if let cpe_core::view_data::ComponentData::Facets(groups) = d {
-                    facet_groups = Some(groups.as_slice());
-                }
-            }
-            cpe_core::ir::Component::SearchBar { target, scope, .. } if target == list_id => {
-                search_bar_scope = Some(scope.as_deref());
-            }
-            _ => {}
-        }
+fn make_browse_fragment_handler(
+    project: Arc<cpe_web::project::Project>,
+    page_idx: usize,
+    origin_cfg: crate::request::OriginConfig,
+    base: Base,
+) -> impl Fn(Request) -> std::future::Ready<Response> + Clone + Send + 'static {
+    move |req: Request| {
+        std::future::ready(browse_fragment_response(
+            &project,
+            page_idx,
+            &origin_cfg,
+            &base,
+            &req,
+            &HashMap::new(),
+        ))
     }
-
-    SearchWiring { class, facet_groups, search_bar_scope }
 }
 
-/// Build the `Option<cpe_web::page::SearchFragmentSurface>` for `list_id`, or
-/// `None` when NEITHER a search-bar targets it NOR any facet is actually
-/// active. A page with a facet-panel but no search-bar can narrow to zero
-/// too, so the surface does not depend on a search-bar. `filters_active` is
-/// [`cpe_core::ir::any_facet_selected`] on `wiring.facet_groups` — the SAME
-/// predicate that gates `unfiltered_total` in the store's page builder
-/// (`query::page`), so copy and count can never disagree.
-///
-/// **`?q=` is never read when no search-bar targets `list_id`** —
-/// `read_search_query_param` is only called inside the `Some(scope)` arm; the
-/// `None` arm passes an empty `q` without touching the query string's `q` key
-/// at all (mirrors `cpe_web::page`'s `build_narrowed_owned`).
-///
-/// The caller then passes `.as_ref().and_then(|s| s.search_surface())`/
-/// `.active_query()`/`.narrowed_surface()` to `ResourceListCfg`/
-/// `render_active_filters` exactly like `cpe_web::page`'s `render_body` does
-/// internally.
-fn build_search_fragment_surface(
-    project: &cpe_web::project::Project,
-    page: &cpe_core::ir::Page,
-    comp_data: &[cpe_core::view_data::ComponentData],
-    list_id: &str,
-    current_path: &str,
-    current_query: Option<&str>,
-    lang: &cpe_core::lang::Lang,
-) -> Option<cpe_web::page::SearchFragmentSurface> {
-    let wiring = resolve_search_wiring(page, comp_data, list_id);
-    let filters_active = wiring.facet_groups.map(cpe_core::ir::any_facet_selected).unwrap_or(false);
-    let (scope, q) = match wiring.search_bar_scope {
-        Some(scope) => (scope, read_search_query_param(current_query)),
-        None => {
-            if !filters_active {
-                return None;
-            }
-            (None, String::new())
-        }
+fn make_browse_fragment_handler_param(
+    project: Arc<cpe_web::project::Project>,
+    page_idx: usize,
+    origin_cfg: crate::request::OriginConfig,
+    base: Base,
+) -> impl Fn(Path<HashMap<String, String>>, Request) -> std::future::Ready<Response> + Clone + Send + 'static {
+    move |Path(path_params): Path<HashMap<String, String>>, req: Request| {
+        std::future::ready(browse_fragment_response(
+            &project,
+            page_idx,
+            &origin_cfg,
+            &base,
+            &req,
+            &path_params,
+        ))
+    }
+}
+
+fn browse_fragment_response(
+    project: &Arc<cpe_web::project::Project>,
+    page_idx: usize,
+    origin_cfg: &crate::request::OriginConfig,
+    base: &Base,
+    req: &Request,
+    path_params: &HashMap<String, String>,
+) -> Response {
+    let public_origin = origin_cfg.resolve(req.headers());
+    let extensions = req.extensions();
+    let prefs = extensions
+        .get::<RequestedLang>()
+        .map(|requested| requested.prefs.clone())
+        .unwrap_or_default();
+    let appearance = extensions
+        .get::<RequestedAppearance>()
+        .and_then(|requested| requested.value)
+        .unwrap_or_default();
+    let site = &project.config().site;
+    let lang = cpe_core::lang::resolve(&prefs, site);
+    let page = project
+        .config()
+        .pages
+        .get(page_idx)
+        .expect("page index from boot-built router is valid; pages Vec is immutable after boot");
+
+    let query = normalize_query(req.uri().query(), &["datastar", "page"]);
+    let full_path = base.request_path(req.uri().path());
+    let home = base.project(project.id()).home();
+    let path = if page.route == "/" {
+        home.as_str()
+    } else {
+        strip_fragment_suffix(&full_path, BROWSE_FRAGMENT_SEGMENT)
     };
-    Some(cpe_web::page::SearchFragmentSurface::resolve(
-        &project.config().site,
-        scope,
-        wiring.class,
-        q,
-        current_path,
-        current_query,
-        wiring.facet_groups,
+    let route_params: Vec<(String, String)> = path_params.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+
+    let params = RequestParams(query.as_deref());
+    let request = cpe_core::view_data::PageRequest {
+        route_params: path_params,
+        params: &params,
+        scope: cpe_core::view_data::PageScope::Page,
+    };
+    let data = project.page_data(page, &request, &lang);
+    let ctx = cpe_components::component::context::RenderContext {
+        base,
         lang,
-    ))
-}
+        project_id: project.id(),
+        current_path: path,
+        current_query: query.as_deref(),
+        route_params: &route_params,
+        appearance,
+        selected_image: crate::request::query_img(query.as_deref()),
+        strip_open: crate::request::query_strip(query.as_deref()),
+        link_routes: project.class_routes(),
+        media_properties: project.media_properties(),
+        media_items: &data.media_items,
+        linked_document: data.linked_document.as_ref(),
+        media_thumbs: &data.media_thumbs,
+        compound_members: &data.compound_members,
+        compound_parents: &data.compound_parents,
+        class_list_routes: project.class_list_routes(),
+        public_origin: &public_origin,
+        incoming_links: data.incoming_links.as_ref(),
+        resource_links: &data.resource_links,
+    };
+    let output = cpe_web::page::render_browse_fragment(
+        site,
+        page,
+        project.narrative(),
+        &ctx,
+        &data.components,
+        project.data_arks(),
+    );
 
-/// Create a handler closure for a DataStar SSE fragment for the facet panel and its target list.
-///
-/// This handler is registered at `/{project}/{page}/{FACET_FRAGMENT_SEGMENT}` for every
-/// page (static **and** parameterised) whose body contains a `FacetPanel` component. When
-/// the DataStar `@get(…)` fires on a facet toggle click, this handler:
-///
-/// 1. Strips the `datastar` key from the query string (DataStar appends it on `@get` requests;
-///    removing it prevents the re-rendered toggle hrefs from accumulating it on the next click —
-///    matches the compound handler).
-/// 2. Calls `Project::page_data` with the stripped query so both `Facets(..)` and the narrowed
-///    `List(..)` are built with the correct active facet state.
-/// 3. Renders the `FacetPanel` slot via `render_facet_panel`, the same slot's active-filter chip
-///    row via `render_active_filters`, and the target `ResourceList` slot via
-///    `render_resource_list`, using the same cfg-building logic as the page handler (the shared
-///    `ResourceListCfg::with_links` and direct `FacetPanelCfg` construction —
-///    `render_active_filters` reuses the same `FacetPanelCfg` as the panel).
-/// 4. Emits **four** `PatchElements` events in one SSE stream — panel, filterbar, list (any order
-///    is safe; this order mirrors `render_body`'s composition order) and the recomposed crumb line.
-///    Panel selector: `#facets-<list-id>`; filterbar selector: `#filters-<list-id>`; list selector:
-///    `#<list-id>`; crumb selector: `#crumb-<list-id>`. The filterbar is its own patch region —
-///    without it the chip row would go stale on a JS facet interaction (a removed chip would
-///    linger; Clear-all lives inside the row it must clear). The crumb event is an `Option` (a
-///    defensive degrade when the page has no id-bearing resource-list), so this is "up to four".
-///    `_sort` still morphs only the list + crumb — sort never changes facets.
-/// 5. Emits, in addition, ONE `PatchSignals` `$copied` reset event (`copied_signal_reset_event` — a
-///    distinct SSE event type, not counted towards the `datastar-patch-elements` total above), so a
-///    refinement landing mid-receipt clears the "Copied" state: five SSE events in all.
-///
-/// SSE must NOT 303: the `override_redirect` guard is deliberately absent — only `datastar`
-/// is stripped from `current_query`. A redirect would break the SSE response.
-///
-/// This handler takes only `Request` (no `Path` extractor). For a parameterised faceted page,
-/// the route path ends with `/{segment}` after any path params, so the same
-/// no-Path-extractor approach works: path params are NOT in the
-/// `_facets` URL (they are part of the registered route prefix).
-///
-/// ## Shared cfg-builder contract
-///
-/// Both the page handler (via `render_component` in `cpe-web`) and this fragment handler
-/// build `FacetPanelCfg` and `ResourceListCfg` from the same inputs. `FacetPanelCfg` has
-/// all-`pub` fields, so this crate constructs it directly. `ResourceListCfg` exposes
-/// `ResourceListCfg::with_links` (a factory that hides the `pub(crate)` `LinkResolver`)
-/// so this crate can build it without naming the crate-internal type.
-fn make_facet_fragment_handler(
-    project: Arc<cpe_web::project::Project>,
-    page_idx: usize,
-    origin_cfg: crate::request::OriginConfig,
-    base: Base,
-) -> impl Fn(Request) -> std::future::Ready<Response> + Clone + Send + 'static {
-    move |req: Request| {
-        let public_origin = origin_cfg.resolve(req.headers());
-        let requested = req
-            .extensions()
-            .get::<RequestedLang>()
-            .cloned()
-            .unwrap_or(RequestedLang { prefs: Vec::new(), from_query: false });
-
-        let page = project
-            .config()
-            .pages
-            .get(page_idx)
-            .expect("page index from boot-built router is valid; pages Vec is immutable after boot");
-
-        let lang = cpe_core::lang::resolve(&requested.prefs, &project.config().site);
-
-        // Build current_query from the request query, stripping the `datastar` key.
-        // DataStar appends a `datastar=<json>` marker on @get requests; removing it
-        // prevents the swapped-in hrefs from accumulating it (mirrors the compound handler).
-        // The stripped query still carries the facet params (?role=R_01, etc.) so
-        // FacetPanelCfg.current_query is correct for regenerating toggle hrefs.
-        let raw_query = req.uri().query();
-        let filtered_query: Option<String> = strip_datastar_marker(raw_query);
-        let current_query: Option<&str> = filtered_query.as_deref().filter(|s| !s.is_empty());
-
-        // Compute current_path: strip the trailing `/_facets` suffix so emitted
-        // toggle hrefs remain page-relative (avoid `…/_facets/_facets`).
-        let full_path = base.request_path(req.uri().path());
-        let current_path =
-            strip_fragment_suffix(&full_path, cpe_components::component::facet_panel::FACET_FRAGMENT_SEGMENT);
-
-        // Resolve component data (static page — empty path params).
-        // Project::page_data reads facet params and merges them into the list query;
-        // the stripped current_query flows in so no `datastar=` appears in the results.
-        let params = RequestParams(current_query);
-        let route_params = HashMap::new();
-        let request = cpe_core::view_data::PageRequest {
-            route_params: &route_params,
-            params: &params,
-            scope: cpe_core::view_data::PageScope::ListFragment,
-        };
-        let cpe_core::view_data::PageData { components: comp_data, status, media_thumbs, .. } =
-            project.page_data(page, &request, &lang);
-        if status == cpe_core::view_data::PageStatus::Error {
-            return std::future::ready(StatusCode::INTERNAL_SERVER_ERROR.into_response());
-        }
-
-        // Find the first FacetPanel component in page.body and locate its target.
-        // Boot invariant: if a FacetPanel is configured, its target is a same-page
-        // ResourceList with an id (UnresolvedTarget validation hard-fails otherwise).
-        // NOTE: handles the first FacetPanel on the page only; a multi-panel page
-        // would need a loop here.
-        let list_id: &str = match page.body.iter().find_map(|c| {
-            if let cpe_core::ir::Component::FacetPanel { target, .. } = c {
-                Some(target.as_str())
-            } else {
-                None
-            }
-        }) {
-            Some(id) => id,
-            None => {
-                // No FacetPanel in this page — should not happen (registration guard),
-                // but return 404 defensively rather than panic. Log it: if it ever
-                // fires, the registration guard and this handler have drifted.
-                tracing::error!(
-                    page = page.route.as_str(),
-                    "_facets fragment handler reached for a page with no FacetPanel \
-                     — registration guard drift"
-                );
-                return std::future::ready(StatusCode::NOT_FOUND.into_response());
-            }
-        };
-
-        // Extract the Facets data and the List data from the component slice.
-        // Zip page.body against comp_data to find the matching slots.
-        let mut facet_groups: Option<&[cpe_core::ir::FacetGroup]> = None;
-        let mut list_page: Option<&cpe_core::ir::ResourceListPage> = None;
-        // Annotated-row config, captured from the target list so the
-        // swapped-in fragment renders the same gloss + chips as the full page.
-        let mut list_gloss: Option<&cpe_core::ir::Gloss> = None;
-        let mut list_chips: &[cpe_core::ir::ChipSpec] = &[];
-        let mut list_order_name_label: Option<&str> = None;
-        let mut list_order_name_desc_label: Option<&str> = None;
-        let mut list_order_default_label: Option<&str> = None;
-        let mut list_order_options: &[cpe_core::ir::OrderOption] = &[];
-        let mut list_grid = false;
-        let mut list_tile_ratio = None;
-        // The list's raw class name — threaded through `with_links` so
-        // `render_surf_head` can resolve the eyebrow independent of `list.items`.
-        let mut list_class: &str = "";
-
-        for (c, d) in page.body.iter().zip(comp_data.iter()) {
-            match (c, d) {
-                (cpe_core::ir::Component::FacetPanel { .. }, cpe_core::view_data::ComponentData::Facets(groups))
-                    if facet_groups.is_none() =>
-                {
-                    facet_groups = Some(groups.as_slice());
-                }
-                (
-                    cpe_core::ir::Component::ResourceList {
-                        id: Some(id),
-                        class,
-                        gloss,
-                        chips,
-                        order_name_label,
-                        order_name_desc_label,
-                        order_default_label,
-                        order_options,
-                        grid,
-                        tile_ratio,
-                        ..
-                    },
-                    cpe_core::view_data::ComponentData::List(lp),
-                ) if id.as_str() == list_id && list_page.is_none() => {
-                    list_page = Some(lp);
-                    list_gloss = gloss.as_ref();
-                    list_chips = chips.as_slice();
-                    list_order_name_label = order_name_label.as_deref();
-                    list_order_name_desc_label = order_name_desc_label.as_deref();
-                    list_order_default_label = order_default_label.as_deref();
-                    list_order_options = order_options.as_slice();
-                    list_grid = *grid;
-                    list_tile_ratio = *tile_ratio;
-                    list_class = class.as_str();
-                }
-                _ => {}
-            }
-        }
-
-        let (groups, lp) = match (facet_groups, list_page) {
-            (Some(g), Some(l)) => (g, l),
-            _ => {
-                // Data not found — return 500 (DB error or unexpected state).
-                tracing::error!(
-                    list_id,
-                    "facet fragment handler: expected Facets + List slots not found in \
-                     component data (boot invariant violated or DB error in Project::page_data)"
-                );
-                return std::future::ready(StatusCode::INTERNAL_SERVER_ERROR.into_response());
-            }
-        };
-
-        // Build the FacetPanelCfg — all fields are pub, no factory needed.
-        let panel_cfg = cpe_components::component::facet_panel::FacetPanelCfg { list_id, current_path, current_query };
-
-        // Resolve the search-fragment surface — `None` when this list has no
-        // search-bar at all. A facet toggle can happen while a search is active,
-        // so this handler's swapped-in filterbar/list must stay in sync
-        // with the active `?q=`, exactly like the initial page render.
-        let search_data =
-            build_search_fragment_surface(&project, page, &comp_data, list_id, current_path, current_query, &lang);
-        let search_surface = search_data.as_ref().and_then(|s| s.search_surface());
-        let active_query = search_data.as_ref().and_then(|s| s.active_query());
-        // The narrowed-to-zero surface — `Some` iff an active search
-        // query and/or an active facet is in effect, regardless of whether
-        // this page has a search-bar at all.
-        let narrowed_surface = search_data.as_ref().and_then(|s| s.narrowed_surface());
-
-        // Resolve the chrome-id ordering-label overrides (id-only,
-        // never literal text) — the same seam render_list_component uses
-        // for a full-page/list render.
-        let (order_name_label, order_name_desc_label, order_default_label) =
-            cpe_core::labels::resolve_order_name_labels(
-                &project.config().site,
-                list_order_name_label,
-                list_order_name_desc_label,
-                list_order_default_label,
-                &lang,
-            );
-        // The list's declared `order-by` rows, via
-        // the same `pub` resolver `render_list_component` calls.
-        let order_rows = cpe_core::labels::resolve_order_options(&project.config().site, list_order_options, &lang);
-
-        // Build the ResourceListCfg via the shared factory (hides pub(crate) LinkResolver).
-        let resolved_gloss = list_gloss.map(|g| cpe_core::labels::resolve_gloss(&project.config().site, g, &lang));
-        let list_cfg = cpe_components::component::resource_list::ResourceListCfg::with_links(
-            base.project(project.id()),
-            project.class_routes(),
-            current_path,
-            current_query,
-            Some(list_id),
-            resolved_gloss.as_ref(),
-            list_chips,
-            list_class,
-            &project.config().site.class_labels,
-            search_surface,
-            narrowed_surface,
-            &media_thumbs,
-            list_grid,
-            list_tile_ratio,
-            order_name_label,
-            order_name_desc_label,
-            order_default_label,
-            &order_rows,
-        );
-
-        // Render panel + filterbar + list fragments. The filterbar reuses the
-        // same panel_cfg (same list_id/current_path/current_query) — it is a
-        // second view of the same `groups` data render_facet_panel renders.
-        let panel_html =
-            cpe_components::component::facet_panel::render_facet_panel(groups, &panel_cfg, &lang).into_string();
-        let filterbar_html =
-            cpe_components::component::facet_panel::render_active_filters(groups, &panel_cfg, &lang, active_query)
-                .into_string();
-        let list_html =
-            cpe_components::component::resource_list::render_resource_list(lp, &list_cfg, &lang).into_string();
-
-        // Build three PatchElements events: panel, filterbar, list.
-        let panel_selector = format!("#facets-{list_id}");
-        let filterbar_selector = format!("#filters-{list_id}");
-        let list_selector = format!("#{list_id}");
-
-        let panel_event: Event = PatchElements::new(panel_html).selector(&panel_selector).into();
-        let filterbar_event: Event = PatchElements::new(filterbar_html).selector(&filterbar_selector).into();
-        let list_event: Event = PatchElements::new(list_html).selector(&list_selector).into();
-
-        let mut events = vec![
-            Ok::<Event, Infallible>(panel_event),
-            Ok::<Event, Infallible>(filterbar_event),
-            Ok::<Event, Infallible>(list_event),
-        ];
-
-        // Fourth patch target: the crumb-line
-        // recomposed for the new facet state. Built via the SAME
-        // `render_browse_breadcrumb_for_page` helper `render_page`'s
-        // initial render calls — never re-derive the crumb here.
-        let crumb_req = CrumbPatchRequest {
-            project: &project,
-            page,
-            lang: &lang,
-            current_path,
-            current_query,
-            public_origin: &public_origin,
-            base: &base,
-        };
-        if let Some(crumb_event) = browse_crumb_patch_event(&crumb_req, &comp_data, list_id) {
-            events.push(Ok::<Event, Infallible>(crumb_event));
-        }
-
-        // Reset the page-global $copied "Copied" receipt — a refinement landing
-        // mid-receipt clears it since the copied link is no longer this view.
-        events.push(Ok::<Event, Infallible>(copied_signal_reset_event()));
-
-        // Emit all five events in one SSE stream (panel, filterbar, list, crumb, copied-reset).
-        let sse_stream = stream::iter(events);
-        std::future::ready(Sse::new(sse_stream).into_response())
-    }
-}
-
-/// Create a handler closure for a DataStar SSE fragment that re-renders only
-/// the target `resource-list` after a sort change.
-///
-/// This handler is registered at `/{project}/{page}/{SORT_FRAGMENT_SEGMENT}` for
-/// every page (static **and** parameterised) whose body contains a
-/// `ResourceList` component. When a row in the ordering control's
-/// `<details>` panel is submitted, this handler:
-///
-/// 1. Strips the `datastar` key from the query string (mirrors the facet and compound handlers).
-/// 2. Calls `Project::page_data` with the stripped query — `?sort=` is already honoured there via
-///    `resolve_sorts`, so the returned `List(..)` reflects the new sort order.
-/// 3. Renders the first named (`id: Some(..)`) `ResourceList` slot via `render_resource_list` and
-///    emits its `PatchElements` event targeting `#<list-id>`, plus a crumb-line `PatchElements`
-///    event (present whenever the page has an id-bearing resource-list, which every
-///    `_sort`-registered page does — the `Option` is a defensive degrade, not a text-diff check)
-///    and a `PatchSignals` copied-reset event — up to three events total (list, crumb,
-///    copied-reset). Facets/filters are untouched — sort never changes them (contrast with
-///    `_facets`'s three-region morph).
-///
-/// SSE must NOT 303: same rationale as the facet and compound handlers —
-/// `override_redirect` never runs here (only `datastar` is stripped from
-/// `current_query`), and a redirect would break the SSE response. For the
-/// same reason, `canonical_page_redirect` is never called from
-/// this handler — the canonical-page 303 fires only from the two HTML page
-/// handlers, never from any fragment/SSE handler, this one included.
-///
-/// A page whose only `ResourceList` has no `id` (no facet panel, no sort JS
-/// enhancement target) reaches this route only via a stray/malformed request;
-/// it 404s defensively rather than panicking — mirrors the facet handler's
-/// "no FacetPanel" defensive branch.
-fn make_sort_fragment_handler(
-    project: Arc<cpe_web::project::Project>,
-    page_idx: usize,
-    origin_cfg: crate::request::OriginConfig,
-    base: Base,
-) -> impl Fn(Request) -> std::future::Ready<Response> + Clone + Send + 'static {
-    move |req: Request| {
-        let public_origin = origin_cfg.resolve(req.headers());
-        let requested = req
-            .extensions()
-            .get::<RequestedLang>()
-            .cloned()
-            .unwrap_or(RequestedLang { prefs: Vec::new(), from_query: false });
-
-        let page = project
-            .config()
-            .pages
-            .get(page_idx)
-            .expect("page index from boot-built router is valid; pages Vec is immutable after boot");
-
-        let lang = cpe_core::lang::resolve(&requested.prefs, &project.config().site);
-
-        // Build current_query from the request query, stripping the `datastar` key.
-        // DataStar appends a `datastar=<json>` marker on @get requests; removing it
-        // prevents the re-rendered list's hrefs from accumulating it (mirrors the
-        // facet and compound handlers).
-        let raw_query = req.uri().query();
-        let filtered_query: Option<String> = strip_datastar_marker(raw_query);
-        let current_query: Option<&str> = filtered_query.as_deref().filter(|s| !s.is_empty());
-
-        // Compute current_path: strip the trailing `/_sort` suffix so the
-        // rendered list's pager/sort-control hrefs remain page-relative (avoid
-        // `…/_sort/_sort`).
-        let full_path = base.request_path(req.uri().path());
-        let current_path =
-            strip_fragment_suffix(&full_path, cpe_components::component::resource_list::SORT_FRAGMENT_SEGMENT);
-
-        // Resolve component data (static page — empty path params; a
-        // parameterised list page would need its Path params threaded here,
-        // mirroring `make_compound_fragment_handler_param`). `?sort=` is honoured
-        // inside `Project::page_data` via `resolve_sorts`.
-        let params = RequestParams(current_query);
-        let route_params = HashMap::new();
-        let request = cpe_core::view_data::PageRequest {
-            route_params: &route_params,
-            params: &params,
-            scope: cpe_core::view_data::PageScope::ListFragment,
-        };
-        let cpe_core::view_data::PageData { components: comp_data, status, media_thumbs, .. } =
-            project.page_data(page, &request, &lang);
-        if status == cpe_core::view_data::PageStatus::Error {
-            return std::future::ready(StatusCode::INTERNAL_SERVER_ERROR.into_response());
-        }
-
-        // Find the first named ResourceList (id: Some(..)) and its rendered data.
-        let mut list_id: Option<&str> = None;
-        let mut list_page: Option<&cpe_core::ir::ResourceListPage> = None;
-        // Annotated-row config, captured so the swapped list keeps its
-        // gloss + chips after a sort change.
-        let mut list_gloss: Option<&cpe_core::ir::Gloss> = None;
-        let mut list_chips: &[cpe_core::ir::ChipSpec] = &[];
-        let mut list_order_name_label: Option<&str> = None;
-        let mut list_order_name_desc_label: Option<&str> = None;
-        let mut list_order_default_label: Option<&str> = None;
-        let mut list_order_options: &[cpe_core::ir::OrderOption] = &[];
-        let mut list_grid = false;
-        let mut list_tile_ratio = None;
-        // The list's raw class name.
-        let mut list_class: &str = "";
-        for (c, d) in page.body.iter().zip(comp_data.iter()) {
-            if let (
-                cpe_core::ir::Component::ResourceList {
-                    id: Some(id),
-                    class,
-                    gloss,
-                    chips,
-                    order_name_label,
-                    order_name_desc_label,
-                    order_default_label,
-                    order_options,
-                    grid,
-                    tile_ratio,
-                    ..
-                },
-                cpe_core::view_data::ComponentData::List(lp),
-            ) = (c, d)
-            {
-                list_id = Some(id.as_str());
-                list_page = Some(lp);
-                list_gloss = gloss.as_ref();
-                list_chips = chips.as_slice();
-                list_order_name_label = order_name_label.as_deref();
-                list_order_name_desc_label = order_name_desc_label.as_deref();
-                list_order_default_label = order_default_label.as_deref();
-                list_order_options = order_options.as_slice();
-                list_grid = *grid;
-                list_tile_ratio = *tile_ratio;
-                list_class = class.as_str();
-                break;
-            }
-        }
-
-        let (list_id, lp) = match (list_id, list_page) {
-            (Some(id), Some(lp)) => (id, lp),
-            _ => {
-                tracing::error!(
-                    page = page.route.as_str(),
-                    "_sort fragment handler reached for a page with no named \
-                     ResourceList — registration guard drift, or the list has no id"
-                );
-                return std::future::ready(StatusCode::NOT_FOUND.into_response());
-            }
-        };
-
-        // Resolve the search-fragment surface — `None`
-        // when this list has no search-bar at all. A sort change can happen
-        // while a search is active, so the re-sorted list must keep showing
-        // "N of M"/the scope note/the no-match state, exactly like the
-        // initial page render. `_sort` never touches the filterbar (sort
-        // never changes facets/the query) — only `ResourceListCfg.search`
-        // is needed here, unlike `_facets`'/`_search`'s `active_query` too.
-        let search_data =
-            build_search_fragment_surface(&project, page, &comp_data, list_id, current_path, current_query, &lang);
-        let search_surface = search_data.as_ref().and_then(|s| s.search_surface());
-        // `_sort` never touches facets/the query, but a sort change CAN land
-        // on an already-narrowed-to-zero list — the re-sorted list must keep
-        // showing the narrowed-to-zero body, not degrade to the
-        // genuinely-empty-class message.
-        let narrowed_surface = search_data.as_ref().and_then(|s| s.narrowed_surface());
-
-        // Resolve the chrome-id ordering-label overrides (id-only,
-        // never literal text) — the same seam render_list_component uses
-        // for a full-page/list render.
-        let (order_name_label, order_name_desc_label, order_default_label) =
-            cpe_core::labels::resolve_order_name_labels(
-                &project.config().site,
-                list_order_name_label,
-                list_order_name_desc_label,
-                list_order_default_label,
-                &lang,
-            );
-        // The list's declared `order-by` rows, via
-        // the same `pub` resolver `render_list_component` calls.
-        let order_rows = cpe_core::labels::resolve_order_options(&project.config().site, list_order_options, &lang);
-
-        // Build the ResourceListCfg via the shared factory (hides the pub(crate)
-        // LinkResolver) — same approach as the facet fragment handler.
-        let resolved_gloss = list_gloss.map(|g| cpe_core::labels::resolve_gloss(&project.config().site, g, &lang));
-        let list_cfg = cpe_components::component::resource_list::ResourceListCfg::with_links(
-            base.project(project.id()),
-            project.class_routes(),
-            current_path,
-            current_query,
-            Some(list_id),
-            resolved_gloss.as_ref(),
-            list_chips,
-            list_class,
-            &project.config().site.class_labels,
-            search_surface,
-            narrowed_surface,
-            &media_thumbs,
-            list_grid,
-            list_tile_ratio,
-            order_name_label,
-            order_name_desc_label,
-            order_default_label,
-            &order_rows,
-        );
-
-        // Render the list fragment.
-        let list_html =
-            cpe_components::component::resource_list::render_resource_list(lp, &list_cfg, &lang).into_string();
-
-        // Build the single PatchElements event targeting #<list-id>.
-        let selector = format!("#{list_id}");
-        let patch = PatchElements::new(list_html).selector(&selector);
-        let list_event: Event = patch.into();
-
-        let mut events = vec![Ok::<Event, Infallible>(list_event)];
-
-        // Second patch target: the crumb-line
-        // recomposed for the new sort state (the href's facet/query/page
-        // params don't change, but the sort change is real refinement
-        // state — recompose via the SAME `render_browse_breadcrumb_for_page`
-        // helper `render_page`'s initial render calls).
-        let crumb_req = CrumbPatchRequest {
-            project: &project,
-            page,
-            lang: &lang,
-            current_path,
-            current_query,
-            public_origin: &public_origin,
-            base: &base,
-        };
-        if let Some(crumb_event) = browse_crumb_patch_event(&crumb_req, &comp_data, list_id) {
-            events.push(Ok::<Event, Infallible>(crumb_event));
-        }
-
-        // Reset the page-global $copied "Copied" receipt — a refinement landing
-        // mid-receipt clears it since the copied link is no longer this view.
-        events.push(Ok::<Event, Infallible>(copied_signal_reset_event()));
-
-        // Emit all three events (list, crumb, copied-reset) in one SSE stream.
-        let sse_stream = stream::iter(events);
-        std::future::ready(Sse::new(sse_stream).into_response())
-    }
-}
-
-/// Create a handler closure for a DataStar SSE fragment that re-renders the
-/// filterbar (when the page has a facet-panel) and the target `resource-list`
-/// after a live search keystroke or the search row's `×` clear.
-///
-/// This handler is registered at `/{project}/{page}/{SEARCH_FRAGMENT_SEGMENT}`
-/// for every page (static **and** parameterised) whose body contains a
-/// `SearchBar` component. When the search input's debounced
-/// `data-on:input`/the `×` clear button fires, this handler:
-///
-/// 1. Strips the `datastar` key from the query string (mirrors the facet, sort and compound
-///    handlers).
-/// 2. Calls `Project::page_data` with the stripped query — `?q=` is honoured there, so the returned
-///    `List(..)` reflects the narrowed/unnarrowed set.
-/// 3. Resolves the search-fragment surface via `build_search_fragment_surface` (the SAME
-///    `SearchFragmentSurface` seam `_facets`/`_sort` share) — populates `ResourceListCfg.search`
-///    only when `?q=` is active, and the filterbar's query-chip text the same way.
-/// 4. Emits **three** `PatchElements` events (`#filters-<list-id>` + `#<list-id>` + the recomposed
-///    crumb line `#crumb-<list-id>`) when this list also has a facet-panel resolving to at least
-///    one non-empty group; **two** (`#<list-id>` + the crumb line) when it does not — either no
-///    `FacetPanel` at all or one that resolves to zero groups (pinned by
-///    `search_fragment_zero_groups_facet_panel_returns_one_event`). Neither layout renders a
-///    filterbar element to patch. The crumb event is an `Option` (a defensive degrade when no
-///    id-bearing resource-list resolves), so those are upper bounds. The search row itself
-///    (`#q`/`.search-row`) is in NEITHER selector — it sits outside the swapped region by design,
-///    so the caret/selection is never disturbed. Emitted in addition is ONE `PatchSignals`
-///    `$copied` reset event (`copied_signal_reset_event` — a distinct SSE event type, not counted
-///    towards the `datastar-patch-elements` totals above), so a search landing mid-receipt clears
-///    the "Copied" state: four SSE events on a faceted page, three on a non-faceted one.
-/// 5. The facet-panel itself (`#facets-<list-id>`) is never patched here — facet counts stay static
-///    regardless of the active search, so only `_facets` (a real facet toggle) ever re-renders it.
-///
-/// SSE must NOT 303: same rationale as the other fragment handlers —
-/// `override_redirect` never runs here (only `datastar` is stripped from
-/// `current_query`), and a redirect would break the SSE response.
-fn make_search_fragment_handler(
-    project: Arc<cpe_web::project::Project>,
-    page_idx: usize,
-    origin_cfg: crate::request::OriginConfig,
-    base: Base,
-) -> impl Fn(Request) -> std::future::Ready<Response> + Clone + Send + 'static {
-    move |req: Request| {
-        let public_origin = origin_cfg.resolve(req.headers());
-        let requested = req
-            .extensions()
-            .get::<RequestedLang>()
-            .cloned()
-            .unwrap_or(RequestedLang { prefs: Vec::new(), from_query: false });
-
-        let page = project
-            .config()
-            .pages
-            .get(page_idx)
-            .expect("page index from boot-built router is valid; pages Vec is immutable after boot");
-
-        let lang = cpe_core::lang::resolve(&requested.prefs, &project.config().site);
-
-        // Build current_query from the request query, stripping the `datastar` key.
-        let raw_query = req.uri().query();
-        let filtered_query: Option<String> = strip_datastar_marker(raw_query);
-        let current_query: Option<&str> = filtered_query.as_deref().filter(|s| !s.is_empty());
-
-        // Compute current_path: strip the trailing `/_search` suffix so emitted
-        // hrefs remain page-relative (avoid `…/_search/_search`).
-        let full_path = base.request_path(req.uri().path());
-        let current_path =
-            strip_fragment_suffix(&full_path, cpe_components::component::search_bar::SEARCH_FRAGMENT_SEGMENT);
-
-        // Resolve component data (static page — empty path params; a
-        // parameterised search page would need its Path params threaded here,
-        // mirroring `make_compound_fragment_handler_param`). `?q=` is
-        // honoured inside `Project::page_data`.
-        let params = RequestParams(current_query);
-        let route_params = HashMap::new();
-        let request = cpe_core::view_data::PageRequest {
-            route_params: &route_params,
-            params: &params,
-            scope: cpe_core::view_data::PageScope::ListFragment,
-        };
-        let cpe_core::view_data::PageData { components: comp_data, status, media_thumbs, .. } =
-            project.page_data(page, &request, &lang);
-        if status == cpe_core::view_data::PageStatus::Error {
-            return std::future::ready(StatusCode::INTERNAL_SERVER_ERROR.into_response());
-        }
-
-        // Find the first SearchBar component in page.body and locate its target.
-        // Boot invariant: if a SearchBar is configured, its target is a same-page
-        // ResourceList with an id (UnresolvedTarget validation hard-fails otherwise).
-        // NOTE: handles the first SearchBar on the page only; a multi-search-bar
-        // page would need a loop here.
-        let list_id: &str = match page.body.iter().find_map(|c| {
-            if let cpe_core::ir::Component::SearchBar { target, .. } = c {
-                Some(target.as_str())
-            } else {
-                None
-            }
-        }) {
-            Some(id) => id,
-            None => {
-                tracing::error!(
-                    page = page.route.as_str(),
-                    "_search fragment handler reached for a page with no SearchBar \
-                     — registration guard drift"
-                );
-                return std::future::ready(StatusCode::NOT_FOUND.into_response());
-            }
-        };
-
-        // Extract the target List data (+ gloss/chips) and, if this page
-        // has a FacetPanel bound to the same list, its resolved Facets data —
-        // `with_facets`/the 1-vs-2-event decision below both key off whether
-        // `facet_groups` resolved to `Some`.
-        let mut list_page: Option<&cpe_core::ir::ResourceListPage> = None;
-        let mut list_gloss: Option<&cpe_core::ir::Gloss> = None;
-        let mut list_chips: &[cpe_core::ir::ChipSpec] = &[];
-        let mut list_order_name_label: Option<&str> = None;
-        let mut list_order_name_desc_label: Option<&str> = None;
-        let mut list_order_default_label: Option<&str> = None;
-        let mut list_order_options: &[cpe_core::ir::OrderOption] = &[];
-        let mut list_grid = false;
-        let mut list_tile_ratio = None;
-        let mut facet_groups: Option<&[cpe_core::ir::FacetGroup]> = None;
-        // The list's raw class name.
-        let mut list_class: &str = "";
-
-        for (c, d) in page.body.iter().zip(comp_data.iter()) {
-            match (c, d) {
-                (
-                    cpe_core::ir::Component::ResourceList {
-                        id: Some(id),
-                        class,
-                        gloss,
-                        chips,
-                        order_name_label,
-                        order_name_desc_label,
-                        order_default_label,
-                        order_options,
-                        grid,
-                        tile_ratio,
-                        ..
-                    },
-                    cpe_core::view_data::ComponentData::List(lp),
-                ) if id.as_str() == list_id && list_page.is_none() => {
-                    list_page = Some(lp);
-                    list_gloss = gloss.as_ref();
-                    list_chips = chips.as_slice();
-                    list_order_name_label = order_name_label.as_deref();
-                    list_order_name_desc_label = order_name_desc_label.as_deref();
-                    list_order_default_label = order_default_label.as_deref();
-                    list_order_options = order_options.as_slice();
-                    list_grid = *grid;
-                    list_tile_ratio = *tile_ratio;
-                    list_class = class.as_str();
-                }
-                (
-                    cpe_core::ir::Component::FacetPanel { target, .. },
-                    cpe_core::view_data::ComponentData::Facets(groups),
-                ) if target == list_id => {
-                    facet_groups = Some(groups.as_slice());
-                }
-                _ => {}
-            }
-        }
-
-        let lp = match list_page {
-            Some(lp) => lp,
-            None => {
-                tracing::error!(
-                    list_id,
-                    "search fragment handler: expected List slot not found in component \
-                     data (boot invariant violated or DB error in Project::page_data)"
-                );
-                return std::future::ready(StatusCode::INTERNAL_SERVER_ERROR.into_response());
-            }
-        };
-
-        // Resolve the search-fragment surface (the SAME seam `_facets`/`_sort`
-        // share) — `Some` here is guaranteed (this handler only exists because
-        // a SearchBar targets `list_id`), but reuse the shared helper anyway
-        // so all three fragment handlers can never compute this differently.
-        let search_data =
-            build_search_fragment_surface(&project, page, &comp_data, list_id, current_path, current_query, &lang);
-        let search_surface = search_data.as_ref().and_then(|s| s.search_surface());
-        let active_query = search_data.as_ref().and_then(|s| s.active_query());
-        let narrowed_surface = search_data.as_ref().and_then(|s| s.narrowed_surface());
-
-        // Resolve the chrome-id ordering-label overrides (id-only,
-        // never literal text) — the same seam render_list_component uses
-        // for a full-page/list render.
-        let (order_name_label, order_name_desc_label, order_default_label) =
-            cpe_core::labels::resolve_order_name_labels(
-                &project.config().site,
-                list_order_name_label,
-                list_order_name_desc_label,
-                list_order_default_label,
-                &lang,
-            );
-        // The list's declared `order-by` rows, via
-        // the same `pub` resolver `render_list_component` calls.
-        let order_rows = cpe_core::labels::resolve_order_options(&project.config().site, list_order_options, &lang);
-
-        // Build the ResourceListCfg via the shared factory (hides pub(crate) LinkResolver).
-        let resolved_gloss = list_gloss.map(|g| cpe_core::labels::resolve_gloss(&project.config().site, g, &lang));
-        let list_cfg = cpe_components::component::resource_list::ResourceListCfg::with_links(
-            base.project(project.id()),
-            project.class_routes(),
-            current_path,
-            current_query,
-            Some(list_id),
-            resolved_gloss.as_ref(),
-            list_chips,
-            list_class,
-            &project.config().site.class_labels,
-            search_surface,
-            narrowed_surface,
-            &media_thumbs,
-            list_grid,
-            list_tile_ratio,
-            order_name_label,
-            order_name_desc_label,
-            order_default_label,
-            &order_rows,
-        );
-        let list_html =
-            cpe_components::component::resource_list::render_resource_list(lp, &list_cfg, &lang).into_string();
-        let list_selector = format!("#{list_id}");
-        let list_event: Event = PatchElements::new(list_html).selector(&list_selector).into();
-
-        // Faceted page: also re-render the filterbar (the query chip lives
-        // there) and emit a second event. Non-faceted page: the list event
-        // alone (no `.filterbar` element exists in the DOM to patch).
-        //
-        // Keyed on NON-EMPTY resolved groups, not mere `Some`-ness — a
-        // `FacetPanel` that resolves to zero groups renders no rail AND no
-        // `.filterbar` (see `render_body`'s layout switch in `cpe_web::page`),
-        // so patching `#filters-{list_id}` here would target a `<div>` the
-        // non-faceted layout never emits.
-        let mut events: Vec<Result<Event, Infallible>> = match facet_groups.filter(|g| !g.is_empty()) {
-            Some(groups) => {
-                let panel_cfg =
-                    cpe_components::component::facet_panel::FacetPanelCfg { list_id, current_path, current_query };
-                let filterbar_html = cpe_components::component::facet_panel::render_active_filters(
-                    groups,
-                    &panel_cfg,
-                    &lang,
-                    active_query,
-                )
-                .into_string();
-                let filterbar_selector = format!("#filters-{list_id}");
-                let filterbar_event: Event = PatchElements::new(filterbar_html).selector(&filterbar_selector).into();
-                vec![Ok(filterbar_event), Ok(list_event)]
-            }
-            None => vec![Ok(list_event)],
-        };
-
-        // One more patch target: the crumb-line recomposed for the new
-        // search state. Built via the SAME
-        // `render_browse_breadcrumb_for_page` helper `render_page`'s
-        // initial render calls — never re-derive the crumb here.
-        let crumb_req = CrumbPatchRequest {
-            project: &project,
-            page,
-            lang: &lang,
-            current_path,
-            current_query,
-            public_origin: &public_origin,
-            base: &base,
-        };
-        if let Some(crumb_event) = browse_crumb_patch_event(&crumb_req, &comp_data, list_id) {
-            events.push(Ok::<Event, Infallible>(crumb_event));
-        }
-
-        // Reset the page-global $copied "Copied" receipt — a refinement landing
-        // mid-receipt clears it since the copied link is no longer this view.
-        events.push(Ok::<Event, Infallible>(copied_signal_reset_event()));
-
-        let sse_stream = stream::iter(events);
-        std::future::ready(Sse::new(sse_stream).into_response())
-    }
+    let header_selector = format!("#{}", cpe_core::markup_contract::HEADER_CONTROLS_ID);
+    let events: [Event; 3] = [
+        PatchElements::new(output.main.into_string())
+            .selector("#main")
+            .mode(ElementPatchMode::Inner)
+            .into(),
+        PatchElements::new(output.header_controls.into_string())
+            .selector(&header_selector)
+            .into(),
+        copied_signal_reset_event(),
+    ];
+    Sse::new(stream::iter(events.map(Ok::<Event, Infallible>))).into_response()
 }
 
 /// Serve an embedded `shared-image-viewer` asset (the module, vendored
@@ -2705,8 +1600,6 @@ fn status_for_outcomes(outcomes: &[FetchOutcome]) -> StatusCode {
     status_code(cpe_core::view_data::PageStatus::from_outcomes(outcomes))
 }
 
-/// The page's components and status. `ListFragment` asks for the fewest side
-/// lookups; neither result depends on the scope.
 #[cfg(test)]
 fn build_component_data(
     project: &cpe_web::project::Project,
@@ -2719,7 +1612,7 @@ fn build_component_data(
     let request = cpe_core::view_data::PageRequest {
         route_params,
         params: &params,
-        scope: cpe_core::view_data::PageScope::ListFragment,
+        scope: cpe_core::view_data::PageScope::Page,
     };
     let data = project.page_data(page, &request, lang);
     (data.components, status_code(data.status))
@@ -3850,11 +2743,6 @@ mod tests {
         Arc::new(cpe_web::project::Project::load(&ctx, &config_src, &data_sql, &[]).expect("zeta project loads"))
     }
 
-    /// Load the eta fixture project: `resource-list id="widgets" class="Widget"`
-    /// with BOTH a `facet-panel` (kind="list" on "category") AND a `search-bar
-    /// target="widgets" searches="name"` on `/widgets` — the faceted
-    /// counterpart to `zeta` (search-only, no facet-panel), used by the
-    /// `_search` fragment-handler router tests.
     fn load_eta_project() -> Arc<cpe_web::project::Project> {
         let discovered = discover_sql_folders(&discovery_fixture());
         let eta = discovered
@@ -3872,31 +2760,6 @@ mod tests {
             asset_files: &asset_files,
         };
         Arc::new(cpe_web::project::Project::load(&ctx, &config_src, &data_sql, &[]).expect("eta project loads"))
-    }
-
-    /// Load the theta fixture project: `resource-list id="widgets" class="Widget"`
-    /// with BOTH a `facet-panel target="widgets"` declaring ZERO `facet`
-    /// children (so its resolved groups are always `Some([])`) AND a
-    /// `search-bar target="widgets" searches="name"` — the zero-groups
-    /// counterpart to `eta` (real, non-empty facet group), used by the
-    /// `_search` fragment-handler zero-groups test.
-    fn load_theta_project() -> Arc<cpe_web::project::Project> {
-        let discovered = discover_sql_folders(&discovery_fixture());
-        let theta = discovered
-            .iter()
-            .find(|d| d.id == "theta")
-            .expect("theta fixture must be present in discovery fixtures");
-        let (config_src, data_sql) = theta.sources().expect("theta sources readable");
-        let narrative_files = theta.narrative_files();
-        let asset_files = theta.asset_files();
-        let ctx = cpe_core::validate::context::ValidationContext {
-            project_id: &theta.id,
-            reserved_ids: &["_static"],
-            narrative_files: &narrative_files,
-            narrative_files_complete: false,
-            asset_files: &asset_files,
-        };
-        Arc::new(cpe_web::project::Project::load(&ctx, &config_src, &data_sql, &[]).expect("theta project loads"))
     }
 
     /// GET `/epsilon/featured` → 200 + literal-id resource data rendered.
@@ -4375,62 +3238,6 @@ mod tests {
         );
     }
 
-    // ── Unit tests for query_param_all ────────────────────────────────────────
-
-    #[test]
-    fn query_param_all_absent_query_returns_empty() {
-        assert_eq!(query_param_all(None, "role"), Vec::<String>::new());
-    }
-
-    #[test]
-    fn query_param_all_key_absent_returns_empty() {
-        assert_eq!(query_param_all(Some("page=1&lang=en"), "role"), Vec::<String>::new());
-    }
-
-    #[test]
-    fn query_param_all_single_value() {
-        assert_eq!(query_param_all(Some("role=R_01"), "role"), vec!["R_01".to_owned()]);
-    }
-
-    #[test]
-    fn query_param_all_repeated_key_returns_all_values() {
-        assert_eq!(
-            query_param_all(Some("role=R_01&role=R_02"), "role"),
-            vec!["R_01".to_owned(), "R_02".to_owned()]
-        );
-    }
-
-    #[test]
-    fn query_param_all_preserves_order() {
-        // Values must come out in query-string order
-        assert_eq!(
-            query_param_all(Some("role=R_02&role=R_01&role=R_03"), "role"),
-            vec!["R_02".to_owned(), "R_01".to_owned(), "R_03".to_owned()]
-        );
-    }
-
-    #[test]
-    fn query_param_all_ignores_other_keys() {
-        assert_eq!(
-            query_param_all(Some("keyword=K_01&role=R_01&keyword=K_02"), "role"),
-            vec!["R_01".to_owned()]
-        );
-    }
-
-    #[test]
-    fn query_param_all_empty_value_skipped() {
-        // A `key=` with no value should not add an empty string
-        assert_eq!(query_param_all(Some("role=&role=R_01"), "role"), vec!["R_01".to_owned()]);
-    }
-
-    #[test]
-    fn query_param_all_mixed_with_other_params() {
-        assert_eq!(
-            query_param_all(Some("page=1&role=R_01&lang=de&role=R_02"), "role"),
-            vec!["R_01".to_owned(), "R_02".to_owned()]
-        );
-    }
-
     // ── Unit tests for facet_param_values ─────────────────────────────────────
 
     #[test]
@@ -4438,6 +3245,23 @@ mod tests {
         assert_eq!(
             facet_param_values(Some("role=R_02&role=R_01&role=R_02&role=R_03"), "role"),
             vec!["R_02".to_owned(), "R_01".to_owned(), "R_03".to_owned()]
+        );
+    }
+
+    #[test]
+    fn facet_param_values_reads_one_key_and_skips_empty_values() {
+        assert_eq!(facet_param_values(None, "role"), Vec::<String>::new());
+        assert_eq!(
+            facet_param_values(Some("keyword=K_01&role=&role=R_01&page=2"), "role"),
+            vec!["R_01".to_owned()]
+        );
+    }
+
+    #[test]
+    fn facet_param_values_decodes_keys_and_values_once() {
+        assert_eq!(
+            facet_param_values(Some("a%26b=a%26b%3Dc%2Bd+%C3%A9&a%26b=%2525"), "a&b"),
+            vec!["a&b=c+d é".to_owned(), "%25".to_owned()]
         );
     }
 
@@ -4776,13 +3600,6 @@ mod tests {
 
     #[test]
     fn zeta_whitespace_only_query_full_list_no_unfiltered_total() {
-        // A REAL percent-encoded single space (`%20`), exactly as a browser
-        // would send it — this is the case that proves the "active" test is
-        // NOT raw-string non-emptiness. `read_search_query_param` decodes
-        // `%20` to an actual space before `is_active_search_query` sees it,
-        // so this must still be judged *inactive* (no alphanumeric token
-        // survives tokenization) even though the raw query-string bytes are
-        // non-empty.
         let zeta = load_zeta_project();
         let page = zeta
             .config()
@@ -4809,12 +3626,6 @@ mod tests {
 
     #[test]
     fn zeta_multi_word_query_percent_encoded_space_matches() {
-        // `read_search_query_param` must percent-decode `%20` (the
-        // `encodeURIComponent` convention the DataStar debounced-live path
-        // uses) back to a real space BEFORE tokenization, so a two-word
-        // query narrows correctly instead of silently matching nothing (the
-        // literal string "quantum%20cat" contains no space and would never
-        // match "Quantum Cat").
         let zeta = load_zeta_project();
         let page = zeta
             .config()
@@ -4842,10 +3653,6 @@ mod tests {
 
     #[test]
     fn zeta_multi_word_query_plus_encoded_space_matches() {
-        // The search row's `<form method=get>` submit sends
-        // `application/x-www-form-urlencoded`, which escapes a space as a
-        // literal `+`, not `%20`. `read_search_query_param` must handle BOTH
-        // conventions.
         let zeta = load_zeta_project();
         let page = zeta
             .config()
@@ -4920,321 +3727,207 @@ mod tests {
         );
     }
 
-    // ── `_search` fragment handler ────────────────────────────────────────────
-
-    /// A faceted page's `_search` fragment (`eta`, facet-panel + search-bar
-    /// both bound to `widgets`) returns THREE `datastar-patch-elements`
-    /// events — filterbar (`#filters-widgets`) + list (`#widgets`) + the
-    /// recomposed crumb line (`#crumb-widgets`) — never the panel
-    /// (`#facets-widgets`; facet counts stay static).
-    #[tokio::test]
-    async fn search_fragment_faceted_returns_two_events() {
-        let eta = load_eta_project();
+    async fn get_eta(uri: &str) -> (StatusCode, HeaderMap, String) {
         let router = build(
-            &[eta],
+            &[load_eta_project()],
             &[],
             &AssetInventory::default(),
             crate::request::OriginConfig::fixed("http://localhost:8080"),
             &cpe_core::url::ROOT,
             &Arc::default(),
         );
-        let response = router
-            .oneshot(
-                Request::builder()
-                    .uri("/eta/widgets/_search?q=rab")
-                    .body(Body::empty())
-                    .expect("well-formed request"),
-            )
+        let request = Request::builder().uri(uri).body(Body::empty()).expect("well-formed request");
+        let response = router.oneshot(request).await.expect("oneshot succeeds");
+        let (status, headers) = (response.status(), response.headers().clone());
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
             .await
-            .expect("oneshot succeeds");
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = String::from_utf8(
-            axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .expect("body readable")
-                .into(),
-        )
-        .expect("UTF-8 body");
-
-        let event_count = body.matches("event: datastar-patch-elements").count();
-        assert_eq!(
-            event_count, 3,
-            "a faceted page's _search fragment must emit exactly 3 events, got {event_count} in: {body}"
-        );
-        assert!(
-            body.contains("selector #filters-widgets"),
-            "must patch the filterbar #filters-widgets, got: {body}"
-        );
-        assert!(body.contains("selector #widgets"), "must patch the list #widgets, got: {body}");
-        assert!(
-            !body.contains("selector #facets-widgets"),
-            "must NOT patch the facet panel — facet counts stay static, got: {body}"
-        );
-        // Third patch target here: the recomposed crumb line, carrying the
-        // active `?q=` in its composed href and its state-bearing accessible
-        // name.
-        assert!(
-            body.contains("selector #crumb-widgets"),
-            "must patch the crumb line #crumb-widgets, got: {body}"
-        );
-        assert!(
-            body.contains("q=rab") && body.contains("\u{201C}rab\u{201D}"),
-            "crumb payload must carry the recomposed href (q=rab) and the \
-             quoted active-query accessible-name suffix, got: {body}"
-        );
+            .expect("body readable");
+        (status, headers, String::from_utf8(bytes.into()).expect("UTF-8 body"))
     }
 
-    /// A non-faceted page's `_search` fragment (`zeta`, search-bar only, no
-    /// facet-panel) returns exactly TWO events — the list plus the
-    /// recomposed crumb line (`#crumb-things`); there is no filterbar
-    /// element in the DOM to patch.
-    #[tokio::test]
-    async fn search_fragment_non_faceted_returns_one_event() {
-        let zeta = load_zeta_project();
-        let router = build(
-            &[zeta],
-            &[],
-            &AssetInventory::default(),
-            crate::request::OriginConfig::fixed("http://localhost:8080"),
-            &cpe_core::url::ROOT,
-            &Arc::default(),
-        );
-        let response = router
-            .oneshot(
-                Request::builder()
-                    .uri("/zeta/things/_search?q=rab")
-                    .body(Body::empty())
-                    .expect("well-formed request"),
-            )
-            .await
-            .expect("oneshot succeeds");
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = String::from_utf8(
-            axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .expect("body readable")
-                .into(),
-        )
-        .expect("UTF-8 body");
-
-        let event_count = body.matches("event: datastar-patch-elements").count();
-        assert_eq!(
-            event_count, 2,
-            "a non-faceted page's _search fragment must emit exactly 2 events, got {event_count} in: {body}"
-        );
-        assert!(body.contains("selector #things"), "must patch the list #things, got: {body}");
-        assert!(
-            !body.contains("filters-things"),
-            "a non-faceted page has no filterbar to patch, got: {body}"
-        );
-        assert!(
-            body.contains("selector #crumb-things"),
-            "must patch the crumb line #crumb-things, got: {body}"
-        );
-        assert!(
-            body.contains("q=rab") && body.contains("\u{201C}rab\u{201D}"),
-            "crumb payload must carry the recomposed href (q=rab) and the \
-             quoted active-query accessible-name suffix, got: {body}"
-        );
+    async fn browse_fragment(uri: &str) -> String {
+        let (status, headers, body) = get_eta(uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        assert!(headers[header::CONTENT_TYPE].to_str().unwrap().starts_with("text/event-stream"));
+        body
     }
 
-    /// A page with BOTH a facet-panel that resolves to ZERO groups (`theta` —
-    /// `facet-panel target="widgets"` with no `facet` children) AND a search-bar
-    /// on the same list must emit exactly TWO `datastar-patch-elements` events
-    /// (the list plus the recomposed crumb line), never THREE. A gate in
-    /// `make_search_fragment_handler` on mere `facet_groups.is_some()` instead
-    /// of "non-empty groups" would emit an extra event trying to patch
-    /// `#filters-widgets`, a `<div>` the zero-groups (non-faceted) layout never
-    /// renders. `search_fragment_faceted_returns_two_events` (real, non-empty
-    /// facet group) and `search_fragment_non_faceted_returns_one_event` (no
-    /// facet-panel component at all) pass under that gate too — this is the
-    /// one case that catches it.
-    #[tokio::test]
-    async fn search_fragment_zero_groups_facet_panel_returns_one_event() {
-        let theta = load_theta_project();
-        let router = build(
-            &[theta],
-            &[],
-            &AssetInventory::default(),
-            crate::request::OriginConfig::fixed("http://localhost:8080"),
-            &cpe_core::url::ROOT,
-            &Arc::default(),
-        );
-        let response = router
-            .oneshot(
-                Request::builder()
-                    .uri("/theta/widgets/_search?q=rab")
-                    .body(Body::empty())
-                    .expect("well-formed request"),
-            )
-            .await
-            .expect("oneshot succeeds");
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = String::from_utf8(
-            axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .expect("body readable")
-                .into(),
-        )
-        .expect("UTF-8 body");
-
-        let event_count = body.matches("event: datastar-patch-elements").count();
-        assert_eq!(
-            event_count, 2,
-            "a zero-groups facet-panel + search-bar page's _search fragment must emit exactly \
-             2 events, got {event_count} in: {body}"
-        );
-        assert!(body.contains("selector #widgets"), "must patch the list #widgets, got: {body}");
-        assert!(
-            body.contains("selector #crumb-widgets"),
-            "must patch the crumb line #crumb-widgets, got: {body}"
-        );
-        assert!(
-            !body.contains("filters-widgets"),
-            "a zero-groups facet-panel renders no filterbar to patch, got: {body}"
-        );
+    fn between<'a>(body: &'a str, start: &str, end: &str) -> &'a str {
+        let from = body.find(start).unwrap_or_else(|| panic!("{start} in {body}")) + start.len();
+        &body[from..from + body[from..].find(end).unwrap_or_else(|| panic!("{end} in {body}"))]
     }
 
-    /// The `_search` fragment's swapped-in list shows the localized "N of M"
-    /// narrowed count: the `unfiltered_total` gate reaches the RENDERED
-    /// fragment via `SearchFragmentSurface`.
-    #[tokio::test]
-    async fn search_fragment_query_narrows_with_unfiltered_total() {
-        let eta = load_eta_project();
-        let router = build(
-            &[eta],
-            &[],
-            &AssetInventory::default(),
-            crate::request::OriginConfig::fixed("http://localhost:8080"),
-            &cpe_core::url::ROOT,
-            &Arc::default(),
-        );
-        let response = router
-            .oneshot(
-                Request::builder()
-                    .uri("/eta/widgets/_search?q=rab")
-                    .body(Body::empty())
-                    .expect("well-formed request"),
-            )
-            .await
-            .expect("oneshot succeeds");
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = String::from_utf8(
-            axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .expect("body readable")
-                .into(),
-        )
-        .expect("UTF-8 body");
-
-        assert!(
-            body.contains("RabbIT Widget"),
-            "narrowed response must contain the matching resource, got: (truncated) {}",
-            &body[..body.len().min(800)]
-        );
-        assert!(
-            !body.contains("Quantum Cat Widget") && !body.contains("Teapot Widget"),
-            "narrowed response must not contain non-matching resources, got: (truncated) {}",
-            &body[..body.len().min(800)]
-        );
-        assert!(
-            body.contains("1 of 3"),
-            "the surf-head must show the narrowed \"1 of 3\" count, got: (truncated) {}",
-            &body[..body.len().min(800)]
-        );
-        assert!(
-            body.contains(r#"class="filterchip filterchip--query""#),
-            "the filterbar must render the query chip, got: (truncated) {}",
-            &body[..body.len().min(2000)]
-        );
+    fn main_of_page(body: &str) -> &str {
+        between(body, r#"<main class="shell__main" id="main" tabindex="-1">"#, "</main>")
     }
 
-    /// Caret-safety contract: the search row's `#q` input
-    /// and `.search-row` element are in NEITHER `_search` target selector —
-    /// they never appear in the fragment response at all, so the live
-    /// keystroke that triggered the request can never disturb its own
-    /// caret/selection.
-    #[tokio::test]
-    async fn search_fragment_never_includes_the_search_row_itself() {
-        let eta = load_eta_project();
-        let router = build(
-            &[eta],
-            &[],
-            &AssetInventory::default(),
-            crate::request::OriginConfig::fixed("http://localhost:8080"),
-            &cpe_core::url::ROOT,
-            &Arc::default(),
-        );
-        let response = router
-            .oneshot(
-                Request::builder()
-                    .uri("/eta/widgets/_search?q=rab")
-                    .body(Body::empty())
-                    .expect("well-formed request"),
-            )
-            .await
-            .expect("oneshot succeeds");
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = String::from_utf8(
-            axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .expect("body readable")
-                .into(),
-        )
-        .expect("UTF-8 body");
-
-        assert!(
-            !body.contains(r#"id="q""#),
-            "the _search fragment must never re-render the #q input itself, got: {body}"
-        );
-        assert!(
-            !body.contains("search-row"),
-            "the _search fragment must never re-render .search-row, got: {body}"
-        );
+    fn main_of_fragment(body: &str) -> &str {
+        between(body, "data: elements ", "\n")
     }
 
-    /// An inactive (whitespace-only) `?q=` on the `_search` endpoint clears
-    /// the narrowing — the list returns to the full unfiltered set and the
-    /// query chip disappears, mirroring the `×` clear button's own request.
     #[tokio::test]
-    async fn search_fragment_inactive_query_shows_full_list_no_chip() {
-        let eta = load_eta_project();
+    async fn browse_fragment_fills_main_then_the_header_then_resets_the_receipts() {
+        let body = browse_fragment("/eta/widgets/_browse?q=rab").await;
+        let events: Vec<&str> = body.split("\n\n").filter(|event| !event.trim().is_empty()).collect();
+        assert_eq!(events.len(), 3, "{body}");
+        assert!(
+            events[0].contains("selector #main") && events[0].contains("mode inner"),
+            "{body}"
+        );
+        assert!(
+            events[1].contains(&format!("selector #{}", cpe_core::markup_contract::HEADER_CONTROLS_ID)),
+            "{body}"
+        );
+        assert!(events[2].contains("copied: false, _dataCopied: ''"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn browse_fragment_shows_the_page_of_the_same_view() {
+        for (page, query) in [
+            ("/eta/widgets", ""),
+            ("/eta/widgets", "q=&sort=default"),
+            ("/eta/widgets", "q=widget&sort=name"),
+            ("/eta/widgets", "lang=de&category=cat-a"),
+            ("/eta/widgets", "q=nothing&category=no-such-value"),
+            ("/eta/widgets/w1", ""),
+            ("/eta/widgets/w1", "category=cat-a"),
+        ] {
+            let (status, _, full) = get_eta(&format!("{page}?{query}")).await;
+            assert_eq!(status, StatusCode::OK, "{page}?{query}");
+            let fragment = browse_fragment(&format!("{page}/_browse?datastar=%7B%7D&page=2&{query}")).await;
+            assert_eq!(main_of_fragment(&fragment), main_of_page(&full), "{page}?{query}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_list_on_a_parameterised_page_keeps_its_scope_in_the_fragment() {
+        let body = browse_fragment("/eta/widgets/w1/_browse?sort=name").await;
+        let list = between(&body, r#"id="others""#, "</section>");
+        assert!(list.contains("Teapot Widget") && !list.contains("Quantum Cat Widget"), "{list}");
+        assert!(body.contains("RabbIT Widget"), "the record of the path: {body}");
+    }
+
+    #[tokio::test]
+    async fn search_and_facet_both_narrow_in_either_order() {
+        for query in ["q=widget&category=cat-a&sort=name", "category=cat-a&sort=name&q=widget"] {
+            let body = browse_fragment(&format!("/eta/widgets/_browse?{query}")).await;
+            assert!(body.contains("2 of 3"), "{body}");
+            assert!(body.contains("RabbIT Widget") && body.contains("Quantum Cat Widget"), "{body}");
+            assert!(!body.contains("Teapot Widget"), "{body}");
+            assert!(body.contains(r#"class="filterchip filterchip--query""#), "{body}");
+            assert!(body.contains(r#"aria-label="Remove filter: Category A""#), "{body}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_facet_value_with_special_characters_selects_and_its_chip_removes_only_it() {
+        for encoded in ["a%26b%3Dc%2Bd+%C3%A9", "a%26b%3Dc%2Bd%20%C3%A9"] {
+            let query = format!("category={encoded}&category=cat-a&q=teapot");
+            for uri in [format!("/eta/widgets?{query}"), format!("/eta/widgets/_browse?{query}")] {
+                let (status, _, body) = get_eta(&uri).await;
+                assert_eq!(status, StatusCode::OK);
+                assert!(body.contains("1 of 3") && body.contains("Teapot Widget"), "{body}");
+                assert!(
+                    body.contains(
+                        r#"href="/eta/widgets?category=cat-a&amp;q=teapot" aria-label="Remove filter: Category B""#
+                    ),
+                    "{body}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn the_header_links_keep_the_filters_of_a_fragment() {
+        let body = browse_fragment("/eta/widgets/_browse?category=cat-a&q=rab&sort=default").await;
+        let header = body.split("\n\n").nth(1).expect("the header event");
+        for parameter in ["lang=de", "appearance=dark"] {
+            let link = header
+                .split("href=\"")
+                .filter_map(|rest| rest.split('"').next())
+                .find(|href| href.contains(parameter))
+                .unwrap_or_else(|| panic!("{parameter}: {header}"));
+            assert!(
+                link.starts_with("/eta/widgets?") && link.contains("category=cat-a") && link.contains("q=rab"),
+                "{link}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unfiltered_page_links_to_no_facet_and_no_search() {
+        for uri in ["/eta/widgets", "/eta/widgets/w1"] {
+            let (_, _, body) = get_eta(uri).await;
+            for href in body.split("href=\"").skip(1).filter_map(|rest| rest.split('"').next()) {
+                assert!(!href.contains("category=") && !href.contains("q="), "{uri}: {href}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_submitted_form_with_empty_fields_is_the_unnarrowed_page() {
+        let (status, _, body) = get_eta("/eta/widgets?q=&sort=default&category=").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains("3 widgets") || body.contains("3 Widget"), "{body}");
+        assert!(!body.contains("href=\"/eta/widgets?q="), "{body}");
+        assert!(!body.contains("filterchip"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn an_out_of_range_page_beside_empty_fields_redirects_once() {
+        let (status, headers, _) = get_eta("/eta/widgets?q=&page=99").await;
+        assert!(status.is_redirection(), "{status}");
+        let (status, _, _) = get_eta(headers[header::LOCATION].to_str().unwrap()).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn browse_fragment_of_a_missing_record_is_still_answered_with_200() {
+        let (status, _, page) = get_eta("/eta/widgets/none?sort=name").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let fragment = browse_fragment("/eta/widgets/none/_browse?sort=name").await;
+        let missing = main_of_fragment(&fragment);
+        assert_eq!(missing, main_of_page(&page));
+        assert!(missing.contains("404 — not found"), "{missing}");
+    }
+
+    #[tokio::test]
+    async fn a_list_on_the_home_page_has_its_fragment_under_the_projects_path() {
+        let config_src = r#"
+site {
+    title "Home List"
+    languages "en" "de"
+}
+page id="home" route="/" {
+    resource-list id="things" class="Thing"
+}
+"#;
+        let data_sql = "INSERT INTO resources (id, class) VALUES ('T_1', 'Thing');";
+        let ctx = cpe_core::validate::context::ValidationContext {
+            project_id: "home-list",
+            reserved_ids: &["_static"],
+            narrative_files: &[],
+            narrative_files_complete: false,
+            asset_files: &[],
+        };
+        let project = Arc::new(cpe_web::project::Project::load(&ctx, config_src, data_sql, &[]).expect("loads"));
         let router = build(
-            &[eta],
+            &[project],
             &[],
             &AssetInventory::default(),
             crate::request::OriginConfig::fixed("http://localhost:8080"),
             &cpe_core::url::ROOT,
             &Arc::default(),
         );
-        let response = router
-            .oneshot(
-                Request::builder()
-                    .uri("/eta/widgets/_search?q=")
-                    .body(Body::empty())
-                    .expect("well-formed request"),
-            )
-            .await
-            .expect("oneshot succeeds");
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = String::from_utf8(
-            axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .expect("body readable")
-                .into(),
-        )
-        .expect("UTF-8 body");
-
-        assert!(
-            body.contains("RabbIT Widget") && body.contains("Quantum Cat Widget") && body.contains("Teapot Widget"),
-            "an inactive query must show the full unnarrowed list, got: (truncated) {}",
-            &body[..body.len().min(1200)]
-        );
-        assert!(
-            !body.contains("filterchip--query"),
-            "an inactive query must not render the query chip, got: (truncated) {}",
-            &body[..body.len().min(1200)]
-        );
+        for uri in ["/home-list/", "/home-list/_browse?sort=name"] {
+            let request = Request::builder().uri(uri).body(Body::empty()).unwrap();
+            let response = router.clone().oneshot(request).await.expect("oneshot succeeds");
+            assert_eq!(response.status(), StatusCode::OK, "{uri}");
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let body = String::from_utf8(bytes.into()).unwrap();
+            assert!(body.contains("@get('/home-list/_browse', {contentType: 'form'})"), "{body}");
+            assert!(body.contains(r#"action="/home-list/""#), "{body}");
+        }
     }
 
     // --- Parameterised compound-viewer pages: real-navigation paging ---
@@ -5480,6 +4173,27 @@ INSERT INTO compound_parts (parent_id, child_id, seq) VALUES ('bk1', 'p2', 1);
         &body[start..start + end + close.len()]
     }
 
+    #[tokio::test]
+    async fn a_reader_page_keeps_an_unrelated_pair_as_written() {
+        let (status, _, body) =
+            get_param_compound("/param-compound/books/ST_001?page=SCH_002&x=$expand@get(1)&y=2").await;
+        assert_eq!(status, StatusCode::OK);
+        let rail = element(&body, "<nav class=\"cv-toc__contents\"", "</nav>");
+        assert!(rail.contains("&amp;x=$expand@get(1)&amp;y=2\""), "{rail}");
+    }
+
+    #[test]
+    fn only_a_page_with_a_browse_form_reads_a_normalised_query() {
+        let raw = Some("x=$expand@get(1)&q=&datastar=1");
+        let project = load_eta_project();
+        let page = |form: bool| {
+            let pages = &project.config().pages;
+            pages.iter().find(|page| has_browse_form(page) == form).expect("such a page")
+        };
+        assert_eq!(page_query(page(false), raw).as_deref(), raw);
+        assert_eq!(page_query(page(true), raw).as_deref(), Some("x=%24expand%40get%281%29"));
+    }
+
     /// Member paging on a parameterised reader is a real page load AND
     /// progressively enhanced: `?page=<id>` and the legacy `?member=N` both
     /// land on the same member of a full page, and every
@@ -5554,15 +4268,6 @@ INSERT INTO compound_parts (parent_id, child_id, seq) VALUES ('bk1', 'p2', 1);
         );
     }
 
-    /// A route-param compound page's `_compound` request resolves the REAL
-    /// `$id` value — not `ComponentData::Other` — via
-    /// `make_compound_fragment_handler_param`'s `Path` extraction.
-    /// The book page (`/books/:id`, mirroring Incunabula's reader) is the
-    /// load-bearing case: its `compound-viewer source="$id"` needs the route
-    /// param, unlike `_facets`/`_sort`/`_search`, which never need one. The
-    /// swapped-in `#compound-viewer` markup for `?page=SCH_002` must show
-    /// member 2 of 2 — proving `$id` (`ST_001`, from the URL's `:id`
-    /// segment) resolved to the right compound, not an empty/default one.
     #[tokio::test]
     async fn param_compound_fragment_resolves_real_route_param_id() {
         let (status, _content_type, body) =

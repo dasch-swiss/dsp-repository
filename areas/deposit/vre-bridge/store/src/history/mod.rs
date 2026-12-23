@@ -1,4 +1,5 @@
-//! The bridge's history: `vre-bridge.sqlite`, one row per event (`areas/deposit/ADR-0005`).
+//! The bridge's history: `vre-bridge.sqlite`, one row per event, and one per project with what its
+//! published generation leaves out (`areas/deposit/ADR-0005`).
 //!
 //! One writer thread owns the write connection, fed by a channel: a caller sends and never waits,
 //! and an entry the writer cannot write is dropped and logged, so the history never holds up a
@@ -119,7 +120,7 @@ impl Kind {
 }
 
 /// The outcome words a row may hold; the schema's `CHECK` names the same set.
-pub const OUTCOMES: [&str; 5] = ["unchanged", "refreshed", "refused", "failed", "interrupted"];
+pub const OUTCOMES: [&str; 6] = ["unchanged", "refreshed", "empty", "refused", "failed", "interrupted"];
 
 /// The key of a row opened when its event starts, by which its end closes it: the writer hands
 /// back no row id. 128 random bits as hex.
@@ -241,6 +242,14 @@ pub struct LastOutcome {
     pub reason: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftOut {
+    pub project: String,
+    pub generation: String,
+    pub resources: u64,
+    pub values: u64,
+}
+
 /// How an opened row ends.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct End {
@@ -337,7 +346,15 @@ impl History {
         self.send(Write::End(key.clone(), end));
     }
 
-    /// Deletes the rows that began more than [`RETENTION`] before `now`.
+    pub fn set_left_out(&self, left_out: LeftOut) {
+        self.send(Write::SetLeftOut(left_out));
+    }
+
+    pub fn forget_left_out(&self, project: &str) {
+        self.send(Write::ForgetLeftOut(project.to_owned()));
+    }
+
+    /// Deletes the events that began more than [`RETENTION`] before `now`.
     pub fn prune(&self, now: DateTime<Utc>) {
         self.send(Write::Prune(now));
     }
@@ -457,6 +474,21 @@ impl History {
                 project: row.get(0)?,
                 outcome: row.get(1)?,
                 reason: row.get(2)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn left_out(&self) -> Result<Vec<LeftOut>, HistoryError> {
+        let conn = schema::open_reader(&self.0.path)?;
+        let mut stmt =
+            conn.prepare("SELECT project, generation, resource_count, value_count FROM left_out ORDER BY project")?;
+        let rows = stmt.query_map([], |row| {
+            Ok(LeftOut {
+                project: row.get(0)?,
+                generation: row.get(1)?,
+                resources: unsigned(row.get(2)?),
+                values: unsigned(row.get(3)?),
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -604,6 +636,24 @@ fn end(tx: &rusqlite::Transaction<'_>, key: &EventKey, end: &End) -> rusqlite::R
             sizes.map(|s| s[3]),
         ],
     )
+}
+
+fn set_left_out(tx: &rusqlite::Transaction<'_>, left_out: &LeftOut) -> rusqlite::Result<usize> {
+    tx.execute(
+        "INSERT INTO left_out (project, generation, resource_count, value_count) VALUES (?1, ?2, ?3, ?4) \
+         ON CONFLICT (project) DO UPDATE SET generation = excluded.generation, \
+         resource_count = excluded.resource_count, value_count = excluded.value_count",
+        params![
+            left_out.project,
+            left_out.generation,
+            signed(left_out.resources),
+            signed(left_out.values)
+        ],
+    )
+}
+
+fn forget_left_out(tx: &rusqlite::Transaction<'_>, project: &str) -> rusqlite::Result<usize> {
+    tx.execute("DELETE FROM left_out WHERE project = ?1", [project])
 }
 
 /// The start of the retention that ends at `now`: a row that began before it is past it.

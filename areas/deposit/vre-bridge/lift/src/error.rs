@@ -1,6 +1,7 @@
 use std::fmt;
 
 use crate::guard::Violation;
+use crate::selection::LeftOut;
 use crate::snapshot::ViolationReport;
 
 /// Why a dump gave no snapshot.
@@ -10,10 +11,12 @@ pub enum LiftError {
     /// project data graph.
     #[error("reading the dump: {0}")]
     Dump(String),
-    /// The public guard refused the project: every selected resource or value the
-    /// anonymous user may not view, sorted by subject.
+    /// The public guard refused the project: every selected resource or value whose
+    /// permissions cannot be read, sorted by subject.
     #[error("{}", Refusal(.violations))]
     Refused { violations: Vec<Violation> },
+    #[error("nothing is public: {} resource(s) and {} value(s) left out", .left_out.resources, .left_out.values)]
+    NothingPublic { left_out: LeftOut },
     /// The dump breaks `FORMAT.md`'s closed world (§11): every violation, listed.
     #[error(transparent)]
     ClosedWorld(#[from] ViolationReport),

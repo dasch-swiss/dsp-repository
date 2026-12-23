@@ -112,6 +112,7 @@ pub struct Entry<'a> {
 pub enum What<'a> {
     Refreshed,
     Unchanged,
+    Empty,
     RefreshFailed(Option<&'a str>),
     RefreshRefused(Option<&'a str>),
     /// A refresh a member started, not ended yet.
@@ -196,6 +197,7 @@ impl What<'_> {
         match self {
             Self::Refreshed => "Refreshed".to_owned(),
             Self::Unchanged => "Unchanged".to_owned(),
+            Self::Empty => "Empty: nothing in the project is public".to_owned(),
             Self::RefreshFailed(reason) => with_reason("Refresh failed", reason),
             Self::RefreshRefused(reason) => with_reason("Refresh refused", reason),
             Self::RefreshRunning => "Refresh running".to_owned(),

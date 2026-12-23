@@ -339,6 +339,7 @@ fn ended(project: &str, server: &str, outcome: Outcome, at: &str) -> RefreshRepo
         duration: Duration::ZERO,
         ended_at: at.parse().unwrap(),
         sizes: None,
+        left_out: None,
         trigger: crate::Trigger::Nightly,
         event_key: None,
     }
@@ -389,6 +390,7 @@ async fn test_the_table_lists_each_allowlisted_project_in_order_and_no_other_dir
             "State",
             "Last updated",
             "Size",
+            "Left out",
             r#"<span class="sr-only">Actions</span>"#
         ]
     );

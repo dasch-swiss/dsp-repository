@@ -128,6 +128,7 @@ fn what(event: &Event) -> Option<What<'_>> {
         (Kind::Refresh, false, _) => What::RefreshRunning,
         (Kind::Refresh, true, Some("refreshed")) => What::Refreshed,
         (Kind::Refresh, true, Some("unchanged")) => What::Unchanged,
+        (Kind::Refresh, true, Some("empty")) => What::Empty,
         (Kind::Refresh, true, Some("failed")) => What::RefreshFailed(reason),
         (Kind::Refresh, true, Some("refused")) => What::RefreshRefused(reason),
         (Kind::Refresh, true, Some("interrupted")) => What::RefreshInterrupted { restart },
@@ -185,6 +186,14 @@ mod tests {
             (Kind::Refresh, false, None, None, "Refresh running", false),
             (Kind::Refresh, true, Some("refreshed"), None, "Refreshed", false),
             (Kind::Refresh, true, Some("unchanged"), None, "Unchanged", false),
+            (
+                Kind::Refresh,
+                true,
+                Some("empty"),
+                None,
+                "Empty: nothing in the project is public",
+                false,
+            ),
             (
                 Kind::Refresh,
                 true,
@@ -263,13 +272,15 @@ mod tests {
 
         let refused = RefusalReason::ALL.map(Outcome::Refused);
         let failed = FailureReason::ALL.map(Outcome::Failed);
-        let all = [Outcome::Unchanged, Outcome::Refreshed, Outcome::Removed]
+        let all = [Outcome::Unchanged, Outcome::Refreshed, Outcome::Empty, Outcome::Removed]
             .into_iter()
             .chain(refused)
             .chain(failed);
         for outcome in all {
             let from_a_refresh = match outcome {
-                Outcome::Unchanged | Outcome::Refreshed | Outcome::Refused(_) | Outcome::Failed(_) => true,
+                Outcome::Unchanged | Outcome::Refreshed | Outcome::Empty | Outcome::Refused(_) | Outcome::Failed(_) => {
+                    true
+                }
                 // A removal is a `withdrawn` row, not a refresh's outcome.
                 Outcome::Removed => false,
             };

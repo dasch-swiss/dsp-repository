@@ -1,7 +1,7 @@
 //! The writing side of the stand-in contract, the VRE bridge's only code that writes the `sync`
 //! and `media` subtrees: a new generation per refresh, the Ready tokens that make it current,
 //! the rollback of a half-replaced pair, the replacement record that keeps a replaced generation
-//! for an hour, recovery, removal, and the lock with the nightly-run and start records.
+//! for an hour, recovery, removal, and the lock with the nightly-run, start and empty records.
 //!
 //! The reading side, the layout and the token's encoding, is `shared-stand-in`'s; this crate
 //! writes what it reads. A token is replaced by writing `.ready.<generation>.tmp` and renaming it
@@ -24,6 +24,7 @@ use shared_names::is_shortcode;
 use shared_stand_in::{entry_kind, read_token, EntryKind, Generation, ReadyToken, TokenError, TOKEN_FILE};
 
 mod compare;
+mod empty;
 pub mod history;
 mod lock;
 mod online;
@@ -32,6 +33,7 @@ mod recovery;
 mod space;
 mod writer;
 
+pub use empty::EmptyRecords;
 pub use lock::{is_swept, sweep_work_dir, Lock};
 pub use online::{bytes_below, Online, OnlineSizes, TokenStatus};
 pub use recovery::{RecoveryReport, RemovalReport};
@@ -255,6 +257,8 @@ pub(crate) fn sync_dir(path: &Path) {
 
 #[cfg(test)]
 mod compare_tests;
+#[cfg(test)]
+mod empty_tests;
 #[cfg(test)]
 mod lib_tests;
 #[cfg(test)]

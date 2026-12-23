@@ -40,7 +40,7 @@ const OLD_GENERATION: &str = "20261119T010000Z-0000000a";
 const ONTO: &str = "http://www.knora.org/ontology/0803/incunabula";
 const DATA: &str = "http://www.knora.org/data/0803/incunabula";
 pub(crate) const PUBLIC: &str = "V knora-admin:UnknownUser";
-const MEMBERS_ONLY: &str = "CR knora-admin:Creator|V knora-admin:ProjectMember";
+pub(crate) const MEMBERS_ONLY: &str = "CR knora-admin:Creator|V knora-admin:ProjectMember";
 /// In the dump's `admin.nq`, which never leaves the zip.
 const ADMIN_SECRET: &str = "ADMIN-SECRET-HASH";
 
@@ -61,6 +61,10 @@ pub(crate) fn dump_zip(data_nq: &str) -> Vec<u8> {
     let ontology = format!(
         "<{ONTO}#Page> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> <{ONTO}> .\n"
     );
+    dump_zip_of(data_nq, &ontology)
+}
+
+pub(crate) fn dump_zip_of(data_nq: &str, ontology: &str) -> Vec<u8> {
     let admin = format!(
         "<http://rdfh.ch/users/u> <http://example.org/hash> \"{ADMIN_SECRET}\" <http://www.knora.org/data/admin> .\n"
     );
@@ -70,7 +74,7 @@ pub(crate) fn dump_zip(data_nq: &str) -> Vec<u8> {
         ("bag-info.txt", "External-Identifier: 0803"),
         ("data/rdf/admin.nq", admin.as_str()),
         ("data/rdf/data.nq", data_nq),
-        ("data/rdf/ontology-0.nq", ontology.as_str()),
+        ("data/rdf/ontology-0.nq", ontology),
     ] {
         writer.start_file(name, options).unwrap();
         writer.write_all(content.as_bytes()).unwrap();
@@ -84,7 +88,7 @@ pub(crate) fn public_dump() -> Vec<u8> {
 
 pub(crate) fn refused_dump(pages: usize) -> Vec<u8> {
     let data: String = (0..pages)
-        .map(|i| page(&format!("http://rdfh.ch/0803/P{i:03}"), &format!("REFUSED-{i}"), MEMBERS_ONLY))
+        .map(|i| page(&format!("http://rdfh.ch/0803/P{i:03}"), &format!("REFUSED-{i}"), "V"))
         .collect();
     dump_zip(&data)
 }
@@ -673,6 +677,37 @@ async fn test_guard_refusal_leaves_tokens_deletes_the_export_and_logs_fifty_viol
     assert!(lines
         .iter()
         .any(|l| l.contains("the public guard refused the project") && l.contains("total=60")));
+}
+
+#[tokio::test]
+async fn test_a_project_with_nothing_public_is_taken_offline_and_logged_with_two_counts_and_no_iri() {
+    let dsp = MockServer::start().await;
+    let hidden = dump_zip(&page("http://rdfh.ch/0A06/HIDDEN", "HIDDEN-LABEL", MEMBERS_ONLY));
+    forced(&dsp, "0A06", hidden).await;
+    let env = Env::one("0A06", &dsp);
+
+    env.seed_both("0A06");
+
+    for _ in 0..2 {
+        assert_eq!(env.refresh("0A06", true).await, Ok(Outcome::Empty));
+        assert_eq!(env.token_bytes("0A06"), (None, None));
+    }
+
+    let lines = lines_of("0A06");
+    let ended: Vec<&String> = lines.iter().filter(|line| line.contains("refresh ended")).collect();
+    let [became, stayed] = ended.as_slice() else {
+        panic!("{lines:#?}")
+    };
+    assert!(became.contains(" WARN ") && stayed.contains(" INFO "), "{ended:#?}");
+    for line in ended {
+        assert!(
+            line.contains("outcome=\"empty\"") && line.contains("left_out_resources=1 left_out_values=0"),
+            "{line}"
+        );
+        assert!(!line.contains("reason="), "{line}");
+    }
+    assert!(!lines.iter().any(|line| line.contains("ERROR")), "{lines:#?}");
+    assert!(!lines.iter().any(|l| l.contains("HIDDEN")), "{lines:#?}");
 }
 
 #[tokio::test]

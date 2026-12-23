@@ -77,6 +77,7 @@ dsp-cli/
 │   ├── config/               # layer 5 — config stack
 │   ├── update/               # the update check (dsp-cli/ADR-0015)
 │   └── util/                 # layer-neutral helpers (imports from no other layer; all layers may import it)
+│       ├── instant.rs        # the texts a time is written as and read from, in output and cached files
 │       └── text.rs           # html_to_text, strip_control_chars (dependency-free text processing)
 └── tests/                    # wiremock integration tests + cli-level assert_cmd tests
 ```

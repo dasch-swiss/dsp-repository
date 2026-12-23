@@ -1440,7 +1440,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `docs/src/dsp-cli/overview.md` (the vision), `docs/src/dsp-cli/testing-strategy.md`
   (dsp-cli/ADR-0009), `dsp-cli/docs/adr/CLAUDE.md` (ADR rules and the qualified citation form)
 - **Depends on:** nothing in the workspace; third-party: clap, reqwest (blocking, rustls), rustls (the ring provider), serde,
-  serde_json, toml, tracing, tracing-subscriber, thiserror, chrono, jsonwebtoken, semver, dotenvy,
+  serde_json, toml, tracing, tracing-subscriber, thiserror, jiff, jsonwebtoken, semver, dotenvy,
   dirs, percent-encoding, rpassword; in tests insta, wiremock, tokio (for wiremock only),
   assert_cmd, predicates, tempfile. Not `url` (`src/config/mod.rs` says why)
 - **Used by:** — (top of the dependency graph; a published binary)

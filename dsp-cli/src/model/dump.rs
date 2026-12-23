@@ -57,11 +57,16 @@ pub struct DumpTask {
     /// `created_at` is display-only, never load-bearing.
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     pub includes_admin: Option<bool>,
+    pub includes_assets: Option<bool>,
 }
 
 impl DumpTask {
     pub fn holds_admin_data(&self) -> bool {
         self.includes_admin.unwrap_or(true)
+    }
+
+    pub fn matches(&self, options: DumpOptions) -> bool {
+        self.holds_admin_data() == options.include_admin && self.includes_assets == Some(!options.skip_assets)
     }
 }
 
@@ -73,7 +78,7 @@ impl DumpTask {
 /// |---|---|---|
 /// | `Created(task)` | Fresh dump started; poll until done. | Poll → download. |
 /// | `Exists { id }` | A dump for **this** project already exists. | Adopt / replace / error, depending on mode. |
-/// | `ExistsForOtherProject { id, project_iri }` | The server's single dump slot is occupied by a **different** project's dump. | Refuse (default/delete) or discard + recreate (replace + `--discard-other-project`). |
+/// | `ExistsForOtherProject { id, project_iri }` | A **different** project's dump is in the way. | Refuse (default/delete) or discard + recreate (replace + `--discard-other-project`). |
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CreateDumpOutcome {
     /// A fresh dump was successfully triggered; `task.status` is `InProgress`.
@@ -84,8 +89,7 @@ pub enum CreateDumpOutcome {
         id: String,
     },
     /// A dump already exists, but it belongs to a **different** project than the
-    /// one requested. The DSP-API holds a single dump server-wide; this signals
-    /// that the slot is occupied by another project's dump.
+    /// one requested.
     ///
     /// `project_iri` is the occupying project's IRI **as reported by the server**
     /// in the 409 conflict body — not user-supplied or domain-derived. Carrying an
@@ -119,6 +123,7 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin: None,
+            includes_assets: None,
         };
         let cloned = task.clone();
         assert_eq!(task, cloned);
@@ -129,6 +134,7 @@ mod tests {
             error_message: Some("disk full".into()),
             created_at: None,
             includes_admin: None,
+            includes_assets: None,
         };
         assert_ne!(task, failed);
         assert_eq!(failed.error_message.as_deref(), Some("disk full"));
@@ -142,10 +148,33 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin,
+            includes_assets: None,
         };
         assert!(task(Some(true)).holds_admin_data());
         assert!(!task(Some(false)).holds_admin_data());
         assert!(task(None).holds_admin_data());
+    }
+
+    #[test]
+    fn dump_task_matches_only_the_same_choice_of_admin_data_and_assets() {
+        let task = |includes_admin, includes_assets| DumpTask {
+            id: "t".into(),
+            status: DumpStatus::Completed,
+            error_message: None,
+            created_at: None,
+            includes_admin,
+            includes_assets,
+        };
+        for skip_assets in [true, false] {
+            for include_admin in [true, false] {
+                let options = DumpOptions { skip_assets, include_admin };
+                assert!(task(Some(include_admin), Some(!skip_assets)).matches(options));
+                assert!(!task(Some(!include_admin), Some(!skip_assets)).matches(options));
+                assert!(!task(Some(include_admin), Some(skip_assets)).matches(options));
+                assert!(!task(Some(include_admin), None).matches(options));
+                assert_eq!(task(None, Some(!skip_assets)).matches(options), include_admin);
+            }
+        }
     }
 
     #[test]
@@ -158,6 +187,7 @@ mod tests {
             error_message: None,
             created_at: Some(ts),
             includes_admin: None,
+            includes_assets: None,
         };
         let created = CreateDumpOutcome::Created(task.clone());
         assert!(matches!(created, CreateDumpOutcome::Created(_)));

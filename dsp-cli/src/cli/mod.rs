@@ -669,24 +669,28 @@ pub struct ProjectDumpArgs {
     #[arg(long, default_value_t = 3600, value_parser = clap::value_parser!(u64).range(1..))]
     pub timeout: u64,
 
-    /// Discard this project's existing dump and create a fresh one. If the
-    /// server's single dump slot is held by a **different** project, this refuses
-    /// unless `--discard-other-project` is also given.
+    /// Create a fresh dump instead of downloading an existing one. The server
+    /// replaces the administrators' previous dump of the same kind once the new one
+    /// has completed; a dump that a service created stays.
+    /// A server that holds only one dump at a time cannot do that: there, this
+    /// project's existing dump is discarded first, and a dump of a **different**
+    /// project makes this refuse unless `--discard-other-project` is also given.
     #[arg(long, conflicts_with = "delete")]
     pub replace: bool,
 
-    /// Remove this project's dump without downloading. If the slot is held by a
-    /// different project, this is a no-op (it never removes another project's dump).
+    /// Remove all finished dumps of this project without downloading, including
+    /// those that a service created. Never removes another project's dump.
     #[arg(
         long,
         conflicts_with_all = ["replace", "output", "force", "skip_assets", "include_admin", "cleanup"]
     )]
     pub delete: bool,
 
-    /// Only valid with `--replace`. The DSP-API holds one dump server-wide; if
-    /// the slot is held by a **different** project, also discard *that* project's
-    /// dump to make room. Without this, `--replace` refuses when the slot belongs
-    /// to another project. (Distinct from `--force`, which only governs
+    /// Only valid with `--replace`, and only has an effect on a server that holds
+    /// one dump at a time: if that is the dump of a **different** project, also
+    /// discard *that* project's dump to make room. A server that holds several
+    /// dumps needs no room made, and no other project's dump is ever deleted
+    /// there. (Distinct from `--force`, which only governs
     /// overwriting the local output file.)
     #[arg(long, requires = "replace", conflicts_with = "delete")]
     pub discard_other_project: bool,

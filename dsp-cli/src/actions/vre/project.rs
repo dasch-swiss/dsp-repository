@@ -338,11 +338,7 @@ run `dsp auth login --server <s>` or set DSP_TOKEN"
         None
     };
 
-    // ── 7. Create (probe) the dump ────────────────────────────────────────────
-    let options = dump_options(args);
-    let create_outcome = client.create_project_dump(&cfg.server, &proj.iri, options, &token)?;
-
-    // ── 8. Build MetaContext for the final render ─────────────────────────────
+    // ── 7. Build MetaContext for the final render ─────────────────────────────
     // Use the shared dsp-cli/ADR-0007 helper so _meta.auth uses the same uniform
     // vocabulary as all other commands (presence/origin, not validity).
     let meta = MetaContext {
@@ -353,21 +349,44 @@ run `dsp auth login --server <s>` or set DSP_TOKEN"
         count_cost: None,
     };
 
-    // ── 9. Dispatch by mode + create outcome ──────────────────────────────────
-    let (task, reused) = match mode {
-        DumpMode::Default => handle_default(create_outcome, options, cfg, client, reporter, &token, &proj.iri)?,
-        DumpMode::Replace => (
-            handle_replace(create_outcome, args, cfg, client, reporter, &token, &proj.iri)?,
-            false,
-        ),
-        DumpMode::Delete => {
-            return handle_delete(create_outcome, cfg, client, renderer, reporter, &token, &proj.iri, &meta);
+    // ── 8. Find or create the dump ──────────────────────────────────
+    let options = dump_options(args);
+    let (task, reused) = match client.find_project_dumps(&cfg.server, &proj.iri, &token)? {
+        Some(dumps) => match mode {
+            DumpMode::Default => match dumps
+                .into_iter()
+                .find(|dump| dump.status != DumpStatus::Failed && dump.matches(options))
+            {
+                Some(dump) => {
+                    reporter.report(&DumpEvent::Adopting { id: dump.id.clone() })?;
+                    (dump, true)
+                }
+                None => (create_beside_others(options, cfg, client, reporter, &token, &proj.iri)?, false),
+            },
+            DumpMode::Replace => (create_beside_others(options, cfg, client, reporter, &token, &proj.iri)?, false),
+            DumpMode::Delete => {
+                let outcome = delete_listed(dumps, cfg, client, reporter, &token, &proj.iri)?;
+                return renderer.project_dump_deleted(&outcome, &meta);
+            }
+        },
+        None => {
+            let create_outcome = client.create_project_dump(&cfg.server, &proj.iri, options, &token)?;
+            match mode {
+                DumpMode::Default => handle_default(create_outcome, options, cfg, client, reporter, &token, &proj.iri)?,
+                DumpMode::Replace => (
+                    handle_replace(create_outcome, args, cfg, client, reporter, &token, &proj.iri)?,
+                    false,
+                ),
+                DumpMode::Delete => {
+                    return handle_delete(create_outcome, cfg, client, renderer, reporter, &token, &proj.iri, &meta);
+                }
+            }
         }
     };
     let output_path =
         output_path.ok_or_else(|| Diagnostic::Internal("output_path unexpectedly None when downloading".into()))?;
 
-    // ── 10. Wait, download, clean up, render ──────────────────────────────────
+    // ── 9. Wait, download, clean up, render ──────────────────────────────────
     let done = if task.status == DumpStatus::Completed {
         task.clone()
     } else {
@@ -402,6 +421,61 @@ fn dump_options(args: &ProjectDumpArgs) -> DumpOptions {
         skip_assets: args.skip_assets,
         include_admin: args.include_admin,
     }
+}
+
+fn create_beside_others(
+    options: DumpOptions,
+    cfg: &Config,
+    client: &dyn DspClient,
+    reporter: &mut dyn ProgressReporter,
+    token: &str,
+    project_iri: &str,
+) -> Result<DumpTask, Diagnostic> {
+    let owner = match client.create_project_dump(&cfg.server, project_iri, options, token)? {
+        CreateDumpOutcome::Created(task) => {
+            reporter.report(&DumpEvent::Triggered { id: task.id.clone() })?;
+            return Ok(task);
+        }
+        CreateDumpOutcome::Exists { .. } => "this project".to_string(),
+        CreateDumpOutcome::ExistsForOtherProject { project_iri: other, .. } => format!("another project ({other})"),
+    };
+    Err(Diagnostic::Conflict(format!(
+        "the server is already generating a dump of {owner}, and it generates one at a time; \
+try again once that dump has finished"
+    )))
+}
+
+fn delete_listed(
+    dumps: Vec<DumpTask>,
+    cfg: &Config,
+    client: &dyn DspClient,
+    reporter: &mut dyn ProgressReporter,
+    token: &str,
+    project_iri: &str,
+) -> Result<DumpDeleteOutcome, Diagnostic> {
+    if dumps.is_empty() {
+        return Ok(DumpDeleteOutcome {
+            deleted: false,
+            note: Some("no dump of the requested project exists".into()),
+        });
+    }
+    let (running, finished): (Vec<_>, Vec<_>) =
+        dumps.into_iter().partition(|dump| dump.status == DumpStatus::InProgress);
+    for dump in &finished {
+        reporter.report(&DumpEvent::Deleting { id: dump.id.clone() })?;
+        match client.delete_project_dump(&cfg.server, project_iri, &dump.id, token) {
+            Ok(()) | Err(Diagnostic::NotFound(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    if !running.is_empty() {
+        return Err(Diagnostic::Conflict(format!(
+            "a dump of the project is in progress and cannot be deleted until it finishes; \
+finished dumps deleted: {}",
+            finished.len()
+        )));
+    }
+    Ok(DumpDeleteOutcome { deleted: true, note: None })
 }
 
 /// Map a `CreateDumpOutcome` from the second `create_project_dump` call in
@@ -901,6 +975,9 @@ mod tests {
         /// instead of using `create_result` again.
         create_sequence: RefCell<VecDeque<Result<CreateDumpOutcome, Diagnostic>>>,
         create_calls: RefCell<u32>,
+        /// What `find_project_dumps` returns; `Ok(None)` is a server that cannot list its dumps.
+        found_dumps: Result<Option<Vec<DumpTask>>, Diagnostic>,
+
         /// The options passed to each call of `create_project_dump`, in order.
         create_options: RefCell<Vec<DumpOptions>>,
 
@@ -946,6 +1023,7 @@ mod tests {
                 create_result: None,
                 create_sequence: RefCell::new(VecDeque::new()),
                 create_calls: RefCell::new(0),
+                found_dumps: Ok(None),
                 create_options: RefCell::new(Vec::new()),
                 poll_sequence: RefCell::new(VecDeque::new()),
                 poll_calls: RefCell::new(0),
@@ -1006,6 +1084,11 @@ mod tests {
         /// Exists path (first pop from this, then falls back to poll_sequence).
         fn with_status_sequence(mut self, seq: impl IntoIterator<Item = Result<DumpTask, Diagnostic>>) -> Self {
             self.status_sequence = RefCell::new(seq.into_iter().collect());
+            self
+        }
+
+        fn with_found_dumps(mut self, result: Result<Vec<DumpTask>, Diagnostic>) -> Self {
+            self.found_dumps = result.map(Some);
             self
         }
 
@@ -1144,6 +1227,15 @@ mod tests {
             dest.write_all(bytes)
                 .map_err(|e| Diagnostic::Internal(format!("mock write error: {e}")))?;
             Ok(bytes.len() as u64)
+        }
+
+        fn find_project_dumps(
+            &self,
+            _server: &str,
+            _project_iri: &str,
+            _token: &str,
+        ) -> Result<Option<Vec<DumpTask>>, Diagnostic> {
+            self.found_dumps.clone()
         }
 
         fn delete_project_dump(
@@ -1524,6 +1616,7 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         }
     }
 
@@ -1889,6 +1982,7 @@ mod tests {
             error_message: Some("out of disk space".to_string()),
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
         let client = MockDspClient::new()
             .with_resolve_project(Ok(make_project_ref()))
@@ -2372,6 +2466,7 @@ mod tests {
                 error_message: None,
                 created_at: Some(ts),
                 includes_admin: Some(false),
+                includes_assets: Some(true),
             })))
             .with_poll_sequence([Ok(make_dump_task(DumpStatus::Completed))])
             .with_download_bytes(b"zipdata".to_vec());
@@ -2419,6 +2514,7 @@ mod tests {
             error_message: None,
             created_at: Some(ts),
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
 
         let client = MockDspClient::new()
@@ -2481,6 +2577,7 @@ mod tests {
             error_message: None,
             created_at: Some(ts),
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
 
         let client = MockDspClient::new()
@@ -2561,6 +2658,7 @@ mod tests {
             error_message: Some("disk full".into()),
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
 
         let client = MockDspClient::new()
@@ -2745,6 +2843,223 @@ mod tests {
         }
     }
 
+    // --- Server that lists its dumps ---
+
+    fn listed_dump(id: &str, status: DumpStatus, includes_admin: bool, includes_assets: bool) -> DumpTask {
+        DumpTask {
+            id: id.into(),
+            includes_admin: Some(includes_admin),
+            includes_assets: Some(includes_assets),
+            ..make_dump_task(status)
+        }
+    }
+
+    fn listing_client(dumps: Vec<DumpTask>) -> MockDspClient {
+        MockDspClient::new()
+            .with_resolve_project(Ok(make_project_ref()))
+            .with_found_dumps(Ok(dumps))
+            .with_create_dump(Ok(created_task(DumpStatus::InProgress)))
+            .with_poll_sequence([Ok(make_dump_task(DumpStatus::Completed))])
+            .with_download_bytes(b"zip".to_vec())
+            .with_delete_result(Ok(()))
+    }
+
+    #[test]
+    fn listed_matching_dump_is_adopted_without_a_trigger() {
+        for status in [DumpStatus::Completed, DumpStatus::InProgress] {
+            let dir = TempDir::new().unwrap();
+            let (args, cfg) = make_args(&dir);
+            let client = listing_client(vec![
+                listed_dump("failed", DumpStatus::Failed, false, true),
+                listed_dump("with-admin", DumpStatus::Completed, true, true),
+                listed_dump("without-assets", DumpStatus::Completed, false, false),
+                listed_dump("match", status, false, true),
+                listed_dump("older-match", DumpStatus::Completed, false, true),
+            ]);
+
+            let (result, outcome, events) = run_dump(&args, &cfg, &client, &dir);
+
+            result.unwrap();
+            assert!(outcome.unwrap().reused);
+            assert_eq!(events[0], EventRecord::Adopting("match".into()));
+            assert_eq!(*client.create_calls.borrow(), 0);
+            assert_eq!(*client.delete_calls.borrow(), 0);
+        }
+    }
+
+    #[test]
+    fn without_a_listed_match_a_dump_is_created_and_nothing_deleted() {
+        let dir = TempDir::new().unwrap();
+        let (args, cfg) = make_args(&dir);
+        let client = listing_client(vec![
+            listed_dump("failed", DumpStatus::Failed, false, true),
+            listed_dump("with-admin", DumpStatus::Completed, true, true),
+            listed_dump("without-assets", DumpStatus::Completed, false, false),
+        ]);
+
+        let (result, outcome, events) = run_dump(&args, &cfg, &client, &dir);
+
+        result.unwrap();
+        assert!(!outcome.unwrap().reused);
+        assert_eq!(events[0], EventRecord::Triggered("dump-id-42".into()));
+        assert_eq!(*client.create_calls.borrow(), 1);
+        assert_eq!(*client.delete_calls.borrow(), 0);
+    }
+
+    #[test]
+    fn replace_on_a_listing_server_triggers_and_leaves_replacing_to_the_server() {
+        let dir = TempDir::new().unwrap();
+        let (mut args, cfg) = make_args(&dir);
+        args.replace = true;
+        args.discard_other_project = true;
+        let client = listing_client(vec![listed_dump("match", DumpStatus::Completed, false, true)]);
+
+        let (result, outcome, _) = run_dump(&args, &cfg, &client, &dir);
+
+        result.unwrap();
+        assert!(!outcome.unwrap().reused);
+        assert_eq!(*client.create_calls.borrow(), 1);
+        assert_eq!(*client.delete_calls.borrow(), 0);
+    }
+
+    #[test]
+    fn busy_listing_server_is_a_conflict_and_deletes_nothing() {
+        for (busy, expected) in [
+            (CreateDumpOutcome::Exists { id: "running".into() }, "this project"),
+            (
+                CreateDumpOutcome::ExistsForOtherProject { id: "running".into(), project_iri: foreign_iri().into() },
+                foreign_iri(),
+            ),
+        ] {
+            for replace in [true, false] {
+                let dir = TempDir::new().unwrap();
+                let (mut args, cfg) = make_args(&dir);
+                args.replace = replace;
+                args.discard_other_project = replace;
+                let client = listing_client(vec![]).with_create_dump(Ok(busy.clone()));
+
+                let (result, outcome, events) = run_dump(&args, &cfg, &client, &dir);
+
+                let err = result.unwrap_err();
+                assert!(matches!(err, Diagnostic::Conflict(_)), "got: {err:?}");
+                let msg = err.to_string();
+                assert!(msg.contains(expected), "{msg}");
+                assert!(!msg.contains("--"), "no flag helps here: {msg}");
+                assert!(outcome.is_none());
+                assert!(events.is_empty());
+                assert_eq!(*client.delete_calls.borrow(), 0);
+            }
+        }
+    }
+
+    fn run_delete(client: &MockDspClient) -> (Result<(), Diagnostic>, Option<DumpDeleteOutcome>, Vec<EventRecord>) {
+        let dir = TempDir::new().unwrap();
+        let (mut args, cfg) = make_args(&dir);
+        args.delete = true;
+        let mut renderer = RecordingRenderer::new();
+        let mut reporter = RecordingProgressReporter::new();
+        let result = run_impl(
+            &args,
+            &cfg,
+            client,
+            &mut renderer,
+            &mut reporter,
+            Some("tok".to_string()),
+            &no_op_sleeper(),
+            fixed_now(),
+            None,
+            dir.path(),
+        );
+        assert_eq!(
+            *client.create_calls.borrow(),
+            0,
+            "--delete must not trigger a dump on a server that lists them"
+        );
+        (result, renderer.dump_deleted_outcome, reporter.events)
+    }
+
+    #[test]
+    fn delete_on_a_listing_server_deletes_every_finished_dump_of_the_project() {
+        let client = listing_client(vec![
+            listed_dump("a", DumpStatus::Completed, true, true),
+            listed_dump("b", DumpStatus::Failed, false, false),
+        ]);
+
+        let (result, outcome, events) = run_delete(&client);
+
+        result.unwrap();
+        assert!(outcome.unwrap().deleted);
+        assert_eq!(events, [EventRecord::Deleting("a".into()), EventRecord::Deleting("b".into())]);
+        assert_eq!(*client.delete_calls.borrow(), 2);
+    }
+
+    #[test]
+    fn delete_on_a_listing_server_without_dumps_reports_that_none_existed() {
+        let (result, outcome, events) = run_delete(&listing_client(vec![]));
+
+        result.unwrap();
+        let outcome = outcome.unwrap();
+        assert!(!outcome.deleted);
+        assert!(outcome.note.unwrap().contains("no dump"));
+        assert!(events.is_empty());
+    }
+
+    #[test]
+    fn delete_on_a_listing_server_deletes_finished_dumps_and_refuses_a_running_one() {
+        let client = listing_client(vec![
+            listed_dump("running", DumpStatus::InProgress, false, true),
+            listed_dump("a", DumpStatus::Completed, true, true),
+        ]);
+
+        let (result, outcome, events) = run_delete(&client);
+
+        let err = result.unwrap_err();
+        assert!(matches!(err, Diagnostic::Conflict(_)), "got: {err:?}");
+        assert!(err.to_string().contains("in progress"), "{err}");
+        assert!(outcome.is_none());
+        assert_eq!(events, [EventRecord::Deleting("a".into())]);
+    }
+
+    #[test]
+    fn delete_accepts_that_the_server_removed_a_listed_dump_meanwhile() {
+        let client = listing_client(vec![listed_dump("a", DumpStatus::Completed, true, true)])
+            .with_delete_result(Err(Diagnostic::NotFound("gone".into())));
+
+        let (result, outcome, _) = run_delete(&client);
+
+        result.unwrap();
+        assert!(outcome.unwrap().deleted);
+    }
+
+    #[test]
+    fn delete_reports_a_dump_it_could_not_delete() {
+        let client = listing_client(vec![listed_dump("a", DumpStatus::Completed, true, true)])
+            .with_delete_result(Err(Diagnostic::Network("down".into())));
+
+        let (result, outcome, _) = run_delete(&client);
+
+        assert!(matches!(result, Err(Diagnostic::Network(_))), "got: {result:?}");
+        assert!(outcome.is_none());
+    }
+
+    #[test]
+    fn a_failed_listing_is_reported_and_never_taken_for_an_old_server() {
+        for error in [
+            Diagnostic::AuthRequired("x".into()),
+            Diagnostic::ServerError("x".into()),
+            Diagnostic::Network("x".into()),
+        ] {
+            let dir = TempDir::new().unwrap();
+            let (args, cfg) = make_args(&dir);
+            let client = listing_client(vec![]).with_found_dumps(Err(error.clone()));
+
+            let (result, _, _) = run_dump(&args, &cfg, &client, &dir);
+
+            assert_eq!(result.unwrap_err().to_string(), error.to_string());
+            assert_eq!(*client.create_calls.borrow(), 0);
+        }
+    }
+
     // --- Replace mode ---
 
     #[test]
@@ -2796,6 +3111,7 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
         let task2 = DumpTask {
             id: "new-id".into(),
@@ -2803,6 +3119,7 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
 
         let client = MockDspClient::new()
@@ -2885,6 +3202,7 @@ mod tests {
             error_message: Some("ran out of space".into()),
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
         let task2 = DumpTask {
             id: "new-id-2".into(),
@@ -2892,6 +3210,7 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
 
         let client = MockDspClient::new()
@@ -2937,6 +3256,7 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
 
         let client = MockDspClient::new()
@@ -2981,6 +3301,7 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
 
         let client = MockDspClient::new()
@@ -3030,6 +3351,7 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
 
         let client = MockDspClient::new()
@@ -3099,6 +3421,7 @@ mod tests {
             error_message: Some("disk full".into()),
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
 
         let client = MockDspClient::new()
@@ -3168,6 +3491,7 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
 
         let client = MockDspClient::new()
@@ -3364,6 +3688,7 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
         let new_task = DumpTask {
             id: "new-dump-id".into(),
@@ -3371,6 +3696,7 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
 
         let client = MockDspClient::new()
@@ -3462,6 +3788,7 @@ mod tests {
             error_message: Some("out of disk space".into()),
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
         let new_task = DumpTask {
             id: "new-dump-id".into(),
@@ -3469,6 +3796,7 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
 
         let client = MockDspClient::new()
@@ -3559,6 +3887,7 @@ mod tests {
             error_message: None,
             created_at: None,
             includes_admin: Some(false),
+            includes_assets: Some(true),
         };
 
         let client = MockDspClient::new()

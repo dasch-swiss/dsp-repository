@@ -101,7 +101,7 @@ password hashes of the project's users."
                 writeln!(
                     self.err,
                     "\u{26a0} Discarding the existing dump for a different project ({project_iri}) \
-\u{2014} the DSP-API holds one dump server-wide."
+\u{2014} this server holds one dump at a time."
                 )?;
             }
         }

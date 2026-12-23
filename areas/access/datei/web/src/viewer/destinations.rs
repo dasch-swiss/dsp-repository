@@ -1,16 +1,20 @@
 //! The destinations of a reference: where each entry its row's lookup
-//! yields leads. A node the page holds in a text cell is a fragment on the
-//! page; any other node is a unit in each view of the surface whose units
-//! hold it; an `http`, `https` or `mailto` URL leads out of the edition.
-//! Any other entry leads nowhere. Several destinations are listed in a
-//! popover, each labelled by where it leads.
+//! yields leads. A node the page holds in a text cell, or in the painted
+//! window of a `file_driven` view, is a fragment on the page; any other node
+//! is a unit in each view of the surface whose units hold it — in a
+//! `file_driven` view, every window holding it; an `http`, `https` or
+//! `mailto` URL leads out of the edition. Any other entry leads nowhere.
+//! Several destinations are listed in a popover, each labelled by where it
+//! leads.
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use crate::ir::chunk_labels::stored_labels_by_position;
-use crate::ir::cross_view::{node_targets_bulk, unit_positions_with_extents, NodeTarget, UnitExtents};
+use crate::ir::cross_view::{holding_units_with_extents, node_targets_bulk, NodeTarget, UnitExtents};
+use crate::ir::driven_grid_read::{list_driven_windows_ordered, DrivenWindowEntry};
 use crate::ir::query::{durable_ids_bulk, RefTarget};
+use crate::ir::view_config::{resolve_unit_model, UnitModel};
 use crate::ir::view_files::views_bound_to_files;
 use crate::ir::{IrError, NodeId, SourceFileId, ViewId};
 use crate::processing::dom_generator_ir::{LinkKind, PopoverEntry};
@@ -39,7 +43,8 @@ pub(crate) fn fragment(durable_id: &str) -> String {
 /// Where a reference leads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Destination {
-    /// A node the page holds in a text cell, at `#{durable id}`.
+    /// A node in one of the page's text cells, or one the painted window
+    /// holds, at `#{durable id}`.
     OnPage { node: NodeId, href: String },
     /// The unit of a view that holds the node, landing on it.
     Unit {
@@ -47,8 +52,8 @@ pub enum Destination {
         href: String,
         view: ViewId,
         view_label: String,
-        /// The unit's stored label; `None` for a unit without one and for
-        /// the one unit of a view without chunks.
+        /// A chunk's stored label or a driven window's label; `None` for a
+        /// chunk without one and for the one unit of a view without chunks.
         unit_label: Option<String>,
         /// The unit's position in the view's display order, from 0.
         position: usize,
@@ -61,22 +66,45 @@ pub enum Destination {
 }
 
 /// What placing destinations has read of the views, kept for one render:
-/// each view's stored unit labels by position and its unit extents.
+/// each view's units and its unit extents.
 #[derive(Default)]
 pub struct ViewReads {
-    labels: HashMap<ViewId, Vec<Option<String>>>,
+    units: HashMap<ViewId, ViewUnits>,
     extents: UnitExtents,
 }
 
+/// What a view's destinations are addressed and labelled by, by position.
+enum ViewUnits {
+    /// The windows of a `file_driven` view: one destination per window
+    /// holding a node, at
+    /// [`ViewLinks::window_landing`](crate::viewer::entity_links::ViewLinks::window_landing).
+    Windows(Vec<DrivenWindowEntry>),
+    /// Any other view, at [`ViewLinks::landing`](crate::viewer::entity_links::ViewLinks::landing):
+    /// each unit's stored label.
+    Labels(Vec<Option<String>>),
+}
+
+impl ViewUnits {
+    fn read(conn: &ReadHandle<'_>, view: ViewId) -> Result<Self, IrError> {
+        Ok(match resolve_unit_model(conn, view)? {
+            UnitModel::DrivenWindows => ViewUnits::Windows(list_driven_windows_ordered(conn, view)?),
+            UnitModel::Chunks | UnitModel::Whole => ViewUnits::Labels(stored_labels_by_position(conn, view)?),
+        })
+    }
+}
+
 /// The destinations of each source's `entries`, in their order and, for
-/// one node, in the order of the views' ids; each URL once. `on_page` are
-/// the nodes the page shows in its text cells; without a `surface` a node
-/// elsewhere leads nowhere. A source with no destination is absent. What
-/// it reads of a view goes through `reads`.
+/// one node, in the order of the views' ids and, within a `file_driven`
+/// view, of its windows; each URL once. `in_text_cells` are the nodes the
+/// page shows in its text cells; `here` is where the page is, and in a
+/// `file_driven` view a node its painted window holds is on the page.
+/// Without a `surface` a node outside `in_text_cells` leads nowhere. A source with
+/// no destination is absent. What it reads of a view goes through `reads`.
 pub fn destinations_of(
     conn: &ReadHandle<'_>,
     surface: Option<&LinkSurface>,
-    on_page: &HashSet<NodeId>,
+    here: &PagePlace,
+    in_text_cells: &HashSet<NodeId>,
     entries: HashMap<NodeId, Vec<RefTarget>>,
     reads: &mut ViewReads,
 ) -> Result<HashMap<NodeId, Vec<Destination>>, IrError> {
@@ -94,12 +122,12 @@ pub fn destinations_of(
 
     let mut in_views: HashMap<NodeId, Vec<Destination>> = HashMap::new();
     if let Some(surface) = surface {
-        let off_page: Vec<NodeId> = nodes
+        let outside_text_cells: Vec<NodeId> = nodes
             .iter()
-            .filter(|n| !on_page.contains(n) && durable_ids.contains_key(n))
+            .filter(|n| !in_text_cells.contains(n) && durable_ids.contains_key(n))
             .copied()
             .collect();
-        let mut targets: Vec<NodeTarget> = node_targets_bulk(conn, &off_page)?.into_values().collect();
+        let mut targets: Vec<NodeTarget> = node_targets_bulk(conn, &outside_text_cells)?.into_values().collect();
         targets.sort_unstable_by_key(|t| t.node_id.0);
         let mut files: Vec<SourceFileId> = targets.iter().map(|t| t.source_file_id).collect();
         files.sort_unstable_by_key(|f| f.0);
@@ -108,27 +136,44 @@ pub fn destinations_of(
             let Some(links) = surface.links_into(&view.slug, view.view_id) else {
                 continue;
             };
-            let positions = unit_positions_with_extents(conn, view.view_id, &targets, &mut reads.extents)?;
-            if positions.is_empty() {
+            let held = holding_units_with_extents(conn, view.view_id, &targets, &mut reads.extents)?;
+            if held.is_empty() {
                 continue;
             }
-            let labels = match reads.labels.entry(view.view_id) {
+            let units = match reads.units.entry(view.view_id) {
                 Entry::Occupied(held) => held.into_mut(),
-                Entry::Vacant(slot) => slot.insert(stored_labels_by_position(conn, view.view_id)?),
+                Entry::Vacant(slot) => slot.insert(ViewUnits::read(conn, view.view_id)?),
             };
+            let same_view = view.view_id == surface.view_id;
             for target in &targets {
-                let Some(&position) = positions.get(&target.node_id) else {
-                    continue;
-                };
-                in_views.entry(target.node_id).or_default().push(Destination::Unit {
-                    node: target.node_id,
-                    href: links.landing(&durable_ids[&target.node_id]),
-                    view: view.view_id,
-                    view_label: view.label.clone(),
-                    unit_label: labels.get(position).cloned().flatten(),
-                    position,
-                    same_view: view.view_id == surface.view_id,
-                });
+                let node = target.node_id;
+                for &position in held.get(&node).into_iter().flatten() {
+                    let durable_id = &durable_ids[&node];
+                    let unit = |href, unit_label| Destination::Unit {
+                        node,
+                        href,
+                        view: view.view_id,
+                        view_label: view.label.clone(),
+                        unit_label,
+                        position,
+                        same_view,
+                    };
+                    let destination = match units {
+                        ViewUnits::Windows(_) if same_view && position == here.position => {
+                            Destination::OnPage { node, href: fragment(durable_id) }
+                        }
+                        ViewUnits::Windows(windows) => {
+                            let window = windows
+                                .get(position)
+                                .ok_or(IrError::Invariant("a held window position must name a driven window"))?;
+                            unit(links.window_landing(&window.window_id, durable_id), Some(window.label.clone()))
+                        }
+                        ViewUnits::Labels(labels) => {
+                            unit(links.landing(durable_id), labels.get(position).cloned().flatten())
+                        }
+                    };
+                    in_views.entry(node).or_default().push(destination);
+                }
             }
         }
     }
@@ -139,7 +184,7 @@ pub fn destinations_of(
         let mut destinations = Vec::new();
         for target in source_entries {
             let found = match target {
-                RefTarget::Node(node) if on_page.contains(&node) => durable_ids
+                RefTarget::Node(node) if in_text_cells.contains(&node) => durable_ids
                     .get(&node)
                     .map(|id| Destination::OnPage { node, href: fragment(id) })
                     .into_iter()
@@ -169,12 +214,12 @@ pub fn destinations_of(
 }
 
 /// Where the painted page is: its view's label, and its unit's position
-/// and stored label, as [`Destination::Unit`] has them.
+/// and label, as [`Destination::Unit`] has them.
 #[derive(Debug)]
-pub(crate) struct PagePlace {
-    pub(crate) view_label: String,
-    pub(crate) unit_label: Option<String>,
-    pub(crate) position: usize,
+pub struct PagePlace {
+    pub view_label: String,
+    pub unit_label: Option<String>,
+    pub position: usize,
 }
 
 /// A destination in the edition, placed for its label.
@@ -194,8 +239,9 @@ struct Placed<'d> {
 /// the same as one at another position adds its unit's position, from 1, in
 /// parentheses; entries that would then still read the same, in one unit,
 /// each add their ordinal among them, from 1, after a space ("Briefe (3) 1",
-/// "Briefe (3) 2"). Entries are sorted by view label, unit label, position
-/// and node, which is document order within a file; external entries,
+/// "Briefe (3) 2"). Entries are sorted by view label, position and node —
+/// each view's units in its reading order, and within one unit document
+/// order within a file; external entries,
 /// labelled by their URL, follow in their own order.
 pub(crate) fn popover_entries(destinations: &[Destination], here: &PagePlace) -> Vec<PopoverEntry> {
     let mut placed = Vec::new();
@@ -223,7 +269,7 @@ pub(crate) fn popover_entries(destinations: &[Destination], here: &PagePlace) ->
             }
         }
     }
-    placed.sort_by_key(|p| (p.view_label, p.unit_label, p.position, p.node.0));
+    placed.sort_by_key(|p| (p.view_label, p.position, p.node.0));
     let units_only = external.is_empty() && placed.iter().all(|p| p.same_view);
     let texts: Vec<String> = placed
         .iter()

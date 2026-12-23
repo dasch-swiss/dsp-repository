@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use datei_store_build::ir::view_config::{self, ViewConfigKey};
 use datei_store_build::ir::writes::*;
-use datei_store_build::ir::IrDb;
+use datei_store_build::ir::{driving_file, IrDb};
 use datei_web::viewer::entity_links::EntityLinks;
 use datei_web::viewer::{render_html_for_chunk_with_links, HighlightSpec, RequestParams};
 
@@ -184,4 +184,46 @@ fn a_condition_tests_the_relatives_of_the_node_and_the_entry() {
     let (html, mut db) = render(&rows, &[]);
     let a2p = landing(&mut db, "a2p");
     assert_eq!(inner(&html, "ref", "within"), content_link(&a2p, "within"), "{html}");
+}
+
+#[test]
+fn a_driven_referrer_has_no_chunk_index() {
+    // `app_b1` points at `b1`, painted by `v2`; only `v5`, file-driven,
+    // and `v2` are published.
+    let row = |text: &str, condition: &str| {
+        format!(
+            r##"{{"selector":"tei-ptr","entry":{{"type":"pointer"}},"link":{{"type":"content"}},"back_link":{{"at":"end","text":"{text}","label":"Back"}},"condition":"{condition}"}}"##
+        )
+    };
+    let rows = format!("[{},{}]", row("C", "chunk.index >= 0"), row("N", "true"));
+    let (mut db, views) = fixture("[]");
+    let driving = cross_links::DRIVING.replace("a.xml#a1p", "a.xml#app_b1");
+    db.with_lifecycle_tx(|tx| {
+        driving_file::load(tx.conn(), views.v5, "d.xml", &driving)?;
+        view_config::set::<String>(tx, views.v2, &ViewConfigKey::LinksReferences, &rows.as_str().into())
+    })
+    .expect("setup");
+    let links = EntityLinks::presenter("/0002", ["v2", "v5"].map(String::from).into());
+    let html = db
+        .with_lifecycle_tx(|tx| {
+            render_html_for_chunk_with_links(
+                &datei_web::ReadHandle::new(tx.conn()),
+                views.v2,
+                0,
+                &[],
+                &HighlightSpec::default(),
+                &RequestParams::default(),
+                None,
+                &links,
+            )
+        })
+        .expect("render");
+    let id = fragment(&mut db, "app_b1");
+    assert_eq!(
+        inner(&html, "p", "b1"),
+        format!(
+            r#"B one<a class="datei-link-back" role="doc-backlink" href="/0002/v5?w=w1{id}" aria-label="Back">N</a>"#
+        ),
+        "{html}"
+    );
 }

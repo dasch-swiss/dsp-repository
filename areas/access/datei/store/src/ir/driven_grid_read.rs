@@ -393,7 +393,7 @@ pub fn window_position(conn: &Connection, view_id: ViewId, window_id: &str) -> R
 pub struct DrivenWindowEntry {
     /// The declared `<linkGrp>` id.
     pub window_id: String,
-    /// The declared `@n`, or the id when there is none.
+    /// The declared `@n`, or the id when there is none or it is blank.
     pub label: String,
 }
 
@@ -413,7 +413,8 @@ pub fn list_driven_windows_ordered(
     let rows = stmt.query_map(params![view_id.0], |r| {
         let window_id: String = r.get(0)?;
         let label: Option<String> = r.get(1)?;
-        Ok(DrivenWindowEntry { label: label.unwrap_or_else(|| window_id.clone()), window_id })
+        let label = label.filter(|l| !l.trim().is_empty()).unwrap_or_else(|| window_id.clone());
+        Ok(DrivenWindowEntry { label, window_id })
     })?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }

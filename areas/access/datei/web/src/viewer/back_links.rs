@@ -62,17 +62,17 @@ pub enum OnUnit<'r> {
     Decided { row: &'r CompiledRow, entries: Vec<NodeId> },
 }
 
-/// The elements among `on_page` a reference can have as its entry, the
+/// The elements among `in_text_cells` a reference can have as its entry, the
 /// only ones with referrers: an element carrying an `xml:id` (`named`),
 /// which a fragment, a register or an id rule names, and a file's root
 /// element, which a path without a fragment names (`ir::resolve`).
 pub(crate) fn nameable(
     conn: &ReadHandle<'_>,
-    on_page: &HashSet<NodeId>,
+    in_text_cells: &HashSet<NodeId>,
     named: &HashSet<NodeId>,
 ) -> Result<HashSet<NodeId>, IrError> {
     let roots = file_roots(conn)?;
-    Ok(on_page
+    Ok(in_text_cells
         .iter()
         .filter(|n| named.contains(n) || roots.contains(n))
         .copied()

@@ -4,18 +4,20 @@
 //! The element links when its resolved pointers give exactly one register
 //! entity ([`crate::ir::registers::Registers::entity_of`]), that entity's
 //! register view holds it in a unit
-//! ([`crate::ir::cross_view::unit_positions_for_nodes`]) and the surface
+//! ([`crate::ir::cross_view::unit_positions_with_extents`]) and the surface
 //! links into that view. The href lands on the entity:
 //! `{base}?at={durable id}#{durable id}`. The base is the surface's — the
 //! presenter and the preview address a view differently —
-//! so the caller passes [`EntityLinks`] with the request.
+//! so the caller passes [`EntityLinks`] with the request. In a
+//! `file_driven` view the landing is the lowest window holding the entity:
+//! `?at=` names one place.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use rusqlite::{params, Connection, OptionalExtension};
 
-use crate::ir::cross_view::{unit_positions_for_nodes, NodeTarget};
+use crate::ir::cross_view::{unit_positions_with_extents, NodeTarget, UnitExtents};
 use crate::ir::db::find_view_id_by_name_in_conn;
 use crate::ir::query::{name_placeholders, IN_CLAUSE_CHUNK};
 use crate::ir::registers::Registers;
@@ -136,6 +138,14 @@ impl ViewLinks<'_> {
         let id = urlencoding::encode(durable_id);
         format!("{}?at={id}{}#{id}", self.base, self.carried)
     }
+
+    /// The href that opens a driven view at the window `window_id` with the
+    /// element with durable id `id` as fragment.
+    pub fn window_landing(&self, window_id: &str, id: &str) -> String {
+        let window = urlencoding::encode(window_id);
+        let id = urlencoding::encode(id);
+        format!("{}?w={window}{}#{id}", self.base, self.carried)
+    }
 }
 
 /// The links one page renders: the painted view's declared elements and
@@ -149,6 +159,8 @@ pub struct EntityLinkCtx<'s> {
     entity_of_target: RefCell<HashMap<NodeId, Option<NodeId>>>,
     /// Per entity, its link.
     link_of_entity: RefCell<HashMap<NodeId, Option<EntityLink>>>,
+    /// The unit extents of the register views placed in so far.
+    extents: RefCell<UnitExtents>,
 }
 
 impl<'s> EntityLinkCtx<'s> {
@@ -170,6 +182,7 @@ impl<'s> EntityLinkCtx<'s> {
             registers,
             entity_of_target: RefCell::default(),
             link_of_entity: RefCell::default(),
+            extents: RefCell::default(),
         }))
     }
 
@@ -303,7 +316,7 @@ impl<'s> EntityLinkCtx<'s> {
                 continue;
             };
             let targets: Vec<NodeTarget> = entities.iter().map(|(t, _)| *t).collect();
-            let positions = unit_positions_for_nodes(conn, view_id, &targets)?;
+            let positions = unit_positions_with_extents(conn, view_id, &targets, &mut self.extents.borrow_mut())?;
             for (target, durable_id) in entities {
                 if !positions.contains_key(&target.node_id) {
                     continue;
@@ -335,6 +348,15 @@ mod tests {
         let surface = presenter(1);
         let view = surface.links_into("main", ViewId(1)).unwrap();
         assert_eq!(view.landing("n 1"), "/0002/main?at=n%201&hide=apparatus#n%201");
+    }
+
+    #[test]
+    fn a_window_landing_addresses_the_window_and_fragments_the_id() {
+        let surface = presenter(1);
+        let painted = surface.links_into("main", ViewId(1)).unwrap();
+        assert_eq!(painted.window_landing("W 3", "n 1"), "/0002/main?w=W%203&hide=apparatus#n%201");
+        let other = surface.links_into("main", ViewId(2)).unwrap();
+        assert_eq!(other.window_landing("w3", "n1"), "/0002/main?w=w3#n1");
     }
 
     #[test]

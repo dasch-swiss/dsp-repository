@@ -90,7 +90,7 @@ pub struct ReferenceCtx<'a> {
     /// The nodes the page shows in its text cells: every footnote slot's
     /// cell, hidden ones included, and every other text cell the grid
     /// places.
-    on_page: HashSet<NodeId>,
+    in_text_cells: HashSet<NodeId>,
     extent: UnitExtent,
     /// The number of each numbered entry.
     pub(crate) entry_numbers: HashMap<NodeId, usize>,
@@ -173,7 +173,7 @@ impl<'a> ReferenceCtx<'a> {
     ) -> Result<Self, IrError> {
         let PageUnit { here, extent, env } = unit;
         let footnote_held: HashSet<NodeId> = footnote_cells.iter().flat_map(|c| opens(c.0)).collect();
-        let mut on_page = HashSet::new();
+        let mut in_text_cells = HashSet::new();
         // The page's elements carrying an `xml:id`.
         let mut named = HashSet::new();
         let page_cells = footnote_cells
@@ -181,7 +181,7 @@ impl<'a> ReferenceCtx<'a> {
             .chain(reference_cells.iter().filter(|c| c.rendered).map(|c| &c.cell));
         for ev in page_cells.flat_map(|(events, _)| *events) {
             if let RenderEvent::Open { node_id, xml_id, .. } = ev {
-                on_page.insert(*node_id);
+                in_text_cells.insert(*node_id);
                 if xml_id.is_some() {
                     named.insert(*node_id);
                 }
@@ -193,7 +193,7 @@ impl<'a> ReferenceCtx<'a> {
             here,
             env,
             reads: ConditionReads::new(conn, rows)?,
-            on_page,
+            in_text_cells,
             extent,
             entry_numbers: HashMap::new(),
             reach: HashMap::new(),
@@ -418,8 +418,14 @@ impl<'a> ReferenceCtx<'a> {
                 .iter()
                 .map(|&i| (elements[i].node, elements[i].candidates[k].targets.clone()))
                 .collect();
-            let mut placed =
-                destinations_of(conn, self.surface, &self.on_page, entries, &mut self.view_reads.borrow_mut())?;
+            let mut placed = destinations_of(
+                conn,
+                self.surface,
+                &self.here,
+                &self.in_text_cells,
+                entries,
+                &mut self.view_reads.borrow_mut(),
+            )?;
             let mut undecided = Vec::new();
             for i in pending {
                 let element = &elements[i];
@@ -514,7 +520,7 @@ impl<'a> ReferenceCtx<'a> {
         let places = node_targets_bulk(conn, &unknown)?;
         let held: Vec<NodeId> = unknown
             .into_iter()
-            .filter(|n| self.on_page.contains(n) || places.get(n).is_some_and(|t| self.extent.holds(t)))
+            .filter(|n| self.in_text_cells.contains(n) || places.get(n).is_some_and(|t| self.extent.holds(t)))
             .collect();
         let elements = elements_bulk(conn, &held)?;
         let rows_of = candidate_rows_bulk(conn, self.rows, &elements)?;
@@ -590,7 +596,7 @@ impl<'a> ReferenceCtx<'a> {
         }
 
         if self.rows.iter().any(|r| r.back_link.is_some()) {
-            let unlinked: HashSet<NodeId> = nameable(conn, &self.on_page, named)?
+            let unlinked: HashSet<NodeId> = nameable(conn, &self.in_text_cells, named)?
                 .into_iter()
                 .filter(|n| !targets.contains_key(n))
                 .collect();
@@ -607,8 +613,14 @@ impl<'a> ReferenceCtx<'a> {
                 .iter()
                 .map(|(entry, r)| (*entry, r.iter().map(|r| RefTarget::Node(r.node)).collect()))
                 .collect();
-            let placed =
-                destinations_of(conn, self.surface, &self.on_page, referring, &mut self.view_reads.borrow_mut())?;
+            let placed = destinations_of(
+                conn,
+                self.surface,
+                &self.here,
+                &self.in_text_cells,
+                referring,
+                &mut self.view_reads.borrow_mut(),
+            )?;
 
             let decided = self.decide_outside(conn, &found, &placed)?;
 

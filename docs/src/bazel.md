@@ -66,6 +66,10 @@ See `docs/learnings/build-errors/cargo-update-rewires-spareval-digest-edges.md`.
 
 CI runs with `--config=ci`, which sets `--lockfile_mode=error`: a `MODULE.bazel` change without the matching `MODULE.bazel.lock` fails.
 
+## Clippy's configuration
+
+`.bazelrc` points the clippy aspect at `bazel/clippy.toml`, one file for every crate, and allows `clippy::disallowed_methods` and `clippy::disallowed_types` by default. The file lists the ways to spawn a task or a thread, tokio's `JoinSet` as a type since it also spawns through `collect` and `extend`; a crate that must not spawn on its own denies both lints in its `lib.rs`, as `vre-bridge-server` does, and marks the two functions that may with `#[expect(clippy::disallowed_methods)]`. `expect` also fails the check when the configuration is not read. A `clippy.toml` anywhere else is ignored.
+
 ## Tests and the files they read
 
 A test runs from its runfiles tree, where every file it declares in `data` is a symbolic link into the checkout. A target whose sources use `env!("CARGO_MANIFEST_DIR")` sets `rustc_env = {"CARGO_MANIFEST_DIR": "<package path>"}`: the relative path resolves from the runfiles root. Two consequences:

@@ -12,9 +12,8 @@ use vre_bridge_store::{Lock, OnlineSizes, Space};
 
 use crate::bridge::Active;
 use crate::ledger::Status;
-use crate::refresh::spawn_blocking;
 use crate::space::Location;
-use crate::withhold::withhold;
+use crate::withhold::{spawn, spawn_blocking};
 use crate::Busy;
 
 /// What a page refresh request did.
@@ -100,7 +99,7 @@ impl Active {
         let key = self.page_row(&entry, member);
         let held = self.page_running(Arc::new(lock), shortcode, &member.display_name);
         let active = Arc::clone(self);
-        tokio::spawn(withhold(async move {
+        spawn(async move {
             let key = key.as_ref();
             let refreshed = active
                 .refresh_guarded(&held.lock, &entry, true, Trigger::Page, key, started)
@@ -109,7 +108,7 @@ impl Active {
                 active.give_up(&entry, Trigger::Page, key, started);
             }
             drop(held);
-        }));
+        });
         PageRefresh::Started
     }
 

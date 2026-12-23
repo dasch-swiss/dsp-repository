@@ -26,10 +26,9 @@ use crate::activity::Current;
 use crate::expiry::{expire_every, EXPIRE_EVERY};
 use crate::history::{HistoryReport, HistoryState, Reports};
 use crate::ledger::{Ledgered, ProjectLedger};
-use crate::refresh::spawn_blocking;
 use crate::report::{observe_active, OtelReport};
 use crate::space::{observe_locations, sample_every, Spaces, SAMPLE_EVERY};
-use crate::withhold::withhold;
+use crate::withhold::{spawn, spawn_blocking};
 use crate::{schedule, sweep_dump_dirs, Busy, Clock, RefreshReport, Refresher, Report, SystemClock, Vre};
 
 /// The operator's refresh's exit status when the bridge is not configured or the project is not
@@ -278,18 +277,18 @@ impl VreBridge {
             }
             return;
         };
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        if tokio::runtime::Handle::try_current().is_err() {
             error!("the VRE bridge is started outside a tokio runtime; it does nothing");
             return;
-        };
-        runtime.spawn(withhold(sample_every(Arc::clone(active), SAMPLE_EVERY)));
-        runtime.spawn(withhold(expire_every(Arc::clone(active), EXPIRE_EVERY)));
+        }
+        spawn(sample_every(Arc::clone(active), SAMPLE_EVERY));
+        spawn(expire_every(Arc::clone(active), EXPIRE_EVERY));
         let active = Arc::clone(active);
-        runtime.spawn(withhold(async move {
+        spawn(async move {
             active.start_history().await;
             active.start_work(&active.allowlist()).await;
             schedule::run(active).await;
-        }));
+        });
     }
 
     /// The operator's forced refresh of one allowlisted project; the exit status is the outcome's
@@ -371,9 +370,9 @@ impl Active {
         event_key: Option<&EventKey>,
         started: Instant,
     ) -> Result<Outcome, Busy> {
-        let refresh = tokio::spawn({
+        let refresh = spawn({
             let (active, lock, entry, key) = (Arc::clone(self), Arc::clone(lock), entry.clone(), event_key.cloned());
-            withhold(async move { active.refresher.refresh(&lock, &entry, operator, trigger, key).await })
+            async move { active.refresher.refresh(&lock, &entry, operator, trigger, key).await }
         });
         match refresh.await {
             Ok(result) => result,

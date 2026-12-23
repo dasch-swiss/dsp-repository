@@ -4,6 +4,8 @@
 use std::cell::Cell;
 use std::future::Future;
 
+use tokio::task::JoinHandle;
+
 thread_local! {
     static WITHHELD: Cell<bool> = const { Cell::new(false) };
 }
@@ -21,9 +23,25 @@ pub(crate) fn withheld<T>(f: impl FnOnce() -> T) -> T {
     f()
 }
 
+#[expect(clippy::disallowed_methods)]
+pub(crate) fn spawn<F>(future: F) -> JoinHandle<F::Output>
+where
+    F: Future<Output: Send> + Send + 'static,
+{
+    tokio::spawn(withhold(future))
+}
+
+/// `tokio::task::spawn_blocking` inside the caller's span, so what the store logs there names the
+/// project and server, with its panics' payloads withheld.
+#[expect(clippy::disallowed_methods)]
+pub(crate) fn spawn_blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> JoinHandle<T> {
+    let span = tracing::Span::current();
+    tokio::task::spawn_blocking(move || withheld(|| span.in_scope(f)))
+}
+
 /// `future`, with every poll of it withheld, on whichever runtime thread polls it. A task it
-/// spawns is not covered: wrap that one too.
-pub(crate) fn withhold<F: Future>(future: F) -> impl Future<Output = F::Output> {
+/// spawns is not covered: [`spawn`] covers that one too.
+fn withhold<F: Future>(future: F) -> impl Future<Output = F::Output> {
     let mut future = Box::pin(future);
     std::future::poll_fn(move |cx| withheld(|| future.as_mut().poll(cx)))
 }
@@ -57,15 +75,15 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn test_withhold_covers_every_poll_and_the_bridge_blocking_work() {
-        let polled = tokio::spawn(withhold(async {
+    async fn test_spawn_covers_every_poll_and_spawn_blocking_its_closure() {
+        let polled = spawn(async {
             let before = panic_payload_withheld();
             tokio::task::yield_now().await;
             before && panic_payload_withheld()
-        }));
+        });
         assert!(polled.await.unwrap());
 
-        let blocking = crate::refresh::spawn_blocking(panic_payload_withheld);
+        let blocking = spawn_blocking(panic_payload_withheld);
         assert!(blocking.await.unwrap());
 
         let unwrapped = tokio::spawn(async { panic_payload_withheld() });

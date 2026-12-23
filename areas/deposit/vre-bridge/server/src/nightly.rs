@@ -13,7 +13,7 @@ use vre_bridge_store::history::Trigger;
 use vre_bridge_store::{Lock, Online, RecoveryReport, RemovalReport, StoreError};
 
 use crate::bridge::{log_recovery, online_of, sweep_and_log, Active};
-use crate::refresh::spawn_blocking;
+use crate::withhold::spawn_blocking;
 use crate::RefreshReport;
 
 /// How often a nightly run tries the lock again while someone else holds it.

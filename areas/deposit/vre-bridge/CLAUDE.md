@@ -44,7 +44,7 @@ and walks no generation.
 
 **The page refresh** (`page_refresh.rs`) goes through `refresh_guarded`, as every refresh does: it takes the
 lock without waiting, opens its history row with the member's account id, sets `Activity::Page` and spawns the
-refresh in a `withhold` task that is never aborted, so the `POST` answers 303 at once; every report it makes,
+refresh in a `withhold::spawn` task that is never aborted, so the `POST` answers 303 at once; every report it makes,
 `give_up`'s and the panic's included, carries `Trigger::Page` and that row's `EventKey`. A refusal (lock held, not
 allowlisted, `no_space`) starts nothing, writes one `refresh_refused` row and redirects with `?notice=`; a lock that
 cannot be taken (`Failed`) writes its failed `refresh` row and redirects with `?notice=failed`; the status page shows a
@@ -162,10 +162,11 @@ inactive bridge's `start` does, by the system clock. The pages' reads (`History:
 take `now`, the bridge's clock or the system's, and leave out the rows older than `RETENTION` that no prune has
 deleted yet.
 
-**Panics** (`withhold.rs`): a panic's payload may quote the data a refresh handles. `spawn_blocking` runs every
-closure inside `withheld`, and every task this crate spawns (start, the free-space sampler, the expiry pass, each nightly run,
-each refresh) is wrapped in `withhold`; `deposit-server`'s panic hook logs no payload while `panic_payload_withheld()` is true. A new
-`tokio::spawn` here wraps its future in `withhold`.
+**Panics** (`withhold.rs`): a panic's payload may quote the data a refresh handles, so every task and blocking
+closure this crate spawns goes through `withhold::spawn` or `withhold::spawn_blocking`, and `deposit-server`'s panic
+hook logs no payload while `panic_payload_withheld()` is true. `just check` fails for any other spawn outside tests:
+clippy's `disallowed_methods` and `disallowed_types`, denied in `server/src/lib.rs`, over the lists in `bazel/clippy.toml`. A tokio update
+that adds a way to spawn adds it to those lists.
 
 **The schedule** (`schedule.rs`) runs the next `NIGHTLY_AT` in `TIME_ZONE` strictly after now: a local time
 that occurs twice takes its first occurrence, one in a gap moves forward 15 minutes at a time until it

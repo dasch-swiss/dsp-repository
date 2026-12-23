@@ -1005,8 +1005,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     (**static-analysis** — `history/tests.rs`' `test_merged_migrations_are_never_edited`); its rows never carry an
     address (**review**), and `shown_history::what` reads every row kind and outcome the schema's `CHECK` lists admit
     (**static-analysis** — a test holds the two equal).
-  - Every task the bridge spawns is wrapped in `withhold`, and a page refresh runs in a task that is never aborted
-    (**review**; `withhold.rs`).
+  - Every task `vre-bridge-server` spawns goes through `withhold.rs`' `spawn` or `spawn_blocking`, which withhold its
+    panics' payloads (**static-analysis** — clippy's `disallowed_methods` and `disallowed_types` over `bazel/clippy.toml`, denied in the
+    crate outside tests); a page refresh runs in a task that is never aborted (**review**).
 - **Durable state:** the `sync` and `media` subtrees, of which `vre-bridge-store` is the single writer
   (`GenerationWriter`, `Subtrees::{recover, remove_unlisted}`; called by the nightly run, the operator's refresh
   and the page refresh, always under the lock, so one at a time), the lock file and its nightly-run record

@@ -19,9 +19,9 @@ rust_library(
     edition = _EDITION,
     version = _VERSION,
     deps = [
-        "@crates//:chrono",
         "@crates//:clap",
         "@crates//:dirs",
+        "@crates//:jiff",
         "@crates//:jsonwebtoken",
         "@crates//:percent-encoding",
         "@crates//:reqwest",
@@ -80,8 +80,8 @@ _FIXTURES = glob(["tests/fixtures/**"])
 _TEST_DEPS = [
     ":dsp_cli",
     "@crates//:assert_cmd",
-    "@crates//:chrono",
     "@crates//:insta",
+    "@crates//:jiff",
     "@crates//:jsonwebtoken",
     "@crates//:predicates",
     "@crates//:reqwest",

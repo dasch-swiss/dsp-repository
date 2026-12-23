@@ -2,7 +2,7 @@
 //!
 //! Drives the renderer methods directly by constructing fixed fixtures and a
 //! fully synthetic `MetaContext` — no real tokens, no real email, no
-//! `Utc::now()` calls. Deterministic.
+//! `Timestamp::now()` calls. Deterministic.
 //!
 //! Coverage (one snapshot per (noun, format) cell):
 //! - `project_dump` × 5 formats (prose, json, lines, csv, tsv) — `cleaned_up: false`, `reused:
@@ -60,9 +60,8 @@ fn dump_outcome_cleaned() -> DumpOutcome {
 
 /// Fixed timestamp used in reused-variant fixtures.
 /// `2026-05-20T14:03:00Z` — deterministic, not a real dump timestamp.
-fn fixed_created_at() -> chrono::DateTime<chrono::Utc> {
-    use chrono::TimeZone;
-    chrono::Utc.with_ymd_and_hms(2026, 5, 20, 14, 3, 0).unwrap()
+fn fixed_created_at() -> jiff::Timestamp {
+    "2026-05-20T14:03:00Z".parse().unwrap()
 }
 
 /// Fixed `DumpOutcome` with `reused: true` and a known `created_at`.

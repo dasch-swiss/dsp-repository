@@ -21,7 +21,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use chrono::Utc;
+use jiff::Timestamp;
 
 use crate::config::{AuthCache, Config, TokenOrigin, resolve_token};
 use crate::diagnostic::Diagnostic;
@@ -82,7 +82,7 @@ fn run_impl(
                 TokenOrigin::Env => crate::client::jwt::extract_exp(&resolved.token),
                 TokenOrigin::Cache => cache.expires_at(&cfg.server),
             };
-            let expired = expires_at.map(|t| t < Utc::now()).unwrap_or(false);
+            let expired = expires_at.map(|t| t < Timestamp::now()).unwrap_or(false);
             if expired {
                 // The remedy differs by origin. A *cached* token is refreshed by
                 // `login`. But a `DSP_TOKEN` unconditionally overrides the cache
@@ -117,7 +117,7 @@ fn run_impl(
 mod tests {
     use std::path::Path;
 
-    use chrono::{TimeZone, Utc};
+    use jiff::Timestamp;
     use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
     use tempfile::TempDir;
 
@@ -132,12 +132,12 @@ mod tests {
         Config { server: server.to_string() }
     }
 
-    fn fixed_future() -> chrono::DateTime<Utc> {
-        Utc.with_ymd_and_hms(2099, 1, 1, 0, 0, 0).unwrap()
+    fn fixed_future() -> Timestamp {
+        "2099-01-01T00:00:00Z".parse().unwrap()
     }
 
-    fn fixed_past() -> chrono::DateTime<Utc> {
-        Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap()
+    fn fixed_past() -> Timestamp {
+        "2020-01-01T00:00:00Z".parse().unwrap()
     }
 
     /// Produce a minimal JWT with the given JSON payload.
@@ -236,7 +236,7 @@ mod tests {
         let cache_path = dir.path().join("auth.toml");
         let cfg = make_cfg("https://api.test.dasch.swiss");
 
-        let token = make_jwt_with_exp(fixed_past().timestamp());
+        let token = make_jwt_with_exp(fixed_past().as_second());
         let (result, out) = run_buf(&cfg, &cache_path, Some(token));
         let err = result.expect_err("expected AuthRequired for expired env token");
         let Diagnostic::AuthRequired(msg) = &err else {
@@ -310,7 +310,7 @@ mod tests {
         );
         cache.save_to(&cache_path).unwrap();
 
-        let env_token = make_jwt_with_exp(fixed_future().timestamp());
+        let env_token = make_jwt_with_exp(fixed_future().as_second());
         let (result, out) = run_buf(&cfg, &cache_path, Some(env_token.clone()));
         assert!(result.is_ok(), "expected Ok, got {result:?}");
         assert_eq!(out, format!("{env_token}\n"));
@@ -372,7 +372,7 @@ mod tests {
         std::fs::write(&cache_path, b"not valid toml [[[").unwrap();
         let cfg = make_cfg("https://api.test.dasch.swiss");
 
-        let env_token = make_jwt_with_exp(fixed_future().timestamp());
+        let env_token = make_jwt_with_exp(fixed_future().as_second());
         let (result, out) = run_buf(&cfg, &cache_path, Some(env_token.clone()));
         assert!(result.is_ok(), "expected Ok, got {result:?}");
         assert_eq!(out, format!("{env_token}\n"));
@@ -456,7 +456,7 @@ mod tests {
         // credential, so a leak would surface it verbatim in the message. This
         // exercises the *env* origin's exit-3 path directly (case 4), rather
         // than leaning on the shared error-construction code with the cache case.
-        let env_jwt = make_jwt_with_exp(fixed_past().timestamp());
+        let env_jwt = make_jwt_with_exp(fixed_past().as_second());
         let dir2 = TempDir::new().unwrap();
         let cache_path2 = dir2.path().join("auth.toml"); // empty cache → env wins
         let (result2, out2) = run_buf(&cfg, &cache_path2, Some(env_jwt.clone()));

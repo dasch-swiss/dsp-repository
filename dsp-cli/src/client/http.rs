@@ -87,7 +87,7 @@ struct DataTaskStatusApiResponse {
     #[serde(default, rename = "errorMessage")]
     error_message: Option<String>,
     /// Raw RFC 3339 timestamp string from the wire. Kept as `Option<String>`
-    /// (not `Option<DateTime<Utc>>`) so that a present-but-malformed timestamp
+    /// (not `Option<jiff::Timestamp>`) so that a present-but-malformed timestamp
     /// does NOT fail the entire body parse — we parse it best-effort in
     /// `into_dump_task`, and fall back to `None` on failure.
     #[serde(default, rename = "createdAt")]
@@ -415,12 +415,12 @@ impl DataTaskStatusApiResponse {
 
         // Parse created_at best-effort: a present-but-malformed timestamp must
         // NOT fail the whole parse — created_at is display-only, never load-bearing.
-        let created_at = self.created_at.and_then(|s| match chrono::DateTime::parse_from_rfc3339(&s) {
-            Ok(dt) => Some(dt.with_timezone(&chrono::Utc)),
-            Err(_) => {
+        let created_at = self.created_at.and_then(|s| {
+            let created_at = s.parse().ok();
+            if created_at.is_none() {
                 tracing::debug!(raw = %s, "dump task createdAt could not be parsed as RFC3339; using None");
-                None
             }
+            created_at
         });
 
         Ok(DumpTask {
@@ -3980,11 +3980,8 @@ mod tests {
             includes_assets: None,
         };
         let task = api.into_dump_task().expect("should parse with created_at");
-        use chrono::Datelike;
         let ts = task.created_at.expect("created_at should be Some");
-        assert_eq!(ts.year(), 2026);
-        assert_eq!(ts.month(), 5);
-        assert_eq!(ts.day(), 20);
+        assert_eq!(ts.strftime("%F").to_string(), "2026-05-20");
     }
 
     #[test]

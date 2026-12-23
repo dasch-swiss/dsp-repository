@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use chrono::Utc;
+use jiff::Timestamp;
 
 use crate::actions::auth_state::read_auth_state;
 use crate::client::DspClient;
@@ -98,7 +98,7 @@ fn run_impl(
     let entry = ServerEntry {
         token: token.to_string(),
         user: meta.sub.clone(),
-        acquired_at: Some(Utc::now()),
+        acquired_at: Some(Timestamp::now()),
         expires_at: meta.exp,
     };
 
@@ -137,7 +137,7 @@ fn run_impl(
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeZone, Utc};
+    use jiff::Timestamp;
     use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
     use tempfile::TempDir;
 
@@ -508,12 +508,12 @@ mod tests {
         .expect("test JWT encoding should not fail")
     }
 
-    fn fixed_expires() -> chrono::DateTime<Utc> {
-        Utc.with_ymd_and_hms(2099, 6, 25, 12, 34, 56).unwrap()
+    fn fixed_expires() -> Timestamp {
+        "2099-06-25T12:34:56Z".parse().unwrap()
     }
 
-    fn fixed_past_expires() -> chrono::DateTime<Utc> {
-        Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap()
+    fn fixed_past_expires() -> Timestamp {
+        "2020-01-01T00:00:00Z".parse().unwrap()
     }
 
     fn make_cfg(server: &str) -> Config {
@@ -530,7 +530,7 @@ mod tests {
         let cache_path = dir.path().join("auth.toml");
         let token = make_jwt(&serde_json::json!({
             "sub": "http://rdfh.ch/users/root",
-            "exp": fixed_expires().timestamp(),
+            "exp": fixed_expires().as_second(),
         }));
         let cfg = make_cfg(SERVER);
         let client = MockDspClient::ok();
@@ -578,7 +578,7 @@ mod tests {
         let cache_path = dir.path().join("auth.toml");
         let token = make_jwt(&serde_json::json!({
             "sub": "http://rdfh.ch/users/root",
-            "exp": fixed_expires().timestamp(),
+            "exp": fixed_expires().as_second(),
         }));
         let cfg = make_cfg(SERVER);
         let client = MockDspClient::ok();
@@ -600,7 +600,7 @@ mod tests {
         let cache_path = dir.path().join("auth.toml");
         // JWT with exp but no sub.
         let token = make_jwt(&serde_json::json!({
-            "exp": fixed_expires().timestamp(),
+            "exp": fixed_expires().as_second(),
         }));
         let cfg = make_cfg(SERVER);
         let client = MockDspClient::ok();
@@ -628,7 +628,7 @@ mod tests {
         let cache_path = dir.path().join("auth.toml");
         let token = make_jwt(&serde_json::json!({
             "sub": "http://rdfh.ch/users/root",
-            "exp": fixed_past_expires().timestamp(),
+            "exp": fixed_past_expires().as_second(),
         }));
         let cfg = make_cfg(SERVER);
         let client = MockDspClient::ok(); // probe returns 200
@@ -754,7 +754,7 @@ mod tests {
         let cache_path = dir.path().join("auth.toml");
         let token = make_jwt(&serde_json::json!({
             "sub": "http://rdfh.ch/users/root",
-            "exp": fixed_expires().timestamp(),
+            "exp": fixed_expires().as_second(),
         }));
         let cfg = make_cfg(SERVER);
         let client = MockDspClient::err(Diagnostic::AuthRequired(format!(
@@ -783,7 +783,7 @@ mod tests {
         let cache_path = dir.path().join("auth.toml");
         let token = make_jwt(&serde_json::json!({
             "sub": "http://rdfh.ch/users/root",
-            "exp": fixed_expires().timestamp(),
+            "exp": fixed_expires().as_second(),
         }));
         let cfg = make_cfg(SERVER);
         let client = MockDspClient::err(Diagnostic::AuthRequired(format!(
@@ -811,7 +811,7 @@ mod tests {
         let cache_path = dir.path().join("auth.toml");
         let token = make_jwt(&serde_json::json!({
             "sub": "http://rdfh.ch/users/root",
-            "exp": fixed_expires().timestamp(),
+            "exp": fixed_expires().as_second(),
         }));
         let cfg = make_cfg(SERVER);
         let client =
@@ -835,7 +835,7 @@ mod tests {
         let cache_path = dir.path().join("auth.toml");
         let token = make_jwt(&serde_json::json!({
             "sub": "http://rdfh.ch/users/root",
-            "exp": fixed_expires().timestamp(),
+            "exp": fixed_expires().as_second(),
         }));
         let cfg = make_cfg(SERVER);
         let client = MockDspClient::err(Diagnostic::Network("connection refused".to_string()));
@@ -876,7 +876,7 @@ mod tests {
 
         let token = make_jwt(&serde_json::json!({
             "sub": "http://rdfh.ch/users/new",
-            "exp": fixed_expires().timestamp(),
+            "exp": fixed_expires().as_second(),
         }));
         let cfg = make_cfg(SERVER);
         let client = MockDspClient::err(Diagnostic::AuthRequired("rejected".to_string()));

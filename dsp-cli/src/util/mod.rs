@@ -7,6 +7,7 @@
 
 use std::io::{self, Write};
 
+pub(crate) mod instant;
 pub(crate) mod text;
 
 /// Wraps a stdout writer so a broken pipe (e.g. `dsp ... | head`) exits the

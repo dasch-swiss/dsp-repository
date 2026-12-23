@@ -8,7 +8,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use crate::actions::auth_state::read_auth_state;
 use crate::cli::{ProjectDescribeArgs, ProjectDumpArgs, ProjectListArgs};
@@ -203,7 +203,7 @@ pub fn dump(
         reporter,
         env_token,
         &|d| std::thread::sleep(d),
-        Utc::now(),
+        Timestamp::now(),
         None,
         &cwd,
     )
@@ -249,7 +249,7 @@ fn run_impl(
     reporter: &mut dyn ProgressReporter,
     env_token: Option<String>,
     sleeper: &dyn Fn(Duration),
-    now: DateTime<Utc>,
+    now: Timestamp,
     cache_path: Option<&Path>,
     cwd: &Path,
 ) -> Result<(), Diagnostic> {
@@ -895,8 +895,8 @@ fn stream_dump_to_path(
 /// directory, the shortcode of the resolved project, and the injected `now`
 /// value (for deterministic tests). When `base` is absolute (the normal case),
 /// the result is absolute — no process CWD dependency.
-fn default_output_path(base: &Path, shortcode: &str, now: DateTime<Utc>) -> PathBuf {
-    base.join(format!("{shortcode}-{}.zip", now.format("%Y%m%dT%H%M%SZ")))
+fn default_output_path(base: &Path, shortcode: &str, now: Timestamp) -> PathBuf {
+    base.join(format!("{shortcode}-{}.zip", now.strftime("%Y%m%dT%H%M%SZ")))
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -910,7 +910,7 @@ mod tests {
     use std::path::PathBuf;
     use std::time::Duration;
 
-    use chrono::{TimeZone, Utc};
+    use jiff::Timestamp;
     use tempfile::TempDir;
 
     use super::{default_output_path, run_describe_impl, run_impl, run_list_impl};
@@ -1597,8 +1597,8 @@ mod tests {
 
     // ── helpers ───────────────────────────────────────────────────────────────
 
-    fn fixed_now() -> chrono::DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 5, 29, 12, 0, 0).unwrap()
+    fn fixed_now() -> Timestamp {
+        "2026-05-29T12:00:00Z".parse().unwrap()
     }
 
     fn make_project_ref() -> ProjectRef {
@@ -2166,7 +2166,7 @@ mod tests {
 
     #[test]
     fn default_output_path_pure_fn() {
-        let now = Utc.with_ymd_and_hms(2026, 5, 29, 12, 0, 0).unwrap();
+        let now: jiff::Timestamp = "2026-05-29T12:00:00Z".parse().unwrap();
         let base = std::path::Path::new("/tmp/test-base");
         let path = default_output_path(base, "0001", now);
         assert_eq!(path, PathBuf::from("/tmp/test-base/0001-20260529T120000Z.zip"));
@@ -2453,10 +2453,9 @@ mod tests {
     #[test]
     fn default_fresh_created_no_existing_dump() {
         // Default mode + Created → poll → download → reused:false, created_at populated.
-        use chrono::TimeZone;
         let dir = TempDir::new().unwrap();
         let (args, cfg) = make_args(&dir);
-        let ts = Utc.with_ymd_and_hms(2026, 5, 20, 14, 3, 0).unwrap();
+        let ts: jiff::Timestamp = "2026-05-20T14:03:00Z".parse().unwrap();
 
         let client = MockDspClient::new()
             .with_resolve_project(Ok(make_project_ref()))
@@ -2503,10 +2502,9 @@ mod tests {
     #[test]
     fn default_adopt_completed_existing_dump() {
         // Default mode + Exists{id} → status=Completed → download → reused:true.
-        use chrono::TimeZone;
         let dir = TempDir::new().unwrap();
         let (args, cfg) = make_args(&dir);
-        let ts = Utc.with_ymd_and_hms(2026, 5, 15, 10, 0, 0).unwrap();
+        let ts: jiff::Timestamp = "2026-05-15T10:00:00Z".parse().unwrap();
 
         let existing_task = DumpTask {
             id: "existing-id".into(),
@@ -2566,10 +2564,9 @@ mod tests {
     #[test]
     fn default_adopt_in_progress_polls_then_downloads() {
         // Default mode + Exists{id} → status=InProgress → poll → download → reused:true.
-        use chrono::TimeZone;
         let dir = TempDir::new().unwrap();
         let (args, cfg) = make_args(&dir);
-        let ts = Utc.with_ymd_and_hms(2026, 5, 10, 8, 0, 0).unwrap();
+        let ts: jiff::Timestamp = "2026-05-10T08:00:00Z".parse().unwrap();
 
         let in_progress_task = DumpTask {
             id: "adopt-ip-id".into(),

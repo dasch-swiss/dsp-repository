@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use chrono::Utc;
+use jiff::Timestamp;
 
 use crate::actions::auth_state::read_auth_state;
 use crate::cli::StatusArgs;
@@ -53,7 +53,7 @@ fn run_impl(
         Some(resolved) if resolved.origin == TokenOrigin::Env => {
             // do not log/format this binding — it is the raw bearer secret
             let token = resolved.token.clone();
-            let now = Utc::now();
+            let now = Timestamp::now();
             // extract_exp is display-only (status makes no HTTP call) and never
             // gates access. It reads the JWT `exp` claim without validating the
             // signature, identical to the login path's cache-store behaviour.
@@ -69,7 +69,7 @@ fn run_impl(
             // resolver only confirms origin; the full entry still comes from cache).
             let user = cache.user(&cfg.server).map(str::to_owned);
             let expires_at = cache.expires_at(&cfg.server);
-            let expired = expires_at.map(|t| t < Utc::now()).unwrap_or(false);
+            let expired = expires_at.map(|t| t < Timestamp::now()).unwrap_or(false);
             (
                 AuthStatusOutcome::LoggedIn { server: cfg.server.clone(), user, expires_at, expired },
                 Some(resolved),
@@ -98,7 +98,7 @@ fn run_impl(
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeZone, Utc};
+    use jiff::Timestamp;
     use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
     use tempfile::TempDir;
 
@@ -115,13 +115,13 @@ mod tests {
     struct LoggedInRecord {
         server: String,
         user: Option<String>,
-        expires_at: Option<chrono::DateTime<Utc>>,
+        expires_at: Option<Timestamp>,
         expired: bool,
     }
 
     struct EnvRecord {
         server: String,
-        expires_at: Option<chrono::DateTime<Utc>>,
+        expires_at: Option<Timestamp>,
         expired: bool,
     }
 
@@ -304,12 +304,12 @@ mod tests {
         (args, cfg)
     }
 
-    fn fixed_future() -> chrono::DateTime<Utc> {
-        Utc.with_ymd_and_hms(2099, 1, 1, 0, 0, 0).unwrap()
+    fn fixed_future() -> Timestamp {
+        "2099-01-01T00:00:00Z".parse().unwrap()
     }
 
-    fn fixed_past() -> chrono::DateTime<Utc> {
-        Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap()
+    fn fixed_past() -> Timestamp {
+        "2020-01-01T00:00:00Z".parse().unwrap()
     }
 
     /// Produce a minimal JWT with the given JSON payload.
@@ -415,7 +415,7 @@ mod tests {
         let (args, cfg) = make_args("https://api.test.dasch.swiss");
 
         // far-future exp: year 2099 ≈ Unix 4070908800
-        let exp_ts = fixed_future().timestamp();
+        let exp_ts = fixed_future().as_second();
         let token = make_jwt_with_exp(exp_ts);
 
         let mut renderer = RecordingRenderer::new();
@@ -438,7 +438,7 @@ mod tests {
         let cache_path = dir.path().join("auth.toml");
         let (args, cfg) = make_args("https://api.test.dasch.swiss");
 
-        let exp_ts = fixed_past().timestamp();
+        let exp_ts = fixed_past().as_second();
         let token = make_jwt_with_exp(exp_ts);
 
         let mut renderer = RecordingRenderer::new();
@@ -495,7 +495,7 @@ mod tests {
         );
         cache.save_to(&cache_path).unwrap();
 
-        let exp_ts = fixed_future().timestamp();
+        let exp_ts = fixed_future().as_second();
         let env_token = make_jwt_with_exp(exp_ts);
 
         let mut renderer = RecordingRenderer::new();
@@ -533,7 +533,7 @@ mod tests {
         );
         cache.save_to(&cache_path).unwrap();
 
-        let exp_ts = fixed_future().timestamp();
+        let exp_ts = fixed_future().as_second();
         let env_token = make_jwt_with_exp(exp_ts);
 
         let mut renderer = RecordingRenderer::new();
@@ -607,7 +607,7 @@ mod tests {
         std::fs::write(&cache_path, b"not valid toml [[[").unwrap();
 
         let (args, cfg) = make_args("https://api.test.dasch.swiss");
-        let exp_ts = fixed_future().timestamp();
+        let exp_ts = fixed_future().as_second();
         let env_token = make_jwt_with_exp(exp_ts);
 
         let mut renderer = RecordingRenderer::new();

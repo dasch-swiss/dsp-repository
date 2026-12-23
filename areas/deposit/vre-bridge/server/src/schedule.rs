@@ -8,7 +8,7 @@ use chrono_tz::Tz;
 use tracing::{error, info};
 
 use crate::bridge::Active;
-use crate::withhold::withhold;
+use crate::withhold::spawn;
 
 /// How far a local time in a daylight-saving gap is moved forward per step until it exists.
 const GAP_STEP: TimeDelta = TimeDelta::minutes(15);
@@ -51,9 +51,9 @@ pub(crate) async fn run(active: Arc<Active>) {
         // The scheduled date, not the date the run gets the lock on: a run that waits past
         // midnight still records the night it belongs to.
         let date = next.with_timezone(&active.time_zone).date_naive();
-        let pass = tokio::spawn({
+        let pass = spawn({
             let active = Arc::clone(&active);
-            withhold(async move { active.nightly_run(date).await })
+            async move { active.nightly_run(date).await }
         });
         if let Err(join) = pass.await {
             error!(

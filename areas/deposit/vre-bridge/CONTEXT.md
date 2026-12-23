@@ -27,6 +27,18 @@ once per local date across processes (the **Nightly-run record**); a missed one 
 allowlisted project, removes the projects no longer on the **Allowlist**, then refreshes each allowlisted
 project, retrying one whose slot is **Busy** later in the same run a bounded number of times.
 
+**Weekly full export**:
+What the **Nightly run** whose local date is a Sunday does: whatever the **Change check** would list, which it asks
+for **T** alone, it exports every allowlisted project and replaces only one whose **Interim snapshot** or **File manifest** differs from what is online.
+_Avoid_: resync, forced refresh (that one always writes).
+
+**Refresh at start**:
+What the bridge does each time it starts, in the background: once it has the **Lock file**'s lock, it refreshes the
+projects of the **Effective allowlist** whose **Ready tokens** are missing or do not match the running bridge (see
+**Forced refresh**), retrying a **Busy** slot as the **Nightly run** does. A project that matches is left alone.
+_Avoid_: recovery (the repair of tokens and generations, which precedes it), catch-up run (a missed **Nightly run**
+is not caught up).
+
 **Removal**:
 What the **Nightly run** does to a project no longer on a non-empty **Allowlist**: its **Ready tokens** go first,
 `sync`'s before `media`'s, reported as outcome removed; its directories go in a later run, once it had no token
@@ -117,13 +129,18 @@ holds its provenance and marks the project known; replaced by one file rename.
 
 **Lock file**:
 The file on local disk, named by a setting of its own, whose lock every **Refresh** runs
-under: the **Nightly run** waits for it; the **Operator's refresh**, the **Page refresh**, and the bridge's start for
+under: the **Nightly run** and the **Refresh at start** wait for it; the **Operator's refresh**, the **Page refresh**, and the bridge's start for
 its sweep and recovery, and the expiry pass every minute, take it without waiting. So at most one refresh runs at a time across processes. It is never in a subtree; the subtrees themselves are never locked.
 _Avoid_: lock on the subtrees (there is none: they may be NFS).
 
 **Nightly-run record**:
 `<lock file>.nightly`: the local date of the last **Nightly run** that started, written under the **Lock file**'s
 lock before the run does anything else, so a second process, or a restart that night, does not run it again.
+
+**Start record**:
+`<lock file>.start`: how many **Refreshes at start** in a row were cut short, by the process's end. Raised under the
+**Lock file**'s lock before the first refresh and deleted when the run ends; after three, one run is skipped, and the
+**Bridge page** names the projects it left outdated until they match.
 
 **History**:
 The bridge's record of what it did, kept for 30 days in `<EDITOR_DB_DIR>/vre-bridge.sqlite`: one row per
@@ -133,7 +150,7 @@ a restart it hands back two facts: a project's last check, when later than the t
 _Avoid_: log, audit log (the log is the outcome lines).
 
 **Trigger**:
-What started a **Refresh**: `nightly` (the **Nightly run**), `page` (a member on the **Bridge page**) or
+What started a **Refresh**: `nightly` (the **Nightly run**), `start` (the **Refresh at start**), `page` (a member on the **Bridge page**) or
 `operator` (the **Operator's refresh**). A withdrawal and a failed removal are always `nightly`.
 
 **Allowlist**:
@@ -147,7 +164,7 @@ server. It lasts until the process restarts; removing the last project is refuse
 _Avoid_: allowlist edit (the **Allowlist** is the environment's and does not change).
 
 **Effective allowlist**:
-The **Allowlist** with the **Overrides** applied: what the bridge runs. Every **Nightly run**, **Page refresh**,
+The **Allowlist** with the **Overrides** applied: what the bridge runs. Every **Nightly run**, **Refresh at start**, **Page refresh**,
 page and gauge reads it; the bridge's start-time checks and the **Operator's refresh**, another process, read the
 **Allowlist** itself. Without overrides they are the same. In code a single **Override** is a `Delta`, the set the
 process holds `Overrides`, and how one project differs from the **Allowlist** a `Difference`.
@@ -186,10 +203,11 @@ the project. `vre-bridge-core`'s `inputs_digest` defines what is hashed and in w
 A **Refresh** that does not wait for the **Change check** to report a change: a token is missing or broken in a
 subtree, the `sync` token's **T** cannot be read, a token names another server than the **Allowlist** entry or
 records another interim format version, transformation version or **Inputs digest** than the running bridge's,
-or an operator asked. Otherwise the change check asks from **T** minus 60 seconds. `vre-bridge-core`'s `decide`.
+or a person asked. Otherwise the change check asks from **T** minus 60 seconds, or, in the **Weekly full export**,
+the output is compared with what is online. `vre-bridge-core`'s `decide`.
 
 **Outcome**:
-How a **Refresh** ended: unchanged (the change check listed nothing), refreshed, refused or failed; and, from
+How a **Refresh** ended: unchanged (the change check listed nothing, or the **Weekly full export** gave what is online), refreshed, refused or failed; and, from
 the **Nightly run**'s removal only, removed. The **Operator's refresh** exits `0` for unchanged or refreshed,
 `2` for refused and `1` for failed; before any refresh, `64` when the bridge is inactive, the project not
 allowlisted or `deposit-server`'s configuration does not load, `75` when the lock is held. A refused or failed refresh leaves the project's tokens as they were.
@@ -201,7 +219,7 @@ the server refusing the **Service identity** or an anonymous **Mapped file** dow
 _Avoid_: failure.
 
 **Failure**:
-Every other unsuccessful **Outcome**: the transport, a time limit, a dump slot still busy when the caller gives up (**Busy**), any other answer of the
+Every other unsuccessful **Outcome**: the transport, a time limit, a size cap, too little free space for the new generation, a dump slot still busy when the caller gives up (**Busy**), any other answer of the
 server, unusable **Shipped inputs** or a missing inputs directory, or the bridge itself.
 _Avoid_: refusal, error (the log's word for one step).
 
@@ -224,7 +242,7 @@ _Avoid_: dump (the zip the export produces).
 **Busy**:
 Another caller's **Export** holds a server's slot, so a **Refresh** cannot start one (`vre-bridge-server`'s
 `Busy`). Not an **Outcome** in itself: the caller tries again or gives up, and only giving up is reported, as
-a **Failure** with the reason busy (`FailureReason::Busy`): by the **Nightly run** after its retries, by the
+a **Failure** with the reason busy (`FailureReason::Busy`): by the **Nightly run** and the **Refresh at start** after their retries, by the
 **Operator's refresh** and the **Page refresh** at once.
 
 **Private work directory**:

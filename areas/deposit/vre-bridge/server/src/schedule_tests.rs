@@ -82,6 +82,7 @@ fn started(
     let vre = Arc::new(FakeVre::new(Arc::clone(&clock)).plays("0803", plays));
     let mut settings = dirs.settings("0803=prod");
     settings.nightly_at = hh_mm(nightly_at);
+    dirs.seed_matching("0803", "20261119T010000Z-0000000a");
     let bridge = dirs.bridge(settings, vre.clone(), Arc::new(Recording::default()), clock.clone());
     bridge.start();
     (clock, sleeps, vre)

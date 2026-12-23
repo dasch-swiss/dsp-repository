@@ -5,7 +5,7 @@ use std::{fs, io};
 
 use chrono::{DateTime, Utc};
 use shared_names::is_shortcode;
-use shared_stand_in::{Generation, TOKEN_FILE};
+use shared_stand_in::{entry_kind, EntryKind, Generation, TOKEN_FILE};
 
 use crate::record::delete_expired;
 use crate::writer::replace_token;
@@ -168,8 +168,8 @@ impl Subtrees {
     fn delete_project(&self, shortcode: &str) -> Result<()> {
         for root in self.roots() {
             let project = root.join(shortcode);
-            match fs::symlink_metadata(&project) {
-                Ok(metadata) if metadata.is_dir() => {
+            match entry_kind(&project) {
+                Ok(EntryKind::Directory) => {
                     fs::remove_dir_all(&project).map_err(io_error(&project))?;
                 }
                 Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(io_error(&project)(e)),

@@ -19,9 +19,10 @@ and the Interim format and Interim snapshot in [`../../deposit/vre-bridge/CONTEX
 **Interim format**:
 Defined by the VRE bridge, which writes it (Interim format, in
 [`../../deposit/vre-bridge/CONTEXT.md`](../../deposit/vre-bridge/CONTEXT.md)); `store/src/vocab.rs` is transcribed from
-its `FORMAT.md`. `sync-store` reads the format versions in its `READABLE` list, the current one and the one before
-it once there is one, today only `1`; a token naming any other is `Unavailable`. A version enters `READABLE` in an
-`access-server` release before the bridge writes it.
+its `FORMAT.md`. `sync-store` reads the format versions in `shared-stand-in`'s `READABLE_INTERIM_FORMAT_VERSIONS`,
+the current one and the one before it once there is one, today only `1`; a token naming any other is `Unavailable`.
+A version enters that list in an `access-server` release before the bridge writes it, and a test of the bridge
+fails if it would write one that is not in it.
 _Avoid_: DAO (the format is DAO-shaped, not DAO), knora-base export, dump (the VRE export it is made from).
 
 **Known project by token**:

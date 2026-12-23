@@ -36,6 +36,8 @@ const FILE_TIMEOUT_SECS: &str = "EDITOR_VRE_BRIDGE_FILE_TIMEOUT_SECS";
 const MAX_DUMP_BYTES: &str = "EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES";
 const MAX_UNPACKED_BYTES: &str = "EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES";
 const MAX_FILE_BYTES: &str = "EDITOR_VRE_BRIDGE_MAX_FILE_BYTES";
+const MAX_PROJECT_FILES_BYTES: &str = "EDITOR_VRE_BRIDGE_MAX_PROJECT_FILES_BYTES";
+const PROJECT_FILES_TIMEOUT_SECS: &str = "EDITOR_VRE_BRIDGE_PROJECT_FILES_TIMEOUT_SECS";
 const DUMP_RETRIES: &str = "EDITOR_VRE_BRIDGE_DUMP_RETRIES";
 const DUMP_RETRY_SECS: &str = "EDITOR_VRE_BRIDGE_DUMP_RETRY_SECS";
 const OVERRIDES: &str = "EDITOR_VRE_BRIDGE_OVERRIDES";
@@ -69,6 +71,8 @@ pub struct RawSettings {
     pub max_dump_bytes: Option<String>,
     pub max_unpacked_bytes: Option<String>,
     pub max_file_bytes: Option<String>,
+    pub max_project_files_bytes: Option<String>,
+    pub project_files_timeout_secs: Option<String>,
     pub overrides: Option<String>,
 }
 
@@ -197,7 +201,7 @@ pub struct ServerSettings {
 pub struct Settings {
     pub sync_dir: PathBuf,
     pub media_dir: PathBuf,
-    /// On local disk; the nightly-run record is `<lock_file>.nightly`.
+    /// On local disk; the records beside it are `<lock_file>.nightly` and `<lock_file>.start`.
     pub lock_file: PathBuf,
     /// The environment's allowlist, `EDITOR_VRE_BRIDGE_ALLOWLIST`: what the bridge runs only
     /// without overrides. The running process reads the effective one (`Active::allowlist`).
@@ -227,6 +231,10 @@ pub struct Settings {
     pub max_unpacked_bytes: u64,
     /// The largest single file the bridge downloads.
     pub max_file_bytes: u64,
+    /// The most a project's file downloads may take together.
+    pub max_project_files_bytes: u64,
+    /// How long a project's file downloads may take together.
+    pub project_files_timeout: Duration,
 }
 
 /// An entry of a list variable, as an error names it.
@@ -319,6 +327,10 @@ impl SettingsError {
 }
 
 impl Settings {
+    pub const MAX_FILE_BYTES_VAR: &'static str = MAX_FILE_BYTES;
+    pub const MAX_PROJECT_FILES_BYTES_VAR: &'static str = MAX_PROJECT_FILES_BYTES;
+    pub const PROJECT_FILES_TIMEOUT_VAR: &'static str = PROJECT_FILES_TIMEOUT_SECS;
+
     /// The settings `raw` holds, with defaults for what it leaves unset.
     ///
     /// `Ok(None)` when neither output location is set: the bridge does nothing, which keeps an
@@ -363,6 +375,8 @@ impl Settings {
             max_dump_bytes: positive(&raw.max_dump_bytes, GIB / 4, MAX_DUMP_BYTES)?,
             max_unpacked_bytes: positive(&raw.max_unpacked_bytes, GIB / 2, MAX_UNPACKED_BYTES)?,
             max_file_bytes: positive(&raw.max_file_bytes, GIB / 2, MAX_FILE_BYTES)?,
+            max_project_files_bytes: positive(&raw.max_project_files_bytes, 2 * GIB, MAX_PROJECT_FILES_BYTES)?,
+            project_files_timeout: secs(&raw.project_files_timeout_secs, 3600, PROJECT_FILES_TIMEOUT_SECS)?,
         }))
     }
 

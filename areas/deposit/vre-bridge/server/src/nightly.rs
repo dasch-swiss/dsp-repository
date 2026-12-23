@@ -5,21 +5,21 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike as _, NaiveDate, Utc, Weekday};
 use tokio::time::Instant;
 use tracing::{error, info, warn, Instrument as _};
-use vre_bridge_core::{Allowlist, AllowlistEntry, FailureReason, Outcome};
+use vre_bridge_core::{Allowlist, AllowlistEntry, Demand, FailureReason, Outcome};
 use vre_bridge_store::history::Trigger;
 use vre_bridge_store::{Lock, Online, RecoveryReport, RemovalReport, StoreError};
 
 use crate::bridge::{log_recovery, online_of, sweep_and_log, Active};
-use crate::refresh::spawn_blocking;
+use crate::withhold::spawn_blocking;
 use crate::RefreshReport;
 
-/// How often a nightly run tries the lock again while someone else holds it.
+/// How often a run tries the lock again while someone else holds it.
 const LOCK_RETRY: Duration = Duration::from_secs(1);
 
-/// How often a nightly run still waiting for the lock says so again.
+/// How often a run still waiting for the lock says so again.
 const LOCK_WAIT_LOGGED: Duration = Duration::from_secs(600);
 
 /// The `project` of a failed removal's report when the locations could not be listed: not a
@@ -33,6 +33,19 @@ struct Waiting<'a> {
     /// Retries made so far.
     retries: u64,
     started: Instant,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Run {
+    pub(crate) demand: Demand,
+    pub(crate) trigger: Trigger,
+}
+
+fn nightly_demand(date: NaiveDate) -> Demand {
+    match date.weekday() {
+        Weekday::Sun => Demand::IfOutputDiffers,
+        _ => Demand::IfChanged,
+    }
 }
 
 /// What the run did before the projects.
@@ -53,7 +66,7 @@ impl Active {
     pub(crate) async fn nightly_run(self: &Arc<Self>, today: NaiveDate) {
         let span = tracing::info_span!("nightly_run", date = %today);
         async {
-            let Some(lock) = self.lock_waiting().await else {
+            let Some(lock) = self.lock_waiting("the nightly run").await else {
                 return;
             };
             let held = self.nightly_running(lock);
@@ -67,7 +80,8 @@ impl Active {
             log_recovery(&prepared.recovered);
             self.report_removal(prepared.removed);
             self.report_online(prepared.online);
-            self.refresh_all(lock, &allowlist).await;
+            let run = Run { demand: nightly_demand(today), trigger: Trigger::Nightly };
+            self.refresh_all(lock, allowlist.entries(), run).await;
             row.finish();
             info!("the nightly run ended");
         }
@@ -75,10 +89,10 @@ impl Active {
         .await;
     }
 
-    /// Takes the lock, trying again every [`LOCK_RETRY`] with an async sleep in real time; `None`
-    /// when it cannot be taken for another reason than a holder. The first wait is logged at info
-    /// level, a long one at warning level every [`LOCK_WAIT_LOGGED`].
-    async fn lock_waiting(&self) -> Option<Arc<Lock>> {
+    /// Takes the lock for `who`, trying again every [`LOCK_RETRY`] with an async sleep in real
+    /// time; `None` when it cannot be taken for another reason than a holder. The first wait is
+    /// logged at info level, a long one at warning level every [`LOCK_WAIT_LOGGED`].
+    pub(crate) async fn lock_waiting(&self, who: &str) -> Option<Arc<Lock>> {
         let started = Instant::now();
         let mut next_log = started + LOCK_WAIT_LOGGED;
         let mut told = false;
@@ -88,27 +102,21 @@ impl Active {
                 Ok(Ok(Some(lock))) => return Some(Arc::new(lock)),
                 Ok(Ok(None)) => {
                     if !told {
-                        info!("the lock is held; the nightly run waits for it");
+                        info!("the lock is held; {who} waits for it");
                         told = true;
                     }
                     if Instant::now() >= next_log {
-                        warn!(
-                            waited_secs = started.elapsed().as_secs(),
-                            "the nightly run still waits for the lock"
-                        );
+                        warn!(waited_secs = started.elapsed().as_secs(), "{who} still waits for the lock");
                         next_log += LOCK_WAIT_LOGGED;
                     }
                     tokio::time::sleep(LOCK_RETRY).await;
                 }
                 Ok(Err(e)) => {
-                    error!(error = %e, "the lock cannot be taken; the nightly run is skipped");
+                    error!(error = %e, "the lock cannot be taken; {who} is skipped");
                     return None;
                 }
                 Err(join) => {
-                    error!(
-                        panicked = join.is_panic(),
-                        "taking the lock did not finish; the nightly run is skipped"
-                    );
+                    error!(panicked = join.is_panic(), "taking the lock did not finish; {who} is skipped");
                     return None;
                 }
             }
@@ -192,50 +200,54 @@ impl Active {
         });
     }
 
-    /// Refreshes each project on `allowlist` once; a busy one is queued and retried after
+    /// Refreshes each of `entries` once, as `run` says; a busy one is queued and retried after
     /// `EDITOR_VRE_BRIDGE_DUMP_RETRY_SECS`, up to `EDITOR_VRE_BRIDGE_DUMP_RETRIES` times, then
-    /// reported as failed. Between tries the run sleeps until the earliest one is due.
-    async fn refresh_all(self: &Arc<Self>, lock: &Arc<Lock>, allowlist: &Allowlist) {
+    /// reported as failed. Between tries it sleeps until the earliest one is due.
+    pub(crate) async fn refresh_all(self: &Arc<Self>, lock: &Arc<Lock>, entries: &[AllowlistEntry], run: Run) {
+        let Run { demand, trigger } = run;
         let mut queue = Vec::new();
-        for entry in allowlist.entries() {
+        for entry in entries {
             let started = Instant::now();
-            self.nightly_at(Some(&entry.shortcode));
-            if self
-                .refresh_guarded(lock, entry, false, Trigger::Nightly, None, started)
-                .await
-                .is_err()
-            {
-                self.requeue(&mut queue, entry, 0, started);
+            self.now_at(Some(&entry.shortcode));
+            if self.refresh_guarded(lock, entry, demand, trigger, None, started).await.is_err() {
+                self.requeue(&mut queue, entry, trigger, 0, started);
             }
         }
         while let Some(earliest) = queue.iter().map(|waiting| waiting.not_before).min() {
-            self.nightly_at(None);
+            self.now_at(None);
             self.sleep_until(earliest).await;
             let now = self.clock.now();
             let (due, later): (Vec<_>, Vec<_>) = queue.into_iter().partition(|waiting| waiting.not_before <= now);
             queue = later;
             for waiting in due {
-                self.nightly_at(Some(&waiting.entry.shortcode));
+                self.now_at(Some(&waiting.entry.shortcode));
                 if self
-                    .refresh_guarded(lock, waiting.entry, false, Trigger::Nightly, None, waiting.started)
+                    .refresh_guarded(lock, waiting.entry, demand, trigger, None, waiting.started)
                     .await
                     .is_err()
                 {
-                    self.requeue(&mut queue, waiting.entry, waiting.retries + 1, waiting.started);
+                    self.requeue(&mut queue, waiting.entry, trigger, waiting.retries + 1, waiting.started);
                 }
             }
         }
     }
 
     /// Queues a busy project for its next retry, or reports it failed once it has had them all.
-    fn requeue<'a>(&self, queue: &mut Vec<Waiting<'a>>, entry: &'a AllowlistEntry, retries: u64, started: Instant) {
+    fn requeue<'a>(
+        &self,
+        queue: &mut Vec<Waiting<'a>>,
+        entry: &'a AllowlistEntry,
+        trigger: Trigger,
+        retries: u64,
+        started: Instant,
+    ) {
         if retries >= self.settings.dump_retries {
-            self.give_up(entry, Trigger::Nightly, None, started);
+            self.give_up(entry, trigger, None, started);
             return;
         }
         let Some(not_before) = self.later_by(self.settings.dump_retry) else {
             error!(project = %entry.shortcode, "the retry time is out of the clock's range");
-            self.give_up(entry, Trigger::Nightly, None, started);
+            self.give_up(entry, trigger, None, started);
             return;
         };
         warn!(project = %entry.shortcode, retries, "the dump slot is busy; the project is tried again later");

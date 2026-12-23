@@ -271,7 +271,7 @@ impl Active {
         };
         history.prune(self.clock.now());
         history.close_interrupted(self.built_at);
-        let read = crate::refresh::spawn_blocking(move || {
+        let read = crate::withhold::spawn_blocking(move || {
             // The writer thread closes the open rows; read only once it has, or an interrupted
             // refresh would leave the outcome before it seeded.
             if !history.flush(crate::bridge::FLUSH_BOUND) {

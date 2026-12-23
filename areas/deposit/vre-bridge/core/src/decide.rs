@@ -32,6 +32,14 @@ impl Running {
     }
 }
 
+/// What to do about a project whose tokens match the running bridge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Demand {
+    IfChanged,
+    IfOutputDiffers,
+    Always,
+}
+
 /// Why a refresh is forced, whatever the change check would report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefreshReason {
@@ -79,6 +87,8 @@ pub enum Decision {
     /// Ask the change check for resources changed at or after `cutoff`, T − 60 s at T's full
     /// precision; refresh only if it lists any.
     CheckChanges { cutoff: DateTime<Utc> },
+    /// Take an export and refresh only if its output differs from what is online.
+    CompareOutput,
 }
 
 /// What a refresh of `entry`'s project does first, given its tokens.
@@ -91,7 +101,7 @@ pub fn decide(
     media: Option<&ReadyToken>,
     entry: &AllowlistEntry,
     running: &Running,
-    operator: bool,
+    demand: Demand,
 ) -> Decision {
     let (Some(sync), Some(media)) = (sync, media) else {
         return Decision::Forced(RefreshReason::MissingToken);
@@ -114,9 +124,10 @@ pub fn decide(
     let cutoff = DateTime::parse_from_rfc3339(&sync.provenance.as_of)
         .ok()
         .and_then(|t| t.with_timezone(&Utc).checked_sub_signed(CUTOFF_MARGIN));
-    match (operator, cutoff) {
-        (true, _) => Decision::Forced(RefreshReason::Operator),
-        (false, None) => Decision::Forced(RefreshReason::MissingToken),
-        (false, Some(cutoff)) => Decision::CheckChanges { cutoff },
+    match (demand, cutoff) {
+        (Demand::Always, _) => Decision::Forced(RefreshReason::Operator),
+        (Demand::IfChanged | Demand::IfOutputDiffers, None) => Decision::Forced(RefreshReason::MissingToken),
+        (Demand::IfChanged, Some(cutoff)) => Decision::CheckChanges { cutoff },
+        (Demand::IfOutputDiffers, Some(_)) => Decision::CompareOutput,
     }
 }

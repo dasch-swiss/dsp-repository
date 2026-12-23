@@ -23,6 +23,8 @@ pub enum Status<'a> {
         running: Option<Running<'a>>,
         /// Why a member's refresh did not start, from the redirect after it.
         notice: Option<Notice<'a>>,
+        /// The projects still outdated since the refresh at start was skipped; empty shows nothing.
+        skipped_at_start: &'a [String],
         /// One row per allowlisted project, in allowlist order.
         projects: &'a [ProjectRow<'a>],
         /// The shortcode directories the allowlist no longer names, sorted.
@@ -61,6 +63,8 @@ pub enum Storage {
 pub enum Running<'a> {
     /// A nightly run since `since` (`06:00`, UTC), at `project` while it refreshes one.
     Nightly { since: &'a str, project: Option<&'a str> },
+    /// The refresh at the bridge's start since `since`, at `project` while it refreshes one.
+    Start { since: &'a str, project: Option<&'a str> },
     /// A member's refresh of `project` since `since` (`10:42`, UTC), started by `name`.
     Page { since: &'a str, project: &'a str, name: &'a str },
 }
@@ -180,11 +184,22 @@ pub fn page(frame: &Frame<'_>, status: Status<'_>) -> Markup {
             storage,
             running,
             notice,
+            skipped_at_start,
             projects,
             pending_removal,
             history,
             drift,
-        } => active(next_run, storage, running, notice, projects, pending_removal, history, drift),
+        } => active(
+            next_run,
+            storage,
+            running,
+            notice,
+            skipped_at_start,
+            projects,
+            pending_removal,
+            history,
+            drift,
+        ),
         Status::Inactive { reason } => inactive(reason),
     };
     render(frame, "Status", frame.nav(), content)
@@ -196,6 +211,7 @@ fn active(
     storage: Storage,
     running: Option<Running<'_>>,
     notice: Option<Notice<'_>>,
+    skipped_at_start: &[String],
     projects: &[ProjectRow<'_>],
     pending_removal: &[String],
     history: Result<&[Entry<'_>], NoHistory>,
@@ -228,6 +244,13 @@ fn active(
                 ({
                     alert(running_line(running))
                         .variant(AlertVariant::Info)
+                        .class("!mb-0")
+                })
+            }
+            @if !skipped_at_start.is_empty() {
+                ({
+                    alert(skipped_line(skipped_at_start))
+                        .variant(AlertVariant::Warning)
                         .class("!mb-0")
                 })
             }
@@ -303,6 +326,19 @@ fn storage_bar(storage: Storage) -> Markup {
     }
 }
 
+fn skipped_line(projects: &[String]) -> String {
+    let them = if projects.len() == 1 {
+        "the project"
+    } else {
+        "these projects"
+    };
+    format!(
+        "The refresh at the bridge's start was skipped, because the last three did not finish. The published data of \
+         {} may be out of step with the running version. Refresh {them} below, or wait for the nightly run.",
+        projects.join(", ")
+    )
+}
+
 /// What runs, and that Refresh is available again when it ends.
 fn running_line(running: Running<'_>) -> String {
     let what = match running {
@@ -310,6 +346,12 @@ fn running_line(running: Running<'_>) -> String {
             format!("Nightly run since {since} UTC, now at {project}.")
         }
         Running::Nightly { since, project: None } => format!("Nightly run since {since} UTC."),
+        Running::Start { since, project: Some(project) } => {
+            format!("Refresh after the bridge's start, running since {since} UTC, now at {project}.")
+        }
+        Running::Start { since, project: None } => {
+            format!("Refresh after the bridge's start, running since {since} UTC.")
+        }
         Running::Page { since, project, name } => format!("Refreshing {project} since {since} UTC ({name})."),
     };
     format!("{what} Refresh is available again when it ends.")
@@ -485,6 +527,7 @@ mod tests {
             storage: Storage::Used { used: 38, total: 100 },
             running,
             notice: None,
+            skipped_at_start: &[],
             projects,
             pending_removal: pending,
             history: Ok(&[]),
@@ -499,6 +542,7 @@ mod tests {
             storage: Storage::Unreadable,
             running: None,
             notice: None,
+            skipped_at_start: &[],
             projects: &[],
             pending_removal: &[],
             history,
@@ -574,6 +618,7 @@ mod tests {
             storage: Storage::Unreadable,
             running: None,
             notice: None,
+            skipped_at_start: &[],
             projects: &[],
             pending_removal: &[],
             history: Ok(&[]),
@@ -589,6 +634,7 @@ mod tests {
             storage,
             running: None,
             notice: None,
+            skipped_at_start: &[],
             projects: &[],
             pending_removal: &[],
             history: Ok(&[]),
@@ -761,6 +807,23 @@ mod tests {
     }
 
     #[test]
+    fn test_the_running_line_names_the_refresh_at_start_and_its_project() {
+        for (project, line) in [
+            (
+                Some("0803"),
+                "Refresh after the bridge's start, running since 10:40 UTC, now at 0803.",
+            ),
+            (None, "Refresh after the bridge's start, running since 10:40 UTC."),
+        ] {
+            let out = active_page(&[ONLINE], Some(Running::Start { since: "10:40", project }), &[]);
+            assert!(
+                out.contains(&format!("{line} Refresh is available again when it ends.")),
+                "{out}"
+            );
+        }
+    }
+
+    #[test]
     fn test_idle_each_row_has_a_compact_secondary_refresh_button_posting_to_its_route() {
         let other = ProjectRow { shortcode: "081C", ..ONLINE };
         let out = active_page(&[ONLINE, other], None, &[]);
@@ -783,6 +846,7 @@ mod tests {
     fn test_while_anything_runs_no_row_has_a_refresh_button() {
         for running in [
             Running::Nightly { since: "06:00", project: None },
+            Running::Start { since: "10:40", project: None },
             Running::Page { since: "10:42", project: "0803", name: "Lea Meier" },
         ] {
             let out = active_page(&[ONLINE], Some(running), &[]);
@@ -804,12 +868,38 @@ mod tests {
         assert!(!out.contains("<b>Lea</b>"), "the name is escaped: {out}");
     }
 
+    #[test]
+    fn test_a_skipped_refresh_at_start_is_one_warning_naming_the_projects() {
+        for (projects, named, them) in [
+            (&["0803"][..], "0803", "Refresh the project below"),
+            (&["0803", "0868"][..], "0803, 0868", "Refresh these projects below"),
+        ] {
+            let skipped: Vec<String> = projects.iter().map(|&project| project.to_owned()).collect();
+            let status = Status::Active {
+                next_run: Some(NEXT),
+                storage: Storage::Unreadable,
+                running: None,
+                notice: None,
+                skipped_at_start: &skipped,
+                projects: &[ONLINE],
+                pending_removal: &[],
+                history: Ok(&[]),
+                drift: None,
+            };
+            let out = page(&FRAME, status).into_string();
+            assert_eq!(out.matches("alert-warning").count(), 1, "{out}");
+            assert!(out.contains(&format!("published data of {named} may")), "{out}");
+            assert!(out.contains(them), "{out}");
+        }
+    }
+
     fn with_notice(notice: Notice<'_>) -> String {
         let status = Status::Active {
             next_run: Some(NEXT),
             storage: Storage::Unreadable,
             running: None,
             notice: Some(notice),
+            skipped_at_start: &[],
             projects: &[ONLINE],
             pending_removal: &[],
             history: Ok(&[]),

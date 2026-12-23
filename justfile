@@ -123,6 +123,10 @@ check-live-tests-ignored:
 check-stand-in-fixture:
     bash .github/scripts/check-stand-in-fixture.sh
 
+# Verify TRANSFORMATION_VERSION is higher than origin/main's when a pinned case of the VRE bridge that origin/main holds changed. Run by `just check`. (DEV-8036)
+check-transformation-version:
+    bash .github/scripts/check-transformation-version.sh
+
 # The pinned nightly rustfmt: `$RUSTFMT` when set (the Nix shell exports it), else rustup's. A bare `rustfmt` would be the stable one, which ignores .rustfmt.toml's nightly options. It formats files, so the edition is passed: 2024 for dsp-cli and vre-bridge-lift, 2021 for the rest of the tree.
 
 [private]
@@ -134,7 +138,7 @@ _rustfmt *ARGS:
     git ls-files -z 'dsp-cli/**.rs' 'areas/deposit/vre-bridge/lift/**.rs' | xargs -0 "$rustfmt" --edition 2024 {{ ARGS }}
 
 # Run every gate script, the format checks and clippy over every Bazel target, tests included, with `-Dwarnings` (set in .bazelrc). FLAGS: extra Bazel flags, such as CI's `--config=ci` and remote flags.
-check *FLAGS: verify-checksums check-shared-paths check-capability-deps check-views-no-axum check-datei-no-fs check-datastar-attributes check-adr-refs check-live-tests-ignored check-stand-in-fixture
+check *FLAGS: verify-checksums check-shared-paths check-capability-deps check-views-no-axum check-datei-no-fs check-datastar-attributes check-adr-refs check-live-tests-ignored check-stand-in-fixture check-transformation-version
     #!/usr/bin/env bash
     set -euo pipefail
     just --check --fmt --unstable

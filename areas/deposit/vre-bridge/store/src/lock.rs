@@ -1,5 +1,5 @@
-//! The lock every refresh runs under, the nightly-run record beside it, and the sweep of dump
-//! directories a killed process left behind.
+//! The lock every refresh runs under, the nightly-run and start records beside it, and the sweep of
+//! dump directories a killed process left behind.
 
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions, TryLockError};
@@ -43,18 +43,25 @@ impl Lock {
         }
     }
 
-    /// The nightly-run record, `<lock file>.nightly`.
-    fn record_path(&self) -> PathBuf {
+    fn beside(&self, suffix: &str) -> PathBuf {
         let mut path = OsString::from(self.path.as_os_str());
-        path.push(".nightly");
+        path.push(suffix);
         PathBuf::from(path)
+    }
+
+    fn nightly_path(&self) -> PathBuf {
+        self.beside(".nightly")
+    }
+
+    fn start_path(&self) -> PathBuf {
+        self.beside(".start")
     }
 
     /// Whether the nightly run of `date` (local date) has started already. A record that cannot
     /// be read counts as no run.
     #[must_use]
     pub fn nightly_done_on(&self, date: NaiveDate) -> bool {
-        let path = self.record_path();
+        let path = self.nightly_path();
         match fs::read_to_string(&path) {
             Ok(text) => NaiveDate::parse_from_str(text.trim_end(), "%Y-%m-%d") == Ok(date),
             Err(e) if e.kind() == io::ErrorKind::NotFound => false,
@@ -71,19 +78,52 @@ impl Lock {
     ///
     /// When the record cannot be written.
     pub fn record_nightly(&self, date: NaiveDate) -> Result<()> {
-        let path = self.record_path();
-        let mut temp = OsString::from(path.as_os_str());
-        temp.push(".tmp");
-        let temp = PathBuf::from(temp);
-        let text = format!("{}\n", date.format("%Y-%m-%d"));
-        write_new(&temp, text.as_bytes())
-            .and_then(|()| fs::rename(&temp, &path))
-            .map_err(io_error(&path))?;
-        if let Some(parent) = path.parent() {
-            sync_dir(parent);
-        }
-        Ok(())
+        replace(&self.nightly_path(), &format!("{}\n", date.format("%Y-%m-%d")))
     }
+
+    /// How many refreshes at start in a row were cut short; an unusable record counts as 0.
+    #[must_use]
+    pub fn starts_cut_short(&self) -> u32 {
+        let path = self.start_path();
+        match fs::read_to_string(&path) {
+            Ok(text) => text.trim_end().parse().unwrap_or_else(|_| {
+                tracing::warn!(path = %path.display(), "the start record holds no number; it counts as 0");
+                0
+            }),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => 0,
+            Err(e) => {
+                tracing::warn!(path = %path.display(), error = %e, "the start record cannot be read; it counts as 0");
+                0
+            }
+        }
+    }
+
+    /// Records that `count` refreshes at start in a row began and none has ended.
+    pub fn record_start(&self, count: u32) -> Result<()> {
+        replace(&self.start_path(), &format!("{count}\n"))
+    }
+
+    /// Deletes the start record, if there is one.
+    pub fn clear_starts(&self) -> Result<()> {
+        let path = self.start_path();
+        match fs::remove_file(&path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(io_error(&path)(e)),
+            _ => Ok(()),
+        }
+    }
+}
+
+fn replace(path: &Path, text: &str) -> Result<()> {
+    let mut temp = OsString::from(path.as_os_str());
+    temp.push(".tmp");
+    let temp = PathBuf::from(temp);
+    write_new(&temp, text.as_bytes())
+        .and_then(|()| fs::rename(&temp, path))
+        .map_err(io_error(path))?;
+    if let Some(parent) = path.parent() {
+        sync_dir(parent);
+    }
+    Ok(())
 }
 
 fn swept_name(name: &std::ffi::OsStr, prefix: &str) -> bool {

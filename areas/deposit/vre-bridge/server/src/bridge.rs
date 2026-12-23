@@ -15,7 +15,7 @@ use tokio::time::Instant;
 use tracing::{error, info, warn};
 use vre_bridge_client::{Server, ServiceIdentity, Timeouts, DUMP_DIR_PREFIX};
 use vre_bridge_core::{
-    Allowlist, AllowlistEntry, Applied, Delta, Difference, FailureReason, Outcome, Overrides, OverridesSetting,
+    Allowlist, AllowlistEntry, Applied, Delta, Demand, Difference, FailureReason, Outcome, Overrides, OverridesSetting,
     RawSettings, Refusal, ServerId, ServerSettings, Settings, FILE_MAPPING,
 };
 use vre_bridge_ports::Principal;
@@ -26,10 +26,9 @@ use crate::activity::Current;
 use crate::expiry::{expire_every, EXPIRE_EVERY};
 use crate::history::{HistoryReport, HistoryState, Reports};
 use crate::ledger::{Ledgered, ProjectLedger};
-use crate::refresh::spawn_blocking;
 use crate::report::{observe_active, OtelReport};
 use crate::space::{observe_locations, sample_every, Spaces, SAMPLE_EVERY};
-use crate::withhold::withhold;
+use crate::withhold::{spawn, spawn_blocking};
 use crate::{schedule, sweep_dump_dirs, Busy, Clock, RefreshReport, Refresher, Report, SystemClock, Vre};
 
 /// The operator's refresh's exit status when the bridge is not configured or the project is not
@@ -120,6 +119,9 @@ pub(crate) struct Active {
     pub(crate) ledger: ProjectLedger,
     /// What runs now, for the page; see [`Activity`](crate::activity::Activity).
     pub(crate) activity: Arc<Mutex<Current>>,
+    /// The projects a skipped refresh at start left outdated, as far as none is known to match
+    /// since.
+    pub(crate) skipped_at_start: Mutex<Vec<String>>,
     /// The free space of each location, for the gauges and the page.
     pub(crate) spaces: Spaces,
     /// The environment's settings. Its `allowlist` is the environment's; what the bridge runs is
@@ -265,12 +267,12 @@ impl VreBridge {
     /// nothing. The history's rows a previous process left open are closed and the last checks
     /// and outcomes read from it, whoever holds the lock. Under the lock, if no one else holds it,
     /// the leftover dump directories are swept and the allowlisted projects recovered; then the
-    /// nightly runs are scheduled. The free space of each location is sampled beside that, every
-    /// minute, and every minute from a minute after the start the expired replaced generations
-    /// are deleted under the lock, when no one holds it. Called once, within a tokio runtime;
-    /// without one it logs an error and does nothing. An inactive bridge deletes its history's rows
-    /// older than 30 days, as an active one's start does, since its History page shows them too; it
-    /// spawns nothing for that.
+    /// refresh at start runs, beside the nightly schedule. The free space of each location is
+    /// sampled every minute, and every minute from a minute after the start the expired replaced
+    /// generations are deleted under the lock, when no one holds it. Called once, within a tokio
+    /// runtime; without one it logs an error and does nothing. An inactive bridge deletes its
+    /// history's rows older than 30 days, as an active one's start does, since its History page
+    /// shows them too; it spawns nothing for that.
     pub fn start(&self) {
         let State::Active(active) = &self.state else {
             if let Some(history) = self.history.history() {
@@ -278,18 +280,22 @@ impl VreBridge {
             }
             return;
         };
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        if tokio::runtime::Handle::try_current().is_err() {
             error!("the VRE bridge is started outside a tokio runtime; it does nothing");
             return;
-        };
-        runtime.spawn(withhold(sample_every(Arc::clone(active), SAMPLE_EVERY)));
-        runtime.spawn(withhold(expire_every(Arc::clone(active), EXPIRE_EVERY)));
+        }
+        spawn(sample_every(Arc::clone(active), SAMPLE_EVERY));
+        spawn(expire_every(Arc::clone(active), EXPIRE_EVERY));
         let active = Arc::clone(active);
-        runtime.spawn(withhold(async move {
+        spawn(async move {
             active.start_history().await;
             active.start_work(&active.allowlist()).await;
+            spawn({
+                let active = Arc::clone(&active);
+                async move { active.start_refresh().await }
+            });
             schedule::run(active).await;
-        }));
+        });
     }
 
     /// The operator's forced refresh of one allowlisted project; the exit status is the outcome's
@@ -332,7 +338,7 @@ impl VreBridge {
         let started = Instant::now();
         let trigger = Trigger::Operator;
         let outcome = match active
-            .refresh_guarded(&Arc::new(lock), &entry, true, trigger, None, started)
+            .refresh_guarded(&Arc::new(lock), &entry, Demand::Always, trigger, None, started)
             .await
         {
             Ok(outcome) => outcome,
@@ -366,14 +372,14 @@ impl Active {
         self: &Arc<Self>,
         lock: &Arc<Lock>,
         entry: &AllowlistEntry,
-        operator: bool,
+        demand: Demand,
         trigger: Trigger,
         event_key: Option<&EventKey>,
         started: Instant,
     ) -> Result<Outcome, Busy> {
-        let refresh = tokio::spawn({
+        let refresh = spawn({
             let (active, lock, entry, key) = (Arc::clone(self), Arc::clone(lock), entry.clone(), event_key.cloned());
-            withhold(async move { active.refresher.refresh(&lock, &entry, operator, trigger, key).await })
+            async move { active.refresher.refresh(&lock, &entry, demand, trigger, key).await }
         });
         match refresh.await {
             Ok(result) => result,
@@ -418,6 +424,7 @@ impl Active {
             report,
             ledger,
             activity: Arc::default(),
+            skipped_at_start: Mutex::default(),
             spaces: Spaces::default(),
             settings,
             overrides: Mutex::default(),
@@ -468,6 +475,7 @@ impl Active {
     /// The rule `delta` breaks ([`Allowlist::apply`]); nothing changes.
     pub(crate) async fn apply(&self, delta: &Delta, member: &Principal) -> Result<Applied, Refusal> {
         let ships = self.ships_mapping(delta.shortcode()).await;
+        self.outdated_since_skip(self.allowlist().entries()).await;
         let mut overrides = self.overrides();
         let effective = overrides.applied_to(&self.settings.environment_allowlist);
         let from = effective

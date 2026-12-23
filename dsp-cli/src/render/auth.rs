@@ -5,7 +5,7 @@
 //! renderer, not across the client→action boundary. See dsp-cli/ADR-0008 for the
 //! layer split.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 /// Outcome passed to `Renderer::auth_login` on a successful login.
 pub struct AuthLoginOutcome {
@@ -15,7 +15,7 @@ pub struct AuthLoginOutcome {
     /// the `--user` value the user supplied.
     pub user: String,
     /// Token expiry derived from the JWT `exp` claim, if present.
-    pub expires_at: Option<DateTime<Utc>>,
+    pub expires_at: Option<Timestamp>,
 }
 
 /// Outcome passed to `Renderer::auth_status` — either logged-in or not.
@@ -27,7 +27,7 @@ pub enum AuthStatusOutcome {
         /// Username stored in the cache, if any.
         user: Option<String>,
         /// Token expiry stored in the cache, if any.
-        expires_at: Option<DateTime<Utc>>,
+        expires_at: Option<Timestamp>,
         /// `true` when `expires_at` is set and is in the past.
         expired: bool,
     },
@@ -41,7 +41,7 @@ pub enum AuthStatusOutcome {
         server: String,
         /// Token expiry derived from the JWT `exp` claim, if parseable.
         /// `None` means the token's `exp` was unreadable ("expiry unknown").
-        expires_at: Option<DateTime<Utc>>,
+        expires_at: Option<Timestamp>,
         /// `true` when `expires_at` is `Some` and the timestamp is in the past.
         expired: bool,
     },
@@ -69,5 +69,5 @@ pub struct AuthSetTokenOutcome {
     /// and must not be used as an access-control input.
     pub user: Option<String>,
     /// Token expiry derived from the JWT `exp` claim, if present.
-    pub expires_at: Option<DateTime<Utc>>,
+    pub expires_at: Option<Timestamp>,
 }

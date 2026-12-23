@@ -485,10 +485,7 @@ async fn trigger_202_with_created_at_populates_field() {
     assert!(result.is_ok(), "expected Ok, got: {:?}", result);
     if let Ok(CreateDumpOutcome::Created(task)) = result {
         let ts = task.created_at.expect("created_at should be Some for this response");
-        use chrono::Datelike;
-        assert_eq!(ts.year(), 2026);
-        assert_eq!(ts.month(), 5);
-        assert_eq!(ts.day(), 20);
+        assert_eq!(ts.strftime("%F").to_string(), "2026-05-20");
     } else {
         panic!("expected Created outcome");
     }

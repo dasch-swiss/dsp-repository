@@ -241,7 +241,7 @@ impl Renderer for JsonRenderer {
             "_meta": meta_block(meta, 0),
             "data": {
                 "user": outcome.user,
-                "expires_at": outcome.expires_at.map(|dt| dt.to_rfc3339()),
+                "expires_at": outcome.expires_at.map(|at| at.to_string()),
                 "state": "login_success",
             },
         });
@@ -259,7 +259,7 @@ impl Renderer for JsonRenderer {
                 "_meta": meta_block(meta, 0),
                 "data": {
                     "user": user,
-                    "expires_at": expires_at.map(|dt| dt.to_rfc3339()),
+                    "expires_at": expires_at.map(|at| at.to_string()),
                     "state": if *expired { "expired" } else { "logged_in" },
                 },
             }),
@@ -271,7 +271,7 @@ impl Renderer for JsonRenderer {
                 "_meta": meta_block(meta, 0),
                 "data": {
                     "user": null,
-                    "expires_at": expires_at.map(|dt| dt.to_rfc3339()),
+                    "expires_at": expires_at.map(|at| at.to_string()),
                     "state": if *expired { "expired" } else { "logged_in" },
                 },
             }),
@@ -313,7 +313,7 @@ impl Renderer for JsonRenderer {
             "_meta": meta_block(meta, 0),
             "data": {
                 "user": outcome.user,
-                "expires_at": outcome.expires_at.map(|dt| dt.to_rfc3339()),
+                "expires_at": outcome.expires_at.map(|at| at.to_string()),
                 "state": "token_cached",
             },
         });
@@ -333,7 +333,7 @@ impl Renderer for JsonRenderer {
                 "bytes": outcome.bytes,
                 "cleaned_up": outcome.cleaned_up,
                 "reused": outcome.reused,
-                "created_at": outcome.created_at.map(|dt| dt.to_rfc3339()),
+                "created_at": outcome.created_at.map(|at| at.to_string()),
                 "includes_admin": outcome.includes_admin,
             },
         });

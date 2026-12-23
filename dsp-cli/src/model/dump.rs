@@ -55,7 +55,7 @@ pub struct DumpTask {
     /// Parsed best-effort from the `createdAt` field in the server response
     /// (RFC 3339). `None` if the field is absent or cannot be parsed —
     /// `created_at` is display-only, never load-bearing.
-    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub created_at: Option<jiff::Timestamp>,
     pub includes_admin: Option<bool>,
     pub includes_assets: Option<bool>,
 }
@@ -179,8 +179,7 @@ mod tests {
 
     #[test]
     fn create_dump_outcome_variants() {
-        use chrono::TimeZone;
-        let ts = chrono::Utc.with_ymd_and_hms(2026, 5, 20, 14, 3, 0).unwrap();
+        let ts: jiff::Timestamp = "2026-05-20T14:03:00Z".parse().unwrap();
         let task = DumpTask {
             id: "task-1".into(),
             status: DumpStatus::InProgress,

@@ -98,7 +98,7 @@ impl Renderer for LinesRenderer {
     }
 
     fn auth_login(&mut self, outcome: &AuthLoginOutcome, _meta: &MetaContext) -> Result<(), Diagnostic> {
-        let expires = outcome.expires_at.map(|dt| dt.to_rfc3339()).unwrap_or_default();
+        let expires = outcome.expires_at.map(|at| at.to_string()).unwrap_or_default();
         let rows = vec![vec![
             outcome.server.clone(),
             outcome.user.clone(),
@@ -121,7 +121,7 @@ impl Renderer for LinesRenderer {
         let row = match outcome {
             AuthStatusOutcome::LoggedIn { server, user, expires_at, expired } => {
                 let user_str = user.as_deref().unwrap_or("").to_string();
-                let expires = expires_at.map(|dt| dt.to_rfc3339()).unwrap_or_default();
+                let expires = expires_at.map(|at| at.to_string()).unwrap_or_default();
                 let state = if *expired { "expired" } else { "logged_in" };
                 vec![server.clone(), user_str, expires, state.to_string()]
             }
@@ -129,7 +129,7 @@ impl Renderer for LinesRenderer {
             // expires_at rfc3339 or empty, state "logged_in"|"expired"). The source
             // is never a stdout column.
             AuthStatusOutcome::AuthenticatedViaEnv { server, expires_at, expired } => {
-                let expires = expires_at.map(|dt| dt.to_rfc3339()).unwrap_or_default();
+                let expires = expires_at.map(|at| at.to_string()).unwrap_or_default();
                 let state = if *expired { "expired" } else { "logged_in" };
                 vec![server.clone(), String::new(), expires, state.to_string()]
             }
@@ -194,7 +194,7 @@ impl Renderer for LinesRenderer {
 
     fn auth_set_token(&mut self, outcome: &AuthSetTokenOutcome, _meta: &MetaContext) -> Result<(), Diagnostic> {
         let user_str = outcome.user.as_deref().unwrap_or("").to_string();
-        let expires = outcome.expires_at.map(|dt| dt.to_rfc3339()).unwrap_or_default();
+        let expires = outcome.expires_at.map(|at| at.to_string()).unwrap_or_default();
         let rows = vec![vec![
             outcome.server.clone(),
             user_str,

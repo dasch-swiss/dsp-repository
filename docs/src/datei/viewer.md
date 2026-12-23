@@ -580,8 +580,9 @@ The printer's own contract:
   of their inputs is current: the engine version, the registers, the bound
   images, the declared realisations (the `realisations` part: the project's
   `[[project.realisation]]` list as stored, levels included), the published
-  views, and per view its configuration, tables, viewers, bound files, chunks
-  and windows, and per file its content hash and path. A grid layout of entries is operator CSS on the row
+  views, and per view its configuration, tables, viewers, bound files, chunks,
+  windows and the nodes each window's cells resolve to, and per file its
+  content hash and path. A grid layout of entries is operator CSS on the row
   classes.
 - **A `node` value part** renders the matched element's subtree through
   the shared emitter with the page's `emitted_ids` set and its load

@@ -11,10 +11,11 @@ use datei_store_build::ir::dt_file_selection::DtFileSelection;
 use datei_store_build::ir::dt_tables::{self, DtCellDef, DtRowDef, DtTableDef};
 use datei_store_build::ir::nav_prepared::{self, NavStatus};
 use datei_store_build::ir::types::{DtTableId, SlotKind, SlotPickerAttribute, SlotPickerAttributeOp, ViewId};
-use datei_store_build::ir::view_config::{self, ViewConfigKey};
+use datei_store_build::ir::view_config::{self, DisplayUnitKind, ViewConfigKey};
 use datei_store_build::ir::view_files::ViewFileKind;
 use datei_store_build::ir::writes::*;
-use datei_store_build::ir::{page_setup, IrDb, IrError};
+use datei_store_build::ir::{page_setup, IrDb, IrError, SourceFileId};
+use datei_store_build::pipeline;
 use datei_store_build::viewer::nav_prepare;
 use datei_web::viewer::carried_query::GroupStates;
 use datei_web::viewer::dt_printer::{
@@ -400,4 +401,114 @@ fn clearing_the_built_indexes_frees_the_prepared_rows() {
     datei_store_build::ir::db::clear_built_indexes(&f.conn()).unwrap();
     assert_eq!(count(&f), 0);
     assert_eq!(status(&f), NavStatus::Missing);
+}
+
+const PERSONS: &str = r#"<TEI xmlns="http://www.tei-c.org/ns/1.0"><teiHeader/><text><body><listPerson>
+  <person xml:id="P1"><persName>One</persName></person>
+  <person xml:id="P2"><persName>Two</persName></person>
+</listPerson></body></text></TEI>"#;
+
+/// A driving file of one window, holding the person `target`.
+fn driving(target: &str) -> String {
+    format!(
+        r##"<TEI xmlns="http://www.tei-c.org/ns/1.0"><teiHeader><fileDesc>
+  <titleStmt><title>D</title></titleStmt>
+  <sourceDesc><listWit><witness xml:id="wA"/></listWit></sourceDesc>
+</fileDesc></teiHeader><standOff>
+  <linkGrp type="alignment" xml:id="w0" domains="#wA"><link xml:id="l0" target="persons.xml#{target}"/></linkGrp>
+</standOff></TEI>"##
+    )
+}
+
+struct Driven {
+    db: IrDb,
+    view: ViewId,
+    persons: SourceFileId,
+    tmp: TempDir,
+}
+
+impl Driven {
+    fn status(&self) -> NavStatus {
+        let conn = rusqlite::Connection::open(self.tmp.path().join(".tei-ir.sqlite")).unwrap();
+        nav_prepared::status(&conn).unwrap()
+    }
+}
+
+/// One published `file_driven` view over [`PERSONS`], with a table of unit
+/// links and a driving file holding `P1`, its navigation prepared.
+fn driven() -> Driven {
+    let tmp = TempDir::new().unwrap();
+    let mut db = IrDb::open(&tmp.path().join(".tei-ir.sqlite")).unwrap();
+    let view = db.ensure_view("v").unwrap();
+    let persons = db
+        .register_source_file(
+            &datei_store_build::files::LogicalPath::new("persons.xml").unwrap(),
+            "persons.xml",
+            ViewFileKind::Tei,
+        )
+        .unwrap();
+    db.load_source_file(persons, PERSONS, &datei_store_build::odd::conflict::ConflictMap::default())
+        .unwrap();
+    db.bind_view_file(view, persons, ViewFileKind::Tei, 0).unwrap();
+    db.with_lifecycle_tx(|tx| {
+        view_config::set::<String>(
+            tx,
+            view,
+            &ViewConfigKey::ViewDisplayUnitKind,
+            &DisplayUnitKind::FileDriven.as_sql().to_string(),
+        )?;
+        view_config::set::<bool>(tx, view, &ViewConfigKey::ViewPublished, &true)?;
+        pipeline::load_driving_file(tx, view, "d.xml", &driving("P1"))?;
+        page_setup::seed_default(tx.conn(), view)?;
+        let def = definition(
+            "persons",
+            false,
+            vec![row("person", "person", None, "true", cell("true", LINK))],
+        );
+        let id = dt_tables::create_table(tx.conn(), view, &def.name)?;
+        dt_tables::save_definition(tx.conn(), id, &def)?;
+        Ok::<_, IrError>(())
+    })
+    .unwrap();
+    nav_prepare::prepare(&mut db).unwrap();
+    Driven { db, view, persons, tmp }
+}
+
+fn assert_view_changed(status: NavStatus) {
+    let NavStatus::OutOfDate { causes, .. } = status else {
+        panic!("out of date, not {status:?}");
+    };
+    assert_eq!(
+        causes.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        ["view 'view-1' changed"]
+    );
+}
+
+#[test]
+fn a_cell_that_resolves_to_another_node_puts_the_preparation_out_of_date() {
+    let mut f = driven();
+    assert!(matches!(f.status(), NavStatus::Current { .. }));
+    let view = f.view;
+    f.db.with_lifecycle_tx(|tx| pipeline::load_driving_file(tx, view, "d.xml", &driving("P2")))
+        .unwrap();
+    assert_view_changed(f.status());
+}
+
+#[test]
+fn reloading_the_same_driving_file_keeps_the_preparation_current() {
+    let mut f = driven();
+    let view = f.view;
+    f.db.with_lifecycle_tx(|tx| pipeline::load_driving_file(tx, view, "d.xml", &driving("P1")))
+        .unwrap();
+    assert!(matches!(f.status(), NavStatus::Current { .. }), "{:?}", f.status());
+}
+
+/// A source reload frees the preparation: the rows never outlive the nodes
+/// the cells resolved to.
+#[test]
+fn reloading_a_file_a_driven_view_points_into_drops_the_preparation() {
+    let mut f = driven();
+    f.db.load_source_file(f.persons, PERSONS, &datei_store_build::odd::conflict::ConflictMap::default())
+        .unwrap();
+    assert_eq!(f.status(), NavStatus::Missing);
 }

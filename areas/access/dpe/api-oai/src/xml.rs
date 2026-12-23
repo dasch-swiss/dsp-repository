@@ -1,6 +1,6 @@
 use std::io::Cursor;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quick_xml::events::{BytesDecl, BytesEnd, BytesStart, BytesText, Event};
 use quick_xml::Writer;
 
@@ -47,7 +47,7 @@ impl OaiXmlBuilder {
         root.push_attribute(("xsi:schemaLocation", OAI_PMH_SCHEMA_LOC));
         writer.write_event(Event::Start(root)).expect("Failed to write root element");
 
-        let response_date = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let response_date = Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
         writer
             .write_event(Event::Start(BytesStart::new("responseDate")))
             .expect("write");
@@ -564,5 +564,22 @@ impl OaiXmlBuilder {
     pub fn finish(mut self) -> String {
         self.write(Event::End(BytesEnd::new("OAI-PMH")));
         String::from_utf8(self.writer.into_inner().into_inner()).expect("Invalid UTF-8 in XML output")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_response_date_is_utc_to_the_second_with_z() {
+        let xml = OaiXmlBuilder::new("https://example.test/oai").finish();
+        let date = xml
+            .split_once("<responseDate>")
+            .and_then(|(_, rest)| rest.split_once("</responseDate>"))
+            .expect("a responseDate")
+            .0;
+        let shape: String = date.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
+        assert_eq!(shape, "0000-00-00T00:00:00Z");
     }
 }

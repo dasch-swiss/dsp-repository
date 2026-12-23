@@ -1,0 +1,11 @@
+{
+  "format": "file-mapping",
+  "version": 1,
+  "files": [
+    {"key": "Briefe/Brief 1 an Hüni.xml", "iri": "http://rdfh.ch/0001/TEI"},
+    {"key": "Briefe/Kopie.xml", "iri": "http://rdfh.ch/0001/TEI"},
+    {"key": "config/Bilder.toml", "input": "keller-images.toml"},
+    {"key": "Bilder/Faksimile 1.jpg", "iri": "http://rdfh.ch/0001/IMG"},
+    {"key": "scans.csv", "input": "tables/keller-scans.csv"}
+  ]
+}

@@ -40,6 +40,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
+          # `just check-transformation-version` compares with the merge base with origin/main.
+          fetch-depth: 0
       # Pinned, not `@nightly`: a new nightly that re-wraps comments turns every open PR red. Only
       # rustfmt: Bazel compiles and lints with its own toolchain.
       - name: Read pinned nightly

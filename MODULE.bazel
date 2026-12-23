@@ -211,6 +211,8 @@ crate.spec(package = "futures", version = "0.3")
 crate.spec(package = "futures-util", version = "0.3")
 crate.spec(package = "icondata", version = "0.7")
 
+crate.spec(package = "jiff", version = "1.1", default_features = False, features = ["std", "tzdb-bundle-always"])
+
 # dsp-cli decodes the exp claim of a freshly issued token; vre-bridge-client signs EdDSA service
 # tokens. No crypto backend is bundled: `rust_crypto` is pure Rust; the other backend,
 # `aws_lc_rs`, would bring `aws-lc-sys`.

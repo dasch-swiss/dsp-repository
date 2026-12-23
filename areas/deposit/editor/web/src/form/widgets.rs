@@ -730,20 +730,23 @@ fn results_for(unique: &str, query: &str, scope: &AgentScope<'_>, exclude: &[&st
                 )
             })
             @if propose {
-                p class="text-sm" { "Not in the list? Propose a new person or organisation" }
-                div class="flex flex-wrap gap-2" {
-                    ({
-                        button("Propose a new person")
-                            .variant(ButtonVariant::Secondary)
-                            .button_type(ButtonType::Submit)
-                            .name_value(INTENT, PROPOSE_PERSON)
-                    })
-                    ({
-                        button("Propose a new organisation")
-                            .variant(ButtonVariant::Secondary)
-                            .button_type(ButtonType::Submit)
-                            .name_value(INTENT, PROPOSE_ORGANIZATION)
-                    })
+                // `px-3` lines this up with Mosaic's `.combobox-status` above it (`combobox.css`).
+                div class="flex flex-col gap-2 px-3 pb-3" {
+                    p class="text-sm" { "Not in the list? Propose a new person or organisation" }
+                    div class="flex flex-wrap gap-2" {
+                        ({
+                            button("Propose a new person")
+                                .variant(ButtonVariant::Secondary)
+                                .button_type(ButtonType::Submit)
+                                .name_value(INTENT, PROPOSE_PERSON)
+                        })
+                        ({
+                            button("Propose a new organisation")
+                                .variant(ButtonVariant::Secondary)
+                                .button_type(ButtonType::Submit)
+                                .name_value(INTENT, PROPOSE_ORGANIZATION)
+                        })
+                    }
                 }
             }
         };
@@ -1244,7 +1247,7 @@ const NO_CONTRIBUTORS: &str = "No contributors yet. Search below to add the peop
 
 /// A held role's chip: display only, so it has the look of a tag and not of a control.
 const ROLE_CHIP: &str =
-    "inline-flex items-center gap-1 rounded-full border border-neutral-500 bg-neutral-50 py-0.5 pl-3 pr-1 text-sm";
+    "inline-flex items-center gap-1 rounded border border-neutral-500 bg-neutral-50 py-0.5 pl-3 pr-1 text-sm";
 
 const ROLE_REQUIRED: &str = "Choose at least one role";
 

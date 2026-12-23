@@ -15,7 +15,7 @@ use vre_bridge_client::{
     private_work_dir, unpack, ClientError, DeleteOutcome, ExportStatus, ExportTrigger, FileError, DUMP_DIR_PREFIX,
 };
 use vre_bridge_core::{
-    decide, inputs_digest, manifest_bytes, plan_files, shipped_names, AllowlistEntry, Decision, Download,
+    decide, inputs_digest, manifest_bytes, plan_files, shipped_names, AllowlistEntry, Decision, Demand, Download,
     FailureReason, FileMapping, FileValue, Outcome, RefusalReason, Running, ServerId, Settings, FILE_MAPPING,
 };
 use vre_bridge_lift::{LiftError, Lifted, SelectedFiles, Snapshot, Violation};
@@ -144,11 +144,11 @@ impl Refresher {
         self
     }
 
-    /// Refreshes `entry`'s project from its server; `operator` forces it. `trigger` is what the
-    /// report records as having started it, given by the caller, never derived from `operator`;
-    /// `event_key` is the history row the caller opened for it, which the report closes. A
-    /// refused or failed refresh leaves the project's tokens as they were, and every outcome is
-    /// reported.
+    /// Refreshes `entry`'s project from its server; `demand` says what happens when its tokens
+    /// match. `trigger` is what the report records as having started it, given by the caller, never
+    /// derived from `demand`; `event_key` is the history row the caller opened for it, which the
+    /// report closes. A refused or failed refresh leaves the project's tokens as they were, and
+    /// every outcome is reported.
     ///
     /// The future must run to its end, never be dropped early: a blocking step, the generation's
     /// writing included, cannot be stopped, and would go on after the caller released the lock.
@@ -164,12 +164,12 @@ impl Refresher {
         &self,
         _held: &Lock,
         entry: &AllowlistEntry,
-        operator: bool,
+        demand: Demand,
         trigger: Trigger,
         event_key: Option<EventKey>,
     ) -> Result<Outcome, Busy> {
         let started = Instant::now();
-        let done = match self.run(entry, operator).await {
+        let done = match self.run(entry, demand).await {
             Ok(done) => done,
             Err(Stop::Busy) => {
                 info!("another caller's export holds the dump slot");
@@ -190,8 +190,34 @@ impl Refresher {
         Ok(done.outcome)
     }
 
-    async fn run(&self, entry: &AllowlistEntry, operator: bool) -> Result<Done, Stop> {
-        let start = self.start(entry, operator).await?;
+    #[tracing::instrument(skip_all, fields(project = %entry.shortcode, server = %entry.server))]
+    pub(crate) async fn is_outdated(&self, _held: &Lock, entry: &AllowlistEntry) -> bool {
+        match self.start(entry, Demand::IfChanged).await {
+            Ok(start) => matches!(start.decision, Decision::Forced(_)),
+            Err(_) => true,
+        }
+    }
+
+    pub(crate) async fn published_matches(&self, entry: &AllowlistEntry) -> bool {
+        let (subtrees, inputs, entry) = (self.subtrees.clone(), self.settings.inputs_dir.clone(), entry.clone());
+        let matches = spawn_blocking(move || {
+            let Ok(digest) = shipped_digest(&inputs, &inputs.join(&entry.shortcode)) else {
+                return false;
+            };
+            let (sync, media) = subtrees.read_tokens(&entry.shortcode);
+            let (sync, media) = (valid(sync), valid(media));
+            let running = Running::new(digest);
+            let decision = decide(sync.as_ref(), media.as_ref(), &entry, &running, Demand::IfChanged);
+            !matches!(decision, Decision::Forced(_))
+        });
+        matches.await.unwrap_or_else(|join| {
+            error!(panicked = join.is_panic(), "comparing the project's tokens did not finish");
+            false
+        })
+    }
+
+    async fn run(&self, entry: &AllowlistEntry, demand: Demand) -> Result<Done, Stop> {
+        let start = self.start(entry, demand).await?;
         let server = &entry.server;
         let iri = self
             .vre
@@ -234,9 +260,8 @@ impl Refresher {
     }
 
     /// Recovers the project, reads its tokens and digests its shipped inputs. A project without
-    /// its inputs directory ships none; it is looked for on every refresh, and a directory a later
-    /// release ships changes the digest, so the project is refreshed with it without a restart.
-    async fn start(&self, entry: &AllowlistEntry, operator: bool) -> Result<Start, Stop> {
+    /// its inputs directory ships none; it is looked for on every refresh.
+    async fn start(&self, entry: &AllowlistEntry, demand: Demand) -> Result<Start, Stop> {
         let (sync, media) = self
             .blocking("recovering the project", FailureReason::Store, {
                 let subtrees = self.subtrees.clone();
@@ -254,20 +279,13 @@ impl Refresher {
         let dir = inputs.join(&entry.shortcode);
         let digest = self
             .blocking("digesting the shipped inputs", FailureReason::Inputs, move || {
-                // A wrong inputs directory fails the project rather than refreshing it without
-                // inputs.
-                if !inputs.is_dir() {
-                    return Err(format!("the inputs directory {} is not a directory", inputs.display()));
-                }
-                // A missing `dir` is the empty sequence; a symlink, or anything but a directory,
-                // fails in the digest.
-                inputs_digest(&dir).map_err(|e| e.to_string())
+                shipped_digest(&inputs, &dir)
             })
             .await?;
 
         let (sync, media) = (valid(sync), valid(media));
         let running = Running::new(digest);
-        let decision = decide(sync.as_ref(), media.as_ref(), entry, &running, operator);
+        let decision = decide(sync.as_ref(), media.as_ref(), entry, &running, demand);
         let previous = sync.map(|token| token.provenance.generation);
         Ok(Start { running, decision, previous })
     }
@@ -773,6 +791,16 @@ async fn remove_work_dir(work: Arc<TempDir>) {
         Ok(Err(e)) => error!(error = %e, "deleting the private work directory failed"),
         Err(_) => error!("deleting the private work directory panicked"),
     }
+}
+
+fn shipped_digest(inputs: &Path, dir: &Path) -> Result<String, String> {
+    // A wrong inputs directory fails the project rather than refreshing it without inputs.
+    if !inputs.is_dir() {
+        return Err(format!("the inputs directory {} is not a directory", inputs.display()));
+    }
+    // A missing `dir` is the empty sequence; a symlink, or anything but a directory, fails in the
+    // digest.
+    inputs_digest(dir).map_err(|e| e.to_string())
 }
 
 fn valid(state: TokenState) -> Option<ReadyToken> {

@@ -13,7 +13,7 @@ use shared_stand_in::{Generation, Provenance, ReadyToken, RIGHTS_RECORD_FILE, SN
 use tempfile::TempDir;
 use vre_bridge_client::{private_work_dir, Server, ServiceIdentity, Timeouts};
 use vre_bridge_core::{
-    inputs_digest, AllowlistEntry, FailureReason, Outcome, RawSettings, RefusalReason, ServerId, Settings,
+    inputs_digest, AllowlistEntry, Demand, FailureReason, Outcome, RawSettings, RefusalReason, ServerId, Settings,
 };
 use vre_bridge_lift::{INTERIM_FORMAT_VERSION, TRANSFORMATION_VERSION};
 use vre_bridge_store::{Lock, Subtrees};
@@ -82,7 +82,7 @@ pub(crate) fn public_dump() -> Vec<u8> {
     dump_zip(&page("http://rdfh.ch/0803/ZEBRA", "PUBLIC", PUBLIC))
 }
 
-fn refused_dump(pages: usize) -> Vec<u8> {
+pub(crate) fn refused_dump(pages: usize) -> Vec<u8> {
     let data: String = (0..pages)
         .map(|i| page(&format!("http://rdfh.ch/0803/P{i:03}"), &format!("REFUSED-{i}"), MEMBERS_ONLY))
         .collect();
@@ -341,12 +341,12 @@ impl Env {
 
     async fn refresh_with(&self, refresher: &Refresher, shortcode: &str, operator: bool) -> Result<Outcome, Busy> {
         let lock = Lock::try_acquire(&self.lock_dir.path().join("lock")).unwrap().unwrap();
-        let trigger = if operator {
-            crate::Trigger::Operator
+        let (demand, trigger) = if operator {
+            (Demand::Always, crate::Trigger::Operator)
         } else {
-            crate::Trigger::Nightly
+            (Demand::IfChanged, crate::Trigger::Nightly)
         };
-        let outcome = refresher.refresh(&lock, &self.entry(shortcode), operator, trigger, None).await;
+        let outcome = refresher.refresh(&lock, &self.entry(shortcode), demand, trigger, None).await;
         self.assert_work_dir_empty();
         outcome
     }

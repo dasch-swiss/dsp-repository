@@ -49,6 +49,7 @@ pub enum HistoryError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trigger {
     Nightly,
+    Start,
     /// A member on the bridge's page.
     Page,
     /// The `vre-bridge-refresh` subcommand.
@@ -56,19 +57,20 @@ pub enum Trigger {
 }
 
 impl Trigger {
+    pub const ALL: [Self; 4] = [Self::Nightly, Self::Start, Self::Page, Self::Operator];
+
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Nightly => "nightly",
+            Self::Start => "start",
             Self::Page => "page",
             Self::Operator => "operator",
         }
     }
 
     fn parse(text: &str) -> Option<Self> {
-        [Self::Nightly, Self::Page, Self::Operator]
-            .into_iter()
-            .find(|t| t.as_str() == text)
+        Self::ALL.into_iter().find(|t| t.as_str() == text)
     }
 }
 

@@ -218,9 +218,10 @@ async fn status(
     }
 }
 
-/// An active bridge's status page. It reads the tokens and lists the two subtree roots in
-/// `spawn_blocking`, and samples the free space of `sync` and `media` as the sampler does; it
-/// takes no lock, writes nothing to disk and walks no generation. The rest comes from memory.
+/// An active bridge's status page. It reads the tokens, the shipped inputs of the projects a
+/// skipped refresh at start left outdated, and lists the two subtree roots in `spawn_blocking`, and
+/// samples the free space of `sync` and `media` as the sampler does; it takes no lock, writes
+/// nothing to disk and walks no generation. The rest comes from memory.
 async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>, notice: Option<Notice<'_>>) -> Response {
     let allowlist = active.allowlist();
     let entries = allowlist.entries();
@@ -249,6 +250,10 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>, no
             let project = project.as_deref();
             (Some(Running::Nightly { since: &since, project }), project)
         }
+        Activity::Start { project, .. } => {
+            let project = project.as_deref();
+            (Some(Running::Start { since: &since, project }), project)
+        }
         Activity::Page { project, name, .. } => {
             (Some(Running::Page { since: &since, project, name }), Some(project.as_str()))
         }
@@ -271,6 +276,7 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>, no
     let recent = recent(state).await;
     let recent_entries = recent.as_deref().map(shown_history::entries).map_err(|why| *why);
     let drift = ShownDrift::of(active);
+    let skipped_at_start = active.outdated_since_skip(entries).await;
     render(state, staff, StatusCode::OK, |frame| {
         vre_bridge_web::status::page(
             frame,
@@ -279,6 +285,7 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>, no
                 storage,
                 running,
                 notice,
+                skipped_at_start: &skipped_at_start,
                 projects: &projects,
                 pending_removal: &pending_removal,
                 history: recent_entries.as_deref().map_err(|why| *why),

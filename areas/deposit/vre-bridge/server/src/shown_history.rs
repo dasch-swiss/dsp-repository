@@ -23,6 +23,7 @@ enum ShownBy {
     RemovedAccount,
     NameUnavailable,
     NightlyRun,
+    BridgeStart,
     Operator,
     Nobody,
 }
@@ -40,6 +41,7 @@ impl ShownEntry {
                 ShownBy::RemovedAccount => By::RemovedAccount,
                 ShownBy::NameUnavailable => By::NameUnavailable,
                 ShownBy::NightlyRun => By::NightlyRun,
+                ShownBy::BridgeStart => By::BridgeStart,
                 ShownBy::Operator => By::Operator,
                 ShownBy::Nobody => By::Nobody,
             },
@@ -99,6 +101,7 @@ pub(crate) async fn shown(directory: &dyn Directory, events: Vec<Event>) -> Vec<
         .map(|event| {
             let by = match (event.trigger, &event.account_id) {
                 (Some(Trigger::Nightly), _) => ShownBy::NightlyRun,
+                (Some(Trigger::Start), _) => ShownBy::BridgeStart,
                 (Some(Trigger::Operator), _) => ShownBy::Operator,
                 (Some(Trigger::Page), Some(id)) => match &names {
                     None => ShownBy::NameUnavailable,
@@ -304,7 +307,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_by_is_the_members_name_a_removed_account_the_nightly_run_or_the_operator() {
+    async fn test_by_is_the_members_name_a_removed_account_the_nightly_run_the_start_or_the_operator() {
         let directory = FakeDirectory::new().with_account("account-lea", "Lea Meier");
         let rows = shown(
             &directory,
@@ -312,6 +315,7 @@ mod tests {
                 by(Some(Trigger::Page), Some("account-lea")),
                 by(Some(Trigger::Page), Some("account-gone")),
                 by(Some(Trigger::Nightly), None),
+                by(Some(Trigger::Start), None),
                 by(Some(Trigger::Operator), None),
                 by(None, None),
             ],
@@ -323,6 +327,7 @@ mod tests {
                 By::Member("Lea Meier"),
                 By::RemovedAccount,
                 By::NightlyRun,
+                By::BridgeStart,
                 By::Operator,
                 By::Nobody
             ]

@@ -1,7 +1,7 @@
 # VRE Bridge dashboard
 
 `vre-bridge.json` shows the VRE bridge in `deposit-server`: whether it runs, what each allowlisted project has
-online, and what the nightly runs did. Metrics and log lines are described in `docs/src/vre-bridge/operations.md`.
+online, and what the refreshes did. Metrics and log lines are described in `docs/src/vre-bridge/operations.md`.
 
 ## Sources
 

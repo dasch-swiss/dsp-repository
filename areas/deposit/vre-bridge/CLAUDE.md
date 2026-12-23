@@ -16,7 +16,7 @@ Seven crates, each in its own directory.
 | `vre-bridge-client` | `client/` | `client` | DSP-API with the service identity (`ServiceIdentity`, `Server`): project lookup, change check, export, the dump's download and private unpacking (`private_work_dir`, `unpack`), anonymous file downloads |
 | `vre-bridge-ports` | `ports/` | `ports` | what the bridge asks of identity: who is asking (`Principal`, `Group`, `Groups`, `Authenticator`), the names behind account ids (`Directory`), and the rights mapped from groups (`may_see_bridge`, `may_refresh`, `may_override`), the header's editor link (`has_editor_access`); `FakeAuthenticator` and `FakeDirectory` behind the `test-support` feature |
 | `vre-bridge-web` | `web/` | `web` | the bridge's pages as `fn(...) -> Markup` over `deposit-shell`'s `bridge_page` (`status::page`, `history::page`, `overrides::page`, `overrides::confirm`, `forbidden`, `not_found`), the drift banner (`overrides::banner`), the history's vocabulary (`history::What::phrase`), its navigation (`NAV`, `NAV_WITH_OVERRIDES`); no handler and no axum |
-| `vre-bridge-server` | `server/` | `server` | the `VreBridge` facade (`from_raw`, `start`, `operator_refresh`, `router`, `route_paths`, `every_route_path`, `inactive`), the bridge's routes and their `Staff` extractor (`web.rs`), the schedule and the nightly run, one refresh (`Refresher`) over the `Vre`, `Report` and `Clock` traits, a DaTEI project's mapped files |
+| `vre-bridge-server` | `server/` | `server` | the `VreBridge` facade (`from_raw`, `start`, `operator_refresh`, `router`, `route_paths`, `every_route_path`, `inactive`), the bridge's routes and their `Staff` extractor (`web.rs`), the schedule, the nightly run and the refresh at start, one refresh (`Refresher`) over the `Vre`, `Report` and `Clock` traits, a DaTEI project's mapped files |
 
 `vre-bridge-ports` depends on `std` alone: its role bans every `@crates//:` dependency (`check-capability-deps.sh`),
 and it may depend on no other ports crate, so it declares its own twins of `editor-ports`' `Groups`, `PortFuture` and
@@ -37,7 +37,7 @@ handler takes the `Staff` extractor: no session redirects to `/login?next=<path>
 non-`GET`), an account outside `staff` gets the 403 in the bridge's header, logged with `auth.subject` and
 `auth.groups`, never an address. Pages render in `deposit-shell`'s `bridge_page`, the bridge's own header and
 minimal footer, titled "<page> — DaSCH VRE Bridge". The status page reads the allowlisted projects' tokens
-(`Subtrees::token_status`), lists the two subtree roots (`Subtrees::pending_removal`) and reads the history's
+(`Subtrees::token_status`; after a skipped refresh at start also the outdated projects' shipped inputs), lists the two subtree roots (`Subtrees::pending_removal`) and reads the history's
 latest entries (below), each in `spawn_blocking`, and samples the free space of `sync` and `media` for the
 storage bar through `Active::sample_spaces`, as the sampler does; a `GET` takes no lock, writes nothing to disk
 and walks no generation.
@@ -56,7 +56,7 @@ of what it is about to write with a fresh sample before `Subtrees::begin` (`Refr
 itself, beside the `Staff` extractor's `may_see_bridge`.
 
 Sizes, the last write and the last outcome come from the ledger; what runs now from `Activity`
-(`activity.rs`), which the nightly run and the page refresh set once they hold the lock and which resets to idle
+(`activity.rs`), which the nightly run, the refresh at start and the page refresh set while they hold the lock and which resets to idle
 after the lock is released, on any return or panic, unless a later holder has set it since (each `Held` resets
 only its own); while it is not idle, no row has a Refresh button. An inactive bridge's page shows `Inactive::shown`, the variable and a fixed
 cause, never the logged reason's paths or errors.
@@ -96,14 +96,14 @@ keep it testable:
 
 - **`Vre`**: DSP-API, each call naming the allowlist entry's server; implemented for
   `BTreeMap<ServerId, vre_bridge_client::Server>`. The refresh's tests use that implementation against
-  `wiremock`; a fake `Vre` is for the nightly run's scheduling tests.
+  `wiremock`; a fake `Vre` is for the tests of the schedule and the refresh at start.
 - **`Report`**: where an outcome goes. `LogReport` writes the outcome line; `OtelReport` (below) writes it
   and records the metrics. A test records the reports. `refresh` never reports `Busy`; a caller that
   gives up on a busy slot reports `Failed(FailureReason::Busy)` (CONTEXT.md, **Busy**).
 - **`Clock`**: wall-clock time (`SystemClock`; `FakeClock` in tests). Poll intervals and time limits are
   `tokio::time`, so the refresh's tests run with real time and limits of a few hundred milliseconds: paused
   tokio time would fire them at once while a task waits on a socket or a blocking thread. The schedule and
-  the nightly run's retry waits go through the `Clock` (the wait for the lock is a plain one-second
+  the retry waits go through the `Clock` (the wait for the lock is a plain one-second
   `tokio::time::sleep`); their tests use a gated `FakeClock`, which reports each sleep and returns when the
   test releases it, over a fake `Vre` (`test_support.rs`).
 
@@ -119,7 +119,7 @@ token. It reads the file system and builds a client for every fully configured s
 key id and key file); one the allowlist does not use whose client cannot be built is logged at warning and dropped
 from `Settings::servers`, which `Active::configured_servers` lists by id and base URL alone. The binary calls it
 before serving, after installing the rustls provider. `start` returns at once; its task takes the lock without waiting and, if it gets it,
-sweeps the leftover dump directories and recovers every allowlisted project, then runs the schedule; beside it,
+sweeps the leftover dump directories and recovers every allowlisted project, then spawns the refresh at start and runs the schedule; beside it,
 `start` spawns the free-space sampler and the expiry pass (`expiry.rs`, under **Rules**).
 `inactive` is the bridge `deposit-server` serves when building one did not finish; like an inactive `from_raw`,
 it reports `vre_bridge.active` at `0` on the meter it is given.
@@ -208,11 +208,26 @@ reads the environment's allowlist and no override.
    queues the project with a not-before time `DUMP_RETRY_SECS` later; the run sleeps until the earliest is
    due, retries those due, and gives up after `DUMP_RETRIES` retries with `Failed(Busy)`.
 
-The lock is held to the run's end, retry waits included, so an operator's refresh meanwhile exits `75`, and a page
+**The refresh at start** (`start_refresh.rs`) is a task beside the schedule, never a step before it. It waits for
+the lock as the nightly run does (`lock_waiting`), then takes the effective allowlist and asks
+`Refresher::is_outdated` for each project: `decide` with `Demand::IfChanged`, so the rule exists once, where a
+forced decision or anything that cannot be read counts as outdated. Those alone go through `refresh_all`, the nightly
+run's loop with its retries, with `Trigger::Start`; it sets `Activity::Start` only when there is one. It neither
+reads nor writes the nightly-run record, sweeps or removes nothing, and writes no history row of its own. Before its
+first refresh it raises the start record (`<LOCK_FILE>.start`, `Lock::record_start`) and deletes it when it ends or
+finds nothing to refresh: a refresh killed for memory ends the whole process, and without the count each start would
+run into it again. At `CUT_SHORT_LIMIT` (3) one run is skipped, the record deleted and the outdated projects kept in
+memory (`Active::skipped_at_start`) for the status page's warning. The page compares their tokens with the running bridge
+(`Active::outdated_since_skip`, `Refresher::published_matches`), again through `decide` but without recovery, so a refresh
+in any process ends the warning; a project found matching is forgotten, one off the allowlist only not named. `Active::apply` asks too, before an
+override can end a match, so a moved project is not named for the skip. The
+outdated projects are rotated by that count, so a project that ends each run is not always first.
+
+A run's lock is held to its end, retry waits included, so an operator's refresh meanwhile exits `75`, and a page
 refresh is refused with the `lock_held` notice, for up to the retries' length. **The operator's refresh** (`operator_refresh`) takes the lock without waiting:
 `64` (`EXIT_UNUSABLE`) for an inactive bridge or a project not on the allowlist, `75` (`EXIT_LOCKED`) for a
 held lock, else one forced refresh and the outcome's exit status; a busy slot fails it at once. Every refresh,
-the nightly run's, the operator's and the page's, runs in a spawned task that is awaited and never aborted, since a dropped
+whatever started it, runs in a spawned task that is awaited and never aborted, since a dropped
 refresh would release the lock while a blocking write goes on; a refresh that panics is reported as
 `Failed(Internal)` and the run goes on.
 

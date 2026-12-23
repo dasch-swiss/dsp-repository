@@ -161,6 +161,7 @@ pub enum By<'a> {
     /// The directory could not be asked.
     NameUnavailable,
     NightlyRun,
+    BridgeStart,
     Operator,
     /// The row names no one.
     Nobody,
@@ -292,6 +293,7 @@ fn by_cell(by: By<'_>) -> Markup {
         By::RemovedAccount => "A removed account",
         By::NameUnavailable => "Name unavailable",
         By::NightlyRun => "Nightly run",
+        By::BridgeStart => "Bridge start",
         By::Operator => "Operator",
         By::Nobody => return none_cell(),
     };
@@ -448,6 +450,7 @@ mod tests {
             (By::RemovedAccount, "A removed account"),
             (By::NameUnavailable, "Name unavailable"),
             (By::NightlyRun, "Nightly run"),
+            (By::BridgeStart, "Bridge start"),
             (By::Operator, "Operator"),
         ] {
             let out = entries_table("History", &[entry(What::Refreshed, by)]).into_string();

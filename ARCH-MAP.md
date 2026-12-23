@@ -849,7 +849,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   the sign-in redirect; outside `staff`: the 403 in the bridge's header, logged by account id and groups); start-time sweep and
   recovery under the lock; the expiry pass, a recovery every minute under the lock when it is free
   (`expiry.rs`); the schedule of the nightly run in its time zone; the nightly run (record, sweep,
-  recovery, removal, then each project, a busy one retried); the operator's refresh with its exit status; a member's
+  recovery, removal, then each project, a busy one retried); the refresh at start of the projects whose tokens do
+  not match the bridge (`start_refresh.rs`), beside the schedule; the operator's refresh with its exit status; a member's
   refresh from the page (`page_refresh.rs`), in a background task under the same lock; and
   one refresh of a project (`Refresher`), from recovery and the change check through the export, the lift,
   a DaTEI project's mapped files (their file values read from `data.nq` for the resources the snapshot
@@ -860,7 +861,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `ViolationReport`, `Kind`, `Handling`, `ValueKind`, `INTERIM_FORMAT_VERSION`, `TRANSFORMATION_VERSION`; internal:
   `Dump`, `Read`, `Index`, `Ontology`, `Selection`, `Rights`, `Violations`, `Rule` (`vre-bridge-lift`);
   `RawSettings`, `SigningKeyFiles`, `Settings`, `ServerSettings`, `SettingsError`, `EntryRef`,
-  `ServerId`, `Allowlist`, `AllowlistEntry`, `Running`, `RefreshReason`, `Decision`, `DigestError`, `Outcome`,
+  `ServerId`, `Allowlist`, `AllowlistEntry`, `Running`, `Demand`, `RefreshReason`, `Decision`, `DigestError`, `Outcome`,
   `RefusalReason`, `FailureReason`, `FileMapping`, `MappingEntry`, `Source`, `MappingError`, `FileValue`, `FilePlan`,
   `ManifestEntry`, `Target`, `Download`, `FileRefusal`, `Delta`, `Overrides`, `Refusal` (`vre-bridge-core`); `Principal`, `Group`, `Groups`,
   `Authenticator`, `Directory`, `PortFuture`, `Unavailable`, `may_see_bridge`, `may_refresh`, `may_override`,
@@ -881,13 +882,14 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   library: `Settings::parse(RawSettings) -> Result<Option<Settings>, SettingsError>` (`None`: no output
   location, the bridge does nothing), `Allowlist::entries`, `ServerId::parse`,
   `Settings::check_iiif_bases`, `inputs_digest(dir) -> Result<String, DigestError>`, `shipped_names`,
-  `RESERVED_NAMES`, `Running::new`, `decide(sync, media, entry, running, operator) -> Decision`,
+  `RESERVED_NAMES`, `Running::new`, `decide(sync, media, entry, running, demand) -> Decision`,
   `Outcome::{exit_code, as_str, reason}`, `FileMapping::{parse, entries, iris}`, `plan_files`, `manifest_bytes`,
   `FILE_MAPPING`, `Delta`, `Overrides`, `Allowlist::apply`, `Refusal`.
   The `vre_bridge_store` library: `new_generation_name`, `Subtrees::{new, root, begin, read_tokens, recover, recover_project,
   remove_unlisted, tokenless_projects, token_status, pending_removal}`, `history::History::{open, append, end, prune, page}`,
   `RETENTION`, `Online`, `GenerationWriter::{generation, write, write_from, copy_tree, copy_file,
-  write_rights_record, sizes, commit, abort}`, `Lock::{try_acquire, nightly_done_on, record_nightly}`, `sweep_work_dir`, `is_swept`,
+  write_rights_record, sizes, commit, abort}`, `Lock::{try_acquire, nightly_done_on, record_nightly,
+  starts_cut_short, record_start, clear_starts}`, `sweep_work_dir`, `is_swept`,
   `free_space`, `Space`, `RIGHTS_RECORD`, `Result`; synchronous file-system calls. The `vre_bridge_client` library:
   `ServiceIdentity::{new, token}`; `Server::{new, with_file_base, project_iri, changes, export, export_status,
   wait_completed, wait_finished, download, delete_export, download_file}` (`download` and `download_file` with
@@ -904,7 +906,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `vre_bridge.refresh.outcomes`, `vre_bridge.active`, the project gauges `vre_bridge.project.*` and the
   location gauges `vre_bridge.location.free` and `.size` on the meter `from_raw` is given; `Refresher::{new, refresh}`
   (`new(vre, report, subtrees, settings, clock)`, `refresh(&Lock, &AllowlistEntry,
-  operator, Trigger, Option<EventKey>) -> Result<Outcome, Busy>`), the `Vre` trait (implemented for `BTreeMap<ServerId, Server>`), `Report` with
+  Demand, Trigger, Option<EventKey>) -> Result<Outcome, Busy>`), the `Vre` trait (implemented for `BTreeMap<ServerId, Server>`), `Report` with
   `LogReport`, `Clock` with `SystemClock`, `sweep_dump_dirs`; `VreBridge::{router, route_paths,
   every_route_path, inactive}` with `BridgeWeb { authenticator, directory, css_href, traceparent }`, and the routes
   `GET /vre-bridge`, `GET /vre-bridge/history`,
@@ -915,7 +917,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `refresh_href`, `HISTORY_HREF`, `OVERRIDES_HREF`, `CONFIRM_HREF`, `NAV` and `NAV_WITH_OVERRIDES`.
   No binary.
 - **Local-context kit:** `areas/deposit/vre-bridge/CLAUDE.md` (the crate table, the page, the history, the
-  overrides, the nightly run), `areas/deposit/vre-bridge/CONTEXT.md`, `areas/deposit/vre-bridge/lift/FORMAT.md`,
+  overrides, the nightly run, the refresh at start), `areas/deposit/vre-bridge/CONTEXT.md`, `areas/deposit/vre-bridge/lift/FORMAT.md`,
   `areas/deposit/vre-bridge/server/src/lib.rs` (the blocking rule, the three traits),
   `areas/deposit/vre-bridge/server/src/refresh.rs` (one refresh, step by step),
   `areas/deposit/vre-bridge/server/src/web.rs` (the routes and the `Staff` extractor),
@@ -1009,9 +1011,10 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     panics' payloads (**static-analysis** — clippy's `disallowed_methods` and `disallowed_types` over `bazel/clippy.toml`, denied in the
     crate outside tests); a page refresh runs in a task that is never aborted (**review**).
 - **Durable state:** the `sync` and `media` subtrees, of which `vre-bridge-store` is the single writer
-  (`GenerationWriter`, `Subtrees::{recover, remove_unlisted}`; called by the nightly run, the operator's refresh
-  and the page refresh, always under the lock, so one at a time), the lock file and its nightly-run record
-  (`Lock::record_nightly`, the nightly run alone), and the history, `<EDITOR_DB_DIR>/vre-bridge.sqlite` (none when
+  (`GenerationWriter`, `Subtrees::{recover, remove_unlisted}`; called by the nightly run, the refresh at start,
+  the operator's refresh and the page refresh, always under the lock, so one at a time), the lock file with its nightly-run record
+  (`Lock::record_nightly`, the nightly run alone) and its start record (`Lock::record_start`, the refresh at start
+  alone), and the history, `<EDITOR_DB_DIR>/vre-bridge.sqlite` (none when
   `EDITOR_DB_DIR` is unset; 30 days, pruned at start and by each nightly run). The history has **two writer
   processes**, `deposit-server serve` and the operator's `vre-bridge-refresh`, each through one writer thread in
   `vre-bridge-store` (`vre-bridge-history`, fed by a channel), every write in `BEGIN IMMEDIATE` on a WAL file: a

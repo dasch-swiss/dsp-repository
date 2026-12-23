@@ -1,9 +1,9 @@
 //! Node → unit lookup within one view.
 //!
 //! [`unit_positions_for_nodes`] places many [`NodeTarget`]s in one view's
-//! units, reading each source file's chunk extents once;
+//! units, reading each source file's unit extents once;
 //! [`unit_positions_with_extents`] keeps those extents in a
-//! [`ChunkExtents`] across calls, for a render that places nodes again and
+//! [`UnitExtents`] across calls, for a render that places nodes again and
 //! again. [`find_chunk_for_durable_id`] is its one-node call, behind `?at=`
 //! and a table's `unit_link`. The rule a chunked view places a node by is
 //! on [`unit_positions_for_nodes`].
@@ -140,7 +140,7 @@ pub fn unit_positions_for_nodes(
     view_id: ViewId,
     targets: &[NodeTarget],
 ) -> Result<HashMap<NodeId, usize>, IrError> {
-    unit_positions_with_extents(conn, view_id, targets, &mut ChunkExtents::default())
+    unit_positions_with_extents(conn, view_id, targets, &mut UnitExtents::default())
 }
 
 /// [`unit_positions_for_nodes`], reading through `extents` the chunk
@@ -149,7 +149,7 @@ pub fn unit_positions_with_extents(
     conn: &impl crate::Reads,
     view_id: ViewId,
     targets: &[NodeTarget],
-    extents: &mut ChunkExtents,
+    extents: &mut UnitExtents,
 ) -> Result<HashMap<NodeId, usize>, IrError> {
     let conn = crate::handle::conn(conn);
     use super::view_config::UnitModel;
@@ -228,12 +228,12 @@ fn to_position(order_index: i64) -> Result<usize, IrError> {
     usize::try_from(order_index).map_err(|_| IrError::Invariant("chunk_orders.order_index must be non-negative"))
 }
 
-/// The chunk extents read so far, per view and source file, so that
-/// placing nodes in a view again reads only files not read before.
+/// The extents of the display units read so far, per view and source file,
+/// so that placing nodes in a view again reads only files not read before.
 #[derive(Default)]
-pub struct ChunkExtents(HashMap<(ViewId, SourceFileId), FileExtents>);
+pub struct UnitExtents(HashMap<(ViewId, SourceFileId), FileExtents>);
 
-impl ChunkExtents {
+impl UnitExtents {
     /// Reads the view's extents in the targets' files not yet held; a file
     /// without extents in the view is held empty.
     fn read(&mut self, conn: &rusqlite::Connection, view_id: ViewId, targets: &[NodeTarget]) -> Result<(), IrError> {

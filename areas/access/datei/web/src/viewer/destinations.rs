@@ -9,7 +9,7 @@ use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use crate::ir::chunk_labels::stored_labels_by_position;
-use crate::ir::cross_view::{node_targets_bulk, unit_positions_with_extents, ChunkExtents, NodeTarget};
+use crate::ir::cross_view::{node_targets_bulk, unit_positions_with_extents, NodeTarget, UnitExtents};
 use crate::ir::query::{durable_ids_bulk, RefTarget};
 use crate::ir::view_files::views_bound_to_files;
 use crate::ir::{IrError, NodeId, SourceFileId, ViewId};
@@ -61,11 +61,11 @@ pub enum Destination {
 }
 
 /// What placing destinations has read of the views, kept for one render:
-/// each view's stored unit labels by position and its chunk extents.
+/// each view's stored unit labels by position and its unit extents.
 #[derive(Default)]
 pub struct ViewReads {
     labels: HashMap<ViewId, Vec<Option<String>>>,
-    extents: ChunkExtents,
+    extents: UnitExtents,
 }
 
 /// The destinations of each source's `entries`, in their order and, for

@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use rusqlite::{params, Connection};
 
 use super::view_config::{resolve_column_axis, ColumnAxis};
-use super::{IrError, NodeId, ViewId};
+use super::{IrError, NodeId, SourceFileId, ViewId};
 
 /// One column of the axis a window is painted on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -416,4 +416,37 @@ pub fn list_driven_windows_ordered(
         Ok(DrivenWindowEntry { label: label.unwrap_or_else(|| window_id.clone()), window_id })
     })?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+/// A resolved cell's node extent, `[doc_order, subtree_end]`, and its window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CellExtent {
+    pub start: i64,
+    pub end: i64,
+    pub window_id: String,
+}
+
+/// The cell extents of a view, by the source file of the cell's node.
+pub type CellExtentsByFile = HashMap<SourceFileId, Vec<CellExtent>>;
+
+/// Every resolved cell of the view, as the extent of its node.
+///
+/// A window holds a node whose `doc_order` lies in one of its cells'
+/// `[doc_order, subtree_end]`. Unresolved cells contribute nothing.
+pub fn cell_extents_by_file(conn: &impl crate::Reads, view_id: ViewId) -> Result<CellExtentsByFile, IrError> {
+    let conn = crate::handle::conn(conn);
+    let mut stmt = conn.prepare(
+        "SELECT n.source_file_id, n.doc_order, n.subtree_end, c.window_id \
+         FROM driven_cell c JOIN nodes n ON n.id = c.node_id WHERE c.view_id = ?1",
+    )?;
+    let mut rows = stmt.query(params![view_id.0])?;
+    let mut by_file = CellExtentsByFile::new();
+    while let Some(r) = rows.next()? {
+        by_file.entry(SourceFileId(r.get(0)?)).or_default().push(CellExtent {
+            start: r.get(1)?,
+            end: r.get(2)?,
+            window_id: r.get(3)?,
+        });
+    }
+    Ok(by_file)
 }

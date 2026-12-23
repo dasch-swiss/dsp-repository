@@ -3,8 +3,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use rusqlite::{params, Connection};
+use rusqlite::Connection;
 
+use crate::ir::driven_grid_read::{cell_extents_by_file, CellExtent, CellExtentsByFile};
 use crate::ir::error::IrError;
 use crate::ir::types::{SourceFileId, ViewId};
 
@@ -17,9 +18,8 @@ pub struct WindowSets {
     ids: HashMap<Vec<String>, i64>,
     sets: Vec<Vec<String>>,
     outside: u64,
-    /// The view's cells by file, as `(doc_order, subtree_end, window_id)`
-    /// of their nodes; read once, on the first file.
-    cells: Option<HashMap<i64, Vec<(i64, i64, String)>>>,
+    /// The view's cell extents; read once, on the first file.
+    cells: Option<CellExtentsByFile>,
 }
 
 impl WindowSets {
@@ -65,27 +65,14 @@ pub(super) fn load_file(
     sets: &mut WindowSets,
 ) -> Result<Vec<(i64, Option<i64>)>, IrError> {
     if sets.cells.is_none() {
-        let mut by_file: HashMap<i64, Vec<(i64, i64, String)>> = HashMap::new();
-        let mut stmt = conn.prepare(
-            "SELECT n.source_file_id, n.doc_order, n.subtree_end, c.window_id \
-             FROM driven_cell c JOIN nodes n ON n.id = c.node_id WHERE c.view_id = ?1",
-        )?;
-        let mut rows = stmt.query(params![view.0])?;
-        while let Some(r) = rows.next()? {
-            by_file.entry(r.get(0)?).or_default().push((r.get(1)?, r.get(2)?, r.get(3)?));
-        }
-        sets.cells = Some(by_file);
+        sets.cells = Some(cell_extents_by_file(conn, view)?);
     }
-    let cells = sets
-        .cells
-        .as_mut()
-        .and_then(|by_file| by_file.remove(&sf.0))
-        .unwrap_or_default();
+    let cells = sets.cells.as_mut().and_then(|by_file| by_file.remove(&sf)).unwrap_or_default();
 
     // (position, opens, window): a cell's window opens at its node and
     // closes after its subtree.
     let mut events: Vec<(i64, bool, String)> = Vec::with_capacity(cells.len() * 2);
-    for (start, end, window) in cells {
+    for CellExtent { start, end, window_id: window } in cells {
         events.push((start, true, window.clone()));
         events.push((end + 1, false, window));
     }

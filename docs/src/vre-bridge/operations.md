@@ -156,6 +156,8 @@ configured in part is ignored, unless the allowlist uses it: then the missing va
 | `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES` | `268435456` (256 MiB) | Largest dump zip downloaded. |
 | `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES` | `536870912` (512 MiB) | Most the extracted entries of a dump may unpack to. |
 | `EDITOR_VRE_BRIDGE_MAX_FILE_BYTES` | `536870912` (512 MiB) | Largest single file downloaded. |
+| `EDITOR_VRE_BRIDGE_MAX_PROJECT_FILES_BYTES` | `2147483648` (2 GiB) | Most the file downloads of one project may take together. |
+| `EDITOR_VRE_BRIDGE_PROJECT_FILES_TIMEOUT_SECS` | `3600` | All file downloads of one project together. |
 | `EDITOR_VRE_BRIDGE_OVERRIDES` | unset (off) | `on`, in any case, enables the [Overrides page](#overrides). Unset or empty is off; any other value is off too and logs a warning naming the variable at start. On for stage only. |
 
 The time limits and the caps must be greater than 0.
@@ -173,11 +175,24 @@ process: the protection is `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES`. Size it so th
 about 1 GiB for the rest of the host, fits in the memory the host has free at rest. Size
 `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES` for dumps that zip to roughly 4 to 6 percent of their unpacked size, with margin.
 
-The defaults are provisional. To raise the caps, set both variables in the deployment's environment, with room in
-`WORK_DIR` for the zip and its extracted entries at once. A project over a cap fails with reason `dump`; the `refresh ended` line's `dump_bytes` shows how close each
+The defaults are provisional. To raise the caps, set both variables in the deployment's environment. `WORK_DIR`
+needs room for the zip and its extracted entries at once, and for a DaTEI project's downloaded files beside the
+extracted entries. A project whose dump is over a cap fails with reason `dump`; the `refresh ended` line's `dump_bytes` shows how close each
 project is to `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES`, and its `unpacked_bytes` how close it is to
 `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES` (both on the dashboard below). A dump over the unpacked cap fails before anything is extracted when its
 entries declare their sizes, and its error line names the declared total.
+
+**Limits on a project's files.** A DaTEI project's downloads are capped per file (`MAX_FILE_BYTES`,
+`FILE_TIMEOUT_SECS`) and together (`MAX_PROJECT_FILES_BYTES`, `PROJECT_FILES_TIMEOUT_SECS`). Over a size cap the
+project fails with reason `files-too-large`, over a time limit with reason `timeout`. For a size cap and for the
+time of all downloads together, the error line's `setting` names the variable at fault.
+
+**Free space.** Every refresh, whatever started it, compares the size of the generation it is about to write with
+the free space of `sync` and `media` once everything is downloaded and before it begins the generation, both sizes
+together when the two are one file system. If it does not fit, the project fails with reason `no-space`, "Refresh
+failed: not enough free space" in the history; nothing is written and the old data stays online. The error line
+holds the needed and the free bytes. Replaced generations are deleted about an hour after a refresh, so a later
+refresh may fit. Free space that cannot be read, or not within 5 s, is logged as a warning and the refresh goes on.
 
 ## Layout
 
@@ -211,8 +226,8 @@ set up) has its mapped files resolved after the lift. Each entry names exactly o
 resource, or an `input`, the path of an image map or image table the project ships, relative to its inputs
 directory. Each IRI must be a
 resource the snapshot holds, with one current file value. A text file is downloaded without
-credentials from `<IIIF base>/<SHORTCODE>/<internal name>/file`, within `EDITOR_VRE_BRIDGE_MAX_FILE_BYTES` and
-`EDITOR_VRE_BRIDGE_FILE_TIMEOUT_SECS`, and stored under its internal name; a still image is recorded by its IIIF
+credentials from `<IIIF base>/<SHORTCODE>/<internal name>/file`, within the limits on a project's files
+([Settings](#settings)), and stored under its internal name; a still image is recorded by its IIIF
 URL, `<IIIF base>/<SHORTCODE>/<internal name>`, and not downloaded. An input is not downloaded: the generation
 holds it under its path, which is its stored name. `file-manifest.json` lists each key with its IRI, none for an input,
 and its stored name or IIIF URL, in the mapping's order. The bridge fetches only below the server's configured
@@ -277,7 +292,8 @@ enough free space") when either is below the project's size there at its last wr
 system, below both sizes together. A project whose size is not known yet (nothing online since the start) is not
 checked, and a location whose free space cannot be read or does not answer within 5 s is not checked either: the
 bridge logs `the free space cannot be read; the page refresh is not checked against it` at warning level and starts
-the refresh. The operator's refresh and the nightly run do not check.
+the refresh. This check only refuses early: every refresh checks the free space again before it writes
+([Settings](#settings)).
 
 ## The operator's refresh
 

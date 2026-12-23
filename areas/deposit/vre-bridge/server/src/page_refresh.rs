@@ -8,11 +8,11 @@ use tracing::{error, warn};
 use vre_bridge_core::{AllowlistEntry, FailureReason, Outcome};
 use vre_bridge_ports::Principal;
 use vre_bridge_store::history::Trigger;
-use vre_bridge_store::{Lock, OnlineSizes, Space};
+use vre_bridge_store::Lock;
 
 use crate::bridge::Active;
 use crate::ledger::Status;
-use crate::space::Location;
+use crate::space::{lacks_space, Location};
 use crate::withhold::{spawn, spawn_blocking};
 use crate::Busy;
 
@@ -144,17 +144,5 @@ impl Active {
         let key = self.page_row(entry, member);
         self.report_unrefreshed(entry, Outcome::Failed(why), Trigger::Page, key.as_ref(), started);
         PageRefresh::Failed
-    }
-}
-
-/// Whether a generation the size of `last` would not fit: the free space of `sync` or `media`
-/// below `last`'s size there, or, when the two are one file system, below both sizes together.
-/// A location that could not be read (`None`) is not checked.
-pub(crate) fn lacks_space(sync: Option<Space>, media: Option<Space>, last: OnlineSizes) -> bool {
-    match (sync, media) {
-        (Some(sync), Some(media)) if sync.device == media.device && sync.total == media.total => {
-            sync.free.min(media.free) < last.sync.saturating_add(last.media)
-        }
-        (sync, media) => sync.is_some_and(|s| s.free < last.sync) || media.is_some_and(|m| m.free < last.media),
     }
 }

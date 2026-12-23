@@ -12,7 +12,7 @@ use std::time::Duration;
 use opentelemetry::metrics::Meter;
 use opentelemetry::KeyValue;
 use tracing::{info, warn};
-use vre_bridge_store::{free_space, Space, StoreError};
+use vre_bridge_store::{free_space, OnlineSizes, Space, StoreError};
 
 use crate::bridge::Active;
 use crate::withhold::spawn_blocking;
@@ -172,6 +172,18 @@ impl Active {
                     .set_unreadable(&paths, &format!("no answer within {} s", timeout.as_secs_f32()));
             }
         }
+    }
+}
+
+/// Whether a generation the size of `needed` would not fit: the free space of `sync` or `media`
+/// below `needed`'s size there, or, when the two are one file system, below both sizes together.
+/// A location that could not be read (`None`) is not checked.
+pub(crate) fn lacks_space(sync: Option<Space>, media: Option<Space>, needed: OnlineSizes) -> bool {
+    match (sync, media) {
+        (Some(sync), Some(media)) if sync.device == media.device && sync.total == media.total => {
+            sync.free.min(media.free) < needed.sync.saturating_add(needed.media)
+        }
+        (sync, media) => sync.is_some_and(|s| s.free < needed.sync) || media.is_some_and(|m| m.free < needed.media),
     }
 }
 

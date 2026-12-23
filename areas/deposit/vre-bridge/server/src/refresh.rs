@@ -20,8 +20,12 @@ use vre_bridge_core::{
 };
 use vre_bridge_lift::{LiftError, Lifted, SelectedFiles, Snapshot, Violation};
 use vre_bridge_store::history::{EventKey, Trigger};
-use vre_bridge_store::{new_generation_name, Lock, StoreError, Subtree, Subtrees, TokenState};
+use vre_bridge_store::{
+    bytes_below, free_space, new_generation_name, Lock, OnlineSizes, Space, StoreError, Subtree, Subtrees, TokenState,
+    RIGHTS_RECORD,
+};
 
+use crate::space::{lacks_space, SAMPLE_TIMEOUT};
 use crate::withhold::spawn_blocking;
 use crate::{Clock, RefreshReport, RefreshSizes, Report, Vre};
 
@@ -91,6 +95,7 @@ struct Start {
 }
 
 type LiftFn = fn(&Path) -> Result<Lifted, LiftError>;
+type FreeSpaceFn = Arc<dyn Fn(&Path) -> vre_bridge_store::Result<Space> + Send + Sync>;
 
 /// Refreshes one project at a time; its callers hold the [`Lock`].
 pub struct Refresher {
@@ -101,6 +106,7 @@ pub struct Refresher {
     clock: Arc<dyn Clock>,
     /// `vre_bridge_lift::lift`; a test puts a panicking one here.
     lift: LiftFn,
+    free_space: FreeSpaceFn,
 }
 
 impl Refresher {
@@ -119,12 +125,22 @@ impl Refresher {
             settings,
             clock,
             lift: vre_bridge_lift::lift,
+            free_space: Arc::new(free_space),
         }
     }
 
     #[cfg(test)]
     pub(crate) fn with_lift(mut self, lift: LiftFn) -> Self {
         self.lift = lift;
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_free_space(
+        mut self,
+        free_space: impl Fn(&Path) -> vre_bridge_store::Result<Space> + Send + Sync + 'static,
+    ) -> Self {
+        self.free_space = Arc::new(free_space);
         self
     }
 
@@ -284,7 +300,15 @@ impl Refresher {
             })
             .await?;
         let (snapshot, selected) = self.lift(dump_dir).await?;
-        let files = self.files(entry, &selected, work).await?;
+        let mapped = self.mapped(entry, &selected).await?;
+        let files = match mapped {
+            Some(Mapped { manifest, planned }) => {
+                let (downloads, downloaded_bytes) = self.download_all(server, planned, work).await?;
+                Some(Files { manifest, downloads, downloaded_bytes })
+            }
+            None => None,
+        };
+        self.check_space(entry, &snapshot, files.as_ref()).await?;
 
         let token = Token {
             as_of: t.format("%Y-%m-%dT%H:%M:%S%.fZ").to_string(),
@@ -317,14 +341,8 @@ impl Refresher {
     }
 
     /// Resolves the project's file mapping, if it ships one, against the file values the lift
-    /// selected, and downloads its text files anonymously into `work`, all before the generation
-    /// is begun.
-    async fn files(
-        &self,
-        entry: &AllowlistEntry,
-        selected: &SelectedFiles,
-        work: &Arc<TempDir>,
-    ) -> Result<Option<Files>, Stop> {
+    /// selected.
+    async fn mapped(&self, entry: &AllowlistEntry, selected: &SelectedFiles) -> Result<Option<Mapped>, Stop> {
         let inputs = self.settings.inputs_dir.join(&entry.shortcode);
         let Some((mapping, shipped)) = self
             .blocking("reading the file mapping", FailureReason::Inputs, move || read_mapping(&inputs))
@@ -357,8 +375,57 @@ impl Refresher {
             error!("the file manifest cannot be serialized");
             Outcome::Failed(FailureReason::Internal)
         })?;
-        let downloads = self.download_all(&entry.server, plan.downloads, work).await?;
-        Ok(Some(Files { manifest, downloads }))
+        Ok(Some(Mapped { manifest, planned: plan.downloads }))
+    }
+
+    async fn check_space(
+        &self,
+        entry: &AllowlistEntry,
+        snapshot: &Snapshot,
+        files: Option<&Files>,
+    ) -> Result<(), Stop> {
+        let inputs = self.settings.inputs_dir.join(&entry.shortcode);
+        let shipped = self
+            .blocking("measuring the shipped inputs", FailureReason::Inputs, move || {
+                if inputs.is_dir() {
+                    bytes_below(&inputs)
+                } else {
+                    Ok(0)
+                }
+            })
+            .await?;
+        let mapped = files.map_or(0, |files| files.downloaded_bytes + files.manifest.len() as u64);
+        let needed = OnlineSizes {
+            sync: snapshot.size(),
+            media: shipped + mapped + RIGHTS_RECORD.len() as u64,
+        };
+        let sample = {
+            let free_space = Arc::clone(&self.free_space);
+            let roots = [self.settings.sync_dir.clone(), self.settings.media_dir.clone()];
+            spawn_blocking(move || roots.map(|root| free_space(&root)))
+        };
+        let [sync, media] = match tokio::time::timeout(SAMPLE_TIMEOUT, sample).await {
+            Ok(Ok(sampled)) => sampled.map(|space| {
+                space
+                    .inspect_err(|e| warn!(error = %e, "the free space cannot be read; the refresh goes on unchecked"))
+                    .ok()
+            }),
+            Ok(Err(_)) | Err(_) => {
+                warn!("the free space was not read in time; the refresh goes on unchecked");
+                [None, None]
+            }
+        };
+        if lacks_space(sync, media, needed) {
+            error!(
+                sync_bytes = needed.sync,
+                media_bytes = needed.media,
+                sync_free_bytes = sync.map(|space| space.free),
+                media_free_bytes = media.map(|space| space.free),
+                "the new generation is larger than the free space; nothing is written"
+            );
+            return Err(Outcome::Failed(FailureReason::NoSpace).into());
+        }
+        Ok(())
     }
 
     /// Downloads each text file anonymously into the private work directory, under its position.
@@ -367,30 +434,60 @@ impl Refresher {
         server: &ServerId,
         planned: Vec<Download>,
         work: &TempDir,
-    ) -> Result<Vec<(String, PathBuf)>, Stop> {
+    ) -> Result<(Vec<(String, PathBuf)>, u64), Stop> {
         let dir = work.path().join(DOWNLOADS_DIR);
         self.blocking("creating the download directory", FailureReason::Internal, {
             let dir = dir.clone();
             move || std::fs::create_dir(&dir)
         })
         .await?;
+        let limit = self.settings.project_files_timeout;
+        tokio::time::timeout(limit, self.download_each(server, planned, &dir))
+            .await
+            .unwrap_or_else(|_| {
+                error!(
+                    setting = Settings::PROJECT_FILES_TIMEOUT_VAR,
+                    limit_secs = limit.as_secs_f64(),
+                    "the project's file downloads did not end in time"
+                );
+                Err(Outcome::Failed(FailureReason::Timeout).into())
+            })
+    }
+
+    async fn download_each(
+        &self,
+        server: &ServerId,
+        planned: Vec<Download>,
+        dir: &Path,
+    ) -> Result<(Vec<(String, PathBuf)>, u64), Stop> {
+        let (per_file, per_project) = (self.settings.max_file_bytes, self.settings.max_project_files_bytes);
         let mut downloads = Vec::with_capacity(planned.len());
+        let mut total = 0;
         for (index, download) in planned.into_iter().enumerate() {
             let into = dir.join(index.to_string());
-            match self
-                .vre
-                .download_file(server, &download.url, &into, self.settings.max_file_bytes)
-                .await
-            {
-                Ok(_) => downloads.push((download.stored, into)),
+            let left = per_project.saturating_sub(total);
+            match self.vre.download_file(server, &download.url, &into, per_file.min(left)).await {
+                Ok(size) => {
+                    total += size;
+                    downloads.push((download.stored, into));
+                }
                 Err(FileError::Refused(status)) => {
                     warn!(status, "an anonymous file download was refused: the file is not public");
                     return Err(Outcome::Refused(RefusalReason::Unauthorized).into());
                 }
+                Err(FileError::Failed(ClientError::TooLarge { .. })) => {
+                    let (setting, limit_bytes) = if left < per_file {
+                        (Settings::MAX_PROJECT_FILES_BYTES_VAR, per_project)
+                    } else {
+                        (Settings::MAX_FILE_BYTES_VAR, per_file)
+                    };
+                    error!(setting, limit_bytes, "the project's files are over a size cap");
+                    return Err(Outcome::Failed(FailureReason::FilesTooLarge).into());
+                }
                 Err(FileError::Failed(e)) => return Err(client_failure("a file download", &e)),
             }
         }
-        Ok(downloads)
+        Ok((downloads, total))
     }
 
     /// Triggers the export. The bridge's own leftover export in the slot is waited for, deleted
@@ -577,11 +674,17 @@ struct Token {
     previous: Option<Generation>,
 }
 
+struct Mapped {
+    manifest: Vec<u8>,
+    planned: Vec<Download>,
+}
+
 /// A project's mapped files, ready to be written: the manifest's bytes, and each downloaded text
 /// file's stored name and path in the private work directory.
 struct Files {
     manifest: Vec<u8>,
     downloads: Vec<(String, PathBuf)>,
+    downloaded_bytes: u64,
 }
 
 /// The project's file mapping and the names of its shipped inputs; `None` when it ships no

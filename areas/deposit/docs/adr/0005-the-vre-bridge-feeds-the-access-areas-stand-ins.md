@@ -78,6 +78,10 @@ decision, phrased so a violation is describable in code:
   readers see, in place, and the other projects go on; at start and before each nightly run the bridge points
   a `media` token that disagrees with its `sync` token back, and deletes the generations no token names once
   their grace period has passed (one without a line is kept, and gets one).
+- **A refresh is bounded in size, time and disk.** The dump, its unpacked content, each downloaded file and all
+  of a project's files together have a size cap, and every wait on a server has a time limit. Whatever started
+  it, a refresh begins a generation only if the generation fits into the free space of both subtrees; otherwise
+  it fails and what is online stays. Free space that cannot be read does not stop a refresh.
 - **The bridge has a page of its own, behind its facade.** Its entry crate is `vre-bridge-server`, in ADR-0003's
   `server` role, exposing the `VreBridge` facade; `deposit-server` depends on it alone, held by Bazel
   `visibility`, and merges the router `VreBridge::router` returns. Its routes (`/vre-bridge` and below) and their
@@ -177,8 +181,9 @@ with `std::fs` (**review**); `access-server` mounting the subtrees read-only is 
 ops-deploy, and not checked in this repository; the bridge's tests for the public guard against a seeded
 restricted resource and a seeded restricted-view image, for the dump's private unpacking and deletion, for
 writing no symlinks, for writing only below allowlisted shortcodes, for removing a project's Ready tokens
-before its data, for a Ready token never naming an incomplete generation, and for refreshing on a format,
-transformation or shipped-input mismatch (**static-analysis**); `check-transformation-version.sh`, run by
+before its data, for a Ready token never naming an incomplete generation, for refreshing on a format,
+transformation or shipped-input mismatch, and for a refresh over a size cap, a time limit or the free space leaving
+the tokens as they were (**static-analysis**); `check-transformation-version.sh`, run by
 `just check`, for the transformation version rising when a pinned output changes (**static-analysis**);
 an ignored test, run by hand on a real dump,
 that the ported `dao-lift` produces the incubator's facts from the same dump (**static-analysis**, manual);

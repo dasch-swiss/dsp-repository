@@ -201,7 +201,7 @@ the server refusing the **Service identity** or an anonymous **Mapped file** dow
 _Avoid_: failure.
 
 **Failure**:
-Every other unsuccessful **Outcome**: the transport, a time limit, a dump slot still busy when the caller gives up (**Busy**), any other answer of the
+Every other unsuccessful **Outcome**: the transport, a time limit, a size cap, too little free space for the new generation, a dump slot still busy when the caller gives up (**Busy**), any other answer of the
 server, unusable **Shipped inputs** or a missing inputs directory, or the bridge itself.
 _Avoid_: refusal, error (the log's word for one step).
 

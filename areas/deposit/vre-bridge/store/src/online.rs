@@ -101,7 +101,7 @@ impl Subtrees {
 }
 
 /// The summed lengths of the regular files below `dir`, symlinks not followed.
-fn bytes_below(dir: &Path) -> io::Result<u64> {
+pub fn bytes_below(dir: &Path) -> io::Result<u64> {
     let mut total = 0;
     for entry in fs::read_dir(dir)? {
         let entry = entry?;

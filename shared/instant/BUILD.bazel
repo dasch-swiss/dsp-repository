@@ -1,0 +1,25 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "shared_instant",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "shared_instant",
+    visibility = [
+        "//areas/deposit/editor/core:__pkg__",
+        "//areas/deposit/editor/store:__pkg__",
+        "//areas/deposit/editor/web:__pkg__",
+        "//areas/deposit/identity/store:__pkg__",
+        "//areas/deposit/vre-bridge/client:__pkg__",
+        "//areas/deposit/vre-bridge/server:__pkg__",
+        "//areas/deposit/vre-bridge/store:__pkg__",
+    ],
+    deps = [
+        "@crates//:jiff",
+        "@crates//:serde",
+    ],
+)
+
+rust_test(
+    name = "shared_instant_test",
+    crate = ":shared_instant",
+)

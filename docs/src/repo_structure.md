@@ -86,6 +86,7 @@ shared/                        # Crates shared by more than one area or capabili
 ├── datastar/                  # Typed builder for Datastar action expressions (crate: shared-datastar)
 ├── fair/                      # FAIR exposure engine: resolved graphs + writers (crate: shared-fair)
 ├── image-viewer/              # The `<image-viewer>` IIIF deep-zoom web component and its Maud builder (crate: shared-image-viewer)
+├── instant/                   # The one text an instant is written as (crate: shared-instant)
 ├── metadata/                  # Research-metadata wire contract (crate: shared-metadata)
 ├── names/                     # The shortcode and file-name rules of stand-in data (crate: shared-names)
 ├── rate-limit/                # Per-client-IP key extractor for the rate limiters (crate: shared-rate-limit)
@@ -129,6 +130,7 @@ grafana-dashboards/            # Grafana dashboards as JSON, pulled into Grafana
 | `shared-datastar` | `shared/datastar` | A typed builder for Datastar action expressions (`@get(…)`, `@post(…)`), spliced into Maud attribute values (attribute names stay Maud literals); depends on nothing but `std` — used by DPE, CPE and the editor |
 | `shared-fair` | `shared/fair` | The FAIR exposure engine: one resolved graph per published object and one writer per representation over it (ADR-0005) — `dpe-api-oai` is its only consumer today |
 | `shared-image-viewer` | `shared/image-viewer` | The IIIF deep-zoom viewer CPE and DaTEI share (ADR-0007): the `<image-viewer>` web component with a vendored OpenSeadragon compiled in, the `Viewer` Maud builder, `head_tag` and `asset`, which a host serves under its own prefix; derived from dsp-incubator's `shared/dasch-image-viewer`; depends on `maud`, `serde` and `serde_json` and on no crate of either capability — used by `cpe-components`, `cpe-web`, `cpe-server`, `datei-server`, `datei-store` and `datei-web` |
+| `shared-instant` | `shared/instant` | The one text an instant is written as, in JSON, SQLite columns and files: UTC with three fractional digits — used by `editor-core`, `editor-store`, `editor-web`, `identity-store`, `vre-bridge-client`, `vre-bridge-store` and `vre-bridge-server` |
 | `shared-metadata` | `shared/metadata` | The research-metadata wire contract and the rules for reading a value out of it — shared by DPE and the editor |
 | `shared-names` | `shared/names` | The name rules of a project's stand-in data, `is_shortcode` and `is_file_name`, applied to a caller's string before it reaches storage; depends on nothing but `std` — used by `cpe-ports` (re-exported), `media-store`, `sync-store`, `shared-stand-in`, `vre-bridge-core`, `vre-bridge-store` and `vre-bridge-server` |
 | `shared-rate-limit` | `shared/rate-limit` | The key extractor the per-IP rate limiters use, `RightmostXffKeyExtractor`: the rightmost `X-Forwarded-For` entry, falling back to the connection peer address — shared by DPE, the access server and the Deposit Area's services |

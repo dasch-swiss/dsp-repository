@@ -1,0 +1,11 @@
+site {
+    title "Broken Facet Form Property"
+    languages "de" "en"
+}
+
+page id="list" route="/list" {
+    resource-list id="things" class="Thing"
+    facet-panel target="things" {
+        facet property="elements" kind="list"
+    }
+}

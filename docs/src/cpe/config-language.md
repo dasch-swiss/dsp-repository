@@ -2837,6 +2837,19 @@ the rest land in Phase 5. See the "Validation" section of
   hard-fail (`IncompatibleFacetKind`). A `list`-kind facet requires
   `list_value` rows on the target class. *(Phase 5 — implemented for
   the `list` kind.)*
+- Facet property has a reserved name → hard-fail (`ReservedFacetProperty`),
+  whatever the data holds. The name is a query key and the `name` of the
+  facet's checkboxes, so two sorts of name are refused
+  (`RESERVED_FACET_PROPERTIES`; the message lists them all). The query keys
+  CPE reads: `accent`, `appearance`, `background`, `datastar`, `img`, `lang`,
+  `member`, `page`, `q`, `reset`, `sort`, `strip`, `typeface`, `view`. And the
+  properties of an HTML form that the page's scripts read or call on the
+  browse form, such as `elements`, `id`, `matches` and `attributes`, with
+  `submit`, which none reads but a later `form.submit()` would need:
+  a browser puts a form's fields before its own and inherited properties, so a
+  checkbox named `elements` hides `form.elements`, and the filters stop
+  working. A form property no script reads there (`title`, `name`, `role`,
+  `style`, `target`) is a legal facet name.
 - Facet property absent from the data entirely → hard-fail
   (`UnknownFacetProperty`). *(Phase 5 — implemented.)*
 - Facet property exists in the data but not on the target class →

@@ -216,6 +216,9 @@ refresh would release the lock while a blocking write goes on; a refresh that pa
 
 ## Rules
 
+- **What the bridge and its readers must agree on is defined in `shared-stand-in`**: the names of the snapshot, the
+  rights record and the file manifest, the interim format versions readers accept, and `entry_kind`, the check that
+  refuses symlinks. Neither the bridge nor a reader defines one of them itself.
 - **Only `vre-bridge-store` writes the subtrees.** No other crate, in the bridge or outside it, creates, replaces or
   removes anything below the `sync` and `media` output locations; a new write path is a function of
   `vre-bridge-store`.
@@ -252,7 +255,8 @@ refresh would release the lock while a blocking write goes on; a refresh that pa
   changes them; `the_rich_fixture_lifts_to_the_pinned_golden_bytes` fails until `lift/testdata/golden.nq` is
   replaced, so the change is noticed.
 - **`INTERIM_FORMAT_VERSION` rises when a reader would read a snapshot differently** (`FORMAT.md` §0). Raising it to
-  n needs an `access-server` release whose `sync-store` reads versions n-1 and n first.
+  n needs an `access-server` release whose `sync-store` reads versions n-1 and n first
+  (`READABLE_INTERIM_FORMAT_VERSIONS` in `shared-stand-in`); a test in `vre-bridge-core` fails while the list lacks n.
 - **`LiftError` goes to the log only.** Its text names paths, graph IRIs and resource and value IRIs of the dump; a
   closed-world violation of a label names the label's text.
 - **`ClientError` carries no secret and no data.** No token, key, URL or response body reaches its text: a

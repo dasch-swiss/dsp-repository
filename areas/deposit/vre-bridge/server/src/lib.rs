@@ -35,7 +35,7 @@ mod withhold;
 
 pub use bridge::{Inactive, VreBridge, EXIT_LOCKED, EXIT_UNUSABLE};
 pub use clock::{Clock, SystemClock};
-pub use refresh::{sweep_dump_dirs, Busy, Refresher, SNAPSHOT_FILE};
+pub use refresh::{sweep_dump_dirs, Busy, Refresher};
 pub use report::{LogReport, RefreshReport, RefreshSizes, Report, METER_SCOPE};
 pub use vre::Vre;
 /// The settings as `deposit-server`'s loader reads them; `vre-bridge-core` is visible to this

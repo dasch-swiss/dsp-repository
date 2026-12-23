@@ -4,7 +4,8 @@
 //! A project is known exactly when its Ready token exists: `<root>/<shortcode>/.ready`, read
 //! through `shared_stand_in`. A shortcode `is_shortcode` refuses is `UnknownProject` before
 //! anything touches the file system, and so is a project without a token. A token that cannot be
-//! read or parsed, one naming an interim format version outside [`READABLE`], or one naming a
+//! read or parsed, one naming an interim format version outside
+//! [`READABLE_INTERIM_FORMAT_VERSIONS`], or one naming a
 //! generation that is not there makes the call `Unavailable`, never `UnknownProject`: a broken
 //! project is not a removed one. The snapshot is `<root>/<shortcode>/<generation>/snapshot.nq`, the
 //! Interim snapshot of the generation the token names, and nothing else is read. The generation
@@ -13,8 +14,8 @@
 //! accepted, since only the VRE bridge writes the subtree.
 //!
 //! The file is in the interim format `areas/deposit/vre-bridge/lift/FORMAT.md` defines; `vocab.rs`
-//! is transcribed from it. A new format version is added to [`READABLE`] before the bridge writes
-//! it.
+//! is transcribed from it. A new format version is added to [`READABLE_INTERIM_FORMAT_VERSIONS`]
+//! before the bridge writes it.
 //!
 //! A `FORMAT.md` violation on a fact the port serves, or a resource IRI with no data ARK, makes the
 //! whole call `Unavailable`, naming the rule as an [`InvalidFact`], as do a missing, unreadable,
@@ -66,7 +67,10 @@ use oxrdf::Quad;
 use oxttl::{NQuadsParser, TurtleParseError};
 use shared_names::is_shortcode;
 pub use shared_stand_in::DEFAULT_POLL_INTERVAL;
-use shared_stand_in::{generation_dir, read_token, LazyPoll, ReadyToken, TOKEN_FILE};
+use shared_stand_in::{
+    entry_kind, generation_dir, read_token, EntryKind, LazyPoll, ReadyToken, READABLE_INTERIM_FORMAT_VERSIONS,
+    SNAPSHOT_FILE, TOKEN_FILE,
+};
 
 mod ark;
 mod error;
@@ -75,13 +79,6 @@ mod vocab;
 
 pub use ark::ArkError;
 pub use error::{InvalidFact, SnapshotError};
-
-/// The interim format versions `sync-store` reads: the current one and, once there is one, the
-/// version before it.
-const READABLE: &[u32] = &[1];
-
-/// The snapshot's file name in a generation's directory.
-const SNAPSHOT_FILE: &str = "snapshot.nq";
 
 /// `sync`'s adapter for CPE's port: the Interim snapshot of each project whose Ready token exists
 /// in the subtree at `root`, read from the generation the token names on every call.
@@ -117,7 +114,7 @@ impl LiveArchiveProjection {
 
     fn serve(&self, shortcode: &str, token: &ReadyToken, generation: &Path) -> Result<ProjectSnapshot, SnapshotError> {
         let version = token.provenance.interim_format_version;
-        if !READABLE.contains(&version) {
+        if !READABLE_INTERIM_FORMAT_VERSIONS.contains(&version) {
             return Err(SnapshotError::UnreadableFormat { path: self.root.join(shortcode).join(TOKEN_FILE), version });
         }
         let path = snapshot_file(generation)?;
@@ -213,7 +210,7 @@ impl ArchiveProjection for LiveArchiveProjection {
     /// it a run after its token, another project's directory is. A root that holds no project
     /// directory at all, or cannot be read, is a lost location, as a mount that lost its target is.
     fn location_present(&self, shortcode: &str) -> bool {
-        let is_dir = |path: &Path| fs::symlink_metadata(path).is_ok_and(|kind| kind.is_dir());
+        let is_dir = |path: &Path| entry_kind(path).is_ok_and(|kind| kind == EntryKind::Directory);
         if !is_shortcode(shortcode) {
             return false;
         }
@@ -243,8 +240,8 @@ fn port_provenance(provenance: shared_stand_in::Provenance) -> Provenance {
 /// The snapshot's path in the directory `generation`, once the directory is found to be a real
 /// directory and the snapshot a regular file, a symlink at either refused unfollowed.
 fn snapshot_file(generation: &Path) -> Result<PathBuf, SnapshotError> {
-    match fs::symlink_metadata(generation) {
-        Ok(metadata) if metadata.is_dir() => {}
+    match entry_kind(generation) {
+        Ok(EntryKind::Directory) => {}
         Ok(_) => return Err(not_a(generation, "a directory")),
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             return Err(SnapshotError::MissingGeneration { path: generation.to_path_buf() });
@@ -252,8 +249,8 @@ fn snapshot_file(generation: &Path) -> Result<PathBuf, SnapshotError> {
         Err(source) => return Err(SnapshotError::Read { path: generation.to_path_buf(), source }),
     }
     let path = generation.join(SNAPSHOT_FILE);
-    match fs::symlink_metadata(&path) {
-        Ok(metadata) if metadata.is_file() => Ok(path),
+    match entry_kind(&path) {
+        Ok(EntryKind::File) => Ok(path),
         Ok(_) => Err(not_a(&path, "a regular file")),
         Err(source) => Err(SnapshotError::Read { path, source }),
     }

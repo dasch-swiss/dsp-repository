@@ -1,4 +1,5 @@
-use shared_stand_in::{Generation, Provenance, ReadyToken};
+use shared_stand_in::{Generation, Provenance, ReadyToken, READABLE_INTERIM_FORMAT_VERSIONS};
+use vre_bridge_lift::INTERIM_FORMAT_VERSION;
 
 use crate::{decide, AllowlistEntry, Decision, RefreshReason, Running, ServerId};
 
@@ -121,5 +122,14 @@ fn test_decide_t_with_six_fractional_digits_cutoff_keeps_them() {
     assert_eq!(
         cutoff.format("%Y-%m-%dT%H:%M:%S%.fZ").to_string(),
         "2026-11-19T23:59:30.123456Z"
+    );
+}
+
+#[test]
+fn test_the_readers_accept_the_interim_format_version_written() {
+    assert!(
+        READABLE_INTERIM_FORMAT_VERSIONS.contains(&INTERIM_FORMAT_VERSION),
+        "`sync` refuses a token of version {INTERIM_FORMAT_VERSION}: release `access-server` reading it first \
+         (docs/src/vre-bridge/operations.md, \"A format bump\")"
     );
 }

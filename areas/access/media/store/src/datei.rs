@@ -15,7 +15,7 @@ use std::time::Duration;
 use datei_ports::{ChangeListener, DateiFiles, FileSource, LogicalPath, PortError, Shortcode};
 use serde::Deserialize;
 use shared_names::is_file_name;
-use shared_stand_in::{generation_dir, known_projects, LazyPoll};
+use shared_stand_in::{generation_dir, known_projects, EntryKind, LazyPoll, FILE_MANIFEST, RIGHTS_RECORD_FILE};
 
 use crate::{check_generation, project_token, read_below, Read};
 
@@ -23,10 +23,9 @@ use crate::{check_generation, project_token, read_below, Read};
 /// generation holds it.
 const CONFIGURATION: &str = "datei.toml";
 const LAYOUT: &str = "file-layout.xml";
-const MANIFEST: &str = "file-manifest.json";
 /// The names the bridge writes into a generation beside a project's files, which no Stored name
 /// may take.
-const RESERVED: [&str; 4] = [MANIFEST, CONFIGURATION, LAYOUT, "access-rights.json"];
+const RESERVED: [&str; 4] = [FILE_MANIFEST, CONFIGURATION, LAYOUT, RIGHTS_RECORD_FILE];
 
 /// `media`'s adapter for DaTEI's port over the stand-in subtree at its root. It holds nothing
 /// between calls but the root and, once subscribed, its poll; a [`FileSource`] holds its generation
@@ -92,7 +91,7 @@ impl DateiFiles for LiveDateiFiles {
             }
             let configuration = generation.join(CONFIGURATION);
             match crate::entry(&configuration) {
-                Ok(crate::Entry::File) => projects.push(shortcode),
+                Ok(Some(EntryKind::File)) => projects.push(shortcode),
                 Ok(_) => {}
                 Err(error) => tracing::warn!(
                     project_id = shortcode.as_str(),
@@ -110,7 +109,7 @@ impl DateiFiles for LiveDateiFiles {
             .map_err(|error| PortError::unavailable(None, error))?
             .ok_or_else(|| PortError::UnknownProject { shortcode: shortcode.clone() })?;
         check_generation(&generation).map_err(|error| PortError::unavailable(None, error))?;
-        let manifest = match read_below(&generation, MANIFEST) {
+        let manifest = match read_below(&generation, FILE_MANIFEST) {
             Read::Bytes(bytes) => Manifest::parse(&bytes).map_err(|error| PortError::unavailable(None, error))?,
             Read::Absent => return Err(PortError::unavailable(None, ManifestError::Missing)),
             Read::Failed(error) => return Err(PortError::unavailable(None, error)),
@@ -280,26 +279,26 @@ enum ManifestError {
 impl fmt::Display for ManifestError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Missing => write!(f, "the generation holds no {MANIFEST}"),
-            Self::Unparseable => write!(f, "{MANIFEST} is not a JSON object of the manifest's shape"),
-            Self::Format => write!(f, "{MANIFEST} is not of the format `file-manifest`, version 1"),
-            Self::Key(key) => write!(f, "{MANIFEST}: the key {key:?} is no logical path"),
+            Self::Missing => write!(f, "the generation holds no {FILE_MANIFEST}"),
+            Self::Unparseable => write!(f, "{FILE_MANIFEST} is not a JSON object of the manifest's shape"),
+            Self::Format => write!(f, "{FILE_MANIFEST} is not of the format `file-manifest`, version 1"),
+            Self::Key(key) => write!(f, "{FILE_MANIFEST}: the key {key:?} is no logical path"),
             Self::Target(key) => write!(
                 f,
-                "{MANIFEST}: the key {key:?} needs exactly one of `stored` and `iiif`, and an `iri` beside `iiif`"
+                "{FILE_MANIFEST}: the key {key:?} needs exactly one of `stored` and `iiif`, and an `iri` beside `iiif`"
             ),
             Self::StoredName(key) => write!(
                 f,
-                "{MANIFEST}: the stored name of the key {key:?} is not a name a generation's file may have"
+                "{FILE_MANIFEST}: the stored name of the key {key:?} is not a name a generation's file may have"
             ),
-            Self::DuplicateKey(key) => write!(f, "{MANIFEST}: the key {key:?} is given twice"),
+            Self::DuplicateKey(key) => write!(f, "{FILE_MANIFEST}: the key {key:?} is given twice"),
             Self::DuplicateStored(key) => {
                 write!(
                     f,
-                    "{MANIFEST}: the key {key:?} takes a stored name a key of another resource or input has"
+                    "{FILE_MANIFEST}: the key {key:?} takes a stored name a key of another resource or input has"
                 )
             }
-            Self::Iiif(key) => write!(f, "{MANIFEST}: the key {key:?} is an image (IIIF), not a file"),
+            Self::Iiif(key) => write!(f, "{FILE_MANIFEST}: the key {key:?} is an image (IIIF), not a file"),
         }
     }
 }

@@ -9,15 +9,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use shared_stand_in::{Generation, Provenance, ReadyToken, TOKEN_FILE};
+use shared_stand_in::{Generation, Provenance, ReadyToken, RIGHTS_RECORD_FILE, SNAPSHOT_FILE, TOKEN_FILE};
 use tempfile::TempDir;
 use vre_bridge_client::{private_work_dir, Server, ServiceIdentity, Timeouts};
 use vre_bridge_core::{
     inputs_digest, AllowlistEntry, FailureReason, Outcome, RawSettings, RefusalReason, ServerId, Settings,
-    RESERVED_NAMES,
 };
 use vre_bridge_lift::{INTERIM_FORMAT_VERSION, TRANSFORMATION_VERSION};
-use vre_bridge_store::{Lock, Subtrees, RIGHTS_RECORD_FILE};
+use vre_bridge_store::{Lock, Subtrees};
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 use zip::write::SimpleFileOptions;
@@ -25,7 +24,7 @@ use zip::{CompressionMethod, ZipWriter};
 
 use crate::clock::FakeClock;
 use crate::test_support::{display, lines_of, logs, temp, Recording, KEY};
-use crate::{sweep_dump_dirs, Busy, LogReport, Refresher, Report, SNAPSHOT_FILE};
+use crate::{sweep_dump_dirs, Busy, LogReport, Refresher, Report};
 
 const IRI: &str = "http://rdfh.ch/projects/0803";
 const ENCODED_IRI: &str = "http%3A%2F%2Frdfh%2Ech%2Fprojects%2F0803";
@@ -998,11 +997,6 @@ async fn test_outcome_lines_name_the_refresh_and_no_log_holds_dump_content_a_key
 mod datei;
 
 // ---------------------------------------------------------------- names and the sweep
-
-#[test]
-fn test_reserved_names_cover_the_rights_record() {
-    assert!(RESERVED_NAMES.contains(&RIGHTS_RECORD_FILE));
-}
 
 #[test]
 fn test_sweep_deletes_a_private_work_directory() {

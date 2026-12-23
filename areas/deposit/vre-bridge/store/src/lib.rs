@@ -21,7 +21,7 @@ use std::{fs, io};
 
 use chrono::{DateTime, Utc};
 use shared_names::is_shortcode;
-use shared_stand_in::{read_token, Generation, ReadyToken, TokenError, TOKEN_FILE};
+use shared_stand_in::{entry_kind, read_token, EntryKind, Generation, ReadyToken, TokenError, TOKEN_FILE};
 
 pub mod history;
 mod lock;
@@ -35,7 +35,7 @@ pub use lock::{is_swept, sweep_work_dir, Lock};
 pub use online::{Online, OnlineSizes, TokenStatus};
 pub use recovery::{RecoveryReport, RemovalReport};
 pub use space::{free_space, Space};
-pub use writer::{GenerationWriter, Sizes, RIGHTS_RECORD, RIGHTS_RECORD_FILE};
+pub use writer::{GenerationWriter, Sizes, RIGHTS_RECORD};
 
 pub type Result<T> = std::result::Result<T, StoreError>;
 
@@ -181,8 +181,8 @@ fn token_state(root: &Path, shortcode: &str) -> TokenState {
         Ok(None) => TokenState::Missing,
         Err(e) => TokenState::Broken(Broken::Token(e)),
         Ok(Some(token)) => {
-            let present = fs::symlink_metadata(root.join(shortcode).join(token.provenance.generation.as_str()))
-                .is_ok_and(|m| m.is_dir());
+            let present = entry_kind(&root.join(shortcode).join(token.provenance.generation.as_str()))
+                .is_ok_and(|kind| kind == EntryKind::Directory);
             if present {
                 TokenState::Valid(token)
             } else {
@@ -220,11 +220,11 @@ pub(crate) fn delete_temp_tokens(project: &Path) -> Result<()> {
 /// The UTF-8-named entries of the real directory `dir` with their kind, symlinks not followed;
 /// none if `dir` does not exist.
 pub(crate) fn entries(dir: &Path) -> Result<Vec<(String, fs::FileType, PathBuf)>> {
-    match fs::symlink_metadata(dir) {
+    match entry_kind(dir) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(io_error(dir)(e)),
-        Ok(metadata) if !metadata.is_dir() => return Err(StoreError::NotRegular(dir.to_owned())),
-        Ok(_) => {}
+        Ok(EntryKind::File | EntryKind::Other) => return Err(StoreError::NotRegular(dir.to_owned())),
+        Ok(EntryKind::Directory) => {}
     }
     let mut found = Vec::new();
     for entry in fs::read_dir(dir).map_err(io_error(dir))? {

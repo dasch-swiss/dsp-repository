@@ -13,6 +13,9 @@ if (!serverBinary || !fs.existsSync(serverBinary)) {
 }
 
 const PORT = 4102;
+const KITES_PORT = 4103;
+
+const FIXTURES = path.resolve(__dirname, "fixtures");
 
 export default defineConfig({
   testDir: "./tests",
@@ -39,26 +42,52 @@ export default defineConfig({
 
   projects: [
     {
-      name: "chromium",
+      name: "incunabula",
+      testIgnore: "kites/**",
       use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "kites",
+      testMatch: "kites/**/*.spec.ts",
+      use: {
+        ...devices["Desktop Chrome"],
+        baseURL: `http://127.0.0.1:${KITES_PORT}`,
+      },
     },
   ],
 
-  webServer: {
-    command: `"${serverBinary}" serve`,
-    // Not `port`, and not `/healthz`: the server binds and answers `/healthz` before CPE has
-    // activated, and CPE answers 503 until it has. Incunabula's front page answers 200 only once
-    // the project is served.
-    url: `http://127.0.0.1:${PORT}/cpe/incunabula/`,
-    timeout: 120 * 1000,
-    // From the workspace root, so the defaults of `CPE_PROJECTS_DIR`, `SYNC_DATA_DIR` and
-    // `MEDIA_DATA_DIR` resolve to the committed data of project 0803.
-    cwd: path.resolve(__dirname, "../../../.."),
-    reuseExistingServer: !process.env.CI,
-    env: {
-      CPE_BASE: "/cpe",
-      DPE_SITE_ADDR: `127.0.0.1:${PORT}`,
-      RUST_LOG: "error",
+  webServer: [
+    {
+      command: `"${serverBinary}" serve`,
+      // Not `port`, and not `/healthz`: the server binds and answers `/healthz` before CPE has
+      // activated, and CPE answers 503 until it has. Incunabula's front page answers 200 only once
+      // the project is served.
+      url: `http://127.0.0.1:${PORT}/cpe/incunabula/`,
+      timeout: 120 * 1000,
+      // From the workspace root, so the defaults of `CPE_PROJECTS_DIR`, `SYNC_DATA_DIR` and
+      // `MEDIA_DATA_DIR` resolve to the committed data of project 0803.
+      cwd: path.resolve(__dirname, "../../../.."),
+      reuseExistingServer: !process.env.CI,
+      env: {
+        CPE_BASE: "/cpe",
+        DPE_SITE_ADDR: `127.0.0.1:${PORT}`,
+        RUST_LOG: "error",
+      },
     },
-  },
+    {
+      command: `node "${path.join(FIXTURES, "snapshot.mjs")}" && "${serverBinary}" serve`,
+      url: `http://127.0.0.1:${KITES_PORT}/cpe/kites/`,
+      timeout: 120 * 1000,
+      cwd: path.resolve(__dirname, "../../../.."),
+      reuseExistingServer: !process.env.CI,
+      env: {
+        CPE_BASE: "/cpe",
+        CPE_PROJECTS_DIR: path.join(FIXTURES, "projects"),
+        SYNC_DATA_DIR: path.join(FIXTURES, "sync"),
+        MEDIA_DATA_DIR: path.join(FIXTURES, "media"),
+        DPE_SITE_ADDR: `127.0.0.1:${KITES_PORT}`,
+        RUST_LOG: "error",
+      },
+    },
+  ],
 });

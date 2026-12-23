@@ -10774,12 +10774,7 @@ mod tests {
     #[test]
     fn cpe_js_defines_the_called_functions_and_reads_the_partner_data() {
         const CPE_JS: &str = include_str!("../../public/cpe.js");
-        for function in [
-            "arrival(el, ids)",
-            "pickerToggle(el)",
-            "pickerTarget(evt, el)",
-            "pageKey(evt, el)",
-        ] {
+        for function in ["arrival(el, ids)", "pickerToggle(el)", "pickerTarget(evt, el)"] {
             assert!(CPE_JS.contains(&format!("\n  {function} {{")), "{function}");
         }
         for read in [

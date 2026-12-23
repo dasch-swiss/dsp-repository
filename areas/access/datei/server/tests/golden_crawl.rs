@@ -6,6 +6,8 @@
 //!   `{base}/_static/`, where they carry `nosniff` and the asset policy, and a font stylesheet's
 //!   name hashes the new prefix;
 //! - Datastar actions are written by `shared_datastar` (single-quoted, `retry: 'never'`);
+//! - a reading page's edition sits in `section.reading-text`, which binds the arrow keys Prev and
+//!   Next name in `aria-keyshortcuts`;
 //! - `theme.css` sends a weak ETag, and `no-cache` unless asked for with its current digest;
 //! - every Unknown project's 404 carries `no-store`;
 //! - no response is compressed (none was: the crawl asked for `identity`).
@@ -58,10 +60,12 @@ fn font_stylesheet(route: &str) -> String {
         .expect("a bundled family")
 }
 
-/// `body` with the changes the move makes written out of it: static paths under `_static`, a
-/// font stylesheet's prefix hash, and each Datastar expression reduced to the URLs it requests.
+/// `body` with the markup differences listed above written out of it.
 fn normalised(body: &str) -> String {
-    let body = body
+    let body = Regex::new(r#" aria-keyshortcuts="Arrow(?:Left|Right)""#)
+        .unwrap()
+        .replace_all(body, "");
+    let body = without_reading_text(&body)
         .replace("/datei/style.css", "/datei/_static/style.css")
         .replace("/datei/datastar.js", "/datei/_static/datastar.js")
         .replace("/datei/fonts/", "/datei/_static/fonts/");
@@ -72,6 +76,33 @@ fn normalised(body: &str) -> String {
     action
         .replace_all(&body, |c: &regex::Captures<'_>| format!("{}=\"{}\"", &c[1], action_urls(&c[2])))
         .into_owned()
+}
+
+/// `body` without the tags of its `section.reading-text`; every other section stays.
+fn without_reading_text(body: &str) -> String {
+    let Some(open) = body.find(r#"<section class="reading-text""#) else {
+        return body.to_string();
+    };
+    let mut depth = 0;
+    let mut start = None;
+    for tag in Regex::new(r"<section\b[^>]*>|</section>").unwrap().find_iter(&body[open..]) {
+        let start = *start.get_or_insert(tag.end());
+        depth += if tag.as_str() == "</section>" { -1 } else { 1 };
+        if depth == 0 {
+            let after = &body[open + tag.end()..];
+            return format!("{}{}{after}", &body[..open], &body[open + start..open + tag.start()]);
+        }
+    }
+    panic!("the reading text is not closed");
+}
+
+#[test]
+fn only_the_reading_text_s_own_tags_are_written_out() {
+    let body = r#"<section>a</section><section class="reading-text" id="x"><div><section>b</section></div></section><section>c</section>"#;
+    assert_eq!(
+        normalised(body),
+        "<section>a</section><div><section>b</section></div><section>c</section>"
+    );
 }
 
 /// The URLs a Datastar expression requests, in order, or `submit` for a native submit.

@@ -22,6 +22,7 @@ pub use base::{Base, BaseError};
 use maud::{html, Markup, PreEscaped, DOCTYPE};
 use project_root::ProjectRoot;
 use reading_state::ReadingState;
+use shared_datastar::{page_keys, PageKeys, PageTurn};
 
 use crate::chrome_contract::Part;
 use crate::ir::toc_read::{LinkTarget, ResolvedEntry, ResolvedKind, ResolvedLink, ResolvedPart, Unresolved};
@@ -581,6 +582,7 @@ pub fn view_reading_page(
     // The toggle states ride the wrapper as attributes the
     // edition's CSS selects on.
     let edition_body = with_toggle_state("div", &edition_attrs, PreEscaped(&page.body_html), &page.state.carried);
+    let edition_body = reading_text(&UnitSteps::of(root, view, page), page, labels, edition_body);
     // With a pane, the text and the pane share a row beside the drawer,
     // which never wraps; without one the markup is the text's alone.
     let reading_body = match &page.viewers.pane {
@@ -1020,6 +1022,46 @@ fn panel_drawer(root: &ProjectRoot, view: &str, page: &ViewPage, panel: Markup, 
     }
 }
 
+/// The id of the reading text, the focus of the page an arrow key leads to.
+const READING_TEXT: &str = "datei-reading-text";
+
+struct UnitSteps {
+    prev: Option<String>,
+    next: Option<String>,
+}
+
+impl UnitSteps {
+    fn of(root: &ProjectRoot, view: &str, page: &ViewPage) -> Self {
+        let shown = page.unit_nav == crate::ir::view_config::UnitNav::Shown;
+        let n = page.state.n;
+        let step = |to: usize, window_id: &Option<String>| page.state.href(root, view, to, window_id.as_deref());
+        Self {
+            prev: (shown && n > 0).then(|| step(n - 1, &page.prev_window_id)),
+            next: (shown && n + 1 < page.labels.len()).then(|| step(n + 1, &page.next_window_id)),
+        }
+    }
+}
+
+/// An element of its own: Datastar reads no attribute of the edition's `data-ignore` element.
+fn reading_text(steps: &UnitSteps, page: &ViewPage, labels: &UiLabels, edition_body: Markup) -> Markup {
+    let turn = |url: &Option<String>| url.as_ref().map(|url| PageTurn::Navigate(href_with(url, READING_TEXT)));
+    let keys = page_keys(turn(&steps.prev), turn(&steps.next)).map(PageKeys::only_when_focused);
+    let name = match page.labels.get(page.state.n).map(String::as_str) {
+        None | Some("") => labels.edition_text().to_string(),
+        Some(unit) => format!("{}: {unit}", labels.edition_text()),
+    };
+    html! {
+        section
+            #(READING_TEXT)
+            .reading-text
+            aria-label=(name)
+            tabindex=[keys.is_some().then_some("0")]
+            autofocus[keys.is_some() && page.state.focus.is(READING_TEXT)]
+            data-on:keydown=[keys]
+        { (edition_body) }
+    }
+}
+
 /// Chunk navigation (chrome), in four groups: what the reader shows or
 /// hides (the slots' show/hide form), the units
 /// (prev/next links around the unit's label or the unit filter), the
@@ -1032,7 +1074,7 @@ fn chunk_nav(root: &ProjectRoot, view: &str, page: &ViewPage, labels: &UiLabels)
     let n = state.n;
     let total = page.labels.len();
     let label = page.labels.get(n).map(String::as_str).unwrap_or("");
-    let step = |to: usize, window_id: &Option<String>| state.href(root, view, to, window_id.as_deref());
+    let steps = UnitSteps::of(root, view, page);
     // The show/hide forms for this unit, addressed by window id where the
     // view pages windows and by position otherwise.
     let (toggles_action, toggles_position) = state.form_target(root, view);
@@ -1054,10 +1096,11 @@ fn chunk_nav(root: &ProjectRoot, view: &str, page: &ViewPage, labels: &UiLabels)
             div.nav-units {
                 @if page.unit_nav == crate::ir::view_config::UnitNav::Shown {
                     @if total > 1 {
-                        @if n > 0 {
+                        @if let Some(prev) = &steps.prev {
                             a   .navlink
-                                href=(step(n - 1, &page.prev_window_id))
+                                href=(prev)
                                 title=(labels.previous_unit())
+                                aria-keyshortcuts="ArrowLeft"
                                 aria-label=(labels.previous_unit())
                             { "←" }
                         } @else {
@@ -1068,10 +1111,11 @@ fn chunk_nav(root: &ProjectRoot, view: &str, page: &ViewPage, labels: &UiLabels)
                             Some(select_label) => (unit_filter(root, view, page, select_label))
                             None => span.navpos { (label) }
                         }
-                        @if n + 1 < total {
+                        @if let Some(next) = &steps.next {
                             a   .navlink
-                                href=(step(n + 1, &page.next_window_id))
+                                href=(next)
                                 title=(labels.next_unit())
+                                aria-keyshortcuts="ArrowRight"
                                 aria-label=(labels.next_unit())
                             { "→" }
                         } @else {

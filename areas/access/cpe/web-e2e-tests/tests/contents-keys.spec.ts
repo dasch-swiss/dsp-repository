@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { compoundViewerSnapshot, STYLESHEETS } from "./support/markup";
 import { expect, test } from "./support/test";
 
-// Left/Right turn the compound viewer's chapter or page, with `cpe.js` and DataStar running. The
+// Left/Right turn the compound viewer's chapter or page, with DataStar running. The
 // fixture project serves no `contents` reader, so each page is a `compound_viewer` snapshot,
 // served from a same-origin URL: a `setContent` page has an opaque origin, from which the module
 // script and the fragment requests would be cross-origin. The fragment requests are intercepted
@@ -55,12 +55,7 @@ async function serve(page: Page, name: string, answer = ""): Promise<string[]> {
   await expect(page.locator("#compound-viewer")).toBeVisible();
   expect(loaded).toHaveLength(STYLESHEETS.length);
   // The article's `data-init` has run, so DataStar has bound its handlers.
-  await page.waitForFunction(
-    () =>
-      "__cpeReaderUrl" in window &&
-      typeof (window as Window & { cpe?: { pageKey?: unknown } }).cpe
-        ?.pageKey === "function",
-  );
+  await page.waitForFunction(() => "__cpeReaderUrl" in window);
   return requested;
 }
 
@@ -115,18 +110,26 @@ test.describe("contents layout, a middle chapter", () => {
     await expectSettled(page, requested, ["SCH_008"]);
   });
 
-  test("an arrow in an input turns nothing", async ({ page }) => {
+  test("an arrow scrolls a wide part to its edge before it turns", async ({
+    page,
+  }) => {
     const requested = await serve(page, "middle_member");
-    await page.locator(".cv-member__props").evaluate((el) => {
+    const wide = page.locator(".cv-member__props");
+    await wide.evaluate((el) => {
+      el.style.overflowX = "auto";
       el.insertAdjacentHTML(
         "beforeend",
-        '<input id="field" aria-label="Field" value="text">',
+        '<a id="inside" href="#">x</a><div style="width: 5000px">x</div>',
       );
     });
-    await page.locator("#field").focus();
+    await page.locator("#inside").focus();
+    const left = () => wide.evaluate((el) => el.scrollLeft);
     await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowLeft");
-    await page.locator(".cv-member__title a").focus();
+    await expect.poll(left).toBeGreaterThan(0);
+    expect(requested).toEqual([]);
+    await wide.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
     await page.keyboard.press("ArrowRight");
     await expectSettled(page, requested, ["SCH_008"]);
   });
@@ -182,6 +185,19 @@ test.describe("pages layout", () => {
     // press from the article is the positive control.
     const requested = await serve(page, "pages_picker_numbered");
     await page.locator(".pk__summary").focus();
+    await page.keyboard.press("ArrowLeft");
+    await page.locator("#compound-viewer").focus();
+    await page.keyboard.press("ArrowLeft");
+    await expectSettled(page, requested, ["P_002"]);
+  });
+
+  test("an arrow on a control of the viewer turns nothing", async ({
+    page,
+  }) => {
+    const requested = await serve(page, "pages_picker_numbered");
+    const control = page.locator(".cv-stage button:visible").first();
+    await control.focus();
+    await expect(control).toBeFocused();
     await page.keyboard.press("ArrowLeft");
     await page.locator("#compound-viewer").focus();
     await page.keyboard.press("ArrowLeft");

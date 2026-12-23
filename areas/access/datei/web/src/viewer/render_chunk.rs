@@ -469,7 +469,8 @@ fn render_html_for_chunk_grid(
         let id = attr_escape(&popover_id(name));
         let label = slot_label(&carried, name);
         out.push_str(&format!(
-            "<div popover id=\"{id}\" class=\"{POPOVER_CLASS}\" role=\"dialog\" aria-labelledby=\"{id}-label\">\
+            "<div popover id=\"{id}\" class=\"{POPOVER_CLASS}\" role=\"dialog\" aria-labelledby=\"{id}-label\" \
+             tabindex=\"-1\">\
              <div class=\"{POPOVER_HEAD_CLASS}\">\
              <span class=\"{POPOVER_LABEL_CLASS}\" id=\"{id}-label\">{}</span>",
             text_escape(label)

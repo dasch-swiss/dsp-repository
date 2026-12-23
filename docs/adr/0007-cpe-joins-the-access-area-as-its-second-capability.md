@@ -264,8 +264,8 @@ normaliser per process, so it changes when they do).
   shared by links (`0008-images-are-embedded-only-resources.md`); IIIF presentation is CPE-native, with no
   Presentation manifests (`0009-iiif-presentation-cpe-native.md`); the component vocabulary, the empty-state
   family and the chrome catalog. The prototype's records stay in the incubator.
-- **Interaction conventions are per capability.** DPE's tab fragment writes the URL and CPE's swaps never do;
-  each is a rule of its capability, and this record does not unify them.
+- **Interaction conventions are not per capability.** ADR-0004 and `docs/src/datastar.md` hold for CPE as for
+  every surface with a screen, the rule that no code writes the URL included; CPE has no rule of its own.
 - **The config-language specification is `docs/src/cpe/config-language.md`**, so a change to the language
   changes the code and the document in one PR. CPE's glossary belongs in `areas/access/cpe/CONTEXT.md`.
 

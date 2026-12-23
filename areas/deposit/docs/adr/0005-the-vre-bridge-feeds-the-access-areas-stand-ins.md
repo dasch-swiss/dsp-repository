@@ -27,7 +27,10 @@ decision, phrased so a violation is describable in code:
   Ready token in one subtree or both, or whose token names another server, or another interim format version,
   transformation version or shipped-input digest than the running bridge's. At its start the bridge refreshes the
   projects with such a missing or mismatching token, and only those, so a release reaches the data without waiting
-  for the night; a matching project is not asked for. An operator refreshes one project
+  for the night; a matching project is not asked for. The nightly run of a Sunday takes an export of every project
+  whatever the change check would list, since the check misses erased resources and changed ontologies and lists;
+  it compares the snapshot and the file manifest with what is online before it downloads a file, and writes only if
+  one differs. Every other refresh that takes an export writes. An operator refreshes one project
   on demand with a `deposit-server` subcommand, and a DaSCH member from the bridge's page. The nightly run, the
   refresh at start, an operator's refresh and a member's refresh from the page take one lock file,
   a setting of its own on local disk, so a project has one refresh at a time and a night one run. A project
@@ -152,9 +155,8 @@ effective allowlist differs from the environment's and the value that would make
   mirror what the anonymous user sees in the VRE and admit projects with a few restricted items, but it needs
   handling for links that would dangle, and a bug in it fails open. The guard yields every violation, so the
   structure allows it; it comes back when a project the allowlist should hold is refused for a few items.
-- **A periodic full resync** — *deferred*: the change check misses hard-erased resources and ontology changes,
-  but both are uncommon, and neither is expected in the projects synchronised first. It comes back when a project
-  on the allowlist shows the gap; until then an operator's refresh closes it per project.
+- **A weekly full export that always writes** — rejected: every project would be replaced each Sunday without a
+  change, and each DaTEI project would go offline while DaTEI rebuilds it.
 - **A generated file mapping** (from `dsp-tools`' id2iri file or an upload) — *deferred*: the mapping is made by
   hand when a project's DaTEI presentation is set up, and no `dsp-tools` format is adopted. It comes back when hand-made mappings
   become the bottleneck.
@@ -186,8 +188,10 @@ ops-deploy, and not checked in this repository; the bridge's tests for the publi
 restricted resource and a seeded restricted-view image, for the dump's private unpacking and deletion, for
 writing no symlinks, for writing only below allowlisted shortcodes, for removing a project's Ready tokens
 before its data, for a Ready token never naming an incomplete generation, for refreshing on a format,
-transformation or shipped-input mismatch, at start and at night, and for a refresh over a size cap, a time limit or the free space leaving
-the tokens as they were (**static-analysis**); `check-transformation-version.sh`, run by
+transformation or shipped-input mismatch, at start and at night, for the weekly export replacing only what
+differs, and for a refresh over a size cap, a time limit or the free space leaving the tokens as they were
+(**static-analysis**); a test in `vre-bridge-lift` that a pinned dump gives the same snapshot with its lines in
+another order (**static-analysis**); `check-transformation-version.sh`, run by
 `just check`, for the transformation version rising when a pinned output changes (**static-analysis**);
 an ignored test, run by hand on a real dump,
 that the ported `dao-lift` produces the incubator's facts from the same dump (**static-analysis**, manual);

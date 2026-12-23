@@ -133,3 +133,15 @@ fn test_the_readers_accept_the_interim_format_version_written() {
          (docs/src/vre-bridge/operations.md, \"A format bump\")"
     );
 }
+
+#[test]
+fn test_decide_asked_to_compare_compares_matching_tokens_and_forces_the_others() {
+    let present = current();
+    let decide_for =
+        |sync: &ReadyToken| decide(Some(sync), Some(&present), &entry(), &running(), Demand::IfOutputDiffers);
+    assert_eq!(decide_for(&present), Decision::CompareOutput);
+    assert_eq!(decide_for(&token("not a time")), Decision::Forced(RefreshReason::MissingToken));
+    let mut other = current();
+    other.provenance.inputs_digest = OTHER_DIGEST.to_owned();
+    assert_eq!(decide_for(&other), Decision::Forced(RefreshReason::InputsDigest));
+}

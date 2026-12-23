@@ -277,6 +277,48 @@ async fn test_datei_project_with_a_restricted_view_text_is_refused_by_the_guard_
     assert!(file_requests(&dsp).await.is_empty());
 }
 
+#[tokio::test]
+async fn test_the_weekly_export_of_a_datei_project_downloads_no_mapped_file_when_the_output_is_the_same() {
+    let dsp = MockServer::start().await;
+    forced(&dsp, SC, datei_dump(None)).await;
+    files(&dsp, None).await;
+    let env = datei_env(&dsp);
+    assert_eq!(env.refresh(SC, true).await, Ok(Outcome::Refreshed));
+    let before = (env.token_bytes(SC), entries(&env));
+    let downloads = file_requests(&dsp).await.len();
+
+    assert_eq!(env.weekly(SC).await, Ok(Outcome::Unchanged));
+
+    assert_eq!((env.token_bytes(SC), entries(&env)), before);
+    assert_eq!(file_requests(&dsp).await.len(), downloads);
+}
+
+#[tokio::test]
+async fn test_the_weekly_export_replaces_a_datei_project_whose_file_manifest_alone_differs_after_its_iiif_base_moved() {
+    let dsp = MockServer::start().await;
+    forced(&dsp, SC, datei_dump(None)).await;
+    files(&dsp, None).await;
+    let mut env = datei_env(&dsp);
+    assert_eq!(env.refresh(SC, true).await, Ok(Outcome::Refreshed));
+    let snapshot = |env: &Env| {
+        let generation = env.token(env.sync.path(), SC).provenance.generation;
+        std::fs::read(env.sync.path().join(SC).join(generation.as_str()).join(SNAPSHOT_FILE)).unwrap()
+    };
+    let before = (env.token_bytes(SC), snapshot(&env));
+    for server in env.settings.servers.values_mut() {
+        server.iiif_base = Some(format!("{}/moved", dsp.uri()));
+    }
+    for (_, name, content) in TEXTS {
+        let response = ResponseTemplate::new(200).set_body_string(content);
+        mount(&dsp, "GET", format!("/moved/{SC}/{name}/file"), response).await;
+    }
+
+    assert_eq!(env.weekly(SC).await, Ok(Outcome::Refreshed));
+
+    assert_ne!(env.token_bytes(SC), before.0);
+    assert_eq!(snapshot(&env), before.1);
+}
+
 fn entries(env: &Env) -> Vec<String> {
     entries_below(&[env.sync.path().to_owned(), env.media.path().to_owned()])
 }

@@ -23,6 +23,7 @@ use chrono::{DateTime, Utc};
 use shared_names::is_shortcode;
 use shared_stand_in::{entry_kind, read_token, EntryKind, Generation, ReadyToken, TokenError, TOKEN_FILE};
 
+mod compare;
 pub mod history;
 mod lock;
 mod online;
@@ -252,6 +253,8 @@ pub(crate) fn sync_dir(path: &Path) {
     }
 }
 
+#[cfg(test)]
+mod compare_tests;
 #[cfg(test)]
 mod lib_tests;
 #[cfg(test)]

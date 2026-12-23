@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike as _, NaiveDate, Utc, Weekday};
 use tokio::time::Instant;
 use tracing::{error, info, warn, Instrument as _};
 use vre_bridge_core::{Allowlist, AllowlistEntry, Demand, FailureReason, Outcome};
@@ -41,6 +41,13 @@ pub(crate) struct Run {
     pub(crate) trigger: Trigger,
 }
 
+fn nightly_demand(date: NaiveDate) -> Demand {
+    match date.weekday() {
+        Weekday::Sun => Demand::IfOutputDiffers,
+        _ => Demand::IfChanged,
+    }
+}
+
 /// What the run did before the projects.
 struct Prepared {
     recovered: RecoveryReport,
@@ -73,7 +80,7 @@ impl Active {
             log_recovery(&prepared.recovered);
             self.report_removal(prepared.removed);
             self.report_online(prepared.online);
-            let run = Run { demand: Demand::IfChanged, trigger: Trigger::Nightly };
+            let run = Run { demand: nightly_demand(today), trigger: Trigger::Nightly };
             self.refresh_all(lock, allowlist.entries(), run).await;
             row.finish();
             info!("the nightly run ended");

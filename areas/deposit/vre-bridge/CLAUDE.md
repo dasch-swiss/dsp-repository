@@ -12,7 +12,7 @@ Seven crates, each in its own directory.
 |---|---|---|---|
 | `vre-bridge-lift` | `lift/` | `lift` | the lift (`lift`, `Lifted`, `LiftError`, `Violation`, `SelectedFiles`): the selection, the selected file values, the public guard and dsp-incubator's `dao-lift` `snapshot` as a library; `FORMAT.md`; the format and transformation versions |
 | `vre-bridge-core` | `core/` | `core` | settings (`RawSettings`, `Settings::parse`), the allowlist and server ids, the allowlist's overrides and their rules (`Delta`, `Allowlist::apply`, `Overrides`), refresh decisions (`decide`), the shipped-input digest (`inputs_digest`), DaTEI's file mapping and file manifest (`FileMapping`, `plan_files`, `manifest_bytes`), outcomes and their exit status |
-| `vre-bridge-store` | `store/` | `store` | the subtrees: generations, Ready tokens, the replacement record (`record.rs`), recovery, cleanup, the lock; the history's SQLite file (`history`); a path's free space (`free_space`, `Space`: `statvfs` through `rustix`) |
+| `vre-bridge-store` | `store/` | `store` | the subtrees: generations, Ready tokens, the replacement record (`record.rs`), recovery, cleanup, the comparison with what is online (`holds_output`), the lock; the history's SQLite file (`history`); a path's free space (`free_space`, `Space`: `statvfs` through `rustix`) |
 | `vre-bridge-client` | `client/` | `client` | DSP-API with the service identity (`ServiceIdentity`, `Server`): project lookup, change check, export, the dump's download and private unpacking (`private_work_dir`, `unpack`), anonymous file downloads |
 | `vre-bridge-ports` | `ports/` | `ports` | what the bridge asks of identity: who is asking (`Principal`, `Group`, `Groups`, `Authenticator`), the names behind account ids (`Directory`), and the rights mapped from groups (`may_see_bridge`, `may_refresh`, `may_override`), the header's editor link (`has_editor_access`); `FakeAuthenticator` and `FakeDirectory` behind the `test-support` feature |
 | `vre-bridge-web` | `web/` | `web` | the bridge's pages as `fn(...) -> Markup` over `deposit-shell`'s `bridge_page` (`status::page`, `history::page`, `overrides::page`, `overrides::confirm`, `forbidden`, `not_found`), the drift banner (`overrides::banner`), the history's vocabulary (`history::What::phrase`), its navigation (`NAV`, `NAV_WITH_OVERRIDES`); no handler and no axum |
@@ -91,8 +91,8 @@ tests and `deposit-server`'s `vre_bridge_test` read its private key too (`export
 `vre-bridge-server` is the only crate that links the other six. A refresh (`refresh.rs`) holds the lock its
 caller took and runs the steps in order: recovery of the project, its tokens and the decision, the project
 lookup, the change check, the export, the download into the private work directory, the export's deletion, the
-unpacking, the lift, a DaTEI project's mapped files, the generation in both subtrees, the report. Three traits
-keep it testable:
+unpacking, the lift, a DaTEI project's file mapping, on a Sunday the comparison with what is online, the mapped files'
+download, the free-space check, the generation in both subtrees, the report. Three traits keep it testable:
 
 - **`Vre`**: DSP-API, each call naming the allowlist entry's server; implemented for
   `BTreeMap<ServerId, vre_bridge_client::Server>`. The refresh's tests use that implementation against
@@ -204,9 +204,16 @@ reads the environment's allowlist and no override.
 5. Recover every allowlisted project.
 6. Remove the projects no longer allowlisted (nothing for an empty allowlist): each withdrawn one is reported
    as outcome `removed`, at warning level; a directory noted in 3 that still has no token is deleted.
-7. Refresh each allowlisted project in order; a project's failure does not stop the others. A busy dump slot
+7. Refresh each allowlisted project in order, on a Sunday (`nightly_demand`, by the run's local date) with
+   `Demand::IfOutputDiffers`, the weekly full export, else with `Demand::IfChanged`; a project's failure does not stop the others. A busy dump slot
    queues the project with a not-before time `DUMP_RETRY_SECS` later; the run sleeps until the earliest is
    due, retries those due, and gives up after `DUMP_RETRIES` retries with `Failed(Busy)`.
+
+**The weekly full export**: `decide` answers `CompareOutput` for matching tokens. The refresh then asks the change
+check for T alone, exports, lifts and resolves the file mapping, and `Subtrees::holds_output` compares the snapshot
+and the file manifest with the online generation before any mapped file is downloaded; equal is `Unchanged`. The
+comparison relies on the lift giving the same bytes for the same data in any line order, which
+`a_pinned_dump_with_its_lines_in_another_order_lifts_to_the_same_bytes` holds for the pinned dump.
 
 **The refresh at start** (`start_refresh.rs`) is a task beside the schedule, never a step before it. It waits for
 the lock as the nightly run does (`lock_waiting`), then takes the effective allowlist and asks

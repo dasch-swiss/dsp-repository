@@ -356,6 +356,22 @@ impl Env {
         self.refresh_with(&refresher, shortcode, operator).await
     }
 
+    async fn weekly(&self, shortcode: &str) -> Result<Outcome, Busy> {
+        let lock = Lock::try_acquire(&self.lock_dir.path().join("lock")).unwrap().unwrap();
+        let refresher = self.refresher(self.recording.clone());
+        let outcome = refresher
+            .refresh(
+                &lock,
+                &self.entry(shortcode),
+                Demand::IfOutputDiffers,
+                crate::Trigger::Nightly,
+                None,
+            )
+            .await;
+        self.assert_work_dir_empty();
+        outcome
+    }
+
     fn assert_work_dir_empty(&self) {
         let left: Vec<_> = std::fs::read_dir(self.work.path()).unwrap().collect();
         assert!(left.is_empty(), "the work directory holds {left:?}");
@@ -406,6 +422,74 @@ impl Env {
         self.seed(self.sync.path(), shortcode, OLD_GENERATION, OLD_AS_OF);
         self.seed(self.media.path(), shortcode, OLD_GENERATION, OLD_AS_OF);
     }
+}
+
+#[tokio::test]
+async fn test_the_weekly_export_of_the_same_output_replaces_nothing() {
+    let dsp = MockServer::start().await;
+    forced(&dsp, "0803", public_dump()).await;
+    let env = Env::one("0803", &dsp);
+    assert_eq!(env.refresh("0803", true).await, Ok(Outcome::Refreshed));
+    let before = env.token_bytes("0803");
+
+    assert_eq!(env.weekly("0803").await, Ok(Outcome::Unchanged));
+
+    assert_eq!(env.token_bytes("0803"), before);
+    let exports = format!("/v3/projects/{ENCODED_IRI}/exports");
+    assert_eq!(requests(&dsp, "POST", &exports).await, 2, "an export was taken");
+    assert_eq!(requests(&dsp, "DELETE", &export_path("exp1", "")).await, 2);
+}
+
+#[tokio::test]
+async fn test_the_weekly_export_replaces_a_changed_output_though_the_change_check_lists_nothing() {
+    let dsp = MockServer::start().await;
+    forced(&dsp, "0803", public_dump()).await;
+    let env = Env::one("0803", &dsp);
+    assert_eq!(env.refresh("0803", true).await, Ok(Outcome::Refreshed));
+    let before = env.token_bytes("0803");
+    dsp.reset().await;
+    forced(&dsp, "0803", dump_zip(&page("http://rdfh.ch/0803/ZEBRA", "OTHER", PUBLIC))).await;
+
+    assert_eq!(env.weekly("0803").await, Ok(Outcome::Refreshed));
+
+    assert_ne!(env.token_bytes("0803"), before);
+}
+
+#[tokio::test]
+async fn test_the_weekly_export_replaces_an_online_snapshot_that_is_missing_or_unreadable() {
+    let missing = |snapshot: &Path| std::fs::remove_file(snapshot).unwrap();
+    let not_a_file = |snapshot: &Path| {
+        std::fs::remove_file(snapshot).unwrap();
+        std::fs::create_dir(snapshot).unwrap();
+    };
+    for damage in [&missing as &dyn Fn(&Path), &not_a_file] {
+        let dsp = MockServer::start().await;
+        forced(&dsp, "0803", public_dump()).await;
+        let env = Env::one("0803", &dsp);
+        assert_eq!(env.refresh("0803", true).await, Ok(Outcome::Refreshed));
+        let generation = env.token(env.sync.path(), "0803").provenance.generation;
+        damage(&env.sync.path().join("0803").join(generation.as_str()).join(SNAPSHOT_FILE));
+
+        assert_eq!(env.weekly("0803").await, Ok(Outcome::Refreshed));
+    }
+}
+
+#[tokio::test]
+async fn test_the_weekly_export_writes_a_project_whose_token_mismatches_without_comparing() {
+    let dsp = MockServer::start().await;
+    forced(&dsp, "0803", public_dump()).await;
+    let env = Env::one("0803", &dsp);
+    assert_eq!(env.refresh("0803", true).await, Ok(Outcome::Refreshed));
+    for root in [env.sync.path(), env.media.path()] {
+        let mut token = env.token(root, "0803");
+        token.provenance.transformation_version -= 1;
+        std::fs::write(root.join("0803").join(TOKEN_FILE), token.to_bytes()).unwrap();
+    }
+
+    assert_eq!(env.weekly("0803").await, Ok(Outcome::Refreshed));
+
+    let token = env.token(env.sync.path(), "0803");
+    assert_eq!(token.provenance.transformation_version, TRANSFORMATION_VERSION);
 }
 
 // ---------------------------------------------------------------- change check

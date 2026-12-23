@@ -22,7 +22,7 @@ use vre_bridge_lift::{LiftError, Lifted, SelectedFiles, Snapshot, Violation};
 use vre_bridge_store::history::{EventKey, Trigger};
 use vre_bridge_store::{new_generation_name, Lock, StoreError, Subtree, Subtrees, TokenState};
 
-use crate::withhold::withheld;
+use crate::withhold::spawn_blocking;
 use crate::{Clock, RefreshReport, RefreshSizes, Report, Vre};
 
 /// How far ahead of the bridge's clock a forced refresh's change check asks: a cutoff in the
@@ -737,11 +737,4 @@ fn is_transient(e: &ClientError) -> bool {
         ClientError::Status { status, .. } => *status >= 500 || *status == 429,
         _ => false,
     }
-}
-
-/// `tokio::task::spawn_blocking` inside the caller's span, so what the store logs there names the
-/// project and server, with its panics' payloads withheld.
-pub(crate) fn spawn_blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> tokio::task::JoinHandle<T> {
-    let span = tracing::Span::current();
-    tokio::task::spawn_blocking(move || withheld(|| span.in_scope(f)))
 }

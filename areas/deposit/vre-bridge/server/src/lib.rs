@@ -13,7 +13,14 @@
 
 #![cfg_attr(
     not(test),
-    deny(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::unreachable)
+    deny(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::disallowed_methods,
+        clippy::disallowed_types
+    )
 )]
 
 mod activity;

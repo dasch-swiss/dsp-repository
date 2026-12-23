@@ -42,10 +42,10 @@ use crate::clock::{Clock as _, SystemClock};
 use crate::history::HistoryState;
 use crate::ledger::{ProjectState, Status as LedgerStatus};
 use crate::page_refresh::PageRefresh;
-use crate::refresh::spawn_blocking;
 use crate::schedule::next_run;
 use crate::shown_history::{self, ShownEntry};
 use crate::space::Location;
+use crate::withhold::spawn_blocking;
 
 /// What the bridge's pages take from the composition root.
 pub struct BridgeWeb {

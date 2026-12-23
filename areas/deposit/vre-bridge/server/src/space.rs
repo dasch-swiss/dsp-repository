@@ -15,7 +15,7 @@ use tracing::{info, warn};
 use vre_bridge_store::{free_space, Space, StoreError};
 
 use crate::bridge::Active;
-use crate::refresh::spawn_blocking;
+use crate::withhold::spawn_blocking;
 
 /// How often the sampler reads every location.
 pub(crate) const SAMPLE_EVERY: Duration = Duration::from_secs(60);

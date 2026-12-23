@@ -1,10 +1,13 @@
 //! `unit_positions_for_nodes` places every node of a view in one pass and
 //! must agree, node for node, with the single-node
-//! `find_chunk_for_durable_id` for every unit model.
+//! `find_unit_for_durable_id` for every unit model.
 
 use std::collections::HashMap;
 
-use datei_store_build::ir::cross_view::{find_chunk_for_durable_id, unit_positions_for_nodes, NodeTarget};
+use datei_store_build::ir::cross_view::{
+    find_unit_for_durable_id, holding_units_with_extents, unit_positions_for_nodes, unit_positions_with_extents,
+    NodeTarget, UnitExtents,
+};
 use datei_store_build::ir::types::{NodeId, SlotPickerAttribute, SlotPickerAttributeOp};
 use datei_store_build::ir::view_config::{self, DisplayUnitKind, ViewConfigKey};
 use datei_store_build::ir::view_files::ViewFileKind;
@@ -109,7 +112,7 @@ fn assert_batch_matches_single(p: &mut Project, view: ViewId) -> HashMap<NodeId,
             .unwrap();
     for (t, durable_id) in &nodes {
         let single =
-            p.db.with_lifecycle_tx(|tx| find_chunk_for_durable_id(tx.conn(), view, durable_id))
+            p.db.with_lifecycle_tx(|tx| find_unit_for_durable_id(tx.conn(), view, durable_id))
                 .unwrap();
         assert_eq!(
             batch.get(&t.node_id).copied(),
@@ -364,7 +367,7 @@ fn relocation_rows_lower_a_position_in_both_lookups() {
 }
 
 #[test]
-fn a_driven_view_places_nothing() {
+fn a_driven_view_without_a_driving_file_places_nothing() {
     let mut p = project(&[BIBLE]);
     let view = p.db.ensure_view("driven").unwrap();
     bind(&mut p, view, 0);
@@ -376,4 +379,224 @@ fn a_driven_view_places_nothing() {
     );
     let batch = assert_batch_matches_single(&mut p, view);
     assert!(batch.is_empty());
+}
+
+const DRIVEN_TEI: &str = r##"<TEI xmlns="http://www.tei-c.org/ns/1.0"><text><body xml:id="body">
+<p xml:id="p1">one <persName xml:id="name">Name</persName></p>
+<note xml:id="note">a note</note>
+<p xml:id="p2">two</p>
+<p xml:id="loose">loose</p>
+</body></text></TEI>"##;
+
+const UNBOUND_TEI: &str = r##"<TEI xmlns="http://www.tei-c.org/ns/1.0"><text><body>
+<p xml:id="unbound">elsewhere</p>
+</body></text></TEI>"##;
+
+/// Windows at positions 0, 2 and 4 hold nothing: a declared absence, a
+/// missing id and a file bound to no view. `note` is held at 1 and 3.
+const DRIVING: &str = r##"<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc>
+    <titleStmt><title>D</title></titleStmt>
+    <sourceDesc><listWit><witness xml:id="wA"><abbr>A</abbr></witness></listWit></sourceDesc>
+  </fileDesc></teiHeader>
+  <standOff>
+    <linkGrp xml:id="w0" domains="#wA"><link xml:id="l0" target="#nil"/></linkGrp>
+    <linkGrp xml:id="w1" domains="#wA">
+      <link xml:id="l1" target="f0.xml#p1"/><ptr xml:id="t1" target="f0.xml#note"/>
+    </linkGrp>
+    <linkGrp xml:id="w2" domains="#wA"><link xml:id="l2" target="f0.xml#missing"/></linkGrp>
+    <linkGrp xml:id="w3" domains="#wA">
+      <link xml:id="l3" target="f0.xml#p2"/><ptr xml:id="t3" target="f0.xml#note"/>
+    </linkGrp>
+    <linkGrp xml:id="w4" domains="#wA"><link xml:id="l4" target="f1.xml#unbound"/></linkGrp>
+  </standOff>
+</TEI>"##;
+
+fn driven_project() -> (Project, ViewId) {
+    driven_project_of(&[DRIVEN_TEI, UNBOUND_TEI], 1, DRIVING)
+}
+
+/// A `file_driven` view over the first `bound` of `docs`.
+fn driven_project_of(docs: &[&str], bound: usize, driving: &str) -> (Project, ViewId) {
+    let mut p = project(docs);
+    let view = p.db.ensure_view("driven").unwrap();
+    for file in 0..bound {
+        bind(&mut p, view, file);
+    }
+    set(
+        &mut p,
+        view,
+        ViewConfigKey::ViewDisplayUnitKind,
+        DisplayUnitKind::FileDriven.as_sql(),
+    );
+    p.db.with_lifecycle_tx(|tx| {
+        datei_store_build::pipeline::load_driving_file(tx, view, "d.xml", driving)?;
+        datei_store_build::ir::driving_file_resolve::resolve(tx.conn(), view)
+    })
+    .unwrap();
+    (p, view)
+}
+
+fn by_xml_id(p: &mut Project, xml_id: &str) -> (NodeTarget, String) {
+    let id: i64 =
+        p.db.with_lifecycle_tx(|tx| {
+            Ok::<_, datei_store_build::ir::IrError>(tx.conn().query_row(
+                "SELECT id FROM nodes WHERE xml_id = ?1",
+                rusqlite::params![xml_id],
+                |r| r.get(0),
+            )?)
+        })
+        .unwrap();
+    all_nodes(p).into_iter().find(|(t, _)| t.node_id.0 == id).unwrap()
+}
+
+fn holding(p: &mut Project, view: ViewId, target: NodeTarget, extents: &mut UnitExtents) -> Option<Vec<usize>> {
+    p.db.with_lifecycle_tx(|tx| holding_units_with_extents(tx.conn(), view, &[target], extents))
+        .unwrap()
+        .remove(&target.node_id)
+}
+
+#[test]
+fn a_node_inside_a_cell_s_subtree_is_held_by_its_window() {
+    let (mut p, view) = driven_project();
+    let batch = assert_batch_matches_single(&mut p, view);
+    for xml_id in ["p1", "name"] {
+        let (t, _) = by_xml_id(&mut p, xml_id);
+        assert_eq!(batch.get(&t.node_id), Some(&1), "{xml_id}");
+    }
+}
+
+#[test]
+fn a_node_two_windows_hold_lists_both_and_places_at_the_lower() {
+    let (mut p, view) = driven_project();
+    let (note, durable_id) = by_xml_id(&mut p, "note");
+    assert_eq!(holding(&mut p, view, note, &mut UnitExtents::default()), Some(vec![1, 3]));
+    let batch = assert_batch_matches_single(&mut p, view);
+    assert_eq!(batch.get(&note.node_id), Some(&1));
+    let single =
+        p.db.with_lifecycle_tx(|tx| find_unit_for_durable_id(tx.conn(), view, &durable_id))
+            .unwrap();
+    assert_eq!(single, Some(1));
+}
+
+#[test]
+fn windows_without_resolved_cells_still_count_in_a_window_s_position() {
+    let (mut p, view) = driven_project();
+    let (p2, _) = by_xml_id(&mut p, "p2");
+    let batch = assert_batch_matches_single(&mut p, view);
+    assert_eq!(batch.get(&p2.node_id), Some(&3));
+}
+
+#[test]
+fn a_node_no_resolved_cell_covers_is_absent() {
+    let (mut p, view) = driven_project();
+    let batch = assert_batch_matches_single(&mut p, view);
+    for xml_id in ["loose", "body", "unbound"] {
+        let (t, durable_id) = by_xml_id(&mut p, xml_id);
+        assert!(!batch.contains_key(&t.node_id), "{xml_id}");
+        assert_eq!(holding(&mut p, view, t, &mut UnitExtents::default()), None, "{xml_id}");
+        let single =
+            p.db.with_lifecycle_tx(|tx| find_unit_for_durable_id(tx.conn(), view, &durable_id))
+                .unwrap();
+        assert_eq!(single, None, "{xml_id}");
+    }
+}
+
+const SECOND_TEI: &str = r##"<TEI xmlns="http://www.tei-c.org/ns/1.0"><text><body>
+<p xml:id="q1">first</p>
+<p xml:id="q2">second</p>
+</body></text></TEI>"##;
+
+/// Every window after `w0` points into both files.
+const TWO_FILE_DRIVING: &str = r##"<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc>
+    <titleStmt><title>D</title></titleStmt>
+    <sourceDesc><listWit><witness xml:id="wA"><abbr>A</abbr></witness></listWit></sourceDesc>
+  </fileDesc></teiHeader>
+  <standOff>
+    <linkGrp xml:id="w0" domains="#wA"><link xml:id="l0" target="f0.xml#p1"/></linkGrp>
+    <linkGrp xml:id="w1" domains="#wA">
+      <link xml:id="l1" target="f1.xml#q1"/><ptr xml:id="t1" target="f0.xml#p2"/>
+    </linkGrp>
+    <linkGrp xml:id="w2" domains="#wA">
+      <link xml:id="l2" target="f1.xml#q2"/><ptr xml:id="t2" target="f0.xml#note"/>
+    </linkGrp>
+  </standOff>
+</TEI>"##;
+
+#[test]
+fn a_driven_view_over_two_files_numbers_windows_across_both() {
+    let (mut p, view) = driven_project_of(&[DRIVEN_TEI, SECOND_TEI], 2, TWO_FILE_DRIVING);
+    let batch = assert_batch_matches_single(&mut p, view);
+    for (xml_id, window) in [("p1", 0), ("p2", 1), ("q1", 1), ("q2", 2), ("note", 2)] {
+        let (t, _) = by_xml_id(&mut p, xml_id);
+        assert_eq!(batch.get(&t.node_id), Some(&window), "{xml_id}");
+        assert_eq!(
+            holding(&mut p, view, t, &mut UnitExtents::default()),
+            Some(vec![window]),
+            "{xml_id}"
+        );
+    }
+}
+
+#[test]
+fn a_relocation_row_moves_no_position_in_a_driven_view() {
+    let (mut p, view) = driven_project();
+    let (p2, _) = by_xml_id(&mut p, "p2");
+    let (loose, _) = by_xml_id(&mut p, "loose");
+    p.db.with_lifecycle_tx(|tx| {
+        for node in [p2.node_id, loose.node_id] {
+            tx.conn().execute(
+                "INSERT INTO slot_relocation_membership (view_id, node_id, chunk_index) \
+                 VALUES (?1, ?2, 0)",
+                rusqlite::params![view.0, node.0],
+            )?;
+        }
+        Ok::<_, datei_store_build::ir::IrError>(())
+    })
+    .unwrap();
+    let batch = assert_batch_matches_single(&mut p, view);
+    assert_eq!(batch.get(&p2.node_id), Some(&3));
+    assert_eq!(batch.get(&loose.node_id), None);
+}
+
+#[test]
+fn a_chunked_view_holds_a_node_in_the_one_unit_it_is_placed_in() {
+    let mut p = project(&[BIBLE, OTHER]);
+    let view = p.db.ensure_view("v").unwrap();
+    bind(&mut p, view, 0);
+    bind(&mut p, view, 1);
+    split_at_pb(&mut p, view, 0);
+    split_at_pb(&mut p, view, 1);
+    finish_chunked(&mut p, view);
+    let targets: Vec<NodeTarget> = all_nodes(&mut p).into_iter().map(|(t, _)| t).collect();
+    let (held, placed) =
+        p.db.with_lifecycle_tx(|tx| {
+            let mut extents = UnitExtents::default();
+            let held = holding_units_with_extents(tx.conn(), view, &targets, &mut extents)?;
+            let placed = unit_positions_with_extents(tx.conn(), view, &targets, &mut extents)?;
+            Ok::<_, datei_store_build::ir::IrError>((held, placed))
+        })
+        .unwrap();
+    assert!(placed.values().any(|&i| i > 0));
+    let expected: HashMap<NodeId, Vec<usize>> = placed.into_iter().map(|(n, i)| (n, vec![i])).collect();
+    assert_eq!(held, expected);
+}
+
+#[test]
+fn a_driven_view_s_cells_are_read_once_per_extents() {
+    let (mut p, view) = driven_project();
+    let (note, _) = by_xml_id(&mut p, "note");
+    let mut extents = UnitExtents::default();
+    assert_eq!(holding(&mut p, view, note, &mut extents), Some(vec![1, 3]));
+    p.db.with_lifecycle_tx(|tx| {
+        tx.conn().execute(
+            "DELETE FROM driven_cell WHERE view_id = ?1 AND window_id = 'w1'",
+            rusqlite::params![view.0],
+        )?;
+        Ok::<_, datei_store_build::ir::IrError>(())
+    })
+    .unwrap();
+    assert_eq!(holding(&mut p, view, note, &mut extents), Some(vec![1, 3]));
+    assert_eq!(holding(&mut p, view, note, &mut UnitExtents::default()), Some(vec![3]));
 }

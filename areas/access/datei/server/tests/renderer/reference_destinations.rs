@@ -14,7 +14,7 @@ use datei_store_build::processing::dom_generator_ir::LinkKind;
 use datei_store_build::processing::link_text::LinkHost;
 use datei_store_build::processing::references::compile;
 use datei_web::viewer::back_links::{referrer_candidates, referrers, Refers};
-use datei_web::viewer::destinations::{destinations_of, Destination, ViewReads};
+use datei_web::viewer::destinations::{destinations_of, Destination, PagePlace, ViewReads};
 use datei_web::viewer::entity_links::{EntityLinks, LinkSurface};
 use rusqlite::Connection;
 
@@ -123,6 +123,7 @@ fn destinations(
     let found = destinations_of(
         &datei_web::ReadHandle::new(conn),
         Some(surface),
+        &PagePlace { view_label: "Erste".into(), unit_label: None, position: 0 },
         &held,
         entries,
         &mut ViewReads::default(),

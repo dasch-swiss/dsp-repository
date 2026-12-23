@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use datei_store_build::ir::cross_view::{find_chunk_for_durable_id, unit_positions_for_nodes, NodeTarget};
+use datei_store_build::ir::cross_view::{find_unit_for_durable_id, unit_positions_for_nodes, NodeTarget};
 use datei_store_build::ir::query::{list_ref_edges_incoming_to_chunk, list_ref_edges_outgoing_from_chunk};
 use datei_store_build::ir::types::NodeId;
 use datei_store_build::ir::view_config::{self, ViewConfigKey};
@@ -96,7 +96,7 @@ fn position(f: &mut Fixture, xml_id: &str) -> Option<usize> {
     let n = node(f, xml_id);
     let id = durable_id(f, n);
     let view = f.view;
-    f.db.with_lifecycle_tx(|tx| find_chunk_for_durable_id(tx.conn(), view, &id))
+    f.db.with_lifecycle_tx(|tx| find_unit_for_durable_id(tx.conn(), view, &id))
         .unwrap()
 }
 
@@ -178,7 +178,7 @@ fn the_batch_equals_the_single_lookup_for_every_node() {
             .unwrap();
     for (t, id) in &nodes {
         let single =
-            f.db.with_lifecycle_tx(|tx| find_chunk_for_durable_id(tx.conn(), view, id))
+            f.db.with_lifecycle_tx(|tx| find_unit_for_durable_id(tx.conn(), view, id))
                 .unwrap();
         assert_eq!(batch.get(&t.node_id).copied(), single, "node {id}");
     }
@@ -759,7 +759,7 @@ fn an_at_link_to_a_head_lands_on_the_unit_that_carries_it() {
     let mut view = build(FIXTURE, &Setup { pointers: true, ..Setup::default() });
     let (head_b, head_c) = (view.durable("hB"), view.durable("hC"));
     let v = view.view;
-    let landed = view.with_conn(|c| find_chunk_for_durable_id(c, v, &head_b).unwrap());
+    let landed = view.with_conn(|c| find_unit_for_durable_id(c, v, &head_b).unwrap());
     assert_eq!(landed, Some(1));
     let html = view.html(1);
     let heads: Vec<Option<&str>> = tags_of(&html, "head").into_iter().map(|t| attr_of(t, "id")).collect();

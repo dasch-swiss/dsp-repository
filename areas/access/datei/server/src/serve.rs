@@ -756,13 +756,13 @@ fn resolve_unit(
 ) -> Result<Option<usize>, IrError> {
     Ok(Some(match address {
         UnitAddress::Position(n) => *n,
-        // A durable id beats the positional chunk: it is the half of
+        // A durable id beats the positional unit: it is the half of
         // the URL that still means something after a re-chunk, which
         // is the whole reason it exists. An id that does not resolve
         // in this view leaves the position alone rather than 404ing
         // the page.
         UnitAddress::DurableId { id, fallback } => {
-            match datei_web::ir::cross_view::find_chunk_for_durable_id(c, view_id, id)? {
+            match datei_web::ir::cross_view::find_unit_for_durable_id(c, view_id, id)? {
                 Some(resolved) => resolved,
                 None => *fallback,
             }

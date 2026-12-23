@@ -3,6 +3,8 @@
 mod activation;
 mod chrome_parts;
 mod column_control_route;
+mod driven_links;
+mod driven_placement_route;
 mod entity_links;
 mod footnote_links_render;
 mod golden_crawl;

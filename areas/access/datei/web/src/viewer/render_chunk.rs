@@ -368,7 +368,11 @@ fn render_html_for_chunk_grid(
             view_label: crate::ir::db::view_label_in_conn(conn, view_id)?,
             unit_label: match position {
                 CellPosition::Chunk(root) => crate::ir::chunk_labels::stored_label(conn, view_id, root)?,
-                CellPosition::Whole | CellPosition::Unit(_) => None,
+                CellPosition::Unit(window) => crate::ir::driven_grid_read::list_driven_windows_ordered(conn, view_id)?
+                    .into_iter()
+                    .nth(window)
+                    .map(|w| w.label),
+                CellPosition::Whole => None,
             },
             position: position_idx,
         };

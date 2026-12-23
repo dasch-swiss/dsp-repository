@@ -371,10 +371,10 @@ fn an_unlabelled_unit_reads_its_view_label_and_entries_sort_by_view_then_unit() 
     let mut fx = fixture(CONTENT_ROWS);
     let html = fx.render(&presenter());
     let carried = "&amp;hide-slot=side";
-    // In token order `b1` comes first; `v1`'s unit holding `b2` has no label.
+    // `v1`'s unit holding `b2`, after the one holding `b1`, has no label.
     let entries = [
-        entry(&fx.landing("/0002/v1", "b.xml", "b2", carried), "Erste"),
         entry(&fx.landing("/0002/v1", "b.xml", "b1", carried), "Erste: B eins"),
+        entry(&fx.landing("/0002/v1", "b.xml", "b2", carried), "Erste"),
         entry(&fx.landing("/0002/v2", "b.xml", "b1", ""), "Zweite: B eins"),
         entry(&fx.landing("/0002/v2", "b.xml", "b2", ""), "Zweite: B zwei"),
     ];
@@ -720,11 +720,16 @@ impl Fx {
     /// `v5` with the fixture's driving file loaded and its window painted
     /// in a file-driven slot.
     fn add_window(&mut self) {
+        self.add_windows(cross_links::DRIVING);
+    }
+
+    /// [`Self::add_window`] with the driving file `driving`.
+    fn add_windows(&mut self, driving: &str) {
         let v5 = self.views.v5;
         self.db
             .with_lifecycle_tx(|tx| {
                 let conn = tx.conn();
-                driving_file::load(conn, v5, "d.xml", cross_links::DRIVING)?;
+                driving_file::load(conn, v5, "d.xml", driving)?;
                 page_setup::seed_default(conn, v5)?;
                 let slot = page_setup::create_slot(
                     conn,
@@ -1367,4 +1372,200 @@ fn a_row_whose_lookup_does_not_yield_the_entry_and_whose_own_pair_fails_does_not
     let html = fx.render_unit(v2, 0, &presenter());
     let href = fx.landing("/0002/v1", "a.xml", "app_b1", "");
     assert_eq!(inner_of(&html, "p", "b1"), format!("B one{}", back_link(&href, "P")), "{html}");
+}
+
+// ---------------------------------------------------------------------------
+// Into a file-driven view
+// ---------------------------------------------------------------------------
+
+/// A driving file for `v5` with one window per `(id, label, target)`.
+fn driving(windows: &[(&str, &str, &str)]) -> String {
+    let groups: String = windows
+        .iter()
+        .map(|(id, label, target)| {
+            format!(
+                r##"<linkGrp type="alignment" xml:id="{id}" n="{label}" domains="#wA"><link xml:id="{id}.1" target="{target}"/></linkGrp>"##
+            )
+        })
+        .collect();
+    format!(
+        r##"<TEI xmlns="http://www.tei-c.org/ns/1.0"><teiHeader><fileDesc><titleStmt><title>D</title></titleStmt><sourceDesc><listWit><witness xml:id="wA"/></listWit></sourceDesc></fileDesc></teiHeader><standOff>{groups}</standOff></TEI>"##
+    )
+}
+
+/// The presenter publishing `views` only.
+fn presenter_of(views: &[&str]) -> EntityLinks {
+    EntityLinks::presenter("/0002", views.iter().map(|s| s.to_string()).collect())
+}
+
+/// The address of the element with `xml_id` in `a.xml` in `v5`'s `window`.
+fn in_window(fx: &mut Fx, window: &str, xml_id: &str, carried: &str) -> String {
+    let id = fx.durable("a.xml", xml_id);
+    format!("/0002/v5?w={window}{carried}#{id}")
+}
+
+/// What the `p` with `xml_id` holds, its back-link popover's id written `P`.
+fn back_popover_of(html: &str, xml_id: &str) -> String {
+    let inner = inner_of(html, "p", xml_id);
+    let at = inner.find(r#"popovertarget=""#).expect("trigger") + r#"popovertarget=""#.len();
+    let id = &inner[at..at + inner[at..].find('"').expect("id end")];
+    inner.replace(&format!(r#""{id}""#), r#""P""#)
+}
+
+/// `text` followed by the back-link popover listing `entries`.
+fn back_popover(text: &str, entries: &[String]) -> String {
+    format!(
+        r#"{text}<button type="button" class="datei-link-trigger datei-link-back" popovertarget="P" aria-label="Back">↩</button><span popover class="datei-link-popover" id="P">{}</span>"#,
+        entries.concat()
+    )
+}
+
+#[test]
+fn an_entry_links_back_to_its_one_referrer_in_a_driven_window() {
+    let mut fx = fixture(CONTENT_ROWS);
+    let v2 = fx.views.v2;
+    fx.set_rows(v2, PTR_BACK_ROWS);
+    fx.add_windows(&driving(&[("w1", "One", "a.xml#app_b1")]));
+    let html = fx.render_unit(v2, 0, &presenter_of(&["v2", "v5"]));
+    let href = in_window(&mut fx, "w1", "app_b1", "");
+    assert_eq!(inner_of(&html, "p", "b1"), format!("B one{}", back_link(&href, "↩")), "{html}");
+}
+
+#[test]
+fn a_referrer_two_windows_hold_is_listed_once_per_window_in_window_order() {
+    let mut fx = fixture(CONTENT_ROWS);
+    let v2 = fx.views.v2;
+    fx.set_rows(v2, PTR_BACK_ROWS);
+    fx.add_windows(&driving(&[("w1", "Zulu", "a.xml#app_b1"), ("w2", "Alpha", "a.xml#a1p")]));
+    let html = fx.render_unit(v2, 0, &presenter_of(&["v2", "v5"]));
+    let entries = [
+        entry(&in_window(&mut fx, "w1", "app_b1", ""), "Fünfte: Zulu"),
+        entry(&in_window(&mut fx, "w2", "app_b1", ""), "Fünfte: Alpha"),
+    ];
+    assert_eq!(back_popover_of(&html, "b1"), back_popover("B one", &entries), "{html}");
+}
+
+#[test]
+fn referrers_in_two_windows_are_listed_one_each() {
+    let mut fx = fixture(CONTENT_ROWS);
+    let v2 = fx.views.v2;
+    fx.set_rows(
+        v2,
+        r##"[{"selector":"tei-ref","entry":{"type":"pointer"},"link":{"type":"content"},"back_link":{"at":"end","text":"↩","label":"Back"}}]"##,
+    );
+    fx.add_windows(&driving(&[("w1", "Zulu", "a.xml#to_b"), ("w2", "Alpha", "a.xml#both_b")]));
+    let html = fx.render_unit(v2, 0, &presenter_of(&["v2", "v5"]));
+    let entries = [
+        entry(&in_window(&mut fx, "w1", "to_b", ""), "Fünfte: Zulu"),
+        entry(&in_window(&mut fx, "w2", "both_b", ""), "Fünfte: Alpha"),
+    ];
+    assert_eq!(back_popover_of(&html, "b1"), back_popover("B one", &entries), "{html}");
+}
+
+#[test]
+fn a_popover_lists_a_chunked_views_units_in_unit_order_whatever_their_labels() {
+    let mut fx = fixture(CONTENT_ROWS);
+    let v2 = fx.views.v2;
+    fx.db
+        .with_lifecycle_tx(|tx| cross_links::label_units(tx.conn(), v2, &[Some("2"), Some("10")]))
+        .expect("labels");
+    let html = fx.render(&presenter_of(&["v1", "v2"]));
+    let carried = "&amp;hide-slot=side";
+    let entries = [
+        entry(&fx.landing("/0002/v1", "b.xml", "b1", carried), "Erste: B eins"),
+        entry(&fx.landing("/0002/v1", "b.xml", "b2", carried), "Erste"),
+        entry(&fx.landing("/0002/v2", "b.xml", "b1", ""), "Zweite: 2"),
+        entry(&fx.landing("/0002/v2", "b.xml", "b2", ""), "Zweite: 10"),
+    ];
+    assert_eq!(popover_of(&html, "both_b"), popover("both b", &entries), "{html}");
+}
+
+#[test]
+fn a_driven_page_links_its_own_window_in_page_and_the_others_by_window() {
+    let mut fx = fixture(CONTENT_ROWS);
+    let v5 = fx.views.v5;
+    fx.set_rows(v5, CONTENT_ROWS);
+    fx.add_windows(&driving(&[("w1", "Zulu", "a.xml#a1p"), ("w2", "Alpha", "a.xml#a1p")]));
+    define_toggle(&mut fx, &[v5]);
+    let here = format!("#{}", fx.durable("a.xml", "a1p"));
+    let carried = "&amp;datei-x=on";
+
+    let first = fx.render_unit_state(v5, 0, "on", &presenter_of(&["v5"]));
+    let other = in_window(&mut fx, "w2", "a1p", carried);
+    assert_eq!(
+        popover_of(&first, "here"),
+        popover("here", &[entry(&here, "Zulu"), entry(&other, "Alpha")]),
+        "{first}"
+    );
+
+    let second = fx.render_unit_state(v5, 1, "on", &presenter_of(&["v5"]));
+    let other = in_window(&mut fx, "w1", "a1p", carried);
+    assert_eq!(
+        popover_of(&second, "here"),
+        popover("here", &[entry(&other, "Zulu"), entry(&here, "Alpha")]),
+        "{second}"
+    );
+}
+
+#[test]
+fn a_reference_from_a_file_based_view_has_one_destination_per_window() {
+    let mut fx = fixture(CONTENT_ROWS);
+    fx.add_windows(&driving(&[("w1", "Zulu", "a.xml#a2p"), ("w2", "Alpha", "a.xml#a2p")]));
+    let html = fx.render(&presenter_of(&["v1", "v5"]));
+    let entries = [
+        entry(&fx.landing("/0002/v1", "a.xml", "a2p", "&amp;hide-slot=side"), "Erste: A zwei"),
+        entry(&in_window(&mut fx, "w1", "a2p", ""), "Fünfte: Zulu"),
+        entry(&in_window(&mut fx, "w2", "a2p", ""), "Fünfte: Alpha"),
+    ];
+    assert_eq!(popover_of(&html, "next"), popover("next", &entries), "{html}");
+}
+
+#[test]
+fn windows_sharing_a_label_are_told_apart_by_their_position() {
+    let mut fx = fixture(CONTENT_ROWS);
+    fx.add_windows(&driving(&[("w1", "Zulu", "a.xml#a2p"), ("w2", "Zulu", "a.xml#a2p")]));
+    let html = fx.render(&presenter_of(&["v5"]));
+    let entries = [
+        entry(&in_window(&mut fx, "w1", "a2p", ""), "Fünfte: Zulu (1)"),
+        entry(&in_window(&mut fx, "w2", "a2p", ""), "Fünfte: Zulu (2)"),
+    ];
+    assert_eq!(popover_of(&html, "next"), popover("next", &entries), "{html}");
+}
+
+#[test]
+fn a_window_with_a_blank_label_is_labelled_by_its_id() {
+    let mut fx = fixture(CONTENT_ROWS);
+    fx.add_windows(&driving(&[("w1", " ", "a.xml#a2p"), ("w2", "Zulu", "a.xml#a2p")]));
+    let html = fx.render(&presenter_of(&["v5"]));
+    let entries = [
+        entry(&in_window(&mut fx, "w1", "a2p", ""), "Fünfte: w1"),
+        entry(&in_window(&mut fx, "w2", "a2p", ""), "Fünfte: Zulu"),
+    ];
+    assert_eq!(popover_of(&html, "next"), popover("next", &entries), "{html}");
+}
+
+#[tokio::test]
+async fn a_served_window_paints_a_name_inside_a_cells_node_with_its_id() {
+    let mut fx = fixture(CONTENT_ROWS);
+    fx.add_window();
+    let id = fx
+        .db
+        .with_lifecycle_tx(|tx| Ok(cross_links::durable_id(tx.conn(), "a.xml", "here")))
+        .expect("durable id");
+    let (router, _dir) = serve(fx).await;
+    let page = get(&router, "/0002/v5?w=w1").await;
+    assert!(page.contains(&format!(r#" id="{id}""#)), "{page}");
+}
+
+#[tokio::test]
+async fn a_window_destination_carries_no_at_or_w_of_the_request() {
+    let mut fx = fixture(CONTENT_ROWS);
+    let v5 = fx.views.v5;
+    fx.set_rows(v5, CONTENT_ROWS);
+    fx.add_windows(&driving(&[("w1", "Zulu", "a.xml#a1p"), ("w2", "Alpha", "a.xml#a1p")]));
+    let a1p = fx.durable("a.xml", "a1p");
+    let (router, _dir) = serve(fx).await;
+    let page = get(&router, &format!("/0002/v5?w=w1&at={a1p}")).await;
+    let hrefs = edition_hrefs(&page);
+    assert!(hrefs.contains(&format!("/0002/v5?w=w2#{a1p}")), "{hrefs:?}");
 }

@@ -83,8 +83,8 @@ mod tests {
 
         let got = db
             .with_lifecycle_tx(|tx| {
-                let a = find_chunk_for_durable_id(tx.conn(), view, &alpha)?;
-                let g = find_chunk_for_durable_id(tx.conn(), view, &gamma)?;
+                let a = find_unit_for_durable_id(tx.conn(), view, &alpha)?;
+                let g = find_unit_for_durable_id(tx.conn(), view, &gamma)?;
                 Ok((a, g))
             })
             .unwrap();
@@ -102,7 +102,7 @@ mod tests {
             })
             .unwrap();
         let got = db
-            .with_lifecycle_tx(|tx| find_chunk_for_durable_id(tx.conn(), view, "deadbeef~nope"))
+            .with_lifecycle_tx(|tx| find_unit_for_durable_id(tx.conn(), view, "deadbeef~nope"))
             .unwrap();
         assert_eq!(got, None);
     }
@@ -147,8 +147,8 @@ mod tests {
         let got = db
             .with_lifecycle_tx(|tx| {
                 Ok((
-                    find_chunk_for_durable_id(tx.conn(), view, &ids[0])?,
-                    find_chunk_for_durable_id(tx.conn(), view, &ids[1])?,
+                    find_unit_for_durable_id(tx.conn(), view, &ids[0])?,
+                    find_unit_for_durable_id(tx.conn(), view, &ids[1])?,
                 ))
             })
             .unwrap();
@@ -178,8 +178,8 @@ mod tests {
         let got = db
             .with_lifecycle_tx(|tx| {
                 Ok((
-                    find_chunk_for_durable_id(tx.conn(), seeded, &alpha)?,
-                    find_chunk_for_durable_id(tx.conn(), empty_view, &alpha)?,
+                    find_unit_for_durable_id(tx.conn(), seeded, &alpha)?,
+                    find_unit_for_durable_id(tx.conn(), empty_view, &alpha)?,
                 ))
             })
             .unwrap();

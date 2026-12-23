@@ -23,7 +23,8 @@
 //!   each table definition (the table row, its rows and cells); its viewers (`view.image_viewers`)
 //!   by name and roles, which an `iiif_image` part's links target; its bound files with kind and
 //!   bind order; its chunks (`route_map`), their order (`chunk_orders`) and labels
-//!   (`chunk_labels`); its driving file's windows (`driven_window`).
+//!   (`chunk_labels`); its driving file's windows (`driven_window`) and, per window, the durable
+//!   ids of the nodes its cells resolve to (`driven_cell`).
 //! - `file:<id>`, per TEI file bound to a published view: its `content_hash` and `original_path` (a
 //!   file's name is read by `file` conditions).
 
@@ -44,7 +45,7 @@ use super::view_files::{self, ViewFileKind};
 
 /// The version of the painted rows' shape and of the painter that writes
 /// them; a change to either bumps it.
-pub const NAV_ENGINE_VERSION: u32 = 4;
+pub const NAV_ENGINE_VERSION: u32 = 5;
 
 /// `nav_prepared_*.unit_pos` of a table that paints the same rows in
 /// every unit.
@@ -256,6 +257,21 @@ pub fn inputs(conn: &Connection) -> Result<BTreeMap<String, String>, IrError> {
             e.int(*idx);
             e.opt_str(label.as_deref());
         }
+        // By durable id, which the prepared rows name; a reload may renumber
+        // `node_id`. An unresolved cell is in no window.
+        let held: Vec<(String, Option<String>)> = conn
+            .prepare(
+                "SELECT DISTINCT c.window_id, n.durable_id FROM driven_cell c \
+                 JOIN nodes n ON n.id = c.node_id WHERE c.view_id = ?1 \
+                 ORDER BY c.window_id, n.durable_id",
+            )?
+            .query_map(params![view.0], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        e.list(held.len());
+        for (window_id, durable_id) in &held {
+            e.str(window_id);
+            e.opt_str(durable_id.as_deref());
+        }
         parts.insert(format!("view:{}", view.0), e.finish());
     }
 
@@ -314,7 +330,8 @@ pub enum Cause {
     Images,
     /// Views were added or removed, or published or unpublished.
     Views,
-    /// A published view's tables, configuration, files, chunks or windows;
+    /// A published view's tables, configuration, files, chunks, windows or
+    /// the nodes its cells resolve to;
     /// `name` is the view's current name, `None` when the view is gone.
     View {
         id: i64,

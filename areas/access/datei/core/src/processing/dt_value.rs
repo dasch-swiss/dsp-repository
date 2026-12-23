@@ -25,8 +25,8 @@
 //!   `title` are themselves value-part lists. A link cannot contain a link.
 //! - `durable_id` — the matched node's durable id.
 //! - `unit_link` — the relative URL of the unit of the view that holds the matched node
-//!   (`?at={durable id}`); empty for a node in no unit of the view, and in a band cell of a driven
-//!   view.
+//!   (`?at={durable id}`), in a `file_driven` view the lowest window holding it; empty for a node
+//!   in no unit of the view, and in a band cell of a driven view.
 //! - `iiif_image` — the images governing the matched node, each a thumbnail or a link
 //!   ([`IiifImageSpec`]), painted by `viewer::iiif_image`.
 //!

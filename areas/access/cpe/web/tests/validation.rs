@@ -1264,6 +1264,15 @@ fn broken_facet_reserved_view_hard_fails() {
 }
 
 #[test]
+fn a_facet_named_like_a_form_property_the_scripts_read_hard_fails() {
+    assert_exact_kinds(
+        "broken-facet-form-property",
+        "broken-facet-form-property",
+        &[DiagnosticKind::ReservedFacetProperty { property: "elements".to_owned(), page: "/list".to_owned() }],
+    );
+}
+
+#[test]
 fn facet_property_role_is_not_reserved() {
     // 'role' is not in the reserved query-key set (see RESERVED_FACET_PROPERTIES
     // in validate.rs) — ReservedFacetProperty must not fire for it. The

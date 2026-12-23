@@ -221,7 +221,7 @@ the document head and the chrome around them. `share_link` composes the canonica
 same link.
 
 Every URL the crate writes is built by `cpe_core::url` from the **Base** its caller hands it.
-Its markup is pinned by 30 snapshots in `web/src/snapshots/`, and `web/tests/projects/` holds 259 fixture
+Its markup is pinned by 30 snapshots in `web/src/snapshots/`, and `web/tests/projects/` holds 260 fixture
 projects, one per validation rule or page shape; `tests/validation.rs` loads each through `Project::load`.
 What the snapshots cannot show, a page that works in a browser, is held by the
 Playwright suite in `web-e2e-tests/`, on Incunabula and, for the search and the filters, on the synthetic project

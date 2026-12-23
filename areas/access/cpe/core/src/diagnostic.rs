@@ -328,9 +328,10 @@ pub enum DiagnosticKind {
     IncompatibleWhereValue { property: String, class: String, page: String },
     /// A `facet`'s `property` shadows one of the query-string keys the host
     /// reads for its own purposes (theme/appearance overrides, pagination,
-    /// sort, i18n, …). Facet values are read back at request time via the
-    /// property name used as a query key, so a collision would silently
-    /// shadow (or be shadowed by) the host's own handling of that key. This is
+    /// sort, i18n, …), or a property of the browse form the page's scripts
+    /// read. Facet values are read back at request time via the
+    /// property name used as a query key and form field name, so a collision
+    /// would silently shadow (or be shadowed by) the other reader. This is
     /// a hard-fail: the page would misbehave at runtime in a way boot
     /// validation can and should catch.
     ///

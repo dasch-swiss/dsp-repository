@@ -9,6 +9,7 @@ use super::list::LiveLists;
 use super::violations::{Rule, Violations};
 use super::writer::Snapshot;
 use super::{Stats, kinds, mint, vocab};
+use crate::links::LeftOutTargets;
 use crate::model::{self, kb, nn};
 
 /// The kind of a value, decided by its dump value class (§4's table).
@@ -112,12 +113,13 @@ pub(crate) fn emit(
     value: &Entry,
     kind: ValueKind,
     lists: &LiveLists,
+    left_out: &LeftOutTargets,
     snapshot: &mut Snapshot,
     stats: &mut Stats,
     violations: &mut Violations,
 ) -> Option<NamedNode> {
     let (content, own_predicates): (Option<Content>, &[&str]) = match kind {
-        ValueKind::Text => (text(value, violations), TEXT_PREDICATES),
+        ValueKind::Text => (text(value, left_out, violations), TEXT_PREDICATES),
         ValueKind::Integer => (
             typed(value, kb::VALUE_HAS_INTEGER, vocab::XSD_INTEGER, is_integer, violations).map(Content::from),
             INTEGER_PREDICATES,
@@ -207,8 +209,9 @@ fn check_predicates(value: &Entry, own: &[&str], violations: &mut Violations) {
 }
 
 /// §4.1: `kb:valueHasString` without its U+001E, tagged when the dump records a
-/// language, and `dao:valueHasXml` when the dump records `kb:valueHasXml`.
-fn text(value: &Entry, violations: &mut Violations) -> Option<Content> {
+/// language, and `dao:valueHasXml` when the dump records `kb:valueHasXml`,
+/// without its links to a left-out item.
+fn text(value: &Entry, left_out: &LeftOutTargets, violations: &mut Violations) -> Option<Content> {
     let text = one_literal(value, kb::VALUE_HAS_STRING, violations);
     let language = at_most_one_literal(value, kb::VALUE_HAS_LANGUAGE, violations);
     let text_type = text_type(value, violations);
@@ -220,7 +223,13 @@ fn text(value: &Entry, violations: &mut Violations) -> Option<Content> {
         Some(tag) => mint::lang_literal(&text, tag.value(), value.node.as_str(), violations)?,
     };
     let extra = match xml.ok()? {
-        Some(xml) => vec![(vocab::DAO_VALUE_HAS_XML, Literal::new_simple_literal(without_u001e(xml)).into())],
+        Some(xml) => {
+            let xml = without_u001e(xml);
+            vec![(
+                vocab::DAO_VALUE_HAS_XML,
+                Literal::new_simple_literal(left_out.unlink(&xml)).into(),
+            )]
+        }
         None => Vec::new(),
     };
     Some(Content { rdf_value: Some(rdf_value), extra })

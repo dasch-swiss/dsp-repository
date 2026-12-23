@@ -152,8 +152,11 @@ impl Subtrees {
 
     /// Removes the `sync` token before the `media` token, the reverse of a replacement's order,
     /// so a reader that follows `sync` sees the project go before `media` changes.
-    fn withdraw(&self, shortcode: &str) -> Result<()> {
-        for root in self.roots() {
+    pub fn withdraw(&self, shortcode: &str) -> Result<()> {
+        if !is_shortcode(shortcode) {
+            return Err(StoreError::Shortcode(shortcode.to_owned()));
+        }
+        let [sync, media] = self.roots().map(|root| {
             let project = root.join(shortcode);
             let token = project.join(TOKEN_FILE);
             match fs::remove_file(&token) {
@@ -161,8 +164,9 @@ impl Subtrees {
                 Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {}
                 Err(e) => return Err(io_error(&token)(e)),
             }
-        }
-        Ok(())
+            Ok(())
+        });
+        sync.and(media)
     }
 
     fn delete_project(&self, shortcode: &str) -> Result<()> {

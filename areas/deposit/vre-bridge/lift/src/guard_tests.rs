@@ -10,28 +10,28 @@ use crate::model::{self, kb, nn};
 use crate::snapshot::tests::{APPLE, Fixture, ZEBRA, boolean, onto, plain, rights_lines, write_dump};
 use crate::snapshot::vocab;
 use crate::test_support::TempDir;
-use crate::{LiftError, Lifted, SelectedFile};
+use crate::{LeftOut, LiftError, Lifted, SelectedFile};
 
 /// The anonymous user may view; written in the order DSP-API usually writes it.
-const PUBLIC: &str =
+pub(crate) const PUBLIC: &str =
     "CR knora-admin:Creator|M knora-admin:ProjectMember|V knora-admin:KnownUser,knora-admin:UnknownUser";
 /// The anonymous user gets nothing.
-const MEMBERS_ONLY: &str = "CR knora-admin:Creator|V knora-admin:ProjectMember";
-const RESTRICTED: &str = "CR knora-admin:Creator|RV knora-admin:UnknownUser";
+pub(crate) const MEMBERS_ONLY: &str = "CR knora-admin:Creator|V knora-admin:ProjectMember";
+pub(crate) const RESTRICTED: &str = "CR knora-admin:Creator|RV knora-admin:UnknownUser";
 
-fn lift(f: &Fixture) -> Result<Lifted, LiftError> {
+pub(crate) fn lift(f: &Fixture) -> Result<Lifted, LiftError> {
     let dir = TempDir::new();
     write_dump(f, &dir);
     crate::lift(dir.path())
 }
 
-fn output(f: &Fixture) -> String {
+pub(crate) fn output(f: &Fixture) -> String {
     let dir = TempDir::new();
     write_dump(f, &dir);
     lifted_bytes(dir.path())
 }
 
-fn refusal(f: &Fixture) -> Vec<Violation> {
+pub(crate) fn refusal(f: &Fixture) -> Vec<Violation> {
     match lift(f) {
         Err(LiftError::Refused { violations }) => violations,
         Err(other) => panic!("not a refusal: {other}"),
@@ -49,7 +49,7 @@ fn violation(subject: &str, kind: SubjectKind, class: &str, problem: Problem) ->
 }
 
 /// A Page with `permissions` (none for `None`).
-fn page(f: &mut Fixture, iri: &str, permissions: Option<&str>) {
+pub(crate) fn page(f: &mut Fixture, iri: &str, permissions: Option<&str>) {
     f.resource(iri, "Page", "p");
     if let Some(p) = permissions {
         f.add(iri, kb::HAS_PERMISSIONS, plain(p));
@@ -57,7 +57,7 @@ fn page(f: &mut Fixture, iri: &str, permissions: Option<&str>) {
 }
 
 /// A text value `<resource>/values/<id>` under `hasDescription`, with UUID `id`.
-fn text(f: &mut Fixture, resource: &str, id: &str, permissions: Option<&str>) -> String {
+pub(crate) fn text(f: &mut Fixture, resource: &str, id: &str, permissions: Option<&str>) -> String {
     let v = format!("{resource}/values/{id}");
     f.add(resource, &onto("hasDescription"), nn(&v));
     f.add(&v, model::RDF_TYPE, nn(kb::TEXT_VALUE));
@@ -70,7 +70,7 @@ fn text(f: &mut Fixture, resource: &str, id: &str, permissions: Option<&str>) ->
 }
 
 /// A file value of `class` on `resource`, with UUID `id`.
-fn file(f: &mut Fixture, resource: &str, id: &str, class: &str, permissions: &str) -> String {
+pub(crate) fn file(f: &mut Fixture, resource: &str, id: &str, class: &str, permissions: &str) -> String {
     let v = format!("{resource}/values/{id}");
     f.add(resource, kb::HAS_STILL_IMAGE_FILE_VALUE, nn(&v));
     f.add(&v, model::RDF_TYPE, nn(class));
@@ -104,53 +104,37 @@ fn a_fully_public_dump_lifts() {
 }
 
 #[test]
-fn a_resource_granting_the_anonymous_user_nothing_is_refused_naming_it() {
+fn a_resource_granting_the_anonymous_user_nothing_is_left_out() {
     let mut f = Fixture::new();
     page(&mut f, ZEBRA, Some(MEMBERS_ONLY));
     page(&mut f, APPLE, Some(PUBLIC));
 
-    assert_eq!(
-        refusal(&f),
-        vec![violation(
-            ZEBRA,
-            SubjectKind::Resource,
-            &onto("Page"),
-            Problem::NotViewable
-        )]
-    );
+    let out = output(&f);
+
+    assert!(!out.contains(ZEBRA) && out.contains(APPLE), "{out}");
 }
 
 #[test]
-fn restricted_view_on_a_text_file_value_is_refused() {
+fn a_text_file_value_under_restricted_view_is_left_out() {
     let mut f = Fixture::new();
     page(&mut f, ZEBRA, Some(PUBLIC));
-    let v = file(&mut f, ZEBRA, "TXT", kb::TEXT_FILE_VALUE, RESTRICTED);
+    file(&mut f, ZEBRA, "TXT", kb::TEXT_FILE_VALUE, RESTRICTED);
 
-    assert_eq!(
-        refusal(&f),
-        vec![violation(
-            &v,
-            SubjectKind::Value,
-            kb::TEXT_FILE_VALUE,
-            Problem::RestrictedViewNotAllowed
-        )]
-    );
+    let lifted = lift(&f).unwrap();
+
+    assert_eq!(lifted.files.of(ZEBRA), Some([].as_slice()));
+    assert_eq!(lifted.left_out, LeftOut { resources: 0, values: 1 });
 }
 
 #[test]
-fn restricted_view_on_a_resource_is_refused() {
+fn a_resource_under_restricted_view_is_left_out() {
     let mut f = Fixture::new();
     page(&mut f, ZEBRA, Some(RESTRICTED));
+    page(&mut f, APPLE, Some(PUBLIC));
 
-    assert_eq!(
-        refusal(&f),
-        vec![violation(
-            ZEBRA,
-            SubjectKind::Resource,
-            &onto("Page"),
-            Problem::RestrictedViewNotAllowed
-        )]
-    );
+    let out = output(&f);
+
+    assert!(!out.contains(ZEBRA) && out.contains(APPLE), "{out}");
 }
 
 #[test]
@@ -187,19 +171,14 @@ fn a_selected_value_without_permissions_is_refused_as_missing_permissions() {
 }
 
 #[test]
-fn a_view_grant_to_known_users_alone_is_refused() {
+fn a_resource_viewable_by_known_users_alone_is_left_out() {
     let mut f = Fixture::new();
     page(&mut f, ZEBRA, Some("V knora-admin:KnownUser"));
+    page(&mut f, APPLE, Some(PUBLIC));
 
-    assert_eq!(
-        refusal(&f),
-        vec![violation(
-            ZEBRA,
-            SubjectKind::Resource,
-            &onto("Page"),
-            Problem::NotViewable
-        )]
-    );
+    let out = output(&f);
+
+    assert!(!out.contains(ZEBRA) && out.contains(APPLE), "{out}");
 }
 
 #[test]
@@ -240,15 +219,10 @@ fn a_link_value_owned_only_through_its_rdf_subject_is_checked() {
     f.add(&link, model::RDF_OBJECT, nn(APPLE));
     f.add(&link, kb::HAS_PERMISSIONS, plain(MEMBERS_ONLY));
 
-    assert_eq!(
-        refusal(&f),
-        vec![violation(
-            &link,
-            SubjectKind::Value,
-            kb::LINK_VALUE,
-            Problem::NotViewable
-        )]
-    );
+    let lifted = lift(&f).unwrap();
+
+    assert_eq!(lifted.left_out, LeftOut { resources: 0, values: 1 });
+    assert!(!output(&f).contains("hasBandTypeL"));
 }
 
 #[test]
@@ -331,7 +305,7 @@ fn a_value_of_a_deleted_resource_is_neither_checked_nor_written() {
 #[test]
 fn two_violations_in_one_dump_are_both_reported_sorted_by_subject() {
     let mut f = Fixture::new();
-    page(&mut f, ZEBRA, Some(MEMBERS_ONLY));
+    page(&mut f, ZEBRA, Some("V"));
     page(&mut f, APPLE, None);
 
     let violations = refusal(&f);
@@ -340,7 +314,7 @@ fn two_violations_in_one_dump_are_both_reported_sorted_by_subject() {
         violations,
         vec![
             violation(APPLE, SubjectKind::Resource, &onto("Page"), Problem::MissingPermissions),
-            violation(ZEBRA, SubjectKind::Resource, &onto("Page"), Problem::NotViewable),
+            violation(ZEBRA, SubjectKind::Resource, &onto("Page"), Problem::MalformedPermissions),
         ]
     );
     let text = LiftError::Refused { violations }.to_string();

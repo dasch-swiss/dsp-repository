@@ -22,6 +22,9 @@ online, and what the refreshes did. Metrics and log lines are described in `docs
   true value is the largest one reported, so the panels read
   `max by (project) (max_over_time(vre_bridge_project_last_check_seconds{…}[7d]))`. Reading the raw gauge shows a
   check up to a day too old after every deploy.
+- **Times are shown for projects that are online only.** The time gauges stop for a project that goes offline, but a
+  look back over 7 days still finds their last sample, so those queries end in
+  `and on (project) max by (project) (last_over_time(vre_bridge_project_online{…}[1h])) == 1`.
 - **Totals take each project's maximum before adding.** Every process start creates a new set of series, and
   `last_over_time(…[1h])` still finds the previous process's for up to an hour after a deploy. A plain `sum` or
   `count` would count those projects twice, so every panel first takes `max by (project)` (with `location` for
@@ -34,7 +37,8 @@ online, and what the refreshes did. Metrics and log lines are described in `docs
   count and sum those lines instead. The operator's refresh logs only to its `docker exec` output and does not
   appear.
 - **A project that is not online has a row but no times or sizes.** It is allowlisted and reported with
-  `vre_bridge_project_online` 0; the other project gauges are not reported for it. The refusals panel says why.
+  `vre_bridge_project_online` 0; the other project gauges are not reported for it. The refusals panel says why: refused, failed, or `empty` when
+  nothing in the project is public.
 - **The cap lines are the defaults**: 256 MiB for the zip (`EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES`) and 512 MiB for
   the unpacked dump (`EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES`). A deployment that sets either otherwise is not
   reflected. A project over a cap fails with reason `dump` and its `refresh ended` line holds no size, so it

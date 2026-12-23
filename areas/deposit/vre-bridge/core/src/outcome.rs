@@ -1,6 +1,6 @@
 //! How a refresh ended. A refusal is what the project's data causes; a failure is everything else
 //! (the transport, any other answer, the bridge itself). Either leaves the project's tokens, and so
-//! what readers see, as they were.
+//! what readers see, as they were. A project with nothing public is neither: it is taken offline.
 
 /// How a refresh, or a removal, ended for one project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -9,6 +9,7 @@ pub enum Outcome {
     Unchanged,
     /// A new generation was written and both tokens name it.
     Refreshed,
+    Empty,
     Refused(RefusalReason),
     Failed(FailureReason),
     /// The project left the allowlist and its tokens were removed. Only the nightly run's removal
@@ -19,7 +20,7 @@ pub enum Outcome {
 /// Why the project was not taken.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefusalReason {
-    /// The public guard found something the anonymous user may not view.
+    /// The public guard found an item without readable permissions.
     PublicGuard,
     /// The dump breaks the interim format's closed world.
     ClosedWorld,
@@ -59,12 +60,12 @@ pub enum FailureReason {
 }
 
 impl Outcome {
-    /// The operator's refresh's exit status: `0` refreshed or unchanged, `2` refused, `1` failed.
-    /// `Removed` never comes from a refresh and maps to `1` if it does.
+    /// The operator's refresh's exit status: `0` refreshed, unchanged or empty, `2` refused, `1`
+    /// failed. `Removed` never comes from a refresh and maps to `1` if it does.
     #[must_use]
     pub fn exit_code(self) -> u8 {
         match self {
-            Self::Unchanged | Self::Refreshed => 0,
+            Self::Unchanged | Self::Refreshed | Self::Empty => 0,
             Self::Refused(_) => 2,
             Self::Failed(_) | Self::Removed => 1,
         }
@@ -76,6 +77,7 @@ impl Outcome {
         match self {
             Self::Unchanged => "unchanged",
             Self::Refreshed => "refreshed",
+            Self::Empty => "empty",
             Self::Refused(_) => "refused",
             Self::Failed(_) => "failed",
             Self::Removed => "removed",
@@ -88,7 +90,7 @@ impl Outcome {
         match self {
             Self::Refused(why) => Some(why.as_str()),
             Self::Failed(why) => Some(why.as_str()),
-            Self::Unchanged | Self::Refreshed | Self::Removed => None,
+            Self::Unchanged | Self::Refreshed | Self::Empty | Self::Removed => None,
         }
     }
 
@@ -99,6 +101,7 @@ impl Outcome {
         match (outcome, reason) {
             ("unchanged", None) => Some(Self::Unchanged),
             ("refreshed", None) => Some(Self::Refreshed),
+            ("empty", None) => Some(Self::Empty),
             ("refused", Some(why)) => RefusalReason::ALL.into_iter().find(|r| r.as_str() == why).map(Self::Refused),
             ("failed", Some(why)) => FailureReason::ALL.into_iter().find(|r| r.as_str() == why).map(Self::Failed),
             _ => None,
@@ -167,6 +170,7 @@ mod tests {
         let cases = [
             (Outcome::Unchanged, 0),
             (Outcome::Refreshed, 0),
+            (Outcome::Empty, 0),
             (Outcome::Refused(RefusalReason::PublicGuard), 2),
             (Outcome::Failed(FailureReason::Busy), 1),
             (Outcome::Removed, 1),
@@ -182,6 +186,7 @@ mod tests {
         let cases = [
             (Outcome::Unchanged, "unchanged", None),
             (Outcome::Refreshed, "refreshed", None),
+            (Outcome::Empty, "empty", None),
             (Outcome::Removed, "removed", None),
             (Outcome::Refused(RefusalReason::PublicGuard), "refused", Some("public-guard")),
             (Outcome::Refused(RefusalReason::ClosedWorld), "refused", Some("closed-world")),
@@ -212,7 +217,10 @@ mod tests {
             .map(Outcome::Refused)
             .into_iter()
             .chain(FailureReason::ALL.map(Outcome::Failed));
-        for outcome in [Outcome::Unchanged, Outcome::Refreshed].into_iter().chain(reasons) {
+        for outcome in [Outcome::Unchanged, Outcome::Refreshed, Outcome::Empty]
+            .into_iter()
+            .chain(reasons)
+        {
             assert_eq!(Outcome::parse(outcome.as_str(), outcome.reason()), Some(outcome), "{outcome:?}");
         }
         for (word, reason) in [

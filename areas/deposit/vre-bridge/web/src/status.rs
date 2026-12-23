@@ -121,12 +121,14 @@ pub struct ProjectRow<'a> {
     /// The last write of what is online; `None` reads "Never".
     pub last_updated: Option<Updated<'a>>,
     pub size: Size,
+    pub left_out: LeftOut,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
     Online,
     Offline,
+    Empty,
     Refreshing,
     Unreadable,
 }
@@ -173,6 +175,13 @@ pub enum Size {
     /// Online, but not measured since the start.
     NotMeasured,
     Bytes(u64),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeftOut {
+    NothingOnline,
+    NotKnown,
+    Counted { resources: u64, values: u64 },
 }
 
 /// The status page; titled "Status" whether the bridge is active or not.
@@ -369,6 +378,7 @@ fn projects_table(projects: &[ProjectRow<'_>], refresh: bool) -> Markup {
             (table_head_cell("State"))
             (table_head_cell("Last updated"))
             (table_head_cell("Size"))
+            (table_head_cell("Left out"))
             (table_head_cell(actions))
         }
     };
@@ -380,8 +390,9 @@ fn projects_table(projects: &[ProjectRow<'_>], refresh: bool) -> Markup {
                 }
                 (table_cell(row.server))
                 (table_cell(state_cell(row)))
-                (table_cell(updated_cell(row.last_updated)))
+                (table_cell(updated_cell(row)))
                 (table_cell(size_cell(row.size)))
+                (table_cell(left_out_cell(row.left_out)))
                 @if refresh { (table_cell(refresh_form(row.shortcode))) } @else { (table_cell("")) }
             }
         }
@@ -407,6 +418,7 @@ fn state_cell(row: &ProjectRow<'_>) -> Markup {
     let (word, dot, text) = match row.state {
         State::Online => ("Online", "bg-success-600", "text-neutral-900"),
         State::Offline => ("Offline", "bg-neutral-400", "text-neutral-900"),
+        State::Empty => ("Empty", "bg-neutral-400", "text-neutral-900"),
         State::Refreshing => ("Refreshing", "bg-primary-600", "text-neutral-900"),
         State::Unreadable => ("Unreadable", "bg-danger-600", "text-danger-700"),
     };
@@ -416,6 +428,9 @@ fn state_cell(row: &ProjectRow<'_>) -> Markup {
                 span class={ "size-2 rounded-full " (dot) } aria-hidden="true" {}
                 (word)
             }
+            @if row.state == State::Empty {
+                span class="text-sm text-neutral-600" { "Nothing in the project is public" }
+            }
             @if let Some(last) = row.last_refresh {
                 span class="text-sm text-danger-700" { (last.last_line()) }
             }
@@ -423,13 +438,16 @@ fn state_cell(row: &ProjectRow<'_>) -> Markup {
     }
 }
 
-fn updated_cell(updated: Option<Updated<'_>>) -> Markup {
-    match updated {
+fn updated_cell(row: &ProjectRow<'_>) -> Markup {
+    match row.last_updated {
         Some(updated) => html! {
             time datetime=(updated.datetime) title=(updated.utc) {
                 (relative(updated.ago_secs))
                 span class="sr-only" { " (" (updated.utc) ")" }
             }
+        },
+        None if row.state == State::Empty => html! {
+            span class=(MUTED) { "Nothing online" }
         },
         None => html! {
             span class=(MUTED) { "Never" }
@@ -448,6 +466,34 @@ fn size_cell(size: Size) -> Markup {
         Size::NotMeasured => html! {
             span class=(MUTED) { "Not measured" }
         },
+    }
+}
+
+fn left_out_cell(left_out: LeftOut) -> Markup {
+    let counted = |n: u64, what: &str| match n {
+        0 => None,
+        1 => Some(format!("1 {what}")),
+        n => Some(format!("{n} {what}s")),
+    };
+    match left_out {
+        LeftOut::NothingOnline => html! {
+            span class=(MUTED) { "Nothing online" }
+        },
+        LeftOut::NotKnown => html! {
+            span class=(MUTED) { "Not known" }
+        },
+        LeftOut::Counted { resources: 0, values: 0 } => html! {
+            span class=(MUTED) { "None" }
+        },
+        LeftOut::Counted { resources, values } => {
+            let parts: Vec<String> = [counted(resources, "resource"), counted(values, "value")]
+                .into_iter()
+                .flatten()
+                .collect();
+            html! {
+                (parts.join(", "))
+            }
+        }
     }
 }
 
@@ -519,6 +565,7 @@ mod tests {
             datetime: "2026-12-15T06:05:00Z",
         }),
         size: Size::Bytes(2_405_181_686),
+        left_out: LeftOut::Counted { resources: 0, values: 0 },
     };
 
     fn active_page(projects: &[ProjectRow<'_>], running: Option<Running<'_>>, pending: &[String]) -> String {
@@ -609,6 +656,33 @@ mod tests {
             "{out}"
         );
         assert!(out.contains(r#"aria-current="page">Status</a>"#), "{out}");
+    }
+
+    #[test]
+    fn test_left_out_is_counted_in_words_none_or_not_known() {
+        let counted = |resources, values| LeftOut::Counted { resources, values };
+        for (left_out, shown) in [
+            (counted(0, 0), r#"<span class="text-neutral-600">None</span>"#),
+            (counted(1, 0), "1 resource"),
+            (counted(0, 1), "1 value"),
+            (counted(2, 0), "2 resources"),
+            (counted(0, 5), "5 values"),
+            (counted(1, 1), "1 resource, 1 value"),
+            (counted(2, 5), "2 resources, 5 values"),
+            (LeftOut::NotKnown, r#"<span class="text-neutral-600">Not known</span>"#),
+        ] {
+            let out = active_page(&[ProjectRow { left_out, ..ONLINE }], None, &[]);
+            assert!(
+                out.contains(&format!(r#"2.24 GiB</td><td class="data-table-cell">{shown}</td>"#)),
+                "{left_out:?}: {out}"
+            );
+        }
+        let offline = ProjectRow { left_out: LeftOut::NothingOnline, ..ONLINE };
+        let out = active_page(&[offline], None, &[]);
+        assert!(
+            out.contains(r#"<td class="data-table-cell"><span class="text-neutral-600">Nothing online</span></td>"#),
+            "{out}"
+        );
     }
 
     #[test]
@@ -711,7 +785,7 @@ mod tests {
     }
 
     #[test]
-    fn test_the_projects_table_has_six_columns_the_last_sr_only() {
+    fn test_the_projects_table_has_seven_columns_the_last_sr_only() {
         let out = active_page(&[ONLINE], None, &[]);
         assert!(out.contains(r#"<h2 id="projects-h""#), "{out}");
         assert!(out.contains(r#"<caption class="sr-only">Projects</caption>"#), "{out}");
@@ -730,6 +804,7 @@ mod tests {
                 "State",
                 "Last updated",
                 "Size",
+                "Left out",
                 r#"<span class="sr-only">Actions</span>"#
             ]
         );
@@ -773,6 +848,7 @@ mod tests {
         for (state, word) in [
             (State::Online, "Online"),
             (State::Offline, "Offline"),
+            (State::Empty, "Empty"),
             (State::Refreshing, "Refreshing"),
             (State::Unreadable, "Unreadable"),
         ] {
@@ -782,6 +858,29 @@ mod tests {
                 "{word}: {out}"
             );
         }
+    }
+
+    #[test]
+    fn test_an_empty_project_says_so_in_plain_words_without_an_error_colour() {
+        let empty = ProjectRow {
+            state: State::Empty,
+            last_updated: None,
+            size: Size::None,
+            left_out: LeftOut::Counted { resources: 3, values: 0 },
+            ..ONLINE
+        };
+        let out = active_page(&[empty, ProjectRow { shortcode: "081C", ..ONLINE }], None, &[]);
+        let shown = row_of(&out, "0803");
+        assert!(
+            shown.contains(r#"<span class="text-sm text-neutral-600">Nothing in the project is public</span>"#),
+            "{shown}"
+        );
+        assert!(
+            shown.contains(">3 resources</td>") && shown.contains(">Nothing online</span>"),
+            "{shown}"
+        );
+        assert!(!shown.contains("danger") && !shown.contains("Never"), "{shown}");
+        assert!(!row_of(&out, "081C").contains("Nothing in the project"), "{out}");
     }
 
     #[test]

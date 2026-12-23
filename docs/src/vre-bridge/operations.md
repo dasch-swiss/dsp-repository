@@ -35,9 +35,10 @@ An active bridge's page lists each allowlisted project, in allowlist order:
 |---|---|---|
 | Project | The shortcode | The allowlist |
 | Server | The allowlist entry's server id | The allowlist |
-| State | **Online** (both tokens valid, naming one generation), **Offline**, **Unreadable** (a token that cannot be read, is invalid or names a missing generation), or **Refreshing** while a refresh that `deposit-server` started refreshes it; beneath it one line when the last refresh failed or was refused ("Last refresh failed: unreachable") | The tokens, read when the page renders; the last refresh's outcome, after a restart from the history |
-| Last updated | When what is online was written, relative ("4 hours ago"), the UTC time on hover; "Never" when nothing is online | The `sync` token's write time, read at start and before each nightly run, or the last refresh |
+| State | **Online** (both tokens valid, naming one generation), **Offline**, **Empty** (offline because nothing in the project is public, which a line beneath says), **Unreadable** (a token that cannot be read, is invalid or names a missing generation), or **Refreshing** while a refresh that `deposit-server` started refreshes it; beneath it one line when the last refresh failed or was refused ("Last refresh failed: unreachable") | The tokens and the [empty records](#nothing-in-the-project-is-public), read when the page renders; the last refresh's outcome, after a restart from the history |
+| Last updated | When what is online was written, relative ("4 hours ago"), the UTC time on hover; "Never" when nothing is online, "Nothing online" for an empty project | The `sync` token's write time, read at start and before each nightly run, or the last refresh |
 | Size | What is online in `sync` and `media` together; "None" when offline, "Not measured" when not yet measured since the start | The sizes the gauges read |
+| Left out | How much of the project is not public and so not online ([What is left out](#what-is-left-out)): "None", "2 resources, 5 values", or "Not known" for a generation the history holds no count for; "Nothing online" when offline; for an empty project what its last export left out, so all of it | The history, for an empty project its empty record, read when the page renders |
 
 Each row has a **Refresh** button while nothing runs: a forced refresh of that project from the page, which
 answers at once and runs in the background. While a nightly run, a refresh at start or a page refresh runs, a line
@@ -56,14 +57,15 @@ withdraws its tokens, then deletes its data. With an empty allowlist nothing is 
 After a [skipped refresh at start](#when-it-runs) a warning stands above the table: "The refresh at the bridge's
 start was skipped, because the last three did not finish. The published data of 0803, 0868 may be out of step with the
 running version. Refresh these projects below, or wait for the nightly run.". It names the allowlisted projects that were
-outdated then and still are, so one whose refresh failed or was refused stays named. It goes away once the tokens of all of
+outdated then and still are, so one whose refresh failed or was refused stays named. It goes away once the tokens, or the empty records, of all of
 them match the bridge, whoever refreshed them, an operator's refresh in another process included, or at the next start.
 
-The page reads only the tokens, the shipped inputs of the projects that warning names, the two locations' listings, their free space, the history and its members' names
+The page reads only the tokens, the empty records,
+the shipped inputs of the projects that warning names, the two locations' listings, their free space, the history and its members' names
 from identity, takes no lock and writes nothing; the rest is in memory; after a restart the last outcome comes from the history, and without one it is unknown until the next
 refresh. That memory is the running process's: an [operator's refresh](#the-operators-refresh) runs in another
 process, so after one, Last updated, Size and the last outcome stay as they were until the next nightly run or a
-restart. It deliberately leaves out the
+restart. State and Left out follow at once. It deliberately leaves out the
 generation, T, the server a token records, the last check, the per-location sizes and the nightly-run record's
 date: the project gauges (`vre_bridge.project.*`) carry the last check, last write and sizes by location, and the
 outcome lines in the log carry everything about one refresh.
@@ -71,7 +73,7 @@ outcome lines in the log carry everything about one refresh.
 Below the projects, **Recent activity** lists the history's latest five entries, newest first, with a link to
 **History** (`/vre-bridge/history`, also in the header; with overrides on, the header has **Overrides** too, and
 both pages show the [drift banner](#overrides) while an override is in force). Both tables have four columns: when (UTC, to the minute),
-the project, what happened ("Refreshed", "Unchanged", "Refresh failed: unreachable", "Refresh refused: public
+the project, what happened ("Refreshed", "Unchanged", "Empty: nothing in the project is public", "Refresh failed: unreachable", "Refresh refused: public
 guard", "Refresh running", "Refresh interrupted by a restart", "Removed from the Access Area", "Removal failed:
 store", "Nightly run, 9 min"), and by whom: "Nightly run", "Bridge start", "Operator", or the member's name for a refresh started
 on the page, "A removed account" for an account identity no longer knows, "Name unavailable" when identity cannot
@@ -82,14 +84,119 @@ a number from 1, is a 404. An inactive bridge's page links its history ("View hi
 still shows. Without a history, both pages show one line instead: "History unavailable." or "No history is kept:
 `EDITOR_DB_DIR` is unset." An empty history shows "Nothing yet." under Recent activity.
 
+## What is left out
+
+The bridge publishes what the anonymous user may view in the VRE and leaves out the rest: a resource with all its
+values, or a single value, file or link of a public resource. An image with restricted view stays, at the reduced size.
+With a left-out item goes what makes no sense without it: a page of a left-out book, a region on a left-out
+image, a region without its geometry, and every link to it. In formatted text a link to a left-out item, by its IRI or
+its ARK, is taken out and its words stay. Nothing else in a text is changed: **an id or an address of a left-out item
+that is written out in running text may remain**. `areas/deposit/vre-bridge/lift/FORMAT.md` §11 has the exact rules.
+
+The [page](#the-page) and the [`refresh ended` line](#logs) say how much was left out: the resources, and the values of
+the resources that stay, files and links included. The values of a left-out resource are not counted, nor is a
+link or URI value that goes because its target is left out. Neither names an item, and readers see no hint. For a
+project that is online the column always says "Not known" without a history; when the row could not be stored or the
+history's file was lost, it does until the next refresh that takes an export, at the latest the next Sunday's. For an
+offline project it says "Nothing online", and for an empty one what its last export left out, with or without a history.
+
+These still refuse the project, and the old data stays online:
+
+- **An item whose permissions are missing or cannot be read** (reason `public-guard`). The log names each by IRI
+  and class. Its permissions are repaired on the DSP server.
+- **A file mapping that names a left-out item** (reason `file-mapping`). Either the item becomes public or
+  its entry leaves the mapping.
+
+Not covered, so whoever edits the texts and files checks for it:
+
+- The files published as they are: a project's [shipped inputs](#layout) and the public text files a DaTEI project
+  downloads. A name of a left-out item in one of them is published.
+- Whatever names or describes a left-out item in a public text, a label, a list, an author or a copyright holder: its
+  id, its address, its file name, its label.
+- A link in formatted text by another address than the IRI or the ARK, such as the VRE app's or an ARK of version 0,
+  and every link in a text whose XML is not well-formed.
+- Links to items that are deleted in the VRE. A non-public resource that is deleted later is such an item: a link that
+  was taken out before can show again.
+
+### Nothing in the project is public
+
+When every resource would be left out, there is nothing to publish: the refresh takes the project offline, `sync`'s
+Ready token first, then `media`'s, and ends as `empty`. That is neither a refusal nor a failure. The page shows the
+project as **Empty**, "Nothing in the project is public", with how much is left out. It happens only when every
+permission could be read; one that is missing refuses the project, and the old data stays.
+
+The bridge keeps the state in an *empty record* beside the lock file, `<LOCK_FILE>.empty.<SHORTCODE>`: the project's T,
+its server, the two versions and the inputs digest, as a token would hold them, and the two counts. While it matches, the project is treated
+like a published one: the refresh at start passes it over, a nightly run asks the change check and exports it only if
+something changed, and the weekly full export takes it. Once something is public, the refresh deletes the record, then publishes the
+project; a record that cannot be deleted fails the refresh (reason `store`) and nothing is published. A Ready token always wins over a record, and a record that is missing or cannot be read costs one export. The record goes with
+the project: the nightly run deletes it once the project is off the allowlist.
+
+**One token left behind.** When a Ready token cannot be removed, the refresh still removes the other one and fails
+(reason `store`), and a crash between the two leaves `media`'s. The page then shows the project as **Offline**, or
+**Unreadable**, but the reader of the token that is left goes on serving the old data: DaTEI with `media`'s, CPE with
+`sync`'s. It does until a refresh ends `empty` or `refreshed`. The next refresh at start or nightly run exports such a
+project whether or not something changed. To act at once, refresh it from the page or as the operator; if that fails too, fix
+what the log names and delete the `.ready` that is left by hand.
+
+**CPE may need what is left out.** CPE refuses to build a project that lacks what its configuration requires; for
+0803 that is each page's seqnum and image, each region's colour, and every resource `curation.csv` names.
+The bridge cannot know this: it reports the project as `refreshed`. CPE goes on serving what it served, for every project, logs
+`CPE's re-activation is held back` and takes no other project's update either; after a restart of `access-server` that
+one project answers `503` and the others are current. If the project's Left out count is not "None" when that line shows,
+either make the missing item public in the VRE and refresh, or take the requirement out of the project's shipped
+`curation.csv` or `config.kdl`, which needs a release of `deposit-server`.
+
+## When a permission change reaches the readers
+
+A permission change of a resource, value or link made through DSP-API sets the resource's last modification date, so
+the change check sees it:
+
+- **the next nightly run** publishes it, in either direction;
+- **a page refresh or an operator's refresh** does so at once, within the time of the export. When something must
+  disappear, use one of these.
+
+A change that went past DSP-API, in the triplestore for instance, or one sent with a `newModificationDate` in the
+past is not seen by the change check. Of the automatic runs only the
+[weekly full export](#the-weekly-full-export) takes it; a page refresh or an operator's refresh does too.
+
+After a refresh, CPE and DaTEI follow the new token within their poll interval and rebuild. The old data, an item that
+is no longer public included, stays online in these cases:
+
+- **The refresh is refused or failed.** The page shows it beneath the project's state. Fix the cause and refresh
+  again; until then, take the project offline if the item must not be seen.
+- **CPE holds the new build back** (`CPE's re-activation is held back`, [above](#what-is-left-out)). The bridge's page
+  shows the project as refreshed. Fix what is missing. A restart of `access-server` ends the serving of the old
+  data at once, at the price of a `503` for that project.
+
+**Making everything in a project non-public** takes it [offline](#nothing-in-the-project-is-public) with the next
+refresh, so at once with a page or an operator's refresh.
+
+**Taking a project offline.** Take it off the allowlist, in the deployment's environment. That alone is not
+immediate: only the next nightly run withdraws the project's Ready tokens, whether the change came by a deploy or as an
+[override](#overrides), the refresh at start does not; so it can take up to a day. An empty allowlist withdraws nothing.
+To act at once, also delete the project's `.ready` in both locations by hand, `sync` first.
+While the project is still on the allowlist, a missing token makes the next refresh at start or
+nightly run write it again, unless that is refused.
+
+**After either**, CPE and DaTEI notice the missing token within their poll interval, stop serving the project and answer
+`404` for it. CPE changes over as a whole: while another project it serves does not load (`CPE's re-activation is held
+back`), it goes on serving the one taken offline too, until a later
+re-activation succeeds or `access-server` is restarted.
+
+The data of the withdrawn generation stays in the locations, no longer read: an empty project's for about an hour, that of a
+project off the allowlist until a nightly run after the withdrawal deletes it. A replaced generation stays for about an
+hour ([Layout](#layout)).
+
 ## The history
 
 With `EDITOR_DB_DIR` set, the bridge keeps a history in `<EDITOR_DB_DIR>/vre-bridge.sqlite`, its own SQLite file
 beside the editor's databases: one row per refresh (with its trigger: `nightly`, `start`, `page` or `operator`), per
 withdrawal, per failed removal, per nightly run and per [override](#overrides), with its time, project, server,
-outcome and reason. Rows never carry an address. The rows older than 30 days are deleted at start, an inactive
-bridge's included, and at the start of each nightly run, and the pages never show one, deleted or not; the history
-keeps no more, since a row a member starts names their account id. At start the bridge also closes the rows
+outcome and reason. Rows never carry an address. Beside them, one row per project holds how much its last
+exported generation leaves out; it stays until the project is withdrawn or empty. The other rows are deleted once they are older
+than 30 days, at start, an inactive bridge's included, and at the start of each nightly run, and the pages never show
+one, deleted or not; the history keeps no more, since a row a member starts names their account id. At start the bridge also closes the rows
 a stopped process left open, and takes from the history each project's last check, when it is later than the
 token's, and the outcome of its latest ended refresh, which the page shows beneath the project's state. An
 interrupted refresh shows no line. The bridge runs in a single `deposit-server` instance: a second one started
@@ -116,7 +223,8 @@ row is dropped until a restart, logged once (`the history's writer thread has en
   work directory and recovers every allowlisted project (see [Recovery](#recovery)), then schedules the nightly run and, beside it, starts the refresh at start.
 
 The **refresh at start** brings the data in line with the running release. It waits for the lock, then refreshes
-each allowlisted project whose Ready token is missing or cannot be read, or names another server, interim format
+each allowlisted project whose Ready token is missing or cannot be read (an empty project
+has a [record](#nothing-in-the-project-is-public) instead), or names another server, interim format
 version, transformation version or inputs digest than the bridge would write now. So a release that changes one of
 them, a new project on the allowlist and a changed server all reach the data within minutes of the start, plus the
 export's time. A project that matches causes no request to the DSP server, no log line of its own and no history
@@ -157,7 +265,8 @@ withdraws nothing, so that a lost setting removes no project: to withdraw the la
 
 The change check of the other nights sees changed resources only. On Sundays the nightly run therefore exports every
 allowlisted project, whatever the change check would list, and compares the snapshot and the file manifest with what
-is online before it downloads any mapped file. Equal: the outcome is `unchanged`, no token is replaced, and CPE and
+is online before it downloads any mapped file. An empty project has nothing to compare: it ends as `empty` again, or is
+published. Equal: the outcome is `unchanged`, no token is replaced, and CPE and
 DaTEI notice nothing. Different, or what is online cannot be read: the project is refreshed as on any night. A project
 whose token is missing or does not match is refreshed without comparing. A project that fails is not exported in full
 again before the next Sunday; an operator's or a page refresh does it at once.
@@ -283,7 +392,7 @@ URL, `<IIIF base>/<SHORTCODE>/<internal name>`, and not downloaded. An input is 
 holds it under its path, which is its stored name. `file-manifest.json` lists each key with its IRI, none for an input,
 and its stored name or IIIF URL, in the mapping's order. The bridge fetches only below the server's configured
 base URL and IIIF base and follows no redirect. The project is refused (exit `2`, reason `file-mapping`) for a
-mapped IRI that is deleted, not public, without a file value or holding another kind of file, or whose internal
+mapped IRI that is deleted, left out as not public, without a file value or holding another kind of file, or whose internal
 name is not a file name or collides with a shipped input, `file-manifest.json`, `file-layout.xml` or
 `access-rights.json`, and for an input that is not a file name, is not a shipped path exactly (case included), is
 mapped by another key too, or is `datei.toml`, `file-layout.xml`, `file-mapping.json`, `file-manifest.json` or
@@ -364,8 +473,8 @@ not lose its output (`tmux`, or `docker exec … > file`).
 
 | Exit status | Meaning |
 |---|---|
-| `0` | Refreshed, or unchanged. |
-| `2` | Refused: the project's data does not pass the public guard or the format's closed world, or its file mapping does not resolve. Its tokens are unchanged. |
+| `0` | Refreshed, unchanged, or empty: nothing in the project is public, and it is offline. |
+| `2` | Refused: an item's permissions cannot be read, the data breaks the format's closed world, or the file mapping does not resolve ([What is left out](#what-is-left-out)). Its tokens are unchanged. |
 | `1` | Failed, with the reason in the outcome line; a busy dump slot fails at once. Its tokens are unchanged. |
 | `75` | The lock is held by the nightly run, the refresh at start or another refresh. Try again once it has ended. |
 | `64` | The bridge is inactive, the project is not on the environment's allowlist (an [override](#overrides) is not seen), or the configuration does not load. |
@@ -392,11 +501,15 @@ gauges (see [Metrics](#metrics)); before a nightly run, after the projects no lo
 ## Logs
 
 One line per ended refresh, `refresh ended`, with `project`, `server`, `vre_bridge.trigger` (`nightly`, `start`,
-`page`, `operator`), `outcome` (`unchanged`, `refreshed`, `refused`, `failed`), `reason` (for refused and failed), `duration_secs` and, when refreshed, `dump_bytes`,
-`unpacked_bytes`, `snapshot_bytes` and `media_bytes`: at info level, warning for refused, error for failed. A
+`page`, `operator`), `outcome` (`unchanged`, `refreshed`, `empty`, `refused`, `failed`), `reason` (for refused and failed),
+`duration_secs` and, when refreshed, `dump_bytes`, `unpacked_bytes`, `snapshot_bytes` and `media_bytes`; and, when refreshed or empty or when the weekly full export ended
+`unchanged`, `left_out_resources` and `left_out_values`: at info level, warning for refused and for a project that becomes
+empty, since its data goes offline, info again while it stays empty, error for failed. A
 withdrawn project logs `project withdrawn: it is no longer allowlisted` at warning level. A refusal by the public guard logs each
-violation (an IRI, a class, a reason; never a value), the first 50, then the total. A refusal by the format's
-closed world logs each rule with its count. `missing-text-xml` means formatted text values on the DSP server lack
+item whose permissions are missing or cannot be read (an IRI, a class, a reason; never a value), the first 50, then the
+total. What is left out
+is logged as these two counts only, not by IRI, with one exception: a refusal for a file mapping that names a left-out
+item logs the IRI the mapping holds. A refusal by the format's closed world logs each rule with its count. `missing-text-xml` means formatted text values on the DSP server lack
 `knora-base:valueHasXml`: a DSP-API system administrator runs its backfill
 (`POST /admin/maintenance/backfill-value-has-xml`), and the project is then refreshed. `unknown-text-type` and
 `text-type-mismatch` mean a text value's `knora-base:hasTextValueType` is one the lift does not know or contradicts
@@ -409,9 +522,9 @@ Exported with `deposit-server`'s other metrics over OTLP (`OTEL_EXPORTER_OTLP_EN
 
 | Instrument | Kind | Attributes | Meaning |
 |---|---|---|---|
-| `vre_bridge.refresh.outcomes` | counter | `project`, `server`, `outcome`, `trigger` (`nightly`, `start`, `page`) | One per ended refresh, one per withdrawn project (`outcome=removed`, `server=(none)`), and one per failed removal (`outcome=failed`, `server=(none)`; `project=(none)` when the locations could not be listed). |
+| `vre_bridge.refresh.outcomes` | counter | `project`, `server`, `outcome`, `trigger` (`nightly`, `start`, `page`) | One per ended refresh (`outcome` as in its log line), one per withdrawn project (`outcome=removed`, `server=(none)`), and one per failed removal (`outcome=failed`, `server=(none)`; `project=(none)` when the locations could not be listed). |
 | `vre_bridge.active` | gauge | none | `1` when the bridge is active, `0` when it is not configured, its configuration is invalid or it could not be built. |
-| `vre_bridge.project.online` | gauge | `project` | `1` when an allowlisted project has a current generation online, `0` when it has no valid pair of tokens. |
+| `vre_bridge.project.online` | gauge | `project` | `1` when an allowlisted project has a current generation online, `0` when it has no valid pair of tokens, an empty project included. |
 | `vre_bridge.project.last_check` | gauge, `s` | `project` | When the project was last checked: the end of its last `refreshed` or `unchanged` refresh, in seconds since the epoch. |
 | `vre_bridge.project.last_write` | gauge, `s` | `project` | When its current generation was written: the end of its last `refreshed` refresh, or the `sync` token's modification time. |
 | `vre_bridge.project.online_size` | gauge, `By` | `project`, `location` (`sync`, `media`) | The bytes of the regular files in its current generation. |
@@ -440,7 +553,8 @@ each refresh. A project reported offline (allowlisted, without a valid pair of t
 project gauge; a withdrawn project stops being reported. The tokens alone decide `online`: a generation that cannot
 be measured leaves out `online_size` and logs `cannot measure what is online` as a warning. `last_check` is held
 in memory: after a restart it starts from the token's write time, so a dashboard or alert reads it as
-`max by (project) (max_over_time(vre_bridge_project_last_check_seconds[7d]))`. Each process start creates new
+`max by (project) (max_over_time(vre_bridge_project_last_check_seconds[7d]))`. That still finds the last check of a
+project that went offline, so it is read for projects that are online only. Each process start creates new
 series, and the previous process's are still found for a while, so a total takes `max by (project)` first.
 
 Attribute values come from the allowlist, the locations' shortcode directories and fixed sets, so the series stay
@@ -457,10 +571,15 @@ counter, or on `message="refresh ended"`, not on the level. Suggested alerts:
   [weekly full export](#the-weekly-full-export) is not repeated on Monday;
 - any `failed` outcome with `server=(none)`: a project no longer allowlisted could not be removed;
 - any `removed` outcome: a project left the allowlist, perhaps by a typo or by an [override](#overrides);
+- any `empty` outcome: nothing in a project is public, and it is offline; its log line is at warning level when it
+  became so and at info level when it was so before;
 - `vre_bridge.active` at `0` in a deployment that configures the bridge;
-- a project's last check older than 48 hours:
-  `time() - max by (project) (max_over_time(vre_bridge_project_last_check_seconds[7d])) > 48 * 3600`;
-- an allowlisted project with `vre_bridge_project_online` at `0` for two nights;
+- the last check of a project that is online older than 48 hours:
+  `time() - max by (project) (max_over_time(vre_bridge_project_last_check_seconds[7d])) > 48 * 3600
+  and on (project) max by (project) (vre_bridge_project_online) == 1`; it is silent while `deposit-server` reports
+  nothing, which the absence of `vre_bridge_active` shows;
+- an allowlisted project with `vre_bridge_project_online` at `0` for two nights, which an empty project meets too: take it
+  off the allowlist if it is to stay so;
 - a location under 20 % free for 15 minutes:
   `max by (location) (vre_bridge_location_free_bytes) < 0.2 * max by (location) (vre_bridge_location_size_bytes)`,
   pending for 15 minutes; and, since an unreadable location reports no point, the absence of
@@ -537,7 +656,7 @@ whose token changed ([DaTEI operations](../datei/operations.md#updating-a-projec
    image: unset, those projects answer `503` instead of `404`.
 4. **Leftovers**, once nothing mounts the folder: the folder itself; `vre-bridge-dump-*` directories in
    `WORK_DIR` that a killed refresh left, which only an active bridge sweeps; the lock file,
-   `<LOCK_FILE>.nightly` and `<LOCK_FILE>.start`; an export logged as `the export could not be deleted; the next refresh deletes it`,
+   `<LOCK_FILE>.nightly`, `<LOCK_FILE>.start` and the `<LOCK_FILE>.empty.<SHORTCODE>` files; an export logged as `the export could not be deleted; the next refresh deletes it`,
    which stays on the DSP server and holds its dump slot until deleted there; and the keys, the private one on
    the deposit host and the public one in the DSP server's trusted keys, which it drops at its next restart.
 
@@ -567,7 +686,10 @@ remove the leftovers, `areas/deposit/vre-bridge/`, its settings in ops-deploy an
 - **A rollback republishes too.** An older `deposit-server` finds the newer versions in the tokens as a mismatch and
   writes its own output again: at its start if that release has the refresh at start, else with its next nightly run.
   It cannot read a history file that a newer release has migrated: it says "History unavailable." and refreshes
-  without a history until the newer release is back.
+  without a history until the newer release is back. A release from before the count of what is left out is such an
+  older release, and it refuses every project that holds something not public, so the newer release's data stays
+  online there, and an empty project stays offline. It does not read the empty records, so it exports an empty project at
+  each of its starts and each night.
 - **CPE's held-back re-activation.** When a refreshed project does not load in CPE, CPE keeps serving what it served,
   logs `CPE's re-activation is held back` and tries once more; beyond that, a restart of `access-server` is the lever
   ([CPE operations](../cpe/operations.md)).

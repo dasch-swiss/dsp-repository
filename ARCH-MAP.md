@@ -89,7 +89,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   (`dpe-server`), shared/telemetry
   (`dpe-server`, `traceparent.rs`), shared/datastar (`dpe-web`), modules/mosaic (`dpe-web`, `dpe-server`); third-party: axum, tokio,
   tower / tower-http / tower_governor, maud, datastar, figment, serde / serde_json, quick-xml,
-  chrono (`dpe-api-oai`), futures and urlencoding (`dpe-server`, `dpe-web`), unicode-normalization
+  jiff (`dpe-api-oai`), futures and urlencoding (`dpe-server`, `dpe-web`), unicode-normalization
   (`dpe-web`, the project search's accent folding), opentelemetry /
   tracing-opentelemetry, tower-livereload and notify (`dpe-server`'s `dev` feature, which
   `access-server`'s `dev` feature turns on); dev: insta (`dpe-server`)
@@ -368,7 +368,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `ports/src/lib.rs` (what identity answers) and `docs/src/editor/{publishing-to-git,architecture}.md`.
 - **Depends on:** shared/metadata (`editor-core`, `editor-web`, `editor-pull-requests`),
   shared/rate-limit (`editor-web`), shared/telemetry (`editor-web`: `is_valid_traceparent`),
-  shared/datastar (`editor-web`),
+  shared/datastar (`editor-web`), shared/instant (`editor-core`, `editor-store`, `editor-web`),
   modules/mosaic (`editor-web`), areas/deposit/shell (`editor-web`),
   areas/deposit/identity (`editor-store` on `identity-ports` alone, the port it answers;
   `editor-web` and `editor-core` on no identity crate; `editor-ports` on `std` alone); areas/access/dpe's corpus as data (see above),
@@ -377,7 +377,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   and never at runtime (`docs/src/editor/publishing-to-git.md`); build-time only: the editor's `:css` target
   scans the `tailwind_sources` of `editor-web`, areas/deposit/identity (`identity-web`), areas/deposit/vre-bridge
   (`vre-bridge-web`), areas/deposit/shell and modules/mosaic; third-party: axum, maud, rusqlite
-  (`bundled`) + deadpool-sqlite, tower_governor, url (`editor-core`, `form::format`), chrono, serde / serde_json,
+  (`bundled`) + deadpool-sqlite, tower_governor, url (`editor-core`, `form::format`), jiff, serde / serde_json,
   thiserror, uuid, tracing, urlencoding, reqwest + rustls (`editor-pull-requests`), the OpenTelemetry API and
   tracing-opentelemetry; dev: insta, sha2, tokio, tower, tracing-subscriber
 - **Used by:** areas/deposit/server (`editor-web`'s facade and `editor-store`; `editor-ports`
@@ -637,8 +637,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `areas/deposit/identity/web/src/handlers/google.rs`,
   `docs/src/editor/authentication.md`
 - **Depends on:** areas/deposit/editor (`identity-store` on `editor-ports` alone, the ports it answers; `identity-ports` on no crate at all), areas/deposit/vre-bridge (`identity-store` on `vre-bridge-ports` alone, the ports it answers), areas/deposit/shell, modules/mosaic,
-  shared/metadata, shared/rate-limit and shared/telemetry (`identity-web`); third-party: async-trait, base64,
-  chrono, rand + subtle, thiserror, tracing, uuid; rusqlite (`bundled`) + deadpool-sqlite and
+  shared/instant (`identity-store`), shared/metadata, shared/rate-limit and shared/telemetry (`identity-web`); third-party: async-trait, base64,
+  jiff, rand + subtle, thiserror, tracing, uuid; rusqlite (`bundled`) + deadpool-sqlite and
   lettre + rsa, openidconnect (no default features, so no `reqwest` feature; `oauth2` is pinned in
   `MODULE.bazel` only, named by no target) over reqwest, serde and tokio (`identity-store`; axum,
   base64 and serde_json for the mock issuer, test-support only); axum, maud, tower_governor, tokio, serde,
@@ -755,7 +755,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   shared/rate-limit (`RightmostXffKeyExtractor`), shared/telemetry (`collect_route`, `is_valid_traceparent`); data (tests and image only): `//areas/access/dpe/server:corpus`, the published set (ADR-0002's one
   cross-area grant); third-party: axum, axum-tracing-opentelemetry, clap, figment, serde, thiserror,
   ureq, tokio, tower-http, tower_governor, the OpenTelemetry stack, tracing-subscriber, rustls, pyroscope,
-  matchit, url; dev: chrono, reqwest, tempfile, tower, and for `vre_bridge_test` (which runs the binary)
+  matchit, url; dev: jiff, reqwest, tempfile, tower, and for `vre_bridge_test` (which runs the binary)
   assert_cmd and rusqlite
 - **Used by:** nothing in the workspace; the top of the Deposit Area's dependency graph, a
   separate deployable (`daschswiss/metadata-editor`), deployed as ops-deploy's `deposit` stack
@@ -931,15 +931,16 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   metrics (`server/src/nightly.rs`, `server/src/page_refresh.rs`, `server/src/history.rs`, `server/src/report.rs`,
   `server/src/space.rs`). The kit was 16 files and is cut to seven: the bridge's own `CLAUDE.md` carries the map
   between them.
-- **Depends on:** shared/names (`vre-bridge-core`, `vre-bridge-store`, `vre-bridge-server`), shared/stand-in (`vre-bridge-core`,
+- **Depends on:** shared/names (`vre-bridge-core`, `vre-bridge-store`, `vre-bridge-server`), shared/instant (`vre-bridge-client`,
+  `vre-bridge-store`, `vre-bridge-server`), shared/stand-in (`vre-bridge-core`,
   `vre-bridge-store`, `vre-bridge-server`), areas/deposit/shell (`vre-bridge-web`, `vre-bridge-server`), modules/mosaic
   (`vre-bridge-web`); third-party: oxigraph
-  (no default features), oxsdatatypes, quick-xml and thiserror (`vre-bridge-lift`); chrono, serde, serde_json, sha2, thiserror (`vre-bridge-core`, which
-  also takes the two version constants from `vre-bridge-lift`); chrono, rand, rusqlite (the history), rustix (`fs`),
+  (no default features), oxsdatatypes, quick-xml and thiserror (`vre-bridge-lift`); jiff, serde, serde_json, sha2, thiserror (`vre-bridge-core`, which
+  also takes the two version constants from `vre-bridge-lift`); jiff, rand, rusqlite (the history), rustix (`fs`),
   thiserror, tracing (`vre-bridge-store`); `tempfile` in tests only; reqwest, jsonwebtoken, zip (reading only), tempfile, tokio,
-  serde, serde_json, url, percent-encoding, chrono, uuid, thiserror, tracing and rustls, for the provider check
+  serde, serde_json, url, percent-encoding, jiff, uuid, thiserror, tracing and rustls, for the provider check
   (`vre-bridge-client`; base64 in tests only); maud (`vre-bridge-web`); the other six
-  bridge crates, async-trait, axum, chrono, chrono-tz, maud, opentelemetry, tempfile, tokio
+  bridge crates, async-trait, axum, jiff, maud, opentelemetry, tempfile, tokio
   and tracing (`vre-bridge-server`; in tests only `opentelemetry_sdk`, tower, rustls, serde_json, tracing-subscriber,
   wiremock and zip)
 - **Used by:** areas/deposit/server (`vre-bridge-server`, which grants `deposit-server` alone;
@@ -1197,6 +1198,24 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Durable state:** none. Loads `chronontology-periods.json` and
   `temporal-coverage-enrichment.json` from whatever directory it is given.
 - **Fingerprint:** `14d825167a9e`
+
+### shared/instant
+
+- **Paths:** `:(glob)shared/instant/**`
+- **Purpose:** `shared-instant` — the one text an instant (`jiff::Timestamp`) is written as in JSON, SQLite columns
+  and files: UTC with three fractional digits, so that text order is time order.
+- **Key entities:** `utc_millis`, `json`
+- **Public interface:** `utc_millis`, and the module `json` for `#[serde(with = "shared_instant::json")]`
+- **Local-context kit:** `shared/instant/src/lib.rs`, `shared/README.md`, `areas/deposit/identity/store/src/mapping.rs`
+- **Depends on:** third-party `jiff` and `serde`
+- **Used by:** areas/deposit/editor (`editor-core`, `editor-store`, `editor-web`), areas/deposit/identity
+  (`identity-store`), areas/deposit/vre-bridge (`vre-bridge-client`, `vre-bridge-store`, `vre-bridge-server`)
+- **Boundary rules:**
+  - Depends on no service crate; holds no path into one (**structure** + **static-analysis**,
+    as for `shared-metadata`).
+  - An instant reaches the editor's and identity's SQLite columns through `stored` (**structure**: jiff has no
+    rusqlite conversion here).
+- **Durable state:** none.
 
 ### shared/names
 

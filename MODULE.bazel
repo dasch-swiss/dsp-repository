@@ -185,8 +185,6 @@ crate.spec(package = "axum", version = "0.8.9", features = ["macros", "ws"])
 crate.spec(package = "matchit", version = "=0.8.4")
 crate.spec(package = "base64", version = "0.22")
 crate.spec(package = "chrono", version = "0.4", features = ["clock", "serde"])
-# The VRE bridge's nightly run time zone (`vre-bridge-server`).
-crate.spec(package = "chrono-tz", version = "0.10")
 crate.spec(package = "clap", version = "4", features = ["derive", "env"])
 crate.spec(package = "datastar", version = "0.3", features = ["axum"])
 
@@ -196,7 +194,7 @@ crate.spec(package = "datastar", version = "0.3", features = ["axum"])
 # Bump both together once deadpool-sqlite tracks a newer rusqlite.
 # DaTEI adds `hooks` (the reader search's progress handler, its query deadline) and `cache` (prepared
 # statement cache).
-crate.spec(package = "rusqlite", version = "0.40", features = ["bundled", "cache", "chrono", "hooks"])
+crate.spec(package = "rusqlite", version = "0.40", features = ["bundled", "cache", "hooks"])
 
 # Async pool wrapping each `rusqlite::Connection` in a thread of its own, so every call reaches it
 # through `interact()` and the `!Sync` connection is never held across an `.await`. 0.14 declares

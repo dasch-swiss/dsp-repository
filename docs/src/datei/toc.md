@@ -128,7 +128,7 @@ window to `driven_window` by id, carrying the link's own label, else the
 target's current label. One read per distinct view the TOC names, not one
 per link: on a 930-entry TOC the per-link shape would be 1,860 uncached
 scans of `driven_window`. A node resolves when
-`cross_view::find_chunk_for_durable_id` finds the unit holding it — the
+`cross_view::find_unit_for_durable_id` finds the unit holding it — the
 lookup the `?at=` route makes, so the TOC and the route agree.
 
 Four things can go wrong, and each is its own reason:

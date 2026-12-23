@@ -52,7 +52,8 @@ pub struct TableReads {
     /// The firings in `(file sort_index, doc_order, row_index)` order; none when the table guard
     /// fails.
     pub firings: Vec<Firing>,
-    /// The unit each firing's node is first present in, when a cell paints a `unit_link`.
+    /// The unit [`unit_positions_for_nodes`](crate::ir::cross_view::unit_positions_for_nodes)
+    /// places each firing's node in, when a cell paints a `unit_link`.
     pub unit_positions: HashMap<NodeId, usize>,
     /// The unit of a restricted table in a split view.
     pub clip: Option<UnitClip>,

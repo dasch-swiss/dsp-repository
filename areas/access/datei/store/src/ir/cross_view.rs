@@ -1,12 +1,5 @@
-//! Node → unit lookup within one view.
-//!
-//! [`unit_positions_for_nodes`] places many [`NodeTarget`]s in one view's
-//! units, reading each source file's unit extents once;
-//! [`unit_positions_with_extents`] keeps those extents in a
-//! [`UnitExtents`] across calls, for a render that places nodes again and
-//! again. [`find_chunk_for_durable_id`] is its one-node call, behind `?at=`
-//! and a table's `unit_link`. The rule a chunked view places a node by is
-//! on [`unit_positions_for_nodes`].
+//! Node → unit lookup within one view. The placement rules are on
+//! [`unit_positions_for_nodes`] and [`holding_units_with_extents`].
 
 use std::collections::{HashMap, HashSet};
 
@@ -14,12 +7,13 @@ pub use datei_core::ir::cross_view::*;
 use rusqlite::{params, OptionalExtension};
 
 use super::db::IrDb;
+use super::driven_grid_read::CellExtent;
 use super::error::IrError;
-use super::presence;
 use super::types::{NodeId, SourceFileId, ViewId};
 use super::view_config::{resolve_chunking, Chunking};
+use super::{driven_grid_read, presence};
 
-/// Locate the chunk holding a `durable_id`, within one view.
+/// Locate the unit holding a `durable_id`, within one view.
 ///
 /// A free function over `&Connection` so the read-only presenter can call
 /// it through `ReadDb::with_read_conn`.
@@ -27,25 +21,27 @@ use super::view_config::{resolve_chunking, Chunking};
 /// The view is an **input**, never inferred: a citation must resolve to the
 /// same text every time.
 ///
-/// Returns the chunk's position in the user-visible order
-/// (`chunk_orders.order_index`) — the value a `?chunk=` URL carries.
-/// `Ok(None)` when the id is unknown to this project, or is known but no
-/// chunk of this view holds it.
+/// Returns the unit's position in the user-visible order: in a chunked
+/// view `chunk_orders.order_index` (the `{n}` of a `/chunk/{n}` URL), in
+/// a `file_driven` view the window's position (see
+/// [`holding_units_with_extents`]). `Ok(None)` when the id is unknown to
+/// this project, or is known but no unit of this view holds it.
 ///
-/// Resolving to a chunk does not promise the element is *rendered* there.
+/// Resolving to a unit does not promise the element is *rendered* there.
 /// A chunk's extent covers the whole file including `teiHeader`, while
 /// which elements reach the DOM is decided by the slot pickers at render
 /// time. So an id can resolve and still have no anchor on the page — that
 /// is accepted silently rather than running slot resolution here.
 ///
-/// The chunk returned is the earliest (in reading order) of the chunks
+/// A `file_driven` view answers the lowest window holding the node. A
+/// chunked view answers the earliest (in reading order) of the chunks
 /// that RENDER the node: its positional chunk (see
 /// [`unit_positions_for_nodes`]) unioned with any chunk a
 /// page-setup slot relocates it into. A relocated node may also render in
 /// its positional chunk (via the main slot), so relocation augments,
 /// never replaces, the positional result; the minimum `order_index` of
 /// the union is "first in reading order".
-pub fn find_chunk_for_durable_id(
+pub fn find_unit_for_durable_id(
     conn: &rusqlite::Connection,
     view_id: ViewId,
     durable_id: &str,
@@ -71,9 +67,6 @@ pub fn find_chunk_for_durable_id(
         return Ok(None);
     };
 
-    // A `file_driven` view has no chunk positions, and a relocation row
-    // left from a rebuild that has not run yet would resolve to a position
-    // on the wrong axis: the batch answers nothing for such a view.
     let target = NodeTarget {
         node_id: NodeId(node_id),
         source_file_id: SourceFileId(source_file_id),
@@ -114,7 +107,8 @@ pub fn node_targets_bulk(conn: &impl crate::Reads, nodes: &[NodeId]) -> Result<H
 /// variable limit.
 const RELOCATION_BATCH: usize = 500;
 
-/// One chunk's extent in a source file, with its position in the view.
+/// One extent of a unit in a source file (a chunk, or a window's cell),
+/// with the unit's position in the view.
 struct Extent {
     start: i64,
     end: i64,
@@ -122,7 +116,7 @@ struct Extent {
 }
 
 /// The unit position of every target in one view, answering what
-/// [`find_chunk_for_durable_id`] answers for one node, from a fixed number
+/// [`find_unit_for_durable_id`] answers for one node, from a fixed number
 /// of queries however many targets there are.
 ///
 /// In a `split` view a node resolves to the lowest display position among
@@ -131,10 +125,11 @@ struct Extent {
 /// holds a leaf, so an overlapping extent contains the first leaf or starts
 /// at a boundary inside the node. In every other chunked view the node
 /// resolves to the extent enclosing its start tag. The relocation union
-/// (lower position wins) applies in both.
+/// (lower position wins) applies in both. In a `file_driven` view a node
+/// resolves to the lowest window holding it, with no relocation union:
+/// relocation rows hold chunk positions, which are not window positions.
 ///
-/// Targets that resolve to no unit are absent from the map. A
-/// `file_driven` view has no chunk positions, so its map is empty.
+/// Targets that resolve to no unit are absent from the map.
 pub fn unit_positions_for_nodes(
     conn: &rusqlite::Connection,
     view_id: ViewId,
@@ -143,7 +138,7 @@ pub fn unit_positions_for_nodes(
     unit_positions_with_extents(conn, view_id, targets, &mut UnitExtents::default())
 }
 
-/// [`unit_positions_for_nodes`], reading through `extents` the chunk
+/// [`unit_positions_for_nodes`], reading through `extents` the unit
 /// extents it does not yet hold.
 pub fn unit_positions_with_extents(
     conn: &impl crate::Reads,
@@ -157,7 +152,10 @@ pub fn unit_positions_with_extents(
         return Ok(HashMap::new());
     }
     match super::view_config::resolve_unit_model(conn, view_id)? {
-        UnitModel::DrivenWindows => Ok(HashMap::new()),
+        UnitModel::DrivenWindows => Ok(held_by_windows(conn, view_id, targets, extents)?
+            .into_iter()
+            .filter_map(|(node, units)| units.first().map(|&unit| (node, unit)))
+            .collect()),
         UnitModel::Whole => {
             let bound: HashSet<SourceFileId> = super::view_files::list_bindings(conn, view_id)?
                 .into_iter()
@@ -188,7 +186,7 @@ pub fn unit_positions_with_extents(
                     (t.doc_order, t.doc_order)
                 };
                 if let Some(found) = extents
-                    .0
+                    .files
                     .get(&(view_id, t.source_file_id))
                     .and_then(|file| file.min_order_overlapping(lo, hi))
                 {
@@ -221,6 +219,55 @@ pub fn unit_positions_with_extents(
     }
 }
 
+/// Every unit of one view holding each target, in display order. Targets
+/// no unit holds are absent from the map.
+///
+/// A window of a `file_driven` view holds a node whose start tag lies in
+/// the subtree of a node one of its cells resolves to, as
+/// [`cell_extents_by_file`](super::driven_grid_read::cell_extents_by_file)
+/// defines it, and its position is its index in
+/// [`list_driven_windows_ordered`](super::driven_grid_read::list_driven_windows_ordered).
+/// Any other view holds a node in the one unit
+/// [`unit_positions_with_extents`] places it in.
+pub fn holding_units_with_extents(
+    conn: &impl crate::Reads,
+    view_id: ViewId,
+    targets: &[NodeTarget],
+    extents: &mut UnitExtents,
+) -> Result<HashMap<NodeId, Vec<usize>>, IrError> {
+    let conn = crate::handle::conn(conn);
+    use super::view_config::UnitModel;
+    if targets.is_empty() {
+        return Ok(HashMap::new());
+    }
+    match super::view_config::resolve_unit_model(conn, view_id)? {
+        UnitModel::DrivenWindows => held_by_windows(conn, view_id, targets, extents),
+        UnitModel::Whole | UnitModel::Chunks => Ok(unit_positions_with_extents(conn, view_id, targets, extents)?
+            .into_iter()
+            .map(|(node, unit)| (node, vec![unit]))
+            .collect()),
+    }
+}
+
+/// The windows of a `file_driven` view holding each target, in window
+/// order; see [`holding_units_with_extents`].
+fn held_by_windows(
+    conn: &rusqlite::Connection,
+    view_id: ViewId,
+    targets: &[NodeTarget],
+    extents: &mut UnitExtents,
+) -> Result<HashMap<NodeId, Vec<usize>>, IrError> {
+    extents.read_windows(conn, view_id)?;
+    Ok(targets
+        .iter()
+        .filter_map(|t| {
+            let file = extents.files.get(&(view_id, t.source_file_id))?;
+            let units = file.orders_overlapping(t.doc_order, t.doc_order);
+            (!units.is_empty()).then_some((t.node_id, units))
+        })
+        .collect())
+}
+
 /// `chunk_orders.order_index` is a non-negative position, so the
 /// conversion cannot fail — and a silent fallback would serve a
 /// different chunk than the URL names.
@@ -229,9 +276,14 @@ fn to_position(order_index: i64) -> Result<usize, IrError> {
 }
 
 /// The extents of the display units read so far, per view and source file,
-/// so that placing nodes in a view again reads only files not read before.
+/// so that placing nodes in a view again reads only what was not read
+/// before.
 #[derive(Default)]
-pub struct UnitExtents(HashMap<(ViewId, SourceFileId), FileExtents>);
+pub struct UnitExtents {
+    files: HashMap<(ViewId, SourceFileId), FileExtents>,
+    /// The `file_driven` views whose cells are held, for every file at once.
+    windowed: HashSet<ViewId>,
+}
 
 impl UnitExtents {
     /// Reads the view's extents in the targets' files not yet held; a file
@@ -240,20 +292,47 @@ impl UnitExtents {
         let mut missing: Vec<SourceFileId> = targets
             .iter()
             .map(|t| t.source_file_id)
-            .filter(|f| !self.0.contains_key(&(view_id, *f)))
+            .filter(|f| !self.files.contains_key(&(view_id, *f)))
             .collect();
         missing.sort_unstable_by_key(|f| f.0);
         missing.dedup();
         let mut read = chunk_extents_by_file(conn, view_id, &missing)?;
         for file in missing {
             let extents = read.remove(&file).unwrap_or_default();
-            self.0.insert((view_id, file), extents);
+            self.files.insert((view_id, file), extents);
         }
+        Ok(())
+    }
+
+    /// Reads a `file_driven` view's cell extents in every file, unless
+    /// held; a file without cells has no entry.
+    fn read_windows(&mut self, conn: &rusqlite::Connection, view_id: ViewId) -> Result<(), IrError> {
+        if self.windowed.contains(&view_id) {
+            return Ok(());
+        }
+        let positions: HashMap<String, usize> = driven_grid_read::list_driven_windows_ordered(conn, view_id)?
+            .into_iter()
+            .enumerate()
+            .map(|(position, window)| (window.window_id, position))
+            .collect();
+        for (file, cells) in driven_grid_read::cell_extents_by_file(conn, view_id)? {
+            let extents = cells
+                .into_iter()
+                .map(|CellExtent { start, end, window_id }| {
+                    let order_index = *positions
+                        .get(&window_id)
+                        .ok_or(IrError::Invariant("a driven_cell must belong to a driven_window"))?;
+                    Ok(Extent { start, end, order_index })
+                })
+                .collect::<Result<Vec<_>, IrError>>()?;
+            self.files.insert((view_id, file), FileExtents::new(extents));
+        }
+        self.windowed.insert(view_id);
         Ok(())
     }
 }
 
-/// A file's chunk extents sorted by start, with the running maximum of
+/// A file's unit extents sorted by start, with the running maximum of
 /// their ends.
 #[derive(Default)]
 struct FileExtents {
@@ -263,23 +342,48 @@ struct FileExtents {
 }
 
 impl FileExtents {
+    fn new(mut extents: Vec<Extent>) -> Self {
+        extents.sort_by_key(|e| e.start);
+        let mut running = i64::MIN;
+        let max_end = extents
+            .iter()
+            .map(|e| {
+                running = running.max(e.end);
+                running
+            })
+            .collect();
+        FileExtents { extents, max_end }
+    }
+
     /// The smallest `order_index` among extents overlapping `[lo, hi]`.
-    ///
-    /// Container extents may nest or overlap, so an extent starting later
-    /// can end earlier than one before it: every extent starting at or
-    /// before `hi` is checked, walking back until the running maximum end
-    /// shows no earlier extent can still reach `lo`.
     fn min_order_overlapping(&self, lo: i64, hi: i64) -> Option<usize> {
-        let mut i = self.extents.partition_point(|e| e.start <= hi);
-        let mut best: Option<usize> = None;
-        while i > 0 && self.max_end[i - 1] >= lo {
-            i -= 1;
-            let e = &self.extents[i];
-            if e.end >= lo {
-                best = Some(best.map_or(e.order_index, |b| b.min(e.order_index)));
-            }
-        }
-        best
+        self.overlapping(lo, hi).map(|e| e.order_index).min()
+    }
+
+    /// Every `order_index` among extents overlapping `[lo, hi]`, ascending,
+    /// each once.
+    fn orders_overlapping(&self, lo: i64, hi: i64) -> Vec<usize> {
+        let mut orders: Vec<usize> = self.overlapping(lo, hi).map(|e| e.order_index).collect();
+        orders.sort_unstable();
+        orders.dedup();
+        orders
+    }
+
+    /// The extents overlapping `[lo, hi]`.
+    ///
+    /// Extents may nest or overlap, so an extent starting later can end
+    /// earlier than one before it: every extent starting at or before `hi`
+    /// is checked, walking back until the running maximum end shows no
+    /// earlier extent can still reach `lo`.
+    fn overlapping(&self, lo: i64, hi: i64) -> impl Iterator<Item = &Extent> {
+        let upto = self.extents.partition_point(|e| e.start <= hi);
+        self.extents[..upto]
+            .iter()
+            .zip(&self.max_end[..upto])
+            .rev()
+            .take_while(move |(_, max_end)| **max_end >= lo)
+            .filter(move |(e, _)| e.end >= lo)
+            .map(|(e, _)| e)
     }
 }
 
@@ -320,24 +424,13 @@ fn chunk_extents_by_file(
     }
     Ok(by_file
         .into_iter()
-        .map(|(file, mut extents)| {
-            extents.sort_by_key(|e| e.start);
-            let mut running = i64::MIN;
-            let max_end = extents
-                .iter()
-                .map(|e| {
-                    running = running.max(e.end);
-                    running
-                })
-                .collect();
-            (file, FileExtents { extents, max_end })
-        })
+        .map(|(file, extents)| (file, FileExtents::new(extents)))
         .collect())
 }
 
 impl IrDb {
-    /// [`find_chunk_for_durable_id`] for callers holding an [`IrDb`].
+    /// [`find_unit_for_durable_id`] for callers holding an [`IrDb`].
     pub fn resolve_durable_id(&self, view_id: ViewId, durable_id: &str) -> Result<Option<usize>, IrError> {
-        find_chunk_for_durable_id(self.conn(), view_id, durable_id)
+        find_unit_for_durable_id(self.conn(), view_id, durable_id)
     }
 }

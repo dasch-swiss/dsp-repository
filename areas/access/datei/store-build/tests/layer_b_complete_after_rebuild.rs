@@ -234,7 +234,7 @@ fn a_citation_into_a_view_with_no_chunking_resolves_to_its_one_unit() {
          asserts nothing, and a silent return would hide that",
     );
     assert!(
-        datei_store_build::ir::cross_view::find_chunk_for_durable_id(&conn, view, &durable)
+        datei_store_build::ir::cross_view::find_unit_for_durable_id(&conn, view, &durable)
             .unwrap()
             .is_some(),
         "the id resolves while the view pages chunks"
@@ -258,7 +258,7 @@ fn a_citation_into_a_view_with_no_chunking_resolves_to_its_one_unit() {
 
     let conn = Connection::open(&path).unwrap();
     assert_eq!(
-        datei_store_build::ir::cross_view::find_chunk_for_durable_id(&conn, view, &durable).unwrap(),
+        datei_store_build::ir::cross_view::find_unit_for_durable_id(&conn, view, &durable).unwrap(),
         Some(0),
         "and resolves to the one unit once the view has no chunking"
     );
@@ -266,7 +266,7 @@ fn a_citation_into_a_view_with_no_chunking_resolves_to_its_one_unit() {
 
 /// The relocation half of `?at=` must not move a citation either.
 ///
-/// `find_chunk_for_durable_id` ORs the `route_map` join with
+/// `find_unit_for_durable_id` ORs the `route_map` join with
 /// `slot_relocation_membership.chunk_index`, which stores
 /// `chunk_orders.order_index` — a chunk position. A row surviving there
 /// from before a view's rebuild would resolve a citation to a number on
@@ -311,7 +311,7 @@ fn a_stale_relocation_row_does_not_move_a_citation_off_the_one_unit() {
     .unwrap();
 
     assert_eq!(
-        datei_store_build::ir::cross_view::find_chunk_for_durable_id(&conn, view, &durable).unwrap(),
+        datei_store_build::ir::cross_view::find_unit_for_durable_id(&conn, view, &durable).unwrap(),
         Some(0),
         "a chunk position must not be handed back as a unit position"
     );

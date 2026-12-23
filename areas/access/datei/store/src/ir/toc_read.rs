@@ -258,7 +258,7 @@ fn resolve_link(
         },
         // A node has no label of its own: the entry shows its id.
         (Some(id), None) => {
-            let found = super::cross_view::find_chunk_for_durable_id(conn, view.id, &id)?.is_some();
+            let found = super::cross_view::find_unit_for_durable_id(conn, view.id, &id)?.is_some();
             (LinkTarget::Node(id.clone()), id, (!found).then_some(Unresolved::NoSuchNode))
         }
     };

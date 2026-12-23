@@ -708,7 +708,7 @@ test-e2e-dpe *FLAGS: _check-node
     export ACCESS_SERVER_BIN
     cd areas/access/dpe/web-e2e-tests && npx playwright test tests/project-filters.spec.ts --project=chromium
 
-# Run CPE's E2E suite on Incunabula with JavaScript on (axe included), against a release build; Playwright starts the server on port 4102 with CPE_BASE=/cpe. No stylesheet build: CPE's stylesheets are compiled into the binary. FLAGS: extra Bazel flags, such as CI's.
+# Run CPE's E2E suite with JavaScript on (axe included), against a release build: on Incunabula, and on the synthetic project `kites` for the search and the filters. Playwright starts a server for each, on ports 4102 and 4103, with CPE_BASE=/cpe. No stylesheet build: CPE's stylesheets are compiled into the binary. FLAGS: extra Bazel flags, such as CI's.
 [group('dpe')]
 test-e2e-cpe *FLAGS: _check-node
     #!/usr/bin/env bash
@@ -717,14 +717,14 @@ test-e2e-cpe *FLAGS: _check-node
     export ACCESS_SERVER_BIN
     cd areas/access/cpe/web-e2e-tests && npx playwright test
 
-# Run CPE's accessibility E2E tests (WCAG 2.1 AA via axe-core), built as for `test-e2e-cpe`. FLAGS: extra Bazel flags, such as CI's.
+# Run CPE's accessibility E2E tests (WCAG 2.1 AA via axe-core) on both projects, built as for `test-e2e-cpe`. FLAGS: extra Bazel flags, such as CI's.
 [group('dpe')]
 test-a11y-cpe *FLAGS: _check-node
     #!/usr/bin/env bash
     set -euo pipefail
     ACCESS_SERVER_BIN="$(just -q _release-bin //areas/access/server:access_server {{ FLAGS }})"
     export ACCESS_SERVER_BIN
-    cd areas/access/cpe/web-e2e-tests && npx playwright test tests/accessibility.spec.ts
+    cd areas/access/cpe/web-e2e-tests && npx playwright test accessibility.spec.ts
 
 ###################
 # Editor targets

@@ -46,6 +46,10 @@ pub enum FailureReason {
     Export,
     /// The dump could not be read: a damaged zip, an entry the unpacking refuses, or a size cap.
     Dump,
+    /// A mapped file, or all of them together, is over its size cap.
+    FilesTooLarge,
+    /// The new generation would not fit into the free space.
+    NoSpace,
     /// The project's shipped inputs are not usable.
     Inputs,
     /// Writing the generation or replacing the tokens failed.
@@ -122,13 +126,15 @@ impl RefusalReason {
 }
 
 impl FailureReason {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::Busy,
         Self::Unreachable,
         Self::Timeout,
         Self::Server,
         Self::Export,
         Self::Dump,
+        Self::FilesTooLarge,
+        Self::NoSpace,
         Self::Inputs,
         Self::Store,
         Self::Internal,
@@ -143,6 +149,8 @@ impl FailureReason {
             Self::Server => "server",
             Self::Export => "export",
             Self::Dump => "dump",
+            Self::FilesTooLarge => "files-too-large",
+            Self::NoSpace => "no-space",
             Self::Inputs => "inputs",
             Self::Store => "store",
             Self::Internal => "internal",
@@ -185,6 +193,8 @@ mod tests {
             (Outcome::Failed(FailureReason::Server), "failed", Some("server")),
             (Outcome::Failed(FailureReason::Export), "failed", Some("export")),
             (Outcome::Failed(FailureReason::Dump), "failed", Some("dump")),
+            (Outcome::Failed(FailureReason::FilesTooLarge), "failed", Some("files-too-large")),
+            (Outcome::Failed(FailureReason::NoSpace), "failed", Some("no-space")),
             (Outcome::Failed(FailureReason::Inputs), "failed", Some("inputs")),
             (Outcome::Failed(FailureReason::Store), "failed", Some("store")),
             (Outcome::Failed(FailureReason::Internal), "failed", Some("internal")),

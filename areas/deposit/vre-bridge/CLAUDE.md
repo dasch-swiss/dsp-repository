@@ -51,7 +51,8 @@ cannot be taken (`Failed`) writes its failed `refresh` row and redirects with `?
 known `notice` only, and its `project` only when it is a shortcode. `no_space`: before the lock, `lacks_space_for`
 samples `sync` and `media` through `Active::sample_spaces` and refuses when either's free space is below the
 ledger's size of the project's last write there (both together on one file system, `lacks_space`); no known size,
-or a location that cannot be read (logged), does not refuse. The refresh handler asks `may_refresh`
+or a location that cannot be read (logged), does not refuse. It only refuses early: every refresh compares the size
+of what it is about to write with a fresh sample before `Subtrees::begin` (`Refresher::check_space`, `no-space`). The refresh handler asks `may_refresh`
 itself, beside the `Staff` extractor's `may_see_bridge`.
 
 Sizes, the last write and the last outcome come from the ledger; what runs now from `Activity`
@@ -304,7 +305,9 @@ refresh would release the lock while a blocking write goes on; a refresh that pa
   file mapped by `input` is checked against the shipped inputs' names only (`plan_files`).
 - **A file is downloaded only below the server's configured bases.** `Server::download_file` refuses any other
   URL or scheme, and a URL with credentials, a query, a fragment or an encoded separator, before a request, follows no redirect, stops at
-  `EDITOR_VRE_BRIDGE_MAX_FILE_BYTES` and deletes what it wrote on failure. Every download lands in the private
+  the cap it is given and deletes what it wrote on failure. That cap is the smaller of `EDITOR_VRE_BRIDGE_MAX_FILE_BYTES`
+  and what is left of `EDITOR_VRE_BRIDGE_MAX_PROJECT_FILES_BYTES` (`files-too-large`);
+  `EDITOR_VRE_BRIDGE_PROJECT_FILES_TIMEOUT_SECS` bounds all of a project's downloads together (`timeout`). Every download lands in the private
   work directory before the generation is begun; only `GenerationWriter::copy_file` takes it into `media`.
 
 ## Checking the lift on a real dump

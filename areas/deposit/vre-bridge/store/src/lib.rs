@@ -32,7 +32,7 @@ mod space;
 mod writer;
 
 pub use lock::{is_swept, sweep_work_dir, Lock};
-pub use online::{Online, OnlineSizes, TokenStatus};
+pub use online::{bytes_below, Online, OnlineSizes, TokenStatus};
 pub use recovery::{RecoveryReport, RemovalReport};
 pub use space::{free_space, Space};
 pub use writer::{GenerationWriter, Sizes, RIGHTS_RECORD};
